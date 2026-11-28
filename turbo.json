@@ -35,9 +35,6 @@
     "@aicraft/simulation#typecheck:tsc": {
       "dependsOn": ["transit", "@aicraft/core#typecheck:tsc"]
     },
-    "@aicraft/tui#typecheck:tsc": {
-      "dependsOn": ["transit", "@aicraft/core#typecheck:tsc"]
-    },
     "test:components": {
       "outputs": [],
       "cache": false

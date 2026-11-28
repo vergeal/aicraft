@@ -8,9 +8,6 @@
   "packageManager": "bun@1.4.4",
   "scripts": {
     "dev": "bun run --cwd packages/cli src/index.ts",
-    "dev:live": "sh -c 'AICRAFT_TUI_CHANNEL=dev AICRAFT_PASSWORD=\"$(aicraft service get password)\" exec bun run dev \"$@\" --server \"$(aicraft service status)\"' --",
-    "dev:vite": "bun run --cwd packages/cli --conditions=browser dev/vite.ts",
-    "dev:vite:live": "sh -c 'AICRAFT_TUI_CHANNEL=dev AICRAFT_PASSWORD=\"$(aicraft service get password)\" exec bun run dev:vite \"$@\" --server \"$(aicraft service status)\"' --",
     "dev:desktop": "bun --cwd packages/desktop dev",
     "dev:web": "bun --cwd packages/app dev",
     "dev:www": "bun run --cwd services/www dev",
@@ -26,7 +23,6 @@
     "typecheck:profile": "bun script/profile-typecheck.ts",
     "typecheck:profile:packages": "bun script/profile-typecheck-packages.ts",
     "pack": "bun run script/pack.ts",
-    "upgrade-opentui": "bun run script/upgrade-opentui.ts",
     "postinstall": "bun run --cwd packages/core fix-node-pty",
     "prepare": "husky",
     "random": "echo 'Random script'",
@@ -50,9 +46,6 @@
       "@hona/strobe": "0.7.0",
       "@types/cross-spawn": "6.0.6",
       "@octokit/rest": "22.0.0",
-      "@opentui/core": "0.8.1",
-      "@opentui/keymap": "0.8.1",
-      "@opentui/solid": "0.8.1",
       "@tanstack/solid-virtual": "3.13.37",
       "@standard-schema/spec": "1.1.0",
       "@kobalte/core": "0.13.13",
@@ -154,9 +147,6 @@
     "workerd"
   ],
   "overrides": {
-    "@opentui/core": "catalog:",
-    "@opentui/keymap": "catalog:",
-    "@opentui/solid": "catalog:",
     "@effect/platform-node-shared": "catalog:",
     "@types/bun": "catalog:",
     "@types/node": "catalog:",

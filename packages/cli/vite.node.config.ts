@@ -2,9 +2,7 @@ import path from "node:path"
 import { readFile } from "node:fs/promises"
 import { createRequire } from "node:module"
 import { defineConfig, type Plugin, type UserConfig } from "vite"
-import solid from "vite-plugin-solid"
 import { nodeExecArgv, nodeTarget, type NodeTarget, photonWasmAsset } from "./src/node/target"
-import { verifySimulationGraph } from "./script/verify-artifact"
 
 const dir = import.meta.dirname
 
@@ -60,15 +58,6 @@ function runtimeRequirePlugin(): Plugin {
   }
 }
 
-function simulationGraphPlugin(): Plugin {
-  return {
-    name: "aicraft:simulation-graph",
-    generateBundle() {
-      verifySimulationGraph(this.getModuleIds())
-    },
-  }
-}
-
 function fffNodePlugin(): Plugin {
   return {
     name: "aicraft:fff-node",
@@ -109,8 +98,6 @@ ${code.slice(start)}`
 
 const resolve = {
   alias: [
-    { find: /^solid-js\/store$/, replacement: "solid-js/store/dist/store.js" },
-    { find: /^solid-js$/, replacement: "solid-js/dist/solid.js" },
     {
       find: /^ws$/,
       replacement: path.join(path.dirname(createRequire(import.meta.url).resolve("ws/package.json")), "wrapper.mjs"),
@@ -233,7 +220,6 @@ if (__ocIsSea()) {
   }
 }
 process.env.AICRAFT_NODE_ASSETS_DIR = __ocAssetRoot
-process.env.OTUI_ASSET_ROOT = __ocAssetRoot
 process.env.AICRAFT_NODE_PTY_PATH = __ocPath.join(__ocAssetRoot, ${JSON.stringify(input.target.nodePtyEntryAsset)})
 process.env.AICRAFT_PARCEL_WATCHER_PATH = __ocPath.join(__ocAssetRoot, ${JSON.stringify(input.target.parcelWatcherAsset)})
 process.env.AICRAFT_PHOTON_WASM_PATH = __ocPath.join(__ocAssetRoot, ${JSON.stringify(photonWasmAsset)})
@@ -244,7 +230,7 @@ try {
   globalThis.__AICRAFT_FFF_FFI = require(process.env.AICRAFT_FFF_FFI_PATH)
 } catch {}
 globalThis.__AICRAFT_PHOTON_WASM_PATH = process.env.AICRAFT_PHOTON_WASM_PATH
-if (process.platform === "linux") process.env.OPENTUI_LIBC = "glibc"`
+`
 }
 
 export type NodeBuildInput = {
@@ -264,13 +250,6 @@ export function mainConfig(input: NodeBuildInput): UserConfig {
       rawTextPlugin(input.modelsSnapshot),
       runtimeRequirePlugin(),
       fffNodePlugin(),
-      simulationGraphPlugin(),
-      solid({
-        solid: {
-          generate: "universal",
-          moduleName: "@opentui/solid",
-        },
-      }),
     ],
     resolve,
     esbuild: { jsx: "automatic" },

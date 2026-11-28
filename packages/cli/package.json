@@ -36,10 +36,7 @@
     "@opencode/pty": "0.4.0",
     "@aicraft/schema": "workspace:*",
     "@aicraft/server": "workspace:*",
-    "@aicraft/tui": "workspace:*",
     "@aicraft/util": "workspace:*",
-    "@opentui/core": "catalog:",
-    "@opentui/solid": "catalog:",
     "@opentunnel/client": "0.6.1",
     "@parcel/watcher": "2.5.1",
     "@silvia-odwyer/photon-node": "0.3.4",
@@ -48,7 +45,6 @@
     "immer": "11.1.4",
     "jsonc-parser": "3.3.1",
     "picocolors": "1.1.1",
-    "solid-js": "catalog:",
     "web-tree-sitter": "0.25.10",
     "ws": "8.21.0"
   },
@@ -79,9 +75,7 @@
     "@parcel/watcher-linux-x64-glibc": "2.5.1",
     "@parcel/watcher-win32-arm64": "2.5.1",
     "@parcel/watcher-win32-x64": "2.5.1",
-    "solid-refresh": "0.6.3",
-    "vite": "catalog:",
-    "vite-plugin-solid": "catalog:"
+    "vite": "catalog:"
   },
   "repository": {
     "type": "git",

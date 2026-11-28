@@ -1,5 +1,5 @@
 import { Popover } from "@kobalte/core/popover"
-import { createMemo, createSignal, on, onCleanup, onMount, For, Show } from "solid-js"
+import { createEffect, createMemo, createResource, createSignal, on, onCleanup, onMount, For, Show } from "solid-js"
 import { createResizeObserver } from "@solid-primitives/resize-observer"
 import type { JSX } from "solid-js"
 import { checksum } from "@aicraft/util/encode"
@@ -21,6 +21,7 @@ import { createCNY, createCostAmount, createUSD, flashCostBreakdown, flashCostCN
 import { fetchSessionExport, sessionExportFilename } from "./export"
 import { createSessionContextFormatter } from "./format"
 import { CompactionChart } from "./compaction-chart"
+import ContextAssembly from "./assembly"
 
 /** A finished step carries the usage the ledger prices; steps still streaming are left out. */
 type Assistant = SessionMessageAssistant & { tokens: NonNullable<SessionMessageAssistant["tokens"]> }
@@ -363,6 +364,38 @@ export default function SessionContextTab(props: { session: MountedSession }) {
 
   const info = createMemo(() => (props.session.id ? data().session.get(props.session.id) : undefined))
 
+  // The store holds only the pages the timeline has scrolled to, so every statistic below would describe
+  // the tail of the session rather than the session: the cost, the message count, the prompt-history
+  // chart and the occupancy figures would all move as the reader scrolls up. Pull the whole transcript
+  // once per session, so a number here means the same thing whatever is on screen. A cached panel view
+  // swaps sessions without remounting, which is why this follows the id rather than running on mount.
+  createEffect(
+    on(
+      () => props.session.id,
+      (id) => {
+        if (!id || !data().session.message.more(id)) return
+        void data()
+          .session.message.loadMore(id, { all: true })
+          .catch(() => undefined)
+      },
+      { defer: true },
+    ),
+  )
+
+  // Whole-Session totals, read from the server in one aggregate. This replaces folding the loaded
+  // transcript: the store holds only the pages the timeline has scrolled to, so every figure derived
+  // from it described the tail of the conversation and moved as the reader scrolled up.
+  const [totals] = createResource(
+    () => props.session.id,
+    async (id) => {
+      if (!id) return undefined
+      return await props.session.server.client.experimental.session.contextWindow({ sessionID: id })
+    },
+  )
+
+  /** Rows a panel number should use: the whole Session once the read lands, the loaded page before that. */
+  const scope = createMemo(() => totals())
+
   const messages = createMemo(
     () => {
       const id = props.session.id
@@ -489,6 +522,15 @@ export default function SessionContextTab(props: { session: MountedSession }) {
     const entry = catalogModel(props.session, message.model)
     const used = message.tokens.input + message.tokens.cache.read + message.tokens.cache.write
     const limit = entry?.model?.limit.context
+    // The reply room the next request keeps, as the runner fits it: the model's output allowance, capped
+    // by what the prompt leaves. Mirrors `SessionModelRequest.outputLimit`, which a GUI plugin cannot
+    // import; both sides must agree or the bar shows room the request will not actually get.
+    const outputLimit = (() => {
+      if (!entry?.model || !limit || limit <= 0) return entry?.model?.limit.output ?? 0
+      const requested = Math.min(entry.model.limit.output > 0 ? entry.model.limit.output : 32_000, 256_000)
+      const room = Math.floor(limit * (1 - 0.01)) - used
+      return Math.min(requested, Math.max(1_024, room))
+    })()
 
     return {
       message,
@@ -498,6 +540,7 @@ export default function SessionContextTab(props: { session: MountedSession }) {
       cache: message.tokens.cache.read,
       cacheWrite: message.tokens.cache.write,
       limit,
+      outputLimit,
       pct: limit ? Math.round((used / limit) * 100) : null,
       providerLabel: entry?.provider.name ?? message.model.providerID,
       modelLabel: entry?.model?.name ?? message.model.id,
@@ -566,7 +609,9 @@ export default function SessionContextTab(props: { session: MountedSession }) {
 
   const perTurnTokens = createMemo(() => {
     const current = context()
-    const count = steps().length
+    // The step count comes from the whole Session, so the per-turn figure does not drift as the
+    // timeline loads older pages; the loaded rows are only a fallback before the read lands.
+    const count = scope()?.steps ?? steps().length
 
     if (!current?.used || !count) return
 
@@ -591,16 +636,21 @@ export default function SessionContextTab(props: { session: MountedSession }) {
   })
 
   // Everything this session spent on the output side. Output and reasoning are not part of
-  // the window's occupancy, so they are summed here instead of filling a bar segment.
-  const spentTokens = createMemo(() =>
-    steps().reduce(
+  // the window's occupancy, so they are summed here instead of filling a bar segment. The whole-Session
+  // totals come from the server aggregate; the loaded rows are only the fallback before it lands.
+  const spentTokens = createMemo(() => {
+    const whole = scope()
+
+    if (whole) return { output: whole.tokens.output, reasoning: whole.tokens.reasoning }
+
+    return steps().reduce(
       (total, step) => ({
         output: total.output + step.tokens.output,
         reasoning: total.reasoning + step.tokens.reasoning,
       }),
       { output: 0, reasoning: 0 },
-    ),
-  )
+    )
+  })
 
   const rateStats = createMemo(() => {
     const rates = steps().flatMap((step) => (step.rate === undefined ? [] : [step.rate]))
@@ -670,7 +720,13 @@ export default function SessionContextTab(props: { session: MountedSession }) {
     )
   })
 
+  // The Session's own size, not the loaded page's: these two numbers were the visible edge of reading
+  // the transcript store, growing as the reader scrolled up.
   const counts = createMemo(() => {
+    const whole = scope()
+
+    if (whole) return { loaded: whole.messages, turns: whole.turns }
+
     const all = messages()
     const user = all.reduce((count, message) => count + (message.type === "user" ? 1 : 0), 0)
 
@@ -750,7 +806,12 @@ export default function SessionContextTab(props: { session: MountedSession }) {
     if (!current?.limit) return
 
     const prompt = Math.min(current.used, current.limit)
-    const output = Math.min(current.tokens.output, current.limit - prompt)
+    // The reply's reservation, not the output already spent: the same formula the runner fits the
+    // request to (`SessionModelRequest.outputLimit`), so the bar shows the room the next reply keeps.
+    const reserve = Math.min(
+      Math.min(current.outputLimit, current.limit),
+      Math.max(current.limit - prompt, 0),
+    )
     const weights = composition()
 
     const part = (key: "System" | "History" | "Tools") =>
@@ -760,8 +821,8 @@ export default function SessionContextTab(props: { session: MountedSession }) {
       system: (part("System") / current.limit) * 100,
       history: (part("History") / current.limit) * 100,
       toolResults: (part("Tools") / current.limit) * 100,
-      output: (output / current.limit) * 100,
-      safety: ((current.limit - prompt - output) / current.limit) * 100,
+      output: (reserve / current.limit) * 100,
+      safety: ((current.limit - prompt - reserve) / current.limit) * 100,
       level: current.pct !== null && current.pct >= 90 ? "danger" : current.pct !== null && current.pct >= 70 ? "warn" : "normal",
     }
   })
@@ -957,7 +1018,12 @@ export default function SessionContextTab(props: { session: MountedSession }) {
             </span>
           </div>
 
-          <CompactionChart session={props.session} />
+          <CompactionChart
+            session={props.session}
+            points={scope()?.points ?? []}
+            compactions={scope()?.compactions ?? []}
+            turns={scope()?.turnsSinceCompaction ?? 0}
+          />
 
           <div class="grid grid-cols-2 overflow-hidden rounded-[10px] border border-v2-border-border-muted bg-v2-border-border-muted gap-px">
             <Tile
@@ -1026,6 +1092,9 @@ export default function SessionContextTab(props: { session: MountedSession }) {
             <span class="text-[12px] text-v2-text-text-faint">{context()?.providerLabel ?? "—"}</span>
           </div>
         </section>
+
+        {/* Layer assembly: frozen L1-L3 snapshot, live layers, and the version genealogy */}
+        <ContextAssembly session={props.session} />
 
         {/* Calls */}
         <section class="flex flex-col gap-2.5">

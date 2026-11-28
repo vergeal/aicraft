@@ -59,6 +59,8 @@ import { SessionModelTransport } from "./session/model-transport.js"
 import { llmClient } from "./effect/app-node-platform.js"
 import { Snapshot } from "./snapshot.js"
 import { Session } from "./session/session.js"
+import { SessionContextSnapshot } from "./session/context-snapshot.js"
+import { SessionContextWindow } from "./session/context-window.js"
 import { SessionDiff, TurnRangeError } from "./session/diff.js"
 import { LocationServiceMap } from "./location-service-map.js"
 import { FSUtil } from "@aicraft/util/fs-util"
@@ -252,6 +254,27 @@ export interface Interface {
     input: CompactInput,
   ) => Effect.Effect<SessionInbox.Compaction, NotFoundError | CompactionConflictError | ArchivedError>
   readonly wait: (id: SessionSchema.ID) => Effect.Effect<void, NotFoundError>
+  readonly advanceContext: (
+    id: SessionSchema.ID,
+  ) => Effect.Effect<SessionContextSnapshot.AdvanceResult, NotFoundError | ArchivedError>
+  /**
+   * Experimental: the frozen snapshot and its genealogy for the context panel. Read-only, so opening
+   * the panel never builds a snapshot or shifts the prompt prefix.
+   */
+  readonly inspectContext: (
+    sessionID: SessionSchema.ID,
+  ) => Effect.Effect<
+    Effect.Success<ReturnType<typeof SessionContextSnapshot.inspect>>,
+    NotFoundError | MessageDecodeError
+  >
+  /**
+   * Experimental: whole-Session totals for the context panel, computed by one aggregate in the database.
+   * Separate from `inspectContext` because it never touches the transcript: the panel's figures describe
+   * every message, not the page a client happens to have loaded.
+   */
+  readonly contextWindow: (
+    sessionID: SessionSchema.ID,
+  ) => Effect.Effect<SessionContextWindow.Info, NotFoundError>
   readonly active: Effect.Effect<ReadonlySet<SessionSchema.ID>>
   readonly background: (sessionID: SessionSchema.ID) => Effect.Effect<void, NotFoundError>
   readonly resume: (sessionID: SessionSchema.ID) => Effect.Effect<void, NotFoundError | SessionRunner.RunError>
@@ -466,6 +489,14 @@ const layer = Layer.effect(
         yield* result.get(sessionID)
         return yield* store.context(sessionID)
       }),
+      inspectContext: Effect.fn("Session.inspectContext")(function* (sessionID) {
+        yield* result.get(sessionID)
+        return yield* SessionContextSnapshot.inspect(db, sessionID)
+      }),
+      contextWindow: Effect.fn("Session.contextWindow")(function* (sessionID) {
+        yield* result.get(sessionID)
+        return yield* SessionContextWindow.get(db, sessionID)
+      }),
       diff: Effect.fn("Session.diff")(function* (input) {
         const session = yield* result.get(input.sessionID)
         const active = yield* execution.isActive(input.sessionID)
@@ -534,6 +565,7 @@ const layer = Layer.effect(
       move: moves.move,
       compact: (input) => sessions.forSession(input.sessionID).compact(input),
       wait: (sessionID) => sessions.forSession(sessionID).wait(),
+      advanceContext: (sessionID) => sessions.forSession(sessionID).advanceContext(),
       active: execution.active,
       background: Effect.fn("Session.background")(function* (sessionID) {
         yield* result.get(sessionID)

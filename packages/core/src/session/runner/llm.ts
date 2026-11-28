@@ -7,8 +7,10 @@ import { Database } from "../../database/database.js"
 import { Bus } from "../../bus.js"
 import { LocationLifecycle } from "../../location-lifecycle.js"
 import { InstructionState } from "../instruction-state.js"
+import { L6Settlement } from "../l6-settlement.js"
 import { SessionCompaction } from "../compaction.js"
 import { SessionContext } from "../context.js"
+import { SessionContextSnapshot } from "../context-snapshot.js"
 import { SessionEvent } from "../event.js"
 import { SessionInbox } from "../inbox.js"
 import { SessionBackground } from "../background.js"
@@ -34,7 +36,7 @@ import { effectiveName } from "../../tool/runtime.js"
 import { ToolOutput } from "../../tool-output.js"
 import { Plugin } from "../../plugin.js"
 import { PluginHooks } from "../../plugin/hooks.js"
-import { MAX_STEPS_PROMPT } from "./max-steps.js"
+import { SessionTurnSuppliers } from "../turn-suppliers.js"
 
 const CONTINUE_AFTER_INCOMPLETE_STREAM =
   "The previous response was interrupted. Continue from where you left off without repeating completed content."
@@ -149,6 +151,8 @@ const layer = Layer.effect(
                         initial: history.initial,
                         project: selected.project,
                         messages: history.messages,
+                        // The manual compaction is a real request; it must be measured the way the runner sends it.
+                        replayReasoning: SessionSchema.replayReasoning(selected.session.metadata),
                       },
                     })
                   }).pipe(
@@ -256,24 +260,54 @@ const layer = Layer.effect(
         }
         yield* compaction.precompute(Effect.succeed(loaded), estimate)
         const stepLimitReached = loaded.agent.info.steps !== undefined && step >= loaded.agent.info.steps
+        // The volatile parts are recomputed every step but only adopted when the snapshot is missing or stale; on a
+        // hit the prefix keeps its frozen bytes, so live project and session instructions never re-enter the request.
+        const snapshot = yield* SessionContextSnapshot.resolve(db, {
+          sessionID,
+          baselineEpoch: (yield* InstructionState.epochOf(db, sessionID)) ?? -1,
+          agentID: loaded.agent.id,
+          modelID: `${loaded.model.ref.providerID}/${loaded.model.ref.id}`,
+          // L2 tool declarations are frozen with the prefix: a hit replays the stored array even if
+          // the live registry changed (plugin install/unload), keeping system+tools byte-identical.
+          tools: loaded.tools.definitions,
+          // Frozen with the prefix: a compaction rebakes it, and that rebake is what the panel must
+          // show as L1 moving. `parts` alone cannot carry it — the baseline is not a volatile segment.
+          baseline: loaded.initial,
+          live: SessionModelRequest.volatileParts({
+            agent: loaded.agent.info,
+            tools: loaded.tools,
+            project: loaded.project,
+            sessionPrompt: loaded.session.prompt,
+            catalog: loaded.model.catalog,
+          }),
+        })
+        // Execution still goes through the live registry (`execute`), so a tool dropped from it
+        // answers unavailable while the request keeps advertising the frozen declaration.
+        const tools = { ...loaded.tools, definitions: snapshot.tools }
         const transcript = SessionModelRequest.baseTranscript({
           agent: loaded.agent.info,
           model: loaded.model,
-          tools: loaded.tools,
+          tools,
           initial: loaded.initial,
+          l4: loaded.l4,
           project: loaded.project,
           sessionPrompt: loaded.session.prompt,
           messages: loaded.messages,
+          volatile: snapshot.parts,
+          replayReasoning: loaded.replayReasoning,
         })
         const prepared = yield* context.request
           .primary({
             session: loaded.session,
             agent: loaded.agent.id,
             model: loaded.model,
-            tools: loaded.tools,
+            tools,
             system: transcript.system,
             messages: stepLimitReached
-              ? [...transcript.messages, Message.assistant(MAX_STEPS_PROMPT)]
+              ? // L8 tail channel (DESIGN §7): the text comes from the turn-supplier registry,
+                // which declares it byte-identical to the max-steps constant; shape and position
+                // of the injection are unchanged.
+                [...transcript.messages, Message.assistant(SessionTurnSuppliers.MAX_STEPS.text)]
               : transcript.messages,
             // Keep tool definitions on the final Step to preserve the provider's cached prefix.
             toolChoice: stepLimitReached ? "none" : undefined,
@@ -293,6 +327,31 @@ const layer = Layer.effect(
               injected: prepared.event.injected,
             })),
           )
+        // The L4 notices are now part of the request that is about to stream, so the ledger can record them
+        // as delivered: without this the same diff against the epoch baseline was re-rendered on every step
+        // until the next compaction (measured: a 9.3 KB Code Mode catalog restated on 10 steps in a row).
+        // A step that fails after this point still consumed them, which is correct — the request was built
+        // with the notice in it, and the retry rebuilds from `loaded` and would otherwise send it twice.
+        if (loaded.l4 !== undefined && loaded.l4.length > 0)
+          yield* InstructionState.markNotified(db, sessionID)
+        // L6 settlement belongs to the context system, not to the memory plugin: the plugin retrieves and
+        // reports the block, and what this conversation has already been told is assembly state. The
+        // watermark is scoped to the epoch, so a compaction — which folds the turns that carried these
+        // blocks into a summary — lets them be delivered again instead of staying suppressed.
+        const l6 = yield* L6Settlement.apply({
+          db,
+          sessionID,
+          epoch: (yield* InstructionState.epochOf(db, sessionID)) ?? 0,
+          messages: prepared.request.messages,
+          injected: prepared.injected,
+        })
+        if (l6.recorded.length > 0)
+          yield* L6Settlement.record({
+            db,
+            sessionID,
+            epoch: (yield* InstructionState.epochOf(db, sessionID)) ?? 0,
+            delivered: l6.recorded,
+          })
         // Advertised name to the mark the tool itself declares, so the part carries its icon with no UI table.
         const iconByName = new Map(
           (yield* registry.list()).flatMap((tool) =>
@@ -307,11 +366,14 @@ const layer = Layer.effect(
           model: loaded.model,
           context: [
             ...SessionModelRequest.contextSources(prepared.request.system),
-            ...SessionModelRequest.hookContextSources(prepared.injected),
+            ...SessionModelRequest.hookContextSources(l6.injected),
           ],
           toolIcon: (name) => iconByName.get(name),
           prepared: {
             ...prepared,
+            // The settled messages, not the hook's: what the model reads is the cut, so the step must stream
+            // this request and the transscript must audit it.
+            request: { ...prepared.request, messages: l6.messages },
             // A tool call can arrive during a reload; its permission check reads the session's agent.
             executeTool: (call) => plugins.awaitActivation.pipe(Effect.andThen(prepared.executeTool(call))),
           },

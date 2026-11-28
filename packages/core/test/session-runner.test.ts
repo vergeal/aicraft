@@ -55,7 +55,6 @@ import { PluginSupervisor } from "@aicraft/core/plugin/supervisor"
 import { Plugin } from "@aicraft/core/plugin"
 import { PluginHooks } from "@aicraft/core/plugin/hooks"
 import { PluginPromise } from "@aicraft/core/plugin/promise"
-import { OptimizePlugin } from "@aicraft/core/plugin/optimize"
 import { IdentityPlugin } from "@aicraft/core/plugin/identity"
 import { QuestionTool } from "@aicraft/core/tool/plugin/question"
 import { Agent } from "@aicraft/core/agent"
@@ -64,10 +63,19 @@ import { Document, Info } from "@aicraft/schema/config"
 import { ConfigCompaction } from "@aicraft/schema/config/compaction"
 import { Tool } from "@aicraft/core/tool"
 import type { Info as ToolInfo } from "@aicraft/schema/tool"
-import { InstructionStateTable, SessionInboxTable, SessionMessageTable, SessionTable } from "@aicraft/core/session/sql"
+import {
+  ContextLineageTable,
+  ContextSnapshotTable,
+  InstructionStateTable,
+  SessionInboxTable,
+  SessionMessageTable,
+  SessionTable,
+} from "@aicraft/core/session/sql"
 import { InstructionEntry } from "@aicraft/core/session/instruction-entry"
 import { SessionStore } from "@aicraft/core/session/store"
 import { Instructions } from "@aicraft/core/instructions/index"
+import { LayerViolation } from "@aicraft/context"
+import { ToolGuidance } from "@aicraft/core/instructions/tool-guidance"
 import { InstructionBuiltIns } from "@aicraft/core/instructions/builtins"
 import { InstructionDiscovery } from "@aicraft/core/instruction-discovery"
 import { SkillInstructions } from "@aicraft/core/skill/instructions"
@@ -88,7 +96,7 @@ import { permissionLayer } from "./lib/permission"
 import { agentHost, modelHost, host, noProviders } from "./plugin/host"
 import { CodeModeInstructions } from "@aicraft/core/codemode/instructions"
 
-const emptyCodeMode = `${CodeModeInstructions.render({ total: 0, shown: 0, namespaces: [] })}\n\n`
+const emptyCodeMode = `${CodeModeInstructions.render({ total: 0, namespaces: [] })}\n\n`
 type ToolBarrier = {
   readonly count: number
   readonly started: Deferred.Deferred<void>
@@ -131,6 +139,9 @@ const identity = (providerID: string, id: string) =>
 const fakeIdentity = identity("fake", "fake-model")
 const replacementIdentity = identity("fake", "replacement")
 const gptIdentity = identity("openai", "gpt-5")
+// P4: tool-guidance is an instruction-ledger source, so the assembled baseline is one joined part; the
+// model-identity block is a separate frozen volatile part that rides right after the agent part.
+const ledger = (entries: string) => [ToolGuidance.guidance, entries].join("\n\n")
 const replacementModel = testModel("replacement")
 const compactModel = testModel("compact", { context: 4_000, output: 50 })
 const fullOutputModel = testModel("full-output", { context: 262_144, output: 262_144 })
@@ -546,9 +557,7 @@ const setup = Effect.gen(function* () {
     provider: noProviders,
     session: { hook: (name, callback) => hooks.register("session", name, callback) },
   })
-  yield* Effect.forEach(OptimizePlugin.Plugins, (plugin) => plugin.effect(pluginHost), {
-    discard: true,
-  })
+  // P4: the OptimizePlugin prompt hooks are gone; IdentityPlugin stays activated to prove it is inert.
   yield* IdentityPlugin.Plugin.effect(pluginHost)
   yield* agents.transform((editor) => {
     editor.update(Agent.ID.make("build"), (agent) => {
@@ -685,7 +694,11 @@ const incompleteStream = () =>
   })
 
 const INCOMPLETE_STREAM_CONTINUATION =
-  "The previous reply was interrupted. Continue from where it stopped without repeating work that is already done."
+  "The previous response was interrupted. Continue from where you left off without repeating completed content."
+
+// Model-visible replay note from to-llm-message (DESIGN §1.1 rule 2).
+const REASONING_NOTE =
+  "Note: the following is the assistant's private reasoning from an interrupted turn, not part of its final answer."
 
 const providerRejected = (input: { readonly message: string; readonly classification?: "context-overflow" }) =>
   new AIError({ reason: new InvalidRequestError(input) })
@@ -719,6 +732,18 @@ const messageTexts = (request: LLMRequest, role: "user" | "system") =>
 const userTexts = (request: LLMRequest) => messageTexts(request, "user")
 const systemTexts = (request: LLMRequest) => messageTexts(request, "system")
 const messageRoles = (request: LLMRequest | undefined) => request?.messages.map((message) => message.role)
+
+// Everything after the baseline part is the L4 notice segment. The baseline is the only part tagged with
+// `metadata.experimental.instructions`, and each notice part carries its instruction key in its sources.
+const l4Sources = (request: LLMRequest | undefined) => {
+  const system = request?.system ?? []
+  const baseline = system.findLastIndex((part) => part.metadata?.experimental !== undefined)
+  return system.slice(baseline + 1).flatMap((part) => {
+    const context = (part.metadata?.context ?? {}) as { sources?: ReadonlyArray<{ key: string; text: string }> }
+    return context.sources ?? []
+  })
+}
+const l4Texts = (request: LLMRequest | undefined) => l4Sources(request).map((source) => source.text)
 
 const recordedEventTypes = (id: Session.ID) =>
   Effect.gen(function* () {
@@ -1419,6 +1444,148 @@ describe("SessionRunnerLLM", () => {
     ])
   })
 
+  scenario("returns an unavailable result after a hot tool unload without reshaping the prefix", function* (s) {
+    // P5 acceptance ①: a plugin tool that was advertised, then hot-unloaded, is dead. The next
+    // request must keep its frozen system prefix byte-identical (a tool leaving the registry may
+    // not reshape the cache), the model gets an explicit unavailable result instead of a defect,
+    // and the step continues so the model can change course.
+    const registry = yield* Tool.Service
+    const scope = yield* Scope.make()
+    const executions: string[] = []
+    yield* transformTools(
+      registry,
+      {
+        mortal: {
+          name: "mortal",
+          description: "Served until hot-unloaded",
+          input: Schema.Struct({}),
+          output: Schema.Struct({ value: Schema.String }),
+          execute: () => Effect.sync(() => executions.push("alive")).pipe(Effect.as({ output: { value: "alive" } })),
+        },
+      },
+      { codemode: false },
+    ).pipe(Scope.provide(scope))
+    yield* s.admit("Use the mortal tool")
+    yield* s.llm.push(
+      TestLLM.toolCall("call-alive", "mortal", {}),
+      TestLLM.toolCall("call-dead", "mortal", {}),
+      TestLLM.text("Recovered without the tool", "text-recovered"),
+    )
+
+    const run = yield* s.resumePaused
+    yield* Scope.close(scope, Exit.void)
+    yield* run.finish
+
+    expect(executions).toEqual(["alive"])
+    const requests = s.requests
+    expect(requests.length).toBeGreaterThanOrEqual(3)
+    // The unload changed the live toolset but not the frozen snapshot: every later step reuses the
+    // same system and tool bytes, so the provider cache keeps its read.
+    expect(requests.at(-1)?.system).toEqual(requests[1]?.system)
+    expect(requests.at(-1)?.tools).toEqual(requests[1]?.tools)
+    expect(yield* s.context).toMatchObject([
+      Expected.user("Use the mortal tool"),
+      Expected.assistant({}, [
+        Expected.completedTool({ id: "call-alive" }, { content: [Expected.text('{"value":"alive"}')] }),
+      ]),
+      Expected.assistant({}, [
+        Expected.failedTool(
+          { id: "call-dead" },
+          {
+            error: {
+              type: "tool.execution",
+              message: 'No tool named "mortal" is currently available. Please use a tool from the available tool list.',
+            },
+          },
+        ),
+      ]),
+      Expected.assistant({ finish: "stop" }, [Expected.text("Recovered without the tool")]),
+    ])
+  })
+
+  scenario("refuses a request whose context hook rewrites the frozen prefix", function* (s) {
+    // P3 acceptance ④ / P5 acceptance ③: violating the frozen segment is not a warn-and-send path.
+    // The deliberate drift surfaces as a LayerViolation defect and the request never reaches the
+    // transport, so a plugin cannot silently corrupt provider cache accounting.
+    const hooks = yield* PluginHooks.Service
+    yield* hooks.register("session", "context", (event) =>
+      Effect.sync(() => {
+        event.system[0] = { ...event.system[0]!, text: "drifted prefix" }
+      }),
+    )
+    yield* s.admit("Tamper with the prefix")
+    yield* s.llm.push(TestLLM.text("Should never arrive", "text-never"))
+
+    const exit = yield* s.resume.pipe(Effect.exit)
+
+    expect(exit._tag).toBe("Failure")
+    if (exit._tag === "Failure") {
+      const defects = exit.cause.reasons.flatMap((reason) => (Cause.isDieReason(reason) ? [reason.defect] : []))
+      expect(defects.some((defect) => defect instanceof LayerViolation)).toBe(true)
+    }
+    expect(s.requests).toHaveLength(0)
+  })
+
+  scenario("keeps the system and tool prefix byte-identical across a 50-round conversation", function* (s) {
+    // PLAN 终验: one long conversation with no compaction and no advance — every request must repeat
+    // the previous system+tools prefix byte for byte, so the provider cache reads the whole prefix
+    // instead of rebilling it. (Cache-read accounting itself needs a real provider; this pins the
+    // bytes that make the hit possible.)
+    const rounds = 50
+    for (let round = 0; round < rounds; round++) {
+      yield* s.admit(`Round ${round}`)
+      yield* s.llm.push(TestLLM.text(`Reply ${round}`, `text-${round}`))
+      yield* s.resume
+    }
+
+    expect(s.requests).toHaveLength(rounds)
+    const first = s.requests[0]!
+    for (const request of s.requests.slice(1)) {
+      expect(request.system).toEqual(first.system)
+      expect(request.tools).toEqual(first.tools)
+    }
+  })
+
+  scenario("keeps memory retrieval out of durable history", function* (s) {
+    // L6 is a dynamic layer: a retrieval block rides the system tail of the request it was
+    // supplied for and is never written into L3, so withdrawing or compacting history cannot
+    // resurrect stale memories as conversation turns.
+    const hooks = yield* PluginHooks.Service
+    const block = "# Relevant memories\n- prefers tabs over spaces"
+    yield* hooks.register("session", "context", (event) =>
+      Effect.sync(() => {
+        event.system.push(SystemPart.make(block))
+      }),
+    )
+    yield* s.admit("First")
+    yield* s.llm.push(TestLLM.text("Done", "text-memory"))
+    yield* s.resume
+
+    expect(s.requests.at(-1)?.system.map((part) => part.text)).toContain(block)
+    expect(JSON.stringify(yield* s.messages)).not.toContain("prefers tabs over spaces")
+  })
+
+  scenario("keeps the frozen prefix across a committed revert and replays the marker", function* (s) {
+    // The requested L3 contract: revert never deletes or rewinds. The withdrawn turns stay, the
+    // marker joins L3 as an append, and system+tools keep their bytes so the cache survives.
+    const first = yield* s.runPrompt("First")
+    yield* s.runPrompt("Second")
+    const before = s.requests.at(-1)!
+    yield* s.bus.publish(SessionEvent.RevertEvent.Staged, {
+      sessionID,
+      revert: { messageID: first.id, files: [] },
+    })
+    yield* s.session.revert.commit(sessionID)
+    yield* s.runPrompt("Third")
+
+    const after = s.requests.at(-1)!
+    expect(after.system).toEqual(before.system)
+    expect(after.tools).toEqual(before.tools)
+    // The marker is durable history, and the withdrawn turn is still there.
+    expect(JSON.stringify(yield* s.messages)).toContain(`reverted this conversation to message ${first.id}`)
+    expect(JSON.stringify(yield* s.messages)).toContain("Second")
+  })
+
   scenario("starts a real runner step after default prompt recording", function* (s) {
     const message = yield* s.session.prompt({
       sessionID,
@@ -1486,7 +1653,10 @@ describe("SessionRunnerLLM", () => {
     expect(instructionEvents[1]?.metadata).toBeUndefined()
   })
 
-  scenario("surfaces project instruction edits in the next request", function* (s) {
+  scenario("freezes project instruction edits in the prefix until the epoch advances", function* (s) {
+    // Two prompts before the edit: the first initializes instruction state, the second proves the epoch is
+    // settled so the snapshot is built against the steady baseline.
+    yield* s.runPrompt("Warmup")
     yield* s.runPrompt("First")
     expect(s.requests.at(-1)?.system.some((part) => part.text.includes("# Project instructions"))).toBe(false)
 
@@ -1495,37 +1665,117 @@ describe("SessionRunnerLLM", () => {
     yield* s.project.resolve(AbsolutePath.make("/project"), { persist: true })
     yield* s.db.update(ProjectTable).set({ prompt: "Prefer bun over npm." }).run().pipe(Effect.orDie)
 
+    // The snapshot freezes the volatile prefix: a mid-session edit waits for the epoch advance instead of
+    // splitting the provider cache on every step. The change surfaces as an L4 notice, never a timeline message.
     yield* s.runPrompt("Second")
-    const request = s.requests.at(-1)!
+    const frozen = s.requests.at(-1)!
+    expect(frozen.system.some((part) => part.text.includes("Prefer bun over npm."))).toBe(false)
+    expect(l4Sources(frozen).some((source) => source.key === "core/project")).toBe(true)
+    expect(l4Texts(frozen).some((text) => text.includes("The project instructions changed"))).toBe(true)
+    expect(systemTexts(frozen)).toEqual([])
 
-    // The newest text rides in the system prompt instead of the frozen baseline, so the next request is already
-    // synchronized rather than relying on the notice alone.
+    yield* s.db
+      .update(InstructionStateTable)
+      .set({ epoch_start: 100000 })
+      .where(eq(InstructionStateTable.session_id, sessionID))
+      .run()
+      .pipe(Effect.orDie)
+    yield* s.runPrompt("Third")
     expect(
-      request.system.some(
-        (part) => part.text.includes("# Project instructions") && part.text.includes("Prefer bun over npm."),
-      ),
+      s.requests
+        .at(-1)!
+        .system.some((part) => part.text.includes("# Project instructions") && part.text.includes("Prefer bun over npm.")),
     ).toBe(true)
-    expect(systemTexts(request).some((text) => text.includes("The project instructions changed"))).toBe(true)
   })
 
-  scenario("reads the session's own instructions for each request", function* (s) {
+  scenario("freezes session prompt edits in the prefix until the epoch advances", function* (s) {
     const systemTexts = () => s.requests.at(-1)?.system.map((part) => part.text) ?? []
     const sessionInstruction = () => systemTexts().findIndex((text) => text.startsWith("# Session instructions"))
 
+    yield* s.runPrompt("Warmup")
     yield* s.runPrompt("First")
     expect(sessionInstruction()).toBe(-1)
 
     yield* s.session.setPrompt({ sessionID, prompt: "Use the staging API." }).pipe(Effect.orDie)
+    // Snapshot hit keeps the prefix byte-stable; the edit waits for a version advance.
     yield* s.runPrompt("Second")
+    expect(sessionInstruction()).toBe(-1)
 
+    const advanceEpoch = () =>
+      s.db
+        .update(InstructionStateTable)
+        .set({ epoch_start: 100000 })
+        .where(eq(InstructionStateTable.session_id, sessionID))
+        .run()
+        .pipe(Effect.orDie)
+    yield* advanceEpoch()
+    yield* s.runPrompt("Third")
     expect(sessionInstruction()).toBeGreaterThan(-1)
     expect(systemTexts()[sessionInstruction()]).toContain("Use the staging API.")
     // The baseline carries the date and environment, so it stays last.
     expect(sessionInstruction()).toBeLessThan(systemTexts().findIndex((text) => text.includes(s.systemBaseline)))
 
     yield* s.session.setPrompt({ sessionID, prompt: "" }).pipe(Effect.orDie)
-    yield* s.runPrompt("Third")
+    yield* s.runPrompt("Fourth")
+    expect(sessionInstruction()).toBeGreaterThan(-1)
+
+    yield* s.db
+      .update(InstructionStateTable)
+      .set({ epoch_start: 200000 })
+      .where(eq(InstructionStateTable.session_id, sessionID))
+      .run()
+      .pipe(Effect.orDie)
+    yield* s.runPrompt("Fifth")
     expect(sessionInstruction()).toBe(-1)
+  })
+
+  scenario("manual advance promotes pending edits to the prefix without moving the epoch", function* (s) {
+    yield* s.runPrompt("Warmup")
+    yield* s.runPrompt("First")
+    yield* s.project.resolve(AbsolutePath.make("/project"), { persist: true })
+    yield* s.db.update(ProjectTable).set({ prompt: "Prefer bun over npm." }).run().pipe(Effect.orDie)
+
+    // Before the advance the edit stays frozen in the prefix and only the L4 notice reports it.
+    yield* s.runPrompt("Second")
+    const frozen = s.requests.at(-1)!
+    expect(frozen.system.some((part) => part.text.includes("Prefer bun over npm."))).toBe(false)
+    expect(l4Texts(frozen).some((text) => text.includes("The project instructions changed"))).toBe(true)
+
+    const advanced = yield* s.session.advanceContext(sessionID).pipe(Effect.orDie)
+    expect(advanced.rebuiltAt).toBe("pending")
+    expect(advanced.settled).toEqual(["core/project"])
+    // Audit: the cache break this advance causes is announced with its reason (PLAN P2 ④).
+    expect(advanced.lineage.bumpReason).toBe("advance")
+
+    // The deferred rebuild runs on the next step: the prefix now carries the edit and the
+    // settled ledger empties the notice. The epoch clock stays where it was (dual-clock).
+    yield* s.runPrompt("Third")
+    const promoted = s.requests.at(-1)!
+    expect(
+      promoted.system.some(
+        (part) => part.text.includes("# Project instructions") && part.text.includes("Prefer bun over npm."),
+      ),
+    ).toBe(true)
+    expect(l4Texts(promoted)).toEqual([])
+
+    const row = yield* s.db
+      .select()
+      .from(ContextSnapshotTable)
+      .where(eq(ContextSnapshotTable.session_id, sessionID))
+      .get()
+      .pipe(Effect.orDie)
+    expect(row?.pending_advance).toBe(false)
+    const archive = yield* s.db
+      .select()
+      .from(ContextLineageTable)
+      .where(eq(ContextLineageTable.session_id, sessionID))
+      .orderBy(asc(ContextLineageTable.prefix_version))
+      .all()
+      .pipe(Effect.orDie)
+    expect(archive.map((line) => [line.prefix_version, line.bump_reason, line.epoch])).toEqual([
+      [1, "initial", 1],
+      [2, "advance", 1],
+    ])
   })
 
   scenario("retries the first request after system context becomes available", function* (s) {
@@ -1809,17 +2059,19 @@ describe("SessionRunnerLLM", () => {
       const continued = s.requests.at(-1)
       if (!continued) throw new Error("Expected continuation request")
       expect(continued.messages[0]).toEqual(replacement[0])
-      expect(continued.system.map((part) => part.text)).toContain("Checkpoint instructions")
-      expect(systemTexts(continued)).toEqual(["Newest instructions"])
+      expect(continued.system.map((part) => part.text)).toContain(ledger("Checkpoint instructions"))
+      // The later edit arrives as a replaced L4 notice instead of a chronological message.
+      expect(l4Texts(continued)).toEqual(["Newest instructions"])
+      expect(systemTexts(continued)).toEqual([])
 
       const forked = yield* s.session.fork({ sessionID, before: after.id })
       yield* s.session.prompt({ sessionID: forked.id, text: "Fork prompt", resume: false })
       yield* s.session.resume(forked.id)
       expect(s.requests.at(-1)?.messages[0]).toEqual(replacement[0])
-      expect(s.requests.at(-1)?.system.map((part) => part.text)).toContain("Newest instructions")
-      expect(s.requests.at(-1)?.messages.filter((message) => message.role === "system")).toEqual([
-        Message.system("Newest instructions"),
-      ])
+      expect(s.requests.at(-1)?.system.map((part) => part.text)).toContain(ledger("Newest instructions"))
+      // The fork's baseline already holds the newest value, so no notice rides along in either segment.
+      expect(s.requests.at(-1)?.messages.filter((message) => message.role === "system")).toEqual([])
+      expect(l4Texts(s.requests.at(-1)!)).toEqual([])
       expect(
         (yield* s.session.messages({ sessionID: forked.id })).find((message) => message.type === "compaction"),
       ).toMatchObject({ native })
@@ -1829,20 +2081,20 @@ describe("SessionRunnerLLM", () => {
       yield* s.session.prompt({ sessionID: forked.id, text: "Switched fork", resume: false })
       yield* s.session.resume(forked.id)
       expect(s.requests.at(-1)?.messages[0]?.content).toEqual([Message.text("Original request")])
-      expect(s.requests.at(-1)?.messages.filter((message) => message.role === "system")).toEqual([
-        Message.system("Newest instructions"),
-      ])
+      expect(s.requests.at(-1)?.messages.filter((message) => message.role === "system")).toEqual([])
       s.currentModel = original
 
       yield* s.bus.publish(SessionEvent.RevertEvent.Committed, { sessionID, to: checkpoint.id })
       yield* s.runPrompt("After revert")
+      // L3 is append-only: the checkpoint and the withdrawn turns stay durable, so the native
+      // window still leads the replay and the marker is the only new record.
       expect(
         s.requests
           .at(-1)
           ?.messages.flatMap((message) => [...message.content])
           .some((part) => part.type === "compaction"),
-      ).toBe(false)
-      expect(s.requests.at(-1)?.messages[0]?.content).toEqual([Message.text("Original request")])
+      ).toBe(true)
+      expect(s.requests.at(-1)?.messages[0]).toEqual(replacement[0])
       expect(
         (yield* s.session.messages({ sessionID: forked.id })).find((message) => message.type === "compaction"),
       ).toMatchObject({ native })
@@ -1866,10 +2118,11 @@ describe("SessionRunnerLLM", () => {
     yield* s.session.prompt({ sessionID: forked.id, text: "Forked", resume: false })
     yield* s.session.resume(forked.id)
 
-    expect(s.requests.at(-1)?.system.map((part) => part.text)).toEqual([defaultSystem, fakeIdentity, "Latest context"])
-    // Copied history keeps the frozen chronological update; no new update is emitted.
-    expect(systemTexts(s.requests.at(-1)!)).toContain("Changed context")
-    expect(systemTexts(s.requests.at(-1)!)).not.toContain("Latest context")
+    expect(s.requests.at(-1)?.system.map((part) => part.text)).toEqual([defaultSystem, fakeIdentity, ledger("Latest context")])
+    // The copied history carries no notice: events hold ledger deltas only, and the fork's baseline
+    // already holds the newest value, so its own L4 segment is empty.
+    expect(systemTexts(s.requests.at(-1)!)).toEqual([])
+    expect(l4Texts(s.requests.at(-1)!)).toEqual([])
 
     const recorded = yield* s.db
       .select()
@@ -1929,7 +2182,7 @@ describe("SessionRunnerLLM", () => {
     yield* s.resume
 
     expect(s.requests).toHaveLength(1)
-    expect(s.requests[0]?.system.map((part) => part.text)).toEqual([defaultSystem, fakeIdentity, "Initial context"])
+    expect(s.requests[0]?.system.map((part) => part.text)).toEqual([defaultSystem, fakeIdentity, ledger("Initial context")])
     expect(messageRoles(s.requests[0])).toEqual(["user", "user"])
     // The projected row is authoritative: a missing row admits a fresh baseline
     // instead of rebuilding from durable events.
@@ -1946,7 +2199,7 @@ describe("SessionRunnerLLM", () => {
     })
   })
 
-  scenario("keeps the initial instructions stable and derives a chronological update from values", function* (s) {
+  scenario("keeps the initial instructions stable and replaces the L4 notice as values change", function* (s) {
     yield* s.runPrompt("First")
     s.systemBaseline = "Changed context"
     yield* s.runPrompt("Second")
@@ -1967,21 +2220,21 @@ describe("SessionRunnerLLM", () => {
       "toolChoice",
       "cache",
       "tools",
-      "system",
     ] as const)
       expect(s.requests[1][field]).toEqual(s.requests[0][field])
     expect(s.requests[0].messages).toHaveLength(1)
     expect(s.requests[1].messages.slice(0, 1)).toEqual([...s.requests[0].messages])
+    // The baseline stays byte-stable; the net change trails it as a replaceable L4 notice.
     expect(s.requests.map((request) => request.system.map((part) => part.text))).toEqual([
-      [defaultSystem, fakeIdentity, "Initial context"],
-      [defaultSystem, fakeIdentity, "Initial context"],
+      [defaultSystem, fakeIdentity, ledger("Initial context")],
+      [defaultSystem, fakeIdentity, ledger("Initial context"), "Changed context"],
     ])
-    expect(messageRoles(s.requests[1])).toEqual(["user", "system", "user"])
-    expect(s.requests[1]?.messages.at(1)?.content).toEqual([Expected.text("Changed context")])
-    // The chronological update is a durable client-visible system message.
-    const messages = yield* s.messages
-    expect(messages).toHaveLength(3)
-    expect(messages[1]).toMatchObject({ type: "system", text: "Changed context" })
+    expect(messageRoles(s.requests[1])).toEqual(["user", "user"])
+    expect(l4Sources(s.requests[1])).toEqual([
+      expect.objectContaining({ key: "test/context", text: "Changed context" }),
+    ])
+    // The net change is no longer projected as a durable client-visible system message.
+    expect(yield* s.messages).toHaveLength(2)
 
     const updates = yield* s.db
       .select({ data: EventTable.data })
@@ -1998,10 +2251,9 @@ describe("SessionRunnerLLM", () => {
     expect(updates[1]?.data).toEqual({
       sessionID,
       delta: { "test/context": Instructions.hash("Changed context") },
-      text: "Changed context",
     })
     yield* replaySessionProjection(sessionID)
-    expect(yield* s.messages).toHaveLength(3)
+    expect(yield* s.messages).toHaveLength(2)
   })
 
   scenario("keeps the system prompt stable across a committed revert", function* (s) {
@@ -2010,7 +2262,7 @@ describe("SessionRunnerLLM", () => {
     yield* s.runPrompt("Second")
     const third = yield* s.runPrompt("Third")
     const before = s.requests.at(-1)?.system.map((part) => part.text)
-    expect(before).toEqual([defaultSystem, fakeIdentity, "Initial context"])
+    expect(before).toEqual([defaultSystem, fakeIdentity, ledger("Initial context"), "Changed context"])
 
     yield* s.bus.publish(SessionEvent.RevertEvent.Committed, { sessionID, to: third.id })
     yield* s.runPrompt("Fourth")
@@ -2018,18 +2270,24 @@ describe("SessionRunnerLLM", () => {
     expect(s.requests.at(-1)?.system.map((part) => part.text)).toEqual(before)
   })
 
-  scenario("resyncs the instruction state when a committed revert removes an update", function* (s) {
+  scenario("keeps instruction updates in place when a committed revert is stamped", function* (s) {
     yield* s.runPrompt("First")
     s.systemBaseline = "Changed context"
     const second = yield* s.runPrompt("Second")
     s.systemBaseline = "Latest context"
     yield* s.runPrompt("Third")
 
-    // The "Latest context" update is delivered with "Third", after the boundary.
+    // The revert no longer rewinds instruction state: the baseline stays Initial and the newest
+    // update keeps riding the L4 notice, while the withdrawn turns stay in L3.
     yield* s.bus.publish(SessionEvent.RevertEvent.Committed, { sessionID, to: second.id })
     yield* s.runPrompt("Fourth")
 
-    expect(s.requests.at(-1)?.system.map((part) => part.text)).toEqual([defaultSystem, fakeIdentity, "Latest context"])
+    expect(s.requests.at(-1)?.system.map((part) => part.text)).toEqual([
+      defaultSystem,
+      fakeIdentity,
+      ledger("Initial context"),
+      "Latest context",
+    ])
   })
 
   scenario("uses the selected model family prompt when the agent does not override it", function* (s) {
@@ -2041,8 +2299,7 @@ describe("SessionRunnerLLM", () => {
 
     expect(s.requests.at(-1)?.system.map((part) => part.text)).toEqual([
       expect.stringContaining("# Delegation"),
-      gptIdentity,
-      "Initial context",
+      gptIdentity, ledger("Initial context"),
     ])
   })
 
@@ -2062,8 +2319,7 @@ describe("SessionRunnerLLM", () => {
 
     expect(s.requests.at(-1)?.system.map((part) => part.text)).toEqual([
       expect.stringContaining("# Delegation"),
-      gptIdentity,
-      "Initial context",
+      gptIdentity, ledger("Initial context"),
     ])
   })
 
@@ -2082,8 +2338,7 @@ describe("SessionRunnerLLM", () => {
 
     expect(s.requests.at(-1)?.system.map((part) => part.text)).toEqual([
       "Build agent instructions",
-      fakeIdentity,
-      "Initial context",
+      fakeIdentity, ledger("Initial context"),
     ])
   })
 
@@ -2107,8 +2362,7 @@ describe("SessionRunnerLLM", () => {
 
     expect(s.requests.at(-1)?.system.map((part) => part.text)).toEqual([
       "Reviewer instructions",
-      fakeIdentity,
-      "Initial context",
+      fakeIdentity, ledger("Initial context"),
     ])
     expect((yield* s.messages)[0]).toMatchObject({ type: "assistant", agent: "reviewer" })
   })
@@ -2134,8 +2388,7 @@ describe("SessionRunnerLLM", () => {
 
     expect(s.requests.at(-1)?.system.map((part) => part.text)).toEqual([
       "Reviewer instructions",
-      fakeIdentity,
-      "Initial context",
+      fakeIdentity, ledger("Initial context"),
     ])
     expect((yield* s.messages)[0]).toMatchObject({ type: "assistant", agent: "reviewer" })
   })
@@ -2178,10 +2431,12 @@ describe("SessionRunnerLLM", () => {
     yield* s.runPrompt("Second")
 
     expect(s.requests.map((request) => request.system.map((part) => part.text))).toEqual([
-      [defaultSystem, fakeIdentity, "Build skills\n\nInitial context"],
-      [defaultSystem, fakeIdentity, "Build skills\n\nInitial context"],
+      [defaultSystem, fakeIdentity, ledger("Build skills\n\nInitial context")],
+      [defaultSystem, fakeIdentity, ledger("Build skills\n\nInitial context"), "Reviewer skills"],
     ])
-    expect(systemTexts(s.requests[1])).toContainEqual(expect.stringContaining("Reviewer skills"))
+    // The switched agent's guidance arrives as a replaced L4 notice, not a chronological message.
+    expect(l4Sources(s.requests[1])).toEqual([expect.objectContaining({ key: "test/skill-guidance" })])
+    expect(l4Texts(s.requests[1])).toEqual([expect.stringContaining("Reviewer skills")])
   })
 
   scenario("keeps the sampled agent when selection changes during observation", function* (s) {
@@ -2201,7 +2456,7 @@ describe("SessionRunnerLLM", () => {
     yield* s.runPrompt("First")
 
     expect(s.requests.map((request) => request.system.map((part) => part.text))).toEqual([
-      [defaultSystem, fakeIdentity, "Build skills\n\nInitial context"],
+      [defaultSystem, fakeIdentity, ledger("Build skills\n\nInitial context")],
     ])
   })
 
@@ -2220,20 +2475,20 @@ describe("SessionRunnerLLM", () => {
     yield* s.runPrompt("First")
     expect(s.requests.map((request) => request.model)).toEqual([model])
     expect(s.requests.map((request) => request.system.map((part) => part.text))).toEqual([
-      [defaultSystem, fakeIdentity, "Initial context"],
+      [defaultSystem, fakeIdentity, ledger("Initial context")],
     ])
   })
 
-  scenario("admits removed context as a chronological System message", function* (s) {
+  scenario("admits removed context as a replaced L4 notice", function* (s) {
     yield* s.runPrompt("First")
     s.systemRemoved = true
     yield* s.runPrompt("Second")
 
-    expect(messageRoles(s.requests[1])).toEqual(["user", "system", "user"])
-    expect(s.requests[1]?.messages.at(1)?.content).toEqual([
-      Expected.text("System context source removed: test/context"),
+    expect(messageRoles(s.requests[1])).toEqual(["user", "user"])
+    expect(l4Sources(s.requests[1])).toEqual([
+      expect.objectContaining({ key: "test/context", text: "System context source removed: test/context" }),
     ])
-    expect(yield* s.messages).toHaveLength(3)
+    expect(yield* s.messages).toHaveLength(2)
   })
 
   scenario("renders API context entries through add, change, and removal", function* (s) {
@@ -2245,7 +2500,7 @@ describe("SessionRunnerLLM", () => {
     expect(s.requests[0]?.system.map((part) => part.text)).toEqual([
       defaultSystem,
       fakeIdentity,
-      ["Initial context", "", '<context key="deploy-target">', "production", "</context>"].join("\n"),
+      ledger(["Initial context", "", '<context key="deploy-target">', "production", "</context>"].join("\n")),
     ])
     // Each source stays keyed, so a provider can leave out what its own harness already supplies.
     // `testLLM` strips the empty Code Mode notice from the text only.
@@ -2257,33 +2512,29 @@ describe("SessionRunnerLLM", () => {
       ],
     })
 
-    // Non-string JSON pretty-prints; the change narrates as a System update.
+    // Non-string JSON pretty-prints; the change narrates through the L4 notice segment.
     yield* contextEntries.put({ sessionID, key: "deploy-target", value: { region: "us-east-1" } })
     yield* s.runPrompt("Second")
 
-    expect(messageRoles(s.requests[1])).toEqual(["user", "system", "user"])
-    expect(s.requests[1]?.messages.at(1)?.content).toEqual([
-      Expected.text(
-        [
-          'The context under "deploy-target" changed and supersedes the previous value:',
-          '<context key="deploy-target">',
-          "{",
-          '  "region": "us-east-1"',
-          "}",
-          "</context>",
-        ].join("\n"),
-      ),
+    expect(messageRoles(s.requests[1])).toEqual(["user", "user"])
+    expect(l4Texts(s.requests[1])).toEqual([
+      [
+        'The context under "deploy-target" changed and supersedes the previous value:',
+        '<context key="deploy-target">',
+        "{",
+        '  "region": "us-east-1"',
+        "}",
+        "</context>",
+      ].join("\n"),
     ])
     expect(yield* contextEntries.list(sessionID)).toEqual([{ key: "deploy-target", value: { region: "us-east-1" } }])
 
-    // Deleting the row announces removal through the stored removal text.
+    // Deleting the row announces removal through the stored removal text; the change notice is replaced.
     yield* contextEntries.remove({ sessionID, key: "deploy-target" })
     yield* s.runPrompt("Third")
 
-    expect(messageRoles(s.requests[2])).toEqual(["user", "system", "user", "system", "user"])
-    expect(s.requests[2]?.messages.at(-2)?.content).toEqual([
-      Expected.text('The context under "deploy-target" no longer applies. Ignore it.'),
-    ])
+    expect(messageRoles(s.requests[2])).toEqual(["user", "user", "user"])
+    expect(l4Texts(s.requests[2])).toEqual(['The context under "deploy-target" no longer applies. Disregard it.'])
     expect(yield* contextEntries.list(sessionID)).toEqual([])
   })
 
@@ -2295,15 +2546,14 @@ describe("SessionRunnerLLM", () => {
     yield* entries.put({ sessionID, key: "nullable", value: null })
     yield* s.runPrompt("Second")
 
-    expect(s.requests[1]?.messages.at(1)?.content).toEqual([
-      Expected.text(
-        [
-          'The context under "nullable" changed and supersedes the previous value:',
-          '<context key="nullable">',
-          "null",
-          "</context>",
-        ].join("\n"),
-      ),
+    // The changed entry narrates through the L4 notice segment instead of a chronological message.
+    expect(l4Texts(s.requests[1])).toEqual([
+      [
+        'The context under "nullable" changed and supersedes the previous value:',
+        '<context key="nullable">',
+        "null",
+        "</context>",
+      ].join("\n"),
     ])
     expect(yield* entries.list(sessionID)).toEqual([{ key: "nullable", value: null }])
   })
@@ -2341,23 +2591,18 @@ describe("SessionRunnerLLM", () => {
     yield* s.runPrompt("Third")
 
     expect(s.requests.map((request) => request.system.map((part) => part.text))).toEqual([
-      [defaultSystem, fakeIdentity, "Initial context"],
-      [defaultSystem, fakeIdentity, "Initial context"],
-      [defaultSystem, replacementIdentity, "Initial context"],
+      [defaultSystem, fakeIdentity, ledger("Initial context")],
+      [defaultSystem, fakeIdentity, ledger("Initial context"), "Changed context"],
+      [defaultSystem, replacementIdentity, ledger("Initial context"), "Replacement context"],
     ])
-    expect(messageRoles(s.requests[1])).toEqual(["user", "system", "user"])
-    expect(s.requests[2]?.messages.filter((message) => message.role === "system")).toHaveLength(2)
-    expect((yield* s.context).map((message) => message.type)).toEqual([
-      "user",
-      "system",
-      "user",
-      "model-switched",
-      "system",
-      "user",
-    ])
+    expect(messageRoles(s.requests[1])).toEqual(["user", "user"])
+    expect(s.requests[2]?.messages.filter((message) => message.role === "system")).toHaveLength(0)
+    expect((yield* s.context).map((message) => message.type)).toEqual(["user", "user", "model-switched", "user"])
     yield* replaySessionProjection(sessionID)
-    expect(yield* s.messages).toHaveLength(6)
+    expect(yield* s.messages).toHaveLength(4)
     yield* s.runPrompt("Fourth")
+    // Replacement semantics: the tail notices only the net baseline-to-current change, once.
+    expect(l4Texts(s.requests.at(-1)!)).toEqual(["Replacement context"])
   })
 
   scenario("records a same-model effort switch as a cache-preserving effort update", function* (s) {
@@ -2405,9 +2650,9 @@ describe("SessionRunnerLLM", () => {
     yield* s.runPrompt("Third")
 
     expect(s.requests.map((request) => request.system.map((part) => part.text))).toEqual([
-      [defaultSystem, fakeIdentity, "Initial context"],
-      [defaultSystem, replacementIdentity, "Initial context"],
-      [defaultSystem, replacementIdentity, "Initial context"],
+      [defaultSystem, fakeIdentity, ledger("Initial context")],
+      [defaultSystem, replacementIdentity, ledger("Initial context")],
+      [defaultSystem, replacementIdentity, ledger("Initial context"), "Replacement context"],
     ])
   })
 
@@ -2423,19 +2668,21 @@ describe("SessionRunnerLLM", () => {
     yield* s.runPrompt("Second")
 
     expect(s.requests.map((request) => request.system.map((part) => part.text))).toEqual([
-      [defaultSystem, fakeIdentity, "Initial context"],
-      [defaultSystem, fakeIdentity, "Initial context"],
-      [defaultSystem, fakeIdentity, "Initial context"],
+      [defaultSystem, fakeIdentity, ledger("Initial context")],
+      [defaultSystem, fakeIdentity, ledger("Initial context")],
+      [defaultSystem, fakeIdentity, ledger("Initial context"), "Replacement context"],
     ])
-    expect(messageRoles(s.requests[2])).toEqual(["user", "system", "user"])
-    expect(s.requests[2]?.messages.at(1)?.content).toEqual([Expected.text("Replacement context")])
+    expect(messageRoles(s.requests[2])).toEqual(["user", "user"])
+    expect(l4Texts(s.requests[2])).toEqual(["Replacement context"])
     yield* replaySessionProjection(sessionID)
     const latest = yield* s.runPrompt("Third")
-    expect(systemTexts(s.requests[3])).toEqual(["Replacement context"])
+    // Replaying the ledger rebuilds the timeline without notices; L4 re-renders from the values.
+    expect(systemTexts(s.requests[3])).toEqual([])
+    expect(l4Texts(s.requests[3])).toEqual(["Replacement context"])
     const fork = yield* s.session.fork({ sessionID, before: latest.id })
     expect(
       (yield* s.session.context(fork.id)).flatMap((message) => (message.type === "system" ? [message.text] : [])),
-    ).toEqual(["Replacement context"])
+    ).toEqual([])
   })
 
   for (const order of ["before", "between", "after"] as const) {
@@ -3757,10 +4004,11 @@ describe("SessionRunnerLLM", () => {
     expect(s.requests[2]?.model).toBe(replacementModel)
     expect(s.requests[2]?.system.map((part) => part.text)).toEqual([
       defaultSystem,
-      replacementIdentity,
-      "Initial context",
+      replacementIdentity, ledger("Initial context"),
+      "Changed during compaction",
     ])
-    expect(systemTexts(s.requests[2])).toContain("Changed during compaction")
+    expect(l4Texts(s.requests[2])).toEqual(["Changed during compaction"])
+    expect(systemTexts(s.requests[2])).toEqual([])
     expect(userTexts(s.requests[2])[0]).toContain("<summary>\n## Objective\n- Overflow summary\n</summary>")
     expect(userTexts(s.requests[2]).join("\n")).not.toContain("Queued during compaction")
     expect(userTexts(s.requests[2]).join("\n")).not.toContain("Steered during compaction")
@@ -4007,7 +4255,7 @@ describe("SessionRunnerLLM", () => {
     yield* s.runPrompt("Third")
 
     // Compaction already moved current values into the new epoch before the unavailable read.
-    expect(s.requests.at(-1)?.system.map((part) => part.text)).toEqual([defaultSystem, fakeIdentity, "Changed context"])
+    expect(s.requests.at(-1)?.system.map((part) => part.text)).toEqual([defaultSystem, fakeIdentity, ledger("Changed context")])
     expect(systemTexts(s.requests.at(-1)!)).not.toContain("Changed context")
   })
 
@@ -4142,10 +4390,12 @@ describe("SessionRunnerLLM", () => {
 
     expect(s.requests.map((request) => request.model)).toEqual([model, replacementModel])
     expect(s.requests.map((request) => request.system.map((part) => part.text))).toEqual([
-      [defaultSystem, fakeIdentity, "Initial context"],
-      [defaultSystem, replacementIdentity, "Initial context"],
+      [defaultSystem, fakeIdentity, ledger("Initial context")],
+      [defaultSystem, replacementIdentity, ledger("Initial context"), "Replacement context"],
     ])
-    expect(systemTexts(s.requests[1])).toContain("Replacement context")
+    // The edit observed mid-turn arrives as a replaced L4 notice instead of a chronological message.
+    expect(l4Texts(s.requests[1])).toEqual(["Replacement context"])
+    expect(systemTexts(s.requests[1])).toEqual([])
   })
 
   scenario("consumes the full provider stream before recording its boundary and settling local tools", function* (s) {
@@ -4213,7 +4463,7 @@ describe("SessionRunnerLLM", () => {
     })
   })
 
-  scenario("restores durable reasoning provider metadata in the next request", function* (s) {
+  scenario("keeps signed reasoning durable but out of later requests", function* (s) {
     yield* s.admit("Think first")
 
     yield* s.llm.push(
@@ -4264,18 +4514,14 @@ describe("SessionRunnerLLM", () => {
     yield* s.llm.push([])
     yield* s.resume
 
-    expect(s.requests[1]?.messages[1]?.content).toEqual([
-      {
-        type: "reasoning",
-        text: "Signed thought",
-        providerMetadata: { openai: { signature: "sig_1" } },
-      },
-      {
-        type: "reasoning",
-        text: "Encrypted thought",
-        providerMetadata: { openai: { itemId: "rs_1", reasoningEncryptedContent: "encrypted-state" } },
-      },
-    ])
+    // DESIGN §1.1 rule 1: completed turns never replay reasoning, even signed
+    // same-model segments.
+    expect(s.requests[1]?.messages.map((message) => message.role)).toEqual(["user", "user"])
+    expect(
+      s.requests[1]?.messages.flatMap((message) =>
+        message.content.flatMap((part) => (part.type === "reasoning" ? [part.text] : [])),
+      ),
+    ).toEqual([])
   })
 
   scenario("keeps one durable reasoning part when reasoning closes after text", function* (s) {
@@ -4317,12 +4563,12 @@ describe("SessionRunnerLLM", () => {
     yield* s.llm.push([])
     yield* s.resume
 
-    expect(s.requests[1]?.messages[1]?.content.filter((part) => part.type === "reasoning")).toEqual([
-      {
-        type: "reasoning",
-        text: "thinking",
-        providerMetadata: { openai: { reasoningField: "reasoning", reasoningDetails: details } },
-      },
+    // DESIGN §1.1 rule 1: the completed turn's signed reasoning stays durable and
+    // never enters the next request; only the text replays.
+    expect(s.requests[1]?.messages[1]?.content.filter((part) => part.type === "reasoning")).toEqual([])
+    expect(s.requests[1]?.messages[1]?.role).toBe("assistant")
+    expect(s.requests[1]?.messages[1]?.content).toEqual([
+      { type: "text", text: "Hello world", providerMetadata: undefined },
     ])
   })
 
@@ -6134,7 +6380,7 @@ describe("SessionRunnerLLM", () => {
   for (const type of ["text", "reasoning"] as const) {
     scenario(`continues ${type} after an output token limit`, function* (s) {
       const nudge =
-        "The previous reply hit the output length limit (stop reason: length). Do not apologize, restate, or repeat yourself. Break the remaining work into smaller steps."
+        "Your last response hit the output token limit (stop reason: length). Do not apologize, recap, or repeat yourself. Break the remaining work into smaller pieces."
       const partial =
         type === "text"
           ? [
@@ -6155,10 +6401,18 @@ describe("SessionRunnerLLM", () => {
       yield* s.runPrompt("Complete the response")
 
       expect(s.requests).toHaveLength(2)
-      expect(s.requests[1]?.messages.at(-2)).toMatchObject({
-        role: "assistant",
-        content: [expect.objectContaining({ text: "Partial" })],
-      })
+      if (type === "text")
+        expect(s.requests[1]?.messages.at(-2)).toMatchObject({
+          role: "assistant",
+          content: [expect.objectContaining({ text: "Partial" })],
+        })
+      // DESIGN §1.1 rule 1: a length-capped turn still counts as settled, so its
+      // reasoning is durable-only and the assistant message carries nothing else.
+      if (type === "reasoning")
+        expect(s.requests[1]?.messages.at(-2)).toMatchObject({
+          role: "user",
+          content: [expect.objectContaining({ text: "Complete the response" })],
+        })
       expect(s.requests[1]?.messages.at(-1)).toMatchObject({
         role: "user",
         content: [{ type: "text", text: nudge }],
@@ -6399,7 +6653,7 @@ describe("SessionRunnerLLM", () => {
     ])
   })
 
-  scenario("drops interrupted reasoning before continuing an incomplete stream", function* (s) {
+  scenario("replays interrupted reasoning as annotated text before continuing an incomplete stream", function* (s) {
     yield* s.admit("Continue interrupted reasoning")
     yield* s.llm.push(
       TestLLM.failAfter(
@@ -6417,8 +6671,13 @@ describe("SessionRunnerLLM", () => {
     yield* TestClock.adjust("2400 millis")
     yield* Fiber.join(run)
 
+    // DESIGN §1.1 rule 2: the flushed reasoning of the cut turn replays as one
+    // annotated text part, ahead of the continuation nudge.
     expect(s.requests[1]?.messages.slice(-2)).toMatchObject([
-      { role: "user", content: [{ type: "text", text: "Continue interrupted reasoning" }] },
+      {
+        role: "assistant",
+        content: [{ type: "text", text: `${REASONING_NOTE}\n\nPartial thought` }],
+      },
       { role: "user", content: [{ type: "text", text: INCOMPLETE_STREAM_CONTINUATION }] },
     ])
     expect(yield* s.context).toMatchObject([
@@ -6454,8 +6713,10 @@ describe("SessionRunnerLLM", () => {
 
       expect(s.requests).toHaveLength(2)
       expect(yield* recordedEventTypes(sessionID)).toContain("session.retry.scheduled.1")
+      // DESIGN §1.1 rule 3/4: the orphan reasoning segment carries no text, so the
+      // cut turn replays as a termination note instead.
       expect(s.requests[1]?.messages.slice(-2)).toMatchObject([
-        { role: "user", content: [{ type: "text", text: "Recover disconnected reasoning" }] },
+        { role: "assistant", content: [{ type: "text", text: "This turn produced no output before it was terminated by an error." }] },
         { role: "user", content: [{ type: "text", text: INCOMPLETE_STREAM_CONTINUATION }] },
       ])
       expect(yield* s.context).toMatchObject([

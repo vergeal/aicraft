@@ -147,7 +147,9 @@ describe("memory plugin injection", () => {
       expect(block).toContain("Relevant memory")
       expect(first.system.map((part) => part.text)).toEqual([PROTOCOL_SHORT])
       // The block is reported as a Step-injected source, so the timeline shows one injection row.
-      expect(first.injected).toEqual([{ key: "memory", text: block }])
+      // `memory/protocol` rides the L1 prefix and is reported through `injected` for the audit; the turn's
+      // retrieval block is the L6 entry beside it.
+      expect(first.injected?.find((entry) => entry.key === "memory")?.text).toBe(block)
 
       // An instructions synthetic joins history with role "user" after the prompt. It must not
       // hijack the retrieval query (its prose carries trigger words — a live `memory_log` case),
@@ -161,7 +163,7 @@ describe("memory plugin injection", () => {
         }),
       )
       yield* hooks.trigger("session", "context", withSynthetic)
-      expect(withSynthetic.injected).toEqual([{ key: "memory", text: block }])
+      expect(withSynthetic.injected?.find((entry) => entry.key === "memory")?.text).toBe(block)
       expect(injectedTail(withSynthetic, "msg_branch")).toBe(block)
       expect(injectedTail(withSynthetic, "msg_instructions")).toBe("")
 
@@ -170,7 +172,7 @@ describe("memory plugin injection", () => {
       yield* hooks.trigger("session", "context", second)
       expect(injectedTail(second, "msg_branch")).toBe(block)
       expect(second.system).toHaveLength(1)
-      expect(second.injected).toEqual([{ key: "memory", text: block }])
+      expect(second.injected?.find((entry) => entry.key === "memory")?.text).toBe(block)
 
       // memory_log records the one real retrieval — the cached steps and the synthetic add no
       // rows — and its query is the raw prompt, never the injected instruction text.
@@ -189,7 +191,7 @@ describe("memory plugin injection", () => {
       const quiet = context(session.id, "msg_weather", "今天天气怎么样")
       yield* hooks.trigger("session", "context", quiet)
       expect(injectedTail(quiet, "msg_weather")).toBe("")
-      expect(quiet.injected).toBeUndefined()
+      expect(quiet.injected?.some((entry) => entry.key === "memory")).toBe(false)
     }),
   )
 
@@ -212,7 +214,7 @@ describe("memory plugin injection", () => {
       // become the query source even when its text would retrieve perfectly.
       const synthetic = context(session.id, "msg_synthetic", "分支命名规范")
       yield* hooks.trigger("session", "context", synthetic)
-      expect(synthetic.injected).toBeUndefined()
+      expect(synthetic.injected?.some((entry) => entry.key === "memory")).toBe(false)
       expect(injectedTail(synthetic, "msg_synthetic")).toBe("")
     }),
   )

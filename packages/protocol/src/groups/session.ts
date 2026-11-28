@@ -3,6 +3,7 @@ import { SessionInbox } from "@aicraft/schema/session-inbox"
 import { PromptInput } from "@aicraft/schema/prompt-input"
 import { Session } from "@aicraft/schema/session"
 import { SessionStats } from "@aicraft/schema/session-stats"
+import { SessionContextWindow } from "@aicraft/schema/session-context-window"
 import { InstructionEntry } from "@aicraft/schema/instruction-entry"
 import { Project } from "@aicraft/schema/project"
 import { DateTimeUtcFromMillis, NonNegativeInt, PositiveInt } from "@aicraft/schema/schema"
@@ -158,6 +159,108 @@ export const makeSessionGroup = <I extends HttpApiMiddleware.AnyId, S, FormI ext
           identifier: "experimental.session.stats",
           summary: "Get session statistics",
           description: "Aggregate local session activity, usage, and tool reliability for a time range.",
+        }),
+      ),
+    )
+    .add(
+      HttpApiEndpoint.get("session.assembly", "/api/experimental/session/:sessionID/assembly", {
+        params: { sessionID: Session.ID },
+        success: Schema.Struct({
+          data: Schema.Struct({
+            /** Live snapshot generation; null until the first request builds one. */
+            snapshot: Schema.NullOr(
+              Schema.Struct({
+                epoch: Schema.Number,
+                prefixVersion: Schema.Number,
+                parentVersion: Schema.NullOr(Schema.Number),
+                bumpReason: Schema.String,
+                baselineEpoch: Schema.Number,
+                agentID: Schema.String,
+                modelID: Schema.String,
+                pendingAdvance: Schema.Boolean,
+                /** Frozen L1 segments with their layer tags, in assembly order. */
+                layers: Schema.Array(
+                  Schema.Struct({
+                    layer: Schema.String,
+                    kind: Schema.String,
+                    source: Schema.String,
+                    bytes: Schema.Number,
+                    text: Schema.String,
+                  }),
+                ),
+                /**
+                 * The epoch instruction baseline: every rendered source that is L1 or L2 but has no
+                 * volatile part of its own, so it never appears in `layers`. A compaction rebakes this,
+                 * which is why the panel must read it rather than assume L1 only holds the parts.
+                 */
+                baseline: Schema.Array(
+                  Schema.Struct({
+                    layer: Schema.String,
+                    kind: Schema.String,
+                    source: Schema.String,
+                    bytes: Schema.Number,
+                    text: Schema.String,
+                  }),
+                ),
+                /** Frozen L2 tool declarations: name plus its serialized schema size. */
+                tools: Schema.Array(
+                  Schema.Struct({ name: Schema.String, bytes: Schema.Number, source: Schema.String }),
+                ),
+              }),
+            ),
+            /** Append-only snapshot genealogy, oldest first. */
+            lineage: Schema.Array(
+              Schema.Struct({
+                epoch: Schema.Number,
+                prefixVersion: Schema.Number,
+                parentVersion: Schema.NullOr(Schema.Number),
+                bumpReason: Schema.String,
+                created: Schema.Number,
+              }),
+            ),
+            /**
+             * L3: the turns the next request replays, newest first. Each group is the user message that
+             * opened the turn plus only the rows that actually produce request content.
+             */
+            history: Schema.Array(
+              Schema.Struct({
+                id: Schema.String,
+                label: Schema.String,
+                started: Schema.Number,
+                messages: Schema.Array(
+                  Schema.Struct({ id: Schema.String, type: Schema.String, text: Schema.String }),
+                ),
+              }),
+            ),
+            /** L4: instruction keys whose current value differs from the epoch baseline. */
+            notice: Schema.Array(
+              Schema.Struct({ key: Schema.String, layer: Schema.String, text: Schema.String, bytes: Schema.Number }),
+            ),
+            /** L5/L6/L8 suppliers the assembly declares, by layer. */
+            dynamic: Schema.Array(
+              Schema.Struct({
+                layer: Schema.String,
+                source: Schema.String,
+                bytes: Schema.Number,
+                text: Schema.String,
+                /**
+                 * The records behind one source, such as the individual memories a retrieval picked,
+                 * each named by its own `mem_*` id. Absent when the source has no per-record view.
+                 */
+                items: Schema.optionalKey(
+                  Schema.Array(Schema.Struct({ name: Schema.String, bytes: Schema.Number, text: Schema.String })),
+                ),
+              }),
+            ),
+          }),
+        }),
+        error: [SessionNotFoundError, UnknownError],
+      }).annotateMerge(
+        OpenApi.annotations({
+          identifier: "experimental.session.assembly",
+          summary: "Inspect session context assembly",
+          description:
+            "Experimental: may change without compatibility guarantees. Read the frozen L1-L3 snapshot, its genealogy, and the live layer occupancy for the context panel.",
         }),
       ),
     )
@@ -472,6 +575,48 @@ export const makeSessionGroup = <I extends HttpApiMiddleware.AnyId, S, FormI ext
           identifier: "experimental.session.wait",
           summary: "Wait for session",
           description: "Wait for a session agent loop to become idle.",
+        }),
+      ),
+    )
+    .add(
+      HttpApiEndpoint.get("session.contextWindow", "/api/experimental/session/:sessionID/context/window", {
+        params: { sessionID: Session.ID },
+        query: Schema.Struct({ maxPoints: NonNegativeInt.pipe(Schema.optional) }),
+        success: Schema.Struct({ data: SessionContextWindow.Info }),
+        error: [SessionNotFoundError],
+      }).annotateMerge(
+        OpenApi.annotations({
+          identifier: "experimental.session.contextWindow",
+          summary: "Read whole-session context totals",
+          description:
+            "Experimental: may change without compatibility guarantees. Totals for the context panel computed by " +
+            "one database aggregate over every message in the session, so the figures do not depend on which " +
+            "transcript page a client has loaded. Never reads message bodies.",
+        }),
+      ),
+    )
+    .add(
+      HttpApiEndpoint.post("session.advanceContext", "/api/experimental/session/:sessionID/context/advance", {
+        params: { sessionID: Session.ID },
+        success: Schema.Struct({
+          data: Schema.Struct({
+            epoch: NonNegativeInt,
+            prefixVersion: NonNegativeInt,
+            parentVersion: NonNegativeInt.pipe(Schema.optional),
+            bumpReason: Schema.Literals(["initial", "advance", "compaction"]),
+            settled: Schema.Array(Schema.String),
+            rebuiltAt: Schema.Literals(["pending", "not-needed"]),
+          }),
+        }),
+        error: [SessionNotFoundError, ServiceUnavailableError, ConflictError],
+      }).annotateMerge(
+        OpenApi.annotations({
+          identifier: "experimental.session.advanceContext",
+          summary: "Advance session context version",
+          description:
+            "Experimental: may change without compatibility guarantees. Rebuild the session's frozen context " +
+            "prefix immediately, settling the instruction ledger: pending instruction and agent edits become " +
+            "visible at the next request at the cost of one full cache break for this session.",
         }),
       ),
     )

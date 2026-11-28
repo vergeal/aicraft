@@ -69,6 +69,13 @@ import m66 from "./migration/20261125170739_memory_extract.js"
 import m67 from "./migration/20261126120000_session_turn_diff.js"
 import m68 from "./migration/20261126130000_session_stats.js"
 import m69 from "./migration/20261126170000_drop_memory_extract_log.js"
+import m70 from "./migration/20261127060717_slimy_abomination.js"
+import m71 from "./migration/20261127072426_puzzling_logan.js"
+import m72 from "./migration/20261127085418_sloppy_sunset_bain.js"
+import m73 from "./migration/20261127124727_chubby_nightshade.js"
+import m74 from "./migration/20261128120320_context_snapshot_baseline.js"
+import m75 from "./migration/20261128150251_lumpy_magik.js"
+import m76 from "./migration/20261128194412_spicy_the_enforcers.js"
 
 export const migrations = [
   m00,
@@ -141,4 +148,11 @@ export const migrations = [
   m67,
   m68,
   m69,
+  m70,
+  m71,
+  m72,
+  m73,
+  m74,
+  m75,
+  m76,
 ] satisfies DatabaseMigration.Migration[]

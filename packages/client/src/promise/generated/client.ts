@@ -105,6 +105,8 @@ import type {
   SessionViewOutput,
   ExperimentalSessionStatsInput,
   ExperimentalSessionStatsOutput,
+  ExperimentalSessionAssemblyInput,
+  ExperimentalSessionAssemblyOutput,
   ExperimentalSessionImportInput,
   ExperimentalSessionImportOutput,
   ExperimentalSessionExportInput,
@@ -113,6 +115,10 @@ import type {
   ExperimentalSessionSkillOutput,
   ExperimentalSessionWaitInput,
   ExperimentalSessionWaitOutput,
+  ExperimentalSessionContextWindowInput,
+  ExperimentalSessionContextWindowOutput,
+  ExperimentalSessionAdvanceContextInput,
+  ExperimentalSessionAdvanceContextOutput,
   ExperimentalSessionInstructionsEntryListInput,
   ExperimentalSessionInstructionsEntryListOutput,
   ExperimentalSessionInstructionsEntryPutInput,
@@ -789,6 +795,17 @@ export function make(options: ClientOptions) {
             },
             requestOptions,
           ).then((value) => value.data),
+        assembly: (input: ExperimentalSessionAssemblyInput, requestOptions?: RequestOptions) =>
+          request<{ readonly data: ExperimentalSessionAssemblyOutput }>(
+            {
+              method: "GET",
+              path: `/api/experimental/session/${encodeURIComponent(input.sessionID)}/assembly`,
+              successStatus: 200,
+              declaredStatuses: [400, 401, 404, 500],
+              empty: false,
+            },
+            requestOptions,
+          ).then((value) => value.data),
         import: (input: ExperimentalSessionImportInput, requestOptions?: RequestOptions) =>
           request<{ readonly data: ExperimentalSessionImportOutput }>(
             {
@@ -836,6 +853,29 @@ export function make(options: ClientOptions) {
             },
             requestOptions,
           ),
+        contextWindow: (input: ExperimentalSessionContextWindowInput, requestOptions?: RequestOptions) =>
+          request<{ readonly data: ExperimentalSessionContextWindowOutput }>(
+            {
+              method: "GET",
+              path: `/api/experimental/session/${encodeURIComponent(input.sessionID)}/context/window`,
+              query: { maxPoints: input["maxPoints"] },
+              successStatus: 200,
+              declaredStatuses: [400, 401, 404],
+              empty: false,
+            },
+            requestOptions,
+          ).then((value) => value.data),
+        advanceContext: (input: ExperimentalSessionAdvanceContextInput, requestOptions?: RequestOptions) =>
+          request<{ readonly data: ExperimentalSessionAdvanceContextOutput }>(
+            {
+              method: "POST",
+              path: `/api/experimental/session/${encodeURIComponent(input.sessionID)}/context/advance`,
+              successStatus: 200,
+              declaredStatuses: [400, 401, 404, 409, 503],
+              empty: false,
+            },
+            requestOptions,
+          ).then((value) => value.data),
         instructions: {
           entry: {
             list: (input: ExperimentalSessionInstructionsEntryListInput, requestOptions?: RequestOptions) =>
@@ -3050,6 +3090,8 @@ export function make(options: ClientOptions) {
       ...client.session,
       /** @deprecated Use `client.experimental.session.stats`. Removed in the next minor. */
       stats: client.experimental.session.stats,
+      /** @deprecated Use `client.experimental.session.assembly`. Removed in the next minor. */
+      assembly: client.experimental.session.assembly,
       /** @deprecated Use `client.experimental.session.import`. Removed in the next minor. */
       import: client.experimental.session.import,
       /** @deprecated Use `client.experimental.session.export`. Removed in the next minor. */
@@ -3058,6 +3100,10 @@ export function make(options: ClientOptions) {
       skill: client.experimental.session.skill,
       /** @deprecated Use `client.experimental.session.wait`. Removed in the next minor. */
       wait: client.experimental.session.wait,
+      /** @deprecated Use `client.experimental.session.contextWindow`. Removed in the next minor. */
+      contextWindow: client.experimental.session.contextWindow,
+      /** @deprecated Use `client.experimental.session.advanceContext`. Removed in the next minor. */
+      advanceContext: client.experimental.session.advanceContext,
       /** @deprecated Use `client.experimental.session.instructions`. Removed in the next minor. */
       instructions: {
         /** @deprecated Use `client.experimental.session.instructions.entry`. Removed in the next minor. */

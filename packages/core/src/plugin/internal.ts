@@ -76,7 +76,6 @@ import { Snapshot } from "../snapshot.js"
 import { Skill } from "../skill.js"
 import { SkillDiscovery } from "../skill/discovery.js"
 import { Watcher } from "../filesystem/watcher.js"
-import { PatchTool } from "../tool/plugin/patch.js"
 import { EditTool } from "../tool/plugin/edit.js"
 import { GlobTool } from "../tool/plugin/glob.js"
 import { GrepTool } from "../tool/plugin/grep.js"
@@ -95,7 +94,6 @@ import { TranscriptTool } from "../tool/plugin/transcript.js"
 import { QueueTool } from "../tool/plugin/queue.js"
 import { RecallTool } from "../tool/plugin/recall.js"
 import { SessionCreateTool } from "../tool/plugin/session-create.js"
-import { KnowledgeTools } from "../tool/plugin/knowledge.js"
 import { ScheduleTools } from "../tool/plugin/schedule.js"
 import { ShellTool } from "../tool/plugin/shell.js"
 import { SkillTool } from "../tool/plugin/skill.js"
@@ -111,7 +109,6 @@ import { WriteTool } from "../tool/plugin/write.js"
 import { AgentPlugin } from "./agent.js"
 import BrowserPlugin from "@aicraft/plugin-browser"
 import { CommandPlugin } from "./command.js"
-import { IdentityPlugin } from "./identity.js"
 import { PlanPlugin } from "./plan.js"
 import { GoalPlugin } from "./goal.js"
 import { MemoryPlugin } from "./memory.js"
@@ -124,7 +121,6 @@ import { WebSearchPlugins } from "./websearch/index.js"
 import { SkillPlugin } from "./skill.js"
 import { VcsHgPlugin } from "./vcs/hg.js"
 import { ToolInputRepairPlugin } from "./tool-input-repair.js"
-import { OptimizePlugin } from "./optimize.js"
 import { VcsGitPlugin } from "./vcs/git.js"
 import { VerbosityPlugin } from "./verbosity.js"
 import { WarmingPlugin } from "./warming.js"
@@ -273,11 +269,7 @@ const pre = [
   ModelsDevPlugin,
   ...ProviderPlugins,
   ...WebSearchPlugins,
-  PatchTool.Plugin,
-  // Render model prompts after the patch plugin selects the available editing tools.
-  ...OptimizePlugin.Plugins,
   VerbosityPlugin.Plugin,
-  IdentityPlugin.Plugin,
   EditTool.Plugin,
   GlobTool.Plugin,
   GrepTool.Plugin,
@@ -295,7 +287,6 @@ const pre = [
   RecallTool.Plugin,
   ForkTool.Plugin,
   SessionCreateTool.Plugin,
-  KnowledgeTools.Plugin,
   ScheduleTools.Plugin,
   ShellTool.Plugin,
   SkillTool.Plugin,

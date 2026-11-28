@@ -38,19 +38,17 @@ export const observe = Effect.fn("InstructionState.observe")(function* (
 export const commit = Effect.fn("InstructionState.commit")(function* (
   db: DatabaseService,
   bus: Bus.Interface,
-  instructions: Instructions.List,
   observation: Observation,
 ) {
   if (!observation.initial && Object.keys(observation.delta).length === 0) return
-  // The rendered text is frozen into the durable event because re-rendering it
-  // later would require the original Location-scoped instruction sources.
-  const text = observation.initial ? "" : yield* renderUpdateText(db, instructions, observation)
+  // The event is a ledger delta only. The rendered narrative is no longer frozen here: L4
+  // recomputes the net baseline-to-current diff from the ledger at assembly time, replacing
+  // the old append-only timeline injection.
   yield* bus.publish(
     SessionEvent.InstructionsUpdated,
     {
       sessionID: observation.sessionID,
       delta: observation.delta,
-      ...(text.length > 0 ? { text } : {}),
     },
     {
       // Initial sync establishes the baseline; unlike later deltas it is not chronological history.
@@ -60,30 +58,13 @@ export const commit = Effect.fn("InstructionState.commit")(function* (
   )
 })
 
-const renderUpdateText = Effect.fnUntraced(function* (
-  db: DatabaseService,
-  instructions: Instructions.List,
-  observation: Observation,
-) {
-  const replaced = Object.entries(observation.previous).filter(([key]) => Object.hasOwn(observation.delta, key))
-  const blobs = yield* loadBlobs(
-    db,
-    replaced.map(([, hash]) => hash),
-  )
-  const previous = Object.fromEntries(replaced.map(([key, hash]) => [key, requireBlob(blobs, hash)]))
-  const admitted = new Map(
-    Object.entries(observation.blobs).map(([hash, value]) => [Instructions.Hash.make(hash), value]),
-  )
-  return Instructions.renderUpdate(instructions, previous, dereferenceDelta(observation.delta, admitted))
-})
-
 export const prepare = Effect.fn("InstructionState.prepare")(function* (
   db: DatabaseService,
   bus: Bus.Interface,
   instructions: Instructions.List,
   sessionID: SessionSchema.ID,
 ) {
-  yield* commit(db, bus, instructions, yield* observe(db, instructions, sessionID))
+  yield* commit(db, bus, yield* observe(db, instructions, sessionID))
 })
 
 export const apply = Effect.fn("InstructionState.apply")(function* (
@@ -117,6 +98,8 @@ export const initialize = Effect.fn("InstructionState.initialize")(function* (
       through_seq: seq,
       initial_values: values,
       current_values: values,
+      // A fresh session's first baseline is what its first request carries, so nothing is outstanding.
+      notified_values: values,
     })
     .onConflictDoNothing()
     .run()
@@ -174,6 +157,96 @@ export const current = Effect.fn("InstructionState.current")(function* (
   sessionID: SessionSchema.ID,
 ) {
   return (yield* find(db, sessionID))?.current_values
+})
+
+/**
+ * L4 notices for the in-flight version, as the diff between what the model has already been told and the
+ * current instruction values.
+ *
+ * The baseline (`initial_values`) is the wrong side of this comparison. It stays fixed until the next
+ * compaction, so a source that changed once differed from it on every following step, and its notice rode
+ * the tail of every request — measured on one session, the Code Mode catalog's 9.3 KB was restated on 10
+ * consecutive steps. A notice is a statement the model has now read, so `notified_values` records what was
+ * sent and the diff starts from there.
+ *
+ * Settlement is written back by the caller that actually ships the notice (see `markNotified`), so a step
+ * that never reaches the provider does not consume it.
+ */
+export const notices = Effect.fn("InstructionState.notices")(function* (
+  db: DatabaseService,
+  sessionID: SessionSchema.ID,
+  instructions: Instructions.List,
+) {
+  const state = yield* find(db, sessionID)
+  if (!state) return []
+  const keys = new Set([
+    ...Object.keys(state.notified_values),
+    ...Object.keys(state.current_values),
+  ])
+  const changed = [...keys].filter((key) => state.notified_values[key] !== state.current_values[key])
+  if (changed.length === 0) return []
+  const referenced = changed
+    .flatMap((key) => [state.notified_values[key], state.current_values[key]])
+    .filter((hash): hash is Instructions.Hash => hash !== undefined)
+  const blobs = yield* loadBlobs(db, referenced)
+  const previous: Record<string, Schema.Json> = {}
+  const delta: Record<string, Option.Option<Schema.Json>> = {}
+  for (const key of changed) {
+    const before = state.notified_values[key]
+    const after = state.current_values[key]
+    if (before !== undefined) previous[key] = requireBlob(blobs, before)
+    delta[key] = after === undefined ? Option.none() : Option.some(requireBlob(blobs, after))
+  }
+  // Per-source rendering (mirroring `Instructions.renderUpdate`, which joins to one string):
+  // each notice keeps its key so the assembly can tag the request's context metadata. A notice is
+  // an L4 state declaration even when the source it restates belongs to another layer (DESIGN §1):
+  // it carries the net change, and the assembly trails it after the frozen baseline.
+  return instructions.flatMap((source) => {
+    if (!Object.hasOwn(delta, source.key)) return []
+    const current = delta[source.key]
+    if (current === undefined || Option.isNone(current)) {
+      if (!Object.hasOwn(previous, source.key)) return []
+      const text = source.removed(previous[source.key])
+      return text === undefined ? [] : [{ key: source.key, layer: "L4" as const, text }]
+    }
+    const text = Object.hasOwn(previous, source.key)
+      ? source.changed(previous[source.key], current.value)
+      : source.initial(current.value)
+    return text === undefined ? [] : [{ key: source.key, layer: "L4" as const, text }]
+  })
+})
+
+/**
+ * Records that the current instruction values have been announced, so the next assembly's notice diff
+ * starts from them. Called by the step that actually ships the notices: a step that fails before its
+ * request reaches the provider must not consume them, or the model never learns what changed.
+ */
+export const markNotified = Effect.fn("InstructionState.markNotified")(function* (
+  db: DatabaseService,
+  sessionID: SessionSchema.ID,
+) {
+  const state = yield* find(db, sessionID)
+  if (!state) return
+  yield* db
+    .update(InstructionStateTable)
+    .set({ notified_values: state.current_values })
+    .where(eq(InstructionStateTable.session_id, sessionID))
+    .run()
+    .pipe(Effect.orDie)
+})
+
+/** The current baseline epoch start seq, the invalidation key for the context snapshot. */
+export const epochOf = Effect.fn("InstructionState.epochOf")(function* (
+  db: DatabaseService,
+  sessionID: SessionSchema.ID,
+) {
+  const row = yield* db
+    .select({ epoch_start: InstructionStateTable.epoch_start })
+    .from(InstructionStateTable)
+    .where(eq(InstructionStateTable.session_id, sessionID))
+    .get()
+    .pipe(Effect.orDie)
+  return row?.epoch_start
 })
 
 export const preview = Effect.fn("InstructionState.preview")(function* (

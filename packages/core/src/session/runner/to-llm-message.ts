@@ -9,7 +9,8 @@ import {
   type ProviderMetadata,
   type TextPart,
 } from "@aicraft/ai/effect"
-import type { Model } from "@aicraft/schema/model"
+import { Model } from "@aicraft/schema/model"
+import { Provider } from "@aicraft/schema/provider"
 import { Option, Schema } from "effect"
 import { fileURLToPath } from "url"
 import { SessionMessage } from "../message.js"
@@ -139,13 +140,65 @@ const toolResult = (tool: SessionMessage.AssistantTool, providerMetadata: Provid
   }
 }
 
-const assistant = (message: SessionMessage.Assistant, model: Model.Ref, providerMetadataKey: string) => {
+/**
+ * L3 replay rules (DESIGN §1.1, packages/context/DESIGN.md): thinking never
+ * travels in requests for completed turns. An unfinished turn replays its
+ * reasoning merged into one plainly annotated text part so the model keeps
+ * the break-point without mistaking private thinking for a final answer; a
+ * turn that left no text and no reasoning is replaced by a termination note.
+ */
+const INTERRUPTED_REASONING_NOTE =
+  "Note: the following is the assistant's private reasoning from an interrupted turn, not part of its final answer."
+
+/**
+ * User-initiated aborts are the only non-error distinction the projection
+ * keeps: step.ts records STEP_INTERRUPTED / TOOLS_INTERRUPTED and llm.ts the
+ * compaction cancel with error type "aborted". Everything else — provider
+ * failures, and turns cut before their step settled by a hard process kill —
+ * counts as an error termination.
+ */
+const terminatedByUser = (message: SessionMessage.Assistant) => message.error?.type === "aborted"
+
+const terminationNote = (message: SessionMessage.Assistant) =>
+  `This turn produced no output before it was terminated ${terminatedByUser(message) ? "by the user" : "by an error"}.`
+
+/**
+ * A turn completed normally when its step settled without error on a normal
+ * finish. Failures and aborts either keep an error on the message or, once a
+ * scheduled retry clears the error, leave the abnormal `finish` marker
+ * ("error" / "unknown") behind. A hard kill or an in-flight retry settles
+ * neither, so the turn counts as unfinished and its reasoning keeps the
+ * break-point replay of DESIGN §1.1 rule 2.
+ */
+const NORMAL_FINISHES = new Set(["stop", "length", "tool-calls", "content-filter"])
+const turnCompleted = (message: SessionMessage.Assistant) =>
+  message.error === undefined &&
+  (message.finish === undefined
+    ? message.time.completed !== undefined
+    : NORMAL_FINISHES.has(message.finish))
+
+const assistant = (
+  message: SessionMessage.Assistant,
+  model: Model.Ref,
+  providerMetadataKey: string,
+  replayReasoning = false,
+) => {
   const sameProvider = message.model.providerID === model.providerID
   const sameModel = sameProvider && message.model.id === model.id
   const reuseProviderMetadata = sameModel && message.error === undefined
-  const reasoningInterrupted = message.content.some(
-    (item) => item.type === "reasoning" && item.time !== undefined && item.time.completed === undefined,
-  )
+  const completed = turnCompleted(message)
+  // Segments with text only: an orphan "started" fragment committed empty by
+  // a hard kill reads as no reasoning (DESIGN §1.1 rule 4).
+  const reasoningTexts = completed
+    ? []
+    : message.content.flatMap((item) => (item.type === "reasoning" && item.text !== "" ? [item.text] : []))
+  const firstReasoning =
+    reasoningTexts.length === 0
+      ? undefined
+      : message.content.find((item) => item.type === "reasoning" && item.text !== "")
+  const hasVisibleOutput =
+    reasoningTexts.length > 0 ||
+    message.content.some((item) => (item.type === "text" && item.text !== "") || item.type === "tool")
   const content = message.content.flatMap((item): Array<AssistantMessage["content"][number]> => {
     if (item.type === "text")
       return [
@@ -157,20 +210,30 @@ const assistant = (message: SessionMessage.Assistant, model: Model.Ref, provider
           providerMetadata: reuseProviderMetadata ? providerMetadata(providerMetadataKey, item.native) : undefined,
         },
       ]
-    // Let the destination adapter handle readable reasoning after a model/provider switch.
+    // Completed turns drop reasoning entirely. Interrupted turns replace the
+    // first non-empty segment with the merged annotated replay; the rest vanish.
+    // DESIGN §9 downgrade contingency: if a live provider rejects tool-loop continuation without replayed
+    // thinking (Anthropic interleaved-thinking signatures, OpenAI Responses encrypted reasoning), restore
+    // only segments carrying provider-bound state here — never plain thinking text. Recorded cassettes do
+    // not cover this; verify against real providers before tightening.
     if (item.type === "reasoning") {
-      if (message.error !== undefined || reasoningInterrupted) return []
-      return reuseProviderMetadata
-        ? [
-            {
-              type: "reasoning",
-              text: item.text,
-              providerMetadata: providerMetadata(providerMetadataKey, item.native),
-            },
-          ]
-        : item.text.length > 0
-          ? [{ type: "reasoning", text: item.text }]
-          : []
+      // Debug replay: every segment travels as the reasoning part the model produced, so a Session can
+      // be measured with and without its own thinking. A signature is model-scoped proof of generation,
+      // so only the producing model gets it back; an empty segment survives solely when it carries that
+      // state (Anthropic redacted thinking), because empty text alone says nothing.
+      if (replayReasoning) {
+        if (item.text === "" && !(reuseProviderMetadata && item.native !== undefined)) return []
+        return [
+          {
+            type: "reasoning" as const,
+            text: item.text,
+            providerMetadata: reuseProviderMetadata ? providerMetadata(providerMetadataKey, item.native) : undefined,
+          },
+        ]
+      }
+      return item === firstReasoning
+        ? [{ type: "text", text: [INTERRUPTED_REASONING_NOTE, reasoningTexts.join("\n\n")].join("\n\n") }]
+        : []
     }
     // Call-side metadata is model-scoped proof of generation (Gemini thought
     // signatures, OpenAI encrypted reasoning): only the producing model may
@@ -189,11 +252,12 @@ const assistant = (message: SessionMessage.Assistant, model: Model.Ref, provider
     const result = toolResult(item, sameProvider ? providerMetadata(providerMetadataKey, item.native) : undefined)
     return result ? [call, result] : [call]
   })
-  const meaningful = content.filter((part) => {
-    if (part.type === "text") return part.text !== ""
-    if (part.type !== "reasoning") return true
-    return part.text !== "" || (part.providerMetadata !== undefined && Object.keys(part.providerMetadata).length > 0)
-  })
+  // A partless carrier (retry scheduled before any output) stays invisible: it
+  // is the same message the next attempt continues, and emitting a note would
+  // break the byte-stable request prefix mid-retry.
+  if (!completed && !hasVisibleOutput && message.content.length > 0)
+    content.unshift({ type: "text", text: terminationNote(message) })
+  const meaningful = content.filter((part) => part.type !== "text" || part.text !== "")
   const results = message.content
     .filter((item): item is SessionMessage.AssistantTool => item.type === "tool" && item.executed !== true)
     .map((item) =>
@@ -223,7 +287,12 @@ const modelSwitched = (message: SessionMessage.ModelSelected, model: Model.Ref):
   return [Message.effort({ effort: to.effort, previous: from.effort })]
 }
 
-function toLLMMessage(message: SessionMessage.Info, model: Model.Ref, providerMetadataKey: string): Message[] {
+function toLLMMessage(
+  message: SessionMessage.Info,
+  model: Model.Ref,
+  providerMetadataKey: string,
+  replayReasoning: boolean,
+): Message[] {
   switch (message.type) {
     case "agent-switched":
     case "idle":
@@ -278,7 +347,7 @@ function toLLMMessage(message: SessionMessage.Info, model: Model.Ref, providerMe
         }),
       ]
     case "assistant":
-      return assistant(message, model, providerMetadataKey)
+      return assistant(message, model, providerMetadataKey, replayReasoning)
     case "compaction": {
       if (message.status !== "completed") return []
       // History selection only keeps native windows the target model can replay.
@@ -307,4 +376,19 @@ export const toLLMMessages = (
   messages: readonly SessionMessage.Info[],
   model: Model.Ref,
   providerMetadataKey: string = model.providerID,
-) => messages.flatMap((message) => toLLMMessage(message, model, providerMetadataKey))
+  replayReasoning = false,
+) => messages.flatMap((message) => toLLMMessage(message, model, providerMetadataKey, replayReasoning))
+
+/**
+ * Whether one durable message produces any request content at all — the same question the replay
+ * above answers per message, so a panel can list exactly what the model sees and no more
+ * (bookkeeping rows such as `idle` and `agent-switched`, and a background shell's duplicate,
+ * contribute nothing).
+ */
+export const replays = (message: SessionMessage.Info) =>
+  toLLMMessage(
+    message,
+    Model.Ref.make({ providerID: Provider.ID.make("inspect"), id: Model.ID.make("inspect") }),
+    "inspect",
+    false,
+  ).length > 0

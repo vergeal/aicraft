@@ -2,16 +2,15 @@ export * as SessionSystemPrompt from "./system-prompt.js"
 
 import PROMPT from "./runner/prompt/system.txt"
 
-export function make(tools: string[]) {
+export function make(tools: ReadonlyArray<string>) {
   return render(PROMPT, tools)
 }
 
-export function render(prompt: string, tools: string[]) {
+export function render(prompt: string, tools: ReadonlyArray<string>) {
   const instructions: string[] = []
   if (tools.includes("shell")) {
     instructions.push(
       "- Prefer the dedicated tools over shell commands; fall back to shell only when a tool cannot do what is needed.",
-      "- Do not join shell commands with separators such as `echo \"====\";` or `printf '---'`; the output gets cluttered and the conversation reads worse on the user side.",
     )
   }
   if (tools.includes("write")) {

@@ -10,9 +10,11 @@ import { optional } from "@aicraft/schema/schema"
 import { Tool } from "@aicraft/schema/tool"
 import { Message, SystemPart, UserMessage } from "@aicraft/ai/effect"
 import { Effect, Schema } from "effect"
+import { Budget } from "@aicraft/context"
 import { KV } from "../kv.js"
 import * as Memory from "../memory.js"
 import { MemoryService } from "../memory/service.js"
+import { SessionTurnSuppliers } from "../session/turn-suppliers.js"
 import CONTENT from "./memory/SKILL.md" with { type: "text" }
 
 const EntryInfo = Schema.Struct({
@@ -278,7 +280,7 @@ export const Plugin = define({
     // system section, so an injection never invalidates the cached history prefix. One lookup
     // per turn: the step loop re-fires this hook with the same last message, and a byte-stable
     // block keeps the provider cache warm across steps. Failures only skip the block.
-    const turns = new Map<string, { key: string; block: string }>()
+    const turns = new Map<string, { key: string; block: string; items: ReadonlyArray<{ name: string; text: string }> }>()
     // The retrieval query is what the user typed, never what the harness injected: instruction
     // synthetics, skill bodies and shell results all arrive with role "user" in the context
     // event, so "last user message" let file prose pose as intent — an AGENTS.md containing a
@@ -294,12 +296,24 @@ export const Plugin = define({
       }),
     )
     const protocol = SystemPart.make(PROTOCOL_SHORT)
+    // L6 supplier declaration (DESIGN §1 记忆层): the settings char cap converted to its
+    // UTF-8 byte envelope once, at activation — validateRegistration runs here.
+    const memoryL6 = SessionTurnSuppliers.memoryChannel(service.settings.maxInjectedChars)
     yield* ctx.session.hook("context", (event) =>
       Effect.gen(function* () {
-        // Channel ①: the compact save-rules section rides the static system prefix. Its bytes are
-        // identical on every request, so it costs the provider cache nothing, and the rules stay
-        // visible even when retrieval injection is off — saving is always available.
-        if (!event.system.some((part) => part.text === PROTOCOL_SHORT)) event.system.push(protocol)
+        // The save-rules block rides the very tail of the assembled system: byte-identical on every
+        // request, appended after the frozen segment so the tail gate (§3 invariant 1) passes and the
+        // provider cache holds. It is reported through `injected` so the Step audit can account for its
+        // bytes, and it is L1: fixed harness text, not per-turn supply. The rules stay visible even when
+        // retrieval injection is off — saving is always available.
+        if (!event.system.some((part) => part.text === PROTOCOL_SHORT)) {
+          event.system.push(protocol)
+          // L1: the save rules are fixed harness text, byte-identical on every request and part of the
+          // cached prefix. Only the retrieval block below is L6 — the layer whose bytes are recomputed
+          // per turn. Listing the rules under L6 read as memory that changes every turn when nothing
+          // about them does.
+          event.injected = [...(event.injected ?? []), { key: "memory/protocol", layer: "L1", text: PROTOCOL_SHORT }]
+        }
         const last = findPromptMessage(event.messages, promptTexts)
         if (last === undefined) return
         const query = promptTexts.get(String(last.id))
@@ -310,19 +324,43 @@ export const Plugin = define({
         const project = yield* projectID(event.sessionID)
         const cached = turns.get(sessionKey)
         let block: string
+        let items: ReadonlyArray<{ readonly name: string; readonly text: string }> = []
         if (cached !== undefined && cached.key === key) {
           block = cached.block
+          items = cached.items
         } else {
           const turn = yield* Effect.promise(() => memory.onTurn({ query, scopes: scopesFor(project) }))
           block = turn.injectBlock
+          // The records behind the block, by their own id: cached with the block so the step loop
+          // reports the same list without another retrieval.
+          items = turn.entries.map((entry) => ({ name: entry.id, text: entry.text }))
           yield* service.logTurn(turn.decision, sessionKey)
           if (turns.size > 200) turns.clear()
-          turns.set(sessionKey, { key, block })
+          turns.set(sessionKey, { key, block, items })
         }
         if (block === "") return
+        // P3 L6 budget gate (DESIGN §5): the block is the supplier's one entry for this turn.
+        // `applyBudget` degrades over-budget by dropping it whole with an audit record, never a
+        // refusal (budget.ts). The subsystem already packed it within `maxInjectedChars`, and
+        // `memoryChannel` widened that to its UTF-8 byte envelope, so a legitimately packed
+        // block always fits; a cut here means the supplier overshot its own cap, and the block
+        // is withheld from the request while the retrieval still logs. The Step-injected report
+        // mirrors the kept decision so the timeline shows the block only when it actually rode.
+        const budgeted = Budget.applyBudget([{ id: memoryL6.id, layer: "L6", text: block, source: "memory" }], memoryL6.budget)
+        if (budgeted.truncated) return
         // Report the block as a Step-injected source: the same bytes ride every step of the turn,
         // so the transcript shows one injection row per turn without touching the cached prefix.
-        event.injected = [...(event.injected ?? []), { key: "memory", text: block }]
+        // `items` carries each retrieved memory's own id, so the panel can name the exact records
+        // behind the block instead of showing only that some memory was retrieved.
+        event.injected = [
+          ...(event.injected ?? []),
+          {
+            key: "memory",
+            layer: "L6",
+            text: block,
+            items,
+          },
+        ]
         event.messages = event.messages.map((message) =>
           message === last && message.role === "user"
             ? new UserMessage({ ...message, content: [...message.content, { type: "text", text: block }] })

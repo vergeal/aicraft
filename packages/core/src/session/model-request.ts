@@ -27,23 +27,28 @@ import type {
   SessionTitle,
 } from "@aicraft/aix/effect/session"
 import type { Agent } from "@aicraft/schema/agent"
-import type { Model } from "@aicraft/schema/model"
+import { Model } from "@aicraft/schema/model"
 import type { Content } from "@aicraft/schema/tool"
 import { Cause, Context, Effect, Layer, Option, Result, Schema, Stream } from "effect"
 import { HttpClientRequest, HttpClientResponse } from "effect/http"
+import { Gates, type ContextEntry } from "@aicraft/context"
 import { makeLocationNode } from "@aicraft/util/effect/app-node"
 import { App } from "../app.js"
 import { Instructions } from "../instructions/index.js"
+import { ModelIdentity } from "../instructions/model-identity.js"
 import { Permission } from "../permission.js"
 import { PluginHooks } from "../plugin/hooks.js"
 import { QuestionTool } from "../tool/plugin/question.js"
 import { Tool } from "../tool.js"
 import { SessionAffinity } from "./affinity.js"
+import type { SessionContextSnapshot } from "./context-snapshot.js"
+import { partSourceKey } from "./context-snapshot.js"
 import { SessionModelTransport } from "./model-transport.js"
 import { ProjectInstructions } from "./project-instructions.js"
 import { SessionRunnerModel } from "./runner/model.js"
 import { SessionSchema } from "./schema.js"
 import { SessionSystemPrompt } from "./system-prompt.js"
+import { SessionSystemTemplate } from "./system-template.js"
 import { toLLMMessages } from "./runner/to-llm-message.js"
 import type { SessionMessage } from "./message.js"
 
@@ -103,42 +108,93 @@ export const outputLimit = (limit: Model.Info["limit"], inputTokens?: Input["inp
   return Math.min(requested, Math.max(OUTPUT_TOKEN_MIN, room))
 }
 
+/** The volatile L1 parts of the system prefix; snapshotted per session, reread only on rebuild. */
+export const volatileParts = (input: {
+  readonly agent: Agent.Info
+  readonly tools: Tool.Snapshot
+  readonly project?: string
+  readonly sessionPrompt?: string
+  /** Catalog identity for P4 assembly-time family resolution; absent keeps the unresolved fallback. */
+  readonly catalog?: Model.Info
+}) => {
+  const toolNames = input.tools.definitions.map((tool) => tool.name)
+  return [
+    {
+      kind: "agent" as const,
+      // P4: the family template resolves here (into the frozen snapshot) instead of the removed
+      // session.context hook splicing it over the assembled prefix at request time.
+      text: input.catalog
+        ? SessionSystemTemplate.resolve({ agent: input.agent, model: input.catalog, tools: toolNames })
+        : input.agent.system
+          ? input.agent.system
+          : SessionSystemPrompt.make(toolNames),
+    },
+    // P4: identity rides the frozen volatile parts, not the epoch ledger: a model switch is a snapshot
+    // invalidation key (context_snapshot.model_id), so the block rebakes with the family prompt while the
+    // instruction baseline stays untouched (model-identity.ts doc contract).
+    ...(input.catalog
+      ? [
+          {
+            kind: "identity" as const,
+            text: ModelIdentity.identity({
+              name: input.catalog.name,
+              ref: Model.Ref.make({ providerID: input.catalog.providerID, id: input.catalog.modelID }),
+            }),
+          },
+        ]
+      : []),
+    ...(input.project ? [{ kind: "project" as const, text: ProjectInstructions.block(input.project) }] : []),
+    ...(input.sessionPrompt ? [{ kind: "session" as const, text: sessionBlock(input.sessionPrompt) }] : []),
+  ]
+}
+
+/** The frozen volatile parts followed by the epoch-frozen baseline and the L4 notices, in cache order. */
+export const assembleSystem = (
+  parts: ReadonlyArray<SessionContextSnapshot.VolatilePart>,
+  initial: ReadonlyArray<Instructions.Rendered>,
+  l4: ReadonlyArray<Instructions.Rendered> = [],
+) =>
+  [
+    // The Project's and Session's instructions sit before the baseline: both are stable, while the baseline carries
+    // the date and environment that change and would otherwise invalidate the cached prefix behind them.
+    ...parts.map((part) => withContext(SystemPart.make(part.text), [contextSource(sourceKey(part.kind), part.text)])),
+    withContext(
+      {
+        ...SystemPart.make(Instructions.join(initial)),
+        metadata: { experimental: { instructions: initial } },
+      },
+      initial.map(renderedSource),
+    ),
+    // The L4 notices trail the baseline: they hold the net instruction change, so an edit invalidates only
+    // this tail segment instead of the cached prefix, and each notice is tagged with its own source key.
+    ...l4.map((notice) => withContext(SystemPart.make(notice.text), [renderedSource(notice)])),
+  ].filter((part) => part.text.length > 0)
+
 export const baseTranscript = (input: {
   readonly agent: Agent.Info
   readonly model: SessionRunnerModel.Resolved
   readonly tools: Tool.Snapshot
   readonly initial: ReadonlyArray<Instructions.Rendered>
+  /** The L4 notices, rendered as their own parts after the baseline. Absent leaves the request byte-identical. */
+  readonly l4?: ReadonlyArray<Instructions.Rendered>
   /** The Project's own instructions, reread for every Step and rendered ahead of the baseline. */
   readonly project?: string
   /** This Session's own instructions, the most specific source in the request. */
   readonly sessionPrompt?: string
   readonly messages: ReadonlyArray<SessionMessage.Info>
+  /** Frozen parts from the session snapshot; defaults to live values. */
+  readonly volatile?: ReadonlyArray<SessionContextSnapshot.VolatilePart>
+  /**
+   * Debug: replay each completed turn's reasoning into the request instead of dropping it
+   * (`SessionMetadata.replaysReasoning`). Off leaves the request byte-identical to the frozen prefix.
+   */
+  readonly replayReasoning?: boolean
 }) => {
   const providerMetadataKey = input.model.model.route.providerMetadataKey ?? input.model.model.provider
-  const agentPrompt = input.agent.system
-    ? input.agent.system
-    : SessionSystemPrompt.make(input.tools.definitions.map((tool) => tool.name))
-  const projectBlock = input.project ? ProjectInstructions.block(input.project) : undefined
-  const sessionPrompt = input.sessionPrompt ? sessionBlock(input.sessionPrompt) : undefined
   return {
     providerMetadataKey,
-    // The Project's and Session's instructions sit before the baseline: both are stable, while the baseline carries
-    // the date and environment that change and would otherwise invalidate the cached prefix behind them.
-    system: [
-      withContext(SystemPart.make(agentPrompt), [contextSource("system", agentPrompt)]),
-      ...(projectBlock
-        ? [withContext(SystemPart.make(projectBlock), [contextSource(ProjectInstructions.key, projectBlock)])]
-        : []),
-      ...(sessionPrompt ? [withContext(SystemPart.make(sessionPrompt), [contextSource("session", sessionPrompt)])] : []),
-      withContext(
-        {
-          ...SystemPart.make(Instructions.join(input.initial)),
-          metadata: { experimental: { instructions: input.initial } },
-        },
-        input.initial.map(renderedSource),
-      ),
-    ].filter((part) => part.text.length > 0),
-    messages: toLLMMessages(input.messages, input.model.ref, providerMetadataKey),
+    system: assembleSystem(input.volatile ?? volatileParts({ ...input, catalog: input.model.catalog }), input.initial, input.l4),
+    messages: toLLMMessages(input.messages, input.model.ref, providerMetadataKey, input.replayReasoning),
   }
 }
 
@@ -152,6 +208,8 @@ export const ContextItem = Schema.Struct({
 /** One source the request injected ahead of the conversation, in system order. */
 export const ContextSource = Schema.Struct({
   key: Schema.String,
+  /** The layer that asked for these bytes (DESIGN §1); absent on sources recorded before the audit existed. */
+  layer: Schema.optionalKey(Schema.String),
   chars: Schema.Number,
   text: Schema.String,
   items: Schema.optionalKey(Schema.Array(ContextItem)),
@@ -162,10 +220,22 @@ const ContextMetadata = Schema.Struct({
   context: Schema.Struct({ sources: Schema.Array(ContextSource) }),
 })
 
-const contextSource = (key: string, text: string): ContextSource => ({ key, chars: text.length, text })
+// The source keys the audit reports for a frozen part come from the snapshot module, so the panel listing the
+// same bytes cannot drift from the request that sent them.
+const sourceKey = partSourceKey
+
+const contextSource = (key: string, text: string, layer: string = "L1"): ContextSource => ({
+  key,
+  layer,
+  chars: text.length,
+  text,
+})
 
 const renderedSource = (source: Instructions.Rendered): ContextSource => ({
   key: source.key,
+  // A rendered source carries its own layer declaration; the agent prompt, project block and
+  // session block report through `contextSource` and are L1 by construction.
+  ...(source.layer === undefined ? {} : { layer: source.layer }),
   chars: source.text.length,
   text: source.text,
   ...(source.parts?.length
@@ -199,9 +269,61 @@ export const contextSources = (system: ReadonlyArray<SystemPart>): Array<Context
 
 /** Context a hook injected outside the system prefix, reported by the hook event for the transcript. */
 export const hookContextSources = (
-  injected: ReadonlyArray<{ readonly key: string; readonly text: string }> | undefined,
+  injected:
+    | ReadonlyArray<{
+        readonly key: string
+        readonly layer?: string
+        readonly text: string
+        readonly items?: ReadonlyArray<{ readonly name: string; readonly text: string }>
+      }>
+    | undefined,
 ): Array<ContextSource> =>
-  (injected ?? []).map((entry) => ({ key: entry.key, chars: entry.text.length, text: entry.text }))
+  (injected ?? []).map((entry) => ({
+    key: entry.key,
+    ...(entry.layer === undefined ? {} : { layer: entry.layer }),
+    chars: entry.text.length,
+    text: entry.text,
+    // The records behind a block (each retrieved memory, say): the panel names them instead of
+    // showing only that the block was injected.
+    ...(entry.items?.length
+      ? {
+          items: entry.items.map((item) => ({
+            name: item.name,
+            chars: item.text.length,
+            text: item.text,
+          })),
+        }
+      : {}),
+  }))
+
+/**
+ * Maps one assembled system part to the `ContextEntry` shape the tail gate fingerprints.
+ * `id` carries the part's attribution — its first reported context source key, falling back
+ * to position — so a violation names which key was where when the prefix moved. `layer`
+ * labels the frozen segment as a whole (the §1 L1–L3 domain), not the part's individual
+ * layer: the gate compares model-visible text bytes (§3 invariant 1), and per-part layer
+ * attribution lands with P4's snapshot layers.
+ */
+const frozenEntry = (index: number, part: SystemPart): ContextEntry => ({
+  id: contextSources([part])[0]?.key ?? `system:${index}`,
+  layer: "L1",
+  source: "assembler",
+  text: part.text,
+})
+
+/**
+ * The hook's side of the comparison. Inside the frozen segment the identity fields are
+ * copied from the assembler entry, so only text bytes can differ — a metadata edit that
+ * leaves the model-visible text intact is not a cache break and must not trip the gate.
+ * Past the segment the part is hook-owned tail (the §5 L5–L8 append channel) and is never
+ * compared by `checkTailOnly`.
+ */
+const gatedEntry = (frozen: ReadonlyArray<ContextEntry>, index: number, part: SystemPart): ContextEntry => {
+  const base = frozen[index]
+  return base === undefined
+    ? { id: `system:${index}`, layer: "L1", source: "hook", text: part.text }
+    : { ...base, text: part.text }
+}
 
 const sessionBlock = (prompt: string) =>
   [
@@ -368,6 +490,9 @@ export const layer = Layer.effect(
       )
       // Hooks see the default output limit and may change or remove it. Titles and generate keep the provider default,
       // because their reasoning is hard to budget.
+      // The frozen segment snapshot must be taken before the hook runs: the event carries this
+      // same array by reference, so anything read afterwards could already be rewritten.
+      const frozen = input.system.map((part, index) => frozenEntry(index, part))
       const shaped = yield* shape(
         {
           sessionID: session.id,
@@ -383,6 +508,13 @@ export const layer = Layer.effect(
         },
         Object.fromEntries(Array.from(given, ([d, t]) => [t.name, d])),
       )
+      // DESIGN §3 invariant 1 / §5: the hook may append to and rewrite the assembled tail,
+      // never the frozen segment — a rewritten prefix silently corrupts provider cache
+      // accounting, so there is no warn-and-send path: the violation throws as a
+      // LayerViolation defect (§8 P3 acceptance) and the request is refused before it can
+      // reach `ai.request` below. Hooks that only touch messages/tools/options, or append
+      // system parts after the segment (the L5–L8 channel), pass untouched.
+      Gates.checkTailOnly(frozen, shaped.system.map((part, index) => gatedEntry(frozen, index, part)))
       // Match by identity first, then by key. Entries matching neither were invented by a
       // hook and are dropped. `t.name` stays the real name so execution can map renames back.
       const byName = new Map(tools.definitions.map((t) => [t.name, t]))

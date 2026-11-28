@@ -111,6 +111,8 @@ import type {
   SessionViewOutput,
   ExperimentalSessionStatsInput,
   ExperimentalSessionStatsOutput,
+  ExperimentalSessionAssemblyInput,
+  ExperimentalSessionAssemblyOutput,
   ExperimentalSessionImportInput,
   ExperimentalSessionImportOutput,
   ExperimentalSessionExportInput,
@@ -119,6 +121,10 @@ import type {
   ExperimentalSessionSkillOutput,
   ExperimentalSessionWaitInput,
   ExperimentalSessionWaitOutput,
+  ExperimentalSessionContextWindowInput,
+  ExperimentalSessionContextWindowOutput,
+  ExperimentalSessionAdvanceContextInput,
+  ExperimentalSessionAdvanceContextOutput,
   ExperimentalSessionInstructionsEntryListInput,
   ExperimentalSessionInstructionsEntryListOutput,
   ExperimentalSessionInstructionsEntryPutInput,
@@ -943,6 +949,15 @@ const EndpointExperimentalSessionStats =
       ),
     )
 
+const EndpointExperimentalSessionAssembly =
+  (raw: RawClient["server.session"]) => (input: ExperimentalSessionAssemblyInput) =>
+    preserveEffect<ExperimentalSessionAssemblyOutput>()(
+      raw["session.assembly"]({ params: { sessionID: input["sessionID"] } }).pipe(
+        Effect.mapError(mapClientError),
+        Effect.map((value) => value.data),
+      ),
+    )
+
 const EndpointExperimentalSessionImport =
   (raw: RawClient["server.session"]) => (input: ExperimentalSessionImportInput) =>
     preserveEffect<ExperimentalSessionImportOutput>()(
@@ -975,6 +990,27 @@ const EndpointExperimentalSessionWait = (raw: RawClient["server.session"]) => (i
   preserveEffect<ExperimentalSessionWaitOutput>()(
     raw["session.wait"]({ params: { sessionID: input["sessionID"] } }).pipe(Effect.mapError(mapClientError)),
   )
+
+const EndpointExperimentalSessionContextWindow =
+  (raw: RawClient["server.session"]) => (input: ExperimentalSessionContextWindowInput) =>
+    preserveEffect<ExperimentalSessionContextWindowOutput>()(
+      raw["session.contextWindow"]({
+        params: { sessionID: input["sessionID"] },
+        query: { maxPoints: input["maxPoints"] },
+      }).pipe(
+        Effect.mapError(mapClientError),
+        Effect.map((value) => value.data),
+      ),
+    )
+
+const EndpointExperimentalSessionAdvanceContext =
+  (raw: RawClient["server.session"]) => (input: ExperimentalSessionAdvanceContextInput) =>
+    preserveEffect<ExperimentalSessionAdvanceContextOutput>()(
+      raw["session.advanceContext"]({ params: { sessionID: input["sessionID"] } }).pipe(
+        Effect.mapError(mapClientError),
+        Effect.map((value) => value.data),
+      ),
+    )
 
 const EndpointExperimentalSessionInstructionsEntryList =
   (raw: RawClient["server.session"]) => (input: ExperimentalSessionInstructionsEntryListInput) =>
@@ -1017,10 +1053,13 @@ const EndpointExperimentalSessionLog = (raw: RawClient["server.session"]) => (in
 
 const adaptGroupExperimentalSession = (raw: RawClient["server.session"]) => ({
   stats: EndpointExperimentalSessionStats(raw),
+  assembly: EndpointExperimentalSessionAssembly(raw),
   import: EndpointExperimentalSessionImport(raw),
   export: EndpointExperimentalSessionExport(raw),
   skill: EndpointExperimentalSessionSkill(raw),
   wait: EndpointExperimentalSessionWait(raw),
+  contextWindow: EndpointExperimentalSessionContextWindow(raw),
+  advanceContext: EndpointExperimentalSessionAdvanceContext(raw),
   instructions: {
     entry: {
       list: EndpointExperimentalSessionInstructionsEntryList(raw),
@@ -2290,6 +2329,8 @@ const adaptClient = (raw: RawClient) => {
       ...client.session,
       /** @deprecated Use `client.experimental.session.stats`. Removed in the next minor. */
       stats: client.experimental.session.stats,
+      /** @deprecated Use `client.experimental.session.assembly`. Removed in the next minor. */
+      assembly: client.experimental.session.assembly,
       /** @deprecated Use `client.experimental.session.import`. Removed in the next minor. */
       import: client.experimental.session.import,
       /** @deprecated Use `client.experimental.session.export`. Removed in the next minor. */
@@ -2298,6 +2339,10 @@ const adaptClient = (raw: RawClient) => {
       skill: client.experimental.session.skill,
       /** @deprecated Use `client.experimental.session.wait`. Removed in the next minor. */
       wait: client.experimental.session.wait,
+      /** @deprecated Use `client.experimental.session.contextWindow`. Removed in the next minor. */
+      contextWindow: client.experimental.session.contextWindow,
+      /** @deprecated Use `client.experimental.session.advanceContext`. Removed in the next minor. */
+      advanceContext: client.experimental.session.advanceContext,
       /** @deprecated Use `client.experimental.session.instructions`. Removed in the next minor. */
       instructions: {
         /** @deprecated Use `client.experimental.session.instructions.entry`. Removed in the next minor. */

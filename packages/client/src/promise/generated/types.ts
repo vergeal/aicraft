@@ -180,6 +180,8 @@ export type SessionStatsToolUsage = {
 
 export type SessionStatsActivity = { date: string; steps: number }
 
+export type SessionContextWindowPoint = { tokens: number; afterCompaction: boolean }
+
 export type InstructionEntryKey = string
 
 export type EventID = string
@@ -1186,6 +1188,18 @@ export type SessionMessageCompactionCompleted = {
 }
 
 export type SessionStatsModelUsage = { model: ModelRef; steps: number; tokens: TokenUsageInfo; cost: MoneyUSD }
+
+export type SessionContextWindowInfo = {
+  messages: number
+  turns: number
+  turnsSinceCompaction: number
+  steps: number
+  tokens: { input: number; output: number; reasoning: number; cacheRead: number; cacheWrite: number }
+  last?: { tokens: number; model: ModelRef }
+  points: Array<SessionContextWindowPoint>
+  compactions: Array<{ point: number; turns: number }>
+  aggregated: boolean
+}
 
 export type ProviderSettings = {
   timeout?: number | false
@@ -4119,6 +4133,47 @@ export type ExperimentalSessionStatsInput = {
 
 export type ExperimentalSessionStatsOutput = { data: SessionStatsInfo }["data"]
 
+export type ExperimentalSessionAssemblyInput = { readonly sessionID: string }
+
+export type ExperimentalSessionAssemblyOutput = {
+  data: {
+    snapshot: {
+      epoch: number
+      prefixVersion: number
+      parentVersion: number | null
+      bumpReason: string
+      baselineEpoch: number
+      agentID: string
+      modelID: string
+      pendingAdvance: boolean
+      layers: Array<{ layer: string; kind: string; source: string; bytes: number; text: string }>
+      baseline: Array<{ layer: string; kind: string; source: string; bytes: number; text: string }>
+      tools: Array<{ name: string; bytes: number; source: string }>
+    } | null
+    lineage: Array<{
+      epoch: number
+      prefixVersion: number
+      parentVersion: number | null
+      bumpReason: string
+      created: number
+    }>
+    history: Array<{
+      id: string
+      label: string
+      started: number
+      messages: Array<{ id: string; type: string; text: string }>
+    }>
+    notice: Array<{ key: string; layer: string; text: string; bytes: number }>
+    dynamic: Array<{
+      layer: string
+      source: string
+      bytes: number
+      text: string
+      items?: Array<{ name: string; bytes: number; text: string }>
+    }>
+  }
+}["data"]
+
 export type ExperimentalSessionImportInput = {
   readonly info: {
     readonly id: string
@@ -4203,6 +4258,26 @@ export type ExperimentalSessionSkillOutput = void
 export type ExperimentalSessionWaitInput = { readonly sessionID: string }
 
 export type ExperimentalSessionWaitOutput = void
+
+export type ExperimentalSessionContextWindowInput = {
+  readonly sessionID: string
+  readonly maxPoints?: number | undefined
+}
+
+export type ExperimentalSessionContextWindowOutput = { data: SessionContextWindowInfo }["data"]
+
+export type ExperimentalSessionAdvanceContextInput = { readonly sessionID: string }
+
+export type ExperimentalSessionAdvanceContextOutput = {
+  data: {
+    epoch: number
+    prefixVersion: number
+    parentVersion?: number | undefined
+    bumpReason: "initial" | "advance" | "compaction"
+    settled: Array<string>
+    rebuiltAt: "pending" | "not-needed"
+  }
+}["data"]
 
 export type ExperimentalSessionInstructionsEntryListInput = { readonly sessionID: string }
 
@@ -5366,6 +5441,12 @@ export type SessionStatsInput = ExperimentalSessionStatsInput
 /** @deprecated Use `ExperimentalSessionStatsOutput`. Removed in the next minor. */
 export type SessionStatsOutput = ExperimentalSessionStatsOutput
 
+/** @deprecated Use `ExperimentalSessionAssemblyInput`. Removed in the next minor. */
+export type SessionAssemblyInput = ExperimentalSessionAssemblyInput
+
+/** @deprecated Use `ExperimentalSessionAssemblyOutput`. Removed in the next minor. */
+export type SessionAssemblyOutput = ExperimentalSessionAssemblyOutput
+
 /** @deprecated Use `ExperimentalSessionImportInput`. Removed in the next minor. */
 export type SessionImportInput = ExperimentalSessionImportInput
 
@@ -5389,6 +5470,18 @@ export type SessionWaitInput = ExperimentalSessionWaitInput
 
 /** @deprecated Use `ExperimentalSessionWaitOutput`. Removed in the next minor. */
 export type SessionWaitOutput = ExperimentalSessionWaitOutput
+
+/** @deprecated Use `ExperimentalSessionContextWindowInput`. Removed in the next minor. */
+export type SessionContextWindowInput = ExperimentalSessionContextWindowInput
+
+/** @deprecated Use `ExperimentalSessionContextWindowOutput`. Removed in the next minor. */
+export type SessionContextWindowOutput = ExperimentalSessionContextWindowOutput
+
+/** @deprecated Use `ExperimentalSessionAdvanceContextInput`. Removed in the next minor. */
+export type SessionAdvanceContextInput = ExperimentalSessionAdvanceContextInput
+
+/** @deprecated Use `ExperimentalSessionAdvanceContextOutput`. Removed in the next minor. */
+export type SessionAdvanceContextOutput = ExperimentalSessionAdvanceContextOutput
 
 /** @deprecated Use `ExperimentalSessionInstructionsEntryListInput`. Removed in the next minor. */
 export type SessionInstructionsEntryListInput = ExperimentalSessionInstructionsEntryListInput

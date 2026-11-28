@@ -2280,6 +2280,7 @@ export const dict = {
   "session.child.status.failed": "失败",
   "session.child.status.interrupted": "已中断",
   "prompt.toast.unqueueable.title": "此提示词无法加入队列",
+  "prompt.toast.replayReasoningFailed.title": "切换思考回放失败",
   "dialog.mcp.search.placeholder": "搜索 MCP",
   "dialog.mcp.search.empty": "未找到 MCP",
   "dialog.mcp.error.title": "MCP 服务器：{{name}}",
@@ -2376,7 +2377,9 @@ export const dict = {
   "session.status.context.open": "查看上下文用量",
   "session.status.context.windowLabel": "上下文窗口",
   "session.status.context.windowTokens": "{{tokens}} tokens",
-  "session.status.context.systemTools": "系统 + 工具",
+  // The first segment is the system prompt alone: tool results are their own segment below it, so the
+  // old "系统 + 工具" label described a split the code no longer has.
+  "session.status.context.system": "系统提示词",
   "session.status.context.history": "对话历史",
   "session.status.context.toolResults": "工具结果",
   "session.status.context.output": "输出预留",

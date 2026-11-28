@@ -608,6 +608,9 @@ export interface SessionApi<E = never> {
   /** @deprecated Use `client.experimental.session.stats`. Removed in the next minor. */
   readonly stats: ExperimentalSessionStatsOperation<E>
 
+  /** @deprecated Use `client.experimental.session.assembly`. Removed in the next minor. */
+  readonly assembly: ExperimentalSessionAssemblyOperation<E>
+
   /** @deprecated Use `client.experimental.session.import`. Removed in the next minor. */
   readonly import: ExperimentalSessionImportOperation<E>
 
@@ -619,6 +622,12 @@ export interface SessionApi<E = never> {
 
   /** @deprecated Use `client.experimental.session.wait`. Removed in the next minor. */
   readonly wait: ExperimentalSessionWaitOperation<E>
+
+  /** @deprecated Use `client.experimental.session.contextWindow`. Removed in the next minor. */
+  readonly contextWindow: ExperimentalSessionContextWindowOperation<E>
+
+  /** @deprecated Use `client.experimental.session.advanceContext`. Removed in the next minor. */
+  readonly advanceContext: ExperimentalSessionAdvanceContextOperation<E>
 
   /** @deprecated Use `client.experimental.session.instructions`. Removed in the next minor. */
   readonly instructions: {
@@ -706,6 +715,64 @@ export type ExperimentalSessionStatsOperation<E = never> = (
   input?: ExperimentalSessionStatsInput,
 ) => Effect.Effect<ExperimentalSessionStatsOutput, E>
 
+export type ExperimentalSessionAssemblyInput = { readonly sessionID: Session.ID }
+export type ExperimentalSessionAssemblyOutput = {
+  readonly snapshot: {
+    readonly epoch: number
+    readonly prefixVersion: number
+    readonly parentVersion: number | null
+    readonly bumpReason: string
+    readonly baselineEpoch: number
+    readonly agentID: string
+    readonly modelID: string
+    readonly pendingAdvance: boolean
+    readonly layers: ReadonlyArray<{
+      readonly layer: string
+      readonly kind: string
+      readonly source: string
+      readonly bytes: number
+      readonly text: string
+    }>
+    readonly baseline: ReadonlyArray<{
+      readonly layer: string
+      readonly kind: string
+      readonly source: string
+      readonly bytes: number
+      readonly text: string
+    }>
+    readonly tools: ReadonlyArray<{ readonly name: string; readonly bytes: number; readonly source: string }>
+  } | null
+  readonly lineage: ReadonlyArray<{
+    readonly epoch: number
+    readonly prefixVersion: number
+    readonly parentVersion: number | null
+    readonly bumpReason: string
+    readonly created: number
+  }>
+  readonly history: ReadonlyArray<{
+    readonly id: string
+    readonly label: string
+    readonly started: number
+    readonly messages: ReadonlyArray<{ readonly id: string; readonly type: string; readonly text: string }>
+  }>
+  readonly notice: ReadonlyArray<{
+    readonly key: string
+    readonly layer: string
+    readonly text: string
+    readonly bytes: number
+  }>
+  readonly dynamic: ReadonlyArray<{
+    readonly layer: string
+    readonly source: string
+    readonly bytes: number
+    readonly text: string
+    readonly items?: ReadonlyArray<{ readonly name: string; readonly bytes: number; readonly text: string }>
+  }>
+}
+export type ExperimentalSessionAssemblyOperation<E = never> = (
+  input: ExperimentalSessionAssemblyInput,
+) => Effect.Effect<ExperimentalSessionAssemblyOutput, E>
+
 export type ExperimentalSessionImportInput = {
   readonly info: Session.Info
   readonly messages: ReadonlyArray<SessionMessage.Info>
@@ -740,6 +807,44 @@ export type ExperimentalSessionWaitOutput = void
 export type ExperimentalSessionWaitOperation<E = never> = (
   input: ExperimentalSessionWaitInput,
 ) => Effect.Effect<ExperimentalSessionWaitOutput, E>
+
+export type ExperimentalSessionContextWindowInput = {
+  readonly sessionID: Session.ID
+  readonly maxPoints?: number | undefined
+}
+export type ExperimentalSessionContextWindowOutput = {
+  readonly messages: number
+  readonly turns: number
+  readonly turnsSinceCompaction: number
+  readonly steps: number
+  readonly tokens: {
+    readonly input: number
+    readonly output: number
+    readonly reasoning: number
+    readonly cacheRead: number
+    readonly cacheWrite: number
+  }
+  readonly last?: { readonly tokens: number; readonly model: Model.Ref } | undefined
+  readonly points: ReadonlyArray<{ readonly tokens: number; readonly afterCompaction: boolean }>
+  readonly compactions: ReadonlyArray<{ readonly point: number; readonly turns: number }>
+  readonly aggregated: boolean
+}
+export type ExperimentalSessionContextWindowOperation<E = never> = (
+  input: ExperimentalSessionContextWindowInput,
+) => Effect.Effect<ExperimentalSessionContextWindowOutput, E>
+
+export type ExperimentalSessionAdvanceContextInput = { readonly sessionID: Session.ID }
+export type ExperimentalSessionAdvanceContextOutput = {
+  readonly epoch: number
+  readonly prefixVersion: number
+  readonly parentVersion?: number | undefined
+  readonly bumpReason: "initial" | "advance" | "compaction"
+  readonly settled: ReadonlyArray<string>
+  readonly rebuiltAt: "pending" | "not-needed"
+}
+export type ExperimentalSessionAdvanceContextOperation<E = never> = (
+  input: ExperimentalSessionAdvanceContextInput,
+) => Effect.Effect<ExperimentalSessionAdvanceContextOutput, E>
 
 export type ExperimentalSessionInstructionsEntryListInput = { readonly sessionID: Session.ID }
 export type ExperimentalSessionInstructionsEntryListOutput = ReadonlyArray<InstructionEntry.Info>
@@ -1637,10 +1742,13 @@ export type ExperimentalSessionLogOperation<E = never> = (
 
 export interface ExperimentalSessionApi<E = never> {
   readonly stats: ExperimentalSessionStatsOperation<E>
+  readonly assembly: ExperimentalSessionAssemblyOperation<E>
   readonly import: ExperimentalSessionImportOperation<E>
   readonly export: ExperimentalSessionExportOperation<E>
   readonly skill: ExperimentalSessionSkillOperation<E>
   readonly wait: ExperimentalSessionWaitOperation<E>
+  readonly contextWindow: ExperimentalSessionContextWindowOperation<E>
+  readonly advanceContext: ExperimentalSessionAdvanceContextOperation<E>
   readonly instructions: {
     readonly entry: {
       readonly list: ExperimentalSessionInstructionsEntryListOperation<E>
@@ -3322,6 +3430,15 @@ export type SessionStatsOutput = ExperimentalSessionStatsOutput
 /** @deprecated Use `ExperimentalSessionStatsOperation`. Removed in the next minor. */
 export type SessionStatsOperation<E = never> = ExperimentalSessionStatsOperation<E>
 
+/** @deprecated Use `ExperimentalSessionAssemblyInput`. Removed in the next minor. */
+export type SessionAssemblyInput = ExperimentalSessionAssemblyInput
+
+/** @deprecated Use `ExperimentalSessionAssemblyOutput`. Removed in the next minor. */
+export type SessionAssemblyOutput = ExperimentalSessionAssemblyOutput
+
+/** @deprecated Use `ExperimentalSessionAssemblyOperation`. Removed in the next minor. */
+export type SessionAssemblyOperation<E = never> = ExperimentalSessionAssemblyOperation<E>
+
 /** @deprecated Use `ExperimentalSessionImportInput`. Removed in the next minor. */
 export type SessionImportInput = ExperimentalSessionImportInput
 
@@ -3357,6 +3474,24 @@ export type SessionWaitOutput = ExperimentalSessionWaitOutput
 
 /** @deprecated Use `ExperimentalSessionWaitOperation`. Removed in the next minor. */
 export type SessionWaitOperation<E = never> = ExperimentalSessionWaitOperation<E>
+
+/** @deprecated Use `ExperimentalSessionContextWindowInput`. Removed in the next minor. */
+export type SessionContextWindowInput = ExperimentalSessionContextWindowInput
+
+/** @deprecated Use `ExperimentalSessionContextWindowOutput`. Removed in the next minor. */
+export type SessionContextWindowOutput = ExperimentalSessionContextWindowOutput
+
+/** @deprecated Use `ExperimentalSessionContextWindowOperation`. Removed in the next minor. */
+export type SessionContextWindowOperation<E = never> = ExperimentalSessionContextWindowOperation<E>
+
+/** @deprecated Use `ExperimentalSessionAdvanceContextInput`. Removed in the next minor. */
+export type SessionAdvanceContextInput = ExperimentalSessionAdvanceContextInput
+
+/** @deprecated Use `ExperimentalSessionAdvanceContextOutput`. Removed in the next minor. */
+export type SessionAdvanceContextOutput = ExperimentalSessionAdvanceContextOutput
+
+/** @deprecated Use `ExperimentalSessionAdvanceContextOperation`. Removed in the next minor. */
+export type SessionAdvanceContextOperation<E = never> = ExperimentalSessionAdvanceContextOperation<E>
 
 /** @deprecated Use `ExperimentalSessionInstructionsEntryListInput`. Removed in the next minor. */
 export type SessionInstructionsEntryListInput = ExperimentalSessionInstructionsEntryListInput

@@ -1,17 +1,10 @@
 import { EOL } from "node:os"
-import path from "node:path"
 import { Effect } from "effect"
 import { Aicraft, type PluginInfo } from "@aicraft/client"
 import { Service } from "@aicraft/client/effect/service"
 import { Commands } from "../../commands"
 import { Runtime } from "../../../framework/runtime"
 import { ServerConnection } from "../../../services/server-connection"
-import { Config } from "../../../config"
-import { Global } from "@aicraft/util/global"
-import { Npm } from "@aicraft/util/npm"
-import { Host } from "@aicraft/aix/host"
-import { fileURLToPath } from "node:url"
-import { discoverPluginTargets, localPluginDirectories, localSource } from "@aicraft/aix/plugin-discovery"
 
 export default Runtime.handler(
   Commands.commands.plugin.commands.list,
@@ -19,31 +12,7 @@ export default Runtime.handler(
     const { endpoint } = yield* ServerConnection.resolve()
     const client = Aicraft.make({ baseUrl: endpoint.url, headers: Service.headers(endpoint) })
     const response = yield* Effect.promise(() => client.plugin.list({ location: { directory: process.cwd() } }))
-    const config = yield* Config.Service
-    const global = yield* Global.Service
-    const info = yield* config.get()
-    const discovered = yield* Effect.promise(() =>
-      localPluginDirectories(process.cwd(), global.config).then(discoverPluginTargets),
-    )
-    const npm = yield* Npm.Service
-    const configured = yield* Effect.forEach([...(info.plugins ?? []), ...discovered], (entry) =>
-      Effect.gen(function* () {
-        const target = typeof entry === "string" ? entry : entry.package
-        if (target.startsWith("-") || target === "*" || target.endsWith(".*") || target.startsWith("aicraft."))
-          return []
-        const local = localSource(target, path.dirname(config.path))
-        if (local) {
-          const directory = fileURLToPath(local)
-          const entrypoints = Host.resolve({ directory })
-          return entrypoints.tui ? [{ target: directory, version: "local" }] : []
-        }
-        if (!(yield* Effect.promise(() => Npm.isInstallablePackage(target)))) return []
-        const installed = yield* npm.resolve(target)
-        if (!Host.resolve(installed).tui) return []
-        return [{ target, version: installed.version }]
-      }),
-    )
-    const output = format(response.data, configured.flat(), input.builtin)
+    const output = format(response.data, input.builtin)
     if (!output) {
       process.stdout.write("No plugins found" + EOL)
       return
@@ -52,12 +21,8 @@ export default Runtime.handler(
   }),
 )
 
-export function format(
-  plugins: readonly PluginInfo[],
-  tui: ReadonlyArray<{ readonly target: string; readonly version?: string }>,
-  builtin = false,
-) {
-  const server = plugins
+export function format(plugins: readonly PluginInfo[], builtin = false) {
+  const rows = plugins
     .filter((plugin) => builtin || plugin.source.type !== "builtin")
     .map((plugin) => ({
       id: plugin.id ?? "-",
@@ -74,18 +39,6 @@ export function format(
             ? plugin.source.path
             : plugin.source.type,
     }))
-  const targets = tui
-    .filter(
-      (item) =>
-        !plugins.some((plugin) =>
-          plugin.source.type === "package"
-            ? plugin.source.target === item.target
-            : plugin.source.type === "local" && plugin.source.path === item.target,
-        ),
-    )
-    .filter((plugin, index, all) => all.findIndex((candidate) => candidate.target === plugin.target) === index)
-    .map((plugin) => ({ id: "-", version: plugin.version ?? "-", target: plugin.target }))
-  const rows = [...server, ...targets]
     .toSorted((a, b) => a.id.localeCompare(b.id) || a.target.localeCompare(b.target))
     .map((item) => [
       item.id,

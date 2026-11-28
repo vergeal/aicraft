@@ -12,7 +12,6 @@ import { AICRAFT_ARTIFACT, AICRAFT_CHANNEL, AICRAFT_LOCAL, AICRAFT_VERSION } fro
 import { LayerNode } from "@aicraft/util/effect/layer-node"
 import { Global } from "@aicraft/util/global"
 import { AppProcess } from "@aicraft/util/process"
-import { Config } from "./config"
 import { Npm } from "@aicraft/util/npm"
 import { EffectFlock } from "@aicraft/util/effect-flock"
 import { Heap } from "./heap"
@@ -129,7 +128,6 @@ Effect.gen(function* () {
     }).pipe(Effect.andThen(Effect.failCause(cause))),
   ),
   Effect.annotateLogs({ role: "cli" }),
-  Effect.provide(Config.layer),
   Effect.provide(Updater.layer),
   Effect.provide(
     LayerNode.compile(LayerNode.group([Global.node, AppProcess.node, Npm.node, EffectFlock.node]), {

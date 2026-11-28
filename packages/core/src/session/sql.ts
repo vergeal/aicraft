@@ -319,3 +319,33 @@ export const BlobRefTable = sqliteTable(
     index("blob_ref_session_seq_idx").on(table.session_id, table.seq),
   ],
 )
+
+/**
+ * What the model has been shown from the memory layer, per Session and epoch.
+ *
+ * L6 is the one layer whose content is regenerated every turn from a relevance query, so without a
+ * watermark the same memories ride the prompt on every turn — measured, one `mem_*` appeared in ten
+ * consecutive turns. The watermark belongs to the context system, not to the memory subsystem: retrieval
+ * produces candidate text, and deciding what the conversation has already been told is assembly state.
+ *
+ * Scoped by `epoch` because a compaction folds the history that carried those blocks into a summary: once
+ * the epoch advances, nothing the model was shown before is guaranteed to be in the conversation any more,
+ * so the watermark must not suppress a re-delivery. Storing the epoch rather than deleting rows on
+ * compaction keeps the rule self-healing — a read that does not match the current epoch simply sees nothing.
+ */
+export const ContextDeliveryTable = sqliteTable(
+  "context_delivery",
+  {
+    session_id: text().$type<SessionSchema.ID>().notNull(),
+    /** The memory entry's `mem_*` id, or a synthetic key for another L6 supplier. */
+    entry: text().notNull(),
+    /** Hash of the exact text delivered, so an edited entry reads as new. */
+    text_hash: text().notNull(),
+    epoch: integer().notNull(),
+    ...Timestamps,
+  },
+  (table) => [
+    primaryKey({ columns: [table.session_id, table.entry] }),
+    index("context_delivery_session_epoch_idx").on(table.session_id, table.epoch),
+  ],
+)

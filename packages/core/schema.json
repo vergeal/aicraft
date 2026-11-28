@@ -1,8 +1,8 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "dd57621d-f99a-4e0e-a75f-63002077ed23",
-  "prevIds": ["b6662b33-0df7-4fd8-809d-0c9353cffeb0"],
+  "id": "e1d3482a-979f-47e2-88da-90704b879fb0",
+  "prevIds": ["dd57621d-f99a-4e0e-a75f-63002077ed23"],
   "ddl": [
     {
       "name": "account_state",
@@ -94,6 +94,10 @@
     },
     {
       "name": "blob",
+      "entityType": "tables"
+    },
+    {
+      "name": "context_delivery",
       "entityType": "tables"
     },
     {
@@ -1882,6 +1886,66 @@
       "generated": null,
       "name": "session_id",
       "entityType": "columns",
+      "table": "context_delivery"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "entry",
+      "entityType": "columns",
+      "table": "context_delivery"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "text_hash",
+      "entityType": "columns",
+      "table": "context_delivery"
+    },
+    {
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "epoch",
+      "entityType": "columns",
+      "table": "context_delivery"
+    },
+    {
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "time_created",
+      "entityType": "columns",
+      "table": "context_delivery"
+    },
+    {
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "time_updated",
+      "entityType": "columns",
+      "table": "context_delivery"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "session_id",
+      "entityType": "columns",
       "table": "context_lineage"
     },
     {
@@ -3330,6 +3394,13 @@
       "table": "blob_ref"
     },
     {
+      "columns": ["session_id", "entry"],
+      "nameExplicit": false,
+      "name": "context_delivery_pk",
+      "entityType": "pks",
+      "table": "context_delivery"
+    },
+    {
       "columns": ["session_id", "key"],
       "nameExplicit": false,
       "name": "instruction_entry_pk",
@@ -3813,6 +3884,24 @@
       "name": "blob_ref_session_seq_idx",
       "entityType": "indexes",
       "table": "blob_ref"
+    },
+    {
+      "columns": [
+        {
+          "value": "session_id",
+          "isExpression": false
+        },
+        {
+          "value": "epoch",
+          "isExpression": false
+        }
+      ],
+      "isUnique": false,
+      "where": null,
+      "origin": "manual",
+      "name": "context_delivery_session_epoch_idx",
+      "entityType": "indexes",
+      "table": "context_delivery"
     },
     {
       "columns": [

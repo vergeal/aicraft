@@ -7,6 +7,7 @@ import { Database } from "../../database/database.js"
 import { Bus } from "../../bus.js"
 import { LocationLifecycle } from "../../location-lifecycle.js"
 import { InstructionState } from "../instruction-state.js"
+import { L6Settlement } from "../l6-settlement.js"
 import { SessionCompaction } from "../compaction.js"
 import { SessionContext } from "../context.js"
 import { SessionContextSnapshot } from "../context-snapshot.js"
@@ -333,6 +334,24 @@ const layer = Layer.effect(
         // with the notice in it, and the retry rebuilds from `loaded` and would otherwise send it twice.
         if (loaded.l4 !== undefined && loaded.l4.length > 0)
           yield* InstructionState.markNotified(db, sessionID)
+        // L6 settlement belongs to the context system, not to the memory plugin: the plugin retrieves and
+        // reports the block, and what this conversation has already been told is assembly state. The
+        // watermark is scoped to the epoch, so a compaction — which folds the turns that carried these
+        // blocks into a summary — lets them be delivered again instead of staying suppressed.
+        const l6 = yield* L6Settlement.apply({
+          db,
+          sessionID,
+          epoch: (yield* InstructionState.epochOf(db, sessionID)) ?? 0,
+          messages: prepared.request.messages,
+          injected: prepared.injected,
+        })
+        if (l6.recorded.length > 0)
+          yield* L6Settlement.record({
+            db,
+            sessionID,
+            epoch: (yield* InstructionState.epochOf(db, sessionID)) ?? 0,
+            delivered: l6.recorded,
+          })
         // Advertised name to the mark the tool itself declares, so the part carries its icon with no UI table.
         const iconByName = new Map(
           (yield* registry.list()).flatMap((tool) =>
@@ -347,11 +366,14 @@ const layer = Layer.effect(
           model: loaded.model,
           context: [
             ...SessionModelRequest.contextSources(prepared.request.system),
-            ...SessionModelRequest.hookContextSources(prepared.injected),
+            ...SessionModelRequest.hookContextSources(l6.injected),
           ],
           toolIcon: (name) => iconByName.get(name),
           prepared: {
             ...prepared,
+            // The settled messages, not the hook's: what the model reads is the cut, so the step must stream
+            // this request and the transscript must audit it.
+            request: { ...prepared.request, messages: l6.messages },
             // A tool call can arrive during a reload; its permission check reads the session's agent.
             executeTool: (call) => plugins.awaitActivation.pipe(Effect.andThen(prepared.executeTool(call))),
           },

@@ -19,14 +19,15 @@
 
 | 批次 | 内容 | commit | 验证 | 遗留 |
 |---|---|---|---|---|
-| S0.1 | 基线冻结：bun run check | (进行中) | | |
-| S0.1b | dev:desktop 冒烟 | | | |
+| S0.1 | 基线冻结：bun run check | eb8ac5caf6 | lint/typecheck 跑通；已知红登记 baseline-failing | server 测试 95 错(effect 泛型)、diagnostics Reflect×3、tab.tsx createEffect×1 |
+| S0.1b | dev:desktop 冒烟 | - | 被占端口阻塞(5173/9222 属 aicraft-context 工作区) | 待端口空闲补跑 |
 | S0.1c | e2e regression 全量 | | | |
 
 ## S1 — TUI 下线
 
 | 批次 | 内容 | commit | 验证 | 遗留 |
 |---|---|---|---|---|
+| S1.1a | mini/tool → util/tool-output（含 tool-display/filetype/path-format/todo 搬迁，types 拆入 util/tool-part；tui re-export；cli run/noninteractive/acp 改直连 util；compat 测试钉类型镜像） | 4448e1d54b | util/tui/cli typecheck 绿；tui mini 测试套 408 pass 与基线红集合一致；cli import-boundaries 5 pass | dev:desktop 冒烟待补 |
 
 ## S2 — React 地基
 
@@ -47,5 +48,3 @@
 
 | 批次 | 内容 | commit | 验证 | 遗留 |
 |---|---|---|---|---|
-
-| S1.1a | mini/tool → util/tool-output（含 tool-display/filetype/path-format/todo 搬迁，types 拆入 util/tool-part；tui re-export；cli run\/noninteractive\/acp 改直连 util；compat 测试钉类型镜像） | 4448e1d54b | util\/tui\/cli typecheck 绿；tui mini 测试套 408 pass 与基线红集合一致；cli import-boundaries 5 pass | dev:desktop 冒烟待补 |

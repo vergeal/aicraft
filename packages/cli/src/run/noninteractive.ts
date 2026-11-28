@@ -10,7 +10,9 @@ import type {
 import { SessionMessage } from "@aicraft/schema/session-message"
 import { EOL } from "node:os"
 import { readFile } from "node:fs/promises"
-import { nonEmptyToolContent, toolOutputText, type MiniToolPart } from "@aicraft/tui/mini/tool"
+import { nonEmptyToolContent } from "@aicraft/util/tool-display"
+import { toolOutputText } from "@aicraft/util/tool-output"
+import { type MiniToolPart } from "@aicraft/util/tool-part"
 import { UI } from "./ui"
 
 type Model = {

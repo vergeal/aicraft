@@ -22,9 +22,12 @@ import type {
   SessionMessageAssistantTool,
 } from "@aicraft/client/promise"
 import type { Config } from "../config"
-import type { Todo } from "../util/todo"
 import type { CliRenderer } from "@opentui/core"
 import type { SessionInbox } from "@aicraft/schema/session-inbox"
+import type { StreamCommit } from "@aicraft/util/tool-part"
+
+export type { EntryKind, MiniToolPart, RunEntryBody, StreamCommit, ToolSnapshot, TurnSummary } from "@aicraft/util/tool-part"
+
 
 export type RunFilePart = {
   type: "file"
@@ -165,9 +168,6 @@ export type MiniHost = {
   }
 }
 
-// The semantic role of a scrollback entry. Maps 1:1 to theme colors.
-export type EntryKind = "system" | "user" | "assistant" | "reasoning" | "tool" | "error"
-
 // Whether the assistant is actively processing a turn.
 type FooterPhase = "idle" | "running"
 
@@ -187,90 +187,10 @@ export type FooterState = {
 // A partial update to FooterState. The footer merges this onto the current state.
 export type FooterPatch = Partial<FooterState>
 
-export type TurnSummary = {
-  agent: string
-  model: string
-  duration: string
-}
-
 export type ScrollbackOptions = {
   suppressBackgrounds?: boolean
   shellOutput?: boolean
   mono?: boolean
-}
-
-type ToolCodeSnapshot = {
-  kind: "code"
-  title: string
-  content: string
-  file?: string
-}
-
-type ToolDiffSnapshot = {
-  kind: "diff"
-  items: Array<{
-    title: string
-    diff: string
-    file?: string
-    deletions?: number
-  }>
-}
-
-type ToolTaskSnapshot = {
-  kind: "task"
-  title: string
-  rows: string[]
-  tail: string
-}
-
-type ToolTodoSnapshot = {
-  kind: "todo"
-  items: Todo[]
-}
-
-type ToolQuestionSnapshot = {
-  kind: "question"
-  items: Array<{
-    question: string
-    answer: string
-  }>
-  tail: string
-}
-
-export type ToolSnapshot =
-  | ToolCodeSnapshot
-  | ToolDiffSnapshot
-  | ToolTaskSnapshot
-  | ToolTodoSnapshot
-  | ToolQuestionSnapshot
-
-type MiniToolState =
-  | {
-      status: "completed"
-      input: Record<string, unknown>
-      output: string
-      title?: string
-      metadata?: Record<string, unknown>
-      time: { start: number; end: number }
-    }
-  | {
-      status: "error"
-      input: Record<string, unknown>
-      error: string
-      metadata?: Record<string, unknown>
-      time: { start: number; end: number }
-    }
-
-// Retained only for the noninteractive run JSON/V1 compatibility boundary.
-// Interactive Mini commits carry SessionMessageAssistantTool directly.
-export type MiniToolPart = {
-  partID: string
-  sessionID: string
-  messageID: string
-  type?: "tool"
-  id: string
-  tool: string
-  state: MiniToolState
 }
 
 export type MiniPermissionRequest = PermissionRequest & {
@@ -282,13 +202,6 @@ export type MiniFormRequest = FormInfo & {
 }
 
 export type EntryLayout = "inline" | "block"
-
-export type RunEntryBody =
-  | { type: "none" }
-  | { type: "text"; content: string }
-  | { type: "code"; content: string; filetype?: string }
-  | { type: "markdown"; content: string }
-  | { type: "structured"; snapshot: ToolSnapshot }
 
 // Which interactive surface the footer is showing. Only one view is active at
 // a time. The transport drives transitions: when a permission arrives the view
@@ -430,37 +343,6 @@ export type MiniSettingChange =
 
 // Lifecycle phase of a scrollback entry. "start" opens the entry, "progress"
 // appends content (coalesced in the footer queue), "final" closes it.
-type StreamPhase = "start" | "progress" | "final"
-
-type StreamSource = "assistant" | "reasoning" | "tool" | "system"
-
-type StreamToolState = "running" | "completed" | "error"
-
-// A single append-only commit to scrollback. The transport produces these from
-// V2 events, and RunFooter.append() queues them for the next
-// microtask flush. Once flushed, they become immutable terminal scrollback
-// rows -- they cannot be rewritten.
-export type StreamCommit = {
-  kind: EntryKind
-  text: string
-  image?: string
-  phase: StreamPhase
-  source: StreamSource
-  compaction?: true
-  summary?: TurnSummary
-  messageID?: string
-  partID?: string
-  tool?: string
-  directory?: string
-  part?: SessionMessageAssistantTool
-  interrupted?: boolean
-  toolState?: StreamToolState
-  toolError?: string
-  shell?: {
-    command: string
-  }
-}
-
 export type LocalReplayRow = {
   commit: StreamCommit
 }

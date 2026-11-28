@@ -1,7 +1,7 @@
 import { isAbsolute, resolve } from "node:path"
 import type { ToolCall, ToolCallContent, ToolCallLocation, ToolCallUpdate, ToolKind } from "@agentclientprotocol/sdk"
 import type { Tool } from "@aicraft/schema/tool"
-import { readDisplayText } from "@aicraft/tui/mini/tool"
+import { readDisplayText } from "@aicraft/util/tool-output"
 import { Patch } from "@aicraft/util/patch"
 import { Result } from "effect"
 

@@ -1,7 +1,7 @@
 import { confirm, log, multiselect, password, select, text, type Option } from "@clack/prompts"
 import { Effect, Schema } from "effect"
 import { Form } from "@aicraft/schema/form"
-import { formValidateValue } from "@aicraft/tui/util/form"
+import { formValidateValue } from "@aicraft/util/auth-form"
 import type { FormAnswer, FormField, FormFields } from "@aicraft/client"
 import { openUrl, prompt, requireInteractive } from "../../../ui/prompt"
 

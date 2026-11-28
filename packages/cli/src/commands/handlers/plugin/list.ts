@@ -11,7 +11,7 @@ import { Global } from "@aicraft/util/global"
 import { Npm } from "@aicraft/util/npm"
 import { Host } from "@aicraft/aix/host"
 import { fileURLToPath } from "node:url"
-import { discoverPluginTargets, localPluginDirectories, localSource } from "@aicraft/tui/plugin/discovery"
+import { discoverPluginTargets, localPluginDirectories, localSource } from "@aicraft/aix/plugin-discovery"
 
 export default Runtime.handler(
   Commands.commands.plugin.commands.list,

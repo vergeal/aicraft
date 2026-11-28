@@ -62,7 +62,8 @@
     "npm-package-arg": "13.0.2",
     "open": "11.0.4",
     "pacote": "21.5.1",
-    "strip-ansi": "7.1.2"
+    "strip-ansi": "7.1.2",
+    "@aicraft/schema": "workspace:*"
   },
   "devDependencies": {
     "@tsconfig/bun": "catalog:",

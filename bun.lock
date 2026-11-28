@@ -781,6 +781,7 @@
       "name": "@aicraft/util",
       "version": "2.2.5",
       "dependencies": {
+        "@aicraft/schema": "workspace:*",
         "@effect/opentelemetry": "catalog:",
         "@effect/platform-node": "catalog:",
         "@effect/platform-node-shared": "catalog:",

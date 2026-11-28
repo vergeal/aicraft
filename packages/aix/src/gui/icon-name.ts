@@ -46,6 +46,7 @@ export type IconName =
   | "circle-ban-sign"
   | "circle-check"
   | "circle-exclamation"
+  | "circle-exclamation-solid"
   | "circle-x"
   | "circle-xmark"
   | "close"

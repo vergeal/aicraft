@@ -100,7 +100,7 @@ aicraft plugin update aicraft-acme-plugin
 aicraft plugin remove aicraft-acme-plugin@1.2.0
 ```
 
-`plugin check` checks server, GUI-only, and TUI-only package plugins for updates. `plugin update` updates every outdated package;
+`plugin check` checks server and GUI package plugins for updates. `plugin update` updates every outdated package;
 pass a configured package target to check or update only that package. Local plugins and exact package revisions are
 skipped.
 
@@ -145,16 +145,3 @@ plugins from the server it runs, so configure the plugin in your global `aicraft
 its desktop UI, and **Reload** loads it again after a failure. To turn off the whole plugin, add `-` and its ID to
 `plugins`, for example `"-acme"`.
 
-## Terminal
-
-TUI-only plugins are configured separately and remain active when connected to a remote server.
-
-```json title="cli.json"
-{
-  "plugins": ["aicraft-acme-cli"]
-}
-```
-
-<Card title="Build a plugin" href="/build/plugins">
-  Create plugins that add tools, hooks, integrations, commands, agents, and other behavior.
-</Card>

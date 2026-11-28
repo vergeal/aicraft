@@ -12,10 +12,11 @@ instead. For a subscription with included usage, see [AI Craft Go](/console/go).
 ## How it works
 
 1. Sign in to the [console](https://opencode.ai/console), add your billing details and credits, and copy your API key.
-2. Run `/connect` in the TUI, choose the AI Craft pay-as-you-go provider, and paste your API key.
+2. Add the key with `aicraft auth login`, choose the AI Craft pay-as-you-go provider, and paste your API key. You can
+   also enter it in the desktop client's provider settings.
 
-   ```text
-   /connect
+   ```bash
+   aicraft auth login
    ```
 
 3. Run `/models` to see the available models and select one.

@@ -35,7 +35,6 @@ export const docsSections: DocsSection[] = [
           { title: "Agents", slug: "agents" },
           { title: "Models", slug: "models" },
           { title: "Skills", slug: "skills" },
-          { title: "Themes", slug: "themes" },
           { title: "Commands", slug: "commands" },
           { title: "Plugins", slug: "plugins" },
           { title: "Providers", slug: "providers" },
@@ -64,15 +63,10 @@ export const docsSections: DocsSection[] = [
       {
         items: [
           { title: "Intro", slug: "cli" },
-          { title: "TUI", slug: "cli/tui" },
-          { title: "Settings", slug: "cli/config" },
           { title: "Web", slug: "cli/web" },
           { title: "Providers", slug: "cli/providers" },
           { title: "Commands", slug: "cli/commands" },
           { title: "ACP", slug: "cli/acp" },
-          { title: "Theme", slug: "cli/theme" },
-          { title: "Plugins", slug: "cli/plugins" },
-          { title: "Keybinds", slug: "cli/keybinds" },
         ],
       },
     ],
@@ -90,7 +84,6 @@ export const docsSections: DocsSection[] = [
         items: [
           { title: "Overview", slug: "build/plugins" },
           { title: "Server", slug: "build/plugins/server" },
-          { title: "TUI", slug: "build/plugins/cli" },
           { title: "GUI", slug: "build/plugins/gui" },
           { title: "RPC", slug: "build/plugins/rpc" },
           { title: "Migrate from V1", slug: "build/plugins/migrate-v1" },

@@ -183,24 +183,7 @@ const result = await acme.search({ query: "hello" })
 
 ### Plugin
 
-Plugins already have an AI Craft client. For example, a TUI plugin can create
-the same RPC subclient from `context.client`:
-
-```ts title="src/tui.ts"
-import { Plugin } from "@aicraft/aix/tui"
-import { Acme } from "aicraft-acme-plugin/rpc"
-
-export default Plugin.define({
-  id: "acme-tui",
-  async setup(context) {
-    const acme = context.client.rpc(Acme)
-    const result = await acme.search({ query: "hello" })
-    console.log(result)
-  },
-})
-```
-
-A [GUI plugin](/build/plugins/gui) reads the client of the desktop app's own server from `ctx.client`:
+Plugins already have an AI Craft client. A [GUI plugin](/build/plugins/gui) reads the client of the desktop app's own server from `ctx.client`:
 
 ```tsx title="src/gui.tsx"
 import { Command, Plugin } from "@aicraft/aix/gui"

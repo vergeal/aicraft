@@ -2,64 +2,34 @@
 title: "Intro"
 ---
 
-Run the CLI in a project to open the full-screen terminal interface:
-
-```bash
-aicraft
-```
-
-Pass a directory to work in a different project:
-
-```bash
-aicraft ~/code/my-project
-```
-
-Suggested terminals:
-
-- [Ghostty](https://ghostty.org)
-- [WezTerm](https://wezterm.org)
-- [Alacritty](https://alacritty.org)
-- [Kitty](https://sw.kovidgoyal.net/kitty/)
-
-Truecolor support gives themes their most accurate colors; terminals without it use an approximation of the available
-palette.
+The AI Craft CLI starts the background service and manages servers, providers, plugins, and sessions from a terminal.
+For the full interactive experience, use the AI Craft desktop client.
 
 ## Automation
 
-Use `aicraft run` to submit a prompt without opening the interactive interface. It is designed for scripts, CI jobs, and
-other workflows that need model output directly in the terminal.
+Use `aicraft run` to submit a prompt and print the reply in the terminal. It is designed for scripts, CI jobs, and
+other workflows that need model output directly.
 
 ```bash
 aicraft run "Explain this repository"
 ```
-
-## Mini
-
-Use `aicraft mini` to start AI Craft's minimal interactive interface instead of the full-screen TUI.
-
-```bash
-aicraft mini
-```
-
-Run `aicraft mini --help` to see its session, model, agent, prompt, and replay options.
 
 ## Background service
 
 By default, AI Craft discovers or starts one shared background server for your user account. Every local AI Craft client
 connects to that server, which owns sessions, configuration, integrations, permissions, and tool execution.
 
-Use `--standalone` to run with a private server, or `--server` to connect to a specific server URL:
+Use `--standalone` to run a private server for one command, or `--server` to connect to a specific server URL:
 
 ```bash
-aicraft --standalone
-aicraft --server http://localhost:4096
+aicraft run --standalone "Explain this repository"
+aicraft --server http://localhost:4096 service status
 ```
 
 To make private servers the default for CLI commands instead of starting the shared service, disable it:
 
 ```bash
 aicraft service set disabled true
-aicraft
 ```
 
 This stops the running background service. `--server` still connects to an explicitly selected server; `aicraft service start`

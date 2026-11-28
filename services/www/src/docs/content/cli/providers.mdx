@@ -1,35 +1,11 @@
 ---
 title: "Providers"
-description: "Connect provider accounts and manage credentials from the CLI and TUI."
+description: "Connect provider accounts and manage credentials from the CLI."
 ---
 
-Connect a provider in the TUI, then choose one of its models:
+## Login
 
-```text
-/connect
-/models
-```
-
-`/connect` lists the integrations available from the current server and project. Select a provider, choose an
-authentication method when it offers more than one, and follow the prompts.
-
-## TUI
-
-The TUI supports API keys, OAuth, and provider authentication commands. OAuth opens an authorization URL or shows a
-code to enter; press `o` to open the URL and `c` to copy the authorization details.
-
-```text
-/connect
-# Select OpenAI, then Codex device code (legacy).
-```
-
-Run `/connect` again to add another account. Selecting an already connected provider opens its account list, where you
-can activate, rename, or delete a saved account.
-
-## CLI
-
-Use `auth login` for the same provider methods without opening the TUI. With no provider argument, the command opens an
-interactive provider picker.
+Use `auth login` to connect a provider. With no provider argument, the command opens an interactive provider picker.
 
 ```bash
 aicraft auth login
@@ -63,7 +39,7 @@ AI Craft receives provider credentials through four integration methods:
 | Environment | Reads a supported variable from the server process without saving it. |
 
 Providers can add forms to API-key and OAuth methods for required details such as an Azure resource name or a GitHub
-Enterprise domain. The CLI and TUI render those forms before starting authentication.
+Enterprise domain. The CLI renders those forms before starting authentication.
 
 ## Environment
 
@@ -98,11 +74,11 @@ Some providers also use their native ambient credential chain instead of an API-
 - Google Vertex uses Application Default Credentials and a resolvable project. For example, authenticate with
   `gcloud auth application-default login` and set `GOOGLE_CLOUD_PROJECT`.
 - Azure exposes **Microsoft Entra ID (Azure CLI)** as a connect method when `az` is installed. Run `az login` first, then
-  select that method in `/connect` or `auth login azure`.
+  select that method with `auth login azure`.
 
 ```bash
 gcloud auth application-default login
-GOOGLE_CLOUD_PROJECT=my-project aicraft
+GOOGLE_CLOUD_PROJECT=my-project aicraft run "Summarize this repository"
 ```
 
 See [Providers](/providers) for provider-specific and server-side setup.
@@ -123,7 +99,7 @@ Remove a saved account with `auth logout`. Both commands open pickers when their
 aicraft auth logout anthropic work
 ```
 
-In the TUI, `/connect` provides the same add, activate, rename, and delete operations for saved accounts.
+The desktop client's provider settings provide the same add, activate, rename, and delete operations for saved accounts.
 
 ## Storage
 
@@ -134,7 +110,7 @@ aicraft debug paths db
 ```
 
 The usual release path is `~/.local/share/aicraft/aicraft.db`; `XDG_DATA_HOME`, the release channel, and `AICRAFT_DB`
-can change it. Do not edit the database to manage credentials; use `/connect` or the `auth` commands.
+can change it. Do not edit the database to manage credentials; use the `auth` commands.
 
 V2 imports supported credentials from the legacy `auth.json` in the AI Craft data directory during its database
 migration. New and updated credentials are stored in SQLite rather than written back to that file.

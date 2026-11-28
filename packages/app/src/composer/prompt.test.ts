@@ -212,7 +212,7 @@ describe("extractPromptFromMessage", () => {
       { type: "path", filename: "report.zip", path: "/repo/report.zip" },
     ])
 
-    // Unmentioned file references return as context chips, not mention text, as the TUI keeps them.
+    // Unmentioned file references return as context chips, not mention text.
     const context = extractPromptContext(message, { directory: "/repo" })
 
     expect(context.files).toEqual([

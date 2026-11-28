@@ -513,7 +513,7 @@ export default function SessionContextTab(props: { session: MountedSession }) {
   const callCost = (call: Step) =>
     callAmount()(call.message.cost ? call.message.cost : flashCostCNY([call.tokens]))
 
-  // Same step as the TUI and the header ring: after the last completed compaction and before an undo boundary.
+  // Same step as the header ring: after the last completed compaction and before an undo boundary.
   // Context occupancy is the prompt side only — output and reasoning are already spent, not resident.
   const context = createMemo(() => {
     const message = lastAssistantWithUsage(messages(), info()?.revert?.messageID)

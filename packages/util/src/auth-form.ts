@@ -1,6 +1,86 @@
-import type { Field, Value } from "@aicraft/schema/form"
+// Structurally mirrors the generated `@aicraft/client` FormField/FormValue
+// vocabulary, including the JSON encoding of numbers as
+// `number | "Infinity" | "-Infinity" | "NaN"`. The util package sits below the
+// client, so the generated types cannot be imported here; a compatibility test
+// in `packages/cli/test/auth-form-compat.test.ts` pins both directions.
+type JsonNumber = number | "Infinity" | "-Infinity" | "NaN"
 
-export type FormAnswerField = Exclude<Field, { type: "external" }>
+type FormWhen = {
+  key: string
+  op: "eq" | "neq"
+  value: string | JsonNumber | boolean
+}
+
+type FormOption = { value: string; label: string; description?: string }
+
+type FormFieldBase = {
+  key: string
+  title?: string
+  description?: string
+  required?: boolean
+  hidden?: boolean
+  when?: Array<FormWhen>
+}
+
+type FormStringField = FormFieldBase & {
+  type: "string"
+  format?: "email" | "uri" | "date" | "date-time"
+  minLength?: number
+  maxLength?: number
+  pattern?: string
+  placeholder?: string
+  default?: string
+  options?: Array<FormOption>
+  custom?: boolean
+}
+
+type FormNumberField = FormFieldBase & {
+  type: "number"
+  minimum?: JsonNumber
+  maximum?: JsonNumber
+  default?: JsonNumber
+}
+
+type FormIntegerField = FormFieldBase & {
+  type: "integer"
+  minimum?: JsonNumber
+  maximum?: JsonNumber
+  default?: JsonNumber
+}
+
+type FormBooleanField = FormFieldBase & {
+  type: "boolean"
+  default?: boolean
+}
+
+type FormMultiselectField = FormFieldBase & {
+  type: "multiselect"
+  options: Array<FormOption>
+  minItems?: number
+  maxItems?: number
+  custom?: boolean
+  default?: Array<string>
+}
+
+type FormExternalField = {
+  key: string
+  type: "external"
+  url: string
+  title?: string
+  description?: string
+}
+
+export type FormField =
+  | FormStringField
+  | FormNumberField
+  | FormIntegerField
+  | FormBooleanField
+  | FormMultiselectField
+  | FormExternalField
+
+export type FormValue = string | JsonNumber | boolean | Array<string>
+
+export type FormAnswerField = Exclude<FormField, { type: "external" }>
 
 export type FormRow = {
   value: string | boolean
@@ -8,21 +88,21 @@ export type FormRow = {
   description?: string
 }
 
-export function isFormAnswerField(field: Field): field is FormAnswerField {
+export function isFormAnswerField(field: FormField): field is FormAnswerField {
   return field.type !== "external"
 }
 
-export function formLabel(field: Field) {
+export function formLabel(field: FormField) {
   return field.title ?? (field.type === "external" ? field.url : field.key)
 }
 
-export function formInitialValues(fields: ReadonlyArray<Field>) {
+export function formInitialValues(fields: ReadonlyArray<FormField>) {
   return {
     answers: Object.fromEntries(
       fields.flatMap((field) =>
         isFormAnswerField(field) && field.default !== undefined ? [[field.key, field.default]] : [],
       ),
-    ) as Record<string, Value | undefined>,
+    ) as Record<string, FormValue | undefined>,
     custom: Object.fromEntries(
       fields.flatMap((field) => {
         if (field.type !== "string" || !field.options || !field.custom || typeof field.default !== "string") return []
@@ -33,18 +113,18 @@ export function formInitialValues(fields: ReadonlyArray<Field>) {
   }
 }
 
-export function formTextual(field: Field | undefined) {
+export function formTextual(field: FormField | undefined) {
   if (!field) return false
   return field.type === "number" || field.type === "integer" || (field.type === "string" && !field.options)
 }
 
-export function formCustom(field: Field | undefined) {
+export function formCustom(field: FormField | undefined) {
   if (!field) return false
   if (field.type === "string" && field.options) return field.custom === true
   return field.type === "multiselect" && field.custom === true
 }
 
-export function formRows(field: Field | undefined): FormRow[] {
+export function formRows(field: FormField | undefined): FormRow[] {
   if (!field) return []
   if (field.type === "boolean")
     return [
@@ -60,7 +140,7 @@ export function formRows(field: Field | undefined): FormRow[] {
   }))
 }
 
-export function formSelected(field: Field | undefined, value: Value | undefined) {
+export function formSelected(field: FormField | undefined, value: FormValue | undefined) {
   if (!field || value === undefined || Array.isArray(value)) return 0
   const rows = formRows(field)
   const index = rows.findIndex((row) => row.value === value)
@@ -69,7 +149,7 @@ export function formSelected(field: Field | undefined, value: Value | undefined)
   return 0
 }
 
-export function formValidateValue(field: FormAnswerField, value: Value | undefined): string | undefined {
+export function formValidateValue(field: FormAnswerField, value: FormValue | undefined): string | undefined {
   if (value === undefined) return field.required ? "Answer required" : undefined
   if (field.required && (value === "" || (Array.isArray(value) && value.length === 0)))
     return field.type === "multiselect" ? "Select at least one option" : "Answer required"
@@ -109,7 +189,7 @@ export function formValidateValue(field: FormAnswerField, value: Value | undefin
     return "Select only available options"
 }
 
-export function formDisplayValue(field: FormAnswerField, value: Value | undefined, emptyMultiselect: string) {
+export function formDisplayValue(field: FormAnswerField, value: FormValue | undefined, emptyMultiselect: string) {
   if (value === undefined) return ""
   const label = (item: string | number | boolean) =>
     formRows(field).find((row) => row.value === item)?.label ?? String(item)
@@ -117,13 +197,13 @@ export function formDisplayValue(field: FormAnswerField, value: Value | undefine
   return value.length === 0 ? emptyMultiselect : value.map(label).join(", ")
 }
 
-export function formToggleMultiselect(value: Value | undefined, item: string) {
+export function formToggleMultiselect(value: FormValue | undefined, item: string) {
   const values = Array.isArray(value) ? value : []
   const index = values.indexOf(item)
   return index === -1 ? [...values, item] : values.toSpliced(index, 1)
 }
 
-export function formSetMultiselectCustom(value: Value | undefined, previous: string | undefined, next: string) {
+export function formSetMultiselectCustom(value: FormValue | undefined, previous: string | undefined, next: string) {
   const values = Array.isArray(value) ? value : []
   const index = previous ? values.indexOf(previous) : -1
   const current = index === -1 ? [...values] : values.toSpliced(index, 1)

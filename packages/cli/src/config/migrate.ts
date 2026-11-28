@@ -1,8 +1,8 @@
 export * as ConfigMigration from "./migrate"
 
-import { TuiConfigV1 } from "@aicraft/tui/config/v1"
-import { TuiKeybind } from "@aicraft/tui/config/v1/keybind"
-import { Definitions } from "@aicraft/tui/config/keybind"
+import { TuiConfigV1 } from "@aicraft/util/tui-config-v1"
+import { TuiKeybindV1 } from "@aicraft/util/tui-keybind-v1"
+import { Definitions } from "@aicraft/util/tui-keybind"
 import { Effect, FileSystem, Option, Schema } from "effect"
 import { randomUUID } from "crypto"
 import { applyEdits, createScanner, modify, parse, parseTree, type Node, type ParseError } from "jsonc-parser"
@@ -12,7 +12,7 @@ import { Info, SchemaURL } from "./schema"
 const decodeV1 = Schema.decodeUnknownOption(TuiConfigV1.Info)
 const decodeInfo = Schema.decodeUnknownOption(Info)
 const decodeRecord = Schema.decodeUnknownOption(Schema.Record(Schema.String, Schema.Any))
-const LegacyKeybindTargets = new Set<string>(Object.values(TuiKeybind.CommandMap))
+const LegacyKeybindTargets = new Set<string>(Object.values(TuiKeybindV1.CommandMap))
 
 export const run = Effect.fn("cli.config.migrate")(function* (input: {
   readonly file: string
@@ -66,7 +66,7 @@ export const run = Effect.fn("cli.config.migrate")(function* (input: {
         : Object.keys(keybinds).reduce(
             (text, name) => {
               const target =
-                TuiKeybind.CommandMap[name as keyof typeof TuiKeybind.CommandMap] ??
+                TuiKeybindV1.CommandMap[name as keyof typeof TuiKeybindV1.CommandMap] ??
                 (name in Definitions || LegacyKeybindTargets.has(name) ? name : undefined)
               if (target === undefined) return text
               const properties = findKeybindProperties(text, name)
@@ -175,7 +175,7 @@ export function migrateV1(legacy: TuiConfigV1.Info | undefined, kv: Record<strin
       ? undefined
       : Object.fromEntries(
           Object.entries(legacy.keybinds).flatMap(([name, value]) => {
-            const target = TuiKeybind.CommandMap[name as keyof typeof TuiKeybind.CommandMap] ?? name
+            const target = TuiKeybindV1.CommandMap[name as keyof typeof TuiKeybindV1.CommandMap] ?? name
             if (!(target in Definitions)) return []
             return [[target, value]]
           }),

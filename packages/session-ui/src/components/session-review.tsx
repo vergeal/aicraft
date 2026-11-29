@@ -579,7 +579,7 @@ function ReviewFile(props: {
                 )}
                 <span data-slot="session-review-filename">{getFilename(file)}</span>
                 {i18nProps.onViewFile && diffCanRender && !i18nProps.changeSummary && (
-                  <Tooltip appearance="standard" value={<>{openFileLabel}</>} placement="top" gutter={4}>
+                  <Tooltip appearance="standard" value={openFileLabel} placement="top" gutter={4}>
                     <button
                       data-slot="session-review-view-button"
                       type="button"

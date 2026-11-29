@@ -289,12 +289,12 @@ export function SessionReviewV2(props: SessionReviewV2Props) {
         className="session-review-v2-segmented-control session-review-v2-segmented-control--icon"
         aria-label={i18n.t("ui.sessionReviewV2.expandMode")}
       >
-        <Tooltip delayDuration={2000} value={<>{i18n.t("ui.sessionReviewV2.showAllLines")}</>}>
+        <Tooltip delayDuration={2000} value={i18n.t("ui.sessionReviewV2.showAllLines")}>
           <SegmentedControlItem value="expand" aria-label={i18n.t("ui.sessionReviewV2.showAllLines")}>
             <Icon name="expand" />
           </SegmentedControlItem>
         </Tooltip>
-        <Tooltip delayDuration={2000} value={<>{i18n.t("ui.sessionReviewV2.hideNonDiffLines")}</>}>
+        <Tooltip delayDuration={2000} value={i18n.t("ui.sessionReviewV2.hideNonDiffLines")}>
           <SegmentedControlItem value="collapse" aria-label={i18n.t("ui.sessionReviewV2.hideNonDiffLines")}>
             <Icon name="collapse" />
           </SegmentedControlItem>
@@ -310,12 +310,12 @@ export function SessionReviewV2(props: SessionReviewV2Props) {
           className="session-review-v2-segmented-control session-review-v2-segmented-control--icon"
           aria-label={i18n.t("ui.sessionReviewV2.diffView")}
         >
-          <Tooltip delayDuration={2000} value={<>{i18n.t("ui.sessionReviewV2.unifiedDiff")}</>}>
+          <Tooltip delayDuration={2000} value={i18n.t("ui.sessionReviewV2.unifiedDiff")}>
             <SegmentedControlItem value="unified" aria-label={i18n.t("ui.sessionReviewV2.unifiedDiff")}>
               <Icon name="unified" />
             </SegmentedControlItem>
           </Tooltip>
-          <Tooltip delayDuration={2000} value={<>{i18n.t("ui.sessionReviewV2.splitDiff")}</>}>
+          <Tooltip delayDuration={2000} value={i18n.t("ui.sessionReviewV2.splitDiff")}>
             <SegmentedControlItem value="split" aria-label={i18n.t("ui.sessionReviewV2.splitDiff")}>
               <Icon name="split" />
             </SegmentedControlItem>
@@ -348,7 +348,7 @@ export function SessionReviewV2(props: SessionReviewV2Props) {
 export function SessionReviewV2SidebarToggle(props: { opened: boolean; disabled?: boolean; onToggle: () => void }) {
   const i18n = useI18n()
   return (
-    <Tooltip value={<>{i18n.t("ui.sessionReviewV2.toggleSidebar")}</>}>
+    <Tooltip value={i18n.t("ui.sessionReviewV2.toggleSidebar")}>
       <IconButton
         variant="ghost"
         size="small"

@@ -103,7 +103,7 @@ export function UserMessageActions(props: {
       {props.actions && (
         <>
           <Menu>
-            <Tooltip appearance="compact" value={<>{i18n.t("ui.message.moreActions")}</>} placement="top" gutter={4}>
+            <Tooltip appearance="compact" value={i18n.t("ui.message.moreActions")} placement="top" gutter={4}>
               <Menu.Trigger asChild>
                 <IconButton
                   icon={<Icon name="outline-dots" size="small" />}
@@ -188,7 +188,7 @@ function ActionButton(props: {
   onRequest: () => void
 }) {
   return (
-    <Tooltip appearance="compact" value={<>{props.label}</>} placement="top" gutter={4}>
+    <Tooltip appearance="compact" value={props.label} placement="top" gutter={4}>
       <IconButton
         icon={<Icon name={props.icon} size="small" />}
         size="small"

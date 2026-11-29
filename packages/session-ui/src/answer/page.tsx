@@ -1358,10 +1358,10 @@ function ReplyFooter(props: {
     return [agent, name, variant].filter(label => label);
   }, [message]);
   return closing && props.text.trim().length > 0 && message && <div data-slot="answer-reply-footer">
-        <Tooltip appearance="compact" value={<>{copied ? i18n.t("ui.message.copied") : i18n.t("ui.message.copyResponse")}</>} placement="top" gutter={4}>
+        <Tooltip appearance="compact" value={copied ? i18n.t("ui.message.copied") : i18n.t("ui.message.copyResponse")} placement="top" gutter={4}>
           <IconButton icon={<Icon name={copied ? "check" : "outline-copy"} size="small" />} size="small" variant="ghost-muted" onMouseDown={event => event.preventDefault()} onClick={copy} aria-label={copied ? i18n.t("ui.message.copied") : i18n.t("ui.message.copyResponse")} />
         </Tooltip>
-        {actions.actions && actions.sessionID ? <Tooltip appearance="compact" value={<>{i18n.t("ui.message.forkResponse")}</>} placement="top" gutter={4}>
+        {actions.actions && actions.sessionID ? <Tooltip appearance="compact" value={i18n.t("ui.message.forkResponse")} placement="top" gutter={4}>
             <IconButton icon={<Icon name="fork" size="small" />} size="small" variant="ghost-muted" disabled={message?.time.completed === undefined} onMouseDown={event => event.preventDefault()} onClick={fork} aria-label={i18n.t("ui.message.forkResponse")} />
           </Tooltip> : null}
         {labels.length > 0 ? <span data-slot="answer-reply-meta">

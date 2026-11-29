@@ -171,7 +171,7 @@ function createCopyButton(labels: CopyLabels) {
 function MarkdownCopyButton(props: { labels: CopyLabels; copied: boolean }) {
   const label = () => (props.copied ? props.labels.copied : props.labels.copy)
   return (
-    <Tooltip placement="top" value={<>{label()}</>}>
+    <Tooltip placement="top" value={label()}>
       <IconButton
         type="button"
         size="normal"
@@ -387,7 +387,7 @@ function createCodeActions(blocks: MarkdownCodeBlocks, block: MarkdownCodeBlock)
   root.render(
     <>
       {blocks.actions(block.language).map((action) => (
-        <Tooltip key={action.title} placement="top" value={<>{action.title}</>}>
+        <Tooltip key={action.title} placement="top" value={action.title}>
           <IconButton
             type="button"
             size="normal"

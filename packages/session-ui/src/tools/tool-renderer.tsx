@@ -1201,7 +1201,7 @@ function ConsoleCopy(props: {
     setTimeout(() => setCopied(false), 2000);
   };
   return <div data-slot="bash-copy">
-      <Tooltip value={<>{label}</>} placement="top">
+      <Tooltip value={label} placement="top">
         <IconButton icon={<Icon name={copied ? "check" : "outline-copy"} size="small" />} size="normal" variant="ghost-muted" onMouseDown={event => event.preventDefault()} onClick={copy} aria-label={label} />
       </Tooltip>
     </div>;
@@ -1239,7 +1239,7 @@ ToolRegistry.register({
               </span>
               {!open && subtitle && <ShellSubmessage text={!open && subtitle} animate={sawPending} />}
             </div>
-          </div>} action={viewable ? <Tooltip value={<>{i18n.t("ui.tool.execute.viewCode")}</>} placement="top">
+          </div>} action={viewable ? <Tooltip value={i18n.t("ui.tool.execute.viewCode")} placement="top">
               <IconButton icon={<Icon name="code-slash" size="small" />} size="normal" variant="ghost" aria-label={i18n.t("ui.tool.execute.viewCode")} aria-haspopup="dialog" onClick={openDetails} />
             </Tooltip> : undefined}>
         <div data-component="execute-tool-calls">
@@ -1326,7 +1326,7 @@ function ExecuteDetailsSection(props: {
       <header data-slot="execute-details-section-header">
         <span data-slot="execute-details-section-label">{props.label}</span>
         {props.meta && <span data-slot="execute-details-section-meta">{props.meta}</span>}
-        <Tooltip value={<>{copied ? i18n.t("ui.message.copied") : props.copyLabel}</>} placement="top">
+        <Tooltip value={copied ? i18n.t("ui.message.copied") : props.copyLabel} placement="top">
           <IconButton icon={<Icon name={copied ? "check" : "outline-copy"} size="small" />} size="normal" variant="ghost-muted" aria-label={copied ? i18n.t("ui.message.copied") : props.copyLabel} onClick={copy} />
         </Tooltip>
       </header>

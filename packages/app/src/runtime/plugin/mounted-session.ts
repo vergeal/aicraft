@@ -315,13 +315,16 @@ export function createMountedSession(session: SessionModel) {
   }, [mounted, attachment])
   // Publish both after render, with the original session-mount timing. Renders receive their own screen directly;
   // only global observers need this attachment. One batch prevents exposing a view on another screen.
-  useEffect(() => attachment.screen(screen), [attachment, screen])
-  useEffect(() => attachment.mount(mounted), [attachment, mounted])
+  useEffect(() => attachment.screen(() => screen), [attachment, screen])
+  useEffect(() => attachment.mount(() => mounted), [attachment, mounted])
   return {
     screen,
     view: mounted,
-    bindBackground: (tasks: Accessor<readonly BackgroundTask[]>) => setBackground(() => tasks),
-    bindPrompt: (value: { quotable: Accessor<boolean>; focus: () => void; focused: () => boolean }) =>
-      setPrompt(() => value),
+    bindBackground: (tasks: Accessor<readonly BackgroundTask[]>) => {
+      background.current = tasks
+    },
+    bindPrompt: (value: { quotable: Accessor<boolean>; focus: () => void; focused: () => boolean }) => {
+      prompt.current = value
+    },
   }
 }

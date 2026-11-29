@@ -47,10 +47,7 @@ export function DialogSsh(props: {
   )
   const prompt = useMemo((previous) => item?.prompt ?? (busy ? previous : undefined), [item, busy])
   // A new object for each challenge shown, and when one goes away.
-  const challenge = useMemo(
-    on([prompt, () => prompt?.id], () => ({})),
-    [],
-  )
+  const challenge = useMemo(() => ({}), [prompt])
 
   // A challenge showed since the dialog opened, or since the last start when it was started again.
   const prompted = useMemo(

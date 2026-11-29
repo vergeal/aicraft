@@ -134,25 +134,64 @@ function SessionReviewTab(props: {
       empty={<ReviewEmpty review={review} loadingClass="px-2 py-2 text-text-weak" />}
       scrollRef={(el) => {
         state.scroll = el
-        makeEventListener(el, "wheel", handleInput, {
-          passive: true,
-          capture: true,
-        })
-        makeEventListener(el, "mousewheel", handleInput, {
-          passive: true,
-          capture: true,
-        })
-        makeEventListener(el, "pointerdown", handleInput, {
-          passive: true,
-          capture: true,
-        })
-        makeEventListener(el, "touchstart", handleInput, {
-          passive: true,
-          capture: true,
-        })
-        makeEventListener(el, "keydown", handleInput, {
-          capture: true,
-        })
+        useEffect(() => {
+          el.addEventListener("wheel", handleInput, {
+            passive: true,
+            capture: true,
+          })
+          return () => {
+            el.removeEventListener("wheel", handleInput, {
+              passive: true,
+              capture: true,
+            })
+          }
+        }, [el])
+        useEffect(() => {
+          el.addEventListener("mousewheel", handleInput, {
+            passive: true,
+            capture: true,
+          })
+          return () => {
+            el.removeEventListener("mousewheel", handleInput, {
+              passive: true,
+              capture: true,
+            })
+          }
+        }, [el])
+        useEffect(() => {
+          el.addEventListener("pointerdown", handleInput, {
+            passive: true,
+            capture: true,
+          })
+          return () => {
+            el.removeEventListener("pointerdown", handleInput, {
+              passive: true,
+              capture: true,
+            })
+          }
+        }, [el])
+        useEffect(() => {
+          el.addEventListener("touchstart", handleInput, {
+            passive: true,
+            capture: true,
+          })
+          return () => {
+            el.removeEventListener("touchstart", handleInput, {
+              passive: true,
+              capture: true,
+            })
+          }
+        }, [el])
+        useEffect(() => {
+          el.addEventListener("keydown", handleInput, {
+            capture: true,
+          })
+          return () => {
+            el.removeEventListener("keydown", handleInput, {
+              capture: true,
+            })
+          }
+        }, [el])
         review.setScroll(el)
         queueRestore()
       }}

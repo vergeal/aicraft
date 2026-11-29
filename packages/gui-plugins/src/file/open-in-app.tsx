@@ -493,8 +493,7 @@ export function OpenInAppContextMenuV2(
     >
       <Menu.Context.Trigger
         as="div"
-        className="h-full w-full flex flex-col min-h-0 flex-1"
-        className={clsx({
+        className={clsx("h-full w-full flex flex-col min-h-0 flex-1", {
           "min-w-max": !props.fit,
           "min-w-0": props.fit,
         })}

@@ -1,4 +1,5 @@
 /** @jsxImportSource react */
+import { Menu } from "@aicraft/ui/menu"
 import { createPortal } from "react-dom"
 import { clsx } from "clsx"
 import { JSX } from "react"
@@ -61,16 +62,15 @@ export function TerminalTab(props: {
             hideCloseButton
           >
             <span
-              className="truncate"
+              className={clsx("truncate", {
+                invisible: rename.editing(),
+              })}
               data-slot="terminal-tab-title"
               onDblClick={(e) => {
                 e.stopPropagation()
                 e.preventDefault()
                 rename.start("pointer")
               }}
-              className={clsx({
-                invisible: rename.editing(),
-              })}
             >
               {label()}
             </span>

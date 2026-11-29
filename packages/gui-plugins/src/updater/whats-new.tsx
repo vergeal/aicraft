@@ -263,16 +263,17 @@ function DialogReleaseNotes(props: { highlights: Highlight[]; dialog: DialogHand
                 {props.highlights.map((_, i) => (
                   <button
                     type="button"
-                    className="h-6 flex items-center cursor-pointer bg-transparent border-none p-0 transition-all duration-200"
-                    className={clsx({
-                      "w-8": i === index,
-                      "w-3": i !== index,
-                    })}
+                    className={clsx(
+                      "h-6 flex items-center cursor-pointer bg-transparent border-none p-0 transition-all duration-200",
+                      {
+                        "w-8": i === index,
+                        "w-3": i !== index,
+                      },
+                    )}
                     onClick={() => setIndex(i)}
                   >
                     <div
-                      className="w-full h-0.5 rounded-[1px] transition-colors duration-200"
-                      className={clsx({
+                      className={clsx("w-full h-0.5 rounded-[1px] transition-colors duration-200", {
                         "bg-icon-strong-base": i === index,
                         "bg-icon-weak-base": i !== index,
                       })}

@@ -1,5 +1,6 @@
 /** @jsxImportSource react */
 import { useEffect, useMemo, useState } from "react"
+import { useResizeObserver } from "@aicraft/ui/react"
 import { lastAssistantWithUsage } from "@aicraft/client/solid"
 import { usePlugin, type MountedSession } from "@aicraft/aix/gui"
 import { catalogModel } from "./catalog"
@@ -38,17 +39,11 @@ export function CompactionChart(props: {
 
   // The side panel is resizable, so the geometry follows the container's real width instead of a fixed viewBox
   // scale, which centers and letterboxes the line once the panel is wider or narrower than the fallback.
-  let plot: HTMLDivElement | undefined
+  const [plot, setPlot] = useState<HTMLDivElement | null>(null)
   const [width, setWidth] = useState(INITIAL_WIDTH)
-  useEffect(() => {
+  useResizeObserver(plot, () => {
     if (plot) setWidth(plot.clientWidth)
-  }, [])
-  createResizeObserver(
-    () => plot,
-    () => {
-      if (plot) setWidth(plot.clientWidth)
-    },
-  )
+  })
 
   // The same model resolution as the occupancy bar: the catalog entry of the last reported model.
   const limit = useMemo(() => {
@@ -87,7 +82,7 @@ export function CompactionChart(props: {
   }, [])
   return (
     geometry && (
-      <div ref={plot} className="flex flex-col gap-1.5 pt-1">
+      <div ref={setPlot} className="flex flex-col gap-1.5 pt-1">
         <div className="flex items-baseline gap-2 text-[11.5px] text-v2-text-text-faint">
           <span>{ctx.t("window.history")}</span>
           <span className="text-v2-text-text-muted">

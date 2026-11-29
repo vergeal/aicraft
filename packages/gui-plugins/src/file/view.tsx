@@ -360,29 +360,25 @@ export function SessionFileView(props: { session: MountedSession; screen: Sessio
   })
 
   // Mod+F finds in the shown file.
-  makeEventListener(
-    window,
-    "keydown",
-    (event: KeyboardEvent) => {
+  useEffect(() => {
+    const listener = (event: KeyboardEvent) => {
       if (!active()) return
       if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return
       if (event.key.toLowerCase() !== "f") return
       event.preventDefault()
       event.stopPropagation()
       state.find?.focus()
-    },
-    {
+    }
+    window.addEventListener("keydown", listener, {
       capture: true,
-    },
-  )
-
-  // A new path, e.g. after the workspace directory changes, drops the comment draft and selection of the old one.
-  const moved = useMemo(
-    on(path, () => ({}), {
-      defer: true,
-    }),
-    [],
-  )
+    })
+    return () => {
+      window.removeEventListener("keydown", listener, {
+        capture: true,
+      })
+    }
+  }, []) // A new path, e.g. after the workspace directory changes, drops the comment draft and selection of the old one.
+  const moved = useMemo(() => ({}), [path])
   useKeyed(moved, () => commentsUi.note.reset())
 
   // A comment focused elsewhere, e.g. from its composer chip, opens here once this file shows.

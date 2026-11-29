@@ -151,24 +151,53 @@ export function TerminalQuote(props: {
       schedulePlace()
     }),
   ]
-  makeEventListener(document, "pointerdown", (event) => {
-    if (inside(event.target)) return
-    pointer = true
-    close()
-  })
-  makeEventListener(document, "pointerup", () => {
-    if (!pointer) return
-    pointer = false
-    schedule()
-  })
-  makeEventListener(window, "blur", () => {
-    pointer = false
-  })
-  makeEventListener(props.container, "keydown", (event) => {
-    if (event.metaKey || event.ctrlKey || ["Shift", "Control", "Alt", "Meta"].includes(event.key)) return
-    close()
-  })
-  makeEventListener(window, "resize", schedulePlace)
+  useEffect(() => {
+    const listener = (event) => {
+      if (inside(event.target)) return
+      pointer = true
+      close()
+    }
+    document.addEventListener("pointerdown", listener)
+    return () => {
+      document.removeEventListener("pointerdown", listener)
+    }
+  }, [])
+  useEffect(() => {
+    const listener = () => {
+      if (!pointer) return
+      pointer = false
+      schedule()
+    }
+    document.addEventListener("pointerup", listener)
+    return () => {
+      document.removeEventListener("pointerup", listener)
+    }
+  }, [])
+  useEffect(() => {
+    const listener = () => {
+      pointer = false
+    }
+    window.addEventListener("blur", listener)
+    return () => {
+      window.removeEventListener("blur", listener)
+    }
+  }, [])
+  useEffect(() => {
+    const listener = (event) => {
+      if (event.metaKey || event.ctrlKey || ["Shift", "Control", "Alt", "Meta"].includes(event.key)) return
+      close()
+    }
+    props.container.addEventListener("keydown", listener)
+    return () => {
+      props.container.removeEventListener("keydown", listener)
+    }
+  }, [props.container])
+  useEffect(() => {
+    window.addEventListener("resize", schedulePlace)
+    return () => {
+      window.removeEventListener("resize", schedulePlace)
+    }
+  }, [])
   useEffect(() => {
     return () => {
       // The composer can retain a memoized anchor after this component is disposed.

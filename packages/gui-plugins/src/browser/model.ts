@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react"
 import { produce } from "immer"
 import { reconcile, unwrap } from "@aicraft/ui/state"
-import { createRoot } from "@aicraft/ui/react"
 import type { Browser } from "@aicraft/plugin-browser/rpc"
 import { useKeyed, type SessionRef, type SetupContext } from "@aicraft/aix/gui"
 import { readHref } from "./comment"
@@ -103,7 +102,6 @@ export function createModel(ctx: SetupContext<typeof definition>) {
           status: current.status,
         }
   }
-  const owner = getOwner()
   const history = ctx.stores.history
   const [state, setState] = useState<ModelState>(() => ({
     machine: createInitialState(ipc),
@@ -462,24 +460,17 @@ export function createModel(ctx: SetupContext<typeof definition>) {
     const find = () => sessions.list().find((ref) => ref.server.id === serverID)?.server
     const marked = find?.data
     if (!marked) return changed()
-    servers.set(
-      serverID,
-      createRoot((dispose) => {
-        useKeyed(
-          () => find()?.data,
-          (data) => {
-            if (data !== marked) return changed()
-            useEffect(() => {
-              return data.on("server.connected", changed)
-            }, [])
-          },
-          {
-            otherwise: changed,
-          },
-        )
-        return dispose
-      }, owner),
+    useKeyed(
+      () => find()?.data,
+      (data) => {
+        if (data !== marked) return changed()
+        return () => data.on("server.connected", changed)
+      },
+      {
+        otherwise: changed,
+      },
     )
+    servers.set(serverID, () => undefined)
   }
 
   // The SDK removes the listener when the Ipc's generation ends.
@@ -528,70 +519,68 @@ export function createModel(ctx: SetupContext<typeof definition>) {
       located: !!ref.location,
     })
 
-    // The attachment's own root, not the route effect that happened to call attach(), so `detach` ends it.
-    drive.dispose = createRoot((dispose) => {
-      // A new session appears in the UI before its server-side creation finishes. The listeners follow the server's
-      // live data: a re-authenticated server gets a new controller under the same ref.
-      useKeyed(
-        () => ref.server.data,
-        (data) => {
-          useEffect(() => {
-            return data.on("session.created", (event) => {
-              if (event.data.sessionID === ref.id)
-                dispatch({
-                  type: "session.created",
-                  sessionKey,
-                })
-            })
-          }, [])
-          useEffect(() => {
-            return data.on("session.execution.started", (event) => {
-              if (event.data.sessionID === ref.id)
-                dispatch({
-                  type: "session.wake",
-                  sessionKey,
-                })
-            })
-          }, [])
-        },
-      )
-
-      // The server finished creating the session.
-      useKeyed(
-        () => !ref.pending,
-        () =>
-          dispatch({
-            type: "session.wake",
-            sessionKey,
+    // The attachment's listeners live as long as the pane: `detach` clears the drive, and React unmounts the hooks
+    // with the component that created the model.
+    drive.dispose = () => undefined
+    // A new session appears in the UI before its server-side creation finishes. The listeners follow the server's
+    // live data: a re-authenticated server gets a new controller under the same ref.
+    useKeyed(
+      () => ref.server.data,
+      (data) => {
+        const stops = [
+          data.on("session.created", (event) => {
+            if (event.data.sessionID === ref.id)
+              dispatch({
+                type: "session.created",
+                sessionKey,
+              })
           }),
-      )
+          data.on("session.execution.started", (event) => {
+            if (event.data.sessionID === ref.id)
+              dispatch({
+                type: "session.wake",
+                sessionKey,
+              })
+          }),
+        ]
+        return () => stops.forEach((stop) => stop())
+      },
+    )
 
-      // The strip can be written once the server reports the session's location.
-      useKeyed(
-        () => !!ref.location,
-        () =>
+    // The server finished creating the session.
+    useKeyed(
+      () => !ref.pending,
+      () =>
+        dispatch({
+          type: "session.wake",
+          sessionKey,
+        }),
+    )
+
+    // The strip can be written once the server reports the session's location.
+    useKeyed(
+      () => !!ref.location,
+      () =>
+        dispatch({
+          type: "session.located",
+          sessionKey,
+          located: true,
+        }),
+      {
+        otherwise: () =>
           dispatch({
             type: "session.located",
             sessionKey,
-            located: true,
+            located: false,
           }),
-        {
-          otherwise: () =>
-            dispatch({
-              type: "session.located",
-              sessionKey,
-              located: false,
-            }),
-        },
-      )
+      },
+    )
 
-      // Previews made while another session was on screen open once the user returns to this one.
-      useKeyed(
-        () => sessions.current()?.key === sessionKey && ctx.screen.current(),
-        () => drive.previews.splice(0).forEach((path) => preview(drive, path)),
-      )
-      return dispose
-    }, owner)
+    // Previews made while another session was on screen open once the user returns to this one.
+    useKeyed(
+      () => sessions.current()?.key === sessionKey && ctx.screen.current(),
+      () => drive.previews.splice(0).forEach((path) => preview(drive, path)),
+    )
   }
 
   // The routed session attaches, once its server is compatible and has the browser RPC.
@@ -648,10 +637,30 @@ export function createModel(ctx: SetupContext<typeof definition>) {
         }),
     },
   )
-  makeEventListener(window, "focus", wakeCurrent)
-  makeEventListener(document, "visibilitychange", wakeCurrent)
-  makeEventListener(document, "pointerdown", wakeCurrent)
-  makeEventListener(document, "keydown", wakeCurrent)
+  useEffect(() => {
+    window.addEventListener("focus", wakeCurrent)
+    return () => {
+      window.removeEventListener("focus", wakeCurrent)
+    }
+  }, [])
+  useEffect(() => {
+    document.addEventListener("visibilitychange", wakeCurrent)
+    return () => {
+      document.removeEventListener("visibilitychange", wakeCurrent)
+    }
+  }, [])
+  useEffect(() => {
+    document.addEventListener("pointerdown", wakeCurrent)
+    return () => {
+      document.removeEventListener("pointerdown", wakeCurrent)
+    }
+  }, [])
+  useEffect(() => {
+    document.addEventListener("keydown", wakeCurrent)
+    return () => {
+      document.removeEventListener("keydown", wakeCurrent)
+    }
+  }, [])
   const attached = (session: Session) => sessionAttached(machine(), session.key)
   const available = (session: SessionRef) =>
     serverSupported(machine(), session.server.id) && !!session.id && session.server.compatible && !layout.narrow()

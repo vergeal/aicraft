@@ -1,6 +1,5 @@
 /** @jsxImportSource react */
 import { Suspense, lazy, useMemo, useEffect, useState } from "react"
-import { runWithOwner } from "@aicraft/ui/react"
 import { Command, useKeyed, LinkHandler, MenuItem, Style, type Plugin } from "@aicraft/aix/gui"
 import { BuiltinCommand, BuiltinPanel, onIdle, type BuiltinPanelTab } from "@aicraft/aix/gui/builtin"
 import { Browser } from "@aicraft/aix/gui/browser"
@@ -41,11 +40,9 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
   // schemas load when the first session opens instead of at startup.
   const opened = useMemo((seen: boolean) => seen || !!sessions.current(), [])
   useKeyed(opened, () => {
-    const owner = getOwner()
     void import("./model").then((module) => {
       if (ctx.signal.aborted) return
-      const created = runWithOwner(owner, () => module.createModel(ctx))
-      setModel(() => created)
+      setModel(() => module.createModel(ctx))
     })
   })
   ctx.provide(Browser, {

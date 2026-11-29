@@ -154,13 +154,12 @@ export default function TerminalPanel(props: {
           surfaceAt(surfaceState, mount) && (
             <div
               id={`terminal-wrapper-${surfaceAt(surfaceState, mount).id}`}
-              className="absolute inset-0"
+              className={clsx("absolute inset-0", {
+                hidden: !present() || !surfaceShown(surfaceState, surfaceAt(surfaceState, mount)),
+              })}
               // Mod+W closes the selected terminal, so the one in use is selected when two panes show terminals.
               onFocusIn={() => terminal.select(surfaceAt(surfaceState, mount).id)}
               onPointerDown={() => terminal.select(surfaceAt(surfaceState, mount).id)}
-              className={clsx({
-                hidden: !present() || !surfaceShown(surfaceState, surfaceAt(surfaceState, mount)),
-              })}
             >
               <Terminal
                 ptyID={surfaceAt(surfaceState, mount).id}

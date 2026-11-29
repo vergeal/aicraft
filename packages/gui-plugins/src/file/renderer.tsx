@@ -955,12 +955,8 @@ const setup: Plugin.Setup<typeof File> = (ctx) => {
 
   // A new workspace directory drops loaded files; reload the selected file tab.
   const root = useMemo((previous) => ctx.screen.current()?.file.root ?? previous, [])
-  const moved = useMemo(
-    on(root, () => ({}), {
-      defer: true,
-    }),
-    [],
-  )
+  // A new root, so the loaded files under the old one are gone.
+  const moved = useMemo(() => ({}), [root])
   useKeyed(moved, () => {
     const session = sessions.current()
     const screen = ctx.screen.current()

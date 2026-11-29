@@ -193,44 +193,39 @@ export default function ArtifactView(props: {
         html={kind === "html"}
       />
       {!previewable || state().mode === "preview" ? (
-        <Switch fallback={<ArtifactBinary path={props.path} size={size()} reason={state().reason} />}>
-          <Match when={kind === "image" || kind === "svg"}>
-            <ArtifactImage path={props.path} content={props.content} {...media} />
-          </Match>
-          <Match when={kind === "video"}>
-            <ArtifactVideo path={props.path} content={props.content} {...media} />
-          </Match>
-          <Match when={kind === "audio"}>
-            <ArtifactAudio path={props.path} content={props.content} {...media} />
-          </Match>
-          <Match when={kind === "pdf" || kind === "html"}>
-            <ArtifactFrame path={props.path} content={props.content} kind={kind === "pdf" ? "pdf" : "html"} />
-          </Match>
-          <Match when={kind === "font"}>
-            <ArtifactFont path={props.path} content={props.content} />
-          </Match>
-          <Match when={table}>{(parsed) => <ArtifactTable parsed={parsed()} />}</Match>
-          <Match when={kind === "markdown" || kind === "mermaid"}>{rendered()}</Match>
-          {/* Keyed, so another viewer for the file mounts with bytes of its own. */}
-          <Match when={viewer} keyed>
-            {(viewer) => (
-              <ArtifactViewer
-                viewer={viewer}
-                path={props.path}
-                size={size()}
-                content={props.content}
-                onDetails={(details) =>
-                  change({
-                    info: {
-                      details,
-                    },
-                  })
-                }
-                onError={fail}
-              />
-            )}
-          </Match>
-        </Switch>
+        kind === "image" || kind === "svg" ? (
+          <ArtifactImage path={props.path} content={props.content} {...media} />
+        ) : kind === "video" ? (
+          <ArtifactVideo path={props.path} content={props.content} {...media} />
+        ) : kind === "audio" ? (
+          <ArtifactAudio path={props.path} content={props.content} {...media} />
+        ) : kind === "pdf" || kind === "html" ? (
+          <ArtifactFrame path={props.path} content={props.content} kind={kind === "pdf" ? "pdf" : "html"} />
+        ) : kind === "font" ? (
+          <ArtifactFont path={props.path} content={props.content} />
+        ) : table ? (
+          <ArtifactTable parsed={table} />
+        ) : kind === "markdown" || kind === "mermaid" ? (
+          rendered()
+        ) : viewer ? (
+          // Keyed, so another viewer for the file mounts with bytes of its own.
+          <ArtifactViewer
+            viewer={viewer}
+            path={props.path}
+            size={size()}
+            content={props.content}
+            onDetails={(details) =>
+              change({
+                info: {
+                  details,
+                },
+              })
+            }
+            onError={fail}
+          />
+        ) : (
+          <ArtifactBinary path={props.path} size={size()} reason={state().reason} />
+        )
       ) : (
         props.source
       )}

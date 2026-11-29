@@ -1,4 +1,5 @@
 /** @jsxImportSource react */
+import { Menu } from "@aicraft/ui/menu"
 import { Suspense, lazy, useMemo, useEffect } from "react"
 import { Icon } from "@aicraft/ui/icon"
 import {

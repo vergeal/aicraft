@@ -104,13 +104,7 @@ function ServiceMenu(
   const motion = createFlyoutMotion()
 
   // A new scope whenever visibility changes closes the flyout.
-  const scope = useMemo(
-    on(
-      () => props.shown,
-      () => ({}),
-    ),
-    [],
-  )
+  const scope = useMemo(() => ({}), [props.shown])
 
   // A signal, not a store field: a store would wrap the scope object and never match it.
   const [open, setOpen] = useState<{
@@ -859,10 +853,10 @@ function ServiceConfigLink(props: { owner: ServiceProps; service: Service }) {
   const ctx = usePlugin()
   const system = ctx.system
   const local = () => props.owner.session.server.local
-  const store = createStore({
+  const [store, setStore] = useState(() => ({
     opening: false,
     copied: false,
-  })
+  }))
   const label = () => ctx.t(local() ? "configure" : "copyConfigPath")
   // Clears the copied mark two seconds after the latest copy.
   let reset: ReturnType<typeof setTimeout> | undefined

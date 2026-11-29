@@ -1,4 +1,5 @@
 /** @jsxImportSource react */
+import { Menu } from "@aicraft/ui/menu"
 import { createPortal } from "react-dom"
 import { clsx } from "clsx"
 import { JSX } from "react"
@@ -30,11 +31,10 @@ export function TerminalTabLabel(props: {
       <Menu.Context.Trigger as="div" className="relative flex min-w-0 items-center gap-1.5">
         <Icon name="terminal" size="small" />
         <span
-          className="max-w-40 truncate"
-          data-slot="terminal-tab-title"
-          className={clsx({
+          className={clsx("max-w-40 truncate", {
             invisible: rename.editing(),
           })}
+          data-slot="terminal-tab-title"
           onDblClick={(event) => {
             event.stopPropagation()
             rename.start("pointer")

@@ -238,10 +238,12 @@ function Avatar(props: { name: string; src?: string }) {
           decoding="async"
           draggable={false}
           referrerPolicy="no-referrer"
-          className="absolute inset-0 size-full object-cover opacity-0 transition-opacity duration-200 ease-out"
-          className={clsx({
-            "opacity-100": loaded,
-          })}
+          className={clsx(
+            "absolute inset-0 size-full object-cover opacity-0 transition-opacity duration-200 ease-out",
+            {
+              "opacity-100": loaded,
+            },
+          )}
           onLoad={() => setLoaded(true)}
         />
       )}

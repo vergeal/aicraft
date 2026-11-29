@@ -397,17 +397,12 @@ export function createReviewModel(input: {
   // Opening the side region refreshes changes a tree already shows. Otherwise it loads them once, so the
   // pinned tab reads "N files changed": v2 opened the region on the review tab before selecting another.
   // A region restored open does not load them until something shows them.
-  const opened = useMemo(
-    on(
-      () => !layout.narrow() && layout.side.opened(view()),
-      (open, previous) => (open && !previous ? {} : undefined),
-      {
-        defer: true,
-      },
-    ),
-    [],
-  )
-  useKeyed(opened, () => {
+  const sideOpened = !layout.narrow() && layout.side.opened(view())
+  const wasSideOpened = useRef(sideOpened)
+  useEffect(() => {
+    const previous = wasSideOpened.current
+    wasSideOpened.current = sideOpened
+    if (!sideOpened || previous) return
     if (input.demand.tree > 0) {
       refresh()
       return
@@ -415,7 +410,7 @@ export function createReviewModel(input: {
     dispatchDiff({
       type: "side.opened",
     })
-  })
+  }, [sideOpened])
   const noRows: readonly FileDiffInfo[] = []
   const rows = () => {
     const current = diffView
@@ -815,19 +810,14 @@ export function createReviewModel(input: {
         type: "disposed",
       })
   }, [])
-  const idled = useMemo(
-    on(
-      () => view().server.data.session.status(view().id),
-      (next, previous) => (next === "idle" && previous !== undefined && previous !== "idle" ? {} : undefined),
-      {
-        defer: true,
-      },
-    ),
-    [],
-  )
-
   // A session that goes idle has finished its turn, which may have changed files.
-  useKeyed(idled, () => {
+  const sessionStatus = view().server.data.session.status(view().id)
+  const wasIdle = useRef(sessionStatus === "idle")
+  useEffect(() => {
+    const idle = sessionStatus === "idle"
+    const previous = wasIdle.current
+    wasIdle.current = idle
+    if (!idle || previous) return
     refresh()
     dispatchDiff({
       type: "refresh",
@@ -836,7 +826,7 @@ export function createReviewModel(input: {
     void queryClient.invalidateQueries({
       queryKey: turnKey(),
     })
-  })
+  }, [sessionStatus])
   const deferRender = () => !rendered()
   const panelRendered = useMemo((previous) => previous || !deferRender(), [])
   return {

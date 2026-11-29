@@ -25,8 +25,7 @@ export function FileVisual(props: { path: string; temporary?: boolean; notFound?
         />
       </span>
       <span
-        className="font-sans font-medium leading-[calc(var(--font-size-base)*1.5)] tracking-normal truncate"
-        className={clsx({
+        className={clsx("font-sans font-medium leading-[calc(var(--font-size-base)*1.5)] tracking-normal truncate", {
           italic: props.temporary,
           "line-through": props.notFound,
         })}

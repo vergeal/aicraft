@@ -11,7 +11,7 @@ import { Menu } from "@aicraft/ui/menu"
 import { MenuScroll } from "@aicraft/ui/menu-scroll"
 import { showToast } from "@aicraft/ui/toast"
 import { Tooltip } from "@aicraft/ui/tooltip"
-import { JSX, useMemo, useEffect, useState } from "react"
+import { JSX, useMemo, useEffect, useRef, useState } from "react"
 import { produce } from "immer"
 import { Accessor } from "@aicraft/ui/react"
 import type { Browser } from "@aicraft/plugin-browser/rpc"
@@ -139,38 +139,47 @@ export default function SessionBrowserPane(props: {
 
   // Finished loads, counted. A submitted address that lands on the URL the page already had (say "example.com" on
   // https://example.com/) changes no URL, only this.
-  const settled = useMemo(
-    on(
-      () => !!state()?.loading,
-      (loading, previous, count: number = 0) => (previous && !loading ? count + 1 : count),
-    ),
-    [],
-  )
+  const loading = !!state()?.loading
+  const [settled, setSettled] = useState(0)
+  const wasLoading = useRef(loading)
+  useEffect(() => {
+    const previous = wasLoading.current
+    wasLoading.current = loading
+    if (previous && !loading) setSettled((count) => count + 1)
+  }, [loading])
 
   // Page reports, counted: a count moves on every report, even one that repeats a value. Tab switches, URL changes and
   // finished loads:
-  const followed = useMemo(
-    on([() => state()?.id, address, settled], (_input, _previous, count: number = 0) => count + 1),
-    [],
-  )
+  const tabID = state()?.id
+  const [followed, setFollowed] = useState(0)
+  const followedKey = `${tabID ?? ""}\u0000${address()}\u0000${settled}`
+  const previousFollowedKey = useRef(followedKey)
+  useEffect(() => {
+    if (previousFollowedKey.current === followedKey) return
+    previousFollowedKey.current = followedKey
+    setFollowed((count) => count + 1)
+  }, [followedKey])
 
   // Rejections: a blocked or rejected request leaves the page where it was.
-  const rejected = useMemo(
-    on(
-      () => props.model.error(props.session),
-      (error, _previous, count: number = 0) => (error ? count + 1 : count),
-    ),
-    [],
-  )
+  const recentError = props.model.error(props.session)
+  const [rejected, setRejected] = useState(0)
+  const previousError = useRef(recentError)
+  useEffect(() => {
+    const previous = previousError.current
+    previousError.current = recentError
+    if (recentError && !previous) setRejected((count) => count + 1)
+  }, [recentError])
 
   // Any reported movement, including a rejected or blocked request. A command clearing the last error is not one.
-  const moved = useMemo(
-    on(
-      [() => state()?.id, () => state()?.generation, () => state()?.loading, rejected],
-      (_input, _previous, count: number = 0) => count + 1,
-    ),
-    [],
-  )
+  const generation = state()?.generation
+  const [moved, setMoved] = useState(0)
+  const movedKey = `${tabID ?? ""}\u0000${generation ?? ""}\u0000${loading}\u0000${rejected}`
+  const previousMovedKey = useRef(movedKey)
+  useEffect(() => {
+    if (previousMovedKey.current === movedKey) return
+    previousMovedKey.current = movedKey
+    setMoved((count) => count + 1)
+  }, [movedKey])
 
   // A submitted navigation the browser has not reported yet; keeps the empty state hidden meanwhile.
   const navigating = () => store.navigating === moved

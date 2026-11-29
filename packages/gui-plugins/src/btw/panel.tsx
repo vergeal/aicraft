@@ -19,14 +19,8 @@ export default function SessionBtwPanel(props: { btw: BtwModel; session: Mounted
   const question = () => chat()?.question
   const answer = () => chat()?.answer
   // New primitive tokens clear the copied mark when text changes without being proxied by the store.
-  const shownQuestion = useMemo(
-    on(question, () => Symbol()),
-    [],
-  )
-  const shownAnswer = useMemo(
-    on(answer, () => Symbol()),
-    [],
-  )
+  const shownQuestion = useMemo(() => Symbol(), [question()])
+  const shownAnswer = useMemo(() => Symbol(), [answer()])
   const [copied, setCopied] = useState<{
     question?: symbol
     answer?: symbol

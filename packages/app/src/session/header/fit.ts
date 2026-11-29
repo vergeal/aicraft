@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
+import { createStore, mutate } from "@aicraft/ui/state";
 import { useEffect } from "react";
-import { createStore } from "@aicraft/ui/react";
+
 /** Fits the location names, then the actions' details, before allowing the session title to truncate. */
 export function createSessionHeaderFit() {
   const store = createStore({

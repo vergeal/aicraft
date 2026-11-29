@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { Accessor } from "@aicraft/ui/react"
+import { Accessor } from "@aicraft/ui/react";
 import type { SessionUserActions } from "@aicraft/session-ui/actions"
 type PendingActions = NonNullable<SessionUserActions["pending"]>
 

@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
+import { createStore } from "@aicraft/ui/state";
 import { describe, expect, test } from "bun:test"
-import { createStore } from "@aicraft/ui/react"
+
 import { Skill } from "@aicraft/schema/skill"
 import type { ComposerPersistedState } from "../types"
 import { createComposerEditorActions } from "./actions"

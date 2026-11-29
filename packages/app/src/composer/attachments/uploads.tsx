@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
+import { createStore } from "@aicraft/ui/state";
 import { useEffect } from "react"
-import { createRoot, createStore } from "@aicraft/ui/react"
+import { createRoot } from "@aicraft/ui/react";
 import { Icon } from "@aicraft/ui/icon"
 import { Toast, toaster } from "@aicraft/ui/toast"
 import { useLanguage } from "@/runtime/i18n/language"

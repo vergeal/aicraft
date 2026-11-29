@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { useEffect, useMemo } from "react"
-import { Accessor } from "@aicraft/ui/react"
+import { Accessor } from "@aicraft/ui/react";
 import { useDialog } from "@aicraft/ui/context/dialog"
 import type { ComposerControls } from "@/composer/adapter"
 import { setCursorPosition } from "@/composer/editor/dom"

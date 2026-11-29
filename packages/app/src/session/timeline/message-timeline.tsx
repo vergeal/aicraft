@@ -1,8 +1,9 @@
 /** @jsxImportSource react */
+import { createStore } from "@aicraft/ui/state";
 import { createPortal } from "react-dom"
 import { clsx } from "clsx"
 import { JSX, useEffect, useMemo } from "react"
-import { Accessor, createStore } from "@aicraft/ui/react"
+import { Accessor } from "@aicraft/ui/react";
 import { Predicate } from "effect"
 import { abort } from "@aicraft/util/abort"
 import { createAnimatedPresence } from "@/runtime/animated-presence"
@@ -23,7 +24,7 @@ import { preloadMarkdown } from "@aicraft/session-ui/markdown-cache"
 import { createTimelineController, type TimelineController, type TimelineSessionSource } from "./controller"
 import type { TimelineFollow } from "./follow"
 import { AnswerTimeline } from "./answer-timeline"
-import { createSelectedEffect } from "./selected-effect"
+import { useSelectedEffect } from "./selected-effect"
 import { containsDirectory } from "@aicraft/util/path"
 import { isWorkspaceDirectory } from "@/workspaces/paths"
 import { useCommand } from "@/shell/commands/command"
@@ -158,19 +159,15 @@ function MessageTimelineView(
     if (!session) return
     return server.ctx.projects.forSession(session)
   }, [])
-  createSelectedEffect(
-    project,
-    () => props.active !== false,
-    (project) => {
-      const directory = project?.worktree
-      if (!directory) return
-      void data.location.vcs
-        .sync({
-          directory,
-        })
-        .catch(() => undefined)
-    },
-  )
+  useSelectedEffect(project, props.active !== false, (project) => {
+    const directory = project?.worktree
+    if (!directory) return
+    void data.location.vcs
+      .sync({
+        directory,
+      })
+      .catch(() => undefined)
+  })
   const turnPadding = () => "px-4 md:px-6"
   const showHeader = useMemo(
     () => !props.hideHeader && (props.data.showHeader() || workspaceSession),
@@ -285,8 +282,7 @@ function MessageTimelineView(
           <div
             ref={setBackgroundHintRef}
             data-component="session-background-hint-row"
-            className="duration-150 motion-reduce:animate-none"
-            className={clsx({
+            className={clsx("duration-150 motion-reduce:animate-none", {
               "animate-in fade-in": backgroundHintPresence.animate() && backgroundHintPresence.show(),
               "animate-out fade-out fill-mode-forwards":
                 backgroundHintPresence.animate() && !backgroundHintPresence.show(),
@@ -377,8 +373,7 @@ function MessageTimelineView(
               dir="auto"
               value={title.draft}
               disabled={props.pending.rename()}
-              className="block text-[13.5px] font-semibold leading-[18px] tracking-[-0.02em] text-v2-text-text-base field-sizing-content rounded-[6px] px-1 py-1.5"
-              className={clsx({
+              className={clsx("block text-[13.5px] font-semibold leading-[18px] tracking-[-0.02em] text-v2-text-text-base field-sizing-content rounded-[6px] px-1 py-1.5", {
                 "max-w-[45%] shrink-0": !!parentID(),
               })}
               style={{
@@ -403,8 +398,7 @@ function MessageTimelineView(
           ) : (
             <h1
               data-slot="session-title-child"
-              className="truncate text-[13.5px] font-semibold leading-[18px] tracking-[-0.02em] text-v2-text-text-base w-fit rounded-[6px] px-1 py-1.5 hover:bg-v2-overlay-simple-overlay-hover"
-              className={clsx({
+              className={clsx("truncate text-[13.5px] font-semibold leading-[18px] tracking-[-0.02em] text-v2-text-text-base w-fit rounded-[6px] px-1 py-1.5 hover:bg-v2-overlay-simple-overlay-hover", {
                 "max-w-[45%] shrink-0": !!parentID(),
               })}
               onClick={openTitleEditor}

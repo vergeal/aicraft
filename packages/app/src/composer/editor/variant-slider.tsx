@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
+import { createStore } from "@aicraft/ui/state";
 import { clsx } from "clsx"
-import { createStore } from "@aicraft/ui/react"
+
 import { Keybind } from "@aicraft/ui/keybind"
 import { Tooltip } from "@aicraft/ui/tooltip"
 import type { ComposerSelectControl } from "./interaction"
@@ -110,8 +111,7 @@ export function ComposerVariantSlider(props: {
         <span
           aria-hidden="true"
           data-slot="composer-variant-thumb"
-          className="absolute top-1/2 h-[18px] w-[18px] -translate-x-1/2 -translate-y-1/2 rounded-full"
-          className={clsx({
+          className={clsx("absolute top-1/2 h-[18px] w-[18px] -translate-x-1/2 -translate-y-1/2 rounded-full", {
             "transition-[left] duration-200 ease-out": !state.dragging,
           })}
           style={{

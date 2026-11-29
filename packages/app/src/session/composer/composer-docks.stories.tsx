@@ -1,4 +1,5 @@
 /** @jsxImportSource react */
+import { createStore } from "@aicraft/ui/state";
 import {
   activePermissionRequest,
   activeQuestionRequest,
@@ -9,7 +10,7 @@ import { SessionTimeline } from "@aicraft/session-ui/timeline"
 import { motionTuning } from "@aicraft/ui/motion-tuning"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { useEffect } from "react"
-import { createStore } from "@aicraft/ui/react"
+
 import type { FormInfo } from "@aicraft/client/promise"
 import { Composer } from "@/composer/composer"
 import { createPromptController } from "@/session/story-model"

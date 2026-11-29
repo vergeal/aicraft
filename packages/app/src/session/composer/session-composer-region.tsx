@@ -53,8 +53,7 @@ export function SessionComposerRegion(props: {
       ref={controller.setDockRef}
       data-component="session-composer-dock"
       data-face={face.key}
-      className="w-full shrink-0 flex flex-col justify-center items-center pointer-events-none"
-      className={clsx({
+      className={clsx("w-full shrink-0 flex flex-col justify-center items-center pointer-events-none", {
         "pb-3": !face.composer,
         "pb-0.5": face.composer,
       })}

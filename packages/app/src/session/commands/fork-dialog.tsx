@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { useMemo } from "react"
-import { Component } from "@aicraft/ui/react"
+import { Component } from "@aicraft/ui/react";
 import { useParams } from "react-router"
 import { useData } from "@/runtime/server/current"
 import { useDialog } from "@aicraft/ui/context/dialog"

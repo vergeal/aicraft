@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { expect, test } from "bun:test"
-import { createRoot } from "@aicraft/ui/react"
+import { createRoot } from "@aicraft/ui/react";
 import { createSessionOwnership } from "./session-ownership"
 test("rejects work captured by a previous session", () => {
   createRoot((dispose) => {

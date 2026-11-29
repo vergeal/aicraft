@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { useEffect } from "react"
-import type { QuoteSource, createComposerQuoteSource } from "@/composer/quote-source"
+import type { QuoteSource } from "@/composer/quote-source"
 import { createQuoteBackground } from "./quote-background"
 const BASE = "timeline-quote-source"
 
@@ -57,9 +57,17 @@ export function captureQuoteSource(ranges: Range[]): QuoteSource {
     return sources
   }, [])
 }
+/** The source coordinates one composer currently holds, and the quote whose editor is open. */
+type QuoteSourceReader = {
+  readonly state: {
+    readonly sources: Record<string, QuoteSource | undefined>
+    readonly pending: string | undefined
+  }
+}
+
 export function createTimelineQuoteHighlight(input: {
   root: () => HTMLElement | undefined
-  source: () => ReturnType<typeof createComposerQuoteSource>
+  source: () => QuoteSourceReader
   enabled: () => boolean
 }) {
   useEffect(() => {

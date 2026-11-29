@@ -8,11 +8,11 @@ import { MenuScroll } from "@aicraft/ui/menu-scroll"
 import { Spinner } from "@aicraft/ui/spinner"
 import type { ShellOutputInput, ShellOutputOutput } from "@aicraft/client/promise"
 import { stripAnsi } from "@aicraft/session-ui/tools/ansi"
-import { useEffect, useMemo } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useSettings } from "@/settings/model"
 import { composerLanePlacement, useComposerLaneAlignment } from "./composer-lane"
-import { createShellPanel, createShellTail, type ShellEnd } from "./shell-panel"
+import { useShellPanel, useShellTail, type ShellEnd } from "./shell-panel"
 export type SessionActivityItem = {
   key: string
   type: "subagent" | "shell"
@@ -54,7 +54,7 @@ export function SessionActivityChips(props: {
   shell: {
     directory: string
     output: (input: ShellOutputInput) => Promise<ShellOutputOutput>
-    ended: Parameters<typeof createShellPanel>[0]["ended"]
+    ended: (id: string) => Promise<(Omit<ShellEnd, "completed"> & { completed?: number }) | undefined>
   }
   onOpen: (item: SessionActivityItem) => void
   onStop: (item: SessionActivityItem) => Promise<boolean>
@@ -63,24 +63,22 @@ export function SessionActivityChips(props: {
 }) {
   const language = useLanguage()
   const settings = useSettings()
-  const [open, setOpen] = createSignal(false)
-  const panel = createShellPanel({
+  const [open, setOpen] = useState(false)
+  const panel = useShellPanel({
     shells: () => props.shells,
     stop: props.onStop,
     ended: props.shell.ended,
   })
+  const shell = panel.state.shell
+  const shellEnd = panel.state.end
 
   // A shell that ended while its panel is open still counts until the menu closes.
-  const held = () => {
-    const shell = panel.state.shell
-    return open && shell && !props.shells.some((item) => item.key === shell.key) ? 1 : 0
-  }
-  const counts = () => ({
+  const held = shell && !props.shells.some((item) => item.key === shell.key) ? 1 : 0
+  const counts = {
     subagents: props.subagents.length,
-    shells: props.shells.length + held(),
-  })
-  const active = () =>
-    settings.general.backgroundActivity() !== "off" && (counts().subagents > 0 || counts().shells > 0)
+    shells: props.shells.length + (open ? held : 0),
+  }
+  const active = settings.general.backgroundActivity() !== "off" && (counts.subagents > 0 || counts.shells > 0)
   const alignment = useComposerLaneAlignment()
 
   // A subagent can only be interrupted once its child session exists.
@@ -98,77 +96,69 @@ export function SessionActivityChips(props: {
   })
 
   // One clock for every row, ticking only while the panel is open.
-  const [now, setNow] = createSignal(Date.now())
+  const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
-    if (!open || !active()) return
+    if (!open || !active) return
     setNow(Date.now())
     const timer = setInterval(() => setNow(Date.now()), 1000)
-    useEffect(() => {
-      return () => clearInterval(timer)
-    }, [])
-  }, [open])
-  const rows = new Map<string, HTMLElement>()
-  let content: HTMLElement | undefined
-  let back: HTMLElement | undefined
+    return () => clearInterval(timer)
+  }, [open, active])
 
-  // Focus moves a frame late: the menu refocuses itself when the selected row unmounts. One pending move at a time.
-  let frame = 0
+  const rows = useRef(new Map<string, HTMLElement>())
+  const content = useRef<HTMLElement | null>(null)
+  const back = useRef<HTMLElement | null>(null)
+  const frame = useRef(0)
   const later = (move: () => void) => {
-    cancelAnimationFrame(frame)
-    frame = requestAnimationFrame(move)
+    cancelAnimationFrame(frame.current)
+    frame.current = requestAnimationFrame(move)
   }
-  useEffect(() => {
-    return () => cancelAnimationFrame(frame)
-  }, [])
+  useEffect(() => () => cancelAnimationFrame(frame.current), [])
 
   // Opening a shell moves focus to its back arrow.
-  useEffect(
-    on(
-      () => panel.state.shell?.key,
-      (key) => key && later(() => open && back?.focus()),
-      {
-        defer: true,
-      },
-    ),
-  )
+  useEffect(() => {
+    if (!shell) return
+    later(() => {
+      if (open) back.current?.focus()
+    })
+  }, [shell?.key])
 
   // Going back returns focus to that shell's row, or to the first row once the shell has ended and left the list. With
   // nothing left to list, going back closes the menu.
   const goBack = () => {
-    const key = panel.state.shell?.key
+    const key = shell?.key
     if (props.subagents.length + props.shells.length === 0) return changeOpen(false)
     panel.back()
     later(() => {
       if (!open) return
-      const row = key ? rows.get(key) : undefined
-      if (row?.isConnected) return row.focus()
-      content?.querySelector<HTMLElement>('[role="menuitem"]')?.focus()
+      const target = key ? rows.current.get(key) : undefined
+      if (target?.isConnected) return target.focus()
+      content.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus()
     })
   }
 
   // Stop gives way to how the shell ended; keep focus in the panel when it held Stop.
-  useEffect(
-    on(
-      () => panel.state.end,
-      (end) => {
-        if (!end || !back) return
-        const active = document.activeElement
-        if (!active || active === document.body || !active.isConnected || active.matches('[role="menu"]')) back.focus()
-      },
-    ),
-  )
+  useEffect(() => {
+    if (!shellEnd) return
+    const activeElement = document.activeElement
+    if (
+      !activeElement ||
+      activeElement === document.body ||
+      !activeElement.isConnected ||
+      activeElement.matches('[role="menu"]')
+    )
+      back.current?.focus()
+  }, [shellEnd])
 
   // The menu always opens on the list, and closing forgets the shell so nothing follows it while the menu is shut.
   const changeOpen = (value: boolean) => {
-    const was = open
     setOpen(value)
-    if (value || !was) return
+    if (value) return
     panel.back()
-    cancelAnimationFrame(frame)
+    cancelAnimationFrame(frame.current)
     if (props.subagents.length + props.shells.length > 0) return
     later(() => {
-      const active = document.activeElement
-      if (!active || active === document.body || !active.isConnected) props.onEmpty()
+      const activeElement = document.activeElement
+      if (!activeElement || activeElement === document.body || !activeElement.isConnected) props.onEmpty()
     })
   }
 
@@ -182,10 +172,10 @@ export function SessionActivityChips(props: {
       >
         {formatElapsed(now - item.started, language.t)}
       </span>
-      {stop(item)}
+      {stopButton(item)}
     </span>
   )
-  const stop = (item: SessionActivityItem) =>
+  const stopButton = (item: SessionActivityItem) =>
     stoppable(item) && (
       <>
         {/* The row selects on press, so the stop button keeps its pointer events to itself. */}
@@ -211,139 +201,150 @@ export function SessionActivityChips(props: {
         />
       </>
     )
-  const label = () => language.activitySummary(counts())
+  const label = language.activitySummary(counts)
 
-  // Each session mounts its own composer, so a capsule that is already there on a switch stays at rest; only work
-  // that starts while the session is open fades in.
-  const [enter, setEnter] = createSignal(!active())
+  // Each session mounts its own composer, so a capsule that is already there on a switch stays at rest; only work that
+  // starts while the session is open fades in.
+  const [enter, setEnter] = useState(!active)
   useEffect(() => {
-    if (active()) return
+    if (active) return
     setEnter(true)
     changeOpen(false)
   }, [])
+
+  if (!active) return null
   return (
-    active() && (
-      <div data-component="session-activity-chips" className="flex min-w-0 shrink items-center">
-        <Menu gutter={8} placement={composerLanePlacement(alignment())} open={open} onOpenChange={changeOpen}>
-          <Menu.Trigger
-            as="button"
-            type="button"
-            data-slot="session-activity-chip"
-            aria-label={label()}
-            data-composer-pill
-            className="pointer-events-auto flex h-7 min-w-0 max-w-full items-center gap-2 rounded-[12px] border-[0.5px] border-v2-border-border-muted ps-2.5 pe-2.5 text-[15px] font-[400] leading-text-compact tracking-[-0.04px] whitespace-nowrap tabular-nums text-v2-text-text-base shadow-[var(--v2-elevation-raised)] outline-none duration-150 ease-out motion-reduce:animate-none"
-            className={clsx({
+    <div data-component="session-activity-chips" className="flex min-w-0 shrink items-center">
+      <Menu gutter={8} placement={composerLanePlacement(alignment())} open={open} onOpenChange={changeOpen}>
+        <Menu.Trigger
+          as="button"
+          type="button"
+          data-slot="session-activity-chip"
+          aria-label={label}
+          data-composer-pill
+          className={clsx(
+            "pointer-events-auto flex h-7 min-w-0 max-w-full items-center gap-2 rounded-[12px] border-[0.5px] border-v2-border-border-muted ps-2.5 pe-2.5 text-[15px] font-[400] leading-text-compact tracking-[-0.04px] whitespace-nowrap tabular-nums text-v2-text-text-base shadow-[var(--v2-elevation-raised)] outline-none duration-150 ease-out motion-reduce:animate-none",
+            {
               "animate-in fade-in": enter,
-            })}
-          >
-            <Spinner width={16} height={16} className="shrink-0 text-v2-icon-icon-muted" />
-            <span data-slot="session-activity-summary" className="flex min-w-0 items-center gap-2 overflow-hidden">
-              {language.activitySummaryRich(counts(), (text) => (
-                <span className="truncate">
-                  <bdi>{text}</bdi>
-                </span>
-              ))}
-            </span>
-          </Menu.Trigger>
-          {createPortal(
-            <Menu.Content
-              data-slot="session-activity-panel"
-              data-view={panel.state.shell ? "shell" : "list"}
-              aria-label={label()}
-              ref={content}
-            >
-              {panel.state.shell ? (
-                <>
-                  <div data-slot="session-activity-shell-header">
-                    <Menu.Item
-                      data-slot="session-activity-back"
-                      aria-label={language.t("session.activity.shell.back")}
-                      closeOnSelect={false}
-                      onSelect={goBack}
-                      ref={(el: HTMLElement) => (back = el)}
-                    >
-                      <Icon name="arrow-left" size="small" />
-                    </Menu.Item>
-                    <span dir="ltr" data-slot="session-activity-shell-command" className="min-w-0 flex-1 truncate">
-                      {panel.state.shell.label}
-                    </span>
-                    <span
-                      data-slot="session-activity-elapsed"
-                      dir="auto"
-                      className="text-[11px] tabular-nums whitespace-nowrap text-v2-text-text-muted"
-                    >
-                      {formatElapsed((panel.state.end?.completed ?? now) - panel.state.shell.started, language.t)}
-                    </span>
-                    {panel.state.end ? (
-                      <span
-                        data-slot="session-activity-shell-status"
-                        data-failed={
-                          panel.state.end.status === "timeout" ||
-                          (panel.state.end.status === "exited" && !!panel.state.end.exit) ||
-                          undefined
-                        }
-                        role="status"
-                      >
-                        {endLabel(panel.state.end, language.t)}
-                      </span>
-                    ) : (
-                      <Menu.Item
-                        data-slot="session-activity-shell-stop"
-                        closeOnSelect={false}
-                        aria-disabled={panel.state.stopping || panel.state.ending || undefined}
-                        onSelect={panel.stop}
-                      >
-                        {language.t(
-                          panel.state.stopping ? "session.activity.shell.stopping" : "session.activity.shell.stop",
-                        )}
-                      </Menu.Item>
-                    )}
-                  </div>
-                  <ShellTail
-                    id={panel.state.shell.target}
-                    directory={props[panel.state.shell].directory}
-                    running={!panel.state.end}
-                    load={props[panel.state.shell].output}
-                  />
-                </>
-              ) : (
-                <MenuScroll>
-                  {props.subagents.map((item) => (
-                    <Menu.Item {...row(item)}>
-                      <Spinner width={16} height={16} className="shrink-0 text-v2-icon-icon-muted" />
-                      <span className="shrink-0 font-[530]">
-                        <bdi>
-                          {item.agent
-                            ? `${item.agent[0].toUpperCase()}${item.agent.slice(1)}`
-                            : language.t("ui.tool.agent.default")}
-                        </bdi>
-                      </span>
-                      <span dir="auto" className="min-w-0 flex-1 truncate text-v2-text-text-muted">
-                        {item.label}
-                      </span>
-                      {end(item)}
-                    </Menu.Item>
-                  ))}
-                  {props.shells.map((item) => (
-                    <Menu.Item {...row(item)} ref={(el: HTMLElement) => rows.set(item.key, el)}>
-                      <Icon name="console" className="shrink-0 text-v2-icon-icon-muted" />
-                      <span
-                        dir="ltr"
-                        className="min-w-0 flex-1 truncate font-mono text-[13px] tracking-[-0.04px] text-v2-text-text-base"
-                      >
-                        {item.label}
-                      </span>
-                      {end(item)}
-                    </Menu.Item>
-                  ))}
-                </MenuScroll>
-              )}
-            </Menu.Content>,
-            document.body,
+            },
           )}
-        </Menu>
-      </div>
-    )
+        >
+          <Spinner width={16} height={16} className="shrink-0 text-v2-icon-icon-muted" />
+          <span data-slot="session-activity-summary" className="flex min-w-0 items-center gap-2 overflow-hidden">
+            {language.activitySummaryRich(counts, (text) => (
+              <span className="truncate">
+                <bdi>{text}</bdi>
+              </span>
+            ))}
+          </span>
+        </Menu.Trigger>
+        {createPortal(
+          <Menu.Content
+            data-slot="session-activity-panel"
+            data-view={shell ? "shell" : "list"}
+            aria-label={label}
+            ref={content}
+          >
+            {shell ? (
+              <>
+                <div data-slot="session-activity-shell-header">
+                  <Menu.Item
+                    data-slot="session-activity-back"
+                    aria-label={language.t("session.activity.shell.back")}
+                    closeOnSelect={false}
+                    onSelect={goBack}
+                    ref={(element: HTMLElement | null) => {
+                      back.current = element
+                    }}
+                  >
+                    <Icon name="arrow-left" size="small" />
+                  </Menu.Item>
+                  <span dir="ltr" data-slot="session-activity-shell-command" className="min-w-0 flex-1 truncate">
+                    {shell.label}
+                  </span>
+                  <span
+                    data-slot="session-activity-elapsed"
+                    dir="auto"
+                    className="text-[11px] tabular-nums whitespace-nowrap text-v2-text-text-muted"
+                  >
+                    {formatElapsed((shellEnd?.completed ?? now) - shell.started, language.t)}
+                  </span>
+                  {shellEnd ? (
+                    <span
+                      data-slot="session-activity-shell-status"
+                      data-failed={
+                        shellEnd.status === "timeout" ||
+                        (shellEnd.status === "exited" && !!shellEnd.exit) ||
+                        undefined
+                      }
+                      role="status"
+                    >
+                      {endLabel(shellEnd, language.t)}
+                    </span>
+                  ) : (
+                    <Menu.Item
+                      data-slot="session-activity-shell-stop"
+                      closeOnSelect={false}
+                      aria-disabled={panel.state.stopping || panel.state.ending || undefined}
+                      onSelect={panel.stop}
+                    >
+                      {language.t(
+                        panel.state.stopping ? "session.activity.shell.stopping" : "session.activity.shell.stop",
+                      )}
+                    </Menu.Item>
+                  )}
+                </div>
+                <ShellTail
+                  id={shell.target}
+                  directory={props.shell.directory}
+                  running={!shellEnd}
+                  load={props.shell.output}
+                />
+              </>
+            ) : (
+              <MenuScroll>
+                {props.subagents.map((item) => (
+                  <Menu.Item key={item.key} {...row(item)}>
+                    <Spinner width={16} height={16} className="shrink-0 text-v2-icon-icon-muted" />
+                    <span className="shrink-0 font-[530]">
+                      <bdi>
+                        {item.agent
+                          ? `${item.agent[0].toUpperCase()}${item.agent.slice(1)}`
+                          : language.t("ui.tool.agent.default")}
+                      </bdi>
+                    </span>
+                    <span dir="auto" className="min-w-0 flex-1 truncate text-v2-text-text-muted">
+                      {item.label}
+                    </span>
+                    {end(item)}
+                  </Menu.Item>
+                ))}
+                {props.shells.map((item) => (
+                  <Menu.Item
+                    key={item.key}
+                    {...row(item)}
+                    ref={(element: HTMLElement | null) => {
+                      if (element) rows.current.set(item.key, element)
+                      else rows.current.delete(item.key)
+                    }}
+                  >
+                    <Icon name="console" className="shrink-0 text-v2-icon-icon-muted" />
+                    <span
+                      dir="ltr"
+                      className="min-w-0 flex-1 truncate font-mono text-[13px] tracking-[-0.04px] text-v2-text-text-base"
+                    >
+                      {item.label}
+                    </span>
+                    {end(item)}
+                  </Menu.Item>
+                ))}
+              </MenuScroll>
+            )}
+          </Menu.Content>,
+          document.body,
+        )}
+      </Menu>
+    </div>
   )
 }
 function endLabel(end: ShellEnd, t: ReturnType<typeof useLanguage>["t"]) {
@@ -365,23 +366,18 @@ function ShellTail(props: {
   load: (input: ShellOutputInput) => Promise<ShellOutputOutput>
 }) {
   const language = useLanguage()
-  const output = createShellTail({
+  const output = useShellTail({
     id: () => props.id,
     directory: () => props.directory,
     running: () => props.running,
     load: props.load,
   })
-  const tail = useMemo(
-    () => stripAnsi(output()).replace(/\r\n?/g, "\n").trimEnd().split("\n").slice(-TAIL_LINES).join("\n"),
-    [],
-  )
-  let scroller: HTMLDivElement | undefined
+  const tail = stripAnsi(output).replace(/\r\n?/g, "\n").trimEnd().split("\n").slice(-TAIL_LINES).join("\n")
+  const scroller = useRef<HTMLDivElement | null>(null)
   // Wrapped lines can outgrow the box; keep the newest output in view.
-  useEffect(
-    on(tail, () => {
-      if (scroller) scroller.scrollTop = scroller.scrollHeight
-    }),
-  )
+  useEffect(() => {
+    if (scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight
+  }, [tail])
   return (
     <div data-slot="session-activity-shell-output" data-scrollable ref={scroller}>
       {tail ? (

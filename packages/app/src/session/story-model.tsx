@@ -1,4 +1,5 @@
 /** @jsxImportSource react */
+import { createStore, setValue } from "@aicraft/ui/state";
 import { clsx } from "clsx"
 import type { ModelSelection } from "@/providers/models/selection"
 import { Composer } from "@/composer/composer"
@@ -26,7 +27,7 @@ import { Button } from "@aicraft/ui/button"
 import { Icon } from "@aicraft/ui/icon"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { ComponentProps, JSX } from "react"
-import { createStore } from "@aicraft/ui/react"
+
 import { useLanguage } from "@/runtime/i18n/language"
 import type { WebSearchRequestModel } from "./requests/websearch"
 const modelReady = Object.assign(() => true, {

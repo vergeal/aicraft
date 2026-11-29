@@ -1,5 +1,6 @@
 /** @jsxImportSource react */
-import { Accessor } from "@aicraft/ui/react"
+import type { type Store } from "@aicraft/ui/state";
+import { Accessor } from "@aicraft/ui/react";
 import type {
   ComposerAgentPart,
   ComposerFilePart,

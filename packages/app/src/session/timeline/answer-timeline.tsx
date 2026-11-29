@@ -1,4 +1,5 @@
 /** @jsxImportSource react */
+import { snapshot } from "@aicraft/ui/state";
 import { JSX, useEffect } from "react"
 import type { SessionMessageInfo } from "@aicraft/client/promise"
 import { Icon } from "@aicraft/ui/icon"

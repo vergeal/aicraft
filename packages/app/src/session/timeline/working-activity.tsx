@@ -240,8 +240,7 @@ function WorkingStepText(props: { step: WorkingStep; onOpenFile: (path: string) 
             <Icon
               name="chevron-down"
               size="small"
-              className="transition-transform"
-              className={clsx({
+              className={clsx("transition-transform", {
                 "-rotate-90 rtl:rotate-90": !activityExpanded,
               })}
             />

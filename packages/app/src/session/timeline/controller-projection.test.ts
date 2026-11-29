@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { describe, expect, test } from "bun:test"
 import type { SessionInboxInfo, SessionMessageInfo } from "@aicraft/client/promise"
-import { createRoot } from "@aicraft/ui/react"
+import { createRoot } from "@aicraft/ui/react";
 import { applyTimelineMessageHandoff, visibleTimelineMessages } from "./controller-projection"
 import { createTimelineProjection } from "./projection"
 import { timelinePresets } from "@aicraft/session-ui/timeline/detail"

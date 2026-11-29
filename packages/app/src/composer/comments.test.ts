@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
+import { replace } from "@aicraft/ui/state";
 import { describe, expect, test } from "bun:test"
-import { createRoot } from "@aicraft/ui/react"
+import { createRoot } from "@aicraft/ui/react";
 import { createCommentSessionForTest, type LineComment } from "./comments"
 function line(file: string, id: string, time: number): LineComment {
   return {

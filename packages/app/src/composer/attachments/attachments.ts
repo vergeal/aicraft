@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
+import { createStore } from "@aicraft/ui/state";
 import { useEffect } from "react"
-import { createStore } from "@aicraft/ui/react"
+
 import { createBlobReference } from "@/runtime/persistence/drafts"
 import { uuid } from "@aicraft/util/uuid"
 import type { ComposerPrompt } from "../types"

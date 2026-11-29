@@ -1,7 +1,8 @@
 /** @jsxImportSource react */
+import { createStore } from "@aicraft/ui/state";
 import { clsx } from "clsx"
 import { useEffect, useMemo } from "react"
-import { Accessor, ErrorBoundary, createStore } from "@aicraft/ui/react"
+import { Accessor, ErrorBoundary } from "@aicraft/ui/react";
 import { ResizeHandle } from "@aicraft/ui/resize-handle"
 import type { BackgroundTask, MountedSession, SessionScreen } from "@aicraft/aix/gui"
 import { MessageTimeline } from "@/session/timeline/message-timeline"
@@ -18,7 +19,7 @@ import { usePluginAttachment } from "@/runtime/plugin/host-apis"
 import { createMountedSession } from "@/runtime/plugin/mounted-session"
 import { useUsageExceededDialogs } from "./usage-exceeded-dialogs"
 import { SessionErrorFallback } from "./route-error"
-import { createSessionScreenLayout } from "./screen-layout"
+import { useSessionScreenLayout } from "./screen-layout"
 import { PaneTabs, SideRegion } from "@/runtime/plugin/side-region"
 import { createPaneDrag } from "@/runtime/plugin/pane-drag"
 import { useLanguage } from "@/runtime/i18n/language"
@@ -26,7 +27,7 @@ import { IconButton } from "@aicraft/ui/icon-button"
 import { Icon } from "@aicraft/ui/icon"
 import { Loader } from "@aicraft/ui/loader"
 import { Tooltip } from "@aicraft/ui/tooltip"
-import { createSessionTimelineInteraction } from "./timeline/interaction"
+import { useSessionTimelineInteraction } from "./timeline/interaction"
 import { createTimelineSearchController } from "./timeline/search-controller"
 import { TimelineSearchBar } from "./timeline/search-bar"
 import { createTimelineQuote, TimelineQuote } from "./timeline/quote"
@@ -102,12 +103,12 @@ function SessionScreenContent(props: {
         if (target.pane === "bottom") session.layout.view().bottom.setOpened(true)
       })(),
   })
-  const screen = createSessionScreenLayout(session, {
+  const screen = useSessionScreenLayout(session, {
     wide: region.wide,
     panel: region.pane("side").selected,
     widths: useLayout().panelWidth,
   })
-  const timeline = createSessionTimelineInteraction(session)
+  const timeline = useSessionTimelineInteraction(session)
   const timelineSearch = createTimelineSearchController({
     sessionID: session.identity.sessionID,
     scrollRef: timeline.scroller,
@@ -339,8 +340,7 @@ function SessionScreenContent(props: {
           session.identity.params.id &&
           cachedViews.map((entry) => (
             <div
-              className="absolute inset-0"
-              className={clsx({
+              className={clsx("absolute inset-0", {
                 invisible: mobileView() !== entry.key,
               })}
               inert={mobileView() !== entry.key || undefined}
@@ -398,23 +398,20 @@ function SessionScreenContent(props: {
   return (
     <>
       <div
-        className="flex-1 min-h-0 flex flex-col gap-2 ps-0 pe-[var(--shell-inline-inset,8px)] pb-[var(--shell-bottom-inset,8px)] pt-[var(--shell-top-inset,8px)]"
-        className={clsx({
+        className={clsx("flex-1 min-h-0 flex flex-col gap-2 ps-0 pe-[var(--shell-inline-inset,8px)] pb-[var(--shell-bottom-inset,8px)] pt-[var(--shell-top-inset,8px)]", {
           "gap-0 pe-0 pb-0 pt-0": fullSide,
         })}
       >
         <div
           ref={screen.panel.ref}
           data-pane-row
-          className="relative flex-1 min-h-0 flex flex-col md:flex-row gap-2"
-          className={clsx({
+          className={clsx("relative flex-1 min-h-0 flex flex-col md:flex-row gap-2", {
             "gap-0": fullSide,
           })}
         >
           <div
             ref={chat}
-            className="relative z-10 min-w-0 shrink-0 flex flex-col min-h-0 h-full flex-1 md:flex-none"
-            className={clsx({
+            className={clsx("relative z-10 min-w-0 shrink-0 flex flex-col min-h-0 h-full flex-1 md:flex-none", {
               hidden: fullSide,
             })}
             data-slot="session-chat-panel"
@@ -497,8 +494,7 @@ function SessionScreenContent(props: {
         {isDesktop() && !!session.identity.params.id && bottomTabs && (
           <div
             data-slot="session-bottom-pane"
-            className="relative shrink-0 min-h-0"
-            className={clsx({
+            className={clsx("relative shrink-0 min-h-0", {
               hidden: !bottomOpen,
             })}
             style={{

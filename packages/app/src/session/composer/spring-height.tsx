@@ -1,9 +1,9 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
-import { JSX, useEffect, useMemo } from "react"
-import { Accessor } from "@aicraft/ui/react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import { frameLoop, observeReducedMotion, prefersReducedMotion, Spring, type DurationOptions } from "@aicraft/ui/motion"
 import { motionTuning } from "@aicraft/ui/motion-tuning"
+
 const group = "Composer"
 const subsection = "Docks"
 const presets = {
@@ -77,11 +77,12 @@ const fade: DurationOptions = {
 const snap = (px: number, dpr = window.devicePixelRatio || 1) => Math.round(px * dpr) / dpr
 const surface =
   "data-[moving]:overflow-clip data-[dock-border-underlay]:rounded-xl data-[dock-border-underlay]:bg-v2-background-bg-base [[data-color-scheme=dark]_&[data-dock-border-underlay]]:bg-v2-background-bg-layer-01"
+
 type Face<T> = {
   key: string
-  value: Accessor<T>
+  value: T
   set: (value: T) => void
-  leaving: Accessor<boolean>
+  leaving: boolean
   leave: (leaving: boolean) => void
   presence: Spring
   el?: HTMLDivElement
@@ -91,23 +92,34 @@ type Face<T> = {
 // The composer and the docks that stand in for it as one surface: a new face grows the region to its height on one
 // spring while the old face closes in its own box above or below it, so the two never draw over each other. Faces
 // present on mount rest immediately, as does a change to or from a face `instant` picks.
-export function ComposerMorph<
-  T extends {
-    key: string
-  },
->(props: { face: T; instant?: (face: T) => boolean; children: (face: Accessor<T>) => JSX.Element }) {
-  const born = performance.now()
-  const [faces, setFaces] = createSignal([face(props.face, 1)])
-  let root: HTMLDivElement | undefined
-  let height: Spring | undefined
-  let stop: (() => void) | undefined
+export function ComposerMorph<T extends { key: string }>(props: {
+  face: T
+  instant?: (face: T) => boolean
+  children: (face: T) => ReactNode
+}) {
+  const born = useRef(performance.now())
+  const [faces, setFaces] = useState<Face<T>[]>([makeFace(props.face, 1)])
+  const facesRef = useRef(faces)
+  facesRef.current = faces
+  const root = useRef<HTMLDivElement | null>(null)
+  const height = useRef<Spring | undefined>(undefined)
+  const stop = useRef<(() => void) | undefined>(undefined)
+  const mounted = useRef(true)
+  useEffect(
+    () => () => {
+      mounted.current = false
+      stop.current?.()
+    },
+    [],
+  )
+
   const settle = (list: Face<T>[]) => {
-    stop?.()
-    stop = undefined
-    height = undefined
-    root?.removeAttribute("data-moving")
-    root?.removeAttribute("data-dock-border-underlay")
-    root?.style.removeProperty("height")
+    stop.current?.()
+    stop.current = undefined
+    height.current = undefined
+    root.current?.removeAttribute("data-moving")
+    root.current?.removeAttribute("data-dock-border-underlay")
+    root.current?.style.removeProperty("height")
     list.forEach((item) => {
       const content = item.el?.firstElementChild instanceof HTMLElement ? item.el.firstElementChild : undefined
       ;["position", "inset-inline", "top", "transform", "clip-path", "opacity"].forEach((prop) =>
@@ -115,13 +127,13 @@ export function ComposerMorph<
       )
       ;["transform", "filter", "mask-image"].forEach((prop) => content?.style.removeProperty(prop))
     })
-    setFaces(list.filter((item) => !item.leaving()))
+    setFaces(list.filter((item) => !item.leaving))
     return false
   }
 
   // Face heights come from a ResizeObserver; this one read happens only when a flight starts.
-  const measure = () => {
-    for (const item of faces) if (item.el) item.height = item.el.getBoundingClientRect().height
+  const measure = (list: Face<T>[]) => {
+    for (const item of list) if (item.el) item.height = item.el.getBoundingClientRect().height
   }
 
   // Each face gets a box: a closing face keeps its presence's share of its height, and the face coming in takes what is
@@ -130,7 +142,7 @@ export function ComposerMorph<
   // the new face fades in.
   const paintFaces = (list: Face<T>[], shown: number) => {
     const reduced = prefersReducedMotion()
-    const leaving = list.filter((item) => item.leaving())
+    const leaving = list.filter((item) => item.leaving)
     const waiting = reduced && leaving.some((item) => item.presence.value > 0.01)
     const boxes = new Map(
       leaving.map((item) => [
@@ -150,10 +162,14 @@ export function ComposerMorph<
       item.el.style.transform = `translateY(${offset}px)`
       item.el.style.clipPath = `inset(0 0 calc(100% - ${box.toFixed(2)}px) 0)`
       offset += box
-      const p = item.leaving() ? (reduced ? item.presence.value : box / Math.max(1, item.height)) : item.presence.value
+      const p = item.leaving
+        ? reduced
+          ? item.presence.value
+          : box / Math.max(1, item.height)
+        : item.presence.value
       styleFace(item.el, Math.max(0, Math.min(1, p)), {
-        dy: item.leaving() ? 0 : 6,
-        out: item.leaving(),
+        dy: item.leaving ? 0 : 6,
+        out: item.leaving,
         hidden: item.height - box,
         content,
       })
@@ -161,118 +177,117 @@ export function ComposerMorph<
   }
   const regionHeight = (list: Face<T>[], spring: Spring) => {
     if (!prefersReducedMotion()) return snap(spring.value)
-    const leaving = list.filter((item) => item.leaving() && item.presence.value > 0.01)
+    const leaving = list.filter((item) => item.leaving && item.presence.value > 0.01)
     return leaving.length ? leaving.reduce((sum, item) => sum + item.height, 0) : spring.target
   }
   const paint = (dt: number) => {
-    const list = faces
-    const entering = list.find((item) => !item.leaving())
-    if (!root || !height || !entering) return false
+    const list = facesRef.current
+    const spring = height.current
+    const entering = list.find((item) => !item.leaving)
+    if (!root.current || !spring || !entering) return false
 
     // A face that just mounted has no height until its ResizeObserver reports one.
-    if (entering.height > 0 && height.target !== entering.height) height.set(entering.height)
+    if (entering.height > 0 && spring.target !== entering.height) spring.set(entering.height)
     const reduced = prefersReducedMotion()
-    if (reduced) height.snap(entering.height)
-    height.step(dt)
-    if (Math.abs(height.value - height.target) < 0.5 && Math.abs(height.velocity) < 5) height.snap(height.target)
-    const waiting = reduced && list.some((item) => item.leaving() && item.presence.value > 0.01)
+    if (reduced) spring.snap(entering.height)
+    spring.step(dt)
+    if (Math.abs(spring.value - spring.target) < 0.5 && Math.abs(spring.velocity) < 5) spring.snap(spring.target)
+    const waiting = reduced && list.some((item) => item.leaving && item.presence.value > 0.01)
     list.forEach((item) => {
-      if (waiting && !item.leaving()) return
+      if (waiting && !item.leaving) return
       item.presence.step(dt)
       if (Math.abs(item.presence.value - item.presence.target) < 0.01 && Math.abs(item.presence.velocity) < 0.05)
         item.presence.snap(item.presence.target)
     })
-    if (height.resting && list.every((item) => item.presence.resting)) return settle(list)
-    const shown = regionHeight(list, height)
+    if (spring.resting && list.every((item) => item.presence.resting)) return settle(list)
+    const shown = regionHeight(list, spring)
     // Written every frame, never read back: the timeline inset follows the region's real height (as in #57559).
-    root.style.height = `${shown}px`
+    root.current.style.height = `${shown}px`
     paintFaces(list, shown)
     return true
   }
-  useEffect(
-    on(
-      () => props.face,
-      (next) => {
-        const list = faces
-        const current = list.find((item) => !item.leaving())
-        if (current?.key === next.key) return current.set(next)
-        if (!root || performance.now() - born < 250) return setFaces([face(next, 1)])
-        if (props.instant?.(next) || list.some((item) => props.instant?.(item.value()))) {
-          if (stop) settle(list)
-          return setFaces([face(next, 1)])
-        }
-        const from = height ? height.value : root.getBoundingClientRect().height
-        const reduced = prefersReducedMotion()
-        const back = next.key === "composer" ? list.find((item) => item.key === next.key) : undefined
-        const entering = back ?? face(next, 0)
-        const active = list.filter((item) => item === entering || item.presence.value >= 0.01)
-        // The closing box must start at the face's full height, which only a fresh measure knows.
-        measure()
-        active.forEach((item) => {
-          if (item === entering) return
-          item.leave(true)
-          if (item.el?.contains(document.activeElement) && document.activeElement instanceof HTMLElement)
-            document.activeElement.blur()
-          // A closing face's box closes on the region's spring, so the boxes always add up to the region.
-          tune(item.presence, reduced ? fade : morph()).set(0)
-        })
-        entering.set(next)
-        entering.leave(false)
-        tune(entering.presence, reduced ? fade : fadeIn()).set(1)
-        height ??= Spring.fromDuration(from, morph())
-        tune(height, morph())
 
-        // Docks always stack above the composer, whichever is coming or going.
-        const nextFaces = (back ? active : [...active, entering]).toSorted(
-          (a, b) => Number(a.key === "composer") - Number(b.key === "composer"),
-        )
-        const shown = regionHeight(nextFaces, height)
-        root.toggleAttribute("data-moving", true)
-        root.toggleAttribute("data-dock-border-underlay", true)
-        root.style.height = `${shown}px`
-        paintFaces(nextFaces, shown)
-        setFaces(nextFaces)
-        stop ??= frameLoop.add(paint)
-      },
-      {
-        defer: true,
-      },
-    ),
-  )
+  const shownFace = props.face
+  useEffect(() => {
+    const next = shownFace
+    const list = facesRef.current
+    const current = list.find((item) => !item.leaving)
+    if (current?.key === next.key) {
+      current.set(next)
+      current.value = next
+      setFaces([...list])
+      return
+    }
+    if (!root.current || performance.now() - born.current < 250) return setFaces([makeFace(next, 1)])
+    if (props.instant?.(next) || list.some((item) => props.instant?.(item.value))) {
+      if (stop.current) settle(list)
+      return setFaces([makeFace(next, 1)])
+    }
+    const from = height.current ? height.current.value : root.current.getBoundingClientRect().height
+    const reduced = prefersReducedMotion()
+    const back = next.key === "composer" ? list.find((item) => item.key === next.key) : undefined
+    const entering = back ?? makeFace(next, 0)
+    const active = list.filter((item) => item === entering || item.presence.value >= 0.01)
+    // The closing box must start at the face's full height, which only a fresh measure knows.
+    measure(list)
+    active.forEach((item) => {
+      if (item === entering) return
+      item.leave(true)
+      item.leaving = true
+      if (item.el?.contains(document.activeElement) && document.activeElement instanceof HTMLElement)
+        document.activeElement.blur()
+      // A closing face's box closes on the region's spring, so the boxes always add up to the region.
+      tune(item.presence, reduced ? fade : morph()).set(0)
+    })
+    entering.value = next
+    entering.set(next)
+    entering.leave(false)
+    entering.leaving = false
+    tune(entering.presence, reduced ? fade : fadeIn()).set(1)
+    height.current ??= Spring.fromDuration(from, morph())
+    tune(height.current, morph())
+
+    // Docks always stack above the composer, whichever is coming or going.
+    const nextFaces = (back ? active : [...active, entering]).toSorted(
+      (a, b) => Number(a.key === "composer") - Number(b.key === "composer"),
+    )
+    const shown = regionHeight(nextFaces, height.current)
+    root.current.toggleAttribute("data-moving", true)
+    root.current.toggleAttribute("data-dock-border-underlay", true)
+    root.current.style.height = `${shown}px`
+    paintFaces(nextFaces, shown)
+    setFaces(nextFaces)
+    stop.current ??= frameLoop.add(paint)
+  }, [shownFace, props.instant])
 
   // A face that turns instant mid-flight lands at once.
   useEffect(() => {
-    const list = faces
-    if (stop && list.some((item) => props.instant?.(item.value()))) settle(list)
+    const list = facesRef.current
+    if (stop.current && list.some((item) => props.instant?.(item.value))) settle(list)
   }, [])
-  useEffect(() => {
-    return observeReducedMotion(() => prefersReducedMotion() && stop && settle(faces))
-  }, [])
-  useEffect(() => {
-    return () => stop?.()
-  }, [])
+
+  useEffect(() => observeReducedMotion(() => prefersReducedMotion() && stop.current && settle(facesRef.current)), [])
+
   return (
     <div ref={root} data-slot="composer-morph" className={`relative z-10 flex flex-col ${surface}`}>
       {faces.map((item) => (
         <div
+          key={item.key}
           ref={(el) => {
-            item.el = el
+            item.el = el ?? undefined
+            if (!el) return
             const observer = new ResizeObserver((entries) => {
               const size = entries[0]?.borderBoxSize[0]?.blockSize
               if (size !== undefined) item.height = size
             })
             observer.observe(el)
-            useEffect(() => {
-              return () => observer.disconnect()
-            }, [])
-            if (height) paintFaces(faces, snap(height.value))
+            if (height.current) paintFaces(facesRef.current, snap(height.current.value))
           }}
           data-slot="composer-face"
-          inert={item.leaving()}
-          aria-hidden={item.leaving() || undefined}
-          className="shrink-0"
-          className={clsx({
-            "pointer-events-none": item.leaving(),
+          inert={item.leaving}
+          aria-hidden={item.leaving || undefined}
+          className={clsx("shrink-0", {
+            "pointer-events-none": item.leaving,
           })}
         >
           {props.children(item.value)}
@@ -281,22 +296,21 @@ export function ComposerMorph<
     </div>
   )
 }
-function face<
-  T extends {
-    key: string
-  },
->(value: T, presence: number): Face<T> {
-  const [current, set] = createSignal(value)
-  const [leaving, leave] = createSignal(false)
-  return {
+function makeFace<T extends { key: string }>(value: T, presence: number): Face<T> {
+  const face: Face<T> = {
     key: value.key,
-    value: current,
-    set,
-    leaving,
-    leave,
+    value,
+    set: (next: T) => {
+      face.value = next
+    },
+    leaving: false,
+    leave: (next: boolean) => {
+      face.leaving = next
+    },
     presence: new Spring(presence),
     height: 0,
   }
+  return face
 }
 function tune(spring: Spring, options: DurationOptions) {
   spring.omega = (2 * Math.PI) / options.duration
@@ -339,17 +353,17 @@ export function Grow<T>(props: {
   appear?: boolean
   fade?: boolean
   card?: boolean
-  class?: string
+  className?: string
   /** The spring it closes on, when it closes alongside other motion that should share it. */
   close?: () => DurationOptions
   onClosed?: () => void
-  children: JSX.Element | ((item: NonNullable<T>) => JSX.Element)
+  children: ReactNode | ((item: NonNullable<T>) => ReactNode)
 }) {
-  const [present, setPresent] = createSignal(!!props.when)
-  // SAFETY: a truthy `when` is neither null nor undefined.
-  const item = useMemo((prev?: NonNullable<T>) => (props.when ? (props.when as NonNullable<T>) : prev), [])
-  let el: HTMLDivElement | undefined
-  let entering = !!props.when && !!props.appear
+  const [present, setPresent] = useState(!!props.when)
+  const item = useRef<NonNullable<T> | undefined>(undefined)
+  if (props.when) item.current = props.when as NonNullable<T>
+  const el = useRef<HTMLDivElement | null>(null)
+  const entering = useRef(!!props.when && !!props.appear)
   const closed = () => {
     setPresent(false)
     props.onClosed?.()
@@ -357,47 +371,54 @@ export function Grow<T>(props: {
 
   // Turning instant mid-grow finishes the grow where it was going.
   useEffect(() => {
-    if (props.instant && el) growing.get(el)?.end?.()
+    if (props.instant && el.current) growing.get(el.current)?.end?.()
   }, [])
-  useEffect(
-    on(
-      () => [!!props.when, present] as const,
-      ([when, shown], prev) => {
-        if (when && !shown) {
-          entering = true
-          return setPresent(true)
-        }
-        if (!el || (!entering && (!prev || prev[0] === when))) return
-        entering = false
-        if (props.instant) {
-          const current = growing.get(el)
-          if (current) {
-            current.open = when
-            current.done = closed
-            return current.end?.()
-          }
-          if (when) return
-          return closed()
-        }
-        grow(el, when, props.fade, props.card, props.close?.(), closed)
-      },
-    ),
-  )
+
+  const when = !!props.when
+  useEffect(() => {
+    if (when && !present) {
+      entering.current = true
+      setPresent(true)
+    }
+  }, [when, present])
+
+  // The transition itself runs after the element for the newly present face exists.
+  useEffect(() => {
+    const element = el.current
+    if (!element) return
+    if (when && present && entering.current) {
+      entering.current = false
+      if (props.instant) return
+      grow(element, true, props.fade, props.card, props.close?.(), closed)
+      return
+    }
+    if (when || present) return
+    entering.current = false
+    if (props.instant) {
+      const current = growing.get(element)
+      if (current) {
+        current.open = false
+        current.done = closed
+        return current.end?.()
+      }
+      return closed()
+    }
+    grow(element, false, props.fade, props.card, props.close?.(), closed)
+  }, [when, present])
+
+  if (!present) return null
+  const child = typeof props.children === "function" ? item.current && props.children(item.current) : props.children
   return (
-    present && (
-      <div
-        ref={el}
-        inert={!props.when}
-        className={[props.class, props.card && "[&:not(:last-child)]:mb-2", surface].filter(Boolean).join(" ")}
-      >
-        {(() => {
-          const child = props.children
-          return child instanceof Function ? item && child : child
-        })()}
-      </div>
-    )
+    <div
+      ref={el}
+      inert={!props.when}
+      className={[props.className, props.card && "[&:not(:last-child)]:mb-2", surface].filter(Boolean).join(" ")}
+    >
+      {child}
+    </div>
   )
 }
+
 type Growth = {
   spring: Spring
   presence: Spring
@@ -406,6 +427,7 @@ type Growth = {
   end?: () => void
 }
 const growing = new WeakMap<HTMLElement, Growth>()
+
 function grow(
   el: HTMLElement,
   open: boolean,
@@ -439,7 +461,7 @@ function grow(
   // where a read would force a layout that the frame then repeats.
   if (open && !reduced) el.style.height = "0px"
   if ((withFade || reduced) && open) el.style.opacity = "0"
-  const child = el.firstElementChild instanceof HTMLElement ? el.firstElementChild : undefined
+  const content = el.firstElementChild instanceof HTMLElement ? el.firstElementChild : undefined
   let mb = 0
   let prevMb = 0
   let margin = 0
@@ -452,7 +474,7 @@ function grow(
     const size = entries[0]?.borderBoxSize[0]?.blockSize
     if (size !== undefined) full = size + margin
   })
-  if (child) observer.observe(child)
+  if (content) observer.observe(content)
 
   // Runs in the frame loop's read phase, before any of the frame's writes.
   const measure = () => {
@@ -461,8 +483,8 @@ function grow(
     mb = parseFloat(getComputedStyle(el).marginBottom) || 0
     prevMb =
       (!mb && el.previousElementSibling ? parseFloat(getComputedStyle(el.previousElementSibling).marginBottom) : 0) || 0
-    margin = child ? parseFloat(getComputedStyle(child).marginBottom) || 0 : 0
-    full = child ? child.getBoundingClientRect().height + margin : 0
+    margin = content ? parseFloat(getComputedStyle(content).marginBottom) || 0 : 0
+    full = content ? content.getBoundingClientRect().height + margin : 0
     if (!open) state.spring.snap(el.getBoundingClientRect().height)
   }
   const stop = frameLoop.add((dt) => {
@@ -476,10 +498,10 @@ function grow(
     const size = state.open ? full : 0
     state.spring.set(size).step(dt)
     if (Math.abs(state.spring.value - size) < 0.5 && Math.abs(state.spring.velocity) < 5) state.spring.snap(size)
-    const shown = state.open ? 1 : 0
-    state.presence.set(shown).step(dt)
-    if (Math.abs(state.presence.value - shown) < 0.01 && Math.abs(state.presence.velocity) < 0.05)
-      state.presence.snap(shown)
+    const target = state.open ? 1 : 0
+    state.presence.set(target).step(dt)
+    if (Math.abs(state.presence.value - target) < 0.01 && Math.abs(state.presence.velocity) < 0.05)
+      state.presence.snap(target)
     if (state.spring.resting && (!withFade || !state.open || state.presence.resting)) {
       observer.disconnect()
       growing.delete(el)
@@ -496,12 +518,12 @@ function grow(
       if (prevMb > 0) el.style.marginTop = `${snap(-prevMb * (1 - p))}px`
     }
     if (withFade || noMotion) {
-      const child = el.firstElementChild instanceof HTMLElement ? el.firstElementChild : el
+      const inner = el.firstElementChild instanceof HTMLElement ? el.firstElementChild : el
       styleFace(el, state.open ? presence : p, {
         dy: state.open ? 4 : 0,
         out: !state.open,
         hidden: card ? full - value : 0,
-        content: child,
+        content: inner,
       })
     }
     return true
@@ -513,23 +535,17 @@ function grow(
     finish(el, state.open, state.done)
   }
 }
+
 function finish(el: HTMLElement, open: boolean, done?: () => void) {
-  const child = el.firstElementChild instanceof HTMLElement ? el.firstElementChild : undefined
+  const content = el.firstElementChild instanceof HTMLElement ? el.firstElementChild : undefined
   el.removeAttribute("data-moving")
   el.removeAttribute("data-dock-border-underlay")
-  ;[
-    "height",
-    "margin-top",
-    "margin-bottom",
-    "overflow-clip-margin",
-    "opacity",
-    "filter",
-    "transform",
-    "mask-image",
-  ].forEach((prop) => {
-    el.style.removeProperty(prop)
-    child?.style.removeProperty(prop)
-  })
+  ;["height", "margin-top", "margin-bottom", "overflow-clip-margin", "opacity", "filter", "transform", "mask-image"].forEach(
+    (prop) => {
+      el.style.removeProperty(prop)
+      content?.style.removeProperty(prop)
+    },
+  )
   if (!open) done?.()
 }
 

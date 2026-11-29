@@ -1,4 +1,5 @@
 /** @jsxImportSource react */
+import { createStore } from "@aicraft/ui/state";
 import { createPortal } from "react-dom"
 import { Button } from "@aicraft/ui/button"
 import { useDialog } from "@aicraft/ui/context/dialog"
@@ -10,7 +11,7 @@ import { MenuScroll } from "@aicraft/ui/menu-scroll"
 import { getFilename, sameDirectory } from "@aicraft/util/path"
 import { useMutation } from "@tanstack/react-query"
 import { useEffect, useId } from "react"
-import { createStore } from "@aicraft/ui/react"
+
 import { useLanguage } from "@/runtime/i18n/language"
 import { useData, useServer } from "@/runtime/server/current"
 import { showToast } from "@/shell/notifications/toast"

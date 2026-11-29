@@ -1,8 +1,7 @@
 /** @jsxImportSource react */
-import type { SessionMessageUser } from "@aicraft/client/promise"
+import { useEffect, useRef, useState } from "react"
 import { useLocation, useNavigate } from "react-router"
-import { useEffect } from "react"
-import { Accessor } from "@aicraft/ui/react"
+import type { SessionMessageUser } from "@aicraft/client/promise"
 import { messageIdFromHash } from "../message-id-from-hash"
 import {
   CLEAR_CURSOR_EVENT,
@@ -18,42 +17,45 @@ import {
 } from "./cursor-machine"
 
 /** The active prompt, the route's `#message-<id>` target, and the scroll that brings either into view. */
-export function createTimelineCursor(input: {
-  sessionKey: Accessor<string>
-  sessionID: Accessor<string | undefined>
-  ready: Accessor<boolean>
-  following: Accessor<boolean>
-  visibleUserMessages: Accessor<SessionMessageUser[]>
+export function useTimelineCursor(input: {
+  sessionKey: string
+  sessionID: string | undefined
+  ready: boolean
+  following: boolean
+  visibleUserMessages: SessionMessageUser[]
   scroller: () => HTMLDivElement | undefined
   anchor: (id: string) => string
   revealMessage: (id: string) => void
   detach: () => void
   toEnd: () => void
-  /** Whether history can page toward a pending target now; read tracked, so paging resumes after each page. */
-  historySeekable: Accessor<boolean>
+  /** Whether history can page toward a pending target now. */
+  historySeekable: () => boolean
   seekHistory: () => void
 }) {
-  const location = useLocation<{
-    reveal?: string
-  }>()
+  const location = useLocation()
+  const revealTarget = (location.state as { reveal?: string } | null)?.reveal
   const navigate = useNavigate()
-  const [cursorState, setCursorState] = createSignal(createTimelineCursorState())
-  let seekFrame: number | undefined
-  let applyFrame:
-    | {
-        id: number
-        initial: boolean
-      }
-    | undefined
+  const cursor = useRef(createTimelineCursorState())
+  const [, bump] = useState(0)
+  const seekFrame = useRef<number | undefined>(undefined)
+  const applyFrame = useRef<{ id: number; initial: boolean } | undefined>(undefined)
+
+  // Effects read the newest inputs and the navigate function through refs, so the effect dependency lists stay the
+  // values that actually drive them (a session change, a hash change) instead of every render's new closures.
+  const latest = useRef({ input, location, navigate })
+  latest.current = { input, location, navigate }
+
   function dispatch(event: TimelineCursorEvent) {
-    ;(() => {
-      const current = cursorState
-      const next = transitionTimelineCursor(current, event)
-      if (next.state !== current) setCursorState(next.state)
-      next.effects.forEach(run)
-    })()
+    const current = cursor.current
+    const next = transitionTimelineCursor(current, event)
+    if (next.state !== current) {
+      cursor.current = next.state
+      bump((count) => count + 1)
+    }
+    next.effects.forEach(run)
   }
   function run(effect: TimelineCursorEffect) {
+    const { input, location, navigate } = latest.current
     if (effect.type === "follow.detach") return input.detach()
     if (effect.type === "follow.end") return input.toEnd()
     if (effect.type === "hash.set") {
@@ -81,8 +83,8 @@ export function createTimelineCursor(input: {
     cancelSeek()
     if (effect.type === "seek.cancel") return
     if (effect.type === "seek.start") return dispatch(probe(effect, effect.behavior === "smooth"))
-    seekFrame = requestAnimationFrame(() => {
-      seekFrame = undefined
+    seekFrame.current = requestAnimationFrame(() => {
+      seekFrame.current = undefined
       dispatch(probe(effect, false))
     })
   }
@@ -96,6 +98,7 @@ export function createTimelineCursor(input: {
     },
     glide: boolean,
   ): TimelineCursorEvent {
+    const { input } = latest.current
     const mounted = glide ? document.getElementById(input.anchor(effect.messageID)) : null
     if (!mounted) input.revealMessage(effect.messageID)
     const element = mounted ?? document.getElementById(input.anchor(effect.messageID))
@@ -110,7 +113,7 @@ export function createTimelineCursor(input: {
     }
   }
   function scrollToElement(element: HTMLElement, behavior: ScrollBehavior) {
-    const root = input.scroller()
+    const root = latest.current.input.scroller()
     if (!root) return false
     const sticky = root.querySelector("[data-session-title]")
     const inset = sticky instanceof HTMLElement ? sticky.offsetHeight : 0
@@ -122,99 +125,87 @@ export function createTimelineCursor(input: {
     return true
   }
   function cancelSeek() {
-    if (seekFrame !== undefined) cancelAnimationFrame(seekFrame)
-    seekFrame = undefined
+    if (seekFrame.current !== undefined) cancelAnimationFrame(seekFrame.current)
+    seekFrame.current = undefined
   }
 
   // Applies the hash a frame later, once the virtualizer has registered its navigation. A session switch that also
   // changes the hash stays an initial apply.
   function scheduleApply(initial: boolean) {
-    const merged = initial || (applyFrame?.initial ?? false)
-    if (applyFrame) cancelAnimationFrame(applyFrame.id)
-    applyFrame = {
+    const merged = initial || (applyFrame.current?.initial ?? false)
+    if (applyFrame.current) cancelAnimationFrame(applyFrame.current.id)
+    applyFrame.current = {
       initial: merged,
       id: requestAnimationFrame(() => {
-        applyFrame = undefined
+        applyFrame.current = undefined
+        const { location } = latest.current
         const hash = location.hash.slice(1)
         dispatch({
           type: "hash.applied",
           hash,
           messageID: messageIdFromHash(hash),
           initial: merged,
-          reveal: !!location.state?.reveal,
+          reveal: !!revealTarget,
         })
       }),
     }
   }
 
   // Runs first on a session switch, so nothing below sees the previous session's cursor.
-  useEffect(
-    on(input.sessionKey, () => dispatch(SESSION_CHANGED_EVENT), {
-      defer: true,
-    }),
-  )
-  useEffect(
-    on(
-      () => (input.sessionID() && input.ready() ? input.sessionKey() : undefined),
-      (key) => {
-        if (key) scheduleApply(true)
-      },
-    ),
-  )
-  useEffect(
-    on(
-      () => location.hash,
-      () => {
-        if (input.sessionID && input.ready) scheduleApply(false)
-      },
-      {
-        defer: true,
-      },
-    ),
-  )
   useEffect(() => {
-    const id = pendingCursorMessageID(cursorState)
-    if (!id || !input.sessionID() || !input.ready()) return
-    if (input.visibleUserMessages().some((message) => message.id === id))
+    dispatch(SESSION_CHANGED_EVENT)
+  }, [input.sessionKey])
+
+  const readyKey = input.sessionID && input.ready ? input.sessionKey : undefined
+  useEffect(() => {
+    if (readyKey) scheduleApply(true)
+  }, [readyKey])
+
+  useEffect(() => {
+    if (input.sessionID && input.ready) scheduleApply(false)
+  }, [location.hash])
+
+  // A pending target is either already in the transcript or still paging toward it.
+  useEffect(() => {
+    const id = pendingCursorMessageID(cursor.current)
+    if (!id || !input.sessionID || !input.ready) return
+    if (input.visibleUserMessages.some((message) => message.id === id))
       return dispatch({
         type: "target.loaded",
         messageID: id,
       })
-    if (input.historySeekable()) input.seekHistory()
-  }, [cursorState])
-  useEffect(
-    on(
-      () => [input.sessionKey(), input.visibleUserMessages().at(-1)?.id] as const,
-      (next, previous) => {
-        if (previous && latestPromptAdvanced(previous, next)) dispatch(LATEST_ADVANCED_EVENT)
-      },
-      {
-        defer: true,
-      },
-    ),
-  )
-  useEffect(
-    on(
-      input.following,
-      (following) => {
-        if (following) dispatch(CLEAR_CURSOR_EVENT)
-      },
-      {
-        defer: true,
-      },
-    ),
-  )
+    if (latest.current.input.historySeekable()) latest.current.input.seekHistory()
+  }, [input.sessionID, input.ready, input.visibleUserMessages])
+
+  const latestMessageID = input.visibleUserMessages.at(-1)?.id
+  const previousLatest = useRef<readonly [string, string | undefined] | undefined>(undefined)
+  useEffect(() => {
+    const next = [input.sessionKey, latestMessageID] as const
+    const previous = previousLatest.current
+    previousLatest.current = next
+    if (previous && latestPromptAdvanced(previous, next)) dispatch(LATEST_ADVANCED_EVENT)
+  }, [input.sessionKey, latestMessageID])
+
+  useEffect(() => {
+    if (input.following) dispatch(CLEAR_CURSOR_EVENT)
+  }, [input.following])
+
   useEffect(() => {
     if ("scrollRestoration" in window.history) window.history.scrollRestoration = "manual"
   }, [])
-  useEffect(() => {
-    return () => {
-      if (applyFrame) cancelAnimationFrame(applyFrame.id)
+
+  useEffect(
+    () => () => {
+      if (applyFrame.current) cancelAnimationFrame(applyFrame.current.id)
       dispatch(DISPOSED_CURSOR_EVENT)
-    }
-  }, [])
+    },
+    [],
+  )
   return {
-    state: cursorState,
+    // A getter: handlers read the cursor right after dispatching, before React re-renders.
+    get state() {
+      return cursor.current
+    },
     dispatch,
   }
 }

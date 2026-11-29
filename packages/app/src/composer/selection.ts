@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
+import { createStore, replace } from "@aicraft/ui/state";
 import { useEffect, useMemo } from "react"
-import { createStore } from "@aicraft/ui/react"
+
 import { useLocal, type ModelKey, type ModelSelection } from "@/providers/models/selection"
 import { useWorkspaceLocation } from "@/workspaces/location"
 import { useProviders } from "@/providers/catalog/providers"

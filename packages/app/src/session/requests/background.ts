@@ -7,7 +7,7 @@ import type {
   ShellInfo,
 } from "@aicraft/client/promise"
 import { Option, Schema } from "effect"
-import { useMemo } from "react" // `started` is when the work began running: the latest call's run time, the child session's creation, or the shell's
+// `started` is when the work began running: the latest call's run time, the child session's creation, or the shell's
 // start. A subagent's `partID` names the call that still blocks the run.
 type Subagent = {
   id: string
@@ -32,14 +32,16 @@ const decodeString = Schema.decodeUnknownOption(Schema.String)
 
 // Tool input and metadata are open JSON, so a field of the wrong type reads as absent.
 const text = (value: JsonValue | undefined) => Option.getOrUndefined(decodeString(value))
-export function createSessionBackground(input: {
+export function useSessionBackground(input: {
   sessionID: () => string | undefined
   messages: (id: string) => SessionMessageInfo[]
   sessions: () => SessionInfo[]
   status: (id: string) => "idle" | "running"
   shells: () => ShellInfo[]
 }) {
-  const history = useMemo(() => {
+  // Derived from the data layer's current snapshot on every read; there is nothing to memoize, because the caller
+  // re-reads it whenever a session or shell changes.
+  const history = (() => {
     // The latest call for each child names it; calls never decide whether it still runs.
     const calls = new Map<
       string,
@@ -83,12 +85,12 @@ export function createSessionBackground(input: {
           ]
         }) ?? [],
     }
-  }, [])
-  const blocking = useMemo(() => history.blocking, [history])
+  })()
+  const blocking = history.blocking
 
   // Like the TUI, a subagent runs exactly while its session, or any session below it, is running. A blocking call
   // stands in only until its child session is known.
-  const subagents = useMemo(() => {
+  const subagents = (() => {
     const id = input.sessionID()
     if (!id) return []
     const current = history
@@ -142,11 +144,11 @@ export function createSessionBackground(input: {
 
     // Work that blocks the run comes before work already in the background.
     return [...pending, ...running.filter((task) => task.partID), ...running.filter((task) => !task.partID)]
-  }, [history])
+  })()
 
   // Background work: running subagents whose call no longer blocks the run, and the session's live shells outside
   // its blocking calls.
-  const tasks = useMemo((): Task[] => {
+  const tasks = ((): Task[] => {
     const id = input.sessionID()
     if (!id) return []
     const current = history
@@ -180,7 +182,7 @@ export function createSessionBackground(input: {
       ),
       ...shells,
     ]
-  }, [history, subagents])
+  })()
   return {
     blocking,
     subagents,

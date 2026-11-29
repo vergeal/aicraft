@@ -2,7 +2,7 @@
 import { SessionMessage } from "@aicraft/schema/session-message"
 import type { SessionMessageUser } from "@aicraft/client/promise"
 import { useEffect } from "react"
-import { Accessor } from "@aicraft/ui/react"
+import { Accessor } from "@aicraft/ui/react";
 import type { PromptComment } from "./comment-note"
 import type { PromptHistoryComment } from "./history/entry"
 import { isCommentItem, type ContextItem, type Prompt } from "./state"

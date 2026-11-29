@@ -1,7 +1,8 @@
 /** @jsxImportSource react */
+import { createStore } from "@aicraft/ui/state";
 import { createPortal } from "react-dom"
 import { useMemo } from "react"
-import { createStore } from "@aicraft/ui/react"
+
 import { LineCommentEditor } from "@aicraft/ui/line-comment"
 import { MenuScroll } from "@aicraft/ui/menu-scroll"
 import { useLanguage } from "@/runtime/i18n/language"

@@ -6,7 +6,7 @@ import { useDialog } from "@aicraft/ui/context/dialog"
 import { isScrollKeyTarget, scrollKey, scrollKeyOwner } from "@aicraft/ui/scroll-view"
 import { useNavigate } from "react-router"
 import { useEffect, useMemo } from "react"
-import { Accessor } from "@aicraft/ui/react"
+import { Accessor } from "@aicraft/ui/react";
 import { Composer } from "@/composer/composer"
 import { VoiceComposer } from "@/voice/composer"
 import { useComposerState } from "@/composer/persistence"

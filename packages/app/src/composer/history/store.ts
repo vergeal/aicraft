@@ -1,4 +1,5 @@
 /** @jsxImportSource react */
+import type { type Store } from "@aicraft/ui/state";
 import type { Prompt } from "@/composer/state"
 import { Persist, persisted } from "@/runtime/persistence/storage"
 import {

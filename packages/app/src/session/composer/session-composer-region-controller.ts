@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { Accessor } from "@aicraft/ui/react"
+import { Accessor } from "@aicraft/ui/react";
 import type { SessionRequestModel } from "../requests/model"
 export function createSessionComposerRegionController(input: {
   state: SessionRequestModel

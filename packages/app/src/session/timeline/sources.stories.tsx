@@ -1,4 +1,5 @@
 /** @jsxImportSource react */
+import { createStore } from "@aicraft/ui/state";
 import type { SessionMessageAssistant, SessionMessageAssistantTool, SessionMessageInfo } from "@aicraft/client/promise"
 import { SourcesProvider } from "@aicraft/session-ui/context/sources"
 import type { SessionDocument } from "@aicraft/session-ui/document"
@@ -12,7 +13,7 @@ import { Icon } from "@aicraft/ui/icon"
 import { IconButton } from "@aicraft/ui/icon-button"
 import { Tabs } from "@aicraft/ui/tabs"
 import { useEffect, useMemo } from "react"
-import { ParentProps, createStore } from "@aicraft/ui/react"
+import { ParentProps } from "@aicraft/ui/react";
 import { useLanguage } from "@/runtime/i18n/language"
 import { SessionPreview } from "@/session/story-model"
 const timelineDetail = timelinePresets[2].value

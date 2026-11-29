@@ -3,7 +3,7 @@ import { base64Encode } from "@aicraft/util/encode"
 import { createSimpleContext } from "@aicraft/ui/context"
 import { useParams, useSearchParams } from "react-router"
 import { useMemo } from "react"
-import { createRoot } from "@aicraft/ui/react"
+import { createRoot } from "@aicraft/ui/react";
 import { requireServerKey } from "@/shell/routes/session"
 import { ServerConnection } from "@/runtime/server/registry"
 import { useServerSDK } from "@/runtime/server/client"

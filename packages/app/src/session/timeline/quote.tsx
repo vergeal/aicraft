@@ -1,7 +1,8 @@
 /** @jsxImportSource react */
+import { createStore } from "@aicraft/ui/state";
 import { createPortal } from "react-dom"
 import { useEffect } from "react"
-import { createStore } from "@aicraft/ui/react"
+
 import { Button } from "@aicraft/ui/button"
 import { Keybind } from "@aicraft/ui/keybind"
 import { Tooltip } from "@aicraft/ui/tooltip"

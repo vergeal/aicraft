@@ -1,40 +1,43 @@
 /** @jsxImportSource react */
-import { useMemo } from "react"
-import { Accessor } from "@aicraft/ui/react"
+import { useRef, useState } from "react"
 import { createFollowState, followAnchor, isFollowing, transitionFollow, type FollowEvent } from "./machine"
 
-// Each session gets a fresh machine. Reading the state recomputes it for a changed key, so a view that mounts for the
-// new session starts out following, whatever order the flush runs its computations in.
-export function createTimelineFollow(sessionKey: Accessor<string>) {
-  const machine = useMemo(() => {
-    sessionKey()
-    return createSignal(createFollowState())
-  }, [])
-  const state = () => machine[0]()
-  const peek = () => state
-  const following = useMemo(() => isFollowing(state()), [])
-  const anchor = useMemo(() => followAnchor(state()), [])
-  let attempts = 0
+/**
+ * The single source of truth for "follow the newest content": the virtualizer feeds it scroll geometry and the
+ * reader's input, and everything else only expresses explicit intent.
+ *
+ * The machine state lives in a ref so handlers read it synchronously right after dispatching, while a version counter
+ * is what re-renders the parts of the timeline that render from it. A session switch mounts a fresh machine, so a view
+ * mounted for the new session starts out following.
+ */
+export function useTimelineFollow() {
+  const state = useRef(createFollowState())
+  const attempts = useRef(0)
+  const [, bump] = useState(0)
 
-  // The signal skips an unchanged state, which the transition returns as the same object.
+  const peek = () => state.current
   const dispatch = (event: FollowEvent) => {
-    machine[1](transitionFollow(peek(), event))
+    const next = transitionFollow(state.current, event)
+    // The transition returns the same object when nothing changes, so a no-op dispatch writes no render.
+    if (next === state.current) return
+    state.current = next
+    bump((count) => count + 1)
   }
   return {
-    state,
+    state: peek,
     peek,
-    following,
-    anchor,
+    following: () => isFollowing(peek()),
+    anchor: () => followAnchor(peek()),
     dispatch,
     /** Queues a return to the end and returns its attempt, which the frame that scrolls hands back in `return.run`. */
     beginReturn: () => {
-      attempts += 1
+      attempts.current += 1
       dispatch({
         type: "return.start",
-        attempt: attempts,
+        attempt: attempts.current,
       })
-      return attempts
+      return attempts.current
     },
   }
 }
-export type TimelineFollow = ReturnType<typeof createTimelineFollow>
+export type TimelineFollow = ReturnType<typeof useTimelineFollow>

@@ -1,9 +1,10 @@
 /** @jsxImportSource react */
+import { createStore } from "@aicraft/ui/state";
 import type { SessionMessageInfo } from "@aicraft/client/promise"
 import { ConfirmDialog } from "@aicraft/ui/confirm-dialog"
 import { useNavigate } from "react-router"
 import { useEffect, useMemo } from "react"
-import { Accessor, createStore } from "@aicraft/ui/react"
+import { Accessor } from "@aicraft/ui/react";
 import { Option, Predicate, Schema } from "effect"
 import { notifySessionTabsRemoved } from "@/shell/titlebar/session-events"
 import { useDialog } from "@aicraft/ui/context/dialog"

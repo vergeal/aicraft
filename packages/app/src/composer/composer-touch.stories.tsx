@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
+import { createStore } from "@aicraft/ui/state";
 import { useEffect, useMemo } from "react"
-import { createStore } from "@aicraft/ui/react"
+
 import type { ModelSelection } from "@/providers/models/selection"
 import { STORY_MODEL } from "@aicraft/session-ui/storybook"
 import { Composer } from "./composer"

@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
+import { snapshot } from "@aicraft/ui/state";
 import { JSX, useContext } from "react"
-import { createRoot } from "@aicraft/ui/react"
+import { createRoot } from "@aicraft/ui/react";
 // react-router keys its outlet by the matched path, so navigating between two sessions rebuilds the route
 // component and everything below it: the screen, its composer and the timeline rows mount from scratch, which
 // is the measured 80-100 ms activation task. The screen and the timeline cache were written to survive that

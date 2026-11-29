@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useEffect } from "react"
+import { useEffect, useState } from "react"
 import { useCommand, type CommandOption } from "@/shell/commands/command"
 import { adjacentTabKey } from "@/shell/titlebar/tab-order"
 import { useDialog } from "@aicraft/ui/context/dialog"
@@ -88,28 +88,27 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
   // it, where one press too many would close the session tab. Until the user moves on, by clicking, focusing, another
   // key, or another session, ⌘W closes nothing.
   // The close moves focus synchronously, before this is set, so its own focusin does not clear it.
-  const [emptied, setEmptied] = createSignal(false)
+  const [emptied, setEmptied] = useState(false)
   const resetEmptied = () => setEmptied(false)
-  createEventListener(document, ["pointerdown", "focusin"], resetEmptied, {
-    capture: true,
-  })
-  createEventListener(window, "blur", resetEmptied)
-  createEventListener(
-    document,
-    "keydown",
-    (event) => {
+  useEffect(() => {
+    document.addEventListener("pointerdown", resetEmptied, { capture: true })
+    document.addEventListener("focusin", resetEmptied, { capture: true })
+    window.addEventListener("blur", resetEmptied)
+    const onKeyDown = (event: KeyboardEvent) => {
       if (["Meta", "Control", "Shift", "Alt"].includes(event.key)) return
       if (!command.matches("file.close", event)) resetEmptied()
-    },
-    {
-      capture: true,
-    },
-  )
-  useEffect(
-    on(() => [actions.session.layout.tabKey(), actions.session.layout.view().side.opened()], resetEmptied, {
-      defer: true,
-    }),
-  )
+    }
+    document.addEventListener("keydown", onKeyDown, { capture: true })
+    return () => {
+      document.removeEventListener("pointerdown", resetEmptied, { capture: true })
+      document.removeEventListener("focusin", resetEmptied, { capture: true })
+      window.removeEventListener("blur", resetEmptied)
+      document.removeEventListener("keydown", onKeyDown, { capture: true })
+    }
+  }, [command])
+  const tabKey = actions.session.layout.tabKey
+  const sideOpened = actions.session.layout.view().side.opened()
+  useEffect(resetEmptied, [tabKey, sideOpened])
   const cycleSideTabs = () => actions.session.layout.view().side.opened() && actions.region.keys().length > 1
   const sideFocused = (target: EventTarget | null) => {
     const element =

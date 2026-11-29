@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
+import { replace, snapshot } from "@aicraft/ui/state";
 import { useEffect, useMemo } from "react"
-import { Accessor } from "@aicraft/ui/react"
+import { Accessor } from "@aicraft/ui/react";
 import type { PromptAttachment } from "@aicraft/client/promise"
 import { SessionMessage } from "@aicraft/schema/session-message"
 import type { ComposerDelivery, ComposerSession } from "@/composer/adapter"

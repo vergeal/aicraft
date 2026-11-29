@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { describe, expect, test } from "bun:test"
 import type { FileDiffInfo } from "@aicraft/client/promise"
-import { createRoot } from "@aicraft/ui/react"
+import { createRoot } from "@aicraft/ui/react";
 import { createTurnDiffCache } from "./turn-diffs"
 const turn = {
   sessionID: "ses_a",

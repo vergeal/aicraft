@@ -45,7 +45,7 @@ export const createTabComposerState = (
   tabs: ReturnType<typeof useTabs>,
   tab: Tab,
   ...args: Parameters<typeof createComposerState>
-) => tabs.state(tab, "prompt", () => createComposerState(...args))
+): ComposerState => tabs.state<ComposerState>(tab, "prompt", () => createComposerState(...args))
 export const { use: useComposerState, provider: ComposerPersistenceProvider } = createSimpleContext({
   name: "ComposerState",
   gate: false,
@@ -92,7 +92,7 @@ export const { use: useComposerState, provider: ComposerPersistenceProvider } = 
         server?: ServerConnection.Key
         scope: ServerScope
       },
-    ) => {
+    ): ComposerState => {
       const current = selectPromptTab(tabs.store, scope, target?.server ?? serverKey())
       if (current) return createTabComposerState(tabs, current, target?.scope ?? serverSDK.scope, scope)
       const key = target ? `${target.scope}:${scopeKey(scope)}` : scopeKey(scope)
@@ -112,7 +112,7 @@ export const { use: useComposerState, provider: ComposerPersistenceProvider } = 
       prune()
       return entry.value
     }
-    const session = useMemo(() => load(scope()), [])
+    const session = useMemo<ComposerState>(() => load(scope()), [])
     const pick = (
       scope?: PromptScope,
       target?: {
@@ -120,7 +120,8 @@ export const { use: useComposerState, provider: ComposerPersistenceProvider } = 
         scope: ServerScope
       },
     ) => (scope ? load(scope, target) : session)
-    const ready = createComposerReady(session)
+    // The composer value is resolved once per route; the readiness reader still takes an accessor.
+    const ready = createComposerReady(() => session)
     // The composer reads its draft synchronously; readiness is reported separately so a caller can wait for the
     // stored value without suspending the tree that holds the editor.
     const withSuspense =

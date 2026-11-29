@@ -101,9 +101,9 @@ export function createComposerControls(
             directory: sdk().directory,
           }) ?? [],
         ),
-        options: local.agent.list().map((agent) => agent.name),
+        options: local.agent.list.map((agent) => agent.name),
         current: local.agent.current()?.name ?? "",
-        visible: local.agent.visible(),
+        visible: local.agent.visible,
         select: local.agent.set,
       },
       model: {

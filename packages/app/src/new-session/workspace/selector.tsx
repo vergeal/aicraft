@@ -24,12 +24,12 @@ export function NewSessionBranch(props: {
   });
   let outside = false;
   let trigger: HTMLButtonElement | undefined;
-  const creating = () => props.workspace.selection.value() === "create";
+  const creating = () => props.workspace.selection.value === "create";
 
   // Fetch before opening and retain the result across closes, rather than showing a smaller loading panel.
   // The branches belong to the project root in both modes: choosing one is how a workspace gets created, so the
   // list has to be there before the draft switches.
-  const [branches, branchActions] = useResource(props.workspace.project.root(), async (directory) => ({
+  const [branches, branchActions] = useResource(props.workspace.project.root, async (directory) => ({
     directory,
     ...(await props.workspace.branches("").then(items => ({
       items,
@@ -42,7 +42,7 @@ export function NewSessionBranch(props: {
   const initial = () => {
     if (branches.state !== "ready" && branches.state !== "refreshing") return;
     const result = branches.latest;
-    return result?.directory === props.workspace.project.root() ? result : undefined;
+    return result?.directory === props.workspace.project.root ? result : undefined;
   };
   const changeOpen = (open: boolean) => {
     setState((d) => ({ ...d, open }));
@@ -114,9 +114,9 @@ export function NewSessionBranch(props: {
         props.onDone();
       }}>
                 <Typeahead initial={initial()} placeholder={language.t("session.new.workspace.branch.search.placeholder")} emptyLabel={language.t("palette.empty")} retryLabel={language.t("common.retry")} source={async (query, signal) => {
-          const directory = props.workspace.project.root();
+          const directory = props.workspace.project.root;
           const items = await props.workspace.branches(query, signal);
-          if (!query && directory === props.workspace.project.root()) branchActions.mutate({
+          if (!query && directory === props.workspace.project.root) branchActions.mutate({
             directory,
             items,
             failed: false

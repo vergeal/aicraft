@@ -1387,7 +1387,7 @@ function SiteInformation(props: {
   const [pointer, setPointer] = useState(false)
   const view = useMemo(() => siteView(siteState), [siteState])
   let timer: ReturnType<typeof setTimeout> | undefined
-  let trigger: HTMLButtonElement | undefined
+  const [trigger, setTrigger] = useState<HTMLButtonElement | null>(null)
   const dispatch = (event: SiteEvent) => {
     const next = transitionSite(siteState, event)
     setSiteState(next.state)
@@ -1469,6 +1469,7 @@ function SiteInformation(props: {
     const value = connection(props.url)
     return !!value && value !== "file"
   }
+  const currentKind = kind()
   const cookieDetail = () => {
     const current = view
     if (current.failed) return plugin.t("common.requestFailed")
@@ -1488,7 +1489,7 @@ function SiteInformation(props: {
       <Tooltip placement="top" value={<span>{plugin.t("site.info")}</span>}>
         <Popover.Trigger
           asChild
-          ref={trigger}
+          ref={setTrigger}
           onPointerDown={() => setPointer(true)}
           onKeyDown={() => setPointer(false)}
         >
@@ -1536,11 +1537,11 @@ function SiteInformation(props: {
             </Popover.Title>
           </div>
           <div data-slot="browser-site-separator" aria-hidden="true" />
-          {kind() && (
+          {currentKind && (
             <SiteRow
-              icon={kind().icon}
-              title={plugin.t(kind().title)}
-              detail={kind().description ? plugin.t(kind().description ?? "") : undefined}
+              icon={currentKind.icon}
+              title={plugin.t(currentKind.title)}
+              detail={currentKind.description ? plugin.t(currentKind.description) : undefined}
             />
           )}
           {web() && (

@@ -153,12 +153,12 @@ function parentDirectories(path: string) {
   const segments = path.split("/")
   return segments.slice(1).map((_, index) => segments.slice(0, index + 1).join("/"))
 }
-function findTreeItemButton(event: Event) {
+function findTreeItemButton(event: { composedPath(): EventTarget[] }) {
   for (const target of event.composedPath()) {
     if (target instanceof HTMLElement && target.dataset.type === "item" && target.dataset.itemPath) return target
   }
 }
-function findFileButtonPath(event: Event) {
+function findFileButtonPath(event: { composedPath(): EventTarget[] }) {
   const button = findTreeItemButton(event)
   return button?.dataset.itemType === "file" ? button.dataset.itemPath : undefined
 }
@@ -180,7 +180,7 @@ export default function PierreFileTree(props: {
   const openIn = ctx.desktop
     ? useOpenInApp({
         session: props.session,
-        path: () => file.root,
+        path: file.root ?? "",
       })
     : undefined
   const live = () => props.allowed === undefined
@@ -200,7 +200,7 @@ export default function PierreFileTree(props: {
   const scrolled = {
     active: "",
   }
-  let wrapper: HTMLDivElement | undefined
+  const [wrapper, setWrapper] = useState<HTMLDivElement | null>(null)
   let tree: FileTree | undefined
   let syncingSelection = false
   let syncingExpansion = false
@@ -299,7 +299,7 @@ export default function PierreFileTree(props: {
       middleTruncate: false,
       stickyFolders: false,
       gitStatus: initialGitStatus.length > 0 ? initialGitStatus : undefined,
-      dragAndDrop: draggable
+      dragAndDrop: props.draggable
         ? {
             canDrag: () => true,
             canDrop: () => false,
@@ -614,13 +614,12 @@ export default function PierreFileTree(props: {
   return (
     <OpenInAppContextMenuV2 state={openIn} resolvePath={resolveContextPath} fit>
       <div
-        ref={wrapper}
+        ref={setWrapper}
         data-component="file-tree-v2"
         data-total-rows={live() ? (liveModel?.paths.length ?? 0) : (allowedModel?.total ?? 0)}
         className="group/file-tree-v2"
-        on:keydown={{
-          capture: true,
-          handleEvent(event: KeyboardEvent) {
+        onKeyDownCapture={(event) => {
+          {
             if (!tree || !wrapper?.matches(":dir(rtl)")) return
             if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return
             if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
@@ -640,20 +639,20 @@ export default function PierreFileTree(props: {
             }
             if (dir?.isExpanded()) dir.collapse()
             else tree.focusParentItem()
-          },
+          }
         }}
         onClick={(event) => {
-          const path = findFileButtonPath(event)
+          const path = findFileButtonPath(event.nativeEvent)
           if (path) props.onFileClick?.(toFileNode(path))
         }}
-        onDblClick={(event) => {
-          const path = findFileButtonPath(event)
+        onDoubleClick={(event) => {
+          const path = findFileButtonPath(event.nativeEvent)
           if (path) props.onFileDoubleClick?.(toFileNode(path))
         }}
         onDragStart={(event) => {
-          if (!draggable) return
-          const button = findTreeItemButton(event)
-          if (button?.dataset.itemPath) startFileDrag(event, originalPath(button.dataset.itemPath))
+          if (!props.draggable) return
+          const button = findTreeItemButton(event.nativeEvent)
+          if (button?.dataset.itemPath) startFileDrag(event.nativeEvent, originalPath(button.dataset.itemPath))
         }}
       />
     </OpenInAppContextMenuV2>

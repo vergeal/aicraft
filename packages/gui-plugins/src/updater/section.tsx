@@ -13,8 +13,8 @@ export default function UpdatesSection(props: { state: () => UpdaterState | unde
     <ui.SettingsSection title={ctx.t("section.title")}>
       <ui.SettingsRow
         id="settings-release-notes"
-        title={ctx.t("releaseNotes.title")}
-        description={ctx.t("releaseNotes.description")}
+        title={<span>{ctx.t("releaseNotes.title")}</span>}
+        description={<span>{ctx.t("releaseNotes.description")}</span>}
       >
         <ui.Switch
           label={ctx.t("releaseNotes.title")}
@@ -28,9 +28,13 @@ export default function UpdatesSection(props: { state: () => UpdaterState | unde
         />
       </ui.SettingsRow>
 
-      <ui.SettingsRow id="settings-check-updates" title={ctx.t("check.title")} description={ctx.t("check.description")}>
+      <ui.SettingsRow
+        id="settings-check-updates"
+        title={<span>{ctx.t("check.title")}</span>}
+        description={<span>{ctx.t("check.description")}</span>}
+      >
         <ui.Button disabled={!action.run} onClick={() => props.run()}>
-          {ctx.t(action.label)}
+          <span>{ctx.t(action.label)}</span>
         </ui.Button>
       </ui.SettingsRow>
     </ui.SettingsSection>

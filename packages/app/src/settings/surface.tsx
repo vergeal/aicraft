@@ -35,26 +35,29 @@ export const {
     const servers = useSettingsServers();
     const registry = useServers();
     const tabs = useTabs();
-    const location = useLocation<{
+    const location = useLocation();
+    // The router types the location's `state` as `unknown`; the shape below is
+    // what this file's own `navigate` calls put there.
+    const originState: {
       settings?: {
         route: Exclude<LayoutRoute, {
           type: "settings";
         }>;
         view?: SettingsTransientView;
       };
-    }>();
+    } = location.state ?? {};
     const plugins = createSettingsPages();
-    const open = () => layout.route().type === "settings";
+    const open = () => layout.route.type === "settings";
 
     // While Settings is closed, the current tab is where it would open from.
     const source = () => {
-      const route = layout.route();
+      const route = layout.route;
       if (route.type !== "settings") return route;
-      return location.state?.settings?.route ?? {
+      return originState.settings?.route ?? {
         type: "home" as const
       };
     };
-    const view = () => parseSettingsView(location.search, location.state?.settings?.view, plugins.tabs());
+    const view = () => parseSettingsView(location.search, originState.settings?.view, plugins.tabs());
 
     // The server of the tab settings opened from, which per-server pages show until another is selected.
     const sourceServer = useMemo(() => {
@@ -87,7 +90,7 @@ export const {
     });
     let focus: HTMLElement | undefined;
     const show = (view: SettingsView) => {
-      const route = layout.route();
+      const route = layout.route;
       if (route.type !== "settings" && document.activeElement instanceof HTMLElement) focus = document.activeElement;
       navigate(settingsViewUrl(view), {
         replace: route.type === "settings",
@@ -125,7 +128,7 @@ export const {
     // lands on Home.
     const close = () => {
       if (!open()) return;
-      const route = location.state?.settings?.route;
+      const route = originState.settings?.route;
       navigate(route ? routeHref(route) : "/", {
         replace: true
       });

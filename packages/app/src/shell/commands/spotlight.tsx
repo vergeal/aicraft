@@ -11,7 +11,7 @@ import { SearchProvider } from "@aicraft/aix/gui";
 import { SearchHighlight, SearchList, type SearchListRow } from "@aicraft/ui/search-list";
 import { getDirectory, getFilename } from "@aicraft/util/path";
 import { useNavigate } from "react-router";
-import { JSX, startTransition, useMemo } from "react";
+import { JSX, startTransition, useEffect, useMemo, useState } from "react";
 import { createStore } from "@aicraft/ui/state"
 import { liveStore } from "@/runtime/persistence/live-store"
 import { mutate } from "@aicraft/ui/state"

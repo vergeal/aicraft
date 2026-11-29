@@ -1,8 +1,8 @@
 /** @jsxImportSource react */
-import { createStore, mutate, replace } from "@aicraft/ui/state";
 import { createPortal } from "react-dom";
 import { clsx } from "clsx";
-import { JSX, Suspense, lazy, useEffect, useId, useMemo } from "react";
+import { Suspense, lazy, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useMediaQuery, useResizeObserver } from "@aicraft/ui/react";
 
 import { FileIcon } from "@aicraft/ui/file-icon";
 import { Icon } from "@aicraft/ui/icon";
@@ -78,30 +78,25 @@ export function ComposerEditor(props: ComposerEditorProps) {
   let controlsViewport!: HTMLDivElement;
   let controlsContent!: HTMLDivElement;
   let decoration: ReturnType<typeof createCodeDecoration> | undefined;
-  const overflow = createStore({
-    start: false,
-    end: false
-  });
-  const historyLayout = createStore<{
-    height?: number;
-  }>({});
+  const [overflow, setOverflow] = useState({ start: false, end: false });
+  const [historyHeight, setHistoryHeight] = useState<number | undefined>(undefined);
   // The placeholder follows what the editor visibly holds, not just the synced draft: an IME's
   // uncommitted text is visible before it reaches the controller, and a hint must not sit under it.
-  const [empty, setEmpty] = createSignal(true);
-  const mobile = createMediaQuery("(max-width: 767px)");
+  const [empty, setEmpty] = useState(true);
+  const mobile = useMediaQuery("(max-width: 767px)");
   // Phones and tablets, whatever their width: a narrow desktop window keeps the desktop composer.
-  const touch = createMediaQuery("(hover: none) and (pointer: coarse)");
+  const touch = useMediaQuery("(hover: none) and (pointer: coarse)");
   // The shell's slot at the bottom of the screen; without one (a story), the touch bar stays under the composer.
-  const [dock, setDock] = createSignal<HTMLElement>();
+  const [dock, setDock] = useState<HTMLElement | undefined>(undefined);
   useEffect(() => setDock(document.querySelector<HTMLElement>('[data-slot="composer-touch-bar-mount"]') ?? undefined), []);
   useEffect(() => {
     return () => decoration?.dispose();
   }, []);
   useEffect(() => {
-    if (state.popover.type !== "history") setHistoryLayout("height", undefined);
-  }, []);
+    if (state.popover.type !== "history") setHistoryHeight(undefined);
+  }, [state.popover.type]);
   useEffect(() => {
-    const preview = historyLayout.height !== undefined;
+    const preview = historyHeight !== undefined;
     if (preview) props.controller.parts();
 
     // Show the beginning of each prompt; attachments remain accessible above it in the same viewport.
@@ -122,11 +117,11 @@ export function ComposerEditor(props: ComposerEditorProps) {
   };
 
   // The bottom fade shrinks with the remaining scroll so the last line ends clear of it.
-  const [fadeBottom, setFadeBottom] = createSignal(0);
+  const [fadeBottom, setFadeBottom] = useState(0);
   // The top fade only exists once text has scrolled under the edge: a resting draft must not sit behind a gradient.
-  const [fadeTop, setFadeTop] = createSignal(0);
+  const [fadeTop, setFadeTop] = useState(0);
   const updateScroll = () => {
-    const scroller = historyLayout.height !== undefined ? content : viewport;
+    const scroller = historyHeight !== undefined ? content : viewport;
     if (!scroller) return;
     setFadeBottom(Math.min(16, Math.max(0, scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop)));
     setFadeTop(scroller.scrollTop > 1 ? 16 : 0);
@@ -243,16 +238,24 @@ export function ComposerEditor(props: ComposerEditorProps) {
       type: "popover.select",
       item
     })} />}
-      <form ref={composer} data-component="composer" data-dock-border-underlay={props.borderUnderlay ? "true" : undefined} className="group/composer relative w-full overflow-clip" style={{
-      height: historyLayout.height === undefined ? undefined : `${historyLayout.height}px`
-    }} className={clsx({
-      "flex flex-col": historyLayout.height !== undefined
-    })} onSubmit={event => {
+      <form
+        ref={(element) => {
+          composer = element ?? undefined
+        }}
+        data-component="composer"
+        data-dock-border-underlay={props.borderUnderlay ? "true" : undefined}
+        className={clsx("group/composer relative w-full overflow-clip", {
+          "flex flex-col": historyHeight !== undefined,
+        })}
+        style={{
+          height: historyHeight === undefined ? undefined : `${historyHeight}px`,
+        }}
+        onSubmit={(event) => {
       event.preventDefault();
       if (!props.disabled) props.controller.submit();
     }} onDragEnter={props.controller.onDragEnter} onDragOver={props.controller.onDragOver} onDrop={props.controller.onDrop}>
-        <div ref={content} data-slot="composer-content" data-history-preview={historyLayout.height !== undefined ? "" : undefined} data-scrollable className="min-h-0" className={clsx({
-        "flex-1 overflow-y-auto no-scrollbar": historyLayout.height !== undefined
+        <div ref={content} data-slot="composer-content" data-history-preview={historyHeight !== undefined ? "" : undefined} data-scrollable className={clsx("min-h-0", {
+        "flex-1 overflow-y-auto no-scrollbar": historyHeight !== undefined
       })} style={{
         "--composer-fade-bottom": `${fadeBottom}px`,
         "--composer-fade-top": `${fadeTop}px`
@@ -273,8 +276,8 @@ export function ComposerEditor(props: ComposerEditorProps) {
             props.controller.cancelUpload(upload.id);
           }} onCommentClick={comment => props.controller.toggleContext(comment.key)} onCommentRemove={comment => props.controller.removeContext(comment.key)} onFileRemove={file => props.controller.removeContext(file.key)} editingQuote={props.controller.editingQuote()} quoteAnchor={props.controller.quoteAnchor()} onQuoteFocus={props.controller.focusQuotePrompt} onEditQuote={props.controller.editQuote} onQuoteComment={(quote, comment) => props.controller.commentQuote(quote.key, comment)} quoteSubmit={view.submit.quote} searchPaths={props.controller.searchPaths} />}
 
-            <div data-component="composer-scroll" data-scrollable className="relative overflow-y-auto" className={clsx({
-            "max-h-[var(--composer-text-max-height)]": historyLayout.height === undefined
+            <div data-component="composer-scroll" data-scrollable className={clsx("relative overflow-y-auto", {
+            "max-h-[var(--composer-text-max-height)]": historyHeight === undefined
           })} onScroll={updateScroll} ref={viewport}>
               <div ref={element => {
               editor = element;
@@ -283,7 +286,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
               decoration = createCodeDecoration(element);
             }} data-component="composer-editor" data-lines="single" role="textbox" aria-multiline="true" aria-label={i18n.t("ui.promptInput.label")} aria-controls={state.popover.type === "history" ? suggestionsID : undefined} dir={state.mode === "normal" ? "auto" : "ltr"} contentEditable={!props.disabled && !props.readOnly} autocapitalize={state.mode === "normal" ? "sentences" : "off"} autocorrect={state.mode === "normal" ? "on" : "off"} enterkeyhint={touch() ? "enter" : undefined} spellCheck={state.mode === "normal"}
             // @ts-expect-error
-            autoComplete="off" className="relative z-10 block w-full whitespace-pre-wrap bg-transparent ps-5 pe-[var(--composer-scroll-end)] pt-2.5 pb-1 text-[15px] font-[400] leading-[22px] text-v2-text-text-base focus:outline-none [&_[data-mention=file]]:text-syntax-property [&_[data-mention=agent]]:text-syntax-type [&_[data-mention=reference]]:text-syntax-primitive [&_[data-mention=skill]]:text-syntax-constant" className={clsx({
+            autoComplete="off" className={clsx("relative z-10 block w-full whitespace-pre-wrap bg-transparent ps-5 pe-[var(--composer-scroll-end)] pt-2.5 pb-1 text-[15px] font-[400] leading-[22px] text-v2-text-text-base focus:outline-none [&_[data-mention=file]]:text-syntax-property [&_[data-mention=agent]]:text-syntax-type [&_[data-mention=reference]]:text-syntax-primitive [&_[data-mention=skill]]:text-syntax-constant", {
               "font-mono! tracking-[-0.04px]": state.mode === "shell",
               "opacity-50": props.disabled
             })} style={{
@@ -381,7 +384,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
             }} onFocus={() => props.controller.dispatch({
               type: "focus.editor"
             })} />
-              {empty && <div data-slot="composer-placeholder" dir={state.mode === "normal" ? "auto" : "ltr"} className="pointer-events-none absolute inset-x-0 top-0 ps-5 pe-[var(--composer-scroll-end)] pt-2.5 text-[15px] font-[400] leading-[22px] text-v2-text-text-muted" className={clsx({
+              {empty && <div data-slot="composer-placeholder" dir={state.mode === "normal" ? "auto" : "ltr"} className={clsx("pointer-events-none absolute inset-x-0 top-0 ps-5 pe-[var(--composer-scroll-end)] pt-2.5 text-[15px] font-[400] leading-[22px] text-v2-text-text-muted", {
               "font-mono! tracking-[-0.04px]": state.mode === "shell"
             })} style={{
               "unicode-bidi": state.mode === "normal" ? "plaintext" : undefined,
@@ -396,13 +399,13 @@ export function ComposerEditor(props: ComposerEditorProps) {
           </div>
         </div>
 
-        <div data-slot="composer-toolbar" className="flex h-[44px] shrink-0 items-center px-[13px] pb-0.5" className={clsx({
+        <div data-slot="composer-toolbar" className={clsx("flex h-[44px] shrink-0 items-center px-[13px] pb-0.5", {
         hidden: touch() && state.mode === "shell"
       })}>
           {!touch() && <div className="flex shrink-0 items-center" aria-hidden={state.mode === "shell"} inert={state.mode === "shell" ? true : undefined} style={buttons}>
               <ComposerEditorAddMenu disabled={view.draftOnly || state.mode === "shell"} title={i18n.t("ui.promptInput.add")} keybind={props.attachKeybind ?? ["Mod", "U"]} attachLabel={i18n.t("ui.promptInput.attachments")} attachShortcut={props.attachShortcut ?? "Mod+U"} commandsLabel={i18n.t("ui.promptInput.commands")} contextLabel={i18n.t("ui.promptInput.context")} shellLabel={i18n.t("ui.promptInput.shell")} onAttach={props.controller.attach} onCommands={props.controller.openCommands} onContext={props.controller.openContext} onShell={props.controller.openShell} />
             </div>}
-          <div ref={(el) => { if (el) controlsViewport = el }} data-slot="composer-controls" data-overflow-start={overflow.start} data-overflow-end={overflow.end} className="h-full min-w-0 flex-1 overflow-x-auto overscroll-x-contain no-scrollbar" className={clsx({
+          <div ref={(el) => { if (el) controlsViewport = el }} data-slot="composer-controls" data-overflow-start={overflow.start} data-overflow-end={overflow.end} className={clsx("h-full min-w-0 flex-1 overflow-x-auto overscroll-x-contain no-scrollbar", {
           "ms-1 me-3": !touch()
         })} onScroll={updateOverflow}
         // Chromium leaves a partly visible control where it is when it takes focus, cut off by the edge.
@@ -666,15 +669,10 @@ function ComposerAttachments(props: {
 }) {
   const i18n = useI18n();
   const percent = (upload: Upload) => upload.size === 0 ? 100 : Math.floor(upload.loaded / upload.size * 100);
-  // A quote added with its editor open renders its chip in the same update, so the anchors are reactive.
-  const anchors = createStore<Record<string, HTMLElement | undefined>>({});
   // The strip's edge fades only mark content that is actually scrolled out of view; a single attachment or a strip
   // that fits must not sit under a gradient.
-  const strip = createStore({
-    start: false,
-    end: false
-  });
-  let stripViewport!: HTMLDivElement;
+  const [strip, setStrip] = useState({ start: false, end: false });
+  const [stripViewport, setStripViewport] = useState<HTMLDivElement | null>(null);
   const updateStrip = () => {
     if (!stripViewport) return;
     const offset = Math.abs(stripViewport.scrollLeft);
@@ -683,7 +681,7 @@ function ComposerAttachments(props: {
       end: stripViewport.scrollWidth - stripViewport.clientWidth - offset > 1
     });
   };
-  createResizeObserver(() => stripViewport, updateStrip);
+  useResizeObserver(stripViewport, updateStrip);
   // A lone attachment reads as a preview; every extra one steps the frame down, so four still sit in a single row.
   // Pictures, context files and uploads share this count, so a file chip is never smaller than the picture beside it.
   const frame = useMemo(() => {
@@ -692,7 +690,7 @@ function ComposerAttachments(props: {
     if (count === 2) return "pair";
     if (count === 3) return "triple";
     return "many";
-  }, []);
+  }, [props.attachments.length, props.comments?.length, props.files?.length, props.uploads?.length]);
   // A new chip changes the strip's scroll width without resizing the viewport, so re-measure after each update.
   // Attachment frames keep a fixed size per count, so their previews never change that width once mounted.
   useEffect(() => {
@@ -723,13 +721,8 @@ function ComposerAttachments(props: {
     type: "quote";
   }> => comment.type === "quote" && comment.key === props.editingQuote), []);
   return (props.attachments.length > 0 || (props.uploads?.length ?? 0) > 0 || (props.comments?.length ?? 0) > 0 || (props.files?.length ?? 0) > 0) && <div data-component="composer-attachments" data-slot="composer-attachments" className="relative">
-        <div ref={(el) => { if (el) stripViewport = el }} data-slot="composer-attachments-scroll" data-overflow-start={strip.start} data-overflow-end={strip.end} onScroll={updateStrip} className="flex flex-nowrap items-center gap-2 overflow-x-auto no-scrollbar ps-5 pe-2 pt-3 pb-0">
-          {(props.comments ?? []).map(comment => <div ref={element => {
-        setAnchors(comment.key, element);
-        useEffect(() => {
-          return () => setAnchors(comment.key, undefined);
-        }, []);
-      }} className="relative group shrink-0">
+        <div ref={setStripViewport} data-slot="composer-attachments-scroll" data-overflow-start={strip.start} data-overflow-end={strip.end} onScroll={updateStrip} className="flex flex-nowrap items-center gap-2 overflow-x-auto no-scrollbar ps-5 pe-2 pt-3 pb-0">
+          {(props.comments ?? []).map(comment => <div key={comment.key} className="relative group shrink-0">
                 <Tooltip value={comment.comment} placement="top" openDelay={800} disabled={comment.type === "quote" || comment.type === "note" && !comment.comment.trim()} contentClass="max-w-[300px] break-words">
                   <CommentCard comment={comment.comment ?? ""} target={commentCardTarget(comment)} title={quoteTitle(comment)} tooltip={quoteHint(comment) || comment.type === "note" && !comment.comment.trim()} active={commentActive(comment)} onClick={() => {
             if (comment.type !== "quote") return props.onCommentClick?.(comment);
@@ -917,7 +910,7 @@ function ComposerEditorSelect(props: {
   onOpenChange?: (open: boolean) => void;
   onSelect: (id: string) => void;
 }) {
-  const mobile = createMediaQuery("(max-width: 767px)");
+  const mobile = useMediaQuery("(max-width: 767px)");
   const store = createStore({
     open: false,
     loaded: false
@@ -1043,7 +1036,7 @@ function ComposerEditorPopover(props: {
   };
   useEffect(() => resize(boundary()?.clientHeight ?? COMPOSER_SUGGESTION_MAX_HEIGHT * 2), []);
   createResizeObserver(boundary, rect => resize(rect.height));
-  return <div ref={container} data-component="composer-suggestions" className="composer-overlay-surface absolute inset-x-0 -top-2 z-40 flex -translate-y-full scroll-pb-[18px] flex-col p-1 no-scrollbar" className={clsx({
+  return <div ref={container} data-component="composer-suggestions" className={clsx("composer-overlay-surface absolute inset-x-0 -top-2 z-40 flex -translate-y-full scroll-pb-[18px] flex-col p-1 no-scrollbar", {
     "overflow-y-auto": !props.history,
     "overflow-hidden": !!props.history,
     "transition-[height] duration-[200ms] ease-[cubic-bezier(0.645,0.045,0.355,1)] motion-reduce:transition-none": !props.history
@@ -1055,7 +1048,7 @@ function ComposerEditorPopover(props: {
   }} onMouseDown={event => event.preventDefault()}>
       <div ref={element => createResizeObserver(element, rect => mutate(store, d => {
       d.contentHeight = Math.min(rect.height, store.maxHeight);
-    }))} className="flex flex-col" className={clsx({
+    }))} className={clsx("flex flex-col", {
       "shrink-0": !props.history,
       "min-h-0 flex-1": !!props.history
     })}>
@@ -1192,7 +1185,7 @@ function ComposerEditorTouchBar(props: {
     return queue.delivery() === "queue" ? i18n.t("ui.promptInput.queue") : i18n.t("ui.promptInput.steer");
   };
   const busy = () => (view.submit.busy?.() ?? false) && !view.submit.stopping();
-  return <div data-slot="composer-touch-bar" className="flex shrink-0 items-center gap-1 bg-v2-background-bg-base" className={clsx({
+  return <div data-slot="composer-touch-bar" className={clsx("flex shrink-0 items-center gap-1 bg-v2-background-bg-base", {
     "mt-2 h-14 rounded-xl border-[0.5px] border-v2-border-border-base px-1.5": !props.docked,
     "box-content h-14 border-t-[0.5px] border-v2-border-border-base px-2 pb-[var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px))]": !!props.docked
   })}>

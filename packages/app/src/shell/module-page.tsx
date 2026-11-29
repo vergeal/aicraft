@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { createPortal } from "react-dom"
-import { JSX } from "react"
+import { ReactNode, useEffect, useState } from "react"
 import { ParentProps } from "@aicraft/ui/react"
 import { Icon } from "@aicraft/ui/icon"
 import { PagePanel } from "@/shell/page"
@@ -29,9 +29,9 @@ export function ModulePage(
 /** The page title, its count, one line of context, and the page's own actions. */
 export function ModuleHeader(props: {
   title: string
-  count?: JSX.Element
+  count?: ReactNode
   description?: string
-  actions?: JSX.Element
+  actions?: ReactNode
 }) {
   return (
     <header className="module-page-head">
@@ -77,25 +77,35 @@ export function ModuleGroup(
     </section>
   )
 }
-export type ModuleSearchState = ReturnType<typeof createModuleSearch>
+export type ModuleSearchState = {
+  /** The overlay is showing. */
+  open: boolean
+  /** What the field holds. */
+  query: string
+  setQuery(value: string): void
+  show(): void
+  close(): void
+}
 
 /**
  * The page's search lives in a glass overlay instead of a permanent field: the page keeps only its content, and
  * the current platform's search shortcut opens the same overlay.
  */
-export function createModuleSearch() {
-  const [open, setOpen] = createSignal(false)
-  const [query, setQuery] = createSignal("")
+export function useModuleSearch(): ModuleSearchState {
+  const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState("")
   const close = () => {
     setOpen(false)
     setQuery("")
   }
   useEffect(() => {
-    return makeEventListener(document, "keydown", (event) => {
+    const onKeyDown = (event: KeyboardEvent) => {
       if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "f") return
       event.preventDefault()
       setOpen(true)
-    })
+    }
+    document.addEventListener("keydown", onKeyDown)
+    return () => document.removeEventListener("keydown", onKeyDown)
   }, [])
   return {
     open,
@@ -112,10 +122,10 @@ export function ModuleSearch(props: {
   label: string
   placeholder: string
   hint?: string
-  children: JSX.Element
+  children: ReactNode
 }) {
   return (
-    props.state.open() &&
+    props.state.open &&
     createPortal(
       <div
         className="module-search-scrim"
@@ -125,9 +135,11 @@ export function ModuleSearch(props: {
           <label className="module-search-field">
             <Icon name="magnifying-glass" size="small" className="module-search-icon" />
             <input
-              ref={(element) => requestAnimationFrame(() => element.focus())}
+              ref={(element) => {
+                if (element) requestAnimationFrame(() => element.focus())
+              }}
               type="search"
-              value={props.state.query()}
+              value={props.state.query}
               placeholder={props.placeholder}
               aria-label={props.label}
               onInput={(event) => props.state.setQuery(event.currentTarget.value)}

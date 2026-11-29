@@ -154,7 +154,7 @@ export type WslMachineTransition = {
   readonly effects: readonly WslMachineEffect[]
 }
 
-// Fresh objects, never shared constants: windows reconcile `toServersState` into a Solid store, which writes into
+// Fresh objects, never shared constants: windows copy `toServersState` into their own state, so a shared constant
 // the objects it holds, so two servers must never share one runtime object.
 function stoppedServer(): WslServer {
   return { kind: "stopped" }

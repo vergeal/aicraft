@@ -69,7 +69,7 @@ const NONE: readonly PickerEffect[] = []
 
 const CANCEL: readonly PickerEffect[] = [{ type: "cancel-focus-timer" }]
 
-// Fresh objects, never shared constants: the renderer keeps this state in a Solid store, which writes into the
+// Fresh objects, never shared constants: the renderer keeps this state itself, so a shared constant would lete
 // objects it holds.
 export function createPickerState(): PickerState {
   return { status: "active", issued: 0, filters: {}, focus: noFocus() }

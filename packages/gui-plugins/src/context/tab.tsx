@@ -807,7 +807,7 @@ export default function SessionContextTab(props: { session: MountedSession }) {
         return
       showToast({
         variant: "success",
-        // Solid resolves JSX accessors under the toast's render owner, not this imperative call site.
+        // The toast renders its icon as a child, not at this imperative call site.
         icon: () => <Icon name="circle-check" />,
         title: ctx.t("export.success.title"),
         description: ctx.t("export.success.description", {

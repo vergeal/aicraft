@@ -1,7 +1,6 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
 import { useEffect, useMemo, useRef, useState } from "react"
-import type { Accessor } from "@aicraft/ui/react";
 import { ResizeHandle } from "@aicraft/ui/resize-handle"
 import type { BackgroundTask, MountedSession, SessionScreen } from "@aicraft/aix/gui"
 import { MessageTimeline } from "@/session/timeline/message-timeline"
@@ -43,7 +42,7 @@ export function SessionScreenView(props: { session: SessionModel }) {
   // Link handling for the rest of the screen; each cached timeline provides its own for its session.
   const mounted = createMountedSession(props.session)
   return (
-    <PluginLinks session={mounted.view()}>
+    <PluginLinks session={mounted.view}>
       <SessionScreenContent
         session={props.session}
         screen={mounted.screen}
@@ -57,7 +56,7 @@ export function SessionScreenView(props: { session: SessionModel }) {
 function SessionScreenContent(props: {
   session: SessionModel
   /** One object per routed session; renders receive each through a reactive prop instead of remounting. */
-  view: Accessor<MountedSession>
+  view: MountedSession
   screen: SessionScreen
   bindBackground: (tasks: () => readonly BackgroundTask[]) => void
   bindPrompt: (prompt: { quotable: () => boolean; focus: () => void; focused: () => boolean }) => void
@@ -72,11 +71,12 @@ function SessionScreenContent(props: {
   const sidebar = createPanelSidebar()
   const region = createRegion({
     region: "side",
-    view: props.view,
+    // The region still reads its inputs through accessors; this view is a plain value.
+    view: () => props.view,
     screen: props.screen,
     tabs: session.layout.tabs,
     closed: attachment.closed,
-    open: (key) => attachment.openTab(key, props.view()),
+    open: (key) => attachment.openTab(key, props.view),
     side: () => session.layout.view().side,
     // Closing the last tab closes the side region, which opens with a new tab next time. The user's own hand closed
     // it, so it goes at once.
@@ -164,13 +164,13 @@ function SessionScreenContent(props: {
   )
   const sideMotion = createPanelMotion({
     open: sideVisible,
-    identity: session.layout.tabKey,
+    identity: () => session.layout.tabKey,
     // The chat's real width moves the side panel's edge, whose contents keep their open width pinned to it.
     paint: (closed) => {
       // Dims the contents as they leave and fades them in as they arrive.
       if (sideContent) sideContent.style.opacity = panelOpacity(closed)
       if (!chat) return
-      const open = chatOpenWidth
+      const open = chatOpenWidth ?? "100%"
       if (closed === 1) {
         chat.style.width = "100%"
         return
@@ -178,7 +178,7 @@ function SessionScreenContent(props: {
       chat.style.width = closed === 0 ? open : `calc(${open} + (100% - ${open}) * ${closed})`
     },
     element: () => sidePresence,
-    distance: screen.side.width,
+    distance: () => screen.side.width,
   })
   const revealTimelineScrollbar = (event: Event) => {
     if (!store.timelineScrollbarHidden) return
@@ -243,8 +243,8 @@ function SessionScreenContent(props: {
     (source, active) => {
       // A cached timeline keeps its own session's latest object while another session is routed: the reader holds the
       // last view that belonged to this source, and only a selected timeline writes a new one.
-      const own = active ? (props.view().id === source.identity.sessionID() ? props.view() : cachedView.current) : cachedView.current
-      if (active && props.view().id === source.identity.sessionID()) cachedView.current = own
+      const own = active ? (props.view.id === source.identity.sessionID() ? props.view : cachedView.current) : cachedView.current
+      if (active && props.view.id === source.identity.sessionID()) cachedView.current = own
       const actions = composer.actions.timeline({
         sessionID: source.identity.sessionID,
         isChild: () => source.data.info()?.subagent === true,
@@ -293,7 +293,7 @@ function SessionScreenContent(props: {
         views={mobile}
         region={region}
         current={mobileView}
-        session={props.view()}
+        session={props.view}
         sidebar={sidebar}
         onSelect={attachment.mobile.select}
       />
@@ -319,7 +319,7 @@ function SessionScreenContent(props: {
             compact={!!session.data.info()?.parentID}
             context={{
               get session() {
-                return props.view()
+                return props.view
               },
               screen: props.screen,
             }}
@@ -344,7 +344,7 @@ function SessionScreenContent(props: {
               <MobilePanel
                 screen={props.screen}
                 entry={entry}
-                view={props.view()}
+                view={props.view}
                 sidebar={sidebar}
                 visible={mobileView === entry.key}
                 open={() => region.openFor(entry.plugin)}
@@ -358,7 +358,7 @@ function SessionScreenContent(props: {
             <MobilePanel
               screen={props.screen}
               entry={entry()}
-              view={props.view()}
+              view={props.view}
               sidebar={sidebar}
               visible
               open={() => region.openFor(entry().plugin)}
@@ -470,7 +470,7 @@ function SessionScreenContent(props: {
                     <div data-slot="session-side-region-presence" className="absolute inset-0">
                       <SideRegion
                         screen={props.screen}
-                        view={props.view()}
+                        view={props.view}
                         region={region}
                         sidebar={sidebar}
                         present={sideMotion.present()}
@@ -521,7 +521,7 @@ function SessionScreenContent(props: {
               <PaneTabs
                 pane={region.pane("bottom")}
                 region={region}
-                view={props.view()}
+                view={props.view}
                 screen={props.screen}
                 sidebar={sidebar}
                 shown={bottomOpen}

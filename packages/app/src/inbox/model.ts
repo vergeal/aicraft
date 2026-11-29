@@ -674,7 +674,7 @@ export function createInbox() {
       delete next[item.key]
       return next
     })
-    setState("seen", (seen) => {
+    setState("seen", (seen: Record<string, number>) => {
       const next = { ...seen }
       delete next[item.key]
       return next
@@ -714,10 +714,8 @@ export function createInbox() {
     target.filter((item) => item.source.type === "plugin").forEach((item) => markSeen(item))
     const unreadItems = target.filter((item) => item.source.type !== "plugin" && !state.seen[item.key])
     if (unreadItems.length === 0) return
-    setState("seen", (seen) => {
-      const next = {
-        ...seen,
-      }
+    setState("seen", (seen: Record<string, number>) => {
+      const next = { ...seen }
       for (const item of unreadItems) next[item.key] = Date.now()
       return next
     })

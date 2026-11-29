@@ -34,7 +34,7 @@ export function createExploreInstalled() {
     return (
       ctx?.data.location.default().directory ??
       ctx?.projects.last()?.worktree ??
-      ctx?.projects.used()[0]?.worktree ??
+      ctx?.projects.used[0]?.worktree ??
       ""
     )
   })()

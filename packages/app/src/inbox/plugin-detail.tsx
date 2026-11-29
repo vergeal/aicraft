@@ -81,7 +81,7 @@ function PluginInboxMessage(props: { record: InboxRecord }) {
         </div>
         <div className="flex gap-2">
           <dt className="w-24 shrink-0 text-v2-text-text-faint">{language.t("inbox.detail.created")}</dt>
-          <dd className="min-w-0 truncate">{new Date(props.record.createdAt).toLocaleString(language.intl())}</dd>
+          <dd className="min-w-0 truncate">{new Date(props.record.createdAt).toLocaleString(language.intl)}</dd>
         </div>
       </dl>
     </article>

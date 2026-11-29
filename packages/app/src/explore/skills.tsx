@@ -136,7 +136,7 @@ export function InstalledSkillDetail(props: { skill: SkillInfo }) {
       path,
       payload: new TextEncoder().encode(text),
       location: {
-        directory: directory(),
+        directory,
       },
     })
   const readSkill = async (skill: SkillInfo) => {

@@ -96,7 +96,7 @@ export function UsageDialogContent(props: {
   // The workspace name the copy interpolates. Absent when the limits came without one.
   const workspace = view.workspace ?? ""
   const vendors = (list: readonly string[]) =>
-    new Intl.ListFormat(language.intl(), {
+    new Intl.ListFormat(language.intl, {
       style: "long",
       type: "conjunction",
     }).format(list)

@@ -513,7 +513,7 @@ export function UninstallPluginDialog(props: { plugin: PluginInfo; onUninstalled
       </DialogHeader>
 
       <DialogBody flush className="explore-install-body">
-        {state.busy && <Progress indeterminate aria-label={language.t("explore.plugins.uninstall.installing")} />}
+        {state.busy && <Progress aria-label={language.t("explore.plugins.uninstall.installing")} />}
 
         {state.error && (
           <p className="explore-form-error" role="alert">

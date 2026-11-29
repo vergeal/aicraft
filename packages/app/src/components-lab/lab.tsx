@@ -633,7 +633,7 @@ function Project(props: { children: ReactNode }) {
   // The list puts the most recently active project first, and on a busy server that changes every few seconds. The
   // story keeps the project it started in, so another session's activity never remounts it.
   const [directory] = useState(() => {
-    const list = server.ctx.projects.list()
+    const list = server.ctx.projects.list
     return list[0]?.worktree
   })
   return directory ? (

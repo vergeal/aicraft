@@ -193,7 +193,7 @@ function BundleInstallDialog(props: {
       </DialogHeader>
 
       <DialogBody flush className="explore-install-body">
-        {state.busy && <Progress indeterminate aria-label={language.t("explore.plugins.bundle.installing")} />}
+        {state.busy && <Progress aria-label={language.t("explore.plugins.bundle.installing")} />}
 
         <div className="explore-install-head">
           <span className="explore-install-head-icon">

@@ -120,7 +120,7 @@ export function createScheduled() {
   const directoryOf = (task: ScheduleInfo) => (task.sessionID ? projects.get(task.sessionID) : undefined)
 
   /** The projects a task can run in: the known worktrees, with the current session's folder when it is not one yet. */
-  const knownProjects = (context?.projects.unique() ?? []).map((project) => ({
+  const knownProjects = (context?.projects.unique ?? []).map((project) => ({
     directory: project.worktree,
     name: project.name || getFilename(project.worktree),
   }))

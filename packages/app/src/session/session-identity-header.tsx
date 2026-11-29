@@ -121,6 +121,8 @@ export function SessionLocation(props: {
   });
   // The menu's open flag is read from getters the plugin slot evaluates later, so it is read from the store itself.
   const storeOpen = () => snapshot(store).open;
+  // Narrowed once here: the slot's getters run after this render, where a re-read of the prop would not narrow.
+  const context = props.context;
   const projectName = useMemo(() => displayName(props.project ?? {
     worktree: props.directory ?? ""
   }), []);
@@ -232,12 +234,12 @@ export function SessionLocation(props: {
                 {projectName}
               </bdi>
             </Menu.Item>
-            {(worktree || git()) && (props.context ? <PluginSlot at="session.location.workspace" fallback={workspace()} input={{
+            {(worktree || git()) && (context ? <PluginSlot at="session.location.workspace" fallback={workspace()} input={{
           get session() {
-            return props.context.session;
+            return context.session;
           },
           get screen() {
-            return props.context.screen;
+            return context.screen;
           },
           get shown() {
             return storeOpen();
@@ -261,12 +263,12 @@ export function SessionLocation(props: {
                         <Icon name="outline-copy" className="text-v2-icon-icon-muted" />
                         {language.t("session.location.copyBranch")}
                       </Menu.Item>
-                      {props.context && <PluginSlot at="session.location.branch.menu" input={{
+                      {context && <PluginSlot at="session.location.branch.menu" input={{
               get session() {
-                return props.context.session;
+                return context.session;
               },
               get screen() {
-                return props.context.screen;
+                return context.screen;
               },
               get shown() {
                 return storeOpen();
@@ -286,12 +288,12 @@ export function SessionLocation(props: {
                       </>}
                   </span>
                 </SessionLocationDetail>)}
-            {props.context && <PluginSlot at="session.location.menu" input={{
+            {context && <PluginSlot at="session.location.menu" input={{
           get session() {
-            return props.context.session;
+            return context.session;
           },
           get screen() {
-            return props.context.screen;
+            return context.screen;
           },
           get shown() {
             return storeOpen();
@@ -326,10 +328,10 @@ export function SessionLocation(props: {
                       </Menu.Item>}
                     {props.context && <PluginSlot at="session.location.path.menu" input={{
               get session() {
-                return props.context.session;
+                return context.session;
               },
               get screen() {
-                return props.context.screen;
+                return context.screen;
               },
               get shown() {
                 return storeOpen();

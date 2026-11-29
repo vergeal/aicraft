@@ -119,7 +119,7 @@ export function useWebSearchRequest(input: {
     loadFailed,
     failed,
     sending: !!sending,
-    connected: input.connected,
+    connected: input.connected(),
     select: (value: string) => {
       setSelected(value)
       setFailed(false)

@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { createStore } from "@aicraft/ui/state";
+import { useEffect, useState } from "react"
 import {
   activePermissionRequest,
   activeQuestionRequest,
@@ -9,7 +9,6 @@ import {
 import { SessionTimeline } from "@aicraft/session-ui/timeline"
 import { motionTuning } from "@aicraft/ui/motion-tuning"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { useEffect } from "react"
 
 import type { FormInfo } from "@aicraft/client/promise"
 import { Composer } from "@/composer/composer"
@@ -59,7 +58,7 @@ function ComposerDocksPreview(props: DockArgs) {
       },
     },
   })
-  const [state, setState] = createStore({
+  const [state, setState] = useState({
     ...props,
     rows: prompts.slice(0, props.queue).map((_, index) => index),
     revision: 0,
@@ -68,30 +67,37 @@ function ComposerDocksPreview(props: DockArgs) {
 
   // Grows or trims the queue to `count`, adding the prompts not queued yet.
   const queueTo = (count: number) =>
-    setState("rows", (rows) =>
-      [...rows, ...prompts.flatMap((_, index) => (rows.includes(index) ? [] : [index]))].slice(
+    setState((current) => ({
+      ...current,
+      rows: [...current.rows, ...prompts.flatMap((_, index) => (current.rows.includes(index) ? [] : [index]))].slice(
         0,
         Math.max(0, Math.min(prompts.length, count)),
       ),
-    )
-  const dequeue = (id: string) => setState("rows", (rows) => rows.filter((index) => `queued_${index}` !== id))
-  useEffect(
-    on(
-      () => [props.question, props.permission, props.websearch, props.queue, props.subagent] as const,
-      ([question, permission, websearch, queue, subagent]) => {
-        setState({
-          question,
-          permission,
-          websearch,
-          subagent,
-        })
-        queueTo(queue)
-      },
-      {
-        defer: true,
-      },
-    ),
-  )
+    }))
+  const dequeue = (id: string) =>
+    setState((current) => ({
+      ...current,
+      rows: current.rows.filter((index) => `queued_${index}` !== id),
+    }))
+  // The story re-queues whenever its controls change, as the real composer does when a request arrives.
+  const controls = {
+    question: props.question,
+    permission: props.permission,
+    websearch: props.websearch,
+    queue: props.queue,
+    subagent: props.subagent,
+  }
+  useEffect(() => {
+    setState((current) => ({
+      ...current,
+      question: controls.question,
+      permission: controls.permission,
+      websearch: controls.websearch,
+      queue: controls.queue,
+      subagent: controls.subagent,
+    }))
+    queueTo(controls.queue)
+  }, [controls.question, controls.permission, controls.websearch, controls.queue, controls.subagent])
   const replay = (id: string, label: string, run: () => void) =>
     useEffect(() => {
       return motionTuning.action({
@@ -103,26 +109,29 @@ function ComposerDocksPreview(props: DockArgs) {
       })
     }, [])
   replay("question", "Question", () =>
-    setState({
+    setState((current) => ({
+      ...current,
       question: true,
-      revision: state.revision + 1,
-    }),
+      revision: current.revision + 1,
+    })),
   )
-  replay("permission", "Permission", () => setState("permission", true))
-  replay("websearch", "Web search", () => setState("websearch", true))
+  replay("permission", "Permission", () => setState((current) => ({ ...current, permission: true })))
+  replay("websearch", "Web search", () => setState((current) => ({ ...current, websearch: true })))
   replay("stacked", "Question + permission", () =>
-    setState({
+    setState((current) => ({
+      ...current,
       question: true,
       permission: true,
-      revision: state.revision + 1,
-    }),
+      revision: current.revision + 1,
+    })),
   )
   replay("answer", "Answer", () =>
-    setState({
+    setState((current) => ({
+      ...current,
       question: false,
       permission: false,
       websearch: false,
-    }),
+    })),
   )
   replay("esc", "Esc", () =>
     document.querySelector('[data-component="dock-prompt"][data-kind="question"]')?.dispatchEvent(
@@ -135,8 +144,8 @@ function ComposerDocksPreview(props: DockArgs) {
   )
   replay("queue-add", "Queue +1", () => queueTo(state.rows.length + 1))
   replay("queue-remove", "Queue −1", () => queueTo(state.rows.length - 1))
-  replay("subagent", "Subagent", () => setState("subagent", (value) => !value))
-  replay("queue-reverse", "Reverse queue", () => setState("rows", (rows) => rows.toReversed()))
+  replay("subagent", "Subagent", () => setState((current) => ({ ...current, subagent: !current.subagent })))
+  replay("queue-reverse", "Reverse queue", () => setState((current) => ({ ...current, rows: current.rows.toReversed() })))
   const prompt = createPromptController({
     initial: "",
     placeholder: "Ask anything",
@@ -153,16 +162,15 @@ function ComposerDocksPreview(props: DockArgs) {
   let deciding = false
   const region = {
     state: {
-      questionRequest: () =>
-        state.question
-          ? {
-              ...activeQuestionRequest,
-              id: `${activeQuestionRequest.id}:${state.revision}`,
-            }
-          : undefined,
+      questionRequest: state.question
+        ? {
+            ...activeQuestionRequest,
+            id: `${activeQuestionRequest.id}:${state.revision}`,
+          }
+        : undefined,
       websearch: {
-        request: () => (state.websearch ? websearchRequest : undefined),
-        options: () => [
+        request: state.websearch ? websearchRequest : undefined,
+        options: [
           {
             value: "exa",
             label: "Exa",
@@ -172,35 +180,35 @@ function ComposerDocksPreview(props: DockArgs) {
             label: "Parallel",
           },
         ],
-        selected: () => state.searchProvider,
-        specific: () => false,
-        loading: () => false,
-        loadFailed: () => false,
-        failed: () => false,
-        sending: () => false,
-        connected: () => true,
-        select: (value) => setState("searchProvider", value),
+        selected: state.searchProvider,
+        specific: false,
+        loading: false,
+        loadFailed: false,
+        failed: false,
+        sending: false,
+        connected: true,
+        select: (value) => setState((current) => ({ ...current, searchProvider: value })),
         retry() {},
-        submit: async () => void setState("websearch", false),
+        submit: async () => void setState((current) => ({ ...current, websearch: false })),
       } satisfies WebSearchRequestModel,
-      elicitationRequest: () => undefined,
-      permissionRequest: () => (state.permission ? activePermissionRequest : undefined),
-      permissionResponding: () => false,
+      elicitationRequest: undefined,
+      permissionRequest: state.permission ? activePermissionRequest : undefined,
+      permissionResponding: false,
       decide: () => {
         deciding = true
-        setState("permission", false)
+        setState((current) => ({ ...current, permission: false }))
       },
       blocked,
     },
     centered: () => true,
     onResponseSubmit: () =>
       queueMicrotask(() => {
-        if (!deciding) setState("question", false)
+        if (!deciding) setState((current) => ({ ...current, question: false }))
         deciding = false
       }),
     setDockRef() {},
-    child: () => state.subagent,
-    showComposer: () => !blocked() || state.subagent,
+    child: state.subagent,
+    showComposer: !blocked() || state.subagent,
   } satisfies SessionComposerRegionViewController
   const queue: SessionQueueView = {
     rows: () =>
@@ -243,7 +251,7 @@ function ComposerDocksPreview(props: DockArgs) {
                   }}
                   status="running"
                   started={Date.now() - 65_000}
-                  onBack={() => setState("subagent", false)}
+                  onBack={() => setState((current) => ({ ...current, subagent: false }))}
                 />
               }
               composer={

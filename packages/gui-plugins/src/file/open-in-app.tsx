@@ -375,7 +375,7 @@ export default function OpenInAppButton(props: { session: MountedSession; screen
             {state.opening ? <Loader className="size-4" /> : <AppIcon id={state.current.icon} />}
           </SplitButtonAction>
         </Tooltip>
-        <Menu gutter={4} modal={false} placement="bottom-end" open={state.menu.open} onOpenChange={state.setOpen}>
+        <Menu modal={false} open={state.menu.open} onOpenChange={state.setOpen}>
           <Menu.Trigger asChild>
             <SplitButtonMenuTrigger
               disabled={state.opening}

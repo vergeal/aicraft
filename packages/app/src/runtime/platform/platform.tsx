@@ -3,6 +3,7 @@ import { createSimpleContext } from "@aicraft/ui/context"
 import { Accessor } from "@aicraft/ui/react"
 import type { DesktopMenuAction, DesktopZoomLevel } from "@/shell/commands/desktop-menu"
 import type { DraftStore } from "@/runtime/persistence/drafts"
+import type { AsyncStorage, SyncStorage } from "@/runtime/persistence/driver"
 import type { Bridge } from "@aicraft/aix/gui/host"
 type PickerPaths = string | string[] | null
 type OpenDirectoryPickerOptions = {

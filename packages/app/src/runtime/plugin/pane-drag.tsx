@@ -242,8 +242,7 @@ export function createPaneDrag(input: {
             <div
               data-slot={layer.target.strip ? "pane-drop-indicator" : "pane-drop-zone"}
               data-pane={layer.target.pane}
-              className="absolute"
-              className={clsx({
+              className={clsx("absolute", {
                 "bg-v2-icon-icon-accent rounded-full": layer.target.strip,
                 "rounded-[10px] border border-v2-icon-icon-accent bg-[color-mix(in_srgb,var(--v2-icon-icon-accent)_12%,transparent)]":
                   !layer.target.strip,

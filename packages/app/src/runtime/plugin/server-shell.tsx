@@ -50,8 +50,7 @@ export function PluginServerCover(props: ParentProps) {
     <div className="relative flex size-full min-h-0 min-w-0 flex-col">
       {/* Keep the route mounted so reconnecting preserves its draft and local UI state. */}
       <div
-        className="flex size-full min-h-0 min-w-0 flex-col"
-        className={clsx({
+        className={clsx("flex size-full min-h-0 min-w-0 flex-col", {
           invisible: !!covered,
         })}
         inert={!!covered}

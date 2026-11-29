@@ -4,10 +4,12 @@ import { clsx } from "clsx"
 import { Schema } from "effect"
 import { useNavigate } from "react-router"
 import { Persistence } from "@/runtime/persistence/schema"
-import { JSX, createContext, useContext, useEffect, useId, useMemo } from "react"
-import { Accessor, createStore } from "@aicraft/ui/react"
-import { DragDropProvider, PointerSensor, type DragDropProviderProps } from "@dnd-kit/solid"
-import { isSortable, useSortable } from "@dnd-kit/solid/sortable"
+import { JSX, createContext, useContext, useEffect, useId, useMemo, useRef } from "react"
+import { Accessor } from "@aicraft/ui/react"
+import { createStore } from "@aicraft/ui/state"
+import { createSetStore as nativeSetStore } from "@/runtime/persistence/set-store"
+import { DragDropProvider, PointerSensor, type DragDropEventHandlers } from "@dnd-kit/react"
+import { isSortable, useSortable } from "@dnd-kit/react/sortable"
 import { AutoScroller, Feedback, PointerActivationConstraints } from "@dnd-kit/dom"
 import { RestrictToVerticalAxis } from "@dnd-kit/abstract/modifiers"
 import { RestrictToElement } from "@dnd-kit/dom/modifiers"
@@ -17,6 +19,7 @@ import { Button } from "@aicraft/ui/button"
 import { useDialog } from "@aicraft/ui/context/dialog"
 import { ConfirmDialog } from "@aicraft/ui/confirm-dialog"
 import { Dialog, DialogBody, DialogHeader, DialogTitleGroup } from "@aicraft/ui/dialog"
+import { Menu } from "@aicraft/ui/menu"
 import { Icon } from "@aicraft/ui/icon"
 import { TextShimmer } from "@aicraft/ui/text-shimmer"
 import { Tooltip } from "@aicraft/ui/tooltip"
@@ -44,7 +47,7 @@ const NEEDS = "needs"
 const WORKING = "working"
 const RECENT = "recent"
 const projectContainer = (key: string) => `project:${key}`
-const InboxNavigation = createContext<Accessor<string | undefined>>()
+const InboxNavigation = createContext<Accessor<string | undefined> | undefined>(undefined)
 
 // `since` is when the inbox was first used; Recent only lists sessions that finished a run after it.
 const InboxState = Persistence.struct({
@@ -79,7 +82,7 @@ export function SidebarInbox() {
     order: {},
   })
   const sections = useMemo(() => {
-    const list = inbox.entries()
+    const list = inbox.entries
     const pinnedIDs = new Set(pins.ids())
     const pinned = pins.ids().flatMap((id) => {
       const entry = list.find((item) => item.session.id === id)
@@ -166,7 +169,7 @@ export function SidebarInbox() {
     return map
   }, [sections, recent, groupedInbox])
   const writeOrder = (container: string, keys: string[]) =>
-    setState("order", (current) => ({
+    setState("order", (current: Record<string, string[]>) => ({
       ...current,
       [container]: keys,
     }))
@@ -183,10 +186,10 @@ export function SidebarInbox() {
       projectID: group.project?.id,
     })
   }
-  const endDrag: NonNullable<DragDropProviderProps["onDragEnd"]> = (event) => {
+  const endDrag: NonNullable<DragDropEventHandlers["onDragEnd"]> = (event) => {
     const source = event.operation.source
     if (event.canceled || !isSortable(source)) return
-    const entry = inbox.byKey().get(String(source.id))
+    const entry = inbox.byKey.get(String(source.id))
     if (!entry) return
     const from = String(source.initialGroup ?? "")
     const target = event.operation.target
@@ -263,52 +266,52 @@ export function SidebarInbox() {
     list
       .map((entry) => entry.key)
       .map(
-        (key, index) =>
-          inbox.byKey().get(key) && (
+        (key, index) => {
+          const entry = inbox.byKey.get(key)
+          return (
+            entry && (
             <InboxRowSlot
-              entry={inbox.byKey().get(key)}
+              entry={entry}
               container={container}
-              index={index()}
+              index={index}
               disabled={options.disabled ?? false}
-              selected={inbox.selected(inbox.byKey().get(key))}
-              now={inbox.now(inbox.byKey().get(key).status)}
-              branch={inbox.branch(inbox.byKey().get(key))}
-              worktree={inbox.inWorktree(inbox.byKey().get(key))}
-              archived={inboxArchived(inbox.byKey().get(key))}
-              pinned={pins.isPinned(inbox.byKey().get(key).session.id)}
-              onTogglePin={() => pins.toggle(inbox.byKey().get(key).session.id)}
-              onOpen={() => inbox.open(inbox.byKey().get(key))}
-              onArchive={() => void inbox.archive(inbox.byKey().get(key))}
-              onUnarchive={() => void inbox.unarchive(inbox.byKey().get(key))}
-              onDelete={() => deleteDialog(inbox.byKey().get(key))}
+              selected={inbox.selected(entry)}
+              now={inbox.now(entry.status)}
+              branch={inbox.branch(entry)}
+              worktree={inbox.inWorktree(entry)}
+              archived={inboxArchived(entry)}
+              pinned={pins.isPinned(entry.session.id)}
+              onTogglePin={() => pins.toggle(entry.session.id)}
+              onOpen={() => inbox.open(entry)}
+              onArchive={() => void inbox.archive(entry)}
+              onUnarchive={() => void inbox.unarchive(entry)}
+              onDelete={() => deleteDialog(entry)}
             />
-          ),
+            )
+          )
+        },
       )
 
   // The Recent list is a shortcut, not a container: its rows open and archive, but they never take a drag, which keeps
   // a session from registering as sortable twice while its project folder is open.
   const compactRows = (list: InboxEntry[]) =>
-    list
-      .map((entry) => entry.key)
-      .map(
-        (key) =>
-          inbox.byKey().get(key) && (
-            <InboxRow
-              entry={inbox.byKey().get(key)}
-              selected={inbox.selected(inbox.byKey().get(key))}
-              now={inbox.now(inbox.byKey().get(key).status)}
-              branch={inbox.branch(inbox.byKey().get(key))}
-              worktree={inbox.inWorktree(inbox.byKey().get(key))}
-              archived={inboxArchived(inbox.byKey().get(key))}
-              pinned={pins.isPinned(inbox.byKey().get(key).session.id)}
-              onTogglePin={() => pins.toggle(inbox.byKey().get(key).session.id)}
-              onOpen={() => inbox.open(inbox.byKey().get(key))}
-              onArchive={() => void inbox.archive(inbox.byKey().get(key))}
-              onUnarchive={() => void inbox.unarchive(inbox.byKey().get(key))}
-              onDelete={() => deleteDialog(inbox.byKey().get(key))}
-            />
-          ),
-      )
+    list.map((entry) => (
+      <InboxRow
+        key={entry.key}
+        entry={entry}
+        selected={inbox.selected(entry)}
+        now={inbox.now(entry.status)}
+        branch={inbox.branch(entry)}
+        worktree={inbox.inWorktree(entry)}
+        archived={inboxArchived(entry)}
+        pinned={pins.isPinned(entry.session.id)}
+        onTogglePin={() => pins.toggle(entry.session.id)}
+        onOpen={() => inbox.open(entry)}
+        onArchive={() => void inbox.archive(entry)}
+        onUnarchive={() => void inbox.unarchive(entry)}
+        onDelete={() => deleteDialog(entry)}
+      />
+    ))
   return (
     <DragDropProvider
       sensors={(defaults) => [
@@ -438,8 +441,7 @@ function SectionHeader(props: {
         <Icon
           name="chevron-down"
           size="small"
-          className="ms-auto shrink-0 transition-transform"
-          className={clsx({
+          className={clsx("ms-auto shrink-0 transition-transform", {
             "-rotate-90 rtl:rotate-90": !props.expanded,
           })}
         />
@@ -513,9 +515,8 @@ function InboxRowSlot(
     <div
       ref={sortable.ref}
       data-slot="sidebar-inbox-row"
-      className="shrink-0"
-      className={clsx({
-        "opacity-50": sortable.isDragSource(),
+      className={clsx("shrink-0", {
+        "opacity-50": sortable.isDragSource,
       })}
     >
       <InboxRow {...props} />
@@ -639,21 +640,20 @@ function InboxRow(props: InboxRowProps) {
     else if (chosen === "delete") props.onDelete()
   }
   return (
-    <Menu.Context modal={false}>
+    <Menu.Context>
       <Menu.Context.Trigger
         as="button"
         type="button"
         data-slot="sidebar-inbox-item"
         data-status={status()}
         data-state={props.selected ? "active" : undefined}
-        className="group grid h-[30px] w-full shrink-0 grid-cols-[16px_minmax(0,1fr)_auto] items-center gap-x-2 rounded-full ps-2 pe-2 text-start focus-visible:outline-none focus-visible:[box-shadow:inset_0_0_0_1px_var(--v2-border-border-focus)]"
-        className={clsx({
+        className={clsx("group grid h-[30px] w-full shrink-0 grid-cols-[16px_minmax(0,1fr)_auto] items-center gap-x-2 rounded-full ps-2 pe-2 text-start focus-visible:outline-none focus-visible:[box-shadow:inset_0_0_0_1px_var(--v2-border-border-focus)]", {
           "transition-opacity hover:opacity-100 focus-visible:opacity-100": !props.selected,
           "opacity-70": status() === "working" && !props.selected,
         })}
         title={detail()}
         onContextMenu={(event) => {
-          if (!nativeMenu()) return
+          if (!nativeMenu) return
           event.preventDefault()
           void showNativeMenu({
             x: event.clientX,
@@ -668,9 +668,8 @@ function InboxRow(props: InboxRowProps) {
         <span
           dir="auto"
           data-slot="inbox-row-title"
-          className="min-w-0 truncate text-[13px] leading-4"
           // Rows recede once read so unread results stand out.
-          className={clsx({
+          className={clsx("min-w-0 truncate text-[13px] leading-4", {
             "font-medium text-v2-text-text-base": unread(),
             "text-v2-text-text-muted": !unread(),
           })}
@@ -777,14 +776,7 @@ export function ArchivedSessionsDialog() {
   const pins = usePinnedSessions()
   // Newest archive first; older sessions only have a settled timestamp.
   const archivedAt = (entry: InboxEntry) => entry.session.time.archived ?? entry.session.time.idle ?? 0
-  const archived = useMemo(
-    () =>
-      inbox
-        .entries()
-        .filter(inboxArchived)
-        .toSorted((a, b) => archivedAt(b) - archivedAt(a)),
-    [],
-  )
+  const archived = inbox.entries.filter(inboxArchived).toSorted((a, b) => archivedAt(b) - archivedAt(a))
   return (
     <Dialog fit size="large" containerClass="archived-sessions-dialog">
       <DialogHeader>
@@ -875,32 +867,28 @@ export function InboxSessionList(props: {
   // First load blanks the list; a later refresh keeps the rows on screen and shows the loader above them.
   const populated = () =>
     props.current.count > 0 || props.working.count > 0 || props.sections.some((section) => section.count > 0)
-  const [navigation, setNavigation] = createStore<{
+  const navigationState = createStore<{
     focused?: string
   }>({})
-  let container: HTMLDivElement | undefined
-  useEffect(
-    on(
-      () => [
-        props.loading,
-        props.current.count,
-        ...props.sections.map((section) => section.count),
-        props.working.count,
-        props.working.expanded,
-      ],
-      () => {
-        if (props.loading) return
-        const rows = Array.from(
-          container?.querySelectorAll<HTMLButtonElement>('[data-slot="sidebar-inbox-item"]') ?? [],
-        )
-        const target =
-          rows.find((row) => row.id === navigation.focused) ??
-          rows.find((row) => row.dataset.state === "active") ??
-          rows[0]
-        setNavigation("focused", target?.id)
-      },
-    ),
-  )
+  const setNavigation = nativeSetStore(navigationState)
+  const navigation = navigationState.getState()
+  const container = useRef<HTMLDivElement | null>(null)
+  const counts = [
+    props.loading,
+    props.current.count,
+    ...props.sections.map((section) => section.count),
+    props.working.count,
+    props.working.expanded,
+  ]
+  useEffect(() => {
+    if (props.loading) return
+    const rows = Array.from(container.current?.querySelectorAll<HTMLButtonElement>('[data-slot="sidebar-inbox-item"]') ?? [])
+    const target =
+      rows.find((row) => row.id === navigationState.getState().focused) ??
+      rows.find((row) => row.dataset.state === "active") ??
+      rows[0]
+    setNavigation("focused", target?.id)
+  }, counts)
   return (
     <InboxNavigation.Provider value={() => navigation.focused}>
       <div
@@ -908,11 +896,12 @@ export function InboxSessionList(props: {
         data-slot="sidebar-inbox"
         aria-busy={props.loading}
         className="flex min-h-0 flex-1 flex-col"
-        onFocusIn={(event) => {
+        onFocusIn={(event: React.FocusEvent<HTMLDivElement>) => {
+          if (!(event.target instanceof Element)) return
           const row = event.target.closest<HTMLButtonElement>('[data-slot="sidebar-inbox-item"]')
           if (row) setNavigation("focused", row.id)
         }}
-        onKeyDown={(event) => {
+        onKeyDown={(event: React.KeyboardEvent<HTMLDivElement>) => {
           if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
           const rows = Array.from(
             event.currentTarget.querySelectorAll<HTMLButtonElement>('[data-slot="sidebar-inbox-item"]'),
@@ -1027,8 +1016,8 @@ export function InboxSessionList(props: {
                   aria-hidden="true"
                   className="pointer-events-none absolute top-0 h-px bg-v2-border-border-muted"
                   style={{
-                    "inset-inline-start": "calc(1px - var(--sidebar-inset-start, 11px))",
-                    "inset-inline-end":
+                    insetInlineStart: "calc(1px - var(--sidebar-inset-start, 11px))",
+                    insetInlineEnd:
                       "calc(1px - (var(--sidebar-inset-end, 3px) + var(--sidebar-divider-bleed, 0px)))",
                   }}
                 />
@@ -1087,7 +1076,7 @@ export function InboxSessionCard(props: {
     return seconds < 60 ? language.t("sidebar.inbox.time.now") : compact(seconds)
   }
   return (
-    <Menu.Context modal={false}>
+    <Menu.Context>
       <Menu.Context.Trigger
         as="button"
         type="button"
@@ -1097,8 +1086,7 @@ export function InboxSessionCard(props: {
         data-slot="sidebar-inbox-item"
         data-status={status()}
         data-state={props.selected ? "active" : undefined}
-        className="group flex h-[54px] w-full shrink-0 flex-col gap-1.5 rounded-[6px] p-2 text-start hover:bg-v2-overlay-simple-overlay-hover focus-visible:outline-none focus-visible:bg-v2-overlay-simple-overlay-hover data-[state=active]:bg-v2-overlay-simple-overlay-pressed"
-        className={clsx({
+        className={clsx("group flex h-[54px] w-full shrink-0 flex-col gap-1.5 rounded-[6px] p-2 text-start hover:bg-v2-overlay-simple-overlay-hover focus-visible:outline-none focus-visible:bg-v2-overlay-simple-overlay-hover data-[state=active]:bg-v2-overlay-simple-overlay-pressed", {
           "transition-opacity hover:opacity-100 focus-visible:opacity-100": !props.selected,
           "opacity-50": props.archived && !props.selected,
         })}
@@ -1149,8 +1137,7 @@ export function InboxSessionCard(props: {
                 ) : (
                   <span
                     aria-hidden="true"
-                    className="size-[7px] shrink-0 rounded-full"
-                    className={clsx({
+                    className={clsx("size-[7px] shrink-0 rounded-full", {
                       "bg-v2-state-fg-warning": status() === "approval" || status() === "input",
                       "bg-v2-state-fg-danger": status() === "failed",
                       "bg-v2-background-bg-accent": status() === "done",

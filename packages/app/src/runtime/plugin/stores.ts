@@ -1,7 +1,9 @@
 /** @jsxImportSource react */
-import { useEffect, useMemo } from "react"
-import { Accessor, createRoot } from "@aicraft/ui/react"
-import { mutate } from "@aicraft/ui/react"
+import { useEffect, useRef, useState } from "react"
+import { Accessor } from "@aicraft/ui/react"
+import { produce } from "immer"
+import { createStore, mutate } from "@aicraft/ui/state"
+import type { SetStoreFunction } from "@/runtime/persistence/set-store"
 import { Predicate } from "effect"
 import type { Mutable, Persisted, SessionRef } from "@aicraft/aix/gui"
 import type { BuiltinStoreFrom } from "@aicraft/aix/gui/builtin"
@@ -88,7 +90,11 @@ export function persistedHandle<T extends object>(input: {
   /** The storage read; undefined when storage answered synchronously. */
   readonly init: Promise<unknown> | undefined
 }) {
-  const [loaded, setLoaded] = createSignal(!input.init)
+  // Data-layer bookkeeping: callers read it from handlers, nothing renders it.
+  let loaded = !input.init
+  const setLoaded = (next: boolean) => {
+    loaded = next
+  }
   const queue: (() => void)[] = []
   const write = (apply: () => void) => {
     if (loaded) return apply()
@@ -109,7 +115,7 @@ export function persistedHandle<T extends object>(input: {
     get value() {
       return loaded ? input.store : undefined
     },
-    ready: loaded,
+    ready: () => loaded,
     update(mutate) {
       write(() =>
         input.set(
@@ -123,7 +129,7 @@ export function persistedHandle<T extends object>(input: {
       )
     },
     set(next) {
-      write(() => input.set(reconcile(next)))
+      write(() => input.set(next))
     },
   }
   if (load) loads.set(handle, load)
@@ -153,12 +159,12 @@ export function deferredHandle<T>(store: Accessor<Persisted<T> | undefined>): Pe
     },
     ready: () => store()?.ready() ?? false,
     update(mutate) {
-      const current = store
+      const current = store()
       if (current) return current.update(mutate)
       queue.push((opened) => opened.update(mutate))
     },
     set(next) {
-      const current = store
+      const current = store()
       if (current) return current.set(next)
       queue.push((opened) => opened.set(next))
     },
@@ -170,15 +176,17 @@ export function deferredHandle<T>(store: Accessor<Persisted<T> | undefined>): Pe
  * new directory. The session is one session's ref or `MountedSession`, so it never reads another session's location.
  */
 export function locatedHandle<T>(session: SessionRef, open: () => Persisted<T>) {
-  const directory = useMemo(() => session.location?.directory, [])
-
   // A new directory opens the store again; the store from the old one disposes with the previous run.
-  return deferredHandle(
-    useMemo(
-      on(directory, (value) => (value === undefined ? undefined : open())),
-      [],
-    ),
+  const directory = session.location?.directory
+  const [handle, setHandle] = useState<Persisted<T> | undefined>(() =>
+    directory === undefined ? undefined : open(),
   )
+  const seen = useRef(directory)
+  if (seen.current !== directory) {
+    seen.current = directory
+    setHandle(directory === undefined ? undefined : open())
+  }
+  return deferredHandle(() => handle)
 }
 
 /**
@@ -187,7 +195,6 @@ export function locatedHandle<T>(session: SessionRef, open: () => Persisted<T>) 
  */
 export function createSessionStore<T extends object>(input: {
   readonly open: (session: SessionRef) => Persisted<T>
-  readonly owner: Owner | null
   /**
    * The host's sessions. `list` holds the refs of open tabs, which follow their servers' live controllers; the ref a
    * store first opens with, such as a screen's `MountedSession`, reads its own screen's controller. `current` is the
@@ -210,22 +217,22 @@ export function createSessionStore<T extends object>(input: {
 
   // Drops the stores of sessions whose tabs closed. The routed session keeps its store, and so does one no tab has
   // listed yet: a deep link or a new session routes and preloads before the titlebar adds its tab.
-  // The effect lives under the same owner as the stores: without one it outlives every store built with it.
-  const prune = createRoot((dispose) => {
-    useEffect(() => {
-      const keys = new Set(input.sessions.list().map((session) => session.key))
-      const routed = input.sessions.current()?.key
-      ;(() =>
-        entries.forEach((entry, key) => {
-          if (keys.has(key)) return void listed.add(key)
-          if (key === routed || !listed.has(key)) return
-          entry.dispose()
-          entries.delete(key)
-          listed.delete(key)
-        }))()
-    }, [])
-    return dispose
-  }, input.owner)
+  // Drops the stores whose session no tab lists any more. The routed session keeps its store,
+  // and so does one no tab has listed yet.
+  const prune = () => {
+    const keys = new Set(input.sessions.list().map((session) => session.key))
+    const routed = input.sessions.current()?.key
+    entries.forEach((entry, key) => {
+      if (keys.has(key)) {
+        listed.add(key)
+        return
+      }
+      if (key === routed || !listed.has(key)) return
+      entry.dispose()
+      entries.delete(key)
+      listed.delete(key)
+    })
+  }
   const create = (session: SessionRef) => {
     // The first ref stands in until the host lists the key, and again if its tab closes before the store drops.
     const current = () => input.sessions.list().find((item) => item.key === session.key) ?? session
@@ -245,13 +252,13 @@ export function createSessionStore<T extends object>(input: {
         return current().location
       },
     }
-    return createRoot(
-      (dispose) => ({
-        handle: locatedHandle(ref, () => input.open(ref)),
-        dispose,
-      }),
-      input.owner,
-    )
+    // The handle and a dispose that releases it: nothing else owns the store's lifetime.
+    let dispose = () => {}
+    const handle = locatedHandle(ref, () => input.open(ref))
+    return {
+      handle,
+      dispose: () => dispose(),
+    }
   }
   return {
     get(session: SessionRef) {

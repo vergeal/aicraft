@@ -13,7 +13,11 @@ export function createSessionPreview(options: {
   onNavigate: (tab: SessionTab, preview: boolean) => void
   onDiscard: (tab: SessionTab) => void
 }) {
-  const [state, setState] = createSignal(INITIAL_PREVIEW_STATE)
+  // The preview is data-layer state: callers read it from handlers, nothing renders it directly.
+  let state = INITIAL_PREVIEW_STATE
+  const setState = (next: typeof INITIAL_PREVIEW_STATE) => {
+    state = next
+  }
   const current = () => currentPreview(state)
   const dispatch = (event: PreviewEvent) => {
     const previous = state

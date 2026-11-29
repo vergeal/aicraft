@@ -5,8 +5,10 @@ import { createSimpleContext } from "@aicraft/ui/context";
 import { Persist, persisted, removePersisted, draftPersistedKeys } from "@/runtime/persistence/storage";
 import { ServerConnection, useServers } from "@/runtime/server/registry";
 import { usePluginServers } from "@/runtime/plugin/servers";
-import { startTransition, useEffect } from "react";
+import { startTransition, useEffect, useState } from "react";
 import { Accessor } from "@aicraft/ui/react";
+import { produce } from "immer"
+import { mutate } from "@aicraft/ui/state"
 import type { NewSessionStartView } from "@/new-session/machine";
 import { useLocation, useNavigate } from "react-router";
 import { usePlatform } from "@/runtime/platform/platform";
@@ -74,10 +76,10 @@ export const {
     const [info, setInfo,, infoReady] = persisted(Persist.window("tabs.info"), TabStorage.Infos, {});
     const [regions, setRegions,, regionsReady] = persisted(Persist.window("tabs.panes"), TabStorage.Regions, {});
     const [closed, setClosed,, closedReady] = persisted(Persist.window("tabs.closed"), TabStorage.Closed, []);
-    const [promotion, setPromotion] = createSignal(INITIAL_TAB_PROMOTION_STATE);
+    const [promotion, setPromotion] = useState(INITIAL_TAB_PROMOTION_STATE);
     const navigate = useNavigate();
     const location = useLocation();
-    const memory = createTabMemory(getOwner());
+    const memory = createTabMemory();
     const currentRoute = useCurrentRoute();
 
     // Only the newest write made before the persisted value loads applies once it does.
@@ -164,8 +166,8 @@ export const {
       if (effect.type === "tab.restore") {
         const index = store.findIndex(tab => tabKey(tab) === effect.key);
         if (index === -1) return;
-        const route = currentRoute();
-        mutate(store, tabs => {
+        const route = currentRoute;
+        mutate(store, (tabs: Tab[]) => {
           tabs[index] = effect.draft;
         });
         if (recentKey() === effect.key) setRecentKey(tabKey(effect.draft));
@@ -183,16 +185,16 @@ export const {
       removeDraftPersisted(effect.draft.draftID);
     };
     useEffect(() => {
-      return memory.dispose;
+      return () => memory.dispose();
     }, []);
     useEffect(() => {
-      return () => dispatchPromotion({
+      dispatchPromotion({
         type: "dispose"
-      });
+      })
     }, []);
 
     // A contributed server that is unlisted or whose plugin is down is still known: only its removal drops its tabs.
-    const known = () => new Set<string>([...servers.list.map(ServerConnection.key), ...pluginServers.entries().map(item => item.key)]);
+    const known = () => new Set<string>([...servers.list.map(ServerConnection.key), ...pluginServers.entries.map(item => item.key)]);
     useEffect(() => {
       if (!ready() || !recentReady()) return;
       const serversSet = known();
@@ -264,7 +266,7 @@ export const {
     });
     const previewRoute = () => {
       const current = preview.current();
-      const route = currentRoute();
+      const route = currentRoute;
       return !!current && route.type === "session" && current.server === route.server && (current.sessionId === route.sessionId || current.routeSessionId === route.sessionId);
     };
 
@@ -274,12 +276,12 @@ export const {
       if (!tab) return;
 
       // Closing the tab the route shows always moves the route, so nothing re-adds the tab for it.
-      const nextTab = nextTabAfterClose(store, index, !previewRoute() && tabMatchesRoute(tab, currentRoute()));
+      const nextTab = nextTabAfterClose(store, index, !previewRoute() && tabMatchesRoute(tab, currentRoute));
       void commitPromotion(() => ({
         type: "abandon",
         keys: abandon
       }), () => {
-        mutate(store, tabs => {
+        mutate(store, (tabs: Tab[]) => {
           tabs.splice(index, 1);
         });
         if (nextTab === null) {
@@ -293,10 +295,14 @@ export const {
     const actions = {
       preview: preview.current,
       previewSession(tab: Omit<SessionTab, "type">) {
-        void startTransition(() => preview.open(tab));
+        startTransition(() => {
+          preview.open(tab)
+        });
       },
       keepPreview(tab?: SessionTab) {
-        void startTransition(() => preview.keep(tab));
+        startTransition(() => {
+          preview.keep(tab)
+        });
       },
       closePreview() {
         if (!preview.current()) return;
@@ -322,7 +328,7 @@ export const {
         const current = preview.current();
         const existing = store.find((item): item is SessionTab => item.type === "session" && tabKey(item) === tabKey(next));
         if (existing) {
-          if (current?.server === next.server && current.sessionId === next.sessionId) preview.release();
+          if (current && current.server === next.server && current.sessionId === next.sessionId) preview.release();
 
           // Opening a session by id shows that session, not the child route the tab was last left on.
           if (!next.routeSessionId && existing.routeSessionId) {
@@ -337,9 +343,9 @@ export const {
           }
           return existing;
         }
-        void startTransition(() => {
-          if (current?.server === next.server && current.sessionId === next.sessionId) preview.release();
-          mutate(store, tabs => {
+        startTransition(() => {
+          if (current && current.server === next.server && current.sessionId === next.sessionId) preview.release();
+          mutate(store, (tabs: Tab[]) => {
             if (tabs.some(item => tabKey(item) === tabKey(next))) return;
             tabs.push(next);
           });
@@ -347,9 +353,12 @@ export const {
         return next;
       },
       reorder(keys: string[]) {
-        mutate(store, tabs => {
+        mutate(store, (tabs: Tab[]) => {
           const byKey = new Map(tabs.map(tab => [tabKey(tab), tab]));
-          const next = keys.flatMap(key => byKey.get(key) ?? []);
+          const next = keys.flatMap((key) => {
+            const tab = byKey.get(key);
+            return tab ? [tab] : [];
+          });
           if (next.length !== tabs.length) return;
           tabs.splice(0, tabs.length, ...next);
         });
@@ -374,7 +383,7 @@ export const {
         }));
         await startTransition(() => {
           preview.clear();
-          mutate(store, tabs => {
+          mutate(store, (tabs: Tab[]) => {
             tabs.push(tab);
           });
           if (options?.navigate !== false) navigate(draftHref(draftID));
@@ -444,8 +453,8 @@ export const {
             }));
             return;
           }
-          const active = location.pathname === "/new-session" && location.query.draftId === draftID;
-          mutate(store, tabs => {
+          const active = location.pathname === "/new-session" && new URLSearchParams(location.search).get("draftId") === draftID;
+          mutate(store, (tabs: Tab[]) => {
             tabs[index] = next;
           });
           if (recentKey() === tabKey(draft)) setRecentKey(key);
@@ -504,7 +513,7 @@ export const {
 
         // Recording right-to-left lets successive reopens restore the original positions.
         updateClosed(stack => entries.toReversed().reduce((stack, entry) => pushClosedTab(stack, entry.tab, entry.index, info[tabKey(entry.tab)]), stack));
-        const route = currentRoute();
+        const route = currentRoute;
         const shown = !previewRoute() && entries.some(entry => tabMatchesRoute(entry.tab, route));
         const remembered = recentKey();
         void startTransition(() => {
@@ -532,7 +541,7 @@ export const {
         const index = options?.append ? store.length : Math.min(entry.index, store.length);
         if (entry.info) setInfo(tabKey(entry.tab), entry.info);
         void startTransition(() => {
-          mutate(store, tabs => {
+          mutate(store, (tabs: Tab[]) => {
             if (tabs.some(item => tabKey(item) === tabKey(entry.tab))) return;
             tabs.splice(index, 0, entry.tab);
           });
@@ -587,11 +596,11 @@ export const {
           type: "abandon",
           keys: abandon
         }), () => {
-          mutate(store, tabs => {
+          mutate(store, (tabs: Tab[]) => {
             const sessionIDs = new Set(input.sessionIDs);
-            const route = currentRoute();
+            const route = currentRoute;
             const currentIndex = route.type === "session" ? tabs.findIndex(tab => tabMatchesRoute(tab, route)) : -1;
-            const currentTab = tabs[currentIndex];
+            const currentTab = currentIndex >= 0 ? tabs[currentIndex] : undefined;
             const removedCurrent = currentTab?.type === "session" && currentTab.server === targetServer && sessionIDs.has(currentTab.sessionId);
             for (let i = tabs.length - 1; i >= 0; i--) {
               const tab = tabs[i];
@@ -601,8 +610,15 @@ export const {
               tabs.splice(i, 1);
             }
             if (!removedCurrent) return;
-            const nextTab = tabs.slice(currentIndex).find(tab => tab.type === "session") ?? tabs.slice(0, currentIndex).findLast(tab => tab.type === "session");
-            if (nextTab) navigateTab(nextTab);else navigate("/");
+            const nextTab =
+              tabs
+                .slice(Math.max(0, currentIndex))
+                .find((tab): tab is SessionTab => tab?.type === "session") ??
+              tabs
+                .slice(0, Math.max(0, currentIndex))
+                .findLast((tab): tab is SessionTab => tab?.type === "session");
+            if (nextTab) navigateTab(nextTab);
+            else navigate("/");
           });
           if (recent.key && removed.includes(recent.key)) setRecentKey(undefined);
         });

@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useMemo } from "react"
+import { setValue, type Store } from "@aicraft/ui/state"
 import {
   createPersistStoreState,
   isPersistReady,
@@ -7,7 +7,11 @@ import {
   transitionPersistStore,
   type PersistStoreEffect,
   type PersistStoreEvent,
+  type PersistStoreState,
 } from "./persist-machine"
+import type { AsyncStorage, PersistenceSyncAPI, SyncStorage } from "./driver"
+import type { SetStoreFunction } from "./set-store"
+
 const persistSaveDelay = 100
 const pending = new Set<() => void>()
 const EDITED: PersistStoreEvent = Object.freeze({
@@ -29,10 +33,16 @@ if (typeof document !== "undefined") {
   window.addEventListener("pagehide", flushPersisted)
 }
 
-// A store whose serialized form is written to storage on a schedule instead of on every setter
-// call. The setter only marks the store dirty; serialization happens once per save window, once
-// per owner cleanup, and when the page hides. Mirrors VS Code's Memento. The lifecycle is the
-// pure machine in persist-machine.ts; this driver owns the timer, storage calls and broadcasts.
+/**
+ * A store whose serialized form is written to storage on a schedule instead of
+ * on every setter call. The setter only marks the store dirty; serialization
+ * happens once per save window and when the page hides. Mirrors VS Code's
+ * Memento. The lifecycle is the pure machine in persist-machine.ts; this driver
+ * owns the timer, storage calls and broadcasts.
+ *
+ * Every subscription this opens is released by `dispose`, which the caller
+ * owns: React has no owner tree to close them implicitly.
+ */
 export function persistStore<T extends object>(input: {
   store: Store<T>
   setStore: SetStoreFunction<T>
@@ -57,7 +67,18 @@ export function persistStore<T extends object>(input: {
           raw: init,
         },
   )
-  const [persistState, setPersistState] = createSignal(initial.state)
+
+  // The store is external, so the lifecycle state is a module-level value rather
+  // than a React state: `ready` reads it live, and a future subscription can
+  // observe it through `subscribe`.
+  let persistState: PersistStoreState = initial.state
+  let disposed = false
+  const listeners = new Set<() => void>()
+  const setPersistState = (next: PersistStoreState) => {
+    if (next === persistState) return
+    persistState = next
+    listeners.forEach((listener) => listener())
+  }
   let timer: ReturnType<typeof setTimeout> | undefined
   const stopSave = () => {
     clearTimeout(timer)
@@ -65,18 +86,17 @@ export function persistStore<T extends object>(input: {
     pending.delete(flush)
   }
   const dispatch = (event: PersistStoreEvent) => {
+    if (disposed) return
     const prev = persistState
     const next = transitionPersistStore(prev, event)
     if (next.state === prev && next.effects.length === 0) return
 
     // The state is set before effects run so a write that fails synchronously transitions from it.
-    ;(() => {
-      setPersistState(next.state)
-      next.effects.forEach(run)
-    })()
+    setPersistState(next.state)
+    next.effects.forEach(run)
   }
   const run = (effect: PersistStoreEffect) => {
-    if (effect.type === "hydrate") return input.setStore(reconcile(input.deserialize(effect.raw)))
+    if (effect.type === "hydrate") return setValue(input.store, input.deserialize(effect.raw))
     if (effect.type === "schedule-save") {
       pending.add(flush)
       timer ??= setTimeout(flush, delay)
@@ -92,7 +112,7 @@ export function persistStore<T extends object>(input: {
 
     // A sync localStorage view returns `false` when the value could not be stored.
     const result: unknown = input.write
-      ? input.write(input.store, effect.serialized)
+      ? input.write(input.store.getState(), effect.serialized)
       : input.storage.setItem(input.name, effect.serialized)
     if (result === false) return failed()
     if (result instanceof Promise) {
@@ -107,23 +127,17 @@ export function persistStore<T extends object>(input: {
     if (!needsPersistFlush(persistState)) return
     dispatch({
       type: "flushed",
-      serialized: (() => input.serialize(input.store))(),
+      serialized: input.serialize(input.store.getState()),
     })
   }
-
-  // SAFETY: the store setter's overloads are too deep to spread generically; the wrapper only forwards its arguments.
-  // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- see SAFETY above
-  const apply = input.setStore as unknown as (...values: unknown[]) => void
-
-  // SAFETY: forwards every argument to the setter typed above, so it accepts exactly what `SetStoreFunction` does.
-  // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- see SAFETY above
-  const setStore = ((...values: unknown[]) => {
-    const current = persistState
-
-    // The first edit while loading records what the store held, so a save can tell a no-op edit apart.
+  const setStore = ((...values: Parameters<SetStoreFunction<T>>) => {
+    // The first edit while loading records what the store held, so a save can
+    // tell a no-op edit apart.
     const baseline =
-      current.status === "hydrating" && !current.edit ? (() => input.serialize(input.store))() : undefined
-    apply(...values)
+      persistState.status === "hydrating" && !persistState.edit
+        ? input.serialize(input.store.getState())
+        : undefined
+    input.setStore(...values)
     dispatch(
       baseline === undefined
         ? EDITED
@@ -132,7 +146,7 @@ export function persistStore<T extends object>(input: {
             baseline,
           },
     )
-  }) as unknown as SetStoreFunction<T>
+  }) as SetStoreFunction<T>
   initial.effects.forEach(run)
   if (init instanceof Promise) {
     void init.then(
@@ -155,26 +169,33 @@ export function persistStore<T extends object>(input: {
       raw: data.newValue,
     })
   })
-  if (getOwner()) {
-    useEffect(() => {
-      return () => {
-        const serialized = needsPersistFlush(persistState) ? (() => input.serialize(input.store))() : undefined
-        stopSave()
-        dispatch({
-          type: "disposed",
-          serialized,
-        })
-      }
-    }, [])
-  }
 
-  // A memo, so readers rerun only when readiness changes, not on every edit and save.
-  const ready = useMemo(() => isPersistReady(persistState), [persistState])
   return {
     setStore,
     init,
     flush,
-    state: persistState,
-    ready,
+    subscribe(listener: () => void) {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+    /** Flushes an unsaved edit, then stops the timer and every subscription this store opened. */
+    dispose() {
+      const serialized = needsPersistFlush(persistState) ? input.serialize(input.store.getState()) : undefined
+      stopSave()
+      dispatch({
+        type: "disposed",
+        serialized,
+      })
+      disposed = true
+      listeners.clear()
+    },
+    /** The lifecycle phase. Read through the `ready` accessor below. */
+    get state() {
+      return persistState
+    },
+    /** True once the stored value has been applied or the load settled. */
+    get ready() {
+      return isPersistReady(persistState)
+    },
   }
 }

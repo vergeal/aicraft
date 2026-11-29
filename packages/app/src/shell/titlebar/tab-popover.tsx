@@ -3,6 +3,7 @@ import { createPortal } from "react-dom"
 import * as HoverCard from "@radix-ui/react-hover-card"
 import { prefersReducedMotion } from "@aicraft/ui/motion"
 import { useEffect } from "react"
+import { useMediaQuery } from "@aicraft/ui/react"
 import { useLanguage } from "@/runtime/i18n/language"
 // Initial hover delay before the preview appears, per design.
 const OPEN_DELAY = 750
@@ -34,14 +35,14 @@ export function TabPreviewPopover(props: {
   orientation?: "horizontal" | "vertical"
 }) {
   const language = useLanguage()
-  const mobile = createMediaQuery("(max-width: 767px)")
+  const mobile = useMediaQuery("(max-width: 767px)")
   let triggerEl: HTMLDivElement | undefined
   // When opened during a rapid tab-hopping streak, this preview appears and
   // disappears instantly (no repeated enter/exit animation) — only the first,
   // "cold" preview animates. Mirrors how browsers reuse one tab tooltip.
   const [instant, setInstant] = createSignal(false)
   const warm = () => !!activePreview || Date.now() - lastClosedAt < SKIP_WINDOW
-  const open = () => props.open && !mobile()
+  const open = () => props.open && !mobile
   const close = () => props.onOpenChange(false)
 
   // Observe accepted, controlled state, including drag/menu suppression in TabNav.

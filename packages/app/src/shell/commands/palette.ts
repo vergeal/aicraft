@@ -7,6 +7,7 @@ import { useDialog } from "@aicraft/ui/context/dialog";
 import { useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { Accessor } from "@aicraft/ui/react";
+import { mutate } from "@aicraft/ui/state"
 import { createStore } from "@aicraft/ui/react";
 import { commandPaletteOptions, useCommand, type CommandOption } from "@/shell/commands/command";
 import { useFile } from "@/workspaces/files/model";

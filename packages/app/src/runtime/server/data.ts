@@ -2,6 +2,7 @@
 import type { Data } from "@aicraft/client/solid";
 import { isSessionNotFoundError, type AicraftEvent, type SessionInfo } from "@aicraft/client/promise";
 import { createStore } from "@aicraft/ui/react";
+import { mutate } from "@aicraft/ui/state"
 import { uuid } from "@aicraft/util/uuid";
 type SessionMutation = {
   readonly id: string;

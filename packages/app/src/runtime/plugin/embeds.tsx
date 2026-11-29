@@ -1,6 +1,10 @@
 /** @jsxImportSource react */
 import { useEffect } from "react";
-import { createStore } from "@aicraft/ui/react";
+import { createStore } from "@aicraft/ui/state";
+import { useResizeObserver } from "@aicraft/ui/react";
+import { createSetStore as nativeSetStore } from "@/runtime/persistence/set-store";
+import { liveStore } from "@/runtime/persistence/live-store";
+import { mutate } from "@aicraft/ui/state"
 import { prefersReducedMotion } from "@aicraft/ui/motion";
 import type { EmbedProps, Embeds } from "@aicraft/aix/gui";
 import type { Bridge } from "@aicraft/aix/gui/host";
@@ -42,7 +46,7 @@ function EmbedView(props: EmbedProps & {
   input: Input;
   bridge: Bridge;
 }) {
-  const store = createStore<{
+  const storeRef = createStore<{
     visible: boolean;
     snapshot: {
       id: string;
@@ -59,6 +63,8 @@ function EmbedView(props: EmbedProps & {
     still: undefined,
     flying: false
   });
+  const store = liveStore(storeRef);
+  const setStore = nativeSetStore(storeRef);
   let element: HTMLDivElement | undefined;
   let frame: number | undefined;
   let layout: string | undefined;
@@ -231,9 +237,7 @@ function EmbedView(props: EmbedProps & {
     const snapshot = store.snapshot;
     if (!snapshot || snapshot.presented) return;
     if (!list.getEntries().some(entry => "url" in entry && entry.url === snapshot.url)) return;
-    mutate(store, d => {
-      d.snapshot.presented = true;
-    });
+    setStore("snapshot", "presented", true);
     schedule();
   });
   presentation.observe({
@@ -327,44 +331,63 @@ function EmbedView(props: EmbedProps & {
 
   // A flight paints the still in the view's place. One that starts with the view on screen, like a close, first asks
   // for a fresh still, before the effect below hides the view; one that opens the pane shows the last still.
-  useEffect(on([props.input.moving, () => props.visible], ([moving]) => {
-    if (!moving) return fly(false);
-    if (store.flying || !onscreen && !props.visible) return;
+  const moving = props.input.moving();
+  useEffect(() => {
+    if (!moving) {
+      fly(false);
+      return;
+    }
+    if (store.flying || (!onscreen && !props.visible)) return;
     take();
     fly(true);
-  }));
+  }, [moving, props.visible]);
   // A navigation or reload makes the kept still another page's.
-  useEffect(on(() => props.page, () => {
+  useEffect(() => {
     if (store.still) URL.revokeObjectURL(store.still.url);
-    mutate(store, d => {
-      d.still = undefined;
-    });
+    setStore("still", undefined);
     bytes = 0;
     pause = 3000;
     if (onscreen) warm(600);
-  }, {
-    defer: true
-  }));
-  useEffect(on([props.input.zoom, props.input.dialog, props.input.moving, () => store.visible, () => props.visible, () => props.id, () => props.frozen], () => {
+  }, [props.page]);
+  const zoom = props.input.zoom();
+  const dialog = props.input.dialog();
+  useEffect(() => {
     layout = undefined;
 
     // The native views are not clipped by the retained panel's DOM. Hide before the next
     // animation frame so closing the panel cannot leave the embed above the app.
-    if (!props.visible || !store.visible || props.input.moving() || !props.id) return hide();
+    if (!props.visible || !store.visible || moving || !props.id) {
+      hide();
+      return;
+    }
     schedule(300);
-  }));
+  }, [zoom, dialog, moving, store.visible, props.visible, props.id, props.frozen]);
   // ResizeObserver runs after layout in the same frame; measuring here instead of on the next
   // animation frame keeps the native view in step with a region drag.
-  createResizeObserver(() => element, measure);
-  createEventListener(window, "resize", () => schedule(300));
+  useResizeObserver(element, measure);
+  useEffect(() => {
+    const onResize = () => schedule(300);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
   // A layout transition elsewhere, such as the chat column's width while the side pane opens, can
   // move the box without resizing it. Track it from when it actually runs, and settle on its end.
-  createEventListener(document, "transitionrun", event => {
-    if (geometry.test(event.propertyName)) schedule(300);
-  });
-  createEventListener(document, ["transitionend", "transitioncancel"], event => {
-    if (geometry.test(event.propertyName)) schedule();
-  });
+  useEffect(() => {
+    const run = (event: TransitionEvent) => {
+      if (geometry.test(event.propertyName)) schedule(300);
+    }
+    const end = (event: TransitionEvent) => {
+      if (geometry.test(event.propertyName)) schedule();
+    }
+    document.addEventListener("transitionrun", run)
+    document.addEventListener("transitionend", end)
+    document.addEventListener("transitioncancel", end)
+    return () => {
+      document.removeEventListener("transitionrun", run)
+      document.removeEventListener("transitionend", end)
+      document.removeEventListener("transitioncancel", end)
+    }
+  }, [])
   // Floating content portals directly into <body>; keep measuring briefly so
   // the positioner has settled before the overlap check runs.
   const portals = new MutationObserver(() => schedule(300));
@@ -382,17 +405,28 @@ function EmbedView(props: EmbedProps & {
   useEffect(() => {
     return () => appearance.disconnect();
   }, []);
-  createEventListener(window.matchMedia("(prefers-color-scheme: dark)"), "change", () => schedule(300));
-  createEventListener(document, "visibilitychange", () => mutate(store, d => {
-    d.visible = document.visibilityState === "visible";
-  }));
+  useEffect(() => {
+    const media = window.matchMedia("(prefers-color-scheme: dark)")
+    const onChange = () => schedule(300)
+    media.addEventListener("change", onChange)
+    return () => media.removeEventListener("change", onChange)
+  }, [])
+  useEffect(() => {
+    const onVisibility = () => setStore("visible", document.visibilityState === "visible")
+    document.addEventListener("visibilitychange", onVisibility)
+    return () => document.removeEventListener("visibilitychange", onVisibility)
+  }, [])
 
   // Stills pause while the window is in the background; the page may have moved on since the last one.
   const refocus = (next: boolean) => {
     focused = next;
     if (focused) warm(0);
   };
-  createEventListener(window, "focus", () => refocus(true));
+  useEffect(() => {
+    const onFocus = () => refocus(true)
+    window.addEventListener("focus", onFocus)
+    return () => window.removeEventListener("focus", onFocus)
+  }, [])
   useEffect(() => {
     return props.bridge.on(message => {
       if (message.type === "focus") refocus(message.focused);
@@ -410,13 +444,30 @@ function EmbedView(props: EmbedProps & {
       hide();
     };
   }, []);
-  return <div ref={element} className={props.class}>
-      {store.flying && store.still?.id === props.id && store.still?.page === props.page && store.still && <div className="absolute inset-0 overflow-hidden pointer-events-none">
-          {(store.flying && store.still?.id === props.id && store.still?.page === props.page && store.still).image}
-        </div>}
-      {store.snapshot?.id === props.id && props.visible && store.snapshot?.url && <img src={store.snapshot?.id === props.id && props.visible && store.snapshot?.url} alt="" elementtiming="embed-snapshot" draggable={false} className="absolute inset-0 size-full pointer-events-none select-none" />}
+  // Read once: every `store.x` reaches the store, so narrowing needs a local value.
+  const still: Still | undefined = store.still
+  const snapshot: { id: string; url: string; presented: boolean } | undefined = store.snapshot
+  const shownStill = store.flying && still !== undefined && still.id === props.id && still.page === props.page ? still : undefined
+  return (
+    <div ref={(node) => { element = node ?? undefined }} className={props.class}>
+      {shownStill && (
+        <div className="absolute inset-0 overflow-hidden pointer-events-none">
+          <img src={shownStill.url} alt="" className="absolute inset-0 size-full" />
+        </div>
+      )}
+      {snapshot !== undefined && snapshot.id === props.id && props.visible && snapshot.url && (
+        <img
+          src={snapshot.url}
+          alt=""
+          // The Element Timing attribute React's DOM types do not list; the browser reads it as-is.
+          {...{ elementtiming: "embed-snapshot" }}
+          draggable={false}
+          className="absolute inset-0 size-full pointer-events-none select-none"
+        />
+      )}
       {props.children}
-    </div>;
+    </div>
+  )
 }
 
 // The hairline ring (a zero-offset, zero-blur, spread-only shadow) of the nearest card around the box.

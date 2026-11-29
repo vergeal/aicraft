@@ -1,7 +1,11 @@
 /** @jsxImportSource react */
 import { abort } from "@aicraft/util/abort"
-import { JSX, createContext, useContext, useEffect, useMemo } from "react"
-import { Accessor, ErrorBoundary, ParentProps, createRoot, createStore, runWithOwner } from "@aicraft/ui/react"
+import { JSX, createContext, useContext, useEffect, useMemo, useState } from "react"
+import { Accessor, ParentProps } from "@aicraft/ui/react"
+import { createStore } from "@aicraft/ui/state"
+import { createSetStore as nativeSetStore } from "@/runtime/persistence/set-store"
+import { liveStore } from "@/runtime/persistence/live-store"
+import { ErrorBoundary } from "@/runtime/plugin/error-boundary"
 import { LifetimeContext, liveAccessor, PluginContext, type Bridge, type Entry } from "@aicraft/aix/gui/host"
 import type { BuiltinCatalog, BuiltinContext } from "@aicraft/aix/gui/builtin"
 import { Predicate } from "effect"
@@ -71,11 +75,26 @@ export type Item<T> = {
  * It has the members only built-ins use, which `builtinContext` reads.
  */
 type InstanceContext = SetupContext<Entry> & BuiltinContext
+
+/**
+ * One plugin instance's lifetime, as React can express it.
+ *
+ * Solid gave every plugin an owner that owned its setup, its effects and every
+ * scope under it, and ended them all when the plugin went away. React has no
+ * owner tree: the instance keeps a set of cleanups instead, `register` adds to
+ * it, and `dispose` runs them in reverse. Contributions read the plugin's
+ * context from here, since a component outside the plugin's tree cannot reach
+ * the provider.
+ */
+type InstanceScope = {
+  context: Context
+  dispose: () => void
+}
 type Instance = {
   definition: Entry
   context: InstanceContext
-  /** The instance's root, which owns setup and every scope under it. */
-  root: Owner | null
+  /** What the instance's contributions read as their plugin context, and what its lifetime ends. */
+  root: InstanceScope
   dispose: () => void
   /** Runs `fn` when the instance goes away, as a cleanup a setup returns. */
   own(fn: Cleanup): Cleanup
@@ -100,7 +119,7 @@ type HostApis = Omit<BuiltinContext, keyof BaseContext | "provide" | "use" | "ma
  */
 type HostApiFactory<T> = (
   plugin: string,
-  owner: Owner | null,
+  owner: InstanceScope,
   context: Context,
   register: (fn: Cleanup) => Cleanup,
   builtin: boolean,
@@ -137,7 +156,7 @@ const inactive = {
     reason: "failed",
   },
 } as const satisfies Record<string, Absent>
-const HostContext = createContext<ReturnType<typeof createHost>>()
+const HostContext = createContext<ReturnType<typeof createHost> | undefined>(undefined)
 export function usePluginHost() {
   const host = useContext(HostContext)
   if (!host) throw new Error("Plugin host is unavailable")
@@ -167,6 +186,14 @@ type HostInput = {
   generation?: (token: Ipc) => number
   /** Main did not answer the window's subscribe to an Ipc. Reactive. */
   ipcFailed?: (token: Ipc) => boolean
+  /**
+   * Calls `listener` whenever an Ipc's availability may have changed, and returns a
+   * function that stops calling it. A plugin call that waits on its main entry
+   * subscribes here instead of polling.
+   */
+  watch?: (listener: () => void) => void
+  /** Stops calling a listener registered with `watch`. */
+  unwatch?: (listener: () => void) => void
 }
 export function PluginHostProvider(props: ParentProps<HostInput>) {
   const host = createHost(props)
@@ -174,7 +201,6 @@ export function PluginHostProvider(props: ParentProps<HostInput>) {
 }
 function createHost(input: HostInput) {
   const language = useLanguage()
-  const owner = getOwner()
   const provided = new Map<
     string,
     {
@@ -186,18 +212,20 @@ function createHost(input: HostInput) {
   const generations = new Map<string, number>()
 
   // Entries are indexed by registry and contracts versioned by token, so a change wakes only its own readers.
-  const [state, setState] = createStore<HostState>({
+  const stateStore = createStore<HostState>({
     entries: {},
     contracts: {},
   })
+  const state = liveStore(stateStore)
+  const setState = nativeSetStore(stateStore)
 
-  // A plain signal: instances and definitions must not become store proxies.
-  const [machine, setMachine] = createSignal(createPluginHostState<Instance>())
+  // Instances and definitions are plain values, not store proxies, so the state machine
+  // reads them by identity. A transition replaces the state whole.
+  const [machine, setMachine] = useState(() => createPluginHostState<Instance>())
   // Events a transition's own effects raise (an instance created, a setup that reloads) wait behind those effects.
   const queue: PluginHostEvent<Instance>[] = []
   // Each loading plugin's activation timer.
   const timers = new Map<string, ReturnType<typeof setTimeout>>()
-  const memos = new Map<string, Accessor<readonly Item<unknown>[]>>()
   const sequence = {
     value: 0,
   }
@@ -209,7 +237,7 @@ function createHost(input: HostInput) {
   // The definitions the host starts with (the built-ins) hold the gate; plugins that join later never do.
   const startup = createStartupGate({
     bridge: input.bridge,
-    plugins: all.flatMap((definition) => (definition.windowEntry ? [definition.id] : [])),
+    plugins: all().flatMap((definition) => (definition.windowEntry ? [definition.id] : [])),
     servers: input.servers ?? false,
   })
 
@@ -218,7 +246,7 @@ function createHost(input: HostInput) {
     () =>
       input.disabled?.() ??
       selectDisabled(
-        startup.state(),
+        startup.state,
         all().map((definition) => definition.id),
         input.builtins ?? new Set<string>(),
       ),
@@ -241,7 +269,7 @@ function createHost(input: HostInput) {
     if (!plugin) return inactive.disabled
     if (main) {
       if (disabled?.has(plugin)) return inactive.disabled
-      return selectMainFailed(startup.state(), plugin) ? inactive.failed : pending
+      return selectMainFailed(startup.state, plugin) ? inactive.failed : pending
     }
     const status = selectPluginStatus(machine, plugin)
     if (status === "disabled") return inactive.disabled
@@ -257,42 +285,32 @@ function createHost(input: HostInput) {
   }
 
   // Reuses each item object while its value is unchanged so keyed renders do not remount.
-  const createItems = (id: string) => {
-    const cache = new Map<string, Item<unknown>>()
-    const created = runWithOwner(owner, () =>
-      useMemo(() => {
-        const next = (state.entries[id] ?? []).flatMap((entry) => {
-          const value = entry.value()
-          if (value === undefined) return []
-          const previous = cache.get(entry.key)
-          if (previous?.value === value) return [previous]
-          const item = {
-            key: entry.key,
-            plugin: entry.plugin,
-            value,
-          }
-          cache.set(entry.key, item)
-          return [item]
-        })
-        if (cache.size > next.length) {
-          const live = new Set(next.map((item) => item.key))
-          cache.forEach((_, key) => {
-            if (!live.has(key)) cache.delete(key)
-          })
-        }
-        return next
-      }, []),
-    )
-    const memo = created ?? (() => [])
-    memos.set(id, memo)
-    return memo
-  }
+  // The cache lives per registry for the host's lifetime; each read walks the current
+  // entries, so a contribution that joins or leaves shows up on the next render.
+  const caches = new Map<string, Map<string, Item<unknown>>>()
   const items = <T,>(registry: Registry<T>) => {
-    const memo = memos.get(registry.id) ?? createItems(registry.id)
+    const id = registry.id
+    const cache = caches.get(id) ?? new Map<string, Item<unknown>>()
+    caches.set(id, cache)
+    const next = (state.entries[id] ?? []).flatMap((entry) => {
+      const value = entry.value()
+      if (value === undefined) return []
+      const previous = cache.get(entry.key)
+      if (previous && Object.is(previous.value, value)) return [previous]
+      const item = { key: entry.key, plugin: entry.plugin, value }
+      cache.set(entry.key, item)
+      return [item]
+    })
+    if (cache.size > next.length) {
+      const live = new Set(next.map((item) => item.key))
+      cache.forEach((_, key) => {
+        if (!live.has(key)) cache.delete(key)
+      })
+    }
 
     // SAFETY: only `add` stores entries, under the id of the typed registry it was given, so this registry's items
     // are T.
-    return memo() as readonly Item<T>[]
+    return next as readonly Item<T>[]
   }
   const list = <T,>(registry: Registry<T>) => items(registry).map((item) => item.value)
   const pickLinkHandler = (link: Link) =>
@@ -484,7 +502,7 @@ function createHost(input: HostInput) {
       // The current language's catalog loads with the entry, so the first render is already translated.
       return void Promise.all([
         Promise.try(effect.load),
-        Promise.try(() => loadMessages(effect.definition.i18n, language.locale())),
+        Promise.try(() => loadMessages(effect.definition.i18n, language.intl)),
       ]).then(
         ([module, messages]) =>
           dispatch({
@@ -502,40 +520,48 @@ function createHost(input: HostInput) {
             cause,
           }),
       )
-    if (effect.type === "create")
-      return void runWithOwner(owner, () =>
-        createRoot((dispose) => {
-          const root = getOwner()
+    if (effect.type === "create") {
+      // An instance's lifetime is the set of cleanups it registered. Setup may throw;
+      // it is caught here so a broken plugin fails alone instead of reaching the
+      // app's error boundary.
+      const cleanups = new Set<Cleanup>()
+      let disposed = false
+      const dispose = () => {
+        if (disposed) return
+        disposed = true
+        Array.from(cleanups).reverse().forEach((cleanup) => {
+          void Promise.try(cleanup).catch((cause: unknown) => console.error(`[plugin] ${effect.id}`, cause))
+        })
+        cleanups.clear()
+      }
+      const root: InstanceScope = {
+        context: undefined as never,
+        dispose,
+      }
+      try {
+        const instance = createInstance(effect.definition, dispose, root, effect.messages)
 
-          // Caught here: inside a tree, React hands a throw to the nearest error boundary, the app's own, and never
-          // returns it to the caller.
-          try {
-            const instance = createInstance(effect.definition, dispose, root, effect.messages)
-
-            // Setup and every scope under it read the plugin's context, e.g. `createKeyed` with a token.
-            if (root)
-              root.context = {
-                ...root.context,
-                [PluginContext.id]: instance.context,
-              }
-            dispatch({
-              type: "created",
-              id: effect.id,
-              attempt: effect.attempt,
-              instance,
-              setup: effect.setup,
-            })
-          } catch (cause) {
-            dispose()
-            dispatch({
-              type: "failed",
-              id: effect.id,
-              attempt: effect.attempt,
-              cause,
-            })
-          }
-        }),
-      )
+        // Contributions render outside the plugin's tree, so they read its context from
+        // this scope instead of a provider.
+        root.context = instance.context
+        dispatch({
+          type: "created",
+          id: effect.id,
+          attempt: effect.attempt,
+          instance,
+          setup: effect.setup,
+        })
+      } catch (cause) {
+        dispose()
+        dispatch({
+          type: "failed",
+          id: effect.id,
+          attempt: effect.attempt,
+          cause,
+        })
+      }
+      return
+    }
     if (effect.type === "prepare")
       // Global stores load in their storage namespace's one read before setup, so setup reads them as plain values.
       return void Promise.try(effect.instance.prepare).then(
@@ -553,7 +579,7 @@ function createHost(input: HostInput) {
             cause,
           }),
       )
-    if (effect.type === "start") return runWithOwner(effect.instance.root, () => start(effect))
+    if (effect.type === "start") return start(effect)
     if (effect.type === "dispose") return effect.instance.dispose()
     if (effect.type === "timer.start") {
       clearTimeout(timers.get(effect.id))
@@ -605,23 +631,23 @@ function createHost(input: HostInput) {
     // SAFETY: the host context implements the parameter of every `Setup<D>` of this definition.
     const setup = effect.setup as (ctx: InstanceContext) => Cleanup | void
 
-    // Errors from the plugin's own effects, at setup or later, fail the plugin and nothing else. One raised during
-    // setup fails it before it starts; a later one waits for the effect that threw to finish.
-    catchError(
-      () =>
-        (() => {
-          const returned = setup(effect.instance.context)
+    // Errors from the plugin's own setup fail the plugin and nothing else. One raised
+    // during setup fails it before it starts; setup is synchronous by contract, so a
+    // returned promise is invalid rather than awaited.
+    try {
+      const returned = setup(effect.instance.context)
 
-          // A returned cleanup runs when the plugin goes away, as server and TUI plugins' do.
-          if (Predicate.isFunction(returned)) return void effect.instance.own(returned)
-          if (!Predicate.isPromiseLike(returned)) return
-
-          // Do not await invalid setup, but consume its eventual rejection after the instance is aborted.
-          void Promise.resolve(returned).catch((cause: unknown) => console.error(`[plugin] ${effect.id}`, cause))
-          throw new Error("Window setup must be synchronous. Start async work with createKeyed or createLatest.")
-        })(),
-      (cause) => (sync.running ? failed(cause) : queueMicrotask(() => failed(cause))),
-    )
+      // A returned cleanup runs when the plugin goes away, as server and TUI plugins' do.
+      if (Predicate.isFunction(returned)) effect.instance.own(returned)
+      else if (Predicate.isPromiseLike(returned)) {
+        // Do not await invalid setup, but consume its eventual rejection after the instance is aborted.
+        void Promise.resolve(returned).catch((cause: unknown) => console.error(`[plugin] ${effect.id}`, cause))
+        throw new Error("Window setup must be synchronous. Start async work with createKeyed or createLatest.")
+      }
+    } catch (cause) {
+      if (sync.running) failed(cause)
+      else queueMicrotask(() => failed(cause))
+    }
     sync.running = false
     // A failure setup raised is queued ahead of this, so the machine ignores it.
     dispatch({
@@ -630,14 +656,14 @@ function createHost(input: HostInput) {
       attempt: effect.attempt,
     })
   }
-  const createInstance = (definition: Entry, dispose: () => void, root: Owner | null, initial: Messages): Instance => {
+  const createInstance = (definition: Entry, dispose: () => void, root: InstanceScope, initial: Messages): Instance => {
     const plugin = definition.id
     const controller = new AbortController()
     const cleanups = new Set<Cleanup>()
-    const [catalog] = createResource(language.locale, (locale) => loadMessages(definition.i18n, locale), {
-      initialValue: initial,
-    })
-    const messages = () => catalog.latest
+    // The plugin's catalog follows the app language: the app already loaded it, so the
+    // first render is translated and a language change swaps the map in place.
+    let catalog: Messages = initial
+    const messages = () => catalog
 
     // Promise.try runs the cleanup synchronously and isolates a throw from the others.
     const release = (fn: Cleanup) =>
@@ -658,19 +684,15 @@ function createHost(input: HostInput) {
     // The plugin went away, or the scope registering (e.g. through a captured owner) already ended.
     const late = () => controller.signal.aborted || !!useContext(LifetimeContext)?.ended
 
-    // Withdrawn with the current owner, or with the plugin when there is none (after an await).
+    // Every registration belongs to the plugin instance: there is no per-registration
+    // owner to tie it to, and a contribution that goes away holds the cleanup it was
+    // given.
     const register = (fn: Cleanup): Cleanup => {
       if (late()) {
         release(fn)
         return () => {}
       }
-      const cleanup = own(fn)
-      const scope = getOwner()
-      if (scope && scope !== root)
-        useEffect(() => {
-          return () => void cleanup()
-        }, [])
-      return cleanup
+      return own(fn)
     }
     const clients = new Map<
       string,
@@ -727,41 +749,33 @@ function createHost(input: HostInput) {
       // SAFETY: an Ipc's active value is the client `ipcLive` builds for it.
       const read = liveOf(token) as Accessor<Live<IpcClient<IpcSpec>>>
       const unavailable = (reason: string) => new Error(`Ipc "${token.id}" is unavailable: ${reason}`)
+      // The client, once main provides it. A call waits while the Ipc is pending and
+      // settles on the next host notification or with the plugin's lifetime.
       const ready = (): Promise<IpcClient<IpcSpec>> => {
         // A client kept past the plugin's instance never reaches main again, even while main still provides.
         if (controller.signal.aborted) return Promise.reject(unavailable("the plugin went away"))
-        const current = read
+        const current = read()
         if (current.status === "active") return Promise.resolve(current.value)
         if (current.status === "inactive") return Promise.reject(unavailable(current.reason))
-        return new Promise((resolve, reject) =>
-          runWithOwner(owner, () =>
-            createRoot((dispose) => {
-              const stop = () => {
-                controller.signal.removeEventListener("abort", aborted)
-                dispose()
-              }
-              const aborted = () => {
-                stop()
-                reject(unavailable("the plugin went away"))
-              }
-              controller.signal.addEventListener("abort", aborted)
-              useEffect(
-                on(
-                  read,
-                  (live) => {
-                    if (live.status === "pending") return
-                    stop()
-                    if (live.status === "active") return resolve(live.value)
-                    reject(unavailable(live.reason))
-                  },
-                  {
-                    defer: true,
-                  },
-                ),
-              )
-            }),
-          ),
-        )
+        return new Promise((resolve, reject) => {
+          const stop = () => {
+            controller.signal.removeEventListener("abort", aborted)
+            input.unwatch?.(wake)
+          }
+          const aborted = () => {
+            stop()
+            reject(unavailable("the plugin went away"))
+          }
+          const wake = () => {
+            const live = read()
+            if (live.status === "pending") return
+            stop()
+            if (live.status === "active") resolve(live.value)
+            else reject(unavailable(live.reason))
+          }
+          controller.signal.addEventListener("abort", aborted)
+          input.watch?.(wake)
+        })
       }
       const methods = Object.fromEntries(
         Object.keys(token.spec.methods).map((name) => [
@@ -780,18 +794,22 @@ function createHost(input: HostInput) {
           return live.status === "active" ? live.value.state() : undefined
         },
         on(name: string, listener: Parameters<IpcClient<IpcSpec>["on"]>[1]) {
-          // Follows the main entry across restarts: each active client gets the listener, removed when it changes.
-          return register(
-            runWithOwner(root, () =>
-              createRoot((dispose) => {
-                useEffect(() => {
-                  const live = read()
-                  if (live.status === "active") live.value.on(name, listener)
-                }, [])
-                return dispose
-              }),
-            ) ?? (() => {}),
-          )
+          // Follows the main entry across restarts: each active client gets the listener,
+          // and a change detaches it from the client it was attached to.
+          let detach: (() => void) | undefined
+          const attach = () => {
+            detach?.()
+            detach = undefined
+            const live = read()
+            if (live.status === "active") detach = live.value.on(name, listener)
+          }
+          attach()
+          const unwatch = () => attach()
+          input.watch?.(unwatch)
+          return register(() => {
+            input.unwatch?.(unwatch)
+            detach?.()
+          })
         },
       })
 
@@ -812,13 +830,11 @@ function createHost(input: HostInput) {
       add<T>(registry: Registry<T>, item: T | (() => T | undefined)) {
         if (late()) return () => {}
 
-        // Promise callbacks may have no owner; fall back to the plugin root.
-        const read =
-          // SAFETY: a function item is the SDK's reactive form; registries take no function values.
-          // oxlint-disable-next-line anti-slop/no-runtime-typeof -- see SAFETY above
-          typeof item === "function"
-            ? runWithOwner(getOwner() ?? root, () => useMemo(item as () => T | undefined, []))
-            : () => item
+        // A function item is the SDK's reactive form: registries read it on every render,
+        // so a plugin's own subscription drives the value.
+        // SAFETY: the SDK registers a read function where a registry takes a value.
+        // oxlint-disable-next-line anti-slop/no-runtime-typeof -- see SAFETY above
+        const read = typeof item === "function" ? (item as () => T | undefined) : () => item
         const key = `${plugin}/${++sequence.value}`
         setState("entries", registry.id, (entries = []) => [
           ...entries,
@@ -830,7 +846,7 @@ function createHost(input: HostInput) {
           },
         ])
         return register(() =>
-          setState("entries", registry.id, (entries = []) => entries.filter((entry) => entry.key !== key)),
+          setState("entries", registry.id, (entries: Contribution[] = []) => entries.filter((entry) => entry.key !== key)),
         )
       },
       list,
@@ -867,7 +883,7 @@ function createHost(input: HostInput) {
       },
       plural(key: string, count: number, params?: Record<string, string | number | boolean>) {
         const current = messages()
-        const template = current[`${key}.${pluralCategory(language.intl(), count)}`] ?? current[`${key}.other`]
+        const template = current[`${key}.${pluralCategory(language.intl, count)}`] ?? current[`${key}.other`]
         if (template !== undefined)
           return resolveTemplate(template, {
             ...params,
@@ -950,7 +966,7 @@ function createHost(input: HostInput) {
           cleanups.clear()
           Object.entries(state.entries).forEach(([registry, entries]) => {
             if (!entries?.some((entry) => entry.plugin === plugin)) return
-            setState("entries", registry, (list = []) => list.filter((entry) => entry.plugin !== plugin))
+            setState("entries", registry, (list: Contribution[] = []) => list.filter((entry) => entry.plugin !== plugin))
           })
         })()
         // A throwing onCleanup in the plugin's root must not stop the host disposing the rest.
@@ -980,7 +996,7 @@ function createHost(input: HostInput) {
 
   // Tells the startup gate as each plugin it waits for settles.
   useEffect(() => {
-    const gate = startup.state()
+    const gate = startup.state
     if (gate.status !== "activating") return
     const current = machine
     gate.pending.forEach((id) => {
@@ -1000,13 +1016,13 @@ function createHost(input: HostInput) {
   return {
     state,
     /** The app interface renders. Once open it stays open, so enabling or reloading a plugin never unmounts it. */
-    ready: useMemo(() => selectHostReady(startup.state()), []),
+    ready: useMemo(() => selectHostReady(startup.state), []),
     /** The contributed servers are known too, which the desktop app waits for. */
-    serversReady: useMemo(() => selectServersReady(startup.state()), []),
+    serversReady: useMemo(() => selectServersReady(startup.state), []),
     /** The plugins main lists; empty on the web and until main answers. */
-    installed: useMemo(() => selectInstalled(startup.state()), []),
+    installed: useMemo(() => selectInstalled(startup.state), []),
     /** A plugin's main entry cannot answer. Reactive. */
-    mainFailed: (id: string) => selectMainFailed(startup.state(), id),
+    mainFailed: (id: string) => selectMainFailed(startup.state, id),
     /** Reports what the startup gate waits for. */
     gate: startup.dispatch,
     list,

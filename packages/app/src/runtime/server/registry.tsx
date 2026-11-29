@@ -2,7 +2,10 @@
 import { createSimpleContext } from "@aicraft/ui/context";
 import { useLanguage } from "@/runtime/i18n/language";
 import { useMemo } from "react";
-import { Persist, persisted } from "@/runtime/persistence/storage";
+import { mutate } from "@aicraft/ui/state"
+import { Persist, persisted } from "@/runtime/persistence/storage"
+import type { SetStoreFunction } from "@/runtime/persistence/set-store"
+import type { Store } from "@aicraft/ui/state";
 import { ServerScope } from "@/runtime/server/scope";
 import type { PluginServerStatus } from "./plugin-machine";
 import { ServerHttp, ServerHttpBase, ServerKey, ServerState } from "./persistence";
@@ -41,7 +44,7 @@ function loopbackOrigin(url: string) {
 // Project data comes from the server; this keeps which projects this client has used and the last one.
 export function createServerProjects(input: {
   scope: () => ServerScope;
-  store: Store<StoredState>;
+  store: StoredState & Store<StoredState>;
   setStore: SetStoreFunction<StoredState>;
 }) {
   const used = () => input.store.usedProjectIDs[input.scope()] ?? [];
@@ -74,7 +77,10 @@ export function createServerProjects(input: {
       const scope = input.scope();
       (() => {
         use(projectIDs);
-        input.setStore("projects", reconcile(Object.fromEntries(Object.entries(input.store.projects).filter(([key]) => key !== scope))));
+        input.setStore(
+          "projects",
+          Object.fromEntries(Object.entries(input.store.projects).filter(([key]) => key !== scope)),
+        );
       })();
     }
   };
@@ -230,9 +236,7 @@ export const {
         hidden: store.hidden
       })) {
         const key = ServerConnection.key(conn);
-        if (store.hidden[key]) mutate(store, d => {
-          d.hidden = false;
-        });
+        if (store.hidden[key]) setStore("hidden", key, false);
       }
     }
     function add(input: ServerConnection.Http) {
@@ -249,13 +253,9 @@ export const {
       return (() => {
         const existing = store.list.findIndex(x => x.http.url === url_);
         if (existing !== -1) {
-          mutate(store, d => {
-            d.list = conn;
-          });
+          setStore("list", existing, conn);
         } else {
-          mutate(store, d => {
-            d.list = conn;
-          });
+          setStore("list", store.list.length, conn);
         }
         return conn;
       })();
@@ -276,9 +276,7 @@ export const {
     function setHidden(key: ServerConnection.Key, hidden: boolean) {
       // Home always lists at least one server, so hiding the only shown one does nothing.
       if (hidden && visibleServers.every(conn => ServerConnection.key(conn) === key)) return;
-      mutate(store, d => {
-        d.hidden = hidden;
-      });
+      setStore("hidden", key, hidden);
     }
     function canRemove(key: ServerConnection.Key) {
       return canRemoveServer({
@@ -345,9 +343,7 @@ export const {
         return current(conn) && label(conn) !== text ? text : undefined;
       },
       setHostname(key: ServerConnection.Key, hostname: string) {
-        if (store.hostnames[key] !== hostname) mutate(store, d => {
-          d.hostnames = hostname;
-        });
+        if (store.hostnames[key] !== hostname) setStore("hostnames", key, hostname);
       },
       projects: {
         forServer: projectsForServer

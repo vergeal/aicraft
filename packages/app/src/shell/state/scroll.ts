@@ -1,5 +1,6 @@
 /** @jsxImportSource react */
 import { createStore } from "@aicraft/ui/react"
+import { produce } from "immer"
 import {
   INITIAL_SCROLL_PERSISTENCE_STATE,
   isScrollPersistenceDisposed,

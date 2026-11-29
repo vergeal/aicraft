@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { JSX, Suspense, lazy, useEffect, useMemo } from "react"
-import { ParentProps } from "@aicraft/ui/react"
+import { ParentProps, useMediaQuery } from "@aicraft/ui/react"
 import { useDialog } from "@aicraft/ui/context/dialog"
 import { ToastRegion } from "@/shell/notifications/toast"
 import { UploadToastHost } from "@/composer/attachments/uploads"
@@ -132,7 +132,7 @@ function ReplicaLayer(props: ParentProps) {
     }
     return node
   }, [])
-  const mobile = createMediaQuery("(max-width: 767px)")
+  const mobile = useMediaQuery("(max-width: 767px)")
   const sessionInbox = createSessionInbox()
   const pendingInbox = () =>
     sessionInbox
@@ -243,7 +243,7 @@ function ReplicaLayer(props: ParentProps) {
   const sidebarOpen = () => preferences.appearance.sidebarOpen()
   const toggleSidebar = () => preferences.appearance.setSidebarOpen(!sidebarOpen())
   // Settings ships its own category column and search, so the navigation sidebar would duplicate it.
-  const showSidebar = () => !mobile() && sidebarOpen() && layout.route().type !== "settings"
+  const showSidebar = () => !mobile && sidebarOpen() && layout.route().type !== "settings"
   const welcome = () => layout.route().type === "home"
   // A new chat keeps the window bar as a draggable strip only: no history controls, title or usage readout above the
   // welcome, so the empty state starts at the brand mark instead of under a toolbar.
@@ -382,7 +382,7 @@ function ReplicaLayer(props: ParentProps) {
         </main>
       </div>
 
-      {mobile() && (
+      {mobile && (
         <nav
           data-slot="destination-bar"
           className="relative z-10 flex shrink-0 items-stretch border-t border-[var(--color-divider)] bg-[var(--color-titlebar)] px-2 pt-1 pb-[env(safe-area-inset-bottom,0px)] [height:calc(52px+env(safe-area-inset-bottom,0px))] [&_[data-slot=destination-toggle]]:h-full [&_button]:h-full"

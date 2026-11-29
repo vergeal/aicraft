@@ -1,18 +1,19 @@
 /** @jsxImportSource react */
 import { createPortal } from "react-dom"
 import { clsx } from "clsx"
-import { useEffect, useMemo } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Accessor } from "@aicraft/ui/react"
 import { Schema } from "effect"
 import { useNavigate } from "react-router"
-import { DragDropProvider, PointerSensor } from "@dnd-kit/solid"
-import { isSortable, useSortable } from "@dnd-kit/solid/sortable"
+import { DragDropProvider, PointerSensor } from "@dnd-kit/react"
+import { isSortable, useSortable } from "@dnd-kit/react/sortable"
 import { Accessibility, Feedback, PointerActivationConstraints } from "@dnd-kit/dom"
 import { RestrictToVerticalAxis } from "@dnd-kit/abstract/modifiers"
 import { RestrictToElement } from "@dnd-kit/dom/modifiers"
 import { Button } from "@aicraft/ui/button"
 import { useDialog } from "@aicraft/ui/context/dialog"
 import { Dialog, DialogFooter, DialogHeader, DialogTitleGroup } from "@aicraft/ui/dialog"
+import { Menu } from "@aicraft/ui/menu"
 import { Icon } from "@aicraft/ui/icon"
 import { InlineInput } from "@aicraft/ui/inline-input"
 import { Tooltip } from "@aicraft/ui/tooltip"
@@ -210,19 +211,11 @@ function SessionRow(props: {
   // The row is the sortable element itself: dnd-kit refuses a drag that starts on a row's own pressed
   // button when that button is only a descendant of a different element.
   const sortable = useSortable({
-    get id() {
-      return props.entry().key
-    },
-    get index() {
-      return props.index
-    },
-    get group() {
-      return props.group
-    },
-    get data() {
-      return {
-        group: props.group,
-      }
+    id: props.entry().key,
+    index: props.index,
+    group: props.group,
+    data: {
+      group: props.group,
     },
     accept: (source) => {
       const group = String(source.data?.group ?? "")
@@ -232,9 +225,9 @@ function SessionRow(props: {
       return !!props.crossProject && group.startsWith(`${RECENT_GROUP}:`)
     },
   })
-  const nativeMenu = () => !!platform.showContextMenu
-  const [renaming, setRenaming] = createSignal(false)
-  let label!: HTMLSpanElement
+  const nativeMenu = !!platform.showContextMenu
+  const [renaming, setRenaming] = useState(false)
+  const label = useRef<HTMLSpanElement | null>(null)
   const project = () => props.entry().ctx.projects.forSession(props.entry().session)
 
   /** An archived row is kept visible only so it can be unarchived, so it never reopens the conversation. */
@@ -263,24 +256,25 @@ function SessionRow(props: {
     })
   }
   useEffect(() => {
-    const value = sessionLabel(props.entry().session)
-    if (!label || renaming) return
-    label.textContent = value
-  }, [renaming])
+    const node = label.current
+    if (!node || renaming) return
+    node.textContent = sessionLabel(props.entry().session)
+  }, [renaming, props.entry])
   const startRename = () => {
-    if (renaming) return
-    label.textContent = sessionLabel(props.entry().session)
+    const node = label.current
+    if (renaming || !node) return
+    node.textContent = sessionLabel(props.entry().session)
     setRenaming(true)
     requestAnimationFrame(() => {
-      label.focus()
+      node.focus()
       const range = document.createRange()
-      range.selectNodeContents(label)
+      range.selectNodeContents(node)
       const selection = window.getSelection()
       selection?.removeAllRanges()
       selection?.addRange(range)
     })
   }
-  const beginRename = (event: MouseEvent) => {
+  const beginRename = (event: React.MouseEvent<HTMLSpanElement>) => {
     event.preventDefault()
     event.stopPropagation()
     startRename()
@@ -289,9 +283,10 @@ function SessionRow(props: {
     if (!renaming) return
     const entry = props.entry()
     const original = sessionLabel(entry.session)
-    const next = (label.textContent ?? "").trim()
+    const node = label.current
+    const next = (node?.textContent ?? "").trim()
     setRenaming(false)
-    label.textContent = original
+    if (node) node.textContent = original
     if (!save || !next || next === original) return
     const ctx = entry.ctx
     const id = entry.session.id
@@ -450,28 +445,21 @@ function SessionRow(props: {
   }
   useEffect(() => {
     if (!renaming) return
-    const cleanup = makeEventListener(
-      document,
-      "pointerdown",
-      (event) => {
-        const target = event.target
-        if (!(target instanceof Node)) return
-        if (label.contains(target)) return
-        // A pointer that lands before the editor took focus belongs to whatever is still closing, not to
-        // an outside click on the editor.
-        if (document.activeElement !== label) return
-        void commit(true)
-      },
-      {
-        capture: true,
-      },
-    )
-    useEffect(() => {
-      return cleanup
-    }, [])
+    const node = label.current
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target
+      if (!(target instanceof Node)) return
+      if (node?.contains(target)) return
+      // A pointer that lands before the editor took focus belongs to whatever is still closing, not to
+      // an outside click on the editor.
+      if (document.activeElement !== node) return
+      void commit(true)
+    }
+    document.addEventListener("pointerdown", onPointerDown, { capture: true })
+    return () => document.removeEventListener("pointerdown", onPointerDown, { capture: true })
   }, [renaming])
   return (
-    <Menu.Context modal={false}>
+    <Menu.Context>
       <Menu.Context.Trigger
         as="div"
         ref={sortable.ref}
@@ -482,30 +470,31 @@ function SessionRow(props: {
         data-state={props.active() ? "pressed" : undefined}
         data-sortable-key={props.entry().key}
         data-sortable-group={props.group}
-        data-dragging={sortable.isDragging() ? "" : undefined}
+        data-dragging={sortable.isDragging ? "" : undefined}
         data-drop-target={props.dropEdge?.()}
         data-renaming={renaming ? "" : undefined}
         data-archived={archived() ? "" : undefined}
         title={createdByTitle()}
         role="button"
         tabIndex={renaming ? undefined : 0}
-        className={`${ROW} outline-none focus-visible:[box-shadow:inset_0_0_0_1px_var(--color-icon-secondary)]`}
-        className={clsx({
-          "cursor-default": archived(),
-        })}
+        className={clsx(
+          ROW,
+          "outline-none focus-visible:[box-shadow:inset_0_0_0_1px_var(--color-icon-secondary)]",
+          { "cursor-default": archived() },
+        )}
         onClick={() => {
           if (renaming || archived()) return
           props.onOpen(props.entry())
         }}
         onContextMenu={(event) => {
-          if (!nativeMenu()) return
+          if (!nativeMenu) return
           event.preventDefault()
           void showNativeMenu({
             x: event.clientX,
             y: event.clientY,
           })
         }}
-        onKeyDown={(event: KeyboardEvent) => {
+        onKeyDown={(event: React.KeyboardEvent<HTMLDivElement>) => {
           if (renaming || archived() || event.key !== "Enter") return
           event.preventDefault()
           props.onOpen(props.entry())
@@ -513,11 +502,10 @@ function SessionRow(props: {
       >
         <Icon name="bubble-5" className="size-4 shrink-0 text-[var(--color-icon-secondary)]" />
         <span
-          ref={(el) => { if (el) label = el }}
+          ref={label}
           data-slot="replica-row-title"
           dir="auto"
-          className="min-w-0 flex-1 outline-none"
-          className={clsx({
+          className={clsx("min-w-0 flex-1 outline-none", {
             truncate: !renaming,
             "cursor-text select-text": renaming,
             "text-[var(--color-text-tertiary)]": archived(),
@@ -647,24 +635,24 @@ function ProjectRow(props: {
     group().project ?? {
       worktree: directory(),
     }
-  const [renaming, setRenaming] = createSignal(false)
-  const [draft, setDraft] = createSignal("")
-  const [saving, setSaving] = createSignal(false)
-  let row!: HTMLDivElement
-  let input: HTMLInputElement | undefined
+  const [renaming, setRenaming] = useState(false)
+  const [draft, setDraft] = useState("")
+  const [saving, setSaving] = useState(false)
+  const row = useRef<HTMLDivElement | null>(null)
+  const input = useRef<HTMLInputElement | null>(null)
   const startRename = () => {
     if (renaming) return
     setDraft(group().name)
     setRenaming(true)
     requestAnimationFrame(() => {
-      input?.focus()
-      input?.select()
+      input.current?.focus()
+      input.current?.select()
     })
   }
   const endRename = () => {
     setRenaming(false)
     setSaving(false)
-    requestAnimationFrame(() => row.focus())
+    requestAnimationFrame(() => row.current?.focus())
   }
   const commitRename = async () => {
     if (saving) return
@@ -746,19 +734,19 @@ function ProjectRow(props: {
     else if (chosen === "settings") props.actions.edit(conn, target())
   }
   return (
-    <Menu.Context modal={false}>
+    <Menu.Context>
       <Menu.Context.Trigger
         as="div"
         data-replica-control
-        ref={(element: HTMLDivElement) => {
-          row = element
+        ref={(element: HTMLDivElement | null) => {
+          row.current = element
           sortable.ref(element)
         }}
         data-slot="replica-project-row"
         data-state={props.active() ? "active" : undefined}
         data-sortable-key={`project:${props.project().key}`}
         data-sortable-group={PROJECT_GROUP}
-        data-dragging={sortable.isDragging() ? "" : undefined}
+        data-dragging={sortable.isDragging ? "" : undefined}
         data-drop-target={props.dropEdge()}
         aria-expanded={!props.folded()}
         role="button"
@@ -769,14 +757,14 @@ function ProjectRow(props: {
           props.onToggle()
         }}
         onContextMenu={(event) => {
-          if (!nativeMenu()) return
+          if (!nativeMenu) return
           event.preventDefault()
           void showNativeMenu({
             x: event.clientX,
             y: event.clientY,
           })
         }}
-        onKeyDown={(event: KeyboardEvent) => {
+        onKeyDown={(event: React.KeyboardEvent<HTMLDivElement>) => {
           if (renaming || event.key !== "Enter") return
           event.preventDefault()
           props.onToggle()
@@ -799,7 +787,7 @@ function ProjectRow(props: {
             onInput={(event) => setDraft(event.currentTarget.value)}
             onKeyDown={(event) => {
               event.stopPropagation()
-              if (event.isComposing || event.keyCode === 229) return
+              if (event.nativeEvent.isComposing || event.keyCode === 229) return
               if (event.key === "Enter") {
                 event.preventDefault()
                 void commitRename()
@@ -1000,11 +988,11 @@ function ConversationNav() {
   })
 
   // The workspace head's archive toggle: archived rows stay out of the list until the user asks to see them.
-  const [showArchived, setShowArchived] = createSignal(false)
+  const [showArchived, setShowArchived] = useState(false)
 
   // Where the insertion line goes while a row is being dragged. dnd-kit reports the dragged row itself as the
   // operation target, so the slot comes from the pointer: the row stack under it, minus the row being carried.
-  const [dropSlot, setDropSlot] = createSignal<
+  const [dropSlot, setDropSlot] = useState<
     | {
         key: string
         edge: "start" | "end"
@@ -1015,7 +1003,7 @@ function ConversationNav() {
   // The index the visible slot was last computed for: a pointer move that does not resolve another index keeps the
   // frame as it is instead of reading the list's layout again.
   let lastSlotIndex = ""
-  const slotEdge = (key: string) => (dropSlot?.key === key ? dropSlot?.edge : undefined)
+  const slotEdge = (key: string) => (dropSlot?.key === key ? dropSlot.edge : undefined)
 
   // Pinned sessions live in their own section above the tree, in pin order, so pinning reads as a promotion instead
   // of a badge. The project tree leaves them out of its rows.
@@ -1023,9 +1011,9 @@ function ConversationNav() {
 
   // A dragged order wins for the sessions it lists. A session that arrives afterwards joins the top in creation
   // order, so sending a message never reorders the list under the pointer.
-  const recent = useMemo(() => {
+  const recent = (() => {
     // Archiving keeps the session in the local store, so the row leaves the list until the archive toggle asks for it.
-    const list = inbox.entries().filter((entry) => showArchived || !inboxArchived(entry))
+    const list = inbox.entries.filter((entry) => showArchived || !inboxArchived(entry))
     const byID = new Map(list.map((entry) => [entry.session.id, entry]))
     const ranked = new Set(order.recent)
     const fresh = list
@@ -1046,13 +1034,13 @@ function ConversationNav() {
       if (current) ordered.push(current)
     }
     return ordered
-  }, [showArchived])
+  })()
 
   /** Pinned rows in pin order; a pin whose session has not loaded yet simply has no row. */
-  const pinnedEntries = useMemo(() => {
+  const pinnedEntries = (() => {
     const byID = new Map(recent.map((entry) => [entry.session.id, entry]))
     return pins.ids().flatMap((id) => byID.get(id) ?? [])
-  }, [recent])
+  })()
 
   /**
    * The recent list read as a project tree: one folder row per project with its sessions underneath. A project the
@@ -1180,7 +1168,7 @@ function ConversationNav() {
   // tabs exactly the way the row menu would. The picker sees a snapshot taken here: the live list re-sorts on every
   // activity tick and sheds archived rows, which would shuffle the checkboxes under the pointer.
   const bulkArchive = () => {
-    const snapshot = [...inbox.entries()]
+    const snapshot = [...inbox.entries]
     dialog.show(() => (
       <BulkArchiveDialog
         entries={snapshot}
@@ -1397,7 +1385,7 @@ function ConversationNav() {
             // A conversation dropped into another project's list moves into that folder: the server changes the
             // session's directory and records the switch, so the agent learns its working directory changed.
             if (group !== sourceGroup) {
-              const entry = inbox.byKey().get(String(source.id))
+              const entry = inbox.byKey.get(String(source.id))
               const target = projectGroups.find((item) => projectSessionGroup(item.key) === group)
               if (!sourceGroup.startsWith(`${RECENT_GROUP}:`) || !entry || !target) return
 
@@ -1489,8 +1477,7 @@ function ConversationNav() {
           )}
           {projectGroups.length > 0 && (
             <div
-              className="flex flex-col gap-[2px]"
-              className={clsx({
+              className={clsx("flex flex-col gap-[2px]", {
                 "mt-3": pinnedEntries.length > 0,
               })}
             >

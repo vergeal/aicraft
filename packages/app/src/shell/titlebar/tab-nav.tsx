@@ -7,6 +7,7 @@ import { initialTabNavState, transitionTabNav, type TabNavEvent, type TabNavStat
 import { Predicate } from "effect"
 import { ActivityRing } from "@aicraft/ui/activity-ring"
 import { IconButton } from "@aicraft/ui/icon-button"
+import { Menu } from "@aicraft/ui/menu"
 import { Icon } from "@aicraft/ui/icon"
 import { useServerCtx } from "@/runtime/server/runtime"
 import { useLanguage } from "@/runtime/i18n/language"
@@ -258,8 +259,7 @@ export function TabNavItem(
       data-orientation={props.orientation ?? "horizontal"}
       data-title-overflow={titleOverflowing}
       data-editing={editing()}
-      className="group relative flex h-7 w-full min-w-0 select-none flex-row items-center gap-1.5 overflow-hidden whitespace-nowrap rounded-full px-1.5 [container-type:inline-size]"
-      className={clsx({
+      className={clsx("group relative flex h-7 w-full min-w-0 select-none flex-row items-center gap-1.5 overflow-hidden whitespace-nowrap rounded-full px-1.5 [container-type:inline-size]", {
         invisible: props.hidden,
       })}
       data-active={props.active}
@@ -338,8 +338,7 @@ export function TabNavItem(
           data-slot="tab-title"
           data-titlebar-tab-title
           dir="auto"
-          className="min-w-0 flex-1 outline-none leading-4"
-          className={clsx({
+          className={clsx("min-w-0 flex-1 outline-none leading-4", {
             "overflow-hidden text-clip whitespace-nowrap": !editing(),
             "select-text": editing(),
           })}
@@ -519,8 +518,7 @@ export function DraftTabItem(
         data-active={props.active}
         data-dragging={props.dragging}
         data-state={props.active || props.pressed ? "pressed" : undefined}
-        className="group relative flex h-7 w-full min-w-0 flex-row items-center gap-1.5 overflow-hidden rounded-full px-1.5 [container-type:inline-size] whitespace-nowrap"
-        className={clsx({
+        className={clsx("group relative flex h-7 w-full min-w-0 flex-row items-center gap-1.5 overflow-hidden rounded-full px-1.5 [container-type:inline-size] whitespace-nowrap", {
           invisible: props.hidden,
         })}
         onMouseDown={(event) => {

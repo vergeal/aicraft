@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { QueryClient } from "@tanstack/react-query";
 import { Aicraft, type LocationGetInput } from "@aicraft/client/promise";
 import { createStore } from "@aicraft/ui/react";
+import { mutate } from "@aicraft/ui/state"
 import { bootstrapGlobal, inferHomeDirectory, loadPathQuery, loadProjectsQuery } from "./bootstrap";
 import { ServerScope } from "@/runtime/server/scope";
 import type { ServerApi } from "@/runtime/server/api";

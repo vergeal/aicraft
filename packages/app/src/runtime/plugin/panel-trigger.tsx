@@ -104,8 +104,7 @@ export function PanelTrigger(props: {
   return (
     <div
       data-pane-tab={props.value}
-      className="h-full flex items-center"
-      className={clsx({
+      className={clsx("h-full flex items-center", {
         "opacity-40": props.dragging,
       })}
       onPointerDown={(event) => {

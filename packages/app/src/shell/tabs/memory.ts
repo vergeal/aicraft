@@ -1,10 +1,9 @@
 /** @jsxImportSource react */
-import { createRoot } from "@aicraft/ui/react"
 type Entry = {
   value: unknown
   dispose: VoidFunction
 }
-export function createTabMemory(owner: Owner | null) {
+export function createTabMemory() {
   const entries = new Map<string, Map<string, Entry>>()
   const remove = (key: string) => {
     const state = entries.get(key)
@@ -21,13 +20,8 @@ export function createTabMemory(owner: Owner | null) {
       if (!entries.has(key)) entries.set(key, state)
       const existing = state.get(name)
       if (existing) return existing.value as T
-      const entry = createRoot(
-        (dispose) => ({
-          value: init(),
-          dispose,
-        }),
-        owner,
-      )
+      // A cached value lives until the map drops it; nothing else owns its teardown.
+      const entry: Entry = { value: init(), dispose: () => state.delete(name) }
       state.set(name, entry)
       return entry.value
     },

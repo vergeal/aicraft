@@ -26,8 +26,7 @@ function TitlebarItemButton(props: { item: TitlebarItem; vertical?: boolean }) {
   const label = () => (
     <span
       data-slot="titlebar-update-label"
-      className="shrink-0 whitespace-nowrap text-[12px] leading-4 text-v2-text-text-accent [font-weight:530] opacity-0 motion-safe:transition-all duration-150 ease-out group-hover:opacity-100 group-hover:translate-x-0 group-focus-within:opacity-100 group-focus-within:translate-x-0 motion-reduce:translate-x-0"
-      className={clsx({
+      className={clsx("shrink-0 whitespace-nowrap text-[12px] leading-4 text-v2-text-text-accent [font-weight:530] opacity-0 motion-safe:transition-all duration-150 ease-out group-hover:opacity-100 group-hover:translate-x-0 group-focus-within:opacity-100 group-focus-within:translate-x-0 motion-reduce:translate-x-0", {
         "ms-px me-4 -translate-x-2 rtl:translate-x-2": props.vertical,
         "ms-2 me-px translate-x-2 rtl:-translate-x-2": !props.vertical,
       })}
@@ -40,16 +39,14 @@ function TitlebarItemButton(props: { item: TitlebarItem; vertical?: boolean }) {
   return (
     <div
       data-slot="titlebar-update"
-      className="group relative shrink-0 rounded-full bg-v2-background-bg-deep transition-[width] duration-150 ease-out [interpolate-size:allow-keywords] hover:z-30 hover:w-fit focus-within:z-30 focus-within:w-fit motion-reduce:transition-none"
-      className={clsx({
+      className={clsx("group relative shrink-0 rounded-full bg-v2-background-bg-deep transition-[width] duration-150 ease-out [interpolate-size:allow-keywords] hover:z-30 hover:w-fit focus-within:z-30 focus-within:w-fit motion-reduce:transition-none", {
         "h-7 w-7 self-start": props.vertical,
         "me-3 h-5 w-5": !props.vertical,
       })}
     >
       <button
         type="button"
-        className="relative z-10 flex h-full w-full items-center overflow-hidden rounded-full text-v2-icon-icon-accent transition-[background-color] duration-150 ease-out focus-visible:outline-none disabled:opacity-60 motion-reduce:transition-none [app-region:no-drag]"
-        className={clsx({
+        className={clsx("relative z-10 flex h-full w-full items-center overflow-hidden rounded-full text-v2-icon-icon-accent transition-[background-color] duration-150 ease-out focus-visible:outline-none disabled:opacity-60 motion-reduce:transition-none [app-region:no-drag]", {
           "justify-start": props.vertical,
           "justify-end": !props.vertical,
         })}
@@ -61,8 +58,7 @@ function TitlebarItemButton(props: { item: TitlebarItem; vertical?: boolean }) {
       >
         {!props.vertical && label()}
         <span
-          className="flex shrink-0 items-center justify-center"
-          className={clsx({
+          className={clsx("flex shrink-0 items-center justify-center", {
             "size-7": props.vertical,
             "size-5": !props.vertical,
           })}

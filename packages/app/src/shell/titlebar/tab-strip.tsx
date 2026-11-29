@@ -2,8 +2,8 @@
 import { clsx } from "clsx"
 import { useEffect, useMemo } from "react"
 import { createStore } from "@aicraft/ui/react"
-import { DragDropProvider, PointerSensor } from "@dnd-kit/solid"
-import { isSortable, useSortable } from "@dnd-kit/solid/sortable"
+import { DragDropProvider, PointerSensor } from "@dnd-kit/react"
+import { isSortable, useSortable } from "@dnd-kit/react/sortable"
 import { Accessibility, AutoScroller, Feedback, PointerActivationConstraints } from "@dnd-kit/dom"
 import { RestrictToHorizontalAxis, RestrictToVerticalAxis } from "@dnd-kit/abstract/modifiers"
 import { RestrictToElement } from "@dnd-kit/dom/modifiers"
@@ -73,8 +73,7 @@ function SessionTabSlot(
       data-tab-key={props.id}
       data-active={props.active}
       data-orientation={props.orientation}
-      className="relative flex"
-      className={clsx({
+      className={clsx("relative flex", {
         "w-56 min-w-7 max-w-56 flex-shrink": props.orientation === "horizontal",
         "w-full shrink-0": props.orientation === "vertical",
       })}
@@ -371,8 +370,7 @@ function DraftTabSlot(
       data-tab-key={props.id}
       data-active={props.active}
       data-orientation={props.orientation}
-      className="relative flex"
-      className={clsx({
+      className={clsx("relative flex", {
         "w-56 min-w-7 max-w-56 flex-shrink": props.orientation === "horizontal",
         "w-full shrink-0": props.orientation === "vertical",
       })}
@@ -516,8 +514,7 @@ export function TitlebarTabStrip(props: {
     <div
       data-slot={vertical() ? "vertical-tabs" : "titlebar-tabs"}
       data-orientation={vertical() ? "vertical" : "horizontal"}
-      className="relative min-w-0"
-      className={clsx({
+      className={clsx("relative min-w-0", {
         "min-h-0 overflow-hidden": vertical(),
       })}
     >
@@ -525,8 +522,7 @@ export function TitlebarTabStrip(props: {
         ref={(el) => { if (el) scrollRef = el }}
         data-slot={vertical() ? "vertical-tabs-scroll" : "titlebar-tabs-scroll"}
         data-scrollable
-        className="flex min-w-0 no-scrollbar [app-region:no-drag]"
-        className={clsx({
+        className={clsx("flex min-w-0 no-scrollbar [app-region:no-drag]", {
           "flex-row items-center gap-1.5 overflow-x-auto": !vertical(),
           "max-h-full flex-col overflow-y-auto overflow-x-hidden": vertical(),
         })}
@@ -616,8 +612,7 @@ export function TitlebarTabStrip(props: {
           <div
             data-titlebar-tab-list
             data-orientation={vertical() ? "vertical" : "horizontal"}
-            className="flex w-full min-w-0"
-            className={clsx({
+            className={clsx("flex w-full min-w-0", {
               "flex-row items-center": !vertical(),
               "flex-col items-stretch": vertical(),
             })}

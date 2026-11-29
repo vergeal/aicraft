@@ -1,7 +1,9 @@
 /** @jsxImportSource react */
-import { useEffect, useMemo } from "react";
-import { Accessor, runWithOwner } from "@aicraft/ui/react";
-import { createStore } from "@aicraft/ui/react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Accessor, useMediaQuery } from "@aicraft/ui/react";
+import { createStore, mutate } from "@aicraft/ui/state";
+import { createSetStore } from "@/runtime/persistence/set-store";
+import type { Store } from "@aicraft/ui/state";
 import type { Schema } from "effect";
 import { useDialog } from "@aicraft/ui/context/dialog";
 import { useTheme } from "@aicraft/ui/theme/context";
@@ -81,10 +83,10 @@ export function createHostApis() {
   const dialog = useDialog();
   const language = useLanguage();
   // The session screen's breakpoint, negated, so no fractional width is both narrow and desktop.
-  const desktop = createMediaQuery("(min-width: 768px)");
-  const narrow = () => !desktop();
-  const systemDark = createMediaQuery("(prefers-color-scheme: dark)");
-  const [attached, setAttached] = createSignal<Attached>();
+  const desktop = useMediaQuery("(min-width: 768px)");
+  const narrow = () => !desktop;
+  const systemDark = useMediaQuery("(prefers-color-scheme: dark)");
+  const [attached, setAttached] = useState<Attached | undefined>(undefined);
   const removed = new Set<(value: {
     server: string;
     directory: string;
@@ -161,17 +163,15 @@ export function createHostApis() {
         };
         const scope = options.scope;
 
-        // Persistence owns effects and resources; code after an await in setup has no owner.
-        return runWithOwner(getOwner() ?? owner, () => {
-          if (!scope || scope === "global") return open(globalStoreTarget(plugin, key, options.from, builtin));
-          const scoped = (connected: Attached | undefined) => connected && open(target(plugin, key, scope, options.from, builtin, connected));
+        if (!scope || scope === "global") return open(globalStoreTarget(plugin, key, options.from, builtin));
+        const scoped = (connected: Attached | undefined) =>
+          connected && open(target(plugin, key, scope, options.from, builtin, connected));
 
-          // A server store opens once the interface mounts. A session store also waits for the session's location, and
-          // opens again in a new directory; the store a run opened disposes with the next run.
-          if (!("session" in scope)) return deferredHandle(useMemo(on(attached, scoped), []));
-          const directory = useMemo(() => scope.session.location?.directory, []);
-          return deferredHandle(useMemo(on([attached, directory], ([connected, value]) => value === undefined ? undefined : scoped(connected)), []));
-        })!;
+        // A server store opens once the interface mounts. A session store also waits for the session's location, and
+        // opens again in a new directory; the store a run opened disposes with the next run.
+        if (!("session" in scope)) return deferredHandle(() => scoped(attached));
+        const directory = scope.session.location?.directory;
+        return deferredHandle(() => (directory === undefined ? undefined : scoped(attached)));
       },
       memory<T extends object>(key: string, options: {
         readonly initial: T;
@@ -249,27 +249,27 @@ export function createHostApis() {
       packaged: platform.plugins?.packaged ?? false
     }),
     locale: () => ({
-      locale: language.intl,
-      direction: language.direction,
+      locale: () => language.intl,
+      direction: () => language.direction,
       setDirection: language.setDirection
     }),
     // Before the interface mounts, the default mono font and the system's color scheme.
     appearance: () => ({
-      font: () => current?.font() ?? terminalFontFamily(undefined),
-      mode: () => current?.mode() ?? (systemDark() ? "dark" : "light")
+      font: () => current()?.font() ?? terminalFontFamily(undefined),
+      mode: () => current()?.mode() ?? (systemDark ? "dark" : "light")
     }),
     router: () => ({
-      routing: () => current?.routing() ?? false,
-      path: () => current?.path() ?? ""
+      routing: () => current()?.routing() ?? false,
+      path: () => current()?.path() ?? ""
     }),
     keybinds: () => ({
-      keybind: command => current?.keybind(command) ?? [],
+      keybind: command => current()?.keybind(command) ?? [],
       keys: bind => formatKeybindParts(bind, language.t),
-      matches: (command, event) => current?.matches(command, event) ?? false
+      matches: (command, event) => current()?.matches(command, event) ?? false
     }),
     servers: () => ({
-      list: () => current?.servers() ?? [],
-      get: id => current?.server(id)
+      list: () => current()?.servers() ?? [],
+      get: id => current()?.server(id)
     }),
     workspaces: (_plugin, _owner, _context, register) => ({
       on(_event, handler) {
@@ -280,12 +280,12 @@ export function createHostApis() {
       }
     }),
     sessions: () => ({
-      list: () => current?.sessions() ?? [],
-      current: () => current?.current()
+      list: () => current()?.sessions() ?? [],
+      current: () => current()?.current()
     }),
     // Before the interface mounts, no tabs are listed and writes wait for it.
     tabs: () => ({
-      list: () => current?.tabs.list() ?? [],
+      list: () => current()?.tabs.list() ?? [],
       open: (session, options) => write(value => value.tabs.open(session, options)),
       focus: key => write(value => value.tabs.focus(key)),
       move: (key, index) => write(value => value.tabs.move(key, index)),
@@ -308,9 +308,9 @@ export function createHostApis() {
         });
         const dismiss = () => void toaster.dismiss(id);
 
-        // Under the plugin's root owner, so the toast closes with the plugin, not with the component that showed it.
+        // Registered with the plugin, so the toast closes with it, not with the component that showed it.
         return {
-          dismiss: runWithOwner(owner, () => register(dismiss)) ?? dismiss
+          dismiss: register(dismiss)
         };
       },
       progress(options) {
@@ -322,8 +322,8 @@ export function createHostApis() {
           persistent: true
         });
         let id = show(options.current);
-        // Under the plugin's root owner, so the toast closes with the plugin.
-        runWithOwner(owner, () => register(() => void toaster.dismiss(id)));
+        // Registered with the plugin, so the toast closes with it.
+        register(() => void toaster.dismiss(id));
         return {
           update(current, next) {
             total = next ?? total;
@@ -377,32 +377,32 @@ export function createHostApis() {
     }),
     screen: () => ({
       current: () => {
-        const attached = current;
-        return attached?.current() ? attached.screen() : undefined;
+        const value = current();
+        return value?.current() ? value.screen() : undefined;
       }
     }),
     // Before the interface mounts, reads return what an empty layout holds and writes wait for it.
     layout: plugin => ({
       narrow,
-      ready: () => current?.layout.ready() ?? false,
+      ready: () => current()?.layout.ready() ?? false,
       open: (key, session, options) => write(value => value.layout.open(key, session, options)),
       close: (key, session) => write(value => value.layout.close(key, session)),
       toggle: (key, session) => write(value => value.layout.toggle(key, session)),
       hide: (key, session) => write(value => value.layout.hide(key, session)),
-      state: (key, session) => current?.layout.state(key, session) ?? "closed",
-      stored: session => current?.layout.stored(plugin, session) ?? [],
+      state: (key, session) => current()?.layout.state(key, session) ?? "closed",
+      stored: session => current()?.layout.stored(plugin, session) ?? [],
       side: {
-        opened: session => current?.layout.side.opened(session) ?? false,
+        opened: session => current()?.layout.side.opened(session) ?? false,
         toggle: session => write(value => value.layout.side.toggle(session)),
-        menu: () => current?.layout.side.menu() ?? [],
-        width: panel => current?.layout.side.width(`${plugin}:${panel}`),
+        menu: () => current()?.layout.side.menu() ?? [],
+        width: panel => current()?.layout.side.width(`${plugin}:${panel}`),
         resize: (panel, width) => write(value => value.layout.side.resize(`${plugin}:${panel}`, width))
       },
       sidebar: {
-        opened: () => current?.layout.sidebar.opened() ?? true
+        opened: () => current()?.layout.sidebar.opened() ?? true
       },
       scroll: {
-        get: (session, key) => current?.layout.scroll.get(session, key),
+        get: (session, key) => current()?.layout.scroll.get(session, key),
         set: (session, key, value) => write(connected => connected.layout.scroll.set(session, key, value))
       },
       settings: page => write(value => value.settings(page)),
@@ -463,19 +463,18 @@ export function createPluginAttachment(apis: HostApis) {
   const platform = usePlatform();
   const theme = useTheme();
   const menu = createSessionPanelMenu();
-  const desktop = createMediaQuery("(min-width: 768px)");
-  const narrow = () => !desktop();
+  const desktop = useMediaQuery("(min-width: 768px)");
+  const narrow = () => !desktop;
   // The mounted session screen, from its first render, and its object for the session it routes once it has mounted;
   // one screen is mounted at a time.
-  const [screen, setScreen] = createSignal<SessionScreen>();
-  const [routedView, setRoutedView] = createSignal<Accessor<MountedSession>>();
+  const [screen, setScreen] = useState<SessionScreen | undefined>(undefined);
+  const [routedView, setRoutedView] = useState<Accessor<MountedSession> | undefined>(undefined);
   const refs = new Map<string, SessionRef>();
   const connection = (id: string) => global.servers.list().find(item => ServerConnection.key(item) === id);
   const servers = useServers();
 
   // One ref per server id. A restarted server (e.g. an updated WSL server) gets a new controller under the same id,
   // so the ref follows the live controller instead of the one it was created with.
-  const owner = getOwner();
   const serverRefs = new Map<string, ServerRef>();
   const server = (id: string): ServerRef | undefined => {
     if (!connection(id)) return;
@@ -489,10 +488,15 @@ export function createPluginAttachment(apis: HostApis) {
 
     // The SDK types `client` and `data` as always present, so while the server signs in again the ref keeps the last
     // controller; `connected` reads the live one.
-    const live = runWithOwner(owner, () => useMemo(previous => global.serverCtx(key) ?? previous, []))!;
+    // Follows the live controller: a restarted server keeps one ref under the same id.
+    let last = first
+    const live = () => {
+      last = global.serverCtx(key) ?? last
+      return last
+    }
 
     // What the app's server list already says, without a controller.
-    const listed = () => connection(id) ?? live().sdk.server;
+    const listed = () => connection(id) ?? first.sdk.server;
     const ref: ServerRef = {
       id,
       get name() {
@@ -554,15 +558,15 @@ export function createPluginAttachment(apis: HostApis) {
     });
     return Array.from(refs.values());
   }, []);
-  const routed = useMemo(() => {
-    const value = route();
+  const routed = (() => {
+    const value = route;
     return value.type === "session" ? `${value.server}\n${value.sessionId}` : undefined;
-  }, []);
-  const current = useMemo(() => {
+  })();
+  const current = (() => {
     const key = routed;
     const view = routedView?.();
     return key && view?.key === key ? view : undefined;
-  }, [routed, routedView]);
+  })();
   const scope = (id: string) => {
     if (!connection(id)) throw new Error(`Server ${id} is unavailable`);
     return servers.scope(ServerConnection.Key.make(id));
@@ -577,10 +581,18 @@ export function createPluginAttachment(apis: HostApis) {
   };
 
   // Each session's layout key, kept while its location is unknown (e.g. after the server re-authenticates).
-  const stateKeys = useMemo(previous => new Map(sessions.flatMap(session => {
-    const value = stateKey(session) ?? previous.get(session.key);
-    return value ? [[session.key, value] as const] : [];
-  })), [sessions]);
+  const previousStateKeys = useRef<Map<string, string>>(new Map());
+  const stateKeys = (() => {
+    const previous = previousStateKeys.current;
+    const next = new Map(
+      sessions.flatMap((session) => {
+        const value = stateKey(session) ?? previous.get(session.key);
+        return value ? [[session.key, value] as const] : [];
+      }),
+    );
+    previousStateKeys.current = next;
+    return next;
+  })();
 
   // The strip is stored per directory, so a session that moves copies its strip to its new key: its tabs look the same
   // before and after the move. Synchronous, so no region renders the new key before the copy lands. A layout write
@@ -612,7 +624,17 @@ export function createPluginAttachment(apis: HostApis) {
   const reveal = (session: SessionRef, value: string, key: string) => tabs.setRegion(shellTab(session), sessionTabPane(layout.panel.state(value), key) === "bottom" ? "bottom" : "side", true);
 
   // A token per session whose side region is open, new each time the region opens.
-  const sideVisits = useMemo(previous => new Map(sessions.flatMap(session => sideOpened(session) ? [[session.key, previous.get(session.key) ?? {}] as const] : [])), [sessions]);
+  const previousSideVisits = useRef<Map<string, object>>(new Map());
+  const sideVisits = (() => {
+    const previous = previousSideVisits.current;
+    const next = new Map(
+      sessions.flatMap((session) =>
+        sideOpened(session) ? [[session.key, previous.get(session.key) ?? {}] as const] : [],
+      ),
+    );
+    previousSideVisits.current = next;
+    return next;
+  })();
 
   // The panel whose toggle opened a side region, by the region's token. However the region closes, it reopens with
   // a new token, so a region reopened any other way belongs to the user.
@@ -629,12 +651,19 @@ export function createPluginAttachment(apis: HostApis) {
   };
 
   // Counts routing visits: each change of the routed session, including to none (e.g. Home), starts the next one.
-  const visit = useMemo(on(routed, (_key, _previous, count: number = 0) => count + 1), []);
+  // The number of routed sessions visited so far, counted forward.
+  const visitCount = useRef(0)
+  const visitSeen = useRef<string | undefined>(undefined)
+  if (visitSeen.current !== routed) {
+    visitSeen.current = routed
+    visitCount.current += 1
+  }
+  const visit = visitCount.current
 
   // The narrow-screen view belongs to the routed, mounted session for one visit, and reads as the conversation once
   // another visit starts. A view selected for a session that is not routed (e.g. a file link that opens Files on
   // another session) belongs to the next visit, which the navigation that follows starts.
-  const mobile = createStore<{
+  const mobileStore = createStore<{
     session: string | undefined;
     view: string;
     visit: number;
@@ -643,7 +672,9 @@ export function createPluginAttachment(apis: HostApis) {
     view: "session",
     visit: 0
   });
-  const mobileView = useMemo(() => mobile.session === current?.key && mobile.visit === visit ? mobile.view : "session", [current, visit]);
+  const mobile = mobileStore.getState()
+  const setMobile = createSetStore(mobileStore)
+  const mobileView = mobile.session === current?.key && mobile.visit === visit ? mobile.view : "session";
   const selectMobile = (session: SessionRef, view: string) => setMobile({
     session: session.key,
     view,
@@ -749,10 +780,12 @@ export function createPluginAttachment(apis: HostApis) {
   };
 
   // The routed session's side region, which knows the fallback selection the stored state lacks.
-  const [region, setRegion] = createSignal<Region>();
+  const [region, setRegion] = useState<Region | undefined>(undefined);
   // The session screen's inner sidebar preference, which its side panels share.
-  const [sidebar, setSidebar] = createSignal<PanelSidebar>();
-  const opened = useMemo(() => Array.from(new Set((region?.entries() ?? []).flatMap(entry => entry.tab.file ?? []))), [region]);
+  const [sidebar, setSidebar] = useState<PanelSidebar | undefined>(undefined);
+  const opened = Array.from(
+    new Set((region ? region.entries : []).flatMap((entry) => (entry.tab.file ? [entry.tab.file] : []))),
+  )
   const state = (key: string, session: SessionRef): PanelState => {
     const value = stateKey(session);
     if (!value) return "closed";
@@ -773,10 +806,12 @@ export function createPluginAttachment(apis: HostApis) {
 
   // Open-project requests wait until their server is listed (e.g. an SSH server that just connected).
   const picker = useDirectoryPicker();
-  const [projects, setProjects] = createSignal<readonly {
-    server: string;
-    title: string;
-  }[]>([]);
+  const [projects, setProjects] = useState<
+    readonly {
+      server: string;
+      title: string;
+    }[]
+  >([]);
   useEffect(() => {
     const pending = projects;
     const ready = pending.flatMap(request => {
@@ -838,7 +873,7 @@ export function createPluginAttachment(apis: HostApis) {
 
   // The tab the route shows: a session's, a draft's, or none (Home, Settings).
   const routedTab = () => {
-    const value = route();
+    const value = route;
     if (value.type === "session") return findSessionTab(tabs.store, value.server, value.sessionId);
     if (value.type !== "draft") return;
     return tabs.store.find(tab => tab.type === "draft" && tab.draftID === value.draftID);
@@ -873,7 +908,7 @@ export function createPluginAttachment(apis: HostApis) {
     openNotificationSession(tabs, key, session.id);
   };
   const shell: Tabs = {
-    list: shellTabs,
+    list: () => shellTabs,
     open: openSession,
     focus(key) {
       const tab = findTab(key);
@@ -905,9 +940,9 @@ export function createPluginAttachment(apis: HostApis) {
   const notify = async (plugin: string, options: NotifyOptions): Promise<NotifyResult> => {
     const error = options.variant === "error";
     const allowed = (() => ({
-      notification: error ? settings.notifications.errors() : settings.notifications.agent(),
-      sound: options.sound !== false && (error ? settings.sounds.errorsEnabled() : settings.sounds.agentEnabled()),
-      id: error ? settings.sounds.errors() : settings.sounds.agent()
+      notification: error ? settings.notifications.errors : settings.notifications.agent,
+      sound: options.sound !== false && (error ? settings.sounds.errorsEnabled : settings.sounds.agentEnabled),
+      id: error ? settings.sounds.errors : settings.sounds.agent
     }))();
     const key = `plugin:${plugin}\0${options.id ?? uuid()}`;
     const result = {
@@ -927,13 +962,13 @@ export function createPluginAttachment(apis: HostApis) {
     return result;
   };
   const mounted: Attached = {
-    sessions,
-    current,
+    sessions: () => sessions,
+    current: () => current,
     tabs: shell,
     run,
     notify,
     mode: theme.mode,
-    screen,
+    screen: () => screen,
     scope,
     scoped: layout.sessionState.track,
     project: (server, title) => setProjects(pending => [...pending, {
@@ -953,8 +988,10 @@ export function createPluginAttachment(apis: HostApis) {
       title: option.title,
       enabled: !option.disabled
     })),
-    font: () => terminalFontFamily(settings.appearance.terminalFont()),
-    routing: useIsRouting(),
+    font: () => terminalFontFamily(settings.appearance.terminalFont),
+    // react-router has no equivalent of the solid router's routing flag: a route change is
+    // already committed by the time this provider renders.
+    routing: () => false,
     path: () => `${location.pathname}${location.search}`,
     keybind: command.keybindParts,
     matches: command.matches,
@@ -1024,7 +1061,7 @@ export function createPluginAttachment(apis: HostApis) {
     /** Workspace files the routed session's side tabs show, in strip order, and the selected one. */
     files: {
       opened,
-      active: () => region?.selected()?.tab.file
+      active: () => (region ? region.selected?.tab.file : undefined)
     },
     mobile: {
       current: mobileView,

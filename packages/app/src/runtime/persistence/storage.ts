@@ -1,14 +1,16 @@
 /** @jsxImportSource react */
 import { Platform, usePlatform } from "@/runtime/platform/platform"
 import { checksum } from "@aicraft/util/encode"
-import { Accessor } from "@aicraft/ui/react"
-import { createStore } from "@aicraft/ui/react"
+import { createStore, type Store } from "@aicraft/ui/state"
 import { Option, Predicate, Schema } from "effect"
 import { pathKey } from "@/workspaces/path-key"
 import { ScopedKey, ServerScope } from "@/runtime/server/scope"
 import { persistStore } from "./persist"
 import { canWriteBackHydration } from "./persist-machine"
 import { Persistence } from "./schema"
+import { channelSync, type AsyncStorage, type SyncStorage } from "./driver"
+import { createSetStore, type SetStoreFunction } from "./set-store"
+import { liveStore } from "./live-store"
 import {
   canEvict,
   INITIAL_LOCAL_STORAGE_STATE,
@@ -16,15 +18,39 @@ import {
   transitionLocalStorage,
   type LocalStorageEvent,
 } from "./storage-machine"
+
 type InitType = Promise<string | null> | string | null
-type PersistedWithReady<T> = [
-  Store<T>,
+
+/**
+ * A promise that also reads as its current value.
+ *
+ * `ready` is one of these on purpose: a caller that has to wait writes
+ * `await ready.promise`, and a caller checking a handler reads `ready()`. It is
+ * not a render-time subscription — a component that must re-render when a store
+ * finishes loading subscribes to the store itself (see the React note below).
+ */
+export type Ready = {
+  (): boolean
+  promise: undefined | Promise<unknown>
+}
+
+/**
+ * `[state, setStore, init, ready]`.
+ *
+ * `state` is a live view of the store: every property read reaches
+ * `store.getState()`, so a handler or an effect always sees the current value
+ * instead of the snapshot taken when the provider rendered. Reading it during
+ * render does not subscribe, which is the one thing callers still have to do
+ * themselves — see the note on `persisted`.
+ */
+export type PersistedWithReady<T extends object> = [
+  /** The state, read live; `mutate` accepts it directly. */
+  T & Store<T>,
   SetStoreFunction<T>,
   InitType,
-  Accessor<boolean> & {
-    promise: undefined | Promise<unknown>
-  },
+  Ready,
 ]
+
 type PersistTarget = {
   draft?: boolean
   sync?: boolean
@@ -44,44 +70,71 @@ type PersistTarget = {
 // SAFETY: an older stored value is JSON with no schema of its own; the store decodes what a pick returns.
 // oxlint-disable-next-line anti-slop/no-unknown-parameters, anti-slop/no-unknown-returns -- see SAFETY above
 type PickPart = (value: unknown) => unknown
+
 type CopyFrom = {
   key: string
   storage?: string
   pick?: PickPart
 }
+
+/**
+ * Message channels opened by `persisted()`.
+ *
+ * A persisted store outlives every component, so nothing hands it a dispose;
+ * closing them on page hide is what keeps a reload from leaving a listener on a
+ * dead channel.
+ */
+const openChannels = new Set<BroadcastChannel>()
+if (typeof window !== "undefined") {
+  window.addEventListener("pagehide", () => {
+    openChannels.forEach((channel) => channel.close())
+    openChannels.clear()
+  })
+}
+
 const GLOBAL_STORAGE = "aicraft.global.dat"
 const WINDOW_STORAGE = "aicraft.window"
 const LOCAL_PREFIX = "aicraft."
-const [localStorageState, setLocalStorageState] = createSignal(INITIAL_LOCAL_STORAGE_STATE)
+
+// The quota-notice flag is data-layer state: it outlives any component and is
+// read from module-level code, so it lives here rather than in React state.
+let localStorageState = INITIAL_LOCAL_STORAGE_STATE
+
 function dispatchLocalStorage(event: LocalStorageEvent) {
-  setLocalStorageState((state) => transitionLocalStorage(state, event))
+  localStorageState = transitionLocalStorage(localStorageState, event)
 }
 
 /** True once a `localStorage` write failed and the user has not been told yet. */
 export function localStorageNoticePending() {
   return isStorageNoticePending(localStorageState)
 }
+
 export function acknowledgeLocalStorageNotice() {
   dispatchLocalStorage({
     type: "notice.shown",
   })
 }
+
 const CACHE_MAX_ENTRIES = 500
 const CACHE_MAX_BYTES = 8 * 1024 * 1024
+
 type CacheEntry = {
   value: string
   bytes: number
 }
+
 const cache = new Map<string, CacheEntry>()
 const cacheTotal = {
   bytes: 0,
 }
+
 function cacheDelete(key: string) {
   const entry = cache.get(key)
   if (!entry) return
   cacheTotal.bytes -= entry.bytes
   cache.delete(key)
 }
+
 function cachePrune() {
   for (;;) {
     if (cache.size <= CACHE_MAX_ENTRIES && cacheTotal.bytes <= CACHE_MAX_BYTES) return
@@ -90,6 +143,7 @@ function cachePrune() {
     cacheDelete(oldest.value)
   }
 }
+
 function cacheSet(key: string, value: string) {
   const bytes = value.length * 2
   if (bytes > CACHE_MAX_BYTES) {
@@ -106,6 +160,7 @@ function cacheSet(key: string, value: string) {
   cacheTotal.bytes += bytes
   cachePrune()
 }
+
 function cacheGet(key: string) {
   const entry = cache.get(key)
   if (!entry) return
@@ -205,6 +260,7 @@ function evict(storage: Storage, keep: string, value: string) {
   })
   return false
 }
+
 function readCurrent(input: { storage: SyncStorage; key: string; normalize: (raw: string) => string | undefined }) {
   const raw = input.storage.getItem(input.key)
   if (raw === null) return
@@ -216,11 +272,13 @@ function readCurrent(input: { storage: SyncStorage; key: string; normalize: (raw
   if (raw !== next) input.storage.setItem(input.key, next)
   return next
 }
+
 type RelocationSource<S> = {
   storage: S
   key?: string
   pick?: PickPart
 }
+
 const decodeJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown))
 
 /** Applies a source's pick to its raw JSON; the picked part is re-encoded for the target schema. */
@@ -231,6 +289,7 @@ function pickRaw(raw: string | null, pick: PickPart | undefined) {
   const picked = pick(value.value)
   return picked === undefined ? null : JSON.stringify(picked)
 }
+
 function relocateStoredValue(input: {
   current: LocalStorageView
   sources: RelocationSource<SyncStorage>[]
@@ -271,18 +330,26 @@ async function readCurrentAsync(input: {
   if (raw !== next && input.canCommit()) await input.storage.setItem(input.key, next)
   return next
 }
+
 async function removeAsync(storage: AsyncStorage, key: string) {
   try {
     await storage.removeItem(key)
   } catch {}
 }
+
 function toAsyncStorage(storage: SyncStorage | AsyncStorage): AsyncStorage {
   return {
     getItem: async (key) => storage.getItem(key),
-    setItem: async (key, value) => storage.setItem(key, value),
+    // The sync view reports a refused write with `false`; the async contract has
+    // no such channel, so a refusal reaches `persistStore` as a resolved write and
+    // the quota notice is raised where the write happened.
+    setItem: async (key, value) => {
+      await storage.setItem(key, value)
+    },
     removeItem: async (key) => storage.removeItem(key),
   }
 }
+
 async function relocateStoredValueAsync(input: {
   current: AsyncStorage
   sources: RelocationSource<AsyncStorage>[]
@@ -305,20 +372,24 @@ async function relocateStoredValueAsync(input: {
   }
   return null
 }
+
 function workspaceStorage(dir: string) {
   const head = (dir.slice(0, 12) || "workspace").replace(/[^a-zA-Z0-9._-]/g, "-")
   const sum = checksum(dir) ?? "0"
   return `aicraft.workspace.${head}.${sum}.dat`
 }
+
 function draftStorage(draftID: string) {
   const head = (draftID.slice(0, 12) || "draft").replace(/[^a-zA-Z0-9._-]/g, "-")
   const sum = checksum(draftID) ?? "0"
   return `aicraft.draft.${head}.${sum}.dat`
 }
+
 function windowStorage(windowID: string) {
   const safe = (windowID || "browser").replace(/[^a-zA-Z0-9._-]/g, "-")
   return `${WINDOW_STORAGE}.${safe}.dat`
 }
+
 function workspaceStorageAliases(dir: string) {
   const storage = workspaceStorage(pathKey(dir))
   const result = new Set<string>()
@@ -333,6 +404,7 @@ function workspaceStorageAliases(dir: string) {
   if (result.size === 0) return
   return [...result]
 }
+
 function serverWorkspaceTarget(scope: ServerScope, dir: string, key: string): PersistTarget {
   if (scope !== ServerScope.local)
     return {
@@ -381,10 +453,13 @@ function localStorageView(prefix?: string): LocalStorageView {
     },
   }
 }
+
 const DRAFT_PERSISTED_KEYS = ["prompt", "comments", "file-view", "layout"]
+
 export function draftPersistedKeys() {
   return DRAFT_PERSISTED_KEYS
 }
+
 export const Persist = {
   global(key: string): PersistTarget {
     return {
@@ -438,6 +513,7 @@ export const Persist = {
     }
   },
 }
+
 function resolveTarget(target: PersistTarget, platform: Platform): PersistTarget {
   if (target.scope !== "window") return target
   const windowID = platform.platform === "desktop" ? platform.windowID : "browser"
@@ -475,6 +551,24 @@ export function removePersisted(
     if (target.storage) void open(undefined)?.removeItem(copy.key)
   })
 }
+
+/**
+ * A persisted store whose type comes from an Effect Schema codec.
+ *
+ * Returns `[state, setStore, init, ready]`:
+ *
+ * - `state` reads the store live (see `live`), so nested reads are current;
+ * - `setStore` keeps Solid's path-based surface (`setStore("a", "b", v)`,
+ *   `setStore(rows => …)`, `setStore(produce(…))`) over a whole-value write;
+ * - `init` is the storage read a caller can await for a synchronous view;
+ * - `ready` turns true once the stored value is applied.
+ *
+ * React note: this function creates its store when it is called, so a caller
+ * outside a component owns a store for the process, and a call site inside a
+ * provider body creates one per render. The store is external, so changing it
+ * never re-renders on its own; closing that gap needs every reader to subscribe
+ * and is tracked as the migration's open data-layer question.
+ */
 export function persisted<S extends Schema.ConstraintCodec<object, unknown>>(
   target: string | PersistTarget,
   schema: S | Persistence.Migrated<S>,
@@ -500,11 +594,12 @@ export function persisted<S extends Schema.ConstraintCodec<object, unknown>>(
     if (Option.isSome(value)) return serialize(value.value)
   }
   const store = createStore<S["Type"]>(Schema.decodeUnknownSync(Schema.toType(initialized))(initial))
+  const setStore = createSetStore(store)
   const isDesktop = platform.platform === "desktop" && !!platform.storage
   const draft = config.draft ? platform.draftStore : undefined
   const prefix = `${config.storage ?? "default"}:`
   // Only read after the first await of an async load, when `persist` below exists.
-  const canCommit = () => canWriteBackHydration(persist.state())
+  const canCommit = () => canWriteBackHydration(persist.state)
   const currentStorage = (() => {
     if (draft) {
       return {
@@ -656,18 +751,17 @@ export function persisted<S extends Schema.ConstraintCodec<object, unknown>>(
     config.sync && typeof BroadcastChannel !== "undefined"
       ? new BroadcastChannel(`aicraft.persist:${config.storage ?? "default"}:${config.key}`)
       : undefined
-  if (channel)
-    useEffect(() => {
-      return () => channel.close()
-    }, [])
+  // A `persisted()` store has no owner to hand a `dispose` to, so its channel is
+  // closed with the document rather than on unmount.
+  if (channel) openChannels.add(channel)
   const persist = persistStore({
-    store: store[0],
-    setStore: store[1],
+    store,
+    setStore,
     name: config.key,
     storage,
     serialize,
     deserialize: Schema.decodeUnknownSync(json),
-    sync: channel ? messageSync(channel) : undefined,
+    sync: channel ? channelSync(channel) : undefined,
     // Drafts take the encoded document itself so large text is externalized without the store
     // re-parsing the serialized form on every save.
     write: draft
@@ -675,12 +769,8 @@ export function persisted<S extends Schema.ConstraintCodec<object, unknown>>(
         (value) => draft.setDocument(prefix + config.key, encode(value))
       : undefined,
   })
-  return [
-    store[0],
-    persist.setStore,
-    persist.init,
-    Object.assign(persist.ready, {
-      promise: persist.init instanceof Promise ? persist.init : undefined,
-    }),
-  ]
+  const ready = Object.assign(() => persist.ready, {
+    promise: persist.init instanceof Promise ? persist.init : undefined,
+  })
+  return [liveStore(store), persist.setStore, persist.init, ready]
 }

@@ -13,6 +13,7 @@ import { getDirectory, getFilename } from "@aicraft/util/path";
 import { useNavigate } from "react-router";
 import { JSX, startTransition, useMemo } from "react";
 import { createStore } from "@aicraft/ui/react";
+import { mutate } from "@aicraft/ui/state"
 import { useInbox } from "@/inbox/context";
 import { useKnowledgeLibraries } from "@/knowledge/store";
 import { useLanguage } from "@/runtime/i18n/language";

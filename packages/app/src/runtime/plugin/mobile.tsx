@@ -1,7 +1,8 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx";
 import { JSX, Suspense, lazy, useMemo } from "react";
-import { createStore } from "@aicraft/ui/react";
+import { createStore } from "@aicraft/ui/state";
+import { liveStore } from "@/runtime/persistence/live-store";
 import { Tabs } from "@aicraft/ui/tabs";
 import { Icon } from "@aicraft/ui/icon";
 import { Panel, type PanelSidebar, type PanelTab, type MountedSession, type SessionScreen } from "@aicraft/aix/gui";
@@ -61,7 +62,7 @@ export function MobileViewTabs(props: {
   onSelect: (key: string) => void;
 }): JSX.Element {
   const language = useLanguage();
-  const store = createStore<{
+  const storeRef = createStore<{
     open: boolean;
     loaded: boolean;
     drawer: string | undefined;
@@ -70,10 +71,13 @@ export function MobileViewTabs(props: {
     loaded: false,
     drawer: undefined
   });
-  const drawer = useMemo(() => store.drawer ? props.views.find(store.drawer) : undefined, []);
-  const tab = useMemo(() => props.current === "session" || props.views.tabs().some(entry => entry.key === props.current) ? props.current : "more", []);
+  const store = liveStore(storeRef);
+  const drawer = store.drawer ? props.views.find(store.drawer) : undefined;
+  const tabs = props.views.tabs();
+  const tab =
+    props.current === "session" || tabs.all.includes(props.current) ? props.current : "more";
   let trigger: HTMLButtonElement | undefined;
-  return <div className="relative flex shrink-0 items-center before:pointer-events-none before:absolute before:inset-x-0 before:h-px before:bg-v2-border-border-base before:content-['']" className={clsx({
+  return <div className={clsx("relative flex shrink-0 items-center before:pointer-events-none before:absolute before:inset-x-0 before:h-px before:bg-v2-border-border-base before:content-['']", {
     "before:top-0": props.bottom,
     "before:bottom-0": !props.bottom
   })} data-slot="session-mobile-view-navigation">

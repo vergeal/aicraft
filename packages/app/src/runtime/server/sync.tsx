@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 import type { Config, Project } from "@/runtime/server/types"
-import { createStore } from "@aicraft/ui/react"
+import { createStore } from "@aicraft/ui/state"
+import { createSetStore } from "@/runtime/persistence/set-store"
 import { useLanguage } from "@/runtime/i18n/language"
 import { type ServerSDK } from "./client"
 import {
@@ -13,6 +14,7 @@ import {
 import { createChildStoreManager } from "./global-sync/child-store"
 import type { GlobalStore, ProjectMeta } from "./global-sync/types"
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useEffect } from "react"
 import { normalizeProjectInfo, updateProjectInfo } from "./global-sync/utils"
 import { persisted } from "@/runtime/persistence/storage"
 import { createConnectionSync } from "./server-sync/connection"
@@ -20,10 +22,8 @@ import type { Data } from "@aicraft/client/solid"
 import { createWorktreeInventory, withWorktreeInventory, worktreeInventoryViewKey } from "@/workspaces/inventory"
 function createServerSyncContextInner(serverSDK: ServerSDK, data: Data) {
   const language = useLanguage()
-  const owner = getOwner()
-  if (!owner) throw new Error("ServerSync must be created within owner")
   const connected = () => serverSDK.connection.status() === "connected"
-  const [configQuery, pathQuery] = useQueries(() => ({
+  const [configQuery, pathQuery] = useQueries({
     queries: [
       {
         ...loadGlobalConfigQuery(serverSDK.scope),
@@ -34,33 +34,41 @@ function createServerSyncContextInner(serverSDK: ServerSDK, data: Data) {
         enabled: connected(),
       },
     ],
-  }))
-  const [globalStore, setGlobalStore] = createStore<GlobalStore>({
+  })
+  // The store holds only what the server sent. `path` and `config` come from their own
+  // queries, so they are reads derived from those queries rather than fields kept in step
+  // with them by an effect.
+  // The store keeps the whole shape so callers can address any field, but only `project`
+  // and `provider_auth` are written: `path` and `config` belong to their own queries.
+  const globalState = createStore<GlobalStore>({
     project: [],
     provider_auth: {},
+    path: { state: "", config: "", worktree: "", directory: "", home: "" },
+    config: {} as Config,
+  })
+  const setGlobalStore = createSetStore(globalState)
+  const emptyPath = { state: "", config: "", worktree: "", directory: "", home: "" }
+  const globalStore: GlobalStore = {
+    get project() {
+      return globalState.getState().project
+    },
+    get provider_auth() {
+      return globalState.getState().provider_auth
+    },
     get path() {
-      const EMPTY = {
-        state: "",
-        config: "",
-        worktree: "",
-        directory: "",
-        home: "",
-      }
-      if (pathQuery.isPending) return EMPTY
-      return pathQuery.data ?? EMPTY
+      return pathQuery.isPending ? emptyPath : (pathQuery.data ?? emptyPath)
     },
     get config() {
-      if (configQuery.isPending) return {}
-      return configQuery.data ?? {}
+      return (configQuery.isPending ? undefined : configQuery.data) ?? ({} as Config)
     },
-  })
+  }
   const queryClient = useQueryClient()
   const worktrees = createWorktreeInventory({
     scope: serverSDK.scope,
     queryClient,
     api: () => serverSDK.api.worktree,
     updated: (projectID, items) => {
-      setGlobalStore("project", (projects) =>
+      setGlobalStore("project", (projects: Project[]) =>
         projects.map((project) => (project.id === projectID ? withWorktreeInventory(project, items) : project)),
       )
       for (const key of [
@@ -73,7 +81,7 @@ function createServerSyncContextInner(serverSDK: ServerSDK, data: Data) {
       }
     },
   })
-  const bootstrap = useQuery(() => ({
+  const bootstrap = useQuery({
     queryKey: [serverSDK.scope, "bootstrap"],
     queryFn: async () => {
       await bootstrapGlobal({
@@ -85,9 +93,8 @@ function createServerSyncContextInner(serverSDK: ServerSDK, data: Data) {
       return Date.now()
     },
     enabled: connected(),
-  }))
+  })
   const children = createChildStoreManager({
-    owner,
     scope: serverSDK.scope,
     persist: persisted,
     translate: language.t,
@@ -120,7 +127,7 @@ function createServerSyncContextInner(serverSDK: ServerSDK, data: Data) {
   // Mirrors the server's list: unarchived projects, most recently active first. Unknown projects join the list and
   // archived ones leave it.
   function applyProjectUpdate(update: Parameters<typeof updateProjectInfo>[1]) {
-    setGlobalStore("project", (projects) => {
+    setGlobalStore("project", (projects: Project[]) => {
       const rest = projects.filter((project) => project.id !== update.id)
       if (update.time.archived) return rest
       const previous = projects.find((project) => project.id === update.id)
@@ -138,14 +145,14 @@ function createServerSyncContextInner(serverSDK: ServerSDK, data: Data) {
 
   // A deleted project leaves the list at once, before any refetch; its sessions arrive as session.deleted.
   function applyProjectDeleted(projectID: string) {
-    setGlobalStore("project", (projects) => projects.filter((project) => project.id !== projectID))
+    setGlobalStore("project", (projects: Project[]) => projects.filter((project) => project.id !== projectID))
   }
 
   // Observes the list the bootstrap loads without fetching it again, so readers can tell "no projects" from "not loaded".
-  const projectsQuery = useQuery(() => ({
+  const projectsQuery = useQuery({
     ...loadProjectsQuery(serverSDK.scope, serverSDK.api.project),
     enabled: false,
-  }))
+  })
   const refreshProjects = () =>
     loadProjects({
       scope: serverSDK.scope,
@@ -177,7 +184,7 @@ function createServerSyncContextInner(serverSDK: ServerSDK, data: Data) {
       children.projectMeta(directory, patch)
     },
   }
-  const updateConfigMutation = useMutation(() => ({
+  const updateConfigMutation = useMutation({
     mutationFn: async (config: Config) => {
       // TODO: Restore config updates when the V2 client exposes a config API.
       // await serverSDK.api.experimental.config.update({ config })
@@ -189,7 +196,7 @@ function createServerSyncContextInner(serverSDK: ServerSDK, data: Data) {
       data.location.model.invalidate()
       void Promise.all([data.location.provider.sync(), data.location.model.sync()])
     },
-  }))
+  })
   return {
     data: globalStore,
     set: setGlobalStore,

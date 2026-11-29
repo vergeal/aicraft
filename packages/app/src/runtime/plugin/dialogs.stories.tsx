@@ -2,6 +2,7 @@
 import { Button } from "@aicraft/ui/button";
 import { useDialog } from "@aicraft/ui/context/dialog";
 import { createStore } from "@aicraft/ui/react";
+import { mutate } from "@aicraft/ui/state"
 import { PluginSelectDialog } from "./dialogs";
 function PluginSelectStory() {
   const dialog = useDialog();

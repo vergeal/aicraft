@@ -12,6 +12,7 @@ import { createRefCountMap } from "@/runtime/server/refcount"
 import { createRequestQueue } from "@/runtime/server/request-queue"
 import { ServerScope } from "@/runtime/server/scope"
 import { useServer } from "./current"
+import { createEmitter } from "@/runtime/plugin/emitter"
 import { createEndpointSyncState, transitionEndpointSync, type EndpointSyncEvent } from "./server-sync/endpoint-machine"
 type AicraftEventMap = {
   [Type in AicraftEvent["type"]]: Extract<
@@ -29,7 +30,7 @@ type AicraftEventSource = AicraftEventStream & {
   location(directory: string): AicraftEventStream
 }
 export function createAicraftEventSource() {
-  const emitter = createGlobalEmitter<AicraftEventMap>()
+  const emitter = createEmitter<AicraftEventMap>()
   function stream(directory?: string): AicraftEventStream {
     return {
       on(type, handler) {
@@ -39,9 +40,9 @@ export function createAicraftEventSource() {
         })
       },
       listen(handler) {
-        return emitter.listen((event) => {
-          if (directory !== undefined && event.details.location?.directory !== directory) return
-          handler(event.details)
+        return emitter.listen((details) => {
+          if (directory !== undefined && details.location?.directory !== directory) return
+          handler(details)
         })
       },
     }
@@ -157,27 +158,16 @@ function createServerSdkContextBase(server: ServerConnection.Any, scope: ServerS
   // The plugin, or the desktop after another window's reconnect, reports a new endpoint: requests use it at once, and
   // a connected stream moves to it now. An endpoint the stream's own reconnect already moved to needs neither.
   if (server.type === "plugin" || server.type === "sidecar") {
-    useEffect(
-      on(
-        () => {
-          const http = ServerConnection.http(server)
-          return http && `${http.url}\0${http.password ?? ""}`
-        },
-        () => {
-          const http = ServerConnection.http(server)
-
-          // A plugin server that stops being ready keeps its last endpoint until the plugin reports it ready again.
-          if (http)
-            dispatchEndpoint({
-              type: "endpoint.reported",
-              http,
-            })
-        },
-        {
-          defer: true,
-        },
-      ),
-    )
+    const http = ServerConnection.http(server)
+    const endpoint = http && `${http.url}\0${http.password ?? ""}`
+    useEffect(() => {
+      // A plugin server that stops being ready keeps its last endpoint until the plugin reports it ready again.
+      if (http)
+        dispatchEndpoint({
+          type: "endpoint.reported",
+          http,
+        })
+    }, [endpoint])
   }
   useEffect(() => {
     return () =>

@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
 import { useEffect } from "react"
+import { useMediaQuery } from "@aicraft/ui/react"
 import { Icon } from "@aicraft/ui/icon"
 import { IconButton } from "@aicraft/ui/icon-button"
 import { Keybind } from "@aicraft/ui/keybind"
@@ -18,8 +19,7 @@ function UnreadBadge(props: { show: boolean; ring: "base" | "deep" }) {
       <span
         data-slot="sidebar-toggle-unread"
         aria-hidden="true"
-        className="pointer-events-none absolute -top-0.5 -end-0.5 size-[7px] rounded-full bg-v2-background-bg-accent"
-        className={clsx({
+        className={clsx("pointer-events-none absolute -top-0.5 -end-0.5 size-[7px] rounded-full bg-v2-background-bg-accent", {
           "shadow-[0_0_0_1.5px_var(--v2-background-bg-base)]": props.ring === "base",
           "shadow-[0_0_0_1.5px_var(--v2-background-bg-deep)]": props.ring === "deep",
         })}
@@ -139,11 +139,11 @@ export function SidebarToggle(props: { handoff?: "out" | "in" }) {
 function useCollapsedSlot() {
   const platform = usePlatform()
   const settings = useSettings()
-  const desktop = createMediaQuery("(min-width: 768px)")
+  const desktop = useMediaQuery("(min-width: 768px)")
   const windows = () => platform.platform === "desktop" && platform.os === "windows"
   const mac = () => platform.platform === "desktop" && platform.os === "macos" && !platform.windowFullscreen?.()
   return {
-    visible: () => desktop() && !windows() && settings.appearance.tabLayout() !== "horizontal",
+    visible: () => desktop && !windows() && settings.appearance.tabLayout() !== "horizontal",
     open: settings.appearance.sidebarOpen,
     // Lays the toggle out as if the traffic lights were the header's first control.
     width: () =>

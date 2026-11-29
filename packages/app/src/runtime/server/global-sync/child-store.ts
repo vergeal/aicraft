@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
-import { runWithOwner } from "@aicraft/ui/react"
-import { createStore } from "@aicraft/ui/react"
+import { createStore } from "@aicraft/ui/state"
+import { createSetStore } from "@/runtime/persistence/set-store"
 import { Persist, persisted } from "@/runtime/persistence/storage"
 import type { Path } from "@/runtime/server/types"
 import type { ProjectMeta, State } from "./types"
@@ -10,12 +10,14 @@ import type { ServerScope } from "@/runtime/server/scope"
 import type { Data } from "@aicraft/client/solid"
 import { normalizeAgentList, normalizeProviderList } from "./utils"
 import { ProjectState, VcsState } from "../persistence"
+type StateSetter<T extends object = State> = ReturnType<typeof createSetStore<T>>
+
 type ChildHandle = {
-  store: [Store<State>, SetStoreFunction<State>]
-  setMeta: SetStoreFunction<typeof ProjectState.Type>
+  /** The fields this store owns: what the server sent for this directory, plus its persisted cache. */
+  store: [State, StateSetter]
+  setMeta: StateSetter<typeof ProjectState.Type>
 }
 export function createChildStoreManager(input: {
-  owner: Owner
   scope: ServerScope
   persist: typeof persisted
   translate: (key: string, vars?: Record<string, string | number>) => string
@@ -27,7 +29,7 @@ export function createChildStoreManager(input: {
   // Read only by `dispatch`; no reader tracks the cache, so a reactive memo that accesses a directory never re-runs.
   let cache = createDirectoryCacheState()
   const handles = new Map<DirectoryKey, ChildHandle>()
-  const ownerPins = new WeakMap<Owner, Set<string>>()
+
   function dispatch(event: DirectoryCacheEvent) {
     const result = transitionDirectoryCache(cache, event)
     result.effects.forEach((effect) => {
@@ -52,139 +54,96 @@ export function createChildStoreManager(input: {
     return handle
   }
 
-  // Pins the directory once per reactive computation, until that computation re-runs or is disposed.
-  function claimForOwner(key: DirectoryKey) {
-    const owner = getOwner()
-    if (!owner || owner === input.owner) return false
-    const set = ownerPins.get(owner)
-    if (set?.has(key)) return false
-    if (set) set.add(key)
-    if (!set) ownerPins.set(owner, new Set([key]))
-    useEffect(() => {
-      return () => {
-        const set = ownerPins.get(owner)
-        if (set) {
-          set.delete(key)
-          if (set.size === 0) ownerPins.delete(owner)
-        }
-
-        // A re-running memo cleans up before it pins its directories again. Releasing at once lets
-        // eviction drop them mid-run, so the memo recreates them, and their hydration re-runs it.
-        queueMicrotask(() =>
-          dispatch({
-            type: "released",
-            key,
-            at: Date.now(),
-          }),
-        )
-      }
-    }, [])
-    return true
-  }
   function createHandle(key: DirectoryKey, directory: string): ChildHandle {
-    const vcs = runWithOwner(input.owner, () =>
-      input.persist(Persist.serverWorkspace(input.scope, directory, "vcs"), VcsState, {
-        value: undefined,
-      }),
-    )
-    if (!vcs) throw new Error(input.translate("error.childStore.persistedCacheCreateFailed"))
+    const vcs = input.persist(Persist.serverWorkspace(input.scope, directory, "vcs"), VcsState, {
+      value: undefined,
+    })
     const vcsStore = vcs[0]
-    const meta = runWithOwner(input.owner, () =>
-      input.persist(Persist.serverWorkspace(input.scope, directory, "project"), ProjectState, {
-        value: undefined,
-      }),
-    )
-    if (!meta) throw new Error(input.translate("error.childStore.persistedProjectMetadataCreateFailed"))
+    const meta = input.persist(Persist.serverWorkspace(input.scope, directory, "project"), ProjectState, {
+      value: undefined,
+    })
     const initialMeta = meta[0].value
-    const child = createStore<State>({
+    // Only what the server sent or the persisted cache holds lives in the store. Everything
+    // else is derived from the client's location data when it is read, so it is never a
+    // field kept in step by an effect.
+    const mutable = createStore<Pick<State, "project" | "projectMeta">>({
       project: "",
       projectMeta: initialMeta,
-      get provider_ready() {
-        return (
-          input.data.location.provider.list({
-            directory,
-          }) !== undefined &&
-          input.data.location.model.list({
-            directory,
-          }) !== undefined
-        )
-      },
-      get provider() {
-        const provider = input.data.location.provider.list({
-          directory,
-        })
-        const model = input.data.location.model.list({
-          directory,
-        })
-        if (!provider || !model)
-          return {
-            all: new Map(),
-            connected: [],
-            default: {},
-          }
-        return normalizeProviderList(provider, model)
-      },
-      config: {},
-      get path() {
-        const location = input.data.location.info({
-          directory,
-        })
-        return {
-          state: "",
-          config: "",
-          worktree: location?.project.directory ?? "",
-          directory: location?.directory ?? directory,
-          home: input.global.path.home,
-        }
-      },
-      get agent() {
-        return normalizeAgentList(
-          input.data.location.agent.list({
-            directory,
-          }) ?? [],
-        )
-      },
-      get command() {
-        return (
-          input.data.location.command.list({
-            directory,
-          }) ?? []
-        )
-      },
-      get reference() {
-        return (
-          input.data.location.reference.list({
-            directory,
-          }) ?? []
-        )
-      },
-      get mcp_ready() {
-        return (
-          input.data.location.mcp.server.list({
-            directory,
-          }) !== undefined
-        )
-      },
-      get mcp_resource() {
-        return Object.fromEntries(
-          (
-            input.data.location.mcp.resource.list({
-              directory,
-            }) ?? []
-          ).map((resource) => [`${resource.server}:${resource.uri}`, resource]),
-        )
-      },
-      get vcs() {
-        const vcs = input.data.location.vcs.info({
-          directory,
-        })
-        if (!vcs) return vcsStore.value
-        return {
-          branch: vcs.branch.current,
-          default_branch: vcs.branch.default,
-        }
-      },
     })
+    const setMutable = createSetStore(mutable)
+    const providerReady = () =>
+      input.data.location.provider.list({ directory }) !== undefined &&
+      input.data.location.model.list({ directory }) !== undefined
+    const provider = () => {
+      const list = input.data.location.provider.list({ directory })
+      const model = input.data.location.model.list({ directory })
+      if (!list || !model)
+        return {
+          all: new Map(),
+          connected: [],
+          default: {},
+        }
+      return normalizeProviderList(list, model)
+    }
+    const path = () => {
+      const location = input.data.location.info({ directory })
+      return {
+        state: "",
+        config: "",
+        worktree: location?.project.directory ?? "",
+        directory: location?.directory ?? directory,
+        home: input.global.path.home,
+      }
+    }
+    const agent = () => normalizeAgentList(input.data.location.agent.list({ directory }) ?? [])
+    const command = () => input.data.location.command.list({ directory }) ?? []
+    const reference = () => input.data.location.reference.list({ directory }) ?? []
+    const mcpReady = () => input.data.location.mcp.server.list({ directory }) !== undefined
+    const mcpResource = () =>
+      Object.fromEntries(
+        (input.data.location.mcp.resource.list({ directory }) ?? []).map((resource) => [
+          `${resource.server}:${resource.uri}`,
+          resource,
+        ]),
+      )
+    const vcsView = () => {
+      const info = input.data.location.vcs.info({ directory })
+      if (!info) return vcsStore.value
+      return {
+        branch: info.branch.current,
+        default_branch: info.branch.default,
+      }
+    }
+
+    // The whole view a caller reads, assembled from the store and the derived reads above.
+    const view = (): State => ({
+      ...mutable.getState(),
+      provider_ready: providerReady(),
+      provider: provider(),
+      config: {},
+      path: path(),
+      agent: agent(),
+      command: command(),
+      reference: reference(),
+      mcp_ready: mcpReady(),
+      mcp_resource: mcpResource(),
+      vcs: vcsView(),
+    })
+    const child: [State, StateSetter] = [
+      new Proxy({} as State, {
+        get: (_, key) => view()[key as keyof State],
+        has: (_, key) => key in view(),
+        ownKeys: () => Reflect.ownKeys(view()),
+        getOwnPropertyDescriptor: (_, key) => ({
+          value: view()[key as keyof State],
+          enumerable: true,
+          configurable: true,
+        }),
+      }),
+      ((...args: unknown[]) => {
+        setMutable(...(args as [keyof Pick<State, "project" | "projectMeta">]))
+      }) as StateSetter,
+    ]
     const onPersistedInit = (init: Promise<string | null> | string | null, run: () => void) => {
       if (!(init instanceof Promise)) return
       void init.then(() => {
@@ -192,14 +151,11 @@ export function createChildStoreManager(input: {
         run()
       })
     }
-    onPersistedInit(vcs[2], () => {
-      const cached = vcsStore.value
-      if (!cached?.branch) return
-      child[1]("vcs", (value) => value ?? cached)
-    })
+    // `vcs` is derived from the client's own data, falling back to the persisted cache, so
+    // there is nothing to copy in when the cache loads.
     onPersistedInit(meta[2], () => {
-      if (child[0].projectMeta !== initialMeta) return
-      child[1]("projectMeta", meta[0].value)
+      if (mutable.getState().projectMeta !== initialMeta) return
+      setMutable("projectMeta", meta[0].value)
     })
     return {
       store: child,
@@ -207,7 +163,7 @@ export function createChildStoreManager(input: {
     }
   }
   function child(directory: string) {
-    return access(directory, claimForOwner(directoryKey(directory))).store
+    return access(directory, true).store
   }
   function projectMeta(directory: string, patch: ProjectMeta) {
     const handle = access(directory, false)

@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 import { useMemo } from "react";
 import { createStore } from "@aicraft/ui/react";
+import { mutate } from "@aicraft/ui/state"
 import fuzzysort from "fuzzysort";
 import type { AlertOptions, ConfirmOptions, PromptOptions, SelectOptions } from "@aicraft/aix/gui";
 import { Button } from "@aicraft/ui/button";

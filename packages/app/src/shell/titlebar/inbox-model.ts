@@ -1,7 +1,9 @@
 /** @jsxImportSource react */
 import { isSessionNotFoundError, type SessionInfo } from "@aicraft/client/promise"
 import { useQueries, useQueryClient } from "@tanstack/react-query"
-import { createStore } from "@aicraft/ui/react"
+import { createStore } from "@aicraft/ui/state"
+import { liveStore } from "@/runtime/persistence/live-store"
+import { createSetStore } from "@/runtime/persistence/set-store"
 import { startTransition, useEffect, useMemo } from "react"
 import { useGlobal, type ServerCtx } from "@/runtime/server/runtime"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
@@ -63,42 +65,40 @@ export function createSessionInbox(
   const tabs = useTabs()
   const language = useLanguage()
   const queryClient = useQueryClient()
-  const [clock, setClock] = createStore({
+  const clockStore = createStore({
     second: Date.now(),
     minute: Date.now(),
   })
-  const timer = setInterval(() => setClock("minute", Date.now()), 60_000)
+  const clock = liveStore(clockStore)
+  const setClock = createSetStore(clockStore)
   useEffect(() => {
+    const timer = setInterval(() => setClock("minute", Date.now()), 60_000)
     return () => clearInterval(timer)
-  }, [])
-  const [requestTimes, setRequestTimes] = createStore<Record<string, number | undefined>>({})
+  }, [setClock])
+  const requestTimesStore = createStore<Record<string, number | undefined>>({})
+  const requestTimes = liveStore(requestTimesStore)
+  const setRequestTimes = createSetStore(requestTimesStore)
 
   // A server that rejects our credentials has no controller, so it lists nothing until it signs in again.
-  const connections = useMemo(
-    () =>
-      servers.visible.flatMap((conn) => {
-        const ctx = global.serverCtx(ServerConnection.key(conn))
-        return ctx
-          ? [
-              {
-                conn,
-                ctx,
-              },
-            ]
-          : []
-      }),
-    [],
-  )
+  // Derived on every render: the visible list and each server's controller are the inputs.
+  const connections = servers.visible.flatMap((conn) => {
+    const ctx = global.serverCtx(ServerConnection.key(conn))
+    return ctx ? [{ conn, ctx }] : []
+  })
 
   // Sessions loaded past the first page, and where the next page starts, per server.
-  const [pages, setPages] = createStore<Record<string, SessionInfo[] | undefined>>({})
-  const [paging, setPaging] = createStore<{
+  const pagesStore = createStore<Record<string, SessionInfo[] | undefined>>({})
+  const pages = liveStore(pagesStore)
+  const setPages = createSetStore(pagesStore)
+  const pagingStore = createStore<{
     cursor: Record<string, string | undefined>
     loading: Record<string, boolean>
   }>({
     cursor: {},
     loading: {},
   })
+  const paging = liveStore(pagingStore)
+  const setPaging = createSetStore(pagingStore)
 
   // The inbox stays mounted and rarely refetches the index, so drop sessions the server no longer has.
   const forget = (conn: ServerConnection.Any, sessionID: string) => {

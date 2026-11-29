@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import type { PluginInfo } from "@aicraft/client"
 import { Predicate } from "effect"
-import { useId, useMemo } from "react"
+import { useId, useMemo, useState } from "react"
 import { Badge } from "@aicraft/ui/badge"
 import { Button } from "@aicraft/ui/button"
 import { Icon } from "@aicraft/ui/icon"
@@ -28,9 +28,9 @@ export function ExtensionPlugins(props: {
   onSelect?: (id: string) => void
 }) {
   const language = useLanguage()
-  const listed = () => props.plugins.filter((plugin) => plugin.source.type !== "builtin")
+  const listed = props.plugins.filter((plugin) => plugin.source.type !== "builtin")
   // The server reports plugins in discovery order; this list reads as an index too, so sort by the visible name.
-  const sorted = useMemo(() => listed.toSorted((a, b) => pluginLabel(a).localeCompare(pluginLabel(b))), [listed])
+  const sorted = listed.toSorted((a, b) => pluginLabel(a).localeCompare(pluginLabel(b)))
   return (
     <>
       {props.own ? (
@@ -50,14 +50,14 @@ export function ExtensionPlugins(props: {
                 <Icon name="cube" className="text-v2-icon-icon-muted shrink-0" />
                 <div className="flex min-w-0 flex-col gap-0.5">
                   <div className="settings-provider-main">
-                    <TruncatedText text={name} className="settings-extension-name" />
+                    <TruncatedText text={name} class="settings-extension-name" />
                     {props.showSource && <PluginSource source={plugin.source.type} />}
                   </div>
                   {/* A name that already reads as its id does not repeat it underneath. */}
                   {(plugin.id && plugin.id !== name ? plugin.id : undefined) && (
                     <div className="settings-provider-main settings-extension-note">
                       <bdi dir="ltr" className="min-w-0">
-                        <TruncatedText text={plugin.id && plugin.id !== name ? plugin.id : undefined} />
+                        <TruncatedText text={plugin.id && plugin.id !== name ? plugin.id : ""} />
                       </bdi>
                     </div>
                   )}
@@ -114,7 +114,7 @@ function OwnServerPlugins(props: {
 
   // A server plugin's id can be a built-in's (a reserved id), so each row looks up its own kind of item.
   const itemOf = (id: string, kind: "builtin" | "config") =>
-    host.installed().find((item) => item.id === id && item.builtin === (kind === "builtin"))
+    host.installed.find((item) => item.id === id && item.builtin === (kind === "builtin"))
   const defined = (id: string) => !builtin(id) && host.definitions().some((definition) => definition.id === id)
 
   // What the window knows of a plugin on this server. A plugin without a GUI has nothing besides its name.
@@ -136,7 +136,7 @@ function OwnServerPlugins(props: {
     return [
       ...new Set([
         ...host.definitions().flatMap((definition) => (builtin(definition.id) ? [] : [definition.id])),
-        ...host.installed().flatMap((item) => (item.builtin ? [] : [item.id])),
+        ...host.installed.flatMap((item) => (item.builtin ? [] : [item.id])),
         ...reserved(),
       ]),
     ].filter((id) => !named.has(id))
@@ -199,11 +199,11 @@ function OwnServerPlugins(props: {
     const actionable = () => (input.id && (state() === "loaded" || state() === "unreadable") ? input.id : undefined)
     // The switch is controlled by the stored value, so a failed request rolls back on its own; these only keep a
     // second click from racing the first and put the reason on the row instead of only in a toast.
-    const [saving, setSaving] = createSignal(false)
-    const [failure, setFailure] = createSignal<string | undefined>()
+    const [saving, setSaving] = useState(false)
+    const [failure, setFailure] = useState<string | undefined>(undefined)
     // Reload is its own busy state, separate from a toggle's: only the Reload button reports it, and the switch
     // beside it stays flippable. The id says which row is reloading, so a second click cannot start a second reload.
-    const [reloading, setReloading] = createSignal<string | undefined>()
+    const [reloading, setReloading] = useState<string | undefined>(undefined)
     const toggle = (id: string, next: boolean) => {
       if (saving) return
       setSaving(true)

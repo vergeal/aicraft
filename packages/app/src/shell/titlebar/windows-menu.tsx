@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { createPortal } from "react-dom"
-import { JSX, useEffect } from "react"
+import { useEffect } from "react"
 import { Menu } from "@aicraft/ui/menu"
 import { Icon } from "@aicraft/ui/icon"
 import { IconButton } from "@aicraft/ui/icon-button"
@@ -52,7 +52,7 @@ function useMenuRunner(props: MenuSources) {
           key: desktopMenuKey(entry),
           entry,
         })),
-      menubar?.items().filter((item) => item.menu === menu.id) ?? [],
+      menubar?.items().filter((item: { menu: string }) => item.menu === menu.id) ?? [],
     )
   const rememberFocus = () => {
     const active = document.activeElement
@@ -103,21 +103,16 @@ export function WindowsAppMenu(props: MenuSources) {
   const runner = useMenuRunner(props)
   const language = runner.language
   useEffect(() => {
-    makeEventListener(
-      document,
-      "keydown",
-      (event) => {
-        if (event.defaultPrevented) return
-        const action = windowsMenuAccelerator(event)
-        if (!action) return
-        event.preventDefault()
-        event.stopPropagation()
-        runner.runAction(action)
-      },
-      {
-        capture: true,
-      },
-    )
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return
+      const action = windowsMenuAccelerator(event)
+      if (!action) return
+      event.preventDefault()
+      event.stopPropagation()
+      runner.runAction(action)
+    }
+    document.addEventListener("keydown", onKeyDown, { capture: true })
+    return () => document.removeEventListener("keydown", onKeyDown, { capture: true })
   }, [])
   return (
     <Menu appearance="standard" gutter={4} modal={false} placement="bottom-start">
@@ -140,7 +135,7 @@ export function WindowsAppMenu(props: MenuSources) {
           <Menu.Group>
             <Menu.GroupLabel className="desktop-app-menu-heading">{language.t("desktop.menu.app")}</Menu.GroupLabel>
             {DESKTOP_MENU.filter((menu) => desktopMenuVisible(menu, "windows")).map((menu) => (
-              <DesktopMenuSubmenu label={language.t(menu.labelKey)}>
+              <DesktopMenuSubmenu key={menu.id} label={language.t(menu.labelKey)}>
                 {runner.entries(menu).map((item) => {
                   const entry = item.entry
 
@@ -165,7 +160,7 @@ export function WindowsAppMenu(props: MenuSources) {
                     return (
                       <DesktopMenuToggleItem
                         label={label()}
-                        checked={runner.layout.perfMonitor.enabled()}
+                        checked={runner.layout.perfMonitor.enabled}
                         onChange={(checked) => runner.layout.perfMonitor.setEnabled(checked)}
                       />
                     )
@@ -204,21 +199,16 @@ export function WindowsMenuBar() {
   })
   const visible = () => platform.platform === "desktop" && (platform.os === "windows" || platform.os === "linux")
   useEffect(() => {
-    makeEventListener(
-      document,
-      "keydown",
-      (event) => {
-        if (event.defaultPrevented) return
-        const action = windowsMenuAccelerator(event)
-        if (!action) return
-        event.preventDefault()
-        event.stopPropagation()
-        runner.runAction(action)
-      },
-      {
-        capture: true,
-      },
-    )
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return
+      const action = windowsMenuAccelerator(event)
+      if (!action) return
+      event.preventDefault()
+      event.stopPropagation()
+      runner.runAction(action)
+    }
+    document.addEventListener("keydown", onKeyDown, { capture: true })
+    return () => document.removeEventListener("keydown", onKeyDown, { capture: true })
   }, [])
   return (
     visible() && (
@@ -256,7 +246,7 @@ export function WindowsMenuBar() {
                       return (
                         <DesktopMenuToggleItem
                           label={label()}
-                          checked={runner.layout.perfMonitor.enabled()}
+                          checked={runner.layout.perfMonitor.enabled}
                           onChange={(checked) => runner.layout.perfMonitor.setEnabled(checked)}
                         />
                       )
@@ -279,7 +269,7 @@ export function WindowsMenuBar() {
     )
   )
 }
-function DesktopMenuSubmenu(props: { label: string; children: JSX.Element }) {
+function DesktopMenuSubmenu(props: { label: string; children: React.ReactNode }) {
   return (
     <Menu.Sub>
       <Menu.SubTrigger>{props.label}</Menu.SubTrigger>
@@ -292,7 +282,7 @@ function DesktopMenuSubmenu(props: { label: string; children: JSX.Element }) {
 }
 function DesktopMenuToggleItem(props: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
   return (
-    <Menu.CheckboxItem checked={props.checked} onChange={(checked) => props.onChange(checked === true)}>
+    <Menu.CheckboxItem checked={props.checked} onCheckedChange={(checked) => props.onChange(checked === true)}>
       {props.label}
     </Menu.CheckboxItem>
   )

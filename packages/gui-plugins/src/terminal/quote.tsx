@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react"
+import { useState, useEffect, MouseEvent } from "react"
 import { produce } from "immer"
 import { createPortal } from "react-dom"
 import { Button } from "@aicraft/ui/button"
@@ -315,7 +315,7 @@ export function TerminalQuote(props: {
             variant="ghost"
             icon="outline-quote"
             disabled={state.truncated}
-            onClick={(event: MouseEvent) => add(event.altKey)}
+            onClick={(event: MouseEvent<Element>) => add(event.altKey)}
           >
             {plugin.t("quote.add")}
           </Button>

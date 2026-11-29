@@ -50,7 +50,7 @@ export default function Motion(props: { title: string; onClose: () => void }) {
   const [width, setWidth] = useState(saved.width)
   const [selected, setSelected] = useState(saved.feature)
   const [pushed, setPushed] = useState(false)
-  const [stack, setStack] = useState<HTMLDivElement>()
+  const [stack, setStack] = useState<HTMLDivElement | null>(null)
   // The registry isn't reactive; this ticks on every registration and edit, including the debug bar's.
   const [live, setLive] = useState(0)
   useEffect(() => {
@@ -72,7 +72,7 @@ export default function Motion(props: { title: string; onClose: () => void }) {
     }
   }, [])
   springStyle(
-    stack,
+    () => stack ?? undefined,
     () => ({
       push: pushed ? 1 : 0,
     }),
@@ -116,7 +116,12 @@ export default function Motion(props: { title: string; onClose: () => void }) {
     show(target)
     focusing = setTimeout(() => show(undefined), 1600)
   }
-  const escape = (event: KeyboardEvent) => {
+  const escape = (event: {
+    key: string
+    defaultPrevented: boolean
+    preventDefault(): void
+    stopPropagation(): void
+  }) => {
     if (event.key !== "Escape" || event.defaultPrevented) return
     event.preventDefault()
     event.stopPropagation()
@@ -146,8 +151,16 @@ export default function Motion(props: { title: string; onClose: () => void }) {
       feature: selected,
     })
   }
-  const grab = (event: PointerEvent) => {
-    if (event.button !== 0 || !(event.currentTarget instanceof HTMLElement)) return
+  const grab = (event: {
+    button: number
+    target: EventTarget | null
+    currentTarget: HTMLElement
+    pointerId: number
+    clientX: number
+    clientY: number
+    preventDefault(): void
+  }) => {
+    if (event.button !== 0) return
     if (event.target instanceof Element && event.target.closest("button")) return
     const header = event.currentTarget
     event.preventDefault()
@@ -170,8 +183,14 @@ export default function Motion(props: { title: string; onClose: () => void }) {
   }
 
   // The left edge resizes; the right edge stays where it is.
-  const resize = (event: PointerEvent) => {
-    if (event.button !== 0 || !(event.currentTarget instanceof HTMLElement)) return
+  const resize = (event: {
+    button: number
+    currentTarget: HTMLDivElement
+    pointerId: number
+    clientX: number
+    preventDefault(): void
+  }) => {
+    if (event.button !== 0) return
     const edge = event.currentTarget
     event.preventDefault()
     const start = {
@@ -196,53 +215,51 @@ export default function Motion(props: { title: string; onClose: () => void }) {
     const observer = new ResizeObserver(settle)
     observer.observe(container)
     window.addEventListener("resize", settle)
-    useEffect(() => {
-      return () => {
-        observer.disconnect()
-        window.removeEventListener("resize", settle)
-      }
-    }, [])
+    return () => {
+      observer.disconnect()
+      window.removeEventListener("resize", settle)
+    }
   }, [])
   const list = () => (
     <div className="pb-3">
-      {areas.map((_) => (
+      {areas.map((area) => (
         <section>
           <h3 className="px-4 pb-1.5 pt-4 text-[12px] font-semibold uppercase leading-4 tracking-[0.06em] text-v2-text-text-faint">
-            {area().area}
+            {area.area}
           </h3>
-          {area().features.map((_) => (
+          {area.features.map((item) => (
             <button
               type="button"
-              data-motion-feature={item().key}
-              aria-current={wide() && feature()?.key === item().key ? "page" : undefined}
+              data-motion-feature={item.key}
+              aria-current={wide() && feature()?.key === item.key ? "page" : undefined}
               className="grid min-h-12 w-full grid-cols-[minmax(0,1fr)_16px_16px] items-center gap-x-2 border-t border-v2-border-border-muted px-4 py-1.5 text-start hover:bg-v2-overlay-simple-overlay-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-v2-border-border-focus aria-[current=page]:bg-v2-overlay-simple-overlay-hover"
               onPointerEnter={() => {
                 clearTimeout(focusing)
-                show(item().target)
+                show(item.target)
               }}
               onPointerLeave={() => show(undefined)}
-              onClick={() => open(item())}
+              onClick={() => open(item)}
             >
               <span className="min-w-0">
                 <span className="flex items-baseline gap-2 text-[16px] font-medium leading-5 text-v2-text-text-base">
-                  <span className="truncate">{item().name}</span>
-                  {item().switch?.value === false && (
+                  <span className="truncate">{item.name}</span>
+                  {item.switch?.value === false && (
                     <span className="text-[12px] font-medium text-v2-text-text-faint">{ctx.t("motion.off")}</span>
                   )}
-                  {item().modes.find((mode) => mode.value) && (
+                  {item.modes.find((mode) => mode.value)?.label && (
                     <span className="text-[12px] font-medium text-v2-text-text-faint">
-                      {item().modes.find((mode) => mode.value).label}
+                      {item.modes.find((mode) => mode.value)?.label}
                     </span>
                   )}
                 </span>
-                {item().description && (
+                {item.description && (
                   <span className="block truncate text-[13px] leading-[18px] text-v2-text-text-faint">
-                    {item().description}
+                    {item.description}
                   </span>
                 )}
               </span>
               <span className="grid size-4 place-items-center">
-                {featureChanged(item()) && <span className="size-1.5 rounded-full bg-v2-icon-icon-accent" />}
+                {featureChanged(item) && <span className="size-1.5 rounded-full bg-v2-icon-icon-accent" />}
               </span>
               {!wide() ? (
                 <Icon name="outline-chevron-right" size="small" className="text-v2-icon-icon-faint rtl:-scale-x-100" />
@@ -255,8 +272,9 @@ export default function Motion(props: { title: string; onClose: () => void }) {
       ))}
     </div>
   )
+  const current = feature()
   const page = () =>
-    feature() && <FeaturePage feature={feature()} live={live} back={wide() ? undefined : back} onFocus={focus} />
+    current && <FeaturePage feature={current} live={live} back={wide() ? undefined : back} onFocus={focus} />
   return createPortal(
     <div
       ref={(el) => {
@@ -325,14 +343,14 @@ export default function Motion(props: { title: string; onClose: () => void }) {
 }
 function FeaturePage(props: {
   feature: MotionFeature
-  live: () => number
+  live: number
   back?: () => void
   onFocus: (target: string) => void
 }) {
   // knobs fixes a store's presets when it's made, so a new store is made whenever the rows, the mode or the replays
   // change.
+  const back = props.back
   const rows = useMemo(() => {
-    props.live
     return {
       feature: props.feature,
       mode: props.feature.modes.find((item) => item.value),
@@ -341,11 +359,11 @@ function FeaturePage(props: {
   }, [])
   return (
     <div className="pb-3">
-      {props.back && (
+      {back && (
         <button
           type="button"
           className="flex h-9 items-center gap-0.5 ps-2.5 pe-3 text-[15px] font-medium text-v2-text-text-muted hover:text-v2-text-text-base"
-          onClick={() => props.back()}
+          onClick={() => back()}
         >
           <Icon name="outline-chevron-right" size="small" className="-scale-x-100 rtl:scale-x-100" />
           <span>{props.feature.area}</span>
@@ -384,7 +402,7 @@ function FeatureKnobs(props: {
   feature: MotionFeature
   mode?: MotionKnob
   controls: MotionKnob[]
-  live: () => number
+  live: number
   onFocus: (target: string) => void
 }) {
   const ctx = usePlugin()
@@ -617,7 +635,4 @@ function save(state: { x: number; y: number; width: number; feature: string | un
   try {
     localStorage.setItem(key, JSON.stringify(state))
   } catch {}
-}
-function same<T>(a: T[], b: T[]) {
-  return a.length === b.length && a.every((item, index) => item === b[index])
 }

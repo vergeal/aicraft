@@ -9,7 +9,8 @@ import { useMemo } from "react"
 import { useEffect } from "react";
 import { Accessor } from "@aicraft/ui/react";
 import { mutate } from "@aicraft/ui/state"
-import { createStore } from "@aicraft/ui/react";
+import { createStore } from "@aicraft/ui/state"
+import { liveStore } from "@/runtime/persistence/live-store";
 import { commandPaletteOptions, useCommand, type CommandOption } from "@/shell/commands/command";
 import { useFile } from "@/workspaces/files/model";
 import type { ServerCtx } from "@/runtime/server/runtime";
@@ -75,7 +76,7 @@ export function createCommandPaletteFileOpener(onOpenFile?: (path: string) => vo
       href: path,
       exact: true,
       background: true,
-      session: attachment.current()
+      session: attachment.current
     });
     onOpenFile?.(path);
   };
@@ -124,12 +125,12 @@ export function createCommandPaletteModel(props: {
     return sorted.map(option => createCommandPaletteCommandEntry(option, category));
   }, [allowedCommands]);
   const recentFileEntries = useMemo(() => {
-    const all = attachment.files.opened();
+    const all = attachment.files.opened;
     const active = attachment.files.active();
-    const order = active ? [active, ...all.filter(path => path !== active)] : all;
+    const order = active ? [active, ...all.filter((path) => path !== active)] : all;
     const category = language.t("palette.group.files");
-    return order.slice(0, ENTRY_LIMIT).map(path => createCommandPaletteFileEntry(path, category));
-  }, []);
+    return order.slice(0, ENTRY_LIMIT).map((path) => createCommandPaletteFileEntry(path, category));
+  }, [attachment.files, language.intl]);
   const rootFileEntries = useMemo(() => {
     const category = language.t("palette.group.files");
     return file.tree.children("").filter(node => node.type === "file").map(node => node.path).sort((a, b) => a.localeCompare(b)).slice(0, ENTRY_LIMIT).map(path => createCommandPaletteFileEntry(path, category));
@@ -137,7 +138,7 @@ export function createCommandPaletteModel(props: {
   const sessions = createServerSessionEntries({
     server: ServerConnection.key(serverSDK.server),
     known: createKnownServerSessions(() => serverCtx),
-    projects: serverCtx.projects.list,
+    projects: () => serverCtx.projects.list,
     load: (search, signal) => serverSDK.api.session.list({
       subagent: false,
       search,
@@ -237,15 +238,16 @@ export function createServerSessionEntries(props: {
   recentLimit?: number;
 }) {
   const state: SessionSearchState = {};
-  const store = createStore<{
+  const storeRef = createStore<{
     loaded: SessionInfo[];
   }>({
     loaded: []
   });
+  const store = liveStore(storeRef);
 
   // Let the newest metadata win duplicates before ranking the merged sessions newest-first.
   const known = useMemo(() => {
-    const merged = [...new Map([...(props.known?.() ?? []), ...store.loaded].toSorted((a, b) => a.time.updated - b.time.updated).map(session => [session.id, session] as const)).values()].toSorted((a, b) => b.time.updated - a.time.updated);
+    const merged = [...new Map([...(props.known?.() ?? []), ...storeRef.getState().loaded].toSorted((a, b) => a.time.updated - b.time.updated).map(session => [session.id, session] as const)).values()].toSorted((a, b) => b.time.updated - a.time.updated);
     return props.apply?.(merged) ?? merged;
   }, []);
   useEffect(() => {
@@ -299,8 +301,10 @@ export function createServerSessionEntries(props: {
     if (listed.failed && exact.length === 0) throw new Error("Session search failed");
     const loaded = [...new Map([...exact, ...listed.items].map(session => [session.id, session] as const)).values()];
     // Keep names learned while this palette is open available to subsequent keystrokes.
-    mutate(store, d => {
-      d.loaded = previous => [...new Map([...previous, ...loaded].map(session => [session.id, session] as const)).values()];
+    mutate(store, (d) => {
+      d.loaded = [
+        ...new Map([...d.loaded, ...loaded].map((session) => [session.id, session] as const)).values(),
+      ];
     });
 
     // The local collection owns the recent rows, including newly loaded ones.

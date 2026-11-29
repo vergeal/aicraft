@@ -58,9 +58,9 @@ export async function bootstrapGlobal(input: {
 }) {
   await Promise.allSettled([
     input.queryClient.fetchQuery(loadGlobalConfigQuery(input.scope)),
-    input.queryClient
-      .fetchQuery(loadPathQuery(input.scope, null, input.serverAPI.location))
-      .then((data) => input.setGlobalStore("path", data)),
+    // `path` and `config` belong to their own queries, which the sync context reads
+    // directly; loading them here only warms the cache.
+    input.queryClient.fetchQuery(loadPathQuery(input.scope, null, input.serverAPI.location)),
     loadProjects({
       scope: input.scope,
       project: input.serverAPI.project,

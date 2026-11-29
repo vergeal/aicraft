@@ -1,4 +1,5 @@
 /** @jsxImportSource react */
+import { useEffect, useState } from "react"
 import type { Bridge } from "@aicraft/aix/gui/host"
 import {
   createStartupGateState,
@@ -34,7 +35,7 @@ export function createStartupGate(input: {
     plugins: input.plugins,
     servers: input.servers,
   })
-  const [state, setState] = createSignal(initial.state)
+  const [state, setState] = useState(initial.state)
   // Replies and timers that land after the owner is gone change nothing.
   const lifetime = {
     disposed: false,

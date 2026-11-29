@@ -1,9 +1,10 @@
 /** @jsxImportSource react */
 import { createSimpleContext } from "@aicraft/ui/context";
-import { useEffect, useMemo } from "react";
-import { Accessor, createRoot } from "@aicraft/ui/react";
+import { useEffect } from "react";
+import { Accessor } from "@aicraft/ui/react";
+import { createStore } from "@aicraft/ui/state";
 import { createServerProjects, ServerConnection, useServers } from "./registry";
-import { createServerControllersState, selectServerCtx, selectServerSignedOut, serverCredentials, transitionServerControllers, type ServerControllersEvent } from "./machine";
+import { createServerControllersState, selectServerCtx, selectServerSignedOut, serverCredentials, transitionServerControllers, type ServerControllersEvent, type ServerControllersState } from "./machine";
 import { pathKey } from "@/workspaces/path-key";
 import { useServerHealth } from "@/runtime/server/health";
 import { selectServerHostname } from "@/runtime/server/health-machine";
@@ -37,32 +38,41 @@ export const {
     const server = useServers();
     const models = createGlobalModels();
     const notificationCoordinator = createNotificationCoordinator();
-    const owner = getOwner();
-    if (!owner) throw new Error("Global provider requires a Solid owner");
 
     // Every server's controller, created and disposed only by the machine's effects. Readers derive the live
-    // controller from this state and never start one themselves.
-    const [controllers, setControllers] = createSignal(createServerControllersState<ServerCtx>());
-    const dispatch = (event: ServerControllersEvent<ServerCtx>) => (() => {
-      const result = transitionServerControllers(controllers, event);
-      setControllers(result.state);
+    // controller from this state and never start one themselves. The state is external, so a
+    // component that renders a controller subscribes to this store rather than reading a
+    // snapshot; `serverCtx` below is the read that does not subscribe.
+    const controllerStore = createStore<{ state: ServerControllersState<ServerCtx> }>({
+      state: createServerControllersState<ServerCtx>(),
+    });
+    const dispatch = (event: ServerControllersEvent<ServerCtx>) => {
+      const result = transitionServerControllers(controllerStore.getState().state, event);
+      controllerStore.setState({ state: result.state });
 
       // A replaced controller is disposed before its successor starts, so the old one's cleanup cannot undo what the
       // new one registers under the same server key.
       result.effects.forEach(effect => {
         if (effect.type === "dispose") return effect.dispose();
-        const created = createRoot(dispose => ({
-          ctx: createServerController(effect.conn, server.scope(effect.key), () => server.local(effect.conn), server.projects.forServer(effect.key), notificationCoordinator),
-          dispose
-        }), owner);
+        // A controller's lifetime is its own dispose: there is no owner tree to end it.
+        let dispose: () => void = () => {};
+        const ctx = createServerController(
+          effect.conn,
+          server.scope(effect.key),
+          () => server.local(effect.conn),
+          server.projects.forServer(effect.key),
+          notificationCoordinator,
+        );
+        dispose = ctx.dispose;
         dispatch({
           type: "controller.created",
           key: effect.key,
           attempt: effect.attempt,
-          ...created
+          ctx,
+          dispose
         });
       });
-    })();
+    };
     const serverHealth = useServerHealth(() => server.list, probe => dispatch({
       type: "health.reported",
       key: probe.key,
@@ -106,11 +116,11 @@ export const {
       notifications: notificationCoordinator,
       /** The live controller of a server, or undefined while it is unlisted or rejects our credentials. Reactive. */
       serverCtx(key: ServerConnection.Key) {
-        return selectServerCtx(controllers, key);
+        return selectServerCtx(controllerStore.getState().state, key);
       },
       /** The server rejects our credentials and waits for the user to sign in again. Reactive. */
       serverSignedOut(key: ServerConnection.Key) {
-        return selectServerSignedOut(controllers, key);
+        return selectServerSignedOut(controllerStore.getState().state, key);
       }
     };
   }
@@ -123,49 +133,33 @@ function createGlobalModels() {
     variant: {}
   });
 
-  // Suspend readers only until persisted state loads. Refetching on every change would put the
-  // session route into its Suspense fallback, detaching the screen and resetting the timeline scroll.
-  const [loaded] = createResource(async () => {
-    await ready.promise;
-    return true;
-  });
   return {
     store,
     set: setStore,
     ready,
-    recent: () => {
-      loaded();
-      return store.recent;
-    },
-    favorite: () => {
-      loaded();
-      return store.favorite;
-    },
+    // Both lists read straight from the store. The provider gates on `ready`, so a reader
+    // never sees the empty initial list as if it were the loaded one.
+    recent: () => store.recent,
+    favorite: () => store.favorite,
     // Marks models visible in the picker regardless of the "latest per family" default.
     show(models: ReadonlyArray<{
       providerID: string;
       modelID: string;
     }>) {
       const seen = new Map(store.user.map((item, index) => [`${item.providerID}:${item.modelID}`, index]));
-      (() => {
-        for (const model of models) {
-          const index = seen.get(`${model.providerID}:${model.modelID}`);
-          if (index !== undefined) {
-            mutate(store, d => {
-              d.user = "show";
-            });
-            continue;
-          }
-          seen.set(`${model.providerID}:${model.modelID}`, store.user.length);
-          mutate(store, d => {
-            d.user = {
-              providerID: model.providerID,
-              modelID: model.modelID,
-              visibility: "show"
-            };
-          });
+      for (const model of models) {
+        const index = seen.get(`${model.providerID}:${model.modelID}`);
+        if (index !== undefined) {
+          setStore("user", index, "visibility", "show");
+          continue;
         }
-      })();
+        seen.set(`${model.providerID}:${model.modelID}`, store.user.length);
+        setStore("user", store.user.length, {
+          providerID: model.providerID,
+          modelID: model.modelID,
+          visibility: "show"
+        });
+      }
     }
   };
 }
@@ -178,7 +172,7 @@ function createServerController(conn: ServerConnection.Any, scope: ServerScope, 
   const sdk = createServerSdkContext(conn, scope);
   const source = createData({
     api: () => sdk.api,
-    initialMessageLimit: () => timelinePreset(settings.general.timelineDetail())?.id === "compact" ? 40 : 20,
+    initialMessageLimit: () => timelinePreset(settings.general.timelineDetail)?.id === "compact" ? 40 : 20,
     event: {
       on: sdk.event.on,
       listen: handler => sdk.event.listen(event => handler({
@@ -209,12 +203,9 @@ function createServerController(conn: ServerConnection.Any, scope: ServerScope, 
   // recently viewed sessions keep theirs; any other session reloads its transcript when it is opened again.
   createSessionRetention({
     session: data.session,
-    current: () => {
-      const route = currentRoute();
-      return route.type === "session" && route.server === connKey ? route.sessionId : undefined;
-    },
+    current: () => (currentRoute.type === "session" && currentRoute.server === connKey ? currentRoute.sessionId : undefined),
     // Until the stored tabs load, keep every transcript so startup never evicts a tab's session.
-    keep: () => tabs.ready() ? tabs.store.flatMap(tab => tab.type === "session" && tab.server === connKey ? [tab.sessionId, ...(tab.routeSessionId ? [tab.routeSessionId] : [])] : []) : data.session.list().map(session => session.id),
+    keep: () => (tabs.ready() ? tabs.store.flatMap(tab => tab.type === "session" && tab.server === connKey ? [tab.sessionId, ...(tab.routeSessionId ? [tab.routeSessionId] : [])] : []) : data.session.list().map(session => session.id)),
     limit: 3
   });
   const sync = createServerSyncContext(sdk, data);
@@ -238,11 +229,12 @@ function createServerController(conn: ServerConnection.Any, scope: ServerScope, 
       ...sync.child(project.worktree)[0].projectMeta
     };
   }
-  const list = useMemo(() => sync.data.project.map(withLocalMeta), []);
+  // Derived from the synced project list on every render; the sync store is the input.
+  const list = sync.data.project.map(withLocalMeta);
 
   // One directory can belong to several project IDs, for example a folder resolved before `.git` existed and again
   // after a remote was added. The list is most recent first, so the first project per path is the current one.
-  const unique = useMemo(() => {
+  const unique = (() => {
     const seen = new Set<string>();
     return list.filter(project => {
       const key = pathKey(project.worktree);
@@ -250,14 +242,14 @@ function createServerController(conn: ServerConnection.Any, scope: ServerScope, 
       seen.add(key);
       return true;
     });
-  }, [list]);
+  })();
 
   // The projects this client has used, in server order. Using any ID of a path shows that path's current project.
-  const used = useMemo(() => {
+  const used = (() => {
     const ids = new Set(projects.used());
-    const paths = new Set(list.flatMap(project => ids.has(project.id) ? [pathKey(project.worktree)] : []));
+    const paths = new Set(list.flatMap(project => (ids.has(project.id) ? [pathKey(project.worktree)] : [])));
     return unique.filter(project => paths.has(pathKey(project.worktree)));
-  }, [list, unique]);
+  })();
   const forDirectory = (directory: string): Project | undefined => {
     const key = pathKey(directory);
     return list.find(project => pathKey(project.worktree) === key || project.sandboxes.some(sandbox => pathKey(sandbox) === key)) ?? list.filter(project => isProjectDirectory(project, directory)).toSorted((a, b) => b.worktree.length - a.worktree.length)[0];
@@ -317,7 +309,14 @@ function createServerController(conn: ServerConnection.Any, scope: ServerScope, 
       }
     },
     notification,
-    autoApprove
+    autoApprove,
+    /**
+     * Releases everything this controller opened. The Global provider calls it when the
+     * machine replaces the controller, before the successor starts.
+     */
+    dispose: () => {
+      data.dispose();
+    }
   };
 }
 

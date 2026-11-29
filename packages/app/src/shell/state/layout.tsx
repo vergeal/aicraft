@@ -1,5 +1,8 @@
 /** @jsxImportSource react */
-import { createStore } from "@aicraft/ui/react";
+import { createStore, mutate } from "@aicraft/ui/state";
+import { createSetStore as nativeSetStore } from "@/runtime/persistence/set-store";
+import { liveStore } from "@/runtime/persistence/live-store";
+import { produce } from "immer"
 import { Predicate, Schema, SchemaGetter } from "effect";
 import { useEffect, useMemo } from "react";
 import { Accessor } from "@aicraft/ui/react";
@@ -128,7 +131,8 @@ export const currentRoute = (pathname: string, search: string): LayoutRoute => {
 };
 export const useCurrentRoute = () => {
   const location = useLocation();
-  return useMemo(() => currentRoute(location.pathname, location.search), []);
+  // Derived from the location on every render: a route change must produce a new route.
+  return currentRoute(location.pathname, location.search);
 };
 const sessionTabsSchema = Persistence.struct({
   all: Persistence.array(Schema.String),
@@ -307,7 +311,7 @@ export const {
       ...Persist.global("layout"),
       previousKey: "layout.v6"
     }, layoutPersistence, initialLayout(servers.list[0] ? ServerConnection.key(servers.list[0]) : undefined));
-    const ephemeral = createStore<{
+    const ephemeral = liveStore(createStore<{
       sessionTabPreview: Record<string, string | undefined>;
       // The pane a pane's "+" menu asked the next new tab to open in.
       sessionTabTarget: Record<string, {
@@ -317,11 +321,12 @@ export const {
     }>({
       sessionTabPreview: {},
       sessionTabTarget: {}
-    });
+    }));
+    const setEphemeral = nativeSetStore(ephemeral);
 
     // Destination navigation state: which destination filter is active and which row is open. It is not persisted,
     // so a reload starts each destination at its default while moving between destinations keeps the context.
-    const destination = createStore<{
+    const destinationStore = liveStore(createStore<{
       inbox: {
         filter: InboxFilter;
         selected: string | undefined;
@@ -355,7 +360,10 @@ export const {
         selected: undefined,
         catalog: undefined
       }
-    });
+    }));
+
+    const destination = destinationStore;
+    const setDestination = nativeSetStore(destinationStore);
 
     /** Writes a session's strip and selection, carrying pane placement over from the stored strip. */
     const writeTabs = (session: string, next: SessionTabs, preview?: {
@@ -368,21 +376,18 @@ export const {
       const pending = target && Date.now() - target.at < PANE_TARGET_TTL_MS ? target.pane : undefined;
       const placed = placeSessionTabs(previous, next, pending);
       (() => {
-        mutate(store, d => {
-          d.sessionTabs = {
-            all: placed.all,
-            active: placed.active,
-            panes: placed.panes,
-            selected: placed.selected
-          };
+        setStore("sessionTabs", session, {
+          all: placed.all,
+          active: placed.active,
+          panes: placed.panes,
+          selected: placed.selected
         });
         if (preview) setEphemeral("sessionTabPreview", session, preview.value);
 
         // A tab that opens again leaves "Recently closed".
         const closed = store.sessionView[session]?.closed;
-        if (closed?.some(entry => placed.all.includes(entry.key))) mutate(store, d => {
-          d.sessionView = closed.filter(entry => !placed.all.includes(entry.key));
-        });
+        if (closed?.some(entry => placed.all.includes(entry.key)))
+          setStore("sessionView", session, "closed", closed.filter(entry => !placed.all.includes(entry.key)));
         if (target && placed.all.some(tab => !previous.all.includes(tab))) setEphemeral("sessionTabTarget", session, undefined);
       })();
     })();
@@ -464,20 +469,16 @@ export const {
         const current = store.sessionView[sessionKey];
         const keep = usage.active ?? sessionKey;
         if (!current) {
-          mutate(store, d => {
-            d.sessionView = {
-              scroll: next
-            };
+          setStore("sessionView", sessionKey, {
+            scroll: next
           });
           prune(keep);
           return;
         }
-        mutate(store, d => {
-          d.sessionView = prev => ({
-            ...prev,
-            ...next
-          });
-        });
+        setStore("sessionView", sessionKey, "scroll", (prev: SessionScroll) => ({
+          ...prev,
+          ...next
+        }));
         prune(keep);
       }
     });
@@ -496,14 +497,14 @@ export const {
         if (document.visibilityState !== "hidden") return;
         flush();
       };
-      makeEventListener(window, "pagehide", flush);
-      makeEventListener(document, "visibilitychange", handleVisibility);
-      useEffect(() => {
-        return () => {
-          scroll.dispose();
-        };
-      }, []);
-    }, []);
+      window.addEventListener("pagehide", flush);
+      document.addEventListener("visibilitychange", handleVisibility);
+      return () => {
+        window.removeEventListener("pagehide", flush);
+        document.removeEventListener("visibilitychange", handleVisibility);
+        scroll.dispose();
+      };
+    }, [scroll]);
     return {
       route: useCurrentRoute(),
       ready,
@@ -562,9 +563,7 @@ export const {
       home: {
         selection: useMemo(() => store.home.selection, []),
         setSelection(selection: HomeProjectSelection) {
-          mutate(store, d => {
-            d.home.selection = reconcile(selection);
-          });
+          setStore("home", "selection", selection);
         },
         searchFocus: {
           request() {
@@ -604,16 +603,12 @@ export const {
         width: useMemo(() => store.session?.width ?? DEFAULT_SESSION_WIDTH, []),
         resize(width: number) {
           if (!store.session) {
-            mutate(store, d => {
-              d.session = {
-                width
-              };
+            setStore("session", {
+              width
             });
             return;
           }
-          mutate(store, d => {
-            d.session.width = width;
-          });
+          setStore("session", "width", width);
         }
       },
       /** The side region's width while a panel that sizes itself shows, keyed `${plugin}:${panel id}`. */
@@ -623,37 +618,27 @@ export const {
           // A plugin passes this width; a non-finite one would fail the stored layout's decode.
           if (!Number.isFinite(width)) return;
           if (!store.panelWidths) {
-            mutate(store, d => {
-              d.panelWidths = {
-                [panel]: width
-              };
+            setStore("panelWidths", {
+              [panel]: width
             });
             return;
           }
-          mutate(store, d => {
-            d.panelWidths = width;
-          });
+          setStore("panelWidths", panel, width);
         }
       },
       mobileSidebar: {
         opened: useMemo(() => store.mobileSidebar?.opened ?? false, []),
         hide() {
-          mutate(store, d => {
-            d.mobileSidebar.opened = false;
-          });
+          setStore("mobileSidebar", "opened", false);
         },
         toggle() {
-          mutate(store, d => {
-            d.mobileSidebar.opened = x => !x;
-          });
+          setStore("mobileSidebar", "opened", (x: boolean) => !x);
         }
       },
       perfMonitor: {
         enabled: useMemo(() => store.perfMonitor, []),
         setEnabled(enabled: boolean) {
-          mutate(store, d => {
-            d.perfMonitor = enabled;
-          });
+          setStore("perfMonitor", enabled);
         }
       },
       /** The side region of a shell tab, and the session panel width beside it. */
@@ -739,30 +724,26 @@ export const {
           usage.used.set(to, Date.now());
           (() => {
             scroll.flush(from);
-            mutate(store, d => {
-              d.sessionTabs = {
-                all: [...(current?.all ?? [])],
-                active: current?.active,
-                panes: current?.panes ? {
-                  ...current.panes
-                } : undefined,
-                selected: current?.selected ? {
-                  ...current.selected
-                } : undefined
-              };
+            setStore("sessionTabs", to, {
+              all: [...(current?.all ?? [])],
+              active: current?.active,
+              panes: current?.panes ? {
+                ...current.panes
+              } : undefined,
+              selected: current?.selected ? {
+                ...current.selected
+              } : undefined
             });
             setEphemeral("sessionTabPreview", to, ephemeral.sessionTabPreview[from]);
             scroll.drop([to]);
-            mutate(store, d => {
-              d.sessionView = {
-                closed: store.sessionView[from]?.closed?.map(entry => ({
-                  ...entry
-                })),
-                scroll: Object.fromEntries(Object.entries(store.sessionView[from]?.scroll ?? {}).map(([key, value]) => [key, {
-                  x: value.x,
-                  y: value.y
-                }]))
-              };
+            setStore("sessionView", to, {
+              closed: store.sessionView[from]?.closed?.map(entry => ({
+                ...entry
+              })),
+              scroll: Object.fromEntries(Object.entries(store.sessionView[from]?.scroll ?? {}).map(([key, value]) => [key, {
+                x: value.x,
+                y: value.y
+              }]))
             });
             prune(usage.active ?? to);
           })();
@@ -773,14 +754,10 @@ export const {
         },
         setClosed(session: string, entries: readonly ClosedSideTab[]) {
           usage.used.set(session, Date.now());
-          if (store.sessionView[session]) return mutate(store, d => {
-            d.sessionView = [...entries];
-          });
-          mutate(store, d => {
-            d.sessionView = {
-              scroll: {},
-              closed: [...entries]
-            };
+          if (store.sessionView[session]) return setStore("sessionView", session, "closed", [...entries]);
+          setStore("sessionView", session, {
+            scroll: {},
+            closed: [...entries]
           });
           prune(usage.active ?? session);
         },
@@ -839,13 +816,11 @@ export const {
             const panes = current.panes ? Object.fromEntries(Object.entries(current.panes).map(([tab, pane]) => [rewrite(tab), pane])) : undefined;
             const selected = current.selected ? Object.fromEntries(Object.entries(current.selected).flatMap(([pane, tab]) => tab ? [[pane, rewrite(tab)]] : [])) : undefined;
             (() => {
-              mutate(store, d => {
-                d.sessionTabs = {
-                  all,
-                  active,
-                  panes,
-                  selected
-                };
+              setStore("sessionTabs", session, {
+                all,
+                active,
+                panes,
+                selected
               });
               setEphemeral("sessionTabPreview", session, nextPreview);
             })();

@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 import { createPortal } from "react-dom"
 import { JSX, useEffect, useMemo } from "react"
+import { PluginContext } from "@aicraft/aix/gui/host"
 import { Component, ErrorBoundary, ParentProps, render, runWithOwner } from "@aicraft/ui/react"
 import {
   MarkdownProvider,

@@ -153,8 +153,7 @@ export const ui: Ui = {
         <DialogBody flush className="min-h-0">
           <div
             data-scrollable
-            className="min-h-0 flex-1 overflow-y-auto px-4"
-            className={clsx({
+            className={clsx("min-h-0 flex-1 overflow-y-auto px-4", {
               "pb-4": !footer(),
             })}
           >

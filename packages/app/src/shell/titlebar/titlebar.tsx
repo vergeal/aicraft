@@ -1,8 +1,12 @@
 /** @jsxImportSource react */
+import { useMediaQuery } from "@aicraft/ui/use-media-query"
 import { createPortal } from "react-dom"
 import { clsx } from "clsx"
-import { useEffect, useMemo } from "react"
-import { createStore } from "@aicraft/ui/react"
+import { useEffect, useMemo, useRef } from "react"
+
+import { createStore } from "@aicraft/ui/state"
+import { createSetStore } from "@/runtime/persistence/set-store"
+import { liveStore } from "@/runtime/persistence/live-store"
 import { useNavigate } from "react-router"
 import { useDialog } from "@aicraft/ui/context/dialog"
 import { Icon } from "@aicraft/ui/icon"
@@ -31,8 +35,8 @@ import { useSessionTabAvatarState } from "@/shell/layout/project-avatar-state"
 import { ActivityRing } from "@aicraft/ui/activity-ring"
 import { RecentlyClosedTabsMenu } from "./recently-closed-tabs-menu"
 import { DestinationToggle } from "./destination-toggle"
-import { createSessionInbox } from "./inbox-model"
 import { useSettingsDialog } from "@/settings/command"
+import { createSessionInbox } from "./inbox-model"
 import { TitlebarItems, useTitlebarItems } from "@/runtime/plugin/titlebar-items"
 import { SessionSettingsDialog } from "@/session/settings-dialog"
 import type { SessionInfo } from "@aicraft/client/promise"
@@ -71,23 +75,14 @@ export function Titlebar(props: {
   const settings = useSettings()
   const openSettings = useSettingsDialog()
   const dialog = useDialog()
-  const sessionInbox = createSessionInbox()
-  const pendingInbox = useMemo(
-    () =>
-      sessionInbox
-        .entries()
-        .filter((entry) => entry.status === "approval" || entry.status === "input" || entry.status === "failed").length,
-    [],
-  )
   const openSessionSettings = (server: ServerConnection.Key, session: SessionInfo) =>
     dialog.show(() => <SessionSettingsDialog server={server} session={session} />)
   const navigate = useNavigate()
-  const mobile = createMediaQuery("(max-width: 767px)")
-  const bottom = useMemo(() => mobile() && settings.general.mobileTitlebarPosition() === "bottom", [])
-  const mobileTop = useMemo(() => platform.platform === "web" && mobile() && !bottom, [bottom])
-  const mac = useMemo(() => platform.platform === "desktop" && platform.os === "macos", [])
-  const windows = useMemo(() => platform.platform === "desktop" && platform.os === "windows", [])
-  const linux = useMemo(() => platform.platform === "desktop" && platform.os === "linux", [])
+  const mobile = useMediaQuery("(max-width: 767px)")
+  const bottom = mobile && settings.general.mobileTitlebarPosition === "bottom"
+  const mobileTop = platform.platform === "web" && mobile && !bottom
+  const mac = platform.platform === "desktop" && platform.os === "macos"
+  const windows = platform.platform === "desktop" && platform.os === "windows"
   const macTrafficLights = useMemo(() => mac && !platform.windowFullscreen?.(), [mac])
   const macVerticalTabs = useMemo(() => mac && !!props.verticalTabs, [mac])
   const zoom = () => platform.webviewZoom?.() ?? 1
@@ -98,7 +93,7 @@ export function Titlebar(props: {
     return undefined
   }
   const windowsControlsWidth = () => `${windowsControlsBaseWidth / Math.max(titlebarZoom(), 1)}px`
-  let titlebarRow!: HTMLDivElement
+  const titlebarRow = useRef<HTMLDivElement | null>(null)
 
   // Native buttons stay 14pt tall while the renderer scales. The tabs center in the row's padded content box.
   useEffect(() => {
@@ -118,8 +113,10 @@ export function Titlebar(props: {
       return
     }
     const frame = requestAnimationFrame(() => {
-      const bounds = titlebarRow.getBoundingClientRect()
-      const style = getComputedStyle(titlebarRow)
+      const row = titlebarRow.current
+      if (!row) return
+      const bounds = row.getBoundingClientRect()
+      const style = getComputedStyle(row)
       void platform.setTrafficLightsPosition?.({
         x: 14,
         y:
@@ -133,6 +130,7 @@ export function Titlebar(props: {
   }, [mac, macVerticalTabs, bottom])
   const history = createTitlebarHistory()
   const titlebarItems = useTitlebarItems()
+  const linux = platform.platform === "desktop" && platform.os === "linux"
   const hideVerticalTitlebar = useMemo(() => !!props.verticalTabs && !windows, [windows])
   const back = history.back
   const forward = history.forward
@@ -156,7 +154,7 @@ export function Titlebar(props: {
       hidden={hideVerticalTitlebar}
       className={clsx({
         "shrink-0 relative flex flex-row h-9 overflow-visible": true,
-        "order-last": bottom,
+        orderLast: bottom,
       })}
       style={{
         /* The titlebar belongs to the shell chrome, so it takes the chrome variable: `rgb(20 20 20 / 86%)` in dark,
@@ -170,436 +168,413 @@ export function Titlebar(props: {
                 ? `calc(28px + ${mobileTopClearance} + env(safe-area-inset-top, 0px))`
                 : "calc(28px + max(8px, env(safe-area-inset-top, 0px)))"
             : undefined,
-        "padding-top": bottom
+        paddingTop: bottom
           ? "0px"
           : mobileTop
             ? `calc(${mobileTopClearance} + env(safe-area-inset-top, 0px))`
             : "env(safe-area-inset-top, 0px)",
         // A docked composer touch bar below takes over the safe area.
-        "padding-bottom": bottom
+        paddingBottom: bottom
           ? "var(--shell-safe-area-bottom, var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)))"
           : "0px",
-        "min-height": minHeight(),
+        minHeight: minHeight(),
         // Keep native macOS traffic lights clear even when the desktop window is narrow.
-        "padding-left": macTrafficLights ? `${macTrafficLightsBaseWidth / zoom()}px` : 0,
+        paddingLeft: macTrafficLights ? `${macTrafficLightsBaseWidth / zoom()}px` : 0,
         width: windows ? `env(titlebar-area-width, calc(100vw - ${windowsControlsWidth()}))` : undefined,
-        "max-width": windows ? `env(titlebar-area-width, calc(100vw - ${windowsControlsWidth()}))` : undefined,
+        maxWidth: windows ? `env(titlebar-area-width, calc(100vw - ${windowsControlsWidth()}))` : undefined,
         // Native Windows caption controls remain on the physical right in both writing directions.
-        "margin-right": windows ? "auto" : undefined,
+        marginRight: windows ? "auto" : undefined,
       }}
       data-tauri-drag-region
     >
-      {(() => {
-        const layout = useLayout()
-        const global = useGlobal()
-        const tabs = useTabs()
-        const tabsStore = tabs.store
-        useEffect(() => {
-          if (settings.appearance.tabLayout() === "vertical" && !mobile()) return
-          if (tabs.preview()) tabs.keepPreview()
-        }, [])
-        const tabsStoreActions = tabs
-        const routeSync = createRouteTabSync()
-        const preparing = routeSync.preparing
-        const session = routeSync.session
-        const currentTab = routeSync.currentTab
-        makeEventListener(window, SESSION_TABS_REMOVED_EVENT, (event) => {
+      <TitlebarContent
+        command={command}
+        language={language}
+        settings={settings}
+        dialog={dialog}
+        openSettings={openSettings}
+        openSessionSettings={openSessionSettings}
+        navigate={navigate}
+        mobile={mobile}
+        bottom={bottom}
+        mobileTop={mobileTop}
+        windows={windows}
+        linux={linux}
+        macTrafficLights={macTrafficLights}
+        macVerticalTabs={macVerticalTabs}
+        verticalTabs={props.verticalTabs}
+        zoom={zoom}
+        titlebarRow={titlebarRow}
+        titlebarItems={titlebarItems}
+      />
+    </header>
+  )
+}
+
+/**
+ * The titlebar's body: the tab strip, the app menu and the window actions.
+ *
+ * A component rather than an inline block because it reads contexts and hooks: React
+ * only allows those in a component, not in an expression the surrounding render
+ * evaluates.
+ */
+function TitlebarContent(props: {
+  command: ReturnType<typeof useCommand>
+  language: ReturnType<typeof useLanguage>
+  settings: ReturnType<typeof useSettings>
+  dialog: ReturnType<typeof useDialog>
+  openSettings: () => void
+  openSessionSettings: (server: ServerConnection.Key, session: SessionInfo) => void
+  navigate: ReturnType<typeof useNavigate>
+  mobile: boolean
+  bottom: boolean
+  mobileTop: boolean
+  windows: boolean
+  linux: boolean
+  macTrafficLights: boolean
+  macVerticalTabs: boolean
+  verticalTabs: { mount?: HTMLElement } | undefined
+  zoom: () => number
+  titlebarRow: React.RefObject<HTMLDivElement | null>
+  titlebarItems: ReturnType<typeof useTitlebarItems>
+}) {
+  const windows = props.windows
+  const linux = props.linux
+  const mobileTop = props.mobileTop
+  const macTrafficLights = props.macTrafficLights
+  const macVerticalTabs = props.macVerticalTabs
+  const verticalTabs = props.verticalTabs
+  const zoom = props.zoom
+  const titlebarRow = props.titlebarRow
+  const platform = usePlatform()
+  const windowsAppMenu = windows || linux
+  const sessionInbox = createSessionInbox()
+  const pendingInbox = sessionInbox.entries.filter(
+    (entry) => entry.status === "approval" || entry.status === "input" || entry.status === "failed",
+  ).length
+  const language = props.language
+  const settings = props.settings
+  const command = props.command
+  const dialog = props.dialog
+  const openSettings = props.openSettings
+  const openSessionSettings = props.openSessionSettings
+  const navigate = props.navigate
+  const mobile = props.mobile
+  const bottom = props.bottom
+  const titlebarItems = props.titlebarItems
+      const layout = useLayout()
+      const global = useGlobal()
+      const tabs = useTabs()
+      const tabsStore = tabs.store
+      useEffect(() => {
+        if (settings.appearance.tabLayout === "vertical" && !mobile) return
+        if (tabs.preview()) tabs.keepPreview()
+      }, [])
+      const tabsStoreActions = tabs
+      const routeSync = createRouteTabSync()
+      const preparing = routeSync.preparing
+      const session = () => routeSync.session
+      const currentTab = () => routeSync.currentTab
+      useEffect(() => {
+        const onRemoved = (event: Event) => {
           const detail = readSessionTabsRemovedDetail(event)
           if (!detail) return
           tabsStoreActions.removeSessions(detail)
-        })
+        }
+        window.addEventListener(SESSION_TABS_REMOVED_EVENT, onRemoved)
+        return () => window.removeEventListener(SESSION_TABS_REMOVED_EVENT, onRemoved)
+      }, [tabsStoreActions])
 
-        /** Opens a new session draft for the current context. Returns false when there is nothing to open it in. */
-        const openNewTab = () => {
-          const route = layout.route()
-          switch (route.type) {
-            case "session": {
-              const pending = tabs.pendingSession(route.server, route.sessionId)
-              if (pending) {
-                const model = tabs.stateValue<ComposerState>(pending.draft, "prompt")?.model.current()
-                void tabs.newDraft(
-                  {
-                    server: route.server,
-                    directory: pending.draft.directory,
-                  },
-                  "",
-                  model,
-                )
-                return true
-              }
-              const activeSession = session()
-              if (!activeSession) return false
-              const sessionTab = {
-                type: "session" as const,
-                server: route.server,
-                sessionId: activeSession.id,
-              }
-              const model = tabs.stateValue<ComposerState>(sessionTab, "prompt")?.model.current()
-              void tabs.openDraft(
+      /** Opens a new session draft for the current context. Returns false when there is nothing to open it in. */
+      const openNewTab = () => {
+        const route = layout.route
+        switch (route.type) {
+          case "session": {
+            const pending = tabs.pendingSession(route.server, route.sessionId)
+            if (pending) {
+              const model = tabs.stateValue<ComposerState>(pending.draft, "prompt")?.model.current()
+              void tabs.newDraft(
                 {
-                  server: sessionTab.server,
-                  directory: activeSession.location.directory,
+                  server: route.server,
+                  directory: pending.draft.directory,
                 },
                 "",
                 model,
               )
               return true
             }
-            case "draft": {
-              const activeTab = currentTab()
-              if (activeTab?.type !== "draft") return false
-              const model = tabs.stateValue<ComposerState>(activeTab, "prompt")?.model.current()
-              void tabs.openDraft(
-                {
-                  server: activeTab.server,
-                  directory: activeTab.directory,
-                },
-                "",
-                model,
-              )
+            const activeSession = session()
+            if (!activeSession) return false
+            const sessionTab = {
+              type: "session" as const,
+              server: route.server,
+              sessionId: activeSession.id,
+            }
+            const model = tabs.stateValue<ComposerState>(sessionTab, "prompt")?.model.current()
+            void tabs.openDraft(
+              {
+                server: sessionTab.server,
+                directory: activeSession.location.directory,
+              },
+              "",
+              model,
+            )
+            return true
+          }
+          case "draft": {
+            const activeTab = currentTab()
+            if (activeTab?.type !== "draft") return false
+            const model = tabs.stateValue<ComposerState>(activeTab, "prompt")?.model.current()
+            void tabs.openDraft(
+              {
+                server: activeTab.server,
+                directory: activeTab.directory,
+              },
+              "",
+              model,
+            )
+            return true
+          }
+          case "settings":
+          case "connect":
+          case "components":
+          case "knowledge":
+          case "explore":
+          case "scheduled":
+          case "home": {
+            const selection = layout.home.selection
+            const conn =
+              global.servers.list().find((item) => ServerConnection.key(item) === selection.server) ??
+              global.servers.list()[0]
+            const projects = conn ? global.serverCtx(ServerConnection.key(conn))?.projects : undefined
+            const project =
+              projects?.list.find((item) => item.worktree === selection.directory) ??
+              projects?.last() ??
+              projects?.list[0]
+            if (conn && project) {
+              void tabs.openDraft({
+                server: ServerConnection.key(conn),
+                directory: project.worktree,
+              })
               return true
             }
-            case "settings":
-            case "connect":
-            case "components":
-            case "knowledge":
-            case "explore":
-            case "scheduled":
-            case "home": {
-              const selection = layout.home.selection()
-              const conn =
-                global.servers.list().find((item) => ServerConnection.key(item) === selection.server) ??
-                global.servers.list()[0]
-              const projects = conn ? global.serverCtx(ServerConnection.key(conn))?.projects : undefined
-              const project =
-                projects?.list().find((item) => item.worktree === selection.directory) ??
-                projects?.last() ??
-                projects?.list()[0]
-              if (conn && project) {
-                void tabs.openDraft({
-                  server: ServerConnection.key(conn),
-                  directory: project.worktree,
-                })
-                return true
-              }
-              return false
-            }
+            return false
           }
         }
-        const toggleHome = () =>
-          tabs.toggleHome({
-            home: layout.route().type === "home",
-            current: currentTab(),
-          })
-        command.register("titlebar-home", () => [
+      }
+      const toggleHome = () =>
+        tabs.toggleHome({
+          home: layout.route.type === "home",
+          current: currentTab(),
+        })
+      command.register("titlebar-home", () => [
+        {
+          id: "home.toggle",
+          title: language.t("home.title"),
+          category: language.t("command.category.view"),
+          keybind: windows ? "alt+home" : "mod+b",
+          hidden: true,
+          onSelect: () => {
+            if (layout.route.type !== "home") layout.home.searchFocus.request()
+            toggleHome()
+          },
+        },
+        {
+          id: "sessions.search",
+          title: language.t("command.session.search"),
+          category: language.t("command.category.session"),
+          keybind: "mod+shift+f",
+          onSelect: async () => {
+            const { DialogSessionSearch } = await import("@/shell/commands/session-search")
+            void dialog.show(() => <DialogSessionSearch />)
+          },
+        },
+      ])
+      command.register("tabs", () => {
+        const current = currentTab()
+        return [
           {
-            id: "home.toggle",
-            title: language.t("home.title"),
-            category: language.t("command.category.view"),
-            keybind: windows ? "alt+home" : "mod+b",
+            ...newTabCommand,
+            category: "tab",
+            title: language.t("command.session.new"),
+            hidden: true,
+            onSelect: openNewTab,
+          },
+          current && {
+            id: "tab.close",
+            category: "tab",
+            title: language.t("command.tab.close"),
+            keybind: "mod+w",
             hidden: true,
             onSelect: () => {
-              if (layout.route().type !== "home") layout.home.searchFocus.request()
-              toggleHome()
+              if (current === tabs.preview()) {
+                tabs.closePreview()
+                return
+              }
+              tabsStoreActions.closeTab(tabsStore.findIndex((tab) => current === tab))
             },
           },
           {
-            id: "sessions.search",
-            title: language.t("command.session.search"),
-            category: language.t("command.category.session"),
-            keybind: "mod+shift+f",
-            onSelect: async () => {
-              const { DialogSessionSearch } = await import("@/shell/commands/session-search")
-              void dialog.show(() => <DialogSessionSearch />)
-            },
+            id: "tab.reopenClosed",
+            category: language.t("command.category.file"),
+            title: language.t("command.tab.reopenClosed"),
+            keybind: "mod+shift+t",
+            onSelect: () => tabsStoreActions.reopenClosedTab(),
           },
-        ])
-        command.register("tabs", () => {
-          const current = currentTab()
-          return [
-            {
-              ...newTabCommand,
-              category: "tab",
-              title: language.t("command.session.new"),
-              hidden: true,
-              onSelect: openNewTab,
-            },
-            current && {
-              id: "tab.close",
-              category: "tab",
-              title: language.t("command.tab.close"),
-              keybind: "mod+w",
-              hidden: true,
-              onSelect: () => {
-                if (current === tabs.preview()) {
-                  tabs.closePreview()
-                  return
-                }
-                tabsStoreActions.closeTab(tabsStore.findIndex((tab) => current === tab))
-              },
-            },
-            {
-              id: "tab.reopenClosed",
-              category: language.t("command.category.file"),
-              title: language.t("command.tab.reopenClosed"),
-              keybind: "mod+shift+t",
-              onSelect: () => tabsStoreActions.reopenClosedTab(),
-            },
-          ].filter((v) => v !== undefined)
-        })
+        ].filter((v) => v !== undefined)
+      })
 
-        // A draft registers this command under the same key and shadows it while mounted, searching projects in place.
-        // Sharing the key, not checking the route, keeps exactly one owner while the router commits a transition.
-        command.register(projectSearchCommand.id, () => [
-          {
-            ...projectSearchCommand,
-            title: language.t("session.new.project.search"),
-            category: language.t("command.category.project"),
-            onSelect: () => {
-              layout.draft.projectSearch.request()
-              if (!openNewTab()) layout.draft.projectSearch.take()
-            },
+      // A draft registers this command under the same key and shadows it while mounted, searching projects in place.
+      // Sharing the key, not checking the route, keeps exactly one owner while the router commits a transition.
+      command.register(projectSearchCommand.id, () => [
+        {
+          ...projectSearchCommand,
+          title: language.t("session.new.project.search"),
+          category: language.t("command.category.project"),
+          onSelect: () => {
+            layout.draft.projectSearch.request()
+            if (!openNewTab()) layout.draft.projectSearch.take()
           },
-        ])
-        const [mobileTabs, setMobileTabs] = createStore({
-          open: false,
-          settings: false,
-        })
+        },
+      ])
+      const mobileTabsStore = createStore({
+        open: false,
+        settings: false,
+      })
+      const mobileTabs = liveStore(mobileTabsStore)
+      const setMobileTabs = createSetStore(mobileTabsStore)
 
-        // The current tab's project avatar stays put; while it works, its activity ring shows beside the tab count.
-        const currentStatus = useSessionTabAvatarState(
-          () => currentTab()?.server,
-          () => session()?.id ?? "",
-          () => true,
-        )
-        const currentProject = useMemo(() => {
-          const tab = currentTab()
-          const value = session()
-          if (!tab || !value) return
-          return global.serverCtx(tab.server)?.projects.forSession(value)
-        }, [])
-        const currentTitle = () => {
-          const tab = currentTab()
-          if (!tab) return language.t("home.title")
-          if (tab.type === "draft") return language.t("session.tab.session")
-          const value = session()
-          return sessionTabTitle(value ? value.title : tabs.info[tabKey(tab)]?.title, language.t("session.tab.session"))
-        }
-        useEffect(() => {
-          history.path()
-          mobile()
-          setMobileTabs("open", false)
-        }, [])
-        return (
-          <div
-            ref={(el) => { if (el) titlebarRow = el }}
-            className="h-full flex-1 overflow-hidden flex flex-row items-center gap-1.5 px-2 md:pe-3"
-            className={clsx({
-              "pt-[max(0px,calc(8px-env(safe-area-inset-top,0px)))]": !bottom && !windows && !mobileTop,
-              "pb-[max(0px,calc(8px-var(--shell-safe-area-bottom,var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))))]":
-                bottom,
-              "pl-2.5": macTrafficLights,
-              // The menu glyph sits 2px further into its slot than the sidebar icons sit into their rows.
-              "ps-[calc(var(--sidebar-inset-start)-2px)]": windows && !!props.verticalTabs,
-              "ps-3.5": windows && !props.verticalTabs,
-            })}
-          >
-            {(windows || linux) && <WindowsAppMenu command={command} platform={platform} />}
-            {windows && props.verticalTabs && <SidebarToggle />}
-            {!mobile() ? (
-              props.verticalTabs ? (
-                props.verticalTabs.mount &&
-                createPortal(
-                  <>
-                    {!windows && (
-                      <>
-                        {/* The top row keeps the traffic lights' clear space and the trailing actions;
-                                                                                                                navigation starts on the row below, as in a macOS sidebar. */}
-                        <div
-                          data-slot="sidebar-header"
-                          className="flex w-full shrink-0 items-center gap-2"
-                          style={{
-                            "min-height": macVerticalTabs ? `${macTrafficLightsTopClearance / zoom()}px` : undefined,
-                          }}
-                          data-tauri-drag-region
-                        >
-                          {macTrafficLights && (
-                            <>
-                              {/* The sidebar's start padding already covers part of the traffic lights. */}
-                              <div
-                                className="shrink-0"
-                                style={{
-                                  width: `calc(${macVerticalTrafficLights(zoom()).width / zoom()}px - var(--sidebar-inset-start))`,
-                                }}
-                                aria-hidden="true"
-                              />
-                            </>
-                          )}
-                          {/* The top row keeps only the window controls' clear space and the trailing
-                                    actions; navigation itself starts on the next row, like a macOS sidebar. */}
-                          <div className="ms-auto flex shrink-0 items-center gap-2">
-                            <Tooltip
-                              placement="bottom"
-                              value={
-                                <>
-                                  {language.t("command.palette")}
-                                  <Keybind keys={command.keybindParts("command.palette")} variant="neutral" />
-                                </>
-                              }
+      // The current tab's project avatar stays put; while it works, its activity ring shows beside the tab count.
+      const currentStatus = useSessionTabAvatarState(
+        () => currentTab()?.server,
+        () => session()?.id ?? "",
+        () => true,
+      )
+      const currentProject = useMemo(() => {
+        const tab = currentTab()
+        const value = session()
+        if (!tab || !value) return
+        return global.serverCtx(tab.server)?.projects.forSession(value)
+      }, [])
+      const currentTitle = () => {
+        const tab = currentTab()
+        if (!tab) return language.t("home.title")
+        if (tab.type === "draft") return language.t("session.tab.session")
+        const value = session()
+        return sessionTabTitle(value ? value.title : tabs.info[tabKey(tab)]?.title, language.t("session.tab.session"))
+      }
+      useEffect(() => {
+        mobile
+        setMobileTabs("open", false)
+      }, [])
+      return (
+        <div
+          ref={titlebarRow}
+          className={clsx("h-full flex-1 overflow-hidden flex flex-row items-center gap-1.5 px-2 md:pe-3", {
+            "pt-[max(0px,calc(8px-env(safe-area-inset-top,0px)))]": !bottom && !windows && !mobileTop,
+            "pb-[max(0px,calc(8px-var(--shell-safe-area-bottom,var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))))]":
+              bottom,
+            "pl-2.5": macTrafficLights,
+            // The menu glyph sits 2px further into its slot than the sidebar icons sit into their rows.
+            "ps-[calc(var(--sidebar-inset-start)-2px)]": windows && !!verticalTabs,
+            "ps-3.5": windows && !verticalTabs,
+          })}
+        >
+          {windowsAppMenu && <WindowsAppMenu command={command} platform={platform} />}
+          {windows && verticalTabs && <SidebarToggle />}
+          {!mobile ? (
+            verticalTabs ? (
+              verticalTabs.mount &&
+              createPortal(
+                <>
+                  {!windows && (
+                    <>
+                      {/* The top row keeps the traffic lights' clear space and the trailing actions;
+                                                                                                              navigation starts on the row below, as in a macOS sidebar. */}
+                      <div
+                        data-slot="sidebar-header"
+                        className="flex w-full shrink-0 items-center gap-2"
+                        style={{
+                          minHeight: macVerticalTabs ? `${macTrafficLightsTopClearance / zoom()}px` : undefined,
+                        }}
+                        data-tauri-drag-region
+                      >
+                        {macTrafficLights && (
+                          <>
+                            {/* The sidebar's start padding already covers part of the traffic lights. */}
+                            <div
+                              className="shrink-0"
+                              style={{
+                                width: `calc(${macVerticalTrafficLights(zoom()).width / zoom()}px - var(--sidebar-inset-start))`,
+                              }}
+                              aria-hidden="true"
+                            />
+                          </>
+                        )}
+                        {/* The top row keeps only the window controls' clear space and the trailing
+                                  actions; navigation itself starts on the next row, like a macOS sidebar. */}
+                        <div className="ms-auto flex shrink-0 items-center gap-2">
+                          <Tooltip
+                            placement="bottom"
+                            value={
+                              <>
+                                {language.t("command.palette")}
+                                <Keybind keys={command.keybindParts("command.palette")} variant="neutral" />
+                              </>
+                            }
+                          >
+                            <button
+                              type="button"
+                              data-slot="sidebar-brand-search"
+                              className="[app-region:no-drag] shrink-0"
+                              onClick={() => command.trigger("command.palette")}
+                              aria-label={language.t("command.palette")}
                             >
-                              <button
-                                type="button"
-                                data-slot="sidebar-brand-search"
-                                className="[app-region:no-drag] shrink-0"
-                                onClick={() => command.trigger("command.palette")}
-                                aria-label={language.t("command.palette")}
-                              >
-                                <bdi dir="ltr">{command.keybind("command.palette")}</bdi>
-                              </button>
-                            </Tooltip>
-                            {/* Optically aligns the toggle's glyph with the selected session's end edge. */}
-                            <div className="flex shrink-0">
-                              <SidebarToggle handoff="out" />
-                            </div>
+                              <bdi dir="ltr">{command.keybind("command.palette")}</bdi>
+                            </button>
+                          </Tooltip>
+                          {/* Optically aligns the toggle's glyph with the selected session's end edge. */}
+                          <div className="flex shrink-0">
+                            <SidebarToggle handoff="out" />
                           </div>
                         </div>
-                        {/* New session is the one primary action; the destinations above the list only switch views. */}
-                        <div className="flex w-full shrink-0 flex-col gap-1">
-                          <RecentlyClosedTabsMenu
-                            vertical
-                            onNewTab={openNewTab}
-                            keybind={command.keybindParts("tab.new")}
-                          />
-                        </div>
-                        <DestinationToggle
-                          pressed={(id) => layout.route().type === id}
-                          pending={pendingInbox}
-                          onSelect={(id) => {
-                            if (id === "home") {
-                              toggleHome()
-                              return
-                            }
-                            navigate(`/${id}`)
-                          }}
-                        />
-                      </>
-                    )}
-                    <div className="flex min-h-0 flex-1 flex-col gap-1">
-                      {settings.appearance.tabLayout() === "inbox" ? (
-                        <SidebarInbox />
-                      ) : (
-                        <TitlebarTabStrip
-                          orientation="vertical"
-                          tabs={tabsStore}
-                          currentTab={currentTab()}
-                          onSessionSettings={openSessionSettings}
-                          onNavigate={(tab, el) => {
-                            tabs.select(tab)
-                            el?.scrollIntoView({
-                              behavior: "instant",
-                              block: "nearest",
-                            })
-                          }}
-                          onClose={(tab) => {
-                            const index = tabsStore.findIndex((item) => tabKey(item) === tabKey(tab))
-                            if (index !== -1) tabsStoreActions.closeTab(index)
-                          }}
-                          onCloseTabs={(items, keep) => tabsStoreActions.closeTabs(items.map(tabKey), keep)}
-                          onReorder={(keys) => tabsStoreActions.reorder(keys)}
-                        />
-                      )}
-                    </div>
-                    {titlebarItems.ids().length > 0 && (
-                      <div data-slot="vertical-tabs-footer" className="mt-2 flex w-full shrink-0 flex-col">
-                        <TitlebarItems items={titlebarItems} vertical />
                       </div>
-                    )}
-                  </>,
-                  props.verticalTabs.mount,
-                )
-              ) : (
-                <>
-                  <TitlebarTabStrip
-                    tabs={tabsStore}
-                    currentTab={currentTab()}
-                    onSessionSettings={openSessionSettings}
-                    onNavigate={(tab, el) => {
-                      tabs.select(tab)
-                      el?.scrollIntoView({
-                        behavior: "instant",
-                      })
-                    }}
-                    onClose={(tab) => {
-                      const index = tabsStore.findIndex((item) => tabKey(item) === tabKey(tab))
-                      if (index !== -1) tabsStoreActions.closeTab(index)
-                    }}
-                    onCloseTabs={(items, keep) => tabsStoreActions.closeTabs(items.map(tabKey), keep)}
-                    onReorder={(keys) => tabsStoreActions.reorder(keys)}
-                  />
-                  <RecentlyClosedTabsMenu
-                    onNewTab={openNewTab}
-                    tooltip={
-                      <>
-                        {language.t("command.session.new")}
-                        <Keybind keys={command.keybindParts("tab.new")} variant="neutral" />
-                      </>
-                    }
-                  />
-                </>
-              )
-            ) : (
-              <MobileDrawer
-                open={mobileTabs.open}
-                onOpenChange={(open) => setMobileTabs("open", open)}
-                onContentPresentChange={(present) => {
-                  if (present || !mobileTabs.settings) return
-                  setMobileTabs("settings", false)
-                  openSettings()
-                }}
-              >
-                <MobileDrawerTrigger
-                  data-slot="mobile-tabs-trigger"
-                  className="flex h-7 min-w-0 flex-1 items-center gap-2 rounded-[8px] px-2 text-[13px] leading-[var(--line-height-compact)] text-v2-text-text-base focus-visible:outline-none focus-visible:[box-shadow:inset_0_0_0_1px_var(--v2-border-border-focus)] [app-region:no-drag]"
-                  aria-label={language.t("titlebar.tabs")}
-                >
-                  {currentTab() ? (
-                    <span data-slot="project-avatar-slot" className="flex size-4 shrink-0 items-center justify-center">
-                      {session() ? (
-                        <SessionTabAvatarView
-                          project={currentProject}
-                          directory={session().location.directory}
-                          unread={currentStatus.unread() && !currentStatus.loading()}
+                      {/* New session is the one primary action; the destinations above the list only switch views. */}
+                      <div className="flex w-full shrink-0 flex-col gap-1">
+                        <RecentlyClosedTabsMenu
+                          vertical
+                          onNewTab={openNewTab}
+                          keybind={command.keybindParts("tab.new")}
                         />
-                      ) : currentTab().type === "draft" ? (
-                        <Icon name="edit" />
-                      ) : (
-                        <span
-                          className="block size-4 rounded-[3px] border border-v2-border-border-muted"
-                          aria-hidden="true"
-                        />
-                      )}
-                    </span>
-                  ) : (
-                    <Icon name="grid-plus" className="shrink-0" />
+                      </div>
+                      <DestinationToggle
+                        pressed={(id) => layout.route.type === id}
+                        pending={pendingInbox}
+                        onSelect={(id) => {
+                          if (id === "home") {
+                            toggleHome()
+                            return
+                          }
+                          navigate(`/${id}`)
+                        }}
+                      />
+                    </>
                   )}
-                  <span data-slot="mobile-tab-title" dir="auto" className="min-w-0 flex-1 truncate text-start">
-                    {currentTitle()}
-                  </span>
-                  {(preparing() || currentStatus.loading()) && <ActivityRing />}
-                  <span className="shrink-0 text-v2-text-text-muted">{tabsStore.length}</span>
-                </MobileDrawerTrigger>
-                <MobileDrawerContent>
-                  <MobileDrawerLabel className="sr-only">{language.t("titlebar.tabs")}</MobileDrawerLabel>
-                  <div data-slot="mobile-tabs-drawer" data-corvu-no-drag>
-                    <div data-slot="mobile-tabs-drawer-list">
+                  <div className="flex min-h-0 flex-1 flex-col gap-1">
+                    {settings.appearance.tabLayout === "inbox" ? (
+                      <SidebarInbox />
+                    ) : (
                       <TitlebarTabStrip
                         orientation="vertical"
                         tabs={tabsStore}
                         currentTab={currentTab()}
                         onSessionSettings={openSessionSettings}
-                        onNavigate={(tab) => {
+                        onNavigate={(tab, el) => {
                           tabs.select(tab)
-                          setMobileTabs("open", false)
+                          el?.scrollIntoView({
+                            behavior: "instant",
+                            block: "nearest",
+                          })
                         }}
                         onClose={(tab) => {
                           const index = tabsStore.findIndex((item) => tabKey(item) === tabKey(tab))
@@ -608,76 +583,174 @@ export function Titlebar(props: {
                         onCloseTabs={(items, keep) => tabsStoreActions.closeTabs(items.map(tabKey), keep)}
                         onReorder={(keys) => tabsStoreActions.reorder(keys)}
                       />
+                    )}
+                  </div>
+                  {titlebarItems.ids.length > 0 && (
+                    <div data-slot="vertical-tabs-footer" className="mt-2 flex w-full shrink-0 flex-col">
+                      <TitlebarItems items={titlebarItems} vertical />
                     </div>
+                  )}
+                </>,
+                verticalTabs.mount,
+              )
+            ) : (
+              <>
+                <TitlebarTabStrip
+                  tabs={tabsStore}
+                  currentTab={currentTab()}
+                  onSessionSettings={openSessionSettings}
+                  onNavigate={(tab, el) => {
+                    tabs.select(tab)
+                    el?.scrollIntoView({
+                      behavior: "instant",
+                    })
+                  }}
+                  onClose={(tab) => {
+                    const index = tabsStore.findIndex((item) => tabKey(item) === tabKey(tab))
+                    if (index !== -1) tabsStoreActions.closeTab(index)
+                  }}
+                  onCloseTabs={(items, keep) => tabsStoreActions.closeTabs(items.map(tabKey), keep)}
+                  onReorder={(keys) => tabsStoreActions.reorder(keys)}
+                />
+                <RecentlyClosedTabsMenu
+                  onNewTab={openNewTab}
+                  tooltip={
+                    <>
+                      {language.t("command.session.new")}
+                      <Keybind keys={command.keybindParts("tab.new")} variant="neutral" />
+                    </>
+                  }
+                />
+              </>
+            )
+          ) : (
+            <MobileDrawer
+              open={mobileTabs.open}
+              onOpenChange={(open) => setMobileTabs("open", open)}
+              onContentPresentChange={(present) => {
+                if (present || !mobileTabs.settings) return
+                setMobileTabs("settings", false)
+                openSettings()
+              }}
+            >
+              <MobileDrawerTrigger
+                data-slot="mobile-tabs-trigger"
+                className="flex h-7 min-w-0 flex-1 items-center gap-2 rounded-[8px] px-2 text-[13px] leading-[var(--line-height-compact)] text-v2-text-text-base focus-visible:outline-none focus-visible:[box-shadow:inset_0_0_0_1px_var(--v2-border-border-focus)] [app-region:no-drag]"
+                aria-label={language.t("titlebar.tabs")}
+              >
+                {currentTab() ? (
+                  <span data-slot="project-avatar-slot" className="flex size-4 shrink-0 items-center justify-center">
+                    {session() ? (
+                      <SessionTabAvatarView
+                        project={currentProject}
+                        directory={session()!.location.directory}
+                        unread={currentStatus.unread && !currentStatus.loading}
+                      />
+                    ) : currentTab()?.type === "draft" ? (
+                      <Icon name="edit" />
+                    ) : (
+                      <span
+                        className="block size-4 rounded-[3px] border border-v2-border-border-muted"
+                        aria-hidden="true"
+                      />
+                    )}
+                  </span>
+                ) : (
+                  <Icon name="grid-plus" className="shrink-0" />
+                )}
+                <span data-slot="mobile-tab-title" dir="auto" className="min-w-0 flex-1 truncate text-start">
+                  {currentTitle()}
+                </span>
+                {(preparing || currentStatus.loading) && <ActivityRing />}
+                <span className="shrink-0 text-v2-text-text-muted">{tabsStore.length}</span>
+              </MobileDrawerTrigger>
+              <MobileDrawerContent>
+                <MobileDrawerLabel className="sr-only">{language.t("titlebar.tabs")}</MobileDrawerLabel>
+                <div data-slot="mobile-tabs-drawer" data-corvu-no-drag>
+                  <div data-slot="mobile-tabs-drawer-list">
+                    <TitlebarTabStrip
+                      orientation="vertical"
+                      tabs={tabsStore}
+                      currentTab={currentTab()}
+                      onSessionSettings={openSessionSettings}
+                      onNavigate={(tab) => {
+                        tabs.select(tab)
+                        setMobileTabs("open", false)
+                      }}
+                      onClose={(tab) => {
+                        const index = tabsStore.findIndex((item) => tabKey(item) === tabKey(tab))
+                        if (index !== -1) tabsStoreActions.closeTab(index)
+                      }}
+                      onCloseTabs={(items, keep) => tabsStoreActions.closeTabs(items.map(tabKey), keep)}
+                      onReorder={(keys) => tabsStoreActions.reorder(keys)}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    data-action="mobile-tabs-new-session"
+                    className="flex h-7 w-full shrink-0 items-center gap-2 rounded-[8px] px-2 text-[13px] leading-[var(--line-height-compact)] text-v2-text-text-base hover:bg-v2-background-bg-layer-02 focus-visible:outline-none focus-visible:bg-v2-background-bg-layer-02"
+                    onClick={() => {
+                      openNewTab()
+                      setMobileTabs("open", false)
+                    }}
+                  >
+                    <Icon name="plus" />
+                    {language.t("command.session.new")}
+                  </button>
+                  <div className="flex shrink-0 flex-col gap-1 border-t border-v2-border-border-muted pt-2">
                     <button
                       type="button"
-                      data-action="mobile-tabs-new-session"
-                      className="flex h-7 w-full shrink-0 items-center gap-2 rounded-[8px] px-2 text-[13px] leading-[var(--line-height-compact)] text-v2-text-text-base hover:bg-v2-background-bg-layer-02 focus-visible:outline-none focus-visible:bg-v2-background-bg-layer-02"
+                      data-action="mobile-tabs-home"
+                      data-state={layout.route.type === "home" ? "pressed" : undefined}
+                      aria-current={layout.route.type === "home" ? "page" : undefined}
+                      className="flex h-7 w-full items-center gap-2 rounded-[8px] px-2 text-[13px] leading-[var(--line-height-compact)] text-v2-text-text-faint data-[state=pressed]:text-v2-text-text-base focus-visible:outline-none"
                       onClick={() => {
-                        openNewTab()
+                        if (layout.route.type !== "home") toggleHome()
                         setMobileTabs("open", false)
                       }}
                     >
-                      <Icon name="plus" />
-                      {language.t("command.session.new")}
+                      <Icon name="grid-plus" />
+                      {language.t("home.title")}
                     </button>
-                    <div className="flex shrink-0 flex-col gap-1 border-t border-v2-border-border-muted pt-2">
+                    <div className="flex items-center gap-1">
                       <button
                         type="button"
-                        data-action="mobile-tabs-home"
-                        data-state={layout.route().type === "home" ? "pressed" : undefined}
-                        aria-current={layout.route().type === "home" ? "page" : undefined}
-                        className="flex h-7 w-full items-center gap-2 rounded-[8px] px-2 text-[13px] leading-[var(--line-height-compact)] text-v2-text-text-faint data-[state=pressed]:text-v2-text-text-base focus-visible:outline-none"
+                        data-action="mobile-tabs-settings"
+                        className="flex h-7 min-w-0 flex-1 items-center gap-2 rounded-[8px] px-2 text-[13px] leading-[var(--line-height-compact)] text-v2-text-text-faint hover:bg-v2-background-bg-layer-02 focus-visible:outline-none focus-visible:bg-v2-background-bg-layer-02"
+                        onClick={() =>
+                          setMobileTabs({
+                            open: false,
+                            settings: true,
+                          })
+                        }
+                      >
+                        <Icon name="settings-gear" size="small" />
+                        {language.t("sidebar.settings")}
+                      </button>
+                      <button
+                        type="button"
+                        data-action="mobile-tabs-help"
+                        className="flex h-7 shrink-0 items-center gap-2 rounded-[8px] px-2 text-[13px] leading-[var(--line-height-compact)] text-v2-text-text-faint hover:bg-v2-background-bg-layer-02 focus-visible:outline-none focus-visible:bg-v2-background-bg-layer-02"
                         onClick={() => {
-                          if (layout.route().type !== "home") toggleHome()
                           setMobileTabs("open", false)
+                          platform.openExternal("https://opencode.ai/desktop-feedback")
                         }}
                       >
-                        <Icon name="grid-plus" />
-                        {language.t("home.title")}
+                        <Icon name="help" size="small" />
+                        {language.t("sidebar.help")}
                       </button>
-                      <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          data-action="mobile-tabs-settings"
-                          className="flex h-7 min-w-0 flex-1 items-center gap-2 rounded-[8px] px-2 text-[13px] leading-[var(--line-height-compact)] text-v2-text-text-faint hover:bg-v2-background-bg-layer-02 focus-visible:outline-none focus-visible:bg-v2-background-bg-layer-02"
-                          onClick={() =>
-                            setMobileTabs({
-                              open: false,
-                              settings: true,
-                            })
-                          }
-                        >
-                          <Icon name="settings-gear" size="small" />
-                          {language.t("sidebar.settings")}
-                        </button>
-                        <button
-                          type="button"
-                          data-action="mobile-tabs-help"
-                          className="flex h-7 shrink-0 items-center gap-2 rounded-[8px] px-2 text-[13px] leading-[var(--line-height-compact)] text-v2-text-text-faint hover:bg-v2-background-bg-layer-02 focus-visible:outline-none focus-visible:bg-v2-background-bg-layer-02"
-                          onClick={() => {
-                            setMobileTabs("open", false)
-                            platform.openExternal("https://opencode.ai/desktop-feedback")
-                          }}
-                        >
-                          <Icon name="help" size="small" />
-                          {language.t("sidebar.help")}
-                        </button>
-                      </div>
                     </div>
                   </div>
-                </MobileDrawerContent>
-              </MobileDrawer>
-            )}
-            {!mobile() && <div className="flex-1" />}
-            {!props.verticalTabs && (
-              <div className="relative z-20 flex shrink-0 items-center justify-end gap-0 overflow-visible">
-                <TitlebarItems items={titlebarItems} />
-              </div>
-            )}
-          </div>
-        )
-      })()}
-    </header>
-  )
+                </div>
+              </MobileDrawerContent>
+            </MobileDrawer>
+          )}
+          {!mobile && <div className="flex-1" />}
+          {!verticalTabs && (
+            <div className="relative z-20 flex shrink-0 items-center justify-end gap-0 overflow-visible">
+              <TitlebarItems items={titlebarItems} />
+            </div>
+          )}
+        </div>
+      )
 }

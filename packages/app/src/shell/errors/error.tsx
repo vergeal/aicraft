@@ -1,11 +1,13 @@
 /** @jsxImportSource react */
 import { TextField } from "@aicraft/ui/text-field";
-import type { captureException } from "@sentry/solid";
+import type { captureException } from "@sentry/react";
 import { ChanghongLogo } from "@aicraft/ui/changhong-logo";
 import { Button } from "@aicraft/ui/button";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Component } from "@aicraft/ui/react";
-import { createStore } from "@aicraft/ui/react";
+import { createStore } from "@aicraft/ui/state";
+import { liveStore } from "@/runtime/persistence/live-store";
+import { createSetStore } from "@/runtime/persistence/set-store";
 import { Predicate } from "effect";
 import { Updater } from "@aicraft/aix/gui/updater";
 import { usePlatform } from "@/runtime/platform/platform";
@@ -211,13 +213,15 @@ export const ErrorPage: Component<ErrorPageProps> = props => {
   const formattedError = () => formatError(props.error, language.t);
   const status = () => errorStatus(props.error);
   let recordedFatalError: Promise<void> | undefined;
-  const [store, setStore] = createStore<{
+  const storeRef = createStore<{
     actionError: string | undefined;
     captureException: typeof captureException | undefined;
   }>({
     actionError: undefined,
     captureException: undefined
   });
+  const store = liveStore(storeRef);
+  const setStore = createSetStore(storeRef);
   function ensureFatalErrorRecorded() {
     recordedFatalError ??= platform.recordFatalRendererError?.({
       error: formattedError(),
@@ -230,7 +234,7 @@ export const ErrorPage: Component<ErrorPageProps> = props => {
   }
   useEffect(() => {
     void ensureFatalErrorRecorded().catch(() => undefined);
-    void import("@sentry/solid").then(({
+    void import("@sentry/react").then(({
       captureException,
       isEnabled
     }) => {
@@ -286,18 +290,12 @@ export const ErrorPage: Component<ErrorPageProps> = props => {
           {platform.platform === "desktop" && platform.exportDebugLogs && <Button size="large" variant="ghost" onClick={exportDebugLogs}>
               {language.t("error.page.action.exportLogs")}
             </Button>}
-          {store.captureException && (() => {
-          const [reported, setReported] = createSignal(false);
-          return <Button size="large" disabled={reported} onClick={() => {
-            store.captureException(props.error);
-            setReported(true);
-          }}>
-                  {language.t(reported ? "error.page.action.reported" : "error.page.action.report")}
-                </Button>;
-        })()}
+          {store.captureException && (
+            <ReportButton capture={store.captureException} error={props.error} language={language} />
+          )}
           {updater() && (updateVersion() ? <Button size="large" onClick={installUpdate}>
                   {language.t("error.page.action.updateTo", {
-            version: updateVersion()
+            version: updateVersion() ?? ""
           })}
                 </Button> : <Button size="large" variant="ghost" onClick={checkForUpdates} disabled={["checking", "downloading", "installing"].includes(updater()?.state()?.status ?? "")}>
                   {updater()?.state()?.status === "checking" ? language.t("error.page.action.checking") : language.t("error.page.action.checkUpdates")}
@@ -312,3 +310,24 @@ export const ErrorPage: Component<ErrorPageProps> = props => {
       </div>
     </div>;
 };
+
+/** Reports the crash once, and says so afterwards; a second click is not a second report. */
+function ReportButton(props: {
+  capture: typeof captureException
+  error: unknown
+  language: ReturnType<typeof useLanguage>
+}) {
+  const [reported, setReported] = useState(false)
+  return (
+    <Button
+      size="large"
+      disabled={reported}
+      onClick={() => {
+        props.capture(props.error)
+        setReported(true)
+      }}
+    >
+      {props.language.t(reported ? "error.page.action.reported" : "error.page.action.report")}
+    </Button>
+  )
+}

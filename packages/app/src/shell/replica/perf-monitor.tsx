@@ -1,5 +1,7 @@
 /** @jsxImportSource react */
-import { createStore } from "@aicraft/ui/react"
+import { createStore } from "@aicraft/ui/state";
+import { liveStore } from "@/runtime/persistence/live-store";
+import { createSetStore } from "@/runtime/persistence/set-store";
 import { ComponentProps, useEffect } from "react"
 import { useNavigate } from "react-router"
 import { Popover } from "@aicraft/ui/popover"
@@ -41,7 +43,7 @@ export function PerfMonitor() {
   const servers = useServers()
   const layout = useLayout()
   const navigate = useNavigate()
-  const [panel, setPanel] = createStore<{
+  const panelStore = createStore<{
     open: boolean
     busy: boolean
     depth: DiagnosisDepth
@@ -50,14 +52,20 @@ export function PerfMonitor() {
     busy: false,
     depth: "hot",
   })
-  const [metrics, setMetrics] = createStore({
+  const panel = liveStore(panelStore)
+  const setPanel = createSetStore(panelStore)
+  const metricsStore = createStore({
     ...EMPTY,
   })
-  const [capture, setCapture] = createStore({
+  const metrics = liveStore(metricsStore)
+  const setMetrics = createSetStore(metricsStore)
+  const captureStore = createStore({
     events: 0,
     dropped: 0,
     seconds: 60,
   })
+  const capture = liveStore(captureStore)
+  const setCapture = createSetStore(captureStore)
   useEffect(() => {
     diagnostics.start()
     setMetrics({
@@ -89,7 +97,7 @@ export function PerfMonitor() {
     const dispose = installStateSection(() => {
       const key = server()
       const ctx = key ? global.serverCtx(key) : undefined
-      const route = layout.route()
+      const route = layout.route
       return {
         route,
         server: key,
@@ -114,13 +122,13 @@ export function PerfMonitor() {
         ? "var(--v2-state-fg-warning)"
         : "var(--v2-state-fg-danger)"
   const server = () => {
-    const route = layout.route()
+    const route = layout.route
     if (route.type === "session") return route.server
     const connection = servers.visible.find((item) => servers.current(item)) ?? servers.visible[0]
     return connection ? ServerConnection.key(connection) : undefined
   }
   const routeLabel = () => {
-    const route = layout.route()
+    const route = layout.route
     return route.type === "session" ? `session:${route.sessionId}` : route.type
   }
   const diagnose = () => {
@@ -134,7 +142,7 @@ export function PerfMonitor() {
       })
       return
     }
-    const route = layout.route()
+    const route = layout.route
     const session =
       route.type === "session"
         ? ((current) =>
@@ -145,7 +153,7 @@ export function PerfMonitor() {
                 }
               : undefined)(ctx.data.session.get(route.sessionId))
         : undefined
-    const time = new Date().toLocaleTimeString(language.locale(), {
+    const time = new Date().toLocaleTimeString(language.intl, {
       hour: "2-digit",
       minute: "2-digit",
     })
@@ -181,7 +189,7 @@ export function PerfMonitor() {
     "data-ui": "perf-monitor-trigger",
     "data-diagnostics-ignore": "",
     "aria-label": language.t("perf.monitor.open"),
-    class:
+    className:
       "flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[12px] leading-4 text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--color-selected)] hover:text-[var(--color-text-main)] active:bg-[var(--color-selected)] focus-visible:outline-none",
   }
   return (
@@ -197,7 +205,7 @@ export function PerfMonitor() {
           <span
             className="size-1.5 shrink-0 rounded-full"
             style={{
-              "background-color": fpsTone(),
+              backgroundColor: fpsTone(),
             }}
           />
           <span className="shrink-0 tabular-nums">{metrics.fps}</span>

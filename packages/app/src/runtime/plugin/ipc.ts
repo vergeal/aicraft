@@ -1,5 +1,6 @@
 /** @jsxImportSource react */
-import { createStore } from "@aicraft/ui/react"
+import { createStore, mutate } from "@aicraft/ui/state"
+import { liveStore } from "@/runtime/persistence/live-store"
 import { Exit, Schema } from "effect"
 import type { Ipc, IpcCallOptions, IpcClient, IpcSpec } from "@aicraft/aix/gui"
 import type { Bridge } from "@aicraft/aix/gui/host"
@@ -37,7 +38,8 @@ export function createIpcClients(bridge: Bridge | undefined) {
     state: createIpcState(),
   }
   // What readers see of each Ipc, projected from the machine and reconciled, so a change wakes only its own readers.
-  const [views, setViews] = createStore<Record<string, View | undefined>>({})
+  const viewStore = createStore<Record<string, View | undefined>>({})
+  const views = liveStore(viewStore)
   // Events an effect raises synchronously wait behind that effect.
   const queue: IpcEvent[] = []
   const timers = new Map<string, ReturnType<typeof setTimeout>>()
@@ -62,15 +64,14 @@ export function createIpcClients(bridge: Bridge | undefined) {
         try {
           const next = transitionIpc(machine.state, event)
           if (next.state !== machine.state && event.type !== "disposed")
-            setViews(
-              event.id,
-              reconcile({
+            mutate(viewStore, draft => {
+              draft[event.id] = {
                 available: selectIpcAvailable(next.state, event.id),
                 generation: selectIpcGeneration(next.state, event.id),
                 failed: selectIpcFailed(next.state, event.id),
                 value: selectIpcValue(next.state, event.id),
-              }),
-            )
+              }
+            })
           machine.state = next.state
           next.effects.forEach(run)
         } catch (cause) {

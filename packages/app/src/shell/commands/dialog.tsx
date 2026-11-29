@@ -5,8 +5,10 @@ import { Icon } from "@aicraft/ui/icon";
 import { Keybind } from "@aicraft/ui/keybind";
 import { Loader } from "@aicraft/ui/loader";
 import { SearchHighlight, SearchList, type SearchListRow } from "@aicraft/ui/search-list";
-import { JSX, useMemo } from "react";
-import { createStore } from "@aicraft/ui/react";
+import { JSX } from "react"
+import { mutate } from "@aicraft/ui/state";
+import { createStore } from "@aicraft/ui/state"
+import { liveStore } from "@/runtime/persistence/live-store";
 import { formatKeybindParts } from "@/shell/commands/command";
 import { useLanguage } from "@/runtime/i18n/language";
 import { useTabs } from "@/shell/tabs/tabs";
@@ -26,11 +28,11 @@ export function DialogCommandPalette(props: {
 }) {
   const palette = createCommandPaletteModel(props);
   const items = (q: string) => {
-    if (!q) return [...palette.preferredCommandEntries(), ...palette.recentFileEntries(), ...palette.sessions.items("")];
-    return [...palette.commandEntries().filter(entry => matchesCommandPaletteEntry(entry, q)), ...palette.sessions.items(q), ...palette.settings.items(q)];
+    if (!q) return [...palette.preferredCommandEntries, ...palette.recentFileEntries, ...palette.sessions.items("")];
+    return [...palette.commandEntries.filter((entry) => matchesCommandPaletteEntry(entry, q)), ...palette.sessions.items(q), ...palette.settings.items(q)];
   };
   return <CommandPaletteView placeholder={palette.language.t("palette.search.placeholder")} items={items} sources={[palette.sessions.search, async (query, signal) => {
-    if (!query) return palette.recentFileEntries();
+    if (!query) return palette.recentFileEntries;
     const files = await palette.file.searchFiles(query, {
       signal
     });
@@ -48,10 +50,14 @@ export function CommandPaletteView(props: {
 }) {
   const language = useLanguage();
   const tabs = useTabs();
-  const store = createStore({
-    query: ""
-  });
-  const openSessions = useMemo(() => new Set(tabs.store.flatMap(tab => tab.type === "session" ? [`${tab.server}\0${tab.sessionId}`] : [])), []);
+  const store = liveStore(
+    createStore({
+      query: "",
+    }),
+  );
+  const openSessions = new Set(
+    tabs.store.flatMap((tab) => (tab.type === "session" ? [`${tab.server}\0${tab.sessionId}`] : [])),
+  );
   const sessionOpen = (entry: CommandPaletteEntry) => !!entry.server && !!entry.sessionID && openSessions.has(`${entry.server}\0${entry.sessionID}`);
   const search = createCommandPaletteSearch({
     query: () => store.query,
@@ -65,9 +71,9 @@ export function CommandPaletteView(props: {
         <DialogTitle>{props.placeholder}</DialogTitle>
       </div>
       <DialogBody className="command-palette-body" flush>
-        <SearchList query={store.query} onQuery={query => mutate(store, d => {
+        <SearchList query={store.query} onQuery={(query) => mutate(store, (d) => {
         d.query = query;
-      })} placeholder={props.placeholder} items={search.items()} key={entry => entry.id} section={groupKey} header={entry => entry.category || undefined} empty={empty()} onActive={props.highlight} onSelect={props.select} onClose={props.close}>
+      })} placeholder={props.placeholder} items={search.items()} key={(entry) => entry.id} section={groupKey} header={(entry) => (entry.category ? <>{entry.category}</> : null)} empty={empty()} onActive={props.highlight} onSelect={props.select} onClose={props.close}>
           {(item, row) => <PaletteRow row={row} item={item()} language={language} sessionOpen={sessionOpen(item())} />}
         </SearchList>
       </DialogBody>
@@ -124,7 +130,7 @@ function PaletteSessionRow(props: {
       <div className="command-palette-row-main">
         <div className="relative shrink-0">
           {props.sessionOpen && <span aria-hidden="true" className="pointer-events-none absolute top-1/2 h-3 w-0.5 -translate-y-1/2 rounded-[2px] bg-v2-background-bg-layer-04" style={{
-          "inset-inline-start": "-6px"
+          insetInlineStart: "-6px"
         }} />}
           {/* A busy session shows its activity ring instead of the unread dot, as session tabs do. */}
           <SessionTabAvatarView project={props.item.project} directory={props.directory} unread={status.unread() && !status.loading()} />

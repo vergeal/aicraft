@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { Suspense, createContext, lazy, useContext, useMemo } from "react"
+import { Suspense, createContext, lazy, useContext, useEffect, useMemo, useState } from "react"
 import { ParentProps } from "@aicraft/ui/react"
 import { runsOn, type Bridge } from "@aicraft/aix/gui/host"
 import { builtins } from "./builtins"
@@ -13,20 +13,23 @@ import { PluginCommands } from "./commands"
 import { PluginStyles, PluginThemes } from "./render"
 import { PluginServersProvider } from "./servers"
 import { PluginServerEndpoints } from "./server-shell"
-const HostApisContext = createContext<HostApis>()
+const HostApisContext = createContext<HostApis | undefined>(undefined)
 
 // Desktop only: a window loads the plugin GUIs main sends.
-const PluginsContext = createContext<{
-  bridge: Bridge
-  set: (plugins: readonly PluginGui[], reserved: readonly string[]) => void
-  reserved: () => readonly string[]
-}>()
+const PluginsContext = createContext<
+  | {
+      bridge: Bridge
+      set: (plugins: readonly PluginGui[], reserved: readonly string[]) => void
+      reserved: readonly string[]
+    }
+  | undefined
+>(undefined)
 const PluginHotReload = import.meta.env.DEV ? lazy(() => import("./hmr")) : undefined
 
 /** The ids of plugins on the app's own server whose GUI cannot load because a built-in plugin claims the id. */
 export function useReservedPlugins() {
   const plugins = useContext(PluginsContext)
-  return () => plugins?.reserved() ?? []
+  return () => plugins?.reserved ?? []
 }
 export function useHostApis() {
   const value = useContext(HostApisContext)
@@ -42,22 +45,22 @@ export function PluginRoot(props: ParentProps) {
   const menubar = createMenubarItems(bridge)
   const ipcs = createIpcClients(bridge)
   useEffect(() => {
-    return ipcs.dispose
+    return () => ipcs.dispose()
   }, [])
   const os = platform.platform === "desktop" ? platform.os : undefined
   const localBuiltins = builtins.filter((definition) => runsOn(definition, os))
 
   // The GUIs of the plugins on the app's own server, as main sends them; undefined until main first sends them. The web
   // runs built-ins only.
-  const [plugins, setPlugins] = createSignal<readonly PluginGui[] | undefined>(bridge ? undefined : [])
+  const [plugins, setPlugins] = useState<readonly PluginGui[] | undefined>(bridge ? undefined : [])
   // Plugins whose GUI cannot load because a built-in claims the id, as main reports them; Extensions › Plugins shows
   // them.
-  const [reserved, setReserved] = createSignal<readonly string[]>([])
+  const [reserved, setReserved] = useState<readonly string[]>([])
 
   // The same definitions in the same order are no change, so a refetch that found nothing new restarts nothing.
   const definitions = useMemo(
     () => [...localBuiltins, ...(plugins ?? []).map((plugin) => plugin.definition)],
-    [plugins],
+    [localBuiltins, plugins],
   )
   const builtinIds = new Set(builtins.map((builtin) => builtin.id))
   return (
@@ -76,7 +79,7 @@ export function PluginRoot(props: ParentProps) {
         }
       >
         <PluginHostProvider
-          definitions={definitions}
+          definitions={() => definitions}
           bridge={bridge}
           builtins={builtinIds}
           servers
@@ -113,7 +116,7 @@ export function PluginAttachment(props: ParentProps) {
       <PluginCommands />
       <PluginServerEndpoints />
       {plugins && <PluginGuiLoader bridge={plugins.bridge} onChange={plugins.set} />}
-      {host.ready() && (
+      {host.ready && (
         <>
           <MountedInterface attach={attachment.attach} />
           {props.children}

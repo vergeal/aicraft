@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useEffect } from "react"
+import { useEffect, useState } from "react"
 import type { SessionRef } from "@aicraft/aix/gui"
 
 /**
@@ -8,7 +8,7 @@ import type { SessionRef } from "@aicraft/aix/gui"
  * known, so no write is lost.
  */
 export function createLocatedWrites() {
-  const [pending, setPending] = createSignal<
+  const [pending, setPending] = useState<
     readonly {
       readonly session: SessionRef
       readonly run: () => void

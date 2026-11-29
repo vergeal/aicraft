@@ -1,6 +1,8 @@
 /** @jsxImportSource react */
+import { useMediaQuery } from "@aicraft/ui/use-media-query"
 import { clsx } from "clsx"
-import { useEffect } from "react"
+import { useEffect, useRef } from "react"
+
 import { Icon } from "@aicraft/ui/icon"
 import { IconButton } from "@aicraft/ui/icon-button"
 import { Keybind } from "@aicraft/ui/keybind"
@@ -18,8 +20,7 @@ function UnreadBadge(props: { show: boolean; ring: "base" | "deep" }) {
       <span
         data-slot="sidebar-toggle-unread"
         aria-hidden="true"
-        className="pointer-events-none absolute -top-0.5 -end-0.5 size-[7px] rounded-full bg-v2-background-bg-accent"
-        className={clsx({
+        className={clsx("pointer-events-none absolute -top-0.5 -end-0.5 size-[7px] rounded-full bg-v2-background-bg-accent", {
           "shadow-[0_0_0_1.5px_var(--v2-background-bg-base)]": props.ring === "base",
           "shadow-[0_0_0_1.5px_var(--v2-background-bg-deep)]": props.ring === "deep",
         })}
@@ -65,9 +66,9 @@ export function SidebarToggle(props: { handoff?: "out" | "in" }) {
   const settings = useSettings()
   const keybind = () => command.keybindParts("sidebar.toggle")
   const side = props.handoff
-  let full: SVGSVGElement | undefined
-  let outline: HTMLSpanElement | undefined
-  const unread = () => !settings.appearance.sidebarOpen() && sidebarUnread()
+  const full = useRef<SVGSVGElement | null>(null)
+  const outline = useRef<HTMLSpanElement | null>(null)
+  const unread = () => !settings.appearance.sidebarOpen && sidebarUnread()
   const paints = {
     out: (button: HTMLElement, closed: number) => {
       travel.header = button
@@ -80,17 +81,17 @@ export function SidebarToggle(props: { handoff?: "out" | "in" }) {
       travel.dy = moving ? travel.y * (1 - closed) : 0
       button.style.opacity = closed === 0 ? "0" : ""
       button.style.transform = moving ? `translate3d(${travel.dx}px, ${travel.dy}px, 0)` : ""
-      if (full) full.style.opacity = `${1 - closed}`
-      if (outline) outline.style.opacity = `${closed}`
+      if (full.current) full.current.style.opacity = `${1 - closed}`
+      if (outline.current) outline.current.style.opacity = `${closed}`
     },
   }
-  const ref = side ? collapsedRef(paints[side]) : undefined
+  const ref = side ? (collapsedRef(paints[side]) as React.Ref<HTMLButtonElement>) : undefined
   return (
     <Tooltip
       className="shrink-0 [app-region:no-drag]"
       placement="bottom"
       // Held shut while the closed sidebar peeks on hover, where it would cover the peek.
-      forceOpen={!settings.appearance.sidebarOpen() ? false : undefined}
+      forceOpen={!settings.appearance.sidebarOpen ? false : undefined}
       value={
         <>
           {language.t("command.sidebar.toggle")}
@@ -105,9 +106,9 @@ export function SidebarToggle(props: { handoff?: "out" | "in" }) {
         size="large"
         className="shrink-0 rounded-[var(--radius-control)]"
         onMouseDown={(event) => event.preventDefault()}
-        onClick={() => settings.appearance.setSidebarOpen(!settings.appearance.sidebarOpen())}
+        onClick={() => settings.appearance.setSidebarOpen(!settings.appearance.sidebarOpen)}
         aria-label={language.t(unread() ? "command.sidebar.toggle.unread" : "command.sidebar.toggle")}
-        aria-expanded={settings.appearance.sidebarOpen()}
+        aria-expanded={settings.appearance.sidebarOpen}
         aria-controls="vertical-tabs-sidebar"
         icon={
           side === "in" ? (
@@ -122,7 +123,7 @@ export function SidebarToggle(props: { handoff?: "out" | "in" }) {
             <span className="relative -top-px flex">
               <Icon
                 name={
-                  side === "out" || (!side && settings.appearance.sidebarOpen()) ? "layout-left-full" : "layout-left"
+                  side === "out" || (!side && settings.appearance.sidebarOpen) ? "layout-left-full" : "layout-left"
                 }
               />
               <UnreadBadge show={!side && unread()} ring="deep" />
@@ -139,11 +140,11 @@ export function SidebarToggle(props: { handoff?: "out" | "in" }) {
 function useCollapsedSlot() {
   const platform = usePlatform()
   const settings = useSettings()
-  const desktop = createMediaQuery("(min-width: 768px)")
+  const desktop = useMediaQuery("(min-width: 768px)")
   const windows = () => platform.platform === "desktop" && platform.os === "windows"
   const mac = () => platform.platform === "desktop" && platform.os === "macos" && !platform.windowFullscreen?.()
   return {
-    visible: () => desktop() && !windows() && settings.appearance.tabLayout() !== "horizontal",
+    visible: () => desktop && !windows() && settings.appearance.tabLayout !== "horizontal",
     open: settings.appearance.sidebarOpen,
     // Lays the toggle out as if the traffic lights were the header's first control.
     width: () =>
@@ -206,11 +207,15 @@ function collapsedRef(paint: (element: HTMLElement, closed: number) => void) {
   }
   collapsed.slots.add(repaint)
   useEffect(() => {
-    return () => collapsed.slots.delete(repaint)
+    return () => {
+      collapsed.slots.delete(repaint)
+    }
   }, [])
-  useEffect(repaint)
-  return (element: HTMLElement) => {
-    target = element
+  useEffect(() => {
+    repaint()
+  }, [collapsed.closed])
+  return (element: HTMLElement | null) => {
+    target = element ?? undefined
     repaint()
   }
 }
@@ -232,7 +237,7 @@ export function CollapsedSidebarToggle() {
           width: `${slot.width()}px`,
         }}
         className={`absolute top-[calc(var(--shell-top-inset,8px)+10px)] start-[calc(var(--shell-inline-inset,8px)+10px)] z-40 flex shrink-0 justify-end`}
-        inert={slot.open()}
+        inert={slot.open}
       >
         <div className="flex shrink-0 pe-1">
           <SidebarToggle handoff="in" />
@@ -247,5 +252,5 @@ export function CollapsedSidebarToggle() {
 export function CollapsedSidebarToggleSpace(props: { start?: number; class?: string }) {
   const slot = useCollapsedSlot()
   const ref = slotRef(() => slot.width() + contentStart - (props.start ?? contentStart))
-  return slot.visible() && <div ref={ref} aria-hidden="true" className={`${slotClass} ${props.class ?? ""}`} />
+  return slot.visible() && <div ref={ref as React.Ref<HTMLDivElement>} aria-hidden="true" className={`${slotClass} ${props.class ?? ""}`} />
 }

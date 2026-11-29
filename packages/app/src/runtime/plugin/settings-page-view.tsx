@@ -1,4 +1,5 @@
 /** @jsxImportSource react */
+import { Tabs } from "@aicraft/ui/tabs"
 import { useSettingsSurface } from "@/settings/surface"
 import { Contribution } from "./render"
 

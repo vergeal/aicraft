@@ -1,9 +1,12 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
-import { useEffect, useMemo } from "react"
-import { createStore } from "@aicraft/ui/react"
-import { DragDropProvider, PointerSensor } from "@dnd-kit/solid"
-import { isSortable, useSortable } from "@dnd-kit/solid/sortable"
+import { useEffect, useMemo, useRef, useState } from "react"
+import { useResizeObserver } from "@aicraft/ui/react"
+import { liveStore } from "@/runtime/persistence/live-store"
+import { createSetStore } from "@/runtime/persistence/set-store"
+import { createStore } from "@aicraft/ui/state"
+import { DragDropProvider, PointerSensor } from "@dnd-kit/react"
+import { isSortable, useSortable } from "@dnd-kit/react/sortable"
 import { Accessibility, AutoScroller, Feedback, PointerActivationConstraints } from "@dnd-kit/dom"
 import { RestrictToHorizontalAxis, RestrictToVerticalAxis } from "@dnd-kit/abstract/modifiers"
 import { RestrictToElement } from "@dnd-kit/dom/modifiers"
@@ -65,7 +68,7 @@ function SessionTabSlot(
       return props.index
     },
   })
-  let ref!: HTMLDivElement
+  const ref = useRef<HTMLDivElement | null>(null)
   return (
     <div
       ref={sortable.ref}
@@ -73,8 +76,7 @@ function SessionTabSlot(
       data-tab-key={props.id}
       data-active={props.active}
       data-orientation={props.orientation}
-      className="relative flex"
-      className={clsx({
+      className={clsx("relative flex", {
         "w-56 min-w-7 max-w-56 flex-shrink": props.orientation === "horizontal",
         "w-full shrink-0": props.orientation === "vertical",
       })}
@@ -83,7 +85,7 @@ function SessionTabSlot(
     >
       <TabNavItem
         ref={(el) => {
-          ref = el
+          ref.current = el
         }}
         href={tabHref(props.tab)}
         server={props.tab.server}
@@ -97,12 +99,14 @@ function SessionTabSlot(
         onRename={props.onRename}
         onDelete={props.onDelete}
         onSessionSettings={props.onSessionSettings}
-        onNavigate={() => props.onNavigate(ref)}
+        onNavigate={() => {
+          if (ref.current) props.onNavigate(ref.current)
+        }}
         onClose={props.onClose}
         onCloseOthers={props.onCloseOthers}
         onCloseAfter={props.onCloseAfter}
         active={props.active}
-        dragging={sortable.isDragSource()}
+        dragging={sortable.isDragSource}
         orientation={props.orientation}
       />
     </div>
@@ -138,29 +142,38 @@ function SessionTabEntry(
   )
 
   // A busy session shows its progress indicator instead of the unread dot.
-  const unread = useMemo(() => status.unread() && !status.loading(), [])
-  const [loadedSession] = createResource(
-    () => {
-      if (pending || (!props.active && persisted?.title)) return null
-      const ctx = props.serverCtx
-      return ctx
-        ? {
-            id: props.tab.sessionId,
-            ctx,
-          }
-        : null
-    },
-    ({ id, ctx }) =>
-      ctx.data.session
-        .sync(id)
-        .then(() => ctx.data.session.get(id))
-        .catch(() => undefined),
-  )
-  const session = useMemo(() => (pending ? undefined : (cachedSession ?? loadedSession())), [pending, cachedSession])
-  const missingSession = useMemo(
-    () => !pending && !!props.serverCtx && !loadedSession.loading && !session,
-    [pending, session],
-  )
+  const unread = status.unread && !status.loading
+  // The session's row: the persisted title first, the loaded session once it arrives.
+  const needsLoad = () => {
+    if (pending || (!props.active && persisted?.title)) return undefined
+    const ctx = props.serverCtx
+    return ctx ? { id: props.tab.sessionId, ctx } : undefined
+  }
+  const [loadedSession, setLoadedSession] = useState<SessionInfo | undefined>(undefined)
+  const [loadingSession, setLoadingSession] = useState(false)
+  const want = needsLoad()
+  useEffect(() => {
+    if (!want) {
+      setLoadedSession(undefined)
+      return
+    }
+    let cancelled = false
+    setLoadingSession(true)
+    void want.ctx.data.session
+      .sync(want.id)
+      .then(() => (cancelled ? undefined : want.ctx.data.session.get(want.id)))
+      .catch(() => undefined)
+      .then((next) => {
+        if (cancelled) return
+        setLoadedSession(next)
+        setLoadingSession(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [want?.id, want?.ctx])
+  const session = pending ? undefined : (cachedSession ?? loadedSession)
+  const missingSession = !pending && !!props.serverCtx && !loadingSession && !session
   const visible = useMemo(
     () => !!pending || !!session || missingSession || !!persisted?.title,
     [pending, session, missingSession, persisted],
@@ -299,8 +312,8 @@ function SessionTabEntry(
         session={session}
         preparing={!!pending}
         unread={unread}
-        attention={status.attention()}
-        loading={status.loading()}
+        attention={status.attention}
+        loading={status.loading}
         fallbackTitle={
           pending
             ? language.t("session.tab.session")
@@ -363,7 +376,7 @@ function DraftTabSlot(
       return props.index
     },
   })
-  let ref!: HTMLDivElement
+  const ref = useRef<HTMLDivElement | null>(null)
   return (
     <div
       ref={sortable.ref}
@@ -371,24 +384,25 @@ function DraftTabSlot(
       data-tab-key={props.id}
       data-active={props.active}
       data-orientation={props.orientation}
-      className="relative flex"
-      className={clsx({
+      className={clsx("relative flex", {
         "w-56 min-w-7 max-w-56 flex-shrink": props.orientation === "horizontal",
         "w-full shrink-0": props.orientation === "vertical",
       })}
     >
       <DraftTabItem
         ref={(el) => {
-          ref = el
+          ref.current = el
         }}
         href={tabHref(props.tab)}
         title={props.title}
-        onNavigate={() => props.onNavigate(ref)}
+        onNavigate={() => {
+          if (ref.current) props.onNavigate(ref.current)
+        }}
         onClose={props.onClose}
         onCloseOthers={props.onCloseOthers}
         onCloseAfter={props.onCloseAfter}
         active={props.active}
-        dragging={sortable.isDragSource()}
+        dragging={sortable.isDragSource}
         orientation={props.orientation}
       />
     </div>
@@ -409,26 +423,30 @@ export function TitlebarTabStrip(props: {
   const language = useLanguage()
   const command = useCommand()
   const vertical = () => props.orientation === "vertical"
-  let listRef!: HTMLDivElement
-  let scrollRef!: HTMLDivElement
+  const listRef = useRef<HTMLDivElement | null>(null)
+  const scrollRef = useRef<HTMLDivElement | null>(null)
   // Each vertical edge feathers by as much as there is left to scroll past it, so it appears and leaves without a jump.
-  const [fade, setFade] = createStore({
+  const fadeStore = createStore({
     top: 0,
     bottom: 0,
   })
-  const measureFade = () =>
+  const fade = liveStore(fadeStore)
+  const setFade = createSetStore(fadeStore)
+  const measureFade = () => {
+    const scroll = scrollRef.current
+    if (!scroll) return
     setFade({
-      top: Math.min(16, Math.round(scrollRef.scrollTop)),
-      bottom: Math.min(
-        16,
-        Math.max(0, Math.round(scrollRef.scrollHeight - scrollRef.clientHeight - scrollRef.scrollTop)),
-      ),
+      top: Math.min(16, Math.round(scroll.scrollTop)),
+      bottom: Math.min(16, Math.max(0, Math.round(scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop))),
     })
-  useEffect(() => {
-    if (vertical()) createResizeObserver([scrollRef, listRef], measureFade)
-  }, [])
-  const [visibility, setVisibility] = createStore<Record<string, boolean>>({})
-  const [unread, setUnread] = createStore<Record<string, boolean>>({})
+  }
+  useResizeObserver(() => [scrollRef.current, listRef.current], measureFade)
+  const visibilityStore = createStore<Record<string, boolean>>({})
+  const visibility = liveStore(visibilityStore)
+  const setVisibility = createSetStore(visibilityStore)
+  const unreadStore = createStore<Record<string, boolean>>({})
+  const unread = liveStore(unreadStore)
+  const setUnread = createSetStore(unreadStore)
   const pins = usePinnedSessions()
   const visibleTabs = useMemo(() => {
     const items = props.tabs.filter((tab) => tab.type === "draft" || visibility[tabKey(tab)])
@@ -516,26 +534,24 @@ export function TitlebarTabStrip(props: {
     <div
       data-slot={vertical() ? "vertical-tabs" : "titlebar-tabs"}
       data-orientation={vertical() ? "vertical" : "horizontal"}
-      className="relative min-w-0"
-      className={clsx({
+      className={clsx("relative min-w-0", {
         "min-h-0 overflow-hidden": vertical(),
       })}
     >
       <div
-        ref={(el) => { if (el) scrollRef = el }}
+        ref={scrollRef}
         data-slot={vertical() ? "vertical-tabs-scroll" : "titlebar-tabs-scroll"}
         data-scrollable
-        className="flex min-w-0 no-scrollbar [app-region:no-drag]"
-        className={clsx({
+        className={clsx("flex min-w-0 no-scrollbar [app-region:no-drag]", {
           "flex-row items-center gap-1.5 overflow-x-auto": !vertical(),
           "max-h-full flex-col overflow-y-auto overflow-x-hidden": vertical(),
         })}
         style={
           vertical()
-            ? {
+            ? ({
                 "--vertical-tabs-fade-top": `${fade.top}px`,
                 "--vertical-tabs-fade-bottom": `${fade.bottom}px`,
-              }
+              } as React.CSSProperties)
             : undefined
         }
         onScroll={() => {
@@ -567,7 +583,7 @@ export function TitlebarTabStrip(props: {
           modifiers={[
             vertical() ? RestrictToVerticalAxis : RestrictToHorizontalAxis,
             RestrictToElement.configure({
-              element: () => listRef,
+              element: listRef.current ?? undefined,
             }),
           ]}
           plugins={(defaults) => [
@@ -616,22 +632,20 @@ export function TitlebarTabStrip(props: {
           <div
             data-titlebar-tab-list
             data-orientation={vertical() ? "vertical" : "horizontal"}
-            className="flex w-full min-w-0"
-            className={clsx({
+            className={clsx("flex w-full min-w-0", {
               "flex-row items-center": !vertical(),
               "flex-col items-stretch": vertical(),
             })}
-            ref={(el) => { if (el) listRef = el }}
+            ref={listRef}
           >
             {props.tabs.map((tab) => {
               const id = tabKey(tab)
-              let ref!: HTMLDivElement
               const visibleIndex = () => visibleTabs.findIndex((item) => tabKey(item) === id)
               const others = () => visibleTabs.filter((item) => tabKey(item) !== id)
               const after = () => visibleTabs.slice(visibleIndex() + 1)
               const closeOthers = () => props.onCloseTabs(others(), tab)
               const closeAfter = () => props.onCloseTabs(after(), tab)
-              const element = () => ref
+              const element = () => tabRefs.get(id)?.() ?? undefined
               tabRefs.set(id, element)
               useEffect(() => {
                 return () => {
@@ -657,7 +671,6 @@ export function TitlebarTabStrip(props: {
                     onUnreadChange={(value) => setUnread(id, value)}
                     onSessionSettings={props.onSessionSettings}
                     onNavigate={(element) => {
-                      ref = element
                       props.onNavigate(tab, element)
                     }}
                     onClose={() => props.onClose(tab)}
@@ -675,7 +688,6 @@ export function TitlebarTabStrip(props: {
                   orientation={vertical() ? "vertical" : "horizontal"}
                   title={language.t("session.tab.session")}
                   onNavigate={(element) => {
-                    ref = element
                     props.onNavigate(tab, element)
                   }}
                   onClose={() => props.onClose(tab)}

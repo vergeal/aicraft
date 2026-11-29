@@ -1,7 +1,9 @@
 /** @jsxImportSource react */
 import { createPortal } from "react-dom"
 import { JSX, useId, useMemo } from "react"
-import { createStore } from "@aicraft/ui/react"
+import { createStore } from "@aicraft/ui/state"
+import { liveStore } from "@/runtime/persistence/live-store"
+import { createSetStore } from "@/runtime/persistence/set-store"
 import { FileIcon } from "@aicraft/ui/file-icon"
 import { Icon } from "@aicraft/ui/icon"
 import { IconButton } from "@aicraft/ui/icon-button"
@@ -59,26 +61,29 @@ function useReopenKeybind() {
 export function ClosedTabsSection(props: { entries: readonly ClosedSideTab[]; onReopen: (key: string) => void }) {
   const language = useLanguage()
   const keybind = useReopenKeybind()
-  const [state, setState] = createStore({
+  const stateStore = createStore({
     expanded: false,
   })
+  const state = liveStore(stateStore)
+  const setState = createSetStore(stateStore)
   const heading = useId()
-  const shown = () => (state.expanded ? props.entries : props.entries.slice(0, SECTION_LIMIT))
+  const shown = state.expanded ? props.entries : props.entries.slice(0, SECTION_LIMIT)
   return (
     props.entries.length > 0 && (
       <section data-slot="side-recently-closed" className="flex flex-col gap-1 pt-6" aria-labelledby={heading}>
         <h2 id={heading} className="px-2 pb-1 text-[15px] font-[400] text-v2-text-text-muted">
           {language.t("home.recentlyClosed")}
         </h2>
-        {shown().map((entry, index) => (
+        {shown.map((entry, index) => (
           <button
             type="button"
             data-slot="side-recently-closed-row"
             className="group/closed-tab flex h-8 w-full shrink-0 items-center justify-between gap-4 rounded-[6px] px-2 text-start text-[15px] font-[400] hover:bg-v2-background-bg-layer-02"
+            key={entry.key}
             onClick={() => props.onReopen(entry.key)}
           >
             <ClosedTabVisual entry={entry} />
-            {index() === 0 && keybind().length > 0 && <Keybind keys={keybind()} variant="neutral" />}
+            {index === 0 && keybind.length > 0 && <Keybind keys={keybind} variant="neutral" />}
           </button>
         ))}
         {!state.expanded && props.entries.length > SECTION_LIMIT && (
@@ -116,7 +121,7 @@ function ClosedTabsItems(props: { entries: readonly ClosedSideTab[]; onReopen: (
           <Menu.Item
             className="group/closed-tab !gap-6 max-w-80"
             onSelect={() => props.onReopen(entry.key)}
-            shortcut={index() === 0 && keybind().length > 0 && <Keybind keys={keybind()} variant="neutral" />}
+            shortcut={index === 0 && keybind.length > 0 ? <Keybind keys={keybind} variant="neutral" /> : undefined}
           >
             <ClosedTabVisual entry={entry} />
           </Menu.Item>
@@ -157,12 +162,14 @@ export function NewTabButton(props: {
   const global = closedTabsSwap() === "global"
   const held = createModifierHeld(modifier)
   const label = MODIFIER_LABEL[/(Mac|iPhone|iPad)/.test(navigator.platform) ? "mac" : "other"][modifier]
-  const [state, setState] = createStore({
+  const stateStore = createStore({
     hover: false,
     open: false,
   })
+  const state = liveStore(stateStore)
+  const setState = createSetStore(stateStore)
   const available = () => props.entries.length > 0
-  const swapped = () => state.open || (available() && held() && (global || state.hover))
+  const swapped = () => state.open || (available() && held && (global || state.hover))
   // What the press that is opening the menu asked for, read when Kobalte reports the open.
   let intent: "menu" | "new" = "new"
   // A chosen entry reopens once the closing menu has returned focus, as the "+" menu does.
@@ -211,16 +218,16 @@ export function NewTabButton(props: {
           aria-haspopup="menu"
           onPointerEnter={() => setState("hover", true)}
           onPointerLeave={() => setState("hover", false)}
-          onPointerDown={(event: PointerEvent) => {
+          onPointerDown={(event: React.PointerEvent<HTMLButtonElement>) => {
             // The tablist redirects focus entering it to the selected tab, which counts as focus-outside and closes
             // the menu.
             event.preventDefault()
-            intent = swapped() || hasModifier(event, modifier) ? "menu" : "new"
+            intent = swapped() || hasModifier(event.nativeEvent, modifier) ? "menu" : "new"
           }}
-          onKeyDown={(event: KeyboardEvent) => {
+          onKeyDown={(event: React.KeyboardEvent<HTMLButtonElement>) => {
             intent = event.key === "ArrowDown" || event.key === "ArrowUp" || swapped() ? "menu" : "new"
           }}
-          onContextMenu={(event: MouseEvent) => {
+          onContextMenu={(event: React.MouseEvent<HTMLButtonElement>) => {
             if (!available()) return
             event.preventDefault()
             setState("open", true)

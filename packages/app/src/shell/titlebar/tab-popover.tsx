@@ -1,8 +1,10 @@
 /** @jsxImportSource react */
+import { useMediaQuery } from "@aicraft/ui/use-media-query"
 import { createPortal } from "react-dom"
 import * as HoverCard from "@radix-ui/react-hover-card"
 import { prefersReducedMotion } from "@aicraft/ui/motion"
-import { useEffect } from "react"
+import { ReactNode, useEffect, useRef, useState } from "react"
+
 import { useLanguage } from "@/runtime/i18n/language"
 // Initial hover delay before the preview appears, per design.
 const OPEN_DELAY = 750
@@ -27,26 +29,26 @@ export interface TabPreviewData {
   serverName?: string
 }
 export function TabPreviewPopover(props: {
-  trigger: JSXElement
+  trigger: ReactNode
   open: boolean
   onOpenChange: (open: boolean) => void
   data: TabPreviewData
   orientation?: "horizontal" | "vertical"
 }) {
   const language = useLanguage()
-  const mobile = createMediaQuery("(max-width: 767px)")
-  let triggerEl: HTMLDivElement | undefined
+  const mobile = useMediaQuery("(max-width: 767px)")
+  const triggerEl = useRef<HTMLAnchorElement | null>(null)
   // When opened during a rapid tab-hopping streak, this preview appears and
   // disappears instantly (no repeated enter/exit animation) — only the first,
   // "cold" preview animates. Mirrors how browsers reuse one tab tooltip.
-  const [instant, setInstant] = createSignal(false)
+  const [instant, setInstant] = useState(false)
   const warm = () => !!activePreview || Date.now() - lastClosedAt < SKIP_WINDOW
-  const open = () => props.open && !mobile()
+  const open = props.open && !mobile
   const close = () => props.onOpenChange(false)
 
   // Observe accepted, controlled state, including drag/menu suppression in TabNav.
   useEffect(() => {
-    if (open()) {
+    if (open) {
       if (activePreview !== close) activePreview?.()
       activePreview = close
       return
@@ -55,22 +57,18 @@ export function TabPreviewPopover(props: {
     activePreview = undefined
     lastClosedAt = Date.now()
   }, [])
-  useEffect(
-    on(
-      open,
-      (now, before) => {
-        if (!before || now || !triggerEl || triggerEl !== follow.trigger) return
-        unwatch()
-        follow.card = undefined
-      },
-      {
-        defer: true,
-      },
-    ),
-  )
+  // A preview that closes releases the card it was following.
+  const previousOpen = useRef(false)
+  useEffect(() => {
+    const before = previousOpen.current
+    previousOpen.current = open
+    if (!before || open || !triggerEl.current || triggerEl.current !== follow.trigger) return
+    unwatch()
+    follow.card = undefined
+  }, [open])
   useEffect(() => {
     return () => {
-      if (follow.trigger === triggerEl) {
+      if (follow.trigger === triggerEl.current) {
         unwatch()
         Object.assign(follow, {
           trigger: undefined,
@@ -92,40 +90,35 @@ export function TabPreviewPopover(props: {
 
   // Kept out of JSX: an inline nested ternary compiles to a memo created on every read, and Kobalte reads
   // placement from a ResizeObserver callback, where that memo has no owner and is never disposed.
-  const placement = () =>
-    props.orientation === "vertical" ? (language.direction() === "rtl" ? "left-start" : "right-start") : "bottom-start"
+  const side = props.orientation === "vertical" ? (language.direction === "rtl" ? "left" : "right") : "bottom"
   return (
-    <HoverCard
-      open={open()}
-      onOpenChange={handleOpenChange}
-      openDelay={resolveOpenDelay()}
-      closeDelay={CLOSE_DELAY}
-      // Informational previews belong to their tab, not to a hoverable safe area.
-      ignoreSafeArea
-      placement={placement()}
-      gutter={6}
-    >
+    <HoverCard.Root open={open} onOpenChange={handleOpenChange} openDelay={resolveOpenDelay()} closeDelay={CLOSE_DELAY}>
       <HoverCard.Trigger
         ref={triggerEl}
-        as="div"
         data-component="session-tab-popover-trigger"
         tabIndex={-1}
-        onPointerMove={(event: PointerEvent) => {
+        style={{ display: "contents" }}
+        onPointerMove={(event: React.PointerEvent<HTMLAnchorElement>) => {
           follow.pointerY = event.clientY
-          if (props.orientation === "vertical" && triggerEl === follow.trigger) place()
+          if (props.orientation === "vertical" && triggerEl.current === follow.trigger) place()
         }}
       >
         {props.trigger}
       </HoverCard.Trigger>
       {createPortal(
+        <HoverCard.Portal>
         <HoverCard.Content
-          ref={(el) => {
+          ref={(el: HTMLDivElement | null) => {
+            if (!el) return
             // Portalled content lives outside the themed subtree, so mirror the
             // active theme like the v2 tooltip does.
-            const theme = triggerEl?.closest("[data-theme]")?.getAttribute("data-theme")
+            const trigger = triggerEl.current
+            const theme = trigger?.closest("[data-theme]")?.getAttribute("data-theme")
             if (theme) el.setAttribute("data-theme", theme)
-            if (triggerEl && props.orientation === "vertical") show(el, triggerEl)
+            if (trigger && props.orientation === "vertical") show(el, trigger)
           }}
+          side={side}
+          sideOffset={6}
           data-component="session-tab-popover"
           data-instant={instant || undefined}
         >
@@ -149,10 +142,11 @@ export function TabPreviewPopover(props: {
           )}
 
           {props.data.serverName && <div data-slot="server">{props.data.serverName}</div>}
-        </HoverCard.Content>,
+        </HoverCard.Content>
+        </HoverCard.Portal>,
         document.body,
       )}
-    </HoverCard>
+    </HoverCard.Root>
   )
 }
 function show(card: HTMLElement, trigger: HTMLElement) {

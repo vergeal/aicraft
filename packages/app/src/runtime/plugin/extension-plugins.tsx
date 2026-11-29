@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import type { PluginInfo } from "@aicraft/client"
 import { Predicate } from "effect"
-import { useId, useMemo } from "react"
+import { useId, useMemo, useState } from "react"
 import { Badge } from "@aicraft/ui/badge"
 import { Button } from "@aicraft/ui/button"
 import { Icon } from "@aicraft/ui/icon"
@@ -28,9 +28,9 @@ export function ExtensionPlugins(props: {
   onSelect?: (id: string) => void
 }) {
   const language = useLanguage()
-  const listed = () => props.plugins.filter((plugin) => plugin.source.type !== "builtin")
+  const listed = props.plugins.filter((plugin) => plugin.source.type !== "builtin")
   // The server reports plugins in discovery order; this list reads as an index too, so sort by the visible name.
-  const sorted = useMemo(() => listed.toSorted((a, b) => pluginLabel(a).localeCompare(pluginLabel(b))), [listed])
+  const sorted = listed.toSorted((a, b) => pluginLabel(a).localeCompare(pluginLabel(b)))
   return (
     <>
       {props.own ? (
@@ -42,6 +42,7 @@ export function ExtensionPlugins(props: {
         />
       ) : (
         <SettingsList variant="catalog">
+          <>
           {sorted.map((plugin) => {
             const name = pluginLabel(plugin)
             const id = plugin.id ?? name
@@ -57,7 +58,7 @@ export function ExtensionPlugins(props: {
                   {(plugin.id && plugin.id !== name ? plugin.id : undefined) && (
                     <div className="settings-provider-main settings-extension-note">
                       <bdi dir="ltr" className="min-w-0">
-                        <TruncatedText text={plugin.id && plugin.id !== name ? plugin.id : undefined} />
+                        <TruncatedText text={plugin.id && plugin.id !== name ? plugin.id : ""} />
                       </bdi>
                     </div>
                   )}
@@ -77,6 +78,7 @@ export function ExtensionPlugins(props: {
               <div className="settings-extension-row">{lead}</div>
             )
           })}
+          </>
         </SettingsList>
       )}
       {/* Built-ins always run and stay out of the rows, so the list says where they went instead. */}
@@ -114,7 +116,7 @@ function OwnServerPlugins(props: {
 
   // A server plugin's id can be a built-in's (a reserved id), so each row looks up its own kind of item.
   const itemOf = (id: string, kind: "builtin" | "config") =>
-    host.installed().find((item) => item.id === id && item.builtin === (kind === "builtin"))
+    host.installed.find((item) => item.id === id && item.builtin === (kind === "builtin"))
   const defined = (id: string) => !builtin(id) && host.definitions().some((definition) => definition.id === id)
 
   // What the window knows of a plugin on this server. A plugin without a GUI has nothing besides its name.
@@ -136,7 +138,7 @@ function OwnServerPlugins(props: {
     return [
       ...new Set([
         ...host.definitions().flatMap((definition) => (builtin(definition.id) ? [] : [definition.id])),
-        ...host.installed().flatMap((item) => (item.builtin ? [] : [item.id])),
+        ...host.installed.flatMap((item) => (item.builtin ? [] : [item.id])),
         ...reserved(),
       ]),
     ].filter((id) => !named.has(id))
@@ -199,11 +201,11 @@ function OwnServerPlugins(props: {
     const actionable = () => (input.id && (state() === "loaded" || state() === "unreadable") ? input.id : undefined)
     // The switch is controlled by the stored value, so a failed request rolls back on its own; these only keep a
     // second click from racing the first and put the reason on the row instead of only in a toast.
-    const [saving, setSaving] = createSignal(false)
-    const [failure, setFailure] = createSignal<string | undefined>()
+    const [saving, setSaving] = useState(false)
+    const [failure, setFailure] = useState<string | undefined>(undefined)
     // Reload is its own busy state, separate from a toggle's: only the Reload button reports it, and the switch
     // beside it stays flippable. The id says which row is reloading, so a second click cannot start a second reload.
-    const [reloading, setReloading] = createSignal<string | undefined>()
+    const [reloading, setReloading] = useState<string | undefined>(undefined)
     const toggle = (id: string, next: boolean) => {
       if (saving) return
       setSaving(true)
@@ -246,15 +248,21 @@ function OwnServerPlugins(props: {
               {parts().tui && <span>{language.t("settings.plugins.part.tui")}</span>}
             </div>
           )}
-          {live() && errorOf(live(), part) && <PluginError error={errorOf(live(), part)} />}
+          {(() => {
+            const id = live()
+            const error = id ? errorOf(id, part) : undefined
+            return error ? <PluginError error={error} /> : null
+          })()}
           {state() === "unsupported" && (
             <span className="settings-extension-note" data-tone="danger">
               {language.t("settings.plugins.unsupported")}
             </span>
           )}
-          {state() === "unreadable" && input.id && itemOf(input.id, part)?.error && (
-            <PluginError error={state() === "unreadable" && input.id && itemOf(input.id, part)?.error} />
-          )}
+          {(() => {
+            const id = state() === "unreadable" ? input.id : undefined
+            const error = id ? itemOf(id, part)?.error : undefined
+            return error ? <PluginError error={error} /> : null
+          })()}
           {state() === "reserved" && (
             <span className="settings-extension-note" data-tone="danger">
               {language.t("settings.plugins.reserved")}
@@ -285,16 +293,19 @@ function OwnServerPlugins(props: {
         {actionable() && (
           <div className="settings-servers-actions" aria-busy={saving || reloading ? "true" : undefined}>
             {/* The state label lives in the trailing slot, so showing it never changes the row's height. */}
-            {(state() === "loaded" ? status(actionable(), part) : undefined) && (
-              <span className="settings-extension-note">
-                {state() === "loaded" ? status(actionable(), part) : undefined}
-              </span>
-            )}
+            {(() => {
+              const id = state() === "loaded" ? actionable() : undefined
+              const label = id ? status(id, part) : undefined
+              return label ? <span className="settings-extension-note">{label}</span> : null
+            })()}
             <Button
               size="small"
               variant="ghost"
               disabled={saving || reloading !== undefined}
-              onClick={() => reload(actionable())}
+              onClick={() => {
+                const id = actionable()
+                if (id) reload(id)
+              }}
             >
               {language.t("settings.plugins.reload")}
             </Button>
@@ -306,14 +317,21 @@ function OwnServerPlugins(props: {
                                                               and switch.css paints `[data-disabled]`), so the node and the row's layout stay put; the brief
                                                               blur of the focused switch is a known trade-off of this state, not a missed fix. The actions
                                                               wrapper above also carries `aria-busy`, and Reload is disabled for the same span. */}
-                <Switch
-                  hideLabel
-                  checked={itemOf(actionable(), part)?.enabled ?? true}
-                  disabled={saving}
-                  onChange={(next) => toggle(actionable(), next)}
-                >
-                  {actionable()}
-                </Switch>
+                {(() => {
+                  const id = actionable()
+                  return (
+                    <Switch
+                      hideLabel
+                      checked={id ? (itemOf(id, part)?.enabled ?? true) : true}
+                      disabled={saving || !id}
+                      onChange={(next) => {
+                        if (id) toggle(id, next)
+                      }}
+                    >
+                      {id ?? ""}
+                    </Switch>
+                  )
+                })()}
               </>
             ) : (
               <span className="w-6 shrink-0" aria-hidden="true" />
@@ -326,6 +344,7 @@ function OwnServerPlugins(props: {
   return (
     <>
       <SettingsList variant="catalog">
+        <>
         {listed.map((plugin) => {
           const name = pluginLabel(plugin)
           return row({
@@ -351,8 +370,9 @@ function OwnServerPlugins(props: {
             source: "builtin",
           }),
         )}
+        </>
       </SettingsList>
-      {host.installed().some((item) => !item.builtin) && (
+      {host.installed.some((item) => !item.builtin) && (
         <p className="settings-extension-note">{language.t("settings.plugins.parts.note")}</p>
       )}
     </>
@@ -363,15 +383,15 @@ function OwnServerPlugins(props: {
 function PluginError(props: { error: string }) {
   const language = useLanguage()
   const id = useId()
-  const [open, setOpen] = createSignal(false)
-  const message = () => props.error.split("\n", 1)[0]
-  const more = () => props.error.trimEnd().includes("\n")
+  const [open, setOpen] = useState(false)
+  const message = props.error.split("\n", 1)[0]
+  const more = props.error.trimEnd().includes("\n")
   return (
     <div className="flex min-w-0 flex-col items-start gap-1">
       <pre id={id} className="settings-server-dialog-error font-mono whitespace-pre-wrap [overflow-wrap:anywhere]">
-        {open || !more() ? props.error : message()}
+        {open || !more ? props.error : message}
       </pre>
-      {more() && (
+      {more && (
         <Button
           size="small"
           variant="ghost-muted"

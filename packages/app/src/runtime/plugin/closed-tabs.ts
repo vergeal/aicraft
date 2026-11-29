@@ -1,5 +1,8 @@
 /** @jsxImportSource react */
-import { createStore } from "@aicraft/ui/react"
+import { useEffect, useRef, useState } from "react"
+import { createStore } from "@aicraft/ui/state"
+import { liveStore } from "@/runtime/persistence/live-store"
+import { createSetStore } from "@/runtime/persistence/set-store"
 import type { Panel, PanelProps, SessionRef } from "@aicraft/aix/gui"
 import { adjacentTabKey } from "@/shell/titlebar/tab-order"
 
@@ -76,7 +79,10 @@ export function closedEntry(key: string, panel: Panel, input: PanelProps): Omit<
   }
 }
 function memoryStore(): ClosedTabsStore {
-  const [entries, setEntries] = createStore<Record<string, readonly ClosedSideTab[]>>({})
+  // A store per caller, read from handlers rather than rendered directly.
+  const store = createStore<Record<string, readonly ClosedSideTab[]>>({})
+  const entries = liveStore(store)
+  const setEntries = createSetStore(store)
   return {
     list: (session) => entries[session.key] ?? [],
     write: (session, next) => setEntries(session.key, next),
@@ -113,17 +119,30 @@ export function hasModifier(event: KeyboardEvent | MouseEvent, modifier: ClosedT
  * releases it, since its keyup goes to another window.
  */
 export function createModifierHeld(modifier: ClosedTabsModifier) {
-  const [held, setHeld] = createSignal(false)
-  const update = (event: KeyboardEvent | MouseEvent) => setHeld(hasModifier(event, modifier))
-  createEventListener(window, ["keydown", "keyup"], update, {
-    capture: true,
-  })
-  createEventListener(window, ["pointermove", "pointerdown"], update, {
-    capture: true,
-    passive: true,
-  })
-  createEventListener(window, "blur", () => setHeld(false))
-  createEventListener(document, "visibilitychange", () => document.hidden && setHeld(false))
+  const [held, setHeld] = useState(false)
+  useEffect(() => {
+    const update = (event: Event) => {
+      if (event instanceof KeyboardEvent || event instanceof MouseEvent) setHeld(hasModifier(event, modifier))
+    }
+    const release = () => setHeld(false)
+    const hide = () => {
+      if (document.hidden) setHeld(false)
+    }
+    window.addEventListener("keydown", update, { capture: true })
+    window.addEventListener("keyup", update, { capture: true })
+    window.addEventListener("pointermove", update, { capture: true, passive: true })
+    window.addEventListener("pointerdown", update, { capture: true, passive: true })
+    window.addEventListener("blur", release)
+    document.addEventListener("visibilitychange", hide)
+    return () => {
+      window.removeEventListener("keydown", update, { capture: true })
+      window.removeEventListener("keyup", update, { capture: true })
+      window.removeEventListener("pointermove", update, { capture: true })
+      window.removeEventListener("pointerdown", update, { capture: true })
+      window.removeEventListener("blur", release)
+      document.removeEventListener("visibilitychange", hide)
+    }
+  }, [modifier])
   return held
 }
 
@@ -132,12 +151,22 @@ export function createModifierHeld(modifier: ClosedTabsModifier) {
  * the focused tab dropped focus, the user's last focus, click or key was. `focused` reads that last answer.
  */
 export function createSideFocus() {
-  const [last, setLast] = createSignal(false)
-  createEventListener(document, ["focusin", "pointerdown", "keydown"], (event) => setLast(inSide(event, last)), {
-    capture: true,
-  })
-  return Object.assign((event: Event) => inSide(event, last), {
-    focused: last,
+  const [last, setLast] = useState(false)
+  const lastRef = useRef(last)
+  lastRef.current = last
+  useEffect(() => {
+    const update = (event: Event) => setLast(inSide(event, lastRef.current))
+    document.addEventListener("focusin", update, { capture: true })
+    document.addEventListener("pointerdown", update, { capture: true })
+    document.addEventListener("keydown", update, { capture: true })
+    return () => {
+      document.removeEventListener("focusin", update, { capture: true })
+      document.removeEventListener("pointerdown", update, { capture: true })
+      document.removeEventListener("keydown", update, { capture: true })
+    }
+  }, [])
+  return Object.assign((event: Event) => inSide(event, lastRef.current), {
+    focused: () => last,
   })
 }
 

@@ -1,8 +1,13 @@
 /** @jsxImportSource react */
+import { useMediaQuery } from "@aicraft/ui/use-media-query"
 import { createPortal } from "react-dom"
 import { clsx } from "clsx"
-import { JSX, useEffect, useMemo } from "react"
-import { Accessor, createStore } from "@aicraft/ui/react"
+import { JSX, useEffect, useRef } from "react"
+import { useMemo } from "react"
+import { Accessor, useResizeObserver } from "@aicraft/ui/react"
+import { createStore } from "@aicraft/ui/state"
+import { createSetStore } from "@/runtime/persistence/set-store"
+import { liveStore } from "@/runtime/persistence/live-store"
 import { Tabs } from "@aicraft/ui/tabs"
 import { IconButton } from "@aicraft/ui/icon-button"
 import { Icon } from "@aicraft/ui/icon"
@@ -44,52 +49,50 @@ export function SideRegion(props: {
   const layout = useLayout()
   const language = useLanguage()
   const { view, params } = useSessionLayout()
-  const isDesktop = createMediaQuery("(min-width: 768px)")
-  const tabsOpen = useMemo(() => isDesktop() && view().side.opened(), [])
-  const tabsVisible = useMemo(() => tabsOpen || !!props.present, [tabsOpen])
+  const isDesktop = useMediaQuery("(min-width: 768px)")
+  const tabsOpen = isDesktop && view.side.opened()
+  const tabsVisible = tabsOpen || !!props.present
   // Once shown, the contents stay mounted while the region is hidden, so reopening doesn't rebuild them mid-flight.
-  const contentMounted = useMemo((mounted) => mounted || tabsVisible, [tabsVisible])
-  const panelWidth = useMemo(() => (tabsVisible ? "auto" : "0px"), [tabsVisible])
+  const mountedOnce = useRef(tabsVisible)
+  if (tabsVisible) mountedOnce.current = true
+  const contentMounted = mountedOnce.current
+  const panelWidth = tabsVisible ? "auto" : "0px"
 
   // Opening the side region with no tabs shows a new tab view, once per opening and session. Keyed by the session, not
   // the item, whose object changes with every routed session. A view left from an earlier opening is shown again
   // rather than joined by another.
-  const starting = useMemo(
-    () => (tabsOpen && layout.ready() && props.region.empty() ? props.view.key : undefined),
-    [tabsOpen],
-  )
-  useEffect(on(starting, (key) => key && !props.region.newTab("side") && props.region.openNewTab("side")))
+  const starting = tabsOpen && layout.ready() && props.region.empty ? props.view.key : undefined
+  useEffect(() => {
+    if (!starting) return
+    if (!props.region.newTab("side")) props.region.openNewTab("side")
+  }, [starting, props.region, props.view.key])
 
   // The split pane shows while it holds tabs; when the side pane has none, New tabs included, the split pane takes the
   // whole height.
-  const panes = useMemo(() => {
+  const panes = (() => {
     const split = props.region.pane("split").keys().length > 0
     if (!split) return ["side"] as const
     if (props.region.pane("side").keys().length === 0 && props.region.newTabs("side").length === 0)
       return ["split"] as const
     return ["side", "split"] as const
-  }, [])
-  const [column, setColumn] = createStore({
-    height: 0,
+  })()
+  const columnStore = createStore({ height: 0 })
+  const setColumn = createSetStore(columnStore)
+  const column = liveStore(columnStore)
+  const root = useRef<HTMLElement | null>(null)
+  const stack = useRef<HTMLDivElement | null>(null)
+  useResizeObserver(() => [stack.current], () => {
+    setColumn({ height: stack.current?.getBoundingClientRect().height ?? 0 })
   })
-  const [root, setRoot] = createSignal<HTMLElement>()
-  let stack: HTMLDivElement | undefined
-  createResizeObserver(
-    () => stack,
-    ({ height }) =>
-      setColumn({
-        height,
-      }),
-  )
 
   // The window bar's third segment takes the panel's width, so the workspace segment ends where the workspace does
   // instead of running under the panel. Written on that element alone: an inherited custom property on the shell root
   // would restyle the whole window on every frame of a resize. A full panel covers the workspace bar, so it reserves
   // no segment.
   const titlebarPanel = () => document.querySelector<HTMLElement>('[data-slot="replica-titlebar-panel"]')
-  createResizeObserver(root, ({ width }) => {
+  useResizeObserver(() => [root.current], () => {
     const bar = titlebarPanel()
-    if (bar) bar.style.flexBasis = `${props.full ? 0 : Math.round(width)}px`
+    if (bar) bar.style.flexBasis = `${props.full ? 0 : Math.round(root.current?.getBoundingClientRect().width ?? 0)}px`
   })
   // A closed region is skipped by content-visibility, so the observer stops reporting it and the segment would keep the
   // last open width. Hand it back explicitly once the region is out of the row.
@@ -98,26 +101,27 @@ export function SideRegion(props: {
     titlebarPanel()?.style.setProperty("flex-basis", "0px")
   }, [tabsVisible])
   useEffect(() => {
-    return () => titlebarPanel()?.style.removeProperty("flex-basis")
+    return () => {
+      titlebarPanel()?.style.removeProperty("flex-basis")
+    }
   }, [])
-  const lowerHeight = useMemo(() => Math.round(column.height * (1 - view().split.ratio())), [])
+  const lowerHeight = Math.round(column.height * (1 - view.split.ratio))
   guardClosingFocus({
-    root,
+    root: () => root.current ?? undefined,
     closing: () => !tabsOpen && tabsVisible,
     target: () => document.querySelector<HTMLElement>('[data-slot="session-review-toggle"]') ?? undefined,
   })
   return (
-    isDesktop() &&
+    isDesktop &&
     !!params.id && (
       <aside
-        ref={setRoot}
+        ref={root}
         id="review-panel"
         tabIndex={-1}
         aria-label={language.t("session.panel.reviewAndFiles")}
         aria-hidden={!tabsOpen}
         data-focused={props.region.focus.focused() || undefined}
-        className="relative h-full shrink-0 min-w-0 flex overflow-hidden bg-v2-background-bg-base outline-none"
-        className={clsx({
+        className={clsx("relative h-full shrink-0 min-w-0 flex overflow-hidden bg-v2-background-bg-base outline-none", {
           // While the panel travels, its content is laid out at the width it will land at, wider than the panel's
           // current box. Anchoring that overflow to the left keeps the header's right end, where the actions sit,
           // against the panel's own right edge instead of being clipped by it.
@@ -132,8 +136,7 @@ export function SideRegion(props: {
         {/* Takes the pointer while the panel closes. Inherited pointer-events or inert would restyle every element in
             the panel when they flip; once closed, the screen skips the region with content-visibility instead. */}
         <div
-          className="absolute inset-0 z-50"
-          className={clsx({
+          className={clsx("absolute inset-0 z-50", {
             hidden: tabsOpen || !tabsVisible,
           })}
         />
@@ -155,20 +158,19 @@ export function SideRegion(props: {
                 <div
                   data-slot="session-side-pane"
                   data-pane={pane}
-                  className="relative min-h-0 min-w-0 bg-v2-background-bg-base"
-                  className={clsx({
-                    "flex-1": panes.length === 1 || index() === 0,
-                    "shrink-0 border-t border-v2-border-border-base": index() > 0,
+                  className={clsx("relative min-h-0 min-w-0 bg-v2-background-bg-base", {
+                    "flex-1": panes.length === 1 || index === 0,
+                    "shrink-0 border-t border-v2-border-border-base": index > 0,
                   })}
                   style={
-                    index() > 0
+                    index > 0
                       ? {
                           height: `${lowerHeight}px`,
                         }
                       : undefined
                   }
                 >
-                  {index() > 0 && (
+                  {index > 0 && (
                     <div onPointerDown={() => props.size.start()}>
                       <ResizeHandle
                         direction="vertical"
@@ -178,7 +180,7 @@ export function SideRegion(props: {
                         max={Math.max(PANE_HEIGHT_MIN, column.height - PANE_HEIGHT_MIN)}
                         onResize={(height) => {
                           props.size.touch()
-                          if (column.height > 0) view().split.resize(1 - height / column.height)
+                          if (column.height > 0) view.split.resize(1 - height / column.height)
                         }}
                         onDraggingChange={setPanelResizing}
                       />
@@ -193,8 +195,8 @@ export function SideRegion(props: {
                     shown={tabsOpen}
                     present={tabsVisible}
                     animate={() => !props.size.active()}
-                    placeholder={index() === 0}
-                    actions={index() === 0}
+                    placeholder={index === 0}
+                    actions={index === 0}
                     drag={props.drag}
                   />
                 </div>
@@ -215,9 +217,9 @@ export function PaneTabs(props: {
   screen: SessionScreen
   sidebar: PanelSidebar
   /** The pane is on screen. */
-  shown: Accessor<boolean>
+  shown: boolean
   /** The pane stays rendered, e.g. while it animates closed. */
-  present: Accessor<boolean>
+  present: boolean
   animate: Accessor<boolean>
   drag: PaneDrag
   /** Shows the empty state while the pane selects nothing. */
@@ -230,14 +232,14 @@ export function PaneTabs(props: {
   const language = useLanguage()
   const { tabs } = useSessionLayout()
   const menu = createSessionPanelMenuEntries()
-  const primary = useMemo(() => menu().find((entry) => entry.item.primary)?.item, [])
-  const launchers = useMemo(() => menu().filter((entry) => !entry.item.primary && !entry.item.opened), [])
+  const primary = menu().find((entry) => entry.item.primary)?.item
+  const launchers = menu().filter((entry) => !entry.item.primary && !entry.item.opened)
 
   // The next tab this pane's "+" menu opens lands in this pane.
-  const target = () => tabs().target(props.pane.id)
+  const target = () => tabs.target(props.pane.id)
   const closed = {
     get entries() {
-      return props.region.recent()
+      return props.region.recent
     },
     onReopen: (key: string) => {
       target()
@@ -248,30 +250,50 @@ export function PaneTabs(props: {
 
   // The tab a right click opened the tab menu on, and where. One menu serves the strip: a menu around each trigger
   // would register the tab in the menu's item collection instead of the strip's.
-  const [tabMenu, setTabMenu] = createStore({
+  const tabMenuStore = createStore({
     open: false,
     key: "",
     x: 0,
     y: 0,
   })
-  const closable = useMemo(
-    () =>
-      props.pane.keys().filter((key) => {
-        const tab = props.region.entry(key)?.tab
-        return !!tab && !tab.pinned && tab.closable !== false
-      }),
-    [],
-  )
+  const tabMenu = liveStore(tabMenuStore)
+  const setTabMenu = createSetStore(tabMenuStore)
+  const closable = props.pane.keys().filter((key) => {
+    const tab = props.region.entry(key)?.tab
+    return !!tab && !tab.pinned && tab.closable !== false
+  })
 
   // Without a new tab item, "+" opens a host-owned new tab view listing the launchers, as ⌘T does inside the region.
-  const current = useMemo(() => props.region.shownNewTab(props.pane.id), [])
+  const current = props.region.shownNewTab(props.pane.id)
   const add = () => props.region.openNewTab(props.pane.id)
   let selectionEvent: Event | undefined
+  const strip = useRef<HTMLDivElement | null>(null)
+  const stripRef = (element: HTMLDivElement | null) => {
+    strip.current = element
+  }
+  // The strip remembers the event that selected a tab, so a close can tell a click from a keyboard action.
+  useEffect(() => {
+    const element = strip.current
+    if (!element) return
+    const remember = (event: Event) => {
+      selectionEvent = event
+    }
+    element.addEventListener("pointerdown", remember, { capture: true })
+    element.addEventListener("click", remember, { capture: true })
+    element.addEventListener("keydown", remember, { capture: true })
+    const scroll = createTabStripScroll({ el: element, lead: props.pane.lead })
+    return () => {
+      element.removeEventListener("pointerdown", remember, { capture: true })
+      element.removeEventListener("click", remember, { capture: true })
+      element.removeEventListener("keydown", remember, { capture: true })
+      scroll()
+    }
+  }, [props.pane.lead])
   return (
     <Tabs
       data-pane-content={props.pane.id}
       value={current?.id ?? props.pane.active() ?? "empty"}
-      onChange={(value) => {
+      onValueChange={(value: string) => {
         // Kobalte selects the first tab while triggers register, including while the "+" click is still dispatching.
         // Only input on a tab selects one; the region owns fallback selection.
         if (
@@ -288,7 +310,7 @@ export function PaneTabs(props: {
     >
       <div className="session-review-v2-tabs-bar sticky top-0 shrink-0 flex items-center">
         {/* The review toggle's own leading slot, with a rule marking where it ends and the tabs begin. */}
-        {props.actions && props.present() && (
+        {props.actions && props.present && (
           <div
             data-slot="session-panel-lead"
             className="h-[var(--tabs-bar-height)] shrink-0 flex items-center gap-2 ps-2"
@@ -299,18 +321,8 @@ export function PaneTabs(props: {
         )}
         <Tabs.List
           data-pane-strip={props.pane.id}
-          ref={(el: HTMLDivElement) => {
-            createEventListener(el, ["pointerdown", "click", "keydown"], (event) => (selectionEvent = event), {
-              capture: true,
-            })
-            useEffect(() => {
-              return createTabStripScroll({
-                el,
-                lead: props.pane.lead,
-              })
-            }, [])
-          }}
-          onContextMenu={(event: MouseEvent) => {
+          ref={stripRef}
+          onContextMenu={(event: React.MouseEvent<HTMLDivElement>) => {
             const key =
               event.target instanceof Element
                 ? event.target.closest<HTMLElement>("[data-pane-tab]")?.dataset.paneTab
@@ -327,25 +339,25 @@ export function PaneTabs(props: {
             })
           }}
         >
-          {props.pane
-            .keys()
-            .map(
-              (key) =>
-                props.region.entry(key) && (
-                  <PanelTrigger
-                    value={key}
-                    plugin={props.region.entry(key).plugin}
-                    tab={props.region.entry(key).tab}
-                    session={props.view}
-                    active={props.pane.active() === key}
-                    preview={tabs().preview() === key}
-                    dragging={props.drag.dragging() === key}
-                    onDragStart={(event) => props.drag.start(event, key, props.region.entry(key).tab.title)}
-                    onClose={props.region.close}
-                    onPromote={(value) => void tabs().open(value)}
-                  />
-                ),
-            )}
+          {props.pane.keys().map((key) => {
+            const entry = props.region.entry(key)
+            if (!entry) return null
+            return (
+              <PanelTrigger
+                key={key}
+                value={key}
+                plugin={entry.plugin}
+                tab={entry.tab}
+                session={props.view}
+                active={props.pane.active() === key}
+                preview={tabs.preview === key}
+                dragging={props.drag.dragging === key}
+                onDragStart={(event) => props.drag.start(event, key, entry.tab.title)}
+                onClose={props.region.close}
+                onPromote={(value) => void tabs.open(value)}
+              />
+            )
+          })}
           {props.region.newTabs(props.pane.id).map((entry) => (
             <Tabs.Trigger
               value={entry.id}
@@ -370,16 +382,17 @@ export function PaneTabs(props: {
               }
               hideCloseButton
             >
-              {language.t("session.tab.new")}
+              <span>{language.t("session.tab.new")}</span>
             </Tabs.Trigger>
           ))}
           <div className="h-full shrink-0 sticky end-0 z-10 flex items-center justify-center bg-v2-background-bg-base">
-            {(primary ?? (launchers.length === 0 && menu().length === 1 ? menu()[0]?.item : undefined)) ? (
-              <AddButton
-                item={primary ?? (launchers.length === 0 && menu().length === 1 ? menu()[0]?.item : undefined)}
-                onChoose={target}
-              />
-            ) : launchers.length > 0 ? (
+            {(() => {
+              const only = launchers.length === 0 && menu().length === 1 ? menu()[0]?.item : undefined
+              const chosen = primary ?? only
+              if (!chosen) return null
+              return <AddButton item={chosen} onChoose={target} />
+            })()}
+            {(primary ?? (launchers.length === 0 && menu().length === 1 ? menu()[0]?.item : undefined)) ? null : launchers.length > 0 ? (
               modifier ? (
                 <NewTabButton modifier={modifier} entries={closed.entries} onReopen={closed.onReopen} onNewTab={add} />
               ) : (
@@ -476,8 +489,7 @@ export function PaneTabs(props: {
       )}
       {/* Kept mounted under the new tab view, so terminals and editors keep their state. */}
       <div
-        className="contents"
-        className={clsx({
+        className={clsx("contents", {
           hidden: !!current,
         })}
         inert={!!current || undefined}
@@ -487,8 +499,8 @@ export function PaneTabs(props: {
           view={props.view}
           screen={props.screen}
           frame={{
-            shown: () => props.shown() && !current,
-            present: props.present,
+            shown: () => props.shown && !current,
+            present: () => props.present,
             placement: () => "side",
             reserve: () => false,
             animate: props.animate,
@@ -546,7 +558,7 @@ function AddMenu(props: { items: readonly SessionPanelMenuEntry[]; onChoose: () 
           aria-label={language.t("session.tab.add")}
           // The tablist redirects focus entering it to the selected
           // tab, which counts as focus-outside and closes the menu.
-          onPointerDown={(event: PointerEvent) => event.preventDefault()}
+          onPointerDown={(event: React.PointerEvent<HTMLButtonElement>) => event.preventDefault()}
         />
         {createPortal(
           <Menu.Content
@@ -561,28 +573,24 @@ function AddMenu(props: { items: readonly SessionPanelMenuEntry[]; onChoose: () 
               })
             }}
           >
-            {keys.map(
-              (key) =>
-                byKey.get(key) &&
-                (() => {
-                  const keybind = useMemo(() => {
-                    const bind = byKey.get(key).keybind
-                    return bind ? command.keybindParts(bind) : []
-                  }, [byKey])
-                  return (
-                    <Menu.Item
-                      className="!gap-6"
-                      onSelect={() => (chosen = byKey.get(key))}
-                      shortcut={keybind.length > 0 && <Keybind keys={keybind} variant="neutral" />}
-                    >
-                      <div className="flex items-center gap-2">
-                        {byKey.get(key).icon && <Icon name={byKey.get(key).icon} size="small" />}
-                        <span>{byKey.get(key).title}</span>
-                      </div>
-                    </Menu.Item>
-                  )
-                })(),
-            )}
+            {keys.map((key) => {
+              const item = byKey.get(key)
+              if (!item) return null
+              const bind = item.keybind ? command.keybindParts(item.keybind) : []
+              return (
+                <Menu.Item
+                  key={key}
+                  className="!gap-6"
+                  onSelect={() => (chosen = item)}
+                  shortcut={bind.length > 0 ? <Keybind keys={bind} variant="neutral" /> : undefined}
+                >
+                  <div className="flex items-center gap-2">
+                    {item.icon && <Icon name={item.icon} size="small" />}
+                    <span>{item.title}</span>
+                  </div>
+                </Menu.Item>
+              )
+            })}
           </Menu.Content>,
           document.body,
         )}
@@ -605,7 +613,10 @@ function Launchers(props: {
   return (
     <div className="flex-1 min-h-0 overflow-y-auto px-6">
       <div className="mx-auto flex max-w-[560px] flex-col gap-3 pt-12 pb-10">
-        {keys.map((key) => byKey.get(key) && <LauncherRow item={byKey.get(key)} onChoose={props.onChoose} />)}
+        {keys.map((key) => {
+          const item = byKey.get(key)
+          return item ? <LauncherRow key={key} item={item} onChoose={props.onChoose} /> : null
+        })}
         <ClosedTabsSection entries={props.closed.entries} onReopen={props.closed.onReopen} />
       </div>
     </div>

@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
-import { useEffect, useMemo } from "react"
-import { Accessor, createRoot } from "@aicraft/ui/react"
+import { useEffect, useRef, useState } from "react"
+import { Accessor } from "@aicraft/ui/react"
 import type {
   BackgroundTask,
   Comments,
@@ -26,11 +26,6 @@ import { pathKey } from "@/workspaces/path-key"
 import { usePluginAttachment } from "./host-apis"
 const noTasks: readonly BackgroundTask[] = []
 
-/** The root of the routed session's object, which ends when the screen routes another session. */
-type ObjectRoot = {
-  dispose?: () => void
-}
-
 /**
  * The routed session as plugins see it: one frozen object per routed session, a new one each time the screen
  * routes another session, and the `SessionScreen` that owns the route-following files, comments and composer.
@@ -44,14 +39,19 @@ export function createMountedSession(session: SessionModel) {
   const servers = useServers()
   const location = useWorkspaceLocation()
   const attachment = usePluginAttachment()
-  // The composer region owns background tasks and is created after the view.
-  const [background, setBackground] = createSignal<Accessor<readonly BackgroundTask[]>>()
-  // The screen's composer view, created after this object, says whether it takes quotes and focuses its prompt.
-  const [prompt, setPrompt] = createSignal<{
-    quotable: Accessor<boolean>
-    focus: () => void
-    focused: () => boolean
-  }>()
+  // The composer region owns background tasks and is created after the view, so the view
+  // reads whatever the region registers.
+  const background = useRef<Accessor<readonly BackgroundTask[]> | undefined>(undefined)
+  // The screen's composer view, created after this object, says whether it takes quotes and
+  // focuses its prompt.
+  const prompt = useRef<
+    | {
+        quotable: Accessor<boolean>
+        focus: () => void
+        focused: () => boolean
+      }
+    | undefined
+  >(undefined)
   const serverRef: ServerRef = {
     get id() {
       return server.key
@@ -168,16 +168,15 @@ export function createMountedSession(session: SessionModel) {
 
   // A subagent's session has no composer, so its draft is never sent.
   const edit = (apply: (draft: ReturnType<typeof createComposerEditorActions>) => void) => {
-    if (!session.data.isChild()) write((target) => apply(createComposerEditorActions(target.store)))
+    if (!session.data.isChild) write((target) => apply(createComposerEditorActions(target.store)))
   }
   const composerRef: Composer = {
     text: () =>
-      session.data.isChild()
+      session.data.isChild
         ? ""
         : composer
             .capture()
-            .current()
-            .map((part) => ("content" in part ? part.content : ""))
+            .current.map((part) => ("content" in part ? part.content : ""))
             .join(""),
     insert(text) {
       const value = text.replace(/\r\n?/g, "\n")
@@ -185,18 +184,18 @@ export function createMountedSession(session: SessionModel) {
     },
     setText: (value) => edit((draft) => draft.setText(value.replace(/\r\n?/g, "\n"))),
     model() {
-      const item = session.data.isChild() ? undefined : local.model.current()
+      const item = session.data.isChild ? undefined : local.model.current
       if (!item) return
       return {
         providerID: item.provider.id,
         modelID: item.id,
-        variant: local.model.variant.current(),
+        variant: local.model.variant.current,
       }
     },
     setModel(model) {
-      const item = session.data.isChild()
+      const item = session.data.isChild
         ? undefined
-        : local.model.list().find((entry) => entry.provider.id === model.providerID && entry.id === model.modelID)
+        : local.model.list.find((entry) => entry.provider.id === model.providerID && entry.id === model.modelID)
       if (!item || (model.variant !== undefined && !Object.keys(item.variants ?? {}).includes(model.variant)))
         return false
       // As the model picker selects: the model first, then a variant chosen with it.
@@ -213,21 +212,21 @@ export function createMountedSession(session: SessionModel) {
       return true
     },
     setVariant(variant) {
-      if (session.data.isChild() || !local.model.current()) return false
+      if (session.data.isChild || !local.model.current) return false
       if (variant !== undefined && !local.model.variant.list().includes(variant)) return false
       local.model.variant.set(variant)
       return true
     },
     attach: (part) => write((draft) => draft.context.add(part)),
-    quotable: () => !!prompt?.quotable(),
+    quotable: () => !!prompt.current?.quotable(),
     focus(commentID, options) {
-      if (commentID === undefined) return prompt?.focus()
+      if (commentID === undefined) return prompt.current?.focus()
       const item = composer.context.items().find((entry) => entry.type === "quote" && entry.commentID === commentID)
       if (item) composer.capture().quoteComment.set(item.key, options?.anchor)
     },
     update: (id, patch) => write((draft) => draft.context.updateComment(id, patch)),
     detach: (id) => write((draft) => draft.context.removeComment(id)),
-    focused: () => !!prompt?.focused(),
+    focused: () => !!prompt.current?.focused(),
   }
 
   // Each object's memos live in its own root, which ends when the next object replaces it: a kept object stops
@@ -238,19 +237,20 @@ export function createMountedSession(session: SessionModel) {
     const info = () => server.ctx.data.session.get(id)
 
     // Global sync adds the worktrees found on disk. Raw metadata stands in until global sync lists the project.
-    const project = useMemo(() => {
+    const project = (() => {
       const value = info()
       return (value && server.ctx.projects.forSession(value)) || sessionProject(server.ctx.data, value, directory)
-    }, [])
+    })()
 
     // Only a project opened at this exact directory; a session in a project subfolder has none.
-    const listedProject = useMemo(() => {
+    const listedProject = (() => {
       const key = pathKey(directory)
       return server.ctx.projects
         .list()
         .find((item) => pathKey(item.worktree) === key || item.sandboxes?.some((sandbox) => pathKey(sandbox) === key))
-    }, [])
-    const local = useMemo(() => !sessionInWorkspace(server.ctx.sync.data.project, info(), directory), [])
+    })()
+    // Derived from the session's location and the synced project list on every render.
+    const local = !sessionInWorkspace(server.ctx.sync.data.project, info(), directory)
     const view: MountedSession = Object.freeze({
       key: `${server.key}\n${id}`,
       id,
@@ -275,7 +275,7 @@ export function createMountedSession(session: SessionModel) {
       },
       // The composer region serves the routed session only.
       get background() {
-        return mounted === view ? (background?.() ?? noTasks) : noTasks
+        return mounted === view ? (background.current?.() ?? noTasks) : noTasks
       },
     })
     return view
@@ -287,33 +287,27 @@ export function createMountedSession(session: SessionModel) {
     comment,
     composer: composerRef,
   })
-  const owner = getOwner()
-  const root: ObjectRoot = {}
+  // One object per routed session, and a new one once that session moves to another
+  // directory or its shell tab is known: its fields never change. A moment without an
+  // id keeps the last object. A move is the same routing visit.
+  const identity = {
+    id: session.identity.sessionID() ?? "",
+    directory: session.workspace.directory(),
+    tab: session.layout.tabKey() ?? "",
+  }
+  const [mounted, setMounted] = useState(() =>
+    create({ ...identity, visit: {} as Record<string, unknown> }),
+  )
+  const mountedRef = useRef(mounted)
   useEffect(() => {
-    return () => root.dispose?.()
-  }, [])
-
-  // A new object for each routed session, and for the same session once it moves to another directory or its shell tab
-  // is known: its fields never change. A moment without an id keeps the last one. A move is the same routing visit.
-  const mounted = useMemo((previous) => {
-    const id = session.identity.sessionID() ?? ""
-    const directory = session.workspace.directory()
-    const tab = session.layout.tabKey() ?? ""
-    if (previous && !id) return previous
-    if (previous && previous.id === id && previous.directory === directory && previous.tab === tab) return previous
-    const visit = previous?.id === id ? previous.visit : {}
-    return (() =>
-      createRoot((dispose) => {
-        root.dispose?.()
-        root.dispose = dispose
-        return create({
-          id,
-          directory,
-          tab,
-          visit,
-        })
-      }, owner))()
-  }, [])
+    const previous = mountedRef.current
+    if (!identity.id) return
+    if (previous.id === identity.id && previous.directory === identity.directory && previous.tab === identity.tab) return
+    const visit = previous.id === identity.id ? previous.visit : {}
+    const next = create({ ...identity, visit })
+    mountedRef.current = next
+    setMounted(next)
+  }, [identity.id, identity.directory, identity.tab])
 
   // The session's declared stores start loading now, before its regions read them.
   useEffect(on(mounted, (view) => attachment.preload(view)))

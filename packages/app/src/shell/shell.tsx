@@ -1,5 +1,6 @@
 /** @jsxImportSource react */
-import { JSX, Suspense, lazy, useEffect, useMemo } from "react"
+import { useMediaQuery } from "@aicraft/ui/use-media-query"
+import { JSX, Suspense, lazy, useEffect, useMemo, useRef, useState } from "react"
 import { ParentProps } from "@aicraft/ui/react"
 import { useDialog } from "@aicraft/ui/context/dialog"
 import { ToastRegion } from "@/shell/notifications/toast"
@@ -61,9 +62,9 @@ export default function Layout(props: ParentProps) {
 function HomeNewChat() {
   const tabs = useTabs()
   const global = useGlobal()
-  const [draft, setDraft] = createSignal<DraftTab>()
+  const [draft, setDraft] = useState<DraftTab | undefined>(undefined)
   useEffect(() => {
-    if (!tabs.ready()) return
+    if (!tabs.ready) return
     const open = tabs.store.findLast((tab): tab is DraftTab => tab.type === "draft")
     if (open) {
       setDraft(open)
@@ -73,7 +74,7 @@ function HomeNewChat() {
     if (!conn) return
     const ctx = global.serverCtx(ServerConnection.key(conn))
     if (!ctx) return
-    const directory = ctx.projects.last()?.worktree ?? ctx.projects.list()[0]?.worktree
+    const directory = ctx.projects.last()?.worktree ?? ctx.projects.list[0]?.worktree
     if (!directory) return
     void tabs
       .newDraft(
@@ -132,12 +133,11 @@ function ReplicaLayer(props: ParentProps) {
     }
     return node
   }, [])
-  const mobile = createMediaQuery("(max-width: 767px)")
+  const mobile = useMediaQuery("(max-width: 767px)")
   const sessionInbox = createSessionInbox()
-  const pendingInbox = () =>
-    sessionInbox
-      .entries()
-      .filter((entry) => entry.status === "approval" || entry.status === "input" || entry.status === "failed").length
+  const pendingInbox = sessionInbox.entries.filter(
+    (entry) => entry.status === "approval" || entry.status === "input" || entry.status === "failed",
+  ).length
 
   // The v6 column is 300px until dragging pins an explicit width, so the resize handle starts from the width
   // the sidebar is really laid out at instead of snapping to another value on the first move.
@@ -189,11 +189,11 @@ function ReplicaLayer(props: ParentProps) {
       }
     }, [])
   }, [])
-  const sidebarWidth = () => preferences.appearance.sidebarWidth()
-  const [resizing, setResizing] = createSignal(false)
+  const sidebarWidth = () => preferences.appearance.sidebarWidth
+  const [resizing, setResizing] = useState(false)
   // The handle clamps while dragging; clamp again so an edited store cannot push the column out of range.
   const sidebarSize = () => Math.min(Math.max(sidebarWidth(), 220), 480)
-  let root: HTMLDivElement | undefined
+  const root = useRef<HTMLDivElement | null>(null)
   let draggingWidth: number | undefined
   let frame = 0
 
@@ -207,11 +207,11 @@ function ReplicaLayer(props: ParentProps) {
     frame = requestAnimationFrame(() => {
       frame = 0
       if (draggingWidth === undefined) return
-      const slot = root?.querySelector<HTMLElement>('[data-slot="replica-sidebar-slot"]')
+      const slot = root.current?.querySelector<HTMLElement>('[data-slot="replica-sidebar-slot"]')
       if (slot) slot.style.flexBasis = showSidebar() ? `${draggingWidth}px` : "0px"
 
       // The window bar's left segment shares the column's width, so it follows the same frame write.
-      const bar = root?.querySelector<HTMLElement>('[data-slot="replica-titlebar-side"]')
+      const bar = root.current?.querySelector<HTMLElement>('[data-slot="replica-titlebar-side"]')
       if (bar) bar.style.flexBasis = draggingWidth ? `${draggingWidth}px` : "0px"
     })
   }
@@ -240,15 +240,15 @@ function ReplicaLayer(props: ParentProps) {
       if (frame) cancelAnimationFrame(frame)
     }
   }, [])
-  const sidebarOpen = () => preferences.appearance.sidebarOpen()
+  const sidebarOpen = () => preferences.appearance.sidebarOpen
   const toggleSidebar = () => preferences.appearance.setSidebarOpen(!sidebarOpen())
   // Settings ships its own category column and search, so the navigation sidebar would duplicate it.
-  const showSidebar = () => !mobile() && sidebarOpen() && layout.route().type !== "settings"
-  const welcome = () => layout.route().type === "home"
+  const showSidebar = () => !mobile && sidebarOpen() && layout.route.type !== "settings"
+  const welcome = () => layout.route.type === "home"
   // A new chat keeps the window bar as a draggable strip only: no history controls, title or usage readout above the
   // welcome, so the empty state starts at the brand mark instead of under a toolbar.
-  const empty = () => welcome() || layout.route().type === "draft"
-  const settingsOpen = () => layout.route().type === "settings"
+  const empty = () => welcome() || layout.route.type === "draft"
+  const settingsOpen = () => layout.route.type === "settings"
   command.register("sidebar", () => [
     {
       ...sidebarToggleCommand,
@@ -320,15 +320,17 @@ function ReplicaLayer(props: ParentProps) {
       data-replica
       className="relative flex min-h-0 min-w-0 flex-1 select-none flex-col [&_input]:select-text [&_textarea]:select-text [&_[contenteditable]]:select-text"
       data-resizing={resizing ? "" : undefined}
-      style={{
-        /* Every desktop window fills the workspace to the window edges and keeps only a rounded top-left corner, the
-       way the reference apps do. The values live on the shell root so the sidebar hairline and the workspace share
-       one origin. Web squares off instead: it has no window frame to align against. */
-        "--shell-inline-inset": "0px",
-        "--shell-top-inset": "0px",
-        "--shell-bottom-inset": "0px",
-        "--shell-panel-radius": "0px",
-      }}
+      style={
+        {
+          /* Every desktop window fills the workspace to the window edges and keeps only a rounded top-left corner, the
+         way the reference apps do. The values live on the shell root so the sidebar hairline and the workspace share
+         one origin. Web squares off instead: it has no window frame to align against. */
+          "--shell-inline-inset": "0px",
+          "--shell-top-inset": "0px",
+          "--shell-bottom-inset": "0px",
+          "--shell-panel-radius": "0px",
+        } as React.CSSProperties
+      }
     >
       {/* DEBUG guide (kept for future alignment checks): a line through the traffic lights' centre. The lights are
           native and sit at y = 16 * zoom - 7 (14pt tall), which puts their centre at CSS 16px. Uncomment to show it.
@@ -355,7 +357,7 @@ function ReplicaLayer(props: ParentProps) {
           className="relative flex min-h-0 min-w-0"
           /* The width stays on the slot itself. An inherited custom property on the shell root invalidated the style of
          every element in the window on each toggle, so a collapse or expand restyled the whole transcript. */ style={{
-            "flex-basis": showSidebar() ? `${sidebarSize()}px` : "0px",
+            flexBasis: showSidebar() ? `${sidebarSize()}px` : "0px",
           }}
         >
           <ReplicaSidebar />
@@ -382,14 +384,14 @@ function ReplicaLayer(props: ParentProps) {
         </main>
       </div>
 
-      {mobile() && (
+      {mobile && (
         <nav
           data-slot="destination-bar"
           className="relative z-10 flex shrink-0 items-stretch border-t border-[var(--color-divider)] bg-[var(--color-titlebar)] px-2 pt-1 pb-[env(safe-area-inset-bottom,0px)] [height:calc(52px+env(safe-area-inset-bottom,0px))] [&_[data-slot=destination-toggle]]:h-full [&_button]:h-full"
         >
           <DestinationToggle
-            pressed={(id) => layout.route().type === id}
-            pending={pendingInbox()}
+            pressed={(id) => layout.route.type === id}
+            pending={pendingInbox}
             onSelect={(id) => navigate(id === "home" ? "/" : `/${id}`)}
           />
         </nav>

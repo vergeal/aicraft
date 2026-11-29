@@ -1,5 +1,6 @@
 /** @jsxImportSource react */
-import { useEffect } from "react"
+import { useEffect, useState } from "react"
+import { createStore } from "@aicraft/ui/state"
 import { Accessor } from "@aicraft/ui/react"
 import { frameLoop, prefersReducedMotion, Spring, type DurationOptions } from "@aicraft/ui/motion"
 import { motionTimeScale } from "@aicraft/ui/motion-tuning"
@@ -18,7 +19,11 @@ const dwell = {
 }
 
 /** Whether any session in the vertical sidebar draws its unread dot, published by the sidebar's tab strip. */
-export const [sidebarUnread, setSidebarUnread] = createSignal(false)
+// Read by peeking and by the tab strip; module-level state a component does not own.
+const unreadStore = createStore<{ value: boolean }>({ value: false })
+/** Whether any session in the vertical sidebar draws its unread dot. */
+export const sidebarUnread = () => unreadStore.getState().value
+export const setSidebarUnread = (value: boolean) => unreadStore.setState({ value })
 const toggles = 'button[aria-controls="vertical-tabs-sidebar"]'
 const menus = '[data-component="menu-v2-content"], [role="menu"]'
 
@@ -76,7 +81,7 @@ export function createSidebarPeek(input: {
   /** Runs `run` once the docked sidebar's flight lands. */
   whenDocked: (run: () => void) => void
 }) {
-  const [shown, setShown] = createSignal(false)
+  const [shown, setShown] = useState(false)
   // Percent shown, so the spring's rest threshold stays well under a pixel.
   const motion = new Spring(0)
   let stop: (() => void) | undefined
@@ -276,10 +281,20 @@ export function createSidebarPeek(input: {
     check()
   }
   useEffect(() => {
-    makeEventListener(
-      document,
-      "pointerover",
-      (event) => {
+    // Each listener keeps the event type it handles, so a removal passes the same pair back.
+    const listeners: { stop: () => void }[] = []
+    const listen = <E extends Event>(
+      target: EventTarget,
+      type: string,
+      handler: (event: E) => void,
+      options?: AddEventListenerOptions,
+    ) => {
+      const listener = handler as unknown as EventListener
+      target.addEventListener(type, listener, options)
+      listeners.push({ stop: () => target.removeEventListener(type, listener, options) })
+    }
+    listen(document, "pointerover", (event) => {
+        if (!(event instanceof PointerEvent)) return
         if (event.pointerType === "touch" || !(event.target instanceof Element)) return
         const button = event.target.closest<HTMLElement>(toggles)
         if (!button || input.aside()?.contains(button)) return
@@ -288,15 +303,9 @@ export function createSidebarPeek(input: {
         if (shown) return show()
         if (!input.available() || opening?.from === "toggle") return
         start("toggle", () => !!toggle?.matches(":hover"))
-      },
-      {
-        passive: true,
-      },
-    )
-    makeEventListener(
-      document,
-      "pointerout",
-      (event) => {
+      }, { passive: true })
+    listen(document, "pointerout", (event) => {
+        if (!(event instanceof PointerEvent)) return
         // Leaving the window, or into an iframe or native view, reports no related target.
         if (!event.relatedTarget) {
           pointer = undefined
@@ -305,118 +314,86 @@ export function createSidebarPeek(input: {
         if (opening?.from !== "toggle" || !(event.target instanceof Element)) return
         const button = event.target.closest(toggles)
         if (button && !(event.relatedTarget instanceof Node && button.contains(event.relatedTarget))) cancelOpen()
-      },
-      {
-        passive: true,
-      },
-    )
-    makeEventListener(document, "pointermove", track, {
-      passive: true,
-      capture: true,
-    })
-    makeEventListener(document, "wheel", track, {
-      passive: true,
-      capture: true,
-    })
-    makeEventListener(document, "scroll", () => check(), {
-      passive: true,
-      capture: true,
-    })
-    makeEventListener(
-      document,
-      "pointerdown",
-      (event) => {
+      }, { passive: true })
+    listen(document, "pointermove", track, { passive: true, capture: true })
+    listen(document, "wheel", track, { passive: true, capture: true })
+    listen(document, "scroll", () => check(), { passive: true, capture: true })
+    listen(document, "pointerdown", (event) => {
+        if (!(event instanceof PointerEvent)) return
         keyboard = false
         pressed = event.pointerType !== "touch"
         cancelOpen()
-      },
-      {
-        passive: true,
-        capture: true,
-      },
-    )
-    makeEventListener(window, "pointerup", () => (pressed = false), {
-      passive: true,
-      capture: true,
-    })
-    makeEventListener(window, "pointercancel", () => (pressed = false), {
-      passive: true,
-      capture: true,
-    })
-    makeEventListener(document.documentElement, "pointerleave", () => {
+      }, { passive: true, capture: true })
+    listen(window, "pointerup", () => (pressed = false), { passive: true, capture: true })
+    listen(window, "pointercancel", () => (pressed = false), { passive: true, capture: true })
+    listen(document.documentElement, "pointerleave", () => {
       pointer = undefined
       check()
     })
     // Resizing the window from its start edge is no reason to peek.
-    makeEventListener(window, "resize", () => {
+    listen(window, "resize", () => {
       relayout()
       cancelOpen()
     })
-    makeEventListener(document, "dragstart", cancelOpen, {
-      passive: true,
-      capture: true,
-    })
-    makeEventListener(document, "keydown", (event) => {
+    listen(document, "dragstart", cancelOpen, { passive: true, capture: true })
+    listen(document, "keydown", (event) => {
+      if (!(event instanceof KeyboardEvent)) return
       keyboard = true
       if (event.key !== "Escape" || !shown || input.open() || event.defaultPrevented || held()) return
       hide(true)
     })
-    makeEventListener(window, "blur", () => {
+    listen(window, "blur", () => {
       pressed = false
       hide()
     })
+
     const aside = input.aside()
-    if (!aside) return
     // A titlebar or panel that moves the sidebar's row changes where the edge zone starts.
-    const observer = new ResizeObserver(relayout)
-    observer.observe(aside.parentElement ?? aside)
-    useEffect(() => {
-      return () => observer.disconnect()
-    }, [])
+    const observer = aside ? new ResizeObserver(relayout) : undefined
+    if (aside && observer) observer.observe(aside.parentElement ?? aside)
 
     // Keyboard focus leaving the peek closes it; pointer clicks elsewhere already close it by leaving.
     const leave = (event: FocusEvent) => {
       const next = event.relatedTarget
-      if (!keyboard || !shown || input.open() || !(next instanceof Element)) return
+      if (!aside || !keyboard || !shown || input.open() || !(next instanceof Element)) return
       if (aside.contains(next) || toggle?.contains(next) || next.closest(menus)) return
       hide()
     }
-    aside.addEventListener("focusout", leave)
-    useEffect(() => {
-      return () => aside.removeEventListener("focusout", leave)
-    }, [])
+    if (aside) aside.addEventListener("focusout", leave)
+
+    return () => {
+      listeners.forEach((listener) => listener.stop())
+      observer?.disconnect()
+      if (aside) aside.removeEventListener("focusout", leave)
+    }
   }, [shown])
 
   // Docking keeps the peeked sidebar where it is, sliding the rest of the way in if it hadn't arrived, while the layout
   // makes room; the docked sidebar takes over once it lands. Closing again before then slides the peek back out.
-  useEffect(
-    on(
-      input.open,
-      (open) => {
-        if (!open) {
-          handedOff = false
-          return hide()
-        }
-        handedOff = shown
-        if (!handedOff) return end()
-        cancelOpen()
-        cancelClose()
-        clearInterval(watch)
-        watch = undefined
-        run(100)
-        // After the docked sidebar's own effect has started its flight, which effects don't order.
-        queueMicrotask(() => {
-          if (!input.open() || !shown) return
-          input.whenDocked(() => {
-            if (input.open()) end()
-          })
-        })
-      },
-      {
-        defer: true,
-      },
-    ),
-  )
+  useEffect(() => {
+    if (!input.open()) {
+      handedOff = false
+      hide()
+      return
+    }
+    handedOff = shown
+    if (!handedOff) {
+      end()
+      return
+    }
+    cancelOpen()
+    cancelClose()
+    clearInterval(watch)
+    watch = undefined
+    run(100)
+    // After the docked sidebar's own effect has started its flight, which effects don't order.
+    queueMicrotask(() => {
+      if (!input.open() || !shown) return
+      input.whenDocked(() => {
+        if (input.open()) end()
+      })
+    })
+  }, [input.open])
   useEffect(() => {
     return end
   }, [])

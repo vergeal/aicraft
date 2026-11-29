@@ -3,7 +3,10 @@ import { createSimpleContext } from "@aicraft/ui/context";
 import { useDialog } from "@aicraft/ui/context/dialog";
 import { useEffect, useMemo } from "react";
 import { Accessor } from "@aicraft/ui/react";
-import { createStore } from "@aicraft/ui/react";
+import { produce } from "immer"
+import { createStore } from "@aicraft/ui/state"
+import { liveStore } from "@/runtime/persistence/live-store"
+import { createSetStore } from "@/runtime/persistence/set-store";
 import { Predicate, Schema } from "effect";
 import { Persistence } from "@/runtime/persistence/schema";
 import { useLanguage } from "@/runtime/i18n/language";
@@ -280,13 +283,15 @@ export const {
     const dialog = useDialog();
     const settings = useSettings();
     const language = useLanguage();
-    const store = createStore<{
+    const storeRef = createStore<{
       registrations: CommandRegistration[];
       suspendCount: number;
     }>({
       registrations: [],
       suspendCount: 0
     });
+    const store = liveStore(storeRef);
+    const setStore = createSetStore(storeRef);
     const warnedDuplicates = new Set<string>();
     const [catalog, setCatalog, _, catalogReady] = persisted(Persist.global("command.catalog.v1"), CommandCatalog, {});
     const bind = (id: string, def: KeybindConfig | undefined, follows?: string) => {
@@ -298,7 +303,7 @@ export const {
     const registered = useMemo(() => {
       const seen = new Set<string>();
       const all: CommandOption[] = [];
-      for (const reg of activeCommandRegistrations(store.registrations)) {
+      for (const reg of activeCommandRegistrations(storeRef.getState().registrations)) {
         for (const opt of reg.options()) {
           if (seen.has(opt.id)) {
             if (import.meta.env.DEV && !warnedDuplicates.has(opt.id)) {
@@ -317,7 +322,7 @@ export const {
       if (!catalogReady()) return;
       (() => registered.forEach(opt => {
         if (!opt.title) return;
-        setCatalog(actionId(opt.id), reconcile({
+        setCatalog(actionId(opt.id), {
           plugin: opt.plugin,
           title: opt.title,
           description: opt.description,
@@ -326,7 +331,7 @@ export const {
           keybind: opt.keybind,
           follows: opt.follows,
           slash: opt.slash
-        }));
+        });
       }))();
     }, [registered]);
 
@@ -399,17 +404,16 @@ export const {
       void result;
     };
     useEffect(() => {
-      makeEventListener(document, "keydown", handleKeyDown, {
-        capture: true
-      });
-    }, []);
+      document.addEventListener("keydown", handleKeyDown, { capture: true });
+      return () => document.removeEventListener("keydown", handleKeyDown, { capture: true });
+    }, [handleKeyDown]);
     function register(cb: () => CommandOption[]): void;
     function register(key: string, cb: () => CommandOption[]): void;
     function register(key: string | (() => CommandOption[]), cb?: () => CommandOption[]) {
       const id = Predicate.isString(key) ? key : undefined;
       const next = Predicate.isString(key) ? cb : key;
       if (!next) return;
-      const options = useMemo(next, []);
+      const options = next;
       const entry: CommandRegistration = {
         key: id,
         options
@@ -417,14 +421,12 @@ export const {
 
       // Register only committed owners. Updating the registry during a transition
       // can restore its pending snapshot after the outgoing owner's cleanup.
-      useEffect(() => mutate(store, d => {
-        d.registrations = arr => addCommandRegistration(arr, entry);
-      }), []);
       useEffect(() => {
+        setStore("registrations", (current: CommandRegistration[]) => addCommandRegistration(current, entry));
         return () => {
-          mutate(store, d => {
-            d.registrations = arr => arr.filter(x => x !== entry);
-          });
+          setStore("registrations", (current: CommandRegistration[]) =>
+            current.filter((x) => x !== entry),
+          );
         };
       }, []);
     }
@@ -454,9 +456,7 @@ export const {
       },
       show: showPalette,
       keybinds(enabled: boolean) {
-        mutate(store, d => {
-          d.suspendCount = count => Math.max(0, count + (enabled ? -1 : 1));
-        });
+        setStore("suspendCount", (count: number) => Math.max(0, count + (enabled ? -1 : 1)));
       },
       suspended,
       get catalog() {

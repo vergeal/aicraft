@@ -17,7 +17,7 @@ const BUTTON =
 
 /** The routed conversation's tab, the one the layout opens its side region for. */
 function reviewTarget(layout: ReturnType<typeof useLayout>, tabs: ReturnType<typeof useTabs>) {
-  const route = layout.route()
+  const route = layout.route
   if (route.type !== "session") return
   return findSessionTab(tabs.store, route.server, route.sessionId)
 }
@@ -77,7 +77,7 @@ export function ReplicaTitlebarActions(props: { placement: "workspace" | "panel"
   // The ring, the token count and the spend are one control: clicking it opens the built-in context panel next
   // to the conversation, the same panel the plugin's own indicator opens.
   const openContext = () => {
-    const route = layout.route()
+    const route = layout.route
     if (route.type !== "session") return
     const session = global.serverCtx(route.server)?.data.session.get(route.sessionId)
     if (!session) return
@@ -95,17 +95,17 @@ export function ReplicaTitlebarActions(props: { placement: "workspace" | "panel"
   // Shown beside the ring the way the reference reads: 15万 in Chinese, 150K in English.
   const compact = useMemo(
     () =>
-      new Intl.NumberFormat(language.locale(), {
+      new Intl.NumberFormat(language.intl, {
         notation: "compact",
         maximumFractionDigits: 1,
       }),
-    [],
+    [language.intl],
   )
-  const cny = useMemo(() => createCNY(language.locale()), [])
+  const cny = useMemo(() => createCNY(language.intl), [language.intl])
 
   // Same accounting as the context panel: the recorded prompt size of the last usage, spend across the session family.
   const usage = () => {
-    const route = layout.route()
+    const route = layout.route
     if (route.type !== "session") return
     const ctx = global.serverCtx(route.server)
     const session = ctx?.data.session.get(route.sessionId)
@@ -145,24 +145,26 @@ export function ReplicaTitlebarActions(props: { placement: "workspace" | "panel"
       usage: model?.limit.context ? Math.round((tokens / model.limit.context) * 100) : 0,
     }
   }
+  // Read once per render: the chip, its tooltip and its glyph all describe the same reading.
+  const reading = reviewOpen() ? undefined : usage()
   return (
     (props.placement === "workspace" ? !reviewOpen() : reviewOpen()) && (
       <>
         {/* The chip never sits in the panel's head: any open side region hides it, whichever tab it shows. */}
-        {(reviewOpen() ? undefined : usage()) && (
+        {reading && (
           <Tooltip
             placement="bottom"
             value={
               <div className="flex flex-col gap-0.5 text-start">
                 <span>
                   {language.t("replica.context.tokens")}:{" "}
-                  {(reviewOpen() ? undefined : usage()).tokens.toLocaleString(language.locale())}
+                  {reading.tokens.toLocaleString(language.intl)}
                 </span>
                 <span>
-                  {language.t("replica.context.cost")}: {cny((reviewOpen() ? undefined : usage()).cost)}
+                  {language.t("replica.context.cost")}: {cny(reading.cost)}
                 </span>
                 <span>
-                  {language.t("replica.context.usage")}: {(reviewOpen() ? undefined : usage()).usage}%
+                  {language.t("replica.context.usage")}: {reading.usage}%
                 </span>
               </div>
             }
@@ -181,24 +183,26 @@ export function ReplicaTitlebarActions(props: { placement: "workspace" | "panel"
                 appearance="indicator"
                 size={14}
                 strokeWidth={2}
-                percentage={(reviewOpen() ? undefined : usage()).usage}
-                style={{
-                  "--progress-circle-background": "var(--color-border)",
-                  "--progress-circle-progress": "var(--color-icon-secondary)",
-                }}
+                percentage={reading.usage}
+                style={
+                  {
+                    "--progress-circle-background": "var(--color-border)",
+                    "--progress-circle-progress": "var(--color-icon-secondary)",
+                  } as React.CSSProperties
+                }
               />
               <span data-ui="titlebar-context-tokens" className="shrink-0 tabular-nums">
-                {compact.format((reviewOpen() ? undefined : usage()).tokens)}
+                {compact.format(reading.tokens)}
               </span>
               <span className="shrink-0 tabular-nums text-[var(--color-text-tertiary)]">
-                {cny((reviewOpen() ? undefined : usage()).cost)}
+                {cny(reading.cost)}
               </span>
             </button>
           </Tooltip>
         )}
         {/* Only the workspace bar carries the toggle while the region is closed; the region draws it in its own head. */}
         {props.placement === "workspace" && <ReviewToggle />}
-        {props.fps !== false && layout.perfMonitor.enabled() && <PerfMonitor />}
+        {props.fps !== false && layout.perfMonitor.enabled && <PerfMonitor />}
       </>
     )
   )

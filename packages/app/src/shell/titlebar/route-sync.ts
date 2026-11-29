@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useEffect, useMemo } from "react"
+import { useEffect, useState } from "react"
 import { useLayout } from "@/shell/state/layout"
 import { useGlobal } from "@/runtime/server/runtime"
 import { useTabs } from "@/shell/tabs/tabs"
@@ -21,7 +21,7 @@ export function createRouteTabSync() {
   const layout = useLayout()
   const global = useGlobal()
   const tabs = useTabs()
-  const [routeState, setRouteState] = createSignal(INITIAL_ROUTE_TAB_STATE)
+  const [routeState, setRouteState] = useState(INITIAL_ROUTE_TAB_STATE)
   const lookups = new Map<
     number,
     {
@@ -29,17 +29,18 @@ export function createRouteTabSync() {
       timer: ReturnType<typeof setTimeout>
     }
   >()
-  const preparing = useMemo(() => {
-    const route = layout.route()
+  // Derived from the route on every render; the routed tab state is the input.
+  const preparing = (() => {
+    const route = layout.route
     return route.type === "session" && !!tabs.pendingSession(route.server, route.sessionId)
-  }, [])
-  const session = useMemo(() => {
-    const route = layout.route()
+  })()
+  const session = (() => {
+    const route = layout.route
     if (route.type !== "session" || preparing) return
     return global.serverCtx(route.server)?.data.session.get(route.sessionId)
-  }, [preparing])
-  const currentTab = useMemo(() => {
-    const route = layout.route()
+  })()
+  const currentTab = (() => {
+    const route = layout.route
     if (route.type === "draft")
       return tabs.store.find((item) => item.type === "draft" && item.draftID === route.draftID)
     if (route.type !== "session") return
@@ -50,7 +51,7 @@ export function createRouteTabSync() {
     if (!parentID) return
     const ancestor = global.serverCtx(route.server)?.data.session.root(route.sessionId)
     return (ancestor ? tabs.sessionTab(route.server, ancestor) : undefined) ?? tabs.sessionTab(route.server, parentID)
-  }, [session])
+  })()
   const dispatch = (event: RouteTabEvent) =>
     (() => {
       const previous = routeState
@@ -144,7 +145,7 @@ export function createRouteTabSync() {
       })
   }
   useEffect(() => {
-    const route = layout.route()
+    const route = layout.route
     const ctx = route.type === "session" ? global.serverCtx(route.server) : undefined
     // A session made with `create` is complete on its own, so its route opens its own tab. Only an internal child
     // agent belongs in its owner's tab.

@@ -1,19 +1,25 @@
 /** @jsxImportSource react */
-import { useEffect } from "react"
+import { useEffect, useRef, useState } from "react"
+import { createStore } from "@aicraft/ui/state"
 import { Accessor } from "@aicraft/ui/react"
 import { ease, frameLoop, prefersReducedMotion, Spring, type DurationOptions } from "@aicraft/ui/motion"
 import { motionTimeScale } from "@aicraft/ui/motion-tuning"
 
-// Panels in flight, across the app. Native views, which no DOM box clips, stay hidden while any panel moves.
-const [flights, setFlights] = createSignal(0)
+// Panels in flight, across the app, and the resize handle being dragged. Native views,
+// which no DOM box clips, stay hidden while any panel moves; a native view's bounds land
+// on screen frames before the DOM around it, so one kept live through a drag would jump
+// against its panel on every move. This is module-level state several components read, so
+// it lives in an external store rather than in any one component.
+const motionStore = createStore<{ flights: number; resizing: boolean }>({ flights: 0, resizing: false })
 
-// A resize handle being dragged. A native view's bounds land on screen frames before the DOM around it, so one kept
-// live through a drag would jump against its panel on every move.
-const [resizing, setResizing] = createSignal(false)
-export const panelsMoving = () => flights > 0 || resizing
+export const panelsMoving = () => {
+  const state = motionStore.getState()
+  return state.flights > 0 || state.resizing
+}
 
 /** Pass to a resize handle's `onDraggingChange` when its drag moves a panel that can hold a native view. */
-export const setPanelResizing = (dragging: boolean) => setResizing(dragging)
+export const setPanelResizing = (dragging: boolean) =>
+  motionStore.setState((state) => ({ ...state, resizing: dragging }))
 
 // The left sidebar and the side panel share one spring, so they move as one system. Each panel's flight takes its time
 // scaled by the square root of how far it travels against a 480px panel, between 0.15s and 0.3s, so a narrow sidebar
@@ -103,8 +109,10 @@ export function holdLandingWidth(box: Hold["box"], anchor?: Hold["anchor"], targ
   }
   holds.add(hold)
   useEffect(() => {
-    return () => holds.delete(hold)
-  }, [])
+    return () => {
+      holds.delete(hold)
+    }
+  }, [hold])
 }
 
 // Measures every held box with each moving panel painted where it lands. A flight that starts, turns around or lands
@@ -289,7 +297,7 @@ export function createPanelMotion(input: {
   /** The width the panel travels across, in pixels, read once as each flight starts; it scales the flight's time. */
   distance?: () => number | undefined
 }) {
-  const [present, setPresent] = createSignal(input.open())
+  const [present, setPresent] = useState(input.open())
   // Percent closed, so the spring's rest threshold stays well under a pixel.
   const motion = new Spring(input.open() ? 0 : 100)
   let stop: (() => void) | undefined
@@ -300,7 +308,7 @@ export function createPanelMotion(input: {
   const fly = (next: boolean) => {
     if (flying === next) return
     flying = next
-    setFlights((count) => count + (next ? 1 : -1))
+    motionStore.setState((state) => ({ flights: state.flights + (next ? 1 : -1) }))
   }
   const paint = () => input.paint(Math.min(1, Math.max(0, motion.value / 100)))
 
@@ -336,17 +344,21 @@ export function createPanelMotion(input: {
     paint()
     settle()
   }
-  useEffect(
-    on(
-      () => [input.open(), input.identity?.()] as const,
-      ([open, identity], previous) => {
+  const previous = useRef<readonly [boolean, unknown] | undefined>(undefined)
+  useEffect(() => {
+    const identity = input.identity?.()
+    const current = [input.open(), identity] as const
+    const before = previous.current
+    previous.current = current
+    const [open] = current
+    ;(() => {
         const target = open ? 0 : 100
         // Work queued for the previous direction no longer applies.
         landed = []
         const now = snapTo === open
         snapTo = undefined
         if (open) setPresent(true)
-        if (previous === undefined || previous[1] !== identity) {
+        if (before === undefined || before[1] !== identity) {
           stop?.()
           stop = undefined
           fly(false)
@@ -382,9 +394,8 @@ export function createPanelMotion(input: {
           return false
         }
         stop ??= input.measure ? frameLoop.addMeasured(input.measure, step) : frameLoop.add(step)
-      },
-    ),
-  )
+    })()
+  }, [input.open, input.identity])
 
   /** Reduced motion: the panel, opened at once, fades in without travel. */
   const reveal = () =>
@@ -444,19 +455,18 @@ export function guardClosingFocus(input: {
       })
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
   }
-  useEffect(
-    on(input.closing, evict, {
-      defer: true,
-    }),
-  )
+  // Focus inside moves out the moment the close starts.
+  useEffect(() => {
+    if (input.closing()) evict()
+  }, [input.closing])
+
+  // And again whenever focus enters while the panel is closing.
   useEffect(() => {
     const root = input.root()
     if (!root) return
     root.addEventListener("focusin", evict)
-    useEffect(() => {
-      return () => root.removeEventListener("focusin", evict)
-    }, [])
-  }, [])
+    return () => root.removeEventListener("focusin", evict)
+  }, [input.root])
 }
 function anchorX(element: HTMLElement, anchor: Anchor) {
   const box = element.getBoundingClientRect()

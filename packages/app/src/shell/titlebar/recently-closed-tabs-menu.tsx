@@ -1,11 +1,14 @@
 /** @jsxImportSource react */
 import { createPortal } from "react-dom"
-import { JSX, useMemo } from "react"
-import { createStore } from "@aicraft/ui/react"
+import { JSX, useMemo, useRef } from "react"
+import { createStore } from "@aicraft/ui/state"
+import { liveStore } from "@/runtime/persistence/live-store"
+import { createSetStore } from "@/runtime/persistence/set-store"
 import { useQueries } from "@tanstack/react-query"
 import { Icon } from "@aicraft/ui/icon"
 import { IconButton } from "@aicraft/ui/icon-button"
 import { Keybind } from "@aicraft/ui/keybind"
+import { Menu } from "@aicraft/ui/menu"
 import { MenuScroll } from "@aicraft/ui/menu-scroll"
 import { TextInput } from "@aicraft/ui/text-input"
 import { Tooltip } from "@aicraft/ui/tooltip"
@@ -28,12 +31,14 @@ export function RecentlyClosedTabsMenu(props: {
   const language = useLanguage()
   const tabs = useTabs()
   const global = useGlobal()
-  const [state, setState] = createStore({
+  const stateStore = createStore({
     query: "",
     open: false,
   })
-  let search: HTMLInputElement | undefined
-  const recent = useMemo(() => {
+  const state = liveStore(stateStore)
+  const setState = createSetStore(stateStore)
+  const search = useRef<HTMLInputElement | null>(null)
+  const recent = (() => {
     const query = state.query.trim().toLocaleLowerCase()
     return listClosedTabs(tabs.closed, tabs.store)
       .filter((entry) => entry.info?.prompted === true)
@@ -45,9 +50,9 @@ export function RecentlyClosedTabsMenu(props: {
           .includes(query)
       })
       .slice(0, 10)
-  }, [])
-  const servers = useMemo(() => global.servers.list(), [])
-  const sessions = useQueries(() => ({
+  })()
+  const servers = global.servers.list()
+  const sessions = useQueries({
     queries: servers.map((conn) => {
       const ctx = global.serverCtx(ServerConnection.key(conn))
       return {
@@ -55,7 +60,7 @@ export function RecentlyClosedTabsMenu(props: {
         enabled: state.open && recent.length < 10 && ctx?.sdk.connection.status() === "connected",
       }
     }),
-  }))
+  })
   const other = useMemo(() => {
     if (!state.open || recent.length === 10) return []
     const query = state.query.trim().toLocaleLowerCase()
@@ -124,13 +129,13 @@ export function RecentlyClosedTabsMenu(props: {
       {createPortal(
         <Menu.Context.Content
           className="max-h-[66.667dvh] w-56 max-w-56 !p-0"
-          onOpenAutoFocus={(event) => {
+          onOpenAutoFocus={(event: Event) => {
             event.preventDefault()
           }}
-          onFocusIn={(event) => {
+          onFocusIn={(event: React.FocusEvent<HTMLDivElement>) => {
             if (event.target !== event.currentTarget) return
             // The menu defers its own autofocus; redirect only container focus, not item navigation.
-            queueMicrotask(() => search?.focus())
+            queueMicrotask(() => search.current?.focus())
           }}
         >
           <MenuScroll viewportClass="p-0.5">
@@ -144,14 +149,14 @@ export function RecentlyClosedTabsMenu(props: {
                 clearIcon="circle-xmark"
                 onClearClick={() => {
                   setState("query", "")
-                  search?.focus()
+                  search.current?.focus()
                 }}
                 aria-label={language.t("session.tabs.closed.search")}
                 placeholder={language.t("session.tabs.closed.search")}
                 spellCheck={false}
                 autoComplete="off"
                 value={state.query}
-                onFocusIn={(event) => event.stopPropagation()}
+                onFocus={(event: React.FocusEvent<HTMLInputElement>) => event.stopPropagation()}
                 onInput={(event) => setState("query", event.currentTarget.value)}
                 onKeyDown={(event) => {
                   if (event.key === "Escape" || event.key === "ArrowDown" || event.key === "ArrowUp") return
@@ -221,16 +226,18 @@ export function RecentlyClosedTabsMenu(props: {
 function RecentlyClosedTabItem(props: { entry: Pick<ClosedTab, "tab" | "info">; onSelect: () => void }) {
   const global = useGlobal()
   const language = useLanguage()
-  const [state, setState] = createStore({
+  const stateStore = createStore({
     truncated: false,
   })
-  const placement = language.direction() === "rtl" ? "left-start" : "right-start"
+  const state = liveStore(stateStore)
+  const setState = createSetStore(stateStore)
+  const placement = language.direction === "rtl" ? "left-start" : "right-start"
   const serverCtx = useServerCtx(() =>
     global.servers.list().find((item) => ServerConnection.key(item) === props.entry.tab.server),
   )
-  const session = useMemo(() => serverCtx()?.data.session.get(props.entry.tab.sessionId), [])
+  const session = serverCtx()?.data.session.get(props.entry.tab.sessionId)
   const directory = () => props.entry.info?.directory ?? session?.location.directory ?? ""
-  const project = useMemo(() => {
+  const project = (() => {
     const value = session
     if (value) return serverCtx()?.projects.forSession(value)
     if (!directory()) return
@@ -239,7 +246,7 @@ function RecentlyClosedTabItem(props: { entry: Pick<ClosedTab, "tab" | "info">; 
         worktree: directory(),
       }
     )
-  }, [session])
+  })()
   const title = () => sessionTabTitle(session?.title ?? props.entry.info?.title, language.t("session.tab.session"))
   return (
     <Menu.Item className="max-w-56" onSelect={props.onSelect}>
@@ -254,9 +261,13 @@ function RecentlyClosedTabItem(props: { entry: Pick<ClosedTab, "tab" | "info">; 
         contentClass="max-w-[min(480px,calc(100vw-32px))] break-words"
       >
         <span
-          ref={(element) =>
-            createResizeObserver(element, () => setState("truncated", element.scrollWidth > element.clientWidth))
-          }
+          ref={(element) => {
+            if (!element) return
+            const observer = new ResizeObserver(() =>
+              setState("truncated", element.scrollWidth > element.clientWidth),
+            )
+            observer.observe(element)
+          }}
           dir="auto"
           className="block min-w-0 truncate text-start"
         >

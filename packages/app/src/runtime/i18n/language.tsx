@@ -1,6 +1,5 @@
 /** @jsxImportSource react */
-import { JSX, useEffect, useMemo } from "react";
-import { createStore } from "@aicraft/ui/react";
+import { JSX, useEffect, useState } from "react";
 import { Option, Schema, SchemaGetter } from "effect";
 import { createSimpleContext } from "@aicraft/ui/context";
 import { I18nProvider, type UiI18n, pluralCategory, resolveTemplate, type UiI18nPluralLookupKey, type UiI18nPluralKey, type UiPluralCategory } from "@aicraft/ui/context/i18n";
@@ -185,31 +184,48 @@ export const {
     const [store, setStore, _, ready] = persisted(Persist.global("language"), languageSchema, {
       locale: initial
     });
-    const locale = useMemo(() => store.locale, []);
-    const intl = useMemo(() => INTL[locale], [locale]);
-    // SAFETY: widens the initial `undefined` so a direction can be stored later.
-    const layout = createStore({
-      direction: undefined as Direction | undefined
-    });
-    const direction = useMemo(() => layout.direction ?? localeDirection(locale), [locale]);
-    const layoutLocale = useMemo(() => {
-      if (!layout.direction) return intl;
+    const locale = store.locale;
+    const intl = INTL[locale];
 
-      // Kobalte derives menu direction from locale rather than accepting a direction override.
-      return layout.direction === "rtl" ? "ar" : "en";
-    }, [intl]);
-    const [dictionary] = createResource(locale, loadDict, {
-      initialValue: dicts.get(initial) ?? base
-    });
-    const t = <Key extends Extract<keyof Dictionary, string>,>(key: TranslationKey<Key>, params?: Record<string, string | number | boolean>) => {
-      const template: string | undefined = (dictionary() ?? base)[key];
+    // The document direction the user picked, when it differs from the locale's own.
+    const [directionOverride, setDirectionOverride] = useState<Direction | undefined>(undefined);
+    const direction = directionOverride ?? localeDirection(locale);
 
-      // A key outside the dictionary translates to nothing, as it did with the package translator.
-      return template === undefined ? template : resolveTemplate(template, params);
-    };
+    // A menu library derives its reading direction from a locale rather than taking an
+    // override, so an override is expressed as the locale that carries that direction.
+    const layoutLocale = directionOverride === undefined ? intl : directionOverride === "rtl" ? "ar" : "en";
+
+    // The dictionary for the active locale. It starts as the dictionary already in
+    // memory so the first paint is translated, and swaps in when the locale's own
+    // module finishes loading.
+    const [dictionary, setDictionary] = useState<Dictionary>(() => dicts.get(locale) ?? base);
+    const loading = dictionary !== (dicts.get(locale) ?? base);
+    useEffect(() => {
+      const cached = dicts.get(locale);
+      if (cached) {
+        setDictionary(cached);
+        return;
+      }
+      if (locale === "en") {
+        setDictionary(base);
+        return;
+      }
+      let cancelled = false;
+      void loadDict(locale).then((next) => {
+        if (!cancelled) setDictionary(next);
+      });
+      return () => {
+        cancelled = true;
+      };
+    }, [locale]);
+    // `Dictionary` indexes every key it knows to a string, so `t` always returns one.
+    const t = <Key extends Extract<keyof Dictionary, string>,>(
+      key: TranslationKey<Key>,
+      params?: Record<string, string | number | boolean>,
+    ) => resolveTemplate(dictionary[key], params);
     const pluralForm = (key: PluralKey, category: UiPluralCategory, params?: Record<string, string | number | boolean>) => {
       // SAFETY: every dictionary value is a string (`language.test.ts`).
-      const current = (dictionary.loading ? base : dictionary() ?? base) as Record<string, string>;
+      const current = (loading ? base : dictionary) as Record<string, string>;
       const candidate = `${key}.${category}`;
       const fallback = `${key}.other`;
       return resolveTemplate(current[candidate] ?? current[fallback] ?? fallback, params);
@@ -235,7 +251,7 @@ export const {
     const tDynamic = <Key extends Extract<keyof Dictionary, string>,>(key: TranslationKey<Key>, source: string, params?: Record<string, string | number | boolean>) => intl.toLowerCase().split("-")[0] === "en" ? resolveTemplate(source, params) : t(key, params);
     const rich = <Key extends Extract<keyof Dictionary, string>,>(key: TranslationKey<Key>, params: Record<string, JSX.Element>) => {
       // SAFETY: every dictionary value is a string (`language.test.ts`).
-      const current = (dictionary.loading ? base : dictionary() ?? base) as Record<string, string>;
+      const current = (loading ? base : dictionary) as Record<string, string>;
       return richTemplateParts(current[key] ?? key, params);
     };
     const activitySummaryRich = (counts: {
@@ -265,11 +281,11 @@ export const {
       document.cookie = cookie(value);
     }, [locale, intl, direction]);
     useEffect(() => {
-      if (!props.onNativeTranslations || dictionary.loading) return;
-      const current = dictionary();
-      if (!current) return;
-      props.onNativeTranslations(createDesktopNativeBundle(locale, key => current[key] ?? DESKTOP_NATIVE_ENGLISH[key]));
-    }, [locale]);
+      if (!props.onNativeTranslations || loading) return;
+      props.onNativeTranslations(
+        createDesktopNativeBundle(locale, (key) => dictionary[key] ?? DESKTOP_NATIVE_ENGLISH[key]),
+      );
+    }, [locale, dictionary, loading, props.onNativeTranslations]);
     return {
       ready,
       locale,
@@ -287,12 +303,10 @@ export const {
       rich,
       list,
       setLocale(next: Locale) {
-        mutate(store, d => {
-          d.locale = normalizeLocale(next);
-        });
+        setStore("locale", normalizeLocale(next));
       },
       setDirection(next: Direction) {
-        setLayout("direction", next === localeDirection(locale) ? undefined : next);
+        setDirectionOverride(next === localeDirection(locale) ? undefined : next);
       }
     };
   }
@@ -301,9 +315,11 @@ export function UiI18nBridge(props: {
   children?: JSX.Element;
 }) {
   const language = useLanguage();
+  // The UI package's i18n contract takes accessors, so the bridge hands it reads of
+  // the values this provider already holds.
   return <I18nProvider value={{
-    locale: language.intl,
-    layoutLocale: language.layoutLocale,
+    locale: () => language.intl,
+    layoutLocale: () => language.layoutLocale,
     // SAFETY: `t` accepts the UI keys, which are a subset of the app dictionary.
     t: language.t as UiI18n["t"],
     plural: language.plural,

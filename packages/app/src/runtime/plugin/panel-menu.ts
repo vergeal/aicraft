@@ -1,5 +1,4 @@
 /** @jsxImportSource react */
-import { useMemo } from "react"
 import { MenuItem, type SessionPanelMenuItem } from "@aicraft/aix/gui"
 import { usePluginHost } from "./host"
 export type SessionPanelMenuEntry = {
@@ -10,27 +9,25 @@ export type SessionPanelMenuEntry = {
 /** The side region's + menu entries, keyed by `${plugin}:${id}` in display order. */
 export function createSessionPanelMenuEntries() {
   const host = usePluginHost()
-  return useMemo(
-    () =>
-      host
-        .items(MenuItem)
-        .flatMap((entry): SessionPanelMenuEntry[] =>
-          entry.value.menu === "session.panel"
-            ? [
-                {
-                  key: `${entry.plugin}:${entry.value.id}`,
-                  item: entry.value,
-                },
-              ]
-            : [],
-        )
-        .toSorted((a, b) => (a.item.order ?? 0) - (b.item.order ?? 0)),
-    [],
-  )
+  // Derived on every render from the host's registry, which is the input.
+  return () =>
+    host
+      .items(MenuItem)
+      .flatMap((entry): SessionPanelMenuEntry[] =>
+        entry.value.menu === "session.panel"
+          ? [
+              {
+                key: `${entry.plugin}:${entry.value.id}`,
+                item: entry.value,
+              },
+            ]
+          : [],
+      )
+      .toSorted((a, b) => (a.item.order ?? 0) - (b.item.order ?? 0))
 }
 
 /** The side region's + menu: every plugin's `session.panel` item, in order. */
 export function createSessionPanelMenu() {
   const entries = createSessionPanelMenuEntries()
-  return useMemo(() => entries().map((entry) => entry.item), [])
+  return () => entries().map((entry) => entry.item)
 }

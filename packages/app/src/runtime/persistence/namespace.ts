@@ -1,4 +1,5 @@
 /** @jsxImportSource react */
+import type { EnumerableAsyncStorage } from "./driver"
 import {
   INITIAL_NAMESPACE_STATE,
   selectNamespaceItem,
@@ -18,7 +19,7 @@ export type NamespaceDriver = {
   update(name: string, insert: Record<string, string>, remove: string[]): Promise<number>
   clear(name: string): Promise<void>
 }
-export type NamespaceStorage = AsyncStorage & {
+export type NamespaceStorage = EnumerableAsyncStorage & {
   /** Write every queued change now. Resolves when the driver has accepted it. */
   flush(): Promise<void>
   /** Apply a change another window made at `revision`, unless this window already holds something newer. */
@@ -131,9 +132,6 @@ export function createNamespaceStorage(driver: NamespaceDriver, name: string): N
     getLength: async () => {
       await loaded()
       return selectNamespaceKeys(state).length
-    },
-    get length() {
-      return storage.getLength()
     },
     flush: () => {
       dispatch({

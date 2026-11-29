@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { useDialog } from "@aicraft/ui/context/dialog"
-import { useMemo } from "react"
+import { useEffect, useMemo } from "react"
 import { useLanguage } from "@/runtime/i18n/language"
 import { COMMAND_SEARCH_ID, commandPaletteOptions, useCommand } from "./command"
 import { CommandPaletteView, matchesCommandPaletteEntry } from "./dialog"

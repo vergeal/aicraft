@@ -44,8 +44,8 @@ export function normalizeProviderList(
   if (!Array.isArray(input)) return input
   // Client sync replaces whole catalog lists. Track those reads at the caller,
   // not every model field, and share conversions without retaining old lists.
-  const providers = unwrap(input)
-  const models = unwrap(catalog)
+  const providers = input
+  const models = catalog
   const cached = models && providerCatalogs.get(providers)?.get(models)
   if (cached) return cached
   const all = new Map<string, Provider>()

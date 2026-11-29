@@ -1,4 +1,5 @@
 /** @jsxImportSource react */
+import type { AsyncStorage } from "./driver"
 import { Option, Schema } from "effect"
 import { mediaHashFromUri } from "@/runtime/server/media"
 

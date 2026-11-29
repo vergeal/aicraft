@@ -109,10 +109,10 @@ export function createComposerModel(
     sessionID: options?.sessionID,
   })
   const recent = useMemo(() => {
-    const all = plugins.files.opened()
+    const all = plugins.files.opened
     const active = plugins.files.active()
     return active ? [active, ...all.filter((path: string) => path !== active)] : all
-  }, [])
+  }, [plugins.files.opened])
   const attachments = useMemo(() => prompt.current().filter(isAttachment), [])
 
   // The debug replay flag lives on the Session's metadata, so the control reads the same durable state the
@@ -244,7 +244,8 @@ export function createComposerModel(
   const sessions = createServerSessionEntries({
     server: server.key,
     known: createKnownServerSessions(() => server.ctx),
-    projects: server.ctx.projects.list,
+    // The entry loader still reads its projects as an accessor.
+    projects: () => server.ctx.projects.list,
     load: async (search, signal) => {
       const page = await serverSDK.api.session.list(
         {
@@ -369,7 +370,7 @@ export function createComposerModel(
   const variants = useMemo(() => ["default", ...adapter.controls().model.selection.variant.list()], [])
   const submission = useComposerSubmit({
     adapter,
-    mode,
+    mode: () => mode,
     commands: () =>
       data.location.command.list({
         directory: sdk().directory,
@@ -431,10 +432,10 @@ export function createComposerModel(
       }
     },
   })
-  const submitView = useMemo(() => composerSubmitView(submission.state()), [])
+  const submitView = useMemo(() => composerSubmitView(submission.state), [submission.state])
   const controller = createComposerEditor({
     store: prompt.store,
-    state: interaction,
+    state: [interaction, setInteraction],
     history: {
       entries: (mode) =>
         history.entries(mode).map((entry) => ({
@@ -446,10 +447,10 @@ export function createComposerModel(
       // SAFETY: `entries` stores each entry's comments as its metadata, and the editor restores only metadata it read there.
       restore: (metadata) => restoreHistoryComments(metadata as PromptHistoryComment[]),
     },
-    commands,
-    context,
+    commands: () => commands,
+    context: () => context,
     searchSessions: (query) => {
-      if (interaction[0].popover.type !== "context") {
+      if (interaction.popover.type !== "context") {
         // Closing aborts the search, so reopening on the same query must fetch again.
         sessionSearch = undefined
         return []

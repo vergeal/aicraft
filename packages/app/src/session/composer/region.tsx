@@ -5,7 +5,7 @@ import { getFilename, sameDirectory } from "@aicraft/util/path"
 import { useDialog } from "@aicraft/ui/context/dialog"
 import { isScrollKeyTarget, scrollKey, scrollKeyOwner } from "@aicraft/ui/scroll-view"
 import { useNavigate } from "react-router"
-import { useEffect, useMemo } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { Accessor } from "@aicraft/ui/react";
 import { Composer } from "@/composer/composer"
 import { VoiceComposer } from "@/voice/composer"
@@ -49,7 +49,7 @@ import { resolveSessionComposerSelection } from "./selection"
 import { composerModelLabelKey, composerModelLabels, composerProviderName } from "@/composer/model-label"
 import { useProviders } from "@/providers/catalog/providers"
 import { SubagentBar } from "./subagent-bar"
-import { createSessionRequestModel } from "../requests/model"
+import { useSessionRequestModel } from "../requests/model"
 import type { Region } from "@/runtime/plugin/panels"
 import { SessionLocationMissing } from "./location-missing"
 import { SessionPluginPills } from "./plugin-pills"
@@ -71,47 +71,39 @@ export function createActiveSessionRegion(input: {
   const navigate = useNavigate()
   const platform = usePlatform()
   const prompt = useComposerState()
-  const state = createSessionRequestModel()
+  const state = useSessionRequestModel()
   const controls = createComposerControls()
   let promptRef: HTMLDivElement | undefined
-  useEffect(
-    on(
-      () => [input.timeline.lastUserMessage(), input.session.data.info()] as const,
-      () => {
-        const message = input.timeline.lastUserMessage()
-        const info = input.session.data.info()
-        const selection = resolveSessionComposerSelection(info, message?.metadata)
-        if (info && selection.agent && selection.model) {
-          local.session.restore({
-            sessionID: info.id,
-            agent: selection.agent,
-            model: selection.model,
-          })
-        }
-      },
-    ),
-  )
+  // The last prompt names the agent and model the session was sent with, until the user picks another.
+  const lastUserMessage = input.timeline.lastUserMessage
+  const sessionInfo = input.session.data.info
+  useEffect(() => {
+    if (!sessionInfo) return
+    const selection = resolveSessionComposerSelection(sessionInfo, lastUserMessage?.metadata)
+    if (!selection.agent || !selection.model) return
+    local.session.restore({
+      sessionID: sessionInfo.id,
+      agent: selection.agent,
+      model: selection.model,
+    })
+  }, [lastUserMessage, sessionInfo, local.session])
   useEffect(() => {
     const id = input.session.identity.params.id
     if (!id || !prompt.ready() || !local.session.ready()) return
     // Prompt model is a submission mirror. Local drafts and durable session state own selection.
     syncPromptModel(local, prompt)
   }, [])
-  useEffect(
-    on(
-      () => ({
-        directory: location().directory,
-        id: input.session.identity.params.id,
-      }),
-      (next, previous) => {
-        if (!previous || (next.directory === previous.directory && next.id === previous.id)) return
-        if (previous.id && !next.id) local.session.reset()
-      },
-      {
-        defer: true,
-      },
-    ),
-  )
+  // Leaving a session for a new draft drops the draft selection the session owned.
+  const scopeDirectory = location().directory
+  const scopeSessionID = input.session.identity.params.id
+  const previousScope = useRef<{ directory: string; id: string | undefined } | undefined>(undefined)
+  useEffect(() => {
+    const next = { directory: scopeDirectory, id: scopeSessionID }
+    const previous = previousScope.current
+    previousScope.current = next
+    if (!previous || (previous.directory === next.directory && previous.id === next.id)) return
+    if (previous.id && !next.id) local.session.reset()
+  }, [scopeDirectory, scopeSessionID, local.session])
   const openAttachment: NonNullable<SessionUserActions["openAttachment"]> = (file) => {
     const source = file.source
     const fileData = "data" in file ? file.data : undefined
@@ -141,7 +133,7 @@ export function createActiveSessionRegion(input: {
     }, download)
   }
   const focus = () => {
-    if (!input.session.data.isChild()) promptRef?.focus()
+    if (!input.session.data.isChild) promptRef?.focus()
   }
   const openParent = () => {
     const id = input.session.data.parentID()
@@ -188,7 +180,7 @@ export function createActiveSessionRegion(input: {
     ) {
       return
     }
-    if (event.key === "Escape" && input.session.data.isChild()) {
+    if (event.key === "Escape" && input.session.data.isChild) {
       event.preventDefault()
       openParent()
       return
@@ -209,17 +201,20 @@ export function createActiveSessionRegion(input: {
     // Focusing on the ⌘V keydown makes the browser's paste land in the composer through its normal paste path.
     const paste = (event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === "v"
     if (event.key.length !== 1 || event.key === "Unidentified" || ((event.ctrlKey || event.metaKey) && !paste)) return
-    if (state.blocked() || input.session.data.isChild() || !promptRef) return
+    if (state.blocked() || input.session.data.isChild || !promptRef) return
     promptRef.focus()
     setCursorPosition(promptRef, prompt.cursor() ?? promptLength(prompt.current()))
   }
-  useEffect(() => makeEventListener(document, "keydown", handleKeyDown), [])
+  useEffect(() => {
+    document.addEventListener("keydown", handleKeyDown)
+    return () => document.removeEventListener("keydown", handleKeyDown)
+  }, [handleKeyDown])
   const revert = createSessionRevert({
     session: input.session,
     setActiveMessage: input.timeline.actions.setActiveMessage,
   })
   const revertMessage: NonNullable<SessionUserActions["revert"]> = ({ messageID }) => revert.to(messageID)
-  const [resendPending, setResendPending] = createSignal(false)
+  const [resendPending, setResendPending] = useState(false)
   const resend = async () => {
     setResendPending(false)
 
@@ -338,7 +333,7 @@ export function createActiveSessionRegion(input: {
   }
   const active = useMemo(
     on(
-      () => (input.visible() ? input.session.identity.sessionID() : undefined),
+      () => (input.visible() ? input.session.identity.sessionID : undefined),
       (sessionID) =>
         sessionID
           ? createSessionComposerController({
@@ -376,7 +371,7 @@ export function createActiveSessionRegion(input: {
     quote: {
       source: () => prompt.capture().quoteSource,
       // A child session has no composer to quote into, and a shell command takes no quotes.
-      available: () => !input.session.data.isChild() && prompt.capture().mode.current() !== "shell",
+      available: () => !input.session.data.isChild && prompt.capture().mode.current() !== "shell",
       add: (text: string, source: QuoteSource, anchor?: ComposerQuoteAnchor) => {
         const item = {
           type: "quote" as const,
@@ -427,7 +422,7 @@ export function ActiveSessionComposerRegion(props: {
   // Only the server's LocationNotFoundError for the session's own Location replaces the composer.
   const missing = useMemo(() => {
     const ref = location().missing
-    const info = props.session.data.info()
+    const info = props.session.data.info
     if (!ref || !info || !sameDirectory(info.location.directory, ref.directory)) return
     return {
       directory: info.location.directory,
@@ -530,7 +525,7 @@ export function ActiveSessionComposerRegion(props: {
           () => undefined,
         ),
   }
-  const providers = useProviders(() => props.session.data.info()?.location.directory)
+  const providers = useProviders(() => props.session.data.info?.location.directory)
   const modelLabels = useMemo(
     () =>
       composerModelLabels(
@@ -541,7 +536,7 @@ export function ActiveSessionComposerRegion(props: {
   )
   const subagentModel = () => {
     const ref =
-      props.session.data.info()?.model ??
+      props.session.data.info?.model ??
       props.session.history.messages().findLast((message) => message.type === "assistant")?.model
     if (!ref) return
     const label = modelLabels.get(composerModelLabelKey(ref.providerID, ref.id))
@@ -559,22 +554,22 @@ export function ActiveSessionComposerRegion(props: {
   }
   const subagentStatus = () => {
     if (props.session.data.working()) return "running"
-    return props.session.data.info()?.outcome
+    return props.session.data.info?.outcome
   }
   return (
     <SessionComposerRegion
       controller={props.model.region}
       subagent={
-        props.session.data.info() && (
+        props.session.data.info && (
           <SubagentBar
-            agent={props.session.data.info().agent}
+            agent={props.session.data.info.agent}
             model={subagentModel()}
             status={subagentStatus()}
-            started={props.session.data.info().time.created}
+            started={props.session.data.info.time.created}
             ended={
               subagentStatus() === "running"
                 ? undefined
-                : (props.session.data.info().time.idle ?? props.session.data.info().time.updated)
+                : (props.session.data.info.time.idle ?? props.session.data.info.time.updated)
             }
             onBack={props.model.region.openParent}
           />
@@ -582,7 +577,7 @@ export function ActiveSessionComposerRegion(props: {
       }
       above={
         !missing &&
-        !props.session.data.isChild() && (
+        !props.session.data.isChild && (
           <>
             <SessionComposerLane>
               <SessionActivityChips
@@ -615,7 +610,7 @@ export function ActiveSessionComposerRegion(props: {
           // The container for the composer's `cqw` caps: only the composer re-evaluates as a panel beside it
           // animates the chat's width.
           <div className="@container">
-            <VoiceComposer session={props.session.data.info()}>
+            <VoiceComposer session={props.session.data.info}>
               <Composer
                 model={props.model.composer}
                 borderUnderlay

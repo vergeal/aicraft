@@ -26,12 +26,12 @@ export function ToolStatusTitle(props: {
 }) {
   const split = useMemo(() => common(props.activeText, props.doneText), [])
   const suffix = useMemo(
-    () => (props.split ?? true) && split.prefix.length >= 2 && split.active.length > 0 && split.done.length > 0,
+    () => (props.split ?? true) && prefix.length >= 2 && active.length > 0 && done.length > 0,
     [split],
   )
-  const prefixLen = useMemo(() => Array.from(split.prefix).length, [split])
-  const activeTail = useMemo(() => (suffix ? split.active : props.activeText), [suffix, split])
-  const doneTail = useMemo(() => (suffix ? split.done : props.doneText), [suffix, split])
+  const prefixLen = useMemo(() => Array.from(prefix).length, [split])
+  const activeTail = useMemo(() => (suffix ? active : props.activeText), [suffix, split])
+  const doneTail = useMemo(() => (suffix ? done : props.doneText), [suffix, split])
   const [state, setState] = createStore({
     active: props.active,
     animating: false,
@@ -94,7 +94,7 @@ export function ToolStatusTitle(props: {
       {suffix ? (
         <span data-slot="tool-status-suffix">
           <span data-slot="tool-status-prefix">
-            <TextShimmer text={split.prefix} active={active()} offset={0} />
+            <TextShimmer text={prefix} active={active()} offset={0} />
           </span>
           <span
             data-slot="tool-status-tail"

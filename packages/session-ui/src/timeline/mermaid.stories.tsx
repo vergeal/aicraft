@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useMemo } from "react"
+import { useMemo, useState } from "react"
 import type { SessionDocument } from "../document"
 import { CURRENT_SESSION_ID, STORY_MODEL, STORY_TIME } from "../storybook/current-session-fixtures"
 import { CurrentSessionProviders } from "../storybook/current-session-story"
@@ -19,7 +19,7 @@ export const Diagrams = {
   render: (args: { streaming: boolean }) => <MermaidTimeline streaming={args.streaming} />,
 }
 function MermaidTimeline(props: { streaming: boolean }) {
-  const [completed, setCompleted] = createSignal(!props.streaming)
+  const [completed, setCompleted] = useState(!props.streaming)
   const document = useMemo(
     (): SessionDocument => ({
       sessionID: CURRENT_SESSION_ID,

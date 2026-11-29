@@ -37,9 +37,9 @@ export function createSessionRetention(input: {
     )
     // New descendants and non-retained sessions repopulated by background turns need eviction even when their root was already evicted.
     const roots = new Set(
-      [...excluded].filter(([id, root]) => evicted.get(id) !== `${root}:${count(id)}`).map(([, root]) => root),
+      [...excluded].filter(([id, root]: readonly [string, string]) => evicted.get(id) !== `${root}:${count(id)}`).map(([, root]: readonly [string, string]) => root),
     )
     ;(() => roots.forEach((root) => input.session.evict(root)))()
-    evicted = new Map([...excluded].map(([id, root]) => [id, `${root}:${count(id)}`]))
+    evicted = new Map([...excluded].map(([id, root]: readonly [string, string]) => [id, `${root}:${count(id)}`]))
   }, [])
 }

@@ -77,11 +77,11 @@ export function ComposerEditor(props: ComposerEditorProps) {
   let controlsViewport!: HTMLDivElement;
   let controlsContent!: HTMLDivElement;
   let decoration: ReturnType<typeof createCodeDecoration> | undefined;
-  const [overflow, setOverflow] = createStore({
+  const overflow = createStore({
     start: false,
     end: false
   });
-  const [historyLayout, setHistoryLayout] = createStore<{
+  const historyLayout = createStore<{
     height?: number;
   }>({});
   // The placeholder follows what the editor visibly holds, not just the synced draft: an IME's
@@ -666,10 +666,10 @@ function ComposerAttachments(props: {
   const i18n = useI18n();
   const percent = (upload: Upload) => upload.size === 0 ? 100 : Math.floor(upload.loaded / upload.size * 100);
   // A quote added with its editor open renders its chip in the same update, so the anchors are reactive.
-  const [anchors, setAnchors] = createStore<Record<string, HTMLElement | undefined>>({});
+  const anchors = createStore<Record<string, HTMLElement | undefined>>({});
   // The strip's edge fades only mark content that is actually scrolled out of view; a single attachment or a strip
   // that fits must not sit under a gradient.
-  const [strip, setStrip] = createStore({
+  const strip = createStore({
     start: false,
     end: false
   });
@@ -899,8 +899,8 @@ function ComposerEditorConfiguredSelect(props: {
   const current = () => props.control.current();
   const providerID = () => props.control.options().find(option => option.id === current())?.providerID;
   return <ComposerEditorSelect mobileDrawer={props.mobileDrawer} fitMenuToOptions={props.fitMenuToOptions} title={props.title} className={props.class} keybind={props.control.keybind?.() ?? props.keybind} options={props.control.options()} current={current()} currentIcon={props.model && providerID() && <ProviderModelIcon provider={{
-    props.model && providerID(): props.model && providerID(),
-    name: props.model && providerID()
+    id: props.model && providerID() ? providerID()! : undefined,
+    name: props.model && providerID() ? providerID()! : undefined
   }} className="shrink-0 opacity-60" />} onSelect={props.control.onSelect} />;
 }
 function ComposerEditorSelect(props: {
@@ -917,15 +917,19 @@ function ComposerEditorSelect(props: {
   onSelect: (id: string) => void;
 }) {
   const mobile = createMediaQuery("(max-width: 767px)");
-  const [store, setStore] = createStore({
+  const store = createStore({
     open: false,
     loaded: false
   });
   const focus = pointerFocusReturn();
   let trigger: HTMLButtonElement | undefined;
   const setOpen = (open: boolean) => {
-    setStore("open", open);
-    if (open) setStore("loaded", true);
+    mutate(store, d => {
+      d.open = open;
+    });
+    if (open) mutate(store, d => {
+      d.loaded = true;
+    });
     props.onOpenChange?.(open);
   };
   useEffect(() => {
@@ -995,7 +999,7 @@ function ComposerEditorPopover(props: {
   let container: HTMLDivElement | undefined;
   let list: HTMLDivElement | undefined;
   let historyList: HTMLDivElement | undefined;
-  const [store, setStore] = createStore({
+  const store = createStore({
     maxHeight: COMPOSER_SUGGESTION_MAX_HEIGHT,
     // A height transition interpolates pixels, not `auto`, so the panel tracks its content and stays capped.
     contentHeight: 0
@@ -1003,7 +1007,9 @@ function ComposerEditorPopover(props: {
 
   // The panel's own padding is inside its border box, so the content height alone would clip the last row.
   const panelHeight = () => Math.min(store.contentHeight + COMPOSER_SUGGESTION_TOP_PADDING * 2, store.maxHeight);
-  const resize = (height: number) => setStore("maxHeight", composerSuggestionMaxHeight(height, props.search !== undefined || !!props.history, !!props.history));
+  const resize = (height: number) => mutate(store, d => {
+    d.maxHeight = composerSuggestionMaxHeight(height, props.search !== undefined || !!props.history, !!props.history);
+  });
   useEffect(() => {
     if (!props.history || !props.activeID) return;
     const frame = requestAnimationFrame(() => container?.querySelector("[data-active]")?.scrollIntoView({
@@ -1046,7 +1052,9 @@ function ComposerEditorPopover(props: {
     height: store.contentHeight ? `${panelHeight()}px` : undefined,
     "max-height": `${store.maxHeight}px`
   }} onMouseDown={event => event.preventDefault()}>
-      <div ref={element => createResizeObserver(element, rect => setStore("contentHeight", Math.min(rect.height, store.maxHeight)))} className="flex flex-col" className={clsx({
+      <div ref={element => createResizeObserver(element, rect => mutate(store, d => {
+      d.contentHeight = Math.min(rect.height, store.maxHeight);
+    }))} className="flex flex-col" className={clsx({
       "shrink-0": !props.history,
       "min-h-0 flex-1": !!props.history
     })}>

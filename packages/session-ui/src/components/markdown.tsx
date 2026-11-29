@@ -4,7 +4,7 @@ import { useI18n } from "@aicraft/ui/context/i18n"
 import { abort } from "@aicraft/util/abort"
 import { checksum } from "@aicraft/util/encode"
 import { getFilename, parsePathLineSuffix } from "@aicraft/util/path"
-import { ComponentProps, useEffect, useId } from "react"
+import { ComponentProps, useEffect, useId, useState } from "react"
 import { isServer, render } from "@aicraft/ui/react"
 import { Icon } from "@aicraft/ui/icon"
 import { IconButton } from "@aicraft/ui/icon-button"
@@ -150,10 +150,10 @@ function createCopyButton(labels: CopyLabels) {
   host.setAttribute("data-slot", "markdown-copy-button")
   const state: Partial<CopyButtonState> = {}
   const dispose = render(() => {
-    const [labelState, setLabels] = createSignal(labels, {
+    const [labelState, setLabels] = useState(labels, {
       equals: false,
     })
-    const [copied, setCopied] = createSignal(false)
+    const [copied, setCopied] = useState(false)
     state.setLabels = setLabels
     state.setCopied = setCopied
     return <MarkdownCopyButton labels={labelState} copied={copied} />
@@ -738,7 +738,7 @@ export function Markdown({
   const i18n = useI18n()
   const markdown = useMarkdown()
   const previewImages = createImagePreview()
-  const [root, setRoot] = createSignal<HTMLDivElement>()
+  const [root, setRoot] = useState<HTMLDivElement>()
   const owner = useId()
   const lifetime = new AbortController()
   const activeCodeKeys = new Set<string>()

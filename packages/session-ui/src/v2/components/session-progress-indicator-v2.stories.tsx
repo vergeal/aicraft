@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { SessionProgressIndicatorV2 } from "./session-progress-indicator-v2"
-import { useEffect } from "react"
+import { useEffect, useState } from "react"
 const docs = `### Overview
 Animated glowing orb for in-progress session state.
 
@@ -62,7 +62,7 @@ function StressGrid() {
     columns: Math.max(1, Math.floor((window.innerWidth + 4) / 20)),
     rows: Math.max(1, Math.floor((window.innerHeight + 4) / 20)),
   })
-  const [grid, setGrid] = createSignal(measure())
+  const [grid, setGrid] = useState(measure())
   const resize = () => setGrid(measure())
   useEffect(() => window.addEventListener("resize", resize), [])
   useEffect(() => {

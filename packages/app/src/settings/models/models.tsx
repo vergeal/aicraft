@@ -1,238 +1,175 @@
 /** @jsxImportSource react */
-import { Button } from "@aicraft/ui/button"
-import { useFilteredList } from "@aicraft/ui/hooks"
-import { Loader } from "@aicraft/ui/loader"
-import { Switch } from "@aicraft/ui/switch"
-import { JSX, useEffect, useMemo } from "react"
-import { Component } from "@aicraft/ui/react"
-import { Schema } from "effect"
-import { Persistence } from "@/runtime/persistence/schema"
-import { useLanguage } from "@/runtime/i18n/language"
-import { useModels } from "@/providers/models/models"
-import { useServerSDK } from "@/runtime/server/client"
-import { popularProviders, useProviders } from "@/providers/catalog/providers"
-import { Persist, persisted } from "@/runtime/persistence/storage"
-import { SettingsList } from "@/settings/list"
-import { SettingsRow } from "@/settings/row"
-import { CONSOLE_GROUP_KEY, consoleModelGroup, ProviderModelSections } from "@/providers/models/provider-group"
-import { SettingsSearchEmpty } from "@/settings/search-empty"
-import { SettingsSearchField } from "@/settings/search-field"
-import { settingsScroller } from "@/settings/scroller"
-import { SettingsPageHeader } from "@/settings/page-header"
-type ModelItem = ReturnType<ReturnType<typeof useModels>["list"]>[number]
+import { Button } from "@aicraft/ui/button";
+import { useFilteredList } from "@aicraft/ui/hooks";
+import { Loader } from "@aicraft/ui/loader";
+import { Switch } from "@aicraft/ui/switch";
+import { JSX, useEffect, useMemo } from "react";
+import { Component } from "@aicraft/ui/react";
+import { Schema } from "effect";
+import { Persistence } from "@/runtime/persistence/schema";
+import { useLanguage } from "@/runtime/i18n/language";
+import { useModels } from "@/providers/models/models";
+import { useServerSDK } from "@/runtime/server/client";
+import { popularProviders, useProviders } from "@/providers/catalog/providers";
+import { Persist, persisted } from "@/runtime/persistence/storage";
+import { SettingsList } from "@/settings/list";
+import { SettingsRow } from "@/settings/row";
+import { CONSOLE_GROUP_KEY, consoleModelGroup, ProviderModelSections } from "@/providers/models/provider-group";
+import { SettingsSearchEmpty } from "@/settings/search-empty";
+import { SettingsSearchField } from "@/settings/search-field";
+import { settingsScroller } from "@/settings/scroller";
+import { SettingsPageHeader } from "@/settings/page-header";
+type ModelItem = ReturnType<ReturnType<typeof useModels>["list"]>[number];
 export const ModelProvidersSchema = Schema.Struct({
-  collapsed: Persistence.record(Persistence.fallback(Schema.Boolean, () => false)),
-})
+  collapsed: Persistence.record(Persistence.fallback(Schema.Boolean, () => false))
+});
 export const SettingsModels: Component<{
-  active?: boolean
-  provider?: string
-  onReveal?: () => void
-  headerAction?: JSX.Element
-}> = (props) => {
-  const language = useLanguage()
-  const models = useModels()
-  const serverSdk = useServerSDK()
+  active?: boolean;
+  provider?: string;
+  onReveal?: () => void;
+  headerAction?: JSX.Element;
+}> = props => {
+  const language = useLanguage();
+  const models = useModels();
+  const serverSdk = useServerSDK();
   // Settings pages read the server-wide catalog, as the Providers page does with an undefined directory.
-  const providers = useProviders(() => undefined)
-  const [store, setStore] = persisted(
-    Persist.serverGlobal(serverSdk.scope, "settings-v2.models.providers"),
-    ModelProvidersSchema,
-    {
-      collapsed: {},
-    },
-  )
-  const sections = new Map<string, HTMLElement>()
+  const providers = useProviders(() => undefined);
+  const [store, setStore] = persisted(Persist.serverGlobal(serverSdk.scope, "settings-v2.models.providers"), ModelProvidersSchema, {
+    collapsed: {}
+  });
+  const sections = new Map<string, HTMLElement>();
 
   // The page header is sticky and opaque, so group headers pinned at 0 would stay hidden behind it. They pin just
   // below its measured height instead of a fixed offset that drifts when the description wraps. CSS keeps `top` at
   // `auto` until this value lands (`onMount` runs before the first paint), so no band ever pins behind the header.
-  let body: HTMLDivElement | undefined
-  const [stickyTop, setStickyTop] = createSignal<number>()
+  let body: HTMLDivElement | undefined;
+  const [stickyTop, setStickyTop] = createSignal<number>();
   useEffect(() => {
-    const header = body?.closest<HTMLElement>(".settings-panel")?.querySelector<HTMLElement>(".settings-tab-header")
-    if (!header) return
-    const sync = () => setStickyTop(header.getBoundingClientRect().height)
-    sync()
-    createResizeObserver(header, sync)
-  }, [])
+    const header = body?.closest<HTMLElement>(".settings-panel")?.querySelector<HTMLElement>(".settings-tab-header");
+    if (!header) return;
+    const sync = () => setStickyTop(header.getBoundingClientRect().height);
+    sync();
+    createResizeObserver(header, sync);
+  }, []);
   const list = useFilteredList<ModelItem>({
-    items: (_filter) => models.list(),
-    key: (x) => `${x.provider.id}:${x.id}`,
+    items: _filter => models.list(),
+    key: x => `${x.provider.id}:${x.id}`,
     filterKeys: ["provider.name", "name", "id"],
     sortBy: (a, b) => a.name.localeCompare(b.name),
-    groupBy: (x) => x.provider.id,
+    groupBy: x => x.provider.id,
     sortGroupsBy: (a, b) => {
-      const aIndex = popularProviders.indexOf(a.category)
-      const bIndex = popularProviders.indexOf(b.category)
-      const aPopular = aIndex >= 0
-      const bPopular = bIndex >= 0
-      if (aPopular && !bPopular) return -1
-      if (!aPopular && bPopular) return 1
-      if (aPopular && bPopular) return aIndex - bIndex
-      const aName = a.items[0].provider.name
-      const bName = b.items[0].provider.name
-      return aName.localeCompare(bName)
-    },
-  })
-  const managed = useMemo(() => consoleModelGroup(models.list()), [])
-  const searching = () => list.filter().length > 0
-  const expanded = (key: string) => searching() || !store.collapsed[key]
-  const setProviderVisibility = (providerID: string, visible: boolean) =>
-    models
-      .list()
-      .filter((item) => item.provider.id === providerID)
-      .forEach((item) =>
-        models.setVisibility(
-          {
-            providerID,
-            modelID: item.id,
-          },
-          visible,
-        ),
-      )
-  function ModelRows(props: { items: ModelItem[] }) {
-    return (
-      <SettingsList variant="catalog">
-        {props.items.map((item) => {
-          const key = {
-            providerID: item.provider.id,
-            modelID: item.id,
-          }
-          return (
-            <SettingsRow
-              title={
-                <span
-                  ref={(element) => {
-                    // Only a truncated name needs the native tooltip; a short one would pop a redundant title, and
-                    // the row's accessible name already comes from `aria-labelledby`.
-                    // The ellipsis lives on the title slot, not on this inline box: an inline element has no layout
-                    // box, so both clientWidth and scrollWidth read zero and no name would ever get a tooltip.
-                    requestAnimationFrame(() => {
-                      const target = element.parentElement ?? element
-                      target.title = target.scrollWidth > target.clientWidth ? item.name : ""
-                    })
-                  }}
-                >
+      const aIndex = popularProviders.indexOf(a.category);
+      const bIndex = popularProviders.indexOf(b.category);
+      const aPopular = aIndex >= 0;
+      const bPopular = bIndex >= 0;
+      if (aPopular && !bPopular) return -1;
+      if (!aPopular && bPopular) return 1;
+      if (aPopular && bPopular) return aIndex - bIndex;
+      const aName = a.items[0].provider.name;
+      const bName = b.items[0].provider.name;
+      return aName.localeCompare(bName);
+    }
+  });
+  const managed = useMemo(() => consoleModelGroup(models.list()), []);
+  const searching = () => list.filter().length > 0;
+  const expanded = (key: string) => searching() || !store.collapsed[key];
+  const setProviderVisibility = (providerID: string, visible: boolean) => models.list().filter(item => item.provider.id === providerID).forEach(item => models.setVisibility({
+    providerID,
+    modelID: item.id
+  }, visible));
+  function ModelRows(props: {
+    items: ModelItem[];
+  }) {
+    return <SettingsList variant="catalog">
+        {props.items.map(item => {
+        const key = {
+          providerID: item.provider.id,
+          modelID: item.id
+        };
+        return <SettingsRow title={<span ref={element => {
+          // Only a truncated name needs the native tooltip; a short one would pop a redundant title, and
+          // the row's accessible name already comes from `aria-labelledby`.
+          // The ellipsis lives on the title slot, not on this inline box: an inline element has no layout
+          // box, so both clientWidth and scrollWidth read zero and no name would ever get a tooltip.
+          requestAnimationFrame(() => {
+            const target = element.parentElement ?? element;
+            target.title = target.scrollWidth > target.clientWidth ? item.name : "";
+          });
+        }}>
                   {item.name}
-                </span>
-              }
-              description=""
-            >
+                </span>} description="">
               <div>
-                <Switch
-                  checked={models.visible(key)}
-                  onChange={(checked) => models.setVisibility(key, checked)}
-                  hideLabel
-                >
+                <Switch checked={models.visible(key)} onChange={checked => models.setVisibility(key, checked)} hideLabel>
                   {item.name}
                 </Switch>
               </div>
-            </SettingsRow>
-          )
-        })}
-      </SettingsList>
-    )
+            </SettingsRow>;
+      })}
+      </SettingsList>;
   }
   useEffect(() => {
-    if (!props.active || !props.provider) return
-    const provider = props.provider
+    if (!props.active || !props.provider) return;
+    const provider = props.provider;
     if (list.filter()) {
-      list.clear()
-      return
+      list.clear();
+      return;
     }
-    if (!list.grouped.latest.some((group) => group.category === provider)) return
-    const section = sections.get(provider)
-    if (!section?.isConnected) return
+    if (!list.grouped.latest.some(group => group.category === provider)) return;
+    const section = sections.get(provider);
+    if (!section?.isConnected) return;
 
     // Expand only the path to the target so the saved layout of other providers is kept.
-    if (managed?.providers.some((item) => item.id === provider)) setStore("collapsed", CONSOLE_GROUP_KEY, false)
-    setStore("collapsed", provider, false)
+    if (managed?.providers.some(item => item.id === provider)) mutate(store, d => {
+      d.collapsed = false;
+    });
+    mutate(store, d => {
+      d.collapsed = false;
+    });
     requestAnimationFrame(() => {
-      const panel = section.closest<HTMLElement>(".settings-panel")
-      const header = panel?.querySelector<HTMLElement>(".settings-tab-header")
+      const panel = section.closest<HTMLElement>(".settings-panel");
+      const header = panel?.querySelector<HTMLElement>(".settings-tab-header");
       if (panel && header) {
         settingsScroller(panel).scrollBy({
-          top: section.getBoundingClientRect().top - header.getBoundingClientRect().bottom - 24,
-        })
+          top: section.getBoundingClientRect().top - header.getBoundingClientRect().bottom - 24
+        });
       } else {
         section.scrollIntoView({
-          block: "start",
-        })
+          block: "start"
+        });
       }
       section.querySelector<HTMLElement>(".provider-model-group-trigger, .settings-models-group-trigger")?.focus({
-        preventScroll: true,
-      })
-      props.onReveal?.()
-    })
-  }, [managed])
-  return (
-    <>
-      <SettingsPageHeader
-        stacked
-        title={language.t("settings.models.title")}
-        description={language.t("settings.models.description")}
-        actions={props.headerAction}
-      >
-        <SettingsSearchField
-          value={list.filter()}
-          active={props.active ?? true}
-          onInput={list.onInput}
-          placeholder={language.t("dialog.model.search.placeholder")}
-        />
+        preventScroll: true
+      });
+      props.onReveal?.();
+    });
+  }, [managed]);
+  return <>
+      <SettingsPageHeader stacked title={language.t("settings.models.title")} description={language.t("settings.models.description")} actions={props.headerAction}>
+        <SettingsSearchField value={list.filter()} active={props.active ?? true} onInput={list.onInput} placeholder={language.t("dialog.model.search.placeholder")} />
       </SettingsPageHeader>
 
-      <div
-        ref={(element) => (body = element)}
-        className="settings-tab-body settings-models"
-        style={
-          stickyTop === undefined
-            ? undefined
-            : {
-                "--settings-models-sticky-top": `${stickyTop}px`,
-              }
-        }
-      >
+      <div ref={element => body = element} className="settings-tab-body settings-models" style={stickyTop === undefined ? undefined : {
+      "--settings-models-sticky-top": `${stickyTop}px`
+    }}>
         {/* `list` reads a synchronous array, so its own loading flag never shows. Wait for both provider catalogs
             instead, or the first paint reports "No model results" while they are still syncing. A failed sync leaves
             both lists undefined for good, so the failure owns this branch and keeps the retry reachable. */}
-        {providers.error() === undefined ? (
-          providers.ready() ? (
-            list.flat().length > 0 ? (
-              <ProviderModelSections
-                groups={list.grouped.latest}
-                managed={managed}
-                expanded={expanded}
-                disabled={searching()}
-                onExpandedChange={(key, value) => setStore("collapsed", key, !value)}
-                onSetVisibility={setProviderVisibility}
-                ref={(providerID, element) => sections.set(providerID, element)}
-                rows={(items) => <ModelRows items={items} />}
-              />
-            ) : list.filter() ? (
-              <div className="settings-tab-search-empty">
+        {providers.error() === undefined ? providers.ready() ? list.flat().length > 0 ? <ProviderModelSections groups={list.grouped.latest} managed={managed} expanded={expanded} disabled={searching()} onExpandedChange={(key, value) => mutate(store, d => {
+        d.collapsed = !value;
+      })} onSetVisibility={setProviderVisibility} ref={(providerID, element) => sections.set(providerID, element)} rows={items => <ModelRows items={items} />} /> : list.filter() ? <div className="settings-tab-search-empty">
                 <SettingsSearchEmpty query={list.filter()} />
-              </div>
-            ) : (
-              <div className="settings-models-status">{language.t("dialog.model.empty")}</div>
-            )
-          ) : (
-            <div className="settings-models-status">
+              </div> : <div className="settings-models-status">{language.t("dialog.model.empty")}</div> : <div className="settings-models-status">
               <Loader className="size-4" />
               <span>
                 {language.t("common.loading")}
                 {language.t("common.loading.ellipsis")}
               </span>
-            </div>
-          )
-        ) : (
-          <div className="settings-models-status">
+            </div> : <div className="settings-models-status">
             <span>{language.t("settings.providers.catalog.failed")}</span>
             <Button size="small" variant="neutral" onClick={() => providers.retry()}>
               {language.t("common.retry")}
             </Button>
-          </div>
-        )}
+          </div>}
       </div>
-    </>
-  )
-}
+    </>;
+};

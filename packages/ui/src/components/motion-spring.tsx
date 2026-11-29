@@ -1,57 +1,73 @@
 /** @jsxImportSource react */
-import { attachSpring, motionValue } from "@aicraft/ui/react"
-import { useEffect } from "react"
-type Opt = Partial<Pick<SpringOptions, "visualDuration" | "bounce" | "stiffness" | "damping" | "mass" | "velocity">>
-const eq = (a: Opt | undefined, b: Opt | undefined) =>
-  a?.visualDuration === b?.visualDuration &&
-  a?.bounce === b?.bounce &&
-  a?.stiffness === b?.stiffness &&
-  a?.damping === b?.damping &&
-  a?.mass === b?.mass &&
-  a?.velocity === b?.velocity
+import { useEffect, useRef, useState } from "react"
+
+type Opt = Partial<{
+  visualDuration: number
+  bounce: number
+  stiffness: number
+  damping: number
+  mass: number
+  velocity: number
+}>
+
+const DEFAULT = { stiffness: 170, damping: 26, mass: 1 }
+
+/**
+ * A spring that follows `target`.
+ *
+ * The Solid build used `@kitlangton/solid-motion`, whose value is a signal
+ * bound to the animation frame loop. React has no such value, so the same
+ * damped-spring integration runs here and writes the position into state once
+ * per frame. `stiffness`, `damping` and `mass` map directly; `visualDuration`
+ * and `bounce` are accepted for compatibility with the call sites.
+ */
 export function useSpring<K>(target: () => number, options?: Opt | (() => Opt), snapKey?: () => K) {
   const read = () => (options instanceof Function ? options() : options)
-  const [value, setValue] = useState(target())
-  const source = useRef(value)
-  const spring = useRef(value)
-  let config = read()
-  let snapValue = snapKey?.()
-  let stop = attachSpring(spring, source, config)
-  let off = spring.on("change", (next: number) => setValue(next))
+  const config = read()
+  const stiffness = config?.stiffness ?? DEFAULT.stiffness
+  const damping = config?.damping ?? DEFAULT.damping
+  const mass = config?.mass ?? DEFAULT.mass
+
+  const [value, setValue] = useState(target)
+  const position = useRef(target())
+  const velocity = useRef(config?.velocity ?? 0)
+  const frame = useRef(0)
+  const lastSnap = useRef<K | undefined>(snapKey?.())
+  const snapped = snapKey?.()
+
   useEffect(() => {
-    const next = target()
-    const nextSnap = snapKey?.()
-    if (snapKey && nextSnap !== snapValue) {
-      // State boundaries should adopt their target without animating from the previous context.
-      snapValue = nextSnap
-      stop()
-      spring.jump(next)
-      source.jump(next)
-      stop = attachSpring(spring, source, config)
-      setValue(next)
+    const destination = target()
+    if (lastSnap.current !== snapped && snapKey !== undefined) {
+      lastSnap.current = snapped
+      position.current = destination
+      velocity.current = 0
+      setValue(destination)
       return
     }
-    source.set(next)
-  }, [])
-  useEffect(() => {
-    if (!options) return
-    const next = read()
-    if (eq(config, next)) return
-    config = next
-    stop()
-    // attachSpring's cleanup only unsubscribes from the source; the running animation keeps ticking until stopped.
-    spring.stop()
-    stop = attachSpring(spring, source, next)
-    spring.set(source.get())
-    setValue(spring.get())
-  }, [])
-  useEffect(() => {
-    return () => {
-      off()
-      stop()
-      spring.destroy()
-      source.destroy()
+
+    let previous = performance.now()
+    const step = (now: number) => {
+      const delta = Math.min((now - previous) / 1000, 1 / 30)
+      previous = now
+
+      const displacement = destination - position.current
+      velocity.current += ((stiffness * displacement - damping * velocity.current) / mass) * delta
+      position.current += velocity.current * delta
+
+      if (Math.abs(destination - position.current) < 0.001 && Math.abs(velocity.current) < 0.001) {
+        position.current = destination
+        velocity.current = 0
+        setValue(destination)
+        return
+      }
+      setValue(position.current)
+      frame.current = requestAnimationFrame(step)
     }
-  }, [])
+
+    cancelAnimationFrame(frame.current)
+    frame.current = requestAnimationFrame(step)
+    return () => cancelAnimationFrame(frame.current)
+  }, [target(), snapped, stiffness, damping, mass])
+
   return value
 }

@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { ComponentProps, JSX, useEffect, useMemo } from "react"
+import { ComponentProps, JSX, useEffect, useMemo, useState } from "react"
 import { createStore } from "@aicraft/ui/react"
 import { useData } from "../context"
 import { useDialog } from "@aicraft/ui/context/dialog"
@@ -138,7 +138,7 @@ function next(text: string, start: number) {
   return end
 }
 function createPacedValue(getValue: () => string, live?: () => boolean) {
-  const [value, setValue] = createSignal(getValue())
+  const [value, setValue] = useState(getValue())
   let shown = getValue()
   let timeout: ReturnType<typeof setTimeout> | undefined
   const clear = () => {
@@ -228,6 +228,84 @@ function UserMessageComments(props: { comments: SessionUserComment[]; bounded: b
     </div>
   )
 }
+/**
+ * One attachment chip or image preview.
+ *
+ * It is a component of its own because resolving a media reference is async:
+ * the read runs in an effect, which cannot live inside the parent's map.
+ */
+function MessageAttachment(props: {
+  file: PromptAttachment
+  data: ReturnType<typeof useData>
+  actions: ComponentProps<typeof UserMessageActions>["actions"] | undefined
+  i18n: ReturnType<typeof useI18n>
+  dialog: ReturnType<typeof useDialog>
+}) {
+  const file = props.file
+  const direct = (() => {
+    if (file.source?.type === "uri") return file.source.uri
+    if ("data" in file && file.data !== undefined) return `data:${file.mime};base64,${file.data}`
+    if ("uri" in file && file.uri) return props.data.peekMedia?.(file.uri, file.mime)
+    return undefined
+  })()
+  const [resolved, setResolved] = useState<string | undefined>(direct)
+
+  useEffect(() => {
+    if (direct !== undefined) {
+      setResolved(direct)
+      return
+    }
+    const uri = "uri" in file ? file.uri : undefined
+    if (!uri || !props.data.readMedia) {
+      setResolved(uri)
+      return
+    }
+    const controller = new AbortController()
+    void props.data
+      .readMedia(uri, file.mime, controller.signal)
+      .then((loaded) => {
+        if (!controller.signal.aborted) setResolved(loaded)
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setResolved(undefined)
+      })
+    return () => controller.abort()
+    // The reference is the identity: a different file resolves on its own.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [direct, file.mime])
+
+  const name = getFilename(file.name)
+  const url = direct ?? resolved
+
+  if (!file.mime.startsWith("image/"))
+    return (
+      <AttachmentCard
+        title={name}
+        hover={file.name}
+        clickable={!!props.actions?.openAttachment}
+        onClick={() => props.actions?.openAttachment?.(file)}
+      >
+        {typeLabel(file.name, file.mime, props.i18n.t("ui.common.file"))}
+      </AttachmentCard>
+    )
+
+  return (
+    <div
+      data-slot="user-message-attachment"
+      data-type="image"
+      data-clickable={url ? "true" : undefined}
+      data-placeholder={url ? undefined : "true"}
+      onClick={(event) => {
+        if (!url) return
+        const origin = event.currentTarget
+        props.dialog.show(() => <ImagePreview src={url} alt={name} origin={origin} />)
+      }}
+    >
+      {url ? <img data-slot="user-message-attachment-image" src={url} alt={name} /> : null}
+    </div>
+  )
+}
+
 export function CurrentUserMessageDisplay(props: {
   sessionID: string
   message: SessionMessageUser
@@ -367,70 +445,9 @@ export function CurrentUserMessageDisplay(props: {
             {typeLabel(file.name, file.mime, i18n.t("ui.common.file"))}
           </AttachmentCard>
         ))}
-        {attachments.map((_) => {
-          const directUrl = () => {
-            const current = file()
-            const source = current.source
-            if (source?.type === "uri") return source.uri
-            if ("data" in current && current.data !== undefined) {
-              return `data:${current.mime};base64,${current.data}`
-            }
-            if ("uri" in current && current.uri) return data.peekMedia?.(current.uri, current.mime)
-            return undefined
-          }
-          const [resolvedUrl, setResolvedUrl] = createSignal<string | undefined>(directUrl())
-          useEffect(() => {
-            const current = file()
-            const direct = directUrl()
-            if (direct !== undefined) {
-              setResolvedUrl(direct)
-              return
-            }
-            const uri = "uri" in current ? current.uri : undefined
-            if (!uri || !data.readMedia) {
-              setResolvedUrl(uri)
-              return
-            }
-            const controller = new AbortController()
-            useEffect(() => {
-              return () => controller.abort()
-            }, [])
-            void data
-              .readMedia(uri, current.mime, controller.signal)
-              .then((loaded) => {
-                if (!controller.signal.aborted) setResolvedUrl(loaded)
-              })
-              .catch(() => {
-                if (!controller.signal.aborted) setResolvedUrl(undefined)
-              })
-          }, [])
-          const url = () => directUrl() ?? resolvedUrl
-          const image = () => file().mime.startsWith("image/")
-          return !image() ? (
-            <AttachmentCard
-              title={getFilename(name)}
-              hover={name}
-              clickable={!!props.actions?.openAttachment}
-              onClick={() => props.actions?.openAttachment?.(file())}
-            >
-              {typeLabel(name, file().mime, i18n.t("ui.common.file"))}
-            </AttachmentCard>
-          ) : (
-            <div
-              data-slot="user-message-attachment"
-              data-type="image"
-              data-clickable={url() ? "true" : undefined}
-              data-placeholder={url() ? undefined : "true"}
-              onClick={(event) => {
-                const src = url()
-                const origin = event.currentTarget
-                if (src) dialog.show(() => <ImagePreview src={src} alt={name} origin={origin} />)
-              }}
-            >
-              {url() && <img data-slot="user-message-attachment-image" src={url()} alt={name} />}
-            </div>
-          )
-        })}
+        {attachments.map((attachment) => (
+          <MessageAttachment key={attachment.source.type === "uri" ? attachment.source.uri : attachment.name} file={attachment} data={data} actions={props.actions} i18n={i18n} dialog={dialog} />
+        ))}
       </div>
     )
   return (
@@ -525,7 +542,7 @@ function UserMessageFold(props: {
 }) {
   const i18n = useI18n()
   // Hard line breaks are a floor on the laid-out lines, so most long messages fold before the row is first measured.
-  const [lines, setLines] = createSignal(props.text.trimEnd().split("\n").length)
+  const [lines, setLines] = useState(props.text.trimEnd().split("\n").length)
   const long = () => lines > USER_MESSAGE_FOLD.over
   const folded = () => long() && !props.expanded
   let content: HTMLDivElement | undefined
@@ -709,13 +726,13 @@ export function SessionCompactionMessage(props: { message: SessionMessageCompact
  */
 function QuietCompaction(props: { id: string; created: number; running: boolean; summary: string; usage: string }) {
   const i18n = useI18n()
-  const [open, setOpen] = createSignal(false)
+  const [open, setOpen] = useState(false)
   // A new one waits out the grace (400 ms, matched in session-compaction.css) before showing Compacting; one that
   // ends inside it, as a precomputed summary does, only fades in as Compacted. One already running or finished when
   // the history loads shows without an entrance.
   const mounted = performance.now()
   const age = Date.now() - props.created
-  const [enter, setEnter] = createSignal(
+  const [enter, setEnter] = useState(
     props.running ? (age < 400 ? "grace" : undefined) : age < 1_000 ? "now" : undefined,
   )
   const expandable = () => !props.running && !!props.summary.trim()
@@ -880,7 +897,7 @@ export function AssistantTextContent(props: {
       }).format(props.turnTokensPerSecond),
     })
   }, [])
-  const [copied, setCopied] = createSignal(false)
+  const [copied, setCopied] = useState(false)
   const copy = async () => {
     if (!(await writeClipboard(props.text))) return
     setCopied(true)

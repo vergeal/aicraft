@@ -20,7 +20,7 @@ import {
   Virtualizer,
 } from "@pierre/diffs"
 import { type PreloadFileDiffResult, type PreloadMultiFileDiffResult } from "@pierre/diffs/ssr"
-import { ComponentProps, useEffect, useMemo } from "react"
+import { ComponentProps, useEffect, useMemo, useState } from "react"
 import { createDefaultOptions, styleVariables } from "../pierre"
 import { markCommentedDiffLines, markCommentedFileLines } from "../pierre/commented-lines"
 import { fixDiffSelection, findDiffSide, type DiffSelectionSide } from "../pierre/diff-selection"
@@ -158,7 +158,7 @@ function useFileViewer(config: ViewerConfig) {
   let pendingSelectionEnd = false
   const ready = createReadyWatcher()
   const bridge = createLineNumberSelectionBridge()
-  const [rendered, setRendered] = createSignal(0)
+  const [rendered, setRendered] = useState(0)
   const getRoot = () => getViewerRoot(container)
   const getHost = () => getViewerHost(container)
   const find = createFileFind({
@@ -586,7 +586,7 @@ function createSharedVirtualStrategy(host: () => HTMLDivElement | undefined, ena
 // Pierre draws nothing until its worker pool initializes, and a virtualizer that first sees an empty file at the top
 // of its scroller anchors the file's bottom edge, then scrolls to the end once the rows arrive.
 function createPoolReady() {
-  const [settled, setSettled] = createSignal(false)
+  const [settled, setSettled] = useState(false)
   return (pool: ReturnType<typeof getWorkerPool>) => {
     if (!pool || pool.isInitialized() || settled) return true
     void pool
@@ -653,11 +653,7 @@ function ViewerShell(props: {
       data-mode={props.mode}
       dir="ltr"
       style={styleVariables}
-      className="relative select-text outline-none"
-      className={clsx({
-        ...props.classList,
-        [props.class ?? ""]: !!props.class,
-      })}
+      className={clsx("relative select-text outline-none", props.classList, props.class)}
       ref={(el) => (props.viewer.wrapper = el)}
       tabIndex={0}
       onPointerDown={props.viewer.find.onPointerDown}
@@ -687,7 +683,7 @@ function ViewerShell(props: {
 // TextViewer
 // ---------------------------------------------------------------------------
 
-function TextViewer<T>({ file, ...others }: TextFileProps<T>) {
+function TextViewer<T>({ file, class: className, classList, ...others }: TextFileProps<T>) {
   let instance: PierreFile<T> | VirtualizedFile<T> | undefined
   let instanceVirtualizer: Virtualizer | undefined
   let viewer!: Viewer
@@ -784,17 +780,17 @@ function TextViewer<T>({ file, ...others }: TextFileProps<T>) {
   viewer = useModeViewer(
     {
       enableLineSelection: () => props.enableLineSelection === true,
-      selectedLines: () => local.selectedLines,
-      commentedLines: () => local.commentedLines,
-      onLineSelectionEnd: (range) => local.onLineSelectionEnd?.(range),
+      selectedLines: () => selectedLines,
+      commentedLines: () => commentedLines,
+      onLineSelectionEnd: (range) => onLineSelectionEnd?.(range),
     },
     adapter,
   )
   const lineCallbacks = createLineCallbacks({
     viewer,
-    onLineSelected: (range) => local.onLineSelected?.(range),
-    onLineSelectionEnd: (range) => local.onLineSelectionEnd?.(range),
-    onLineNumberSelectionEnd: (range) => local.onLineNumberSelectionEnd?.(range),
+    onLineSelected: (range) => onLineSelected?.(range),
+    onLineSelectionEnd: (range) => onLineSelectionEnd?.(range),
+    onLineNumberSelectionEnd: (range) => onLineNumberSelectionEnd?.(range),
   })
   const options = useMemo(
     () => ({
@@ -816,12 +812,12 @@ function TextViewer<T>({ file, ...others }: TextFileProps<T>) {
         viewer.find.refresh({
           reset: true,
         })
-        local.onRendered?.()
+        onRendered?.()
       },
     })
   }
   useSearchHandle({
-    search: () => local.search,
+    search: () => search,
     find: viewer.find,
   })
 
@@ -862,7 +858,7 @@ function TextViewer<T>({ file, ...others }: TextFileProps<T>) {
   useAnnotationRerender<LineAnnotation<T>>({
     viewer,
     current: () => instance,
-    annotations: () => local.annotations ?? [],
+    annotations: () => annotations ?? [],
   })
 
   // -- cleanup --
@@ -875,14 +871,14 @@ function TextViewer<T>({ file, ...others }: TextFileProps<T>) {
       virtuals.cleanup()
     }
   }, [])
-  return <ViewerShell mode="text" viewer={viewer} className={local.class} classList={local.classList} />
+  return <ViewerShell mode="text" viewer={viewer} className={clsx(className, classList)} />
 }
 
 // ---------------------------------------------------------------------------
 // DiffViewer
 // ---------------------------------------------------------------------------
 
-function DiffViewer<T>({ fileDiff, before, after, virtualize, ...others }: DiffFileProps<T>) {
+function DiffViewer<T>({ fileDiff, before, after, virtualize, class: className, classList, ...others }: DiffFileProps<T>) {
   let instance: FileDiff<T> | undefined
   let instanceVirtualizer: Virtualizer | undefined
   let instanceWorkerPool: ReturnType<typeof getWorkerPool>
@@ -976,9 +972,9 @@ function DiffViewer<T>({ fileDiff, before, after, virtualize, ...others }: DiffF
   viewer = useModeViewer(
     {
       enableLineSelection: () => props.enableLineSelection === true,
-      selectedLines: () => local.selectedLines,
-      commentedLines: () => local.commentedLines,
-      onLineSelectionEnd: (range) => local.onLineSelectionEnd?.(range),
+      selectedLines: () => selectedLines,
+      commentedLines: () => commentedLines,
+      onLineSelectionEnd: (range) => onLineSelectionEnd?.(range),
     },
     adapter,
   )
@@ -1005,9 +1001,9 @@ function DiffViewer<T>({ fileDiff, before, after, virtualize, ...others }: DiffF
   const lineCallbacks = createLineCallbacks({
     viewer,
     normalize: fixSelection,
-    onLineSelected: (range) => local.onLineSelected?.(range),
-    onLineSelectionEnd: (range) => local.onLineSelectionEnd?.(range),
-    onLineNumberSelectionEnd: (range) => local.onLineNumberSelectionEnd?.(range),
+    onLineSelected: (range) => onLineSelected?.(range),
+    onLineSelectionEnd: (range) => onLineSelectionEnd?.(range),
+    onLineNumberSelectionEnd: (range) => onLineNumberSelectionEnd?.(range),
   })
   const options = useMemo(() => {
     const base = {
@@ -1054,7 +1050,7 @@ function DiffViewer<T>({ fileDiff, before, after, virtualize, ...others }: DiffF
   }
   useEffect(
     on(
-      () => local.selectedLines,
+      () => selectedLines,
       (range) => {
         pendingReveal = range ?? undefined
         revealSelection()
@@ -1073,12 +1069,12 @@ function DiffViewer<T>({ fileDiff, before, after, virtualize, ...others }: DiffF
         viewer.find.refresh({
           reset: true,
         })
-        local.onRendered?.()
+        onRendered?.()
       },
     })
   }
   useSearchHandle({
-    search: () => local.search,
+    search: () => search,
     find: viewer.find,
   })
 
@@ -1176,7 +1172,7 @@ function DiffViewer<T>({ fileDiff, before, after, virtualize, ...others }: DiffF
   useAnnotationRerender<DiffLineAnnotation<T>>({
     viewer,
     current: () => instance,
-    annotations: () => local.annotations ?? [],
+    annotations: () => annotations ?? [],
   })
 
   // -- cleanup --
@@ -1196,7 +1192,7 @@ function DiffViewer<T>({ fileDiff, before, after, virtualize, ...others }: DiffF
       dragEndSide = undefined
     }
   }, [])
-  return <ViewerShell mode="diff" viewer={viewer} className={local.class} classList={local.classList} />
+  return <ViewerShell mode="diff" viewer={viewer} className={clsx(className, classList)} />
 }
 
 // ---------------------------------------------------------------------------

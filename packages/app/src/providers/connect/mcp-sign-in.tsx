@@ -1,191 +1,162 @@
 /** @jsxImportSource react */
-import { useEffect, useId } from "react"
-import { createStore } from "@aicraft/ui/react"
-import { Button } from "@aicraft/ui/button"
-import { Dialog, DialogBody, DialogHeader, DialogTitleGroup } from "@aicraft/ui/dialog"
-import { Loader } from "@aicraft/ui/loader"
-import { TextInput } from "@aicraft/ui/text-input"
-import { useLanguage } from "@/runtime/i18n/language"
-import { usePlatform } from "@/runtime/platform/platform"
-import { useServerSDK } from "@/runtime/server/client"
-import { formatServerError } from "@/runtime/server/errors"
+import { useEffect, useId } from "react";
+import { createStore } from "@aicraft/ui/react";
+import { Button } from "@aicraft/ui/button";
+import { Dialog, DialogBody, DialogHeader, DialogTitleGroup } from "@aicraft/ui/dialog";
+import { Loader } from "@aicraft/ui/loader";
+import { TextInput } from "@aicraft/ui/text-input";
+import { useLanguage } from "@/runtime/i18n/language";
+import { usePlatform } from "@/runtime/platform/platform";
+import { useServerSDK } from "@/runtime/server/client";
+import { formatServerError } from "@/runtime/server/errors";
 
 /**
  * Waits for an MCP sign-in that also accepts the redirect URL pasted from the browser, for when the browser
  * cannot reach the machine running the server (SSH, a remote desktop connection, a container).
  */
 export function DialogMcpSignIn(props: {
-  name: string
-  integrationID: string
-  attemptID: string
-  url: string
+  name: string;
+  integrationID: string;
+  attemptID: string;
+  url: string;
   /** The attempt's lifetime in milliseconds, from the server's `time`; the two clocks may disagree. */
-  lifetime: number
-  location:
-    | {
-        directory: string
-      }
-    | undefined
-  onDone: () => Promise<void>
+  lifetime: number;
+  location: {
+    directory: string;
+  } | undefined;
+  onDone: () => Promise<void>;
 }) {
-  const language = useLanguage()
-  const platform = usePlatform()
-  const serverSDK = useServerSDK()
-  const errorID = useId()
+  const language = useLanguage();
+  const platform = usePlatform();
+  const serverSDK = useServerSDK();
+  const errorID = useId();
   const attempt = {
     integrationID: props.integrationID,
     attemptID: props.attemptID,
-    location: props.location,
-  }
-  const [store, setStore] = createStore<{
-    value: string
-    error?: string
-    failed?: string
-    submitting: boolean
+    location: props.location
+  };
+  const store = createStore<{
+    value: string;
+    error?: string;
+    failed?: string;
+    submitting: boolean;
   }>({
     value: "",
-    submitting: false,
-  })
-  let input: HTMLInputElement | undefined
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const deadline = Date.now() + props.lifetime
-  let disposed = false
-  let settled = false
+    submitting: false
+  });
+  let input: HTMLInputElement | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = Date.now() + props.lifetime;
+  let disposed = false;
+  let settled = false;
   const fail = (message: string) => {
-    settled = true
-    setStore("failed", message)
-  }
+    settled = true;
+    mutate(store, d => {
+      d.failed = message;
+    });
+  };
   const poll = async () => {
-    const result = await serverSDK.api.integration.oauth
-      .status(attempt)
-      .then((response) => ({
-        ok: true as const,
-        status: response.data,
-      }))
-      .catch((error) => ({
-        ok: false as const,
-        error,
-      }))
-    if (disposed) return
+    const result = await serverSDK.api.integration.oauth.status(attempt).then(response => ({
+      ok: true as const,
+      status: response.data
+    })).catch(error => ({
+      ok: false as const,
+      error
+    }));
+    if (disposed) return;
 
     // A failed request says nothing about the attempt, which may still be pending, so keep polling until it expires.
     if (!result.ok) {
-      if (Date.now() >= deadline) return fail(formatServerError(result.error, language.t))
-      timer = setTimeout(() => void poll(), 1_000)
-      return
+      if (Date.now() >= deadline) return fail(formatServerError(result.error, language.t));
+      timer = setTimeout(() => void poll(), 1_000);
+      return;
     }
     if (result.status.status === "complete") {
-      settled = true
-      return props.onDone()
+      settled = true;
+      return props.onDone();
     }
-    if (result.status.status === "failed") return fail(result.status.message)
-    if (result.status.status === "expired") return fail(language.t("provider.connect.oauth.expired"))
-    timer = setTimeout(() => void poll(), 1_000)
-  }
+    if (result.status.status === "failed") return fail(result.status.message);
+    if (result.status.status === "expired") return fail(language.t("provider.connect.oauth.expired"));
+    timer = setTimeout(() => void poll(), 1_000);
+  };
 
   // A rejected paste leaves the attempt waiting; an accepted one settles through the status poll.
   const submit = async (event: SubmitEvent) => {
-    event.preventDefault()
-    const code = store.value.trim()
-    if (!code) return setStore("error", language.t("dialog.mcp.signIn.paste.required"))
-    setStore({
-      error: undefined,
-      submitting: true,
-    })
-    const error = await serverSDK.api.integration.oauth
-      .complete({
-        ...attempt,
-        code,
-      })
-      .then(() => undefined)
-      .catch((error) => formatServerError(error, language.t))
-    setStore({
-      error,
-      submitting: false,
-    })
-  }
+    event.preventDefault();
+    const code = store.value.trim();
+    if (!code) return mutate(store, d => {
+      d.error = language.t("dialog.mcp.signIn.paste.required");
+    });
+    mutate(store, d => {
+      d.error = undefined;
+      d.submitting = true;
+    });
+    const error = await serverSDK.api.integration.oauth.complete({
+      ...attempt,
+      code
+    }).then(() => undefined).catch(error => formatServerError(error, language.t));
+    mutate(store, d => {
+      d.error = error;
+      d.submitting = false;
+    });
+  };
   useEffect(() => {
     input?.focus({
-      preventScroll: true,
-    })
-    void poll()
-  }, [])
+      preventScroll: true
+    });
+    void poll();
+  }, []);
   // Like the TUI, dismissing the dialog ends the attempt, so a late browser callback cannot connect the server.
   useEffect(() => {
     return () => {
-      disposed = true
-      clearTimeout(timer)
-      if (settled) return
-      void serverSDK.api.integration.oauth.cancel(attempt).catch(() => undefined)
-    }
-  }, [])
-  return (
-    <Dialog size="normal">
+      disposed = true;
+      clearTimeout(timer);
+      if (settled) return;
+      void serverSDK.api.integration.oauth.cancel(attempt).catch(() => undefined);
+    };
+  }, []);
+  return <Dialog size="normal">
       <DialogHeader>
-        <DialogTitleGroup
-          title={language.t("dialog.mcp.signIn.open", {
-            name: props.name,
-          })}
-        />
+        <DialogTitleGroup title={language.t("dialog.mcp.signIn.open", {
+        name: props.name
+      })} />
       </DialogHeader>
       <DialogBody>
         <div className="flex flex-col gap-5 px-3 pb-3 text-[13px] font-[440] leading-5 tracking-[-0.04px] text-v2-text-text-muted">
           <div>
             {language.t("dialog.mcp.signIn.description", {
-              name: props.name,
-            })}
+            name: props.name
+          })}
           </div>
-          {store.failed ? (
-            <div role="alert" className="text-v2-state-fg-danger">
+          {store.failed ? <div role="alert" className="text-v2-state-fg-danger">
               {language.t("provider.connect.status.failed", {
-                error: store.failed,
-              })}
-            </div>
-          ) : (
-            <div className="flex items-center gap-2">
+            error: store.failed
+          })}
+            </div> : <div className="flex items-center gap-2">
               <Loader className="size-4 shrink-0 text-v2-icon-icon-muted" />
               <span>{language.t("provider.connect.status.waiting")}</span>
-            </div>
-          )}
+            </div>}
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="neutral" icon="arrow-up-right" onClick={() => platform.openExternal(props.url)}>
               {language.t("provider.connect.oauth.openBrowser")}
             </Button>
           </div>
-          {!store.failed && (
-            <form onSubmit={submit} className="flex flex-col items-start gap-5 self-stretch">
+          {!store.failed && <form onSubmit={submit} className="flex flex-col items-start gap-5 self-stretch">
               <label className="flex w-full flex-col gap-2 font-[530] leading-4 text-v2-text-text-base">
                 {language.t("dialog.mcp.signIn.paste.label")}
-                <TextInput
-                  ref={input}
-                  className="!w-full"
-                  name="redirect"
-                  placeholder={language.t("dialog.mcp.signIn.paste.placeholder")}
-                  value={store.value}
-                  invalid={store.error !== undefined}
-                  aria-describedby={store.error ? errorID : undefined}
-                  autoComplete="off"
-                  spellCheck={false}
-                  onInput={(event) =>
-                    setStore({
-                      value: event.currentTarget.value,
-                      error: undefined,
-                    })
-                  }
-                />
+                <TextInput ref={input} className="!w-full" name="redirect" placeholder={language.t("dialog.mcp.signIn.paste.placeholder")} value={store.value} invalid={store.error !== undefined} aria-describedby={store.error ? errorID : undefined} autoComplete="off" spellCheck={false} onInput={event => mutate(store, d => {
+              d.value = event.currentTarget.value;
+              d.error = undefined;
+            })} />
               </label>
-              {store.error && (
-                <div id={errorID} role="alert" className="-mt-4 text-xs text-v2-state-fg-danger">
+              {store.error && <div id={errorID} role="alert" className="-mt-4 text-xs text-v2-state-fg-danger">
                   {store.error}
-                </div>
-              )}
+                </div>}
               <Button type="submit" variant="contrast" disabled={store.submitting}>
                 {language.t("common.continue")}
               </Button>
-            </form>
-          )}
+            </form>}
         </div>
       </DialogBody>
-    </Dialog>
-  )
+    </Dialog>;
 }

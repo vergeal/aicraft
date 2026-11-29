@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useMemo } from "react"
+import { useMemo, useState } from "react"
 import { createStore } from "@aicraft/ui/react"
 import { createTwoFilesPatch } from "diff"
 import { CurrentSessionProviders } from "../storybook/current-session-story"
@@ -12,7 +12,7 @@ export default {
 }
 export const MixedTools = {
   render: () => {
-    const [open, setOpen] = createSignal(true)
+    const [open, setOpen] = useState(true)
     const tools = [
       storyTool(
         "group_shell",
@@ -94,8 +94,8 @@ export const MixedReasoning = {
     reasoningDefaultOpen: false,
   },
   render: (args: { reasoningDefaultOpen: boolean }) => {
-    const [open, setOpen] = createSignal(true)
-    const [appended, setAppended] = createSignal(false)
+    const [open, setOpen] = useState(true)
+    const [appended, setAppended] = useState(false)
     const parts = useMemo(
       () => [
         storyTool("reasoning_read", "read", "completed", {

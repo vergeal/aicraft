@@ -1,63 +1,48 @@
 /** @jsxImportSource react */
-import { useMemo } from "react"
-import { createStore, mutate, snapshot } from "@aicraft/ui/state"
-import { Keybind } from "@aicraft/ui/keybind"
-import { SearchHighlight, SearchList } from "./search-list"
+import { useMemo } from "react";
+import { createStore, mutate, snapshot } from "@aicraft/ui/state";
+import { Keybind } from "@aicraft/ui/keybind";
+import { SearchHighlight, SearchList } from "./search-list";
 type Row = {
-  id: string
-  section: string
-  title: string
-  description: string
-  keybind?: string[]
-}
-const names = ["Sessions", "Commands", "Settings", "Files", "Models", "Projects", "Servers", "Themes"]
-const words = ["Desktop", "Palette", "Sticky headers", "Command menu", "Session search", "Model selector", "Theme"]
-function SearchListStory(props: { sections: number; rows: number; sticky: boolean; query: string }) {
+  id: string;
+  section: string;
+  title: string;
+  description: string;
+  keybind?: string[];
+};
+const names = ["Sessions", "Commands", "Settings", "Files", "Models", "Projects", "Servers", "Themes"];
+const words = ["Desktop", "Palette", "Sticky headers", "Command menu", "Session search", "Model selector", "Theme"];
+function SearchListStory(props: {
+  sections: number;
+  rows: number;
+  sticky: boolean;
+  query: string;
+}) {
   const store = createStore({
     query: props.query,
-    selected: "",
-  })
-  const rows = useMemo(
-    () =>
-      names.slice(0, Math.max(1, props.sections)).flatMap((section, s) =>
-        Array.from(
-          {
-            length: Math.max(1, props.rows),
-          },
-          (_, index): Row => ({
-            id: `${section}-${index}`,
-            section,
-            title: `${words[(index + s) % words.length]} ${index + 1}`,
-            description: section === "Sessions" ? "opencode" : section,
-            keybind: section === "Commands" && index < 3 ? ["⌥", index % 2 ? "↓" : "↑"] : undefined,
-          }),
-        ),
-      ),
-    [],
-  )
+    selected: ""
+  });
+  const rows = useMemo(() => names.slice(0, Math.max(1, props.sections)).flatMap((section, s) => Array.from({
+    length: Math.max(1, props.rows)
+  }, (_, index): Row => ({
+    id: `${section}-${index}`,
+    section,
+    title: `${words[(index + s) % words.length]} ${index + 1}`,
+    description: section === "Sessions" ? "opencode" : section,
+    keybind: section === "Commands" && index < 3 ? ["⌥", index % 2 ? "↓" : "↑"] : undefined
+  }))), []);
   const visible = useMemo(() => {
-    const query = store.query.trim().toLowerCase()
-    return query ? rows.filter((row) => `${row.title} ${row.description}`.toLowerCase().includes(query)) : rows
-  }, [rows])
-  return (
-    <div
-      className="flex h-[480px] w-[640px] flex-col overflow-hidden rounded-xl bg-v2-background-bg-base shadow-[var(--v2-elevation-floating)]"
-      data-static-headers={props.sticky ? undefined : ""}
-    >
+    const query = store.query.trim().toLowerCase();
+    return query ? rows.filter(row => `${row.title} ${row.description}`.toLowerCase().includes(query)) : rows;
+  }, [rows]);
+  return <div className="flex h-[480px] w-[640px] flex-col overflow-hidden rounded-xl bg-v2-background-bg-base shadow-[var(--v2-elevation-floating)]" data-static-headers={props.sticky ? undefined : ""}>
       <style>{`[data-static-headers] [data-slot="search-list-header"] { position: static; }`}</style>
-      <SearchList
-        query={store.query}
-        onQuery={(query) => setStore("query", query)}
-        placeholder="Search files, commands, and sessions"
-        items={visible}
-        key={(row) => row.id}
-        section={(row) => row.section}
-        header={(row) => row.section}
-        empty="No results"
-        onSelect={(row) => setStore("selected", row.id)}
-      >
-        {(row, attrs) => (
-          <button type="button" {...attrs}>
+      <SearchList query={store.query} onQuery={query => mutate(store, d => {
+      d.query = query;
+    })} placeholder="Search files, commands, and sessions" items={visible} key={row => row.id} section={row => row.section} header={row => row.section} empty="No results" onSelect={row => mutate(store, d => {
+      d.selected = row.id;
+    })}>
+        {(row, attrs) => <button type="button" {...attrs}>
             <span className="flex min-w-0 items-center gap-1.5 text-[13px] leading-4 tracking-[-0.04px]">
               <span className="truncate font-[530] text-v2-text-text-base">
                 <SearchHighlight text={row().title} />
@@ -67,11 +52,9 @@ function SearchListStory(props: { sections: number; rows: number; sticky: boolea
               </span>
             </span>
             {row().keybind && <Keybind keys={row().keybind!} variant="neutral" />}
-          </button>
-        )}
+          </button>}
       </SearchList>
-    </div>
-  )
+    </div>;
 }
 export default {
   title: "UI/Search List",
@@ -81,7 +64,7 @@ export default {
     sections: 4,
     rows: 6,
     sticky: true,
-    query: "",
+    query: ""
   },
   argTypes: {
     sections: {
@@ -89,33 +72,33 @@ export default {
         type: "range",
         min: 1,
         max: 8,
-        step: 1,
-      },
+        step: 1
+      }
     },
     rows: {
       control: {
         type: "range",
         min: 1,
         max: 200,
-        step: 1,
-      },
-    },
-  },
-}
-export const Palette = {}
+        step: 1
+      }
+    }
+  }
+};
+export const Palette = {};
 export const LongLists = {
   args: {
     sections: 6,
-    rows: 120,
-  },
-}
+    rows: 120
+  }
+};
 export const Searching = {
   args: {
-    query: "desk",
-  },
-}
+    query: "desk"
+  }
+};
 export const WithoutStickyHeaders = {
   args: {
-    sticky: false,
-  },
-}
+    sticky: false
+  }
+};

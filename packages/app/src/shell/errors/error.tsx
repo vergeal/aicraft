@@ -297,7 +297,7 @@ export const ErrorPage: Component<ErrorPageProps> = props => {
         })()}
           {updater() && (updateVersion() ? <Button size="large" onClick={installUpdate}>
                   {language.t("error.page.action.updateTo", {
-            updateVersion(): updateVersion()
+            version: updateVersion()
           })}
                 </Button> : <Button size="large" variant="ghost" onClick={checkForUpdates} disabled={["checking", "downloading", "installing"].includes(updater()?.state()?.status ?? "")}>
                   {updater()?.state()?.status === "checking" ? language.t("error.page.action.checking") : language.t("error.page.action.checkUpdates")}
@@ -306,7 +306,7 @@ export const ErrorPage: Component<ErrorPageProps> = props => {
         {store.actionError && <p className="text-xs text-text-danger-base text-center max-w-2xl">{store.actionError}</p>}
         <div className="flex flex-col items-center gap-2 text-xs text-center">
           {platform.version && <p className="text-xs text-text-weak">{language.t("error.page.version", {
-            platform.version: platform.version
+            version: platform.version
           })}</p>}
         </div>
       </div>

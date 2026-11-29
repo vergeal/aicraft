@@ -247,7 +247,7 @@ export function List<T>(
                           data-key={props.key(item)}
                           data-active={props.key(item) === list.active()}
                           data-selected={item === props.current}
-                          onClick={() => props.onSelect?.(item, i())}
+                          onClick={() => props.onSelect?.(item, i)}
                           onKeyDown={handleKey}
                           type="button"
                           onMouseMove={(event) =>

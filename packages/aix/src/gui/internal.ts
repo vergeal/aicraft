@@ -1,8 +1,8 @@
 /** @jsxImportSource react */
 // The window host's internals that the public SDK's helpers read. `gui/host` re-exports them for the hosts; the
 // public `@aicraft/aix/gui` does not.
-import { JSX, createContext } from "react"
-import { Accessor } from "@aicraft/ui/react"
+import { createContext, type JSX } from "react"
+import type { Accessor } from "@aicraft/ui/react"
 import type { Context } from "./context.js"
 import type { Live } from "./core.js"
 import type { PanelFrame } from "./solid.js"

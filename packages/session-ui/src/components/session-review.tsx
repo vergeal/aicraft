@@ -1,663 +1,541 @@
 /** @jsxImportSource react */
-import { createPortal } from "react-dom"
-import { clsx } from "clsx"
-import { Accordion } from "@aicraft/ui/accordion"
-import { Button } from "@aicraft/ui/button"
-import { Menu } from "@aicraft/ui/menu"
-import { SegmentedControl, SegmentedControlItem } from "@aicraft/ui/segmented-control"
-import { DiffChanges } from "@aicraft/ui/diff-changes"
-import { FileIcon } from "@aicraft/ui/file-icon"
-import { Icon } from "@aicraft/ui/icon"
-import { IconButton } from "@aicraft/ui/icon-button"
-import { StickyAccordionHeader } from "@aicraft/ui/sticky-accordion-header"
-import { Tooltip } from "@aicraft/ui/tooltip"
-import { useFileComponent } from "@aicraft/ui/context/file"
-import { useI18n } from "@aicraft/ui/context/i18n"
-import { getDirectory, getFilename } from "@aicraft/util/path"
-import { checksum } from "@aicraft/util/encode"
-import { JSX, useEffect, useMemo, createElement } from "react"
-import { createStore } from "@aicraft/ui/react"
-import { Predicate } from "effect"
-import type { FileDiffInfo } from "@aicraft/client/promise"
-import type { PresentationFileContent, PresentationFileDiff } from "../file-presentation"
-import { PreloadMultiFileDiffResult } from "@pierre/diffs/ssr"
-import { type SelectedLineRange } from "@pierre/diffs"
-import { mediaKindFromPath } from "../pierre/media"
-import { cloneSelectedLineRange, previewSelectedLines } from "../pierre/selection-bridge"
-import { createLineCommentController } from "./line-comment-annotations"
-import type { LineCommentEditorProps } from "./line-comment"
-import { normalize, text, type ViewDiff } from "./session-diff"
-const MAX_DIFF_CHANGED_LINES = 500
-const REVIEW_MOUNT_MARGIN = 300
-export type SessionReviewDiffStyle = "unified" | "split"
+import { createPortal } from "react-dom";
+import { clsx } from "clsx";
+import { Accordion } from "@aicraft/ui/accordion";
+import { Button } from "@aicraft/ui/button";
+import { Menu } from "@aicraft/ui/menu";
+import { SegmentedControl, SegmentedControlItem } from "@aicraft/ui/segmented-control";
+import { DiffChanges } from "@aicraft/ui/diff-changes";
+import { FileIcon } from "@aicraft/ui/file-icon";
+import { Icon } from "@aicraft/ui/icon";
+import { IconButton } from "@aicraft/ui/icon-button";
+import { StickyAccordionHeader } from "@aicraft/ui/sticky-accordion-header";
+import { Tooltip } from "@aicraft/ui/tooltip";
+import { useFileComponent } from "@aicraft/ui/context/file";
+import { useI18n } from "@aicraft/ui/context/i18n";
+import { getDirectory, getFilename } from "@aicraft/util/path";
+import { checksum } from "@aicraft/util/encode";
+import { JSX, useEffect, useMemo, createElement } from "react";
+import { createStore } from "@aicraft/ui/react";
+import { Predicate } from "effect";
+import type { FileDiffInfo } from "@aicraft/client/promise";
+import type { PresentationFileContent, PresentationFileDiff } from "../file-presentation";
+import { PreloadMultiFileDiffResult } from "@pierre/diffs/ssr";
+import { type SelectedLineRange } from "@pierre/diffs";
+import { mediaKindFromPath } from "../pierre/media";
+import { cloneSelectedLineRange, previewSelectedLines } from "../pierre/selection-bridge";
+import { createLineCommentController } from "./line-comment-annotations";
+import type { LineCommentEditorProps } from "./line-comment";
+import { normalize, text, type ViewDiff } from "./session-diff";
+const MAX_DIFF_CHANGED_LINES = 500;
+const REVIEW_MOUNT_MARGIN = 300;
+export type SessionReviewDiffStyle = "unified" | "split";
 export type SessionReviewComment = {
-  id: string
-  file: string
-  selection: SelectedLineRange
-  comment: string
-}
+  id: string;
+  file: string;
+  selection: SelectedLineRange;
+  comment: string;
+};
 export type SessionReviewLineComment = {
-  file: string
-  selection: SelectedLineRange
-  comment: string
-  preview?: string
-}
+  file: string;
+  selection: SelectedLineRange;
+  comment: string;
+  preview?: string;
+};
 export type SessionReviewCommentUpdate = SessionReviewLineComment & {
-  id: string
-}
+  id: string;
+};
 export type SessionReviewCommentDelete = {
-  id: string
-  file: string
-}
+  id: string;
+  file: string;
+};
 export type SessionReviewCommentActions = {
-  moreLabel: string
-  editLabel: string
-  deleteLabel: string
-  saveLabel: string
-}
+  moreLabel: string;
+  editLabel: string;
+  deleteLabel: string;
+  saveLabel: string;
+};
 export type SessionReviewFocus = {
-  file: string
-  id: string
-}
+  file: string;
+  id: string;
+};
 type RawReviewDiff = (PresentationFileDiff | FileDiffInfo) & {
-  preloaded?: PreloadMultiFileDiffResult<unknown, undefined>
-}
-type ReviewDiff = (
-  | (PresentationFileDiff & {
-      file: string
-    })
-  | FileDiffInfo
-) & {
-  preloaded?: PreloadMultiFileDiffResult<unknown, undefined>
-}
+  preloaded?: PreloadMultiFileDiffResult<unknown, undefined>;
+};
+type ReviewDiff = ((PresentationFileDiff & {
+  file: string;
+}) | FileDiffInfo) & {
+  preloaded?: PreloadMultiFileDiffResult<unknown, undefined>;
+};
 export interface SessionReviewProps {
-  title?: JSX.Element
-  empty?: JSX.Element
-  split?: boolean
-  diffStyle?: SessionReviewDiffStyle
-  changeSummary?: boolean
-  overflow?: "wrap" | "scroll"
-  disableLineNumbers?: boolean
-  onDiffStyleChange?: (diffStyle: SessionReviewDiffStyle) => void
-  onDiffRendered?: VoidFunction
-  onLineComment?: (comment: SessionReviewLineComment) => void
-  onLineCommentUpdate?: (comment: SessionReviewCommentUpdate) => void
-  onLineCommentDelete?: (comment: SessionReviewCommentDelete) => void
-  lineCommentActions?: SessionReviewCommentActions
-  comments?: SessionReviewComment[]
-  focusedComment?: SessionReviewFocus | null
-  onFocusedCommentChange?: (focus: SessionReviewFocus | null) => void
-  focusedFile?: string
-  open?: readonly string[]
-  onOpenChange?: (open: string[]) => void
-  scrollRef?: (el: HTMLDivElement) => void
-  onScroll?: JSX.EventHandlerUnion<HTMLDivElement, Event>
-  class?: string
-  classList?: Record<string, boolean | undefined>
+  title?: JSX.Element;
+  empty?: JSX.Element;
+  split?: boolean;
+  diffStyle?: SessionReviewDiffStyle;
+  changeSummary?: boolean;
+  overflow?: "wrap" | "scroll";
+  disableLineNumbers?: boolean;
+  onDiffStyleChange?: (diffStyle: SessionReviewDiffStyle) => void;
+  onDiffRendered?: VoidFunction;
+  onLineComment?: (comment: SessionReviewLineComment) => void;
+  onLineCommentUpdate?: (comment: SessionReviewCommentUpdate) => void;
+  onLineCommentDelete?: (comment: SessionReviewCommentDelete) => void;
+  lineCommentActions?: SessionReviewCommentActions;
+  comments?: SessionReviewComment[];
+  focusedComment?: SessionReviewFocus | null;
+  onFocusedCommentChange?: (focus: SessionReviewFocus | null) => void;
+  focusedFile?: string;
+  open?: readonly string[];
+  onOpenChange?: (open: string[]) => void;
+  scrollRef?: (el: HTMLDivElement) => void;
+  onScroll?: JSX.EventHandlerUnion<HTMLDivElement, Event>;
+  class?: string;
+  classList?: Record<string, boolean | undefined>;
   classes?: {
-    root?: string
-    header?: string
-    container?: string
-  }
-  actions?: JSX.Element
-  diffs: RawReviewDiff[]
-  onViewFile?: (file: string) => void
-  readFile?: (path: string) => Promise<PresentationFileContent | undefined>
-  lineCommentMention?: LineCommentEditorProps["mention"]
+    root?: string;
+    header?: string;
+    container?: string;
+  };
+  actions?: JSX.Element;
+  diffs: RawReviewDiff[];
+  onViewFile?: (file: string) => void;
+  readFile?: (path: string) => Promise<PresentationFileContent | undefined>;
+  lineCommentMention?: LineCommentEditorProps["mention"];
 }
 function ReviewCommentMenu(props: {
-  labels: SessionReviewCommentActions
-  onEdit: VoidFunction
-  onDelete: VoidFunction
+  labels: SessionReviewCommentActions;
+  onEdit: VoidFunction;
+  onDelete: VoidFunction;
 }) {
-  return (
-    <div onMouseDown={(event) => event.stopPropagation()} onClick={(event) => event.stopPropagation()}>
+  return <div onMouseDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()}>
       <Menu appearance="standard" gutter={4} placement="bottom-end">
-        <Menu.Trigger
-          as={IconButton}
-          icon={<Icon name="dot-grid" />}
-          variant="ghost"
-          size="small"
-          className="size-6 rounded-md"
-          aria-label={props.labels.moreLabel}
-        />
-        {createPortal(
-          <Menu.Content>
+        <Menu.Trigger as={IconButton} icon={<Icon name="dot-grid" />} variant="ghost" size="small" className="size-6 rounded-md" aria-label={props.labels.moreLabel} />
+        {createPortal(<Menu.Content>
             <Menu.Item onSelect={props.onEdit}>{props.labels.editLabel}</Menu.Item>
             <Menu.Item onSelect={props.onDelete}>{props.labels.deleteLabel}</Menu.Item>
-          </Menu.Content>,
-          document.body,
-        )}
+          </Menu.Content>, document.body)}
       </Menu>
-    </div>
-  )
+    </div>;
 }
 function diffId(file: string): string | undefined {
-  const sum = checksum(file)
-  if (!sum) return
-  return `session-review-diff-${sum}`
+  const sum = checksum(file);
+  if (!sum) return;
+  return `session-review-diff-${sum}`;
 }
 type SessionReviewSelection = {
-  file: string
-  range: SelectedLineRange
-}
+  file: string;
+  range: SelectedLineRange;
+};
 export const SessionReview = (props: SessionReviewProps) => {
-  let scroll: HTMLDivElement | undefined
-  let focusToken = 0
-  let frame: number | undefined
-  const i18n = useI18n()
-  const fileComponent = useFileComponent()
-  const anchors = new Map<string, HTMLElement>()
-  const nodes = new Map<string, HTMLDivElement>()
-  const [store, setStore] = createStore<{
-    open: string[]
-    visible: Record<string, boolean | undefined>
-    force: Record<string, boolean | undefined>
-    selection: SessionReviewSelection | null
-    commenting: SessionReviewSelection | null
-    opened: SessionReviewFocus | null
+  let scroll: HTMLDivElement | undefined;
+  let focusToken = 0;
+  let frame: number | undefined;
+  const i18n = useI18n();
+  const fileComponent = useFileComponent();
+  const anchors = new Map<string, HTMLElement>();
+  const nodes = new Map<string, HTMLDivElement>();
+  const store = createStore<{
+    open: string[];
+    visible: Record<string, boolean | undefined>;
+    force: Record<string, boolean | undefined>;
+    selection: SessionReviewSelection | null;
+    commenting: SessionReviewSelection | null;
+    opened: SessionReviewFocus | null;
   }>({
     open: [],
     visible: {},
     force: {},
     selection: null,
     commenting: null,
-    opened: null,
-  })
-  const selection = () => store.selection
-  const commenting = () => store.commenting
-  const opened = () => store.opened
-  const itemsMap = useMemo(
-    () =>
-      Object.fromEntries(
-        props.diffs
-          .filter((diff): diff is ReviewDiff => diff.file !== undefined)
-          .map((diff) => [
-            diff.file,
-            {
-              ...normalize(diff),
-              preloaded: diff.preloaded,
-            },
-          ]),
-      ),
-    [],
-  )
-  const files = useMemo(() => props.diffs.map((diff) => diff.file!), [])
+    opened: null
+  });
+  const selection = () => store.selection;
+  const commenting = () => store.commenting;
+  const opened = () => store.opened;
+  const itemsMap = useMemo(() => Object.fromEntries(props.diffs.filter((diff): diff is ReviewDiff => diff.file !== undefined).map(diff => [diff.file, {
+    ...normalize(diff),
+    preloaded: diff.preloaded
+  }])), []);
+  const files = useMemo(() => props.diffs.map(diff => diff.file!), []);
   const grouped = useMemo(() => {
-    const next = new Map<string, SessionReviewComment[]>()
+    const next = new Map<string, SessionReviewComment[]>();
     for (const comment of props.comments ?? []) {
-      const list = next.get(comment.file)
+      const list = next.get(comment.file);
       if (list) {
-        list.push(comment)
-        continue
+        list.push(comment);
+        continue;
       }
-      next.set(comment.file, [comment])
+      next.set(comment.file, [comment]);
     }
-    return next
-  }, [])
-  const hasDiffs = () => files.length > 0
+    return next;
+  }, []);
+  const hasDiffs = () => files.length > 0;
   const syncVisible = () => {
-    frame = undefined
-    if (!scroll) return
-    const root = scroll.getBoundingClientRect()
-    const top = root.top - REVIEW_MOUNT_MARGIN
-    const bottom = root.bottom + REVIEW_MOUNT_MARGIN
-    const openSet = new Set(open)
-    const next: Record<string, boolean> = {}
+    frame = undefined;
+    if (!scroll) return;
+    const root = scroll.getBoundingClientRect();
+    const top = root.top - REVIEW_MOUNT_MARGIN;
+    const bottom = root.bottom + REVIEW_MOUNT_MARGIN;
+    const openSet = new Set(open);
+    const next: Record<string, boolean> = {};
     for (const [file, el] of nodes) {
-      if (!openSet.has(file)) continue
-      const rect = el.getBoundingClientRect()
-      if (rect.bottom < top || rect.top > bottom) continue
-      next[file] = true
+      if (!openSet.has(file)) continue;
+      const rect = el.getBoundingClientRect();
+      if (rect.bottom < top || rect.top > bottom) continue;
+      next[file] = true;
     }
-    const prev = (() => store.visible)()
-    const prevKeys = Object.keys(prev)
-    const nextKeys = Object.keys(next)
-    if (prevKeys.length === nextKeys.length && nextKeys.every((file) => prev[file])) return
-    setStore("visible", next)
-  }
+    const prev = (() => store.visible)();
+    const prevKeys = Object.keys(prev);
+    const nextKeys = Object.keys(next);
+    if (prevKeys.length === nextKeys.length && nextKeys.every(file => prev[file])) return;
+    mutate(store, d => {
+      d.visible = next;
+    });
+  };
   const queue = () => {
-    if (frame !== undefined) return
-    frame = requestAnimationFrame(syncVisible)
-  }
-  const pinned = (file: string) =>
-    props.focusedComment?.file === file ||
-    props.focusedFile === file ||
-    selection()?.file === file ||
-    commenting()?.file === file ||
-    opened()?.file === file
-  const handleScroll: JSX.EventHandler<HTMLDivElement, Event> = (event) => {
-    queue()
-    const next = props.onScroll
-    if (!next) return
-    if (Predicate.isFunction(next)) return next(event)
-    next[0](next[1], event)
-  }
+    if (frame !== undefined) return;
+    frame = requestAnimationFrame(syncVisible);
+  };
+  const pinned = (file: string) => props.focusedComment?.file === file || props.focusedFile === file || selection()?.file === file || commenting()?.file === file || opened()?.file === file;
+  const handleScroll: JSX.EventHandler<HTMLDivElement, Event> = event => {
+    queue();
+    const next = props.onScroll;
+    if (!next) return;
+    if (Predicate.isFunction(next)) return next(event);
+    next[0](next[1], event);
+  };
   useEffect(() => {
     return () => {
-      if (frame === undefined) return
-      cancelAnimationFrame(frame)
-    }
-  }, [])
+      if (frame === undefined) return;
+      cancelAnimationFrame(frame);
+    };
+  }, []);
   useEffect(() => {
-    props.open
-    files
-    queue()
-  }, [files])
+    props.open;
+    files;
+    queue();
+  }, [files]);
   const handleChange = (next: string[]) => {
-    props.onOpenChange?.(next)
-    if (props.open === undefined) setStore("open", next)
-    queue()
-  }
+    props.onOpenChange?.(next);
+    if (props.open === undefined) mutate(store, d => {
+      d.open = next;
+    });
+    queue();
+  };
   const handleExpandOrCollapseAll = () => {
-    const next = open.length > 0 ? [] : files
-    handleChange(next)
-  }
-  const openFileLabel = () => i18n.t("ui.sessionReview.openFile")
-  const selectionSide = (range: SelectedLineRange) => range.endSide ?? range.side ?? "additions"
+    const next = open.length > 0 ? [] : files;
+    handleChange(next);
+  };
+  const openFileLabel = () => i18n.t("ui.sessionReview.openFile");
+  const selectionSide = (range: SelectedLineRange) => range.endSide ?? range.side ?? "additions";
   const selectionPreview = (diff: ViewDiff, range: SelectedLineRange) => {
-    const side = selectionSide(range)
-    const contents = text(diff, side)
-    if (contents.length === 0) return undefined
-    return previewSelectedLines(contents, range)
-  }
+    const side = selectionSide(range);
+    const contents = text(diff, side);
+    if (contents.length === 0) return undefined;
+    return previewSelectedLines(contents, range);
+  };
   useEffect(() => {
-    const focus = props.focusedComment
-    if (!focus) return
-    ;(() => {
-      focusToken++
-      const token = focusToken
-      setStore("opened", focus)
-      const comment = (props.comments ?? []).find((c) => c.file === focus.file && c.id === focus.id)
-      if (comment)
-        setStore("selection", {
+    const focus = props.focusedComment;
+    if (!focus) return;
+    (() => {
+      focusToken++;
+      const token = focusToken;
+      mutate(store, d => {
+        d.opened = focus;
+      });
+      const comment = (props.comments ?? []).find(c => c.file === focus.file && c.id === focus.id);
+      if (comment) mutate(store, d => {
+        d.selection = {
           file: comment.file,
-          range: cloneSelectedLineRange(comment.selection),
-        })
-      const current = open
+          range: cloneSelectedLineRange(comment.selection)
+        };
+      });
+      const current = open;
       if (!current.includes(focus.file)) {
-        handleChange([...current, focus.file])
+        handleChange([...current, focus.file]);
       }
       const scrollTo = (attempt: number) => {
-        if (token !== focusToken) return
-        const root = scroll
-        if (!root) return
-        const wrapper = anchors.get(focus.file)
-        const anchor = wrapper?.querySelector(`[data-comment-id="${focus.id}"]`)
-        const ready =
-          anchor instanceof HTMLElement && anchor.style.pointerEvents !== "none" && anchor.style.opacity !== "0"
-        const target = ready ? anchor : wrapper
+        if (token !== focusToken) return;
+        const root = scroll;
+        if (!root) return;
+        const wrapper = anchors.get(focus.file);
+        const anchor = wrapper?.querySelector(`[data-comment-id="${focus.id}"]`);
+        const ready = anchor instanceof HTMLElement && anchor.style.pointerEvents !== "none" && anchor.style.opacity !== "0";
+        const target = ready ? anchor : wrapper;
         if (!target) {
-          if (attempt >= 120) return
-          requestAnimationFrame(() => scrollTo(attempt + 1))
-          return
+          if (attempt >= 120) return;
+          requestAnimationFrame(() => scrollTo(attempt + 1));
+          return;
         }
-        const rootRect = root.getBoundingClientRect()
-        const targetRect = target.getBoundingClientRect()
-        const offset = targetRect.top - rootRect.top
-        const next = root.scrollTop + offset - rootRect.height / 2 + targetRect.height / 2
-        root.scrollTop = Math.max(0, next)
-        if (ready) return
-        if (attempt >= 120) return
-        requestAnimationFrame(() => scrollTo(attempt + 1))
-      }
-      requestAnimationFrame(() => scrollTo(0))
-      requestAnimationFrame(() => props.onFocusedCommentChange?.(null))
-    })()
-  }, [])
-  return (
-    <div data-component="session-review" className={props.class} classList={props.classList}>
+        const rootRect = root.getBoundingClientRect();
+        const targetRect = target.getBoundingClientRect();
+        const offset = targetRect.top - rootRect.top;
+        const next = root.scrollTop + offset - rootRect.height / 2 + targetRect.height / 2;
+        root.scrollTop = Math.max(0, next);
+        if (ready) return;
+        if (attempt >= 120) return;
+        requestAnimationFrame(() => scrollTo(attempt + 1));
+      };
+      requestAnimationFrame(() => scrollTo(0));
+      requestAnimationFrame(() => props.onFocusedCommentChange?.(null));
+    })();
+  }, []);
+  return <div data-component="session-review" className={props.class} classList={props.classList}>
       <div data-slot="session-review-header" className={props.classes?.header}>
         <div data-slot="session-review-title">
           {props.title === undefined ? i18n.t("ui.sessionReview.title") : props.title}
         </div>
         {hasDiffs() && <DiffChanges appearance="standard" changes={props.diffs} />}
         <div data-slot="session-review-actions">
-          {hasDiffs() && props.onDiffStyleChange && (
-            <SegmentedControl
-              className="session-review-diff-style"
-              value={diffStyle}
-              onChange={(style) => {
-                if (style !== "unified" && style !== "split") return
-                props.onDiffStyleChange?.(style)
-              }}
-            >
-              {(["unified", "split"] as const).map((style) => (
-                <SegmentedControlItem value={style}>
-                  {i18n.t(
-                    style === "unified" ? "ui.sessionReview.diffStyle.unified" : "ui.sessionReview.diffStyle.split",
-                  )}
-                </SegmentedControlItem>
-              ))}
-            </SegmentedControl>
-          )}
-          {hasDiffs() && (
-            <Button
-              size="small"
-              icon="chevron-grabber-vertical"
-              className="shrink-0 whitespace-nowrap justify-start"
-              onClick={handleExpandOrCollapseAll}
-            >
+          {hasDiffs() && props.onDiffStyleChange && <SegmentedControl className="session-review-diff-style" value={diffStyle} onChange={style => {
+          if (style !== "unified" && style !== "split") return;
+          props.onDiffStyleChange?.(style);
+        }}>
+              {(["unified", "split"] as const).map(style => <SegmentedControlItem value={style}>
+                  {i18n.t(style === "unified" ? "ui.sessionReview.diffStyle.unified" : "ui.sessionReview.diffStyle.split")}
+                </SegmentedControlItem>)}
+            </SegmentedControl>}
+          {hasDiffs() && <Button size="small" icon="chevron-grabber-vertical" className="shrink-0 whitespace-nowrap justify-start" onClick={handleExpandOrCollapseAll}>
               {open.length > 0 ? i18n.t("ui.sessionReview.collapseAll") : i18n.t("ui.sessionReview.expandAll")}
-            </Button>
-          )}
+            </Button>}
           {props.actions}
         </div>
       </div>
 
-      <div
-        data-slot="session-review-scroll"
-        data-scrollable
-        ref={(el) => {
-          scroll = el
-          props.scrollRef?.(el)
-          queue()
-        }}
-        onScroll={handleScroll}
-        className={clsx({
-          [props.classes?.root ?? ""]: !!props.classes?.root,
-        })}
-      >
+      <div data-slot="session-review-scroll" data-scrollable ref={el => {
+      scroll = el;
+      props.scrollRef?.(el);
+      queue();
+    }} onScroll={handleScroll} className={clsx({
+      [props.classes?.root ?? ""]: !!props.classes?.root
+    })}>
         <div data-slot="session-review-container" className={props.classes?.container}>
-          {hasDiffs() ? (
-            <div data-slot="session-review-list" className="pb-6">
+          {hasDiffs() ? <div data-slot="session-review-list" className="pb-6">
               <Accordion multiple value={open} onChange={handleChange}>
-                {files.map((file) => {
-                  const diff = () => itemsMap[file]
+                {files.map(file => {
+              const diff = () => itemsMap[file];
 
-                  // binary files have empty diffs that we can't render
-                  const diffCanRender = () => diff().additions !== 0 || diff().deletions !== 0
-                  const expanded = useMemo(() => open.includes(file), [])
-                  const mounted = useMemo(() => expanded && (!!store.visible[file] || pinned(file)), [expanded])
-                  const force = () => !!store.force[file]
-                  const comments = useMemo(() => grouped.get(file) ?? [], [grouped])
-                  const commentedLines = useMemo(() => comments.map((c) => c.selection), [comments])
-                  const beforeText = () => text(diff(), "deletions")
-                  const afterText = () => text(diff(), "additions")
-                  const changedLines = () => diff().additions + diff().deletions
-                  const mediaKind = useMemo(() => mediaKindFromPath(file), [])
-                  const tooLarge = useMemo(() => {
-                    if (!expanded) return false
-                    if (force()) return false
-                    if (mediaKind) return false
-                    return changedLines() > MAX_DIFF_CHANGED_LINES
-                  }, [expanded, mediaKind])
-                  const isAdded = () =>
-                    diff().status === "added" || (beforeText().length === 0 && afterText().length > 0)
-                  const isDeleted = () =>
-                    diff().status === "deleted" || (afterText().length === 0 && beforeText().length > 0)
-                  const selectedLines = useMemo(() => {
-                    const current = selection()
-                    if (!current || current.file !== file) return null
-                    return current.range
-                  }, [])
-                  const draftRange = useMemo(() => {
-                    const current = commenting()
-                    if (!current || current.file !== file) return null
-                    return current.range
-                  }, [])
-                  const commentsUi = createLineCommentController<SessionReviewComment>({
-                    comments,
-                    label: i18n.t("ui.lineComment.submit"),
-                    draftKey: () => file,
-                    mention: props.lineCommentMention,
-                    state: {
-                      opened: () => {
-                        const current = opened()
-                        if (!current || current.file !== file) return null
-                        return current.id
-                      },
-                      setOpened: (id) =>
-                        setStore(
-                          "opened",
-                          id
-                            ? {
-                                file,
-                                id,
-                              }
-                            : null,
-                        ),
-                      selected: selectedLines,
-                      setSelected: (range) =>
-                        setStore(
-                          "selection",
-                          range
-                            ? {
-                                file,
-                                range,
-                              }
-                            : null,
-                        ),
-                      commenting: draftRange,
-                      setCommenting: (range) =>
-                        setStore(
-                          "commenting",
-                          range
-                            ? {
-                                file,
-                                range,
-                              }
-                            : null,
-                        ),
-                    },
-                    getSide: selectionSide,
-                    clearSelectionOnSelectionEndNull: false,
-                    onSubmit: ({ comment, selection }) => {
-                      props.onLineComment?.({
-                        file,
-                        selection,
-                        comment,
-                        preview: selectionPreview(diff(), selection),
-                      })
-                    },
-                    onUpdate: ({ id, comment, selection }) => {
-                      props.onLineCommentUpdate?.({
-                        id,
-                        file,
-                        selection,
-                        comment,
-                        preview: selectionPreview(diff(), selection),
-                      })
-                    },
-                    onDelete: (comment) => {
-                      props.onLineCommentDelete?.({
-                        id: comment.id,
-                        file,
-                      })
-                    },
-                    editSubmitLabel: props.lineCommentActions?.saveLabel,
-                    renderCommentActions: props.lineCommentActions
-                      ? (comment, controls) => (
-                          <ReviewCommentMenu
-                            labels={props.lineCommentActions!}
-                            onEdit={controls.edit}
-                            onDelete={controls.remove}
-                          />
-                        )
-                      : undefined,
+              // binary files have empty diffs that we can't render
+              const diffCanRender = () => diff().additions !== 0 || diff().deletions !== 0;
+              const expanded = useMemo(() => open.includes(file), []);
+              const mounted = useMemo(() => expanded && (!!store.visible[file] || pinned(file)), [expanded]);
+              const force = () => !!store.force[file];
+              const comments = useMemo(() => grouped.get(file) ?? [], [grouped]);
+              const commentedLines = useMemo(() => comments.map(c => c.selection), [comments]);
+              const beforeText = () => text(diff(), "deletions");
+              const afterText = () => text(diff(), "additions");
+              const changedLines = () => diff().additions + diff().deletions;
+              const mediaKind = useMemo(() => mediaKindFromPath(file), []);
+              const tooLarge = useMemo(() => {
+                if (!expanded) return false;
+                if (force()) return false;
+                if (mediaKind) return false;
+                return changedLines() > MAX_DIFF_CHANGED_LINES;
+              }, [expanded, mediaKind]);
+              const isAdded = () => diff().status === "added" || beforeText().length === 0 && afterText().length > 0;
+              const isDeleted = () => diff().status === "deleted" || afterText().length === 0 && beforeText().length > 0;
+              const selectedLines = useMemo(() => {
+                const current = selection();
+                if (!current || current.file !== file) return null;
+                return current.range;
+              }, []);
+              const draftRange = useMemo(() => {
+                const current = commenting();
+                if (!current || current.file !== file) return null;
+                return current.range;
+              }, []);
+              const commentsUi = createLineCommentController<SessionReviewComment>({
+                comments,
+                label: i18n.t("ui.lineComment.submit"),
+                draftKey: () => file,
+                mention: props.lineCommentMention,
+                state: {
+                  opened: () => {
+                    const current = opened();
+                    if (!current || current.file !== file) return null;
+                    return current.id;
+                  },
+                  setOpened: id => mutate(store, d => {
+                    d.opened = id ? {
+                      file,
+                      id
+                    } : null;
+                  }),
+                  selected: selectedLines,
+                  setSelected: range => mutate(store, d => {
+                    d.selection = range ? {
+                      file,
+                      range
+                    } : null;
+                  }),
+                  commenting: draftRange,
+                  setCommenting: range => mutate(store, d => {
+                    d.commenting = range ? {
+                      file,
+                      range
+                    } : null;
                   })
-                  useEffect(() => {
-                    return () => {
-                      anchors.delete(file)
-                      nodes.delete(file)
-                      queue()
-                    }
-                  }, [])
-                  const handleLineSelected = (range: SelectedLineRange | null) => {
-                    if (!props.onLineComment) return
-                    commentsUi.onLineSelected(range)
-                  }
-                  const handleLineSelectionEnd = (range: SelectedLineRange | null) => {
-                    if (!props.onLineComment) return
-                    commentsUi.onLineSelectionEnd(range)
-                  }
-                  const changes = (summary = false) => (
-                    <>
-                      {isAdded() ? (
-                        <div data-slot="session-review-change-group" data-type="added">
+                },
+                getSide: selectionSide,
+                clearSelectionOnSelectionEndNull: false,
+                onSubmit: ({
+                  comment,
+                  selection
+                }) => {
+                  props.onLineComment?.({
+                    file,
+                    selection,
+                    comment,
+                    preview: selectionPreview(diff(), selection)
+                  });
+                },
+                onUpdate: ({
+                  id,
+                  comment,
+                  selection
+                }) => {
+                  props.onLineCommentUpdate?.({
+                    id,
+                    file,
+                    selection,
+                    comment,
+                    preview: selectionPreview(diff(), selection)
+                  });
+                },
+                onDelete: comment => {
+                  props.onLineCommentDelete?.({
+                    id: comment.id,
+                    file
+                  });
+                },
+                editSubmitLabel: props.lineCommentActions?.saveLabel,
+                renderCommentActions: props.lineCommentActions ? (comment, controls) => <ReviewCommentMenu labels={props.lineCommentActions!} onEdit={controls.edit} onDelete={controls.remove} /> : undefined
+              });
+              useEffect(() => {
+                return () => {
+                  anchors.delete(file);
+                  nodes.delete(file);
+                  queue();
+                };
+              }, []);
+              const handleLineSelected = (range: SelectedLineRange | null) => {
+                if (!props.onLineComment) return;
+                commentsUi.onLineSelected(range);
+              };
+              const handleLineSelectionEnd = (range: SelectedLineRange | null) => {
+                if (!props.onLineComment) return;
+                commentsUi.onLineSelectionEnd(range);
+              };
+              const changes = (summary = false) => <>
+                      {isAdded() ? <div data-slot="session-review-change-group" data-type="added">
                           <span data-slot="session-review-change" data-type="added">
                             {i18n.t("ui.sessionReview.change.added")}
                           </span>
                           <DiffChanges appearance="standard" changes={diff()} />
-                        </div>
-                      ) : isDeleted() ? (
-                        <>
+                        </div> : isDeleted() ? <>
                           <span data-slot="session-review-change" data-type="removed">
                             {i18n.t("ui.sessionReview.change.removed")}
                           </span>
                           {summary && <DiffChanges appearance="standard" changes={diff()} />}
-                        </>
-                      ) : !!mediaKind ? (
-                        <span data-slot="session-review-change" data-type="modified">
+                        </> : !!mediaKind ? <span data-slot="session-review-change" data-type="modified">
                           {i18n.t("ui.sessionReview.change.modified")}
-                        </span>
-                      ) : (
-                        <DiffChanges appearance="standard" changes={diff()} />
-                      )}
-                    </>
-                  )
-                  return (
-                    <Accordion.Item
-                      value={diffCanRender() ? file : null!}
-                      id={diffId(file)}
-                      data-file={file}
-                      data-slot="session-review-accordion-item"
-                      data-selected={props.focusedFile === file ? "" : undefined}
-                    >
+                        </span> : <DiffChanges appearance="standard" changes={diff()} />}
+                    </>;
+              return <Accordion.Item value={diffCanRender() ? file : null!} id={diffId(file)} data-file={file} data-slot="session-review-accordion-item" data-selected={props.focusedFile === file ? "" : undefined}>
                       <StickyAccordionHeader>
                         <Accordion.Trigger disabled={!diffCanRender()} className="cursor-default">
                           <div data-slot="session-review-trigger-content">
                             <div data-slot="session-review-file-info">
-                              <FileIcon
-                                node={{
-                                  path: file,
-                                  type: "file",
-                                }}
-                              />
+                              <FileIcon node={{
+                          path: file,
+                          type: "file"
+                        }} />
                               <div data-slot="session-review-file-name-container">
-                                {file.includes("/") && (
-                                  <span data-slot="session-review-directory">{`\u202A${getDirectory(file)}\u202C`}</span>
-                                )}
+                                {file.includes("/") && <span data-slot="session-review-directory">{`\u202A${getDirectory(file)}\u202C`}</span>}
                                 <span data-slot="session-review-filename">{getFilename(file)}</span>
-                                {props.onViewFile && diffCanRender() && !props.changeSummary && (
-                                  <Tooltip appearance="standard" value={openFileLabel()} placement="top" gutter={4}>
-                                    <button
-                                      data-slot="session-review-view-button"
-                                      type="button"
-                                      aria-label={openFileLabel()}
-                                      onClick={(e) => {
-                                        e.stopPropagation()
-                                        props.onViewFile?.(file)
-                                      }}
-                                    >
+                                {props.onViewFile && diffCanRender() && !props.changeSummary && <Tooltip appearance="standard" value={openFileLabel()} placement="top" gutter={4}>
+                                    <button data-slot="session-review-view-button" type="button" aria-label={openFileLabel()} onClick={e => {
+                              e.stopPropagation();
+                              props.onViewFile?.(file);
+                            }}>
                                       <Icon name="open-file" size="small" />
                                     </button>
-                                  </Tooltip>
-                                )}
+                                  </Tooltip>}
                               </div>
                             </div>
                             <div data-slot="session-review-trigger-actions">
                               {(!props.changeSummary || !diffCanRender()) && changes()}
-                              {diffCanRender() && (
-                                <span data-slot="session-review-diff-chevron">
+                              {diffCanRender() && <span data-slot="session-review-diff-chevron">
                                   <Icon name="chevron-down" size="small" />
-                                </span>
-                              )}
+                                </span>}
                             </div>
                           </div>
                         </Accordion.Trigger>
                       </StickyAccordionHeader>
-                      {props.changeSummary && expanded && (
-                        <div data-slot="session-review-change-summary">
+                      {props.changeSummary && expanded && <div data-slot="session-review-change-summary">
                           {changes(true)}
-                          {props.onViewFile && (
-                            <Button
-                              data-slot="session-review-summary-open-file"
-                              size="small"
-                              variant="ghost"
-                              icon="open-file"
-                              onClick={() => props.onViewFile?.(file)}
-                            >
+                          {props.onViewFile && <Button data-slot="session-review-summary-open-file" size="small" variant="ghost" icon="open-file" onClick={() => props.onViewFile?.(file)}>
                               {openFileLabel()}
-                            </Button>
-                          )}
-                        </div>
-                      )}
+                            </Button>}
+                        </div>}
                       <Accordion.Content data-slot="session-review-accordion-content">
-                        <div
-                          data-slot="session-review-diff-wrapper"
-                          ref={(el) => {
-                            anchors.set(file, el)
-                            nodes.set(file, el)
-                            queue()
-                          }}
-                        >
-                          {expanded &&
-                            (!mounted && !tooLarge ? (
-                              <div
-                                data-slot="session-review-diff-placeholder"
-                                className="rounded-lg border border-v2-border-border-muted bg-background-stronger/40"
-                                style={{
-                                  height: "160px",
-                                }}
-                              />
-                            ) : tooLarge ? (
-                              <div data-slot="session-review-large-diff">
+                        <div data-slot="session-review-diff-wrapper" ref={el => {
+                    anchors.set(file, el);
+                    nodes.set(file, el);
+                    queue();
+                  }}>
+                          {expanded && (!mounted && !tooLarge ? <div data-slot="session-review-diff-placeholder" className="rounded-lg border border-v2-border-border-muted bg-background-stronger/40" style={{
+                      height: "160px"
+                    }} /> : tooLarge ? <div data-slot="session-review-large-diff">
                                 <div data-slot="session-review-large-diff-title">
                                   {i18n.t("ui.sessionReview.largeDiff.title")}
                                 </div>
                                 <div data-slot="session-review-large-diff-meta">
                                   {i18n.t("ui.sessionReview.largeDiff.meta", {
-                                    limit: MAX_DIFF_CHANGED_LINES.toLocaleString(),
-                                    current: changedLines().toLocaleString(),
-                                  })}
+                          limit: MAX_DIFF_CHANGED_LINES.toLocaleString(),
+                          current: changedLines().toLocaleString()
+                        })}
                                 </div>
                                 <div data-slot="session-review-large-diff-actions">
-                                  <Button size="normal" variant="neutral" onClick={() => setStore("force", file, true)}>
+                                  <Button size="normal" variant="neutral" onClick={() => mutate(store, d => {
+                          d.force = true;
+                        })}>
                                     {i18n.t("ui.sessionReview.largeDiff.renderAnyway")}
                                   </Button>
                                 </div>
-                              </div>
-                            ) : (
-                              createElement(fileComponent, {
-                                mode: "diff",
-                                fileDiff: diff().fileDiff,
-                                preloadedDiff: diff().preloaded,
-                                diffStyle: diffStyle,
-                                overflow: props.overflow ?? "wrap",
-                                disableLineNumbers: props.disableLineNumbers,
-                                onRendered: () => {
-                                  props.onDiffRendered?.()
-                                },
-                                enableLineSelection: props.onLineComment != null,
-                                enableGutterUtility: props.onLineComment != null,
-                                onLineSelected: handleLineSelected,
-                                onLineSelectionEnd: handleLineSelectionEnd,
-                                annotations: commentsUi.annotations(),
-                                renderAnnotation: commentsUi.renderAnnotation,
-                                renderGutterUtility: props.onLineComment ? commentsUi.renderGutterUtility : undefined,
-                                selectedLines: selectedLines,
-                                commentedLines: commentedLines,
-                                media: {
-                                  mode: "auto",
-                                  path: file,
-                                  deleted: diff().status === "deleted",
-                                  readFile: diff().status === "deleted" ? undefined : props.readFile,
-                                },
-                              })
-                            ))}
+                              </div> : createElement(fileComponent, {
+                      mode: "diff",
+                      fileDiff: diff().fileDiff,
+                      preloadedDiff: diff().preloaded,
+                      diffStyle: diffStyle,
+                      overflow: props.overflow ?? "wrap",
+                      disableLineNumbers: props.disableLineNumbers,
+                      onRendered: () => {
+                        props.onDiffRendered?.();
+                      },
+                      enableLineSelection: props.onLineComment != null,
+                      enableGutterUtility: props.onLineComment != null,
+                      onLineSelected: handleLineSelected,
+                      onLineSelectionEnd: handleLineSelectionEnd,
+                      annotations: commentsUi.annotations(),
+                      renderAnnotation: commentsUi.renderAnnotation,
+                      renderGutterUtility: props.onLineComment ? commentsUi.renderGutterUtility : undefined,
+                      selectedLines: selectedLines,
+                      commentedLines: commentedLines,
+                      media: {
+                        mode: "auto",
+                        path: file,
+                        deleted: diff().status === "deleted",
+                        readFile: diff().status === "deleted" ? undefined : props.readFile
+                      }
+                    }))}
                         </div>
                       </Accordion.Content>
-                    </Accordion.Item>
-                  )
-                })}
+                    </Accordion.Item>;
+            })}
               </Accordion>
-            </div>
-          ) : (
-            props.empty
-          )}
+            </div> : props.empty}
         </div>
       </div>
-    </div>
-  )
-}
+    </div>;
+};

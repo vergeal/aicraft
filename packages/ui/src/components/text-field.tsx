@@ -54,16 +54,12 @@ export function TextField({
 }: TextFieldProps) {
   const i18n = useI18n()
   const [copied, setCopied] = useState(false)
-  const label = () => {
-    if (copied) return i18n.t("ui.textField.copied")
-    if (copyKind === "link") return i18n.t("ui.textField.copyLink")
-    return i18n.t("ui.textField.copyToClipboard")
-  }
-  const icon = () => {
-    if (copied) return "check"
-    if (copyKind === "link") return "link"
-    return "copy"
-  }
+  const copyLabel = copied
+    ? i18n.t("ui.textField.copied")
+    : copyKind === "link"
+      ? i18n.t("ui.textField.copyLink")
+      : i18n.t("ui.textField.copyToClipboard")
+  const copyIcon = copied ? "check" : copyKind === "link" ? "link" : "copy"
   async function handleCopy() {
     const value = value ?? defaultValue ?? ""
     await navigator.clipboard.writeText(value)

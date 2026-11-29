@@ -47,7 +47,8 @@
     "@aicraft/schema": "workspace:*",
     "@aicraft/util": "workspace:*",
     "effect": "catalog:",
-    "gray-matter": "4.0.3"
+    "gray-matter": "4.0.3",
+    "@aicraft/ui": "workspace:*"
   },
   "peerDependencies": {
     "electron": "*",

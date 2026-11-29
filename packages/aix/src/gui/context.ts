@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { Accessor } from "@aicraft/ui/react"
+import type { Accessor } from "@aicraft/ui/react"
 import type {
   BaseContext,
   App,

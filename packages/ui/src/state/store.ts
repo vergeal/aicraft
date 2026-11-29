@@ -38,8 +38,8 @@ export function createStore<T extends object>(initial: T): Store<T> {
  * Kept as its own name because it reads the same at the call site as the Solid
  * code it replaces, which keeps conversion diffs small.
  */
-export function mutate<T extends object>(store: Store<T>, recipe: (draft: Draft<T>) => void) {
-  store.setState((state) => produce(state, recipe))
+export function mutate<T extends object>(store: Store<T>, recipe: (draft: T) => void) {
+  store.setState(produce(store.getState(), recipe as (draft: T) => void))
 }
 
 /** A whole-value replacement, for the `setStore(next)` sites. */
@@ -70,6 +70,9 @@ export function replace<T>(previous: readonly T[], next: readonly T[], by: (item
 export function snapshot<T>(store: Store<T>): T {
   return store.getState()
 }
+
+/** The state type a store carries, for annotating drafts at a call site. */
+export type StoreState<T> = T extends Store<infer S> ? S : never
 
 function shallowEqual(a: unknown, b: unknown) {
   if (Object.is(a, b)) return true

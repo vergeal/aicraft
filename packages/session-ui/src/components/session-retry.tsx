@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useEffect, useMemo } from "react"
+import { useEffect, useMemo, useState } from "react"
 import type { SessionStatus } from "@aicraft/client/promise"
 import { useI18n } from "@aicraft/ui/context/i18n"
 import { Card } from "@aicraft/ui/card"
@@ -13,7 +13,7 @@ export function SessionRetry(props: { status: SessionStatus; show?: boolean }) {
     if (props.status.type !== "retry") return
     return props.status
   }, [])
-  const [seconds, setSeconds] = createSignal(0)
+  const [seconds, setSeconds] = useState(0)
   useEffect(
     on(retry, (current) => {
       if (!current) return

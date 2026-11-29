@@ -30,7 +30,7 @@ function SearchStep(props: {
   onOpen: (url: string) => void
 }) {
   const i18n = useI18n()
-  const [state, setState] = createSignal({
+  const [state, setState] = useState({
     open: false,
     mounted: false,
   })

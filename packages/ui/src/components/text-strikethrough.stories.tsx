@@ -61,7 +61,7 @@ function VariantA(props: { active: boolean; text: string }) {
           height: "1.5px",
           background: "currentColor",
           "transform-origin": "left center",
-          transform: `scaleX(${progress()})`,
+          transform: `scaleX(${progress})`,
           "pointer-events": "none",
         }}
       />
@@ -86,7 +86,7 @@ function VariantD(props: { active: boolean; text: string }) {
         transition: "color 220ms ease",
         "background-image": "linear-gradient(currentColor, currentColor)",
         "background-repeat": "no-repeat",
-        "background-size": `${progress() * 100}% 1.5px`,
+        "background-size": `${progress * 100}% 1.5px`,
         "background-position": "left center",
       }}
     >
@@ -125,7 +125,7 @@ function VariantE(props: { active: boolean; text: string }) {
           "grid-area": "1 / 1",
           "text-decoration": "line-through",
           "pointer-events": "none",
-          "clip-path": `inset(0 ${(1 - progress()) * 100}% 0 0)`,
+          "clip-path": `inset(0 ${(1 - progress) * 100}% 0 0)`,
         }}
       >
         {props.text}
@@ -160,8 +160,8 @@ function VariantF(props: { active: boolean; text: string }) {
   const clipRight = () => {
     const cw = containerWidth()
     const tw = textWidth()
-    if (cw <= 0 || tw <= 0) return `${(1 - progress()) * 100}%`
-    const revealed = progress() * tw
+    if (cw <= 0 || tw <= 0) return `${(1 - progress) * 100}%`
+    const revealed = progress * tw
     const remaining = Math.max(0, cw - revealed)
     return `${remaining}px`
   }

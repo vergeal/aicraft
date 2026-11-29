@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import type { SessionMessageAssistant, SessionMessageShell } from "@aicraft/client/promise"
 import { Match } from "effect"
-import { useMemo } from "react"
+import { useMemo, useState } from "react"
 import { createStore } from "@aicraft/ui/react"
 import { DataProvider } from "../context/data"
 import { SessionShellMessage } from "../tools/tool-renderer"
@@ -82,7 +82,7 @@ export const LiveUserCommand = {
     const [stats, setStats] = createStore({
       reads: 0,
     })
-    const [message, setMessage] = createSignal<SessionMessageShell>({
+    const [message, setMessage] = useState<SessionMessageShell>({
       id: "msg_shell_live",
       type: "shell",
       shellID: "shell_live",

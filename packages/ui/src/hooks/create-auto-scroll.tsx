@@ -73,7 +73,7 @@ export function createAutoScroll(options: AutoScrollOptions) {
   }
   const scrollToBottom = (force: boolean) => {
     if (!force && !active()) return
-    if (force && store.userScrolled) setStore("userScrolled", false)
+    if (force && store.userScrolled) mutate(store, (d) => { d.userScrolled = false })
     const el = store.scrollRef
     if (!el) return
     if (!force && store.userScrolled) return
@@ -91,11 +91,11 @@ export function createAutoScroll(options: AutoScrollOptions) {
     const el = store.scrollRef
     if (!el) return
     if (!canScroll(el)) {
-      if (store.userScrolled) setStore("userScrolled", false)
+      if (store.userScrolled) mutate(store, (d) => { d.userScrolled = false })
       return
     }
     if (store.userScrolled) return
-    setStore("userScrolled", true)
+    mutate(store, (d) => { d.userScrolled = true })
     options.onUserInteracted?.()
   }
   const handleWheel = (e: WheelEvent) => {
@@ -113,11 +113,11 @@ export function createAutoScroll(options: AutoScrollOptions) {
     const el = store.scrollRef
     if (!el) return
     if (!canScroll(el)) {
-      if (store.userScrolled) setStore("userScrolled", false)
+      if (store.userScrolled) mutate(store, (d) => { d.userScrolled = false })
       return
     }
     if (distanceFromBottom(el) < threshold()) {
-      if (store.userScrolled) setStore("userScrolled", false)
+      if (store.userScrolled) mutate(store, (d) => { d.userScrolled = false })
       return
     }
 
@@ -152,7 +152,7 @@ export function createAutoScroll(options: AutoScrollOptions) {
     () => {
       const el = store.scrollRef
       if (el && !canScroll(el)) {
-        if (store.userScrolled) setStore("userScrolled", false)
+        if (store.userScrolled) mutate(store, (d) => { d.userScrolled = false })
         return
       }
       if (!active()) return
@@ -219,13 +219,13 @@ export function createAutoScroll(options: AutoScrollOptions) {
     }
   }, [])
   return {
-    scrollRef: (el: HTMLElement | undefined) => setStore("scrollRef", el),
-    contentRef: (el: HTMLElement | undefined) => setStore("contentRef", el),
+    scrollRef: (el: HTMLElement | undefined) => mutate(store, (d) => { d.scrollRef = el }),
+    contentRef: (el: HTMLElement | undefined) => mutate(store, (d) => { d.contentRef = el }),
     handleScroll,
     handleInteraction,
     pause: stop,
     resume: () => {
-      if (store.userScrolled) setStore("userScrolled", false)
+      if (store.userScrolled) mutate(store, (d) => { d.userScrolled = false })
       scrollToBottom(true)
     },
     scrollToBottom: () => scrollToBottom(false),

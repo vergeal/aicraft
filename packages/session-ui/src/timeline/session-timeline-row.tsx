@@ -9,7 +9,7 @@ import type {
 import { useI18n } from "@aicraft/ui/context/i18n"
 import { SessionTurn } from "@aicraft/util/session-turn"
 import { Predicate } from "effect"
-import { JSX, useEffect, useMemo, createElement } from "react"
+import { JSX, useEffect, useMemo, createElement, useState } from "react"
 import { Accessor } from "@aicraft/ui/react"
 import { DiffChanges } from "@aicraft/ui/diff-changes"
 import { Icon } from "@aicraft/ui/icon"
@@ -256,7 +256,7 @@ export function createSessionTimelineRowRenderer(input: {
     const live = useMemo(() => items.some((item) => running(item.content)), [items])
 
     // The entry opens itself while something runs, and stays open once it settles so the output stays in place.
-    const [openedLive, setOpenedLive] = createSignal(false)
+    const [openedLive, setOpenedLive] = useState(false)
     useEffect(() => {
       if (live) setOpenedLive(true)
     }, [live])
@@ -313,7 +313,7 @@ export function createSessionTimelineRowRenderer(input: {
                 const itemKey = () => `${disclosureKey}:tool:${item().ref.partID}`
                 const itemRunning = () => running(tool())
                 // A command opens itself while it runs and keeps its output in place once it settles.
-                const [ranLive, setRanLive] = createSignal(false)
+                const [ranLive, setRanLive] = useState(false)
                 useEffect(() => {
                   if (itemRunning()) setRanLive(true)
                 }, [])

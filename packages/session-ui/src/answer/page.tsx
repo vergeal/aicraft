@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
-import { JSX, createContext, useContext, useEffect, useId, useMemo } from "react"
-import { createStore } from "@aicraft/ui/react"
+import { JSX, createContext, useContext, useEffect, useId, useMemo, useState } from "react"
+import { createStore, mutate, snapshot } from "@aicraft/ui/state"
 import { Predicate } from "effect"
 import {
   mediaHashFromUri,
@@ -453,7 +453,7 @@ function processTitle(i18n: ReturnType<typeof useI18n>, group: TimelineGroup) {
   const continuation = (label: string) => label.charAt(0).toLowerCase() + label.slice(1)
   const second = rest[0]
   if (second === undefined) return first
-  if (rest.length === 1) {
+  if (length === 1) {
     const prefix = i18n.t("ui.answer.step.sharedPrefix")
     const shared = prefix !== "" && first.startsWith(prefix) && second.startsWith(prefix)
     return i18n.t("ui.answer.step.joinTwo", {
@@ -461,7 +461,7 @@ function processTitle(i18n: ReturnType<typeof useI18n>, group: TimelineGroup) {
       second: continuation(shared ? second.slice(prefix.length) : second),
     })
   }
-  const title = [first, ...rest.map(continuation)].join(i18n.t("ui.answer.step.comma"))
+  const title = [first, ...map(continuation)].join(i18n.t("ui.answer.step.comma"))
   return group.counts.length > 3
     ? i18n.t("ui.answer.step.more", {
         title,
@@ -518,7 +518,7 @@ export function AnswerPage(props: AnswerPageProps) {
   // A streamed delta arrives many times a second, and every one of them would reproject the whole transcript. The
   // projection is linear in the transcript, so a long session would spend the frame budget on snapshots nobody sees.
   // Fold the deltas into one projection per animation frame; the reader still gets every new state, just once per paint.
-  const [messages, setMessages] = createSignal<readonly SessionMessageInfo[]>(props.messages())
+  const [messages, setMessages] = useState<readonly SessionMessageInfo[]>(props.messages())
   let latestMessages = props.messages()
   let messagesQueued = false
   useEffect(() => {
@@ -558,19 +558,16 @@ export function AnswerPage(props: AnswerPageProps) {
     }),
     [assistantByID, closingReplyKey],
   )
-  const [folded, setFolded] = createStore<Record<string, boolean | undefined>>({})
-  const [openGroups, setOpenGroups] = createStore<Record<string, boolean | undefined>>({})
+  const foldedStore = createStore<Record<string, boolean | undefined>>({})
+  const openGroupsStore = createStore<Record<string, boolean | undefined>>({})
   // Row disclosures live here rather than in the row components: streamed projection rebuilds those
   // components, and local state would come back closed.
-  const [openRows, setOpenRows] = createStore<Record<string, boolean | undefined>>({})
-  const [now, setNow] = createSignal(Date.now())
+  const openRowsStore = createStore<Record<string, boolean | undefined>>({})
+  const [now, setNow] = useState(Date.now())
   // A mode change resets the transcript layout, including the groups the reader opened.
-  useEffect(
-    on(
-      () => props.view,
-      () => setOpenGroups({}),
-    ),
-  )
+  useEffect(() => {
+    mutate(openGroupsStore, (d) => { for (const k of Object.keys(d)) delete d[k] })
+  }, [props.view])
   const entryKey = (entry: TimelineEntry) => (entry.kind === "fold" ? entry.key : `node:${entry.key}`)
   const entries = useMemo(() => snapshot.entries, [snapshot])
   const keys = useMemo(() => entries.map(entryKey), [entries])
@@ -618,7 +615,7 @@ export function AnswerPage(props: AnswerPageProps) {
     if (!entry || entry.kind !== "fold" || !key) return false
     const value = snapshot.turns.get(entry.turn)
     if (!value || value.status !== "closed" || view === "verbose") return false
-    const explicit = folded[key]
+    const explicit = snapshot(foldedStore)[key]
     if (explicit !== undefined) return explicit
     if ((props.collapseTiming ?? "completion") === "next-input" && entry.turn === lastTurn()) return false
     return true
@@ -649,7 +646,7 @@ export function AnswerPage(props: AnswerPageProps) {
         offset: number
       }
     | undefined
-  const [restoreState, setRestoreState] = createSignal<RestoreState>(createRestoreState())
+  const [restoreState, setRestoreState] = useState<RestoreState>(createRestoreState())
   // How long a restore waits for the remembered row to appear before it gives up and lands at the end. A row already
   // in the DOM never comes here: it lands at once, clamped or not, and the host holds its screen position through
   // every later height change. The watchdog only bounds a hung anchor fetch or a row that never arrived.
@@ -940,9 +937,9 @@ export function AnswerPage(props: AnswerPageProps) {
             view={view}
             foldedReplies={props.foldedReplies ?? "final"}
             now={now}
-            groupOpen={(key) => openGroups[key]}
-            toggleGroup={(key, next) => setOpenGroups(key, next)}
-            onToggle={() => setFolded(key, !isFolded(key))}
+            groupOpen={(key) => snapshot(openGroupsStore)[key]}
+            toggleGroup={(key, next) => mutate(openGroupsStore, (d) => { d[key] = next })}
+            onToggle={() => mutate(foldedStore, (d) => { d[key] = !isFolded(key) })}
           />
         )}
       </div>
@@ -967,9 +964,9 @@ export function AnswerPage(props: AnswerPageProps) {
       foldOfChild.get(group?.[0] ?? node.key) ??
       foldKeys.get(node.turn)
     if (!entry) return false
-    setFolded(entry, false)
-    if (group) setOpenGroups(group[0], true)
-    setOpenRows(node.key, true)
+    mutate(foldedStore, (d) => { d[entry] = false })
+    if (group) mutate(openGroupsStore, (d) => { d[group[0]] = true })
+    mutate(openRowsStore, (d) => { d[node.key] = true })
     requestAnimationFrame(() =>
       requestAnimationFrame(() => {
         const row = [...root.querySelectorAll<HTMLElement>("[data-timeline-part-id], [data-message-id]")].find(
@@ -996,8 +993,8 @@ export function AnswerPage(props: AnswerPageProps) {
       >
         <RowDisclosureContext.Provider
           value={{
-            open: (key) => openRows[key],
-            toggle: (key, next) => setOpenRows(key, next),
+            open: (key) => snapshot(openRowsStore)[key],
+            toggle: (key, next) => mutate(openRowsStore, (d) => { d[key] = next }),
           }}
         >
           <div className={`answer-scope flex flex-col ${props.class ?? ""}`} data-component="answer-page">
@@ -1271,11 +1268,11 @@ function GroupSeat(props: {
   let body: HTMLDivElement | undefined
   let scrolled: HTMLDivElement | undefined
   let observer: ResizeObserver | undefined
-  const [edges, setEdges] = createSignal({
+  const [edges, setEdges] = useState({
     up: false,
     down: false,
   })
-  const [overflowing, setOverflowing] = createSignal(false)
+  const [overflowing, setOverflowing] = useState(false)
 
   // Every open group's body is the scrollport, running or settled; verbose lays rows out flat, so it keeps the cap
   // off. No size threshold: a short group simply does not overflow its cap, so it looks exactly as it did before.
@@ -1286,7 +1283,7 @@ function GroupSeat(props: {
 
   // Follow intent, not an animation: a running group stays at its newest row while content grows, and the reader
   // takes it over simply by scrolling away from the bottom. A settled group never moves on its own.
-  const [following, setFollowing] = createSignal(!props.group.closed)
+  const [following, setFollowing] = useState(!props.group.closed)
   const stick = () => {
     const element = body
     if (!element || !following) return
@@ -1591,7 +1588,7 @@ function ReplyFooter(props: { node: TimelineNode; text: string }) {
   const actions = useContext(MessageActionsContext)
   const message = useMemo(() => (props.node.messageID ? meta.assistant(props.node.messageID) : undefined), [])
   const closing = () => meta.closingReply(props.node.turn) === props.node.key
-  const [copied, setCopied] = createSignal(false)
+  const [copied, setCopied] = useState(false)
   const copy = async () => {
     if (!(await writeClipboard(props.text))) return
     setCopied(true)
@@ -1703,7 +1700,7 @@ function InputBubble(props: {
   // The reader's disclosure lives in the page's store, so a streamed projection rebuild keeps it open.
   const expanded = () => rows?.open(props.cacheKey) === true
   // Hard line breaks are a floor on the laid-out lines, so most long prompts fold before the bubble is measured.
-  const [lines, setLines] = createSignal(props.text.trimEnd().split("\n").length)
+  const [lines, setLines] = useState(props.text.trimEnd().split("\n").length)
   const long = () => lines > INPUT_FOLD.over
   const folded = () => long() && !expanded()
   const pictures = () => attachments.filter((file) => file.mime.startsWith("image/"))
@@ -1974,7 +1971,7 @@ function ErrorRow(props: { text: string }) {
 /** A scheduled retry stays one line: the attempt it is on, shimmering while it waits, with the provider's reason behind a button. */
 function RetryRow(props: { attempt: number; text: string }) {
   const i18n = useI18n()
-  const [copied, setCopied] = createSignal(false)
+  const [copied, setCopied] = useState(false)
   let copyTimer: number | undefined
   useEffect(() => {
     return () => {
@@ -2500,8 +2497,8 @@ function ReasoningRow(props: {
   // as the reader scrolls away from the bottom, the same intent rule a step panel uses.
   let reasoningBody: HTMLDivElement | undefined
   let reasoningObserver: ResizeObserver | undefined
-  const [reasoningFollowing, setReasoningFollowing] = createSignal(streaming())
-  const [reasoningEdges, setReasoningEdges] = createSignal({
+  const [reasoningFollowing, setReasoningFollowing] = useState(streaming())
+  const [reasoningEdges, setReasoningEdges] = useState({
     up: false,
     down: false,
   })
@@ -2639,7 +2636,7 @@ function ToolRow(props: {
   const running = () => props.tool.state.status === "running" || props.tool.state.status === "streaming"
   // Kept outside the component so a streamed rebuild does not close the row the reader opened.
   const expanded = () => props.rowOpen ?? false
-  const [copied, setCopied] = createSignal(false)
+  const [copied, setCopied] = useState(false)
   let copyTimer: number | undefined
 
   // The tool declares its own mark; parts recorded before that field resolve by name, and only an unknown one falls back.
@@ -2930,8 +2927,8 @@ function useImageUrl(
 ) {
   const markdown = useMarkdown()
   const data = useContext(DataContext)
-  const [url, setUrl] = createSignal<string>()
-  const [broken, setBroken] = createSignal(false)
+  const [url, setUrl] = useState<string>()
+  const [broken, setBroken] = useState(false)
   let objectUrl: string | undefined
   useEffect(() => {
     const current = source()

@@ -53,7 +53,7 @@ export const ProjectKnowledge: Component<{
       {info && <>
             <span>{language.t(`project.settings.knowledge.status.${info.status}`)}</span>
             {info.model && <span>{language.t("project.settings.knowledge.model", {
-          info.model: info.model
+          model: info.model
         })}</span>}
             {info.indexedAt && <span>
                   {language.t("project.settings.knowledge.indexedAt", {

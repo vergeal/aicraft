@@ -195,7 +195,7 @@ const content = parts.flatMap<SessionMessageAssistant["content"][number]>((part)
 })
 export const UsedGroup = {
   render: (args: { width: number }) => {
-    const [open, setOpen] = createSignal(true)
+    const [open, setOpen] = useState(true)
     return (
       <section
         style={{

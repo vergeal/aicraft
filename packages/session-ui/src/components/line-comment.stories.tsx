@@ -59,7 +59,7 @@ export const Default = {
 }
 export const Editor = {
   render: () => {
-    const [value, setValue] = createSignal("Add context for this change.")
+    const [value, setValue] = useState("Add context for this change.")
     return (
       <div
         style={{

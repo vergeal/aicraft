@@ -1,60 +1,53 @@
 /** @jsxImportSource react */
-import { Button } from "@aicraft/ui/button"
-import { useDialog } from "@aicraft/ui/context/dialog"
-import { Dialog, DialogFooter, DialogHeader, DialogTitleGroup } from "@aicraft/ui/dialog"
-import { createStore } from "@aicraft/ui/react"
-import { useLanguage } from "@/runtime/i18n/language"
-import { sessionTitle } from "@/session/title"
-function DeleteSessionStory(props: { sessionTitle?: string }) {
-  const dialog = useDialog()
-  const language = useLanguage()
-  const [store, setStore] = createStore({
-    status: "Session active",
-  })
-  const open = () =>
-    void dialog.show(() => (
-      <Dialog fit>
+import { Button } from "@aicraft/ui/button";
+import { useDialog } from "@aicraft/ui/context/dialog";
+import { Dialog, DialogFooter, DialogHeader, DialogTitleGroup } from "@aicraft/ui/dialog";
+import { createStore } from "@aicraft/ui/react";
+import { useLanguage } from "@/runtime/i18n/language";
+import { sessionTitle } from "@/session/title";
+function DeleteSessionStory(props: {
+  sessionTitle?: string;
+}) {
+  const dialog = useDialog();
+  const language = useLanguage();
+  const store = createStore({
+    status: "Session active"
+  });
+  const open = () => void dialog.show(() => <Dialog fit>
         <DialogHeader hideClose>
-          <DialogTitleGroup
-            title={language.t("session.delete.title")}
-            description={language.t("session.delete.confirm", {
-              name: sessionTitle(props.sessionTitle) ?? language.t("command.session.new"),
-            })}
-          />
+          <DialogTitleGroup title={language.t("session.delete.title")} description={language.t("session.delete.confirm", {
+        name: sessionTitle(props.sessionTitle) ?? language.t("command.session.new")
+      })} />
         </DialogHeader>
         <DialogFooter>
           <Button variant="neutral" autoFocus onClick={() => dialog.close()}>
             {language.t("common.cancel")}
           </Button>
-          <Button
-            variant="danger"
-            onClick={() => {
-              setStore("status", "Session deleted")
-              dialog.close()
-            }}
-          >
+          <Button variant="danger" onClick={() => {
+        mutate(store, d => {
+          d.status = "Session deleted";
+        });
+        dialog.close();
+      }}>
             {language.t("session.delete.button")}
           </Button>
         </DialogFooter>
-      </Dialog>
-    ))
-  onMount(open)
-  return (
-    <div className="flex flex-col items-start gap-3">
+      </Dialog>);
+  onMount(open);
+  return <div className="flex flex-col items-start gap-3">
       <Button variant="neutral" onClick={open}>
         Open delete session dialog
       </Button>
       <p role="status">{store.status}</p>
-    </div>
-  )
+    </div>;
 }
 export default {
   title: "App/Dialogs/Delete Session",
-  id: "app-dialog-delete-session",
-}
+  id: "app-dialog-delete-session"
+};
 export const Default = {
-  render: () => <DeleteSessionStory sessionTitle="Refactor the dialog primitives" />,
-}
+  render: () => <DeleteSessionStory sessionTitle="Refactor the dialog primitives" />
+};
 export const Untitled = {
-  render: () => <DeleteSessionStory />,
-}
+  render: () => <DeleteSessionStory />
+};

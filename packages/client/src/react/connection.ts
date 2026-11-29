@@ -1,5 +1,6 @@
 /** @jsxImportSource react */
-import { createStore } from "@aicraft/ui/react"
+import { createStore, mutate, snapshot } from "./store"
+import { useEffect, useMemo, useState } from "react"
 import type { AicraftClient, AicraftEvent } from "../promise"
 export type ClientConnectionStatus = "connected" | "connecting" | "reconnecting"
 export type ClientConnectionEvent = {
@@ -43,14 +44,17 @@ export function createClientConnection(initialApi: AicraftClient, options: Clien
   const abort = new AbortController()
   const history: ClientConnectionEvent[] = []
   const idleTimeout = options.idleTimeout ?? defaultIdleTimeout
-  const [connection, setConnection] = createStore<{
+  type ConnectionState = {
     status: ClientConnectionStatus
     attempt: number
     error?: string
-  }>({
+  }
+  const connectionStore = createStore<ConnectionState>({
     status: "connecting",
     attempt: 0,
   })
+  const connection = () => snapshot(connectionStore)
+  const setConnection = (next: ConnectionState) => mutate(connectionStore, (d) => Object.assign(d, next))
   let api = initialApi
   let pending: AicraftEvent[] = []
   let flushTimer: ReturnType<typeof setTimeout> | undefined
@@ -277,7 +281,7 @@ export function createClientConnection(initialApi: AicraftClient, options: Clien
 
   // Drop the live request so the reconnect loop replaces it now instead of waiting for the idle watchdog.
   function resync(reason: string) {
-    if (!started || connection.status !== "connected") return
+    if (!started || connection().status !== "connected") return
     options.log?.info?.("event stream resync", {
       reason,
       idle: Date.now() - lastActivity,
@@ -319,9 +323,9 @@ export function createClientConnection(initialApi: AicraftClient, options: Clien
     }
   }, [])
   return {
-    status: () => connection.status,
-    attempt: () => connection.attempt,
-    error: () => connection.error,
+    status: () => connection().status,
+    attempt: () => connection().attempt,
+    error: () => connection().error,
     internal: {
       history: () => history.slice(),
       resync,

@@ -7,7 +7,7 @@ import type { SessionUserPresentation } from "../timeline/session-timeline"
 import { SessionTimeline } from "../timeline/session-timeline"
 import { FileComponentProvider } from "@aicraft/ui/context/file"
 import { Button } from "@aicraft/ui/button"
-import { JSX, useMemo } from "react"
+import { JSX, useMemo, useState } from "react"
 import type { TimelineDetail } from "../timeline/detail"
 import { CURRENT_SESSION_ID, STORY_TIME } from "./current-session-fixtures"
 export function CurrentSessionProviders(props: {
@@ -140,8 +140,8 @@ export function CurrentSessionTimelineStory(props: {
 }) {
   // Inline story documents rebuild their messages on every prop read, and the timeline projection keys text by identity.
   const document = useMemo(() => props.document, [])
-  const [revision, setRevision] = createSignal(1)
-  const [activity, setActivity] = createSignal("No local action")
+  const [revision, setRevision] = useState(1)
+  const [activity, setActivity] = useState("No local action")
   const actions = {
     openAttachment: (file) => {
       setActivity(`Opened ${file.name ?? file.mime}`)

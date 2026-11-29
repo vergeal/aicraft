@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
-import { useContext } from "react"
-import { Accessor, Component } from "@aicraft/ui/react"
+import { createElement, useContext } from "react"
+import type { Accessor, Component } from "@aicraft/ui/react"
 import type { Context, SetupContext } from "./context.js"
 import type { Declarations } from "./declarations.js"
 import { DrawerContext, PanelContext, PluginContext } from "./internal.js"
@@ -41,13 +41,7 @@ export function usePlugin<D extends Declarations = never>() {
  */
 export function bindPlugin<P extends object>(component: Component<P>): Component<P> {
   const context = usePlugin()
-  return (props) =>
-    createComponent(PluginContext.Provider, {
-      value: context,
-      get children() {
-        return createComponent(component, props)
-      },
-    })
+  return (props) => createElement(PluginContext.Provider, { value: context }, createElement(component, props))
 }
 
 /** The inner sidebar preference every side panel shares, as `PanelFrame.sidebar`. */

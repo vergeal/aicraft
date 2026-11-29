@@ -1011,7 +1011,7 @@ function SiteInformation(props: {
             </SiteRow><SiteRow icon="outline-eye-slash" title={plugin.t("site.permissions")} detail={plugin.t("site.permissions.description")} /></>}
           <SiteRow icon="select-element" title={plugin.t("site.agent")} detail={plugin.t("site.agent.description")} />
           {props.server && <SiteRow icon="server" title={plugin.t("site.network", {
-        props.server: props.server
+        server: props.server
       })} />}
         </Popover.Content>, document.body)}
     </Popover>;

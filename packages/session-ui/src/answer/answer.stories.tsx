@@ -1571,7 +1571,7 @@ export const EditRunning = {
 }
 export const EditDiff = {
   render: () => {
-    const [opened, setOpened] = createSignal("")
+    const [opened, setOpened] = useState("")
     return (
       <div className="h-dvh">
         <AnswerPage messages={() => editedFile} onOpenFile={setOpened} />
@@ -1697,8 +1697,8 @@ const longSession: SessionMessageInfo[] = Array.from(
 ).flat()
 export const Windowed = {
   render: () => {
-    const [viewport, setViewport] = createSignal<HTMLDivElement>()
-    const [active, setActive] = createSignal(true)
+    const [viewport, setViewport] = useState<HTMLDivElement>()
+    const [active, setActive] = useState(true)
     // Mirrors the host: the page reports the row under the top edge and the host remembers it across activations.
     let saved:
       | {
@@ -1730,7 +1730,7 @@ export const Windowed = {
 // A remembered row opens the page at that row instead of the first message.
 export const WindowedRestore = {
   render: () => {
-    const [viewport, setViewport] = createSignal<HTMLDivElement>()
+    const [viewport, setViewport] = useState<HTMLDivElement>()
     const restore = {
       key: "node:input:msg_user_long_29",
       offset: 0,
@@ -1747,7 +1747,7 @@ export const WindowedRestore = {
 // top row it lands on: doing that replaces the reader's place and every later activation opens at the first message.
 export const WindowedRestoreUnreachable = {
   render: () => {
-    const [viewport, setViewport] = createSignal<HTMLDivElement>()
+    const [viewport, setViewport] = useState<HTMLDivElement>()
     const restore = {
       key: "node:input:msg_user_long_39",
       offset: 200_000,
@@ -1822,8 +1822,8 @@ const readingFinished: SessionMessageInfo[] = [
 ]
 export const ReaderOpenedStep = {
   render: () => {
-    const [viewport, setViewport] = createSignal<HTMLDivElement>()
-    const [finished, setFinished] = createSignal(false)
+    const [viewport, setViewport] = useState<HTMLDivElement>()
+    const [finished, setFinished] = useState(false)
     ;(
       globalThis as unknown as {
         __finishAnswerTurn?: () => void

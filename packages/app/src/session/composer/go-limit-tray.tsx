@@ -89,7 +89,7 @@ export function SessionGoLimitTray(props: {
           <div className="min-w-0 flex-1 truncate text-[13px] font-[440] leading-[var(--line-height-compact)] text-v2-text-text-muted [font-variant-numeric:tabular-nums]">
             <span className="font-[530] text-v2-text-text-base">{title()}</span>
             {current.reset && <> {language.t("session.goLimit.reset", {
-            current.reset: current.reset
+            reset: current.reset
           })}</>}
           </div>
           <div className="flex shrink-0 items-center gap-1">

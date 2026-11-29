@@ -9,7 +9,7 @@ import { Tooltip } from "@aicraft/ui/tooltip"
 import type { SessionReviewDiffStyle } from "../../components/session-review"
 import { ResizeHandle } from "@aicraft/ui/resize-handle"
 import { useLocale } from "@aicraft/ui/react"
-import { JSX, useEffect, useMemo } from "react"
+import { JSX, useEffect, useMemo, useState } from "react"
 import { getWorkerPool } from "../../pierre/worker"
 import { SessionFilePanelV2, SessionFilePanelV2Empty } from "./session-file-panel-v2"
 export const SESSION_REVIEW_V2_SIDEBAR_WIDTH_DEFAULT = 240
@@ -58,7 +58,7 @@ export type SessionReviewV2SidebarProps = {
 }
 export function SessionReviewV2Sidebar(props: SessionReviewV2SidebarProps) {
   const i18n = useI18n()
-  const [resizing, setResizing] = createSignal(false)
+  const [resizing, setResizing] = useState(false)
   useEffect(() => {
     if (!resizing) return
     const stop = () => setResizing(false)

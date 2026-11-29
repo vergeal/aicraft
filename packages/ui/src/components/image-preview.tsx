@@ -436,16 +436,10 @@ export function ImagePreview(props: ImagePreviewProps) {
     if (stage === "pending") return void reveal()
     if (holder && !course) place(fitted())
   }
-  useResizeObserver(() => [viewport, image], measure)
-  useEffect(
-    on(
-      () => props.src,
-      () => follow(FIT_VIEW),
-      {
-        defer: true,
-      },
-    ),
-  )
+  useResizeObserver([viewport, image], measure)
+  useEffect(() => {
+    follow(FIT_VIEW)
+  }, [props.src])
   const detail = (event: MouseEvent) => {
     if (goal.scale > 1) return ease(FIT_VIEW)
     ease(zoomAt(goal, detailScale(fitRatio), point(event), bounds()))

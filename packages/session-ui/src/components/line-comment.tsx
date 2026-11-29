@@ -2,7 +2,7 @@
 import { clsx } from "clsx"
 import { useFilteredList } from "@aicraft/ui/hooks"
 import { getDirectory, getFilename } from "@aicraft/util/path"
-import { JSX, useEffect } from "react"
+import { JSX, useEffect, useState } from "react"
 import { Button } from "@aicraft/ui/button"
 import { FileIcon } from "@aicraft/ui/file-icon"
 import { Icon } from "@aicraft/ui/icon"
@@ -169,7 +169,7 @@ export const LineCommentEditor = ({
   const refs = {
     textarea: undefined as HTMLTextAreaElement | undefined,
   }
-  const [open, setOpen] = createSignal(false)
+  const [open, setOpen] = useState(false)
   function selectMention(
     item:
       | {

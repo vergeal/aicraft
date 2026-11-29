@@ -63,6 +63,7 @@
         "@aicraft/client": "workspace:*",
         "@aicraft/protocol": "workspace:*",
         "@aicraft/schema": "workspace:*",
+        "@aicraft/ui": "workspace:*",
         "@aicraft/util": "workspace:*",
         "effect": "catalog:",
         "gray-matter": "4.0.3",
@@ -202,6 +203,8 @@
       "dependencies": {
         "@aicraft/protocol": "workspace:*",
         "@aicraft/schema": "workspace:*",
+        "immer": "catalog:",
+        "zustand": "catalog:",
       },
       "devDependencies": {
         "@aicraft/httpapi-codegen": "workspace:*",

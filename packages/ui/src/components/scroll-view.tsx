@@ -125,13 +125,11 @@ export function ScrollView({
   ...events
 }: ScrollViewProps) {
   const i18n = useI18n()
-  const merged = mergeProps(
-    {
-      orientation: "vertical",
-      thumbVisibility: "hover",
-    },
-    props,
-  )
+  const merged = {
+    orientation: "vertical" as const,
+    thumbVisibility: "hover" as const,
+    ...props,
+  }
   let rootRef!: HTMLDivElement
   let viewportRef!: HTMLDivElement
   let verticalThumbRef!: HTMLDivElement

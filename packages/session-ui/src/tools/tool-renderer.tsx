@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 // Current Session tool presentation grouped by visual family.
-import { JSX, useEffect, useId, useMemo, createElement } from "react"
+import { JSX, useEffect, useId, useMemo, createElement, useState } from "react"
 import { Component } from "@aicraft/ui/react"
 import { createStore } from "@aicraft/ui/react"
 import { Effect, Option, Schema } from "effect"
@@ -324,7 +324,7 @@ function taskSession(
 }
 function ExaOutput(props: { output?: string }) {
   const i18n = useI18n()
-  const [showAll, setShowAll] = createSignal(false)
+  const [showAll, setShowAll] = useState(false)
   let firstRevealedRef: HTMLAnchorElement | undefined
   const links = useMemo(() => urls(props.output), [])
   const visibleLinks = useMemo(() => {
@@ -422,7 +422,7 @@ export function CurrentContextToolGroup(props: {
     () => props.busy && reasoning.length > 0 && reasoning.length === props.parts.length,
     [reasoning],
   )
-  const [now, setNow] = createSignal(Date.now())
+  const [now, setNow] = useState(Date.now())
   useEffect(() => {
     if (!thinking) return
     setNow(Date.now())
@@ -1735,7 +1735,7 @@ export function ConsoleOutput(props: { command?: string; output: string }) {
 // The button sits beside its section's <pre>, not inside it, so selecting and copying text never picks it up.
 function ConsoleCopy(props: { text: string; label: string }) {
   const i18n = useI18n()
-  const [copied, setCopied] = createSignal(false)
+  const [copied, setCopied] = useState(false)
   const label = () => (copied ? i18n.t("ui.message.copied") : props.label)
   const copy = async () => {
     if (!props.text) return
@@ -1929,7 +1929,7 @@ function ExecuteDetailsSection(props: {
   children: JSX.Element
 }) {
   const i18n = useI18n()
-  const [copied, setCopied] = createSignal(false)
+  const [copied, setCopied] = useState(false)
   const copy = async () => {
     if (!(await writeClipboard(props.copy))) return
     setCopied(true)
@@ -1956,7 +1956,7 @@ function ExecuteDetailsSection(props: {
 }
 function ExecuteOutputRow(props: { output: string }) {
   const i18n = useI18n()
-  const [open, setOpen] = createSignal(false)
+  const [open, setOpen] = useState(false)
   const toggle = () => {
     if (window.getSelection()?.toString()) return
     setOpen((value) => !value)
@@ -1993,7 +1993,7 @@ function ExecuteOutputRow(props: { output: string }) {
   )
 }
 function ExecuteCallRow(props: { call?: ExecuteToolCall; error?: string }) {
-  const [open, setOpen] = createSignal(false)
+  const [open, setOpen] = useState(false)
   const args = useMemo(() => (props.call ? executeToolCallArgs(props.call) : []), [])
   const input = useMemo(() => Object.entries(props.call?.input ?? {}), [])
   const failed = () => !props.call || props.call.status === "error"
@@ -2075,7 +2075,7 @@ ToolRegistry.register({
     const sawStreaming = streaming()
     const command = useMemo(() => toolInput(props.input).command ?? metadata.command ?? "", [metadata])
     function Output() {
-      const [streamed, setStreamed] = createSignal("")
+      const [streamed, setStreamed] = useState("")
 
       // Direct-user terminal snapshots are authoritative; agent results can describe background shells.
       const saved = useMemo(

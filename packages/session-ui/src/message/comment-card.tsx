@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useEffect } from "react"
+import { useEffect, useState } from "react"
 import { FileIcon } from "@aicraft/ui/file-icon"
 import { Icon } from "@aicraft/ui/icon"
 import { useI18n } from "@aicraft/ui/context/i18n"
@@ -98,7 +98,7 @@ export function CommentCard(props: {
 }) {
   const i18n = useI18n()
   let title: HTMLSpanElement | undefined
-  const [truncated, setTruncated] = createSignal(false)
+  const [truncated, setTruncated] = useState(false)
   const quote = () => (props.target.type === "quote" ? props.target.text.slice(0, QUOTE_PREVIEW_LENGTH) : undefined)
   const source = () => (props.target.type === "quote" ? props.target.source : undefined)
   const note = () => (props.target.type === "note" ? props.target : undefined)

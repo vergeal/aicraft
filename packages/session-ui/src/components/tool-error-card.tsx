@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { ComponentProps, useEffect, useMemo } from "react"
-import { createStore } from "@aicraft/ui/react"
+import { createStore, mutate, snapshot } from "@aicraft/ui/state"
 import { Card, CardDescription } from "@aicraft/ui/card"
 import { Collapsible } from "@aicraft/ui/collapsible"
 import { Icon } from "@aicraft/ui/icon"
@@ -32,7 +32,7 @@ export function ToolErrorCard({
   ...rest
 }: ToolErrorCardProps) {
   const i18n = useI18n()
-  const [state, setState] = createStore({
+  const store = createStore({
     copied: false,
     clipped: false,
   })
@@ -42,13 +42,13 @@ export function ToolErrorCard({
     onOpenChange: (open) => props.onOpenChange?.(open),
   })
   const open = disclosure.open
-  const copied = () => state.copied
+  const copied = () => snapshot(store).copied
   let subtitle: HTMLSpanElement | undefined
 
   // Measured in the collapsed layout: a clipped subtitle moves from the one-line header into the open body.
   const measure = () => {
     if (!subtitle) return
-    setState("clipped", subtitle.textContent!.includes("\n") || subtitle.scrollWidth > subtitle.clientWidth)
+    mutate(store, (d) => { d.clipped = subtitle.textContent!.includes("\n") || subtitle.scrollWidth > subtitle.clientWidth })
   }
   useEffect(() => {
     if (open()) measure()
@@ -96,8 +96,8 @@ export function ToolErrorCard({
     const text = cleaned
     if (!text) return
     await navigator.clipboard.writeText(text)
-    setState("copied", true)
-    setTimeout(() => setState("copied", false), 2000)
+    mutate(store, (d) => { d.copied = true })
+    setTimeout(() => mutate(store, (d) => { d.copied = false }), 2000)
   }
   const copyButton = () => (
     <Tooltip
@@ -138,7 +138,7 @@ export function ToolErrorCard({
                   <div data-slot="basic-tool-tool-info-main">
                     <span data-slot="basic-tool-tool-title">{name}</span>
                     {subtitle &&
-                      (href || !(open() && state.clipped)) &&
+                      (href || !(open() && snapshot(store).clipped)) &&
                       (href ? (
                         <a
                           data-slot="basic-tool-tool-subtitle"
@@ -167,7 +167,7 @@ export function ToolErrorCard({
         <Collapsible.Content>
           <div data-slot="tool-error-card-content">
             {open() && <div data-slot="tool-error-card-copy">{copyButton()}</div>}
-            {state.clipped && subtitle && <p data-slot="tool-error-card-subtitle">{state.clipped && subtitle}</p>}
+            {snapshot(store).clipped && subtitle && <p data-slot="tool-error-card-subtitle">{snapshot(store).clipped && subtitle}</p>}
             <CardDescription>{cleaned}</CardDescription>
           </div>
         </Collapsible.Content>

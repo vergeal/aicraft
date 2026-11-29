@@ -20,7 +20,7 @@ export function ConsoleAuthorization(props: {
         <div className="font-medium text-v2-text-text-base">{language.t("provider.connect.console.deviceCode")}</div>
         {props.code ? <>
               <div dir="ltr" role="group" aria-label={language.t("provider.connect.console.deviceCode.label", {
-          props.code: props.code
+          code: props.code
         })} className="flex max-w-full gap-1 self-start font-mono text-xl font-[530] text-v2-text-text-base tabular-nums">
                 {props.code.split("").map(character => <span aria-hidden="true" className={character === "-" ? "mx-1 flex h-12 items-center text-v2-text-text-muted" : "flex h-12 w-8 items-center justify-center rounded-md border border-v2-border-border-base bg-v2-background-bg-layer-02"}>
                       {character}

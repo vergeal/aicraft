@@ -68,7 +68,7 @@ export function SettingsServerUnavailable(props: {
             </div>
             {retryError() && <div className="settings-server-unavailable-error" role="alert">
                   {language.t("settings.server.unreachable.retryFailed", {
-              retryError(): retryError()
+              error: retryError()
             })}
                 </div>}
             <div className="settings-server-unavailable-actions">

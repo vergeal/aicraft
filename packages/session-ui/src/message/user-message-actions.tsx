@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { createPortal } from "react-dom"
-import { useMemo } from "react"
+import { useMemo, useState } from "react"
 import { Icon } from "@aicraft/ui/icon"
 import { IconButton } from "@aicraft/ui/icon-button"
 import { Menu } from "@aicraft/ui/menu"
@@ -37,7 +37,7 @@ export function UserMessageActions(props: {
   fork?: boolean
 }) {
   const i18n = useI18n()
-  const [state, setState] = createSignal(createMessageActionState())
+  const [state, setState] = useState(createMessageActionState())
   const capabilities = useMemo(
     () => ({
       pending: !!props.pending,

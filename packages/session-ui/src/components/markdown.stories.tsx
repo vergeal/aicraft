@@ -52,7 +52,7 @@ const streamed =
   "Streaming Markdown now keeps existing elements alive while each newly arriving word fades into the response."
 function StreamingMarkdown() {
   const words = streamed.match(/\S+\s*/g) ?? []
-  const [count, setCount] = createSignal(1)
+  const [count, setCount] = useState(1)
   const timer = setInterval(() => setCount((value) => Math.min(value + 1, words.length)), 180)
   useEffect(() => {
     return () => clearInterval(timer)
@@ -85,7 +85,7 @@ function StreamingInlineCodeMarkdown() {
     "`bun te",
     "st`.",
   ]
-  const [count, setCount] = createSignal(1)
+  const [count, setCount] = useState(1)
   const timer = setInterval(() => setCount((value) => (value >= chunks.length ? 1 : value + 1)), 220)
   useEffect(() => {
     return () => clearInterval(timer)
@@ -113,7 +113,7 @@ const externalLinkChunks = [
   ": No third-party request.",
 ]
 function StreamingExternalLinks() {
-  const [count, setCount] = createSignal(1)
+  const [count, setCount] = useState(1)
   const timer = setInterval(() => {
     setCount((value) => {
       if (value === externalLinkChunks.length) {

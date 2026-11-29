@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { type DiffLineAnnotation, type SelectedLineRange } from "@pierre/diffs"
-import { JSX, useEffect, useMemo } from "react"
+import { JSX, useEffect, useMemo, useState } from "react"
 import { Accessor } from "@aicraft/ui/react"
 import { createStore } from "@aicraft/ui/react"
 import { render } from "@aicraft/ui/react"
@@ -121,7 +121,7 @@ export function createLineCommentAnnotationRenderer<T, C, D>(props: {
     if (typeof document === "undefined") return
     const host = document.createElement("div")
     host.setAttribute("data-prevent-autofocus", "")
-    const [current, setCurrent] = createSignal(meta)
+    const [current, setCurrent] = useState(meta)
     const dispose = renderSolid(() => {
       const active = current
       if (active.kind === "comment") {

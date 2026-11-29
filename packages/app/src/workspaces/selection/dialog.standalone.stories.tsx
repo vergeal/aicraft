@@ -1,54 +1,43 @@
 /** @jsxImportSource react */
-import { Button } from "@aicraft/ui/button"
-import { useDialog } from "@aicraft/ui/context/dialog"
-import { createStore } from "@aicraft/ui/react"
-import { DialogStoryRuntime, STORY_DIRECTORY, STORY_SERVER } from "@/components-lab/dialog-story-runtime"
-import { DirectoryPickerDialog } from "./dialog"
-function DirectoryPickerStory(props: { mode?: "directory" | "file" }) {
-  const dialog = useDialog()
-  const [store, setStore] = createStore({
-    selected: "No path selected",
-  })
-  const open = () =>
-    void dialog.show(() => (
-      <DirectoryPickerDialog
-        server={STORY_SERVER}
-        location={{
-          directory: STORY_DIRECTORY,
-        }}
-        start={STORY_DIRECTORY}
-        mode={props.mode}
-        onSelect={(result) => {
-          const text = Array.isArray(result) ? result.join(", ") : (result ?? "Cancelled")
-          setStore("selected", text)
-        }}
-      />
-    ))
-  onMount(open)
-  return (
-    <div className="flex flex-col items-start gap-3">
+import { Button } from "@aicraft/ui/button";
+import { useDialog } from "@aicraft/ui/context/dialog";
+import { createStore } from "@aicraft/ui/react";
+import { DialogStoryRuntime, STORY_DIRECTORY, STORY_SERVER } from "@/components-lab/dialog-story-runtime";
+import { DirectoryPickerDialog } from "./dialog";
+function DirectoryPickerStory(props: {
+  mode?: "directory" | "file";
+}) {
+  const dialog = useDialog();
+  const store = createStore({
+    selected: "No path selected"
+  });
+  const open = () => void dialog.show(() => <DirectoryPickerDialog server={STORY_SERVER} location={{
+    directory: STORY_DIRECTORY
+  }} start={STORY_DIRECTORY} mode={props.mode} onSelect={result => {
+    const text = Array.isArray(result) ? result.join(", ") : result ?? "Cancelled";
+    mutate(store, d => {
+      d.selected = text;
+    });
+  }} />);
+  onMount(open);
+  return <div className="flex flex-col items-start gap-3">
       <Button variant="neutral" onClick={open}>
         Open directory picker
       </Button>
       <p role="status">{store.selected}</p>
-    </div>
-  )
+    </div>;
 }
 export default {
   title: "App/Dialogs/Directory Picker",
-  id: "app-dialog-directory-picker",
-}
+  id: "app-dialog-directory-picker"
+};
 export const OpenProject = {
-  render: () => (
-    <DialogStoryRuntime>
+  render: () => <DialogStoryRuntime>
       <DirectoryPickerStory />
     </DialogStoryRuntime>
-  ),
-}
+};
 export const SelectFile = {
-  render: () => (
-    <DialogStoryRuntime>
+  render: () => <DialogStoryRuntime>
       <DirectoryPickerStory mode="file" />
     </DialogStoryRuntime>
-  ),
-}
+};

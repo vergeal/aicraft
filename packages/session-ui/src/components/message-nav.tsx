@@ -2,7 +2,7 @@
 import { createPortal } from "react-dom"
 import type { FileDiffInfo, SessionMessageUser } from "@aicraft/client/promise"
 import * as HoverCard from "@radix-ui/react-hover-card"
-import { ComponentProps, useMemo } from "react"
+import { ComponentProps, useMemo, useState } from "react"
 import { useI18n } from "@aicraft/ui/context/i18n"
 export function MessageNav({
   messages,
@@ -22,7 +22,7 @@ export function MessageNav({
   getChanges?: (message: SessionMessageUser) => FileDiffInfo[] | undefined
 }) {
   const i18n = useI18n()
-  const [hovercardOpen, setHovercardOpen] = createSignal(false)
+  const [hovercardOpen, setHovercardOpen] = useState(false)
   const selectMessage = (message: SessionMessageUser) => {
     setHovercardOpen(false)
     onMessageSelect(message)

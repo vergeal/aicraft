@@ -620,17 +620,17 @@ export function ImportPanel(props: {
           </span>
           {props.job.duplicates && <span className="knowledge-chip">
                 {language.plural("knowledge.import.duplicates", props.job.duplicates, {
-            props.job.duplicates: props.job.duplicates
+            count: props.job.duplicates
           })}
               </span>}
           {props.job.similar && <span className="knowledge-chip">
                 {language.plural("knowledge.import.similar", props.job.similar, {
-            props.job.similar: props.job.similar
+            count: props.job.similar
           })}
               </span>}
           {props.job.skipped && <span className="knowledge-chip">
                 {language.plural("knowledge.import.ignored", props.job.skipped, {
-            props.job.skipped: props.job.skipped
+            skipped: props.job.skipped
           })}
               </span>}
         </div>

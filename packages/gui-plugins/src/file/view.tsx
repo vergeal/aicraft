@@ -1,5 +1,5 @@
 import { createPortal } from "react-dom"
-import { useEffect, useMemo, createElement, useState } from "react"
+import { useEffect, useMemo, createElement, useState, type UIEvent } from "react"
 import { produce } from "immer"
 import type { FileSearchHandle } from "@aicraft/session-ui/file"
 import { useFileComponent } from "@aicraft/ui/context/file"
@@ -41,9 +41,11 @@ function FileCommentMenu(props: {
 }) {
   return (
     <div onMouseDown={(event) => event.stopPropagation()} onClick={(event) => event.stopPropagation()}>
-      <Menu gutter={4}>
-        <Menu.Trigger as="button" type="button" data-slot="line-comment-v2-overflow" aria-label={props.moreLabel}>
-          <LineCommentOverflowIcon />
+      <Menu>
+        <Menu.Trigger asChild>
+          <button type="button" data-slot="line-comment-v2-overflow" aria-label={props.moreLabel}>
+            <LineCommentOverflowIcon />
+          </button>
         </Menu.Trigger>
         {createPortal(
           <Menu.Content>
@@ -137,11 +139,7 @@ function createScrollSync(input: { get: () => ScrollPos | undefined; set: (pos: 
       restore()
     })
   }
-  const handleScroll = (
-    event: Event & {
-      currentTarget: HTMLDivElement
-    },
-  ) => {
+  const handleScroll = (event: UIEvent<HTMLDivElement>) => {
     if (code.length === 0) sync()
     save({
       x: code[0]?.scrollLeft ?? event.currentTarget.scrollLeft,
@@ -150,11 +148,18 @@ function createScrollSync(input: { get: () => ScrollPos | undefined; set: (pos: 
   }
 
   // The diff's code columns scroll on their own; listen to the ones on screen.
-  useKeyed(code, (items) => items.forEach((item) => makeEventListener(item, "scroll", onCodeScroll)))
-  const setViewport = (el: HTMLDivElement) => {
+  useKeyed(
+    () => code,
+    (items) => {
+      items.forEach((item) => item.addEventListener("scroll", onCodeScroll))
+      return () => items.forEach((item) => item.removeEventListener("scroll", onCodeScroll))
+    },
+  )
+  const setViewport = (el: HTMLDivElement | null) => {
+    if (!el) return
     state.scroll = el
     // The ref runs before the file renders into the element.
-    onMount(restore)
+    requestAnimationFrame(restore)
   }
   useEffect(() => {
     return () => {
@@ -284,7 +289,7 @@ export function SessionFileView(props: { session: MountedSession; screen: Sessio
   }
   const activeSelection = () => note.selected ?? selectedLines
   const commentsUi = createLineCommentControllerV2({
-    comments: fileComments,
+    comments: () => fileComments,
     label: ctx.t("ui.lineComment.submit"),
     draftKey: () => path ?? props.id,
     mention: {
@@ -379,7 +384,10 @@ export function SessionFileView(props: { session: MountedSession; screen: Sessio
     }
   }, []) // A new path, e.g. after the workspace directory changes, drops the comment draft and selection of the old one.
   const moved = useMemo(() => ({}), [path])
-  useKeyed(moved, () => commentsUi.note.reset())
+  useKeyed(
+    () => moved,
+    () => commentsUi.note.reset(),
+  )
 
   // A comment focused elsewhere, e.g. from its composer chip, opens here once this file shows.
   useKeyed(
@@ -528,32 +536,29 @@ export function SessionFileView(props: { session: MountedSession; screen: Sessio
   )
   return (
     <div className="relative h-full min-h-0 flex flex-col">
-      {(current?.loaded ? current?.content : undefined) ? (
-        (value) =>
-          artifact ? (
-            <ArtifactView
-              session={props.session}
-              screen={props.screen}
-              path={path ?? ""}
-              content={value()}
-              cacheKey={cacheKey}
-              source={codeView()}
-            />
-          ) : (
-            textView()
-          )
+      {current?.loaded && current.content ? (
+        artifact ? (
+          <ArtifactView
+            session={props.session}
+            screen={props.screen}
+            path={path ?? ""}
+            content={current.content}
+            cacheKey={cacheKey}
+            source={codeView()}
+          />
+        ) : (
+          textView()
+        )
       ) : current?.loading ? (
         <div className="px-6 py-4 text-text-weak">{ctx.t("common.loading")}…</div>
-      ) : (current?.notFound ? current?.name : undefined) ? (
-        (name) => (
-          <div className="px-6 py-4 text-text-weak">
-            {ctx.t("tab.notFound", {
-              name: name(),
-            })}
-          </div>
-        )
+      ) : current?.notFound && current.name ? (
+        <div className="px-6 py-4 text-text-weak">
+          {ctx.t("tab.notFound", {
+            name: current.name,
+          })}
+        </div>
       ) : current?.error ? (
-        (err) => <div className="px-6 py-4 text-text-weak">{err()}</div>
+        <div className="px-6 py-4 text-text-weak">{current.error}</div>
       ) : null}
     </div>
   )

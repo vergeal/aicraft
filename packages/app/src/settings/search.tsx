@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useResizeObserver } from "@aicraft/ui/react";
 import { useMediaQuery } from "@/settings/media-query";
 import { Icon } from "@aicraft/ui/icon";
@@ -29,23 +29,24 @@ export function SettingsSearch() {
       end: false
     }
   });
-  let root: HTMLDivElement | undefined;
-  let input: HTMLInputElement | undefined;
-  let list: SearchListHandle<SettingsSearchResult> | undefined;
+  const root = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const list = useRef<SearchListHandle<SettingsSearchResult> | null>(null);
   const updateOverflow = () => {
-    if (!input) return;
-    const offset = Math.abs(input.scrollLeft);
+    const field = input.current;
+    if (!field) return;
+    const offset = Math.abs(field.scrollLeft);
     setState((d) => ({
       ...d,
       overflow: {
         start: offset > 1,
-        end: input.scrollWidth - input.clientWidth - offset > 1
+        end: field.scrollWidth - field.clientWidth - offset > 1
       }
     }));
   };
   useEffect(updateOverflow, [search.state.query]);
-  const screen = root ? root.closest<HTMLElement>(".settings-screen") : undefined;
-  useResizeObserver([input, screen], updateOverflow);
+  const screen = root.current?.closest<HTMLElement>(".settings-screen");
+  useResizeObserver(() => [input.current], updateOverflow);
 
   // The narrow layout drops the result preview; the breakpoint matches the
   // stylesheet's, so the two cannot disagree about which layout is on screen.
@@ -61,10 +62,10 @@ export function SettingsSearch() {
     onSelect: () => {
       // A root pick in a wide window closes the results but keeps focus, so focusing again would not reopen them.
       search.expand();
-      input?.focus({
+      input.current?.focus({
         preventScroll: true
       });
-      input?.select();
+      input.current?.select();
     }
   }]);
   const catalog = createSettingsSearchCatalog();
@@ -85,23 +86,23 @@ export function SettingsSearch() {
   };
   const expanded = () => !!search.state.query.trim() && (!state.narrow || search.state.expanded);
   const select = (item: SettingsSearchResult) => {
-    list?.setActive(item.id);
+    list.current?.setActive(item.id);
 
     // A wide layout keeps the results beside the page, so the keys stay with them.
-    if (item.view.type === "root" && !state.narrow) input?.focus({
+    if (item.view.type === "root" && !state.narrow) input.current?.focus({
       preventScroll: true
     });
     surface.search.open(item.view, item.id);
     if (state.narrow && item.view.type === "root") {
-      input?.blur();
-      root?.closest<HTMLElement>(".settings-screen")?.focus({
+      input.current?.blur();
+      root.current?.closest<HTMLElement>(".settings-screen")?.focus({
         preventScroll: true
       });
     }
   };
   const clear = () => {
     search.clear();
-    input?.focus();
+    input.current?.focus();
   };
   return <div ref={root} className="settings-search" data-empty={!search.state.query.trim()}>
       <SearchList query={search.state.query} onQuery={query => search.input(query)} placeholder={language.t("settings.search.placeholder")} label={language.t("settings.search.results")} open={expanded()} popover={state.narrow} items={shown} key={item => item.id} section={item => `${category(item)}\u0000${group(item)}`} header={item => <>
@@ -113,7 +114,7 @@ export function SettingsSearch() {
                 </bdi>
               </>}
           </>} empty={<SettingsSearchEmpty query={search.state.query} onClear={clear} />} footer={matches.length > shown.length ? language.t("settings.search.refine") : undefined} scrollTop={search.state.scrollTop} onScroll={top => search.scroll(top)} ref={handle => {
-      list = handle;
+      list.current = handle;
       handle.setActive(search.state.highlighted || undefined);
     }} onActive={item => item && search.highlight(item.id)} onSelect={select} onKeyDown={event => {
       if (event.key === "Escape" && search.state.query) {

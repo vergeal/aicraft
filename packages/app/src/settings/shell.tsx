@@ -2,7 +2,7 @@
 import { useDialog } from "@aicraft/ui/context/dialog";
 import { useEffect, useMemo } from "react";
 import { Accessor } from "@aicraft/ui/react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useLanguage } from "@/runtime/i18n/language";
 import { Tabs } from "@aicraft/ui/tabs"
 import { useTabs } from "@/shell/tabs/tabs";
@@ -138,18 +138,18 @@ export function SettingsScreen() {
   const servers = useSettingsServers();
   const loaded = useSettingsServersLoaded();
   const global = useGlobal();
-  let root: HTMLDivElement | undefined;
+  const root = useRef<HTMLDivElement>(null);
   let viewType = surface.view().type;
   let activation = 0;
-  useEffect(() => root?.focus({
-    preventScroll: true
-  }), []);
+  useEffect(() => {
+    root.current?.focus({ preventScroll: true });
+  }, []);
   useEffect(() => {
     const next = surface.view().type;
     if (next === viewType) return;
     viewType = next;
     queueMicrotask(() => {
-      const target = surface.search.state.query.trim() && surface.search.state.expanded ? root?.querySelector<HTMLInputElement>(".settings-search input") : root;
+      const target = surface.search.state.query.trim() && surface.search.state.expanded ? root.current?.querySelector<HTMLInputElement>(".settings-search input") : root.current;
       target?.focus({
         preventScroll: true
       });
@@ -160,9 +160,9 @@ export function SettingsScreen() {
   const selectedResult = surface.search.state.selected;
   useEffect(() => {
     const view = surface.view();
-    if (!root || !selectedResult || !view.searchActivation || view.searchActivation !== surface.search.state.activation || view.searchActivation === activation) return;
+    if (!root.current || !selectedResult || !view.searchActivation || view.searchActivation !== surface.search.state.activation || view.searchActivation === activation) return;
     activation = view.searchActivation;
-    return revealSettingsSearch(root, view);
+    return revealSettingsSearch(root.current, view);
   }, [selectedResult]);
   const connection = (key: string) => servers().find(item => item.key === key);
   const language = useLanguage();

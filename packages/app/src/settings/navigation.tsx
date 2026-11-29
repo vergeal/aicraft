@@ -58,7 +58,7 @@ export function SettingsNavigation(props: {
     surface.search.clear();
     props.onChange(value);
   };
-  let content: HTMLDivElement | undefined;
+  const content = useRef<HTMLDivElement>(null);
 
   // In the wide layout every page shares this scroller, so a newly opened page starts at its top. The scroll offset is
   // DOM state, and a page opens from tabs, search, links between pages and history, so this follows the selected page

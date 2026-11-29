@@ -11,7 +11,7 @@ import { ProjectFolder } from "@aicraft/ui/project-folder";
 import { TextInput } from "@aicraft/ui/text-input";
 import { createTypeahead } from "@aicraft/ui/typeahead";
 import { getFilename } from "@aicraft/util/path";
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react";
 import { useResource } from "@aicraft/ui/use-resource";
 import { createStore, mutate } from "@aicraft/ui/state";
 import type { PromptProject, PromptProjectController, PromptServer } from "@/new-session/project/selector";
@@ -57,7 +57,7 @@ export function useNewSessionLocationPicker(input: {
   // Solid's store setter, kept as one call: the picker writes one field at a
   // time, and a partial object merges.
   const setState = (next: Partial<PickerStore> | "open", value?: unknown) => {
-    mutate(state, (d) => {
+    mutate(state, d => {
       if (typeof next === "string") {
         // SAFETY: the one path call sets `open`, a boolean.
         d.open = value as boolean;
@@ -136,8 +136,11 @@ export function NewSessionLocationCard(props: {
     const target = connection(project);
     return target ? global.serverCtx(ServerConnection.key(target)) : undefined;
   };
-  const [listed, listedActions] = useResource(store.drilled, async (project) => {
-    if (!project) return { projectID: "", items: [] };
+  const [listed, listedActions] = useResource(store.drilled, async project => {
+    if (!project) return {
+      projectID: "",
+      items: []
+    };
     return {
       projectID: project.id,
       items: (await context(project)?.sdk.api.worktree.list({
@@ -337,7 +340,7 @@ export function NewSessionLocationCard(props: {
       </div>
       <div className="new-session-location-divider" aria-hidden="true" />
       {/* Results resize with the query; the height transition matches the branch card's search. */}
-      <div className="overflow-hidden duration-[200ms] ease-[cubic-bezier(0.645,0.045,0.355,1)] motion-reduce:transition-none" className={clsx({
+      <div className={clsx("overflow-hidden duration-[200ms] ease-[cubic-bezier(0.645,0.045,0.355,1)] motion-reduce:transition-none", {
       "transition-[height]": searched,
       "transition-none": !searched
     })}>
@@ -349,10 +352,10 @@ export function NewSessionLocationCard(props: {
                 {title() && <div className="command-palette-group-title">{title()}</div>}
                 {entries().length > 0 ? entries().map((entry, index) => <>
                       {index() > 0 && (entry.type === "add" || entry.type === "workspace" && entry.value !== "main" && entry.value !== "create" && ["main", "create"].includes(entries()[index() - 1]!.id)) && <div className="new-session-location-action-divider" role="separator" />}
-                      <button type="button" id={typeahead.optionID(entry)} className="command-palette-row palette-menu-row" data-size="compact" className={clsx({
+                      <button type="button" id={typeahead.optionID(entry)} className={clsx("command-palette-row palette-menu-row", {
                   "new-session-location-option": entry.type === "add",
                   "new-session-location-workspace": entry.type === "workspace"
-                })} role="option" aria-selected={activeEntry()?.id === entry.id} data-active={activeEntry()?.id === entry.id ? "" : undefined} onMouseMove={event => {
+                })} data-size="compact" role="option" aria-selected={activeEntry()?.id === entry.id} data-active={activeEntry()?.id === entry.id ? "" : undefined} onMouseMove={event => {
                   // Ignore hover from a static cursor when keyboard scrolling moves rows underneath it.
                   if (event.movementX === 0 && event.movementY === 0) return;
                   typeahead.setActive(entry.id);
@@ -377,7 +380,7 @@ export function NewSessionLocationCard(props: {
                       </button>
                     </>) :
               // The worktree list may still be loading; hold the row's height without flashing a label.
-              <div className="command-palette-state" className={clsx({
+              <div className={clsx("command-palette-state", {
                 invisible: !!store.drilled && listed.loading
               })}>
                     {language.t("palette.empty")}

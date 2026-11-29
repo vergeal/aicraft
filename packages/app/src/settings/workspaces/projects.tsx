@@ -85,7 +85,7 @@ export const SettingsProjects: Component<{
                 {!query ? <button type="button" className="settings-projects-group-trigger" aria-expanded={store.others} onClick={() => setStore(__prev => produce(__prev, d => {
             d.others = value => !value;
           }))}>
-                    <span className="settings-projects-group-chevron" className={clsx({
+                    <span className={clsx("settings-projects-group-chevron", {
               open: store.others
             })}>
                       <Icon name="fill-triangle-down" size="small" />

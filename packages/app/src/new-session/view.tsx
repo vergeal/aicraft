@@ -121,7 +121,7 @@ function NewSessionTips(props: {
     setProviderState("dismissedAt", Date.now());
   };
   return presence.present() && <div className="pointer-events-none absolute inset-x-0 bottom-4 flex justify-center px-10">
-        <div ref={setRef} data-component="new-session-tip" data-visible={tip()} className="group/new-session-tip pointer-events-auto relative flex h-6 max-w-full items-center transition-[opacity,transform] duration-[250ms] ease-[cubic-bezier(0.215,0.61,0.355,1)] motion-reduce:transition-none" className={clsx({
+        <div ref={setRef} data-component="new-session-tip" data-visible={tip()} className={clsx("group/new-session-tip pointer-events-auto relative flex h-6 max-w-full items-center transition-[opacity,transform] duration-[250ms] ease-[cubic-bezier(0.215,0.61,0.355,1)] motion-reduce:transition-none", {
       "data-[visible=false]:animate-out fade-out slide-out-to-bottom-4": true
     })}>
           <button type="button" className="flex h-6 min-w-0 items-center rounded-full ps-2 text-[13px] leading-[var(--line-height-compact)] tracking-[-0.04px] text-v2-text-text-faint transition-[background-color,color] duration-150 ease-in-out hover:bg-v2-overlay-simple-overlay-hover hover:text-v2-text-text-muted focus-visible:bg-v2-overlay-simple-overlay-hover focus-visible:text-v2-text-text-muted focus-visible:outline-none" onClick={open}>
@@ -186,7 +186,7 @@ function NewSessionLocation(props: {
                           {language.t("workspace.onboarding.description")}
                         </span>
                       </>}
-                    <span className="flex items-center justify-between gap-2" className={clsx({
+                    <span className={clsx("flex items-center justify-between gap-2", {
               "font-[400] text-v2-text-text-muted": props.onboarding
             })}>
                       {language.t("session.location.worktree")}

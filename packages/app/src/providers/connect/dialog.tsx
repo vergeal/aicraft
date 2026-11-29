@@ -130,14 +130,38 @@ export const DialogConnectProvider: Component<{
   });
   const select = (provider?: string) => {
     back.current = reset;
-    setState((d) => ({ ...d, picked: true }));
+    setState(d => ({
+      ...d,
+      picked: true
+    }));
     controller.select(provider);
   };
   function Content() {
-    return controller.selected ? <ProviderConnection provider={controller.selected} accounts={state.picked} initialAdding={props.initialAdding} directory={props.directory} defaultLocation={props.defaultLocation} onBack={reset} setBack={handler => back.current = handler} selection={props.selection} onDone={props.onDone ? () => setState((d) => ({ ...d, completed: true })) : undefined} onConnected={methodID => {
+    return controller.selected ? <ProviderConnection provider={controller.selected} accounts={state.picked} initialAdding={props.initialAdding} directory={props.directory} defaultLocation={props.defaultLocation} onBack={reset} setBack={handler => back.current = handler} selection={props.selection} onDone={props.onDone ? () => setState(d => ({
+      ...d,
+      completed: true
+    })) : undefined} onConnected={methodID => {
       props.onConnected?.(provider);
-      if (provider === "openai" && methodID === "chatgpt-token-sharing") setState((d) => ({ ...d, chatgptWelcome: true }));
-    }} onFirstConnection={provider => setState((d) => ({ ...d, modelProvider: provider }))} onAuthorization={authorization => setState((d) => ({ ...d, authorization }))} onStepBack={stepBack => setState((d) => ({ ...d, stepBack }))} onAccounts={accounts => setState((d) => ({ ...d, accounts }))} onTitle={title => setState((d) => ({ ...d, title }))} onForm={reportForm} /> : <ProviderPicker directory={props.directory} onSelect={select} onPrepare={holdFocus} />;
+      if (provider === "openai" && methodID === "chatgpt-token-sharing") setState(d => ({
+        ...d,
+        chatgptWelcome: true
+      }));
+    }} onFirstConnection={provider => setState(d => ({
+      ...d,
+      modelProvider: provider
+    }))} onAuthorization={authorization => setState(d => ({
+      ...d,
+      authorization
+    }))} onStepBack={stepBack => setState(d => ({
+      ...d,
+      stepBack
+    }))} onAccounts={accounts => setState(d => ({
+      ...d,
+      accounts
+    }))} onTitle={title => setState(d => ({
+      ...d,
+      title
+    }))} onForm={reportForm} /> : <ProviderPicker directory={props.directory} onSelect={select} onPrepare={holdFocus} />;
   }
   return <Dialog preventBackdropDismiss={state.authorization}
   // The list and a provider's details keep one height. A step that fits its own content only moves the bottom
@@ -307,13 +331,13 @@ function ProviderPicker(props: {
               if (!current) return;
               return current.type === "credential" ? current.label : `$${current.name}`;
             };
-            return <button type="button" data-provider-id={provider.id} className="flex min-h-8 w-full items-center gap-2 rounded-md py-1.5 ps-2 pe-1.5 text-left text-[15px] leading-5 tracking-[-0.04px] hover:bg-v2-overlay-simple-overlay-hover focus:bg-v2-overlay-simple-overlay-hover focus:outline-none disabled:pointer-events-none" className={clsx({
+            return <button type="button" data-provider-id={provider.id} className={clsx("flex min-h-8 w-full items-center gap-2 rounded-md py-1.5 ps-2 pe-1.5 text-left text-[15px] leading-5 tracking-[-0.04px] hover:bg-v2-overlay-simple-overlay-hover focus:bg-v2-overlay-simple-overlay-hover focus:outline-none disabled:pointer-events-none", {
               "bg-v2-overlay-simple-overlay-hover": store.active === provider.id
             })} onMouseEnter={() => setStore(__prev => produce(__prev, d => {
               d.active = provider.id;
             }))} disabled={disabled(provider)} onClick={() => connect(provider.id)}>
                         <ProviderModelIcon provider={provider} className={`shrink-0 text-v2-icon-icon-base ${disabled(provider) ? "opacity-50" : ""}`} />
-                        <span className="min-w-0 truncate font-[440]" className={clsx({
+                        <span className={clsx("min-w-0 truncate font-[440]", {
                 "text-v2-text-text-base": !disabled(provider),
                 "text-v2-text-text-faint": disabled(provider)
               })}>
@@ -464,7 +488,10 @@ function ProviderConnection(props: {
       modelID: model.id
     })));
     if (state.catalogPending) {
-      setState((d) => ({ ...d, noModels: true }));
+      setState(d => ({
+        ...d,
+        noModels: true
+      }));
       return;
     }
     showToast({
@@ -494,7 +521,10 @@ function ProviderConnection(props: {
 
     // Keep the "connected, but no models" state visible so the workspace can be fixed.
     if (isConsole) {
-      setState((d) => ({ ...d, noModels: true }));
+      setState(d => ({
+        ...d,
+        noModels: true
+      }));
       return;
     }
     dialog.close();
@@ -522,9 +552,15 @@ function ProviderConnection(props: {
   // A check that outlives the timeout can still finish, so a late result replaces the timeout message.
   useEffect(() => {
     if (!state.claudeAgent) return;
-    if (claudeAgentProblem()) return setState((d) => ({ ...d, claudeAgent: undefined }));
+    if (claudeAgentProblem()) return setState(d => ({
+      ...d,
+      claudeAgent: undefined
+    }));
     if (state.claudeAgent === "confirming" || connectionGroups.length === 0) return;
-    setState((d) => ({ ...d, claudeAgent: "confirming" }));
+    setState(d => ({
+      ...d,
+      claudeAgent: "confirming"
+    }));
     void confirmClaudeAgent;
   }, [connectionGroups]);
 
@@ -535,13 +571,19 @@ function ProviderConnection(props: {
     data.location.integration.invalidate(ref);
     await data.location.integration.sync(ref).catch(() => undefined);
     if (state.claudeAgent !== "confirming" || claudeAgentProblem()) return;
-    setState((d) => ({ ...d, claudeAgent: undefined }));
+    setState(d => ({
+      ...d,
+      claudeAgent: undefined
+    }));
     showConnected();
   }
   useEffect(() => {
     if (state.claudeAgent !== "checking") return;
     // The server allows 30 seconds for `claude` to start and 30 more to read each model's context size.
-    const timer = setTimeout(() => setState((d) => ({ ...d, claudeAgent: "timeout" })), 65_000);
+    const timer = setTimeout(() => setState(d => ({
+      ...d,
+      claudeAgent: "timeout"
+    })), 65_000);
     useEffect(() => {
       return () => clearTimeout(timer);
     }, []);
@@ -569,7 +611,10 @@ function ProviderConnection(props: {
       data.location.model.invalidate(location());
       await Promise.all([data.location.provider.sync(location()), data.location.model.sync(location())]).catch(() => undefined);
     }
-    setState((d) => ({ ...d, catalogPending: !loaded() }));
+    setState(d => ({
+      ...d,
+      catalogPending: !loaded()
+    }));
     return active();
   }
   const connectionGroupName = (name: string) => {
@@ -932,7 +977,7 @@ function ProviderConnection(props: {
       </div>;
   }
   function ErrorRow() {
-    return <div className="flex flex-col items-start" className={clsx({
+    return <div className={clsx("flex flex-col items-start", {
       "gap-3": !isConsole,
       "gap-4": isConsole
     })}>
@@ -969,7 +1014,7 @@ function ProviderConnection(props: {
         preventScroll: true
       });
     }, []);
-    return <div className="flex flex-col gap-5 px-2 text-[15px] font-[400] leading-5 tracking-[-0.04px] text-v2-text-text-muted" className={clsx({
+    return <div className={clsx("flex flex-col gap-5 px-2 text-[15px] font-[400] leading-5 tracking-[-0.04px] text-v2-text-text-muted", {
       "pb-1": isConsole
     })}>
         <p>
@@ -1047,7 +1092,10 @@ function ProviderConnection(props: {
 
     // Like the TUI: a lone method starts directly, several show the method list. Claude Agent shows its setup first.
     if (isClaudeAgent || view().methods.length !== 1) return;
-    setState((d) => ({ ...d, direct: true }));
+    setState(d => ({
+      ...d,
+      direct: true
+    }));
     controller.select(0);
   };
   const activateAccount = async (account: ProviderAccount) => {
@@ -1079,7 +1127,10 @@ function ProviderConnection(props: {
       account,
       final
     });
-    setState((d) => ({ ...d, switching: undefined }));
+    setState(d => ({
+      ...d,
+      switching: undefined
+    }));
 
     // Removing the last account disconnects the integration, so the dialog is done, as in the TUI.
     if (final && accounts().length === 0) dialog.close();
@@ -1164,7 +1215,10 @@ function ProviderConnection(props: {
         {listProps.items.map(model => {
         const selected = () => state.selectedModel === modelKey(model);
         return <div data-component="connected-model-row-shell" className="connected-model-row-shell">
-              <button type="button" role="radio" data-component="settings-row" data-first-provider-model="" data-selected={selected() ? "" : undefined} aria-checked={selected()} className="connected-model-row text-start focus-visible:outline-none" onClick={() => setState((d) => ({ ...d, selectedModel: modelKey(model) }))}>
+              <button type="button" role="radio" data-component="settings-row" data-first-provider-model="" data-selected={selected() ? "" : undefined} aria-checked={selected()} className="connected-model-row text-start focus-visible:outline-none" onClick={() => setState(d => ({
+            ...d,
+            selectedModel: modelKey(model)
+          }))}>
                 <div data-slot="settings-row-copy">
                   <div data-slot="settings-row-title">
                     <span className="min-w-0 truncate">{model.name}</span>
@@ -1194,14 +1248,26 @@ function ProviderConnection(props: {
           provider: provider.name
         })}>
             {managedProviders ? <div className="provider-model-groups provider-model-groups--dialog">
-                {connectionGroups.map(group => <ProviderModelGroup provider={group.provider} name={connectionGroupName(group.provider.name)} expanded={!state.collapsed[group.provider.id]} onExpandedChange={value => setState((d) => ({ ...d, collapsed: { ...d.collapsed, [group.provider.id]: !value } }))}>
+                {connectionGroups.map(group => <ProviderModelGroup provider={group.provider} name={connectionGroupName(group.provider.name)} expanded={!state.collapsed[group.provider.id]} onExpandedChange={value => setState(d => ({
+              ...d,
+              collapsed: {
+                ...d.collapsed,
+                [group.provider.id]: !value
+              }
+            }))}>
                     <ConnectionModelList items={group.models} />
                   </ProviderModelGroup>)}
               </div> : connectionGroups.length > 1 ? connectionGroups.map(group => {
             const expanded = () => !state.collapsed[group.provider.id];
             return <section className="settings-section" data-expanded={expanded() ? "" : undefined}>
                     <h3 className="settings-models-group-header sticky top-0 z-[1] box-content bg-v2-background-bg-base">
-                      <button type="button" className="settings-models-group-trigger" aria-expanded={expanded()} onClick={() => setState((d) => ({ ...d, collapsed: { ...d.collapsed, [group.provider.id]: expanded() } }))}>
+                      <button type="button" className="settings-models-group-trigger" aria-expanded={expanded()} onClick={() => setState(d => ({
+                  ...d,
+                  collapsed: {
+                    ...d.collapsed,
+                    [group.provider.id]: expanded()
+                  }
+                }))}>
                         <span className="settings-models-group-chevron">
                           <Icon name="chevron-down" size="small" className={clsx({
                       collapsed: !expanded()

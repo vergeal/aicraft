@@ -247,10 +247,10 @@ function HomeServerRow(props: {
   })}>
       <div className="group/server relative flex h-7 w-full min-w-0 items-center rounded-[7px]" data-home-row data-dimmed={!healthy() && !incompatible()} data-selected={props.selected ? "" : undefined}>
         <HomeProjectNavButton type="button" data-selected={props.selected ? "" : undefined} disabled={!healthy() && !authentication()} onClick={() => props.onFocusServer(props.server)}>
-          <span data-action="home-server-collapse" className={`
+          <span data-action="home-server-collapse" className={clsx(`
             -ml-0.5 -mr-1.5 inline-flex size-5 shrink-0 items-center justify-center
             rounded-[4px] text-v2-icon-icon-muted
-          `} className={clsx({
+          `, {
           "hover:bg-v2-overlay-simple-overlay-hover": canToggle(),
           "cursor-default opacity-40": !canToggle()
         })} aria-label={props.collapsed ? props.language.t("home.server.expand") : props.language.t("home.server.collapse")} aria-disabled={!canToggle()} aria-expanded={canToggle() ? !props.collapsed : undefined} onClick={event => {
@@ -266,7 +266,7 @@ function HomeServerRow(props: {
           <div className="flex size-4 shrink-0 items-center justify-center -mr-0.5">
             <ServerHealthIndicator health={props.health} />
           </div>
-          <span data-slot="home-row-label" className="flex min-w-0 flex-1 items-center gap-1" className={clsx({
+          <span data-slot="home-row-label" className={clsx("flex min-w-0 flex-1 items-center gap-1", {
           "opacity-60": !healthy() && !incompatible()
         })}>
             <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">

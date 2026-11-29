@@ -320,11 +320,11 @@ function HomeSessionSearchResultRow(props: HomeSessionsViewProps & {
   const location = useMemo(() => props.location(props.record), []);
   const showProjectName = () => props.showProjectName && props.record.projectName;
   const key = () => homeSessionSearchKey(props.record);
-  return <button type="button" id={`home-session-search-option-${key()}`} data-key={key()} data-component="home-session-search-row" data-project-name={!!showProjectName()} data-active={props.selected ? "" : undefined} role="option" aria-selected={props.selected} className={`
+  return <button type="button" id={`home-session-search-option-${key()}`} data-key={key()} data-component="home-session-search-row" data-project-name={!!showProjectName()} data-active={props.selected ? "" : undefined} role="option" aria-selected={props.selected} className={clsx(`
         flex h-10 w-full shrink-0 cursor-default items-center border-0 py-3 pl-[18px] pr-6 text-left
         transition-[background-color] duration-[120ms] ease-in-out
         hover:bg-v2-overlay-simple-overlay-hover focus-visible:bg-v2-overlay-simple-overlay-hover focus-visible:outline-none focus-visible:[box-shadow:inset_0_0_0_1px_var(--v2-border-border-focus)]
-      `} className={clsx({
+      `, {
     "gap-1.5": props.desktop,
     "gap-2": !props.desktop
   })} onMouseEnter={() => {
@@ -397,10 +397,10 @@ function HomeSessionGroupHeader(props: {
   onSetRef: (element: HTMLDivElement) => void;
   elevated?: boolean;
 }) {
-  return <div ref={props.onSetRef} className={`
+  return <div ref={props.onSetRef} className={clsx(`
         pointer-events-none sticky top-[68px] flex h-7 min-w-0 items-center justify-between gap-3
         bg-v2-background-bg-base ps-1.5 pe-6 md:ps-3 md:top-[84px] lg:top-[108px]
-      `} className={clsx({
+      `, {
     "home-session-group-header z-[5]": !!props.elevated,
     "z-10": !props.elevated
   })}>
@@ -570,12 +570,12 @@ function HomeSessionRow(props: HomeSessionsViewProps & {
     event.preventDefault();
     openMenu(event.currentTarget, event.clientX, event.clientY);
   }}>
-      {!editor() ? <button type="button" data-component="home-session-row" aria-haspopup="menu" aria-expanded={!!menu()} className={`
+      {!editor() ? <button type="button" data-component="home-session-row" aria-haspopup="menu" aria-expanded={!!menu()} className={clsx(`
             flex h-10 min-w-0 w-full flex-1 shrink-0 cursor-default items-center rounded-[9px] border-0
             bg-transparent py-3 ps-3 pe-3 text-start text-v2-text-text-muted [font-weight:530]
             transition-[background-color,color,box-shadow] duration-[120ms] ease-in-out
             hover:bg-v2-overlay-simple-overlay-hover focus-visible:bg-v2-overlay-simple-overlay-hover focus-visible:outline-none focus-visible:[box-shadow:inset_0_0_0_1px_var(--v2-border-border-focus)]
-          `} className={clsx({
+          `, {
       "gap-1.5": props.desktop,
       "gap-2": !props.desktop,
       "md:pe-10": SHOW_HOME_SESSION_ARCHIVE
@@ -634,7 +634,7 @@ function HomeSessionRow(props: HomeSessionsViewProps & {
       });
     }}>
           <HomeSessionIndicators server={props.server} isOpenTab={props.isOpenTab} record={props.record} />
-          <div data-slot="home-session-labels" className="min-w-0 flex-1 items-center gap-1.5" className={clsx({
+          <div data-slot="home-session-labels" className={clsx("min-w-0 flex-1 items-center gap-1.5", {
         flex: props.desktop,
         contents: !props.desktop
       })}>
@@ -642,7 +642,7 @@ function HomeSessionRow(props: HomeSessionsViewProps & {
             {showProjectName() && <HomeSessionProjectName name={props.record.projectName} trailing={props.desktop} />}
             <HomeSessionLocation location={location} show={props.showLocations || props.hoveredSession === props.record.session.id} instantHide={!props.showLocations && props.hoveredSession !== undefined && props.hoveredSession !== props.record.session.id} desktop={props.desktop} />
           </div>
-        </button> : <div data-slot="home-session-editor" className="flex h-10 min-w-0 w-full flex-1 items-center py-3 ps-3 pe-3" className={clsx({
+        </button> : <div data-slot="home-session-editor" className={clsx("flex h-10 min-w-0 w-full flex-1 items-center py-3 ps-3 pe-3", {
       "gap-1.5": props.desktop,
       "gap-2": !props.desktop,
       "md:pe-10": SHOW_HOME_SESSION_ARCHIVE
@@ -767,7 +767,7 @@ function HomeSessionTitle(props: {
   showProjectName: boolean;
   search?: boolean;
 }) {
-  return <span data-component="home-session-title" dir="auto" className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-[13px] leading-[var(--line-height-compact)] text-v2-text-text-base [font-weight:530]" className={clsx({
+  return <span data-component="home-session-title" dir="auto" className={clsx("min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-[13px] leading-[var(--line-height-compact)] text-v2-text-text-base [font-weight:530]", {
     "text-[13px] leading-[var(--line-height-compact)] tracking-[-0.04px]": !!props.search,
     "max-w-[min(70%,480px)] flex-[0_1_auto]": props.showProjectName,
     "flex-[1_1_auto]": !props.showProjectName
@@ -785,7 +785,7 @@ function HomeSessionLocation(props: {
   desktop: boolean;
 }) {
   if (!props.desktop) return null;
-  return <span dir="ltr" aria-hidden={!props.show || undefined} className="flex min-w-0 shrink-0 items-center gap-1.5 overflow-hidden whitespace-nowrap ease-out motion-reduce:transition-none" className={clsx({
+  return <span dir="ltr" aria-hidden={!props.show || undefined} className={clsx("flex min-w-0 shrink-0 items-center gap-1.5 overflow-hidden whitespace-nowrap ease-out motion-reduce:transition-none", {
     "-ms-1.5 max-w-0 opacity-0": !props.show,
     "max-w-[60%] opacity-100": props.show,
     "transition-[max-width,opacity] duration-[120ms]": !props.instantHide,
@@ -804,7 +804,7 @@ function HomeSessionProjectName(props: {
   search?: boolean;
   trailing?: boolean;
 }) {
-  return <span data-component="home-session-project-name" dir="auto" className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-v2-text-text-muted [font-weight: 400]" className={clsx({
+  return <span data-component="home-session-project-name" dir="auto" className={clsx("min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-v2-text-text-muted [font-weight: 400]", {
     "flex-[0_1_auto]": !!props.trailing,
     "flex-[1_1_auto]": !props.trailing,
     "text-[13px] leading-[var(--line-height-compact)] tracking-[-0.04px]": !!props.search
@@ -849,7 +849,7 @@ function HomeSessionSkeleton(props: {
   return <div data-component="home-session-skeleton" data-visible={props.visible || undefined} aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 pt-1 pr-3 md:pt-3">
       <div className="h-7" />
       <div className="flex min-w-0 flex-col gap-px pt-2 md:pt-4">
-        {HOME_SESSION_PLACEHOLDER_WIDTHS.map(width => <div className="flex h-10 min-w-0 items-center ps-3 pe-3 md:pe-10" className={clsx({
+        {HOME_SESSION_PLACEHOLDER_WIDTHS.map(width => <div className={clsx("flex h-10 min-w-0 items-center ps-3 pe-3 md:pe-10", {
         "gap-1.5": props.desktop,
         "gap-2": !props.desktop,
         "max-md:h-12": props.showProjectName

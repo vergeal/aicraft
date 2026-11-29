@@ -154,7 +154,7 @@ export const ModelList: Component<{
       </SettingsList>;
   }
   return <div className="flex min-h-0 flex-1 flex-col">
-      <div data-slot="model-selector-search" className="shrink-0 pt-px pb-3" className={clsx({
+      <div data-slot="model-selector-search" className={clsx("shrink-0 pt-px pb-3", {
       "px-4": !props.mobile
     })}>
         <TextInput type="search" appearance="base" className="!w-full self-stretch" placeholder={language.t("dialog.model.search.placeholder")} value={store.search} autoFocus={!props.mobile} spellCheck={false} autocorrect="off" autoComplete="off" autocapitalize="off" onInput={event => setSearch(event.currentTarget.value)} onKeyDown={event => {
@@ -175,10 +175,10 @@ export const ModelList: Component<{
         }
       }} aria-label={language.t("dialog.model.search.placeholder")} showClearButton={!!store.search} clearIcon="circle-xmark" clearLabel={language.t("common.clear")} onClearClick={() => setSearch("")} />
       </div>
-      <div data-slot="model-selector-results" className="relative min-h-0" className={clsx({
+      <div data-slot="model-selector-results" className={clsx("relative min-h-0", {
       "flex-1": !props.mobile
     })}>
-        <div ref={element => scrollRef = element} className="settings-panel settings-models pt-1 pb-4" className={clsx({
+        <div ref={element => scrollRef = element} className={clsx("settings-panel settings-models pt-1 pb-4", {
         "h-full px-4": !props.mobile,
         "max-h-[min(360px,40dvh)]": props.mobile
       })}>

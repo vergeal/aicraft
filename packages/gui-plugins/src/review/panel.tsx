@@ -90,7 +90,7 @@ export default function ReviewPanelContent(props: {
       diffs={props.review.renderable()}
       kinds={props.review.kinds()}
       folderLabels={props.review.folderLabels()}
-      status={props.review.diff().status}
+      status={props.review.diff.status}
       diffVersion={props.review.diffVersion()}
       loadDiff={props.review.loadDiff}
       readFile={props.review.readFile}

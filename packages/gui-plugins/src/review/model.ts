@@ -841,7 +841,7 @@ export function createReviewModel(input: {
     view,
     activeFile,
     // The mode picker waits for the stored mode.
-    canReview: () => !!view().project && !!stored(),
+    canReview: !!view().project && !!stored(),
     comments: {
       actions: commentActions,
       add: addComment,
@@ -888,7 +888,7 @@ export function createReviewModel(input: {
     focusFile,
     hasChanges,
     initializeGit,
-    initializingGit: () => !!state.initializingGit[view().key],
+    initializingGit: !!state.initializingGit[view().key],
     loadDiff,
     readFile,
     mode,

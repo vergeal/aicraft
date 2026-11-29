@@ -108,7 +108,9 @@ export function createScheduled() {
   // An async load decides whether its result is still wanted after it returns, so it reads the
   // selection that is current then, not the one captured when it started.
   const latestSelection = useRef(selected)
-  latestSelection.current = selected
+  useEffect(() => {
+    latestSelection.current = selected
+  }, [selected])
   const tasks = tasksOf(state)
 
   /** A task only stores its session, so the project name comes from that session's directory. */

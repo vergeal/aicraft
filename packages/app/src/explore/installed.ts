@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import type { PluginInfo, SkillInfo } from "@aicraft/client/promise"
 import { createSimpleContext } from "@aicraft/ui/context"
-import { useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
 import { useGlobal } from "@/runtime/server/runtime"
 import { useLayout } from "@/shell/state/layout"
@@ -46,23 +46,25 @@ export function createExploreInstalled() {
     error: undefined,
   })
 
-  // `refresh` is called from event handlers and from the event subscriptions below, which outlive the
-  // render that registered them, so the read goes through a ref.
+  // A counter, not a promise: the refresh action and the event subscriptions below ask for another read,
+  // and the effect is what owns the request.
   const [refreshing, setRefreshing] = useState(0)
-  const fetchPlugins = useRef(async () => {})
-  fetchPlugins.current = async () => {
-    if (!ctx) return
-    setPluginList((current) => ({ ...current, loading: true, error: undefined }))
-    try {
-      const result = await ctx.sdk.api.plugin.list()
-      setPluginList({ plugins: result.data, loading: false, error: undefined })
-    } catch (error) {
-      setPluginList({ plugins: [], loading: false, error })
-    }
-  }
   useEffect(() => {
+    if (!ctx) return
     if (!active || !connected) return
-    void fetchPlugins.current()
+    let cancelled = false
+    setPluginList((current) => ({ ...current, loading: true, error: undefined }))
+    void ctx.sdk.api.plugin
+      .list()
+      .then((result) => {
+        if (!cancelled) setPluginList({ plugins: result.data, loading: false, error: undefined })
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) setPluginList({ plugins: [], loading: false, error })
+      })
+    return () => {
+      cancelled = true
+    }
   }, [active, connected, ctx, refreshing])
 
   // Built-in plugins are server parts with nothing to manage, so only the ones that declare display metadata (a
@@ -80,15 +82,16 @@ export function createExploreInstalled() {
   })
 
   // Installing a plugin rewrites the config and then installs the package; refresh when either lands.
+  const refetch = useCallback(() => setRefreshing((count) => count + 1), [])
   useEffect(() => {
     if (!ctx) return
-    const offConfig = ctx.sdk.event.on("config.updated", () => void fetchPlugins.current())
-    const offPlugin = ctx.sdk.event.on("plugin.updated", () => void fetchPlugins.current())
+    const offConfig = ctx.sdk.event.on("config.updated", refetch)
+    const offPlugin = ctx.sdk.event.on("plugin.updated", refetch)
     return () => {
       offConfig()
       offPlugin()
     }
-  }, [ctx])
+  }, [ctx, refetch])
   const skillList = active
     ? ctx?.data.location.skill.list({
         directory,
@@ -112,7 +115,7 @@ export function createExploreInstalled() {
     plugins,
     pluginStatus,
     pluginError,
-    refetchPlugins: () => setRefreshing((count) => count + 1),
+    refetchPlugins: refetch,
     skills,
     /** False until the server reports a skill list for this directory, so the column can wait instead of flashing empty. */
     skillsLoaded: skillList !== undefined,

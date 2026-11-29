@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { JSX } from "react"
+import { JSX, useEffect } from "react"
 import type { Entry } from "@aicraft/aix/gui/host"
 import { pluralCategory } from "@aicraft/ui/context/i18n"
 import { useTheme } from "@aicraft/ui/theme/context"
@@ -59,7 +59,7 @@ export function PluginStory(props: { file: unknown; children: JSX.Element }) {
 // Built-ins take their id from their folder, as `compose` keys them.
 function createStoryContext(id: string, definition: Entry) {
   const language = useLanguage()
-  const [catalog] = createResource(language.locale, (locale) => loadMessages(definition.i18n, locale), {
+  const [catalog] = useResource(language.locale, (locale) => loadMessages(definition.i18n, locale), {
     initialValue: definition.i18n?.en ?? {},
   })
   const apis = createStoryHostApis("web")

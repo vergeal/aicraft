@@ -29,7 +29,7 @@ const globals = pairs(query.get("globals"))
 const story = findStory(query.get("id") ?? "")
 render(() => <Frame />, document.getElementById("story-root")!)
 function Frame() {
-  const [module] = createResource(async () => {
+  const [module] = useResource(async () => {
     if (!story) throw new Error(`No story has the id "${query.get("id")}"`)
     return {
       file: story.file,

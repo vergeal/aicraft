@@ -5,12 +5,31 @@
     "noUnusedLocals": true,
     "jsx": "react-jsx",
     "target": "ESNext",
-    "lib": ["es2023", "dom", "dom.iterable"],
+    "lib": [
+      "es2023",
+      "dom",
+      "dom.iterable"
+    ],
     "module": "ESNext",
     "moduleResolution": "bundler",
     "noEmit": true,
     "strict": true,
-    "types": ["vite/client", "node"]
+    "types": [
+      "vite/client",
+      "node"
+    ],
+    "paths": {
+      "@/*": [
+        "../app/src/*"
+      ]
+    }
   },
-  "include": ["src/**/*.ts", "src/**/*.tsx", "mocks/**/*.ts", "mocks/**/*.tsx", "playwright/**/*.ts", "vite.config.ts"]
+  "include": [
+    "src/**/*.ts",
+    "src/**/*.tsx",
+    "mocks/**/*.ts",
+    "mocks/**/*.tsx",
+    "playwright/**/*.ts",
+    "vite.config.ts"
+  ]
 }

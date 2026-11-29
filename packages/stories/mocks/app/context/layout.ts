@@ -1,3 +1,4 @@
+import { useState } from "react"
 /** @jsxImportSource react */
 import { useLocation } from "../../react-router"
 import { ParentProps } from "@aicraft/ui/react"
@@ -79,9 +80,9 @@ export function getProjectAvatarVariant(key?: string) {
     return key
   return "gray" as const
 }
-const [all, setAll] = createSignal<string[]>([])
-const [active, setActive] = createSignal<string | undefined>(undefined)
-const [sideOpen, setSideOpen] = createSignal(false)
+const [all, setAll] = useState<string[]>([])
+const [active, setActive] = useState<string | undefined>(undefined)
+const [sideOpen, setSideOpen] = useState(false)
 export function useCurrentRoute() {
   const location = useLocation()
   return () => currentRoute(location.pathname, location.search)

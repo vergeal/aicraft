@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { useDialog } from "@aicraft/ui/context/dialog"
 import { showToast } from "@aicraft/ui/toast"
-import { createContext, useContext, useEffect } from "react"
+import { createContext, useContext, useEffect, useState } from "react"
 import { ParentProps } from "@aicraft/ui/react"
 import { HomeProjectsView, type HomeProjectsViewProps } from "@/home/projects/view"
 import { PluginHostProvider, usePluginHost, type HostApiFactories } from "@/runtime/plugin/host"
@@ -62,7 +62,7 @@ function StoryPlatformProvider(
 
 // Stands in for the SSH plugin's main entry: the story's platform fixture answers the Ipc.
 function createSshMain(platform: SshPlatform): SshIpc {
-  const [state, setState] = createSignal<{
+  const [state, setState] = useState<{
     servers: readonly SshItem[]
     revision: number
   }>()

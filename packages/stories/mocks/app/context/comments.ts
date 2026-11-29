@@ -1,3 +1,4 @@
+import { useState } from "react"
 /** @jsxImportSource react */
 type Comment = {
   id: string
@@ -9,12 +10,12 @@ type Comment = {
   comment: string
   time: number
 }
-const [list, setList] = createSignal<Comment[]>([])
-const [focus, setFocus] = createSignal<{
+const [list, setList] = useState<Comment[]>([])
+const [focus, setFocus] = useState<{
   file: string
   id: string
 } | null>(null)
-const [active, setActive] = createSignal<{
+const [active, setActive] = useState<{
   file: string
   id: string
 } | null>(null)

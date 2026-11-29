@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { createContext, useContext } from "react"
+import { createContext, useContext, useState } from "react"
 import { ParentProps } from "@aicraft/ui/react"
 import { createStore } from "@aicraft/ui/react"
 import { useModels } from "@/providers/models/models"
@@ -78,8 +78,8 @@ const agents = [
     name: "plan",
   },
 ]
-const [agent, setAgent] = createSignal(agents[0].name)
-const [variant, setVariant] = createSignal<string | undefined>(undefined)
+const [agent, setAgent] = useState(agents[0].name)
+const [variant, setVariant] = useState<string | undefined>(undefined)
 const fallbackModel: ModelSelection = {
   ready: Object.assign(() => true, {
     promise: undefined,

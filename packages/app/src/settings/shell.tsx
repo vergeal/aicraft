@@ -1,249 +1,202 @@
 /** @jsxImportSource react */
-import { useDialog } from "@aicraft/ui/context/dialog"
-import { useEffect, useMemo } from "react"
-import { Accessor, createStore } from "@aicraft/ui/react"
-import { useLanguage } from "@/runtime/i18n/language"
-import { useTabs } from "@/shell/tabs/tabs"
-import { useGlobal, useServerCtx } from "@/runtime/server/runtime"
-import { ServerConnection } from "@/runtime/server/registry"
-import type { LocalProject } from "@/shell/state/layout"
-import { DialogServer } from "@/servers/connect/dialog"
-import { LocationProvider } from "@/workspaces/location"
-import { SettingsGeneral } from "./general/general"
-import { SettingsAppearance } from "./appearance/appearance"
-import { experimentalSettingsAvailable, SettingsExperimental } from "./experimental/experimental"
-import { SettingsKeybinds } from "./keybinds/keybinds"
-import { SettingsNotifications } from "./notifications/notifications"
-import { SettingsProviders } from "./providers/providers"
-import { SettingsModels } from "./models/models"
-import { SettingsServerGeneral, SettingsServerList } from "./servers/servers"
-import { SettingsServerSwitcher } from "./servers/switcher"
-import { SettingsServerUnavailable } from "./servers/unavailable"
-import { settingsServerReachable, useSettingsServers, useSettingsServersLoaded } from "./servers/inventory"
-import { SettingsWorkspaces } from "./workspaces/workspaces"
-import { useWorkspacesPrefetch } from "./workspaces/queries"
-import { SettingsProjects } from "./workspaces/projects"
-import { SettingsExtensions } from "./providers/extensions"
-import { SettingsMemory } from "./memory/memory"
-import { SettingsAbout } from "./about/about"
-import { SettingsServerDataScope } from "./server-scope"
-import { SettingsNavigation, type SettingsNavGroup } from "./navigation"
-import { SettingsProjectGeneral } from "./workspaces/project"
-import { ProjectSettingsExtensions } from "./workspaces/project-extensions"
-import { useSettingsSurface } from "./surface"
-import { settingsViewRedirect } from "./route"
-import { pageIcons, pageLabels } from "./pages"
-import { revealSettingsSearch } from "./search-reveal"
-import { PluginSettingsPages } from "@/runtime/plugin/settings-page-view"
-const rootClientTabs = [
-  {
-    value: "general",
-    icon: pageIcons.general,
-    label: "settings.nav.general",
-  },
-  {
-    value: "appearance",
-    icon: pageIcons.appearance,
-    label: "settings.general.section.appearance",
-  },
-  {
-    value: "notifications",
-    icon: pageIcons.notifications,
-    label: "settings.tab.notifications",
-  },
-  {
-    value: "shortcuts",
-    icon: pageIcons.shortcuts,
-    label: "settings.tab.shortcuts",
-  },
-] as const
-const serverTabs = [
-  {
-    value: "providers",
-    icon: pageIcons.providers,
-    label: "settings.providers.title",
-  },
-  {
-    value: "models",
-    icon: pageIcons.models,
-    label: "settings.models.title",
-  },
-  {
-    value: "extensions",
-    icon: pageIcons.extensions,
-    label: "settings.tab.extensions",
-  },
-  {
-    value: "memory",
-    icon: pageIcons.memory,
-    label: "settings.tab.memory",
-  },
-  {
-    value: "projects",
-    icon: pageIcons.projects,
-    label: "settings.tab.projects",
-  },
-  {
-    value: "workspaces",
-    icon: pageIcons.workspaces,
-    label: "settings.tab.workspaces",
-  },
-] as const
+import { useDialog } from "@aicraft/ui/context/dialog";
+import { useEffect, useMemo } from "react";
+import { Accessor } from "@aicraft/ui/react";
+import { createStore } from "@aicraft/ui/state";
+import { useLanguage } from "@/runtime/i18n/language";
+import { useTabs } from "@/shell/tabs/tabs";
+import { useGlobal, useServerCtx } from "@/runtime/server/runtime";
+import { ServerConnection } from "@/runtime/server/registry";
+import type { LocalProject } from "@/shell/state/layout";
+import { DialogServer } from "@/servers/connect/dialog";
+import { LocationProvider } from "@/workspaces/location";
+import { SettingsGeneral } from "./general/general";
+import { SettingsAppearance } from "./appearance/appearance";
+import { experimentalSettingsAvailable, SettingsExperimental } from "./experimental/experimental";
+import { SettingsKeybinds } from "./keybinds/keybinds";
+import { SettingsNotifications } from "./notifications/notifications";
+import { SettingsProviders } from "./providers/providers";
+import { SettingsModels } from "./models/models";
+import { SettingsServerGeneral, SettingsServerList } from "./servers/servers";
+import { SettingsServerSwitcher } from "./servers/switcher";
+import { SettingsServerUnavailable } from "./servers/unavailable";
+import { settingsServerReachable, useSettingsServers, useSettingsServersLoaded } from "./servers/inventory";
+import { SettingsWorkspaces } from "./workspaces/workspaces";
+import { useWorkspacesPrefetch } from "./workspaces/queries";
+import { SettingsProjects } from "./workspaces/projects";
+import { SettingsExtensions } from "./providers/extensions";
+import { SettingsMemory } from "./memory/memory";
+import { SettingsAbout } from "./about/about";
+import { SettingsServerDataScope } from "./server-scope";
+import { SettingsNavigation, type SettingsNavGroup } from "./navigation";
+import { SettingsProjectGeneral } from "./workspaces/project";
+import { ProjectSettingsExtensions } from "./workspaces/project-extensions";
+import { useSettingsSurface } from "./surface";
+import { settingsViewRedirect } from "./route";
+import { pageIcons, pageLabels } from "./pages";
+import { revealSettingsSearch } from "./search-reveal";
+import { PluginSettingsPages } from "@/runtime/plugin/settings-page-view";
+const rootClientTabs = [{
+  value: "general",
+  icon: pageIcons.general,
+  label: "settings.nav.general"
+}, {
+  value: "appearance",
+  icon: pageIcons.appearance,
+  label: "settings.general.section.appearance"
+}, {
+  value: "notifications",
+  icon: pageIcons.notifications,
+  label: "settings.tab.notifications"
+}, {
+  value: "shortcuts",
+  icon: pageIcons.shortcuts,
+  label: "settings.tab.shortcuts"
+}] as const;
+const serverTabs = [{
+  value: "providers",
+  icon: pageIcons.providers,
+  label: "settings.providers.title"
+}, {
+  value: "models",
+  icon: pageIcons.models,
+  label: "settings.models.title"
+}, {
+  value: "extensions",
+  icon: pageIcons.extensions,
+  label: "settings.tab.extensions"
+}, {
+  value: "memory",
+  icon: pageIcons.memory,
+  label: "settings.tab.memory"
+}, {
+  value: "projects",
+  icon: pageIcons.projects,
+  label: "settings.tab.projects"
+}, {
+  value: "workspaces",
+  icon: pageIcons.workspaces,
+  label: "settings.tab.workspaces"
+}] as const;
 
 // The heading of each per-server page, which its unreachable state keeps.
 const serverPages = {
   providers: {
     title: "settings.providers.title",
-    description: "settings.providers.description",
+    description: "settings.providers.description"
   },
   models: {
     title: "settings.models.title",
-    description: "settings.models.description",
+    description: "settings.models.description"
   },
   extensions: {
     title: "settings.tab.extensions",
-    description: "settings.extensions.description",
+    description: "settings.extensions.description"
   },
   memory: {
     title: "settings.tab.memory",
-    description: "settings.memory.description",
+    description: "settings.memory.description"
   },
   projects: {
     title: "settings.projects.title",
-    description: "settings.projects.description",
+    description: "settings.projects.description"
   },
   workspaces: {
     title: "settings.tab.workspaces",
-    description: "settings.workspaces.description",
-  },
-} as const
-const experimentalTab = [
-  {
-    value: "experimental",
-    icon: pageIcons.experimental,
-    label: "settings.tab.experimental",
-  },
-] as const
+    description: "settings.workspaces.description"
+  }
+} as const;
+const experimentalTab = [{
+  value: "experimental",
+  icon: pageIcons.experimental,
+  label: "settings.tab.experimental"
+}] as const;
 
 // Not "About": the group it sits in is already called that.
-const aboutTab = [
-  {
-    value: "about",
-    icon: pageIcons.about,
-    label: "settings.nav.versionInfo",
-  },
-] as const
-const nestedProjectTabs = [
-  {
-    value: "general",
-    icon: pageIcons.projects,
-    label: "settings.general.section.general",
-  },
-  {
-    value: "workspaces",
-    icon: pageIcons.workspaces,
-    label: "settings.tab.workspaces",
-  },
-  {
-    value: "extensions",
-    icon: pageIcons.extensions,
-    label: "settings.tab.extensions",
-  },
-] as const
+const aboutTab = [{
+  value: "about",
+  icon: pageIcons.about,
+  label: "settings.nav.versionInfo"
+}] as const;
+const nestedProjectTabs = [{
+  value: "general",
+  icon: pageIcons.projects,
+  label: "settings.general.section.general"
+}, {
+  value: "workspaces",
+  icon: pageIcons.workspaces,
+  label: "settings.tab.workspaces"
+}, {
+  value: "extensions",
+  icon: pageIcons.extensions,
+  label: "settings.tab.extensions"
+}] as const;
 export function SettingsScreen() {
-  const surface = useSettingsSurface()
-  const dialog = useDialog()
-  const servers = useSettingsServers()
-  const loaded = useSettingsServersLoaded()
-  const global = useGlobal()
-  let root: HTMLDivElement | undefined
-  let viewType = surface.view().type
-  let activation = 0
-  useEffect(
-    () =>
-      root?.focus({
-        preventScroll: true,
-      }),
-    [],
-  )
+  const surface = useSettingsSurface();
+  const dialog = useDialog();
+  const servers = useSettingsServers();
+  const loaded = useSettingsServersLoaded();
+  const global = useGlobal();
+  let root: HTMLDivElement | undefined;
+  let viewType = surface.view().type;
+  let activation = 0;
+  useEffect(() => root?.focus({
+    preventScroll: true
+  }), []);
   useEffect(() => {
-    const next = surface.view().type
-    if (next === viewType) return
-    viewType = next
+    const next = surface.view().type;
+    if (next === viewType) return;
+    viewType = next;
     queueMicrotask(() => {
-      const target =
-        surface.search.state.query.trim() && surface.search.state.expanded
-          ? root?.querySelector<HTMLInputElement>(".settings-search input")
-          : root
+      const target = surface.search.state.query.trim() && surface.search.state.expanded ? root?.querySelector<HTMLInputElement>(".settings-search input") : root;
       target?.focus({
-        preventScroll: true,
-      })
-    })
-  }, [])
-  useEffect(
-    on(
-      () => [surface.view(), surface.search.state.selected] as const,
-      ([view, selected]) => {
-        if (
-          !root ||
-          !selected ||
-          !view.searchActivation ||
-          view.searchActivation !== surface.search.state.activation ||
-          view.searchActivation === activation
-        )
-          return
-        activation = view.searchActivation
-        useEffect(() => {
-          return revealSettingsSearch(root, view)
-        }, [])
-      },
-    ),
-  )
-  const connection = (key: string) => servers().find((item) => item.key === key)
-  const language = useLanguage()
-  const project = (server: ServerConnection.Any, directory: string) =>
-    global
-      .serverCtx(ServerConnection.key(server))
-      ?.projects.list()
-      .find((item) => item.worktree === directory)
+        preventScroll: true
+      });
+    });
+  }, []);
+  useEffect(on(() => [surface.view(), surface.search.state.selected] as const, ([view, selected]) => {
+    if (!root || !selected || !view.searchActivation || view.searchActivation !== surface.search.state.activation || view.searchActivation === activation) return;
+    activation = view.searchActivation;
+    useEffect(() => {
+      return revealSettingsSearch(root, view);
+    }, []);
+  }));
+  const connection = (key: string) => servers().find(item => item.key === key);
+  const language = useLanguage();
+  const project = (server: ServerConnection.Any, directory: string) => global.serverCtx(ServerConnection.key(server))?.projects.list().find(item => item.worktree === directory);
   const targetServer = useMemo(() => {
-    const view = surface.view()
-    if (view.type !== "project") return undefined
-    return connection(view.server)
-  }, [])
+    const view = surface.view();
+    if (view.type !== "project") return undefined;
+    return connection(view.server);
+  }, []);
   const targetProject = useMemo(() => {
-    const view = surface.view()
-    const server = targetServer
-    if (view.type !== "project" || !server) return undefined
-    return server.connection && project(server.connection, view.project)
-  }, [targetServer])
+    const view = surface.view();
+    const server = targetServer;
+    if (view.type !== "project" || !server) return undefined;
+    return server.connection && project(server.connection, view.project);
+  }, [targetServer]);
   useEffect(() => {
     const next = settingsViewRedirect({
       view: surface.view(),
       loaded: loaded(),
-      servers: servers().map((item) => ({
+      servers: servers().map(item => ({
         key: item.key,
         connected: !!item.connection,
-        starting: item.source?.entry.state === "starting",
-      })),
-    })
-    if (next) surface.replace(next)
-  }, [])
-  return (
-    <div
-      className="settings-surface"
-      data-settings
-      onKeyDown={(event) => {
-        if (event.key !== "Escape" || event.defaultPrevented || dialog.active) return
-        event.preventDefault()
-        if (surface.view().type !== "root" && surface.search.back()) return
-        if (surface.search.state.query.trim()) {
-          surface.search.clear()
-          return
-        }
-        surface.back()
-      }}
-    >
+        starting: item.source?.entry.state === "starting"
+      }))
+    });
+    if (next) surface.replace(next);
+  }, []);
+  return <div className="settings-surface" data-settings onKeyDown={event => {
+    if (event.key !== "Escape" || event.defaultPrevented || dialog.active) return;
+    event.preventDefault();
+    if (surface.view().type !== "root" && surface.search.back()) return;
+    if (surface.search.state.query.trim()) {
+      surface.search.clear();
+      return;
+    }
+    surface.back();
+  }}>
       {/* The window bar belongs to the window, not to the page card: it sits above the settings surface so it spans
           the whole width, keeps the native traffic lights in the shell's own 88px lead, and never scrolls with the
           page. */}
@@ -254,113 +207,78 @@ export function SettingsScreen() {
         </div>
       </header>
       <div ref={root} data-testid="settings-screen" className="settings-screen" tabIndex={-1}>
-        {surface.view().type === "root" ? (
-          <RootSettings />
-        ) : surface.view().type === "project" ? (
-          targetServer?.connection &&
-          targetProject && <ProjectSettings server={targetServer?.connection} project={targetProject} />
-        ) : null}
+        {surface.view().type === "root" ? <RootSettings /> : surface.view().type === "project" ? targetServer?.connection && targetProject && <ProjectSettings server={targetServer?.connection} project={targetProject} /> : null}
       </div>
-    </div>
-  )
+    </div>;
 }
 function RootSettings() {
-  const language = useLanguage()
-  const dialog = useDialog()
-  const surface = useSettingsSurface()
-  const global = useGlobal()
-  const inventory = useSettingsServers()
+  const language = useLanguage();
+  const dialog = useDialog();
+  const surface = useSettingsSurface();
+  const global = useGlobal();
+  const inventory = useSettingsServers();
   const [state, setState] = createStore<{
-    worktreeFilterReset: number
-    modelProvider: string | undefined
+    worktreeFilterReset: number;
+    modelProvider: string | undefined;
   }>({
     worktreeFilterReset: 0,
-    modelProvider: undefined,
-  })
-  const multiple = useMemo(() => inventory().length > 1, [])
+    modelProvider: undefined
+  });
+  const multiple = useMemo(() => inventory().length > 1, []);
 
   // The selected server while its pages can load; an unreachable one shows its pages' unavailable state instead.
   const reachable = useMemo(() => {
-    const entry = surface.server()
-    return entry && settingsServerReachable(entry, global.servers.health[entry.key]) ? entry.connection : undefined
-  }, [])
-  const prefetchWorkspaces = useWorkspacesPrefetch(reachable)
-  const activeDirectory = useSettingsDirectory(reachable)
+    const entry = surface.server();
+    return entry && settingsServerReachable(entry, global.servers.health[entry.key]) ? entry.connection : undefined;
+  }, []);
+  const prefetchWorkspaces = useWorkspacesPrefetch(reachable);
+  const activeDirectory = useSettingsDirectory(reachable);
   useEffect(() => {
-    const view = surface.view()
-    if (view.type !== "root") return
-    if (view.tab === "experimental" && !experimentalSettingsAvailable) surface.open("general")
-  }, [])
-  const selectServer = (server: ServerConnection.Any) => surface.selectServer(ServerConnection.key(server))
-  const addServer = () => void dialog.push(() => <DialogServer mode="add" onSave={selectServer} />)
-  const pluginTabs = (group?: "about") =>
-    surface.plugins
-      .pages()
-      .filter((item) => item.value.group === group)
-      .map((item) => ({
-        value: item.value.id,
-        icon: item.value.icon ?? pageIcons.extensions,
-        label: item.value.title,
-      }))
-  const groups = useMemo(
-    () => [
-      {
-        label: language.t("settings.nav.group.server"),
-        items: [
-          // The server list belongs with the per-server pages it switches between, not under Preferences.
-          {
-            value: "servers",
-            icon: pageIcons.servers,
-            label: language.t(multiple ? "settings.tab.servers" : pageLabels.servers),
-          },
-          ...serverTabs.map((item) => ({
-            ...item,
-            label: language.t(item.label),
-            onPrefetch: item.value === "workspaces" ? prefetchWorkspaces : undefined,
-          })),
-        ],
-      },
-      {
-        label: language.t("settings.nav.group.app"),
-        items: [
-          ...rootClientTabs.map((item) => ({
-            ...item,
-            label: language.t(item.label),
-          })),
-          ...pluginTabs(),
-        ],
-      },
-      {
-        label: language.t("settings.nav.group.about"),
-        items: [
-          ...pluginTabs("about"),
-          ...(experimentalSettingsAvailable
-            ? experimentalTab.map((item) => ({
-                ...item,
-                label: language.t(item.label),
-              }))
-            : []),
-          ...aboutTab.map((item) => ({
-            ...item,
-            label: language.t(item.label),
-          })),
-        ],
-      },
-    ],
-    [multiple],
-  )
+    const view = surface.view();
+    if (view.type !== "root") return;
+    if (view.tab === "experimental" && !experimentalSettingsAvailable) surface.open("general");
+  }, []);
+  const selectServer = (server: ServerConnection.Any) => surface.selectServer(ServerConnection.key(server));
+  const addServer = () => void dialog.push(() => <DialogServer mode="add" onSave={selectServer} />);
+  const pluginTabs = (group?: "about") => surface.plugins.pages().filter(item => item.value.group === group).map(item => ({
+    value: item.value.id,
+    icon: item.value.icon ?? pageIcons.extensions,
+    label: item.value.title
+  }));
+  const groups = useMemo(() => [{
+    label: language.t("settings.nav.group.server"),
+    items: [
+    // The server list belongs with the per-server pages it switches between, not under Preferences.
+    {
+      value: "servers",
+      icon: pageIcons.servers,
+      label: language.t(multiple ? "settings.tab.servers" : pageLabels.servers)
+    }, ...serverTabs.map(item => ({
+      ...item,
+      label: language.t(item.label),
+      onPrefetch: item.value === "workspaces" ? prefetchWorkspaces : undefined
+    }))]
+  }, {
+    label: language.t("settings.nav.group.app"),
+    items: [...rootClientTabs.map(item => ({
+      ...item,
+      label: language.t(item.label)
+    })), ...pluginTabs()]
+  }, {
+    label: language.t("settings.nav.group.about"),
+    items: [...pluginTabs("about"), ...(experimentalSettingsAvailable ? experimentalTab.map(item => ({
+      ...item,
+      label: language.t(item.label)
+    })) : []), ...aboutTab.map(item => ({
+      ...item,
+      label: language.t(item.label)
+    }))]
+  }], [multiple]);
   const change = (value: string) => {
-    if (value === "workspaces") setState("worktreeFilterReset", (current) => current + 1)
-    surface.select(value)
-  }
-  return (
-    <SettingsNavigation
-      value={surface.view().tab}
-      groups={groups}
-      backLabel={language.t("settings.backToApp")}
-      onBack={() => surface.close()}
-      onChange={change}
-    >
+    if (value === "workspaces") setState("worktreeFilterReset", current => current + 1);
+    surface.select(value);
+  };
+  return <SettingsNavigation value={surface.view().tab} groups={groups} backLabel={language.t("settings.backToApp")} onBack={() => surface.close()} onChange={change}>
       <Tabs.Content value="general" className="settings-panel" data-scrollable>
         <SettingsGeneral />
       </Tabs.Content>
@@ -380,146 +298,82 @@ function RootSettings() {
       <Tabs.Content value="about" className="settings-panel settings-about">
         <SettingsAbout active={surface.view().tab === "about"} />
       </Tabs.Content>
-      {reachable ? (
-        <SettingsServerDataScope server={reachable}>
+      {reachable ? <SettingsServerDataScope server={reachable}>
           <Tabs.Content value="providers" className="settings-panel" data-scrollable>
-            <SettingsProviders
-              directory={undefined}
-              headerAction={<SettingsServerSwitcher />}
-              onSelectProvider={(providerID) => {
-                setState("modelProvider", providerID)
-                surface.select("models")
-              }}
-            />
+            <SettingsProviders directory={undefined} headerAction={<SettingsServerSwitcher />} onSelectProvider={providerID => {
+          setState("modelProvider", providerID);
+          surface.select("models");
+        }} />
           </Tabs.Content>
           <Tabs.Content value="models" className="settings-panel" data-scrollable>
-            <SettingsModels
-              active={surface.view().tab === "models"}
-              provider={state.modelProvider}
-              headerAction={<SettingsServerSwitcher />}
-              onReveal={() => setState("modelProvider", undefined)}
-            />
+            <SettingsModels active={surface.view().tab === "models"} provider={state.modelProvider} headerAction={<SettingsServerSwitcher />} onReveal={() => setState("modelProvider", undefined)} />
           </Tabs.Content>
           <Tabs.Content value="extensions" className="settings-panel" data-scrollable>
-            <SettingsExtensions
-              directory={activeDirectory()}
-              subtab={surface.view().subtab}
-              headerAction={<SettingsServerSwitcher />}
-              onSubtab={(value) => surface.subtab(value)}
-            />
+            <SettingsExtensions directory={activeDirectory()} subtab={surface.view().subtab} headerAction={<SettingsServerSwitcher />} onSubtab={value => surface.subtab(value)} />
           </Tabs.Content>
           <Tabs.Content value="memory" className="settings-panel" data-scrollable>
             <SettingsMemory />
           </Tabs.Content>
           <Tabs.Content value="projects" className="settings-panel" data-scrollable>
-            <SettingsProjects
-              server={reachable}
-              active={surface.view().tab === "projects"}
-              headerAction={<SettingsServerSwitcher />}
-              onOpenProject={(project) =>
-                surface.openProject({
-                  reachable: ServerConnection.key(reachable),
-                  project: project.worktree,
-                })
-              }
-            />
+            <SettingsProjects server={reachable} active={surface.view().tab === "projects"} headerAction={<SettingsServerSwitcher />} onOpenProject={project => surface.openProject({
+          reachable: ServerConnection.key(reachable),
+          project: project.worktree
+        })} />
           </Tabs.Content>
           <Tabs.Content value="workspaces" className="settings-panel" data-scrollable>
-            <SettingsWorkspaces
-              activeDirectory={activeDirectory()}
-              resetProjectFilter={() => state.worktreeFilterReset}
-              headerAction={<SettingsServerSwitcher />}
-            />
+            <SettingsWorkspaces activeDirectory={activeDirectory()} resetProjectFilter={() => state.worktreeFilterReset} headerAction={<SettingsServerSwitcher />} />
           </Tabs.Content>
-        </SettingsServerDataScope>
-      ) : (
-        surface.server() &&
-        serverTabs.map((item) => (
-          <Tabs.Content value={item.value} className="settings-panel" data-scrollable>
-            <SettingsServerUnavailable
-              entry={surface.server()}
-              title={language.t(serverPages[item.value].title)}
-              description={language.t(serverPages[item.value].description)}
-              headerAction={<SettingsServerSwitcher />}
-              onManage={() => surface.openServers(surface.server().key)}
-              onServerChange={selectServer}
-            />
-          </Tabs.Content>
-        ))
-      )}
+        </SettingsServerDataScope> : surface.server() && serverTabs.map(item => <Tabs.Content value={item.value} className="settings-panel" data-scrollable>
+            <SettingsServerUnavailable entry={surface.server()} title={language.t(serverPages[item.value].title)} description={language.t(serverPages[item.value].description)} headerAction={<SettingsServerSwitcher />} onManage={() => surface.openServers(surface.server().key)} onServerChange={selectServer} />
+          </Tabs.Content>)}
       <Tabs.Content value="servers" className="settings-panel" data-scrollable>
-        {(multiple ? undefined : inventory()[0]) ? (
-          <SettingsServerGeneral entry={multiple ? undefined : inventory()[0]} onAddServer={addServer} />
-        ) : (
-          <SettingsServerList
-            servers={inventory()}
-            selected={surface.server()?.key}
-            onAddServer={addServer}
-            onServerChange={selectServer}
-          />
-        )}
+        {(multiple ? undefined : inventory()[0]) ? <SettingsServerGeneral entry={multiple ? undefined : inventory()[0]} onAddServer={addServer} /> : <SettingsServerList servers={inventory()} selected={surface.server()?.key} onAddServer={addServer} onServerChange={selectServer} />}
       </Tabs.Content>
-    </SettingsNavigation>
-  )
+    </SettingsNavigation>;
 }
-function ProjectSettings(props: { server: ServerConnection.Any; project: LocalProject }) {
-  const language = useLanguage()
-  const surface = useSettingsSurface()
-  const activeDirectory = useSettingsDirectory(() => props.server)
-  const prefetchWorkspaces = useWorkspacesPrefetch(
-    () => props.server,
-    () => props.project.id,
-  )
-  const groups: SettingsNavGroup[] = [
-    {
-      items: nestedProjectTabs.map((item) => ({
-        ...item,
-        label: language.t(item.label),
-        onPrefetch: item.value === "workspaces" ? prefetchWorkspaces : undefined,
-      })),
-    },
-  ]
-  return (
-    <SettingsServerDataScope server={props.server} directory={props.project.worktree}>
+function ProjectSettings(props: {
+  server: ServerConnection.Any;
+  project: LocalProject;
+}) {
+  const language = useLanguage();
+  const surface = useSettingsSurface();
+  const activeDirectory = useSettingsDirectory(() => props.server);
+  const prefetchWorkspaces = useWorkspacesPrefetch(() => props.server, () => props.project.id);
+  const groups: SettingsNavGroup[] = [{
+    items: nestedProjectTabs.map(item => ({
+      ...item,
+      label: language.t(item.label),
+      onPrefetch: item.value === "workspaces" ? prefetchWorkspaces : undefined
+    }))
+  }];
+  return <SettingsServerDataScope server={props.server} directory={props.project.worktree}>
       <LocationProvider directory={props.project.worktree}>
-        <SettingsNavigation
-          value={surface.view().tab}
-          groups={groups}
-          backLabel={language.t("settings.backToProjects")}
-          onBack={() => surface.back()}
-          onChange={(value) => surface.select(value)}
-        >
+        <SettingsNavigation value={surface.view().tab} groups={groups} backLabel={language.t("settings.backToProjects")} onBack={() => surface.back()} onChange={value => surface.select(value)}>
           <Tabs.Content value="general" className="settings-panel" data-scrollable>
-            <SettingsProjectGeneral
-              server={props.server}
-              project={props.project}
-              onOpenServer={() => surface.openServers(ServerConnection.key(props.server))}
-            />
+            <SettingsProjectGeneral server={props.server} project={props.project} onOpenServer={() => surface.openServers(ServerConnection.key(props.server))} />
           </Tabs.Content>
           <Tabs.Content value="workspaces" className="settings-panel" data-scrollable>
             <SettingsWorkspaces projectID={props.project.id} activeDirectory={activeDirectory()} />
           </Tabs.Content>
           <Tabs.Content value="extensions" className="settings-panel" data-scrollable>
-            <ProjectSettingsExtensions subtab={surface.view().subtab} onSubtab={(value) => surface.subtab(value)} />
+            <ProjectSettingsExtensions subtab={surface.view().subtab} onSubtab={value => surface.subtab(value)} />
           </Tabs.Content>
         </SettingsNavigation>
       </LocationProvider>
-    </SettingsServerDataScope>
-  )
+    </SettingsServerDataScope>;
 }
 function useSettingsDirectory(server: Accessor<ServerConnection.Any | undefined>) {
-  const surface = useSettingsSurface()
-  const tabs = useTabs()
-  const serverCtx = useServerCtx(server)
+  const surface = useSettingsSurface();
+  const tabs = useTabs();
+  const serverCtx = useServerCtx(server);
   return useMemo(() => {
-    const current = server()
-    if (!current) return undefined
-    const key = ServerConnection.key(current)
-    const route = surface.route()
-    if (route.type === "session" && route.server === key)
-      return serverCtx()?.data.session.get(route.sessionId)?.location.directory
-    if (route.type !== "draft") return undefined
-    const draft = tabs.store.find((item) => item.type === "draft" && item.draftID === route.draftID)
-    return draft?.type === "draft" && draft.server === key ? draft.directory : undefined
-  }, [])
+    const current = server();
+    if (!current) return undefined;
+    const key = ServerConnection.key(current);
+    const route = surface.route();
+    if (route.type === "session" && route.server === key) return serverCtx()?.data.session.get(route.sessionId)?.location.directory;
+    if (route.type !== "draft") return undefined;
+    const draft = tabs.store.find(item => item.type === "draft" && item.draftID === route.draftID);
+    return draft?.type === "draft" && draft.server === key ? draft.directory : undefined;
+  }, []);
 }

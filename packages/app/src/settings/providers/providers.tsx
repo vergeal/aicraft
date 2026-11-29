@@ -1,530 +1,413 @@
 /** @jsxImportSource react */
-import { createPortal } from "react-dom"
-import { clsx } from "clsx"
-import { Button } from "@aicraft/ui/button"
-import { Badge } from "@aicraft/ui/badge"
-import { useDialog } from "@aicraft/ui/context/dialog"
-import { Icon } from "@aicraft/ui/icon"
-import { Loader } from "@aicraft/ui/loader"
-import { Menu } from "@aicraft/ui/menu"
-import { AicraftLogo } from "@/providers/aicraft-logo"
-import { showToast } from "@/shell/notifications/toast"
-import { useQuery } from "@tanstack/react-query"
-import { CustomProviderEditor } from "./custom/editor"
-import { DialogDeleteCustomProvider } from "./custom/delete-dialog"
-import { customProvidersFrom, readOnlyProvidersFrom, type CustomProvider } from "./custom/record"
-import { useProviders } from "@/providers/catalog/providers"
-import { isPopularProvider, providerRank } from "@/providers/catalog/order"
-import { consoleProviderGroup } from "@/providers/catalog/console"
-import { useIntegrations } from "@/providers/catalog/integrations"
-import { JSX, useEffect, useMemo } from "react"
-import { Component, createStore } from "@aicraft/ui/react"
-import { useLanguage } from "@/runtime/i18n/language"
-import { useServerSDK } from "@/runtime/server/client"
-import { formatServerError } from "@/runtime/server/errors"
-import { CONSOLE_INTEGRATION } from "@/providers/connect/controller"
-import { DialogConnectProvider, useProviderConnectController } from "@/providers/connect/dialog"
-import { ProviderModelIcon } from "@/providers/models/provider-group"
-import { SettingsList } from "@/settings/list"
-import { activeProviderAccount, providerAccounts, type ProviderAccount } from "./accounts"
-import { ProviderAccountList } from "./account-list"
-import { useProviderAccountActions } from "./account-actions"
-import { SettingsPageHeader } from "@/settings/page-header"
-import {
-  connectedProviders,
-  createProviderDisconnectState,
-  transitionProviderDisconnect,
-  type ProviderDisconnectEffect,
-  type ProviderDisconnectEvent,
-} from "./machine"
-type ProviderSource = "env" | "api" | "account" | "config" | "custom"
-type ProviderItem = ReturnType<ReturnType<typeof useProviders>["connected"]>[number]
+import { createPortal } from "react-dom";
+import { clsx } from "clsx";
+import { Button } from "@aicraft/ui/button";
+import { Badge } from "@aicraft/ui/badge";
+import { useDialog } from "@aicraft/ui/context/dialog";
+import { Icon } from "@aicraft/ui/icon";
+import { Loader } from "@aicraft/ui/loader";
+import { Menu } from "@aicraft/ui/menu";
+import { AicraftLogo } from "@/providers/aicraft-logo";
+import { showToast } from "@/shell/notifications/toast";
+import { useQuery } from "@tanstack/react-query";
+import { CustomProviderEditor } from "./custom/editor";
+import { DialogDeleteCustomProvider } from "./custom/delete-dialog";
+import { customProvidersFrom, readOnlyProvidersFrom, type CustomProvider } from "./custom/record";
+import { useProviders } from "@/providers/catalog/providers";
+import { isPopularProvider, providerRank } from "@/providers/catalog/order";
+import { consoleProviderGroup } from "@/providers/catalog/console";
+import { useIntegrations } from "@/providers/catalog/integrations";
+import { JSX, useEffect, useMemo, useState } from "react";
+import { Component } from "@aicraft/ui/react";
+import { createStore } from "@aicraft/ui/state";
+import { useLanguage } from "@/runtime/i18n/language";
+import { useServerSDK } from "@/runtime/server/client";
+import { formatServerError } from "@/runtime/server/errors";
+import { CONSOLE_INTEGRATION } from "@/providers/connect/controller";
+import { DialogConnectProvider, useProviderConnectController } from "@/providers/connect/dialog";
+import { ProviderModelIcon } from "@/providers/models/provider-group";
+import { SettingsList } from "@/settings/list";
+import { activeProviderAccount, providerAccounts, type ProviderAccount } from "./accounts";
+import { ProviderAccountList } from "./account-list";
+import { useProviderAccountActions } from "./account-actions";
+import { SettingsPageHeader } from "@/settings/page-header";
+import { connectedProviders, createProviderDisconnectState, transitionProviderDisconnect, type ProviderDisconnectEffect, type ProviderDisconnectEvent } from "./machine";
+type ProviderSource = "env" | "api" | "account" | "config" | "custom";
+type ProviderItem = ReturnType<ReturnType<typeof useProviders>["connected"]>[number];
 
 /**
  * A disconnect the list asks to confirm. Deleting a credential is the one action here that loses the user's data, so a
  * single menu click never performs it. Accounts are removed inside their own list, which asks there.
  */
 type PendingRemoval = {
-  readonly kind: "disconnect"
-  readonly providerID: string
-  readonly integrationID: string
-  readonly providerIDs: readonly string[]
-  readonly providerName: string
-}
-const PROVIDER_NOTES = [
-  {
-    match: (id: string) => id === "opencode",
-    key: "dialog.provider.aicraft.note",
-  },
-  {
-    match: (id: string) => id === "opencode-go",
-    key: "dialog.provider.aicraftGo.tagline",
-  },
-  {
-    match: (id: string) => id === "anthropic",
-    key: "dialog.provider.anthropic.note",
-  },
-  {
-    match: (id: string) => id === "claude-agent",
-    key: "dialog.provider.claudeAgent.note",
-  },
-  {
-    match: (id: string) => id.startsWith("github-copilot"),
-    key: "dialog.provider.copilot.note",
-  },
-  {
-    match: (id: string) => id === "openai",
-    key: "dialog.provider.openai.note",
-  },
-  {
-    match: (id: string) => id === "google",
-    key: "dialog.provider.google.note",
-  },
-  {
-    match: (id: string) => id === "openrouter",
-    key: "dialog.provider.openrouter.note",
-  },
-  {
-    match: (id: string) => id === "vercel",
-    key: "dialog.provider.vercel.note",
-  },
-] as const
+  readonly kind: "disconnect";
+  readonly providerID: string;
+  readonly integrationID: string;
+  readonly providerIDs: readonly string[];
+  readonly providerName: string;
+};
+const PROVIDER_NOTES = [{
+  match: (id: string) => id === "opencode",
+  key: "dialog.provider.aicraft.note"
+}, {
+  match: (id: string) => id === "opencode-go",
+  key: "dialog.provider.aicraftGo.tagline"
+}, {
+  match: (id: string) => id === "anthropic",
+  key: "dialog.provider.anthropic.note"
+}, {
+  match: (id: string) => id === "claude-agent",
+  key: "dialog.provider.claudeAgent.note"
+}, {
+  match: (id: string) => id.startsWith("github-copilot"),
+  key: "dialog.provider.copilot.note"
+}, {
+  match: (id: string) => id === "openai",
+  key: "dialog.provider.openai.note"
+}, {
+  match: (id: string) => id === "google",
+  key: "dialog.provider.google.note"
+}, {
+  match: (id: string) => id === "openrouter",
+  key: "dialog.provider.openrouter.note"
+}, {
+  match: (id: string) => id === "vercel",
+  key: "dialog.provider.vercel.note"
+}] as const;
 export const SettingsProviders: Component<{
-  directory: string | undefined
-  onSelectProvider?: (providerID: string) => void
-  headerAction?: JSX.Element
-}> = (props) => {
-  const dialog = useDialog()
-  const language = useLanguage()
-  const serverSdk = useServerSDK()
-  const providers = useProviders(() => props.directory)
-  const integrations = useIntegrations(() => props.directory)
-  const providerConnect = useProviderConnectController()
-  const accountActions = useProviderAccountActions(() => props.directory)
+  directory: string | undefined;
+  onSelectProvider?: (providerID: string) => void;
+  headerAction?: JSX.Element;
+}> = props => {
+  const dialog = useDialog();
+  const language = useLanguage();
+  const serverSdk = useServerSDK();
+  const providers = useProviders(() => props.directory);
+  const integrations = useIntegrations(() => props.directory);
+  const providerConnect = useProviderConnectController();
+  const accountActions = useProviderAccountActions(() => props.directory);
   const [state, setState] = createStore<{
-    consoleExpanded: boolean
-    held?: ProviderItem[]
-    confirming?: PendingRemoval
+    consoleExpanded: boolean;
+    held?: ProviderItem[];
+    confirming?: PendingRemoval;
     /** The page that replaces the list: a provider being created, or one being edited by id. */
-    editor?:
-      | {
-          mode: "create"
-        }
-      | {
-          mode: "edit"
-          id: string
-        }
+    editor?: {
+      mode: "create";
+    } | {
+      mode: "edit";
+      id: string;
+    };
   }>({
-    consoleExpanded: false,
-  })
-  const [disconnects, setDisconnects] = createSignal(createProviderDisconnectState())
+    consoleExpanded: false
+  });
+  const [disconnects, setDisconnects] = useState(createProviderDisconnectState());
 
   // Custom providers are the ones declared in the document the server would write; everything else in a
   // configuration file stays read-only here.
   const config = useQuery(() => ({
     queryKey: [serverSdk.scope, "settings-provider-config", props.directory],
     enabled: serverSdk.connection.status() === "connected",
-    queryFn: () =>
-      serverSdk.api.config.get({
-        location: props.directory
-          ? {
-              directory: props.directory,
-            }
-          : undefined,
-      }),
-  }))
+    queryFn: () => serverSdk.api.config.get({
+      location: props.directory ? {
+        directory: props.directory
+      } : undefined
+    })
+  }));
   useEffect(() => {
-    return serverSdk.event.on("config.updated", () => void config.refetch())
-  }, [])
+    return serverSdk.event.on("config.updated", () => void config.refetch());
+  }, []);
 
   // The integration list carries the accounts but not which one is active, so the credential list supplies that bit.
   const credentials = useQuery(() => ({
     queryKey: [serverSdk.scope, "settings-provider-credentials"],
     enabled: serverSdk.connection.status() === "connected",
-    queryFn: () => serverSdk.api.credential.list(),
-  }))
-  const isActiveCredential = (credentialID: string) =>
-    credentials.data?.some((entry) => entry.id === credentialID && entry.active)
+    queryFn: () => serverSdk.api.credential.list()
+  }));
+  const isActiveCredential = (credentialID: string) => credentials.data?.some(entry => entry.id === credentialID && entry.active);
 
   // Discovery borrows the key the provider already stores while the key field stays empty, the same way saving an
   // unchanged field keeps it. The copy never reaches the form or the configuration document.
   const existingApiKey = (provider?: CustomProvider) => {
-    if (!provider) return
-    const entry = credentials.data?.find((credential) => credential.integrationID === provider.id && credential.active)
-    if (entry?.value.type === "key") return entry.value.key
-  }
-  const custom = useMemo(() => customProvidersFrom(config.isPending || config.isError ? [] : (config.data ?? [])), [])
-  const customProvider = (id: string) => custom.find((item) => item.id === id)
+    if (!provider) return;
+    const entry = credentials.data?.find(credential => credential.integrationID === provider.id && credential.active);
+    if (entry?.value.type === "key") return entry.value.key;
+  };
+  const custom = useMemo(() => customProvidersFrom(config.isPending || config.isError ? [] : config.data ?? []), []);
+  const customProvider = (id: string) => custom.find(item => item.id === id);
 
   // A provider the page cannot edit because only a read-only document declares it still gets a row, so it says why
   // instead of simply losing its actions.
-  const readOnly = useMemo(
-    () => readOnlyProvidersFrom(config.isPending || config.isError ? [] : (config.data ?? [])),
-    [],
-  )
+  const readOnly = useMemo(() => readOnlyProvidersFrom(config.isPending || config.isError ? [] : config.data ?? []), []);
   const dispatch = (event: ProviderDisconnectEvent) => {
-    const result = transitionProviderDisconnect(disconnects, event)
-    setDisconnects(result.state)
-    result.effects.forEach(run)
-  }
+    const result = transitionProviderDisconnect(disconnects, event);
+    setDisconnects(result.state);
+    result.effects.forEach(run);
+  };
 
   // Results that arrive after Settings closes still report through a toast, as the user asked for the change.
   const run = (effect: ProviderDisconnectEffect) => {
     if (effect.type === "disconnect.run") {
-      void serverSdk.api.integration
-        .get({
-          integrationID: effect.integrationID,
-          location: props.directory
-            ? {
-                directory: props.directory,
-              }
-            : undefined,
-        })
-        .then(async (integration) => {
-          const credentials = integration.data?.connections.filter((item) => item.type === "credential") ?? []
-          if (credentials.length === 0) {
-            dispatch({
-              type: "disconnect.failed",
-              attempt: effect.attempt,
-              reason: {
-                kind: "no-credentials",
-              },
-            })
-            return
-          }
-          await Promise.all(
-            credentials.map((credential) =>
-              serverSdk.api.credential.remove({
-                credentialID: credential.id,
-              }),
-            ),
-          )
-          dispatch({
-            type: "disconnect.succeeded",
-            attempt: effect.attempt,
-          })
-        })
-        .catch((error) =>
+      void serverSdk.api.integration.get({
+        integrationID: effect.integrationID,
+        location: props.directory ? {
+          directory: props.directory
+        } : undefined
+      }).then(async integration => {
+        const credentials = integration.data?.connections.filter(item => item.type === "credential") ?? [];
+        if (credentials.length === 0) {
           dispatch({
             type: "disconnect.failed",
             attempt: effect.attempt,
             reason: {
-              kind: "request",
-              error,
-            },
-          }),
-        )
-      return
+              kind: "no-credentials"
+            }
+          });
+          return;
+        }
+        await Promise.all(credentials.map(credential => serverSdk.api.credential.remove({
+          credentialID: credential.id
+        })));
+        dispatch({
+          type: "disconnect.succeeded",
+          attempt: effect.attempt
+        });
+      }).catch(error => dispatch({
+        type: "disconnect.failed",
+        attempt: effect.attempt,
+        reason: {
+          kind: "request",
+          error
+        }
+      }));
+      return;
     }
     if (effect.type === "toast.disconnected") {
       showToast({
         variant: "success",
         icon: "circle-check",
         title: language.t("provider.disconnect.toast.disconnected.title", {
-          provider: effect.providerName,
+          provider: effect.providerName
         }),
         description: language.t("provider.disconnect.toast.disconnected.description", {
-          provider: effect.providerName,
-        }),
-      })
-      return
+          provider: effect.providerName
+        })
+      });
+      return;
     }
     showToast({
       title: language.t("common.requestFailed"),
-      description:
-        effect.reason.kind === "no-credentials"
-          ? language.t("provider.disconnect.toast.noCredentials.description", {
-              provider: effect.providerName,
-            })
-          : language.tDynamic(
-              "provider.disconnect.toast.failed.description",
-              formatServerError(effect.reason.error, language.t),
-              {
-                provider: effect.providerName,
-              },
-            ),
-    })
-  }
+      description: effect.reason.kind === "no-credentials" ? language.t("provider.disconnect.toast.noCredentials.description", {
+        provider: effect.providerName
+      }) : language.tDynamic("provider.disconnect.toast.failed.description", formatServerError(effect.reason.error, language.t), {
+        provider: effect.providerName
+      })
+    });
+  };
 
   // Console-managed providers (`opencode-go`, `console-*`) connect through the `opencode`
   // integration, so the lookup must follow `integrationID` rather than the provider id.
   const integration = (item: ProviderItem) => {
-    const id = item.integrationID ?? item.id
-    return integrations.list().find((entry) => entry.id === id)
-  }
+    const id = item.integrationID ?? item.id;
+    return integrations.list().find(entry => entry.id === id);
+  };
   const connect = (provider?: string) => {
     // The list stays as it was while the dialog connects, so a new sign-in that briefly drops the
     // Console workspace providers from the catalog can't flash rows behind the dialog.
-    setState("held", available)
-    providerConnect.select(provider)
-    void dialog.show(
-      () => (
-        <DialogConnectProvider
-          directory={props.directory}
-          defaultLocation={props.directory === undefined}
-          controller={providerConnect}
-          onConnected={(providerID) =>
-            dispatch({
-              type: "provider.reconnected",
-              providerID,
-            })
-          }
-        />
-      ),
-      () =>
-        void accountActions
-          .refresh()
-          .catch(() => undefined)
-          .finally(() => {
-            void credentials.refetch()
-            setState("held", undefined)
-          }),
-    )
-  }
+    setState("held", available);
+    providerConnect.select(provider);
+    void dialog.show(() => <DialogConnectProvider directory={props.directory} defaultLocation={props.directory === undefined} controller={providerConnect} onConnected={providerID => dispatch({
+      type: "provider.reconnected",
+      providerID
+    })} />, () => void accountActions.refresh().catch(() => undefined).finally(() => {
+      void credentials.refetch();
+      setState("held", undefined);
+    }));
+  };
 
   // Accounts belong to the provider, and the list sits under the provider's own row: names, masked keys, reveal,
   // activation, rename, removal and adding all happen in place. Keeping them here instead of a dialog means the page
   // never hides what it is asking about.
   const accountList = (item: ProviderItem) => {
-    const current = integration(item)
+    const current = integration(item);
     return {
       integrationID: item.integrationID ?? item.id,
       activeID: activeProviderAccount(current, isActiveCredential)?.id,
-      items: providerAccounts(current),
-    }
-  }
+      items: providerAccounts(current)
+    };
+  };
 
   // The credential list is the only place the stored secret is readable, and it is what the row masks.
   const accountKey = (account: ProviderAccount) => {
-    const entry = credentials.data?.find((item) => item.id === account.id)
-    return entry?.value.type === "key" ? entry.value.key : undefined
-  }
+    const entry = credentials.data?.find(item => item.id === account.id);
+    return entry?.value.type === "key" ? entry.value.key : undefined;
+  };
 
   // An environment variable is the provider's only source, so offering to store a key there would contradict the row.
-  const canStoreKey = (item: ProviderItem) => source(item) !== "env"
+  const canStoreKey = (item: ProviderItem) => source(item) !== "env";
   const available = useMemo(() => {
-    if (state.held) return state.held
-    const connected = providers.connected()
-    const managedConsole = consoleProviderGroup(connected)
-    const consoleConnected = integrations
-      .list()
-      .find((item) => item.id === CONSOLE_INTEGRATION)
-      ?.connections.some((connection) => connection.type === "credential" || connection.type === "env")
-    return connected
-      .filter(
-        (provider) =>
-          provider.id !== "opencode" ||
-          managedConsole !== undefined ||
-          consoleConnected ||
-          Object.values(provider.models).some((model) => model.cost.input > 0),
-      )
-      .toSorted((a, b) => Number(b.id === "opencode-go") - Number(a.id === "opencode-go"))
-  }, [])
+    if (state.held) return state.held;
+    const connected = providers.connected();
+    const managedConsole = consoleProviderGroup(connected);
+    const consoleConnected = integrations.list().find(item => item.id === CONSOLE_INTEGRATION)?.connections.some(connection => connection.type === "credential" || connection.type === "env");
+    return connected.filter(provider => provider.id !== "opencode" || managedConsole !== undefined || consoleConnected || Object.values(provider.models).some(model => model.cost.input > 0)).toSorted((a, b) => Number(b.id === "opencode-go") - Number(a.id === "opencode-go"));
+  }, []);
 
   // Tells the machine which providers the server catalog lists, so a confirmed removal stops hiding a
   // provider once the server drops it and shows it again if it is later reconnected.
-  useEffect(
-    on(
-      () => available.map((item) => item.id),
-      (providerIDs) =>
-        dispatch({
-          type: "catalog.synced",
-          providerIDs,
-        }),
-    ),
-  )
-  const connected = useMemo(() => connectedProviders(disconnects, available), [disconnects, available])
-  const consoleGroup = useMemo(() => consoleProviderGroup(available), [available])
+  useEffect(on(() => available.map(item => item.id), providerIDs => dispatch({
+    type: "catalog.synced",
+    providerIDs
+  })));
+  const connected = useMemo(() => connectedProviders(disconnects, available), [disconnects, available]);
+  const consoleGroup = useMemo(() => consoleProviderGroup(available), [available]);
 
   // Providers the Console groups under one account are folded into that group, and custom providers get their own
   // section, so "connected" only lists what the catalog connects directly.
   const groupedIDs = useMemo(() => {
-    const group = consoleGroup
-    return new Set(group ? group.providers.filter((item) => item.id !== group.root.id).map((item) => item.id) : [])
-  }, [consoleGroup])
-  const customIDs = useMemo(() => new Set(custom.map((item) => item.id)), [custom])
-  const displayed = useMemo(
-    () => connected.filter((item) => !groupedIDs.has(item.id) && !customIDs.has(item.id)),
-    [connected, groupedIDs, customIDs],
-  )
-  const customRows = useMemo(
-    () => connected.filter((item) => !groupedIDs.has(item.id) && customIDs.has(item.id)),
-    [connected, groupedIDs, customIDs],
-  )
+    const group = consoleGroup;
+    return new Set(group ? group.providers.filter(item => item.id !== group.root.id).map(item => item.id) : []);
+  }, [consoleGroup]);
+  const customIDs = useMemo(() => new Set(custom.map(item => item.id)), [custom]);
+  const displayed = useMemo(() => connected.filter(item => !groupedIDs.has(item.id) && !customIDs.has(item.id)), [connected, groupedIDs, customIDs]);
+  const customRows = useMemo(() => connected.filter(item => !groupedIDs.has(item.id) && customIDs.has(item.id)), [connected, groupedIDs, customIDs]);
   const popular = useMemo(() => {
-    const connectedIDs = new Set(connected.map((p) => p.id))
+    const connectedIDs = new Set(connected.map(p => p.id));
     // The Console account (integration `opencode`) shares its id with the Zen provider. A stored API
     // key, including one imported from a v1 auth.json, makes Zen "connected" without any account, so
     // the Popular list keeps the sign-in row until the active credential is an OAuth grant. Until the
     // integration list arrives the row is still the models.dev Zen provider, so dedupe it as before.
-    const account = integrations.list().find((entry) => entry.id === CONSOLE_INTEGRATION)
-    const items = integrations
-      .list()
-      .filter((p) => !customIDs.has(p.id) && isPopularProvider(p.id))
-      .map((p) => ({
-        id: p.id,
-        name: p.name,
-      }))
-      .filter((p) => {
-        if (p.id !== CONSOLE_INTEGRATION || !account) return !connectedIDs.has(p.id)
-        return account.connections.find((connection) => connection.type === "credential")?.method !== "oauth"
-      })
-      .slice()
-    items.sort((a, b) => providerRank(a.id) - providerRank(b.id))
-    return items
-  }, [connected, customIDs])
+    const account = integrations.list().find(entry => entry.id === CONSOLE_INTEGRATION);
+    const items = integrations.list().filter(p => !customIDs.has(p.id) && isPopularProvider(p.id)).map(p => ({
+      id: p.id,
+      name: p.name
+    })).filter(p => {
+      if (p.id !== CONSOLE_INTEGRATION || !account) return !connectedIDs.has(p.id);
+      return account.connections.find(connection => connection.type === "credential")?.method !== "oauth";
+    }).slice();
+    items.sort((a, b) => providerRank(a.id) - providerRank(b.id));
+    return items;
+  }, [connected, customIDs]);
 
   // The rest of the catalog, sorted by name. Together with `popular` this is every integration the server reports, so
   // the page never hides a provider.
   const services = useMemo(() => {
-    const connectedIDs = new Set(connected.map((p) => p.id))
-    return integrations
-      .list()
-      .filter((p) => !customIDs.has(p.id) && !isPopularProvider(p.id) && !connectedIDs.has(p.id))
-      .map((p) => ({
-        id: p.id,
-        name: p.name,
-      }))
-      .toSorted((a, b) => a.name.localeCompare(b.name))
-  }, [connected, customIDs])
-  const providerIDs = useMemo(
-    () => [
-      ...connected.map((item) => item.id),
-      ...popular.map((item) => item.id),
-      ...services.map((item) => item.id),
-      ...custom.map((item) => item.id),
-    ],
-    [connected, popular, services, custom],
-  )
+    const connectedIDs = new Set(connected.map(p => p.id));
+    return integrations.list().filter(p => !customIDs.has(p.id) && !isPopularProvider(p.id) && !connectedIDs.has(p.id)).map(p => ({
+      id: p.id,
+      name: p.name
+    })).toSorted((a, b) => a.name.localeCompare(b.name));
+  }, [connected, customIDs]);
+  const providerIDs = useMemo(() => [...connected.map(item => item.id), ...popular.map(item => item.id), ...services.map(item => item.id), ...custom.map(item => item.id)], [connected, popular, services, custom]);
 
   // The accounts a custom provider already stores, read from the same lists the row does, so switching or renaming one
   // inside the dialog needs no second source of truth.
   const providerAccountList = (provider: CustomProvider) => {
-    const current = integrations.list().find((entry) => entry.id === provider.id)
-    const items = providerAccounts(current)
-    if (items.length === 0) return undefined
+    const current = integrations.list().find(entry => entry.id === provider.id);
+    const items = providerAccounts(current);
+    if (items.length === 0) return undefined;
     return {
       integrationID: current?.id ?? provider.id,
       activeID: activeProviderAccount(current, isActiveCredential)?.id,
-      items,
-    }
-  }
+      items
+    };
+  };
 
   // Adding and editing a custom provider is a page, not a dialog: the form owns more fields than a sheet may hold.
   const openEditor = (provider?: CustomProvider) => {
-    setState(
-      "editor",
-      provider
-        ? {
-            mode: "edit",
-            id: provider.id,
-          }
-        : {
-            mode: "create",
-          },
-    )
-  }
+    setState("editor", provider ? {
+      mode: "edit",
+      id: provider.id
+    } : {
+      mode: "create"
+    });
+  };
   const closeEditor = () => {
-    setState("editor", undefined)
-    void config.refetch()
-  }
+    setState("editor", undefined);
+    void config.refetch();
+  };
   const editingProvider = useMemo(() => {
-    const target = state.editor
-    return target?.mode === "edit" ? customProvider(target.id) : undefined
-  }, [])
+    const target = state.editor;
+    return target?.mode === "edit" ? customProvider(target.id) : undefined;
+  }, []);
 
   // A provider deleted elsewhere — from another window, or by editing the configuration file — takes its page with it.
   useEffect(() => {
-    if (state.editor?.mode === "edit" && editingProvider === undefined) setState("editor", undefined)
-  }, [editingProvider])
+    if (state.editor?.mode === "edit" && editingProvider === undefined) setState("editor", undefined);
+  }, [editingProvider]);
   const deleteCustom = (provider: CustomProvider) => {
-    setState("held", available)
-    void dialog.show(
-      () => (
-        <DialogDeleteCustomProvider
-          directory={props.directory}
-          providerID={provider.id}
-          name={provider.name}
-          models={provider.models.length}
-          accounts={providerAccountList(provider)?.items.length ?? 0}
-          onDeleted={() => void config.refetch()}
-        />
-      ),
-      () => setState("held", undefined),
-    )
-  }
+    setState("held", available);
+    void dialog.show(() => <DialogDeleteCustomProvider directory={props.directory} providerID={provider.id} name={provider.name} models={provider.models.length} accounts={providerAccountList(provider)?.items.length ?? 0} onDeleted={() => void config.refetch()} />, () => setState("held", undefined));
+  };
 
   // Connection state comes from the integration list like the TUI: credential
   // connections mean an API key or an account login, env connections mean detected
   // environment variables, and a connectionless integration is config-provided.
   const source = (item: ProviderItem): ProviderSource | undefined => {
-    const current = integration(item)
-    const credential = current?.connections.find((connection) => connection.type === "credential")
-    if (credential) return credential.method === "key" ? "api" : "account"
-    if (current?.connections.some((connection) => connection.type === "env")) return "env"
-    if (current) return "config"
-    if (!("source" in item)) return
-    const value = item.source
-    if (value === "env" || value === "api" || value === "config" || value === "custom") return value
-    return
-  }
+    const current = integration(item);
+    const credential = current?.connections.find(connection => connection.type === "credential");
+    if (credential) return credential.method === "key" ? "api" : "account";
+    if (current?.connections.some(connection => connection.type === "env")) return "env";
+    if (current) return "config";
+    if (!("source" in item)) return;
+    const value = item.source;
+    if (value === "env" || value === "api" || value === "config" || value === "custom") return value;
+    return;
+  };
 
   // Where a provider's credential comes from. The row shows it under the name as secondary text: the chip beside the
   // name answers whether the provider is ready, and this line answers why.
   const sourceLabel = (item: ProviderItem) => {
-    const current = source(item)
-    if (current === "env") return language.t("settings.providers.source.environment")
-    if (current === "api") return language.t("settings.providers.source.api")
-    if (current === "account") return language.t("settings.providers.source.account")
-    if (current === "config") return language.t("settings.providers.source.config")
-    if (current === "custom") return language.t("settings.providers.source.custom")
-    return language.t("settings.providers.source.other")
-  }
+    const current = source(item);
+    if (current === "env") return language.t("settings.providers.source.environment");
+    if (current === "api") return language.t("settings.providers.source.api");
+    if (current === "account") return language.t("settings.providers.source.account");
+    if (current === "config") return language.t("settings.providers.source.config");
+    if (current === "custom") return language.t("settings.providers.source.custom");
+    return language.t("settings.providers.source.other");
+  };
 
   // A stored account that has expired is still connected on paper: the row names the fix instead of claiming success.
-  const attention = (item: ProviderItem) => activeProviderAccount(integration(item), isActiveCredential)?.status
-  const statusLabel = (item: ProviderItem) =>
-    attention(item)
-      ? language.t("settings.providers.status.attention")
-      : language.t("settings.providers.status.connected")
+  const attention = (item: ProviderItem) => activeProviderAccount(integration(item), isActiveCredential)?.status;
+  const statusLabel = (item: ProviderItem) => attention(item) ? language.t("settings.providers.status.attention") : language.t("settings.providers.status.connected");
   const canDisconnect = (item: ProviderItem) => {
-    const current = integration(item)
-    if (current) return current.connections.some((connection) => connection.type === "credential")
-    const currentSource = source(item)
-    return currentSource !== "env" && currentSource !== "config"
-  }
-  const canManageAccounts = (item: ProviderItem) => providerAccounts(integration(item)).length > 0
-  const note = (id: string) => PROVIDER_NOTES.find((item) => item.match(id))?.key
+    const current = integration(item);
+    if (current) return current.connections.some(connection => connection.type === "credential");
+    const currentSource = source(item);
+    return currentSource !== "env" && currentSource !== "config";
+  };
+  const canManageAccounts = (item: ProviderItem) => providerAccounts(integration(item)).length > 0;
+  const note = (id: string) => PROVIDER_NOTES.find(item => item.match(id))?.key;
   const requestDisconnect = (item: ProviderItem, name: string) => {
-    const group = consoleGroup
-    const providerIDs = group?.root.id === item.id ? group.providers.map((provider) => provider.id) : [item.id]
+    const group = consoleGroup;
+    const providerIDs = group?.root.id === item.id ? group.providers.map(provider => provider.id) : [item.id];
     setState("confirming", {
       kind: "disconnect",
       providerID: item.id,
       integrationID: item.integrationID ?? item.id,
       providerIDs,
-      providerName: name,
-    })
-  }
-  const cancelRemoval = () => setState("confirming", undefined)
+      providerName: name
+    });
+  };
+  const cancelRemoval = () => setState("confirming", undefined);
   const confirmRemoval = () => {
-    const pending = state.confirming
-    if (!pending) return
-    setState("confirming", undefined)
+    const pending = state.confirming;
+    if (!pending) return;
+    setState("confirming", undefined);
     dispatch({
       type: "disconnect.requested",
       providerIDs: [...pending.providerIDs],
       integrationID: pending.integrationID,
-      providerName: pending.providerName,
-    })
-  }
+      providerName: pending.providerName
+    });
+  };
 
   // One provider row, shared by every section of the page: the connected list, the custom list and the account
   // area under it differ only in which ids they pass.
-  function ProviderRow(row: { item: ProviderItem }) {
-    const managedGroup = () => (consoleGroup?.root.id === row.item.id ? consoleGroup : undefined)
-    return managedGroup() ? (
-      <div className="settings-provider-console group">
+  function ProviderRow(row: {
+    item: ProviderItem;
+  }) {
+    const managedGroup = () => consoleGroup?.root.id === row.item.id ? consoleGroup : undefined;
+    return managedGroup() ? <div className="settings-provider-console group">
         <div className="settings-provider-console-header">
           <div className="settings-provider-lead">
             <span className="settings-provider-lead-icon">
@@ -535,62 +418,31 @@ export const SettingsProviders: Component<{
                 <span className="settings-provider-name truncate">{language.t("provider.connect.aicraft.name")}</span>
                 <Badge>{managedGroup().workspace}</Badge>
               </div>
-              {managedGroup().providers.length > 1 && (
-                <button
-                  type="button"
-                  className="settings-provider-console-toggle"
-                  aria-expanded={state.consoleExpanded}
-                  onClick={() => setState("consoleExpanded", (value) => !value)}
-                >
+              {managedGroup().providers.length > 1 && <button type="button" className="settings-provider-console-toggle" aria-expanded={state.consoleExpanded} onClick={() => setState("consoleExpanded", value => !value)}>
                   <span>
                     {language.plural("settings.providers.console.available", managedGroup().providers.length, {
-                      count: managedGroup().providers.length,
-                    })}
+                  count: managedGroup().providers.length
+                })}
                   </span>
-                  <Icon
-                    name="chevron-right"
-                    size="small"
-                    className={clsx({
-                      "settings-provider-console-chevron": true,
-                      open: state.consoleExpanded,
-                    })}
-                  />
-                </button>
-              )}
+                  <Icon name="chevron-right" size="small" className={clsx({
+                "settings-provider-console-chevron": true,
+                open: state.consoleExpanded
+              })} />
+                </button>}
             </div>
           </div>
-          {confirmingFor(row.item) ? (
-            <ConfirmRemoval />
-          ) : canManageAccounts(row.item) ? (
-            <RowMenu item={row.item} name={language.t("provider.connect.aicraft.name")} />
-          ) : (
-            <Button
-              size="normal"
-              variant="ghost-muted"
-              onClick={() => requestDisconnect(row.item, language.t("provider.connect.aicraft.name"))}
-            >
+          {confirmingFor(row.item) ? <ConfirmRemoval /> : canManageAccounts(row.item) ? <RowMenu item={row.item} name={language.t("provider.connect.aicraft.name")} /> : <Button size="normal" variant="ghost-muted" onClick={() => requestDisconnect(row.item, language.t("provider.connect.aicraft.name"))}>
               {language.t("common.disconnect")}
-            </Button>
-          )}
+            </Button>}
         </div>
-        {state.consoleExpanded && (
-          <div className="settings-provider-console-list">
+        {state.consoleExpanded && <div className="settings-provider-console-list">
             <div className="settings-provider-console-separator" aria-hidden="true" />
-            {managedGroup().providers.map((provider) => (
-              <button
-                type="button"
-                className="settings-provider-console-item"
-                onClick={() => props.onSelectProvider?.(provider.id)}
-              >
+            {managedGroup().providers.map(provider => <button type="button" className="settings-provider-console-item" onClick={() => props.onSelectProvider?.(provider.id)}>
                 <span>{provider.name.slice(managedGroup().prefix.length)}</span>
                 <Icon name="chevron-right" size="small" className="settings-provider-console-item-chevron" />
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-    ) : (
-      <div className="settings-provider-group">
+              </button>)}
+          </div>}
+      </div> : <div className="settings-provider-group">
         <div className="settings-provider-row">
           <div className="settings-provider-lead">
             <ProviderModelIcon provider={row.item} className="settings-provider-icon shrink-0" />
@@ -605,118 +457,67 @@ export const SettingsProviders: Component<{
               </span>
             </div>
             <p className="settings-provider-description">{sourceLabel(row.item)}</p>
-            {!customProvider(row.item.id) && readOnly.has(row.item.id) && (
-              <p className="settings-provider-description">{language.t("settings.providers.custom.readOnly")}</p>
-            )}
+            {!customProvider(row.item.id) && readOnly.has(row.item.id) && <p className="settings-provider-description">{language.t("settings.providers.custom.readOnly")}</p>}
           </div>
-          {confirmingFor(row.item) ? (
-            <ConfirmRemoval />
-          ) : (
-            <div className="settings-provider-actions">
+          {confirmingFor(row.item) ? <ConfirmRemoval /> : <div className="settings-provider-actions">
               {/* The row has one control. Accounts, the provider form and its removal all live in
                         that menu: a row-wide account trigger printed a name that repeated the provider
                         name above it, and its second dots menu put two identical icons on one row. */}
-              {attention(row.item) && (
-                <Button
-                  size="small"
-                  variant="ghost-muted"
-                  className="text-[var(--v2-state-fg-warning)]"
-                  title={attention(row.item).message}
-                  onClick={() => connect(row.item.id)}
-                >
+              {attention(row.item) && <Button size="small" variant="ghost-muted" className="text-[var(--v2-state-fg-warning)]" title={attention(row.item).message} onClick={() => connect(row.item.id)}>
                   {language.t("dialog.provider.needsSignIn")}
-                </Button>
-              )}
+                </Button>}
               {/* A provider with nothing to offer keeps no menu: an empty dots button would open
                         a blank surface. */}
-              {(canManageAccounts(row.item) || canDisconnect(row.item) || customProvider(row.item.id)) && (
-                <RowMenu item={row.item} name={row.item.name} />
-              )}
-            </div>
-          )}
+              {(canManageAccounts(row.item) || canDisconnect(row.item) || customProvider(row.item.id)) && <RowMenu item={row.item} name={row.item.name} />}
+            </div>}
         </div>
         {/* A custom provider's accounts live in its own edit dialog, so the row prints none: the keys it stores
                 are configuration detail, not something to scan in the list. */}
-        {canStoreKey(row.item) && !customProvider(row.item.id) && (
-          <div className="settings-provider-accounts">
-            <ProviderAccountList
-              accounts={accountList(row.item).items}
-              activeID={accountList(row.item).activeID}
-              size="compact"
-              removeConfirm={(account, final) =>
-                language.t(
-                  final ? "settings.providers.account.removeLast.confirm" : "settings.providers.account.remove.confirm",
-                  {
-                    account: account.label,
-                  },
-                )
-              }
-              onActivate={(account) =>
-                void accountActions
-                  .activate({
-                    integrationID: accountList(row.item).integrationID,
-                    provider: row.item.name,
-                    account,
-                  })
-                  .then(() => credentials.refetch())
-              }
-              onRename={async (account, label) => {
-                const renamed = await accountActions.rename(account, label)
-                if (renamed) void credentials.refetch()
-                return renamed
-              }}
-              onRemove={(account) =>
-                void accountActions
-                  .remove({
-                    integrationID: accountList(row.item).integrationID,
-                    provider: row.item.name,
-                    account,
-                    final: accountList(row.item).items.length === 1,
-                  })
-                  .then(() => credentials.refetch())
-              }
-              secret={accountKey}
-              create={(input) =>
-                accountActions
-                  .create({
-                    integrationID: accountList(row.item).integrationID,
-                    provider: row.item.name,
-                    ...input,
-                  })
-                  .then((created) => {
-                    void credentials.refetch()
-                    return created
-                  })
-              }
-            />
-          </div>
-        )}
-      </div>
-    )
+        {canStoreKey(row.item) && !customProvider(row.item.id) && <div className="settings-provider-accounts">
+            <ProviderAccountList accounts={accountList(row.item).items} activeID={accountList(row.item).activeID} size="compact" removeConfirm={(account, final) => language.t(final ? "settings.providers.account.removeLast.confirm" : "settings.providers.account.remove.confirm", {
+          account: account.label
+        })} onActivate={account => void accountActions.activate({
+          integrationID: accountList(row.item).integrationID,
+          provider: row.item.name,
+          account
+        }).then(() => credentials.refetch())} onRename={async (account, label) => {
+          const renamed = await accountActions.rename(account, label);
+          if (renamed) void credentials.refetch();
+          return renamed;
+        }} onRemove={account => void accountActions.remove({
+          integrationID: accountList(row.item).integrationID,
+          provider: row.item.name,
+          account,
+          final: accountList(row.item).items.length === 1
+        }).then(() => credentials.refetch())} secret={accountKey} create={input => accountActions.create({
+          integrationID: accountList(row.item).integrationID,
+          provider: row.item.name,
+          ...input
+        }).then(created => {
+          void credentials.refetch();
+          return created;
+        })} />
+          </div>}
+      </div>;
   }
 
   // Every row offers exactly one menu, and that menu only holds what the row itself owns. Accounts are not in it: a
   // bundled provider already shows them under the row with their names and masked keys, and a custom one manages them
   // inside its edit dialog. Either way a menu entry would only be a second way to the same list.
-  function RowMenu(menuProps: { item: ProviderItem; name: string }) {
-    const custom = () => customProvider(menuProps.item.id)
-    const disconnect = () => !custom && canDisconnect(menuProps.item)
-    return (
-      <Menu placement="bottom-end" gutter={6}>
-        <Menu.Trigger
-          as={Button}
-          variant="ghost-muted"
-          size="small"
-          aria-label={language.t("settings.providers.row.menu", {
-            provider: menuProps.name,
-          })}
-        >
+  function RowMenu(menuProps: {
+    item: ProviderItem;
+    name: string;
+  }) {
+    const custom = () => customProvider(menuProps.item.id);
+    const disconnect = () => !custom && canDisconnect(menuProps.item);
+    return <Menu placement="bottom-end" gutter={6}>
+        <Menu.Trigger as={Button} variant="ghost-muted" size="small" aria-label={language.t("settings.providers.row.menu", {
+        provider: menuProps.name
+      })}>
           {language.t("settings.providers.row.manage")}
         </Menu.Trigger>
-        {createPortal(
-          <Menu.Content className="settings-provider-row-menu">
-            {custom && (
-              <>
+        {createPortal(<Menu.Content className="settings-provider-row-menu">
+            {custom && <>
                 <Menu.Item onSelect={() => openEditor(custom)}>
                   {language.t("settings.providers.custom.edit")}
                 </Menu.Item>
@@ -724,25 +525,18 @@ export const SettingsProviders: Component<{
                 <Menu.Item data-variant="critical" onSelect={() => deleteCustom(custom)}>
                   {language.t("settings.providers.custom.delete.menu")}
                 </Menu.Item>
-              </>
-            )}
-            {disconnect() && (
-              <Menu.Item onSelect={() => requestDisconnect(menuProps.item, menuProps.name)}>
+              </>}
+            {disconnect() && <Menu.Item onSelect={() => requestDisconnect(menuProps.item, menuProps.name)}>
                 {language.t("common.disconnect")}
-              </Menu.Item>
-            )}
-          </Menu.Content>,
-          document.body,
-        )}
-      </Menu>
-    )
+              </Menu.Item>}
+          </Menu.Content>, document.body)}
+      </Menu>;
   }
 
   // The row keeps its layout and turns its action area into the question, the way the connect dialog's account list
   // does. The sentence truncates rather than pushing the buttons out of the row.
   function ConfirmRemoval() {
-    return (
-      <div className="settings-provider-confirm">
+    return <div className="settings-provider-confirm">
         <span role="alert" className="settings-provider-confirm-text">
           {language.t("settings.providers.disconnect.confirm")}
         </span>
@@ -752,58 +546,28 @@ export const SettingsProviders: Component<{
         <Button size="small" variant="neutral" onClick={confirmRemoval}>
           {language.t("common.disconnect")}
         </Button>
-      </div>
-    )
+      </div>;
   }
-  const confirmingFor = (item: ProviderItem) =>
-    state.confirming?.providerID === item.id ? state.confirming : undefined
-  return state.editor?.mode === "create" ? (
-    <CustomProviderEditor directory={props.directory} taken={providerIDs} onClose={closeEditor} />
-  ) : editingProvider ? (
-    (provider) => (
-      <CustomProviderEditor
-        directory={props.directory}
-        provider={provider()}
-        existingApiKey={existingApiKey(provider())}
-        // A read borrows the stored key on edit, so it has to wait for the list that supplies it.
-        existingKeyLoading={!credentials.data}
-        taken={providerIDs}
-        accounts={providerAccountList(provider())}
-        accountSecret={accountKey}
-        onCreateAccount={(input) =>
-          accountActions
-            .create({
-              integrationID: provider().id,
-              provider: provider().name,
-              ...input,
-            })
-            .then((created) => {
-              void credentials.refetch()
-              return created
-            })
-        }
-        // Switching an account changes which key a read borrows, so the credential list has to be reloaded.
-        onAccountChanged={() => void credentials.refetch()}
-        onRequestDelete={() => deleteCustom(provider())}
-        onClose={closeEditor}
-      />
-    )
-  ) : (
-    <>
-      <SettingsPageHeader
-        title={language.t("settings.providers.title")}
-        description={language.t("settings.providers.description")}
-        actions={props.headerAction}
-      />
+  const confirmingFor = (item: ProviderItem) => state.confirming?.providerID === item.id ? state.confirming : undefined;
+  return state.editor?.mode === "create" ? <CustomProviderEditor directory={props.directory} taken={providerIDs} onClose={closeEditor} /> : editingProvider ? provider => <CustomProviderEditor directory={props.directory} provider={provider()} existingApiKey={existingApiKey(provider())}
+  // A read borrows the stored key on edit, so it has to wait for the list that supplies it.
+  existingKeyLoading={!credentials.data} taken={providerIDs} accounts={providerAccountList(provider())} accountSecret={accountKey} onCreateAccount={input => accountActions.create({
+    integrationID: provider().id,
+    provider: provider().name,
+    ...input
+  }).then(created => {
+    void credentials.refetch();
+    return created;
+  })}
+  // Switching an account changes which key a read borrows, so the credential list has to be reloaded.
+  onAccountChanged={() => void credentials.refetch()} onRequestDelete={() => deleteCustom(provider())} onClose={closeEditor} /> : <>
+      <SettingsPageHeader title={language.t("settings.providers.title")} description={language.t("settings.providers.description")} actions={props.headerAction} />
 
       <div className="settings-tab-body settings-tab-body--sectioned settings-providers">
-        {(displayed.length > 0 || customRows.length === 0) && (
-          <div className="settings-section" data-component="connected-providers-section">
+        {(displayed.length > 0 || customRows.length === 0) && <div className="settings-section" data-component="connected-providers-section">
             <h3 className="settings-section-title">
               {language.t("settings.providers.section.connected")}
-              {providers.ready() && displayed.length > 0 && (
-                <span className="settings-section-count">{displayed.length}</span>
-              )}
+              {providers.ready() && displayed.length > 0 && <span className="settings-section-count">{displayed.length}</span>}
             </h3>
             <SettingsList variant="catalog">
               <Switch>
@@ -835,54 +599,43 @@ export const SettingsProviders: Component<{
                   </div>
                 </Match>
               </Switch>
-              {providers.ready() && displayed.length > 0 && displayed.map((item) => <ProviderRow item={item} />)}
+              {providers.ready() && displayed.length > 0 && displayed.map(item => <ProviderRow item={item} />)}
             </SettingsList>
-          </div>
-        )}
+          </div>}
 
         {/* A custom provider is not a catalog entry: adding, editing and deleting one all write the configuration
             document, so the custom list and its add row share one card instead of growing off the connected list. */}
         <div className="settings-section">
-          {customRows.length > 0 && (
-            <h3 className="settings-section-title">
+          {customRows.length > 0 && <h3 className="settings-section-title">
               {language.t("settings.providers.tag.custom")}
               <span className="settings-section-count">{customRows.length}</span>
-            </h3>
-          )}
+            </h3>}
           <SettingsList variant="catalog">
-            {customRows.map((item) => (
-              <ProviderRow item={item} />
-            ))}
+            {customRows.map(item => <ProviderRow item={item} />)}
             <div className="settings-provider-add-row" data-slot="settings-provider-add-row">
               {/* Adding, editing and deleting a custom provider all read or write the configuration document, so
                   without it the slot explains the failure and offers the refetch instead of opening a broken form. */}
-              {config.isError ? (
-                <div className="settings-provider-add-error">
+              {config.isError ? <div className="settings-provider-add-error">
                   <span>{language.t("settings.providers.config.failed")}</span>
                   <Button size="small" variant="neutral" onClick={() => void config.refetch()}>
                     {language.t("common.retry")}
                   </Button>
-                </div>
-              ) : (
-                <button type="button" onClick={() => openEditor()}>
+                </div> : <button type="button" onClick={() => openEditor()}>
                   <Icon name="plus" size="small" />
                   <span>{language.t("settings.providers.custom.add")}</span>
-                </button>
-              )}
+                </button>}
             </div>
           </SettingsList>
         </div>
 
         {/* Every provider is connected: an empty Popular card would only be a blank panel under the list. */}
-        {popular.length > 0 && (
-          <div className="settings-section">
+        {popular.length > 0 && <div className="settings-section">
             <h3 className="settings-section-title">
               {language.t("settings.providers.section.popular")}
               <span className="settings-section-count">{popular.length}</span>
             </h3>
             <SettingsList variant="catalog">
-              {popular.map((item) => (
-                <div className="settings-provider-row settings-provider-row--popular">
+              {popular.map(item => <div className="settings-provider-row settings-provider-row--popular">
                   <div className="settings-provider-lead">
                     <ProviderModelIcon provider={item} className="settings-provider-icon shrink-0" />
                   </div>
@@ -890,32 +643,26 @@ export const SettingsProviders: Component<{
                   <div className="settings-provider-copy">
                     <div className="settings-provider-main">
                       <span className="settings-provider-name">{item.name}</span>
-                      {(item.id === "opencode" || item.id === "opencode-go") && (
-                        <Badge variant="accent">{language.t("dialog.provider.tag.recommended")}</Badge>
-                      )}
+                      {(item.id === "opencode" || item.id === "opencode-go") && <Badge variant="accent">{language.t("dialog.provider.tag.recommended")}</Badge>}
                     </div>
                     {note(item.id) && <p className="settings-provider-description">{language.t(note(item.id))}</p>}
                   </div>
                   <Button size="normal" variant="neutral" icon="plus" onClick={() => connect(item.id)}>
                     {language.t("common.connect")}
                   </Button>
-                </div>
-              ))}
+                </div>)}
             </SettingsList>
-          </div>
-        )}
+          </div>}
 
         {/* The rest of the catalog: every provider the pinned set leaves out, so nothing the server reports is
             unreachable from this page. */}
-        {services.length > 0 && (
-          <div className="settings-section">
+        {services.length > 0 && <div className="settings-section">
             <h3 className="settings-section-title">
               {language.t("dialog.provider.group.services")}
               <span className="settings-section-count">{services.length}</span>
             </h3>
             <SettingsList variant="catalog">
-              {services.map((item) => (
-                <div className="settings-provider-row settings-provider-row--popular">
+              {services.map(item => <div className="settings-provider-row settings-provider-row--popular">
                   <div className="settings-provider-lead">
                     <ProviderModelIcon provider={item} className="settings-provider-icon shrink-0" />
                   </div>
@@ -928,15 +675,12 @@ export const SettingsProviders: Component<{
                   <Button size="normal" variant="neutral" icon="plus" onClick={() => connect(item.id)}>
                     {language.t("common.connect")}
                   </Button>
-                </div>
-              ))}
+                </div>)}
             </SettingsList>
             <button type="button" className="settings-providers-view-all" onClick={() => connect()}>
               {language.t("dialog.provider.viewAll")}
             </button>
-          </div>
-        )}
+          </div>}
       </div>
-    </>
-  )
-}
+    </>;
+};

@@ -1,5 +1,7 @@
 /** @jsxImportSource react */
 import { useEffect, useMemo } from "react";
+import { useMediaQuery } from "@aicraft/ui/react";
+import { mutate } from "@aicraft/ui/state";
 import { Effect, Option, Predicate, Schema, SchemaGetter } from "effect";
 import { createSimpleContext } from "@aicraft/ui/context";
 import { setNewIcons } from "@aicraft/ui/icon";
@@ -324,12 +326,12 @@ export const {
     const newIcons = withFallback(() => store.general?.newIcons, defaultSettings.general.newIcons);
     useEffect(() => setNewIcons(newIcons()), []);
     const reduceMotion = withFallback(() => store.appearance?.reduceMotion, defaultSettings.appearance.reduceMotion);
-    const systemReducedMotion = createMediaQuery("(prefers-reduced-motion: reduce)");
+    const systemReducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
 
     // Motion styles key off this attribute instead of the media query so the setting can override the system.
     useEffect(() => {
       if (typeof document === "undefined") return;
-      const reduce = reduceMotion() === "system" ? systemReducedMotion() : reduceMotion() === "always";
+      const reduce = reduceMotion() === "system" ? systemReducedMotion : reduceMotion() === "always";
       document.documentElement.dataset.motion = reduce ? "reduce" : "full";
     }, []);
     const timelineWidth = withFallback(() => store.general?.timelineWidth, defaultSettings.general.timelineWidth);
@@ -473,7 +475,7 @@ export const {
         },
         resetAll() {
           mutate(store, d => {
-            d.keybinds = reconcile({});
+            d.keybinds = {};
           });
         }
       },
@@ -492,7 +494,7 @@ export const {
           };
           if (value === undefined) delete projects[project];else projects[project] = value;
           mutate(store, d => {
-            d.permissions.autoApproveProjects = reconcile(projects);
+            d.permissions.autoApproveProjects = projects;
           });
         },
         // Whether a project's requests are approved without asking.

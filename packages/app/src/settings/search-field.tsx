@@ -1,41 +1,39 @@
 /** @jsxImportSource react */
-import { useEffect } from "react"
-import { createStore } from "@aicraft/ui/react"
+import { useEffect, useRef, useState } from "react"
+import { useResizeObserver } from "@aicraft/ui/react"
 import { Icon } from "@aicraft/ui/icon"
 import { TextInput } from "@aicraft/ui/text-input"
+
 export function SettingsSearchField(props: {
   value: string
   placeholder: string
   active: boolean
   onInput: (value: string) => void
 }) {
-  const [state, setState] = createStore({
-    overflow: {
-      start: false,
-      end: false,
-    },
-  })
-  let root: HTMLDivElement | undefined
-  let input: HTMLInputElement | undefined
+  const [overflow, setOverflow] = useState({ start: false, end: false })
+  const root = useRef<HTMLDivElement>(null)
+  const input = useRef<HTMLInputElement>(null)
+
   const updateOverflow = () => {
-    if (!input) return
-    const offset = Math.abs(input.scrollLeft)
-    setState("overflow", {
+    const element = input.current
+    if (!element) return
+    const offset = Math.abs(element.scrollLeft)
+    setOverflow({
       start: offset > 1,
-      end: input.scrollWidth - input.clientWidth - offset > 1,
+      end: element.scrollWidth - element.clientWidth - offset > 1,
     })
   }
-  const clear = () => {
-    props.onInput("")
-    input?.focus({
-      preventScroll: true,
-    })
-  }
-  useEffect(on(() => props.value, updateOverflow))
+
+  // The start and end fades follow the text the reader has scrolled to.
+  useEffect(updateOverflow, [props.value])
+
+  useResizeObserver(input.current, updateOverflow)
+
+  // Typing anywhere on the page focuses the field: it is the page's one filter.
   useEffect(() => {
-    const screen = root?.closest<HTMLElement>(".settings-screen")
+    const screen = root.current?.closest<HTMLElement>(".settings-screen")
     if (!screen) return
-    makeEventListener(screen, "keydown", (event) => {
+    const listen = (event: KeyboardEvent) => {
       if (
         !props.active ||
         event.defaultPrevented ||
@@ -52,29 +50,35 @@ export function SettingsSearchField(props: {
       event.stopPropagation()
       const value = `${props.value}${event.key}`
       props.onInput(value)
-      input?.focus({
-        preventScroll: true,
-      })
-      queueMicrotask(() => input?.setSelectionRange(value.length, value.length))
-    })
-  }, [])
+      const element = input.current
+      element?.focus({ preventScroll: true })
+      queueMicrotask(() => element?.setSelectionRange(value.length, value.length))
+    }
+    screen.addEventListener("keydown", listen)
+    return () => screen.removeEventListener("keydown", listen)
+  }, [props.active, props.value, props.onInput])
+
+  const clear = () => {
+    props.onInput("")
+    input.current?.focus({ preventScroll: true })
+  }
+
   return (
     <div ref={root} className="settings-tab-search settings-filter-search" data-component="settings-filter-search">
       <TextInput
         ref={(element) => {
-          input = element
-          createResizeObserver(element, updateOverflow)
+          input.current = element
         }}
         type="search"
         appearance="base"
         leadingIcon={<Icon name="magnifying-glass" size="small" />}
         value={props.value}
-        data-overflow-start={state.overflow.start}
-        data-overflow-end={state.overflow.end}
+        data-overflow-start={overflow.start}
+        data-overflow-end={overflow.end}
         onScroll={updateOverflow}
         onInput={(event) => props.onInput(event.currentTarget.value)}
         onKeyDown={(event) => {
-          if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return
+          if (event.key !== "Escape" || event.defaultPrevented || event.nativeEvent.isComposing) return
           event.preventDefault()
           event.stopPropagation()
           if (props.value) {
@@ -82,9 +86,7 @@ export function SettingsSearchField(props: {
             return
           }
           event.currentTarget.blur()
-          event.currentTarget.closest<HTMLElement>(".settings-screen")?.focus({
-            preventScroll: true,
-          })
+          event.currentTarget.closest<HTMLElement>(".settings-screen")?.focus({ preventScroll: true })
         }}
         placeholder={props.placeholder}
         aria-label={props.placeholder}
@@ -92,9 +94,9 @@ export function SettingsSearchField(props: {
         clearIcon="circle-xmark"
         onClearClick={clear}
         spellCheck={false}
-        autocorrect="off"
+        autoCorrect="off"
         autoComplete="off"
-        autocapitalize="off"
+        autoCapitalize="off"
       />
     </div>
   )

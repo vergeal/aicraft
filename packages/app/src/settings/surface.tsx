@@ -1,111 +1,81 @@
 /** @jsxImportSource react */
-import { useLocation, useNavigate } from "react-router"
-import { useEffect, useMemo } from "react"
-import { createStore } from "@aicraft/ui/react"
-import { createSimpleContext } from "@aicraft/ui/context"
-import { useLayout, type LayoutRoute } from "@/shell/state/layout"
-import { draftHref, useTabs } from "@/shell/tabs/tabs"
-import { sessionHref } from "@/shell/routes/session"
-import { mainSurfacePath } from "@/runtime/plugin/main-surface"
-import { useServers } from "@/runtime/server/registry"
-import { createSettingsPages } from "@/runtime/plugin/settings-pages"
-import { useSettingsServers } from "./servers/inventory"
-import {
-  isPluginTab,
-  isProjectTab,
-  isRootTab,
-  parseSettingsView,
-  settingsViewUrl,
-  type SettingsPluginTab,
-  type SettingsProjectTab,
-  type SettingsRootTab,
-  type SettingsTransientView,
-  type SettingsView,
-} from "./route"
-export type {
-  SettingsPluginTab,
-  SettingsHostView,
-  SettingsProjectTab,
-  SettingsRootTab,
-  SettingsServerTab,
-  SettingsView,
-} from "./route"
+import { useLocation, useNavigate } from "react-router";
+import { useEffect, useMemo } from "react";
+import { createStore } from "@aicraft/ui/state";
+import { createSimpleContext } from "@aicraft/ui/context";
+import { useLayout, type LayoutRoute } from "@/shell/state/layout";
+import { draftHref, useTabs } from "@/shell/tabs/tabs";
+import { sessionHref } from "@/shell/routes/session";
+import { mainSurfacePath } from "@/runtime/plugin/main-surface";
+import { useServers } from "@/runtime/server/registry";
+import { createSettingsPages } from "@/runtime/plugin/settings-pages";
+import { useSettingsServers } from "./servers/inventory";
+import { isPluginTab, isProjectTab, isRootTab, parseSettingsView, settingsViewUrl, type SettingsPluginTab, type SettingsProjectTab, type SettingsRootTab, type SettingsTransientView, type SettingsView } from "./route";
+export type { SettingsPluginTab, SettingsHostView, SettingsProjectTab, SettingsRootTab, SettingsServerTab, SettingsView } from "./route";
 
 /** The address of a route outside Settings, so closing Settings can navigate back to where it opened from. */
-function routeHref(
-  route: Exclude<
-    LayoutRoute,
-    {
-      type: "settings"
-    }
-  >,
-) {
-  if (route.type === "home") return "/"
-  if (route.type === "session") return sessionHref(route.server, route.sessionId)
-  if (route.type === "draft") return draftHref(route.draftID)
-  if (route.type === "plugin") return mainSurfacePath(route.plugin, route.surface)
-  return `/${route.type}`
+function routeHref(route: Exclude<LayoutRoute, {
+  type: "settings";
+}>) {
+  if (route.type === "home") return "/";
+  if (route.type === "session") return sessionHref(route.server, route.sessionId);
+  if (route.type === "draft") return draftHref(route.draftID);
+  if (route.type === "plugin") return mainSurfacePath(route.plugin, route.surface);
+  return `/${route.type}`;
 }
-export const { use: useSettingsSurface, provider: SettingsSurfaceProvider } = createSimpleContext({
+export const {
+  use: useSettingsSurface,
+  provider: SettingsSurfaceProvider
+} = createSimpleContext({
   name: "SettingsSurface",
   gate: false,
   init: () => {
-    const navigate = useNavigate()
-    const layout = useLayout()
-    const servers = useSettingsServers()
-    const registry = useServers()
-    const tabs = useTabs()
+    const navigate = useNavigate();
+    const layout = useLayout();
+    const servers = useSettingsServers();
+    const registry = useServers();
+    const tabs = useTabs();
     const location = useLocation<{
       settings?: {
-        route: Exclude<
-          LayoutRoute,
-          {
-            type: "settings"
-          }
-        >
-        view?: SettingsTransientView
-      }
-    }>()
-    const plugins = createSettingsPages()
-    const open = () => layout.route().type === "settings"
+        route: Exclude<LayoutRoute, {
+          type: "settings";
+        }>;
+        view?: SettingsTransientView;
+      };
+    }>();
+    const plugins = createSettingsPages();
+    const open = () => layout.route().type === "settings";
 
     // While Settings is closed, the current tab is where it would open from.
     const source = () => {
-      const route = layout.route()
-      if (route.type !== "settings") return route
-      return (
-        location.state?.settings?.route ?? {
-          type: "home" as const,
-        }
-      )
-    }
-    const view = () => parseSettingsView(location.search, location.state?.settings?.view, plugins.tabs())
+      const route = layout.route();
+      if (route.type !== "settings") return route;
+      return location.state?.settings?.route ?? {
+        type: "home" as const
+      };
+    };
+    const view = () => parseSettingsView(location.search, location.state?.settings?.view, plugins.tabs());
 
     // The server of the tab settings opened from, which per-server pages show until another is selected.
     const sourceServer = useMemo(() => {
-      const route = source()
-      if (route.type === "session") return route.server
-      if (route.type === "draft")
-        return tabs.store.find((item) => item.type === "draft" && item.draftID === route.draftID)?.server
-      return layout.home.selection().server
-    }, [])
+      const route = source();
+      if (route.type === "session") return route.server;
+      if (route.type === "draft") return tabs.store.find(item => item.type === "draft" && item.draftID === route.draftID)?.server;
+      return layout.home.selection().server;
+    }, []);
     const server = useMemo(() => {
-      const list = servers()
-      const key = view().server ?? sourceServer
-      return (
-        list.find((item) => item.key === key) ??
-        list.find((item) => !!item.connection && registry.local(item.connection)) ??
-        list[0]
-      )
-    }, [sourceServer])
+      const list = servers();
+      const key = view().server ?? sourceServer;
+      return list.find(item => item.key === key) ?? list.find(item => !!item.connection && registry.local(item.connection)) ?? list[0];
+    }, [sourceServer]);
     const [search, setSearch] = createStore<{
-      query: string
-      origin: SettingsView | undefined
-      selected: string
-      highlighted: string
-      scrollTop: number
-      activation: number
-      expanded: boolean
+      query: string;
+      origin: SettingsView | undefined;
+      selected: string;
+      highlighted: string;
+      scrollTop: number;
+      activation: number;
+      expanded: boolean;
     }>({
       query: "",
       origin: undefined,
@@ -113,12 +83,12 @@ export const { use: useSettingsSurface, provider: SettingsSurfaceProvider } = cr
       highlighted: "",
       scrollTop: 0,
       activation: 0,
-      expanded: true,
-    })
-    let focus: HTMLElement | undefined
+      expanded: true
+    });
+    let focus: HTMLElement | undefined;
     const show = (view: SettingsView) => {
-      const route = layout.route()
-      if (route.type !== "settings" && document.activeElement instanceof HTMLElement) focus = document.activeElement
+      const route = layout.route();
+      if (route.type !== "settings" && document.activeElement instanceof HTMLElement) focus = document.activeElement;
       navigate(settingsViewUrl(view), {
         replace: route.type === "settings",
         state: {
@@ -126,47 +96,40 @@ export const { use: useSettingsSurface, provider: SettingsSurfaceProvider } = cr
             route: route.type === "settings" ? source() : route,
             view: {
               target: view.target,
-              searchActivation: view.searchActivation,
-            },
-          },
-        },
-      })
-    }
-    useEffect(
-      on(
-        open,
-        (value) => {
-          if (value) return
-          setSearch({
-            query: "",
-            origin: undefined,
-            selected: "",
-            highlighted: "",
-            scrollTop: 0,
-            expanded: true,
-          })
-          if (focus?.isConnected)
-            focus.focus({
-              preventScroll: true,
-            })
-          focus = undefined
-        },
-        {
-          defer: true,
-        },
-      ),
-    )
+              searchActivation: view.searchActivation
+            }
+          }
+        }
+      });
+    };
+    useEffect(on(open, value => {
+      if (value) return;
+      setSearch({
+        query: "",
+        origin: undefined,
+        selected: "",
+        highlighted: "",
+        scrollTop: 0,
+        expanded: true
+      });
+      if (focus?.isConnected) focus.focus({
+        preventScroll: true
+      });
+      focus = undefined;
+    }, {
+      defer: true
+    }));
 
     // Desktop windows render the app with a memory router, so `window.history` holds no entry to return through.
     // Leaving Settings navigates back to the route it opened from, replacing the Settings entry, and a direct visit
     // lands on Home.
     const close = () => {
-      if (!open()) return
-      const route = location.state?.settings?.route
+      if (!open()) return;
+      const route = location.state?.settings?.route;
       navigate(route ? routeHref(route) : "/", {
-        replace: true,
-      })
-    }
+        replace: true
+      });
+    };
     return {
       active: open,
       route: source,
@@ -178,45 +141,44 @@ export const { use: useSettingsSurface, provider: SettingsSurfaceProvider } = cr
       search: {
         state: search,
         input(query: string) {
-          if (!search.query.trim() && query.trim())
-            setSearch("origin", {
-              ...view(),
-              target: undefined,
-            })
+          if (!search.query.trim() && query.trim()) setSearch("origin", {
+            ...view(),
+            target: undefined
+          });
           setSearch({
             query,
             highlighted: "",
             scrollTop: 0,
-            expanded: true,
-          })
-          if (!query.trim())
-            setSearch({
-              selected: "",
-              origin: undefined,
-            })
+            expanded: true
+          });
+          if (!query.trim()) setSearch({
+            selected: "",
+            origin: undefined
+          });
         },
         expand() {
-          setSearch("expanded", true)
+          setSearch("expanded", true);
         },
         highlight(id: string) {
-          setSearch("highlighted", id)
+          setSearch("highlighted", id);
         },
         scroll(scrollTop: number) {
-          setSearch("scrollTop", scrollTop)
+          setSearch("scrollTop", scrollTop);
         },
         open(destination: SettingsView, id: string) {
-          ;(() => {
+          ;
+          (() => {
             show({
               ...destination,
-              searchActivation: search.activation + 1,
-            })
+              searchActivation: search.activation + 1
+            });
             setSearch({
               selected: id,
               highlighted: id,
               expanded: false,
-              activation: search.activation + 1,
-            })
-          })()
+              activation: search.activation + 1
+            });
+          })();
         },
         clear() {
           setSearch({
@@ -225,92 +187,91 @@ export const { use: useSettingsSurface, provider: SettingsSurfaceProvider } = cr
             highlighted: "",
             scrollTop: 0,
             origin: undefined,
-            expanded: true,
-          })
+            expanded: true
+          });
         },
         back() {
-          if (!search.query.trim() || !search.selected || !search.origin) return false
-          show(search.origin)
+          if (!search.query.trim() || !search.selected || !search.origin) return false;
+          show(search.origin);
           setSearch({
             selected: "",
-            expanded: true,
-          })
-          return true
-        },
+            expanded: true
+          });
+          return true;
+        }
       },
       open(tab: SettingsRootTab | SettingsPluginTab = "general") {
         show({
           type: "root",
-          tab,
-        })
+          tab
+        });
       },
       /** Shows another server on the per-server pages, staying on the current page. */
       selectServer(server: string) {
-        const current = view()
-        if (current.type !== "root") return
+        const current = view();
+        if (current.type !== "root") return;
         show({
           ...current,
           server,
-          target: undefined,
-        })
+          target: undefined
+        });
       },
       openServers(server?: string) {
         show({
           type: "root",
           tab: "servers",
-          server,
-        })
+          server
+        });
       },
       replace(view: SettingsView) {
-        show(view)
+        show(view);
       },
-      openProject(input: { server: string; project: string; tab?: SettingsProjectTab }) {
+      openProject(input: {
+        server: string;
+        project: string;
+        tab?: SettingsProjectTab;
+      }) {
         show({
           type: "project",
           ...input,
-          tab: input.tab ?? "general",
-        })
+          tab: input.tab ?? "general"
+        });
       },
       select(tab: string) {
-        const current = view()
-        const next: SettingsView =
-          current.type === "root" && (isRootTab(tab) || isPluginTab(tab, plugins.tabs()))
-            ? {
-                ...current,
-                tab,
-              }
-            : current.type === "project" && isProjectTab(tab)
-              ? {
-                  ...current,
-                  tab,
-                }
-              : current
+        const current = view();
+        const next: SettingsView = current.type === "root" && (isRootTab(tab) || isPluginTab(tab, plugins.tabs())) ? {
+          ...current,
+          tab
+        } : current.type === "project" && isProjectTab(tab) ? {
+          ...current,
+          tab
+        } : current;
         show({
           ...next,
           target: undefined,
-          subtab: undefined,
-        })
+          subtab: undefined
+        });
       },
       subtab(subtab: SettingsView["subtab"]) {
         show({
           ...view(),
           subtab,
-          target: undefined,
-        })
+          target: undefined
+        });
       },
       back() {
-        const current = view()
+        const current = view();
         if (current.type === "root") {
-          close()
-          return
+          close();
+          return;
         }
         show({
           type: "root",
           tab: "projects",
-          server: current.server,
-        })
+          server: current.server
+        });
       },
-      close,
-    }
-  },
-})
+      close
+    };
+  }
+});

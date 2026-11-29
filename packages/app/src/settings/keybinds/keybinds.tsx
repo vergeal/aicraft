@@ -1,6 +1,6 @@
+import { produce } from "immer";
 /** @jsxImportSource react */
-import { useMemo } from "react";
-import { createStore } from "@aicraft/ui/react";
+import { useMemo, useState } from "react";
 import { Button } from "@aicraft/ui/button";
 import { Keybind } from "@aicraft/ui/keybind";
 import { showToast } from "@/shell/notifications/toast";
@@ -201,7 +201,7 @@ export function createKeybindSettingsController(input: {
     description: string;
   }) => void;
 }, language: Pick<LanguageContext, "locale" | "t"> = useLanguage()) {
-  const store = createStore<{
+  const [store, setStore] = useState<{
     active: string | null;
   }>({
     active: null
@@ -246,9 +246,9 @@ export function createKeybindSettingsController(input: {
   }, [list]);
   const stop = () => {
     if (!store.active) return;
-    mutate(store, d => {
+    setStore(__prev => produce(__prev, d => {
       d.active = null;
-    });
+    }));
     input.command.keybinds(true);
   };
   const toggle = (id: string) => {
@@ -257,9 +257,9 @@ export function createKeybindSettingsController(input: {
       return;
     }
     if (store.active) stop();
-    mutate(store, d => {
+    setStore(__prev => produce(__prev, d => {
       d.active = id;
-    });
+    }));
     input.command.keybinds(false);
   };
   const unbind = (id: string) => {
@@ -379,7 +379,7 @@ function SettingsKeybindsView(props: {
   onReset: () => void;
 }) {
   const language = useLanguage();
-  const store = createStore({
+  const [store, setStore] = useState({
     filter: ""
   });
   const filtered = useMemo(() => props.filtered(store.filter), []);
@@ -388,9 +388,9 @@ function SettingsKeybindsView(props: {
       <SettingsPageHeader stacked title={language.t("settings.shortcuts.title")} description={language.t("settings.shortcuts.description")} actions={<Button variant="ghost" onClick={props.onReset} disabled={!props.hasOverrides}>
             {language.t("settings.shortcuts.reset.button")}
           </Button>}>
-        <SettingsSearchField value={store.filter} active={props.visible ?? true} onInput={value => mutate(store, d => {
+        <SettingsSearchField value={store.filter} active={props.visible ?? true} onInput={value => setStore(__prev => produce(__prev, d => {
         d.filter = value;
-      })} placeholder={language.t("settings.shortcuts.search.placeholder")} />
+      }))} placeholder={language.t("settings.shortcuts.search.placeholder")} />
       </SettingsPageHeader>
       <div className="settings-tab-body">
         <div className="settings-shortcuts settings-section-stack">

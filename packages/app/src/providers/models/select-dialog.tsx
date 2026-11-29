@@ -1,9 +1,10 @@
+import { produce } from "immer";
 /** @jsxImportSource react */
 import { clsx } from "clsx";
 import * as Popover from "@radix-ui/react-popover";
-import { ComponentProps, JSX, Suspense, lazy, useEffect, useMemo } from "react";
+import { ComponentProps, JSX, Suspense, lazy, useEffect, useMemo, useState } from "react";
 import { Component } from "@aicraft/ui/react";
-import { createStore } from "@aicraft/ui/react";
+import { createStore } from "@aicraft/ui/state";
 import { useLocal, type ModelSelection } from "@/providers/models/selection";
 import { isFreeModel } from "@/providers/models/models";
 import { useDialog } from "@aicraft/ui/context/dialog";
@@ -71,7 +72,7 @@ export const ModelList: Component<{
     provider: () => props.provider,
     onSelect: props.onSelect
   });
-  const store = createStore<{
+  const [store, setStore] = useState<{
     search: string;
     active: string;
     collapsed: Record<string, boolean>;
@@ -98,13 +99,13 @@ export const ModelList: Component<{
   };
   let scrollRef: HTMLDivElement | undefined;
   const setSearch = (value: string) => {
-    mutate(store, d => {
+    setStore(__prev => produce(__prev, d => {
       d.search = value;
-    });
+    }));
     const first = visibleModels()[0];
-    mutate(store, d => {
+    setStore(__prev => produce(__prev, d => {
       d.active = first ? modelKey(first) : "";
-    });
+    }));
   };
   useEffect(on(() => props.open, open => {
     if (!open) return;
@@ -116,9 +117,9 @@ export const ModelList: Component<{
     if (keys.length === 0) return;
     const index = keys.indexOf(store.active);
     const start = index === -1 ? delta > 0 ? -1 : 0 : index;
-    mutate(store, d => {
+    setStore(__prev => produce(__prev, d => {
       d.active = keys[(start + delta + keys.length) % keys.length];
-    });
+    }));
     queueMicrotask(() => {
       scrollRef?.querySelector<HTMLElement>(`[data-option-key="${CSS.escape(store.active)}"]`)?.scrollIntoView({
         block: "nearest"
@@ -133,11 +134,11 @@ export const ModelList: Component<{
     items: ModelItem[];
   }) {
     return <SettingsList variant="catalog">
-        {props.items.map(item => <button type="button" data-component="settings-row" data-option-key={modelKey(item)} data-active={store.active === modelKey(item) ? "" : undefined} aria-pressed={controller.current() === modelKey(item)} className="-mx-4 w-[calc(100%+32px)] rounded-lg px-4 text-start focus-visible:outline-none" onMouseEnter={() => mutate(store, d => {
+        {props.items.map(item => <button type="button" data-component="settings-row" data-option-key={modelKey(item)} data-active={store.active === modelKey(item) ? "" : undefined} aria-pressed={controller.current() === modelKey(item)} className="-mx-4 w-[calc(100%+32px)] rounded-lg px-4 text-start focus-visible:outline-none" onMouseEnter={() => setStore(__prev => produce(__prev, d => {
         d.active = modelKey(item);
-      })} onMouseLeave={() => mutate(store, d => {
+      }))} onMouseLeave={() => setStore(__prev => produce(__prev, d => {
         d.active = "";
-      })} onClick={() => controller.select(item)}>
+      }))} onClick={() => controller.select(item)}>
             <div data-slot="settings-row-copy">
               <div data-slot="settings-row-title" className="flex items-center gap-2">
                 <span className="min-w-0 truncate">{item.name}</span>
@@ -182,9 +183,9 @@ export const ModelList: Component<{
         "max-h-[min(360px,40dvh)]": props.mobile
       })}>
           <SelectionIndicator container={() => scrollRef} selector={'[data-component="settings-row"][data-option-key][data-active]'} attribute="data-active" />
-          {models.length > 0 ? <ProviderModelSections groups={modelGroups} managed={managed} expanded={expanded} disabled={store.search.length > 0} onExpandedChange={(key, value) => mutate(store, d => {
+          {models.length > 0 ? <ProviderModelSections groups={modelGroups} managed={managed} expanded={expanded} disabled={store.search.length > 0} onExpandedChange={(key, value) => setStore(__prev => produce(__prev, d => {
           d.collapsed = !value;
-        })} rows={items => <ModelRows items={items} />} /> : <div className="settings-models-status">{language.t("dialog.model.empty")}</div>}
+        }))} rows={items => <ModelRows items={items} />} /> : <div className="settings-models-status">{language.t("dialog.model.empty")}</div>}
         </div>
       </div>
     </div>;
@@ -231,7 +232,7 @@ function ModelDrawer(props: {
   onConnect?: () => void;
 }) {
   const language = useLanguage();
-  const store = createStore<{
+  const [store, setStore] = useState<{
     open: boolean;
     loaded: boolean;
     restoreTrigger: boolean;
@@ -250,24 +251,24 @@ function ModelDrawer(props: {
         get "aria-expanded"() {
           return store.open;
         },
-        onClick: () => mutate(store, d => {
+        onClick: () => setStore(__prev => produce(__prev, d => {
           d.open = true;
           d.loaded = true;
           d.restoreTrigger = true;
-        })
+        }))
       })}
       </div>
       {store.loaded && <Suspense>
-          <MobilePanelDrawer hideHeader title={language.t("dialog.model.select.title")} open={store.open} onOpenChange={open => mutate(store, d => {
+          <MobilePanelDrawer hideHeader title={language.t("dialog.model.select.title")} open={store.open} onOpenChange={open => setStore(__prev => produce(__prev, d => {
         d.open = open;
-      })} initialFocus={() => content} returnFocus={() => trigger?.querySelector("button") ?? undefined} onFinalFocus={event => {
+      }))} initialFocus={() => content} returnFocus={() => trigger?.querySelector("button") ?? undefined} onFinalFocus={event => {
         if (!store.restoreTrigger) event.preventDefault();
       }} onContentPresentChange={present => {
         if (present) return;
         const action = store.action;
-        mutate(store, d => {
+        setStore(__prev => produce(__prev, d => {
           d.action = undefined;
-        });
+        }));
         if (action === "manage") {
           props.onManage();
           return;
@@ -280,25 +281,25 @@ function ModelDrawer(props: {
       }}>
             <div ref={content} tabIndex={-1} data-slot="model-selector-drawer" className="flex min-h-0 flex-col gap-2 outline-none">
               <div className="flex min-h-0 flex-col">
-                <ModelList mobile open={store.open} model={props.model} provider={props.provider} onSelect={() => mutate(store, d => {
+                <ModelList mobile open={store.open} model={props.model} provider={props.provider} onSelect={() => setStore(__prev => produce(__prev, d => {
               d.open = false;
               d.action = "select";
               d.restoreTrigger = false;
-            })} />
+            }))} />
               </div>
               <div data-slot="model-selector-actions" className="flex flex-col gap-2">
-                <Button variant="ghost" className="w-full !h-10 !justify-start" icon="outline-sliders" onClick={() => mutate(store, d => {
+                <Button variant="ghost" className="w-full !h-10 !justify-start" icon="outline-sliders" onClick={() => setStore(__prev => produce(__prev, d => {
               d.open = false;
               d.action = "manage";
               d.restoreTrigger = false;
-            })}>
+            }))}>
                   {language.t("dialog.model.manage")}
                 </Button>
-                {props.onConnect && <Button variant="ghost" className="w-full !h-10 !justify-start" icon="plus" onClick={() => mutate(store, d => {
+                {props.onConnect && <Button variant="ghost" className="w-full !h-10 !justify-start" icon="plus" onClick={() => setStore(__prev => produce(__prev, d => {
               d.open = false;
               d.action = "connect";
               d.restoreTrigger = false;
-            })}>
+            }))}>
                     {language.t("command.provider.connect")}
                   </Button>}
                 {props.chatgptPlan && <div className="flex min-h-10 items-center gap-2 border-t border-v2-border-border-muted px-3 py-2 text-[15px] leading-5 text-v2-text-text-base">
@@ -474,7 +475,7 @@ export function DialogSelectModel(props: {
   const usage = createModelUsage({
     refresh: true
   });
-  const store = createStore({
+  const [store, setStore] = useState({
     search: "",
     navigated: false
   });
@@ -501,10 +502,10 @@ export function DialogSelectModel(props: {
   const variantsOf = (item: ModelItem) => Object.keys(item.variants ?? {});
   const variant = (item: ModelItem) => modelKey(item) in staged ? staged[modelKey(item)] ?? undefined : controller.variant(item);
   const choose = (item: ModelItem, value?: string | null) => controller.select(item, value === undefined ? staged[modelKey(item)] : value);
-  const setSearch = (value: string) => mutate(store, d => {
+  const setSearch = (value: string) => setStore(__prev => produce(__prev, d => {
     d.search = value;
     d.navigated = false;
-  });
+  }));
   const manage = async () => {
     const {
       DialogManageModels
@@ -591,9 +592,9 @@ export function DialogSelectModel(props: {
       return;
     }
     if (event.key === "ArrowDown" || event.key === "ArrowUp" || event.key === "Home" || event.key === "End") {
-      mutate(store, d => {
+      setStore(__prev => produce(__prev, d => {
         d.navigated = true;
-      });
+      }));
       return;
     }
     if (event.metaKey || event.altKey || event.ctrlKey) return;

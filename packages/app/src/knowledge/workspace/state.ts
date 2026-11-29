@@ -1,5 +1,5 @@
-/** @jsxImportSource react */
-import { createStore } from "@aicraft/ui/react";
+import { useState } from "react";
+import { createStore } from "@aicraft/ui/state";
 import type { IconName } from "./bits";
 import type { FileTypeGroup } from "./format";
 export type WorkspaceView = "libraries" | "library" | "search" | "jobs" | "agents";
@@ -107,14 +107,14 @@ export function createWorkspaceState() {
     searchLibraries: [],
     searchFocused: 0
   });
-  const [dialog, setDialog] = createSignal<DialogState>();
-  const [menu, setMenu] = createSignal<MenuState>();
-  const [toast, setToast] = createSignal<ToastState>();
-  const [drawer, setDrawer] = createSignal<{
+  const [dialog, setDialog] = useState<DialogState>(undefined);
+  const [menu, setMenu] = useState<MenuState>(undefined);
+  const [toast, setToast] = useState<ToastState>(undefined);
+  const [drawer, setDrawer] = useState<{
     libraryID: string;
     path: string;
-  }>();
-  const [dragging, setDragging] = createSignal(false);
+  }>(undefined);
+  const [dragging, setDragging] = useState(false);
   const go = (view: WorkspaceView) => {
     mutate(store, d => {
       d.view = view;

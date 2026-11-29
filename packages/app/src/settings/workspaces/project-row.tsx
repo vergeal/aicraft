@@ -1,7 +1,7 @@
+import { produce } from "immer";
 /** @jsxImportSource react */
 import { createPortal } from "react-dom";
-import { useEffect } from "react";
-import { createStore } from "@aicraft/ui/react";
+import { useEffect, useState } from "react";
 import { InlineInput } from "@aicraft/ui/inline-input";
 import { useLanguage } from "@/runtime/i18n/language";
 import { usePlatform } from "@/runtime/platform/platform";
@@ -25,7 +25,7 @@ export function SettingsProjectRow(props: {
   const language = useLanguage();
   const global = useGlobal();
   const platform = usePlatform();
-  const store = createStore<{
+  const [store, setStore] = useState<{
     menu: boolean;
     editor?: {
       draft: string;
@@ -41,12 +41,12 @@ export function SettingsProjectRow(props: {
     if (button) props.onMount?.(button);
   }, []);
   const openEditor = () => {
-    mutate(store, d => {
+    setStore(__prev => produce(__prev, d => {
       d.editor = {
         draft: displayName(props.project),
         saving: false
       };
-    });
+    }));
     requestAnimationFrame(() => {
       input?.focus();
       input?.select();
@@ -54,9 +54,9 @@ export function SettingsProjectRow(props: {
   };
   const closeEditor = () => {
     if (store.editor?.saving) return;
-    mutate(store, d => {
+    setStore(__prev => produce(__prev, d => {
       d.editor = undefined;
-    });
+    }));
   };
   const saveEditor = async () => {
     if (!store.editor || store.editor.saving) return;
@@ -66,19 +66,19 @@ export function SettingsProjectRow(props: {
       requestAnimationFrame(() => button?.focus());
       return;
     }
-    mutate(store, d => {
+    setStore(__prev => produce(__prev, d => {
       d.editor.saving = true;
-    });
+    }));
     const context = global.serverCtx(ServerConnection.key(props.server));
     if (!context) return;
     const saved = await renameProject(context, props.project, name);
     const restore = document.activeElement === document.body || document.activeElement === input;
-    if (saved) mutate(store, d => {
+    if (saved) setStore(__prev => produce(__prev, d => {
       d.editor = undefined;
-    });
-    if (!saved) mutate(store, d => {
+    }));
+    if (!saved) setStore(__prev => produce(__prev, d => {
       d.editor.saving = false;
-    });
+    }));
     if (!restore) return;
     requestAnimationFrame(() => (saved ? button : input)?.focus());
   };
@@ -123,18 +123,18 @@ export function SettingsProjectRow(props: {
               </bdi>
             </span>
           </button>
-          <ProjectOptions server={props.server} project={props.project} open={store.menu} onOpenChange={open => mutate(store, d => {
+          <ProjectOptions server={props.server} project={props.project} open={store.menu} onOpenChange={open => setStore(__prev => produce(__prev, d => {
         d.menu = open;
-      })} onAdd={props.onAdd} onEdit={() => props.onOpen(props.project)} onRename={openEditor} onDelete={props.project.id === Project.ID.global ? undefined : () => deleteProject(props.server, props.project)} />
+      }))} onAdd={props.onAdd} onEdit={() => props.onOpen(props.project)} onRename={openEditor} onDelete={props.project.id === Project.ID.global ? undefined : () => deleteProject(props.server, props.project)} />
         </> : <div className="project-row-editor">
           <ProjectFolder />
           <InlineInput ref={input} aria-label={language.t("common.rename")} dir="auto" value={store.editor?.draft ?? ""} disabled={store.editor?.saving} className="project-row-editor-input" style={{
         "--inline-input-shadow": "none",
         "border-radius": "0",
         "text-align": "start"
-      }} onInput={event => mutate(store, d => {
+      }} onInput={event => setStore(__prev => produce(__prev, d => {
         d.editor.draft = event.currentTarget.value;
-      })} onKeyDown={event => {
+      }))} onKeyDown={event => {
         event.stopPropagation();
         if (event.isComposing || event.keyCode === 229) return;
         if (event.key === "Enter") {

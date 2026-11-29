@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { useEffect, useMemo } from "react";
-import { createStore } from "@aicraft/ui/react";
+import { createStore } from "@aicraft/ui/state";
 import type { FileContent } from "@aicraft/aix/gui";
 import { abort } from "@aicraft/util/abort";
 import { isFileNotFoundError } from "@aicraft/client/promise";

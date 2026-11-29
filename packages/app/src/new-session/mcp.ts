@@ -1,6 +1,6 @@
+import { produce } from "immer";
 /** @jsxImportSource react */
-import { useMemo } from "react";
-import { createStore } from "@aicraft/ui/react";
+import { useMemo, useState } from "react";
 import { useMcpToggle, type McpControls } from "@/providers/connect/mcp";
 import { useLanguage } from "@/runtime/i18n/language";
 import { useServerSDK } from "@/runtime/server/client";
@@ -18,7 +18,7 @@ export function createDraftMcpControls(input: {
   const server = useServer();
   const sdk = useServerSDK();
   const language = useLanguage();
-  const store = createStore<{
+  const [store, setStore] = useState<{
     pending: Record<string, Promise<boolean> | undefined>;
   }>({
     pending: {}
@@ -63,12 +63,12 @@ export function createDraftMcpControls(input: {
         enabled,
         directory: current
       }).then(() => true, () => false);
-      mutate(store, d => {
+      setStore(__prev => produce(__prev, d => {
         d.pending = request;
-      });
-      void request.finally(() => mutate(store, d => {
-        d.pending = undefined;
       }));
+      void request.finally(() => setStore(__prev => produce(__prev, d => {
+        d.pending = undefined;
+      })));
     }
   };
   const apply = async (directory: string, states: Readonly<Record<string, boolean>>) => {

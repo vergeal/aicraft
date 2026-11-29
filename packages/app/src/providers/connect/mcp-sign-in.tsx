@@ -1,6 +1,6 @@
+import { produce } from "immer";
 /** @jsxImportSource react */
-import { useEffect, useId } from "react";
-import { createStore } from "@aicraft/ui/react";
+import { useEffect, useId, useState } from "react";
 import { Button } from "@aicraft/ui/button";
 import { Dialog, DialogBody, DialogHeader, DialogTitleGroup } from "@aicraft/ui/dialog";
 import { Loader } from "@aicraft/ui/loader";
@@ -35,7 +35,7 @@ export function DialogMcpSignIn(props: {
     attemptID: props.attemptID,
     location: props.location
   };
-  const store = createStore<{
+  const [store, setStore] = useState<{
     value: string;
     error?: string;
     failed?: string;
@@ -51,9 +51,9 @@ export function DialogMcpSignIn(props: {
   let settled = false;
   const fail = (message: string) => {
     settled = true;
-    mutate(store, d => {
+    setStore(__prev => produce(__prev, d => {
       d.failed = message;
-    });
+    }));
   };
   const poll = async () => {
     const result = await serverSDK.api.integration.oauth.status(attempt).then(response => ({
@@ -84,21 +84,21 @@ export function DialogMcpSignIn(props: {
   const submit = async (event: SubmitEvent) => {
     event.preventDefault();
     const code = store.value.trim();
-    if (!code) return mutate(store, d => {
+    if (!code) return setStore(__prev => produce(__prev, d => {
       d.error = language.t("dialog.mcp.signIn.paste.required");
-    });
-    mutate(store, d => {
+    }));
+    setStore(__prev => produce(__prev, d => {
       d.error = undefined;
       d.submitting = true;
-    });
+    }));
     const error = await serverSDK.api.integration.oauth.complete({
       ...attempt,
       code
     }).then(() => undefined).catch(error => formatServerError(error, language.t));
-    mutate(store, d => {
+    setStore(__prev => produce(__prev, d => {
       d.error = error;
       d.submitting = false;
-    });
+    }));
   };
   useEffect(() => {
     input?.focus({
@@ -144,10 +144,10 @@ export function DialogMcpSignIn(props: {
           {!store.failed && <form onSubmit={submit} className="flex flex-col items-start gap-5 self-stretch">
               <label className="flex w-full flex-col gap-2 font-[530] leading-4 text-v2-text-text-base">
                 {language.t("dialog.mcp.signIn.paste.label")}
-                <TextInput ref={input} className="!w-full" name="redirect" placeholder={language.t("dialog.mcp.signIn.paste.placeholder")} value={store.value} invalid={store.error !== undefined} aria-describedby={store.error ? errorID : undefined} autoComplete="off" spellCheck={false} onInput={event => mutate(store, d => {
+                <TextInput ref={input} className="!w-full" name="redirect" placeholder={language.t("dialog.mcp.signIn.paste.placeholder")} value={store.value} invalid={store.error !== undefined} aria-describedby={store.error ? errorID : undefined} autoComplete="off" spellCheck={false} onInput={event => setStore(__prev => produce(__prev, d => {
               d.value = event.currentTarget.value;
               d.error = undefined;
-            })} />
+            }))} />
               </label>
               {store.error && <div id={errorID} role="alert" className="-mt-4 text-xs text-v2-state-fg-danger">
                   {store.error}

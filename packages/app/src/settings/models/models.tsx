@@ -3,7 +3,7 @@ import { Button } from "@aicraft/ui/button";
 import { useFilteredList } from "@aicraft/ui/hooks";
 import { Loader } from "@aicraft/ui/loader";
 import { Switch } from "@aicraft/ui/switch";
-import { JSX, useEffect, useMemo } from "react";
+import { JSX, useEffect, useMemo, useState } from "react";
 import { Component } from "@aicraft/ui/react";
 import { Schema } from "effect";
 import { Persistence } from "@/runtime/persistence/schema";
@@ -43,7 +43,7 @@ export const SettingsModels: Component<{
   // below its measured height instead of a fixed offset that drifts when the description wraps. CSS keeps `top` at
   // `auto` until this value lands (`onMount` runs before the first paint), so no band ever pins behind the header.
   let body: HTMLDivElement | undefined;
-  const [stickyTop, setStickyTop] = createSignal<number>();
+  const [stickyTop, setStickyTop] = useState<number>(undefined);
   useEffect(() => {
     const header = body?.closest<HTMLElement>(".settings-panel")?.querySelector<HTMLElement>(".settings-tab-header");
     if (!header) return;

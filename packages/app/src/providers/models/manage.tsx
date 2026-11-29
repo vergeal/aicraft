@@ -1,3 +1,4 @@
+import { produce } from "immer";
 /** @jsxImportSource react */
 import { Button } from "@aicraft/ui/button";
 import { Dialog, DialogBody, DialogHeader, DialogTitleGroup } from "@aicraft/ui/dialog";
@@ -7,9 +8,8 @@ import { Switch } from "@aicraft/ui/switch";
 import { TextInput } from "@aicraft/ui/text-input";
 import { MenuScroll } from "@aicraft/ui/menu-scroll";
 import { useFilteredList } from "@aicraft/ui/hooks";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Component } from "@aicraft/ui/react";
-import { createStore } from "@aicraft/ui/react";
 import { useLocal } from "@/providers/models/selection";
 import { popularProviders } from "@/providers/catalog/providers";
 import { useLanguage } from "@/runtime/i18n/language";
@@ -24,7 +24,7 @@ export const DialogManageModels: Component = () => {
   const local = useLocal();
   const language = useLanguage();
   const dialog = useDialog();
-  const store = createStore<{
+  const [store, setStore] = useState<{
     collapsed: Record<string, boolean>;
     active?: string;
   }>({
@@ -115,9 +115,9 @@ export const DialogManageModels: Component = () => {
     return <div className="manage-models-rows" role="group" aria-label={props.items[0].provider.name}>
         {props.items.map(item => {
         const checked = () => visible(item);
-        return <div data-manage-model-row="" role="switch" aria-checked={checked()} aria-current={current(item) ? "true" : undefined} tabIndex={tabIndex(item)} className="search-list-row" onMouseDown={event => event.preventDefault()} onFocus={() => mutate(store, d => {
+        return <div data-manage-model-row="" role="switch" aria-checked={checked()} aria-current={current(item) ? "true" : undefined} tabIndex={tabIndex(item)} className="search-list-row" onMouseDown={event => event.preventDefault()} onFocus={() => setStore(__prev => produce(__prev, d => {
           d.active = modelKey(item);
-        })} onClick={() => setModelVisibility(item, !checked())} onKeyDown={event => {
+        }))} onClick={() => setModelVisibility(item, !checked())} onKeyDown={event => {
           if (event.key === " " || event.key === "Enter") {
             event.preventDefault();
             setModelVisibility(item, !checked());
@@ -161,9 +161,9 @@ export const DialogManageModels: Component = () => {
         </div>
         <div className="relative flex min-h-0 flex-1 flex-col">
           <MenuScroll className="min-h-0 flex-1" viewportClass="settings-panel settings-models settings-manage-models-viewport">
-            {providers.error() === undefined ? providers.ready() ? list.flat().length > 0 ? <ProviderModelSections groups={list.grouped.latest} managed={managed} expanded={expanded} disabled={searching()} onExpandedChange={(key, value) => mutate(store, d => {
+            {providers.error() === undefined ? providers.ready() ? list.flat().length > 0 ? <ProviderModelSections groups={list.grouped.latest} managed={managed} expanded={expanded} disabled={searching()} onExpandedChange={(key, value) => setStore(__prev => produce(__prev, d => {
             d.collapsed = !value;
-          })} onSetVisibility={setProviderVisibility} action={group => <Switch checked={providerVisible(group.category)} onChange={checked => setProviderVisibility(group.category, checked)} disabled={searching()} hideLabel>
+          }))} onSetVisibility={setProviderVisibility} action={group => <Switch checked={providerVisible(group.category)} onChange={checked => setProviderVisibility(group.category, checked)} disabled={searching()} hideLabel>
                         {group.items[0].provider.name}
                       </Switch>} rows={items => <ModelRows items={items} />} /> : <div className="settings-models-status">
                     <span>{language.t("dialog.model.empty")}</span>

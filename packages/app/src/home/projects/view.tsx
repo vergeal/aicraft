@@ -1,188 +1,135 @@
 /** @jsxImportSource react */
-import { createPortal } from "react-dom"
-import { clsx } from "clsx"
-import { JSX, useMemo } from "react"
-import { createStore } from "@aicraft/ui/react"
-import * as Popover from "@radix-ui/react-popover"
-import { displayName } from "@aicraft/ui/project-avatar"
-import { ProjectFolder } from "@aicraft/ui/project-folder"
-import { Icon } from "@aicraft/ui/icon"
-import { IconButton } from "@aicraft/ui/icon-button"
-import { Button } from "@aicraft/ui/button"
-import { Loader } from "@aicraft/ui/loader"
-import { Menu } from "@aicraft/ui/menu"
-import { Tooltip } from "@aicraft/ui/tooltip"
-import type { HomeProjectSelection, LocalProject } from "@/shell/state/layout"
-import { ServerConnection } from "@/runtime/server/registry"
-import { useLanguage } from "@/runtime/i18n/language"
-import { usePlatform } from "@/runtime/platform/platform"
-import { ServerRowMenuView, serverMenuLabels } from "@/servers/registry/row-menu"
-import { ServerHealthIndicator } from "@/servers/registry/row"
-import {
-  isServerFailed,
-  isServerHealthy,
-  isServerIncompatible,
-  isServerUnauthorized,
-  selectServerVersion,
-  type ServerHealth,
-} from "@/runtime/server/health-machine"
-import { ProjectMenuItems, projectMenuItems } from "./menu"
-import { CollapsedSidebarToggleSpace } from "@/shell/sidebar-toggle"
-const HOME_PROJECT_NAV_LABEL = "min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap"
-const serverContextMenuID = (server: ServerConnection.Any) => `server:${ServerConnection.key(server)}`
+import { createPortal } from "react-dom";
+import { clsx } from "clsx";
+import { JSX, useMemo } from "react";
+import { createStore } from "@aicraft/ui/state";
+import * as Popover from "@radix-ui/react-popover";
+import { displayName } from "@aicraft/ui/project-avatar";
+import { ProjectFolder } from "@aicraft/ui/project-folder";
+import { Icon } from "@aicraft/ui/icon";
+import { IconButton } from "@aicraft/ui/icon-button";
+import { Button } from "@aicraft/ui/button";
+import { Loader } from "@aicraft/ui/loader";
+import { Menu } from "@aicraft/ui/menu";
+import { Tooltip } from "@aicraft/ui/tooltip";
+import type { HomeProjectSelection, LocalProject } from "@/shell/state/layout";
+import { ServerConnection } from "@/runtime/server/registry";
+import { useLanguage } from "@/runtime/i18n/language";
+import { usePlatform } from "@/runtime/platform/platform";
+import { ServerRowMenuView, serverMenuLabels } from "@/servers/registry/row-menu";
+import { ServerHealthIndicator } from "@/servers/registry/row";
+import { isServerFailed, isServerHealthy, isServerIncompatible, isServerUnauthorized, selectServerVersion, type ServerHealth } from "@/runtime/server/health-machine";
+import { ProjectMenuItems, projectMenuItems } from "./menu";
+import { CollapsedSidebarToggleSpace } from "@/shell/sidebar-toggle";
+const HOME_PROJECT_NAV_LABEL = "min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap";
+const serverContextMenuID = (server: ServerConnection.Any) => `server:${ServerConnection.key(server)}`;
 
 // Plugin servers ask for sign-in themselves; an HTTP server that rejects its saved credentials needs a new
 // pairing link or password.
-const signInRequired = (server: ServerConnection.Any, health: ServerHealth | undefined) =>
-  (server.type === "plugin" && server.status.type === "auth") ||
-  (server.type === "http" && isServerUnauthorized(health))
-const connecting = (server: ServerConnection.Any) => server.type === "plugin" && server.status.type === "starting"
-const projectContextMenuID = (server: ServerConnection.Any, directory: string) =>
-  `project:${ServerConnection.key(server)}:${directory}`
+const signInRequired = (server: ServerConnection.Any, health: ServerHealth | undefined) => server.type === "plugin" && server.status.type === "auth" || server.type === "http" && isServerUnauthorized(health);
+const connecting = (server: ServerConnection.Any) => server.type === "plugin" && server.status.type === "starting";
+const projectContextMenuID = (server: ServerConnection.Any, directory: string) => `project:${ServerConnection.key(server)}:${directory}`;
 export type HomeProjectsViewProps = {
-  dropdown?: boolean
-  language: ReturnType<typeof useLanguage>
-  servers: ServerConnection.Any[]
-  projects: LocalProject[]
-  selection: HomeProjectSelection
-  serverHealth: (server: ServerConnection.Any) => ServerHealth | undefined
-  serverLabel: (server: ServerConnection.Any) => string
-  projectsForServer: (server: ServerConnection.Any) => LocalProject[]
-  collapsed: (server: ServerConnection.Any) => boolean
-  canRevealProject: (server: ServerConnection.Any) => boolean
-  hasUnread: (server: ServerConnection.Any, project: LocalProject) => boolean
-  onWheel: (event: WheelEvent) => void
-  onChooseProject: (server: ServerConnection.Any) => void
-  onFocusServer: (server: ServerConnection.Any) => void
-  onAuthenticateServer?: (server: ServerConnection.Any) => void
-  onToggleCollapsed: (server: ServerConnection.Any) => void
-  onEditServer: (server: ServerConnection.Http) => void
-  canRemoveServer: (server: ServerConnection.Any) => boolean
-  onRemoveServer: (server: ServerConnection.Any) => void
-  canHideServer: (server: ServerConnection.Any) => boolean
-  onHideServer: (server: ServerConnection.Any) => void
-  onSelectProject: (server: ServerConnection.Any, directory: string) => void
-  onOpenProjectNewSession: (server: ServerConnection.Any, directory: string) => void
-  canImportSession: boolean
-  onImportSession: (server: ServerConnection.Any, project: LocalProject) => void
-  onEditProject: (server: ServerConnection.Any, project: LocalProject) => void
-  onRevealProject: (server: ServerConnection.Any, project: LocalProject) => void
-  onClearNotifications: (server: ServerConnection.Any, project: LocalProject) => void
-  onHideProject: (server: ServerConnection.Any, project: LocalProject) => void
-  onDeleteProject: (server: ServerConnection.Any, project: LocalProject) => void
-  onOpenSettings: () => void
-  onOpenHelp: () => void
-}
+  dropdown?: boolean;
+  language: ReturnType<typeof useLanguage>;
+  servers: ServerConnection.Any[];
+  projects: LocalProject[];
+  selection: HomeProjectSelection;
+  serverHealth: (server: ServerConnection.Any) => ServerHealth | undefined;
+  serverLabel: (server: ServerConnection.Any) => string;
+  projectsForServer: (server: ServerConnection.Any) => LocalProject[];
+  collapsed: (server: ServerConnection.Any) => boolean;
+  canRevealProject: (server: ServerConnection.Any) => boolean;
+  hasUnread: (server: ServerConnection.Any, project: LocalProject) => boolean;
+  onWheel: (event: WheelEvent) => void;
+  onChooseProject: (server: ServerConnection.Any) => void;
+  onFocusServer: (server: ServerConnection.Any) => void;
+  onAuthenticateServer?: (server: ServerConnection.Any) => void;
+  onToggleCollapsed: (server: ServerConnection.Any) => void;
+  onEditServer: (server: ServerConnection.Http) => void;
+  canRemoveServer: (server: ServerConnection.Any) => boolean;
+  onRemoveServer: (server: ServerConnection.Any) => void;
+  canHideServer: (server: ServerConnection.Any) => boolean;
+  onHideServer: (server: ServerConnection.Any) => void;
+  onSelectProject: (server: ServerConnection.Any, directory: string) => void;
+  onOpenProjectNewSession: (server: ServerConnection.Any, directory: string) => void;
+  canImportSession: boolean;
+  onImportSession: (server: ServerConnection.Any, project: LocalProject) => void;
+  onEditProject: (server: ServerConnection.Any, project: LocalProject) => void;
+  onRevealProject: (server: ServerConnection.Any, project: LocalProject) => void;
+  onClearNotifications: (server: ServerConnection.Any, project: LocalProject) => void;
+  onHideProject: (server: ServerConnection.Any, project: LocalProject) => void;
+  onDeleteProject: (server: ServerConnection.Any, project: LocalProject) => void;
+  onOpenSettings: () => void;
+  onOpenHelp: () => void;
+};
 export function HomeProjectsView(props: HomeProjectsViewProps) {
   const [state, setState] = createStore({
-    open: false,
-  })
-  const selected = useMemo(() => props.projects.find((project) => project.worktree === props.selection.directory), [])
-  const server = useMemo(
-    () => props.servers.find((server) => ServerConnection.key(server) === props.selection.server),
-    [],
-  )
-  return props.dropdown ? (
-    <Popover
-      open={state.open}
-      onOpenChange={(open) => setState("open", open)}
-      placement="bottom-start"
-      sameWidth
-      gutter={6}
-    >
-      <Popover.Trigger
-        data-component="home-projects-dropdown"
-        aria-label={props.language.t("home.projects")}
-        className="flex h-8 w-full min-w-0 items-center gap-2 rounded-[6px] bg-transparent px-1.5 text-start text-v2-text-text-base outline-none transition-colors duration-100 hover:bg-v2-overlay-simple-overlay-hover data-[expanded]:bg-v2-overlay-simple-overlay-pressed"
-      >
+    open: false
+  });
+  const selected = useMemo(() => props.projects.find(project => project.worktree === props.selection.directory), []);
+  const server = useMemo(() => props.servers.find(server => ServerConnection.key(server) === props.selection.server), []);
+  return props.dropdown ? <Popover open={state.open} onOpenChange={open => setState("open", open)} placement="bottom-start" sameWidth gutter={6}>
+      <Popover.Trigger data-component="home-projects-dropdown" aria-label={props.language.t("home.projects")} className="flex h-8 w-full min-w-0 items-center gap-2 rounded-[6px] bg-transparent px-1.5 text-start text-v2-text-text-base outline-none transition-colors duration-100 hover:bg-v2-overlay-simple-overlay-hover data-[expanded]:bg-v2-overlay-simple-overlay-pressed">
         <Icon name="folder" size="small" />
         <span className="flex min-w-0 flex-1 flex-col leading-[var(--line-height-compact)]">
           <bdi className="truncate">{selected ? displayName(selected) : props.language.t("home.projects.all")}</bdi>
-          {props.servers.length > 1 && server && (
-            <bdi className="truncate text-v2-text-text-muted opacity-70">
+          {props.servers.length > 1 && server && <bdi className="truncate text-v2-text-text-muted opacity-70">
               {props.serverLabel(props.servers.length > 1 && server)}
-            </bdi>
-          )}
+            </bdi>}
         </span>
         <Icon name="chevron-down" size="small" className="shrink-0 text-v2-icon-icon-muted" />
       </Popover.Trigger>
-      {createPortal(
-        <Popover.Content
-          aria-label={props.language.t("home.projects")}
-          dir={props.language.direction()}
-          className="z-50 max-h-[min(70dvh,var(--kb-popper-content-available-height))] overflow-hidden rounded-[10px] bg-v2-background-bg-base p-1.5 shadow-[var(--v2-elevation-floating)] outline-none data-[expanded]:animate-in data-[expanded]:fade-in data-[expanded]:slide-in-from-top-2 duration-150 ease-out motion-reduce:animate-none"
-        >
-          <HomeProjectsPanel
-            {...props}
-            onSelectProject={(server, directory) => {
-              props.onSelectProject(server, directory)
-              setState("open", false)
-            }}
-            onFocusServer={(server) => {
-              props.onFocusServer(server)
-              setState("open", false)
-            }}
-            onAuthenticateServer={(server) => {
-              setState("open", false)
-              props.onAuthenticateServer?.(server)
-            }}
-            onChooseProject={(server) => {
-              setState("open", false)
-              props.onChooseProject(server)
-            }}
-            onOpenProjectNewSession={(server, directory) => {
-              setState("open", false)
-              props.onOpenProjectNewSession(server, directory)
-            }}
-          />
-        </Popover.Content>,
-        document.body,
-      )}
-    </Popover>
-  ) : (
-    <HomeProjectsPanel {...props} />
-  )
+      {createPortal(<Popover.Content aria-label={props.language.t("home.projects")} dir={props.language.direction()} className="z-50 max-h-[min(70dvh,var(--kb-popper-content-available-height))] overflow-hidden rounded-[10px] bg-v2-background-bg-base p-1.5 shadow-[var(--v2-elevation-floating)] outline-none data-[expanded]:animate-in data-[expanded]:fade-in data-[expanded]:slide-in-from-top-2 duration-150 ease-out motion-reduce:animate-none">
+          <HomeProjectsPanel {...props} onSelectProject={(server, directory) => {
+        props.onSelectProject(server, directory);
+        setState("open", false);
+      }} onFocusServer={server => {
+        props.onFocusServer(server);
+        setState("open", false);
+      }} onAuthenticateServer={server => {
+        setState("open", false);
+        props.onAuthenticateServer?.(server);
+      }} onChooseProject={server => {
+        setState("open", false);
+        props.onChooseProject(server);
+      }} onOpenProjectNewSession={(server, directory) => {
+        setState("open", false);
+        props.onOpenProjectNewSession(server, directory);
+      }} />
+        </Popover.Content>, document.body)}
+    </Popover> : <HomeProjectsPanel {...props} />;
 }
 function HomeProjectsPanel(props: HomeProjectsViewProps) {
-  let observer: MutationObserver | undefined
-  let frame = 0
+  let observer: MutationObserver | undefined;
+  let frame = 0;
   const [contextMenu, setContextMenu] = createStore<{
-    open: string | undefined
+    open: string | undefined;
   }>({
-    open: undefined,
-  })
+    open: undefined
+  });
   const updateFades = (element: HTMLDivElement) => {
-    element.toggleAttribute("data-fade-top", element.scrollTop > 0)
-    element.toggleAttribute("data-fade-bottom", element.scrollTop + element.clientHeight < element.scrollHeight - 1)
-  }
+    element.toggleAttribute("data-fade-top", element.scrollTop > 0);
+    element.toggleAttribute("data-fade-bottom", element.scrollTop + element.clientHeight < element.scrollHeight - 1);
+  };
   useEffect(() => {
     return () => {
-      observer?.disconnect()
-      cancelAnimationFrame(frame)
-    }
-  }, [])
+      observer?.disconnect();
+      cancelAnimationFrame(frame);
+    };
+  }, []);
   const contextMenuProps = {
     contextMenuOpen: (id: string) => contextMenu.open === id,
-    onSetContextMenuOpen: (id: string, open: boolean) => setContextMenu("open", open ? id : undefined),
-  }
-  return (
-    <aside
-      className={
-        props.dropdown
-          ? "flex max-h-[min(60dvh,calc(var(--kb-popper-content-available-height)-12px))] min-h-0 min-w-0 flex-col overflow-hidden"
-          : `
+    onSetContextMenuOpen: (id: string, open: boolean) => setContextMenu("open", open ? id : undefined)
+  };
+  return <aside className={props.dropdown ? "flex max-h-[min(60dvh,calc(var(--kb-popper-content-available-height)-12px))] min-h-0 min-w-0 flex-col overflow-hidden" : `
         mt-2.5 flex min-h-0 min-w-0 flex-col gap-4 overflow-hidden
         lg:sticky lg:top-14 lg:mt-10 lg:h-[calc(100cqh-56px)] lg:self-start lg:pt-[50px]
-      `
-      }
-      aria-label={props.language.t("home.projects")}
-      onWheel={(event) => {
-        if (event.target === event.currentTarget) return
-        props.onWheel(event)
-      }}
-    >
-      {!props.dropdown && (
-        <div className="flex h-7 min-w-0 shrink-0 items-center justify-between pl-1.5 pr-3">
+      `} aria-label={props.language.t("home.projects")} onWheel={event => {
+    if (event.target === event.currentTarget) return;
+    props.onWheel(event);
+  }}>
+      {!props.dropdown && <div className="flex h-7 min-w-0 shrink-0 items-center justify-between pl-1.5 pr-3">
           {/* Below lg, Projects heads the page on the collapsed sidebar toggle's line. Starting the space at the row's
               edge (the shell's 8px inset plus the grid's 12px padding) keeps the row's 6px padding after the toggle,
               which lines the label up with the icons that follow it in the session and settings headers. */}
@@ -192,516 +139,269 @@ function HomeProjectsPanel(props: HomeProjectsViewProps) {
               {props.language.t("home.projects")}
             </div>
           </div>
-          {props.servers.length === 1 && (
-            <Tooltip placement="bottom" value={props.language.t("home.project.add")}>
-              <IconButton
-                data-action="home-add-project"
-                variant="ghost-muted"
-                size="large"
-                className="titlebar-icon [&_[data-slot=icon-svg]]:text-v2-icon-icon-muted"
-                icon={<Icon name="folder-add-left" />}
-                disabled={isServerFailed(props.serverHealth(props.servers[0]))}
-                onClick={() => props.onChooseProject(props.servers[0])}
-                aria-label={props.language.t("home.project.add")}
-              />
-            </Tooltip>
-          )}
-        </div>
-      )}
+          {props.servers.length === 1 && <Tooltip placement="bottom" value={props.language.t("home.project.add")}>
+              <IconButton data-action="home-add-project" variant="ghost-muted" size="large" className="titlebar-icon [&_[data-slot=icon-svg]]:text-v2-icon-icon-muted" icon={<Icon name="folder-add-left" />} disabled={isServerFailed(props.serverHealth(props.servers[0]))} onClick={() => props.onChooseProject(props.servers[0])} aria-label={props.language.t("home.project.add")} />
+            </Tooltip>}
+        </div>}
       <div data-slot="home-projects-scroll" className="flex min-h-0 min-w-0 shrink flex-col">
-        <div
-          data-slot="home-projects-viewport"
-          data-scrollable
-          className="min-h-0 flex-1 overflow-y-auto"
-          ref={(element) => {
-            createResizeObserver(element, () => updateFades(element))
-            observer = new MutationObserver(() => updateFades(element))
-            observer.observe(element, {
-              childList: true,
-              subtree: true,
-            })
-            frame = requestAnimationFrame(() => updateFades(element))
-          }}
-          onScroll={(event) => updateFades(event.currentTarget)}
-        >
-          {props.dropdown && props.servers.length === 1 && (
-            <HomeProjectNavButton
-              type="button"
-              className="mb-1"
-              data-selected={!props.selection.directory ? "" : undefined}
-              onClick={() => props.onFocusServer(props.servers[0])}
-            >
+        <div data-slot="home-projects-viewport" data-scrollable className="min-h-0 flex-1 overflow-y-auto" ref={element => {
+        createResizeObserver(element, () => updateFades(element));
+        observer = new MutationObserver(() => updateFades(element));
+        observer.observe(element, {
+          childList: true,
+          subtree: true
+        });
+        frame = requestAnimationFrame(() => updateFades(element));
+      }} onScroll={event => updateFades(event.currentTarget)}>
+          {props.dropdown && props.servers.length === 1 && <HomeProjectNavButton type="button" className="mb-1" data-selected={!props.selection.directory ? "" : undefined} onClick={() => props.onFocusServer(props.servers[0])}>
               <Icon name="folder" size="small" />
               <span className={HOME_PROJECT_NAV_LABEL}>{props.language.t("home.projects.all")}</span>
-            </HomeProjectNavButton>
-          )}
-          {props.servers.length > 1 ||
-          props.servers.some((server) => signInRequired(server, props.serverHealth(server)) || connecting(server)) ? (
-            <div className={`flex min-w-0 flex-col ${props.dropdown ? "gap-1" : "gap-4 pr-3"}`}>
-              {props.servers.map((item) => {
-                const projects = () => props.projectsForServer(item)
-                const healthy = () => isServerHealthy(props.serverHealth(item))
-                const hasProjects = () => projects().length > 0
-                const collapsed = () => props.collapsed(item)
-                const authentication = () => signInRequired(item, props.serverHealth(item))
-                return (
-                  <div className="flex min-w-0 flex-col gap-1">
-                    <HomeServerRow
-                      server={item}
-                      {...props}
-                      {...contextMenuProps}
-                      selected={props.selection.server === ServerConnection.key(item) && !props.selection.directory}
-                      collapsed={collapsed()}
-                      health={props.serverHealth(item)}
-                    />
-                    {(authentication() || connecting(item)) && (
-                      <>
+            </HomeProjectNavButton>}
+          {props.servers.length > 1 || props.servers.some(server => signInRequired(server, props.serverHealth(server)) || connecting(server)) ? <div className={`flex min-w-0 flex-col ${props.dropdown ? "gap-1" : "gap-4 pr-3"}`}>
+              {props.servers.map(item => {
+            const projects = () => props.projectsForServer(item);
+            const healthy = () => isServerHealthy(props.serverHealth(item));
+            const hasProjects = () => projects().length > 0;
+            const collapsed = () => props.collapsed(item);
+            const authentication = () => signInRequired(item, props.serverHealth(item));
+            return <div className="flex min-w-0 flex-col gap-1">
+                    <HomeServerRow server={item} {...props} {...contextMenuProps} selected={props.selection.server === ServerConnection.key(item) && !props.selection.directory} collapsed={collapsed()} health={props.serverHealth(item)} />
+                    {(authentication() || connecting(item)) && <>
                         <div className="mx-3 h-px bg-v2-border-border-base" />
                         <div className="px-1.5 py-1">
-                          <Button
-                            data-action="home-server-authenticate"
-                            className="w-full"
-                            size="small"
-                            variant="neutral"
-                            disabled={connecting(item)}
-                            aria-busy={connecting(item)}
-                            onClick={() => props.onAuthenticateServer?.(item)}
-                          >
+                          <Button data-action="home-server-authenticate" className="w-full" size="small" variant="neutral" disabled={connecting(item)} aria-busy={connecting(item)} onClick={() => props.onAuthenticateServer?.(item)}>
                             {connecting(item) && <Loader className="size-3.5" />}
-                            {props.language.t(
-                              connecting(item) ? "server.status.connecting" : "server.action.authenticate",
-                            )}
+                            {props.language.t(connecting(item) ? "server.status.connecting" : "server.action.authenticate")}
                           </Button>
                         </div>
-                      </>
-                    )}
-                    {healthy() && !authentication() && !connecting(item) && hasProjects() && !collapsed() && (
-                      <>
+                      </>}
+                    {healthy() && !authentication() && !connecting(item) && hasProjects() && !collapsed() && <>
                         <div className="mx-3 h-px bg-v2-border-border-base" />
                         <HomeProjectList {...props} {...contextMenuProps} server={item} items={projects()} />
-                      </>
-                    )}
-                  </div>
-                )
-              })}
-            </div>
-          ) : (
-            props.servers[0] && (
-              <div className={props.dropdown ? "" : "pr-3"}>
-                {props.projects.length > 0 ? (
-                  <>
-                    <HomeProjectList
-                      {...props}
-                      {...contextMenuProps}
-                      server={props.servers[0]}
-                      items={props.projects}
-                    />
-                    {props.dropdown && (
-                      <HomeProjectNavButton
-                        type="button"
-                        data-action="home-add-project-row"
-                        className="mt-1 disabled:opacity-60"
-                        disabled={isServerFailed(props.serverHealth(props.servers[0]))}
-                        onClick={() => props.onChooseProject(props.servers[0])}
-                      >
+                      </>}
+                  </div>;
+          })}
+            </div> : props.servers[0] && <div className={props.dropdown ? "" : "pr-3"}>
+                {props.projects.length > 0 ? <>
+                    <HomeProjectList {...props} {...contextMenuProps} server={props.servers[0]} items={props.projects} />
+                    {props.dropdown && <HomeProjectNavButton type="button" data-action="home-add-project-row" className="mt-1 disabled:opacity-60" disabled={isServerFailed(props.serverHealth(props.servers[0]))} onClick={() => props.onChooseProject(props.servers[0])}>
                         <Icon name="folder-add-left" size="small" />
                         <span className={HOME_PROJECT_NAV_LABEL}>{props.language.t("home.project.add")}</span>
-                      </HomeProjectNavButton>
-                    )}
-                  </>
-                ) : (
-                  <HomeProjectEmpty {...props} server={props.servers[0]} />
-                )}
-              </div>
-            )
-          )}
+                      </HomeProjectNavButton>}
+                  </> : <HomeProjectEmpty {...props} server={props.servers[0]} />}
+              </div>}
         </div>
       </div>
-      <HomeUtilityNav
-        className="mb-8 mt-4 hidden shrink-0 lg:flex"
-        onOpenSettings={props.onOpenSettings}
-        onOpenHelp={props.onOpenHelp}
-        language={props.language}
-      />
-    </aside>
-  )
+      <HomeUtilityNav className="mb-8 mt-4 hidden shrink-0 lg:flex" onOpenSettings={props.onOpenSettings} onOpenHelp={props.onOpenHelp} language={props.language} />
+    </aside>;
 }
 export function HomeUtilityNav(props: {
-  class?: string
-  onOpenSettings: () => void
-  onOpenHelp: () => void
-  language: ReturnType<typeof useLanguage>
+  class?: string;
+  onOpenSettings: () => void;
+  onOpenHelp: () => void;
+  language: ReturnType<typeof useLanguage>;
 }) {
-  return (
-    <div
-      className={`${props.class ?? ""} min-w-0 flex-row justify-between gap-1 lg:flex-col lg:justify-start lg:pr-3 [&>button]:w-auto lg:[&>button]:w-full`}
-    >
-      <HomeProjectNavButton
-        type="button"
-        className="text-v2-text-text-faint [&>[data-slot=icon-svg]]:text-v2-icon-icon-muted"
-        onClick={props.onOpenSettings}
-      >
+  return <div className={`${props.class ?? ""} min-w-0 flex-row justify-between gap-1 lg:flex-col lg:justify-start lg:pr-3 [&>button]:w-auto lg:[&>button]:w-full`}>
+      <HomeProjectNavButton type="button" className="text-v2-text-text-faint [&>[data-slot=icon-svg]]:text-v2-icon-icon-muted" onClick={props.onOpenSettings}>
         <Icon name="settings-gear" size="small" />
         <span className={HOME_PROJECT_NAV_LABEL}>{props.language.t("sidebar.settings")}</span>
       </HomeProjectNavButton>
-      <HomeProjectNavButton
-        type="button"
-        className="text-v2-text-text-faint [&>[data-slot=icon-svg]]:text-v2-icon-icon-muted"
-        onClick={props.onOpenHelp}
-      >
+      <HomeProjectNavButton type="button" className="text-v2-text-text-faint [&>[data-slot=icon-svg]]:text-v2-icon-icon-muted" onClick={props.onOpenHelp}>
         <Icon name="help" size="small" />
         <span className={HOME_PROJECT_NAV_LABEL}>{props.language.t("sidebar.help")}</span>
       </HomeProjectNavButton>
-    </div>
-  )
+    </div>;
 }
 function HomeServerRow(props: {
-  language: HomeProjectsViewProps["language"]
-  serverLabel: HomeProjectsViewProps["serverLabel"]
-  projectsForServer: HomeProjectsViewProps["projectsForServer"]
-  contextMenuOpen: HomeProjectsContextMenuProps["contextMenuOpen"]
-  onFocusServer: HomeProjectsViewProps["onFocusServer"]
-  onToggleCollapsed: HomeProjectsViewProps["onToggleCollapsed"]
-  onEditServer: HomeProjectsViewProps["onEditServer"]
-  canRemoveServer: HomeProjectsViewProps["canRemoveServer"]
-  onRemoveServer: HomeProjectsViewProps["onRemoveServer"]
-  canHideServer: HomeProjectsViewProps["canHideServer"]
-  onHideServer: HomeProjectsViewProps["onHideServer"]
-  onSetContextMenuOpen: HomeProjectsContextMenuProps["onSetContextMenuOpen"]
-  onChooseProject: HomeProjectsViewProps["onChooseProject"]
-  server: ServerConnection.Any
-  selected: boolean
-  collapsed: boolean
-  health: ServerHealth | undefined
+  language: HomeProjectsViewProps["language"];
+  serverLabel: HomeProjectsViewProps["serverLabel"];
+  projectsForServer: HomeProjectsViewProps["projectsForServer"];
+  contextMenuOpen: HomeProjectsContextMenuProps["contextMenuOpen"];
+  onFocusServer: HomeProjectsViewProps["onFocusServer"];
+  onToggleCollapsed: HomeProjectsViewProps["onToggleCollapsed"];
+  onEditServer: HomeProjectsViewProps["onEditServer"];
+  canRemoveServer: HomeProjectsViewProps["canRemoveServer"];
+  onRemoveServer: HomeProjectsViewProps["onRemoveServer"];
+  canHideServer: HomeProjectsViewProps["canHideServer"];
+  onHideServer: HomeProjectsViewProps["onHideServer"];
+  onSetContextMenuOpen: HomeProjectsContextMenuProps["onSetContextMenuOpen"];
+  onChooseProject: HomeProjectsViewProps["onChooseProject"];
+  server: ServerConnection.Any;
+  selected: boolean;
+  collapsed: boolean;
+  health: ServerHealth | undefined;
 }) {
-  const healthy = () => isServerHealthy(props.health)
-  const authentication = () => signInRequired(props.server, props.health)
-  const incompatible = () => isServerIncompatible(props.health)
-  const canToggle = () => healthy() && props.projectsForServer(props.server).length > 0
-  const contextMenuID = () => serverContextMenuID(props.server)
+  const healthy = () => isServerHealthy(props.health);
+  const authentication = () => signInRequired(props.server, props.health);
+  const incompatible = () => isServerIncompatible(props.health);
+  const canToggle = () => healthy() && props.projectsForServer(props.server).length > 0;
+  const contextMenuID = () => serverContextMenuID(props.server);
   useEffect(() => {
     return () => {
-      const id = contextMenuID()
-      if (props.contextMenuOpen(id)) props.onSetContextMenuOpen(id, false)
-    }
-  }, [])
-  return (
-    <Tooltip
-      appearance="large"
-      contentClass="max-w-80 break-words"
-      placement="top"
-      className="flex h-7 w-full min-w-0"
-      inactive={!incompatible() && !authentication()}
-      value={
-        authentication()
-          ? props.language.t("server.status.authentication")
-          : props.language.t("server.row.incompatible", {
-              version: selectServerVersion(props.health) ?? "1",
-            })
-      }
-    >
-      <div
-        className="group/server relative flex h-7 w-full min-w-0 items-center rounded-[7px]"
-        data-home-row
-        data-dimmed={!healthy() && !incompatible()}
-        data-selected={props.selected ? "" : undefined}
-      >
-        <HomeProjectNavButton
-          type="button"
-          data-selected={props.selected ? "" : undefined}
-          disabled={!healthy() && !authentication()}
-          onClick={() => props.onFocusServer(props.server)}
-        >
-          <span
-            data-action="home-server-collapse"
-            className={`
+      const id = contextMenuID();
+      if (props.contextMenuOpen(id)) props.onSetContextMenuOpen(id, false);
+    };
+  }, []);
+  return <Tooltip appearance="large" contentClass="max-w-80 break-words" placement="top" className="flex h-7 w-full min-w-0" inactive={!incompatible() && !authentication()} value={authentication() ? props.language.t("server.status.authentication") : props.language.t("server.row.incompatible", {
+    version: selectServerVersion(props.health) ?? "1"
+  })}>
+      <div className="group/server relative flex h-7 w-full min-w-0 items-center rounded-[7px]" data-home-row data-dimmed={!healthy() && !incompatible()} data-selected={props.selected ? "" : undefined}>
+        <HomeProjectNavButton type="button" data-selected={props.selected ? "" : undefined} disabled={!healthy() && !authentication()} onClick={() => props.onFocusServer(props.server)}>
+          <span data-action="home-server-collapse" className={`
             -ml-0.5 -mr-1.5 inline-flex size-5 shrink-0 items-center justify-center
             rounded-[4px] text-v2-icon-icon-muted
-          `}
-            className={clsx({
-              "hover:bg-v2-overlay-simple-overlay-hover": canToggle(),
-              "cursor-default opacity-40": !canToggle(),
-            })}
-            aria-label={
-              props.collapsed ? props.language.t("home.server.expand") : props.language.t("home.server.collapse")
-            }
-            aria-disabled={!canToggle()}
-            aria-expanded={canToggle() ? !props.collapsed : undefined}
-            onClick={(event) => {
-              event.preventDefault()
-              event.stopPropagation()
-              if (!canToggle()) return
-              props.onToggleCollapsed(props.server)
-            }}
-            onPointerDown={(event) => event.preventDefault()}
-          >
-            <Icon
-              name="chevron-down"
-              size="small"
-              className="transition-transform duration-150 ease-in-out"
-              style={{
-                transform: `rotate(${props.collapsed || !canToggle() ? -90 : 0}deg)`,
-              }}
-            />
+          `} className={clsx({
+          "hover:bg-v2-overlay-simple-overlay-hover": canToggle(),
+          "cursor-default opacity-40": !canToggle()
+        })} aria-label={props.collapsed ? props.language.t("home.server.expand") : props.language.t("home.server.collapse")} aria-disabled={!canToggle()} aria-expanded={canToggle() ? !props.collapsed : undefined} onClick={event => {
+          event.preventDefault();
+          event.stopPropagation();
+          if (!canToggle()) return;
+          props.onToggleCollapsed(props.server);
+        }} onPointerDown={event => event.preventDefault()}>
+            <Icon name="chevron-down" size="small" className="transition-transform duration-150 ease-in-out" style={{
+            transform: `rotate(${props.collapsed || !canToggle() ? -90 : 0}deg)`
+          }} />
           </span>
           <div className="flex size-4 shrink-0 items-center justify-center -mr-0.5">
             <ServerHealthIndicator health={props.health} />
           </div>
-          <span
-            data-slot="home-row-label"
-            className="flex min-w-0 flex-1 items-center gap-1"
-            className={clsx({
-              "opacity-60": !healthy() && !incompatible(),
-            })}
-          >
+          <span data-slot="home-row-label" className="flex min-w-0 flex-1 items-center gap-1" className={clsx({
+          "opacity-60": !healthy() && !incompatible()
+        })}>
             <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">
               {props.serverLabel(props.server)}
             </span>
-            {props.server.label && (
-              <span
-                className={`
+            {props.server.label && <span className={`
                   shrink-0 rounded-[4px] border border-v2-border-border-base px-1 py-0.5
                   text-[11px] leading-[var(--line-height-compact)] text-v2-text-text-muted
-                `}
-              >
+                `}>
                 {props.server.label}
-              </span>
-            )}
+              </span>}
           </span>
         </HomeProjectNavButton>
-        <div
-          data-slot="home-row-actions"
-          className={`
+        <div data-slot="home-row-actions" className={`
           hover-reveal absolute bottom-0 right-1 top-0 flex items-center gap-1 rounded-r-[6px] pl-2
           group-hover/server:opacity-100 focus-within:opacity-100 data-[menu=true]:opacity-100
-        `}
-          data-menu={props.contextMenuOpen(contextMenuID())}
-        >
-          <ServerRowMenuView
-            server={props.server}
-            labels={serverMenuLabels(props.language)}
-            canRemove={props.canRemoveServer(props.server)}
-            canHide={props.canHideServer(props.server)}
-            onEdit={props.onEditServer}
-            onRemove={() => props.onRemoveServer(props.server)}
-            onHide={() => props.onHideServer(props.server)}
-            open={props.contextMenuOpen(contextMenuID())}
-            onOpenChange={(open) => props.onSetContextMenuOpen(contextMenuID(), open)}
-          />
-          <Tooltip
-            className="flex shrink-0 items-center"
-            placement="bottom"
-            value={props.language.t("home.project.add")}
-          >
-            <IconButton
-              data-action="home-add-project"
-              variant="ghost-muted"
-              size="small"
-              icon={<Icon name="folder-add-left" />}
-              aria-label={props.language.t("home.project.add")}
-              disabled={isServerFailed(props.health) && !authentication()}
-              onClick={() => props.onChooseProject(props.server)}
-            />
+        `} data-menu={props.contextMenuOpen(contextMenuID())}>
+          <ServerRowMenuView server={props.server} labels={serverMenuLabels(props.language)} canRemove={props.canRemoveServer(props.server)} canHide={props.canHideServer(props.server)} onEdit={props.onEditServer} onRemove={() => props.onRemoveServer(props.server)} onHide={() => props.onHideServer(props.server)} open={props.contextMenuOpen(contextMenuID())} onOpenChange={open => props.onSetContextMenuOpen(contextMenuID(), open)} />
+          <Tooltip className="flex shrink-0 items-center" placement="bottom" value={props.language.t("home.project.add")}>
+            <IconButton data-action="home-add-project" variant="ghost-muted" size="small" icon={<Icon name="folder-add-left" />} aria-label={props.language.t("home.project.add")} disabled={isServerFailed(props.health) && !authentication()} onClick={() => props.onChooseProject(props.server)} />
           </Tooltip>
         </div>
       </div>
-    </Tooltip>
-  )
+    </Tooltip>;
 }
 type HomeProjectsContextMenuProps = {
-  contextMenuOpen: (id: string) => boolean
-  onSetContextMenuOpen: (id: string, open: boolean) => void
-}
-type HomeProjectListProps = HomeProjectsViewProps &
-  HomeProjectsContextMenuProps & {
-    server: ServerConnection.Any
-    items: LocalProject[]
-  }
+  contextMenuOpen: (id: string) => boolean;
+  onSetContextMenuOpen: (id: string, open: boolean) => void;
+};
+type HomeProjectListProps = HomeProjectsViewProps & HomeProjectsContextMenuProps & {
+  server: ServerConnection.Any;
+  items: LocalProject[];
+};
 function HomeProjectList(props: HomeProjectListProps) {
   const [hover, setHover] = createStore({
-    active: false,
-  })
+    active: false
+  });
 
   // The server orders projects by recent activity. While the pointer is over the list, rows keep their places so
   // nothing moves under the cursor; new projects join at the end and the server order returns on leave.
-  const worktrees = useMemo((previous) => {
-    const next = props.items.map((project) => project.worktree)
-    if (!hover.active) return next
-    const present = new Set(next)
-    const kept = previous.filter((worktree) => present.has(worktree))
-    const known = new Set(kept)
-    return [...kept, ...next.filter((worktree) => !known.has(worktree))]
-  }, [])
-  return (
-    <div
-      className="flex min-w-0 flex-col gap-1"
-      onPointerEnter={() => setHover("active", true)}
-      onPointerLeave={() => setHover("active", false)}
-    >
+  const worktrees = useMemo(previous => {
+    const next = props.items.map(project => project.worktree);
+    if (!hover.active) return next;
+    const present = new Set(next);
+    const kept = previous.filter(worktree => present.has(worktree));
+    const known = new Set(kept);
+    return [...kept, ...next.filter(worktree => !known.has(worktree))];
+  }, []);
+  return <div className="flex min-w-0 flex-col gap-1" onPointerEnter={() => setHover("active", true)} onPointerLeave={() => setHover("active", false)}>
       {/* Keyed on worktree strings: the project objects are recreated on every sync update, so iterating them
           directly would remount every row. */}
-      {worktrees.map((worktree) => (
-        <HomeProjectSlot {...props} worktree={worktree} />
-      ))}
-    </div>
-  )
+      {worktrees.map(worktree => <HomeProjectSlot {...props} worktree={worktree} />)}
+    </div>;
 }
-function HomeProjectSlot(
-  props: HomeProjectListProps & {
-    worktree: string
-  },
-) {
-  const initial = props.items.find((item) => item.worktree === props.worktree)
-  if (!initial) return
-  const project = useMemo((previous) => props.items.find((item) => item.worktree === props.worktree) ?? previous, [])
-  return (
-    <HomeProjectRow
-      {...props}
-      project={project}
-      server={props.server}
-      selected={
-        props.selection.server === ServerConnection.key(props.server) && props.selection.directory === props.worktree
-      }
-      unread={props.hasUnread(props.server, project)}
-    />
-  )
+function HomeProjectSlot(props: HomeProjectListProps & {
+  worktree: string;
+}) {
+  const initial = props.items.find(item => item.worktree === props.worktree);
+  if (!initial) return;
+  const project = useMemo(previous => props.items.find(item => item.worktree === props.worktree) ?? previous, []);
+  return <HomeProjectRow {...props} project={project} server={props.server} selected={props.selection.server === ServerConnection.key(props.server) && props.selection.directory === props.worktree} unread={props.hasUnread(props.server, project)} />;
 }
-function HomeProjectEmpty(
-  props: HomeProjectsViewProps & {
-    server: ServerConnection.Any
-  },
-) {
-  const unreachable = () => isServerFailed(props.serverHealth(props.server))
-  return (
-    <HomeProjectNavButton
-      type="button"
-      data-action="home-add-project-row"
-      className="disabled:opacity-60 [&>[data-slot=icon-svg]]:text-v2-icon-icon-muted"
-      disabled={unreachable()}
-      onClick={() => props.onChooseProject(props.server)}
-    >
+function HomeProjectEmpty(props: HomeProjectsViewProps & {
+  server: ServerConnection.Any;
+}) {
+  const unreachable = () => isServerFailed(props.serverHealth(props.server));
+  return <HomeProjectNavButton type="button" data-action="home-add-project-row" className="disabled:opacity-60 [&>[data-slot=icon-svg]]:text-v2-icon-icon-muted" disabled={unreachable()} onClick={() => props.onChooseProject(props.server)}>
       <Icon name="folder-add-left" size="small" />
       <span className={HOME_PROJECT_NAV_LABEL}>{props.language.t("home.project.add")}</span>
-    </HomeProjectNavButton>
-  )
+    </HomeProjectNavButton>;
 }
-function HomeProjectRow(
-  props: HomeProjectsViewProps &
-    HomeProjectsContextMenuProps & {
-      project: LocalProject
-      server: ServerConnection.Any
-      selected: boolean
-      unread: boolean
-    },
-) {
-  const platform = usePlatform()
-  const serverUnreachable = () => isServerFailed(props.serverHealth(props.server))
-  const items = projectMenuItems(props)
+function HomeProjectRow(props: HomeProjectsViewProps & HomeProjectsContextMenuProps & {
+  project: LocalProject;
+  server: ServerConnection.Any;
+  selected: boolean;
+  unread: boolean;
+}) {
+  const platform = usePlatform();
+  const serverUnreachable = () => isServerFailed(props.serverHealth(props.server));
+  const items = projectMenuItems(props);
 
   // Desktop draws the platform menu; only the web build needs the in-app one.
-  const showNativeMenu = async (position: { x: number; y: number }) => {
-    const show = platform.showContextMenu
-    if (!show) return
-    const menu = items()
-    const chosen = await show(
-      menu.flatMap((item) => [
-        ...(item.separated
-          ? [
-              {
-                type: "separator" as const,
-              },
-            ]
-          : []),
-        {
-          id: item.id,
-          label: item.label,
-          enabled: !item.disabled,
-        },
-      ]),
-      position,
-    )
-    menu.find((item) => item.id === chosen)?.onSelect()
-  }
-  const contextMenuID = () => projectContextMenuID(props.server, props.project.worktree)
+  const showNativeMenu = async (position: {
+    x: number;
+    y: number;
+  }) => {
+    const show = platform.showContextMenu;
+    if (!show) return;
+    const menu = items();
+    const chosen = await show(menu.flatMap(item => [...(item.separated ? [{
+      type: "separator" as const
+    }] : []), {
+      id: item.id,
+      label: item.label,
+      enabled: !item.disabled
+    }]), position);
+    menu.find(item => item.id === chosen)?.onSelect();
+  };
+  const contextMenuID = () => projectContextMenuID(props.server, props.project.worktree);
   useEffect(() => {
     return () => {
-      const id = contextMenuID()
-      if (props.contextMenuOpen(id)) props.onSetContextMenuOpen(id, false)
+      const id = contextMenuID();
+      if (props.contextMenuOpen(id)) props.onSetContextMenuOpen(id, false);
+    };
+  }, []);
+  return <div className="group/project relative flex h-7 min-w-0 items-center rounded-[7px]" data-home-row data-dimmed={serverUnreachable()} data-selected={props.selected ? "" : undefined} onContextMenu={event => {
+    event.preventDefault();
+    if (platform.showContextMenu) {
+      void showNativeMenu({
+        x: event.clientX,
+        y: event.clientY
+      });
+      return;
     }
-  }, [])
-  return (
-    <div
-      className="group/project relative flex h-7 min-w-0 items-center rounded-[7px]"
-      data-home-row
-      data-dimmed={serverUnreachable()}
-      data-selected={props.selected ? "" : undefined}
-      onContextMenu={(event) => {
-        event.preventDefault()
-        if (platform.showContextMenu) {
-          void showNativeMenu({
-            x: event.clientX,
-            y: event.clientY,
-          })
-          return
-        }
-        props.onSetContextMenuOpen(contextMenuID(), true)
-      }}
-    >
-      <HomeProjectNavButton
-        type="button"
-        data-component="home-project-row"
-        className="disabled:opacity-60"
-        data-selected={props.selected ? "" : undefined}
-        aria-current={props.selected ? "page" : undefined}
-        disabled={serverUnreachable()}
-        onClick={() => props.onSelectProject(props.server, props.project.worktree)}
-      >
+    props.onSetContextMenuOpen(contextMenuID(), true);
+  }}>
+      <HomeProjectNavButton type="button" data-component="home-project-row" className="disabled:opacity-60" data-selected={props.selected ? "" : undefined} aria-current={props.selected ? "page" : undefined} disabled={serverUnreachable()} onClick={() => props.onSelectProject(props.server, props.project.worktree)}>
         <ProjectFolder />
         <span data-slot="home-row-label" className={HOME_PROJECT_NAV_LABEL}>
           {displayName(props.project)}
         </span>
       </HomeProjectNavButton>
-      <div
-        data-slot="home-row-actions"
-        className={`
+      <div data-slot="home-row-actions" className={`
           hover-reveal absolute bottom-0 right-1 top-0 flex items-center gap-1 rounded-r-[6px] pl-2
           group-hover/project:opacity-100 focus-within:opacity-100 data-[menu=true]:opacity-100
-        `}
-        data-menu={props.contextMenuOpen(contextMenuID())}
-      >
-        <Menu
-          gutter={6}
-          modal={false}
-          placement="bottom-end"
-          open={props.contextMenuOpen(contextMenuID())}
-          onOpenChange={(open) => props.onSetContextMenuOpen(contextMenuID(), open)}
-        >
-          <Menu.Trigger
-            as={IconButton}
-            data-action="home-project-menu"
-            variant="ghost-muted"
-            size="small"
-            icon={<Icon name="outline-dots" />}
-            aria-label={props.language.t("common.moreOptions")}
-          />
-          {createPortal(
-            <Menu.Content>
+        `} data-menu={props.contextMenuOpen(contextMenuID())}>
+        <Menu gutter={6} modal={false} placement="bottom-end" open={props.contextMenuOpen(contextMenuID())} onOpenChange={open => props.onSetContextMenuOpen(contextMenuID(), open)}>
+          <Menu.Trigger as={IconButton} data-action="home-project-menu" variant="ghost-muted" size="small" icon={<Icon name="outline-dots" />} aria-label={props.language.t("common.moreOptions")} />
+          {createPortal(<Menu.Content>
               <ProjectMenuItems {...props} />
-            </Menu.Content>,
-            document.body,
-          )}
+            </Menu.Content>, document.body)}
         </Menu>
-        <IconButton
-          data-action="home-project-new-session"
-          variant="ghost-muted"
-          size="small"
-          icon={<Icon name="edit" />}
-          aria-label={props.language.t("command.session.new")}
-          onClick={() => props.onOpenProjectNewSession(props.server, props.project.worktree)}
-        />
+        <IconButton data-action="home-project-new-session" variant="ghost-muted" size="small" icon={<Icon name="edit" />} aria-label={props.language.t("command.session.new")} onClick={() => props.onOpenProjectNewSession(props.server, props.project.worktree)} />
       </div>
-    </div>
-  )
+    </div>;
 }
 function HomeProjectNavButton({
   className,
@@ -709,10 +409,7 @@ function HomeProjectNavButton({
   children,
   ...rest
 }: JSX.ButtonHTMLAttributes<HTMLButtonElement>) {
-  return (
-    <button
-      {...rest}
-      className={`
+  return <button {...rest} className={`
         flex h-[30px] min-w-0 w-full shrink-0 cursor-default items-center gap-2 rounded-[7px] bg-transparent px-1.5 text-left
         text-[12.5px] leading-[18px] text-v2-text-text-muted [font-weight: 400] transition-[background-color,color,box-shadow] duration-[120ms] ease-in-out
         hover:bg-v2-background-bg-layer-01 hover:text-v2-text-text-base
@@ -721,10 +418,7 @@ function HomeProjectNavButton({
         focus-visible:bg-v2-background-bg-layer-01 focus-visible:text-v2-text-text-base focus-visible:outline-none
         focus-visible:[box-shadow:inset_0_0_0_1px_var(--v2-border-border-focus)]
         ${className ?? ""}
-      `}
-      classList={classList}
-    >
+      `} classList={classList}>
       {children}
-    </button>
-  )
+    </button>;
 }

@@ -1,7 +1,7 @@
+import { produce } from "immer";
 /** @jsxImportSource react */
 import { InlineInput } from "@aicraft/ui/inline-input";
-import { useEffect } from "react";
-import { createStore } from "@aicraft/ui/react";
+import { useEffect, useState } from "react";
 import { useLanguage } from "@/runtime/i18n/language";
 export function AccountNameInput(props: {
   value: string;
@@ -10,7 +10,7 @@ export function AccountNameInput(props: {
   onClose: () => void;
 }) {
   const language = useLanguage();
-  const store = createStore({
+  const [store, setStore] = useState({
     draft: props.value,
     saving: false,
     cancelled: false
@@ -25,21 +25,21 @@ export function AccountNameInput(props: {
   const save = async () => {
     const label = store.draft.trim();
     if (!label || label === props.value) return props.onClose();
-    mutate(store, d => {
+    setStore(__prev => produce(__prev, d => {
       d.saving = true;
-    });
+    }));
     if (await props.onSave(label)) return props.onClose();
-    mutate(store, d => {
+    setStore(__prev => produce(__prev, d => {
       d.saving = false;
-    });
+    }));
     requestAnimationFrame(() => input?.focus());
   };
   return <InlineInput ref={input} aria-label={language.t("settings.providers.account.name")} dir="auto" value={store.draft} disabled={store.saving} className={`field-sizing-content rounded-[6px] px-1 py-1 ${props.class ?? ""}`} style={{
     "--inline-input-shadow": "none",
     "text-align": "start"
-  }} onInput={event => mutate(store, d => {
+  }} onInput={event => setStore(__prev => produce(__prev, d => {
     d.draft = event.currentTarget.value;
-  })} data-owns-escape onKeyDown={event => {
+  }))} data-owns-escape onKeyDown={event => {
     event.stopPropagation();
     if (event.isComposing || event.keyCode === 229) return;
     if (event.key === "Enter") {
@@ -49,9 +49,9 @@ export function AccountNameInput(props: {
     }
     if (event.key !== "Escape") return;
     event.preventDefault();
-    mutate(store, d => {
+    setStore(__prev => produce(__prev, d => {
       d.cancelled = true;
-    });
+    }));
     props.onClose();
   }}
   // Like session title editing, clicking away keeps the typed name.

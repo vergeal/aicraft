@@ -1,44 +1,41 @@
 /** @jsxImportSource react */
-import { useEffect } from "react"
-import { createStore } from "@aicraft/ui/react"
+import { useEffect, useRef, useState } from "react"
+import { useResizeObserver } from "@aicraft/ui/react"
 import { Button } from "@aicraft/ui/button"
 import { useLanguage } from "@/runtime/i18n/language"
+
 export function SettingsSearchEmpty(props: { query: string; onClear?: () => void }) {
   const language = useLanguage()
-  const [state, setState] = createStore({
-    query: props.query,
-  })
-  let container: HTMLDivElement | undefined
-  let measure: HTMLSpanElement | undefined
-  const text = (query: string) =>
-    language.t("settings.search.empty.query", {
-      query,
-    })
-  const update = () => {
-    if (!container || !measure) return
-    const style = getComputedStyle(container)
-    measure.textContent = language.t("settings.search.empty", {
-      query: "",
-    })
+  const [query, setQuery] = useState(props.query)
+  const container = useRef<HTMLDivElement>(null)
+  const measure = useRef<HTMLSpanElement>(null)
 
-    // Measure the available query space independently of its current truncated text.
+  const text = (value: string) => language.t("settings.search.empty.query", { query: value })
+
+  // The panel shows as much of the quoted query as fits on one line, so the
+  // truncation is measured rather than left to the browser's ellipsis: the
+  // quote marks and the surrounding sentence stay readable.
+  useEffect(() => {
+    const host = container.current
+    const probe = measure.current
+    if (!host || !probe) return
+    const style = getComputedStyle(host)
+    probe.textContent = language.t("settings.search.empty", { query: "" })
     const width =
-      container.clientWidth -
+      host.clientWidth -
       parseFloat(style.paddingInlineStart) -
       parseFloat(style.paddingInlineEnd) -
-      measure.getBoundingClientRect().width
-    const fits = (query: string) => {
-      measure!.textContent = text(query)
-      return measure!.getBoundingClientRect().width <= width
+      probe.getBoundingClientRect().width
+    const fits = (value: string) => {
+      probe.textContent = text(value)
+      return probe.getBoundingClientRect().width <= width
     }
     if (fits(props.query)) {
-      setState("query", props.query)
+      setQuery(props.query)
       return
     }
     const characters = Array.from(
-      new Intl.Segmenter(undefined, {
-        granularity: "grapheme",
-      }).segment(props.query),
+      new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(props.query),
       (item) => item.segment,
     )
     let start = 0
@@ -51,14 +48,16 @@ export function SettingsSearchEmpty(props: { query: string; onClear?: () => void
       }
       end = middle - 1
     }
-    setState("query", `${characters.slice(0, start).join("").trimEnd()}…`)
-  }
-  useEffect(update)
-  useEffect(() => {
-    if (!container || !measure) return
-    // The measuring text also observes font changes that do not resize the available space.
-    createResizeObserver([container, measure], update)
-  }, [])
+    setQuery(`${characters.slice(0, start).join("").trimEnd()}…`)
+  }, [props.query, language])
+
+  // The measuring text also observes font changes that do not resize the available space.
+  useResizeObserver([container.current, measure.current], () => {
+    const probe = measure.current
+    if (!probe) return
+    probe.textContent = text(props.query)
+  })
+
   return (
     <>
       <div className="settings-search-empty-panel">
@@ -66,14 +65,12 @@ export function SettingsSearchEmpty(props: { query: string; onClear?: () => void
           ref={container}
           className="settings-search-empty"
           role="status"
-          aria-label={language.t("settings.search.empty", {
-            query: text(props.query),
-          })}
+          aria-label={language.t("settings.search.empty", { query: text(props.query) })}
         >
           {language.rich("settings.search.empty", {
             query: (
               <span className="settings-search-empty-quoted">
-                <bdi dir="auto">{text(state.query)}</bdi>
+                <bdi dir="auto">{text(query)}</bdi>
               </span>
             ),
           })}

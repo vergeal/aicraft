@@ -5,8 +5,8 @@ import { ConfirmDialog } from "@aicraft/ui/confirm-dialog";
 import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitleGroup } from "@aicraft/ui/dialog";
 import { Icon } from "@aicraft/ui/icon";
 import { Loader } from "@aicraft/ui/loader";
-import { useEffect, useMemo } from "react";
-import { createStore } from "@aicraft/ui/react";
+import { useEffect, useMemo, useState } from "react";
+import { createStore } from "@aicraft/ui/state";
 import { useLanguage } from "@/runtime/i18n/language";
 import { usePlatform, type KnowledgeDiscard, type KnowledgeDiscardReason } from "@/runtime/platform/platform";
 import { ServerConnection, useServers } from "@/runtime/server/registry";
@@ -41,7 +41,7 @@ export function createKnowledge() {
   });
 
   // The preview is its own lifecycle: opening a file must never look like an idle pane with stale text.
-  const [preview, setPreview] = createSignal<PreviewState>({
+  const [preview, setPreview] = useState<PreviewState>({
     status: "idle"
   });
   const closePreview = () => setPreview(current => transition(current, {

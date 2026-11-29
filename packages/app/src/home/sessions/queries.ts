@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import type { SessionInfo } from "@aicraft/client/promise"
-import { queryOptions } from "@tanstack/react-query"
+import { queryOptions, skipToken } from "@tanstack/react-query"
 import type { ServerConnection } from "@/runtime/server/registry"
 import type { ServerCtx } from "@/runtime/server/runtime"
 import { loadHomeSessionIndex } from "./index"

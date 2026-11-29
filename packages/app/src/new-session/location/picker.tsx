@@ -1,3 +1,4 @@
+import { produce } from "immer";
 /** @jsxImportSource react */
 import { clsx } from "clsx";
 import { Badge } from "@aicraft/ui/badge";
@@ -10,8 +11,8 @@ import { ProjectFolder } from "@aicraft/ui/project-folder";
 import { TextInput } from "@aicraft/ui/text-input";
 import { createTypeahead } from "@aicraft/ui/typeahead";
 import { getFilename } from "@aicraft/util/path";
-import { useEffect, useMemo } from "react";
-import { createStore } from "@aicraft/ui/react";
+import { useEffect, useMemo, useState } from "react";
+import { createStore } from "@aicraft/ui/state";
 import type { PromptProject, PromptProjectController, PromptServer } from "@/new-session/project/selector";
 import type { NewSessionWorkspaceController } from "@/new-session/workspace/controller";
 import { useLanguage } from "@/runtime/i18n/language";
@@ -99,7 +100,7 @@ export function NewSessionLocationCard(props: {
   const global = useGlobal();
   const servers = useServers();
   const serverSDK = useServerSDK();
-  const store = createStore<{
+  const [store, setStore] = useState<{
     /** The project whose worktrees the card lists; only the worktree chip opens the card with it. */
     drilled?: PromptProject;
     picking?: boolean;
@@ -113,7 +114,7 @@ export function NewSessionLocationCard(props: {
     query: "",
     drilled: props.drilled
   });
-  const [searched, setSearched] = createSignal(false);
+  const [searched, setSearched] = useState(false);
   const connection = (project: PromptProject) => project.server ? servers.list.find(item => ServerConnection.key(item) === project.server!.key) : serverSDK.server;
   const context = (project: PromptProject) => {
     const target = connection(project);
@@ -236,23 +237,23 @@ export function NewSessionLocationCard(props: {
     return getFilename(value);
   }
   function pick() {
-    mutate(store, d => {
+    setStore(__prev => produce(__prev, d => {
       d.picking = true;
       d.query = "";
       d.back = {
         query: store.query,
         active: "add"
       };
-    });
+    }));
     inputRef?.focus();
   }
   function back() {
     const active = store.back?.active ?? "add";
-    mutate(store, d => {
+    setStore(__prev => produce(__prev, d => {
       d.picking = undefined;
       d.query = store.back?.query ?? "";
       d.back = undefined;
-    });
+    }));
     typeahead.setActive(active);
     inputRef?.focus();
   }
@@ -309,9 +310,9 @@ export function NewSessionLocationCard(props: {
   return <div className="new-session-location">
       <div className="palette-menu-search">
         <TextInput ref={inputRef} value={store.query} autoFocus autoComplete="off" spellCheck={false} appearance="large" aria-label={placeholder()} placeholder={placeholder()} leadingIcon={<Icon name="magnifying-glass" />} role="combobox" aria-expanded="true" data-owns-escape={store.picking ? "" : undefined} aria-controls={typeahead.listID} aria-activedescendant={typeahead.activeID()} onInput={event => {
-        mutate(store, d => {
+        setStore(__prev => produce(__prev, d => {
           d.query = event.currentTarget.value;
-        });
+        }));
         setSearched(true);
       }} onKeyDown={handleKeyDown} />
       </div>

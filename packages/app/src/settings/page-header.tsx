@@ -1,20 +1,20 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
-import { JSX } from "react"
+import { ReactNode } from "react"
+
 /** The heading of a settings page: one title, one short description, and any page-level actions. */
 export function SettingsPageHeader(props: {
   title: string
   description?: string
-  actions?: JSX.Element
+  actions?: ReactNode
   /** Stacks a page-level search field or filter below the heading. */
   stacked?: boolean
   class?: string
-  children?: JSX.Element
+  children?: ReactNode
 }) {
   return (
     <div
-      className="settings-tab-header"
-      className={clsx({
+      className={clsx("settings-tab-header", {
         "settings-tab-header--stacked": props.stacked,
         [props.class ?? ""]: !!props.class,
       })}

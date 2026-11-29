@@ -1,4 +1,6 @@
 /** @jsxImportSource react */
+import { useEffect } from "react"
+
 type ShellOption = {
   path: string
   name: string

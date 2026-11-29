@@ -1,51 +1,45 @@
 /** @jsxImportSource react */
-import { createPortal } from "react-dom"
-import { clsx } from "clsx"
-import type { SessionInfo } from "@aicraft/client/promise"
-import { useEffect, useMemo } from "react"
-import { createStore } from "@aicraft/ui/react"
-import { InlineInput } from "@aicraft/ui/inline-input"
-import { Loader } from "@aicraft/ui/loader"
-import { ActivityRing } from "@aicraft/ui/activity-ring"
-import { Button } from "@aicraft/ui/button"
-import { Icon } from "@aicraft/ui/icon"
-import { IconButton } from "@aicraft/ui/icon-button"
-import { Menu } from "@aicraft/ui/menu"
-import { MenuScroll } from "@aicraft/ui/menu-scroll"
-import { SelectionIndicator } from "@aicraft/ui/selection-indicator"
-import { Tooltip } from "@aicraft/ui/tooltip"
-import { prefersReducedMotion } from "@aicraft/ui/motion"
-import { useDialog } from "@aicraft/ui/context/dialog"
-import { useLanguage } from "@/runtime/i18n/language"
-import { usePlatform } from "@/runtime/platform/platform"
-import { ServerConnection } from "@/runtime/server/registry"
-import { useSettingsDialog } from "@/settings/command"
-import { useSettingsSurface } from "@/settings/surface"
-import { SessionTabAvatarView } from "@/shell/layout/session-tab-avatar"
-import { ArchivedSessionsDialog } from "@/shell/titlebar/inbox"
-import { sessionLabel } from "@/session/title"
-import { SessionMenuCopyID, useCopySessionID } from "@/session/menu-items"
-import { shouldOpenSessionInBackground } from "./open"
-import type { HomeSessionsState } from "./machine"
-import { createAltHold } from "./alt-hold"
-import {
-  HomeSessionStatusController,
-  homeSessionSearchKey,
-  type HomeSessionGroup,
-  type HomeSessionRecord,
-  type OpenSessionOptions,
-} from "./controller"
-const SHOW_HOME_SESSION_ARCHIVE = true
-const HOME_SECTION_LABEL = "text-[11px] leading-4 font-semibold uppercase tracking-[0.05em] text-v2-text-text-faint"
-const HOME_SESSION_SEARCH_RESULTS_ID = "home-session-search-results"
-const HOME_SESSION_LONG_PRESS_MS = 500
-const HOME_SESSION_PLACEHOLDER_DELAY_MS = 250
+import { createPortal } from "react-dom";
+import { clsx } from "clsx";
+import type { SessionInfo } from "@aicraft/client/promise";
+import { useEffect, useMemo, useState } from "react";
+import { createStore } from "@aicraft/ui/state";
+import { InlineInput } from "@aicraft/ui/inline-input";
+import { Loader } from "@aicraft/ui/loader";
+import { ActivityRing } from "@aicraft/ui/activity-ring";
+import { Button } from "@aicraft/ui/button";
+import { Icon } from "@aicraft/ui/icon";
+import { IconButton } from "@aicraft/ui/icon-button";
+import { Menu } from "@aicraft/ui/menu";
+import { MenuScroll } from "@aicraft/ui/menu-scroll";
+import { SelectionIndicator } from "@aicraft/ui/selection-indicator";
+import { Tooltip } from "@aicraft/ui/tooltip";
+import { prefersReducedMotion } from "@aicraft/ui/motion";
+import { useDialog } from "@aicraft/ui/context/dialog";
+import { useLanguage } from "@/runtime/i18n/language";
+import { usePlatform } from "@/runtime/platform/platform";
+import { ServerConnection } from "@/runtime/server/registry";
+import { useSettingsDialog } from "@/settings/command";
+import { useSettingsSurface } from "@/settings/surface";
+import { SessionTabAvatarView } from "@/shell/layout/session-tab-avatar";
+import { ArchivedSessionsDialog } from "@/shell/titlebar/inbox";
+import { sessionLabel } from "@/session/title";
+import { SessionMenuCopyID, useCopySessionID } from "@/session/menu-items";
+import { shouldOpenSessionInBackground } from "./open";
+import type { HomeSessionsState } from "./machine";
+import { createAltHold } from "./alt-hold";
+import { HomeSessionStatusController, homeSessionSearchKey, type HomeSessionGroup, type HomeSessionRecord, type OpenSessionOptions } from "./controller";
+const SHOW_HOME_SESSION_ARCHIVE = true;
+const HOME_SECTION_LABEL = "text-[11px] leading-4 font-semibold uppercase tracking-[0.05em] text-v2-text-text-faint";
+const HOME_SESSION_SEARCH_RESULTS_ID = "home-session-search-results";
+const HOME_SESSION_LONG_PRESS_MS = 500;
+const HOME_SESSION_PLACEHOLDER_DELAY_MS = 250;
 
 // Matches the list's reveal animation in view.css.
-const HOME_SESSION_REVEAL_MS = 200
+const HOME_SESSION_REVEAL_MS = 200;
 
 // Title widths for the placeholder rows, as a share of the row's label area.
-const HOME_SESSION_PLACEHOLDER_WIDTHS = [56, 38, 66, 46, 30, 52]
+const HOME_SESSION_PLACEHOLDER_WIDTHS = [56, 38, 66, 46, 30, 52];
 
 // Middle-click or Cmd+click on macOS (Ctrl+click elsewhere) opens a session
 // tab in the background without navigating, matching browser conventions.
@@ -56,535 +50,326 @@ function isBackgroundOpen(event: MouseEvent) {
     meta: event.metaKey,
     ctrl: event.ctrlKey,
     shift: event.shiftKey,
-    alt: event.altKey,
-  })
+    alt: event.altKey
+  });
 }
 export type HomeSessionsViewProps = {
-  language: ReturnType<typeof useLanguage>
-  groups: HomeSessionGroup[]
-  projectCount: number
-  state: HomeSessionsState
-  onRetry: () => void
-  onAddProject: () => void
-  desktop: boolean
+  language: ReturnType<typeof useLanguage>;
+  groups: HomeSessionGroup[];
+  projectCount: number;
+  state: HomeSessionsState;
+  onRetry: () => void;
+  onAddProject: () => void;
+  desktop: boolean;
   location: (record: HomeSessionRecord) => {
-    worktree: string
-    branch: string | undefined
-  }
-  onRevealLocations: (record?: HomeSessionRecord) => void
-  showProjectName: boolean
-  server: ServerConnection.Key
-  canCreateSession: boolean
-  searchValue: string
-  searchPlaceholder: string
-  searchOpen: boolean
-  searchLoading: boolean
-  searchResults: HomeSessionRecord[]
-  searchActive: string
-  searchNoResultsLabel: string
-  titleOpacity: (id: HomeSessionGroup["id"]) => number
-  isOpenTab: (record: HomeSessionRecord) => boolean
-  onCreateSession: () => void
-  onOpenSession: (session: SessionInfo, options?: OpenSessionOptions) => void
-  onArchiveSession: (session: SessionInfo) => Promise<void>
-  onUnarchiveSession: (session: SessionInfo) => Promise<void>
-  onRenameSession: (server: ServerConnection.Key, session: SessionInfo, title: string) => Promise<boolean>
-  onSessionSettings: (server: ServerConnection.Key, session: SessionInfo) => void
-  onExportSession: (server: ServerConnection.Key, session: SessionInfo) => Promise<void>
-  isPinned: (session: SessionInfo) => boolean
-  onTogglePin: (session: SessionInfo) => void
-  onDeleteSession: (server: ServerConnection.Key, session: SessionInfo) => void
-  onSetHoverTarget: (element: HTMLElement) => void
-  onSetThumbTrack: (element: HTMLDivElement) => void
-  onSetContent: (element: HTMLDivElement) => void
-  onSetHeader: (id: HomeSessionGroup["id"], element: HTMLDivElement) => void
-  onWheel: (event: WheelEvent) => void
-  onSetSearchRoot: (element: HTMLDivElement) => void
-  onSetSearchInput: (element: HTMLInputElement) => void
-  onSetSearchList: (element: HTMLDivElement) => void
-  onSearchFocus: () => void
-  onSearchInput: (value: string) => void
-  onSearchClose: () => void
-  onSearchMove: (delta: number) => void
-  onSearchSelectActive: () => void
-  onSearchHighlight: (record: HomeSessionRecord) => void
-  onSearchSelect: (record: HomeSessionRecord, options?: OpenSessionOptions) => void
-}
+    worktree: string;
+    branch: string | undefined;
+  };
+  onRevealLocations: (record?: HomeSessionRecord) => void;
+  showProjectName: boolean;
+  server: ServerConnection.Key;
+  canCreateSession: boolean;
+  searchValue: string;
+  searchPlaceholder: string;
+  searchOpen: boolean;
+  searchLoading: boolean;
+  searchResults: HomeSessionRecord[];
+  searchActive: string;
+  searchNoResultsLabel: string;
+  titleOpacity: (id: HomeSessionGroup["id"]) => number;
+  isOpenTab: (record: HomeSessionRecord) => boolean;
+  onCreateSession: () => void;
+  onOpenSession: (session: SessionInfo, options?: OpenSessionOptions) => void;
+  onArchiveSession: (session: SessionInfo) => Promise<void>;
+  onUnarchiveSession: (session: SessionInfo) => Promise<void>;
+  onRenameSession: (server: ServerConnection.Key, session: SessionInfo, title: string) => Promise<boolean>;
+  onSessionSettings: (server: ServerConnection.Key, session: SessionInfo) => void;
+  onExportSession: (server: ServerConnection.Key, session: SessionInfo) => Promise<void>;
+  isPinned: (session: SessionInfo) => boolean;
+  onTogglePin: (session: SessionInfo) => void;
+  onDeleteSession: (server: ServerConnection.Key, session: SessionInfo) => void;
+  onSetHoverTarget: (element: HTMLElement) => void;
+  onSetThumbTrack: (element: HTMLDivElement) => void;
+  onSetContent: (element: HTMLDivElement) => void;
+  onSetHeader: (id: HomeSessionGroup["id"], element: HTMLDivElement) => void;
+  onWheel: (event: WheelEvent) => void;
+  onSetSearchRoot: (element: HTMLDivElement) => void;
+  onSetSearchInput: (element: HTMLInputElement) => void;
+  onSetSearchList: (element: HTMLDivElement) => void;
+  onSearchFocus: () => void;
+  onSearchInput: (value: string) => void;
+  onSearchClose: () => void;
+  onSearchMove: (delta: number) => void;
+  onSearchSelectActive: () => void;
+  onSearchHighlight: (record: HomeSessionRecord) => void;
+  onSearchSelect: (record: HomeSessionRecord, options?: OpenSessionOptions) => void;
+};
 
 // Session store updates recreate row components, so row-local state would
 // close an open context menu or drop an in-progress rename. Keep both keyed
 // by session ID at the view root, like the projects list does.
 type HomeSessionRowUI = {
-  menu:
-    | {
-        id: string
-        x: number
-        y: number
-      }
-    | undefined
-  editor:
-    | {
-        id: string
-        draft: string
-        renaming: boolean
-      }
-    | undefined
-}
+  menu: {
+    id: string;
+    x: number;
+    y: number;
+  } | undefined;
+  editor: {
+    id: string;
+    draft: string;
+    renaming: boolean;
+  } | undefined;
+};
 export function HomeSessionsView(props: HomeSessionsViewProps) {
   const [rowUI, setRowUI] = createStore<HomeSessionRowUI>({
     menu: undefined,
-    editor: undefined,
-  })
+    editor: undefined
+  });
   const [hover, setHover] = createStore<{
-    sessionID: string | undefined
+    sessionID: string | undefined;
   }>({
-    sessionID: undefined,
-  })
-  const dialog = useDialog()
-  const openProjectSettings = useSettingsDialog("projects")
-  const showLocations = createAltHold(props.desktop, props.onRevealLocations)
+    sessionID: undefined
+  });
+  const dialog = useDialog();
+  const openProjectSettings = useSettingsDialog("projects");
+  const showLocations = createAltHold(props.desktop, props.onRevealLocations);
   // A list that arrives within the delay paints directly; slower loads show placeholder rows until it does, which stay
   // mounted while the list fades in over them.
-  const [placeholder, setPlaceholder] = createSignal(false)
+  const [placeholder, setPlaceholder] = useState(false);
   useEffect(() => {
-    const timer =
-      props.state.status === "loading"
-        ? setTimeout(() => setPlaceholder(true), HOME_SESSION_PLACEHOLDER_DELAY_MS)
-        : setTimeout(() => setPlaceholder(false), prefersReducedMotion() ? 0 : HOME_SESSION_REVEAL_MS)
+    const timer = props.state.status === "loading" ? setTimeout(() => setPlaceholder(true), HOME_SESSION_PLACEHOLDER_DELAY_MS) : setTimeout(() => setPlaceholder(false), prefersReducedMotion() ? 0 : HOME_SESSION_REVEAL_MS);
     useEffect(() => {
-      return () => clearTimeout(timer)
-    }, [])
-  }, [])
-  return (
-    <section
-      ref={props.onSetHoverTarget}
-      className="min-h-0 min-w-0 flex-1 flex flex-col"
-      aria-label={props.language.t("sidebar.project.recentSessions")}
-    >
-      <div
-        className="sticky top-0 z-30 shrink-0 bg-v2-background-bg-base pb-1 pt-6 md:pb-3 lg:pt-12"
-        onWheel={props.onWheel}
-      >
+      return () => clearTimeout(timer);
+    }, []);
+  }, []);
+  return <section ref={props.onSetHoverTarget} className="min-h-0 min-w-0 flex-1 flex flex-col" aria-label={props.language.t("sidebar.project.recentSessions")}>
+      <div className="sticky top-0 z-30 shrink-0 bg-v2-background-bg-base pb-1 pt-6 md:pb-3 lg:pt-12" onWheel={props.onWheel}>
         <div className="flex items-center gap-2">
           <div className="min-w-0 flex-1 max-w-[420px]">
-            <HomeSessionSearch
-              {...props}
-              showLocations={showLocations()}
-              hoveredSession={hover.sessionID}
-              onHoverSession={(sessionID) => setHover("sessionID", sessionID)}
-            />
+            <HomeSessionSearch {...props} showLocations={showLocations()} hoveredSession={hover.sessionID} onHoverSession={sessionID => setHover("sessionID", sessionID)} />
           </div>
           <div className="flex shrink-0 items-center gap-1">
-            <Tooltip
-              className="flex shrink-0 items-center"
-              placement="bottom"
-              value={props.language.t("common.archive")}
-            >
-              <IconButton
-                data-action="home-archive"
-                variant="ghost-muted"
-                size="normal"
-                icon={<Icon name="archive" />}
-                aria-label={props.language.t("common.archive")}
-                onClick={() => void dialog.show(() => <ArchivedSessionsDialog />)}
-              />
+            <Tooltip className="flex shrink-0 items-center" placement="bottom" value={props.language.t("common.archive")}>
+              <IconButton data-action="home-archive" variant="ghost-muted" size="normal" icon={<Icon name="archive" />} aria-label={props.language.t("common.archive")} onClick={() => void dialog.show(() => <ArchivedSessionsDialog />)} />
             </Tooltip>
-            <Tooltip
-              className="flex shrink-0 items-center"
-              placement="bottom"
-              value={props.language.t("home.projects.manage")}
-            >
-              <IconButton
-                data-action="home-manage-projects"
-                variant="ghost-muted"
-                size="normal"
-                icon={<Icon name="folder" />}
-                aria-label={props.language.t("home.projects.manage")}
-                onClick={openProjectSettings}
-              />
+            <Tooltip className="flex shrink-0 items-center" placement="bottom" value={props.language.t("home.projects.manage")}>
+              <IconButton data-action="home-manage-projects" variant="ghost-muted" size="normal" icon={<Icon name="folder" />} aria-label={props.language.t("home.projects.manage")} onClick={openProjectSettings} />
             </Tooltip>
           </div>
         </div>
       </div>
       <div className="pointer-events-none sticky top-[68px] z-40 h-0 -mr-3 md:top-[84px] lg:top-[108px]">
-        <div
-          ref={props.onSetThumbTrack}
-          data-component="home-session-scroll-track"
-          className="relative ml-auto h-[calc(100cqh-68px)] w-3 md:h-[calc(100cqh-84px)] lg:h-[calc(100cqh-108px)]"
-        />
+        <div ref={props.onSetThumbTrack} data-component="home-session-scroll-track" className="relative ml-auto h-[calc(100cqh-68px)] w-3 md:h-[calc(100cqh-84px)] lg:h-[calc(100cqh-108px)]" />
       </div>
-      <div
-        data-slot="home-sessions-list"
-        data-reveal={placeholder || undefined}
-        className="relative -mr-3 min-h-[calc(100cqh-64px)] md:min-h-[calc(100cqh-72px)] lg:min-h-[calc(100cqh-96px)]"
-        aria-busy={props.state.status === "loading"}
-      >
-        {placeholder && (
-          <HomeSessionSkeleton
-            visible={props.state.status === "loading"}
-            showProjectName={props.showProjectName}
-            desktop={props.desktop}
-          />
-        )}
-        {props.state.status !== "loading" &&
-          (props.state.status !== "empty" ? (
-            <div ref={props.onSetContent} className="flex flex-col pt-1 pr-3 pb-16 md:pt-3">
-              {(props.state.status === "error" ? props.state : undefined) && (
-                <div className="home-sessions-error" role="alert">
+      <div data-slot="home-sessions-list" data-reveal={placeholder || undefined} className="relative -mr-3 min-h-[calc(100cqh-64px)] md:min-h-[calc(100cqh-72px)] lg:min-h-[calc(100cqh-96px)]" aria-busy={props.state.status === "loading"}>
+        {placeholder && <HomeSessionSkeleton visible={props.state.status === "loading"} showProjectName={props.showProjectName} desktop={props.desktop} />}
+        {props.state.status !== "loading" && (props.state.status !== "empty" ? <div ref={props.onSetContent} className="flex flex-col pt-1 pr-3 pb-16 md:pt-3">
+              {(props.state.status === "error" ? props.state : undefined) && <div className="home-sessions-error" role="alert">
                   <span className="min-w-0 flex-1">
                     {(props.state.status === "error" ? props.state : undefined).message}
                   </span>
                   <Button size="small" variant="neutral" onClick={props.onRetry}>
                     {props.language.t("common.retry")}
                   </Button>
-                </div>
-              )}
+                </div>}
               <HomeTodaySummary groups={props.groups} projectCount={props.projectCount} language={props.language} />
               {/* Index keeps group subtrees mounted when the group arrays are
                   rebuilt, so store updates cannot recreate rows mid-gesture. */}
-              {props.groups.map((_, index) => (
-                <>
-                  <HomeSessionGroupHeader
-                    title={group().title}
-                    count={group().sessions.length}
-                    titleOpacity={props.titleOpacity(group().id)}
-                    onSetRef={(element) => props.onSetHeader(group().id, element)}
-                    elevated={index === 0}
-                  />
-                  <div
-                    className={`flex min-w-0 flex-col gap-px pt-2 md:pt-4 ${index === props.groups.length - 1 ? "" : "mb-6"}`}
-                  >
+              {props.groups.map((_, index) => <>
+                  <HomeSessionGroupHeader title={group().title} count={group().sessions.length} titleOpacity={props.titleOpacity(group().id)} onSetRef={element => props.onSetHeader(group().id, element)} elevated={index === 0} />
+                  <div className={`flex min-w-0 flex-col gap-px pt-2 md:pt-4 ${index === props.groups.length - 1 ? "" : "mb-6"}`}>
                     {/* Rows key by session ID: session.sync replaces the
                           stored session object wholesale, so reference-keyed
                           rows would be disposed mid-interaction whenever a
                           sync response lands. */}
-                    <Key each={group().sessions} by={(record) => record.session.id}>
-                      {(record) => (
-                        <HomeSessionRow
-                          {...props}
-                          record={record()}
-                          rowUI={rowUI}
-                          setRowUI={setRowUI}
-                          showLocations={showLocations()}
-                          hoveredSession={hover.sessionID}
-                          onHoverSession={(sessionID) => setHover("sessionID", sessionID)}
-                        />
-                      )}
+                    <Key each={group().sessions} by={record => record.session.id}>
+                      {record => <HomeSessionRow {...props} record={record()} rowUI={rowUI} setRowUI={setRowUI} showLocations={showLocations()} hoveredSession={hover.sessionID} onHoverSession={sessionID => setHover("sessionID", sessionID)} />}
                     </Key>
                   </div>
-                </>
-              ))}
-            </div>
-          ) : (
-            <HomeSessionsEmpty
-              onNewSession={props.canCreateSession ? props.onCreateSession : undefined}
-              onAddProject={props.onAddProject}
-              language={props.language}
-            />
-          ))}
+                </>)}
+            </div> : <HomeSessionsEmpty onNewSession={props.canCreateSession ? props.onCreateSession : undefined} onAddProject={props.onAddProject} language={props.language} />)}
       </div>
-    </section>
-  )
+    </section>;
 }
 
 // The project avatar leads the row and never changes; a working session shows its activity ring at the row's trailing
 // edge, as session tabs do. `order-last` moves the ring past the labels from here, so one status subscription serves
 // both, and `ms-auto` pins it to the end even where the labels are `display: contents`.
 function HomeSessionIndicators(props: {
-  server: HomeSessionsViewProps["server"]
-  isOpenTab: HomeSessionsViewProps["isOpenTab"]
-  record: HomeSessionRecord
+  server: HomeSessionsViewProps["server"];
+  isOpenTab: HomeSessionsViewProps["isOpenTab"];
+  record: HomeSessionRecord;
 }) {
-  return (
-    <HomeSessionStatusController
-      server={props.server}
-      record={props.record}
-      isOpenTab={props.isOpenTab}
-      render={(state) => (
-        <>
+  return <HomeSessionStatusController server={props.server} record={props.record} isOpenTab={props.isOpenTab} render={state => <>
           {/* A busy session shows its activity ring instead of the unread dot. */}
           <HomeSessionLeading record={props.record} open={state.open()} unread={state.unread() && !state.loading()} />
           {state.loading() && <ActivityRing className="order-last ms-auto" />}
-        </>
-      )}
-    />
-  )
+        </>} />;
 }
-function HomeSessionLeading(props: { record: HomeSessionRecord; open: boolean; unread: boolean }) {
-  return (
-    <div className="relative shrink-0">
-      {props.open && (
-        <span
-          aria-hidden="true"
-          className={`
+function HomeSessionLeading(props: {
+  record: HomeSessionRecord;
+  open: boolean;
+  unread: boolean;
+}) {
+  return <div className="relative shrink-0">
+      {props.open && <span aria-hidden="true" className={`
             pointer-events-none absolute top-1/2 h-3 w-0.5 -translate-y-1/2
             rounded-[2px] bg-v2-background-bg-layer-04
-          `}
-          style={{
-            right: "calc(100% + 4px)",
-          }}
-        />
-      )}
-      <SessionTabAvatarView
-        project={props.record.project}
-        directory={props.record.session.location.directory}
-        unread={props.unread}
-      />
-    </div>
-  )
+          `} style={{
+      right: "calc(100% + 4px)"
+    }} />}
+      <SessionTabAvatarView project={props.record.project} directory={props.record.session.location.directory} unread={props.unread} />
+    </div>;
 }
-function HomeSessionSearch(
-  props: HomeSessionsViewProps & {
-    showLocations: boolean
-    hoveredSession: string | undefined
-    onHoverSession: (sessionID: string | undefined) => void
-  },
-) {
-  let searchList: HTMLDivElement | undefined
-  return (
-    <div className="w-full max-w-[420px]">
+function HomeSessionSearch(props: HomeSessionsViewProps & {
+  showLocations: boolean;
+  hoveredSession: string | undefined;
+  onHoverSession: (sessionID: string | undefined) => void;
+}) {
+  let searchList: HTMLDivElement | undefined;
+  return <div className="w-full max-w-[420px]">
       <div ref={props.onSetSearchRoot} data-component="home-session-search" className="relative z-30 w-full">
-        {props.searchOpen && (
-          <div
-            data-component="home-session-search-panel"
-            className={`
+        {props.searchOpen && <div data-component="home-session-search-panel" className={`
               absolute flex flex-col overflow-hidden rounded-[12px]
               bg-v2-background-bg-base shadow-[var(--v2-elevation-floating)]
-            `}
-            style={{
-              top: "-6px",
-              "inset-inline-start": "-6px",
-              width: "calc(100% + 12px)",
-            }}
-          >
+            `} style={{
+        top: "-6px",
+        "inset-inline-start": "-6px",
+        width: "calc(100% + 12px)"
+      }}>
             <div className="flex flex-col pt-9">
               <div id={HOME_SESSION_SEARCH_RESULTS_ID} role="listbox" className="flex flex-col gap-4 pt-4">
-                {!props.searchLoading ? (
-                  props.searchResults.length > 0 ? (
-                    <div className="flex flex-col">
-                      <p
-                        className={`
+                {!props.searchLoading ? props.searchResults.length > 0 ? <div className="flex flex-col">
+                      <p className={`
                           my-1 ps-5 pe-6 text-[13px] leading-[var(--line-height-compact)] tracking-[-0.04px]
                           text-v2-text-text-muted [font-weight: 400]
-                        `}
-                      >
+                        `}>
                         {props.language.t("home.sessions.search.sessions")}
                       </p>
-                      <MenuScroll
-                        className="max-h-[min(20rem,40dvh)]"
-                        viewportClass="relative"
-                        viewportRef={(element) => {
-                          searchList = element
-                          props.onSetSearchList(element)
-                        }}
-                      >
-                        <SelectionIndicator
-                          className="rounded-none"
-                          container={() => searchList}
-                          selector={'[data-component="home-session-search-row"][data-active]'}
-                          attribute="data-active"
-                        />
+                      <MenuScroll className="max-h-[min(20rem,40dvh)]" viewportClass="relative" viewportRef={element => {
+                searchList = element;
+                props.onSetSearchList(element);
+              }}>
+                        <SelectionIndicator className="rounded-none" container={() => searchList} selector={'[data-component="home-session-search-row"][data-active]'} attribute="data-active" />
                         <div className="flex flex-col gap-px pb-2">
-                          {props.searchResults.map((record) => (
-                            <HomeSessionSearchResultRow
-                              {...props}
-                              record={record}
-                              selected={props.searchActive === homeSessionSearchKey(record)}
-                            />
-                          ))}
+                          {props.searchResults.map(record => <HomeSessionSearchResultRow {...props} record={record} selected={props.searchActive === homeSessionSearchKey(record)} />)}
                         </div>
                       </MenuScroll>
-                    </div>
-                  ) : (
-                    <p
-                      className={`
+                    </div> : <p className={`
                           my-1 px-4 pb-2 text-[13px] leading-[var(--line-height-compact)] tracking-[-0.04px]
                           text-v2-text-text-muted [font-weight: 400]
-                        `}
-                    >
+                        `}>
                       {props.searchNoResultsLabel}
-                    </p>
-                  )
-                ) : (
-                  <div className="flex items-center justify-center px-4 py-3 text-v2-text-text-muted [font-weight: 400]">
+                    </p> : <div className="flex items-center justify-center px-4 py-3 text-v2-text-text-muted [font-weight: 400]">
                     <Loader className="size-4" />
-                  </div>
-                )}
+                  </div>}
               </div>
             </div>
-          </div>
-        )}
-        <label
-          className={`
+          </div>}
+        <label className={`
             relative z-20 flex h-[34px] w-full items-center gap-2 rounded-[7px] py-1 ps-3 pe-2
             text-[13px] leading-[var(--line-height-compact)] bg-v2-background-bg-deep text-v2-icon-icon-muted
             outline outline-1 -outline-offset-1 outline-transparent shadow-[var(--v2-elevation-input)]
             transition-[background-color,outline-color,box-shadow] duration-[120ms] ease-in-out
             focus-within:shadow-none focus-within:outline-v2-border-border-focus
-          `}
-        >
+          `}>
           <Icon name="magnifying-glass" />
-          <input
-            ref={props.onSetSearchInput}
-            className={`
+          <input ref={props.onSetSearchInput} className={`
               relative z-20 min-w-0 flex-1 border-0 bg-transparent outline-0
               text-v2-text-text-base [font-weight: 400] placeholder:text-v2-text-text-faint
-            `}
-            value={props.searchValue}
-            placeholder={props.searchPlaceholder}
-            aria-label={props.searchPlaceholder}
-            aria-expanded={props.searchOpen}
-            aria-controls={HOME_SESSION_SEARCH_RESULTS_ID}
-            aria-autocomplete="list"
-            aria-activedescendant={
-              props.searchActive && props.searchOpen ? `home-session-search-option-${props.searchActive}` : undefined
-            }
-            onFocus={props.onSearchFocus}
-            onInput={(event) => props.onSearchInput(event.currentTarget.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Escape") {
-                event.preventDefault()
-                props.onSearchClose()
-                event.currentTarget.blur()
-                return
-              }
-              if (!props.searchOpen || props.searchResults.length === 0) return
-              if (event.altKey || event.metaKey) return
-              if (event.key === "ArrowDown") {
-                event.preventDefault()
-                props.onSearchMove(1)
-                return
-              }
-              if (event.key === "ArrowUp") {
-                event.preventDefault()
-                props.onSearchMove(-1)
-                return
-              }
-              if (event.key === "Enter" && !event.isComposing) {
-                event.preventDefault()
-                props.onSearchSelectActive()
-              }
-            }}
-          />
-          {props.searchValue && (
-            <IconButton
-              type="button"
-              variant="ghost-muted"
-              size="small"
-              className="relative z-20 shrink-0"
-              icon={<Icon name="close" size="large" className="text-v2-icon-icon-muted" />}
-              aria-label={props.searchPlaceholder}
-              onClick={() => {
-                props.onSearchClose()
-                props.onSearchFocus()
-              }}
-            />
-          )}
+            `} value={props.searchValue} placeholder={props.searchPlaceholder} aria-label={props.searchPlaceholder} aria-expanded={props.searchOpen} aria-controls={HOME_SESSION_SEARCH_RESULTS_ID} aria-autocomplete="list" aria-activedescendant={props.searchActive && props.searchOpen ? `home-session-search-option-${props.searchActive}` : undefined} onFocus={props.onSearchFocus} onInput={event => props.onSearchInput(event.currentTarget.value)} onKeyDown={event => {
+          if (event.key === "Escape") {
+            event.preventDefault();
+            props.onSearchClose();
+            event.currentTarget.blur();
+            return;
+          }
+          if (!props.searchOpen || props.searchResults.length === 0) return;
+          if (event.altKey || event.metaKey) return;
+          if (event.key === "ArrowDown") {
+            event.preventDefault();
+            props.onSearchMove(1);
+            return;
+          }
+          if (event.key === "ArrowUp") {
+            event.preventDefault();
+            props.onSearchMove(-1);
+            return;
+          }
+          if (event.key === "Enter" && !event.isComposing) {
+            event.preventDefault();
+            props.onSearchSelectActive();
+          }
+        }} />
+          {props.searchValue && <IconButton type="button" variant="ghost-muted" size="small" className="relative z-20 shrink-0" icon={<Icon name="close" size="large" className="text-v2-icon-icon-muted" />} aria-label={props.searchPlaceholder} onClick={() => {
+          props.onSearchClose();
+          props.onSearchFocus();
+        }} />}
         </label>
       </div>
-    </div>
-  )
+    </div>;
 }
-function HomeSessionSearchResultRow(
-  props: HomeSessionsViewProps & {
-    record: HomeSessionRecord
-    selected: boolean
-    showLocations: boolean
-    hoveredSession: string | undefined
-    onHoverSession: (sessionID: string | undefined) => void
-  },
-) {
-  const title = useMemo(() => sessionLabel(props.record.session), [])
-  const location = useMemo(() => props.location(props.record), [])
-  const showProjectName = () => props.showProjectName && props.record.projectName
-  const key = () => homeSessionSearchKey(props.record)
-  return (
-    <button
-      type="button"
-      id={`home-session-search-option-${key()}`}
-      data-key={key()}
-      data-component="home-session-search-row"
-      data-project-name={!!showProjectName()}
-      data-active={props.selected ? "" : undefined}
-      role="option"
-      aria-selected={props.selected}
-      className={`
+function HomeSessionSearchResultRow(props: HomeSessionsViewProps & {
+  record: HomeSessionRecord;
+  selected: boolean;
+  showLocations: boolean;
+  hoveredSession: string | undefined;
+  onHoverSession: (sessionID: string | undefined) => void;
+}) {
+  const title = useMemo(() => sessionLabel(props.record.session), []);
+  const location = useMemo(() => props.location(props.record), []);
+  const showProjectName = () => props.showProjectName && props.record.projectName;
+  const key = () => homeSessionSearchKey(props.record);
+  return <button type="button" id={`home-session-search-option-${key()}`} data-key={key()} data-component="home-session-search-row" data-project-name={!!showProjectName()} data-active={props.selected ? "" : undefined} role="option" aria-selected={props.selected} className={`
         flex h-10 w-full shrink-0 cursor-default items-center border-0 py-3 pl-[18px] pr-6 text-left
         transition-[background-color] duration-[120ms] ease-in-out
         hover:bg-v2-overlay-simple-overlay-hover focus-visible:bg-v2-overlay-simple-overlay-hover focus-visible:outline-none focus-visible:[box-shadow:inset_0_0_0_1px_var(--v2-border-border-focus)]
-      `}
-      className={clsx({
-        "gap-1.5": props.desktop,
-        "gap-2": !props.desktop,
-      })}
-      onMouseEnter={() => {
-        props.onSearchHighlight(props.record)
-        props.onHoverSession(props.record.session.id)
-        props.onRevealLocations(props.record)
-      }}
-      onMouseLeave={() => props.onHoverSession(undefined)}
-      onMouseDown={(event) => {
-        if (event.button === 1) event.preventDefault()
-      }}
-      onClick={(event) =>
-        props.onSearchSelect(props.record, {
-          background: isBackgroundOpen(event),
-        })
-      }
-      onAuxClick={(event) => {
-        if (!isBackgroundOpen(event)) return
-        event.preventDefault()
-        props.onSearchSelect(props.record, {
-          background: true,
-        })
-      }}
-    >
+      `} className={clsx({
+    "gap-1.5": props.desktop,
+    "gap-2": !props.desktop
+  })} onMouseEnter={() => {
+    props.onSearchHighlight(props.record);
+    props.onHoverSession(props.record.session.id);
+    props.onRevealLocations(props.record);
+  }} onMouseLeave={() => props.onHoverSession(undefined)} onMouseDown={event => {
+    if (event.button === 1) event.preventDefault();
+  }} onClick={event => props.onSearchSelect(props.record, {
+    background: isBackgroundOpen(event)
+  })} onAuxClick={event => {
+    if (!isBackgroundOpen(event)) return;
+    event.preventDefault();
+    props.onSearchSelect(props.record, {
+      background: true
+    });
+  }}>
       <HomeSessionIndicators server={props.server} isOpenTab={props.isOpenTab} record={props.record} />
       <div data-slot="home-session-labels" className="flex min-w-0 flex-1 items-center gap-1.5">
         <HomeSessionTitle title={title} showProjectName={!!showProjectName()} search />
-        {showProjectName() && (
-          <HomeSessionProjectName name={props.record.projectName} trailing={props.desktop} search />
-        )}
-        <HomeSessionLocation
-          location={location}
-          show={props.showLocations || props.hoveredSession === props.record.session.id}
-          instantHide={
-            !props.showLocations &&
-            props.hoveredSession !== undefined &&
-            props.hoveredSession !== props.record.session.id
-          }
-          desktop={props.desktop}
-        />
+        {showProjectName() && <HomeSessionProjectName name={props.record.projectName} trailing={props.desktop} search />}
+        <HomeSessionLocation location={location} show={props.showLocations || props.hoveredSession === props.record.session.id} instantHide={!props.showLocations && props.hoveredSession !== undefined && props.hoveredSession !== props.record.session.id} desktop={props.desktop} />
       </div>
-    </button>
-  )
+    </button>;
 }
 function HomeTodaySummary(props: {
-  groups: HomeSessionGroup[]
-  projectCount: number
-  language: ReturnType<typeof useLanguage>
+  groups: HomeSessionGroup[];
+  projectCount: number;
+  language: ReturnType<typeof useLanguage>;
 }) {
-  const today = useMemo(() => props.groups.find((group) => group.id === "today"), [])
-  const recent = useMemo(() => props.groups.reduce((count, group) => count + group.sessions.length, 0), [])
-  const pinned = useMemo(() => props.groups.find((group) => group.id === "pinned")?.sessions.length ?? 0, [])
-  const date = useMemo(
-    () =>
-      new Intl.DateTimeFormat(props.language.intl(), {
-        month: "long",
-        day: "numeric",
-        weekday: "long",
-      }).format(new Date()),
-    [],
-  )
+  const today = useMemo(() => props.groups.find(group => group.id === "today"), []);
+  const recent = useMemo(() => props.groups.reduce((count, group) => count + group.sessions.length, 0), []);
+  const pinned = useMemo(() => props.groups.find(group => group.id === "pinned")?.sessions.length ?? 0, []);
+  const date = useMemo(() => new Intl.DateTimeFormat(props.language.intl(), {
+    month: "long",
+    day: "numeric",
+    weekday: "long"
+  }).format(new Date()), []);
   const greeting = useMemo(() => {
-    const hour = new Date().getHours()
-    if (hour < 12) return props.language.t("home.today.greeting.morning")
-    if (hour < 18) return props.language.t("home.today.greeting.afternoon")
-    return props.language.t("home.today.greeting.evening")
-  }, [])
-  return (
-    recent > 0 && (
-      <div className="flex flex-col pb-1">
+    const hour = new Date().getHours();
+    if (hour < 12) return props.language.t("home.today.greeting.morning");
+    if (hour < 18) return props.language.t("home.today.greeting.afternoon");
+    return props.language.t("home.today.greeting.evening");
+  }, []);
+  return recent > 0 && <div className="flex flex-col pb-1">
         <h1 className="text-[20px] leading-[26px] font-semibold tracking-[-0.02em]">{greeting}</h1>
         <p className="mt-1 text-[13px] leading-[var(--line-height-base)] text-v2-text-text-muted">{date}</p>
         <div className="mt-3 mb-6 flex flex-wrap items-center gap-x-2 pr-24 text-[11px] leading-[var(--line-height-compact)] text-v2-text-text-faint">
@@ -594,456 +379,331 @@ function HomeTodaySummary(props: {
           <span aria-hidden="true">·</span>
           <HomeTodayStat label={props.language.t("home.today.stat.pinned")} value={pinned} />
         </div>
-      </div>
-    )
-  )
+      </div>;
 }
-function HomeTodayStat(props: { label: string; value: number }) {
-  return (
-    <span className="flex items-center gap-1">
+function HomeTodayStat(props: {
+  label: string;
+  value: number;
+}) {
+  return <span className="flex items-center gap-1">
       {props.label}
       <b className="font-medium tabular-nums text-v2-text-text-muted">{props.value}</b>
-    </span>
-  )
+    </span>;
 }
 function HomeSessionGroupHeader(props: {
-  title: string
-  count: number
-  titleOpacity: number
-  onSetRef: (element: HTMLDivElement) => void
-  elevated?: boolean
+  title: string;
+  count: number;
+  titleOpacity: number;
+  onSetRef: (element: HTMLDivElement) => void;
+  elevated?: boolean;
 }) {
-  return (
-    <div
-      ref={props.onSetRef}
-      className={`
+  return <div ref={props.onSetRef} className={`
         pointer-events-none sticky top-[68px] flex h-7 min-w-0 items-center justify-between gap-3
         bg-v2-background-bg-base ps-1.5 pe-6 md:ps-3 md:top-[84px] lg:top-[108px]
-      `}
-      className={clsx({
-        "home-session-group-header z-[5]": !!props.elevated,
-        "z-10": !props.elevated,
-      })}
-    >
-      <div
-        className={`${HOME_SECTION_LABEL} min-w-0 truncate`}
-        style={{
-          opacity: props.titleOpacity,
-        }}
-      >
+      `} className={clsx({
+    "home-session-group-header z-[5]": !!props.elevated,
+    "z-10": !props.elevated
+  })}>
+      <div className={`${HOME_SECTION_LABEL} min-w-0 truncate`} style={{
+      opacity: props.titleOpacity
+    }}>
         {props.title}
       </div>
-      <span
-        className="shrink-0 text-[11px] leading-4 tabular-nums text-v2-text-text-faint"
-        style={{
-          opacity: props.titleOpacity,
-        }}
-      >
+      <span className="shrink-0 text-[11px] leading-4 tabular-nums text-v2-text-text-faint" style={{
+      opacity: props.titleOpacity
+    }}>
         {props.count}
       </span>
-    </div>
-  )
+    </div>;
 }
-function HomeSessionRow(
-  props: HomeSessionsViewProps & {
-    record: HomeSessionRecord
-    rowUI: HomeSessionRowUI
-    setRowUI: SetStoreFunction<HomeSessionRowUI>
-    showLocations: boolean
-    hoveredSession: string | undefined
-    onHoverSession: (sessionID: string | undefined) => void
-  },
-) {
-  const title = useMemo(() => sessionLabel(props.record.session), [])
-  const location = useMemo(() => props.location(props.record), [])
-  const platform = usePlatform()
-  const settings = useSettingsSurface()
-  const copySessionID = useCopySessionID()
-  const showProjectName = () => props.showProjectName && props.record.projectName
-  const sessionID = () => props.record.session.id
-  const menu = () => (props.rowUI.menu?.id === sessionID() ? props.rowUI.menu : undefined)
-  const editor = () => (props.rowUI.editor?.id === sessionID() ? props.rowUI.editor : undefined)
-  let longPressTimer: ReturnType<typeof setTimeout> | undefined
-  let longPressStart:
-    | {
-        x: number
-        y: number
-      }
-    | undefined
-  let suppressClick = false
-  let menuInteractedOutside = false
+function HomeSessionRow(props: HomeSessionsViewProps & {
+  record: HomeSessionRecord;
+  rowUI: HomeSessionRowUI;
+  setRowUI: SetStoreFunction<HomeSessionRowUI>;
+  showLocations: boolean;
+  hoveredSession: string | undefined;
+  onHoverSession: (sessionID: string | undefined) => void;
+}) {
+  const title = useMemo(() => sessionLabel(props.record.session), []);
+  const location = useMemo(() => props.location(props.record), []);
+  const platform = usePlatform();
+  const settings = useSettingsSurface();
+  const copySessionID = useCopySessionID();
+  const showProjectName = () => props.showProjectName && props.record.projectName;
+  const sessionID = () => props.record.session.id;
+  const menu = () => props.rowUI.menu?.id === sessionID() ? props.rowUI.menu : undefined;
+  const editor = () => props.rowUI.editor?.id === sessionID() ? props.rowUI.editor : undefined;
+  let longPressTimer: ReturnType<typeof setTimeout> | undefined;
+  let longPressStart: {
+    x: number;
+    y: number;
+  } | undefined;
+  let suppressClick = false;
+  let menuInteractedOutside = false;
 
   // Focus targets are looked up by session ID: session store updates recreate
   // row components, so instance refs can point at detached nodes by the time
   // deferred focus runs.
-  const rowSelector = () => `[data-component="home-session-row-container"][data-session-id="${sessionID()}"]`
-  const rowButton = () =>
-    document.querySelector<HTMLButtonElement>(`${rowSelector()} [data-component="home-session-row"]`)
-  const renameInput = () =>
-    document.querySelector<HTMLInputElement>(`${rowSelector()} [data-component="home-session-rename"]`)
+  const rowSelector = () => `[data-component="home-session-row-container"][data-session-id="${sessionID()}"]`;
+  const rowButton = () => document.querySelector<HTMLButtonElement>(`${rowSelector()} [data-component="home-session-row"]`);
+  const renameInput = () => document.querySelector<HTMLInputElement>(`${rowSelector()} [data-component="home-session-rename"]`);
   const clearLongPress = () => {
-    if (longPressTimer !== undefined) clearTimeout(longPressTimer)
-    longPressTimer = undefined
-    longPressStart = undefined
-  }
+    if (longPressTimer !== undefined) clearTimeout(longPressTimer);
+    longPressTimer = undefined;
+    longPressStart = undefined;
+  };
   useEffect(() => {
-    return clearLongPress
-  }, [])
+    return clearLongPress;
+  }, []);
   const openMenu = (element: HTMLElement, clientX: number, clientY: number) => {
     if (platform.showContextMenu) {
       void showNativeMenu({
         x: clientX,
-        y: clientY,
-      })
-      return
+        y: clientY
+      });
+      return;
     }
-    const bounds = element.getBoundingClientRect()
+    const bounds = element.getBoundingClientRect();
     props.setRowUI("menu", {
       id: sessionID(),
       x: clientX - bounds.left,
-      y: clientY - bounds.top,
-    })
-  }
+      y: clientY - bounds.top
+    });
+  };
   const openEditor = () => {
     props.setRowUI("editor", {
       id: sessionID(),
       draft: title,
-      renaming: false,
-    })
+      renaming: false
+    });
     requestAnimationFrame(() => {
-      const input = renameInput()
-      input?.focus()
-      input?.select()
-    })
-  }
-  const openProjectSettingsForSession = () =>
-    settings.openProject({
-      server: props.server,
-      project: props.record.project.worktree,
-    })
+      const input = renameInput();
+      input?.focus();
+      input?.select();
+    });
+  };
+  const openProjectSettingsForSession = () => settings.openProject({
+    server: props.server,
+    project: props.record.project.worktree
+  });
 
   // Desktop shows the OS menu; the web build keeps the in-app one.
-  const showNativeMenu = async (position: { x: number; y: number }) => {
-    const show = platform.showContextMenu
-    if (!show) return
-    const session = props.record.session
-    const chosen = await show(
-      [
-        {
-          id: "open",
-          label: props.language.t("menu.action.open"),
-        },
-        {
-          type: "separator",
-        },
-        {
-          id: "pin",
-          label: props.isPinned(session) ? props.language.t("common.unpin") : props.language.t("common.pin"),
-        },
-        {
-          id: "rename",
-          label: props.language.t("common.rename"),
-        },
-        {
-          id: "archive",
-          label:
-            session.time.archived !== undefined
-              ? props.language.t("common.unarchive")
-              : props.language.t("common.archive"),
-        },
-        {
-          type: "separator",
-        },
-        {
-          id: "copyID",
-          label: props.language.t("command.session.copyID"),
-        },
-        {
-          id: "export",
-          label: `${props.language.t("common.export")}…`,
-        },
-        {
-          type: "separator",
-        },
-        {
-          id: "settings",
-          label: `${props.language.t("session.settings.menu")}…`,
-        },
-        {
-          id: "projectSettings",
-          label: `${props.language.t("project.settings.menu")}…`,
-        },
-        {
-          type: "separator",
-        },
-        {
-          id: "delete",
-          label: `${props.language.t("common.delete")}…`,
-        },
-      ],
-      position,
-    )
-    if (chosen === "open") props.onOpenSession(session)
-    else if (chosen === "pin") props.onTogglePin(session)
-    else if (chosen === "rename") openEditor()
-    else if (chosen === "archive")
-      void (session.time.archived !== undefined ? props.onUnarchiveSession(session) : props.onArchiveSession(session))
-    else if (chosen === "copyID") void copySessionID(session.id)
-    else if (chosen === "export") void props.onExportSession(props.server, session)
-    else if (chosen === "settings") props.onSessionSettings(props.server, session)
-    else if (chosen === "projectSettings") openProjectSettingsForSession()
-    else if (chosen === "delete") props.onDeleteSession(props.server, session)
-  }
+  const showNativeMenu = async (position: {
+    x: number;
+    y: number;
+  }) => {
+    const show = platform.showContextMenu;
+    if (!show) return;
+    const session = props.record.session;
+    const chosen = await show([{
+      id: "open",
+      label: props.language.t("menu.action.open")
+    }, {
+      type: "separator"
+    }, {
+      id: "pin",
+      label: props.isPinned(session) ? props.language.t("common.unpin") : props.language.t("common.pin")
+    }, {
+      id: "rename",
+      label: props.language.t("common.rename")
+    }, {
+      id: "archive",
+      label: session.time.archived !== undefined ? props.language.t("common.unarchive") : props.language.t("common.archive")
+    }, {
+      type: "separator"
+    }, {
+      id: "copyID",
+      label: props.language.t("command.session.copyID")
+    }, {
+      id: "export",
+      label: `${props.language.t("common.export")}…`
+    }, {
+      type: "separator"
+    }, {
+      id: "settings",
+      label: `${props.language.t("session.settings.menu")}…`
+    }, {
+      id: "projectSettings",
+      label: `${props.language.t("project.settings.menu")}…`
+    }, {
+      type: "separator"
+    }, {
+      id: "delete",
+      label: `${props.language.t("common.delete")}…`
+    }], position);
+    if (chosen === "open") props.onOpenSession(session);else if (chosen === "pin") props.onTogglePin(session);else if (chosen === "rename") openEditor();else if (chosen === "archive") void (session.time.archived !== undefined ? props.onUnarchiveSession(session) : props.onArchiveSession(session));else if (chosen === "copyID") void copySessionID(session.id);else if (chosen === "export") void props.onExportSession(props.server, session);else if (chosen === "settings") props.onSessionSettings(props.server, session);else if (chosen === "projectSettings") openProjectSettingsForSession();else if (chosen === "delete") props.onDeleteSession(props.server, session);
+  };
   const closeEditor = () => {
-    if (editor()?.renaming) return
-    props.setRowUI("editor", (value) => (value?.id === sessionID() ? undefined : value))
-  }
+    if (editor()?.renaming) return;
+    props.setRowUI("editor", value => value?.id === sessionID() ? undefined : value);
+  };
   const saveEditor = async () => {
-    const current = editor()
-    if (!current || current.renaming) return
+    const current = editor();
+    if (!current || current.renaming) return;
     props.setRowUI("editor", {
       ...current,
-      renaming: true,
-    })
-    const saved = await props.onRenameSession(props.server, props.record.session, current.draft)
+      renaming: true
+    });
+    const saved = await props.onRenameSession(props.server, props.record.session, current.draft);
     // Disabling the input during the request drops focus to the body; restore
     // it unless the user focused another control while the rename was pending.
-    const restore = document.activeElement === document.body || document.activeElement === renameInput()
-    props.setRowUI("editor", (value) => {
-      if (value?.id !== sessionID()) return value
-      return saved
-        ? undefined
-        : {
-            ...value,
-            renaming: false,
-          }
-    })
-    if (!restore) return
+    const restore = document.activeElement === document.body || document.activeElement === renameInput();
+    props.setRowUI("editor", value => {
+      if (value?.id !== sessionID()) return value;
+      return saved ? undefined : {
+        ...value,
+        renaming: false
+      };
+    });
+    if (!restore) return;
     requestAnimationFrame(() => {
       if (saved) {
-        rowButton()?.focus()
-        return
+        rowButton()?.focus();
+        return;
       }
-      renameInput()?.focus()
-    })
-  }
-  return (
-    <div
-      data-component="home-session-row-container"
-      data-project-name={!!showProjectName()}
-      data-session-id={props.record.session.id}
-      className="group/session relative flex h-10 min-w-0 items-center rounded-[9px] outline-none focus:outline-none focus-visible:outline-none"
-      onContextMenu={(event) => {
-        // While renaming, keep the native menu so paste and spelling work.
-        if (editor()) return
-        event.preventDefault()
-        openMenu(event.currentTarget, event.clientX, event.clientY)
-      }}
-    >
-      {!editor() ? (
-        <button
-          type="button"
-          data-component="home-session-row"
-          aria-haspopup="menu"
-          aria-expanded={!!menu()}
-          className={`
+      renameInput()?.focus();
+    });
+  };
+  return <div data-component="home-session-row-container" data-project-name={!!showProjectName()} data-session-id={props.record.session.id} className="group/session relative flex h-10 min-w-0 items-center rounded-[9px] outline-none focus:outline-none focus-visible:outline-none" onContextMenu={event => {
+    // While renaming, keep the native menu so paste and spelling work.
+    if (editor()) return;
+    event.preventDefault();
+    openMenu(event.currentTarget, event.clientX, event.clientY);
+  }}>
+      {!editor() ? <button type="button" data-component="home-session-row" aria-haspopup="menu" aria-expanded={!!menu()} className={`
             flex h-10 min-w-0 w-full flex-1 shrink-0 cursor-default items-center rounded-[9px] border-0
             bg-transparent py-3 ps-3 pe-3 text-start text-v2-text-text-muted [font-weight:530]
             transition-[background-color,color,box-shadow] duration-[120ms] ease-in-out
             hover:bg-v2-overlay-simple-overlay-hover focus-visible:bg-v2-overlay-simple-overlay-hover focus-visible:outline-none focus-visible:[box-shadow:inset_0_0_0_1px_var(--v2-border-border-focus)]
-          `}
-          className={clsx({
-            "gap-1.5": props.desktop,
-            "gap-2": !props.desktop,
-            "md:pe-10": SHOW_HOME_SESSION_ARCHIVE,
-          })}
-          onMouseDown={(event) => {
-            if (event.button === 1) event.preventDefault()
-          }}
-          onMouseEnter={() => {
-            props.onHoverSession(props.record.session.id)
-            props.onRevealLocations(props.record)
-          }}
-          onMouseLeave={() => props.onHoverSession(undefined)}
-          onPointerDown={(event) => {
-            suppressClick = false
-            if (event.pointerType !== "touch") return
-            clearLongPress()
-            const element = event.currentTarget
-            const x = event.clientX
-            const y = event.clientY
-            longPressStart = {
-              x,
-              y,
-            }
-            longPressTimer = setTimeout(() => {
-              suppressClick = true
-              clearLongPress()
-              openMenu(element, x, y)
-            }, HOME_SESSION_LONG_PRESS_MS)
-          }}
-          onPointerMove={(event) => {
-            if (!longPressStart) return
-            if (Math.abs(event.clientX - longPressStart.x) <= 8 && Math.abs(event.clientY - longPressStart.y) <= 8)
-              return
-            clearLongPress()
-          }}
-          onPointerUp={clearLongPress}
-          onPointerCancel={() => {
-            clearLongPress()
-            suppressClick = false
-          }}
-          onKeyDown={(event) => {
-            if (event.key !== "ContextMenu" && (event.key !== "F10" || !event.shiftKey)) return
-            event.preventDefault()
-            const bounds = event.currentTarget.getBoundingClientRect()
-            openMenu(event.currentTarget, bounds.left + 12, bounds.bottom)
-          }}
-          onClick={(event) => {
-            // The flag stays set until the long-press compatibility click
-            // arrives, however delayed; keyboard activation (detail 0) is
-            // never that click and passes through.
-            if (suppressClick) {
-              suppressClick = false
-              if (event.detail !== 0) {
-                event.preventDefault()
-                return
-              }
-            }
-            props.onOpenSession(props.record.session, {
-              background: isBackgroundOpen(event),
-            })
-          }}
-          onAuxClick={(event) => {
-            if (!isBackgroundOpen(event)) return
-            event.preventDefault()
-            props.onOpenSession(props.record.session, {
-              background: true,
-            })
-          }}
-        >
+          `} className={clsx({
+      "gap-1.5": props.desktop,
+      "gap-2": !props.desktop,
+      "md:pe-10": SHOW_HOME_SESSION_ARCHIVE
+    })} onMouseDown={event => {
+      if (event.button === 1) event.preventDefault();
+    }} onMouseEnter={() => {
+      props.onHoverSession(props.record.session.id);
+      props.onRevealLocations(props.record);
+    }} onMouseLeave={() => props.onHoverSession(undefined)} onPointerDown={event => {
+      suppressClick = false;
+      if (event.pointerType !== "touch") return;
+      clearLongPress();
+      const element = event.currentTarget;
+      const x = event.clientX;
+      const y = event.clientY;
+      longPressStart = {
+        x,
+        y
+      };
+      longPressTimer = setTimeout(() => {
+        suppressClick = true;
+        clearLongPress();
+        openMenu(element, x, y);
+      }, HOME_SESSION_LONG_PRESS_MS);
+    }} onPointerMove={event => {
+      if (!longPressStart) return;
+      if (Math.abs(event.clientX - longPressStart.x) <= 8 && Math.abs(event.clientY - longPressStart.y) <= 8) return;
+      clearLongPress();
+    }} onPointerUp={clearLongPress} onPointerCancel={() => {
+      clearLongPress();
+      suppressClick = false;
+    }} onKeyDown={event => {
+      if (event.key !== "ContextMenu" && (event.key !== "F10" || !event.shiftKey)) return;
+      event.preventDefault();
+      const bounds = event.currentTarget.getBoundingClientRect();
+      openMenu(event.currentTarget, bounds.left + 12, bounds.bottom);
+    }} onClick={event => {
+      // The flag stays set until the long-press compatibility click
+      // arrives, however delayed; keyboard activation (detail 0) is
+      // never that click and passes through.
+      if (suppressClick) {
+        suppressClick = false;
+        if (event.detail !== 0) {
+          event.preventDefault();
+          return;
+        }
+      }
+      props.onOpenSession(props.record.session, {
+        background: isBackgroundOpen(event)
+      });
+    }} onAuxClick={event => {
+      if (!isBackgroundOpen(event)) return;
+      event.preventDefault();
+      props.onOpenSession(props.record.session, {
+        background: true
+      });
+    }}>
           <HomeSessionIndicators server={props.server} isOpenTab={props.isOpenTab} record={props.record} />
-          <div
-            data-slot="home-session-labels"
-            className="min-w-0 flex-1 items-center gap-1.5"
-            className={clsx({
-              flex: props.desktop,
-              contents: !props.desktop,
-            })}
-          >
+          <div data-slot="home-session-labels" className="min-w-0 flex-1 items-center gap-1.5" className={clsx({
+        flex: props.desktop,
+        contents: !props.desktop
+      })}>
             <HomeSessionTitle title={title} showProjectName={!!showProjectName()} />
             {showProjectName() && <HomeSessionProjectName name={props.record.projectName} trailing={props.desktop} />}
-            <HomeSessionLocation
-              location={location}
-              show={props.showLocations || props.hoveredSession === props.record.session.id}
-              instantHide={
-                !props.showLocations &&
-                props.hoveredSession !== undefined &&
-                props.hoveredSession !== props.record.session.id
-              }
-              desktop={props.desktop}
-            />
+            <HomeSessionLocation location={location} show={props.showLocations || props.hoveredSession === props.record.session.id} instantHide={!props.showLocations && props.hoveredSession !== undefined && props.hoveredSession !== props.record.session.id} desktop={props.desktop} />
           </div>
-        </button>
-      ) : (
-        <div
-          data-slot="home-session-editor"
-          className="flex h-10 min-w-0 w-full flex-1 items-center py-3 ps-3 pe-3"
-          className={clsx({
-            "gap-1.5": props.desktop,
-            "gap-2": !props.desktop,
-            "md:pe-10": SHOW_HOME_SESSION_ARCHIVE,
-          })}
-        >
+        </button> : <div data-slot="home-session-editor" className="flex h-10 min-w-0 w-full flex-1 items-center py-3 ps-3 pe-3" className={clsx({
+      "gap-1.5": props.desktop,
+      "gap-2": !props.desktop,
+      "md:pe-10": SHOW_HOME_SESSION_ARCHIVE
+    })}>
           <HomeSessionIndicators server={props.server} isOpenTab={props.isOpenTab} record={props.record} />
           <div data-slot="home-session-labels" className="contents">
-            <InlineInput
-              data-component="home-session-rename"
-              aria-label={props.language.t("common.rename")}
-              dir="auto"
-              value={editor()?.draft ?? ""}
-              disabled={editor()?.renaming ?? false}
-              className={`
+            <InlineInput data-component="home-session-rename" aria-label={props.language.t("common.rename")} dir="auto" value={editor()?.draft ?? ""} disabled={editor()?.renaming ?? false} className={`
                 block min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-v2-text-text-base
                 [font-weight:530] field-sizing-content outline-none focus:outline-none focus-visible:[box-shadow:inset_0_0_0_1px_var(--v2-border-border-focus)]
                  ${showProjectName() ? "max-w-[min(70%,480px)] flex-[0_1_auto]" : "flex-[1_1_auto]"}
-              `}
-              style={{
-                "--inline-input-shadow": "none",
-                "text-align": "start",
-              }}
-              onInput={(event) => {
-                const draft = event.currentTarget.value
-                props.setRowUI("editor", (value) =>
-                  value?.id === sessionID()
-                    ? {
-                        ...value,
-                        draft,
-                      }
-                    : value,
-                )
-              }}
-              onKeyDown={(event) => {
-                event.stopPropagation()
+              `} style={{
+          "--inline-input-shadow": "none",
+          "text-align": "start"
+        }} onInput={event => {
+          const draft = event.currentTarget.value;
+          props.setRowUI("editor", value => value?.id === sessionID() ? {
+            ...value,
+            draft
+          } : value);
+        }} onKeyDown={event => {
+          event.stopPropagation();
 
-                // Enter and Escape during IME composition commit or cancel
-                // the composition, not the rename. Safari can report the
-                // composition-confirming keydown with isComposing false but
-                // keyCode 229.
-                if (event.isComposing || event.keyCode === 229) return
-                if (event.key === "Enter") {
-                  event.preventDefault()
-                  void saveEditor()
-                  return
-                }
-                if (event.key !== "Escape") return
-                event.preventDefault()
-                closeEditor()
-                requestAnimationFrame(() => rowButton()?.focus())
-              }}
-              onBlur={closeEditor}
-            />
+          // Enter and Escape during IME composition commit or cancel
+          // the composition, not the rename. Safari can report the
+          // composition-confirming keydown with isComposing false but
+          // keyCode 229.
+          if (event.isComposing || event.keyCode === 229) return;
+          if (event.key === "Enter") {
+            event.preventDefault();
+            void saveEditor();
+            return;
+          }
+          if (event.key !== "Escape") return;
+          event.preventDefault();
+          closeEditor();
+          requestAnimationFrame(() => rowButton()?.focus());
+        }} onBlur={closeEditor} />
             {showProjectName() && <HomeSessionProjectName name={props.record.projectName} />}
           </div>
-        </div>
-      )}
-      <Menu
-        modal={false}
-        placement="bottom-start"
-        gutter={2}
-        open={!!menu()}
-        onOpenChange={(open) => {
-          if (open) return
-          props.setRowUI("menu", (value) => (value?.id === sessionID() ? undefined : value))
-        }}
-      >
-        <Menu.Trigger
-          as="span"
-          aria-hidden="true"
-          tabIndex={-1}
-          className="pointer-events-none absolute size-px"
-          style={{
-            left: `${menu()?.x ?? 0}px`,
-            top: `${menu()?.y ?? 0}px`,
-          }}
-        />
-        {createPortal(
-          <Menu.Content
-            onInteractOutside={() => {
-              menuInteractedOutside = true
-            }}
-            onCloseAutoFocus={(event) => {
-              // The trigger is an invisible positioning span, so Kobalte's
-              // default close focus restore has no useful target. Skip the
-              // row focus when the rename editor owns focus or the user
-              // dismissed the menu by interacting elsewhere.
-              event.preventDefault()
-              const outside = menuInteractedOutside
-              menuInteractedOutside = false
-              if (outside || editor()) return
-              requestAnimationFrame(() => rowButton()?.focus())
-            }}
-          >
+        </div>}
+      <Menu modal={false} placement="bottom-start" gutter={2} open={!!menu()} onOpenChange={open => {
+      if (open) return;
+      props.setRowUI("menu", value => value?.id === sessionID() ? undefined : value);
+    }}>
+        <Menu.Trigger as="span" aria-hidden="true" tabIndex={-1} className="pointer-events-none absolute size-px" style={{
+        left: `${menu()?.x ?? 0}px`,
+        top: `${menu()?.y ?? 0}px`
+      }} />
+        {createPortal(<Menu.Content onInteractOutside={() => {
+        menuInteractedOutside = true;
+      }} onCloseAutoFocus={event => {
+        // The trigger is an invisible positioning span, so Kobalte's
+        // default close focus restore has no useful target. Skip the
+        // row focus when the rename editor owns focus or the user
+        // dismissed the menu by interacting elsewhere.
+        event.preventDefault();
+        const outside = menuInteractedOutside;
+        menuInteractedOutside = false;
+        if (outside || editor()) return;
+        requestAnimationFrame(() => rowButton()?.focus());
+      }}>
             <Menu.Group>
               <Menu.GroupLabel>{props.language.t("menu.group.open")}</Menu.GroupLabel>
               <Menu.Item onSelect={() => props.onOpenSession(props.record.session)}>
@@ -1054,21 +714,11 @@ function HomeSessionRow(
             <Menu.Group>
               <Menu.GroupLabel>{props.language.t("menu.group.organize")}</Menu.GroupLabel>
               <Menu.Item onSelect={() => props.onTogglePin(props.record.session)}>
-                {props.isPinned(props.record.session)
-                  ? props.language.t("common.unpin")
-                  : props.language.t("common.pin")}
+                {props.isPinned(props.record.session) ? props.language.t("common.unpin") : props.language.t("common.pin")}
               </Menu.Item>
               <Menu.Item onSelect={openEditor}>{props.language.t("common.rename")}</Menu.Item>
-              <Menu.Item
-                onSelect={() =>
-                  void (props.record.session.time.archived !== undefined
-                    ? props.onUnarchiveSession(props.record.session)
-                    : props.onArchiveSession(props.record.session))
-                }
-              >
-                {props.record.session.time.archived !== undefined
-                  ? props.language.t("common.unarchive")
-                  : props.language.t("common.archive")}
+              <Menu.Item onSelect={() => void (props.record.session.time.archived !== undefined ? props.onUnarchiveSession(props.record.session) : props.onArchiveSession(props.record.session))}>
+                {props.record.session.time.archived !== undefined ? props.language.t("common.unarchive") : props.language.t("common.archive")}
               </Menu.Item>
             </Menu.Group>
             <Menu.Separator />
@@ -1096,182 +746,120 @@ function HomeSessionRow(
                 {props.language.t("common.delete")}…
               </Menu.Item>
             </Menu.Group>
-          </Menu.Content>,
-          document.body,
-        )}
+          </Menu.Content>, document.body)}
       </Menu>
-      {SHOW_HOME_SESSION_ARCHIVE && (
-        <div
-          className={`
+      {SHOW_HOME_SESSION_ARCHIVE && <div className={`
             hover-reveal absolute right-1.5 top-1/2 flex -translate-y-1/2 items-center gap-1
             group-hover/session:opacity-100 focus-within:opacity-100
-          `}
-        >
+          `}>
           <Tooltip className="flex shrink-0 items-center" placement="bottom" value={props.language.t("common.archive")}>
-            <IconButton
-              data-action="home-session-archive"
-              variant="ghost-muted"
-              size="large"
-              icon={<Icon name="archive" />}
-              aria-label={props.language.t("common.archive")}
-              onClick={(event) => {
-                event.preventDefault()
-                event.stopPropagation()
-                void props.onArchiveSession(props.record.session)
-              }}
-            />
+            <IconButton data-action="home-session-archive" variant="ghost-muted" size="large" icon={<Icon name="archive" />} aria-label={props.language.t("common.archive")} onClick={event => {
+          event.preventDefault();
+          event.stopPropagation();
+          void props.onArchiveSession(props.record.session);
+        }} />
           </Tooltip>
-        </div>
-      )}
-    </div>
-  )
+        </div>}
+    </div>;
 }
-function HomeSessionTitle(props: { title: string; showProjectName: boolean; search?: boolean }) {
-  return (
-    <span
-      data-component="home-session-title"
-      dir="auto"
-      className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-[13px] leading-[var(--line-height-compact)] text-v2-text-text-base [font-weight:530]"
-      className={clsx({
-        "text-[13px] leading-[var(--line-height-compact)] tracking-[-0.04px]": !!props.search,
-        "max-w-[min(70%,480px)] flex-[0_1_auto]": props.showProjectName,
-        "flex-[1_1_auto]": !props.showProjectName,
-      })}
-    >
+function HomeSessionTitle(props: {
+  title: string;
+  showProjectName: boolean;
+  search?: boolean;
+}) {
+  return <span data-component="home-session-title" dir="auto" className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-[13px] leading-[var(--line-height-compact)] text-v2-text-text-base [font-weight:530]" className={clsx({
+    "text-[13px] leading-[var(--line-height-compact)] tracking-[-0.04px]": !!props.search,
+    "max-w-[min(70%,480px)] flex-[0_1_auto]": props.showProjectName,
+    "flex-[1_1_auto]": !props.showProjectName
+  })}>
       {props.title}
-    </span>
-  )
+    </span>;
 }
 function HomeSessionLocation(props: {
   location: {
-    worktree: string
-    branch: string | undefined
-  }
-  show: boolean
-  instantHide: boolean
-  desktop: boolean
+    worktree: string;
+    branch: string | undefined;
+  };
+  show: boolean;
+  instantHide: boolean;
+  desktop: boolean;
 }) {
-  if (!props.desktop) return null
-  return (
-    <span
-      dir="ltr"
-      aria-hidden={!props.show || undefined}
-      className="flex min-w-0 shrink-0 items-center gap-1.5 overflow-hidden whitespace-nowrap ease-out motion-reduce:transition-none"
-      className={clsx({
-        "-ms-1.5 max-w-0 opacity-0": !props.show,
-        "max-w-[60%] opacity-100": props.show,
-        "transition-[max-width,opacity] duration-[120ms]": !props.instantHide,
-        "transition-none": props.instantHide,
-      })}
-    >
+  if (!props.desktop) return null;
+  return <span dir="ltr" aria-hidden={!props.show || undefined} className="flex min-w-0 shrink-0 items-center gap-1.5 overflow-hidden whitespace-nowrap ease-out motion-reduce:transition-none" className={clsx({
+    "-ms-1.5 max-w-0 opacity-0": !props.show,
+    "max-w-[60%] opacity-100": props.show,
+    "transition-[max-width,opacity] duration-[120ms]": !props.instantHide,
+    "transition-none": props.instantHide
+  })}>
       <Icon name="outline-worktree" className="shrink-0 text-v2-icon-icon-muted" />
       <span className="min-w-0 overflow-hidden text-ellipsis [font-weight: 400]">{props.location.worktree}</span>
-      {props.location.branch && (
-        <>
+      {props.location.branch && <>
           <Icon name="branch" className="shrink-0 text-v2-icon-icon-muted" />
           <span className="min-w-0 overflow-hidden text-ellipsis [font-weight: 400]">{props.location.branch}</span>
-        </>
-      )}
-    </span>
-  )
+        </>}
+    </span>;
 }
-function HomeSessionProjectName(props: { name: string; search?: boolean; trailing?: boolean }) {
-  return (
-    <span
-      data-component="home-session-project-name"
-      dir="auto"
-      className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-v2-text-text-muted [font-weight: 400]"
-      className={clsx({
-        "flex-[0_1_auto]": !!props.trailing,
-        "flex-[1_1_auto]": !props.trailing,
-        "text-[13px] leading-[var(--line-height-compact)] tracking-[-0.04px]": !!props.search,
-      })}
-    >
+function HomeSessionProjectName(props: {
+  name: string;
+  search?: boolean;
+  trailing?: boolean;
+}) {
+  return <span data-component="home-session-project-name" dir="auto" className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-v2-text-text-muted [font-weight: 400]" className={clsx({
+    "flex-[0_1_auto]": !!props.trailing,
+    "flex-[1_1_auto]": !props.trailing,
+    "text-[13px] leading-[var(--line-height-compact)] tracking-[-0.04px]": !!props.search
+  })}>
       {props.name}
-    </span>
-  )
+    </span>;
 }
 function HomeSessionsEmpty(props: {
-  onNewSession?: () => void
-  onAddProject?: () => void
-  language: ReturnType<typeof useLanguage>
+  onNewSession?: () => void;
+  onAddProject?: () => void;
+  language: ReturnType<typeof useLanguage>;
 }) {
-  return (
-    <div className="flex min-h-full flex-col items-center px-6 pt-16 text-center">
+  return <div className="flex min-h-full flex-col items-center px-6 pt-16 text-center">
       <span className="mb-5 flex size-11 items-center justify-center rounded-[10px] bg-v2-background-bg-layer-01 text-v2-icon-icon-muted">
         <Icon name={props.onNewSession ? "speech-bubble" : "folder"} size="large" />
       </span>
-      <div
-        className={`
+      <div className={`
           shrink-0 text-[16px] leading-[var(--line-height-base)] tracking-[-0.04px]
           text-v2-text-text-base [font-weight:530]
-        `}
-      >
+        `}>
         {props.language.t("home.sessions.empty")}
       </div>
-      <p
-        className={`
+      <p className={`
           mt-1.5 mb-5 max-w-[42ch] text-center text-[13px] leading-[var(--line-height-base)] tracking-[-0.04px]
           text-v2-text-text-muted [font-weight: 400]
-        `}
-      >
+        `}>
         {props.language.t("home.sessions.empty.description")}
       </p>
-      {props.onNewSession && (
-        <Button
-          data-action="home-new-session"
-          variant="contrast"
-          size="normal"
-          icon="edit"
-          onClick={props.onNewSession}
-        >
+      {props.onNewSession && <Button data-action="home-new-session" variant="contrast" size="normal" icon="edit" onClick={props.onNewSession}>
           {props.language.t("command.session.new")}
-        </Button>
-      )}
-      {!props.onNewSession && props.onAddProject && (
-        <Button
-          data-action="home-add-project"
-          variant="contrast"
-          size="normal"
-          icon="plus"
-          onClick={!props.onNewSession && props.onAddProject}
-        >
+        </Button>}
+      {!props.onNewSession && props.onAddProject && <Button data-action="home-add-project" variant="contrast" size="normal" icon="plus" onClick={!props.onNewSession && props.onAddProject}>
           {props.language.t("home.project.add")}
-        </Button>
-      )}
-    </div>
-  )
+        </Button>}
+    </div>;
 }
-function HomeSessionSkeleton(props: { visible: boolean; showProjectName: boolean; desktop: boolean }) {
-  return (
-    <div
-      data-component="home-session-skeleton"
-      data-visible={props.visible || undefined}
-      aria-hidden="true"
-      className="pointer-events-none absolute inset-x-0 top-0 pt-1 pr-3 md:pt-3"
-    >
+function HomeSessionSkeleton(props: {
+  visible: boolean;
+  showProjectName: boolean;
+  desktop: boolean;
+}) {
+  return <div data-component="home-session-skeleton" data-visible={props.visible || undefined} aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 pt-1 pr-3 md:pt-3">
       <div className="h-7" />
       <div className="flex min-w-0 flex-col gap-px pt-2 md:pt-4">
-        {HOME_SESSION_PLACEHOLDER_WIDTHS.map((width) => (
-          <div
-            className="flex h-10 min-w-0 items-center ps-3 pe-3 md:pe-10"
-            className={clsx({
-              "gap-1.5": props.desktop,
-              "gap-2": !props.desktop,
-              "max-md:h-12": props.showProjectName,
-            })}
-          >
+        {HOME_SESSION_PLACEHOLDER_WIDTHS.map(width => <div className="flex h-10 min-w-0 items-center ps-3 pe-3 md:pe-10" className={clsx({
+        "gap-1.5": props.desktop,
+        "gap-2": !props.desktop,
+        "max-md:h-12": props.showProjectName
+      })}>
             <span className="size-4 shrink-0 rounded-[4px] bg-v2-background-bg-layer-02" />
-            <span
-              className="h-2 rounded-full bg-v2-background-bg-layer-02"
-              style={{
-                width: `${width}%`,
-              }}
-            />
+            <span className="h-2 rounded-full bg-v2-background-bg-layer-02" style={{
+          width: `${width}%`
+        }} />
             {props.showProjectName && <span className="h-2 w-16 shrink-0 rounded-full bg-v2-background-bg-layer-01" />}
-          </div>
-        ))}
+          </div>)}
       </div>
-    </div>
-  )
+    </div>;
 }

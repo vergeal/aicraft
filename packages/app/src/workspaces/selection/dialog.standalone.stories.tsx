@@ -1,25 +1,26 @@
+import { produce } from "immer";
+import { useState, useEffect } from "react";
 /** @jsxImportSource react */
 import { Button } from "@aicraft/ui/button";
 import { useDialog } from "@aicraft/ui/context/dialog";
-import { createStore } from "@aicraft/ui/react";
 import { DialogStoryRuntime, STORY_DIRECTORY, STORY_SERVER } from "@/components-lab/dialog-story-runtime";
 import { DirectoryPickerDialog } from "./dialog";
 function DirectoryPickerStory(props: {
   mode?: "directory" | "file";
 }) {
   const dialog = useDialog();
-  const store = createStore({
+  const [store, setStore] = useState({
     selected: "No path selected"
   });
   const open = () => void dialog.show(() => <DirectoryPickerDialog server={STORY_SERVER} location={{
     directory: STORY_DIRECTORY
   }} start={STORY_DIRECTORY} mode={props.mode} onSelect={result => {
     const text = Array.isArray(result) ? result.join(", ") : result ?? "Cancelled";
-    mutate(store, d => {
+    setStore(__prev => produce(__prev, d => {
       d.selected = text;
-    });
+    }));
   }} />);
-  onMount(open);
+  useEffect(open, []);
   return <div className="flex flex-col items-start gap-3">
       <Button variant="neutral" onClick={open}>
         Open directory picker

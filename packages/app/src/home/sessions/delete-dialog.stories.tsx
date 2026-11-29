@@ -1,8 +1,9 @@
+import { produce } from "immer";
+import { useState, useEffect } from "react";
 /** @jsxImportSource react */
 import { Button } from "@aicraft/ui/button";
 import { useDialog } from "@aicraft/ui/context/dialog";
 import { Dialog, DialogFooter, DialogHeader, DialogTitleGroup } from "@aicraft/ui/dialog";
-import { createStore } from "@aicraft/ui/react";
 import { useLanguage } from "@/runtime/i18n/language";
 import { sessionTitle } from "@/session/title";
 function DeleteSessionStory(props: {
@@ -10,7 +11,7 @@ function DeleteSessionStory(props: {
 }) {
   const dialog = useDialog();
   const language = useLanguage();
-  const store = createStore({
+  const [store, setStore] = useState({
     status: "Session active"
   });
   const open = () => void dialog.show(() => <Dialog fit>
@@ -24,16 +25,16 @@ function DeleteSessionStory(props: {
             {language.t("common.cancel")}
           </Button>
           <Button variant="danger" onClick={() => {
-        mutate(store, d => {
+        setStore(__prev => produce(__prev, d => {
           d.status = "Session deleted";
-        });
+        }));
         dialog.close();
       }}>
             {language.t("session.delete.button")}
           </Button>
         </DialogFooter>
       </Dialog>);
-  onMount(open);
+  useEffect(open, []);
   return <div className="flex flex-col items-start gap-3">
       <Button variant="neutral" onClick={open}>
         Open delete session dialog

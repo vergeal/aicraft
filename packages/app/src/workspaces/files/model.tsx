@@ -1,6 +1,7 @@
+import { produce } from "immer";
 /** @jsxImportSource react */
 import { useEffect, useMemo } from "react";
-import { createStore } from "@aicraft/ui/state";
+import { createStore, mutate, snapshot } from "@aicraft/ui/state";
 import type { FileContent } from "@aicraft/aix/gui";
 import { abort } from "@aicraft/util/abort";
 import { isFileNotFoundError } from "@aicraft/client/promise";
@@ -74,7 +75,7 @@ export const {
     });
     const fileEntry = (file: string) => store.machine.status === "active" ? store.machine.files[file] : undefined;
     const dispatch = (event: FileContentEvent) => {
-      const previous = unwrap(store).machine;
+      const previous = snapshot(store).machine;
       const next = transitionFileContent(previous, event);
       if (next.state !== previous) write(previous, next.state);
       next.effects.forEach(execute);
@@ -260,7 +261,7 @@ export const {
         force: Boolean(options?.force),
         silent: Boolean(options?.silent)
       });
-      const current = unwrap(store).machine;
+      const current = snapshot(store).machine;
       if (current.status !== "active" || !selectFileLoading(current.files[file])) return Promise.resolve();
       const waiter = waiters.get(file) ?? Promise.withResolvers<void>();
       waiters.set(file, waiter);

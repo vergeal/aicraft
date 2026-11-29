@@ -105,8 +105,9 @@ export const {
         }
       });
     };
-    useEffect(on(open, value => {
-      if (value) return;
+    // Leaving Settings clears the search and hands focus back to whatever opened it.
+    useEffect(() => {
+      if (open) return;
       setSearch({
         query: "",
         origin: undefined,
@@ -115,13 +116,9 @@ export const {
         scrollTop: 0,
         expanded: true
       });
-      if (focus?.isConnected) focus.focus({
-        preventScroll: true
-      });
+      if (focus?.isConnected) focus.focus({ preventScroll: true });
       focus = undefined;
-    }, {
-      defer: true
-    }));
+    }, [open]);
 
     // Desktop windows render the app with a memory router, so `window.history` holds no entry to return through.
     // Leaving Settings navigates back to the route it opened from, replacing the Settings entry, and a direct visit

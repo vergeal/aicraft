@@ -5,7 +5,7 @@ import { Switch } from "@aicraft/ui/switch";
 import { Tabs } from "@aicraft/ui/tabs";
 import { Button } from "@aicraft/ui/button";
 import { useQuery } from "@tanstack/react-query";
-import { JSX, useEffect, useMemo, useState } from "react";
+import { JSX, useEffect, useMemo, useState, ReactNode } from "react";
 import { Component } from "@aicraft/ui/react";
 import { useLanguage } from "@/runtime/i18n/language";
 import { useMcpToggle } from "@/providers/connect/mcp";

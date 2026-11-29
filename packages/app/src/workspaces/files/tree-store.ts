@@ -1,4 +1,5 @@
-import { createStore } from "@aicraft/ui/state";
+import { useEffect } from "react";
+import { createStore, snapshot } from "@aicraft/ui/state";
 import type { FileNode } from "@/runtime/server/types";
 import { canRefreshDirectory, createFileTreeState, isDirectoryBusy, isDirectoryExpanded, isDirectoryLoaded, isDirectoryLoading, selectDirectoryChildren, selectDirectoryError, selectTreeNode, transitionFileTree, type FileTreeEffect, type FileTreeEvent } from "./tree-machine";
 type TreeStoreOptions = {
@@ -13,7 +14,7 @@ export function createFileTreeStore(options: TreeStoreOptions) {
   const timers = new Map<number, ReturnType<typeof setTimeout>>();
   const waiters = new Map<string, Array<() => void>>();
   const dispatch = (event: FileTreeEvent) => (() => {
-    const previous = unwrap(tree.current);
+    const previous = snapshot(tree.current);
     const result = transitionFileTree(previous, event);
     if (result.state !== previous) {
       // Keyless reconcile writes only the fields that changed, so unchanged nodes and directories notify no reader.
@@ -76,7 +77,7 @@ export function createFileTreeStore(options: TreeStoreOptions) {
       dir,
       force: Boolean(opts?.force)
     });
-    if (!isDirectoryBusy(unwrap(tree.current), dir)) return Promise.resolve();
+    if (!isDirectoryBusy(snapshot(tree.current), dir)) return Promise.resolve();
     return new Promise<void>(resolve => waiters.set(dir, [...(waiters.get(dir) ?? []), resolve]));
   };
 

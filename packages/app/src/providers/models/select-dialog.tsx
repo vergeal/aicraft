@@ -107,11 +107,12 @@ export const ModelList: Component<{
       d.active = first ? modelKey(first) : "";
     }));
   };
-  useEffect(on(() => props.open, open => {
-    if (!open) return;
+  // Opening the dialog starts from an unfiltered list at the top.
+  useEffect(() => {
+    if (!props.open) return;
     setSearch("");
     scrollRef?.scrollTo(0, 0);
-  }));
+  }, [props.open]);
   const moveActive = (delta: number) => {
     const keys = visibleModels().map(modelKey);
     if (keys.length === 0) return;
@@ -559,12 +560,10 @@ export function DialogSelectModel(props: {
   };
 
   // Results that change without a scroll, such as a narrower search, move the headers too.
-  useEffect(on(rows, () => {
+  useEffect(() => {
     const frame = requestAnimationFrame(fadeHeaders);
-    useEffect(() => {
-      return () => cancelAnimationFrame(frame);
-    }, []);
-  }));
+    return () => cancelAnimationFrame(frame);
+  }, [rows]);
 
   // The search field keeps focus for the dialog's life: a click anywhere else in the dialog or the rows leaves it there,
   // so the arrow keys always move the highlight instead of scrolling a container. Tab still reaches the search row's

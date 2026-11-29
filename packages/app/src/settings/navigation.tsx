@@ -5,7 +5,7 @@ import { Icon } from "@aicraft/ui/icon";
 import { Menu } from "@aicraft/ui/menu";
 import { Tabs } from "@aicraft/ui/tabs";
 import { Tooltip } from "@aicraft/ui/tooltip";
-import { ComponentProps, JSX, useEffect, useState } from "react";
+import { ComponentProps, JSX, ReactNode, useEffect, useRef, useState } from "react";
 import { ErrorBoundary } from "@aicraft/ui/react";
 import { useLanguage } from "@/runtime/i18n/language";
 import { ErrorPage } from "@/shell/errors/error";
@@ -63,11 +63,9 @@ export function SettingsNavigation(props: {
   // In the wide layout every page shares this scroller, so a newly opened page starts at its top. The scroll offset is
   // DOM state, and a page opens from tabs, search, links between pages and history, so this follows the selected page
   // instead of one event handler. The scroller is .settings-content: .settings and .settings-screen clip their overflow.
-  useEffect(on(() => props.value, () => content?.scrollTo({
-    top: 0
-  }), {
-    defer: true
-  }));
+  useEffect(() => {
+    content.current?.scrollTo({ top: 0 });
+  }, [props.value]);
   return <Tabs orientation="vertical" variant="settings" value={props.value} onChange={change} className="settings">
       <div className="settings-mobile-nav">
         <div className="flex min-w-0 items-center">
@@ -136,13 +134,8 @@ export function SettingsNavigation(props: {
         </div>
       </aside>
       <div className="settings-content" data-scrollable ref={content}>
-        <ErrorBoundary fallback={(error, reset) => {
-        // Keep a failed page inside the content area; choosing another page renders it again.
-        useEffect(on(() => props.value, reset, {
-          defer: true
-        }));
-        return <ErrorPage error={error} />;
-      }}>
+        {/* A keyed boundary drops the failed subtree when another page is chosen, so the page renders again. */}
+        <ErrorBoundary key={props.value} fallback={(error) => <ErrorPage error={error} />}>
           {props.children}
         </ErrorBoundary>
       </div>

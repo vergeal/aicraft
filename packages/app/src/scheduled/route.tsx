@@ -5,7 +5,7 @@ import { Icon } from "@aicraft/ui/icon"
 import { Loader } from "@aicraft/ui/loader"
 import { useState } from "react"
 import { useLanguage } from "@/runtime/i18n/language"
-import { createModuleSearch, ModuleGroup, ModuleHeader, ModulePage, ModuleSearch } from "@/shell/module-page"
+import { ModuleGroup, ModuleHeader, ModulePage, ModuleSearch, useModuleSearch } from "@/shell/module-page"
 import { useScheduled } from "./context"
 import { describeOutcome, describeStatus, describeWhen, formatTime, taskName } from "./describe"
 import { outputPreview, promptOf, toneOf } from "./model"
@@ -16,7 +16,7 @@ import { outputPreview, promptOf, toneOf } from "./model"
 export function ScheduledScreen() {
   const language = useLanguage()
   const scheduled = useScheduled()
-  const search = createModuleSearch()
+  const search = useModuleSearch()
   const [expanded, setExpanded] = useState<string>()
   const needle = search.query.trim().toLocaleLowerCase()
   const matches = (task: ScheduleInfo) => {

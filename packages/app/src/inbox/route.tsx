@@ -10,7 +10,7 @@ import type { InboxItem } from "@/inbox/model"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useLayout } from "@/shell/state/layout"
 import { getRelativeTime } from "@/shell/time"
-import { createModuleSearch, ModuleGroup, ModuleHeader, ModulePage, ModuleSearch } from "@/shell/module-page"
+import { ModuleGroup, ModuleHeader, ModulePage, ModuleSearch, useModuleSearch } from "@/shell/module-page"
 import { InboxDetail } from "./detail"
 import { PluginInboxDetail } from "./plugin-detail"
 const STATUS_LABELS = {
@@ -28,7 +28,7 @@ export function InboxScreen() {
   const navigate = useNavigate()
   const inbox = useInbox()
   const layout = useLayout()
-  const search = createModuleSearch()
+  const search = useModuleSearch()
   const [doneCollapsed, setDoneCollapsed] = useState(false)
   const expanded = layout.destination.inbox.selected
   const toggle = (item: InboxItem) => {

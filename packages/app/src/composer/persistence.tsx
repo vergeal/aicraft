@@ -2,8 +2,7 @@
 import { base64Encode } from "@aicraft/util/encode"
 import { createSimpleContext } from "@aicraft/ui/context"
 import { useParams, useSearchParams } from "react-router"
-import { useMemo } from "react"
-import { createRoot } from "@aicraft/ui/react";
+import { useEffect, useMemo } from "react"
 import { requireServerKey } from "@/shell/routes/session"
 import { ServerConnection } from "@/runtime/server/registry"
 import { useServerSDK } from "@/runtime/server/client"
@@ -56,9 +55,7 @@ export const { use: useComposerState, provider: ComposerPersistenceProvider } = 
       id?: string
     }>()
     const sdk = useWorkspaceLocation()
-    const [search] = useSearchParams<{
-      draftId?: string
-    }>()
+    const [search] = useSearchParams()
     const serverSDK = useServerSDK()
     const tabs = useTabs()
     const cache = new Map<string, ComposerCacheEntry>()
@@ -78,13 +75,12 @@ export const { use: useComposerState, provider: ComposerPersistenceProvider } = 
         cache.delete(first)
       }
     }
-    const owner = getOwner()
     const serverKey = () =>
       params.serverKey ? requireServerKey(params.serverKey) : ServerConnection.key(serverSDK.server)
     const scope = (): PromptScope =>
-      search.draftId
+      search.get("draftId")
         ? {
-            draftID: search.draftId,
+            draftID: search.get("draftId") as string,
           }
         : {
             dir: base64Encode(sdk().directory),
@@ -106,13 +102,12 @@ export const { use: useComposerState, provider: ComposerPersistenceProvider } = 
         cache.set(key, existing)
         return existing.value
       }
-      const entry = createRoot(
-        (dispose) => ({
-          value: createComposerState(target?.scope ?? serverSDK.scope, scope),
-          dispose,
-        }),
-        owner,
-      )
+      // A composer's draft outlives the components that show it, so the cache owns it and only the route's
+      // unmount releases what is left.
+      const entry = {
+        value: createComposerState(target?.scope ?? serverSDK.scope, scope),
+        dispose: () => {},
+      }
       cache.set(key, entry)
       prune()
       return entry.value
@@ -126,18 +121,12 @@ export const { use: useComposerState, provider: ComposerPersistenceProvider } = 
       },
     ) => (scope ? load(scope, target) : session)
     const ready = createComposerReady(session)
-    const withSuspense = <T,>(cb: () => T): (() => T) =>
-      createResource(
-        async () => {
-          const value = cb()
-          await session.ready.promise
-          return value
-        },
-        cb,
-        {
-          initialValue: cb(),
-        },
-      )[0]
+    // The composer reads its draft synchronously; readiness is reported separately so a caller can wait for the
+    // stored value without suspending the tree that holds the editor.
+    const withSuspense =
+      <T,>(cb: () => T): (() => T) =>
+      () =>
+        cb()
     return {
       ready,
       capture: (

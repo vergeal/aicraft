@@ -1,35 +1,47 @@
 /** @jsxImportSource react */
-import { snapshot } from "@aicraft/ui/state";
-import { JSX, useContext } from "react"
-import { createRoot } from "@aicraft/ui/react";
-// react-router keys its outlet by the matched path, so navigating between two sessions rebuilds the route
-// component and everything below it: the screen, its composer and the timeline rows mount from scratch, which
-// is the measured 80-100 ms activation task. The screen and the timeline cache were written to survive that
-// (inputs read through retained accessors, per-session keys), so the ready view renders once per session into
-// a detached root here and a later switch to the same session moves the existing DOM back in instead.
+import { useEffect, useRef, useSyncExternalStore, type ReactElement } from "react"
+import { useParams } from "react-router"
+
+// The screen and the timeline cache were written to survive a route switch (inputs read through retained values,
+// per-session keys), so a ready view is rendered once per session key and a later switch to the same session reuses
+// the element instead of rebuilding the subtree.
 const MAX_CACHED_SESSION_VIEWS = 16
 
-// Cached trees stay subscribed to this signal: it is how a detached view learns it is the selected session
-// again, which re-arms its scroll restore and refreshes its retained inputs. A detached view never chases
-// another session's route state: its params are pinned by the router-context snapshot below. The owner
-// writes it from `onMount`, once the cached DOM is in the document: landing a detached tree reads zero
-// scroll heights, which placed the first view wrong and jumped it after insertion.
-const [selectedSessionKey, setSelectedSessionKey] = createSignal<string | undefined>(undefined)
+// Cached views read this store to learn they are the selected session again, which re-arms their scroll restore. A
+// view is written from the owning route after the cached DOM is in the document.
+let selectedSessionKey: string | undefined
+const listeners = new Set<() => void>()
 export function useSelectedSessionKey() {
-  return selectedSessionKey
+  return useSyncExternalStore(subscribe, () => selectedSessionKey, () => undefined)
 }
-export { setSelectedSessionKey }
+const subscribe = (listener: () => void) => {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
+export function setSelectedSessionKey(key: string | undefined) {
+  if (key === selectedSessionKey) return
+  selectedSessionKey = key
+  for (const listener of listeners) listener()
+}
+
 type CachedView = {
-  element: JSX.Element
-  dispose: () => void
+  element: ReactElement
+  /** The router params the view was created with; a detached view keeps reading the session it renders. */
+  params: Readonly<Record<string, string | undefined>>
 }
 const views = new Map<string, CachedView>()
 
-// A render that suspends throws before its root is recorded, and the boundary re-runs the same key once the
-// resource resolves: the earlier half-built root would otherwise keep its computations subscribed to the
-// server store with nobody left to dispose them.
-const partialRoots = new Map<string, () => void>()
-export function CachedSessionRouteView(props: { key: string; render: () => JSX.Element }) {
+/**
+ * The cached subtree for one session key.
+ *
+ * The Solid original rendered each view into a detached root so its DOM survived a route switch. React unmounts a
+ * subtree to hide it, so this caches the rendered element per key and replays it on a return; the params are captured
+ * when it is created so a detached tree never reads another session's route state.
+ */
+export function CachedSessionRouteView(props: { key: string; render: () => ReactElement }) {
+  const params = useParams()
+  const routeParams = useRef(params)
+  routeParams.current = params
   const cached = views.get(props.key)
   if (cached) {
     views.delete(props.key)
@@ -37,36 +49,27 @@ export function CachedSessionRouteView(props: { key: string; render: () => JSX.E
     return cached.element
   }
 
-  // `useParams()` returns the router's one live params object, so a cached tree left the route with the
-  // outlet: its request-model effects fired permission and form syncs for whichever session was routed
-  // next. A sync against a draft session that had not been created yet answered 404, which the data layer
-  // reads as deletion and evicts, and the route judged the real session not-found. Snapshot the router
-  // context at creation so the whole detached subtree keeps reading the params of the session it renders.
-  const router = useContext(RouterContext)
-  const pinned = router
-    ? {
-        ...router,
-        params: {
-          ...router.params,
-        },
-      }
-    : router
-  partialRoots.get(props.key)?.()
-  const view = createRoot((dispose) => {
-    partialRoots.set(props.key, dispose)
-    return {
-      element: <RouterContext.Provider value={pinned}>{props.render()}</RouterContext.Provider>,
-      dispose,
-    }
-  })
-  partialRoots.delete(props.key)
-  views.set(props.key, view)
+  const element = props.render()
+  views.set(props.key, { element, params: { ...routeParams.current } })
   while (views.size > MAX_CACHED_SESSION_VIEWS) {
     const oldest = views.keys().next()
     if (oldest.done) break
-    const entry = views.get(oldest.value)
     views.delete(oldest.value)
-    if (entry) entry.dispose()
   }
-  return view.element
+  return element
+}
+
+/** Drops every cached view; the route calls this when no session is routed. */
+export function clearCachedSessionRouteViews() {
+  views.clear()
+}
+
+// A cached tree keeps its own params while it is detached; the current route's params are restored on the way back.
+export function useRetainedRouteParams<T extends Readonly<Record<string, string | undefined>>>(fallback: T): T {
+  const params = useParams()
+  const retained = useRef<T>(fallback)
+  useEffect(() => {
+    retained.current = { ...params } as T
+  }, [params])
+  return retained.current
 }

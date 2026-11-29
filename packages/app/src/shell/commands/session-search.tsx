@@ -28,7 +28,7 @@ export function DialogSessionSearch(props: { archived?: boolean }) {
         ? () => ctx.data.session.list().filter((session) => !session.subagent)
         : createKnownServerSessions(() => ctx),
       apply: ctx.data.session.apply,
-      projects: ctx.projects.list,
+      projects: () => ctx.projects.list,
       load: (search, signal) =>
         ctx.sdk.api.session.list(
           {

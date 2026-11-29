@@ -278,8 +278,11 @@ test("session keys touch before seeding scroll state and follow a changing acces
   ).toBe("dir/a")
   expect(calls).toEqual(["touch:dir/a", "seed:dir/a"])
   const seen: string[] = []
-  const [key, setKey] = createSignal("dir/one")
-  const read = createSessionKeyReader(key, (value) => seen.push(value))
+  let key = "dir/one"
+  const setKey = (next: string) => {
+    key = next
+  }
+  const read = createSessionKeyReader(() => key, (value) => seen.push(value))
   expect(seen).toEqual([])
   expect(read()).toBe("dir/one")
   setKey("dir/two")

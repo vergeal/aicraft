@@ -10,7 +10,9 @@ import {
 } from "./registry"
 import { Schema } from "effect"
 import { ServerState } from "./persistence"
-import { createStore } from "@aicraft/ui/react"
+import { createStore } from "@aicraft/ui/state"
+import { liveStore } from "@/runtime/persistence/live-store"
+import { createSetStore } from "@/runtime/persistence/set-store"
 import { ServerScope } from "./scope"
 import { Persistence } from "@/runtime/persistence/schema"
 function serverSchema() {
@@ -323,7 +325,7 @@ type ProjectScopeProps = {
   canonicalLocalServer?: ServerConnection.Key
 }
 test("used and last projects follow dynamic server scopes, and migration consumes only its scope", () => {
-  const [store, setStore] = createStore(
+  const storeRef = createStore(
     Schema.decodeUnknownSync(serverSchema())({
       projects: {
         local: [
@@ -339,6 +341,8 @@ test("used and last projects follow dynamic server scopes, and migration consume
       },
     }),
   )
+  const store = liveStore(storeRef)
+  const setStore = createSetStore(storeRef)
   const props: ProjectScopeProps = {
     server: ServerConnection.Key.make("https://remote.example"),
   }

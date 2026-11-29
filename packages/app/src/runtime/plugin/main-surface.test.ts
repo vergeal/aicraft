@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test"
+import { createElement } from "react"
 import type { MainSurface } from "@aicraft/aix/gui"
 import { findMainSurface, mainSurfaceEntries, mainSurfacePath, type MainSurfaceEntry } from "./main-surface"
 
@@ -6,7 +7,7 @@ const surface = (id: string, fields: Partial<MainSurface> = {}): MainSurface => 
   id,
   title: id,
   icon: "rail-compass",
-  render: () => null,
+  render: () => createElement("span"),
   ...fields,
 })
 

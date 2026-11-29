@@ -24,7 +24,7 @@ export function createLinkCheck(active: Accessor<boolean>, check: (href: string)
   const confirmed = new Set<string>()
   const inflight = new Map<string, Promise<boolean>>()
   const exists = (href: string): boolean | Promise<boolean> => {
-    if (!active) return new Promise<void>((resolve) => waiting.push(resolve)).then(() => exists(href))
+    if (!active()) return new Promise<void>((resolve) => waiting.push(resolve)).then(() => exists(href))
     if (confirmed.has(href)) return true
     const running = inflight.get(href)
     if (running) return running
@@ -41,7 +41,7 @@ export function createLinkCheck(active: Accessor<boolean>, check: (href: string)
           confirmed.add(href)
           return found
         }
-        return active && hidden === started ? found : exists(href)
+        return active() && hidden === started ? found : exists(href)
       },
       (error) => {
         inflight.delete(href)

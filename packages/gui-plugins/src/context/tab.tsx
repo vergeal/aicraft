@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { createPortal } from "react-dom"
 import { clsx } from "clsx"
-import { JSX, useEffect, useMemo, useRef, useState } from "react"
+import { ReactNode, UIEvent, useEffect, useMemo, useRef, useState } from "react"
 import { useResizeObserver } from "@aicraft/ui/react"
 import { checksum } from "@aicraft/util/encode"
 import { Icon } from "@aicraft/ui/icon"
@@ -16,7 +16,8 @@ import { File } from "@aicraft/session-ui/file"
 import { Markdown } from "@aicraft/session-ui/markdown"
 import type { SessionMessageAssistant, SessionMessageInfo } from "@aicraft/client/promise"
 import { lastAssistantWithUsage } from "@aicraft/client/solid"
-import { useKeyed, usePlugin, type MountedSession } from "@aicraft/aix/gui"
+import { useQuery } from "@tanstack/react-query"
+import { usePlugin, type MountedSession } from "@aicraft/aix/gui"
 import { catalogModel, syncCatalog } from "./catalog"
 import { createCNY, createCostAmount, createUSD, flashCostBreakdown, flashCostCNY, flashPrice } from "./cost"
 import { fetchSessionExport, sessionExportFilename } from "./export"
@@ -119,7 +120,7 @@ const callColumnsAt = (width: number) => {
   if (width >= 340) return callColumns.narrow
   return callColumns.tight
 }
-function Tile(props: { label: string; value: JSX.Element; sub: JSX.Element }) {
+function Tile(props: { label: string; value: ReactNode; sub: ReactNode }) {
   return (
     <div className="flex min-w-0 flex-col gap-1 bg-v2-background-bg-base px-2.5 py-2.5">
       <div className="text-[11px] leading-4 text-v2-text-text-faint">{props.label}</div>
@@ -130,7 +131,7 @@ function Tile(props: { label: string; value: JSX.Element; sub: JSX.Element }) {
     </div>
   )
 }
-function Field(props: { label: string; value: JSX.Element }) {
+function Field(props: { label: string; value: ReactNode }) {
   return (
     <div className="flex flex-col gap-0.5">
       <span className="text-[10.5px] text-v2-text-text-faint">{props.label}</span>
@@ -140,10 +141,7 @@ function Field(props: { label: string; value: JSX.Element }) {
 }
 
 // The estimate behind a locally priced total, as the three lines a Flash invoice has.
-function PriceDetails(props: {
-  breakdown: () => ReturnType<typeof flashCostBreakdown> | undefined
-  cost: () => string
-}) {
+function PriceDetails(props: { breakdown: ReturnType<typeof flashCostBreakdown> | undefined; cost: string }) {
   const ctx = usePlugin()
   const i18n = useI18n()
   const cny = useMemo(() => createCNY(i18n.locale()), [])
@@ -206,18 +204,22 @@ function PriceDetails(props: {
               <span className="text-[11px] leading-4 text-v2-text-text-faint">{ctx.t("usage.breakdown.source")}</span>
             </div>
             <div className="flex flex-col gap-2">
-              {props.breakdown() && (
-                <>
-                  {priceRow(ctx.t("usage.breakdown.input"), props.breakdown().input, flashPrice.input)}
-                  {priceRow(ctx.t("usage.breakdown.cacheRead"), props.breakdown().cacheRead, flashPrice.cacheRead)}
-                  {priceRow(ctx.t("usage.breakdown.output"), props.breakdown().output, flashPrice.output)}
-                </>
-              )}
+              {(() => {
+                const breakdown = props.breakdown
+                if (!breakdown) return null
+                return (
+                  <>
+                    {priceRow(ctx.t("usage.breakdown.input"), breakdown.input, flashPrice.input)}
+                    {priceRow(ctx.t("usage.breakdown.cacheRead"), breakdown.cacheRead, flashPrice.cacheRead)}
+                    {priceRow(ctx.t("usage.breakdown.output"), breakdown.output, flashPrice.output)}
+                  </>
+                )
+              })()}
             </div>
             <div className="h-px bg-v2-border-border-muted" />
             <div className="flex items-baseline justify-between gap-3">
               <span className="text-[13px] font-[530] text-v2-text-text-base">{ctx.t("usage.breakdown.total")}</span>
-              <span className="text-[13px] font-[530] tabular-nums text-v2-text-text-base">{props.cost()}</span>
+              <span className="text-[13px] font-[530] tabular-nums text-v2-text-text-base">{props.cost}</span>
             </div>
             <p className="text-[11px] leading-4 text-v2-text-text-faint">{ctx.t("usage.breakdown.offPeak")}</p>
           </div>
@@ -304,10 +306,10 @@ function Sparkline(props: { rates: readonly number[]; baseline: number | undefin
       lowX: (rates.indexOf(low) / (rates.length - 1)) * full,
       lowY: y(low),
     }
-  }, [])
+  }, [width, props.rates, props.baseline])
   return (
     geometry && (
-      <div ref={plot} className="w-full">
+      <div ref={setPlot} className="w-full">
         <svg
           width={geometry.width}
           height="26"
@@ -367,18 +369,20 @@ export default function SessionContextTab(props: { session: MountedSession }) {
   // Whole-Session totals, read from the server in one aggregate. This replaces folding the loaded
   // transcript: the store holds only the pages the timeline has scrolled to, so every figure derived
   // from it described the tail of the conversation and moved as the reader scrolled up.
-  const [totals] = createResource(
-    () => props.session.id,
-    async (id) => {
-      if (!id) return undefined
+  const totalsQuery = useQuery({
+    queryKey: ["context-window", props.session.server.id, sessionID],
+    enabled: !!sessionID,
+    queryFn: async () => {
+      if (!sessionID) return undefined
       return await props.session.server.client.experimental.session.contextWindow({
-        sessionID: id,
+        sessionID,
       })
     },
-  )
+  })
+  const totals = totalsQuery.data
 
   /** Rows a panel number should use: the whole Session once the read lands, the loaded page before that. */
-  const scope = useMemo(() => totals(), [])
+  const scope = useMemo(() => totals, [totals])
   const messages = useMemo(() => {
     const id = props.session.id
     if (!id) return emptyMessages
@@ -812,7 +816,7 @@ export default function SessionContextTab(props: { session: MountedSession }) {
       })
     }
   }
-  let scroll: HTMLDivElement | undefined
+  const [scroll, setScroll] = useState<HTMLDivElement | null>(null)
   let frame: number | undefined
   let pending:
     | {
@@ -828,11 +832,7 @@ export default function SessionContextTab(props: { session: MountedSession }) {
     if (el.scrollTop !== s.y) el.scrollTop = s.y
     if (el.scrollLeft !== s.x) el.scrollLeft = s.x
   }
-  const handleScroll = (
-    event: Event & {
-      currentTarget: HTMLDivElement
-    },
-  ) => {
+  const handleScroll = (event: UIEvent<HTMLDivElement>) => {
     pending = {
       x: event.currentTarget.scrollLeft,
       y: event.currentTarget.scrollTop,
@@ -867,10 +867,10 @@ export default function SessionContextTab(props: { session: MountedSession }) {
     <div
       className="@container h-full overflow-y-auto"
       data-scrollable
-      ref={(el) => {
-        scroll = el
+      ref={(element) => {
+        setScroll(element)
         // The ref runs before the content renders into the element.
-        if (el) requestAnimationFrame(restoreScroll)
+        if (element) requestAnimationFrame(restoreScroll)
       }}
       onScroll={handleScroll}
     >
@@ -1335,7 +1335,7 @@ export default function SessionContextTab(props: { session: MountedSession }) {
                 </div>
               </div>
               <div className="flex items-center gap-2.5">
-                <Sparkline rates={rateStats.rateStats.slice(-8)} baseline={rateStats.avg} />
+                <Sparkline rates={rateStats.rates.slice(-8)} baseline={rateStats.avg} />
                 <span className="text-[11px] text-v2-text-text-faint">
                   {ctx.t("stats.rateSub", {
                     last: formatter.rate(rateStats.last),
@@ -1494,10 +1494,4 @@ export default function SessionContextTab(props: { session: MountedSession }) {
       </div>
     </div>
   )
-}
-function same<T>(a: readonly T[] | undefined, b: readonly T[] | undefined) {
-  if (a === b) return true
-  if (!a || !b) return false
-  if (a.length !== b.length) return false
-  return a.every((x, i) => x === b[i])
 }

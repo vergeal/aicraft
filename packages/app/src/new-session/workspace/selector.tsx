@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { useEffect } from "react";
 import { useState } from "react";
 import { useResizeObserver } from "@aicraft/ui/react";
+import { useResource } from "@aicraft/ui/use-resource";
 import * as Popover from "@radix-ui/react-popover";
 import { Icon } from "@aicraft/ui/icon";
 import { Keybind } from "@aicraft/ui/keybind";
@@ -28,7 +29,7 @@ export function NewSessionBranch(props: {
   // Fetch before opening and retain the result across closes, rather than showing a smaller loading panel.
   // The branches belong to the project root in both modes: choosing one is how a workspace gets created, so the
   // list has to be there before the draft switches.
-  const [branches, branchActions] = createResource(() => props.workspace.project.root(), async directory => ({
+  const [branches, branchActions] = useResource(props.workspace.project.root(), async (directory) => ({
     directory,
     ...(await props.workspace.branches("").then(items => ({
       items,

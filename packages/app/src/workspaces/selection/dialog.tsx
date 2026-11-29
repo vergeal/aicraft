@@ -11,7 +11,8 @@ import { TextInput } from "@aicraft/ui/text-input";
 import { Tooltip } from "@aicraft/ui/tooltip";
 import { useDialog } from "@aicraft/ui/context/dialog";
 import { getFilename } from "@aicraft/util/path";
-import { useEffect, useMemo } from "react";
+import {  useEffect, useMemo  } from "react";
+import { useResource } from "@aicraft/ui/use-resource";
 import { createStore } from "@aicraft/ui/state";
 import { useServer } from "@/runtime/server/current";
 import { inferHomeDirectory } from "@/runtime/server/global-sync/bootstrap";
@@ -81,9 +82,9 @@ export function DirectoryPickerDialog(props: DirectoryPickerDialogProps) {
     }
     return keys;
   }, []);
-  const [fallbackPath] = createResource(() => props.location ? undefined : true, () => sdk.api.location.get().catch(() => undefined), {
-    initialValue: undefined
-  });
+  const [fallbackPath] = useResource(props.location ? undefined : true, () =>
+    sdk.api.location.get().catch(() => undefined),
+  );
   const home = useMemo(() => sync.data.path.home || inferHomeDirectory(props.location?.directory ?? ""), []);
   const subtitle = useMemo(() => servers.local(props.server) ? undefined : serverName(props.server), []);
   const location = useMemo(() => {
@@ -111,7 +112,7 @@ export function DirectoryPickerDialog(props: DirectoryPickerDialogProps) {
     location,
     base: () => state.root || start
   });
-  const [suggestions] = createResource(() => state.input, async value => {
+  const [suggestions] = useResource(state.input, async (value) => {
     const cleaned = cleanPickerInput(value);
     const typed = cleaned.replace(/\/+$/, "");
     const current = displayPickerPath(state.root, value, home).replace(/\/+$/, "");

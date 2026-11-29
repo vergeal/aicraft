@@ -4,7 +4,7 @@ import { useNewSessionLocationPicker } from "@/new-session/location/picker"
 import { useTabs, type DraftTab } from "@/shell/tabs/tabs"
 import { useLayout } from "@/shell/state/layout"
 import { useSearchParams } from "react-router"
-import { useEffect, useMemo } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { createComposerModel } from "@/composer/model"
 import { useComposerCommands } from "@/composer/commands"
 import { createNewSessionComposerAdapter, createNewSessionStartStore } from "./composer-adapter"
@@ -111,14 +111,21 @@ export default function NewSessionPage(props: { draftId: string }) {
       })
     })()
   }, [])
-  const ready = Promise.resolve()
-  const [suspendUntilPromptReady] = createResource(
-    () => composer.ready.promise ?? ready,
-    (promise) => promise.then(() => true),
-  )
+  // The composer resolves its draft asynchronously; until it does, the page
+  // paints nothing rather than a half-restored prompt flashing into place.
+  const [promptReady, setPromptReady] = useState(false)
+  useEffect(() => {
+    let live = true
+    void (composer.ready.promise ?? Promise.resolve(undefined)).then(() => {
+      if (live) setPromptReady(true)
+    })
+    return () => {
+      live = false
+    }
+  }, [composer.ready.promise])
+  if (!promptReady) return null
   return (
     <div className="relative size-full overflow-hidden flex flex-col">
-      {suspendUntilPromptReady()}
       <div className="flex-1 min-h-0 flex flex-col gap-2 ps-0 pe-[var(--shell-inline-inset,8px)] pb-[var(--shell-bottom-inset,8px)] pt-[var(--shell-top-inset,8px)]">
         <NewSessionView composer={model} project={project} workspace={workspace} location={location} />
       </div>

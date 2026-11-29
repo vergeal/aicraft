@@ -73,7 +73,7 @@ export const useComposerCommands = (input: { model?: ModelSelection } = {}) => {
 
   const viewUsage = async () => {
     const { DialogUsage } = await import("@/usage/dialog")
-    const current = model.current()
+    const current = model.current
 
     // Console refuses with 402 only when the workspace can't pay, which the dialog explains.
     const last = params.id

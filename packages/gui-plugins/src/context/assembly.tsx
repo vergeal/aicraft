@@ -596,6 +596,22 @@ export default function ContextAssembly(props: { session: MountedSession }) {
     },
   )
 
+  /** One band per layer, proportioned by the bytes it contributes to this request. */
+  const bands = useMemo(() => {
+    const all = layers
+    const total = all.reduce((sum, entry) => sum + entry.rows.reduce((inner, row) => inner + row.bytes, 0), 0)
+    return all.map((entry) => {
+      const bytes = entry.rows.reduce((sum, row) => sum + row.bytes, 0)
+      return {
+        layer: entry.layer,
+        bytes,
+        churn: entry.churn,
+        share: total === 0 ? 0 : (bytes / total) * 100,
+        rows: entry.rows.length,
+      }
+    })
+  }, [layers])
+
   /**
    * The treemap's tiles, laid out in the panel's current width. A layer with no bytes gets no tile: it
    * would be a zero-area rectangle, which is either invisible or a lie, so those layers are listed below
@@ -624,21 +640,6 @@ export default function ContextAssembly(props: { session: MountedSession }) {
     }))
   }, [mapWidth, bands])
 
-  /** One band per layer, proportioned by the bytes it contributes to this request. */
-  const bands = useMemo(() => {
-    const all = layers
-    const total = all.reduce((sum, entry) => sum + entry.rows.reduce((inner, row) => inner + row.bytes, 0), 0)
-    return all.map((entry) => {
-      const bytes = entry.rows.reduce((sum, row) => sum + row.bytes, 0)
-      return {
-        layer: entry.layer,
-        bytes,
-        churn: entry.churn,
-        share: total === 0 ? 0 : (bytes / total) * 100,
-        rows: entry.rows.length,
-      }
-    })
-  }, [layers])
   const rowKey = (layer: string, index: number, row: Row) =>
     RowKey.make({
       layer,
@@ -690,9 +691,9 @@ export default function ContextAssembly(props: { session: MountedSession }) {
           <div className="border-t border-v2-border-border-muted bg-v2-background-bg-base">
             {/* The records behind the row, named by their own id: a retrieved memory lists as its
                 `mem_*` so the reader can match it against the memory tool's output and the store. */}
-            {(rowProps.row.items?.length ? rowProps.row.items : undefined) && (
+            {rowProps.row.items?.length ? (
               <div className="flex flex-col divide-y divide-v2-border-border-muted">
-                {(rowProps.row.items?.length ? rowProps.row.items : undefined).map((item) => (
+                {rowProps.row.items.map((item) => (
                   <div className="flex flex-col gap-0.5 px-3 py-1.5">
                     <div className="flex items-center gap-2">
                       <span className="min-w-0 truncate font-mono text-[11px] text-v2-text-text-base">{item.name}</span>
@@ -706,7 +707,7 @@ export default function ContextAssembly(props: { session: MountedSession }) {
                   </div>
                 ))}
               </div>
-            )}
+            ) : null}
             <pre className="max-h-[280px] overflow-auto whitespace-pre-wrap break-words border-t border-v2-border-border-muted px-3 py-2 text-[11px] leading-[1.5] text-v2-text-text-muted select-text">
               {rowProps.row.text}
             </pre>
@@ -725,8 +726,12 @@ export default function ContextAssembly(props: { session: MountedSession }) {
           onChange={(value) => value && setView(value as "map" | "detail")}
           className="ms-auto"
         >
-          <SegmentedControlItem value="map">{ctx.t("assembly.viewMap")}</SegmentedControlItem>
-          <SegmentedControlItem value="detail">{ctx.t("assembly.viewDetail")}</SegmentedControlItem>
+          <SegmentedControlItem value="map">
+            <span>{ctx.t("assembly.viewMap")}</span>
+          </SegmentedControlItem>
+          <SegmentedControlItem value="detail">
+            <span>{ctx.t("assembly.viewDetail")}</span>
+          </SegmentedControlItem>
         </SegmentedControl>
         <button
           type="button"
@@ -906,7 +911,7 @@ export default function ContextAssembly(props: { session: MountedSession }) {
             return (
               <div
                 className={clsx("flex flex-col", {
-                  "border-t border-v2-border-border-muted": index() > 0,
+                  "border-t border-v2-border-border-muted": index > 0,
                 })}
               >
                 <button
@@ -959,7 +964,7 @@ export default function ContextAssembly(props: { session: MountedSession }) {
                   (entry.rows.length > 0 ? (
                     <div className="bg-v2-background-bg-base">
                       {visibleRows(entry.layer, entry.rows).map((row, rowIndex) => (
-                        <RowView layer={entry.layer} row={row} index={rowIndex()} />
+                        <RowView layer={entry.layer} row={row} index={rowIndex} />
                       ))}
                       {entry.rows.length > pageSize(entry.layer) && (
                         <button
@@ -989,7 +994,7 @@ export default function ContextAssembly(props: { session: MountedSession }) {
           {inspection.data!.lineage.map((entry, index) => (
             <div
               className={clsx("flex items-center gap-2.5 px-3 py-1.5 text-[11.5px]", {
-                "border-t border-v2-border-border-muted": index() > 0,
+                "border-t border-v2-border-border-muted": index > 0,
               })}
             >
               <span className="w-10 shrink-0 tabular-nums text-v2-text-text-faint">

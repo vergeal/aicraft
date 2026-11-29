@@ -7,7 +7,6 @@ export function Loader({ className, width, height, ...rest }: ComponentProps<"sv
       {...rest}
       ref={syncSpinPhase}
       className={className}
-      classList={classList}
       width={width ?? 16}
       height={height ?? 16}
       viewBox="0 0 16 16"

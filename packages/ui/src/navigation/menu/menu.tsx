@@ -2,11 +2,11 @@
 import { clsx } from "clsx"
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu"
 import * as ContextMenu from "@radix-ui/react-context-menu"
-import { ComponentProps, JSX, createContext, useContext } from "react"
-import { Accessor, Component, ParentProps } from "@aicraft/ui/react"
+import { ComponentProps, JSX, ReactNode, createContext, useContext, useRef } from "react"
+import { useEventListener } from "../../react"
 import { SelectionIndicator } from "../../components/selection-indicator"
 const MENU_ITEM_SELECTOR = '[data-component="menu-v2-item"][data-highlighted]'
-const ChevronRight: Component = () => (
+const ChevronRight = () => (
   <svg
     data-slot="menu-v2-item-chevron"
     width="16"
@@ -19,7 +19,7 @@ const ChevronRight: Component = () => (
     <path d="M6 4L10 8L6 12V4Z" fill="currentColor" />
   </svg>
 )
-const CheckMark: Component = () => (
+const CheckMark = () => (
   <svg width="14" height="14" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
     <path
       d="M3.53564 8.17857L6.39279 11.75L12.4642 4.25"
@@ -32,24 +32,21 @@ const CheckMark: Component = () => (
 )
 export type MenuAppearance = "standard" | "compact"
 const MenuAppearanceContext = createContext<{
-  appearance: Accessor<MenuAppearance>
+  appearance: MenuAppearance
   pointerOpened: () => boolean
 }>({
-  appearance: (): MenuAppearance => "compact",
+  appearance: "compact",
   pointerOpened: () => false,
 })
 function useMenuContext() {
-  const ctx = useContext(MenuAppearanceContext)
-  if (!ctx) throw new Error("Menu components must be used inside Menu or Menu.Context")
-  return ctx
+  return useContext(MenuAppearanceContext)
 }
-function ItemBody(
-  props: ParentProps<{
-    shortcut?: JSX.Element | string
-    badge?: JSX.Element | string
-    trailing?: JSX.Element
-  }>,
-) {
+function ItemBody(props: {
+  children?: ReactNode
+  shortcut?: JSX.Element | string
+  badge?: JSX.Element | string
+  trailing?: JSX.Element
+}) {
   return (
     <>
       <span data-slot="menu-v2-item-content">{props.children}</span>
@@ -63,13 +60,13 @@ export interface MenuItemProps extends ComponentProps<typeof DropdownMenu.Item> 
   shortcut?: JSX.Element | string
   badge?: JSX.Element | string
 }
-function MenuItem({ className, children, shortcut, badge, ...r }: ParentProps<MenuItemProps>) {
+function MenuItem({ className, children, shortcut, badge, ...rest }: MenuItemProps) {
   const ctx = useMenuContext()
   return (
     <DropdownMenu.Item
-      {...r}
+      {...rest}
       data-component="menu-v2-item"
-      data-appearance={ctx.appearance()}
+      data-appearance={ctx.appearance}
       className={clsx(className)}
     >
       <ItemBody shortcut={shortcut} badge={badge}>
@@ -82,19 +79,13 @@ export interface MenuCheckboxItemProps extends ComponentProps<typeof DropdownMen
   shortcut?: JSX.Element | string
   badge?: JSX.Element | string
 }
-function MenuCheckboxItem({
-  className,
-  children,
-  shortcut,
-  badge,
-  ...r
-}: ParentProps<MenuCheckboxItemProps>) {
+function MenuCheckboxItem({ className, children, shortcut, badge, ...rest }: MenuCheckboxItemProps) {
   const ctx = useMenuContext()
   return (
     <DropdownMenu.CheckboxItem
-      {...r}
+      {...rest}
       data-component="menu-v2-item"
-      data-appearance={ctx.appearance()}
+      data-appearance={ctx.appearance}
       className={clsx(className)}
     >
       <ItemBody
@@ -115,13 +106,13 @@ export interface MenuRadioItemProps extends ComponentProps<typeof DropdownMenu.R
   shortcut?: JSX.Element | string
   badge?: JSX.Element | string
 }
-function MenuRadioItem({ className, children, shortcut, badge, ...r }: ParentProps<MenuRadioItemProps>) {
+function MenuRadioItem({ className, children, shortcut, badge, ...rest }: MenuRadioItemProps) {
   const ctx = useMenuContext()
   return (
     <DropdownMenu.RadioItem
-      {...r}
+      {...rest}
       data-component="menu-v2-item"
-      data-appearance={ctx.appearance()}
+      data-appearance={ctx.appearance}
       className={clsx(className)}
     >
       <ItemBody
@@ -142,31 +133,17 @@ export interface MenuSubTriggerProps extends ComponentProps<typeof DropdownMenu.
   shortcut?: JSX.Element | string
   badge?: JSX.Element | string
 }
-export interface MenuSubProps extends ComponentProps<typeof DropdownMenu.Sub> {
-  placement?:
-    | "top"
-    | "top-start"
-    | "top-end"
-    | "bottom"
-    | "bottom-start"
-    | "bottom-end"
-    | "left"
-    | "left-start"
-    | "left-end"
-    | "right"
-    | "right-start"
-    | "right-end"
-}
+export interface MenuSubProps extends ComponentProps<typeof DropdownMenu.Sub> {}
 function MenuSub(props: MenuSubProps) {
   return <DropdownMenu.Sub {...props} />
 }
-function MenuSubTrigger({ className, children, shortcut, badge, ...r }: ParentProps<MenuSubTriggerProps>) {
+function MenuSubTrigger({ className, children, shortcut, badge, ...rest }: MenuSubTriggerProps) {
   const ctx = useMenuContext()
   return (
     <DropdownMenu.SubTrigger
-      {...r}
+      {...rest}
       data-component="menu-v2-item"
-      data-appearance={ctx.appearance()}
+      data-appearance={ctx.appearance}
       className={clsx(className)}
     >
       <ItemBody shortcut={shortcut} badge={badge} trailing={<ChevronRight />}>
@@ -175,40 +152,40 @@ function MenuSubTrigger({ className, children, shortcut, badge, ...r }: ParentPr
     </DropdownMenu.SubTrigger>
   )
 }
-function MenuSubContent({ className, children, ...r }: ComponentProps<typeof DropdownMenu.SubContent>) {
+function MenuSubContent({ className, children, ...rest }: ComponentProps<typeof DropdownMenu.SubContent>) {
   const ctx = useMenuContext()
-  let content: HTMLElement | undefined
+  const content = useRef<HTMLDivElement>(null)
   return (
     <DropdownMenu.SubContent
-      {...r}
-      ref={(element) => (content = element)}
+      {...rest}
+      ref={content}
       data-component="menu-v2-content"
-      data-appearance={ctx.appearance()}
+      data-appearance={ctx.appearance}
       className={clsx(className)}
     >
-      <SelectionIndicator container={() => content} selector={MENU_ITEM_SELECTOR} attribute="data-highlighted" />
+      <SelectionIndicator container={() => content.current ?? undefined} selector={MENU_ITEM_SELECTOR} attribute="data-highlighted" />
       {children}
     </DropdownMenu.SubContent>
   )
 }
-function MenuGroupLabel({ className, ...r }: ComponentProps<typeof DropdownMenu.GroupLabel>) {
+function MenuGroupLabel({ className, ...rest }: ComponentProps<typeof DropdownMenu.Label>) {
   const ctx = useMenuContext()
   return (
-    <DropdownMenu.GroupLabel
-      {...r}
+    <DropdownMenu.Label
+      {...rest}
       data-slot="menu-v2-group-label"
-      data-appearance={ctx.appearance()}
+      data-appearance={ctx.appearance}
       className={clsx(className)}
     />
   )
 }
-function MenuSeparator({ className, ...r }: ComponentProps<typeof DropdownMenu.Separator>) {
+function MenuSeparator({ className, ...rest }: ComponentProps<typeof DropdownMenu.Separator>) {
   const ctx = useMenuContext()
   return (
     <DropdownMenu.Separator
-      {...r}
+      {...rest}
       data-slot="menu-v2-separator"
-      data-appearance={ctx.appearance()}
+      data-appearance={ctx.appearance}
       className={clsx(className)}
     />
   )
@@ -217,14 +194,14 @@ function MenuContent({
   className,
   onCloseAutoFocus,
   children,
-  ...r
+  ...rest
 }: ComponentProps<typeof DropdownMenu.Content>) {
   const ctx = useMenuContext()
-  let content: HTMLElement | undefined
+  const content = useRef<HTMLDivElement>(null)
 
   // A menu returns focus to its trigger when it closes. Closing with Escape counts as keyboard use, so Chromium would
   // ring a trigger the pointer opened; restore focus without the ring and keep it for keyboard opens.
-  const onCloseAutoFocus = (event: Event) => {
+  const closeAutoFocus = (event: Event) => {
     onCloseAutoFocus?.(event)
     if (event.defaultPrevented || !ctx.pointerOpened()) return
     event.preventDefault()
@@ -241,52 +218,52 @@ function MenuContent({
   }
   return (
     <DropdownMenu.Content
-      {...r}
-      ref={(element) => (content = element)}
-      onCloseAutoFocus={onCloseAutoFocus}
+      {...rest}
+      ref={content}
+      onCloseAutoFocus={closeAutoFocus}
       data-component="menu-v2-content"
-      data-appearance={ctx.appearance()}
+      data-appearance={ctx.appearance}
       className={clsx(className)}
     >
-      <SelectionIndicator container={() => content} selector={MENU_ITEM_SELECTOR} attribute="data-highlighted" />
+      <SelectionIndicator container={() => content.current ?? undefined} selector={MENU_ITEM_SELECTOR} attribute="data-highlighted" />
       {children}
     </DropdownMenu.Content>
   )
 }
-export interface MenuProps extends ComponentProps<typeof DropdownMenu> {
+export interface MenuProps extends ComponentProps<typeof DropdownMenu.Root> {
   appearance?: MenuAppearance
 }
 function MenuRoot({ appearance = "compact", children, onOpenChange, ...rest }: MenuProps) {
-  let pointer = false
-  let pointerOpened = false
+  const pointer = useRef(false)
+  const pointerOpened = useRef(false)
 
   // Capture runs before the trigger's own handlers, so the last input is what opened the menu.
-  useEventListener(window, "pointerdown", () => (pointer = true), {
+  useEventListener(window, "pointerdown", () => (pointer.current = true), {
     capture: true,
   })
-  useEventListener(window, "keydown", () => (pointer = false), {
+  useEventListener(window, "keydown", () => (pointer.current = false), {
     capture: true,
   })
   return (
     <MenuAppearanceContext.Provider
       value={{
         appearance,
-        pointerOpened: () => pointerOpened,
+        pointerOpened: () => pointerOpened.current,
       }}
     >
-      <DropdownMenu
+      <DropdownMenu.Root
         {...rest}
         onOpenChange={(open) => {
-          if (open) pointerOpened = pointer
+          if (open) pointerOpened.current = pointer.current
           onOpenChange?.(open)
         }}
       >
         {children}
-      </DropdownMenu>
+      </DropdownMenu.Root>
     </MenuAppearanceContext.Provider>
   )
 }
-export interface MenuContextProps extends ComponentProps<typeof ContextMenu> {
+export interface MenuContextProps extends ComponentProps<typeof ContextMenu.Root> {
   appearance?: MenuAppearance
 }
 function MenuContextRoot({ appearance = "compact", children, ...rest }: MenuContextProps) {
@@ -297,22 +274,22 @@ function MenuContextRoot({ appearance = "compact", children, ...rest }: MenuCont
         pointerOpened: () => false,
       }}
     >
-      <ContextMenu {...rest}>{children}</ContextMenu>
+      <ContextMenu.Root {...rest}>{children}</ContextMenu.Root>
     </MenuAppearanceContext.Provider>
   )
 }
-function MenuContextContent({ className, children, ...r }: ComponentProps<typeof ContextMenu.Content>) {
+function MenuContextContent({ className, children, ...rest }: ComponentProps<typeof ContextMenu.Content>) {
   const ctx = useMenuContext()
-  let content: HTMLElement | undefined
+  const content = useRef<HTMLDivElement>(null)
   return (
     <ContextMenu.Content
-      {...r}
-      ref={(element) => (content = element)}
+      {...rest}
+      ref={content}
       data-component="menu-v2-content"
-      data-appearance={ctx.appearance()}
+      data-appearance={ctx.appearance}
       className={clsx(className)}
     >
-      <SelectionIndicator container={() => content} selector={MENU_ITEM_SELECTOR} attribute="data-highlighted" />
+      <SelectionIndicator container={() => content.current ?? undefined} selector={MENU_ITEM_SELECTOR} attribute="data-highlighted" />
       {children}
     </ContextMenu.Content>
   )
@@ -321,6 +298,16 @@ const MenuContext = Object.assign(MenuContextRoot, {
   Trigger: ContextMenu.Trigger,
   Portal: ContextMenu.Portal,
   Content: MenuContextContent,
+  Item: ContextMenu.Item,
+  CheckboxItem: ContextMenu.CheckboxItem,
+  RadioGroup: ContextMenu.RadioGroup,
+  RadioItem: ContextMenu.RadioItem,
+  Group: ContextMenu.Group,
+  GroupLabel: ContextMenu.Label,
+  Separator: ContextMenu.Separator,
+  Sub: ContextMenu.Sub,
+  SubTrigger: ContextMenu.SubTrigger,
+  SubContent: ContextMenu.SubContent,
 })
 export const Menu = Object.assign(MenuRoot, {
   Trigger: DropdownMenu.Trigger,

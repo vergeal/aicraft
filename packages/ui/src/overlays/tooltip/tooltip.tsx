@@ -1,185 +1,174 @@
 /** @jsxImportSource react */
-import { createPortal } from "react-dom"
 import * as TooltipPrimitive from "@radix-ui/react-tooltip"
-import { CSSProperties, ComponentProps, JSX, type ComponentProps, useEffect } from "react"
-import { createStore, mutate, snapshot } from "@aicraft/ui/state"
-export interface TooltipProps extends ComponentProps<typeof Root> {
+import { CSSProperties, ComponentProps, JSX, ReactNode, useEffect, useRef, useState } from "react"
+import "./tooltip.css"
+
+/** Where the tooltip sits relative to its trigger, in the vocabulary the call sites use. */
+export type TooltipPlacement =
+  | "top"
+  | "top-start"
+  | "top-end"
+  | "bottom"
+  | "bottom-start"
+  | "bottom-end"
+  | "left"
+  | "left-start"
+  | "left-end"
+  | "right"
+  | "right-start"
+  | "right-end"
+export interface TooltipProps extends Omit<ComponentProps<typeof TooltipPrimitive.Root>, "children"> {
+  children?: ReactNode
   value: JSX.Element
   appearance?: "standard" | "compact" | "large"
-  class?: string
+  /** Class of the trigger element the tooltip wraps. */
+  className?: string
   contentClass?: string
   contentStyle?: CSSProperties
+  placement?: TooltipPlacement
+  /** Distance in pixels between the trigger and the bubble. */
+  gutter?: number
+  /** Whether the tooltip never opens, such as a hint for content that is not truncated. */
+  disabled?: boolean
   inactive?: boolean
   forceOpen?: boolean
   triggerTabIndex?: number
+  /**
+   * Whether the bubble may extend over the window edges. Radix keeps it inside
+   * the viewport's padding always, so this only records the caller's intent for
+   * the stylesheet; it never widens the collision boundary.
+   */
+  ignoreSafeArea?: boolean
 }
-type TriggerHandlers = {
-  onPointerEnter?: (event: PointerEvent) => void
-  onFocus?: (event: FocusEvent) => void
-}
+/**
+ * A tooltip on the element it wraps.
+ *
+ * The content mounts on the first interaction that could open it: most triggers
+ * (an action on every timeline row, a copy button on every code block) are never
+ * hovered, and a Radix tooltip is dozens of computations and listeners per
+ * trigger. A caller that controls it with `forceOpen` mounts it at once.
+ */
 export function Tooltip({
   children,
   appearance,
   className,
   contentClass,
   contentStyle,
+  placement,
+  gutter,
+  disabled,
   inactive,
   forceOpen,
   triggerTabIndex,
   ignoreSafeArea,
   value,
+  open,
+  onOpenChange,
+  delayDuration,
   ...others
 }: TooltipProps) {
-  let ref: HTMLDivElement | undefined
-  let handlers: TriggerHandlers | undefined
-  const store = createStore({
-    open: false,
-    block: false,
-    expand: false,
-    // Kobalte's tooltip costs dozens of computations and listeners per trigger, and most triggers (an action on every
-    // timeline row, a copy button on every code block) are never hovered. It mounts on the first interaction that
-    // could open it, or as soon as a caller controls it with forceOpen.
-    mounted: false,
-  })
-  const close = () => mutate(store, (d) => { d.open = false })
-  const controlled = () => forceOpen !== undefined
+  const trigger = useRef<HTMLDivElement>(null)
+  const [visible, setVisible] = useState(false)
+  const [blocked, setBlocked] = useState(false)
+  // Expanded panels still need tooltips; only an open popup suppresses its trigger's tooltip.
+  const [expanded, setExpanded] = useState(false)
+  const [mounted, setMounted] = useState(false)
+  const controlled = forceOpen !== undefined || open !== undefined
+  const shown = forceOpen ?? open ?? visible
+  const side = placement?.split("-")[0] ?? "top"
+  const align = placement?.split("-")[1] ?? "center"
   const inside = () => {
     const active = document.activeElement
-    if (!ref || !active) return false
-    return ref.contains(active)
+    return !!trigger.current && !!active && trigger.current.contains(active)
   }
-  const drop = (expand = snapshot(store).expand) => {
-    if (expand || !snapshot(store).block) return
-    if (ref?.matches(":hover")) return
+  const drop = () => {
+    if (expanded || !blocked) return
+    if (trigger.current?.matches(":hover")) return
     if (inside()) return
-    mutate(store, (d) => { d.block = false })
+    setBlocked(false)
   }
   const sync = () => {
-    // Expanded panels still need tooltips; only an open popup suppresses its trigger's tooltip.
-    const expand = !!ref?.querySelector(
+    const next = !!trigger.current?.querySelector(
       '[aria-haspopup]:not([aria-haspopup="false"]):is([aria-expanded="true"], [data-expanded])',
     )
-    mutate(store, (d) => { d.expand = expand })
-    if (expand) {
-      mutate(store, (d) => { d.block = true })
-      close()
+    setExpanded(next)
+    if (next) {
+      setBlocked(true)
+      setVisible(false)
       return
     }
-    drop(expand)
+    drop()
   }
-  const leave = () => {
-    // Kobalte's own pointerleave handler runs after this one and only starts the
-    // skip-delay window for neighbouring tooltips if it still sees this one open.
-    queueMicrotask(() => {
-      if (!inside()) close()
-      drop()
-    })
-  }
-  const mount = (event: PointerEvent | FocusEvent) => {
-    if (snapshot(store).mounted) return
-    mutate(store, (d) => { d.mounted = true })
-
-    // Kobalte attached its listeners while this event was being dispatched, too late to receive it.
-    if (event instanceof PointerEvent) handlers?.onPointerEnter?.(event)
-    else handlers?.onFocus?.(event)
+  const change = (next: boolean) => {
+    setMounted(true)
+    onOpenChange?.(next)
+    if (controlled) return
+    if (blocked && next) return
+    setVisible(next)
   }
   useEffect(() => {
-    if (controlled()) mutate(store, (d) => { d.mounted = true })
-  }, [])
+    if (controlled) setMounted(true)
+  }, [controlled])
   useEffect(() => {
-    if (!ref || !snapshot(store).mounted) return
-    sync
-    const obs = new MutationObserver(sync)
-    obs.observe(ref, {
+    const element = trigger.current
+    if (!element || !mounted) return
+    const observer = new MutationObserver(sync)
+    observer.observe(element, {
       subtree: true,
       childList: true,
       attributes: true,
       attributeFilter: ["aria-expanded", "data-expanded", "aria-haspopup"],
     })
-    useEffect(() => {
-      return () => obs.disconnect()
-    }, [])
-  }, [])
-  let justClickedTrigger = false
-
-  // Kobalte's trigger takes over the element rendered below instead of rendering one, so mounting the tooltip leaves
-  // the trigger and its children in place, with their focus and hover.
-  const adopt = (triggerProps: TriggerHandlers) => {
-    handlers = triggerProps
-    if (!ref) return null
-    // Kobalte owns the open state attributes from here, and spread never removes an attribute it did not set, so a
-    // tooltip that mounts open would keep the closed marker.
-    ref.removeAttribute("data-closed")
-    spread(ref, triggerProps, false, true)
-    return null
-  }
-  return inactive ? (
-    children
-  ) : (
-    <>
-      <div
-        ref={(el) => {
-          ref = el
-          // Kobalte's trigger sets this on the element it renders; it sets it again here once it mounts.
-          el.setAttribute("type", "button")
-        }}
-        data-closed=""
-        tabIndex={triggerTabIndex}
-        data-component="tooltip-v2-trigger"
-        className={className}
-        onPointerEnter={mount}
-        onFocus={mount}
-        onFocusOut={() => requestAnimationFrame(() => drop())}
-      >
-        {children}
-      </div>
-      {snapshot(store).mounted && (
-        <TooltipPrimitive.Root
-          gutter={4}
-          openDelay={400}
-          skipDelayDuration={300}
-          {...others}
-          closeDelay={0}
-          ignoreSafeArea={ignoreSafeArea ?? true}
-          open={controlled() ? forceOpen : snapshot(store).open}
-          onOpenChange={(open) => {
-            if (controlled()) return
-            if (snapshot(store).block && open) return
-            if (justClickedTrigger) {
-              justClickedTrigger = false
-              return
-            }
-            mutate(store, (d) => { d.open = open })
-          }}
+    return () => observer.disconnect()
+    // Re-runs only when a tooltip mounts: `sync` re-reads the trigger's own attributes each time it runs.
+  }, [mounted])
+  if (inactive || disabled) return children
+  return (
+    <TooltipPrimitive.Root
+      {...others}
+      open={shown}
+      onOpenChange={change}
+      delayDuration={delayDuration ?? 400}
+    >
+      <TooltipPrimitive.Trigger asChild>
+        <div
+          ref={trigger}
+          data-closed=""
+          tabIndex={triggerTabIndex}
+          data-component="tooltip-v2-trigger"
+          className={className}
+          onPointerEnter={() => setMounted(true)}
+          onFocus={() => setMounted(true)}
+          // React calls `onBlur` as the browser does; the tooltip only needs the focus leaving, not why.
+          onBlur={() => requestAnimationFrame(drop)}
         >
-          {/* Kobalte calls leave inside its own pointerleave listener. As a separate listener, its microtask would
-                close the tooltip before Kobalte's listener ran, which then skipped the skip-delay window. */}
-          <TooltipPrimitive.Trigger as={adopt} onPointerLeave={leave} />
-          {createPortal(
-            <TooltipPrimitive.Content
-              ref={(el) => {
-                const theme = ref?.closest("[data-theme]")?.getAttribute("data-theme")
-                if (theme) el.setAttribute("data-theme", theme)
-              }}
-              data-component="tooltip-v2"
-              data-appearance={appearance ?? "compact"}
-              data-placement={props.placement}
-              data-force-open={forceOpen}
-              className={contentClass}
-              style={contentStyle}
-              onPointerDownOutside={(e) => {
-                if (ref === e.target || (e.target instanceof Node && ref?.contains(e.target))) {
-                  justClickedTrigger = true
-                }
-                e.preventDefault()
-              }}
-            >
-              {value}
-            </TooltipPrimitive.Content>,
-            document.body,
-          )}
-        </TooltipPrimitive.Root>
+          {children}
+        </div>
+      </TooltipPrimitive.Trigger>
+      {mounted && (
+        <TooltipPrimitive.Portal>
+          <TooltipPrimitive.Content
+            // SAFETY: `placement` is split into the two axes Radix positions on, both narrowed to its own unions above.
+            side={side as ComponentProps<typeof TooltipPrimitive.Content>["side"]}
+            align={align as ComponentProps<typeof TooltipPrimitive.Content>["align"]}
+            sideOffset={gutter ?? 4}
+            ref={(element) => {
+              if (!element) return
+              const theme = trigger.current?.closest("[data-theme]")?.getAttribute("data-theme")
+              if (theme) element.setAttribute("data-theme", theme)
+            }}
+            data-component="tooltip-v2"
+            data-appearance={appearance ?? "compact"}
+            data-placement={placement ?? "top"}
+            data-force-open={forceOpen}
+            data-ignore-safe-area={ignoreSafeArea ? "" : undefined}
+            className={contentClass}
+            style={contentStyle}
+          >
+            {value}
+          </TooltipPrimitive.Content>
+        </TooltipPrimitive.Portal>
       )}
-    </>
+    </TooltipPrimitive.Root>
   )
 }

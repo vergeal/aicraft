@@ -1,11 +1,8 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
-import { Slot } from "@radix-ui/react-slot"
 import { ComponentProps } from "react"
 import { Icon, type IconProps } from "@aicraft/ui/icon"
-export interface ButtonProps
-  extends Omit<ComponentProps<typeof Slot>, "type">,
-    Pick<ComponentProps<"button">, "className" | "children" | "type"> {
+export interface ButtonProps extends Omit<ComponentProps<"button">, "type"> {
   size?: "small" | "normal" | "large"
   variant?:
     | "neutral"
@@ -20,17 +17,17 @@ export interface ButtonProps
     | "ghost-danger"
     | "loading"
   icon?: IconProps["name"]
+  type?: ComponentProps<"button">["type"]
 }
 
-// A native button with the attributes Kobalte's Button sets on one, without its per-instance computations.
-export function Button({ variant, size, icon, className, disabled, children, ...rest }: ButtonProps) {
+// A native button carrying the attributes the stylesheet and every call site already rely on.
+export function Button({ variant, size, icon, className, disabled, children, type, ...rest }: ButtonProps) {
   return (
     <button
-      // A type the caller passes in `rest` replaces this default.
-      type="button"
+      type={type ?? "button"}
       disabled={disabled}
-      data-disabled={disabled ? "" : undefined}
       {...rest}
+      data-disabled={disabled ? "" : undefined}
       data-component="button-v2"
       data-size={size || "normal"}
       data-variant={variant || "neutral"}

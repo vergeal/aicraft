@@ -1,7 +1,6 @@
-import { useEventListener } from "@aicraft/ui/react"
 /** @jsxImportSource react */
 import { clsx } from "clsx"
-import { ComponentProps, JSX, useEffect, useState } from "react"
+import { ComponentProps, JSX, useEffect, useRef, useState } from "react"
 import { FileIcon } from "@aicraft/ui/file-icon"
 import { useI18n } from "../../context/i18n"
 import { useFilteredList } from "../../hooks"
@@ -121,7 +120,7 @@ export function LineCommentEditor({
   ...rest
 }: LineCommentEditorProps) {
   const i18n = useI18n()
-  let textareaRef: HTMLTextAreaElement | undefined
+  const textareaRef = useRef<HTMLTextAreaElement>(null)
   const [mentionOpen, setMentionOpen] = useState(false)
   const [alternate, setAlternate] = useState(false)
   const canSubmit = () => !!allowEmpty || value.trim().length > 0
@@ -135,23 +134,25 @@ export function LineCommentEditor({
         : (submitLabel ?? i18n.t("ui.lineComment.submit"))
   useEffect(() => {
     if (variant !== "compact" || !alternateSubmit) return
-    const update = (event: KeyboardEvent) => setAlternate(modified(event))
+    const update = (event: globalThis.KeyboardEvent) => setAlternate(modified(event))
 
     // Capture modifier releases; the textarea stops key propagation.
-    useEventListener(document, "keydown", update, {
-      capture: true,
-    })
-    useEventListener(document, "keyup", update, {
-      capture: true,
-    })
-    useEventListener(window, "blur", () => setAlternate(false))
-  }, [])
+    document.addEventListener("keydown", update, { capture: true })
+    document.addEventListener("keyup", update, { capture: true })
+    const reset = () => setAlternate(false)
+    window.addEventListener("blur", reset)
+    return () => {
+      document.removeEventListener("keydown", update, { capture: true })
+      document.removeEventListener("keyup", update, { capture: true })
+      window.removeEventListener("blur", reset)
+    }
+  }, [variant, alternateSubmit])
   const closeMention = () => {
     setMentionOpen(false)
-    mention.clear()
+    picker.clear()
   }
   const currentMention = () => {
-    const textarea = textareaRef
+    const textarea = textareaRef.current
     if (!textarea) return
     if (!mention) return
     if (textarea.selectionStart !== textarea.selectionEnd) return
@@ -172,7 +173,7 @@ export function LineCommentEditor({
       | undefined,
   ) {
     if (!item) return
-    const textarea = textareaRef
+    const textarea = textareaRef.current
     const query = currentMention()
     if (!textarea || !query) return
     const value = `${textarea.value.slice(0, query.start)}@${item.path} ${textarea.value.slice(query.end)}`
@@ -184,7 +185,7 @@ export function LineCommentEditor({
       textarea.setSelectionRange(cursor, cursor)
     })
   }
-  const mention = useFilteredList<{
+  const picker = useFilteredList<{
     path: string
   }>({
     items: async (query) => {
@@ -207,12 +208,12 @@ export function LineCommentEditor({
       return
     }
     setMentionOpen(true)
-    mention.onInput(item.query)
+    picker.onInput(item.query)
   }
   const selectActiveMention = () => {
-    const items = mention.flat()
+    const items = picker.flat
     if (items.length === 0) return
-    const active = mention.active()
+    const active = picker.active
     selectMention(items.find((item) => item.path === active) ?? items[0])
   }
   const submit = (alternate = false) => {
@@ -226,35 +227,34 @@ export function LineCommentEditor({
     onSubmit(v)
   }
   useEffect(() => {
-    if (autoFocus === false) return
-    requestAnimationFrame(() => textareaRef?.focus())
+    if (autofocus === false) return
+    requestAnimationFrame(() => textareaRef.current?.focus())
   }, [])
+  // A compact editor grows with its content where the browser cannot size the field itself.
   useEffect(() => {
-    if (CSS.supports("field-sizing", "content")) return
-    useEffect(() => {
-      const textarea = textareaRef
-      if (variant !== "compact" || !textarea) return
-      const resize = () => {
-        // Reset before measuring so the field can shrink as well as grow.
-        textarea.style.height = "0px"
-        textarea.style.height = `${textarea.scrollHeight}px`
-      }
-      useEffect(on(() => value, resize))
-      let width = 0
-      const observer = new ResizeObserver(([entry]) => {
-        if (!entry || entry.contentRect.width === width) return
-        width = entry.contentRect.width
-        resize()
-      })
-      observer.observe(textarea)
-      useEffect(() => {
-        return () => {
-          observer.disconnect()
-          textarea.style.removeProperty("height")
-        }
-      }, [])
-    }, [])
-  }, [])
+    const textarea = textareaRef.current
+    if (CSS.supports("field-sizing", "content") || variant !== "compact" || !textarea) return
+    const resize = () => {
+      // Reset before measuring so the field can shrink as well as grow.
+      textarea.style.height = "0px"
+      textarea.style.height = `${textarea.scrollHeight}px`
+    }
+    resize()
+    let width = 0
+    const observer =
+      typeof ResizeObserver === "undefined"
+        ? undefined
+        : new ResizeObserver(([entry]) => {
+            if (!entry || entry.contentRect.width === width) return
+            width = entry.contentRect.width
+            resize()
+          })
+    observer?.observe(textarea)
+    return () => {
+      observer?.disconnect()
+      textarea.style.removeProperty("height")
+    }
+  }, [variant, value])
   return (
     <div
       {...rest}
@@ -271,9 +271,7 @@ export function LineCommentEditor({
         <div data-slot="line-comment-v2-input">
           <div data-slot="line-comment-v2-field">
             <textarea
-              ref={(el) => {
-                textareaRef = el
-              }}
+              ref={textareaRef}
               data-slot="line-comment-v2-textarea"
               data-scrollable
               aria-label={label ?? i18n.t("ui.lineComment.submit")}
@@ -283,8 +281,8 @@ export function LineCommentEditor({
               value={value}
               readOnly={submitting}
               style={{
-                "unicode-bidi": "plaintext",
-                "text-align": "start",
+                unicodeBidi: "plaintext",
+                textAlign: "start",
               }}
               onInput={(e) => {
                 onInput(e.currentTarget.value)
@@ -294,7 +292,7 @@ export function LineCommentEditor({
               onSelect={() => syncMention()}
               onKeyDown={(e) => {
                 e.stopPropagation()
-                if (e.isComposing || e.keyCode === 229) return
+                if (e.nativeEvent.isComposing || e.keyCode === 229) return
                 if (mentionOpen && !submitting) {
                   if (e.key === "Escape") {
                     e.preventDefault()
@@ -302,7 +300,7 @@ export function LineCommentEditor({
                     return
                   }
                   if (e.key === "Tab") {
-                    if (mention.flat().length === 0) return
+                    if (picker.flat.length === 0) return
                     e.preventDefault()
                     selectActiveMention()
                     return
@@ -310,8 +308,8 @@ export function LineCommentEditor({
                   const nav = e.key === "ArrowUp" || e.key === "ArrowDown" || e.key === "Enter"
                   const ctrlNav =
                     e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && (e.key === "n" || e.key === "p")
-                  if ((nav || ctrlNav) && mention.flat().length > 0) {
-                    mention.onKeyDown(e)
+                  if ((nav || ctrlNav) && picker.flat.length > 0) {
+                    picker.onKeyDown(e.nativeEvent)
                     e.preventDefault()
                     return
                   }
@@ -330,10 +328,9 @@ export function LineCommentEditor({
                 }
               }}
             />
-            {!submitting && mentionOpen && mention.flat().length > 0 && (
+            {!submitting && mentionOpen && picker.flat.length > 0 && (
               <div data-slot="line-comment-v2-mention-list">
-                {mention
-                  .flat()
+                {picker.flat
                   .slice(0, 10)
                   .map((item) => {
                     const directory = item.path.endsWith("/") ? item.path : pathDirectory(item.path)
@@ -342,9 +339,9 @@ export function LineCommentEditor({
                       <button
                         type="button"
                         data-slot="line-comment-v2-mention-item"
-                        data-active={mention.active() === item.path ? "" : undefined}
+                        data-active={picker.active === item.path ? "" : undefined}
                         onMouseDown={(event) => event.preventDefault()}
-                        onMouseEnter={() => mention.setActive(item.path)}
+                        onMouseEnter={() => picker.setActive(item.path)}
                         onClick={() => selectMention(item)}
                       >
                         <FileIcon
@@ -414,10 +411,10 @@ export function LineCommentEditor({
                 }}
                 onClick={(event) => {
                   if (compactCancel() && !alternateActive()) return onCancel()
-                  submit(alternateActive() || modified(event))
+                  submit(alternateActive() || modified(event.nativeEvent))
                 }}
                 onKeyDown={(event) => {
-                  if (event.isComposing) return
+                  if (event.nativeEvent.isComposing) return
                   if (event.key === "Enter" && modified(event) && alternateSubmit) {
                     event.preventDefault()
                     event.stopPropagation()
@@ -440,7 +437,7 @@ export function LineCommentEditor({
               <Button type="button" size="small" variant="ghost" onClick={() => onCancel()}>
                 {cancelLabel ?? i18n.t("ui.lineComment.cancel")}
               </Button>
-              <Button type="button" size="small" variant="contrast" disabled={!canSubmit()} onClick={submit}>
+              <Button type="button" size="small" variant="contrast" disabled={!canSubmit()} onClick={() => submit()}>
                 {submitLabel ?? i18n.t("ui.lineComment.submit")}
               </Button>
             </div>
@@ -450,6 +447,6 @@ export function LineCommentEditor({
     </div>
   )
 }
-function modified(event: Pick<KeyboardEvent, "metaKey" | "ctrlKey" | "altKey" | "shiftKey">) {
+function modified(event: Pick<globalThis.KeyboardEvent, "metaKey" | "ctrlKey" | "altKey" | "shiftKey">) {
   return (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey
 }

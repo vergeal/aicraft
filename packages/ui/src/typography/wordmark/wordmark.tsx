@@ -2,7 +2,7 @@
 import { clsx } from "clsx"
 import { ComponentProps, useId } from "react"
 export function Wordmark(
-  props: Pick<ComponentProps<"svg">, "class"> & {
+  props: Pick<ComponentProps<"svg">, "className"> & {
     fade?: boolean
     muted?: boolean
     outline?: boolean
@@ -16,7 +16,7 @@ export function Wordmark(
       viewBox="0 0 720 129"
       fill="none"
       className={clsx({
-        [props.class ?? ""]: !!props.class,
+        [props.className ?? ""]: !!props.className,
         "overflow-visible [&_path]:[vector-effect:non-scaling-stroke]": props.outline,
       })}
     >
@@ -64,7 +64,7 @@ export function Wordmark(
         </g>
       </g>
       <defs>
-        <mask id={mask} style="mask-type:alpha" maskUnits="userSpaceOnUse" x="0" y="0" width="720" height="129">
+        <mask id={mask} style={{ maskType: "alpha" }} maskUnits="userSpaceOnUse" x="0" y="0" width="720" height="129">
           <rect width="720" height="129" fill={`url(#${maskGradient})`} />
         </mask>
         <linearGradient id={maskGradient} x1="360" y1="68" x2="360" y2="129" gradientUnits="userSpaceOnUse">

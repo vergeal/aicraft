@@ -5,7 +5,6 @@ export function TabStateIndicator({ className, width, height, ...rest }: Compone
     <svg
       {...rest}
       className={className}
-      classList={classList}
       width={width ?? 16}
       height={height ?? 16}
       viewBox="0 0 16 16"

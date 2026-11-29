@@ -1,6 +1,5 @@
 /** @jsxImportSource react */
-import { ComponentProps, JSX, useEffect } from "react"
-import { createStore, mutate, snapshot } from "@aicraft/ui/state"
+import { ComponentProps, PointerEvent, UIEvent, useEffect, useRef, useState } from "react"
 /**
  * A scroll container for menus, popovers and dialog lists. It hides the native scrollbar and draws the shared thumb
  * over the content, so rows keep equal start and end padding whether or not the list overflows. Touch devices and
@@ -16,97 +15,107 @@ export function MenuScroll({
 }: Omit<ComponentProps<"div">, "ref" | "onScroll" | "onFocusIn"> & {
   viewportClass?: string
   viewportRef?: (element: HTMLDivElement) => void
-  onScroll?: JSX.EventHandler<HTMLDivElement, Event>
+  onScroll?: (event: UIEvent<HTMLDivElement>) => void
 }) {
-  const store = createStore({
-    size: 0,
-    start: 4,
-    overflow: false,
-    scrolling: false,
-  })
-  let viewport!: HTMLDivElement
-  let content!: HTMLDivElement
-  let idle: ReturnType<typeof setTimeout> | undefined
+  const viewport = useRef<HTMLDivElement>(null)
+  const content = useRef<HTMLDivElement>(null)
+  const idle = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const [size, setSize] = useState(0)
+  const [start, setStart] = useState(4)
+  const [overflow, setOverflow] = useState(false)
+  const [scrolling, setScrolling] = useState(false)
+  const [grab, setGrab] = useState<number>()
   const measure = () => {
-    const track = Math.max(0, viewport.clientHeight - 8)
-    const size = Math.min(track, Math.max(24, (viewport.clientHeight / Math.max(1, viewport.scrollHeight)) * track))
-    const max = viewport.scrollHeight - viewport.clientHeight
-    setState({
-      size,
-      start: 4 + (max > 0 ? (viewport.scrollTop / max) * (track - size) : 0),
-      overflow: max > 0,
-    })
-    if (max <= 0) mutate(store, (d) => { d.grab = undefined })
+    const element = viewport.current
+    if (!element) return
+    const track = Math.max(0, element.clientHeight - 8)
+    const next = Math.min(track, Math.max(24, (element.clientHeight / Math.max(1, element.scrollHeight)) * track))
+    const max = element.scrollHeight - element.clientHeight
+    setSize(next)
+    setStart(4 + (max > 0 ? (element.scrollTop / max) * (track - next) : 0))
+    setOverflow(max > 0)
+    if (max <= 0) setGrab(undefined)
   }
-  useEffect(() => useResizeObserver([viewport, content], measure), [])
   useEffect(() => {
-    return () => clearTimeout(idle)
+    if (typeof ResizeObserver === "undefined") return
+    const element = viewport.current
+    if (!element) return
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    if (content.current) observer.observe(content.current)
+    return () => observer.disconnect()
   }, [])
+  useEffect(() => {
+    return () => clearTimeout(idle.current)
+  }, [])
+  const moveThumb = (event: PointerEvent<HTMLDivElement>) => {
+    const element = viewport.current
+    if (grab === undefined || !element) return
+    const travel = element.clientHeight - 8 - size
+    if (travel <= 0) return
+    element.scrollTop =
+      ((event.clientY - element.getBoundingClientRect().top - 4 - grab) / travel) *
+      (element.scrollHeight - element.clientHeight)
+  }
   return (
     <div
       data-component="menu-scroll"
-      data-scrolling={snapshot(store).scrolling ? "" : undefined}
-      data-dragging={snapshot(store).grab !== undefined ? "" : undefined}
+      data-scrolling={scrolling ? "" : undefined}
+      data-dragging={grab !== undefined ? "" : undefined}
       className={className}
     >
       <div
         data-slot="menu-scroll-viewport"
         {...rest}
         ref={(element) => {
-          viewport = element
-          viewportRef?.(element)
+          viewport.current = element
+          if (element) viewportRef?.(element)
         }}
         data-scrollable
         className={viewportClass}
         onScroll={(event) => {
           measure()
           // Keyboard navigation scrolls without hovering, so the thumb also shows while the list scrolls.
-          mutate(store, (d) => { d.scrolling = true })
-          clearTimeout(idle)
-          idle = setTimeout(() => mutate(store, (d) => { d.scrolling = false }), 800)
+          setScrolling(true)
+          clearTimeout(idle.current)
+          idle.current = setTimeout(() => setScrolling(false), 800)
           onScroll?.(event)
         }}
-        // Kobalte menus focus items without scrolling and scroll their own content, which no longer overflows here.
-        onFocusIn={(event) => {
-          if (event.target !== viewport)
-            event.target.scrollIntoView({
+        // Radix focuses items with `scrollIntoView`, but a menu that is itself the scroll container needs the row
+        // scrolled here, where the viewport, not the content, owns the scroll position.
+        onFocus={(event) => {
+          if (event.target !== viewport.current)
+            (event.target as HTMLElement).scrollIntoView({
               block: "nearest",
               inline: "nearest",
             })
         }}
       >
-        <div ref={(el) => { if (el) content = el }} data-slot="menu-scroll-content">
+        <div ref={content} data-slot="menu-scroll-content">
           {children}
         </div>
       </div>
-      {snapshot(store).overflow && (
+      {overflow && (
         <div
           data-slot="menu-scroll-thumb"
           aria-hidden="true"
           style={{
-            height: `${snapshot(store).size}px`,
-            transform: `translateY(${snapshot(store).start}px)`,
+            height: `${size}px`,
+            transform: `translateY(${start}px)`,
           }}
           onPointerDown={(event) => {
             if (event.button !== 0) return
             event.preventDefault()
             event.stopPropagation()
-            mutate(store, (d) => { d.grab = event.clientY - event.currentTarget.getBoundingClientRect().top })
+            setGrab(event.clientY - event.currentTarget.getBoundingClientRect().top)
             event.currentTarget.setPointerCapture(event.pointerId)
           }}
-          onPointerMove={(event) => {
-            if (snapshot(store).grab === undefined) return
-            const travel = viewport.clientHeight - 8 - snapshot(store).size
-            if (travel <= 0) return
-            viewport.scrollTop =
-              ((event.clientY - viewport.getBoundingClientRect().top - 4 - snapshot(store).grab) / travel) *
-              (viewport.scrollHeight - viewport.clientHeight)
-          }}
+          onPointerMove={moveThumb}
           onPointerUp={(event) => {
-            if (snapshot(store).grab === undefined) return
+            if (grab === undefined) return
             event.currentTarget.releasePointerCapture(event.pointerId)
           }}
-          onLostPointerCapture={() => setState("grab", undefined)}
+          onLostPointerCapture={() => setGrab(undefined)}
         />
       )}
     </div>

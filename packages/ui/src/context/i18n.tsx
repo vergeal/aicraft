@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
-import { createContext, useContext } from "react"
-import { Accessor, I18nProvider, ParentProps } from "@aicraft/ui/react"
+import { createContext, useContext, useMemo } from "react"
+import { ParentProps } from "../react"
 import { Key, LocaleKey, PluralCategory, PluralKey, PluralLookupKey, dict as en } from "../i18n/en"
 export type UiI18nKey = Key
 export type UiI18nPluralKey = PluralKey
@@ -12,8 +12,10 @@ export type UiI18nOrdinaryKey = UiTranslationKey<UiI18nKey>
 export type UiI18nParams = Record<string, string | number | boolean>
 export type UiTranslate = <Value extends string>(key: UiTranslationKey<Value>, params?: UiI18nParams) => string
 export type UiI18nSource = {
-  locale: Accessor<string>
-  layoutLocale?: Accessor<string>
+  /** The active locale. A getter, because translators read it after mount rather than during render. */
+  locale: () => string
+  /** The locale the page lays out in, when it differs from `locale` (a translated name in an English layout). */
+  layoutLocale?: () => string
   t: UiTranslate
   plural: (key: UiI18nPluralKey, count: number, params?: UiI18nParams) => string
   pluralForm?: (key: UiI18nPluralKey, category: UiPluralCategory, params?: UiI18nParams) => string
@@ -109,17 +111,31 @@ const fallbackSource: UiI18nSource = {
 }
 const fallback = createUiI18n(fallbackSource)
 const Context = createContext<UiI18n>(fallback)
+/**
+ * The UI's translations. Radix takes its reading direction from `dir` on the
+ * element that contains the portalled content, so the layout locale is applied
+ * there rather than through a provider of its own.
+ */
 function UiI18nProvider(
   props: ParentProps<{
     value: UiI18nSource
   }>,
 ) {
-  const value = createUiI18n(props.value)
+  const value = useMemo(() => createUiI18n(props.value), [props.value])
+  const direction = isRightToLeft((value.layoutLocale ?? value.locale)())
   return (
-    <I18nProvider locale={(value.layoutLocale ?? value.locale)()}>
-      <Context.Provider value={value}>{props.children}</Context.Provider>
-    </I18nProvider>
+    <Context.Provider value={value}>
+      <div dir={direction ? "rtl" : undefined} style={{ display: "contents" }}>
+        {props.children}
+      </div>
+    </Context.Provider>
   )
+}
+
+/** Locales whose script reads right to left; the same set the i18n bridge reports. */
+const RIGHT_TO_LEFT = new Set(["ar", "he", "ur", "pa", "fa", "dv"])
+function isRightToLeft(locale: string) {
+  return RIGHT_TO_LEFT.has(locale.toLowerCase().split("-")[0] ?? "")
 }
 export { UiI18nProvider as I18nProvider }
 export function useI18n() {

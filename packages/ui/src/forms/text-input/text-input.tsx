@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
-import { ComponentProps, JSX } from "react"
+import { ComponentProps, JSX, MouseEventHandler } from "react"
 import { Icon } from "@aicraft/ui/icon"
 import { useI18n } from "../../context/i18n"
 export interface TextInputProps extends Omit<ComponentProps<"input">, "type"> {
@@ -18,8 +18,8 @@ export interface TextInputProps extends Omit<ComponentProps<"input">, "type"> {
   copyLabel?: string
   /** Accessible label for the clear button. */
   clearLabel?: string
-  onCopyClick?: (event: MouseEvent) => void
-  onClearClick?: (event: MouseEvent) => void
+  onCopyClick?: MouseEventHandler<HTMLButtonElement>
+  onClearClick?: MouseEventHandler<HTMLButtonElement>
   /** Apply tabular numerals to the field value. */
   numeric?: boolean
   /** Error styling for the field and value text. */

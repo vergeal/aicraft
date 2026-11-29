@@ -2,6 +2,7 @@
 import { clsx } from "clsx"
 import { ComponentProps, CSSProperties } from "react"
 import { syncSpinPhase } from "../../hooks/spin-phase"
+type StyleVariables = Record<`--${string}`, string | number | undefined>
 /**
  * Four blurred copies under a solid core give a glowing orb. Geometry and blur radius scale from one size variable,
  * so the same shape reads at 12px and at 96px.
@@ -24,10 +25,12 @@ export function GlowOrb(
       data-component={props["data-component"] ?? "glow-orb"}
       data-slot="glow-orb"
       className={clsx(className)}
-      style={{
-        ...style,
-        "--glow-orb-size": size === undefined ? undefined : `${size}px`,
-      }}
+      style={
+        {
+          ...style,
+          "--glow-orb-size": size === undefined ? undefined : `${size}px`,
+        } as CSSProperties & StyleVariables
+      }
     >
       <span />
       <span />

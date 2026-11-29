@@ -1,8 +1,10 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
-import { ComponentProps } from "react"
+import { ComponentProps, CSSProperties } from "react"
 import { Icon, type IconProps } from "@aicraft/ui/icon"
 type Variant = "normal" | "error" | "warning" | "success" | "info"
+/** A `--custom-property` and its value, which `CSSProperties` types but does not accept as a key. */
+type StyleVariables = Record<`--${string}`, string | number | undefined>
 export interface CardProps extends ComponentProps<"div"> {
   variant?: Variant
 }
@@ -25,21 +27,15 @@ function pick(variant: Variant) {
   if (variant === "info") return "help" as const
   return
 }
-function mix(style: ComponentProps<"div">["style"], value?: string) {
-  if (!value) return style
-  if (!style)
-    return {
-      "--card-accent": value,
-    }
-  if (typeof style === "string") return `${style};--card-accent:${value};`
+function mix(style: CSSProperties | undefined, value?: string): CSSProperties {
+  if (!value) return style ?? {}
   return {
-    ...(style as Record<string, string | number>),
+    ...style,
     "--card-accent": value,
-  }
+  } as CSSProperties & StyleVariables
 }
-export function Card({ variant = "normal", style, className, ...rest }: CardProps) {
-  const accent = () => {
-    const v = variant
+export function Card({ variant = "normal", style, className, children, ...rest }: CardProps) {
+  const accent = (v: Variant) => {
     if (v === "error") return "var(--v2-state-fg-danger)"
     if (v === "warning") return "var(--icon-warning-active)"
     if (v === "success") return "var(--icon-success-active)"
@@ -47,34 +43,20 @@ export function Card({ variant = "normal", style, className, ...rest }: CardProp
     return
   }
   return (
-    <div
-      {...rest}
-      data-component="card"
-      data-variant={variant}
-      style={mix(style, accent())}
-      className={clsx(className)}
-    >
+    <div {...rest} data-component="card" data-variant={variant} style={mix(style, accent(variant))} className={clsx(className)}>
       {children}
     </div>
   )
 }
 export function CardTitle({ variant = "normal", icon, className, children, ...rest }: CardTitleProps) {
-  const show = () => icon !== false && icon !== null
-  const name = () => {
-    if (icon === false || icon === null) return
-    if (typeof icon === "string") return icon
-    return pick(variant ?? "normal")
-  }
-  const placeholder = () => !name()
+  const show = icon !== false && icon !== null
+  const name = !show ? undefined : typeof icon === "string" ? icon : pick(variant)
+  const placeholder = !name
   return (
-    <div
-      {...rest}
-      data-slot="card-title"
-      className={clsx(className)}
-    >
-      {show() && (
-        <span data-slot="card-title-icon" data-placeholder={placeholder() || undefined}>
-          <Icon name={name() ?? "dash"} size="small" />
+    <div {...rest} data-slot="card-title" className={clsx(className)}>
+      {show && (
+        <span data-slot="card-title-icon" data-placeholder={placeholder || undefined}>
+          <Icon name={name ?? "dash"} size="small" />
         </span>
       )}
       {children}
@@ -83,22 +65,14 @@ export function CardTitle({ variant = "normal", icon, className, children, ...re
 }
 export function CardDescription({ className, children, ...rest }: ComponentProps<"div">) {
   return (
-    <div
-      {...rest}
-      data-slot="card-description"
-      className={clsx(className)}
-    >
+    <div {...rest} data-slot="card-description" className={clsx(className)}>
       {children}
     </div>
   )
 }
 export function CardActions({ className, children, ...rest }: ComponentProps<"div">) {
   return (
-    <div
-      {...rest}
-      data-slot="card-actions"
-      className={clsx(className)}
-    >
+    <div {...rest} data-slot="card-actions" className={clsx(className)}>
       {children}
     </div>
   )

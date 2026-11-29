@@ -42,7 +42,7 @@
   pointer-events: none;
 
   animation: tooltipV2In 120ms ease-out;
-  transform-origin: var(--kb-tooltip-content-transform-origin);
+  transform-origin: var(--radix-popper-transform-origin);
 
   &[data-closed] {
     animation: tooltipV2Out 80ms ease-in forwards;

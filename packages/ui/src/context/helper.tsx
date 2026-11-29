@@ -1,6 +1,22 @@
 /** @jsxImportSource react */
-import { createContext, useContext, useMemo } from "react"
-import { Accessor, ParentProps } from "@aicraft/ui/react"
+import { createContext, useContext } from "react"
+import { ParentProps } from "../react"
+type Ready = {
+  ready?: boolean | (() => boolean)
+}
+/**
+ * A context whose provider builds its value from a hook body.
+ *
+ * `init` is called on every render, like any other hook: the providers built on
+ * this helper keep their own state, effects and subscriptions inside it, so
+ * calling it once would break the rules of hooks and freeze whatever it read.
+ * The value it returns is therefore new on each render, which is what a
+ * hook-backed context means in React — consumers re-render with it.
+ *
+ * The `gate` option renders nothing until the value reports itself ready; a
+ * `ready` getter is re-read on every render so a value that becomes ready later
+ * still opens.
+ */
 export function createSimpleContext<T, Props extends Record<string, any>>(
   input: {
     name: string
@@ -15,27 +31,16 @@ export function createSimpleContext<T, Props extends Record<string, any>>(
         gate?: boolean
       }),
 ) {
-  const ctx = createContext<T>()
+  const ctx = createContext<T | undefined>(undefined)
   return {
     context: ctx,
     provider: (props: ParentProps<Props>) => {
-      const init = input.init(props)
+      const value = (input.init as (input: Props) => T)(props)
       const gate = input.gate ?? true
-      if (!gate) {
-        return <ctx.Provider value={init}>{props.children}</ctx.Provider>
-      }
-
-      // Access init.ready inside the memo to make it reactive for getter properties
-      const isReady = useMemo(() => {
-        // SAFETY: contexts whose value has `ready` must pass `gate`, and their `ready` is a boolean or its accessor.
-        const ready = (
-          init as {
-            ready?: Accessor<boolean> | boolean
-          }
-        ).ready
-        return ready === undefined || (ready instanceof Function ? ready() : ready)
-      }, [])
-      return isReady && <ctx.Provider value={init}>{props.children}</ctx.Provider>
+      const ready = value as Ready
+      const isReady =
+        !gate || ready.ready === undefined || (ready.ready instanceof Function ? ready.ready() : ready.ready)
+      return isReady ? <ctx.Provider value={value}>{props.children}</ctx.Provider> : null
     },
     use() {
       const value = useContext(ctx)

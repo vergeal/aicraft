@@ -27,7 +27,7 @@ export function SelectionIndicator(props: {
   selector: string
   /** The attribute that row toggles, watched so a keyboard or pointer move repositions the indicator. */
   attribute: string
-  class?: string
+  className?: string
 }) {
   const [bounds, setBounds] = useState<Bounds>()
   const [target, setTarget] = useState<HTMLElement>()
@@ -127,7 +127,7 @@ export function SelectionIndicator(props: {
       data-slot="selection-indicator"
       data-visible={bounds ? "" : undefined}
       data-animated={animated ? "" : undefined}
-      className={props.class}
+      className={props.className}
       style={style()}
     />
   )

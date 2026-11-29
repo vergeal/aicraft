@@ -18,7 +18,7 @@
 
   /* Grow out of the trigger the way a macOS popover does: no fade from nothing, just a short
      scale-and-rise that settles fast. The origin comes from Kobalte's popper placement. */
-  transform-origin: var(--kb-popover-content-transform-origin, center);
+  transform-origin: var(--radix-popper-transform-origin, center);
   animation: popover-v2-in 150ms cubic-bezier(0.22, 1, 0.36, 1);
 
   &:focus-within {

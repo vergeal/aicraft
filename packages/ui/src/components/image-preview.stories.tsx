@@ -50,7 +50,7 @@ export const Basic = {
     const dialog = useDialog()
     const src = "https://placehold.co/640x360/png"
     const open = () => dialog.show(() => <mod.ImagePreview src={src} alt="Preview" />)
-    onMount(open)
+    useEffect(open, [])
     return (
       <Button variant="neutral" onClick={open}>
         Open image preview
@@ -65,7 +65,7 @@ export const Screenshot = {
     const dialog = useDialog()
     const src = screenshot()
     const open = () => dialog.show(() => <mod.ImagePreview src={src} alt="Editor screenshot" />)
-    onMount(open)
+    useEffect(open, [])
     return (
       <Button variant="neutral" onClick={open}>
         Open screenshot preview

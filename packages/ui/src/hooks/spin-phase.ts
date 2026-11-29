@@ -19,18 +19,23 @@ const visibility =
         }),
       )
 
-/** Use as a `ref` on a looping indicator so every instance on screen shares one phase and pauses while hidden. */
-export function syncSpinPhase(el: Element) {
+/**
+ * Use as a `ref` on a looping indicator so every instance on screen shares one
+ * phase and pauses while hidden.
+ *
+ * The returned function is React 19's ref cleanup: it runs when the element
+ * leaves, which is where the observers stop watching it.
+ */
+export function syncSpinPhase(el: Element | null) {
+  if (!el) return
   resize?.observe(el)
   visibility?.observe(el)
   // Turning reduced motion back off restarts the animation without resizing anything.
   el.addEventListener("animationstart", () => pinVisible(el))
-  useEffect(() => {
-    return () => {
-      resize?.unobserve(el)
-      visibility?.unobserve(el)
-    }
-  }, [])
+  return () => {
+    resize?.unobserve(el)
+    visibility?.unobserve(el)
+  }
 }
 
 // Setting the start time of a paused CSS animation resumes it and makes it ignore `animation-play-state` from then on,

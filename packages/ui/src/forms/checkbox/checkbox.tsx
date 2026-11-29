@@ -5,9 +5,12 @@ import type { ComponentProps, ReactNode } from "react"
 import "./checkbox.css"
 import "./checkbox-compact.css"
 
-export interface CheckboxProps extends Omit<ComponentProps<typeof CheckboxPrimitive.Root>, "className" | "children"> {
+export interface CheckboxProps
+  extends Omit<ComponentProps<typeof CheckboxPrimitive.Root>, "className" | "children"> {
   /** `compact` is the design system checkbox; `standard` keeps the legacy look. */
   appearance?: "standard" | "compact"
+  /** The row's text. `children` is the same slot, kept because both spellings are in use. */
+  label?: ReactNode
   /** Background of the compact control. */
   surface?: "base" | "layer-1"
   hideLabel?: boolean

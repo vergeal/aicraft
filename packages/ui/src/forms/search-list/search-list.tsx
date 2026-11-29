@@ -1,40 +1,39 @@
 /** @jsxImportSource react */
-import { JSX, createContext, useContext, useEffect, useMemo } from "react";
-import { Icon } from "@aicraft/ui/icon";
-import { MenuScroll } from "../../components/menu-scroll";
-import { SelectionIndicator } from "../../components/selection-indicator";
-import { TextInput } from "../text-input/text-input";
-import { createTypeahead } from "../typeahead/controller";
-import { searchListMove, searchListTarget } from "./navigation";
+import { Fragment, JSX, createContext, useContext, useEffect, useMemo, useRef } from "react"
+import { Icon } from "@aicraft/ui/icon"
+import { useResizeObserver } from "../../react"
+import { MenuScroll } from "../../components/menu-scroll"
+import { SelectionIndicator } from "../../components/selection-indicator"
+import { TextInput } from "../text-input/text-input"
+import { createTypeahead } from "../typeahead/controller"
+import { searchListMove, searchListTarget } from "./navigation"
 /** Attributes for a row's element: spread them, then override a handler to change what the pointer does. */
 export type SearchListRow = {
-  id: string;
-  role: "option";
-  "aria-selected": boolean;
-  "data-slot": "search-list-row";
-  "data-active": "" | undefined;
-  onMouseMove: (event: MouseEvent) => void;
-  onMouseDown: (event: MouseEvent) => void;
-  onClick: () => void;
-};
+  id: string
+  role: "option"
+  "aria-selected": boolean
+  "data-slot": "search-list-row"
+  "data-active": "" | undefined
+  onMouseMove: (event: React.MouseEvent) => void
+  onMouseDown: (event: React.MouseEvent) => void
+  onClick: () => void
+}
 
 /** Attributes for the input of a field passed as `field`: spread them onto it. */
 export type SearchListField = {
-  role: "combobox";
-  "aria-expanded": boolean;
-  "aria-autocomplete": "list";
-  "aria-controls": string | undefined;
-  "aria-activedescendant": string | undefined;
-  onInput: (event: InputEvent & {
-    currentTarget: HTMLInputElement;
-  }) => void;
-  onKeyDown: (event: KeyboardEvent) => void;
-};
+  role: "combobox"
+  "aria-expanded": boolean
+  "aria-autocomplete": "list"
+  "aria-controls": string | undefined
+  "aria-activedescendant": string | undefined
+  onInput: (event: React.FormEvent<HTMLInputElement>) => void
+  onKeyDown: (event: React.KeyboardEvent<HTMLInputElement>) => void
+}
 export type SearchListHandle<T> = {
-  active: () => T | undefined;
-  setActive: (key: string | undefined) => void;
-};
-const QueryContext = createContext<() => string>(() => "");
+  active: () => T | undefined
+  setActive: (key: string | undefined) => void
+}
+const QueryContext = createContext("")
 
 /**
  * A search field over sectioned results. Rows that share a `section` key list together under one header, which sticks
@@ -43,263 +42,290 @@ const QueryContext = createContext<() => string>(() => "");
  * A page can keep its own field through `field` and float the results beneath it with `popover`.
  */
 export function SearchList<T>(props: {
-  query: string;
-  onQuery: (query: string) => void;
-  placeholder: string;
+  query: string
+  onQuery: (query: string) => void
+  placeholder: string
   /** The results' accessible name; the placeholder by default. */
-  label?: string;
+  label?: string
   /** Controls after the field, such as icon buttons. */
-  trailing?: JSX.Element;
+  trailing?: JSX.Element
   /** A search field of the page's own in place of the built-in one. */
-  field?: (field: SearchListField) => JSX.Element;
+  field?: (field: SearchListField) => JSX.Element
   /** Whether the results show. Closed, only the field remains and the list leaves keys to the page. On by default. */
-  open?: boolean;
+  open?: boolean
   /** Float the results beneath the field on a raised surface, over what follows it. */
-  popover?: boolean;
-  items: T[];
-  key: (item: T) => string;
-  section?: (item: T) => string;
+  popover?: boolean
+  items: T[]
+  key: (item: T) => string
+  section?: (item: T) => string
   /** Rows that show the same thing in two sections. ↑/↓ step past a copy, so the highlight always lands somewhere new. */
-  same?: (a: T, b: T) => boolean;
+  same?: (a: T, b: T) => boolean
   /** A section's header, from its first row. */
-  header?: (item: T) => JSX.Element;
+  header?: (item: T) => JSX.Element
   /** Shown in place of the rows when there are none. */
-  empty: JSX.Element;
+  empty: JSX.Element
   /** A note beneath the rows, such as a hint that more results are hidden. */
-  footer?: JSX.Element;
+  footer?: JSX.Element
   /** Where the results start scrolled each time they mount, such as a position kept from an earlier visit. */
-  scrollTop?: number;
-  onScroll?: (scrollTop: number) => void;
-  onSelect: (item: T) => void;
-  onActive?: (item: T | undefined) => void;
+  scrollTop?: number
+  onScroll?: (scrollTop: number) => void
+  onSelect: (item: T) => void
+  onActive?: (item: T | undefined) => void
   /** Runs before the list's own keys; call `preventDefault` to claim one. */
-  onKeyDown?: (event: KeyboardEvent, active: T | undefined) => void;
-  onClose?: () => void;
-  ref?: (handle: SearchListHandle<T>) => void;
-  class?: string;
-  /** A row. `item` stays current while results with the same key replace it, so the row keeps its element. */
-  children: (item: () => T, row: SearchListRow) => JSX.Element;
+  onKeyDown?: (event: React.KeyboardEvent, active: T | undefined) => void
+  onClose?: () => void
+  ref?: (handle: SearchListHandle<T>) => void
+  className?: string
+  /** A row's contents. `item` is a getter because the same row element outlives the item object it shows while results
+   * for one key replace each other. The caller renders the element and spreads `row` onto it, so the listbox has no
+   * wrapper between itself and its options. */
+  children: (item: () => T, row: SearchListRow) => JSX.Element
 }) {
-  let viewport: HTMLDivElement | undefined;
-  let results: HTMLDivElement | undefined;
-  const sectionOf = (item: T) => props.section?.(item) ?? "";
+  const open = props.open ?? true
+  const viewport = useRef<HTMLDivElement>(null)
+  const results = useRef<HTMLDivElement>(null)
+  const sectionOf = (item: T) => props.section?.(item) ?? ""
   // Sections in the order their first row arrives; rows then list section by section, which is also the arrow order.
   const groups = useMemo(() => {
-    const all = new Map<string, T[]>();
-    props.items.forEach(item => {
-      const list = all.get(sectionOf(item));
-      if (list) list.push(item);else all.set(sectionOf(item), [item]);
-    });
-    return all;
-  }, []);
-  const rows = useMemo(() => [...groups.values()].flat(), [groups]);
-  const byKey = useMemo(() => new Map(rows.map(item => [props.key(item), item] as const)), [rows]);
-  const sectionKeys = useMemo(previous => stable(previous, [...groups.keys()]), [groups]);
+    const all = new Map<string, T[]>()
+    for (const item of props.items) {
+      const section = sectionOf(item)
+      const list = all.get(section)
+      if (list) list.push(item)
+      else all.set(section, [item])
+    }
+    return all
+  }, [props.items])
+  const rows = useMemo(() => [...groups.values()].flat(), [groups])
+  const byKey = useMemo(() => new Map(rows.map((item) => [props.key(item), item] as const)), [rows])
+  const sectionKeys = [...groups.keys()]
   const typeahead = createTypeahead<T>({
     items: rows,
-    key: item => props.key(item),
-    onSelect: item => props.onSelect(item),
-    onClose: props.onClose && (() => props.onClose?.())
-  });
-  const activeKey = useMemo(() => {
-    const item = typeahead.activeItem();
-    return item === undefined ? undefined : props.key(item);
-  }, []);
+    key: (item) => props.key(item),
+    onSelect: (item) => props.onSelect(item),
+    onClose: props.onClose ? () => props.onClose?.() : undefined,
+  })
+  const activeKey = typeahead.activeItem === undefined ? undefined : props.key(typeahead.activeItem)
+  const sections = useRef<{ top: number; bottom: number; header: number }[]>([])
 
   // The first row shows from the top, so its header is never hidden; any other row scrolls in only as far as needed.
   const reveal = () => {
-    const item = typeahead.activeItem();
-    if (!viewport) return;
-    if (item === undefined || item === rows[0]) return viewport.scrollTo({
-      top: 0
-    });
-    document.getElementById(typeahead.optionID(item))?.scrollIntoView({
-      block: "nearest"
-    });
-  };
+    const item = typeahead.activeItem
+    if (!viewport.current) return
+    if (item === undefined || item === rows[0]) {
+      viewport.current.scrollTo({ top: 0 })
+      return
+    }
+    document.getElementById(typeahead.optionID(item))?.scrollIntoView({ block: "nearest" })
+  }
 
   // Rows fade out where they run under the top header or past the bottom edge. Each fade reaches full strength once
   // 15 px is hidden, so it eases in with the scroll. The top fade follows the header over the topmost section and
   // measures what that section has hidden, so a header that pushes the last one away starts clear again. Sections are
   // measured when the list lays out, so scrolling only does arithmetic.
-  let sections: {
-    top: number;
-    bottom: number;
-    header: number;
-  }[] = [];
   const edges = () => {
-    if (!viewport) return;
-    const scroll = viewport.scrollTop;
-    const strength = (hidden: number) => String(Math.min(1, Math.max(0, hidden / 15)));
-    const current = sections.findLast(section => section.top - scroll < section.header);
+    const element = viewport.current
+    if (!element) return
+    const scroll = element.scrollTop
+    const strength = (hidden: number) => String(Math.min(1, Math.max(0, hidden / 15)))
+    const current = sections.current.findLast((section) => section.top - scroll < section.header)
 
     // A stuck header sits at the top until its section's end pushes it up.
-    const offset = current?.header ? Math.min(Math.max(current.top - scroll, 0) + current.header, current.bottom - scroll) : 0;
-    viewport.style.setProperty("--search-list-fade-offset", `${Math.max(0, offset)}px`);
-    viewport.style.setProperty("--search-list-fade-top", strength(current ? scroll - current.top : 0));
-    viewport.style.setProperty("--search-list-fade-bottom", strength(viewport.scrollHeight - viewport.clientHeight - scroll));
-  };
+    const offset = current?.header
+      ? Math.min(Math.max(current.top - scroll, 0) + current.header, current.bottom - scroll)
+      : 0
+    element.style.setProperty("--search-list-fade-offset", `${Math.max(0, offset)}px`)
+    element.style.setProperty("--search-list-fade-top", strength(current ? scroll - current.top : 0))
+    element.style.setProperty(
+      "--search-list-fade-bottom",
+      strength(element.scrollHeight - element.clientHeight - scroll),
+    )
+  }
   const measure = () => {
-    if (!viewport) return;
-    const origin = viewport.getBoundingClientRect().top - viewport.scrollTop;
-    sections = [...viewport.querySelectorAll<HTMLElement>('[data-slot="search-list-section"]')].map(section => {
-      const rect = section.getBoundingClientRect();
+    const element = viewport.current
+    if (!element) return
+    const origin = element.getBoundingClientRect().top - element.scrollTop
+    sections.current = [...element.querySelectorAll<HTMLElement>('[data-slot="search-list-section"]')].map((section) => {
+      const rect = section.getBoundingClientRect()
 
       // A sticky header stays inside its section's content box, so the section's bottom padding is out of its reach.
       return {
         top: rect.top - origin,
         bottom: rect.bottom - origin - parseFloat(getComputedStyle(section).paddingBottom),
-        header: section.querySelector<HTMLElement>('[data-slot="search-list-header"]')?.offsetHeight ?? 0
-      };
-    });
-    edges();
-  };
-  useResizeObserver(() => [viewport, results], measure);
+        header: section.querySelector<HTMLElement>('[data-slot="search-list-header"]')?.offsetHeight ?? 0,
+      }
+    })
+    edges()
+  }
+  useResizeObserver(() => [viewport.current, results.current], measure, rows)
   useEffect(() => {
-    measure;
-  }, [rows]);
-  useEffect(() => props.onActive?.(typeahead.activeItem()), []);
+    props.onActive?.(typeahead.activeItem)
+  }, [typeahead.activeItem])
 
   // A new query starts from the top. Results that arrive later for the same query bring a chosen row back into view,
   // but leave the list where the wheel put it while the first row is still the default.
-  let revealed = props.query;
+  const revealed = useRef(props.query)
   useEffect(() => {
-    const all = rows;
-    const fresh = props.query !== revealed;
-    revealed = props.query;
-    if (!fresh && typeahead.activeItem() === all[0]) return;
-    const frame = requestAnimationFrame(reveal);
-    return () => cancelAnimationFrame(frame);
-  }, [rows]);
+    const fresh = props.query !== revealed.current
+    revealed.current = props.query
+    if (!fresh && typeahead.activeItem === rows[0]) return
+    const frame = requestAnimationFrame(reveal)
+    return () => cancelAnimationFrame(frame)
+  }, [rows])
   props.ref?.({
-    active: typeahead.activeItem,
-    setActive: typeahead.setActive
-  });
-  const onKeyDown = (event: KeyboardEvent) => {
-    if (event.isComposing) return;
-    props.onKeyDown?.(event, typeahead.activeItem());
-    if (event.defaultPrevented || !open) return;
-    const move = searchListMove(event);
-    if (!move) return typeahead.onKeyDown(event);
-    event.preventDefault();
-    event.stopPropagation();
-    const all = rows;
-    const sections = all.map(sectionOf);
-    const active = typeahead.activeItem();
-    const from = active === undefined ? -1 : all.indexOf(active);
+    active: () => typeahead.activeItem,
+    setActive: typeahead.setActive,
+  })
+  const onKeyDown = (event: React.KeyboardEvent) => {
+    if (event.nativeEvent.isComposing) return
+    props.onKeyDown?.(event, typeahead.activeItem)
+    if (event.defaultPrevented || !open) return
+    const move = searchListMove(event.nativeEvent)
+    if (!move) return typeahead.onKeyDown(event.nativeEvent)
+    event.preventDefault()
+    event.stopPropagation()
+    const sections = rows.map(sectionOf)
+    const active = typeahead.activeItem
+    const from = active === undefined ? -1 : rows.indexOf(active)
     const step = (index: number): number => {
-      const next = searchListTarget(sections, index, move);
-      const copy = (move === "next" || move === "previous") && active !== undefined && next !== from;
-      return copy && props.same?.(all[next]!, active) ? step(next) : next;
-    };
-    const target = all[step(from)];
-    if (target === undefined) return;
-    typeahead.setActive(props.key(target));
-    reveal();
-  };
+      const next = searchListTarget(sections, index, move)
+      const copy = (move === "next" || move === "previous") && active !== undefined && next !== from
+      return copy && props.same?.(rows[next]!, active) ? step(next) : next
+    }
+    const target = rows[step(from)]
+    if (target === undefined) return
+    typeahead.setActive(props.key(target))
+    reveal()
+  }
   useEffect(() => {
-    if (viewport && props.scrollTop) viewport.scrollTop = props.scrollTop;
-  }, []);
+    if (viewport.current && props.scrollTop) viewport.current.scrollTop = props.scrollTop
+  }, [])
   const field: SearchListField = {
     role: "combobox",
-    get "aria-expanded"() {
-      return open;
-    },
+    "aria-expanded": open,
     "aria-autocomplete": "list",
-    get "aria-controls"() {
-      return open ? typeahead.listID : undefined;
-    },
-    get "aria-activedescendant"() {
-      return open ? typeahead.activeID() : undefined;
-    },
-    onInput: event => {
+    "aria-controls": open ? typeahead.listID : undefined,
+    "aria-activedescendant": open ? typeahead.activeID : undefined,
+    onInput: (event) => {
       // A new query starts again from its first row.
-      typeahead.setActive(undefined);
-      props.onQuery(event.currentTarget.value);
+      typeahead.setActive(undefined)
+      props.onQuery(event.currentTarget.value)
     },
-    onKeyDown
-  };
-  const row = (key: string, item: () => T): SearchListRow => ({
-    get id() {
-      return typeahead.optionID(item);
-    },
+    onKeyDown,
+  }
+  const row = (key: string): SearchListRow => ({
+    id: typeahead.optionID(byKey.get(key)!),
     role: "option",
-    get "aria-selected"() {
-      return activeKey === key;
-    },
+    "aria-selected": activeKey === key,
     "data-slot": "search-list-row",
-    get "data-active"() {
-      return activeKey === key ? "" as const : undefined;
-    },
-    onMouseMove: event => {
+    "data-active": activeKey === key ? "" : undefined,
+    onMouseMove: (event) => {
       // A static cursor must not take the active row while the keyboard scrolls rows beneath it.
-      if (event.movementX !== 0 || event.movementY !== 0) typeahead.setActive(key);
+      if (event.movementX !== 0 || event.movementY !== 0) typeahead.setActive(key)
     },
     // Focus stays in the field.
-    onMouseDown: event => event.preventDefault(),
-    onClick: () => props.onSelect(item)
-  });
-  return <QueryContext.Provider value={() => props.query}>
-      <div data-component="search-list" data-popover={props.popover ? "" : undefined} className={props.class}>
-        {props.field ? props.field(field) : <div data-slot="search-list-search">
-            <TextInput {...field} value={props.query} autoFocus autoComplete="off" autocorrect="off" autocapitalize="off" spellCheck={false} appearance="large" placeholder={props.placeholder} aria-label={props.placeholder} leadingIcon={<Icon name="magnifying-glass" />} trailing={props.trailing} />
-          </div>}
+    onMouseDown: (event) => event.preventDefault(),
+    onClick: () => props.onSelect(byKey.get(key)!),
+  })
+  return (
+    <QueryContext.Provider value={props.query}>
+      <div data-component="search-list" data-popover={props.popover ? "" : undefined} className={props.className}>
+        {props.field ? (
+          props.field(field)
+        ) : (
+          <div data-slot="search-list-search">
+            <TextInput
+              {...field}
+              value={props.query}
+              autoFocus
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="off"
+              spellCheck={false}
+              appearance="large"
+              placeholder={props.placeholder}
+              aria-label={props.placeholder}
+              leadingIcon={<Icon name="magnifying-glass" />}
+              trailing={props.trailing}
+            />
+          </div>
+        )}
         <div data-slot="search-list-body" hidden={!open}>
-          <MenuScroll data-slot="search-list-scroll" viewportRef={element => viewport = element} onScroll={event => {
-          edges();
-          props.onScroll?.(event.currentTarget.scrollTop);
-        }}>
+          <MenuScroll
+            data-slot="search-list-scroll"
+            viewportRef={(element) => {
+              viewport.current = element
+            }}
+            onScroll={(event) => {
+              edges()
+              props.onScroll?.(event.currentTarget.scrollTop)
+            }}
+          >
             <div data-slot="search-list-fade" aria-hidden="true" />
-            <div ref={results} id={typeahead.listID} data-slot="search-list-results" role="listbox" hidden={rows.length === 0} aria-label={props.label ?? props.placeholder}>
-              <SelectionIndicator container={() => results} selector={'[data-slot="search-list-row"][data-active]'} attribute="data-active" />
-              {sectionKeys.map(section => {
-              const keys = useMemo(previous => stable(previous, (groups.get(section) ?? []).map(props.key)), [groups]);
-              const first = () => byKey.get(keys[0] ?? "");
-              const header = useMemo(() => props.header && first() !== undefined ? props.header(first()!) : undefined, []);
-              const id = `${typeahead.listID}-section-${encodeURIComponent(section)}`;
-              return <div data-slot="search-list-section" role="group" aria-labelledby={header ? id : undefined}>
-                    {header && <div id={id} data-slot="search-list-header">
+            <div
+              ref={results}
+              id={typeahead.listID}
+              data-slot="search-list-results"
+              role="listbox"
+              hidden={rows.length === 0}
+              aria-label={props.label ?? props.placeholder}
+            >
+              <SelectionIndicator
+                container={() => results.current ?? undefined}
+                selector={'[data-slot="search-list-row"][data-active]'}
+                attribute="data-active"
+              />
+              {sectionKeys.map((section) => {
+                const keys = (groups.get(section) ?? []).map(props.key)
+                const first = byKey.get(keys[0] ?? "")
+                const header = props.header && first !== undefined ? props.header(first) : undefined
+                const id = `${typeahead.listID}-section-${encodeURIComponent(section)}`
+                return (
+                  <div
+                    key={section}
+                    data-slot="search-list-section"
+                    role="group"
+                    aria-labelledby={header ? id : undefined}
+                  >
+                    {header && (
+                      <div id={id} data-slot="search-list-header">
                         {header}
-                      </div>}
-                    {keys.map(key => {
-                  // A row that is leaving keeps its last item until it is removed.
-                  const item = useMemo(previous => byKey.get(key) ?? previous, [byKey]);
-                  return props.children(item, row(key, item));
-                })}
-                  </div>;
-            })}
+                      </div>
+                    )}
+                    {keys.map((key) => {
+                      const item = byKey.get(key)
+                      if (item === undefined) return null
+                      const read = () => byKey.get(key) ?? item
+                      return <Fragment key={key}>{props.children(read, row(key))}</Fragment>
+                    })}
+                  </div>
+                )
+              })}
             </div>
             {rows.length === 0 && <div data-slot="search-list-empty">{props.empty}</div>}
           </MenuScroll>
           {props.footer && <div data-slot="search-list-footer">{props.footer}</div>}
         </div>
       </div>
-    </QueryContext.Provider>;
+    </QueryContext.Provider>
+  )
 }
 
 /** Text with its first match for the list's query marked. One mark per row keeps short queries from speckling the list. */
-export function SearchHighlight(props: {
-  text: string;
-}) {
-  const query = useContext(QueryContext);
-  const match = useMemo(() => {
-    const needle = query().trim().toLowerCase();
-    const haystack = props.text.toLowerCase();
-    const at = needle ? haystack.indexOf(needle) : -1;
+export function SearchHighlight(props: { text: string }) {
+  const query = useContext(QueryContext)
+  const needle = query.trim().toLowerCase()
+  const haystack = props.text.toLowerCase()
+  const at = needle ? haystack.indexOf(needle) : -1
 
-    // Lower-casing a few scripts changes the length, and then offsets no longer line up with the text.
-    if (at === -1 || haystack.length !== props.text.length) return;
-    return {
-      at,
-      end: at + needle.length
-    };
-  }, []);
-  return match ? <>
-      {props.text.slice(0, match.at)}
-      <mark data-slot="search-list-match">{props.text.slice(match.at, match.end)}</mark>
-      {props.text.slice(match.end)}
-    </> : props.text;
-}
-function stable(previous: string[] | undefined, next: string[]) {
-  return previous && previous.length === next.length && previous.every((value, index) => value === next[index]) ? previous : next;
+  // Lower-casing a few scripts changes the length, and then offsets no longer line up with the text.
+  if (at === -1 || haystack.length !== props.text.length) return props.text
+  const end = at + needle.length
+  return (
+    <>
+      {props.text.slice(0, at)}
+      <mark data-slot="search-list-match">{props.text.slice(at, end)}</mark>
+      {props.text.slice(end)}
+    </>
+  )
 }

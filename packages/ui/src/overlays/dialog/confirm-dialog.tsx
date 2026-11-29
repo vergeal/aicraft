@@ -1,10 +1,11 @@
 /** @jsxImportSource react */
+import { ReactNode } from "react"
 import { Button } from "../../actions/button/button"
 import { useDialog } from "../../context/dialog"
 import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitleGroup } from "./dialog"
 export interface ConfirmDialogProps {
-  title: JSXElement
-  description?: JSXElement
+  title: ReactNode
+  description?: ReactNode
   /** What the action affects, one line per item. Omit it for a one-sentence confirmation. */
   details?: string[]
   confirmLabel: string

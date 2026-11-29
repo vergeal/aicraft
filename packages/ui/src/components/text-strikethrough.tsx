@@ -1,7 +1,8 @@
 /** @jsxImportSource react */
-import { CSSProperties } from "react"
-import { createStore, mutate, snapshot } from "@aicraft/ui/state"
+import { CSSProperties, useEffect, useRef, useState } from "react"
 import { useSpring } from "./motion-spring"
+import { useResizeObserver } from "../react"
+type StyleVariables = Record<`--${string}`, string | number | undefined>
 export function TextStrikethrough(props: {
   /** Whether the strikethrough is active (line drawn across). */
   active: boolean
@@ -9,79 +10,63 @@ export function TextStrikethrough(props: {
   text: string
   /** Spring visual duration in seconds. Default 0.35. */
   visualDuration?: number
-  class?: string
+  className?: string
   style?: CSSProperties
 }) {
-  const progress = useSpring(
-    () => (props.active ? 1 : 0),
-    () => ({
-      visualDuration: props.visualDuration ?? 0.35,
-      bounce: 0,
-    }),
-  )
-  let baseRef: HTMLSpanElement | undefined
-  let containerRef: HTMLSpanElement | undefined
-  const store = createStore({
-    textWidth: 0,
-    containerWidth: 0,
+  const progress = useSpring(() => (props.active ? 1 : 0), {
+    visualDuration: props.visualDuration ?? 0.35,
+    bounce: 0,
   })
-  const textWidth = () => snapshot(store).textWidth
-  const containerWidth = () => snapshot(store).containerWidth
+  const [textWidth, setTextWidth] = useState(0)
+  const [containerWidth, setContainerWidth] = useState(0)
+  const base = useRef<HTMLSpanElement>(null)
+  const container = useRef<HTMLSpanElement>(null)
   const measure = () => {
-    if (baseRef) mutate(store, (d) => { d.textWidth = baseRef.scrollWidth })
-    if (containerRef) mutate(store, (d) => { d.containerWidth = containerRef.offsetWidth })
+    if (base.current) setTextWidth(base.current.scrollWidth)
+    if (container.current) setContainerWidth(container.current.offsetWidth)
   }
-  onMount(measure)
-  useResizeObserver(() => containerRef, measure)
+  useResizeObserver(() => [container.current], measure)
+  useEffect(measure, [props.text])
 
   // Revealed pixels from left = progress * textWidth
-  const revealedPx = () => {
-    const tw = textWidth()
-    return tw > 0 ? progress * tw : 0
-  }
+  const revealed = textWidth > 0 ? progress * textWidth : 0
 
   // Overlay clip: hide everything to the right of revealed area
   const overlayClip = () => {
-    const cw = containerWidth()
-    const tw = textWidth()
-    if (cw <= 0 || tw <= 0) return `inset(0 ${(1 - progress) * 100}% 0 0)`
-    const remaining = Math.max(0, cw - revealedPx())
-    return `inset(0 ${remaining}px 0 0)`
+    if (containerWidth <= 0 || textWidth <= 0) return `inset(0 ${(1 - progress) * 100}% 0 0)`
+    return `inset(0 ${Math.max(0, containerWidth - revealed)}px 0 0)`
   }
 
   // Base clip: hide everything to the left of revealed area (complementary)
-  const baseClip = () => {
-    const px = revealedPx()
-    if (px <= 0.5) return "none"
-    return `inset(0 0 0 ${px}px)`
-  }
+  const baseClip = () => (revealed <= 0.5 ? "none" : `inset(0 0 0 ${revealed}px)`)
   return (
     <span
       data-component="text-strikethrough"
-      className={props.class}
-      style={{
-        display: "grid",
-        ...props.style,
-      }}
-      ref={containerRef}
+      className={props.className}
+      style={{ display: "grid", ...props.style }}
+      ref={container}
     >
       <span
-        ref={baseRef}
-        style={{
-          "grid-area": "1 / 1",
-          "clip-path": baseClip(),
-        }}
+        ref={base}
+        style={
+          {
+            gridArea: "1 / 1",
+            clipPath: baseClip(),
+          } as CSSProperties & StyleVariables
+        }
       >
         {props.text}
       </span>
       <span
         aria-hidden="true"
-        style={{
-          "grid-area": "1 / 1",
-          "text-decoration": "line-through",
-          "pointer-events": "none",
-          "clip-path": overlayClip(),
-        }}
+        style={
+          {
+            gridArea: "1 / 1",
+            textDecoration: "line-through",
+            pointerEvents: "none",
+            clipPath: overlayClip(),
+          } as CSSProperties & StyleVariables
+        }
       >
         {props.text}
       </span>

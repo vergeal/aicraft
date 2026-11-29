@@ -1,44 +1,33 @@
 /** @jsxImportSource react */
-import { useEffect, useMemo, createElement, useState } from "react"
-export const TextShimmer = <T extends ValidComponent = "span">(props: {
+import { createElement, useEffect, useRef, useState } from "react"
+export const TextShimmer = <T extends "span" | "div" | "p" = "span">(props: {
   text: string
-  class?: string
+  className?: string
   as?: T
   active?: boolean
   offset?: number
 }) => {
-  const text = useMemo(() => props.text ?? "", [])
-  const active = useMemo(() => props.active ?? true, [])
-  const offset = useMemo(() => props.offset ?? 0, [])
+  const active = props.active ?? true
+  const text = props.text
+  const offset = props.offset ?? 0
   const [run, setRun] = useState(active)
   const swap = 220
-  let timer: ReturnType<typeof setTimeout> | undefined
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   useEffect(() => {
-    if (timer) {
-      clearTimeout(timer)
-      timer = undefined
-    }
+    if (timer.current) clearTimeout(timer.current)
     if (active) {
       setRun(true)
       return
     }
-    timer = setTimeout(() => {
-      timer = undefined
-      setRun(false)
-    }, swap)
+    timer.current = setTimeout(() => setRun(false), swap)
+    return () => clearTimeout(timer.current)
   }, [active])
-  useEffect(() => {
-    return () => {
-      if (!timer) return
-      clearTimeout(timer)
-    }
-  }, [])
   return createElement(
     props.as ?? "span",
     {
       "data-component": "text-shimmer",
       "data-active": active ? "true" : "false",
-      class: props.class,
+      className: props.className,
       "aria-label": text,
       style: {
         "--text-shimmer-swap": `${swap}ms`,

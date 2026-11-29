@@ -1,11 +1,10 @@
 /** @jsxImportSource react */
 import { createPortal } from "react-dom"
-import * as Dialog from "@radix-ui/react-dialog"
 import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitle, DialogTitleGroup } from "./dialog"
 import { ConfirmDialog } from "./confirm-dialog"
 import { Button } from "@aicraft/ui/button"
 import { useDialog } from "@aicraft/ui/context/dialog"
-import { JSX } from "react"
+import { JSX, useEffect } from "react"
 const docs = `### Overview
 Dialog content wrapper built on Kobalte's dialog primitive with v2 styling.
 
@@ -58,7 +57,7 @@ function dialogHeader(title: string, description: string) {
 function OpenStoryDialog(props: { render: () => JSX.Element }) {
   const dialog = useDialog()
   const open = () => void dialog.show(props.render)
-  onMount(open)
+  useEffect(open, [])
   return (
     <Button variant="neutral" onClick={open}>
       Open dialog

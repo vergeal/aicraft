@@ -1,23 +1,34 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
-import { Accessor, ParentProps, Transition, animate, useMotionValue } from "@aicraft/ui/react"
-import { ComponentProps, JSX, createContext, useContext, useEffect, useMemo, useState } from "react"
+import {
+  ComponentProps,
+  JSX,
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react"
+import { ParentProps } from "../../react"
 import { prefersReducedMotion } from "../../motion"
 type OnChange = (value: string | null) => void
-export const SEGMENTED_CONTROL_SPRING: Transition = {
-  type: "spring",
-  visualDuration: 0.15,
-  bounce: 0,
-}
+/** The curve of a trip between segments: no bounce, so the pill settles where it lands. */
+export const SEGMENTED_CONTROL_SPRING = {
+  duration: 150,
+  easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+} as const
 type SegmentedControlContextValue = {
-  selected: Accessor<string | null>
-  groupDisabled: Accessor<boolean>
+  selected: string | null
+  groupDisabled: boolean
   select: (value: string) => void
   clearIfAllowed: (value: string) => void
   focusNext: (from: HTMLButtonElement, direction: 1 | -1) => void
   registerItem: (value: string, el: HTMLButtonElement) => () => void
 }
-const SegmentedControlContext = createContext<SegmentedControlContextValue>()
+const SegmentedControlContext = createContext<SegmentedControlContextValue | undefined>(undefined)
 function useSegmentedControlContext() {
   const ctx = useContext(SegmentedControlContext)
   if (!ctx) throw new Error("SegmentedControlItem must be used inside SegmentedControl")
@@ -41,9 +52,7 @@ export function measureOffset(root: OffsetElement, button: OffsetElement) {
     offset += node.offsetLeft
     node = isOffsetElement(node.offsetParent) ? node.offsetParent : null
   }
-  if (node !== root) {
-    offset = button.getBoundingClientRect().left - root.getBoundingClientRect().left
-  }
+  if (node !== root) offset = button.getBoundingClientRect().left - root.getBoundingClientRect().left
   return {
     x: offset,
     width: button.offsetWidth,
@@ -51,7 +60,7 @@ export function measureOffset(root: OffsetElement, button: OffsetElement) {
 }
 export type SegmentedControlProps = Omit<ComponentProps<"div">, "onChange"> &
   ParentProps<{
-    /** Selected value when controlled (including `null` when empty). Omit key for uncontrolled. */
+    /** Selected value when controlled (including `null` when empty). Omit `value` for an uncontrolled control. */
     value?: string | null
     /** Initial value when uncontrolled. */
     defaultValue?: string
@@ -59,8 +68,8 @@ export type SegmentedControlProps = Omit<ComponentProps<"div">, "onChange"> &
     /** When true, clicking the active segment clears selection (`onChange(null)`). Default false. */
     allowDeselect?: boolean
     disabled?: boolean
-    /** Motion transition for the active indicator pill. */
-    transition?: Transition
+    /** How long the indicator pill takes to travel, in milliseconds. */
+    transition?: { duration: number; easing: string }
   }>
 export function SegmentedControl({
   className,
@@ -68,87 +77,75 @@ export function SegmentedControl({
   value,
   defaultValue,
   onChange,
-  allowDeselect,
-  disabled,
+  allowDeselect = false,
+  disabled = false,
   transition,
   ref,
   ...rest
 }: SegmentedControlProps) {
-  const isControlled = useMemo(() => Object.hasOwn(props, "value"), [])
-  const merged = mergeProps(
-    {
-      allowDeselect: false,
-      disabled: false,
-    },
-    props,
-  )
+  const controlled = value !== undefined
   const [internal, setInternal] = useState<string | null>(defaultValue ?? null)
-  const [layoutVersion, setLayoutVersion] = useState(0)
+  const selected = controlled ? (value ?? null) : internal
   const [ready, setReady] = useState(false)
-  const selected = useMemo(() => (isControlled ? (value ?? null) : internal), [isControlled, internal])
-  const x = useMotionValue(0)
-  const width = useMotionValue(0)
-  let rootEl: HTMLDivElement | undefined
-  let observer: ResizeObserver | undefined
-  const items = new Map<string, HTMLButtonElement>()
-  let target = {
-    x: 0,
-    width: 0,
-  }
-  let lastSelected: string | null = null
-  const syncIndicator = (shouldAnimate: boolean) => {
+  const [box, setBox] = useState({ x: 0, width: 0 })
+  const [animate, setAnimate] = useState(false)
+  const rootEl = useRef<HTMLDivElement>(null)
+  const items = useRef(new Map<string, HTMLButtonElement>())
+  const observer = useRef<ResizeObserver | undefined>(undefined)
+  const lastSelected = useRef<string | null>(null)
+
+  const sync = () => {
+    const root = rootEl.current
     const current = selected
-    const button = current !== null ? items.get(current) : undefined
-    if (!rootEl || !button) {
+    const button = current !== null ? items.current.get(current) : undefined
+    if (!root || !button) {
       setReady(false)
       return
     }
-    const next = measureOffset(rootEl, button)
+    const next = measureOffset(root, button)
     if (next.width === 0) return
-    target = next
-    if (!ready || !shouldAnimate || prefersReducedMotion()) {
-      x.jump(next.x)
-      width.jump(next.width)
-      setReady(true)
+    setBox(next)
+    setReady(true)
+  }
+
+  // Measuring has to happen after layout, so the first position does not flash from the corner.
+  useLayoutEffect(() => {
+    sync()
+  }, [selected])
+
+  useEffect(() => {
+    const shouldAnimate =
+      ready && lastSelected.current !== null && selected !== null && selected !== lastSelected.current
+    lastSelected.current = selected
+    if (!shouldAnimate || prefersReducedMotion()) {
+      setAnimate(false)
       return
     }
-    const transition = transition ?? SEGMENTED_CONTROL_SPRING
-    animate(x, next.x, transition)
-    animate(width, next.width, transition)
-  }
+    setAnimate(true)
+    const timer = setTimeout(() => setAnimate(false), (transition ?? SEGMENTED_CONTROL_SPRING).duration)
+    return () => clearTimeout(timer)
+  }, [ready, selected, transition])
+
   useEffect(() => {
     if (!("ResizeObserver" in globalThis)) return
-    observer = new ResizeObserver(() => {
-      const current = selected
-      const button = current !== null ? items.get(current) : undefined
-      if (!rootEl || !button) return
-      const next = measureOffset(rootEl, button)
-      if (next.width === 0) return
-      if (ready && next.x === target.x && next.width === target.width) return
-      syncIndicator(false)
-    })
-    if (rootEl) observer.observe(rootEl)
-    items.forEach((button) => observer?.observe(button))
-    useEffect(() => {
-      return () => observer?.disconnect()
-    }, [])
+    const root = rootEl.current
+    if (!root) return
+    const sizes = new ResizeObserver(sync)
+    observer.current = sizes
+    sizes.observe(root)
+    return () => {
+      sizes.disconnect()
+      observer.current = undefined
+    }
   }, [])
-  useEffect(() => {
-    const current = selected
-    layoutVersion
-    const shouldAnimate = ready && lastSelected !== null && current !== null && current !== lastSelected
-    lastSelected = current
-    syncIndicator(shouldAnimate)
-  }, [selected, layoutVersion, ready])
+
   const setSelected = (next: string | null) => {
-    if (!isControlled) setInternal(next)
+    if (!controlled) setInternal(next)
     onChange?.(next)
   }
-  const select = (value: string) => {
-    setSelected(value)
-  }
-  const clearIfAllowed = (value: string) => {
-    if (!allowDeselect || selected !== value) return
+  const select = (next: string) => setSelected(next)
+  const clearIfAllowed = (next: string) => {
+    if (!allowDeselect || selected !== next) return
     setSelected(null)
   }
   const focusNext = (from: HTMLButtonElement, direction: 1 | -1) => {
@@ -158,37 +155,34 @@ export function SegmentedControl({
       root.querySelectorAll<HTMLButtonElement>(`button[data-slot="segmented-control-v2-item"]`),
     ).filter((b) => !b.disabled)
     const i = buttons.indexOf(from)
-    const next = buttons[i + direction]
-    next?.focus()
+    buttons[i + direction]?.focus()
   }
-  const registerItem = (value: string, el: HTMLButtonElement) => {
-    items.set(value, el)
-    observer?.observe(el)
-    setLayoutVersion((v) => v + 1)
+  const registerItem = useCallback((key: string, el: HTMLButtonElement) => {
+    items.current.set(key, el)
+    observer.current?.observe(el)
     return () => {
-      if (items.get(value) === el) items.delete(value)
-      observer?.unobserve(el)
-      setLayoutVersion((v) => v + 1)
+      if (items.current.get(key) === el) items.current.delete(key)
+      observer.current?.unobserve(el)
     }
-  }
+  }, [])
   const ctx: SegmentedControlContextValue = {
     selected,
-    groupDisabled: () => !!disabled,
+    groupDisabled: disabled,
     select,
     clearIfAllowed,
     focusNext,
     registerItem,
   }
-  const assignRef = (el: HTMLDivElement) => {
-    rootEl = el
-    const r = ref
-    if (r instanceof Function) r(el)
-  }
+  const curve = transition ?? SEGMENTED_CONTROL_SPRING
   return (
     <SegmentedControlContext.Provider value={ctx}>
       <div
         {...rest}
-        ref={assignRef}
+        ref={(element) => {
+          rootEl.current = element
+          const r = ref
+          if (r instanceof Function) r(element)
+        }}
         role="group"
         data-component="segmented-control-v2"
         data-slot="segmented-control-v2"
@@ -196,12 +190,13 @@ export function SegmentedControl({
         className={clsx(className)}
       >
         {ready && selected !== null && (
-          <motion.span
+          <span
             data-slot="segmented-control-v2-indicator"
             aria-hidden="true"
             style={{
-              x,
-              width,
+              transform: `translateX(${box.x}px)`,
+              width: box.width,
+              transition: animate ? `transform ${curve.duration}ms ${curve.easing}, width ${curve.duration}ms ${curve.easing}` : "none",
             }}
           />
         )}
@@ -215,105 +210,81 @@ export type SegmentedControlItemProps = Omit<ComponentProps<"button">, "type" | 
     value: string
     children: JSX.Element
   }>
-function invokeButtonHandler<E extends Event>(
-  handler: JSX.EventHandlerUnion<HTMLButtonElement, E> | undefined,
-  e: Parameters<JSX.EventHandler<HTMLButtonElement, E>>[0],
-) {
-  if (handler instanceof Function) {
-    handler(e)
-    return
-  }
-  if (Array.isArray(handler)) {
-    handler[0](handler[1], e)
-  }
-}
 export function SegmentedControlItem({
   className,
   children,
   value,
-  disabled,
+  disabled = false,
   onClick,
   onKeyDown,
   ref,
   ...rest
 }: SegmentedControlItemProps) {
-  const merged = mergeProps(
-    {
-      disabled: false,
-    },
-    props,
-  )
   const ctx = useSegmentedControlContext()
-  let buttonEl: HTMLButtonElement | undefined
+  const buttonEl = useRef<HTMLButtonElement | null>(null)
+  const id = useId()
+  const { registerItem } = ctx
   useEffect(() => {
-    if (!buttonEl) return
-    const cleanup = ctx.registerItem(value, buttonEl)
-    useEffect(() => {
-      return cleanup
-    }, [])
-  }, [])
-  const pressed = useMemo(() => ctx.selected() === value, [])
-  const disabled = useMemo(() => ctx.groupDisabled() || !!disabled, [])
-  const onClick: JSX.EventHandlerUnion<HTMLButtonElement, MouseEvent> = (e) => {
-    invokeButtonHandler(onClick, e)
-    if (e.defaultPrevented || disabled) return
-    if (pressed) {
-      ctx.clearIfAllowed(value)
-      return
-    }
-    ctx.select(value)
-  }
-  const onKeyDown: JSX.EventHandlerUnion<HTMLButtonElement, KeyboardEvent> = (e) => {
-    invokeButtonHandler(onKeyDown, e)
-    if (e.defaultPrevented || disabled) return
-    const t = e.currentTarget
-    const horizontal = t.closest(`[data-slot="segmented-control-v2"]`)?.matches(":dir(rtl)") ? -1 : 1
-    if (e.key === "ArrowRight") {
-      e.preventDefault()
-      ctx.focusNext(t, horizontal)
-      return
-    }
-    if (e.key === "ArrowLeft") {
-      e.preventDefault()
-      ctx.focusNext(t, horizontal === 1 ? -1 : 1)
-      return
-    }
-    if (e.key === "Home") {
-      e.preventDefault()
-      const root = t.closest(`[data-slot="segmented-control-v2"]`)
-      const first = root?.querySelector<HTMLButtonElement>(
-        `button[data-slot="segmented-control-v2-item"]:not(:disabled)`,
-      )
-      first?.focus()
-      return
-    }
-    if (e.key === "End") {
-      e.preventDefault()
-      const root = t.closest(`[data-slot="segmented-control-v2"]`)
-      const buttons = root?.querySelectorAll<HTMLButtonElement>(
-        `button[data-slot="segmented-control-v2-item"]:not(:disabled)`,
-      )
-      const last = buttons?.[buttons.length - 1]
-      last?.focus()
-    }
-  }
-  const assignRef = (el: HTMLButtonElement) => {
-    buttonEl = el
-    const r = ref
-    if (r instanceof Function) r(el)
-  }
+    const element = buttonEl.current
+    if (!element) return
+    return registerItem(value, element)
+  }, [registerItem, value])
+  const pressed = ctx.selected === value
+  const inert = ctx.groupDisabled || !!disabled
   return (
     <button
       {...rest}
-      ref={assignRef}
+      key={id}
+      ref={(element) => {
+        buttonEl.current = element
+        const r = ref
+        if (r instanceof Function) r(element)
+      }}
       type="button"
       data-slot="segmented-control-v2-item"
       data-pressed={pressed ? "" : undefined}
       aria-pressed={pressed}
-      disabled={disabled}
+      disabled={inert}
       className={clsx(className)}
-      onClick={onClick}
-      onKeyDown={onKeyDown}
+      onClick={(event) => {
+        onClick?.(event)
+        if (event.defaultPrevented || inert) return
+        if (pressed) {
+          ctx.clearIfAllowed(value)
+          return
+        }
+        ctx.select(value)
+      }}
+      onKeyDown={(event) => {
+        onKeyDown?.(event)
+        if (event.defaultPrevented || inert) return
+        const t = event.currentTarget
+        const horizontal = t.closest(`[data-slot="segmented-control-v2"]`)?.matches(":dir(rtl)") ? -1 : 1
+        if (event.key === "ArrowRight") {
+          event.preventDefault()
+          ctx.focusNext(t, horizontal)
+          return
+        }
+        if (event.key === "ArrowLeft") {
+          event.preventDefault()
+          ctx.focusNext(t, horizontal === 1 ? -1 : 1)
+          return
+        }
+        if (event.key === "Home") {
+          event.preventDefault()
+          t.closest(`[data-slot="segmented-control-v2"]`)
+            ?.querySelector<HTMLButtonElement>(`button[data-slot="segmented-control-v2-item"]:not(:disabled)`)
+            ?.focus()
+          return
+        }
+        if (event.key === "End") {
+          event.preventDefault()
+          const buttons = t
+            .closest(`[data-slot="segmented-control-v2"]`)
+            ?.querySelectorAll<HTMLButtonElement>(`button[data-slot="segmented-control-v2-item"]:not(:disabled)`)
+          buttons?.[buttons.length - 1]?.focus()
+        }
+      }}
     >
       <span data-slot="segmented-control-v2-item-label">{children}</span>
     </button>

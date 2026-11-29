@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
-import { ComponentProps, createContext, useContext, useEffect, useId, useState } from "react"
+import { ComponentProps, createContext, useContext, useEffect, useId, useRef, useState } from "react"
 import { ParentProps } from "@aicraft/ui/react"
 import { Tooltip } from "@aicraft/ui/tooltip"
 type FieldContextValue = {
@@ -15,7 +15,7 @@ type FieldContextValue = {
   unregisterSuffix: () => void
   getDescribedBy: () => string | undefined
 }
-const FieldContext = createContext<FieldContextValue>()
+const FieldContext = createContext<FieldContextValue | undefined>(undefined)
 function useField() {
   const ctx = useContext(FieldContext)
   if (!ctx) {
@@ -38,7 +38,7 @@ function FieldRoot({ invalid, className, children, ...rest }: ParentProps<FieldP
   const suffixId = `field-suffix-${useId()}`
   const [prefixCount, setPrefixCount] = useState(0)
   const [suffixCount, setSuffixCount] = useState(0)
-  let rootRef: HTMLDivElement | undefined
+  const rootRef = useRef<HTMLDivElement>(null)
   const ctx: FieldContextValue = {
     controlId,
     labelId,
@@ -57,7 +57,7 @@ function FieldRoot({ invalid, className, children, ...rest }: ParentProps<FieldP
     },
   }
   const syncControlA11y = () => {
-    const root = rootRef
+    const root = rootRef.current
     if (!root) return
     const control = root.querySelector(CONTROL_SELECTOR) as HTMLInputElement | HTMLTextAreaElement | null
     if (!control) return
@@ -131,7 +131,7 @@ function FieldLabel({ className, children, tooltip, ...rest }: ParentProps<Field
     >
       <span data-slot="field-v2-label-text">{children}</span>
       {tooltip && (
-        <Tooltip value={tooltip}>
+        <Tooltip value={<span>{tooltip}</span>}>
           <button
             type="button"
             data-slot="field-v2-label-info"

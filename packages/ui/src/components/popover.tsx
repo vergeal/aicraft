@@ -1,34 +1,62 @@
 /** @jsxImportSource react */
-import { createPortal } from "react-dom"
 import { clsx } from "clsx"
 import * as PopoverPrimitive from "@radix-ui/react-popover"
-import { ComponentProps, useEffect, type ReactNode } from "react"
-import { ParentProps, useEventListener } from "@aicraft/ui/react"
-import { createStore, mutate, snapshot } from "@aicraft/ui/state"
+import { ComponentProps, ElementType, ReactNode, createElement, useEffect, useRef, useState } from "react"
+import { ParentProps } from "../react"
 import { useI18n } from "../context/i18n"
 import { Icon } from "@aicraft/ui/icon"
 import { IconButton } from "@aicraft/ui/icon-button"
-export interface PopoverProps
-  extends ParentProps,
-    Omit<ComponentProps<typeof PopoverPrimitive.Root>, "children"> {
+/** Where the popover sits relative to its trigger, in the vocabulary the call sites use. */
+export type PopoverPlacement =
+  | "top"
+  | "top-start"
+  | "top-end"
+  | "bottom"
+  | "bottom-start"
+  | "bottom-end"
+  | "left"
+  | "left-start"
+  | "left-end"
+  | "right"
+  | "right-start"
+  | "right-end"
+export type PopoverProps<T extends ElementType = "div"> = ParentProps<
+  Omit<ComponentProps<typeof PopoverPrimitive.Root>, "children">
+> & {
   trigger?: ReactNode
+  /** The element the trigger is rendered as; `div` unless the call site says otherwise. */
   triggerAs?: T
-  triggerProps?: ComponentProps<T>
+  triggerProps?: ComponentProps<T> & { className?: string; class?: string }
   title?: ReactNode
   description?: ReactNode
-  class?: ComponentProps<"div">["class"]
-  classList?: ComponentProps<"div">["classList"]
+  className?: string
+  classList?: Record<string, boolean | undefined>
   style?: ComponentProps<"div">["style"]
+  placement?: PopoverPlacement
+  /** Distance in pixels between the trigger and the content. */
+  gutter?: number
+  /** Render the content in a portal at the end of the document, over everything else. */
   portal?: boolean
 }
-export function Popover<T extends ValidComponent = "div">({
+
+/**
+ * A popover, its trigger rendered in place and its content placed by Radix.
+ *
+ * Dismissal is observed here so the content can report why it closed
+ * (`data-dismiss`): a trigger that owns the open state uses that to decide
+ * whether to return focus.
+ */
+export function Popover<T extends ElementType = "div">({
   trigger,
   triggerAs,
   triggerProps,
   title,
   description,
   className,
+  classList,
   style,
+  placement,
+  gutter,
   children,
   portal,
   open,
@@ -38,36 +66,23 @@ export function Popover<T extends ValidComponent = "div">({
   ...rest
 }: PopoverProps<T>) {
   const i18n = useI18n()
-  const store = createStore({
-    contentRef: undefined as HTMLElement | undefined,
-    triggerRef: undefined as HTMLElement | undefined,
-    dismiss: null as "escape" | "outside" | null,
-    uncontrolledOpen: defaultOpen ?? false,
-  })
-  const controlled = () => open !== undefined
-  const opened = () => {
-    if (controlled()) return open ?? false
-    return snapshot(store).uncontrolledOpen
-  }
-  const onOpenChange = (next: boolean) => {
-    if (next) mutate(store, (d) => { d.dismiss = null })
-    if (onOpenChange) onOpenChange(next)
-    if (controlled()) return
-    mutate(store, (d) => { d.uncontrolledOpen = next })
+  const content = useRef<HTMLDivElement>(null)
+  const [dismiss, setDismiss] = useState<"escape" | "outside" | null>(null)
+  const [uncontrolled, setUncontrolled] = useState(defaultOpen ?? false)
+  const controlled = open !== undefined
+  const opened = controlled ? !!open : uncontrolled
+  const side = placement?.split("-")[0] ?? "bottom"
+  const align = placement?.split("-")[1] ?? "center"
+  const change = (next: boolean) => {
+    if (next) setDismiss(null)
+    onOpenChange?.(next)
+    if (!controlled) setUncontrolled(next)
   }
   useEffect(() => {
-    if (!opened()) return
-    const inside = (node: Node | null | undefined) => {
-      if (!node) return false
-      const content = snapshot(store).contentRef
-      if (content && content.contains(node)) return true
-      const trigger = snapshot(store).triggerRef
-      if (trigger && trigger.contains(node)) return true
-      return false
-    }
+    if (!opened) return
     const close = (reason: "escape" | "outside") => {
-      mutate(store, (d) => { d.dismiss = reason })
-      onOpenChange(false)
+      setDismiss(reason)
+      change(false)
     }
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return
@@ -78,47 +93,45 @@ export function Popover<T extends ValidComponent = "div">({
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target
       if (!(target instanceof Node)) return
-      if (inside(target)) return
+      // The trigger is its own toggle, which Radix already handles.
+      if (content.current?.contains(target)) return
       close("outside")
     }
-    const onFocusIn = (event: FocusEvent) => {
-      const target = event.target
-      if (!(target instanceof Node)) return
-      if (inside(target)) return
-      close("outside")
+    window.addEventListener("keydown", onKeyDown, { capture: true })
+    window.addEventListener("pointerdown", onPointerDown, { capture: true })
+    return () => {
+      window.removeEventListener("keydown", onKeyDown, { capture: true })
+      window.removeEventListener("pointerdown", onPointerDown, { capture: true })
     }
-    useEventListener(window, "keydown", onKeyDown, {
-      capture: true,
-    })
-    useEventListener(window, "pointerdown", onPointerDown, {
-      capture: true,
-    })
-    useEventListener(window, "focusin", onFocusIn, {
-      capture: true,
-    })
-  }, [])
-  const content = () => (
+    // Re-subscribing on every open state change is what makes the listeners exist only while it is open.
+  }, [opened])
+  const body = (
     <PopoverPrimitive.Content
-      ref={(el: HTMLElement | undefined) => setState("contentRef", el)}
+      ref={content}
+      // SAFETY: `placement` is split into the two axes Radix positions on, both narrowed to its own unions above.
+      side={side as ComponentProps<typeof PopoverPrimitive.Content>["side"]}
+      align={align as ComponentProps<typeof PopoverPrimitive.Content>["align"]}
+      sideOffset={gutter ?? 4}
       data-component="popover-content"
-      className={clsx(className)}
+      data-dismiss={dismiss ?? undefined}
+      className={clsx(className, classList)}
       style={style}
-      onCloseAutoFocus={(event: Event) => {
-        if (snapshot(store).dismiss === "outside") event.preventDefault()
-        mutate(store, (d) => { d.dismiss = null })
+      onCloseAutoFocus={(event) => {
+        if (dismiss === "outside") event.preventDefault()
+        setDismiss(null)
       }}
     >
-      {/* <PopoverPrimitive.Arrow data-slot="popover-arrow" /> */}
       {title && (
         <div data-slot="popover-header">
           <PopoverPrimitive.Title data-slot="popover-title">{title}</PopoverPrimitive.Title>
-          <PopoverPrimitive.CloseButton
-            data-slot="popover-close-button"
-            as={IconButton}
-            icon={<Icon name="close" />}
-            variant="ghost"
-            aria-label={i18n.t("ui.common.close")}
-          />
+          <PopoverPrimitive.Close asChild>
+            <IconButton
+              data-slot="popover-close-button"
+              icon={<Icon name="close" />}
+              variant="ghost"
+              aria-label={i18n.t("common.close")}
+            />
+          </PopoverPrimitive.Close>
         </div>
       )}
       {description && <PopoverPrimitive.Description data-slot="popover-description">{description}</PopoverPrimitive.Description>}
@@ -126,16 +139,11 @@ export function Popover<T extends ValidComponent = "div">({
     </PopoverPrimitive.Content>
   )
   return (
-    <PopoverPrimitive.Root gutter={4} {...rest} open={opened()} onOpenChange={onOpenChange} modal={modal ?? false}>
-      <PopoverPrimitive.Trigger
-        ref={(el: HTMLElement) => setState("triggerRef", el)}
-        as={triggerAs ?? "div"}
-        data-slot="popover-trigger"
-        {...(triggerProps as any)}
-      >
-        {trigger}
+    <PopoverPrimitive.Root {...rest} open={opened} onOpenChange={change} modal={modal ?? false}>
+      <PopoverPrimitive.Trigger asChild data-slot="popover-trigger">
+        {createElement(triggerAs ?? "div", triggerProps ?? {}, trigger)}
       </PopoverPrimitive.Trigger>
-      {(portal ?? true) ? createPortal(content(), document.body) : content()}
+      {(portal ?? true) ? <PopoverPrimitive.Portal>{body}</PopoverPrimitive.Portal> : body}
     </PopoverPrimitive.Root>
   )
 }

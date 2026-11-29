@@ -1,4 +1,5 @@
-import { useId, useMemo, useEffect, useState } from "react"
+import { useId, useMemo, useEffect, useRef, useState } from "react"
+import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { produce } from "immer"
 import { Accessor } from "@aicraft/ui/react"
 import { Icon } from "@aicraft/ui/icon"
@@ -57,25 +58,23 @@ export function SessionFileBrowserTab(props: {
       }),
     )
   const sidebarOpened = () => props.placeholder || props.state.opened()
-  const query = useMemo(() => filter().trim(), [])
+  const query = filter().trim()
   const [revealRequest, setRevealRequest] = useState(0)
-  const search = createQuery(() => {
-    const value = query
-    return {
-      queryKey: [ctx.id, props.session.server.id, "session-open-file", file.root, value] as const,
-      enabled: props.session.server.connected && value.length > 0,
-      queryFn: ({ signal }) =>
-        file.search(value, {
-          limit: 200,
-          signal,
-        }),
-      placeholderData: keepPreviousData,
-    }
+  const filterInput = useRef<HTMLInputElement | null>(null)
+  const search = useQuery({
+    queryKey: [ctx.id, props.session.server.id, "session-open-file", file.root, query] as const,
+    enabled: props.session.server.connected && query.length > 0,
+    queryFn: ({ signal }: { signal: AbortSignal }) =>
+      file.search(query, {
+        limit: 200,
+        signal,
+      }),
+    placeholderData: keepPreviousData,
   })
   const files = useMemo(() => {
     if (!query || search.isPending) return emptyFiles
     return [...new Set(search.data ?? emptyFiles)]
-  }, [query])
+  }, [query, search.isPending, search.data])
   const highlighted = useMemo(() => {
     const values = files
     if (values.length === 0) return undefined
@@ -154,7 +153,7 @@ export function SessionFileBrowserTab(props: {
           transition={props.state.transition()}
           title={<span className="truncate font-[530]">{title}</span>}
           headerActions={
-            !props.mobile && (
+            props.mobile ? undefined : (
               <Tooltip value={<span>{ctx.t("tree.revealActive")}</span>}>
                 <IconButton
                   variant="ghost"
@@ -174,13 +173,9 @@ export function SessionFileBrowserTab(props: {
           filter={filter()}
           onFilterChange={setFilter}
           onFilterKeyDown={onFilterKeyDown}
-          filterRef={(element) =>
-            setStore((store) =>
-              produce(store, (d) => {
-                d.input = element
-              }),
-            )
-          }
+          filterRef={(element) => {
+            filterInput.current = element
+          }}
           filterControls={resultsID}
           filterActiveDescendant={highlighted ? optionID(highlighted!) : undefined}
           filterExpanded={query.length > 0 && files.length > 0}
@@ -222,7 +217,7 @@ export function SessionFileBrowserTab(props: {
               session={props.session}
               screen={props.screen}
               active={props.active}
-              revealRequest={revealRequest}
+              revealRequest={() => revealRequest}
               kinds={props.kinds}
               draggable={!props.mobile}
               onFileClick={(node) => props.onSelect(node.path)}
@@ -265,10 +260,10 @@ function SessionFileViews(props: {
         [scope],
       )
       const selected = () => (props.placeholder ? undefined : props.id)
-      const other = () => {
+      const otherID = (() => {
         const id = selected()
         return id && !offices.includes(id) ? id : undefined
-      }
+      })()
       return (
         <div className="relative min-h-0 flex-1">
           {props.placeholder && (
@@ -280,29 +275,36 @@ function SessionFileViews(props: {
               </div>
             </SessionFilePanelV2Empty>
           )}
-          {other() && <SessionFileView session={props.session} screen={props.screen} id={other()} />}
-          {offices.map((id) => {
-            // Selection history belongs to this open tab; closing it disposes the viewer and its worker.
-            const visited = useMemo((previous) => previous || selected() === id, [])
-            const active = () => selected() === id
-            return (
-              visited && (
-                <div
-                  className="absolute inset-0" // Unlike display:none, this preserves the viewport geometry and its warm page canvases.
-                  style={{
-                    visibility: active() ? "visible" : "hidden",
-                  }}
-                  inert={!active() || undefined}
-                  aria-hidden={!active() || undefined}
-                >
-                  <SessionFileView session={props.session} screen={props.screen} id={id} />
-                </div>
-              )
-            )
-          })}
+          {otherID && <SessionFileView session={props.session} screen={props.screen} id={otherID} />}
+          {offices.map((id) => (
+            <OfficeViewer key={id} id={id} session={props.session} screen={props.screen} active={selected() === id} />
+          ))}
         </div>
       )
     })()
+  )
+}
+
+/**
+ * One open Office tab. A viewer stays mounted once the tab has been selected, so its worker and warm page canvases
+ * survive switching away; closing the panel unmounts the whole set.
+ */
+function OfficeViewer(props: { id: string; session: MountedSession; screen: SessionScreen; active: boolean }) {
+  const [visited, setVisited] = useState(props.active)
+  if (props.active && !visited) setVisited(true)
+  if (!visited) return null
+  return (
+    <div
+      // Unlike display:none, this preserves the viewport geometry and its warm page canvases.
+      className="absolute inset-0"
+      style={{
+        visibility: props.active ? "visible" : "hidden",
+      }}
+      inert={!props.active || undefined}
+      aria-hidden={!props.active || undefined}
+    >
+      <SessionFileView session={props.session} screen={props.screen} id={props.id} />
+    </div>
   )
 }
 

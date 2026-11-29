@@ -50,7 +50,7 @@ export function NewSessionView(props: {
   });
   return <div className="@container relative flex flex-col min-h-0 h-full flex-1">
       <div data-component="new-session" className="relative isolate flex-1 min-h-0 overflow-hidden rounded-[var(--shell-panel-radius,10px)] bg-v2-background-bg-base shadow-[var(--v2-elevation-raised)]">
-        <ComposerDropzone active={props.composer.state.drag === "active"} input={props.composer.model.selection.current()?.capabilities.input} />
+        <ComposerDropzone active={props.composer.state.drag === "active"} input={props.composer.model.selection?.current?.capabilities.input} />
         {/* The prompt is the anchor of the empty state: it sits on the panel's vertical center, and the welcome
             header stacks above it inside the flexible top row. Centering the whole column instead would push the
             input below the middle by half the height of the wordmark and its subtitle. Both columns share the
@@ -103,10 +103,10 @@ function NewSessionTips(props: {
   });
   const providerVisible = useMemo(() => providerReady() && providers.anyConnection() === false && Date.now() - providerState.dismissedAt >= providerTipDismissalDuration, []);
   const tip = providerVisible;
-  const [ref, setRef] = useState<HTMLDivElement>(undefined);
+  const [ref, setRef] = useState<HTMLDivElement | null>(null);
   const presence = createPresence({
     show: tip,
-    element: () => ref ?? null
+    element: ref
   });
   const open = () => {
     if (!tip()) return;

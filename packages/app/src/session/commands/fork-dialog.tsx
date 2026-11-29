@@ -67,15 +67,15 @@ export function ForkDialog(props: { messages: ForkableMessage[]; onSelect: (mess
   })
   let resultsRef: HTMLDivElement | undefined
   let resultsList: HTMLDivElement | undefined
-  const onKeyDown = (event: KeyboardEvent) => {
+  const onKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
     // The pointer leaving the rows clears the highlight, so Enter then forks from the newest match.
-    if (event.key === "Enter" && !event.isComposing && !list.active()) {
+    if (event.key === "Enter" && !event.nativeEvent.isComposing && !list.active) {
       event.preventDefault()
-      select(list.flat()[0])
+      select(list.flat[0])
       return
     }
-    list.onKeyDown(event)
-    const active = list.active()
+    list.onKeyDown(event.nativeEvent)
+    const active = list.active
     if (!active) return
     resultsRef?.querySelector(`[data-option-key="${CSS.escape(active)}"]`)?.scrollIntoView({
       block: "nearest",
@@ -93,17 +93,17 @@ export function ForkDialog(props: { messages: ForkableMessage[]; onSelect: (mess
             appearance="base"
             className="!w-full"
             leadingIcon={<Icon name="magnifying-glass" />}
-            value={list.filter()}
+            value={list.filter}
             onInput={(event) => list.onInput(event.currentTarget.value)}
             onKeyDown={onKeyDown}
             placeholder={language.t("common.search.placeholder")}
             spellCheck={false}
-            autocorrect="off"
+            autoCorrect="off"
             autoComplete="off"
-            autocapitalize="off"
+            autoCapitalize="off"
             autoFocus
             aria-label={language.t("common.search.placeholder")}
-            showClearButton={!!list.filter()}
+            showClearButton={!!list.filter}
             clearIcon="circle-xmark"
             clearLabel={language.t("common.clear")}
             onClearClick={() => list.clear()}
@@ -117,9 +117,11 @@ export function ForkDialog(props: { messages: ForkableMessage[]; onSelect: (mess
           viewportClass="search-list-scroll"
           viewportRef={(el) => (resultsRef = el)}
         >
-          {list.flat().length > 0 ? (
+          {list.flat.length > 0 ? (
             <div
-              ref={(element) => (resultsList = element)}
+              ref={(element) => {
+                resultsList = element ?? undefined
+              }}
               role="listbox"
               className="search-list-results"
               data-slot="search-list-results"
@@ -129,13 +131,13 @@ export function ForkDialog(props: { messages: ForkableMessage[]; onSelect: (mess
                 selector={'[data-slot="search-list-row"][data-active]'}
                 attribute="data-active"
               />
-              {list.flat().map((item) => (
+              {list.flat.map((item) => (
                 <button
                   type="button"
                   role="option"
-                  aria-selected={list.active() === item.id}
+                  aria-selected={list.active === item.id}
                   data-option-key={item.id}
-                  data-active={list.active() === item.id ? "" : undefined}
+                  data-active={list.active === item.id ? "" : undefined}
                   data-slot="search-list-row"
                   className="search-list-row"
                   onMouseMove={() => list.setActive(item.id)}

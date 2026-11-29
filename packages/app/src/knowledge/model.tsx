@@ -34,7 +34,7 @@ export function createKnowledge() {
   const libraries = useKnowledgeLibraries();
 
   // SAFETY: an empty array literal has no element to infer from, and every write below stores a knowledge-file path.
-  const [state, setState] = createStore({
+  const [state, setState] = useState({
     query: "",
     importError: "",
     selectedFiles: [] as string[]
@@ -102,10 +102,7 @@ export function createKnowledge() {
   const openNewLibrary = () => void dialog.show(() => <NewLibraryDialog onCreate={(name, description) => {
     const id = libraries.create(name, description);
     layout.destination.knowledge.setLibrary(id);
-    setState({
-      query: "",
-      selectedFiles: []
-    });
+    setState((d) => ({ ...d, query: "", selectedFiles: [] }));
     closePreview();
   }} />);
 
@@ -115,10 +112,7 @@ export function createKnowledge() {
    */
   const openLibrary = (target: KnowledgeLibrary) => {
     layout.destination.knowledge.setLibrary(target.id);
-    setState({
-      query: "",
-      selectedFiles: []
-    });
+    setState((d) => ({ ...d, query: "", selectedFiles: [] }));
     closePreview();
     void platform.listKnowledgeFiles?.({
       libraryID: target.id
@@ -136,10 +130,7 @@ export function createKnowledge() {
   };
   const closeLibrary = () => {
     layout.destination.knowledge.setLibrary(undefined);
-    setState({
-      query: "",
-      selectedFiles: []
-    });
+    setState((d) => ({ ...d, query: "", selectedFiles: [] }));
     closePreview();
   };
 
@@ -227,7 +218,7 @@ export function createKnowledge() {
     libraries.removeFiles(target.id, paths);
     mirrorServerCopy(target.id);
     if (paths.includes(previewPath(preview))) closePreview();
-    setState("selectedFiles", current => current.filter(path => !paths.includes(path)));
+    setState((d) => ({ ...d, selectedFiles: d.selectedFiles.filter(candidate => !paths.includes(candidate)) }));
   };
   const confirmRemovePaths = (target: KnowledgeLibrary, paths: ReadonlyArray<string>) => {
     if (!paths.length) return;
@@ -246,7 +237,7 @@ export function createKnowledge() {
       libraries.remove(target.id);
       dropServerCopy(target.id);
       layout.destination.knowledge.setLibrary(undefined);
-      setState("selectedFiles", []);
+      setState((d) => ({ ...d, selectedFiles: [] }));
       closePreview();
     }} />);
   };
@@ -257,7 +248,7 @@ export function createKnowledge() {
     if (!target || importing()) return;
     const paths = sources?.length ? [...sources] : await pickKnowledgeSources(platform);
     if (!paths.length) return;
-    setState("importError", "");
+    setState((d) => ({ ...d, importError: "" }));
     knowledgeImports.begin(target.id);
     try {
       const imported = await importKnowledge({
@@ -280,7 +271,7 @@ export function createKnowledge() {
       }).catch(() => undefined);
       if (stored) libraries.setFiles(target.id, stored.files);
       mirrorServerCopy(target.id);
-      setState("selectedFiles", []);
+      setState((d) => ({ ...d, selectedFiles: [] }));
       closePreview();
       knowledgeImports.stage(target.id, "summarize");
 
@@ -304,7 +295,7 @@ export function createKnowledge() {
         if (review?.irrelevant.length) libraries.setFlags(target.id, review.irrelevant);
       }
     } catch (error) {
-      setState("importError", error instanceof Error ? error.message : String(error));
+      setState((d) => ({ ...d, importError: error instanceof Error ? error.message : String(error) }));
     } finally {
       knowledgeImports.end(target.id);
     }
@@ -338,10 +329,10 @@ export function createKnowledge() {
     const file = previewFile;
     if (target && file) void openFile(target, file);
   };
-  const toggleFile = (path: string, checked: boolean) => setState("selectedFiles", current => checked ? [...new Set([...current, path])] : current.filter(item => item !== path));
+  const toggleFile = (path: string, checked: boolean) => setState((d) => ({ ...d, selectedFiles: checked ? [...new Set([...d.selectedFiles, path])] : d.selectedFiles.filter(item => item !== path) }));
   const toggleVisible = (checked: boolean) => {
     const paths = visibleFiles.map(file => file.path);
-    setState("selectedFiles", current => checked ? [...new Set([...current, ...paths])] : current.filter(path => !paths.includes(path)));
+    setState((d) => ({ ...d, selectedFiles: checked ? [...new Set([...d.selectedFiles, ...paths])] : d.selectedFiles.filter(candidate => !paths.includes(candidate)) }));
   };
   const removeSelectedFiles = () => {
     const target = library;
@@ -351,7 +342,7 @@ export function createKnowledge() {
     libraries.removeFiles(target.id, paths);
     mirrorServerCopy(target.id);
     if (paths.includes(previewPath(preview))) closePreview();
-    setState("selectedFiles", []);
+    setState((d) => ({ ...d, selectedFiles: [] }));
   };
   const confirmRemoveFiles = () => {
     const count = state.selectedFiles.length;
@@ -362,7 +353,7 @@ export function createKnowledge() {
     libraries,
     library,
     query: () => state.query,
-    setQuery: (value: string) => setState("query", value),
+    setQuery: (value: string) => setState((d) => ({ ...d, query: value })),
     selectedFiles: () => state.selectedFiles,
     preview,
     previewPath: () => previewPath(preview),
@@ -372,7 +363,7 @@ export function createKnowledge() {
     importing,
     job,
     importError: () => state.importError,
-    dismissImportError: () => setState("importError", ""),
+    dismissImportError: () => setState((d) => ({ ...d, importError: "" })),
     visibleFiles,
     fileGroups,
     allVisibleSelected,
@@ -446,7 +437,7 @@ function DiscardsDialog(props: {
 }) {
   const dialog = useDialog();
   const language = useLanguage();
-  const [state, setState] = createStore({
+  const [state, setState] = useState({
     group: props.initial
   });
   const groups = () => DISCARD_GROUPS.filter(group => props.discards.some(d => discardGroup(d.reason) === group));
@@ -459,7 +450,7 @@ function DiscardsDialog(props: {
       </DialogHeader>
       <DialogBody className="knowledge-discards">
         <div className="knowledge-discard-filters">
-          {groups().map(group => <button type="button" className="knowledge-chip knowledge-chip-button" data-selected={active() === group ? "" : undefined} onClick={() => setState("group", group)}>
+          {groups().map(group => <button type="button" className="knowledge-chip knowledge-chip-button" data-selected={active() === group ? "" : undefined} onClick={() => setState((d) => ({ ...d, group }))}>
                 {language.plural(discardCountKey(group), countOf(group), {
             count: countOf(group)
           })}

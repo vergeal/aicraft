@@ -24,9 +24,16 @@ const RECENT_LIMIT = 5
  */
 export function LibrariesView() {
   const ws = useWorkspace()
+  // The navigation state is an external store; each rendered field is read
+  // through a selector so a change repaints this view.
+  const ui = {
+    libraryQuery: ws.ui.useStore((state) => state.libraryQuery),
+    librarySort: ws.ui.useStore((state) => state.librarySort),
+    collection: ws.ui.useStore((state) => state.collection),
+  }
   const language = useLanguage()
   const libraries = () => ws.knowledge.libraries.libraries()
-  const query = () => ws.ui.store.libraryQuery.trim().toLocaleLowerCase()
+  const query = () => ui.libraryQuery.trim().toLocaleLowerCase()
   const rows = useMemo(() => {
     const needle = query()
     const list = libraries().filter(
@@ -34,10 +41,10 @@ export function LibrariesView() {
         !needle ||
         `${library.name}\n${library.summary ?? ""}\n${library.description ?? ""}`.toLocaleLowerCase().includes(needle),
     )
-    if (ws.ui.store.librarySort === "name") {
+    if (ui.librarySort === "name") {
       return [...list].sort((left, right) => left.name.localeCompare(right.name, "zh-Hans-CN"))
     }
-    if (ws.ui.store.librarySort === "count") {
+    if (ui.librarySort === "count") {
       return [...list].sort((left, right) => right.files.length - left.files.length)
     }
     return [...list].sort((left, right) => libraryUpdatedAt(right) - libraryUpdatedAt(left))
@@ -244,7 +251,7 @@ export function LibrariesView() {
                   placeholder={language.t("knowledge.workspace.libraries.search")}
                   aria-label={language.t("knowledge.workspace.libraries.search")}
                   autoComplete="off"
-                  value={ws.ui.store.libraryQuery}
+                  value={ui.libraryQuery}
                   onInput={(event) => ws.ui.setStore("libraryQuery", event.currentTarget.value)}
                 />
               </label>
@@ -285,7 +292,7 @@ export function LibrariesView() {
               <button
                 type="button"
                 role="tab"
-                aria-selected={ws.ui.store.collection === tab.id}
+                aria-selected={ui.collection === tab.id}
                 onClick={() => ws.ui.setStore("collection", tab.id)}
               >
                 {tab.label} <span className="n">{tab.count}</span>
@@ -293,7 +300,7 @@ export function LibrariesView() {
             ))}
           </div>
 
-          {ws.ui.store.collection === "libraries" &&
+          {ui.collection === "libraries" &&
             (rows.length > 0 || recent.length > 0 ? (
               <>
                 {rows.length > 0 && (
@@ -385,7 +392,7 @@ export function LibrariesView() {
               </div>
             ))}
 
-          {ws.ui.store.collection === "favorites" &&
+          {ui.collection === "favorites" &&
             (favorites.length > 0 || favoriteDocuments.length > 0 ? (
               <>
                 {favorites.length > 0 && (
@@ -452,7 +459,7 @@ export function LibrariesView() {
               </div>
             ))}
 
-          {ws.ui.store.collection === "trash" &&
+          {ui.collection === "trash" &&
             (trash.length > 0 ? (
               <>
                 {trash.map((group) => (

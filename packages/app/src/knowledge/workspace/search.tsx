@@ -9,7 +9,14 @@ const DEBOUNCE_MS = 260;
 
 /** Search runs against the same server index Agents retrieve from, so results match what they see. */
 export function SearchView() {
-  const ws = useWorkspace();
+  const ws = useWorkspace()
+  // The navigation state is an external store; each rendered field is read
+  // through a selector so a change repaints this view.
+  const ui = {
+    searchLibraries: ws.ui.useStore((state) => state.searchLibraries),
+    searchQuery: ws.ui.useStore((state) => state.searchQuery),
+    searchFocused: ws.ui.useStore((state) => state.searchFocused),
+  };
   const language = useLanguage();
   const [state, setState] = createSignal<SearchState>({
     status: "idle"
@@ -19,7 +26,7 @@ export function SearchView() {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let input!: HTMLInputElement;
   const libraries = () => ws.knowledge.libraries.libraries().filter(library => library.files.length > 0);
-  const selectedLibraries = () => new Set(ws.ui.store.searchLibraries);
+  const selectedLibraries = () => new Set(ui.searchLibraries);
   const hits = useMemo(() => visibleHits(state), [state]);
   const failureMessage = () => {
     const current = state;
@@ -55,7 +62,7 @@ export function SearchView() {
     }
   };
   useEffect(() => {
-    const query = ws.ui.store.searchQuery.trim();
+    const query = ui.searchQuery.trim();
     if (timer) clearTimeout(timer);
     if (!query) {
       attempt += 1;
@@ -74,7 +81,7 @@ export function SearchView() {
   useEffect(() => input.focus(), []);
   useEffect(() => {
     // The sidebar shortcut reopens search on an already visible view, so focus is an explicit event.
-    ws.ui.store.searchFocused;
+    ui.searchFocused;
     input?.focus();
   }, []);
   const openHit = async (hit: {
@@ -118,16 +125,16 @@ export function SearchView() {
             <Icon name="magnifying-glass" className="ico ico-sm" />
             <input ref={el => {
             if (el) input = el;
-          }} type="search" placeholder={language.t("knowledge.workspace.search.placeholder")} autoComplete="off" spellCheck={false} value={ws.ui.store.searchQuery} onInput={event => ws.ui.setStore("searchQuery", event.currentTarget.value)} onKeyDown={event => {
-            if (event.key === "Enter") void run(ws.ui.store.searchQuery.trim());
+          }} type="search" placeholder={language.t("knowledge.workspace.search.placeholder")} autoComplete="off" spellCheck={false} value={ui.searchQuery} onInput={event => ws.ui.setStore("searchQuery", event.currentTarget.value)} onKeyDown={event => {
+            if (event.key === "Enter") void run(ui.searchQuery.trim());
           }} />
-            {ws.ui.store.searchQuery && <button className="kb-icon-btn" type="button" aria-label={language.t("knowledge.workspace.search.clear")} onClick={clear}>
+            {ui.searchQuery && <button className="kb-icon-btn" type="button" aria-label={language.t("knowledge.workspace.search.clear")} onClick={clear}>
                 <Icon name="close" className="ico ico-sm" />
               </button>}
           </label>
 
           <div className="kb-meta">
-            {ws.ui.store.searchQuery.trim() ? <>
+            {ui.searchQuery.trim() ? <>
                 <span>
                   {language.t("knowledge.workspace.search.found", {
                 count: scoped.length
@@ -142,7 +149,7 @@ export function SearchView() {
               </> : <span>{language.t("knowledge.workspace.search.idle")}</span>}
           </div>
 
-          {ws.ui.store.searchQuery.trim() && libraries().length > 1 && <div className="kb-facets" aria-label={language.t("knowledge.workspace.search.facets")}>
+          {ui.searchQuery.trim() && libraries().length > 1 && <div className="kb-facets" aria-label={language.t("knowledge.workspace.search.facets")}>
               {libraries().map(library => <label className="kb-chip">
                   <input type="checkbox" checked={selectedLibraries().has(library.id)} onChange={event => toggleLibrary(library.id, event.currentTarget.checked)} />
                   <span>{library.name}</span>
@@ -159,7 +166,7 @@ export function SearchView() {
                         <span className="kb-search-hit-copy">
                           <span className="kb-search-hit-name">{hit.name}</span>
                           <span className="kb-search-hit-excerpt">
-                            <Highlight text={hit.text} query={ws.ui.store.searchQuery} />
+                            <Highlight text={hit.text} query={ui.searchQuery} />
                           </span>
                         </span>
                         <em>
@@ -174,7 +181,7 @@ export function SearchView() {
                       </span>
                       <h2>
                         {language.t("knowledge.workspace.search.none.title", {
-                query: ws.ui.store.searchQuery.trim()
+                query: ui.searchQuery.trim()
               })}
                       </h2>
                       <p>{language.t("knowledge.workspace.search.none.hint")}</p>
@@ -187,7 +194,7 @@ export function SearchView() {
                     </span>
                     <h2>{language.t("knowledge.workspace.search.failed.title")}</h2>
                     <p>{failureMessage()}</p>
-                    <button className="kb-neutral" type="button" onClick={() => void run(ws.ui.store.searchQuery)}>
+                    <button className="kb-neutral" type="button" onClick={() => void run(ui.searchQuery)}>
                       {language.t("knowledge.workspace.search.retry")}
                     </button>
                   </div> : [0, 1, 2, 3].map(() => <div className="kb-skel">

@@ -42,13 +42,18 @@ type DrawerStageRow = {
 /** Advanced surface: every parse and index job, its progress, and why one failed. */
 export function JobsView() {
   const ws = useWorkspace()
+  // The navigation state is an external store; each rendered field is read
+  // through a selector so a change repaints this view.
+  const ui = {
+    jobTab: ws.ui.useStore((state) => state.jobTab),
+  }
   const language = useLanguage()
   const active = useMemo(() => ws.documents().filter((entry) => ACTIVE_STATUSES.includes(fileStatus(entry.file))), [])
   const failed = useMemo(() => ws.documents().filter((entry) => fileStatus(entry.file) === "failed"), [])
   const done = useMemo(() => ws.documents().filter((entry) => fileStatus(entry.file) === "ready"), [])
   const rows = useMemo(() => {
-    if (ws.ui.store.jobTab === "failed") return failed
-    if (ws.ui.store.jobTab === "done") return done
+    if (ui.jobTab === "failed") return failed
+    if (ui.jobTab === "done") return done
     return active
   }, [failed, done, active])
   const tabs = useMemo(
@@ -151,7 +156,7 @@ export function JobsView() {
                 <button
                   type="button"
                   role="tab"
-                  aria-selected={ws.ui.store.jobTab === tab.id}
+                  aria-selected={ui.jobTab === tab.id}
                   onClick={() => ws.ui.setStore("jobTab", tab.id)}
                 >
                   {tab.label}
@@ -235,7 +240,7 @@ export function JobsView() {
               <span className="kb-empty-glyph">
                 <Icon name="check" className="ico" />
               </span>
-              <h2>{language.t(EMPTY_KEYS[ws.ui.store.jobTab])}</h2>
+              <h2>{language.t(EMPTY_KEYS[ui.jobTab])}</h2>
               <p>{language.t("knowledge.workspace.jobs.empty.hint")}</p>
             </div>
           )}

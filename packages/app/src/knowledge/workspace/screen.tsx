@@ -22,10 +22,16 @@ const MENU_MAX_HEIGHT = 260
  */
 export function WorkspaceScreen() {
   const ws = useWorkspace()
+  // The navigation state is an external store; each rendered field is read
+  // through a selector so a change repaints this view.
+  const ui = {
+    libraryID: ws.ui.useStore((state) => state.libraryID),
+    docPath: ws.ui.useStore((state) => state.docPath),
+  }
   const language = useLanguage()
   const platform = usePlatform()
   const currentLibraryID = () => {
-    const id = ws.ui.store.libraryID
+    const id = ui.libraryID
     return id && ws.knowledge.libraries.get(id) ? id : undefined
   }
   useEffect(() => {
@@ -44,7 +50,7 @@ export function WorkspaceScreen() {
         ws.ui.closeMenu()
         return
       }
-      if (ws.ui.store.docPath) {
+      if (ui.docPath) {
         ws.ui.closeDoc()
         return
       }

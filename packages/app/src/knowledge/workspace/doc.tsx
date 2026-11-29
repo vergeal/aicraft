@@ -27,20 +27,26 @@ import type { MenuItem } from "./state"
  */
 export function DocView() {
   const ws = useWorkspace()
+  // The navigation state is an external store; each rendered field is read
+  // through a selector so a change repaints this view.
+  const ui = {
+    libraryID: ws.ui.useStore((state) => state.libraryID),
+    docPath: ws.ui.useStore((state) => state.docPath),
+  }
   const language = useLanguage()
   let panel!: HTMLElement
   let opener: HTMLElement | undefined
   const library = () => {
-    const id = ws.ui.store.libraryID
+    const id = ui.libraryID
     return id ? ws.knowledge.libraries.get(id) : undefined
   }
   const file = () => {
     const lib = library()
-    const path = ws.ui.store.docPath
+    const path = ui.docPath
     return path ? lib?.files.find((entry) => entry.path === path) : undefined
   }
   useEffect(() => {
-    if (ws.ui.store.docPath) {
+    if (ui.docPath) {
       opener = document.activeElement instanceof HTMLElement ? document.activeElement : undefined
       queueMicrotask(() => panel?.focus())
       return

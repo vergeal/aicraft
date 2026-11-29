@@ -30,10 +30,22 @@ const ACTIVE_STATUSES: ReadonlyArray<KnowledgeFileStatus> = ["pending", "parsing
  */
 export function LibraryView() {
   const ws = useWorkspace()
+  // The navigation state is an external store, so each rendered field is read
+  // through a selector: a plain `ui.x` read would freeze at the first
+  // render.
+  const ui = {
+    libraryID: ws.ui.useStore((state) => state.libraryID),
+    query: ws.ui.useStore((state) => state.query),
+    folder: ws.ui.useStore((state) => state.folder),
+    type: ws.ui.useStore((state) => state.type),
+    status: ws.ui.useStore((state) => state.status),
+    sort: ws.ui.useStore((state) => state.sort),
+    selected: ws.ui.useStore((state) => state.selected),
+  }
   const language = useLanguage()
   const platform = usePlatform()
   const library = () => {
-    const id = ws.ui.store.libraryID
+    const id = ui.libraryID
     return id ? ws.knowledge.libraries.get(id) : undefined
   }
   const own = useMemo(() => (library()?.files ?? []).filter((file) => !file.deletedAt), [])
@@ -42,17 +54,17 @@ export function LibraryView() {
     const inferred = own.map(fileFolder).filter((folder) => folder.length > 0)
     return [...new Set([...declared, ...inferred])]
   }, [own])
-  const query = () => ws.ui.store.query.trim().toLocaleLowerCase()
+  const query = () => ui.query.trim().toLocaleLowerCase()
   const filtered = useMemo(
     () =>
       own
-        .filter((file) => ws.ui.store.folder === "all" || fileFolder(file) === ws.ui.store.folder)
-        .filter((file) => ws.ui.store.type === "all" || fileType(file) === ws.ui.store.type)
+        .filter((file) => ui.folder === "all" || fileFolder(file) === ui.folder)
+        .filter((file) => ui.type === "all" || fileType(file) === ui.type)
         .filter((file) => {
           const status = fileStatus(file)
-          if (ws.ui.store.status === "ready") return status === "ready"
-          if (ws.ui.store.status === "busy") return ACTIVE_STATUSES.includes(status)
-          if (ws.ui.store.status === "flag") return status === "failed"
+          if (ui.status === "ready") return status === "ready"
+          if (ui.status === "busy") return ACTIVE_STATUSES.includes(status)
+          if (ui.status === "flag") return status === "failed"
           return true
         })
         .filter((file) => {
@@ -60,8 +72,8 @@ export function LibraryView() {
           return !needle || `${file.name}\n${file.path}`.toLocaleLowerCase().includes(needle)
         })
         .sort((left, right) => {
-          if (ws.ui.store.sort === "name") return fileName(left).localeCompare(fileName(right), "zh-Hans-CN")
-          if (ws.ui.store.sort === "size") return right.size - left.size
+          if (ui.sort === "name") return fileName(left).localeCompare(fileName(right), "zh-Hans-CN")
+          if (ui.sort === "size") return right.size - left.size
           return fileUpdatedAt(right) - fileUpdatedAt(left)
         }),
     [own],
@@ -71,14 +83,14 @@ export function LibraryView() {
   const active = useMemo(() => own.filter((file) => ACTIVE_STATUSES.includes(fileStatus(file))).length, [own])
   const ready = useMemo(() => own.length - active - failed, [own, active, failed])
   const importing = () => {
-    const id = ws.ui.store.libraryID
+    const id = ui.libraryID
     return id ? knowledgeImports.get(id) : undefined
   }
   const filtersActive = () =>
-    Boolean(ws.ui.store.query) ||
-    ws.ui.store.type !== "all" ||
-    ws.ui.store.status !== "all" ||
-    ws.ui.store.folder !== "all"
+    Boolean(ui.query) ||
+    ui.type !== "all" ||
+    ui.status !== "all" ||
+    ui.folder !== "all"
   const ensureLibrary = () => {
     const current = library()
     if (current && ws.knowledge.library()?.id !== current.id) ws.knowledge.openLibrary(current)
@@ -90,7 +102,7 @@ export function LibraryView() {
   const retry = async (path: string) => {
     const file = own.find((entry) => entry.path === path)
     if (!file) return
-    ws.knowledge.libraries.patchFile(ws.ui.store.libraryID!, path, {
+    ws.knowledge.libraries.patchFile(ui.libraryID!, path, {
       processing: {
         status: "pending",
         progress: 0,
@@ -270,7 +282,7 @@ export function LibraryView() {
       y: rect.bottom + 4,
       items: options.map((option) => ({
         label: language.t(`knowledge.workspace.library.sort.${option}`),
-        checked: ws.ui.store.sort === option,
+        checked: ui.sort === option,
         onSelect: () => ws.ui.setStore("sort", option),
       })),
     })
@@ -284,12 +296,12 @@ export function LibraryView() {
       y: rect.bottom + 4,
       items: options.map((option) => ({
         label: language.t(option === "all" ? "knowledge.workspace.type.all" : typeLabelKey(option)),
-        checked: ws.ui.store.type === option,
+        checked: ui.type === option,
         onSelect: () => ws.ui.setStore("type", option),
       })),
     })
   }
-  const toggle = (path: string) => ws.ui.toggleSelected(path, !ws.ui.store.selected.includes(path))
+  const toggle = (path: string) => ws.ui.toggleSelected(path, !ui.selected.includes(path))
   const openFile = (event: MouseEvent, path: string) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey) {
       toggle(path)
@@ -328,7 +340,7 @@ export function LibraryView() {
   }
   useEffect(() => {
     // Entering the library directly (or after a reload) still needs the desktop file list.
-    const id = ws.ui.store.libraryID
+    const id = ui.libraryID
     if (!id) return
     const lib = ws.knowledge.libraries.get(id)
     if (!lib) return
@@ -366,7 +378,7 @@ export function LibraryView() {
                   placeholder={language.t("knowledge.workspace.library.search")}
                   aria-label={language.t("knowledge.workspace.library.search")}
                   autoComplete="off"
-                  value={ws.ui.store.query}
+                  value={ui.query}
                   onInput={(event) => ws.ui.setStore("query", event.currentTarget.value)}
                 />
               </label>
@@ -443,7 +455,7 @@ export function LibraryView() {
                       (status === "all" || countOf(status) > 0) && (
                         <button
                           type="button"
-                          aria-pressed={ws.ui.store.status === status}
+                          aria-pressed={ui.status === status}
                           data-filter={status}
                           data-tone={toneOf(status)}
                           onClick={() => ws.ui.setStore("status", status)}
@@ -459,7 +471,7 @@ export function LibraryView() {
                   <select
                     className="kb-select"
                     aria-label={language.t("knowledge.workspace.library.folders")}
-                    value={ws.ui.store.folder}
+                    value={ui.folder}
                     onChange={(event) => ws.ui.setStore("folder", event.currentTarget.value)}
                   >
                     <option value="all">{language.t("knowledge.workspace.library.allFiles")}</option>
@@ -475,9 +487,9 @@ export function LibraryView() {
                   aria-label={language.t("knowledge.workspace.library.type")}
                   onClick={typeMenu}
                 >
-                  {ws.ui.store.type === "all"
+                  {ui.type === "all"
                     ? language.t("knowledge.workspace.library.type")
-                    : language.t(typeLabelKey(ws.ui.store.type))}
+                    : language.t(typeLabelKey(ui.type))}
                   <Icon name="outline-chevron-down" className="ico ico-sm" />
                 </button>
 
@@ -487,7 +499,7 @@ export function LibraryView() {
                   aria-label={language.t("knowledge.workspace.library.sort")}
                   onClick={sortMenu}
                 >
-                  {language.t(`knowledge.workspace.library.sort.${ws.ui.store.sort}`)}
+                  {language.t(`knowledge.workspace.library.sort.${ui.sort}`)}
                   <Icon name="outline-chevron-down" className="ico ico-sm" />
                 </button>
               </div>
@@ -499,7 +511,7 @@ export function LibraryView() {
               {filtered.map((file) => (
                 <div
                   className="kb-file"
-                  data-selected={ws.ui.store.selected.includes(file.path)}
+                  data-selected={ui.selected.includes(file.path)}
                   onClick={(event) => openFile(event, file.path)}
                 >
                   <button className="kb-file-main" type="button">
@@ -604,11 +616,11 @@ export function LibraryView() {
         </div>
       </div>
 
-      {ws.ui.store.selected.length > 0 && (
+      {ui.selected.length > 0 && (
         <div className="kb-selbar" role="status">
           <span className="kb-sel-count">
             {language.t("knowledge.workspace.library.selected", {
-              count: ws.ui.store.selected.length,
+              count: ui.selected.length,
             })}
           </span>
           <span className="kb-sel-sep" aria-hidden="true" />
@@ -619,14 +631,14 @@ export function LibraryView() {
               ws.ui.openDialog({
                 type: "move",
                 libraryID: library().id,
-                paths: [...ws.ui.store.selected],
+                paths: [...ui.selected],
               })
             }
           >
             <Icon name="folder" className="ico ico-sm" />
             {language.t("knowledge.workspace.library.selection.move")}
           </button>
-          <button className="kb-neutral" type="button" onClick={() => void exportFiles([...ws.ui.store.selected])}>
+          <button className="kb-neutral" type="button" onClick={() => void exportFiles([...ui.selected])}>
             <Icon name="outline-square-arrow" className="ico ico-sm" />
             {language.t("knowledge.workspace.library.selection.export")}
           </button>
@@ -638,7 +650,7 @@ export function LibraryView() {
               ws.ui.openDialog({
                 type: "confirm-delete",
                 libraryID: library().id,
-                paths: [...ws.ui.store.selected],
+                paths: [...ui.selected],
               })
             }
           >

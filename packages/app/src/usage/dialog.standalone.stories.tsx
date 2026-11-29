@@ -2,6 +2,7 @@
 import type { UsageLimitsBudget, UsageLimitsInfo } from "@aicraft/client/promise"
 import { Button } from "@aicraft/ui/button"
 import { useDialog } from "@aicraft/ui/context/dialog"
+import { useEffect } from "react"
 import { DialogStoryRuntime, STORY_DIRECTORY } from "@/components-lab/dialog-story-runtime"
 import { DialogUsage, UsageDialogContent } from "./dialog"
 import type { CurrentModel } from "./limits"
@@ -76,7 +77,10 @@ const info = (budgets: UsageLimitsBudget[], go = false): UsageLimitsInfo => ({
 function UsageStory(props: { info: UsageLimitsInfo; model?: CurrentModel; credits?: boolean }) {
   const dialog = useDialog()
   const open = () => void dialog.show(() => <UsageDialogContent {...props} onSwitchModel={() => {}} />)
-  onMount(open)
+  // The story is the dialog: opening it is the point of the file, once it mounts.
+  useEffect(() => {
+    open()
+  }, [])
   return (
     <div className="flex min-h-[560px] items-end justify-center">
       <Button variant="ghost-muted" onClick={open}>
@@ -95,7 +99,10 @@ function LiveUsageStory() {
         }}
       />
     ))
-  onMount(open)
+  // The story is the dialog: opening it is the point of the file, once it mounts.
+  useEffect(() => {
+    open()
+  }, [])
   return (
     <div className="flex min-h-[320px] items-end justify-center">
       <Button variant="ghost-muted" onClick={open}>

@@ -1,8 +1,9 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
-import { ErrorBoundary, createRoot, createStore } from "@aicraft/ui/react"
 import { useSearchParams } from "react-router"
-import { JSX, useEffect, useMemo, createElement } from "react"
+import { Component, createElement, useEffect, useRef, useState, type ReactNode } from "react"
+import { createPortal } from "react-dom"
+import { createRoot } from "react-dom/client"
 import { DialogProvider } from "@aicraft/ui/context/dialog"
 import { useTheme } from "@aicraft/ui/theme"
 import { motionGlobals, motionTuning } from "@aicraft/ui/motion-tuning"
@@ -92,39 +93,47 @@ type Row = {
   detail?: string
   children?: Row[]
 }
+type LabCatalog = {
+  entries: LabEntry[]
+  failed: number
+}
 
 /** The development components lab: every story file in knobs' workspace, rendered with the app's providers and theme. */
 export default function ComponentsLab() {
   const language = useLanguage()
   const theme = useTheme()
-  const [params, setParams] = useSearchParams<{
-    story?: string
-    view?: string
-  }>()
-  const [catalog] = createResource(loadCatalog)
-  const [scheme, setScheme] = createSignal<"dark" | "light">("dark")
-  let palette: CommandPalette | undefined
-  let toggle: ((id: string) => void) | undefined
-  let focusTree: ((id?: string) => void) | undefined
+  const [params, setParams] = useSearchParams() as [
+    URLSearchParams,
+    (next: Record<string, string | undefined>) => void,
+  ]
+  const [catalog, setCatalog] = useState<LabCatalog>({ entries: [], failed: 0 })
+  const [scheme, setScheme] = useState<"dark" | "light">("dark")
+  const palette = useRef<CommandPalette | undefined>(undefined)
+  const toggle = useRef<((id: string) => void) | undefined>(undefined)
+  const focusTree = useRef<((id?: string) => void) | undefined>(undefined)
   // While browsing the tree by keys, a story that focuses something as it mounts (a dialog, a field) would take the
   // keys away. A press or Tab anywhere ends browsing; a few returns at most, so a story that traps focus still wins.
-  let browsing = 0
+  const browsing = useRef(0)
   // The key behind the latest selection; none for a press.
-  let key: string | undefined
-  const entries = () => catalog()?.entries ?? []
-  const grid = () => params.view === "grid"
-  const selected = useMemo(() => (grid() ? undefined : entries().find((entry) => entry.file === params.story)), [])
+  const key = useRef<string | undefined>(undefined)
+  const entries = catalog.entries
+  const grid = params.get("view") === "grid"
+  const story = params.get("story") ?? undefined
+  const selected = grid ? undefined : entries.find((entry) => entry.file === story)
+  const rows = folder(entries, [])
+  const stories = useRef<HTMLDivElement>(null)
+  const stage = useRef<HTMLDivElement>(null)
   const open = (file: string) => {
-    browsing = stories.contains(document.activeElement) ? 3 : 0
+    const active = document.activeElement
+    browsing.current = stories.current?.contains(active) ? 3 : 0
     setParams({
       story: file,
       view: undefined,
     })
   }
-  const rows = useMemo(() => folder(entries(), []), [])
   const search = () => {
-    if (palette?.isOpen) return palette.close()
-    palette ??= commandPalette({
+    if (palette.current?.isOpen) return palette.current.close()
+    palette.current ??= commandPalette({
       hotkey: false,
       recents: false,
       placeholder: language.t("lab.search"),
@@ -132,7 +141,7 @@ export default function ComponentsLab() {
         theme: scheme,
       },
       commands: () =>
-        entries().map((entry) => ({
+        entries.map((entry) => ({
           id: entry.file,
           label: entry.title.split("/").join(" / "),
           hint: fileName(entry.file),
@@ -140,121 +149,105 @@ export default function ComponentsLab() {
           run: () => open(entry.file),
         })),
     })
-    palette.open()
+    palette.current.open()
   }
 
-  // The palette takes its look when it's made.
-  useEffect(
-    on(
-      scheme,
-      () => {
-        palette?.dispose()
-        palette = undefined
-      },
-      {
-        defer: true,
-      },
-    ),
-  )
+  // The catalog is loaded once: the story files do not change under a running lab.
+  useEffect(() => {
+    let cancelled = false
+    void loadCatalog().then((next) => {
+      if (!cancelled) setCatalog(next)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  // The palette takes its look when it's made, so a theme change disposes it and the next search rebuilds it.
+  useEffect(() => {
+    palette.current?.dispose()
+    palette.current = undefined
+  }, [scheme])
 
   // Ahead of the app's own palette, which listens on the document.
-  makeEventListener(
-    window,
-    "keydown",
-    (event) => {
+  useEffect(() => {
+    const listener = (event: KeyboardEvent) => {
       if (!matchesCombo("Mod+K", event)) return
       event.preventDefault()
       event.stopImmediatePropagation()
       search()
-    },
-    {
+    }
+    window.addEventListener("keydown", listener, {
       capture: true,
-    },
-  )
+    })
+    return () => window.removeEventListener("keydown", listener, {
+      capture: true,
+    })
+  }, [scheme, entries])
 
   // A story's modal overlay (a menu or dialog open by default) sets `pointer-events: none` on the body, which would
   // freeze the lab around it. The lab stays usable while it's open.
-  const unblock = document.createElement("style")
-  unblock.textContent = "body { pointer-events: auto !important; }"
-  document.head.append(unblock)
-  useEffect(() => theme.previewColorScheme(scheme), [scheme])
+  useEffect(() => {
+    const unblock = document.createElement("style")
+    unblock.textContent = "body { pointer-events: auto !important; }"
+    document.head.append(unblock)
+    return () => unblock.remove()
+  }, [])
+  useEffect(() => {
+    theme.previewColorScheme(scheme)
+  }, [scheme])
   useEffect(() => {
     return () => {
       theme.cancelPreview()
-      palette?.dispose()
-      unblock.remove()
+      palette.current?.dispose()
     }
   }, [])
   useEffect(() => {
-    const failed = catalog()?.failed
-    if (failed) toast(language.plural("lab.failed", failed))
-  }, [])
+    if (catalog.failed) toast(language.plural("lab.failed", catalog.failed))
+  }, [catalog.failed])
 
-  // The story's knobs panel mounts in the inspector pane.
-  const inspector = pane(() => null)
-  const stories = pane(
-    () =>
-      catalog() && (
-        <Tree
-          items={rows}
-          detail={(row) => row.detail}
-          label={language.t("lab.components")}
-          expanded={rows.map((row) => row.id)}
-          selection={params.story ? [params.story] : []}
-          // Digits pick the story's states.
-          typeahead={(key) => !/^[1-9]$/.test(key)}
-          onReady={(tree) => {
-            // Opens the folders down to the story in the address, and later ones picked from the palette.
-            useEffect(() => params.story && tree.reveal(params.story), [])
-            toggle = (id) => tree.expand(id, !tree.isExpanded(id))
-            focusTree = (id) => tree.focus(id)
-          }}
-          // Moving by keys selects as it goes, so a folder opens and closes only by a click, Enter, Space or ←/→.
-          onSelect={(_, primary) => {
-            if (!primary?.startsWith("folder:")) return primary && open(primary)
-            if (key === undefined || key === " ") toggle?.(primary)
-          }}
-          onActivate={(id) => (id.startsWith("folder:") ? toggle?.(id) : open(id))}
-        />
-      ),
-  )
-  const stage = pane(() =>
-    !grid() ? (
-      selected ? (
-        <Stage entry={selected} inspector={inspector} scheme={scheme} />
-      ) : (
-        <div className="flex size-full items-center justify-center bg-v2-background-bg-base text-[15px] leading-4 text-v2-text-text-faint">
-          {language.t("lab.pick")}
-        </div>
-      )
-    ) : (
-      <Grid
-        entries={entries().filter((entry) => entry.title.startsWith("UI/") || isDialogEntry(entry))}
-        scheme={scheme}
-        onOpen={open}
-      />
-    ),
-  )
-  makeEventListener(window, "pointerdown", () => ((browsing = 0), (key = undefined)), {
-    capture: true,
-  })
-  makeEventListener(
-    window,
-    "keydown",
-    (event) => {
-      key = event.key
-      if (event.key === "Tab") browsing = 0
-    },
-    {
-      capture: true,
-    },
-  )
-  makeEventListener(stage, "focusin", () => {
-    if (browsing-- > 0) focusTree?.(params.story)
-  })
-  let element!: HTMLDivElement
+  // A press and a key anywhere end key-browsing; the stage restoring focus is what makes a return land in the tree.
   useEffect(() => {
-    const layout = split(element, {
+    const press = () => {
+      browsing.current = 0
+      key.current = undefined
+    }
+    const keys = (event: KeyboardEvent) => {
+      key.current = event.key
+      if (event.key === "Tab") browsing.current = 0
+    }
+    const focus = () => {
+      if (browsing.current-- > 0) focusTree.current?.(story)
+    }
+    window.addEventListener("pointerdown", press, {
+      capture: true,
+    })
+    window.addEventListener("keydown", keys, {
+      capture: true,
+    })
+    stage.current?.addEventListener("focusin", focus)
+    return () => {
+      window.removeEventListener("pointerdown", press, {
+        capture: true,
+      })
+      window.removeEventListener("keydown", keys, {
+        capture: true,
+      })
+      stage.current?.removeEventListener("focusin", focus)
+    }
+  }, [story])
+
+  // The split panes own the DOM their content is portalled into, so the split is created once and the
+  // three panes' children render into it through portals.
+  const [, setReady] = useState(false)
+  const layout = useRef<ReturnType<typeof split> | undefined>(undefined)
+  useEffect(() => {
+    const element = layoutElement.current
+    if (!element) return
+    const storiesPane = pane()
+    const stagePane = pane()
+    const inspectorPane = pane()
+    const instance = split(element, {
       theme: "dark",
       storage: null,
       panes: [
@@ -265,7 +258,7 @@ export default function ComponentsLab() {
           max: 420,
           collapsible: true,
           title: language.t("lab.components"),
-          element: stories,
+          element: storiesPane,
           actions: [
             {
               label: language.t("lab.search"),
@@ -276,22 +269,19 @@ export default function ComponentsLab() {
             {
               label: language.t("lab.grid"),
               icon: gridIcon,
-              run: () =>
-                setParams({
-                  view: grid() ? undefined : "grid",
-                }),
+              run: () => setParams({ view: grid ? undefined : "grid" }),
             },
             {
               label: language.t("lab.theme"),
               icon: themeIcon,
-              run: () => setScheme(scheme === "dark" ? "light" : "dark"),
+              run: () => setScheme((current) => (current === "dark" ? "light" : "dark")),
             },
           ],
         },
         {
           id: "stage",
           min: 360,
-          element: stage,
+          element: stagePane,
         },
         {
           id: "inspector",
@@ -300,31 +290,71 @@ export default function ComponentsLab() {
           max: 460,
           collapsible: true,
           title: "",
-          element: inspector,
+          element: inspectorPane,
         },
       ],
     })
-    useEffect(() => layout.pane("stories").title(language.t("lab.components"), entries().length), [])
-    useEffect(() => layout.pane("inspector").title(selected?.title.split("/").join(" / ") ?? ""), [selected])
-    useEffect(
-      on(
-        scheme,
-        (next) =>
-          restyle(layout.element, {
-            theme: next,
-          }),
-        {
-          defer: true,
-        },
-      ),
-    )
-    useEffect(() => {
-      return () => layout.dispose()
-    }, [])
+    layout.current = instance
+    setReady(true)
+    return () => instance.dispose()
   }, [])
+  useEffect(() => {
+    layout.current?.pane("stories").title(language.t("lab.components") ?? "", entries.length)
+  }, [entries.length])
+  useEffect(() => {
+    layout.current?.pane("inspector").title(selected?.title.split("/").join(" / ") ?? "")
+  }, [selected])
+  useEffect(() => {
+    if (layout.current) restyle(layout.current.element, { theme: scheme })
+  }, [scheme])
+  const layoutElement = useRef<HTMLDivElement>(null)
   return (
     <SessionRouteFrame padded>
-      <div ref={(el) => { if (el) element = el }} data-component="components-lab" className="min-h-0 flex-1" />
+      <div ref={layoutElement} data-component="components-lab" className="min-h-0 flex-1" />
+      {layout.current?.pane("stories").body &&
+        createPortal(
+          <Tree
+            items={rows}
+            detail={(row) => row.detail}
+            label={language.t("lab.components")}
+            expanded={rows.map((row) => row.id)}
+            selection={story ? [story] : []}
+            // Digits pick the story's states.
+            typeahead={(input) => !/^[1-9]$/.test(input)}
+            onReady={(tree) => {
+              // Opens the folders down to the story in the address, and later ones picked from the palette.
+              if (story) tree.reveal(story)
+              toggle.current = (id) => tree.expand(id, !tree.isExpanded(id))
+              focusTree.current = (id) => tree.focus(id)
+            }}
+            // Moving by keys selects as it goes, so a folder opens and closes only by a click, Enter, Space or ←/→.
+            onSelect={(_, primary) => {
+              if (!primary?.startsWith("folder:")) return primary && open(primary)
+              if (key.current === undefined || key.current === " ") toggle.current?.(primary)
+            }}
+            onActivate={(id) => (id.startsWith("folder:") ? toggle.current?.(id) : open(id))}
+          />,
+          layout.current.pane("stories").body,
+        )}
+      {layout.current?.pane("stage").body &&
+        createPortal(
+          !grid ? (
+            selected ? (
+              <Stage entry={selected} inspector={layout.current.pane("inspector").body} scheme={scheme} />
+            ) : (
+              <div className="flex size-full items-center justify-center bg-v2-background-bg-base text-[15px] leading-4 text-v2-text-text-faint">
+                {language.t("lab.pick")}
+              </div>
+            )
+          ) : (
+            <Grid
+              entries={entries.filter((entry) => entry.title.startsWith("UI/") || isDialogEntry(entry))}
+              scheme={scheme}
+              onOpen={open}
+            />
+          ),
+          layout.current.pane("stage").body,
+        )}
     </SessionRouteFrame>
   )
 }
@@ -335,27 +365,30 @@ function Stage(props: { entry: LabEntry; inspector: HTMLElement; scheme: "dark" 
   const entry = props.entry
   const fields = labFields(entry)
   const names = entry.states.map((state) => state.name)
-  const [args, setArgs] = createStore<StoryArgs>(stateArgs(entry, 0))
-  const [index, setIndex] = createSignal(0)
-  const [canvas, setCanvas] = createSignal<HTMLDivElement>()
+  const [args, setArgs] = useState<StoryArgs>(() => stateArgs(entry, 0))
+  const [index, setIndex] = useState(0)
+  const canvas = useRef<HTMLDivElement>(null)
   const component = entry.component
   const fallback = component && ((values: StoryArgs) => createElement(component, {}))
   // Switching to a state that shares the current render function keeps the mounted instance, so its transitions play.
-  const render = () => entry.states[index]?.render ?? entry.render ?? fallback
-  let timer: ReturnType<typeof setTimeout> | undefined
+  const render = entry.states[index]?.render ?? entry.render ?? fallback
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   // The state Play is moving to. Any other change is a hand's, and a hand's change stops Play.
-  let advancing: number | undefined
+  const advancing = useRef<number | undefined>(undefined)
+  const store = useRef<ReturnType<typeof inspect> | undefined>(undefined)
+  const motion = useRef(storyMotion(entry.motion))
 
   // A state is a variant: its chip, a digit, `[` and `]` and Play all apply it, so the panel shows where it is.
-  const preset = (next: number): void => store.preset(next === 0 ? "default" : (names[next] ?? "default"))
+  const preset = (next: number) => store.current?.preset(next === 0 ? "default" : (names[next] ?? "default"))
   const step = (by: number) => preset((index + by + names.length) % names.length)
-  const pause = () => clearTimeout(timer)
+  const pause = () => clearTimeout(timer.current)
   const play = () => {
-    clearTimeout(timer)
-    timer = setTimeout(
+    clearTimeout(timer.current)
+    timer.current = setTimeout(
       () => {
-        advancing = (index + 1) % names.length
-        preset(advancing)
+        const next = (index + 1) % names.length
+        advancing.current = next
+        preset(next)
         play()
       },
       (hold * (motionGlobals.slow.value ? 2 : 1)) / motionGlobals.speed.value,
@@ -389,7 +422,7 @@ function Stage(props: { entry: LabEntry; inspector: HTMLElement; scheme: "dark" 
                 id: "pause",
                 label: language.t("lab.pause"),
                 icon: "pause",
-                run: () => clearTimeout(timer),
+                run: () => clearTimeout(timer.current),
               },
               {
                 id: "next",
@@ -406,18 +439,14 @@ function Stage(props: { entry: LabEntry; inspector: HTMLElement; scheme: "dark" 
 
   // The story's Knobs join its args here, so the inspector is the one place for its controls. Registering a knob or a
   // replay button (as the story mounts) rebuilds it where it was.
-  let motion = storyMotion(entry.motion)
-  const [shown, setShown] = createSignal(motion, {
-    equals: sameMotion,
-  })
   const inspect = () => {
-    const scopes = motionScopes(motion)
+    const scopes = motionScopes(motion.current)
     return defineControls(
       "components-lab",
       {
         ...states,
         ...fields,
-        ...motionFields(motion),
+        ...motionFields(motion.current),
       },
       {
         storage: null,
@@ -437,7 +466,7 @@ function Stage(props: { entry: LabEntry; inspector: HTMLElement; scheme: "dark" 
         inPresets: scopes.inPresets,
         scopedPresets: scopes.scopedPresets,
         onChange: (patch, values, meta) => {
-          applyMotionPatch(motion, patch)
+          applyMotionPatch(motion.current, patch)
           if (!("state" in patch)) {
             if (meta.source !== "preset") pause()
             return setArgs(Object.fromEntries(Object.entries(patch).filter(([key]) => key in fields)))
@@ -445,12 +474,10 @@ function Stage(props: { entry: LabEntry; inspector: HTMLElement; scheme: "dark" 
 
           // One batch, so a state with its own render function never renders with the previous state's args.
           const next = Math.max(0, names.indexOf(String(values.state)))
-          if (next !== advancing) pause()
-          advancing = undefined
-          ;(() => {
-            setArgs(reconcile(stateArgs(entry, next)))
-            setIndex(next)
-          })()
+          if (next !== advancing.current) pause()
+          advancing.current = undefined
+          setArgs(stateArgs(entry, next))
+          setIndex(next)
 
           // Undo or a reset moved the state: bring the other knobs to the state's args too.
           if (meta.source !== "preset") queueMicrotask(() => preset(next))
@@ -458,62 +485,85 @@ function Stage(props: { entry: LabEntry; inspector: HTMLElement; scheme: "dark" 
       },
     )
   }
-  let store!: ReturnType<typeof inspect>
+
+  // The panel is rebuilt where it was whenever the shown motion changes, which is the one thing that changes its
+  // fields; the story's args stay its own state.
   useEffect(() => {
-    motion = shown
-    store = inspect
-    store.sync(motionValues(motion))
-    useEffect(() => {
-      return store.mount(props.inspector, {
-        theme: props.scheme,
-        header: {
-          title: false,
-          buttons: ["undo", "redo", "reset"],
-        },
-        variants: false,
-        session: false,
-        empty: language.t("lab.noControls"),
-        hints: {
-          digits: "always",
-        },
-      })
-    }, [])
+    const next = inspect()
+    store.current = next
+    next.sync(motionValues(motion.current))
+    const unmount = next.mount(props.inspector, {
+      theme: props.scheme,
+      header: {
+        title: false,
+        buttons: ["undo", "redo", "reset"],
+      },
+      variants: false,
+      session: false,
+      empty: language.t("lab.noControls"),
+      hints: {
+        digits: "always",
+      },
+    })
 
     // A rebuild stays on the state it was showing.
-    if (rest.length > 0) (() => preset(index))()
-  }, [shown, index])
+    if (rest.length > 0) next.preset(index === 0 ? "default" : (names[index] ?? "default"))
+    return unmount
+  }, [index])
 
   // Coalesced: a story registers its replay buttons one by one.
-  let queued = false
   useEffect(() => {
+    let queued = false
     return motionTuning.subscribe(() => {
       if (queued) return
       queued = true
       queueMicrotask(() => {
         queued = false
         const next = storyMotion(entry.motion)
-        if (!sameMotion(next, motion)) return setShown(next)
-        store.sync(motionValues(motion))
+        if (sameMotion(next, motion.current)) return store.current?.sync(motionValues(motion.current))
+        motion.current = next
+        const rebuilt = inspect()
+        store.current?.mount
+        store.current = rebuilt
+        rebuilt.sync(motionValues(motion.current))
+        store.current.mount(props.inspector, {
+          theme: props.scheme,
+          header: {
+            title: false,
+            buttons: ["undo", "redo", "reset"],
+          },
+          variants: false,
+          session: false,
+          empty: language.t("lab.noControls"),
+          hints: {
+            digits: "always",
+          },
+        })
       })
     })
   }, [])
   useEffect(() => {
-    return () => clearTimeout(timer)
+    return () => clearTimeout(timer.current)
   }, [])
-  makeEventListener(window, "keydown", (event) => {
-    const digit = Number(event.key)
-    if (names.length < 2 || !Number.isInteger(digit) || digit < 1 || digit > Math.min(9, names.length)) return
-    if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || typing(event.target)) return
-    event.preventDefault()
-    preset(digit - 1)
-  })
+
+  // Digits pick a state, ahead of anything the story binds.
+  useEffect(() => {
+    const listener = (event: KeyboardEvent) => {
+      const digit = Number(event.key)
+      if (names.length < 2 || !Number.isInteger(digit) || digit < 1 || digit > Math.min(9, names.length)) return
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || typing(event.target)) return
+      event.preventDefault()
+      preset(digit - 1)
+    }
+    window.addEventListener("keydown", listener)
+    return () => window.removeEventListener("keydown", listener)
+  }, [index])
   return (
     // Contained layout makes the canvas hold its stories' dialogs, which the provider below portals into it.
     // A press inside the story (its own replay buttons, a dock) stops Play rather than being undone by it.
     <div
-      ref={setCanvas}
-      className="flex size-full overflow-auto bg-v2-background-bg-base [contain:layout]"
-      className={clsx({
+      ref={canvas}
+      className={clsx("flex size-full overflow-auto bg-v2-background-bg-base [contain:layout]", {
         "items-center justify-center p-8": !entry.fullscreen,
         "flex-col": entry.fullscreen,
       })}
@@ -521,31 +571,18 @@ function Stage(props: { entry: LabEntry; inspector: HTMLElement; scheme: "dark" 
     >
       <Workspace>
         <Plugin file={entry.file}>
-          <DialogProvider container={canvas}>
-            {render() ? (
-              <ErrorBoundary
-                fallback={(error, reset) => {
-                  // A failing state does not stick: the next state or edit tries again.
-                  useEffect(
-                    on(
-                      () => ({
-                        ...args,
-                      }),
-                      reset,
-                      {
-                        defer: true,
-                      },
-                    ),
-                  )
-                  return (
-                    <pre className="max-w-full whitespace-pre-wrap font-mono text-[13px] leading-4 text-v2-state-fg-danger">
-                      {String(error)}
-                    </pre>
-                  )
-                }}
+          <DialogProvider container={canvas.current ?? undefined}>
+            {render ? (
+              <Boundary
+                resetKey={args}
+                fallback={(error) => (
+                  <pre className="max-w-full whitespace-pre-wrap font-mono text-[13px] leading-4 text-v2-state-fg-danger">
+                    {String(error)}
+                  </pre>
+                )}
               >
-                {(() => render()(args))()}
-              </ErrorBoundary>
+                {render(args)}
+              </Boundary>
             ) : (
               language.t("lab.empty")
             )}
@@ -557,21 +594,40 @@ function Stage(props: { entry: LabEntry; inspector: HTMLElement; scheme: "dark" 
 }
 
 /**
+ * Renders a subtree and reports what it threw, instead of taking the lab down with the story.
+ * A new `resetKey` clears the failure, so the next state or edit tries again.
+ */
+type BoundaryProps = { resetKey: unknown; fallback: (error: unknown) => ReactNode; children?: ReactNode }
+class Boundary extends Component<BoundaryProps, { error?: unknown }> {
+  state: { error?: unknown } = {}
+  static getDerivedStateFromError(error: unknown) {
+    return { error }
+  }
+  componentDidUpdate(previous: BoundaryProps) {
+    if (this.state.error !== undefined && previous.resetKey !== this.props.resetKey) this.setState({ error: undefined })
+  }
+  render() {
+    if (this.state.error === undefined) return this.props.children
+    return this.props.fallback(this.state.error)
+  }
+}
+
+/**
  * The provider stack of a draft session in the first project of the first healthy server, so a story that reads the
  * server, models, location or composer state renders as it does in the app. Without a server, stories render bare.
  */
-function Workspace(props: { children: JSX.Element }) {
+function Workspace(props: { children: ReactNode }) {
   const servers = useServers()
   const global = useGlobal()
 
   // Kept once picked while the server stays listed: a new pick remounts the story, losing whatever it was showing.
-  const healthy = useMemo(
-    (picked?: ServerConnection.Any) =>
-      picked && servers.list.some((conn) => ServerConnection.key(conn) === ServerConnection.key(picked))
-        ? picked
-        : servers.list.find((conn) => isServerHealthy(global.servers.health[ServerConnection.key(conn)])),
-    [],
+  const [picked] = useState(() =>
+    servers.list.find((conn) => isServerHealthy(global.servers.health[ServerConnection.key(conn)])),
   )
+  const healthy =
+    picked && servers.list.some((conn) => ServerConnection.key(conn) === ServerConnection.key(picked))
+      ? picked
+      : servers.list.find((conn) => isServerHealthy(global.servers.health[ServerConnection.key(conn)]))
   return healthy ? (
     <ServerProvider conn={healthy}>
       <Project>{props.children}</Project>
@@ -580,15 +636,15 @@ function Workspace(props: { children: JSX.Element }) {
     props.children
   )
 }
-function Project(props: { children: JSX.Element }) {
+function Project(props: { children: ReactNode }) {
   const server = useServer()
 
   // The list puts the most recently active project first, and on a busy server that changes every few seconds. The
   // story keeps the project it started in, so another session's activity never remounts it.
-  const directory = useMemo((picked?: string) => {
+  const [directory] = useState(() => {
     const list = server.ctx.projects.list()
-    return picked && list.some((project) => project.worktree === picked) ? picked : list[0]?.worktree
-  }, [])
+    return list[0]?.worktree
+  })
   return directory ? (
     <ModelsProvider directory={directory}>
       <LocationProvider directory={directory}>
@@ -607,9 +663,9 @@ function Project(props: { children: JSX.Element }) {
 }
 
 // A story of a plugin renders as its contributions do: inside that plugin's context from the app's host.
-function Plugin(props: { file: string; children: JSX.Element }) {
+function Plugin(props: { file: string; children: ReactNode }) {
   const id = props.file.match(/gui-plugins\/src\/([^/]+)\//)?.[1]
-  return id ? <Contribution plugin={id}>{() => props.children}</Contribution> : props.children
+  return id ? <Contribution plugin={id}>{() => <>{props.children}</>}</Contribution> : props.children
 }
 
 /** The tree under `path`: a folder for each further title segment and a row for each story, by name. */
@@ -639,14 +695,17 @@ function folder(entries: LabEntry[], path: string[]): Row[] {
   ].toSorted((a, b) => a.label.localeCompare(b.label))
 }
 
-// knobs' split takes each pane's content as a node; React re-renders it where it sits.
 /** The library's stories on a canvas that pans and zooms, each in its first state; clicking one opens it on its own. */
 function Grid(props: { entries: LabEntry[]; scheme: "dark" | "light"; onOpen: (file: string) => void }) {
   const language = useLanguage()
-  const owner = getOwner()
-  let element!: HTMLDivElement
+  const element = useRef<HTMLDivElement>(null)
+  const onOpen = useRef(props.onOpen)
+  onOpen.current = props.onOpen
   useEffect(() => {
-    const board = canvas(element, {
+    const target = element.current
+    if (!target) return
+    const roots: Array<() => void> = []
+    const board = canvas(target, {
       theme: props.scheme,
       label: language.t("lab.grid"),
       // Neighbours share the library's folder: actions, forms, overlays, then app dialogs.
@@ -659,11 +718,13 @@ function Grid(props: { entries: LabEntry[]; scheme: "dark" | "light"; onOpen: (f
             title: entry.title.split("/").at(-1),
             w: size.w,
             h: size.h,
-            render: (card: HTMLElement) =>
-              createRoot((dispose) => {
-                insert(card, () => <Tile entry={entry} />)
-                return dispose
-              }, owner ?? undefined),
+            // Each card is its own React root: knobs draws the card and hands over an element to fill.
+            render: (card: HTMLElement) => {
+              const root = createRoot(card)
+              roots.push(() => root.unmount())
+              root.render(<Tile entry={entry} />)
+              return () => root.unmount()
+            },
           }
         }),
     })
@@ -688,49 +749,52 @@ function Grid(props: { entries: LabEntry[]; scheme: "dark" | "light"; onOpen: (f
         : undefined
     }
     const up = (event: PointerEvent) => {
-      if (press && Math.hypot(event.clientX - press.x, event.clientY - press.y) < 4) props.onOpen(press.file)
+      if (press && Math.hypot(event.clientX - press.x, event.clientY - press.y) < 4) onOpen.current(press.file)
       press = undefined
     }
-    element.addEventListener("pointerdown", down, true)
+    target.addEventListener("pointerdown", down, true)
     window.addEventListener("pointerup", up, true)
-    useEffect(() => {
-      return () => {
-        element.removeEventListener("pointerdown", down, true)
-        window.removeEventListener("pointerup", up, true)
-        board.dispose()
-      }
-    }, [])
-  }, [])
-  return <div ref={(el) => { if (el) element = el }} className="size-full" />
+    return () => {
+      target.removeEventListener("pointerdown", down, true)
+      window.removeEventListener("pointerup", up, true)
+      board.dispose()
+      for (const unmount of roots) unmount()
+    }
+  }, [props.entries, props.scheme])
+  return <div ref={element} className="size-full" />
 }
 
 // A story's first state at its natural size, holding its own dialogs as the stage does.
 function Tile(props: { entry: LabEntry }) {
-  const [canvas, setCanvas] = createSignal<HTMLDivElement>()
+  const canvas = useRef<HTMLDivElement>(null)
+  const [mounted, setMounted] = useState(false)
   const component = props.entry.component
   const render = props.entry.states[0]?.render ?? props.entry.render
   return (
     <div
-      ref={setCanvas}
+      ref={(node) => {
+        canvas.current = node
+        if (node) setMounted(true)
+      }}
       data-lab-story={props.entry.file}
-      className="relative flex size-full cursor-pointer overflow-hidden bg-v2-background-bg-base [contain:layout]"
-      className={clsx({
+      className={clsx("relative flex size-full cursor-pointer overflow-hidden bg-v2-background-bg-base [contain:layout]", {
         "items-center justify-center p-4": !props.entry.fullscreen,
         "flex-col": props.entry.fullscreen,
       })}
     >
       {/* The provider waits for the card, so a story that opens a dialog at once opens it inside. */}
-      {canvas && (
+      {mounted && (
         <div className="pointer-events-none contents">
           <Plugin file={props.entry.file}>
-            <DialogProvider container={canvas}>
-              <ErrorBoundary
+            <DialogProvider container={canvas.current ?? undefined}>
+              <Boundary
+                resetKey={props.entry.file}
                 fallback={(error) => (
                   <pre className="font-mono text-[12px] text-v2-state-fg-danger">{String(error)}</pre>
                 )}
               >
-                {render ? (() => render(stateArgs(props.entry, 0)))() : component && createElement(component, {})}
-              </ErrorBoundary>
+                {render ? render(stateArgs(props.entry, 0)) : component && createElement(component, {})}
+              </Boundary>
             </DialogProvider>
           </Plugin>
         </div>
@@ -768,9 +832,9 @@ function folderOf(entry: LabEntry) {
 function typing(target: EventTarget | null) {
   return target instanceof HTMLElement && (target.isContentEditable || !!target.closest("input, textarea, select"))
 }
-function pane(content: () => JSX.Element) {
+/** An empty pane body for knobs' split, which takes its content as a node rather than a child. */
+function pane() {
   const element = document.createElement("div")
   element.className = "size-full"
-  insert(element, content)
   return element
 }

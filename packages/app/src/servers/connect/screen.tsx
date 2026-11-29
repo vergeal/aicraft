@@ -40,11 +40,11 @@ export function ConnectServerScreen(
           <h1 id="server-connect-title">{language.t("server.connect.title")}</h1>
           <p>
             {language.t(
-              view().draft.method === "link" ? "server.connect.description.pairing" : "server.connect.description",
+              view.draft.method === "link" ? "server.connect.description.pairing" : "server.connect.description",
             )}
           </p>
         </header>
-        {!view().scanning ? (
+        {!view.scanning ? (
           <>
             <form
               onSubmit={(event) => {
@@ -54,7 +54,7 @@ export function ConnectServerScreen(
                 })
               }}
             >
-              {view().draft.method === "password" ? (
+              {view.draft.method === "password" ? (
                 <>
                   <div className="server-connect-field">
                     <label htmlFor="server-connect-url">{language.t("dialog.server.add.url")}</label>
@@ -65,14 +65,14 @@ export function ConnectServerScreen(
                       type="text"
                       inputMode="url"
                       autoComplete="url"
-                      autocapitalize="off"
+                      autoCapitalize="off"
                       spellCheck={false}
                       required
                       appearance="large"
                       placeholder={language.t("dialog.server.add.placeholder")}
-                      value={view().draft.url}
-                      disabled={view().disabled}
-                      aria-describedby={view().error ? "server-connect-error" : undefined}
+                      value={view.draft.url}
+                      disabled={view.disabled}
+                      aria-describedby={view.error ? "server-connect-error" : undefined}
                       onInput={(event) =>
                         form.dispatch({
                           type: "field.changed",
@@ -90,8 +90,8 @@ export function ConnectServerScreen(
                       type="password"
                       autoComplete="current-password"
                       appearance="large"
-                      value={view().draft.password}
-                      disabled={view().disabled}
+                      value={view.draft.password}
+                      disabled={view.disabled}
                       aria-describedby="server-connect-password-hint"
                       onInput={(event) =>
                         form.dispatch({
@@ -115,14 +115,14 @@ export function ConnectServerScreen(
                     dir="ltr"
                     type="text"
                     inputMode="url"
-                    autocapitalize="off"
+                    autoCapitalize="off"
                     spellCheck={false}
                     required
                     appearance="large"
                     placeholder={language.t("server.connect.link.placeholder")}
-                    value={view().draft.link}
-                    disabled={view().disabled}
-                    aria-describedby={view().error ? "server-connect-error" : undefined}
+                    value={view.draft.link}
+                    disabled={view.disabled}
+                    aria-describedby={view.error ? "server-connect-error" : undefined}
                     onInput={(event) =>
                       form.dispatch({
                         type: "field.changed",
@@ -133,22 +133,22 @@ export function ConnectServerScreen(
                   />
                 </div>
               )}
-              {view().error && (
+              {view.error && (
                 <p id="server-connect-error" className="server-connect-error" role="alert">
-                  {view().error}
+                  {view.error}
                 </p>
               )}
-              <Button type="submit" variant="contrast" size="large" disabled={!view().canSubmit}>
-                {language.t(view().busy ? "dialog.server.add.checking" : "server.connect.button")}
+              <Button type="submit" variant="contrast" size="large" disabled={!view.canSubmit}>
+                {language.t(view.busy ? "dialog.server.add.checking" : "server.connect.button")}
               </Button>
             </form>
-            {view().draft.method === "link" &&
+            {view.draft.method === "link" &&
               platform.platform === "web" &&
-              (camera.available.latest || camera.available.loading ? (
+              (camera.available || camera.supported ? (
                 <Button
                   variant="neutral"
                   size="large"
-                  disabled={view().disabled || !camera.available.latest}
+                  disabled={view.disabled || !camera.available}
                   onClick={() =>
                     form.dispatch({
                       type: "scan.started",
@@ -161,8 +161,8 @@ export function ConnectServerScreen(
                 <p>{language.t(cameraHint())}</p>
               ))}
             <ConnectMethodSwitch
-              method={view().draft.method}
-              disabled={view().disabled}
+              method={view.draft.method}
+              disabled={view.disabled}
               onChange={(method) =>
                 form.dispatch({
                   type: "method.changed",
@@ -170,7 +170,7 @@ export function ConnectServerScreen(
                 })
               }
             />
-            {view().draft.method === "link" && (
+            {view.draft.method === "link" && (
               <footer>
                 <p>{language.t("server.connect.pair.link")}</p>
                 <code dir="ltr">aicraft pair</code>

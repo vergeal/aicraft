@@ -1,4 +1,5 @@
 /** @jsxImportSource react */
+import { useEffect } from "react"
 import { Button } from "@aicraft/ui/button"
 import { useDialog } from "@aicraft/ui/context/dialog"
 import { DialogStoryRuntime, STORY_LOCKED_SERVER, STORY_SERVER } from "@/components-lab/dialog-story-runtime"
@@ -14,7 +15,10 @@ const editableServer: ServerConnection.Http = {
 function ServerDialogStory(props: { mode: "add" | "edit"; server?: ServerConnection.Http }) {
   const dialog = useDialog()
   const open = () => void dialog.show(() => <DialogServer mode={props.mode} server={props.server} />)
-  onMount(open)
+  // The story is the dialog: opening it is the point of the file, once it mounts.
+  useEffect(() => {
+    open()
+  }, [])
   return (
     <Button variant="neutral" onClick={open}>
       {props.mode === "add" ? "Open add server dialog" : "Open edit server dialog"}

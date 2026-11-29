@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useEffect, useMemo } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Accessor } from "@aicraft/ui/react"
 import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
@@ -48,18 +48,24 @@ export function createServerConnectController(options: ServerConnectControllerOp
   const check = useCheckServerHealth()
   // Shared with the scanner, so a retry after a failed check reuses the token of a spent one-time code.
   const redeem = useRedeemPairing()
-  const [machine, setMachine] = createSignal(createServerConnectState(options.target))
-  let timer: ReturnType<typeof setTimeout> | undefined
+  const [machine, setMachine] = useState(() => createServerConnectState(options.target))
+  // Two dispatches can land in one tick (a check answering while the dialog syncs), so the newest
+  // state is read from a ref that every dispatch writes synchronously.
+  const current = useRef(machine)
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const dispatch = (event: ServerConnectEvent) => {
-    const prev = machine
+    const prev = current.current
     const next = transitionServerConnect(prev, event)
-    if (next.state !== prev) setMachine(next.state)
+    if (next.state !== prev) {
+      current.current = next.state
+      setMachine(next.state)
+    }
     next.effects.forEach(run)
   }
   const run = (effect: ServerConnectEffect) => {
     if (effect.type === "timer.start") {
-      clearTimeout(timer)
-      timer = setTimeout(
+      clearTimeout(timer.current)
+      timer.current = setTimeout(
         () =>
           dispatch({
             type: "submit.timed-out",
@@ -70,8 +76,8 @@ export function createServerConnectController(options: ServerConnectControllerOp
       return
     }
     if (effect.type === "timer.stop") {
-      clearTimeout(timer)
-      timer = undefined
+      clearTimeout(timer.current)
+      timer.current = undefined
       return
     }
     if (effect.type === "connect.http") {
@@ -212,30 +218,30 @@ export function createServerConnectController(options: ServerConnectControllerOp
   }
 
   // Runs once the dialog is in the stack, so a server removed before then closes this dialog, not the one below.
-  if (options.surface === "dialog" && options.original)
-    useEffect(
-      on(options.original, (original) =>
-        dispatch({
-          type: "original.synced",
-          original,
-        }),
-      ),
-    )
+  // Runs once the dialog is in the stack, so a server removed before then closes this dialog, not the one below.
+  const original = options.surface === "dialog" ? options.original : undefined
+  const synced = useRef(false)
+  useEffect(() => {
+    // The first sync reports the server as the registry listed it when the dialog opened, which the
+    // machine already started from; only a later change is news.
+    if (!original) return
+    if (!synced.current) {
+      synced.current = true
+      return
+    }
+    dispatch({ type: "original.synced", original: original() })
+  }, [original])
   useEffect(() => {
     return () =>
       dispatch({
         type: "disposed",
       })
   }, [])
-  const view = useMemo(
-    () =>
-      selectServerConnectView(machine, {
-        surface: options.surface,
-        pageHref: platform.platform === "web" ? location.href : undefined,
-        t: (key) => language.t(key),
-      }),
-    [machine],
-  )
+  const view = selectServerConnectView(machine, {
+    surface: options.surface,
+    pageHref: platform.platform === "web" ? location.href : undefined,
+    t: (key) => language.t(key),
+  })
   return {
     view,
     dispatch,

@@ -6,8 +6,7 @@ import { Button } from "@aicraft/ui/button"
 import { useDialog } from "@aicraft/ui/context/dialog"
 import { Icon } from "@aicraft/ui/icon"
 import { Loader } from "@aicraft/ui/loader"
-import { useEffect, useMemo } from "react"
-import { createStore } from "@aicraft/ui/react"
+import { useEffect, useState } from "react"
 import { useNavigate, useParams } from "react-router"
 import { useExploreInstalled } from "@/explore/installed"
 import { pluginLabel } from "@/providers/catalog/plugin"
@@ -17,7 +16,7 @@ import { ServerProvider, useData } from "@/runtime/server/current"
 import { useServers } from "@/runtime/server/registry"
 import { showToast } from "@/shell/notifications/toast"
 import { ModuleHeader, ModulePage } from "@/shell/module-page"
-import { loadCatalog, loadLocalCatalog, type CatalogPlugin, type CatalogSkill } from "./catalog"
+import { loadCatalog, loadLocalCatalog, type CatalogPlugin, type CatalogSkill, type CatalogSource } from "./catalog"
 import { ExploreMarket, type MarketEntry, type MarketSection, type MarketSource } from "./market"
 import { PluginInstallDialog } from "./plugin-install-dialog"
 import { CatalogPluginDetail, categoryLabels, InstalledPluginDetail, UninstallPluginDialog } from "./plugins"
@@ -33,7 +32,7 @@ export function ExploreScreen() {
   const servers = useServers()
 
   // Explore manages the first configured server, the one Home opens with.
-  const connection = useMemo(() => servers.list[0], [])
+  const connection = servers.list[0]
   return connection ? (
     <ServerProvider conn={connection}>
       <ExplorePage />
@@ -151,37 +150,42 @@ function ExplorePage() {
     id?: string
   }>()
   const navigate = useNavigate()
-  const [filter, setFilter] = createStore<{
-    query: string
-  }>({
-    query: "",
-  })
-  const [syncing, setSyncing] = createSignal(true)
-  const [syncError, setSyncError] = createSignal("")
-  const [pluginCatalog, { refetch: refetchCatalog }] = createResource(() => loadLocalCatalog(server))
-  const [skillCatalog] = createResource(() => loadCatalog(server))
-  const pluginCatalogEntries = () =>
-    pluginCatalog.state === "ready" || pluginCatalog.state === "refreshing" ? (pluginCatalog.latest?.plugins ?? []) : []
-  const skillCatalogEntries = () =>
-    skillCatalog.state === "ready" || skillCatalog.state === "refreshing" ? (skillCatalog.latest?.skills ?? []) : []
+  const [query, setQuery] = useState("")
+  const [syncing, setSyncing] = useState(true)
+  const [syncError, setSyncError] = useState("")
+
+  // The catalog is fetched once per mount and re-fetched on demand; `refreshing` is the handle the
+  // refresh action and the install dialog pull.
+  // Each shelf loads from its own endpoint, and a failure on one must not empty the other.
+  const [pluginCatalog, setPluginCatalog] = useState<CatalogSource["plugins"]>([])
+  const [skillCatalog, setSkillCatalog] = useState<CatalogSource["skills"]>([])
+  const [catalogLoading, setCatalogLoading] = useState(true)
+  const [refreshing, setRefreshing] = useState(0)
+  const loadCatalogEntries = async () => {
+    setCatalogLoading(true)
+    const [plugins, skills] = await Promise.allSettled([loadLocalCatalog(server), loadCatalog(server)])
+    setPluginCatalog(plugins.status === "fulfilled" ? plugins.value.plugins : [])
+    setSkillCatalog(skills.status === "fulfilled" ? skills.value.skills : [])
+    setCatalogLoading(false)
+  }
+  useEffect(() => {
+    void loadCatalogEntries()
+  }, [refreshing])
+  const refetchCatalog = () => setRefreshing((count) => count + 1)
+  const pluginCatalogEntries = pluginCatalog
+  const skillCatalogEntries = skillCatalog
 
   // A catalog entry the server already loads must not offer a second install.
-  const installedIDs = useMemo(
-    () => new Set(installed.plugins().flatMap((plugin) => (plugin.id ? [plugin.id] : []))),
-    [],
-  )
+  const installedIDs = new Set(installed.plugins.flatMap((plugin) => (plugin.id ? [plugin.id] : [])))
 
   // A plugin lists the skills it contributes on its own card, so the installed list only holds the user's skills.
-  const ownSkills = useMemo(() => {
-    const contributed = new Set(installed.plugins().flatMap((plugin) => (plugin.id ? [plugin.id] : [])))
-    return installed.skills().filter((skill) => !skill.plugin || !contributed.has(skill.plugin))
-  }, [])
-  const discoverableSkills = useMemo(() => {
-    // Before the server reports its skills, every entry would look uninstalled, so wait instead of flashing the list.
-    if (!installed.skillsLoaded()) return []
-    const known = new Set(installed.skills().map((skill) => skill.id))
-    return skillCatalogEntries().filter((entry) => !known.has(entry.id))
-  }, [])
+  const contributed = installedIDs
+  const ownSkills = installed.skills.filter((skill) => !skill.plugin || !contributed.has(skill.plugin))
+  // Before the server reports its skills, every entry would look uninstalled, so wait instead of flashing the list.
+  const knownSkills = new Set(installed.skills.map((skill) => skill.id))
+  const discoverableSkills = installed.skillsLoaded
+    ? skillCatalogEntries.filter((entry) => !knownSkills.has(entry.id))
+    : []
   const syncSkills = async (target: string) => {
     setSyncing(true)
     setSyncError("")
@@ -197,21 +201,21 @@ function ExplorePage() {
   }
 
   // One read follows the location and a reconnect; it does not loop on the state it writes.
-  useEffect(
-    on([installed.directory, () => server.connection.status()], ([target, status]) => {
-      if (!target) return
-      if (status !== "connected") {
-        setSyncing(false)
-        return
-      }
-      void syncSkills(target)
-    }),
-  )
+  const connectionStatus = server.connection.status()
+  useEffect(() => {
+    const target = installed.directory
+    if (!target) return
+    if (connectionStatus !== "connected") {
+      setSyncing(false)
+      return
+    }
+    void syncSkills(target)
+  }, [installed.directory, connectionStatus])
   const section = (): ExploreSection => (params.section === "skills" ? "skills" : "plugins")
   const detailID = () => params.id
-  const needle = () => filter.query.trim().toLocaleLowerCase()
+  const needle = query.trim().toLocaleLowerCase()
   const matches = (item: ExploreItem) =>
-    sectionOf(item) === section() && (!needle() || itemText(item).toLocaleLowerCase().includes(needle()))
+    sectionOf(item) === section() && (!needle || itemText(item).toLocaleLowerCase().includes(needle))
 
   // The page keeps its search field; the platform shortcut focuses it instead of opening a separate overlay.
   let searchField: HTMLInputElement | undefined
@@ -220,48 +224,44 @@ function ExplorePage() {
     searchField?.select()
   }
   useEffect(() => {
-    return makeEventListener(document, "keydown", (event) => {
+    const listener = (event: KeyboardEvent) => {
       if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "f") return
       event.preventDefault()
       focusSearch()
-    })
+    }
+    document.addEventListener("keydown", listener)
+    return () => document.removeEventListener("keydown", listener)
   }, [])
-  const installedItems = useMemo(
-    () => [
-      ...installed.plugins().map((plugin) => ({
-        kind: "plugin" as const,
-        plugin,
-      })),
-      ...ownSkills.map((skill) => ({
-        kind: "skill" as const,
-        skill,
-      })),
-    ],
-    [ownSkills],
-  )
-  const availableItems = useMemo(
-    () => [
-      ...pluginCatalogEntries()
-        .filter((entry) => !installedIDs.has(entry.id))
-        .map((entry) => ({
-          kind: "catalog-plugin" as const,
-          entry,
-        })),
-      ...discoverableSkills.map((entry) => ({
-        kind: "catalog-skill" as const,
+  const installedItems: ExploreItem[] = [
+    ...installed.plugins.map((plugin) => ({
+      kind: "plugin" as const,
+      plugin,
+    })),
+    ...ownSkills.map((skill) => ({
+      kind: "skill" as const,
+      skill,
+    })),
+  ]
+  const availableItems: ExploreItem[] = [
+    ...pluginCatalogEntries
+      .filter((entry) => !installedIDs.has(entry.id))
+      .map((entry) => ({
+        kind: "catalog-plugin" as const,
         entry,
       })),
-    ],
-    [installedIDs, discoverableSkills],
-  )
-  const installedMatches = useMemo(() => installedItems.filter(matches), [installedItems])
-  const availableMatches = useMemo(() => availableItems.filter(matches), [availableItems])
-  const results = useMemo(() => [...installedMatches, ...availableMatches], [installedMatches, availableMatches])
+    ...discoverableSkills.map((entry) => ({
+      kind: "catalog-skill" as const,
+      entry,
+    })),
+  ]
+  const installedMatches = installedItems.filter(matches)
+  const availableMatches = availableItems.filter(matches)
+  const results = [...installedMatches, ...availableMatches]
   const openSection = (next: ExploreSection) => navigate(`/explore/${next}`)
   const openItem = (item: ExploreItem) => navigate(`/explore/${sectionOf(item)}/${encodeURIComponent(itemID(item))}`)
   const uninstallPlugin = (plugin: PluginInfo) =>
     void dialog.show(() => (
-      <UninstallPluginDialog plugin={plugin} onUninstalled={() => void installed.refetchPlugins()} />
+      <UninstallPluginDialog plugin={plugin} onUninstalled={() => installed.refetchPlugins()} />
     ))
   const installCatalogPlugin = (entry: CatalogPlugin) =>
     void dialog.show(() => (
@@ -273,7 +273,7 @@ function ExplorePage() {
         id={entry.id}
         entry={entry}
         versions={entry.versions}
-        onInstalled={() => void installed.refetchPlugins()}
+        onInstalled={() => installed.refetchPlugins()}
       />
     ))
   const reloadPlugin = async (plugin: PluginInfo) => {
@@ -281,26 +281,26 @@ function ExplorePage() {
     await server.api.experimental.plugin.reload({
       id: plugin.id,
     })
-    void installed.refetchPlugins()
+    installed.refetchPlugins()
   }
   const retryRuntime = async (plugin: PluginInfo) => {
     if (!plugin.id) return
     await server.api.experimental.plugin.runtime.retry({
       id: plugin.id,
     })
-    void installed.refetchPlugins()
+    installed.refetchPlugins()
   }
   const refresh = () => {
     void refetchCatalog()
-    void installed.refetchPlugins()
-    void syncSkills(installed.directory())
+    installed.refetchPlugins()
+    void syncSkills(installed.directory)
   }
   const installPlugin = () =>
-    void dialog.show(() => <PluginInstallDialog onInstalled={() => void installed.refetchPlugins()} />)
+    void dialog.show(() => <PluginInstallDialog onInstalled={() => installed.refetchPlugins()} />)
   const installCatalogSkill = (entry: CatalogSkill) =>
     void dialog.show(() => (
       <InstallSkillDialog
-        directory={installed.directory()}
+        directory={installed.directory}
         initial={{
           id: entry.id,
           name: entry.title,
@@ -308,7 +308,7 @@ function ExplorePage() {
           instructions: entry.instructions,
         }}
         onInstalled={() => {
-          void syncSkills(installed.directory())
+          void syncSkills(installed.directory)
           showToast({
             variant: "success",
             title: language.t("explore.skills.install.success"),
@@ -415,7 +415,7 @@ function ExplorePage() {
   }
 
   /** The category a plugin with this id declares, used when a plugin-contributed skill does not carry its own. */
-  const pluginCategory = (id: string) => installed.plugins().find((plugin) => plugin.id === id)?.display?.category
+  const pluginCategory = (id: string) => installed.plugins.find((plugin) => plugin.id === id)?.display?.category
   const categoryOfItem = (item: ExploreItem): Catalog.Category | undefined => {
     switch (item.kind) {
       case "plugin":
@@ -434,7 +434,7 @@ function ExplorePage() {
    * none. An empty category is not painted, so a shelf shows only the headings it has content for.
    */
   const sectionsOf = (items: readonly ExploreItem[]): MarketSection[] =>
-    [...Catalog.Categories, undefined].flatMap((category) => {
+    [...Catalog.Categories, undefined].flatMap((category): MarketSection[] => {
       const group = items.filter((item) => categoryOfItem(item) === category)
       if (group.length === 0) return []
       return [
@@ -447,7 +447,7 @@ function ExplorePage() {
     })
 
   // A shelf is one installed state; each shelf is split into the client's categories in reading order.
-  const groups = useMemo(() => {
+  const groups = (() => {
     const items = results
     if (section() === "plugins") {
       const shelves = [
@@ -493,21 +493,21 @@ function ExplorePage() {
         },
       ]
     })
-  }, [results])
-  const loading = () => !installed.skillsLoaded() && installed.plugins().length === 0
+  })()
+  const loading = !installed.skillsLoaded && installed.plugins.length === 0
 
   // The detail URL names one entry; an installed one wins over a catalog entry that shares its id.
-  const detail = useMemo(() => {
+  const detail: ExploreItem | undefined = (() => {
     const target = detailID()
     if (!target) return undefined
     if (section() === "plugins") {
-      const plugin = installed.plugins().find((plugin) => (plugin.id ?? pluginLabel(plugin)) === target)
+      const plugin = installed.plugins.find((plugin) => (plugin.id ?? pluginLabel(plugin)) === target)
       if (plugin)
         return {
           kind: "plugin",
           plugin,
         }
-      const entry = pluginCatalogEntries().find((entry) => entry.id === target)
+      const entry = pluginCatalogEntries.find((entry) => entry.id === target)
       return entry
         ? {
             kind: "catalog-plugin",
@@ -515,30 +515,30 @@ function ExplorePage() {
           }
         : undefined
     }
-    const skill = installed.skills().find((skill) => skill.id === target)
+    const skill = installed.skills.find((skill) => skill.id === target)
     if (skill)
       return {
         kind: "skill",
         skill,
       }
-    const entry = skillCatalogEntries().find((entry) => entry.id === target)
+    const entry = skillCatalogEntries.find((entry) => entry.id === target)
     return entry
       ? {
           kind: "catalog-skill",
           entry,
         }
       : undefined
-  }, [])
+  })()
 
   // A row's page is only missing after the catalog that could provide it has finished loading.
-  const detailLoading = () => pluginCatalog.loading || skillCatalog.loading
+  const detailLoading = catalogLoading
   const detailPage = () => {
     const item = detail
     if (!item) {
       return (
         <ModulePage label={language.t("explore.title")}>
           <ModuleHeader title={language.t("explore.title")} />
-          {detailLoading() ? (
+          {detailLoading ? (
             <div className="flex justify-center py-16" aria-busy="true">
               <Loader />
             </div>
@@ -555,7 +555,7 @@ function ExplorePage() {
             <ModuleHeader title={pluginLabel(item.plugin)} description={item.plugin.display?.description} />
             <InstalledPluginDetail
               plugin={item.plugin}
-              skills={installed.skills()}
+              skills={installed.skills}
               onUninstall={() => uninstallPlugin(item.plugin)}
               onRetry={() => reloadPlugin(item.plugin)}
               onRuntimeRetry={() => retryRuntime(item.plugin)}
@@ -602,34 +602,34 @@ function ExplorePage() {
         }))}
         title={language.t(section() === "plugins" ? "explore.plugins.title" : "explore.skills.title")}
         description={language.t(section() === "plugins" ? "explore.plugins.description" : "explore.skills.description")}
-        query={filter.query}
+        query={query}
         searchPlaceholder={language.t(
           section() === "plugins" ? "explore.plugins.search.placeholder" : "explore.skills.search.placeholder",
         )}
         searchLabel={language.t("explore.search.placeholder")}
-        onQuery={(value) => setFilter("query", value)}
+        onQuery={setQuery}
         setField={(element) => (searchField = element)}
         refreshLabel={language.t("explore.plugins.refresh")}
         refreshing={syncing}
         onRefresh={refresh}
         addLabel={language.t("explore.plugins.add")}
         onAdd={section() === "plugins" ? installPlugin : undefined}
-        loading={loading()}
+        loading={loading}
         groups={groups}
         emptyTitle={language.t(
           section() === "plugins" ? "explore.market.empty.plugins" : "explore.market.empty.skills",
         )}
         emptyHint={language.t("explore.market.empty.hint")}
         alert={
-          syncError && (
+          syncError ? (
             <div className="explore-error" role="alert">
               <Icon name="outline-hexagonal-warning" size="small" className="shrink-0" />
               <span className="min-w-0 flex-1 break-words">{syncError}</span>
-              <Button size="small" variant="ghost-muted" onClick={() => void syncSkills(installed.directory())}>
+              <Button size="small" variant="ghost-muted" onClick={() => void syncSkills(installed.directory)}>
                 {language.t("explore.plugins.error.retry")}
               </Button>
             </div>
-          )
+          ) : undefined
         }
       />
     </ModulePage>

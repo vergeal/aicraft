@@ -7,7 +7,7 @@ import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitleGroup } from
 import { Progress } from "@aicraft/ui/progress"
 import { useDialog } from "@aicraft/ui/context/dialog"
 import { Icon } from "@aicraft/ui/icon"
-import { createStore } from "@aicraft/ui/react"
+import { useReducer } from "react"
 import { pluginLabel } from "@/providers/catalog/plugin"
 import { useServerSDK } from "@/runtime/server/client"
 import { useLanguage } from "@/runtime/i18n/language"
@@ -59,7 +59,8 @@ export function InstalledPluginDetail(props: {
   onRuntimeRetry?: () => Promise<void>
 }) {
   const language = useLanguage()
-  const failed = () => (props.plugin.state.status === "failed" ? props.plugin.state : undefined)
+  const failure = props.plugin.state.status === "failed" ? props.plugin.state : undefined
+  const runtimeFailure = props.plugin.runtime?.status === "failed" ? props.plugin.runtime : undefined
 
   // The runtime list is the source of truth (a plugin may register skills its manifest never declares); the
   // manifest's own skills stand in while the plugin has not registered any, such as after a failed load.
@@ -108,7 +109,7 @@ export function InstalledPluginDetail(props: {
             <dt>{language.t("explore.plugins.detail.runtime")}</dt>
             <dd>
               {props.plugin.runtime.status === "preparing" && props.plugin.runtime.phase
-                ? language.t(phaseLabels[props.plugin.runtime.status === "preparing" && props.plugin.runtime.phase])
+                ? language.t(phaseLabels[props.plugin.runtime.phase])
                 : language.t(runtimeLabels[props.plugin.runtime.status])}
             </dd>
           </div>
@@ -162,26 +163,23 @@ export function InstalledPluginDetail(props: {
         </section>
       )}
 
-      {failed() && <PluginFailure error={failed().error} reference={failed().ref} reason={failed().reason} />}
+      {failure && <PluginFailure error={failure.error} reference={failure.ref} reason={failure.reason} />}
 
-      {(props.plugin.runtime?.status === "failed" ? props.plugin.runtime : undefined) && (
+      {runtimeFailure && (
         <>
           <p className="explore-catalog-about">{language.t("explore.plugins.runtime.failedHint")}</p>
           <PluginFailure
-            error={
-              (props.plugin.runtime?.status === "failed" ? props.plugin.runtime : undefined).error ??
-              language.t("explore.plugins.runtime.retryFailed")
-            }
-            reference={(props.plugin.runtime?.status === "failed" ? props.plugin.runtime : undefined).ref}
+            error={runtimeFailure.error ?? language.t("explore.plugins.runtime.retryFailed")}
+            reference={runtimeFailure.ref}
           />
         </>
       )}
 
-      {(props.plugin.runtime?.status === "failed" ? props.plugin.id : undefined) && (
+      {runtimeFailure && props.plugin.id && (
         <PluginRuntimeRetry retry={() => props.onRuntimeRetry?.() ?? Promise.resolve()} />
       )}
 
-      {!!failed() && props.plugin.source.type !== "builtin" && !!props.plugin.id && (
+      {!!failure && props.plugin.source.type !== "builtin" && !!props.plugin.id && (
         <PluginRetry retry={() => props.onRetry?.() ?? Promise.resolve()} />
       )}
 
@@ -199,21 +197,22 @@ export function InstalledPluginDetail(props: {
 /** A published plugin's own page: what it is and the install action. */
 export function CatalogPluginDetail(props: { entry: CatalogPlugin; onInstall?: () => void }) {
   const language = useLanguage()
+  const versions = props.entry.versions?.length ? props.entry.versions : undefined
   return (
     <div className="explore-detail">
       <p className="explore-catalog-about">{props.entry.details ?? props.entry.description}</p>
 
       <dl className="explore-catalog-facts">
-        {(props.entry.versions?.length ? props.entry.versions : undefined) && (
+        {versions && (
           <div>
             <dt>{language.t("explore.plugins.facts.version")}</dt>
             <dd>
-              <span dir="ltr">v{(props.entry.versions?.length ? props.entry.versions : undefined)[0]!.version}</span>
-              {(props.entry.versions?.length ? props.entry.versions : undefined).length > 1 && (
+              <span dir="ltr">v{versions[0]!.version}</span>
+              {versions.length > 1 && (
                 <span className="explore-catalog-version-count">
                   {" · "}
                   {language.t("explore.plugins.discover.version.count", {
-                    count: (props.entry.versions?.length ? props.entry.versions : undefined).length,
+                    count: versions.length,
                   })}
                 </span>
               )}
@@ -286,11 +285,7 @@ function PluginFailure(props: {
 }) {
   const language = useLanguage()
   const platform = usePlatform()
-  const [state, setState] = createStore<{
-    exportError: string
-  }>({
-    exportError: "",
-  })
+  const [state, setState] = useReducer(exportErrorReducer, { exportError: "" })
   const summary = () => {
     const reason = props.reason
     if (reason?.kind === "transform-failed")
@@ -332,7 +327,7 @@ function PluginFailure(props: {
   }
   const exportLogs = async () => {
     if (!platform.exportDebugLogs) return
-    setState("exportError", "")
+    setState({ type: "cleared" })
     try {
       const exported = await platform.exportDebugLogs()
       showToast({
@@ -343,7 +338,7 @@ function PluginFailure(props: {
     } catch (error) {
       console.error("plugin log export failed", error)
       const message = error instanceof Error ? error.message : String(error)
-      setState("exportError", message || language.t("explore.plugins.error.exportLogs.failed"))
+      setState({ type: "failed", message: message || language.t("explore.plugins.error.exportLogs.failed") })
     }
   }
   return (
@@ -396,32 +391,17 @@ function PluginFailure(props: {
  */
 function PluginRetry(props: { retry: () => Promise<void> }) {
   const language = useLanguage()
-  const [state, setState] = createStore<{
-    busy: boolean
-    error: string
-  }>({
-    busy: false,
-    error: "",
-  })
+  const [state, setState] = useReducer(retryReducer, { busy: false, error: "" })
   const retry = async () => {
     if (state.busy) return
-    setState({
-      busy: true,
-      error: "",
-    })
+    setState({ type: "started" })
     try {
       await props.retry()
-      setState({
-        busy: false,
-        error: "",
-      })
+      setState({ type: "succeeded" })
     } catch (error) {
       console.error("plugin reload failed", error)
       const message = error instanceof Error ? error.message : String(error)
-      setState({
-        busy: false,
-        error: message || language.t("explore.plugins.error.retryFailed"),
-      })
+      setState({ type: "failed", message: message || language.t("explore.plugins.error.retryFailed") })
     }
   }
   return (
@@ -449,32 +429,17 @@ function PluginRetry(props: { retry: () => Promise<void> }) {
  */
 function PluginRuntimeRetry(props: { retry: () => Promise<void> }) {
   const language = useLanguage()
-  const [state, setState] = createStore<{
-    busy: boolean
-    error: string
-  }>({
-    busy: false,
-    error: "",
-  })
+  const [state, setState] = useReducer(retryReducer, { busy: false, error: "" })
   const retry = async () => {
     if (state.busy) return
-    setState({
-      busy: true,
-      error: "",
-    })
+    setState({ type: "started" })
     try {
       await props.retry()
-      setState({
-        busy: false,
-        error: "",
-      })
+      setState({ type: "succeeded" })
     } catch (error) {
       console.error("plugin runtime retry failed", error)
       const message = error instanceof Error ? error.message : String(error)
-      setState({
-        busy: false,
-        error: message || language.t("explore.plugins.runtime.retryFailed"),
-      })
+      setState({ type: "failed", message: message || language.t("explore.plugins.runtime.retryFailed") })
     }
   }
   return (
@@ -501,26 +466,17 @@ export function UninstallPluginDialog(props: { plugin: PluginInfo; onUninstalled
   const language = useLanguage()
   const dialog = useDialog()
   const server = useServerSDK()
-  const [state, setState] = createStore({
-    busy: false,
-    error: "",
-  })
+  const [state, setState] = useReducer(retryReducer, { busy: false, error: "" })
   const name = () => pluginLabel(props.plugin)
   const submit = async () => {
     if (state.busy) return
 
     // A plugin that never loaded may have reported no id. Fail visibly instead of leaving the button inert.
     if (!props.plugin.id) {
-      setState({
-        busy: false,
-        error: language.t("explore.plugins.uninstall.unknownId"),
-      })
+      setState({ type: "failed", message: language.t("explore.plugins.uninstall.unknownId") })
       return
     }
-    setState({
-      busy: true,
-      error: "",
-    })
+    setState({ type: "started" })
     try {
       await server.api.experimental.plugin.uninstall({
         id: props.plugin.id,
@@ -538,8 +494,8 @@ export function UninstallPluginDialog(props: { plugin: PluginInfo; onUninstalled
       // The server's message names the real cause, so show it instead of a generic retry hint.
       const message = error instanceof Error ? error.message : String(error)
       setState({
-        busy: false,
-        error: unsupportedRoute(message)
+        type: "failed",
+        message: unsupportedRoute(message)
           ? language.t("explore.plugins.unsupported")
           : message || language.t("explore.plugins.uninstall.failed"),
       })
@@ -581,4 +537,19 @@ export function UninstallPluginDialog(props: { plugin: PluginInfo; onUninstalled
 /** A server built before this feature answers 404 for the route, which the user fixes by updating it. */
 function unsupportedRoute(message: string) {
   return /\b404\b|not found/i.test(message)
+}
+
+/** The export button reports one failure at a time; a new attempt clears it. */
+function exportErrorReducer(state: { exportError: string }, event: { type: "cleared" } | { type: "failed"; message: string }) {
+  return { exportError: event.type === "cleared" ? "" : event.message }
+}
+
+/** A retry is busy until it answers, and its failure replaces the reason it last showed. */
+function retryReducer(
+  state: { busy: boolean; error: string },
+  event: { type: "started" } | { type: "succeeded" } | { type: "failed"; message: string },
+) {
+  if (event.type === "started") return { busy: true, error: "" }
+  if (event.type === "succeeded") return { busy: false, error: "" }
+  return { busy: false, error: event.message }
 }

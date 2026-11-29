@@ -5,8 +5,9 @@ import { Icon } from "@aicraft/ui/icon"
 import { IconButton } from "@aicraft/ui/icon-button"
 import { Loader } from "@aicraft/ui/loader"
 import { Schema } from "effect"
-import { useEffect } from "react"
-import { ParentProps, createStore } from "@aicraft/ui/react"
+import { useEffect, useRef, useState } from "react"
+import { ParentProps } from "@aicraft/ui/react"
+import { useStore } from "@aicraft/ui/state/react"
 import type { SessionInfo } from "@aicraft/client/promise"
 import { useServer } from "@/runtime/server/current"
 import { useLanguage } from "@/runtime/i18n/language"
@@ -39,31 +40,28 @@ export function VoiceComposer(
   const server = useServer()
   const language = useLanguage()
   const platform = usePlatform()
-  const [state, setState] = createStore({
-    enabled: toggle(),
-  })
+
+  // The experiment switch is owned by motion-tuning, which is outside React, so this
+  // mirrors its current value and follows its changes.
+  const [enabled, setEnabled] = useState(false)
   useEffect(() => {
-    return motionTuning.subscribe(() => setState("enabled", toggle()))
+    setEnabled(toggle())
+    return motionTuning.subscribe(() => setEnabled(toggle()))
   }, [])
-  const enabled = () =>
-    platform.platform === "desktop" && import.meta.env.VITE_AICRAFT_CHANNEL !== "prod" && state.enabled
+  const shows = platform.platform === "desktop" && import.meta.env.VITE_AICRAFT_CHANNEL !== "prod" && enabled
+
+  // Tells the open call which session is on screen. A session it already knows is
+  // skipped by the machine, so this only has to run when the session changes.
+  const session = props.session
   useEffect(() => {
-    const session = props.session
     if (session) voice.syncSession(server.key, session)
-  }, [])
+  }, [session, server.key])
   return (
     <>
       {props.children}
-      {enabled() && props.session && voice.view().canStart && (
+      {shows && session && voice.view.canStart && (
         <div className="voice-call-action">
-          <Button
-            size="small"
-            variant="ghost"
-            onClick={() => {
-              const session = props.session
-              if (session) voice.start(server.key, server.ctx, session)
-            }}
-          >
+          <Button size="small" variant="ghost" onClick={() => voice.start(server.key, server.ctx, session)}>
             {language.t("voice.call")}
           </Button>
         </div>
@@ -75,21 +73,27 @@ export function VoiceComposer(
 /** The call's floating panel. It sits beside the composer, never replaces it, and can be dragged anywhere. */
 export function VoiceOverlay() {
   const voice = useVoice()
-  return voice.view().panelOpen && <VoicePanel />
+  return voice.view.panelOpen ? <VoicePanel /> : null
 }
 function VoicePanel() {
   const voice = useVoice()
   const language = useLanguage()
-  let panel!: HTMLElement
-  const [position, setPosition, , ready] = persisted(Persist.global("voice.panel"), PanelState, {
+  const panel = useRef<HTMLElement>(null)
+  const [stored, setStored, , ready] = persisted(Persist.global("voice.panel"), PanelState, {
     x: 0,
     y: 0,
     expanded: false,
   })
+  // The stored position is a store, not component state: `useStore` is what makes a drag
+  // repaint the panel.
+  const position = useStore(stored, (state) => state)
+  const canWrite = ready()
 
   // How far the panel can move while staying inside the window, read once per drag rather than every frame.
   const bounds = () => {
-    const rect = panel.getBoundingClientRect()
+    const element = panel.current
+    if (!element) return { x: [0, 0], y: [0, 0] }
+    const rect = element.getBoundingClientRect()
     return {
       x: [position.x - rect.left, position.x + window.innerWidth - rect.right],
       y: [position.y - rect.top, position.y + window.innerHeight - rect.bottom],
@@ -102,16 +106,18 @@ function VoicePanel() {
 
   // Before stored state loads, a write would mark the store edited and drop the saved position.
   const settle = () => {
-    if (!ready()) return
+    if (!canWrite) return
     const next = clamp(bounds(), position.x, position.y)
-    if (next.x !== position.x || next.y !== position.y) setPosition(next)
+    if (next.x !== position.x || next.y !== position.y) setStored(next)
   }
-  const grab = (event: PointerEvent) => {
+  const grab = (event: React.PointerEvent<HTMLElement>) => {
+    const element = panel.current
     if (
       event.button !== 0 ||
+      !element ||
       !(event.target instanceof Element) ||
       event.target.closest("button") ||
-      onScrollbar(event)
+      onScrollbar(event as unknown as MouseEvent)
     )
       return
     event.preventDefault()
@@ -120,35 +126,33 @@ function VoicePanel() {
       x: event.clientX - position.x,
       y: event.clientY - position.y,
     }
-    panel.setPointerCapture(event.pointerId)
-    const move = (moved: PointerEvent) => setPosition(clamp(limits, moved.clientX - start.x, moved.clientY - start.y))
+    element.setPointerCapture(event.pointerId)
+    const move = (moved: PointerEvent) => setStored(clamp(limits, moved.clientX - start.x, moved.clientY - start.y))
     const drop = () => {
-      panel.removeEventListener("pointermove", move)
-      panel.removeEventListener("pointerup", drop)
-      panel.removeEventListener("pointercancel", drop)
-      panel.removeEventListener("lostpointercapture", drop)
+      element.removeEventListener("pointermove", move)
+      element.removeEventListener("pointerup", drop)
+      element.removeEventListener("pointercancel", drop)
+      element.removeEventListener("lostpointercapture", drop)
     }
-    panel.addEventListener("pointermove", move)
-    panel.addEventListener("pointerup", drop)
-    panel.addEventListener("pointercancel", drop)
-    panel.addEventListener("lostpointercapture", drop)
+    element.addEventListener("pointermove", move)
+    element.addEventListener("pointerup", drop)
+    element.addEventListener("pointercancel", drop)
+    element.addEventListener("lostpointercapture", drop)
   }
-  useEffect(() => {
-    const observer = new ResizeObserver(settle)
-    observer.observe(panel)
-    window.addEventListener("resize", settle)
-    useEffect(() => {
-      return () => {
-        observer.disconnect()
-        window.removeEventListener("resize", settle)
-      }
-    }, [])
-  }, [])
 
-  // A saved position from a larger window is pulled back on screen once storage has loaded.
+  // A saved position from a larger window is pulled back on screen when the panel resizes or
+  // storage finishes loading.
   useEffect(() => {
-    if (ready()) settle
-  }, [])
+    const element = panel.current
+    if (!element) return
+    const observer = new ResizeObserver(settle)
+    observer.observe(element)
+    window.addEventListener("resize", settle)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener("resize", settle)
+    }
+  }, [canWrite])
   const speaker = (value: "user" | "assistant") => language.t(value === "user" ? "voice.you" : "voice.assistant")
   return (
     <section
@@ -161,7 +165,7 @@ function VoicePanel() {
       onPointerDown={grab}
       // Pointer presses never move focus, so typing in the composer carries on while the call is controlled.
       onMouseDown={(event) => {
-        if (!onScrollbar(event)) event.preventDefault()
+        if (!onScrollbar(event.nativeEvent)) event.preventDefault()
       }}
     >
       <div className="voice-controls">
@@ -169,11 +173,11 @@ function VoicePanel() {
           className="voice-level"
           min={0}
           max={1}
-          value={voice.view().level}
+          value={voice.view.level}
           aria-label={language.t("voice.level")}
         />
-        <span className="voice-title">{voice.view().title}</span>
-        {voice.view().canRejoin && (
+        <span className="voice-title">{voice.view.title}</span>
+        {voice.view.canRejoin && (
           <Button size="small" variant="outline" onClick={voice.rejoin}>
             {language.t("voice.rejoin")}
           </Button>
@@ -181,11 +185,11 @@ function VoicePanel() {
         <Button
           size="small"
           variant="ghost"
-          disabled={!voice.view().canMute}
-          aria-pressed={voice.view().muted}
+          disabled={!voice.view.canMute}
+          aria-pressed={voice.view.muted}
           onClick={voice.mute}
         >
-          {language.t(voice.view().muted ? "voice.unmute" : "voice.mute")}
+          {language.t(voice.view.muted ? "voice.unmute" : "voice.mute")}
         </Button>
         <Button size="small" variant="ghost" onClick={voice.end}>
           {language.t("voice.end")}
@@ -197,32 +201,32 @@ function VoicePanel() {
           icon={<Icon name={position.expanded ? "chevron-down" : "chevron-up"} />}
           aria-expanded={position.expanded}
           aria-label={language.t(position.expanded ? "voice.captions.hide" : "voice.captions.show")}
-          onClick={() => setPosition("expanded", !position.expanded)}
+          onClick={() => setStored("expanded", !position.expanded)}
         />
       </div>
-      {voice.view().connecting && (
+      {voice.view.connecting && (
         <p className="voice-status" role="status">
           <Loader className="size-3.5 shrink-0" />
           {language.t("voice.connecting")}
         </p>
       )}
-      {voice.view().failure && (
+      {voice.view.failure && (
         <p className="voice-status" role="alert">
-          {language.t(`voice.failure.${voice.view().failure}`)}
+          {language.t(`voice.failure.${voice.view.failure}`)}
         </p>
       )}
       {position.expanded ? (
         <div className="voice-captions" data-scrollable>
-          {voice.view().captions.map((caption) => (
+          {voice.view.captions.map((caption) => (
             <p className="voice-caption">
               <span>{speaker(caption.speaker)}</span> {caption.text}
             </p>
           ))}
         </div>
       ) : (
-        voice.view().latestCaption && (
+        voice.view.latestCaption && (
           <p className="voice-caption voice-latest">
-            <span>{speaker(voice.view().latestCaption.speaker)}</span> {voice.view().latestCaption.text}
+            <span>{speaker(voice.view.latestCaption.speaker)}</span> {voice.view.latestCaption.text}
           </p>
         )
       )}

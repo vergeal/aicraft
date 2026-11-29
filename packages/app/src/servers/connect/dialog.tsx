@@ -1,11 +1,12 @@
 /** @jsxImportSource react */
+import type { KeyboardEvent } from "react"
 import { Button } from "@aicraft/ui/button"
 import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitle } from "@aicraft/ui/dialog"
 import { Icon } from "@aicraft/ui/icon"
 import { Loader } from "@aicraft/ui/loader"
 import { TextInput } from "@aicraft/ui/text-input"
 import { useDialog } from "@aicraft/ui/context/dialog"
-import { Suspense, lazy, useMemo } from "react"
+import { Suspense, lazy } from "react"
 import { Component } from "@aicraft/ui/react"
 import { useGlobal } from "@/runtime/server/runtime"
 import { useLanguage } from "@/runtime/i18n/language"
@@ -41,18 +42,20 @@ export const DialogServer: Component<{
     password: server.http.password,
     unauthorized: isServerUnauthorized(global.servers.health[ServerConnection.key(server)]),
   })
-  const original = useMemo(() => {
+  // The registry row for the server being edited, looked up live: the dialog must notice when it is
+  // removed or replaced while it is open.
+  const original = () => {
     const server = servers.list.find(
       (item): item is ServerConnection.Http => item.type === "http" && item.http.url === edited?.http.url,
     )
     return server && originalOf(server)
-  }, [])
+  }
   const form = createServerConnectController({
     surface: "dialog",
     target: edited
       ? {
           kind: "edit",
-          original: original ?? originalOf(edited),
+          original: original() ?? originalOf(edited),
         }
       : {
           kind: "add",
@@ -76,42 +79,42 @@ export const DialogServer: Component<{
       field,
       value,
     })
-  const keyDown = (event: KeyboardEvent) => {
-    if (event.key !== "Enter" || event.isComposing) return
+  const keyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    // A key that confirms an IME candidate is not a submit.
+    if (event.key !== "Enter" || event.nativeEvent.isComposing) return
     event.preventDefault()
     submit()
   }
-  const title = () =>
-    props.mode === "add" ? language.t("dialog.server.add.title") : language.t("dialog.server.edit.title")
+  const title = props.mode === "add" ? language.t("dialog.server.add.title") : language.t("dialog.server.edit.title")
 
   // Rendered under the field the machine blamed, so a rejected password does not redden the address field.
   const error = (field: ServerConnectField) =>
-    view().errorField === field && (
+    view.errorField === field && (
       <span id="dialog-server-error" className="settings-server-dialog-error" role="alert">
-        {view().error}
+        {view.error}
       </span>
     )
-  const submitLabel = () => {
-    if (view().busy) return language.t("dialog.server.add.checking")
+  const submitLabel = (() => {
+    if (view.busy) return language.t("dialog.server.add.checking")
     if (props.mode === "add") return language.t("dialog.server.add.button")
     return language.t("common.save")
-  }
+  })()
   return (
     <Dialog fit className="settings-server-dialog">
       <DialogHeader closeLabel={language.t("common.close")}>
-        <DialogTitle>{title()}</DialogTitle>
+        <DialogTitle>{title}</DialogTitle>
       </DialogHeader>
       <DialogBody className="flex w-full min-w-0 flex-1 flex-col">
-        {!view().scanning ? (
+        {!view.scanning ? (
           <div className="flex w-full min-w-0 flex-col gap-4">
             {/* Context, not a result: keep the signed-out notice while an error explains what just failed. */}
-            {view().signedOut && (
+            {view.signedOut && (
               <p className="settings-server-dialog-notice" role="status">
                 <Icon name="lock" size="small" />
                 <span>{language.t("dialog.server.signedOut")}</span>
               </p>
             )}
-            {view().draft.method === "password" ? (
+            {view.draft.method === "password" ? (
               <div className="flex w-full min-w-0 flex-col gap-1.5">
                 <label htmlFor="dialog-server-url" className="settings-server-dialog-label">
                   {language.t("dialog.server.add.url")}
@@ -123,13 +126,13 @@ export const DialogServer: Component<{
                   className="!w-full self-stretch"
                   dir="ltr"
                   spellCheck={false}
-                  autocapitalize="off"
-                  value={view().draft.url}
+                  autoCapitalize="off"
+                  value={view.draft.url}
                   placeholder={language.t("dialog.server.add.placeholder")}
-                  invalid={view().errorField === "url"}
-                  disabled={view().disabled}
+                  invalid={view.errorField === "url"}
+                  disabled={view.disabled}
                   autoFocus
-                  aria-describedby={view().errorField === "url" ? "dialog-server-error" : undefined}
+                  aria-describedby={view.errorField === "url" ? "dialog-server-error" : undefined}
                   onInput={(event) => change("url", event.currentTarget.value)}
                   onKeyDown={keyDown}
                 />
@@ -147,13 +150,13 @@ export const DialogServer: Component<{
                   className="!w-full self-stretch"
                   dir="ltr"
                   spellCheck={false}
-                  autocapitalize="off"
-                  value={view().draft.link}
+                  autoCapitalize="off"
+                  value={view.draft.link}
                   placeholder={language.t("server.connect.link.placeholder")}
-                  invalid={view().errorField === "link"}
-                  disabled={view().disabled}
+                  invalid={view.errorField === "link"}
+                  disabled={view.disabled}
                   autoFocus
-                  aria-describedby={view().errorField === "link" ? "dialog-server-error" : undefined}
+                  aria-describedby={view.errorField === "link" ? "dialog-server-error" : undefined}
                   onInput={(event) => change("link", event.currentTarget.value)}
                   onKeyDown={keyDown}
                 />
@@ -169,14 +172,14 @@ export const DialogServer: Component<{
                 type="text"
                 appearance="large"
                 className="!w-full self-stretch"
-                value={view().draft.name}
+                value={view.draft.name}
                 placeholder={language.t("dialog.server.add.namePlaceholder")}
-                disabled={view().disabled}
+                disabled={view.disabled}
                 onInput={(event) => change("name", event.currentTarget.value)}
                 onKeyDown={keyDown}
               />
             </div>
-            {view().draft.method === "password" && (
+            {view.draft.method === "password" && (
               <div className="flex w-full min-w-0 flex-col gap-1.5">
                 <label htmlFor="dialog-server-password" className="settings-server-dialog-label">
                   {language.t("dialog.server.add.password")}
@@ -186,12 +189,12 @@ export const DialogServer: Component<{
                   type="password"
                   appearance="large"
                   className="!w-full self-stretch"
-                  value={view().draft.password}
+                  value={view.draft.password}
                   placeholder={language.t("dialog.server.add.passwordPlaceholder")}
-                  invalid={view().errorField === "password"}
-                  disabled={view().disabled}
+                  invalid={view.errorField === "password"}
+                  disabled={view.disabled}
                   aria-describedby={
-                    view().errorField === "password"
+                    view.errorField === "password"
                       ? "dialog-server-password-hint dialog-server-error"
                       : "dialog-server-password-hint"
                   }
@@ -204,14 +207,14 @@ export const DialogServer: Component<{
                 {error("password")}
               </div>
             )}
-            {view().draft.method === "link" &&
+            {view.draft.method === "link" &&
               platform.platform === "web" &&
-              (camera.available.latest || camera.available.loading ? (
+              (camera.available || camera.supported ? (
                 <Button
                   variant="neutral"
                   size="large"
                   className="!w-full self-stretch"
-                  disabled={view().disabled || !camera.available.latest}
+                  disabled={view.disabled || !camera.available}
                   onClick={() =>
                     form.dispatch({
                       type: "scan.started",
@@ -224,8 +227,8 @@ export const DialogServer: Component<{
                 <span className="settings-server-dialog-hint">{language.t(cameraHint())}</span>
               ))}
             <ConnectMethodSwitch
-              method={view().draft.method}
-              disabled={view().disabled}
+              method={view.draft.method}
+              disabled={view.disabled}
               onChange={(method) =>
                 form.dispatch({
                   type: "method.changed",
@@ -254,15 +257,15 @@ export const DialogServer: Component<{
           </Suspense>
         )}
       </DialogBody>
-      {!view().scanning && (
+      {!view.scanning && (
         <DialogFooter>
           {/* Cancel stays live while connecting: closing disposes the attempt, which stops its timer. */}
           <Button variant="neutral" onClick={() => dialog.close()}>
             {language.t("common.cancel")}
           </Button>
-          <Button variant="submit" disabled={view().disabled || !view().canSubmit} onClick={submit}>
-            {view().busy && <Loader className="size-3.5 shrink-0" />}
-            {submitLabel()}
+          <Button variant="submit" disabled={view.disabled || !view.canSubmit} onClick={submit}>
+            {view.busy && <Loader className="size-3.5 shrink-0" />}
+            {submitLabel}
           </Button>
         </DialogFooter>
       )}

@@ -11,26 +11,29 @@ import { useLanguage } from "@/runtime/i18n/language"
 export function AddServerMenu(props: { onAddServer: () => void; compact?: boolean }) {
   const language = useLanguage()
   const items = useServerAddItems()
-  return items().length > 0 ? (
-    <Menu gutter={4} modal={false} placement="bottom-end">
-      {props.compact ? (
-        <Menu.Trigger
-          as={IconButton}
-          variant="ghost-muted"
-          size="small"
-          icon={<Icon name="plus" />}
-          aria-label={language.t("dialog.server.add.button")}
-        />
-      ) : (
-        <Menu.Trigger as={Button} variant="contrast" icon="plus">
-          {language.t("dialog.server.add.button")}
-        </Menu.Trigger>
-      )}
+  return items.length > 0 ? (
+    <Menu>
+      <Menu.Trigger asChild>
+        {props.compact ? (
+          <IconButton
+            variant="ghost-muted"
+            size="small"
+            icon={<Icon name="plus" />}
+            aria-label={language.t("dialog.server.add.button")}
+          />
+        ) : (
+          <Button variant="contrast" icon="plus">
+            {language.t("dialog.server.add.button")}
+          </Button>
+        )}
+      </Menu.Trigger>
       {createPortal(
-        <Menu.Content>
+        <Menu.Content side="bottom" align="end" sideOffset={4}>
           <Menu.Item onSelect={props.onAddServer}>{language.t("dialog.server.add.button")}</Menu.Item>
-          {items().map((item) => (
-            <Menu.Item onSelect={() => item.run()}>{item.title}</Menu.Item>
+          {items.map((item) => (
+            <Menu.Item key={item.id} onSelect={() => item.run()}>
+              {item.title}
+            </Menu.Item>
           ))}
         </Menu.Content>,
         document.body,

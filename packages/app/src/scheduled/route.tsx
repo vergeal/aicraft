@@ -3,6 +3,7 @@ import type { ScheduleInfo } from "@aicraft/client/promise"
 import { Button } from "@aicraft/ui/button"
 import { Icon } from "@aicraft/ui/icon"
 import { Loader } from "@aicraft/ui/loader"
+import { useState } from "react"
 import { useLanguage } from "@/runtime/i18n/language"
 import { createModuleSearch, ModuleGroup, ModuleHeader, ModulePage, ModuleSearch } from "@/shell/module-page"
 import { useScheduled } from "./context"
@@ -16,16 +17,16 @@ export function ScheduledScreen() {
   const language = useLanguage()
   const scheduled = useScheduled()
   const search = createModuleSearch()
-  const [expanded, setExpanded] = createSignal<string>()
-  const needle = () => search.query().trim().toLocaleLowerCase()
+  const [expanded, setExpanded] = useState<string>()
+  const needle = search.query.trim().toLocaleLowerCase()
   const matches = (task: ScheduleInfo) => {
-    if (!needle()) return true
-    return `${task.name ?? ""}\n${promptOf(task)}`.toLocaleLowerCase().includes(needle())
+    if (!needle) return true
+    return `${task.name ?? ""}\n${promptOf(task)}`.toLocaleLowerCase().includes(needle)
   }
-  const tasks = () => scheduled.tasks().filter(matches)
-  const active = () => tasks().filter((task) => task.status === "active")
-  const paused = () => tasks().filter((task) => task.status === "paused")
-  const finished = () => tasks().filter((task) => task.status === "done")
+  const tasks = scheduled.tasks.filter(matches)
+  const active = tasks.filter((task) => task.status === "active")
+  const paused = tasks.filter((task) => task.status === "paused")
+  const finished = tasks.filter((task) => task.status === "done")
   const toggle = (task: ScheduleInfo) => {
     const next = expanded === task.id ? undefined : task.id
     setExpanded(next)
@@ -92,10 +93,10 @@ export function ScheduledScreen() {
         }
       />
 
-      {scheduled.error() && (
+      {scheduled.error && (
         <div className="scheduled-error" role="alert">
           <span className="scheduled-error-message">
-            {language.t("scheduled.error.title")} · {scheduled.error()}
+            {language.t("scheduled.error.title")} · {scheduled.error}
           </span>
           <Button size="small" variant="neutral" onClick={() => void scheduled.load()}>
             {language.t("scheduled.retry")}
@@ -103,30 +104,30 @@ export function ScheduledScreen() {
         </div>
       )}
 
-      {scheduled.state().status === "loading" && scheduled.tasks().length === 0 ? (
+      {scheduled.state.status === "loading" && scheduled.tasks.length === 0 ? (
         <div className="flex justify-center py-16">
           <Loader />
         </div>
-      ) : scheduled.tasks().length > 0 ? (
+      ) : scheduled.tasks.length > 0 ? (
         <>
-          {tasks().length === 0 && (
+          {tasks.length === 0 && (
             <p className="py-8 text-center text-[13px] leading-5 text-v2-text-text-muted">
               {language.t("scheduled.empty.noMatch")}
             </p>
           )}
-          {active().length > 0 && (
-            <ModuleGroup title={language.t("scheduled.status.active")} count={active().length}>
-              {active().map((item) => card)}
+          {active.length > 0 && (
+            <ModuleGroup title={language.t("scheduled.status.active")} count={active.length}>
+              {active.map((item) => card(item))}
             </ModuleGroup>
           )}
-          {paused().length > 0 && (
-            <ModuleGroup title={language.t("scheduled.status.paused")} count={paused().length}>
-              {paused().map((item) => card)}
+          {paused.length > 0 && (
+            <ModuleGroup title={language.t("scheduled.status.paused")} count={paused.length}>
+              {paused.map((item) => card(item))}
             </ModuleGroup>
           )}
-          {finished().length > 0 && (
-            <ModuleGroup title={language.t("scheduled.status.done")} count={finished().length}>
-              {finished().map((item) => card)}
+          {finished.length > 0 && (
+            <ModuleGroup title={language.t("scheduled.status.done")} count={finished.length}>
+              {finished.map((item) => card(item))}
             </ModuleGroup>
           )}
         </>
@@ -147,17 +148,11 @@ export function ScheduledScreen() {
         label={language.t("replica.nav.search")}
         placeholder={language.t("scheduled.search.placeholder")}
         hint={
-          needle()
-            ? tasks().length
-              ? language.plural("scheduled.search.results", tasks().length, {
-                  count: tasks().length,
-                })
-              : undefined
-            : undefined
+          needle ? (tasks.length ? language.plural("scheduled.search.results", tasks.length, { count: tasks.length }) : undefined) : undefined
         }
       >
-        {tasks().length > 0 ? (
-          tasks().map((task) => (
+        {tasks.length > 0 ? (
+          tasks.map((task) => (
             <button
               type="button"
               className="module-search-hit"
@@ -239,22 +234,22 @@ function TaskBody(props: { task: ScheduleInfo }) {
 
       <div className="scheduled-section">
         <span className="scheduled-section-label">{language.t("scheduled.detail.logs")}</span>
-        {scheduled.logs().status === "loading" ? (
+        {scheduled.logs.status === "loading" ? (
           <p className="scheduled-log-status" role="status">
             <Loader className="size-3.5" />
             {language.t("scheduled.detail.logs.loading")}
           </p>
-        ) : scheduled.logs().status === "failed" ? (
+        ) : scheduled.logs.status === "failed" ? (
           <div className="scheduled-log-status">
             <span>{language.t("scheduled.detail.logs.failed")}</span>
             <Button size="small" variant="neutral" onClick={() => void scheduled.loadLogs(props.task)}>
               {language.t("scheduled.retry")}
             </Button>
           </div>
-        ) : scheduled.logs().status === "ready" ? (
-          scheduled.logEntries()?.length ? (
+        ) : scheduled.logs.status === "ready" ? (
+          scheduled.logEntries?.length ? (
             <div className="scheduled-logs">
-              {scheduled.logEntries().map((entry) => (
+              {scheduled.logEntries.map((entry) => (
                 <article className="scheduled-log">
                   <time className="scheduled-log-time">{formatTime(entry.at)}</time>
                   <pre className="scheduled-log-text">{entry.text}</pre>
@@ -279,7 +274,7 @@ function TaskBody(props: { task: ScheduleInfo }) {
           <Button
             size="small"
             variant="neutral"
-            disabled={scheduled.busy() === props.task.id}
+            disabled={scheduled.busy === props.task.id}
             onClick={() => void scheduled.setStatus(props.task, props.task.status === "paused" ? "resume" : "pause")}
           >
             {language.t(props.task.status === "paused" ? "scheduled.detail.resume" : "scheduled.detail.pause")}
@@ -289,7 +284,7 @@ function TaskBody(props: { task: ScheduleInfo }) {
           size="small"
           variant="ghost-danger"
           icon="outline-trash"
-          disabled={scheduled.busy() === props.task.id}
+          disabled={scheduled.busy === props.task.id}
           onClick={() => void scheduled.confirmRemove(props.task)}
         >
           {language.t("scheduled.detail.delete")}

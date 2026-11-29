@@ -29,10 +29,12 @@ export function PluginInboxDetail(props: { record: InboxRecord; onDelete: () => 
   const host = usePluginHost()
   const language = useLanguage()
   const content = useMemo(() => host.items(InboxContent).find((item) => item.plugin === props.record.plugin), [])
+  // A contributed page may decline to render a given record; the host's own message stands in then.
+  const rendered = content?.value.render(props.record)
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {content ? (
-        <Contribution plugin={content.plugin}>{() => content.value.render(props.record)}</Contribution>
+      {content && rendered ? (
+        <Contribution plugin={content.plugin}>{() => rendered}</Contribution>
       ) : (
         <PluginInboxMessage record={props.record} />
       )}

@@ -8,7 +8,7 @@ import { MarkdownProvider } from "@aicraft/session-ui/context/markdown"
 import { Markdown } from "@aicraft/session-ui/markdown"
 import { getDirectory, getFilename } from "@aicraft/util/path"
 import { useEffect } from "react"
-import { createStore } from "@aicraft/ui/react"
+import { useReducer } from "react"
 import { useExploreInstalled } from "@/explore/installed"
 import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
@@ -118,19 +118,15 @@ export function InstalledSkillDetail(props: { skill: SkillInfo }) {
   const platform = usePlatform()
   const dialog = useDialog()
   const installed = useExploreInstalled()
-  const [local, setLocal] = createStore<{
-    toggling: boolean
-    value?: boolean
-  }>({
-    toggling: false,
-  })
-  const directory = () => installed.directory()
-  const autoinvokeOn = () => local.value ?? props.skill.autoinvoke !== false
+  const [local, setLocal] = useReducer(autoinvokeReducer, { toggling: false, value: undefined })
+  const directory = installed.directory
+  const serverAutoinvoke = props.skill.autoinvoke !== false
+  const autoinvokeOn = local.value ?? serverAutoinvoke
 
   // The switch is optimistic until the rescan reports the written value, then it follows the server again.
   useEffect(() => {
-    if (local.value !== undefined && (props.skill.autoinvoke !== false) === local.value) setLocal("value", undefined)
-  }, [])
+    if (local.value !== undefined && serverAutoinvoke === local.value) setLocal({ type: "settled" })
+  }, [serverAutoinvoke, local.value])
   const syncSkills = (target: string) =>
     data.location.skill.sync({
       directory: target,
@@ -155,11 +151,11 @@ export function InstalledSkillDetail(props: { skill: SkillInfo }) {
   }
   const toggleAutoinvoke = async (enabled: boolean) => {
     if (isBuiltinSkill(props.skill) || local.toggling) return
-    setLocal("toggling", true)
+    setLocal({ type: "toggling" })
     try {
       await writeSkillFile(props.skill.path, withAutoinvoke(await readSkill(props.skill), enabled))
-      setLocal("value", enabled)
-      void syncSkills(directory())
+      setLocal({ type: "written", value: enabled })
+      void syncSkills(directory)
     } catch (error) {
       showToast({
         variant: "error",
@@ -167,7 +163,7 @@ export function InstalledSkillDetail(props: { skill: SkillInfo }) {
         description: error instanceof Error ? error.message : undefined,
       })
     } finally {
-      setLocal("toggling", false)
+      setLocal({ type: "idle" })
     }
   }
   const reveal = () => {
@@ -220,9 +216,9 @@ export function InstalledSkillDetail(props: { skill: SkillInfo }) {
       <RemoveSkillDialog
         skill={props.skill}
         text={text}
-        directory={directory()}
+        directory={directory}
         onRemoved={() => {
-          void syncSkills(directory())
+          void syncSkills(directory)
           showToast({
             variant: "success",
             title: language.t("explore.skills.remove.success", {
@@ -249,7 +245,7 @@ export function InstalledSkillDetail(props: { skill: SkillInfo }) {
           </p>
         </div>
         <Switch
-          checked={autoinvokeOn()}
+          checked={autoinvokeOn}
           disabled={isBuiltinSkill(props.skill) || local.toggling}
           hideLabel
           onChange={(enabled) => void toggleAutoinvoke(enabled)}
@@ -306,7 +302,7 @@ export function CatalogSkillDetail(props: { entry: CatalogSkill }) {
   const install = () =>
     void dialog.show(() => (
       <InstallSkillDialog
-        directory={installed.directory()}
+        directory={installed.directory}
         initial={{
           id: props.entry.id,
           name: props.entry.title,
@@ -315,7 +311,7 @@ export function CatalogSkillDetail(props: { entry: CatalogSkill }) {
         }}
         onInstalled={() => {
           void data.location.skill.sync({
-            directory: installed.directory(),
+            directory: installed.directory,
           })
           showToast({
             variant: "success",
@@ -356,18 +352,12 @@ export function InstallSkillDialog(props: {
   const language = useLanguage()
   const dialog = useDialog()
   const serverSdk = useServerSDK()
-  const [state, setState] = createStore({
-    busy: false,
-    error: "",
-  })
+  const [state, setState] = useReducer(dialogReducer, { busy: false, error: "" })
   const root = () => trimDirectory(props.directory)
   const target = () => `${root()}/.aicraft/skill/${props.initial.id}/SKILL.md`
   const submit = async () => {
     if (state.busy) return
-    setState({
-      busy: true,
-      error: "",
-    })
+    setState({ type: "started" })
     try {
       await serverSdk.api.experimental.file.write({
         path: target(),
@@ -385,10 +375,7 @@ export function InstallSkillDialog(props: {
       dialog.close()
       props.onInstalled(props.initial.id)
     } catch (error) {
-      setState({
-        busy: false,
-        error: error instanceof Error ? error.message : String(error),
-      })
+      setState({ type: "failed", message: error instanceof Error ? error.message : String(error) })
     }
   }
   return (
@@ -447,16 +434,10 @@ function RemoveSkillDialog(props: { skill: SkillInfo; text: string; directory: s
   const language = useLanguage()
   const dialog = useDialog()
   const serverSdk = useServerSDK()
-  const [state, setState] = createStore({
-    busy: false,
-    error: "",
-  })
+  const [state, setState] = useReducer(dialogReducer, { busy: false, error: "" })
   const backup = () => `${props.skill.path}.disabled`
   const remove = async () => {
-    setState({
-      busy: true,
-      error: "",
-    })
+    setState({ type: "started" })
     try {
       const write = (path: string, text: string) =>
         serverSdk.api.experimental.file.write({
@@ -473,10 +454,7 @@ function RemoveSkillDialog(props: { skill: SkillInfo; text: string; directory: s
       dialog.close()
       props.onRemoved()
     } catch (error) {
-      setState({
-        busy: false,
-        error: error instanceof Error ? error.message : String(error),
-      })
+      setState({ type: "failed", message: error instanceof Error ? error.message : String(error) })
     }
   }
   return (
@@ -512,4 +490,25 @@ function RemoveSkillDialog(props: { skill: SkillInfo; text: string; directory: s
       </DialogFooter>
     </Dialog>
   )
+}
+
+/** The autovoke switch shows the value it just wrote until the rescan agrees, then follows the server again. */
+function autoinvokeReducer(
+  state: { toggling: boolean; value: boolean | undefined },
+  event: { type: "toggling" } | { type: "written"; value: boolean } | { type: "idle" } | { type: "settled" },
+) {
+  if (event.type === "toggling") return { ...state, toggling: true }
+  if (event.type === "written") return { ...state, value: event.value }
+  if (event.type === "idle") return { ...state, toggling: false }
+  return { toggling: false, value: undefined }
+}
+
+/** A dialog action is busy until it answers, and its failure replaces the message it last showed. */
+function dialogReducer(
+  state: { busy: boolean; error: string },
+  event: { type: "started" } | { type: "succeeded" } | { type: "failed"; message: string },
+) {
+  if (event.type === "started") return { busy: true, error: "" }
+  if (event.type === "succeeded") return { busy: false, error: "" }
+  return { busy: false, error: event.message }
 }

@@ -253,9 +253,9 @@ export default function DebugBar(props: {
             active={props.memory.on}
             inline={props.inline}
             label={ctx.t("memory.label")}
-            tip={ctx.t(props.memory.env ? "memory.tipEnv" : "memory.tip")}
-            value={ctx.t(props.memory.env ? "memory.env" : props.memory.on ? "focus.on" : "focus.off")}
-            onClick={() => props.memory.toggle()}
+            tip={ctx.t(props.memory?.env ? "memory.tipEnv" : "memory.tip")}
+            value={ctx.t(props.memory?.env ? "memory.env" : props.memory?.on ? "focus.on" : "focus.off")}
+            onClick={() => props.memory?.toggle()}
           />
         )}
         {props.motion && (

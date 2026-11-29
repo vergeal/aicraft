@@ -13,6 +13,7 @@ export default function SessionLocationMenu(props: { session: MountedSession; sc
     const live = changes()
     return live.status === "active" ? live.value : undefined
   }, [])
+  const reviewDetails = review?.details(props.session)
 
   // Keep uncommitted changes fresh only while the project menu is visible.
   useKeyed(changes, (service) =>
@@ -30,14 +31,14 @@ export default function SessionLocationMenu(props: { session: MountedSession; sc
       <Menu.Item onSelect={() => review?.open(props.session)}>
         <Icon name="review" className="text-v2-icon-icon-muted" />
         <span className="flex min-w-0 items-center gap-2">
-          {review?.details(props.session) ? (
-            (review?.details(props.session)).length > 0 ? (
+          {reviewDetails ? (
+            reviewDetails.length > 0 ? (
               <>
                 <span className="min-w-0 truncate">
-                  {ctx.plural("ui.sessionTurn.diffs.changed", (review?.details(props.session)).length)}
+                  {ctx.plural("ui.sessionTurn.diffs.changed", reviewDetails.length)}
                 </span>
                 <span className="shrink-0 text-v2-text-text-muted">·</span>
-                <DiffChanges appearance="standard" changes={[...review?.details(props.session)]} />
+                <DiffChanges appearance="standard" changes={[...reviewDetails]} />
               </>
             ) : (
               <span className="truncate text-v2-text-text-muted">{ctx.t("noChanges")}</span>

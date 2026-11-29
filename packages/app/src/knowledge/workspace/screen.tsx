@@ -42,11 +42,11 @@ export function WorkspaceScreen() {
         return
       }
       if (event.key !== "Escape") return
-      if (ws.ui.dialog()) {
+      if (ws.ui.dialog) {
         ws.ui.closeDialog()
         return
       }
-      if (ws.ui.menu()) {
+      if (ws.ui.menu) {
         ws.ui.closeMenu()
         return
       }
@@ -54,7 +54,7 @@ export function WorkspaceScreen() {
         ws.ui.closeDoc()
         return
       }
-      if (ws.ui.drawer()) ws.ui.closeDrawer()
+      if (ws.ui.drawer) ws.ui.closeDrawer()
     }
     window.addEventListener("keydown", onKeyDown)
     useEffect(() => {
@@ -127,7 +127,7 @@ export function WorkspaceScreen() {
 function WorkspaceMenu() {
   const ws = useWorkspace()
   const style = (): CSSProperties => {
-    const menu = ws.ui.menu()
+    const menu = ws.ui.menu
     if (!menu) return {}
     const left = Math.max(8, Math.min(menu.x, window.innerWidth - MENU_WIDTH - 8))
     const top = Math.max(8, Math.min(menu.y, window.innerHeight - MENU_MAX_HEIGHT))
@@ -137,9 +137,9 @@ function WorkspaceMenu() {
     }
   }
   return (
-    ws.ui.menu() && (
+    ws.ui.menu && (
       <MenuSurface style={style()}>
-        {ws.ui.menu().items.map((item) =>
+        {ws.ui.menu.items.map((item) =>
           "separator" in item ? (
             <div className="sep" aria-hidden="true" />
           ) : (
@@ -187,7 +187,7 @@ function WorkspaceToast() {
   const ws = useWorkspace()
   const language = useLanguage()
   useEffect(() => {
-    const toast = ws.ui.toast()
+    const toast = ws.ui.toast
     if (!toast) return
     const timer = setTimeout(() => ws.ui.dismissToast(), 4000)
     useEffect(() => {
@@ -195,19 +195,19 @@ function WorkspaceToast() {
     }, [])
   }, [])
   return (
-    ws.ui.toast() && (
+    ws.ui.toast && (
       <div className="toast" role="status">
         <Icon name="check" className="ico ico-sm" />
-        <span>{ws.ui.toast().message}</span>
-        {ws.ui.toast().actionLabel && (
+        <span>{ws.ui.toast.message}</span>
+        {ws.ui.toast.actionLabel && (
           <button
             type="button"
             onClick={() => {
-              ws.ui.toast().onAction?.()
+              ws.ui.toast.onAction?.()
               ws.ui.dismissToast()
             }}
           >
-            {ws.ui.toast().actionLabel}
+            {ws.ui.toast.actionLabel}
           </button>
         )}
         <button

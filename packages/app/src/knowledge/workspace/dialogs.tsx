@@ -77,8 +77,8 @@ function Footer(props: {
 }
 export function WorkspaceDialog() {
   const ws = useWorkspace();
-  return ws.ui.dialog() && (() => {
-    const state = () => ws.ui.dialog();
+  return ws.ui.dialog && (() => {
+    const state = () => ws.ui.dialog;
     return <>
           {state().type === "new-library" && <NewLibrary />}
           {state().type === "rename-library" && <RenameLibrary libraryID={libraryIDOf(state())} />}

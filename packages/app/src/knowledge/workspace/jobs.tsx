@@ -257,7 +257,7 @@ export function JobDrawer() {
   let panel!: HTMLElement
   let opener: HTMLElement | undefined
   useEffect(() => {
-    if (ws.ui.drawer()) {
+    if (ws.ui.drawer) {
       opener = document.activeElement instanceof HTMLElement ? document.activeElement : undefined
       queueMicrotask(() => panel?.focus())
       return
@@ -266,7 +266,7 @@ export function JobDrawer() {
     opener = undefined
   }, [])
   const entry = () => {
-    const drawer = ws.ui.drawer()
+    const drawer = ws.ui.drawer
     if (!drawer) return undefined
     const library = ws.knowledge.libraries.get(drawer.libraryID)
     const file = library?.files.find((candidate) => candidate.path === drawer.path)

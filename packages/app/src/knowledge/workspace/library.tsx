@@ -346,7 +346,9 @@ export function LibraryView() {
     if (!lib) return
     void ws.data.refreshLibrary(id).catch(() => undefined)
   }, [])
-  return library() ? (
+  const opened = library()
+  // The library the page shows; a stale id renders the empty scroller below.
+  return opened ? (
     <View name="library">
       <div
         className="kb-scroll"

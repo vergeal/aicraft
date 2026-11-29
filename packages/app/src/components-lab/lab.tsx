@@ -102,10 +102,7 @@ type LabCatalog = {
 export default function ComponentsLab() {
   const language = useLanguage()
   const theme = useTheme()
-  const [params, setParams] = useSearchParams() as [
-    URLSearchParams,
-    (next: Record<string, string | undefined>) => void,
-  ]
+  const [params, setParams] = useSearchParams()
   const [catalog, setCatalog] = useState<LabCatalog>({ entries: [], failed: 0 })
   const [scheme, setScheme] = useState<"dark" | "light">("dark")
   const palette = useRef<CommandPalette | undefined>(undefined)
@@ -126,10 +123,8 @@ export default function ComponentsLab() {
   const open = (file: string) => {
     const active = document.activeElement
     browsing.current = stories.current?.contains(active) ? 3 : 0
-    setParams({
-      story: file,
-      view: undefined,
-    })
+    // Opening one story leaves the grid: the address carries only the story.
+    setParams({ story: file })
   }
   const search = () => {
     if (palette.current?.isOpen) return palette.current.close()
@@ -269,7 +264,7 @@ export default function ComponentsLab() {
             {
               label: language.t("lab.grid"),
               icon: gridIcon,
-              run: () => setParams({ view: grid ? undefined : "grid" }),
+              run: () => setParams(grid ? {} : { view: "grid" }),
             },
             {
               label: language.t("lab.theme"),

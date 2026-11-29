@@ -117,7 +117,7 @@ function VoicePanel() {
       !element ||
       !(event.target instanceof Element) ||
       event.target.closest("button") ||
-      onScrollbar(event as unknown as MouseEvent)
+      onScrollbar(event.nativeEvent)
     )
       return
     event.preventDefault()

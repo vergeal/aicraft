@@ -237,9 +237,13 @@ export function createScheduled() {
       if (a.status !== b.status) return a.status === "active" ? -1 : b.status === "active" ? 1 : 0
       return (a.nextDueAt ?? Infinity) - (b.nextDueAt ?? Infinity)
     })
-  const counts = Object.fromEntries(
-    SCHEDULED_FILTERS.map((key) => [key, tasks.filter((task) => matches(task, key)).length]),
-  ) as Record<ScheduledFilter, number>
+  const countOf = (key: ScheduledFilter) => tasks.filter((task) => matches(task, key)).length
+  const counts: Record<ScheduledFilter, number> = {
+    all: countOf("all"),
+    active: countOf("active"),
+    paused: countOf("paused"),
+    failed: countOf("failed"),
+  }
   const current = visible.find((task) => task.id === selected)
 
   // Keeping the selection inside the visible rows needs the row identities, not the array a

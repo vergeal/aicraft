@@ -10,6 +10,32 @@ import { folder, matchModels, SessionSearch } from "./search"
 
 type Request = { id: string; sessionID: string; transcript: string[] }
 
+/**
+ * What the voice tools reach for on a server controller: the request API, plus the two session
+ * calls a delegation needs. Narrower than `ServerCtx` on purpose — a test only has to supply these,
+ * and a controller that grows a new unrelated field does not become part of this contract.
+ */
+type VoiceApi = ServerCtx["sdk"]["api"]
+export type VoiceServerCtx = {
+  /** The request API, narrowed to the calls a voice tool makes. */
+  readonly sdk: {
+    readonly api: {
+      readonly session: Pick<VoiceApi["session"], "get" | "list" | "create" | "interrupt" | "switchModel" | "background"> & {
+        readonly inbox: Pick<VoiceApi["session"]["inbox"], "list">
+      }
+      readonly message: Pick<VoiceApi["message"], "list">
+      readonly project: Pick<VoiceApi["project"], "list">
+      readonly model: Pick<VoiceApi["model"], "list">
+      readonly experimental: {
+        readonly session: Pick<VoiceApi["experimental"]["session"], "wait">
+      }
+    }
+  }
+  readonly data: {
+    readonly session: Pick<ServerCtx["data"]["session"], "create" | "prompt">
+  }
+}
+
 export class VoiceTools {
   readonly replies = new ReplyWatch()
   private observed = new Map<string, Map<string, string[]>>()
@@ -17,7 +43,7 @@ export class VoiceTools {
   private explained = new Map<string, number>()
 
   constructor(
-    private readonly ctx: ServerCtx,
+    private readonly ctx: VoiceServerCtx,
     private readonly screen: {
       /** Shows the session on Desktop's screen; resolves only once the screen shows it. */
       open: (session: SessionInfo, signal: AbortSignal) => Promise<void>

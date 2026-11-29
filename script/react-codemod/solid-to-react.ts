@@ -956,11 +956,18 @@ async function main() {
   const pending = new Map<string, string[]>()
 
   for (const file of files) {
-    const source = await readFile(file, "utf8")
+    const source = await readFile(file, "utf8").catch(() => undefined)
+    if (source === undefined) continue
     if (!/from "(solid-js|@kobalte|@solid-primitives|@solidjs|@tanstack\/solid|@kitlangton|solid-sonner|solid-list)/.test(source))
       continue
 
-    const result = convert(source)
+    const result = (() => {
+      try {
+        return convert(source)
+      } catch (error) {
+        return { kind: "blocked", reasons: [`codemod could not parse this file: ${String(error)}`] } as const
+      }
+    })()
     if (result.kind === "blocked") {
       pending.set(file, result.reasons)
       continue

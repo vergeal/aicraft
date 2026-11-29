@@ -50,7 +50,7 @@ export interface FileShared {
   active(session: MountedSession, id: string): boolean
   open(session: MountedSession, path: string, options?: OpenOptions): void
 }
-export const FileContext = createContext<FileShared>()
+export const FileContext = createContext<FileShared | undefined>(undefined)
 export function useShared() {
   const value = useContext(FileContext)
   if (!value) throw new Error("File views render inside the file plugin")

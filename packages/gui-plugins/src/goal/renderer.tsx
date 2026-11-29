@@ -62,18 +62,15 @@ const setup: Plugin.Setup<typeof GoalDefinition> = (ctx) => {
         return () => controller.abort()
       }, [])
       useEffect(() => {
-        return rpc.events.on(
-          "changed",
-          (event) => {
-            if (event.data.sessionID === session.id) heard.value = true
-            setGoals(key(server, event.data.sessionID), {
+        return rpc.events.on("changed", (event) => {
+          if (event.data.sessionID === session.id) heard.value = true
+          setGoals((previous) => ({
+            ...previous,
+            [key(server, event.data.sessionID)]: {
               goal: event.data.goal,
-            })
-          },
-          {
-            signal: controller.signal,
-          },
-        )
+            },
+          }))
+        })
       }, [])
       // A server without the goal plugin answers with an error, and the session shows no goal.
       void rpc
@@ -91,9 +88,12 @@ const setup: Plugin.Setup<typeof GoalDefinition> = (ctx) => {
         .then(
           (next) => {
             if (!controller.signal.aborted && !heard.value)
-              setGoals(key(server, session.id), {
-                goal: next,
-              })
+              setGoals((previous) => ({
+                ...previous,
+                [key(server, session.id)]: {
+                  goal: next,
+                },
+              }))
           },
           () => undefined,
         )

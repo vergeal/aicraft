@@ -1,4 +1,3 @@
-import { snapshot, replace } from "@aicraft/ui/state"
 import type { WebContents } from "electron"
 import { Browser } from "@aicraft/plugin-browser/rpc"
 import { gzipSync, gunzipSync } from "node:zlib"

@@ -1,4 +1,3 @@
-import { snapshot, replace } from "@aicraft/ui/state"
 import { Browser } from "@aicraft/plugin-browser/rpc"
 import { mkdir, readFile, stat, writeFile, rm } from "node:fs/promises"
 import { mkdirSync } from "node:fs"

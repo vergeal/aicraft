@@ -1,4 +1,3 @@
-import { snapshot, replace } from "@aicraft/ui/state"
 import { Browser } from "@aicraft/plugin-browser/rpc"
 import type { Protocol } from "devtools-protocol"
 import { Schema } from "effect"

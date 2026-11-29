@@ -54,3 +54,16 @@
 
 | 批次 | 内容 | commit | 验证 | 遗留 |
 |---|---|---|---|---|
+
+## S2 实测数据（codemod 覆盖能力）
+
+| 包 | 自动可转 | 需人工 | 说明 |
+|---|---|---|---|
+| ui | 50 | 58 | Kobalte→Radix 22 个是主要人工项 |
+| session-ui | 31 | 34 | |
+| gui-plugins | 19 | 59 | 多为 SDK hook 形态 |
+| app | 139 | 257 | 状态层与 effect 依赖占多数 |
+| client | 2 | 1 | |
+| **合计** | **241** | **409** | 需人工的 409 个文件是重写而非改写 |
+
+阻塞原因分布（全仓）：effect 依赖数组、setter 调用、Kobalte 组件替换、createStore 语义、resize-observer/event-listener primitives。

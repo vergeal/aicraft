@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import type { Platform } from "../../../../app/src/runtime/platform/platform"
-import { createContext, useContext } from "react"
+import { createContext, useContext, createElement } from "react"
 import { ParentProps } from "@aicraft/ui/react"
 const value: Platform = {
   platform: "web",
@@ -15,7 +15,7 @@ export function PlatformProvider(
     value: Platform
   }>,
 ) {
-  return createComponent(Context.Provider, {
+  return createElement(Context.Provider, {
     value: props.value,
     get children() {
       return props.children

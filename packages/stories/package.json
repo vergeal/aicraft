@@ -23,6 +23,9 @@
   },
   "dependencies": {
     "react": "catalog:",
-    "react-dom": "catalog:"
+    "react-dom": "catalog:",
+    "@tanstack/react-query": "catalog:",
+    "@aicraft/aix": "workspace:*",
+    "react-router": "catalog:"
   }
 }

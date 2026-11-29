@@ -59,7 +59,7 @@ type ActiveServerValue = {
   ctx: ServerCtx
   readonly health: ReturnType<typeof useGlobal>["servers"]["health"][ServerConnection.Key]
 }
-const ServerContext = createContext<ActiveServerValue>()
+const ServerContext = createContext<ActiveServerValue | null>(null)
 export function useServer() {
   const active = useContext(ServerContext)
   if (active) return active

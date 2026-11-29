@@ -1,4 +1,5 @@
 /** @jsxImportSource react */
+import { PluginContext } from "@aicraft/aix/gui/host"
 import { useDialog } from "@aicraft/ui/context/dialog"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { JSX } from "react"

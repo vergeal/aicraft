@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { createContext, useContext } from "react"
+import { createContext, useContext, createElement } from "react"
 import { ParentProps } from "@aicraft/ui/react"
 type WorkspaceLocation = {
   directory: string
@@ -28,7 +28,7 @@ function makeLocation(directory: string): WorkspaceLocation {
   }
 }
 const defaultLocation = makeLocation("/tmp/story")
-const LocationContext = createContext<() => WorkspaceLocation>()
+const LocationContext = createContext<(() => WorkspaceLocation) | null>(null)
 export function useWorkspaceLocation() {
   return useContext(LocationContext) ?? (() => defaultLocation)
 }
@@ -38,7 +38,7 @@ export function LocationProvider(
   }>,
 ) {
   const accessor = () => (props.directory ? makeLocation(props.directory) : defaultLocation)
-  return createComponent(LocationContext.Provider, {
+  return createElement(LocationContext.Provider, {
     value: accessor,
     get children() {
       return props.children

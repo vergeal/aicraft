@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 import { JSX, useEffect, createElement } from "react"
-import { Component, render } from "@aicraft/ui/react"
+import { Component } from "@aicraft/ui/react"
+import { createRoot } from "react-dom/client"
 import { DialogProvider } from "@aicraft/ui/context/dialog"
 import { ThemeProvider, useTheme, type ColorScheme } from "@aicraft/ui/theme"
 import { Font } from "@aicraft/ui/font"
@@ -27,7 +28,7 @@ type StoryObject = {
 const query = new URLSearchParams(location.search)
 const globals = pairs(query.get("globals"))
 const story = findStory(query.get("id") ?? "")
-render(() => <Frame />, document.getElementById("story-root")!)
+createRoot(document.getElementById("story-root")!).render(<Frame />)
 function Frame() {
   const [module] = useResource(async () => {
     if (!story) throw new Error(`No story has the id "${query.get("id")}"`)

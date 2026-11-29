@@ -44,8 +44,8 @@ export type SshPlatform = {
 type SshIpc = IpcClient<(typeof Ssh)["spec"]>
 const plugin = builtins.find((definition) => definition.id === "ssh")!
 const none = new Set<string>()
-const SshPlatformContext = createContext<SshPlatform>()
-const SshIpcContext = createContext<SshIpc>()
+const SshPlatformContext = createContext<SshPlatform | null>(null)
+const SshIpcContext = createContext<SshIpc | null>(null)
 function StoryPlatformProvider(
   props: ParentProps<{
     value: Platform & {
@@ -54,7 +54,7 @@ function StoryPlatformProvider(
   }>,
 ) {
   return (
-    <SshPlatformContext.Provider value={props.value.sshServers}>
+    <SshPlatformContext.Provider value={props.value.sshServers ?? null}>
       <PlatformProvider value={props.value}>{props.children}</PlatformProvider>
     </SshPlatformContext.Provider>
   )
@@ -166,7 +166,7 @@ function AddDialogSsh() {
     opened: false,
   }
   useEffect(() => {
-    const item = items()[0]
+    const item = items[0]
     if (!item || state.opened) return
     state.opened = true
     ;(() => {
@@ -224,7 +224,7 @@ function StoryHomeProjectsView(
     <HomeProjectsView
       {...props}
       servers={servers
-        .list()
+        .list
         .filter((conn) =>
           props.servers.some((server) => StoryServerConnection.key(server) === ServerConnection.key(conn)),
         )}
@@ -253,7 +253,7 @@ export function SshServerSettings(props: { filter: string; id?: string; domain: 
   const servers = usePluginServers()
   const keys = () =>
     servers
-      .entries()
+      .entries
       .filter(
         (item) =>
           item.plugin === plugin.id &&

@@ -648,8 +648,11 @@
     "packages/stories": {
       "name": "@aicraft/stories",
       "dependencies": {
+        "@aicraft/aix": "workspace:*",
+        "@tanstack/react-query": "catalog:",
         "react": "catalog:",
         "react-dom": "catalog:",
+        "react-router": "catalog:",
       },
       "devDependencies": {
         "@aicraft/client": "workspace:*",

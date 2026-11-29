@@ -1,3 +1,4 @@
+import type * as React from "react";
 /** @jsxImportSource react */
 import { Icon } from "@aicraft/ui/icon"
 import { JSX, useEffect, CSSProperties, ReactNode } from "react";
@@ -35,7 +36,7 @@ export function WorkspaceScreen() {
     return id && ws.knowledge.libraries.get(id) ? id : undefined
   }
   useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
+    const onKeyDown = (event: React.KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLocaleLowerCase() === "k") {
         event.preventDefault()
         ws.ui.openSearch()
@@ -61,13 +62,13 @@ export function WorkspaceScreen() {
       return () => window.removeEventListener("keydown", onKeyDown)
     }, [])
   }, [])
-  const pathsOf = (event: DragEvent) =>
+  const pathsOf = (event: React.DragEvent) =>
     [...(event.dataTransfer?.files ?? [])].flatMap((file) => {
       const path = platform.getPathForFile?.(file)
       return path ? [path] : []
     })
-  const hasFiles = (event: DragEvent) => [...(event.dataTransfer?.types ?? [])].includes("Files")
-  const drop = async (event: DragEvent) => {
+  const hasFiles = (event: React.DragEvent) => [...(event.dataTransfer?.types ?? [])].includes("Files")
+  const drop = async (event: React.DragEvent) => {
     event.preventDefault()
     ws.ui.setDragging(false)
     const paths = pathsOf(event)

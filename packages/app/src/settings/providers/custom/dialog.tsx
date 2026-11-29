@@ -1,3 +1,4 @@
+import type * as React from "react";
 /** @jsxImportSource react */
 import { Button } from "@aicraft/ui/button";
 import { Checkbox } from "@aicraft/ui/checkbox";
@@ -312,7 +313,7 @@ export function DialogCustomProvider(props: {
                   {language.t("settings.providers.custom.section.details")}
                 </h2>
               </div>
-              <div className="settings-provider-custom-fields" onKeyDown={(event: KeyboardEvent) => {
+              <div className="settings-provider-custom-fields" onKeyDown={(event: React.KeyboardEvent) => {
             if (event.key !== "Enter" || event.isComposing) return;
 
             // One screen has one action: Enter submits the form the footer's button submits.
@@ -411,7 +412,7 @@ export function DialogCustomProvider(props: {
                     {language.t("settings.providers.custom.models.noMatch")}
                   </p>}
                 <div className="settings-provider-custom-manual">
-                  <TextField hideLabel label={language.t("settings.providers.custom.models.manual")} placeholder={language.t("settings.providers.custom.models.manual")} value={manual} className="settings-provider-custom-mono" onInput={event => setManual(event.currentTarget.draft())} onKeyDown={(event: KeyboardEvent) => {
+                  <TextField hideLabel label={language.t("settings.providers.custom.models.manual")} placeholder={language.t("settings.providers.custom.models.manual")} value={manual} className="settings-provider-custom-mono" onInput={event => setManual(event.currentTarget.draft())} onKeyDown={(event: React.KeyboardEvent) => {
                 if (event.key !== "Enter" || event.isComposing) return;
                 event.preventDefault();
                 addManual();

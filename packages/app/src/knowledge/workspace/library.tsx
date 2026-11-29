@@ -1,3 +1,4 @@
+import type * as React from "react";
 /** @jsxImportSource react */
 import { Icon } from "@aicraft/ui/icon"
 import { useLanguage } from "@/runtime/i18n/language"
@@ -93,7 +94,7 @@ export function LibraryView() {
     ui.folder !== "all"
   const ensureLibrary = () => {
     const current = library()
-    if (current && ws.knowledge.library()?.id !== current.id) ws.knowledge.openLibrary(current)
+    if (current && ws.knowledge.library?.id !== current.id) ws.knowledge.openLibrary(current)
   }
   const upload = async (paths?: ReadonlyArray<string>) => {
     ensureLibrary()
@@ -139,7 +140,7 @@ export function LibraryView() {
       text,
     )
   }
-  const fileMenu = (event: MouseEvent, path: string) => {
+  const fileMenu = (event: React.MouseEvent, path: string) => {
     event.stopPropagation()
     const lib = library()
     const file = own.find((entry) => entry.path === path)
@@ -208,7 +209,7 @@ export function LibraryView() {
       items,
     })
   }
-  const libraryMenu = (event: MouseEvent) => {
+  const libraryMenu = (event: React.MouseEvent) => {
     const lib = library()
     if (!lib) return
     if (!(event.currentTarget instanceof HTMLElement)) return
@@ -273,7 +274,7 @@ export function LibraryView() {
       items,
     })
   }
-  const sortMenu = (event: MouseEvent) => {
+  const sortMenu = (event: React.MouseEvent) => {
     if (!(event.currentTarget instanceof HTMLElement)) return
     const rect = event.currentTarget.getBoundingClientRect()
     const options = ["updated", "name", "size"] as const
@@ -287,7 +288,7 @@ export function LibraryView() {
       })),
     })
   }
-  const typeMenu = (event: MouseEvent) => {
+  const typeMenu = (event: React.MouseEvent) => {
     if (!(event.currentTarget instanceof HTMLElement)) return
     const rect = event.currentTarget.getBoundingClientRect()
     const options: ReadonlyArray<FileTypeGroup | "all"> = ["all", ...FILE_TYPE_GROUPS]
@@ -302,7 +303,7 @@ export function LibraryView() {
     })
   }
   const toggle = (path: string) => ws.ui.toggleSelected(path, !ui.selected.includes(path))
-  const openFile = (event: MouseEvent, path: string) => {
+  const openFile = (event: React.MouseEvent, path: string) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey) {
       toggle(path)
       return
@@ -311,7 +312,7 @@ export function LibraryView() {
     if (!lib) return
     ws.openDocument(lib.id, path)
   }
-  const drop = async (event: DragEvent) => {
+  const drop = async (event: React.DragEvent) => {
     event.preventDefault()
     ws.ui.setDragging(false)
     const paths = [...(event.dataTransfer?.files ?? [])].flatMap((file) => {
@@ -369,8 +370,8 @@ export function LibraryView() {
 
           <header className="kb-head">
             <div>
-              <h1>{library().name}</h1>
-              <p>{library().summary || library().description || language.t("knowledge.summary.empty")}</p>
+              <h1>{opened.name}</h1>
+              <p>{opened.summary || opened.description || language.t("knowledge.summary.empty")}</p>
             </div>
             <div className="kb-tools">
               <label className="kb-search">
@@ -412,7 +413,7 @@ export function LibraryView() {
             </span>
             <span>
               {language.t("knowledge.workspace.library.meta.updated", {
-                time: formatWhen(libraryUpdatedAt(library()), language),
+                time: formatWhen(libraryUpdatedAt(opened), language),
               })}
             </span>
           </p>
@@ -632,7 +633,7 @@ export function LibraryView() {
             onClick={() =>
               ws.ui.openDialog({
                 type: "move",
-                libraryID: library().id,
+                libraryID: opened.id,
                 paths: [...ui.selected],
               })
             }
@@ -651,7 +652,7 @@ export function LibraryView() {
             onClick={() =>
               ws.ui.openDialog({
                 type: "confirm-delete",
-                libraryID: library().id,
+                libraryID: opened.id,
                 paths: [...ui.selected],
               })
             }

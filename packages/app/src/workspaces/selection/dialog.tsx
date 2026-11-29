@@ -1,3 +1,4 @@
+import type * as React from "react";
 /** @jsxImportSource react */
 import { FileTree } from "@pierre/trees";
 import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitle } from "@aicraft/ui/dialog";
@@ -376,7 +377,7 @@ export function DirectoryPickerDialog(props: DirectoryPickerDialogProps) {
       fromInput: true
     });
   }], ["Tab", complete]]);
-  function handleInputKey(event: KeyboardEvent) {
+  function handleInputKey(event: React.KeyboardEvent) {
     if (event.key === "Escape" && state.suggestionsOpen && currentSuggestions.length > 0) {
       event.preventDefault();
       event.stopPropagation();

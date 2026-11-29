@@ -1,3 +1,4 @@
+import type * as React from "react";
 /** @jsxImportSource react */
 import { createPortal } from "react-dom";
 import { useEffect, useMemo, useState } from "react";
@@ -176,7 +177,7 @@ export const FontPicker: Component<{
       document.removeEventListener("pointerdown", dismiss, true);
     };
   }, []);
-  const keydown = (event: KeyboardEvent) => {
+  const keydown = (event: React.KeyboardEvent) => {
     const items = options;
     if (event.key === "ArrowDown") {
       event.preventDefault();

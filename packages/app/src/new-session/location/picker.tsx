@@ -1,3 +1,4 @@
+import type * as React from "react";
 import { produce } from "immer";
 /** @jsxImportSource react */
 import { clsx } from "clsx";
@@ -224,7 +225,7 @@ export function NewSessionLocationCard(props: {
     })
   }]);
   useEffect(() => {
-    const listen = (event: KeyboardEvent) => {
+    const listen = (event: React.KeyboardEvent) => {
       if (event.isComposing || !command.matches("project.open", event)) return;
       event.preventDefault();
       event.stopPropagation();
@@ -311,7 +312,7 @@ export function NewSessionLocationCard(props: {
     props.picker.state.onWorkspace?.(entry.value);
     props.picker.finish();
   }
-  const handleKeyDown = (event: KeyboardEvent) => {
+  const handleKeyDown = (event: React.KeyboardEvent) => {
     // SAFETY: this handler is only attached to the search TextInput's <input>, so currentTarget is that element.
     const target = event.currentTarget as HTMLInputElement;
     const atEnd = target.selectionStart === target.value.length && target.selectionEnd === target.value.length;

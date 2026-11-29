@@ -1,3 +1,4 @@
+import type * as React from "react";
 import { useEventListener } from "@aicraft/ui/react";
 import { produce } from "immer";
 /** @jsxImportSource react */
@@ -56,7 +57,7 @@ function groupFor(id: string, section?: CommandSection): KeybindGroup {
 function isModifier(key: string) {
   return key === "Shift" || key === "Control" || key === "Alt" || key === "Meta";
 }
-function recordKeybind(event: KeyboardEvent) {
+function recordKeybind(event: React.KeyboardEvent) {
   if (isModifier(event.key)) return;
 
   // Tab is the keyboard's own navigation key: recording it would both swallow the focus move and bind a key the user
@@ -271,7 +272,7 @@ export function createKeybindSettingsController(input: {
     title: string;
     description: string;
   }) => showToast(toast));
-  const handle = (event: KeyboardEvent) => {
+  const handle = (event: React.KeyboardEvent) => {
     const id = store.active;
     if (!id) return;
 
@@ -404,7 +405,7 @@ function SettingsKeybindsView(props: {
               return <div className="settings-shortcut-row flex items-center justify-between gap-4" data-recording={recording() ? "" : undefined} onClick={() => props.onCapture(id)}>
                           <span className="settings-shortcut-name">{props.title(id)}</span>
                           <div className="settings-shortcut-keys">
-                            {recording() && combos().length > 0 && <Button type="button" size="small" variant="ghost-danger" onClick={(event: MouseEvent) => {
+                            {recording() && combos().length > 0 && <Button type="button" size="small" variant="ghost-danger" onClick={(event: React.MouseEvent) => {
                     event.stopPropagation();
                     props.onUnbind(id);
                   }}>

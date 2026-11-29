@@ -1,3 +1,4 @@
+import type * as React from "react";
 import { produce } from "immer";
 /** @jsxImportSource react */
 import { Button } from "@aicraft/ui/button";
@@ -157,7 +158,7 @@ export function ProviderModelPicker(props: {
           d.active = row.dataset.modelId;
         }));
       });
-    }} onKeyDown={(event: KeyboardEvent) => {
+    }} onKeyDown={(event: React.KeyboardEvent) => {
       if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
       event.preventDefault();
       moveActive(event.key === "ArrowDown" ? 1 : -1);

@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { getFilename } from "@aicraft/util/path"
-import { useEffect, useMemo } from "react"
+import { useEffect, useMemo, useState } from "react";
 import { useServer } from "@/runtime/server/current"
 import { useLanguage } from "@/runtime/i18n/language"
 import type { LocalProject } from "@/shell/state/layout"
@@ -34,7 +34,7 @@ export function createEditProjectModel(props: { project: LocalProject; server: S
     startup: props.project.commands?.start?.trim() ?? "",
     autoApprove: settings.permissions.autoApproveOverride(autoApproveKey()),
   }
-  const [state, setState] = createSignal<ProjectSaveState>({
+  const [state, setState] = useState<ProjectSaveState>({
     type: "editing",
     draft: {
       ...saved,

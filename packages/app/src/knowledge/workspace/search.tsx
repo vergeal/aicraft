@@ -18,7 +18,7 @@ export function SearchView() {
     searchFocused: ws.ui.useStore((state) => state.searchFocused),
   };
   const language = useLanguage();
-  const [state, setState] = createSignal<SearchState>({
+  const [state, setState] = useState<SearchState>({
     status: "idle"
   });
   const [elapsed, setElapsed] = useState(0);

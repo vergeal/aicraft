@@ -96,8 +96,8 @@ export function WorkspaceDialog() {
 function NewLibrary() {
   const ws = useWorkspace();
   const language = useLanguage();
-  const [name, setName] = createSignal("");
-  const [about, setAbout] = createSignal("");
+  const [name, setName] = useState("");
+  const [about, setAbout] = useState("");
   const create = () => {
     const trimmed = name.trim();
     if (!trimmed) return;
@@ -128,7 +128,7 @@ function RenameLibrary(props: {
   const ws = useWorkspace();
   const language = useLanguage();
   const library = () => ws.knowledge.libraries.get(props.libraryID);
-  const [name, setName] = createSignal(library()?.name ?? "");
+  const [name, setName] = useState(library()?.name ?? "");
   const save = () => {
     const trimmed = name.trim();
     if (!trimmed || !library()) return;
@@ -154,7 +154,7 @@ function LibrarySettings(props: {
   const language = useLanguage();
   const platform = usePlatform();
   const library = () => ws.knowledge.libraries.get(props.libraryID);
-  const [name, setName] = createSignal(library()?.name ?? "");
+  const [name, setName] = useState(library()?.name ?? "");
   const save = () => {
     const trimmed = name.trim();
     if (!trimmed || !library()) return;
@@ -226,7 +226,7 @@ function NewFolder(props: {
 }) {
   const ws = useWorkspace();
   const language = useLanguage();
-  const [name, setName] = createSignal("");
+  const [name, setName] = useState("");
   const create = () => {
     const trimmed = name.trim();
     if (!trimmed) return;
@@ -255,7 +255,7 @@ function MoveFiles(props: {
   const library = () => ws.knowledge.libraries.get(props.libraryID);
   const folders = () => library()?.folders ?? [];
   const [target, setTarget] = useState("");
-  const [fresh, setFresh] = createSignal("");
+  const [fresh, setFresh] = useState("");
   const move = () => {
     const folder = fresh.trim() || target;
     if (folder) ws.knowledge.libraries.addFolder(props.libraryID, folder);
@@ -294,7 +294,7 @@ function RenameFile(props: {
   const ws = useWorkspace();
   const language = useLanguage();
   const file = () => ws.knowledge.libraries.get(props.libraryID)?.files.find(entry => entry.path === props.path);
-  const [name, setName] = createSignal(file() ? fileName(file()!) : "");
+  const [name, setName] = useState(file() ? fileName(file()!) : "");
   const save = () => {
     const entry = file();
     const trimmed = name.trim();

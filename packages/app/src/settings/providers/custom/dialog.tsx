@@ -243,7 +243,7 @@ export function DialogCustomProvider(props: {
     props.onAccountChanged?.();
     setAccountBusy(undefined);
   };
-  const [manual, setManual] = createSignal("");
+  const [manual, setManual] = useState("");
   // A field only complains after the user leaves it: an empty form on open is not an error yet.
   const [touched, setTouched] = createStore({
     id: false,
@@ -256,7 +256,7 @@ export function DialogCustomProvider(props: {
   }, []);
 
   // The search only narrows what the endpoint returned; it never hides a selection the user already made.
-  const [query, setQuery] = createSignal("");
+  const [query, setQuery] = useState("");
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase();
     if (!needle) return discovered;

@@ -583,7 +583,10 @@ function Stage(props: { entry: LabEntry; inspector: HTMLElement; scheme: "dark" 
 
 /**
  * Renders a subtree and reports what it threw, instead of taking the lab down with the story.
- * A new `resetKey` clears the failure, so the next state or edit tries again.
+ *
+ * Deliberately not `@aicraft/ui/react`'s `ErrorBoundary`: a lab story switches state while it is mounted,
+ * and a failure has to clear when it does, so that the next state or edit tries again. That reset is what
+ * `resetKey` is for; the shared boundary only reports and stays latched until it remounts.
  */
 type BoundaryProps = { resetKey: unknown; fallback: (error: unknown) => ReactNode; children?: ReactNode }
 class Boundary extends Component<BoundaryProps, { error?: unknown }> {

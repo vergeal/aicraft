@@ -5,7 +5,7 @@ import type { ServerConnection } from "@/runtime/server/registry"
 import type { ServerCtx } from "@/runtime/server/runtime"
 import { loadHomeSessionIndex } from "./index"
 
-// Keep the immutable result opaque so Solid Query does not recursively unwrap every session on mount.
+// Keep the immutable result opaque so the query cache does not deeply compare every session on mount.
 const selectSessions = (sessions: SessionInfo[]) => () => sessions
 export function homeSessionsQuery(conn: ServerConnection.Any | undefined, ctx: ServerCtx | undefined) {
   return queryOptions({

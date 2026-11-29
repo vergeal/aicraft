@@ -445,7 +445,7 @@ export const Terminal = (props: TerminalProps) => {
   return (
     <>
       <div
-        ref={container}
+        ref={(el) => { if (el) container = el }}
         data-component="terminal"
         dir="ltr"
         data-prevent-autofocus

@@ -89,16 +89,25 @@ for (const file of process.argv.slice(2)) {
         target = t.memberExpression(target, segment, true)
       }
 
-      // A `produce(recipe)` value carries Solid's draft over the existing
-      // subtree; immer takes that subtree as its base, so it stays a `produce`
-      // call with the current value prepended.
-      const assigned =
-        t.isCallExpression(value) && t.isIdentifier(value.callee, { name: "produce" })
-          ? t.callExpression(t.identifier("produce"), [
-              t.cloneNode(target, true),
-              ...value.arguments,
-            ])
-          : value
+      // Solid's `setStore(path, value)` semantics depend on the value:
+      //   - an object merges into the existing subtree (own keys only);
+      //   - `produce(recipe)` runs the recipe over that subtree;
+      //   - anything else replaces the slot.
+      // Writing all three as an assignment loses the merge, which silently
+      // drops every field the caller did not mention.
+      let assigned: t.Expression = value
+      if (t.isCallExpression(value) && t.isIdentifier(value.callee, { name: "produce" })) {
+        assigned = t.callExpression(t.identifier("produce"), [t.cloneNode(target, true), ...value.arguments])
+      } else if (t.isObjectExpression(value)) {
+        assigned = t.callExpression(t.identifier("merge"), [t.cloneNode(target, true), value])
+      } else if (t.isArrowFunctionExpression(value) || t.isFunctionExpression(value)) {
+        // `setStore(path, (prev) => next)` reads the current slot; the recipe is
+        // called with it so the merge inside keeps working.
+        const param = value.params[0]
+        const call = t.callExpression(value, [t.cloneNode(target, true)])
+        assigned = call
+        void param
+      }
 
       path.node.callee = t.identifier("mutate")
       path.node.arguments = [

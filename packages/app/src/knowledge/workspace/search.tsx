@@ -126,7 +126,7 @@ export function SearchView() {
           <label className="kb-search" data-wide>
             <Icon name="magnifying-glass" className="ico ico-sm" />
             <input
-              ref={input}
+              ref={(el) => { if (el) input = el }}
               type="search"
               placeholder={language.t("knowledge.workspace.search.placeholder")}
               autoComplete="off"

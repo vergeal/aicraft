@@ -34,7 +34,7 @@ export function gui(options: GuiOptions = {}): Plugin[] {
   const outFile = options.outFile ?? "dist/gui/main.cjs"
 
   return [
-    react(),
+    ...react(),
     {
       name: "aicraft-gui",
       enforce: "pre",

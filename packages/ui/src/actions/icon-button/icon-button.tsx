@@ -1,11 +1,11 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
 import * as Slot from "@radix-ui/react-slot"
-import { ComponentProps } from "react"
-import { JSX } from "react"
+import { ComponentProps, JSX, type JSX } from "react"
+import { Slot } from "@radix-ui/react-slot"
 export interface IconButtonProps
-  extends ComponentProps<typeof Root>,
-    Pick<ComponentProps<"button">, "class" | "classList"> {
+  extends ComponentProps<typeof Slot>,
+    Pick<ComponentProps<"button">, "className"> {
   icon?: JSX.Element
   size?: "small" | "normal" | "large"
   variant?: "neutral" | "contrast" | "submit" | "ghost" | "ghost-muted"
@@ -18,7 +18,6 @@ export function IconButton({
   size,
   icon,
   className,
-  classList,
   state,
   type,
   disabled,
@@ -34,10 +33,7 @@ export function IconButton({
       data-size={size || "normal"}
       data-variant={variant || "neutral"}
       data-state={state}
-      className={clsx({
-        ...classList,
-        [className ?? ""]: !!className,
-      })}
+      className={clsx(className)}
     >
       {icon}
     </button>

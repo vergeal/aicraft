@@ -1,7 +1,6 @@
 /** @jsxImportSource react */
 import { useEffect, createElement } from "react"
-import { createStore } from "@aicraft/ui/react"
-import { render } from "@aicraft/ui/react"
+import { createStore, render } from "@aicraft/ui/react"
 type MarkdownNode =
   | {
       key: string

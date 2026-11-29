@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { Suspense, lazy, useMemo } from "react"
+import { Suspense, createContext, lazy, useContext, useMemo } from "react"
 import { ParentProps } from "@aicraft/ui/react"
 import { runsOn, type Bridge } from "@aicraft/aix/gui/host"
 import { builtins } from "./builtins"
@@ -13,7 +13,6 @@ import { PluginCommands } from "./commands"
 import { PluginStyles, PluginThemes } from "./render"
 import { PluginServersProvider } from "./servers"
 import { PluginServerEndpoints } from "./server-shell"
-import { createContext, useContext } from "react"
 const HostApisContext = createContext<HostApis>()
 
 // Desktop only: a window loads the plugin GUIs main sends.

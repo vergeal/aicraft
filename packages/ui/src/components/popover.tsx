@@ -1,21 +1,21 @@
 /** @jsxImportSource react */
 import { createPortal } from "react-dom"
 import { clsx } from "clsx"
-import * as Popover from "@radix-ui/react-popover"
-import { ComponentProps, useEffect } from "react"
+import * as PopoverPrimitive from "@radix-ui/react-popover"
+import { ComponentProps, useEffect, type ReactNode } from "react"
 import { ParentProps, useEventListener } from "@aicraft/ui/react"
 import { createStore, mutate, snapshot } from "@aicraft/ui/state"
 import { useI18n } from "../context/i18n"
 import { Icon } from "@aicraft/ui/icon"
 import { IconButton } from "@aicraft/ui/icon-button"
-export interface PopoverProps<T extends ValidComponent = "div">
+export interface PopoverProps
   extends ParentProps,
-    Omit<ComponentProps<typeof Popover.Root>, "children"> {
-  trigger?: JSXElement
+    Omit<ComponentProps<typeof PopoverPrimitive.Root>, "children"> {
+  trigger?: ReactNode
   triggerAs?: T
   triggerProps?: ComponentProps<T>
-  title?: JSXElement
-  description?: JSXElement
+  title?: ReactNode
+  description?: ReactNode
   class?: ComponentProps<"div">["class"]
   classList?: ComponentProps<"div">["classList"]
   style?: ComponentProps<"div">["style"]
@@ -28,7 +28,6 @@ export function Popover<T extends ValidComponent = "div">({
   title,
   description,
   className,
-  classList,
   style,
   children,
   portal,
@@ -99,24 +98,21 @@ export function Popover<T extends ValidComponent = "div">({
     })
   }, [])
   const content = () => (
-    <Popover.Content
+    <PopoverPrimitive.Content
       ref={(el: HTMLElement | undefined) => setState("contentRef", el)}
       data-component="popover-content"
-      className={clsx({
-        ...classList,
-        [className ?? ""]: !!className,
-      })}
+      className={clsx(className)}
       style={style}
       onCloseAutoFocus={(event: Event) => {
         if (snapshot(store).dismiss === "outside") event.preventDefault()
         mutate(store, (d) => { d.dismiss = null })
       }}
     >
-      {/* <Popover.Arrow data-slot="popover-arrow" /> */}
+      {/* <PopoverPrimitive.Arrow data-slot="popover-arrow" /> */}
       {title && (
         <div data-slot="popover-header">
-          <Popover.Title data-slot="popover-title">{title}</Popover.Title>
-          <Popover.CloseButton
+          <PopoverPrimitive.Title data-slot="popover-title">{title}</PopoverPrimitive.Title>
+          <PopoverPrimitive.CloseButton
             data-slot="popover-close-button"
             as={IconButton}
             icon={<Icon name="close" />}
@@ -125,21 +121,21 @@ export function Popover<T extends ValidComponent = "div">({
           />
         </div>
       )}
-      {description && <Popover.Description data-slot="popover-description">{description}</Popover.Description>}
+      {description && <PopoverPrimitive.Description data-slot="popover-description">{description}</PopoverPrimitive.Description>}
       <div data-slot="popover-body">{children}</div>
-    </Popover.Content>
+    </PopoverPrimitive.Content>
   )
   return (
-    <Popover.Root gutter={4} {...rest} open={opened()} onOpenChange={onOpenChange} modal={modal ?? false}>
-      <Popover.Trigger
+    <PopoverPrimitive.Root gutter={4} {...rest} open={opened()} onOpenChange={onOpenChange} modal={modal ?? false}>
+      <PopoverPrimitive.Trigger
         ref={(el: HTMLElement) => setState("triggerRef", el)}
         as={triggerAs ?? "div"}
         data-slot="popover-trigger"
         {...(triggerProps as any)}
       >
         {trigger}
-      </Popover.Trigger>
+      </PopoverPrimitive.Trigger>
       {(portal ?? true) ? createPortal(content(), document.body) : content()}
-    </Popover.Root>
+    </PopoverPrimitive.Root>
   )
 }

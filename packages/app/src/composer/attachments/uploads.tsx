@@ -1,7 +1,6 @@
 /** @jsxImportSource react */
 import { useEffect } from "react"
-import { createRoot } from "@aicraft/ui/react"
-import { createStore } from "@aicraft/ui/react"
+import { createRoot, createStore } from "@aicraft/ui/react"
 import { Icon } from "@aicraft/ui/icon"
 import { Toast, toaster } from "@aicraft/ui/toast"
 import { useLanguage } from "@/runtime/i18n/language"
@@ -69,7 +68,7 @@ export const uploads = {
   },
 }
 
-// Sonner builds toast content outside the app's Solid tree: no context and no owner. This host
+// Sonner builds toast content outside the app's React tree: no context and no owner. This host
 // lives inside the providers, lends the toast its language instance, and gives the content a
 // root of its own so progress stays reactive.
 export function UploadToastHost() {

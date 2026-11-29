@@ -1,38 +1,35 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
-import * as Progress from "@radix-ui/react-progress"
+import * as ProgressPrimitive from "@radix-ui/react-progress"
 import { ComponentProps } from "react"
 import { ParentProps } from "@aicraft/ui/react"
-export interface ProgressProps extends ParentProps<ComponentProps<typeof Progress.Root>> {
+export interface ProgressProps extends ParentProps<ComponentProps<typeof ProgressPrimitive.Root>> {
   hideLabel?: boolean
   showValueLabel?: boolean
 }
-export function Progress({ children, className, classList, hideLabel, showValueLabel, ...others }: ProgressProps) {
+export function Progress({ children, className, hideLabel, showValueLabel, ...others }: ProgressProps) {
   return (
-    <Progress.Root
+    <ProgressPrimitive.Root
       {...others}
       data-component="progress"
-      className={clsx({
-        ...classList,
-        [className ?? ""]: !!className,
-      })}
+      className={clsx(className)}
     >
       {(children || showValueLabel) && (
         <div data-slot="progress-header">
           {children && (
-            <Progress.Label
+            <ProgressPrimitive.Label
               data-slot="progress-label"
               className={clsx({
                 "sr-only": hideLabel,
               })}
             >
               {children}
-            </Progress.Label>
+            </ProgressPrimitive.Label>
           )}
-          {showValueLabel && <Progress.Label data-slot="progress-value-label" />}
+          {showValueLabel && <ProgressPrimitive.Label data-slot="progress-value-label" />}
         </div>
       )}
-      <Progress.Indicator data-slot="progress-fill" />
-    </Progress.Root>
+      <ProgressPrimitive.Indicator data-slot="progress-fill" />
+    </ProgressPrimitive.Root>
   )
 }

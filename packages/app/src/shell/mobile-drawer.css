@@ -6,7 +6,7 @@
   animation: mobile-drawer-backdrop-in 240ms ease-out;
 }
 
-[data-slot="mobile-drawer-overlay"]:is([data-closing], [data-closed]) {
+[data-slot="mobile-drawer-overlay"][data-state="closed"] {
   animation: mobile-drawer-backdrop-out 200ms ease-in forwards;
 }
 
@@ -30,15 +30,12 @@
   app-region: no-drag;
 }
 
-[data-slot="mobile-drawer-content"][data-transitioning] {
+[data-slot="mobile-drawer-content"] {
   transition: transform 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-[data-slot="mobile-drawer-content"][data-closing] {
+[data-slot="mobile-drawer-content"][data-state="closed"] {
   transition-duration: 200ms;
-}
-
-[data-slot="mobile-drawer-content"][data-closed] {
   visibility: hidden;
   pointer-events: none;
 }
@@ -78,13 +75,13 @@
 }
 
 :root[data-motion="reduce"] {
-  [data-slot="mobile-drawer-content"][data-transitioning],
-  [data-slot="mobile-drawer-content"][data-closing] {
+  [data-slot="mobile-drawer-content"],
+  [data-slot="mobile-drawer-content"][data-state="closed"] {
     transition: none;
   }
 
   [data-slot="mobile-drawer-overlay"],
-  [data-slot="mobile-drawer-overlay"]:is([data-closing], [data-closed]) {
+  [data-slot="mobile-drawer-overlay"][data-state="closed"] {
     animation: none;
   }
 }

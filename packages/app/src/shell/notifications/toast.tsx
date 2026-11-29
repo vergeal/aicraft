@@ -44,7 +44,7 @@ function resolveIcon(icon: AppToastIcon | undefined, variant: ToastOptions["vari
   const name = icon ?? (variant === "success" ? "check" : undefined)
   if (!name) return undefined
 
-  // SAFETY: Solid resolves a function child as a JSX accessor under the toast's render owner, not this imperative
+  // SAFETY: the toast library resolves a function child during its own render, not this imperative
   // call site, so the accessor stands in for the element.
   // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- see SAFETY above
   return (() => <Icon name={name} />) as unknown as JSX.Element

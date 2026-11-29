@@ -69,7 +69,7 @@ export function createPermissionAutoApprover(input: { sdk: ServerSDK; data: Data
   // Approves pending requests that reach the local store, which is how a
   // previously unknown idle session's requests surface when its view opens
   // and syncs them. Store changes cannot re-trigger the network sweep: it
-  // deliberately reads them after an await, outside Solid tracking.
+  // deliberately reads them after an await, outside render.
   useEffect(() => {
     if (!enabled()) return
     for (const session of input.data.session.list()) {

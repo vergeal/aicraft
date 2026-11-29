@@ -1,5 +1,5 @@
+/** @jsxImportSource react */
 import type { Context, IpcClient } from "@aicraft/aix/gui"
-import { Show, createSignal } from "solid-js"
 import { ChatIpc } from "./contract.js"
 import { text } from "./i18n.js"
 
@@ -29,15 +29,16 @@ export function LoginPage(props: {
   const [error, setError] = createSignal<string | undefined>(
     props.initialError !== undefined && props.initialError.length > 0 ? props.initialError : undefined,
   )
-
-  const ready = () => userName().trim().length > 0 && password().length > 0 && !busy()
-
+  const ready = () => userName.trim().length > 0 && password.length > 0 && !busy
   const submit = async () => {
     if (!ready()) return
     setBusy(true)
     setError(undefined)
     try {
-      const result = await props.client.login({ userName: userName().trim(), password: password() })
+      const result = await props.client.login({
+        userName: userName.trim(),
+        password: password,
+      })
       // 成功时主进程会推送新 state；有回调就顺手收起登录页，失败把原因留在表单下方。
       if (result.ok) {
         props.onLoggedIn?.()
@@ -50,75 +51,78 @@ export function LoginPage(props: {
       setBusy(false)
     }
   }
-
   return (
-    <div class="blank blank--auth">
-      <div class="blank-brand">{text(props.ctx, "hyt.chat.login.brand")}</div>
-      <div class="blank-inner">
-        <h2 class="blank-title">{text(props.ctx, "hyt.chat.login.title")}</h2>
-        <p class="blank-body">{text(props.ctx, "hyt.chat.login.body")}</p>
+    <div className="blank blank--auth">
+      <div className="blank-brand">{text(props.ctx, "hyt.chat.login.brand")}</div>
+      <div className="blank-inner">
+        <h2 className="blank-title">{text(props.ctx, "hyt.chat.login.title")}</h2>
+        <p className="blank-body">{text(props.ctx, "hyt.chat.login.body")}</p>
 
         <form
-          class="login-form"
+          className="login-form"
           onSubmit={(event) => {
             event.preventDefault()
             void submit()
           }}
         >
-          <label class="login-field">
-            <span class="login-label">{text(props.ctx, "hyt.chat.login.user")}</span>
+          <label className="login-field">
+            <span className="login-label">{text(props.ctx, "hyt.chat.login.user")}</span>
             <input
-              class="login-input"
+              className="login-input"
               type="text"
               name="username"
-              autocomplete="username"
-              spellcheck={false}
-              value={userName()}
-              disabled={busy()}
+              autoComplete="username"
+              spellCheck={false}
+              value={userName}
+              disabled={busy}
               placeholder={text(props.ctx, "hyt.chat.login.user.placeholder")}
               onInput={(event) => setUserName(event.currentTarget.value)}
             />
           </label>
 
-          <label class="login-field">
-            <span class="login-label">{text(props.ctx, "hyt.chat.login.password")}</span>
+          <label className="login-field">
+            <span className="login-label">{text(props.ctx, "hyt.chat.login.password")}</span>
             <input
-              class="login-input"
+              className="login-input"
               type="password"
               name="password"
-              autocomplete="current-password"
-              value={password()}
-              disabled={busy()}
+              autoComplete="current-password"
+              value={password}
+              disabled={busy}
               placeholder={text(props.ctx, "hyt.chat.login.password.placeholder")}
               onInput={(event) => setPassword(event.currentTarget.value)}
             />
           </label>
 
-          <Show when={error()}>
-            {(message) => <p class="login-error">{text(props.ctx, "hyt.chat.login.error", { message: message() })}</p>}
-          </Show>
+          {error && (
+            <p className="login-error">
+              {text(props.ctx, "hyt.chat.login.error", {
+                error: error,
+              })}
+            </p>
+          )}
 
-          <div class="blank-actions">
-            <button class="button" type="submit" disabled={!ready()}>
-              {busy() ? text(props.ctx, "hyt.chat.login.busy") : text(props.ctx, "hyt.chat.login.submit")}
+          <div className="blank-actions">
+            <button className="button" type="submit" disabled={!ready()}>
+              {busy ? text(props.ctx, "hyt.chat.login.busy") : text(props.ctx, "hyt.chat.login.submit")}
             </button>
-            <Show when={props.onCancel !== undefined}>
-              <button class="ghost" type="button" disabled={busy()} onClick={() => props.onCancel?.()}>
+            {props.onCancel !== undefined && (
+              <button className="ghost" type="button" disabled={busy} onClick={() => props.onCancel?.()}>
                 {text(props.ctx, "hyt.chat.login.cancel")}
               </button>
-            </Show>
+            )}
           </div>
         </form>
 
         {/* 连接方式与数据位置是排查时才需要的细节，收起来，不占登录页的主视觉。 */}
-        <details class="login-meta">
+        <details className="login-meta">
           <summary>{text(props.ctx, "hyt.chat.login.meta")}</summary>
           <p>{text(props.ctx, "hyt.chat.login.note")}</p>
-          <Show when={props.detail.length > 0}>
+          {props.detail.length > 0 && (
             <p>
               {text(props.ctx, "hyt.chat.login.detail")}：<code>{props.detail}</code>
             </p>
-          </Show>
+          )}
         </details>
       </div>
     </div>

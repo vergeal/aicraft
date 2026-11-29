@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
-import * as Accordion from "@radix-ui/react-accordion"
+import * as AccordionPrimitive from "@radix-ui/react-accordion"
 import { ComponentProps } from "react"
 import { ParentProps } from "@aicraft/ui/react"
 export interface AccordionProps extends Omit<ComponentProps<typeof Root>, "value"> {
@@ -11,72 +11,57 @@ export interface AccordionItemProps extends ComponentProps<typeof Item> {}
 export interface AccordionHeaderProps extends ComponentProps<typeof Header> {}
 export interface AccordionTriggerProps extends ComponentProps<typeof Trigger> {}
 export interface AccordionContentProps extends ComponentProps<typeof Content> {}
-function AccordionRoot({ className, classList, value, ...rest }: AccordionProps) {
+function AccordionRoot({ className, value, ...rest }: AccordionProps) {
   // SAFETY: Kobalte's createMultipleSelectionState copies selectedKeys into a Selection before changing it.
   return (
-    <Accordion.Root
+    <AccordionPrimitive.Root
       {...rest}
       value={value as string[] | undefined}
       data-component="accordion"
-      className={clsx({
-        ...classList,
-        [className ?? ""]: !!className,
-      })}
+      className={clsx(className)}
     />
   )
 }
-function AccordionItem({ className, classList, ...rest }: AccordionItemProps) {
+function AccordionItem({ className, ...rest }: AccordionItemProps) {
   return (
-    <Accordion.Item
+    <AccordionPrimitive.Item
       {...rest}
       data-slot="accordion-item"
-      className={clsx({
-        ...classList,
-        [className ?? ""]: !!className,
-      })}
+      className={clsx(className)}
     />
   )
 }
-function AccordionHeader({ className, classList, children, ...rest }: ParentProps<AccordionHeaderProps>) {
+function AccordionHeader({ className, children, ...rest }: ParentProps<AccordionHeaderProps>) {
   return (
-    <Accordion.Header
+    <AccordionPrimitive.Header
       {...rest}
       data-slot="accordion-header"
-      className={clsx({
-        ...classList,
-        [className ?? ""]: !!className,
-      })}
+      className={clsx(className)}
     >
       {children}
-    </Accordion.Header>
+    </AccordionPrimitive.Header>
   )
 }
-function AccordionTrigger({ className, classList, children, ...rest }: ParentProps<AccordionTriggerProps>) {
+function AccordionTrigger({ className, children, ...rest }: ParentProps<AccordionTriggerProps>) {
   return (
-    <Accordion.Trigger
+    <AccordionPrimitive.Trigger
       {...rest}
       data-slot="accordion-trigger"
-      className={clsx({
-        ...classList,
-        [className ?? ""]: !!className,
-      })}
+      className={clsx(className)}
     >
       {children}
-    </Accordion.Trigger>
+    </AccordionPrimitive.Trigger>
   )
 }
-function AccordionContent({ className, classList, children, ...rest }: ParentProps<AccordionContentProps>) {
+function AccordionContent({ className, children, ...rest }: ParentProps<AccordionContentProps>) {
   return (
-    <Accordion.Content
+    <AccordionPrimitive.Content
       {...rest}
       data-slot="accordion-content"
-      className={clsx({
-        ...classList,
-        [className ?? ""]: !!className,
-      })}
+      className={clsx(className)}
     >
       {children}
-    </Accordion.Content>
+    </AccordionPrimitive.Content>
   )
 }
 export const Accordion = Object.assign(AccordionRoot, {

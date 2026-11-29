@@ -1,5 +1,6 @@
+/** @jsxImportSource react */
 import type { Context, IpcClient } from "@aicraft/aix/gui"
-import { Show, createEffect, createMemo, createSignal, onCleanup, onMount } from "solid-js"
+import { useEffect, useMemo } from "react"
 import { GroupMark, avatarOf } from "./avatar.js"
 import { Blank } from "./blank.js"
 import { Composer } from "./composer.js"
@@ -15,7 +16,6 @@ import { ProfileCard, createProfile } from "./profile.js"
 import type { Person } from "./profile.js"
 import { Rail } from "./sessions.js"
 import { RAIL_MAX, RAIL_MIN, rowTime, shellBlank } from "./util.js"
-
 const POLL_MS = 4_000
 /**
  * 对方正在输入时的轮询间隔。
@@ -59,7 +59,7 @@ export function ChatPage(props: {
    */
   const passwordRejected = (message: string) => /连接失败（code=2|密码|账号或密码/.test(message)
   let authPrompted = false
-  createEffect(() => {
+  useEffect(() => {
     const error = state()?.status.authError ?? ""
     if (error.length === 0) {
       authPrompted = false
@@ -69,22 +69,21 @@ export function ChatPage(props: {
     if (!passwordRejected(error)) return
     authPrompted = true
     setLoginOpen(true)
-  })
-
+  }, [])
   const phase = () => state()?.status.phase ?? "loading"
   /**
    * 轮询每次推来新数组与新对象，内容却常常没变。按内容保住旧引用，
    * 消息组件才不会每 4 秒重建一次（展开的长文、展开的合并转发会被重置）。
    */
-  const sessions = createMemo((previous?: readonly SessionRow[]) => {
+  const sessions = useMemo((previous?: readonly SessionRow[]) => {
     const next = state()?.sessions ?? []
     if (previous === undefined || previous.length !== next.length) return next
     for (let index = 0; index < next.length; index += 1)
       if (sessionKey(previous[index]!) !== sessionKey(next[index]!)) return next
     return previous
-  })
+  }, [])
   const selectedId = () => state()?.selected ?? ""
-  const selected = () => sessions().find((session) => session.id === selectedId())
+  const selected = () => sessions.find((session) => session.id === selectedId())
   /**
    * 消息数组按条复用。
    *
@@ -92,7 +91,7 @@ export function ChatPage(props: {
    * （图片重载、展开状态丢失、滚动跳一下）——看起来就是每几秒闪一次。
    * 内容没变的条目沿用上一份对象，只让真正变化的那一条更新。
    */
-  const messages = createMemo((previous?: readonly MessageRow[]) => {
+  const messages = useMemo((previous?: readonly MessageRow[]) => {
     const next = state()?.messages ?? []
     if (previous === undefined) return next
     const byId = new Map(previous.map((message) => [message.id, message]))
@@ -104,15 +103,14 @@ export function ChatPage(props: {
       return message
     })
     return changed ? reused : previous
-  })
+  }, [])
   /** 没有数据、读取失败、或者一条会话都没有时整页走空态，不画空三栏。 */
   const blank = () => shellBlank(state())
 
   // 整页视图（含登录页）时把窗口顶栏也换成纸张色；回到聊天页再换回左栏色。
-  createEffect(() => {
-    props.onFullPage(blank() || loginOpen() || phase() === "no-account")
-  })
-
+  useEffect(() => {
+    props.onFullPage(blank() || loginOpen || phase() === "no-account")
+  }, [loginOpen])
   const [query, setQuery] = createSignal("")
   const [searching, setSearching] = createSignal(false)
   const [loadingMore, setLoadingMore] = createSignal(false)
@@ -129,29 +127,48 @@ export function ChatPage(props: {
 
   /** 左栏与聊天区之间的分隔线：拖动改左栏宽度，松手才写存储。 */
   const [resizing, setResizing] = createSignal(false)
-  let drag: { pointer: number; x: number; width: number } | undefined
-
+  let drag:
+    | {
+        pointer: number
+        x: number
+        width: number
+      }
+    | undefined
   const clampWidth = (width: number) =>
     Math.min(Math.max(Math.round(width), RAIL_MIN), Math.min(RAIL_MAX, Math.round(window.innerWidth * 0.5)))
-
-  const beginResize = (event: PointerEvent & { currentTarget: HTMLDivElement }) => {
+  const beginResize = (
+    event: PointerEvent & {
+      currentTarget: HTMLDivElement
+    },
+  ) => {
     if (event.button !== 0) return
     event.preventDefault()
-    drag = { pointer: event.pointerId, x: event.clientX, width: props.listWidth() }
+    drag = {
+      pointer: event.pointerId,
+      x: event.clientX,
+      width: props.listWidth(),
+    }
     event.currentTarget.setPointerCapture(event.pointerId)
     setResizing(true)
   }
-
-  const moveResize = (event: PointerEvent & { currentTarget: HTMLDivElement }) => {
+  const moveResize = (
+    event: PointerEvent & {
+      currentTarget: HTMLDivElement
+    },
+  ) => {
     if (drag === undefined || event.pointerId !== drag.pointer) return
     props.onListWidth(clampWidth(drag.width + event.clientX - drag.x))
   }
-
-  const endResize = (event: PointerEvent & { currentTarget: HTMLDivElement }) => {
+  const endResize = (
+    event: PointerEvent & {
+      currentTarget: HTMLDivElement
+    },
+  ) => {
     if (drag === undefined || event.pointerId !== drag.pointer) return
     drag = undefined
     setResizing(false)
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)
+    if (event.currentTarget.hasPointerCapture(event.pointerId))
+      event.currentTarget.releasePointerCapture(event.pointerId)
     props.onListWidthEnd()
   }
 
@@ -171,7 +188,6 @@ export function ChatPage(props: {
   let searchToken = 0
   /** 当前这一页是不是被搜索或「定位」锚到某条旧消息上。 */
   let anchored = false
-
   const avatarKey = () => {
     const current = state()
     if (current === undefined) return ""
@@ -205,11 +221,15 @@ export function ChatPage(props: {
     if (fresh.length === 0) return
     for (const path of fresh) requestedAvatars.add(path)
     void props.client
-      .avatars({ paths: fresh })
+      .avatars({
+        paths: fresh,
+      })
       .then((rows) => {
         if (rows.length === 0) return
         setAvatarMap((previous) => {
-          const next = { ...previous }
+          const next = {
+            ...previous,
+          }
           for (const row of rows) if (row.dataUrl.length > 0) next[row.path] = row.dataUrl
           return next
         })
@@ -219,39 +239,42 @@ export function ChatPage(props: {
         for (const path of fresh) requestedAvatars.delete(path)
       })
   }
-
   let avatarQuery = ""
-  createEffect(() => {
+  useEffect(() => {
     const key = avatarKey()
     if (key.length === 0 || key === avatarQuery) return
     avatarQuery = key
     loadAvatars(key.split("\n"))
-  })
-
+  }, [])
   const fail = (cause: unknown) => {
     setNotice(cause instanceof Error ? cause.message : String(cause))
   }
-
   const refresh = () => {
     void props.client.refresh().catch(fail)
   }
-
   const logout = async () => {
-    if (loggingOut()) return
+    if (loggingOut) return
     setLoggingOut(true)
     try {
       const result = await props.client.logout()
       if (!result.ok)
-        setNotice(text(ctx, "hyt.chat.rail.logout.failed", { message: result.error || "未知原因" }))
+        setNotice(
+          text(ctx, "hyt.chat.rail.logout.failed", {
+            message: result.error || "未知原因",
+          }),
+        )
     } catch (cause) {
-      setNotice(text(ctx, "hyt.chat.rail.logout.failed", { message: cause instanceof Error ? cause.message : String(cause) }))
+      setNotice(
+        text(ctx, "hyt.chat.rail.logout.failed", {
+          message: cause instanceof Error ? cause.message : String(cause),
+        }),
+      )
     } finally {
       setLoggingOut(false)
       void props.client.refresh().catch(() => undefined)
     }
   }
-
-  onMount(() => {
+  useEffect(() => {
     // 自调度轮询而不是固定 setInterval：间隔要看当前是否有人在输入，且上一轮没回来就不再发请求，
     // 读库偶尔变慢时不会在窗口侧堆一串排队。
     let timer: number | undefined
@@ -276,40 +299,44 @@ export function ChatPage(props: {
         focusSearch()
         return
       }
-      if (event.key === "Escape" && infoOpen()) setInfoOpen(false)
+      if (event.key === "Escape" && infoOpen) setInfoOpen(false)
     }
     window.addEventListener("keydown", onKeyDown)
     document.addEventListener("visibilitychange", tick)
-    onCleanup(() => {
-      window.clearTimeout(timer)
-      window.removeEventListener("keydown", onKeyDown)
-      document.removeEventListener("visibilitychange", tick)
-      if (searchTimer !== undefined) window.clearTimeout(searchTimer)
-    })
-  })
+    useEffect(() => {
+      return () => {
+        window.clearTimeout(timer)
+        window.removeEventListener("keydown", onKeyDown)
+        document.removeEventListener("visibilitychange", tick)
+        if (searchTimer !== undefined) window.clearTimeout(searchTimer)
+      }
+    }, [])
+  }, [])
 
   // 正盯着某个会话时，轮询带回来的新未读直接标已读，否则自己的角标会越积越多。
-  createEffect(() => {
+  useEffect(() => {
     const current = state()
     if (current === undefined || document.visibilityState !== "visible") return
     const active = current.sessions.find((item) => item.id === current.selected)
     if (active === undefined || active.unread === 0) return
-    void props.client.markRead({ sessionId: active.id }).catch(() => undefined)
-  })
+    void props.client
+      .markRead({
+        sessionId: active.id,
+      })
+      .catch(() => undefined)
+  }, [])
 
   // 会话切换时把输入框内容存回旧会话、取出新会话的草稿。
-  createEffect(() => {
+  useEffect(() => {
     const id = selectedId()
     if (id === lastSelected) return
-    if (lastSelected.length > 0) localDrafts.set(lastSelected, draftText())
+    if (lastSelected.length > 0) localDrafts.set(lastSelected, draftText)
     lastSelected = id
     setDraftText(localDrafts.get(id) ?? "")
-  })
-
+  }, [draftText])
   const focusSearch = () => {
     document.querySelector<HTMLInputElement>(".hyt-shell .search input")?.focus()
   }
-
   const select = (sessionId: string, messageId?: number) => {
     if (searchTimer !== undefined) window.clearTimeout(searchTimer)
     setQuery("")
@@ -317,7 +344,12 @@ export function ChatPage(props: {
     setNotice(undefined)
     anchored = messageId !== undefined
     setFocusId(messageId)
-    void props.client.selectSession({ sessionId, messageId }).catch(fail)
+    void props.client
+      .selectSession({
+        sessionId,
+        messageId,
+      })
+      .catch(fail)
   }
 
   /** 停在旧消息那一页时，「回到最新」要把最新一页重新载回来，光滚到底没有新内容。 */
@@ -326,9 +358,12 @@ export function ChatPage(props: {
     anchored = false
     const sessionId = selectedId()
     if (sessionId.length === 0) return
-    void props.client.selectSession({ sessionId }).catch(fail)
+    void props.client
+      .selectSession({
+        sessionId,
+      })
+      .catch(fail)
   }
-
   const menu = createMenu()
   const profile = createProfile()
 
@@ -336,22 +371,33 @@ export function ChatPage(props: {
   const copy = (value: string) => {
     if (value.length === 0) return
     void ctx.system.copy(value).then(
-      () => ctx.toast.show({ variant: "success", title: text(ctx, "hyt.chat.msg.copied") }),
-      () => ctx.toast.show({ variant: "error", title: text(ctx, "hyt.chat.msg.copyFailed") }),
+      () =>
+        ctx.toast.show({
+          variant: "success",
+          title: text(ctx, "hyt.chat.msg.copied"),
+        }),
+      () =>
+        ctx.toast.show({
+          variant: "error",
+          title: text(ctx, "hyt.chat.msg.copyFailed"),
+        }),
     )
   }
 
   /** 「查看资料」要贴着触发元素弹出；键盘打开时给的就是那个元素本身。 */
   const anchorOfTarget = (target: MenuTarget) =>
-    target instanceof HTMLElement ? target : target.currentTarget instanceof HTMLElement ? target.currentTarget : undefined
-
+    target instanceof HTMLElement
+      ? target
+      : target.currentTarget instanceof HTMLElement
+        ? target.currentTarget
+        : undefined
   const departmentOf = (account: string | undefined) =>
     account === undefined ? undefined : state()?.members.find((member) => member.account === account)?.department
 
   /** 头像路径 → 已解码的 data URL：卡片里不能直接拿路径当 img src。 */
   const headOf = (path: string | undefined) => {
     if (path === undefined || path.length === 0) return undefined
-    return avatarOf(avatarMap(), path)
+    return avatarOf(avatarMap, path)
   }
 
   /** 会话 → 卡片里的身份。群聊只说「群聊」，本地库拿不到可信人数就不写数字。 */
@@ -367,7 +413,7 @@ export function ChatPage(props: {
 
   /** 消息 → 卡片里的身份；有单聊会话才能「发消息」，否则只给复制账号。 */
   const personOfMessage = (message: MessageRow): Person => {
-    const direct = sessions().find((session) => !session.group && session.id === message.sender)
+    const direct = sessions.find((session) => !session.group && session.id === message.sender)
     return {
       account: message.sender,
       name: message.senderNick || message.sender,
@@ -377,7 +423,6 @@ export function ChatPage(props: {
       sessionId: direct?.id,
     }
   }
-
   const openSession = (sessionId: string) => {
     select(sessionId)
     setComposerFocus((value) => value + 1)
@@ -388,15 +433,27 @@ export function ChatPage(props: {
     const anchor = anchorOfTarget(target)
     const sessionId = person.sessionId
     menu.open(target, [
-      { label: text(ctx, "hyt.chat.menu.avatar.profile"), onSelect: () => anchor && profile.open(anchor, person) },
+      {
+        label: text(ctx, "hyt.chat.menu.avatar.profile"),
+        onSelect: () => anchor && profile.open(anchor, person),
+      },
       ...(sessionId !== undefined && person.group !== true
-        ? [{ label: text(ctx, "hyt.chat.menu.avatar.message"), onSelect: () => openSession(sessionId) }]
+        ? [
+            {
+              label: text(ctx, "hyt.chat.menu.avatar.message"),
+              onSelect: () => openSession(sessionId),
+            },
+          ]
         : []),
-      { separator: true as const },
-      { label: text(ctx, "hyt.chat.menu.avatar.copy"), onSelect: () => copy(person.account) },
+      {
+        separator: true as const,
+      },
+      {
+        label: text(ctx, "hyt.chat.menu.avatar.copy"),
+        onSelect: () => copy(person.account),
+      },
     ])
   }
-
   const sessionMenu = (session: SessionRow, target: MenuTarget) => {
     const anchor = anchorOfTarget(target)
     menu.open(target, [
@@ -404,51 +461,78 @@ export function ChatPage(props: {
         ? [
             {
               label: text(ctx, "hyt.chat.menu.session.read"),
-              onSelect: () => void props.client.markRead({ sessionId: session.id }).catch(fail),
+              onSelect: () =>
+                void props.client
+                  .markRead({
+                    sessionId: session.id,
+                  })
+                  .catch(fail),
             },
           ]
         : []),
-      { label: text(ctx, "hyt.chat.menu.session.copyName"), onSelect: () => copy(session.name) },
       {
-        label: text(
-          ctx,
-          session.group ? "hyt.chat.menu.session.copyId.group" : "hyt.chat.menu.session.copyId.direct",
-        ),
+        label: text(ctx, "hyt.chat.menu.session.copyName"),
+        onSelect: () => copy(session.name),
+      },
+      {
+        label: text(ctx, session.group ? "hyt.chat.menu.session.copyId.group" : "hyt.chat.menu.session.copyId.direct"),
         onSelect: () => copy(session.id),
       },
-      { separator: true as const },
+      {
+        separator: true as const,
+      },
       {
         label: text(ctx, "hyt.chat.menu.session.profile"),
         onSelect: () => anchor && profile.open(anchor, personOfSession(session)),
       },
     ])
   }
-
   const messageMenu = (message: MessageRow, target: MenuTarget) => {
     const anchor = anchorOfTarget(target)
     const selection = window.getSelection()
     const selected = selection !== null && !selection.isCollapsed ? selection.toString().trim() : ""
     const body = message.text.trim() || message.fileName
     const entries: MenuEntry[] = []
-    if (selected.length > 0) entries.push({ label: text(ctx, "hyt.chat.menu.message.copySelection"), onSelect: () => copy(selected) })
+    if (selected.length > 0)
+      entries.push({
+        label: text(ctx, "hyt.chat.menu.message.copySelection"),
+        onSelect: () => copy(selected),
+      })
     if (body.length > 0 && body !== selected)
-      entries.push({ label: text(ctx, "hyt.chat.menu.message.copyAll"), onSelect: () => copy(body) })
-    if (entries.length > 0) entries.push({ separator: true })
+      entries.push({
+        label: text(ctx, "hyt.chat.menu.message.copyAll"),
+        onSelect: () => copy(body),
+      })
+    if (entries.length > 0)
+      entries.push({
+        separator: true,
+      })
     if (message.kind === "image" && message.filePath.length > 0)
-      entries.push({ label: text(ctx, "hyt.chat.msg.enlarge"), onSelect: () => openImage(message.filePath) })
+      entries.push({
+        label: text(ctx, "hyt.chat.msg.enlarge"),
+        onSelect: () => openImage(message.filePath),
+      })
     if (message.filePath.length > 0)
-      entries.push({ label: text(ctx, "hyt.chat.msg.reveal"), onSelect: () => reveal(message.filePath) })
+      entries.push({
+        label: text(ctx, "hyt.chat.msg.reveal"),
+        onSelect: () => reveal(message.filePath),
+      })
     // 自己发的消息给撤回入口；时间窗不在这里判断，超窗由服务端拒绝并给出原因。
     if (message.outgoing && message.kind !== "recall" && message.kind !== "notice" && message.msgId.length > 0)
-      entries.push({ label: text(ctx, "hyt.chat.menu.message.recall"), onSelect: () => void recall(message) })
-    entries.push({ label: text(ctx, "hyt.chat.menu.message.copySender"), onSelect: () => copy(message.sender) })
+      entries.push({
+        label: text(ctx, "hyt.chat.menu.message.recall"),
+        onSelect: () => void recall(message),
+      })
+    entries.push({
+      label: text(ctx, "hyt.chat.menu.message.copySender"),
+      onSelect: () => copy(message.sender),
+    })
     entries.push({
       label: text(ctx, "hyt.chat.menu.message.profile"),
       onSelect: () => anchor && profile.open(anchor, personOfMessage(message)),
     })
     menu.open(target, entries)
   }
-
   const search = (value: string) => {
     setQuery(value)
     setSearching(true)
@@ -456,36 +540,46 @@ export function ChatPage(props: {
     const token = ++searchToken
     searchTimer = window.setTimeout(() => {
       void props.client
-        .search({ query: value })
+        .search({
+          query: value,
+        })
         .catch(fail)
         .then(() => {
           if (token === searchToken) setSearching(false)
         })
     }, 180)
   }
-
   const loadMore = () => {
-    if (loadingMore() || state()?.hasMore !== true) return
+    if (loadingMore || state()?.hasMore !== true) return
     setLoadingMore(true)
-    void props.client.loadMore().catch(fail).then(() => setLoadingMore(false))
+    void props.client
+      .loadMore()
+      .catch(fail)
+      .then(() => setLoadingMore(false))
   }
-
   const writeDraft = (value: string) => {
     const id = selectedId()
     if (id.length > 0) localDrafts.set(id, value)
     setDraftText(value)
   }
-
   const send = (body: string, at: readonly string[]) => {
     const sessionId = selectedId()
     if (sessionId.length === 0) return
     setSending(true)
     setNotice(undefined)
     void props.client
-      .send({ sessionId, text: body, at: [...at] })
+      .send({
+        sessionId,
+        text: body,
+        at: [...at],
+      })
       .then((result) => {
         if (!result.ok) {
-          setNotice(text(ctx, "hyt.chat.composer.rejected", { reason: reasonLabel(ctx, result.reason) }))
+          setNotice(
+            text(ctx, "hyt.chat.composer.rejected", {
+              reason: reasonLabel(ctx, result.reason),
+            }),
+          )
           return
         }
         localDrafts.delete(sessionId)
@@ -495,39 +589,58 @@ export function ChatPage(props: {
       .catch(fail)
       .then(() => setSending(false))
   }
-
   const recall = (message: MessageRow) => {
     void props.client
-      .recall({ msgId: message.msgId })
+      .recall({
+        msgId: message.msgId,
+      })
       .then((result) => {
         ctx.toast.show(
           result.ok
-            ? { variant: "success", title: text(ctx, "hyt.chat.recall.done") }
+            ? {
+                variant: "success",
+                title: text(ctx, "hyt.chat.recall.done"),
+              }
             : {
                 variant: "error",
-                title: text(ctx, "hyt.chat.recall.failed", { reason: result.reason || text(ctx, "hyt.chat.recall.unknown") }),
+                title: text(ctx, "hyt.chat.recall.failed", {
+                  reason: result.reason || text(ctx, "hyt.chat.recall.unknown"),
+                }),
               },
         )
       })
       .catch(fail)
   }
-
   const pickAndSend = (kind: "image" | "file") => {
     const sessionId = selectedId()
-    if (sessionId.length === 0 || sending()) return
+    if (sessionId.length === 0 || sending) return
     setSending(true)
     setNotice(undefined)
     void (async () => {
       try {
-        const picked = await props.client.pick({ kind })
+        const picked = await props.client.pick({
+          kind,
+        })
         if (picked.error.length > 0) {
-          setNotice(text(ctx, "hyt.chat.composer.rejected", { reason: picked.error }))
+          setNotice(
+            text(ctx, "hyt.chat.composer.rejected", {
+              reason: picked.error,
+            }),
+          )
           return
         }
         // 取消选择是正常路径，不提示。
         if (picked.path.length === 0) return
-        const result = await props.client.sendMedia({ sessionId, filePath: picked.path })
-        if (!result.ok) setNotice(text(ctx, "hyt.chat.composer.rejected", { reason: result.reason }))
+        const result = await props.client.sendMedia({
+          sessionId,
+          filePath: picked.path,
+        })
+        if (!result.ok)
+          setNotice(
+            text(ctx, "hyt.chat.composer.rejected", {
+              reason: result.reason,
+            }),
+          )
       } catch (cause) {
         fail(cause)
       } finally {
@@ -535,7 +648,6 @@ export function ChatPage(props: {
       }
     })()
   }
-
   const mediaCache = new Map<string, Promise<string>>()
   // 本地没有副本时主进程会按 msgId 补下载，所以缓存键必须带上消息 id：
   // 同一条消息补下载完成后 path 会变，那时应重新读一次，而不是复用失败的缓存。
@@ -545,7 +657,10 @@ export function ChatPage(props: {
     const cached = mediaCache.get(key)
     if (cached !== undefined) return cached
     const request = props.client
-      .media({ path, msgId })
+      .media({
+        path,
+        msgId,
+      })
       .then((result) => {
         // 失败（未登录、下载还没回来）不留在缓存里：登录成功或下次进入会话时要能重试。
         if (result.error.length > 0) {
@@ -561,8 +676,13 @@ export function ChatPage(props: {
     mediaCache.set(key, request)
     return request
   }
-
-  const mergeCache = new Map<string, Promise<{ items: readonly MergeItemRow[]; error: string }>>()
+  const mergeCache = new Map<
+    string,
+    Promise<{
+      items: readonly MergeItemRow[]
+      error: string
+    }>
+  >()
   const onMerge = (input: { path: string; msgId: string }) => {
     const key = input.msgId
     const cached = mergeCache.get(key)
@@ -578,20 +698,20 @@ export function ChatPage(props: {
     })
     return request
   }
-
   const mergeMediaCache = new Map<string, Promise<string>>()
   const onMergeMedia = (url: string) => {
     if (url.length === 0) return Promise.resolve("")
     const cached = mergeMediaCache.get(url)
     if (cached !== undefined) return cached
     const request = props.client
-      .mergeMedia({ url })
+      .mergeMedia({
+        url,
+      })
       .then((result) => (result.error.length > 0 ? "" : result.dataUrl))
       .catch(() => "")
     mergeMediaCache.set(url, request)
     return request
   }
-
   const reveal = (path: string) => {
     if (path.length === 0) return
     if (ctx.desktop !== undefined) {
@@ -600,275 +720,317 @@ export function ChatPage(props: {
     }
     ctx.system.openExternal(fileUrl(path))
   }
-
   const openImage = (path: string) => {
     if (path.length === 0) return
     ctx.system.openExternal(fileUrl(path))
   }
-
   const currentDraft = () => {
     const current = state()
     if (current === undefined || current.selected.length === 0) return undefined
     const rows = current.drafts
-      .filter((draft) => draft.sessionId === current.selected && draft.id !== ignoredDraft())
+      .filter((draft) => draft.sessionId === current.selected && draft.id !== ignoredDraft)
       .sort((left, right) => right.createdAt - left.createdAt)
     return rows[0]
   }
-
   const useDraft = (value: string) => {
     writeDraft(value)
     queueMicrotask(() => document.querySelector<HTMLTextAreaElement>(".hyt-shell .box textarea")?.focus())
   }
-
   const today = () => {
     const date = new Date()
     const account = state()?.status.displayName || state()?.status.account || ""
     const stamp = `${date.getMonth() + 1}月${date.getDate()}日 ${WEEKDAYS[date.getDay()]!}`
-    return account.length > 0 ? text(ctx, "hyt.chat.brand.meta", { account, date: stamp }) : stamp
+    return account.length > 0
+      ? text(ctx, "hyt.chat.brand.meta", {
+          account,
+          date: stamp,
+        })
+      : stamp
   }
-
   const headKind = () => {
     const session = selected()
     if (session === undefined) return ""
     if (!session.group) return text(ctx, "hyt.chat.head.direct")
     return session.members.length > 0 && session.members.length < 9
-      ? text(ctx, "hyt.chat.head.group", { count: session.members.length })
+      ? text(ctx, "hyt.chat.head.group", {
+          count: session.members.length,
+        })
       : text(ctx, "hyt.chat.sessions.group")
   }
-
   const headMeta = () => {
     const session = selected()
-    if (session === undefined) return { live: "", updated: "" }
+    if (session === undefined)
+      return {
+        live: "",
+        updated: "",
+      }
     return {
-      live:
-        state()?.status.bridge === "ready"
-          ? text(ctx, "hyt.chat.head.live")
-          : text(ctx, "hyt.chat.head.readonly"),
-      updated: session.lastAt > 0 ? text(ctx, "hyt.chat.head.updated", { time: rowTime(ctx, session.lastAt) }) : "",
+      live: state()?.status.bridge === "ready" ? text(ctx, "hyt.chat.head.live") : text(ctx, "hyt.chat.head.readonly"),
+      updated:
+        session.lastAt > 0
+          ? text(ctx, "hyt.chat.head.updated", {
+              time: rowTime(ctx, session.lastAt),
+            })
+          : "",
     }
   }
-
   return (
     <div
-      class="hyt-shell"
+      className="hyt-shell"
       data-theme={ctx.appearance.mode()}
-      data-panel={infoOpen() && !blank() && !loginOpen() ? "open" : "closed"}
-      data-blank={blank() || loginOpen() ? "true" : "false"}
-      data-resizing={resizing() ? "true" : undefined}
-      style={{ "--rail": `${props.listWidth()}px` }}
+      data-panel={infoOpen && !blank() && !loginOpen ? "open" : "closed"}
+      data-blank={blank() || loginOpen ? "true" : "false"}
+      data-resizing={resizing ? "true" : undefined}
+      style={{
+        "--rail": `${props.listWidth()}px`,
+      }}
     >
       {/*
         登录页要盖住整页：主界面有本地数据时 blank() 为 false，若只在空态分支里判断 loginOpen，
         栏脚的「登录」按钮点了不会有任何反应。
-      */}
-      <Show
-        when={!blank() && !loginOpen() && phase() !== "no-account"}
-        fallback={
-          <Show
-            when={loginOpen() || phase() === "no-account"}
-            fallback={
-              <Blank
-                ctx={ctx}
-                phase={phase()}
-                detail={state()?.status.detail ?? ""}
-                authError={state()?.status.authError ?? ""}
-                credential={state()?.status.credential ?? "missing"}
-                onRetry={refresh}
-                onSettings={() => ctx.layout.settings()}
-                onLogin={() => setLoginOpen(true)}
-                onLogout={
-                  state()?.status.credential === "saved" ? () => void logout() : undefined
-                }
-              />
-            }
-          >
-            <LoginPage
-              ctx={ctx}
-              client={props.client}
-              detail={state()?.status.detail ?? ""}
-              initialError={state()?.status.authError ?? ""}
-              defaultUser={state()?.status.credentialUser ?? ""}
-              onCancel={blank() ? undefined : () => setLoginOpen(false)}
-              onLoggedIn={() => setLoginOpen(false)}
-            />
-          </Show>
-        }
-      >
-        <Rail
-          ctx={ctx}
-          sessions={sessions()}
-          selected={selectedId()}
-          unread={state()?.unread ?? 0}
-          query={query()}
-          hits={state()?.search.hits ?? []}
-          searching={searching()}
-          drafts={state()?.drafts ?? []}
-          avatars={avatarMap()}
-          today={today()}
-          onSelect={select}
-          onSearch={search}
-          onMarkAllRead={() => void props.client.markAllRead().catch(fail)}
-          credential={state()?.status.credential ?? "missing"}
-          loggingOut={loggingOut()}
-          onLogin={() => setLoginOpen(true)}
-          onLogout={() => void logout()}
-          onProfile={(session, element) => profile.open(element, personOfSession(session))}
-          onPersonMenu={(session, event) => personMenu(personOfSession(session), event)}
-          onMenu={sessionMenu}
-          onEscape={() => {
-            setQuery("")
-            setSearching(false)
-            void props.client.search({ query: "" }).catch(() => undefined)
-          }}
-        />
-
-        <div
-          class="splitter"
-          role="separator"
-          aria-orientation="vertical"
-          aria-label={text(ctx, "hyt.chat.rail.resize")}
-          aria-valuemin={RAIL_MIN}
-          aria-valuemax={RAIL_MAX}
-          aria-valuenow={Math.round(props.listWidth())}
-          data-dragging={resizing() ? "true" : undefined}
-          tabIndex={0}
-          onPointerDown={beginResize}
-          onPointerMove={moveResize}
-          onPointerUp={endResize}
-          onPointerCancel={endResize}
-          onKeyDown={nudgeResize}
-        />
-
-        <section class="desk" aria-label={text(ctx, "hyt.chat.side.title")}>
-          <header class="head">
-            <Show when={selected()}>
-              <span class="head-face" aria-hidden="true">
-                {/* 群聊没有「脸」，固定用群头像；单聊才取对方的头像。 */}
-                <Show when={selected()?.group !== true} fallback={<GroupMark />}>
-                  <Show
-                    when={headSource()}
-                    fallback={(selected()?.members[0]?.name ?? selected()?.name ?? "").slice(0, 2)}
+       */}
+      {!blank() && !loginOpen && phase() !== "no-account" ? (
+        <>
+          <Rail
+            ctx={ctx}
+            sessions={sessions}
+            selected={selectedId()}
+            unread={state()?.unread ?? 0}
+            query={query}
+            hits={state()?.search.hits ?? []}
+            searching={searching}
+            drafts={state()?.drafts ?? []}
+            avatars={avatarMap}
+            today={today()}
+            onSelect={select}
+            onSearch={search}
+            onMarkAllRead={() => void props.client.markAllRead().catch(fail)}
+            credential={state()?.status.credential ?? "missing"}
+            loggingOut={loggingOut}
+            onLogin={() => setLoginOpen(true)}
+            onLogout={() => void logout()}
+            onProfile={(session, element) => profile.open(element, personOfSession(session))}
+            onPersonMenu={(session, event) => personMenu(personOfSession(session), event)}
+            onMenu={sessionMenu}
+            onEscape={() => {
+              setQuery("")
+              setSearching(false)
+              void props.client
+                .search({
+                  query: "",
+                })
+                .catch(() => undefined)
+            }}
+          />
+          <div
+            className="splitter"
+            role="separator"
+            aria-orientation="vertical"
+            aria-label={text(ctx, "hyt.chat.rail.resize")}
+            aria-valuemin={RAIL_MIN}
+            aria-valuemax={RAIL_MAX}
+            aria-valuenow={Math.round(props.listWidth())}
+            data-dragging={resizing ? "true" : undefined}
+            tabIndex={0}
+            onPointerDown={beginResize}
+            onPointerMove={moveResize}
+            onPointerUp={endResize}
+            onPointerCancel={endResize}
+            onKeyDown={nudgeResize}
+          />
+          <section className="desk" aria-label={text(ctx, "hyt.chat.side.title")}>
+            <header className="head">
+              {selected() && (
+                <>
+                  <span className="head-face" aria-hidden="true">
+                    {/* 群聊没有「脸」，固定用群头像；单聊才取对方的头像。 */}
+                    {selected()?.group !== true ? (
+                      headSource() ? (
+                        <img src={headSource()} alt="" onError={() => setHeadBroken(true)} />
+                      ) : (
+                        (selected()?.members[0]?.name ?? selected()?.name ?? "").slice(0, 2)
+                      )
+                    ) : (
+                      <GroupMark />
+                    )}
+                  </span>
+                  <div className="head-text">
+                    <h2 className="head-name">
+                      <span>{selected()?.name}</span>
+                      <span className="pill">{headKind()}</span>
+                    </h2>
+                    <div className="head-meta">
+                      <span>{headMeta().live}</span>
+                      {headMeta().updated.length > 0 && <span>{headMeta().updated}</span>}
+                    </div>
+                  </div>
+                </>
+              )}
+              <div className="head-actions">
+                <button
+                  className="icon-btn"
+                  type="button"
+                  aria-label={text(ctx, "hyt.chat.head.search")}
+                  onClick={focusSearch}
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                    aria-hidden="true"
                   >
-                    <img src={headSource()} alt="" onError={() => setHeadBroken(true)} />
-                  </Show>
-                </Show>
-              </span>
-              <div class="head-text">
-                <h2 class="head-name">
-                  <span>{selected()?.name}</span>
-                  <span class="pill">{headKind()}</span>
-                </h2>
-                <div class="head-meta">
-                  <span>{headMeta().live}</span>
-                  <Show when={headMeta().updated.length > 0}>
-                    <span>{headMeta().updated}</span>
-                  </Show>
-                </div>
+                    <circle cx="11" cy="11" r="6.5" />
+                    <path d="m16 16 4 4" />
+                  </svg>
+                </button>
+                <button
+                  className="icon-btn"
+                  type="button"
+                  aria-label={text(ctx, "hyt.chat.head.refresh")}
+                  onClick={refresh}
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M20 12a8 8 0 1 1-2.4-5.7" />
+                    <path d="M20 4v4h-4" />
+                  </svg>
+                </button>
+                <button
+                  className="icon-btn"
+                  type="button"
+                  aria-label={text(ctx, "hyt.chat.head.info")}
+                  aria-expanded={infoOpen ? "true" : "false"}
+                  onClick={() => setInfoOpen(!infoOpen)}
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                    aria-hidden="true"
+                  >
+                    <circle cx="12" cy="12" r="8.5" />
+                    <path d="M12 11v5M12 8.2v.2" />
+                  </svg>
+                </button>
               </div>
-            </Show>
-            <div class="head-actions">
-              <button class="icon-btn" type="button" aria-label={text(ctx, "hyt.chat.head.search")} onClick={focusSearch}>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
-                  <circle cx="11" cy="11" r="6.5" />
-                  <path d="m16 16 4 4" />
-                </svg>
-              </button>
-              <button class="icon-btn" type="button" aria-label={text(ctx, "hyt.chat.head.refresh")} onClick={refresh}>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
-                  <path d="M20 12a8 8 0 1 1-2.4-5.7" />
-                  <path d="M20 4v4h-4" />
-                </svg>
-              </button>
-              <button
-                class="icon-btn"
-                type="button"
-                aria-label={text(ctx, "hyt.chat.head.info")}
-                aria-expanded={infoOpen() ? "true" : "false"}
-                onClick={() => setInfoOpen(!infoOpen())}
-              >
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
-                  <circle cx="12" cy="12" r="8.5" />
-                  <path d="M12 11v5M12 8.2v.2" />
-                </svg>
-              </button>
-            </div>
-          </header>
+            </header>
 
-          {/*
+            {/*
             凭据过期或被服务端踢下线时，本地历史仍能只读浏览，但发送一定失败。
             主界面也必须把这件事摆出来，否则用户只看到正常的会话列表。
-          */}
-          <Show when={(state()?.status.authError ?? "").length > 0}>
-            <div class="auth-banner" role="status">
-              <span>{text(ctx, "hyt.chat.state.auth.banner", { message: state()?.status.authError ?? "" })}</span>
-              <button class="ghost" type="button" onClick={() => setLoginOpen(true)}>
-                {text(ctx, "hyt.chat.rail.login")}
-              </button>
-            </div>
-          </Show>
+           */}
+            {(state()?.status.authError ?? "").length > 0 && (
+              <div className="auth-banner" role="status">
+                <span>
+                  {text(ctx, "hyt.chat.state.auth.banner", {
+                    message: state()?.status.authError ?? "",
+                  })}
+                </span>
+                <button className="ghost" type="button" onClick={() => setLoginOpen(true)}>
+                  {text(ctx, "hyt.chat.rail.login")}
+                </button>
+              </div>
+            )}
 
-          <MessageStream
+            <MessageStream
+              ctx={ctx}
+              messages={messages}
+              typing={state()?.typing.active ?? false}
+              hasMore={state()?.hasMore ?? false}
+              newMessageId={state()?.newMessageId ?? 0}
+              loadingMore={loadingMore}
+              focusId={focusId}
+              onFocusDone={() => setFocusId(undefined)}
+              onLatest={latest}
+              onLoadMore={loadMore}
+              avatars={avatarMap}
+              sessionId={selected()?.id ?? ""}
+              receiptVersion={state()?.receiptsVersion ?? 0}
+              onReceipts={(input) => props.client.receipts(input)}
+              onAvatars={loadAvatars}
+              onMedia={onMedia}
+              onMerge={onMerge}
+              onMergeMedia={onMergeMedia}
+              onOpenFile={reveal}
+              onOpenImage={openImage}
+              onMenu={messageMenu}
+              onProfile={(message, element) => profile.open(element, personOfMessage(message))}
+              onPersonMenu={(message, event) => personMenu(personOfMessage(message), event)}
+            />
+
+            <Composer
+              ctx={ctx}
+              sessionName={selected()?.name ?? ""}
+              value={draftText}
+              send={
+                state()?.send ?? {
+                  enabled: false,
+                  reason: "",
+                }
+              }
+              bridge={state()?.status.bridge ?? "missing"}
+              sending={sending}
+              members={state()?.members ?? []}
+              avatars={avatarMap}
+              draft={currentDraft()}
+              basis={messages.length}
+              notice={notice}
+              onInput={writeDraft}
+              onSend={send}
+              onPickMedia={pickAndSend}
+              onUseDraft={useDraft}
+              onIgnoreDraft={() => {
+                const draft = currentDraft()
+                if (draft !== undefined) setIgnoredDraft(draft.id)
+              }}
+              onRefresh={refresh}
+              focus={composerFocus}
+            />
+          </section>
+          <InfoPanel
             ctx={ctx}
-            messages={messages()}
-            typing={state()?.typing.active ?? false}
-            hasMore={state()?.hasMore ?? false}
-            newMessageId={state()?.newMessageId ?? 0}
-            loadingMore={loadingMore()}
-            focusId={focusId()}
-            onFocusDone={() => setFocusId(undefined)}
-            onLatest={latest}
-            onLoadMore={loadMore}
-            avatars={avatarMap()}
-            sessionId={selected()?.id ?? ""}
-            receiptVersion={state()?.receiptsVersion ?? 0}
-            onReceipts={(input) => props.client.receipts(input)}
-            onAvatars={loadAvatars}
-            onMedia={onMedia}
-            onMerge={onMerge}
-            onMergeMedia={onMergeMedia}
+            session={selected()}
+            directory={state()?.members ?? []}
+            messages={messages}
+            avatars={avatarMap}
+            open={infoOpen}
+            onClose={() => setInfoOpen(false)}
             onOpenFile={reveal}
-            onOpenImage={openImage}
-            onMenu={messageMenu}
-            onProfile={(message, element) => profile.open(element, personOfMessage(message))}
-            onPersonMenu={(message, event) => personMenu(personOfMessage(message), event)}
           />
-
-          <Composer
-            ctx={ctx}
-            sessionName={selected()?.name ?? ""}
-            value={draftText()}
-            send={state()?.send ?? { enabled: false, reason: "" }}
-            bridge={state()?.status.bridge ?? "missing"}
-            sending={sending()}
-            members={state()?.members ?? []}
-            avatars={avatarMap()}
-            draft={currentDraft()}
-            basis={messages().length}
-            notice={notice()}
-            onInput={writeDraft}
-            onSend={send}
-            onPickMedia={pickAndSend}
-            onUseDraft={useDraft}
-            onIgnoreDraft={() => {
-              const draft = currentDraft()
-              if (draft !== undefined) setIgnoredDraft(draft.id)
-            }}
-            onRefresh={refresh}
-            focus={composerFocus()}
-          />
-        </section>
-
-        <InfoPanel
+        </>
+      ) : loginOpen || phase() === "no-account" ? (
+        <LoginPage
           ctx={ctx}
-          session={selected()}
-          directory={state()?.members ?? []}
-          messages={messages()}
-          avatars={avatarMap()}
-          open={infoOpen()}
-          onClose={() => setInfoOpen(false)}
-          onOpenFile={reveal}
+          client={props.client}
+          detail={state()?.status.detail ?? ""}
+          initialError={state()?.status.authError ?? ""}
+          defaultUser={state()?.status.credentialUser ?? ""}
+          onCancel={blank() ? undefined : () => setLoginOpen(false)}
+          onLoggedIn={() => setLoginOpen(false)}
         />
-      </Show>
+      ) : (
+        <Blank
+          ctx={ctx}
+          phase={phase()}
+          detail={state()?.status.detail ?? ""}
+          authError={state()?.status.authError ?? ""}
+          credential={state()?.status.credential ?? "missing"}
+          onRetry={refresh}
+          onSettings={() => ctx.layout.settings()}
+          onLogin={() => setLoginOpen(true)}
+          onLogout={state()?.status.credential === "saved" ? () => void logout() : undefined}
+        />
+      )}
 
       <MenuLayer ctx={ctx} menu={menu} />
       <ProfileCard ctx={ctx} profile={profile} onOpenSession={openSession} onCopy={copy} />
@@ -876,21 +1038,19 @@ export function ChatPage(props: {
   )
 
   /** 头像地址会随会话切换和头像表刷新变化，一变化就允许重新解码。 */
-  createEffect(() => {
+  useEffect(() => {
     headAvatar()
     setHeadBroken(false)
-  })
-
+  }, [])
   function headSource() {
-    return headBroken() ? undefined : headAvatar()
+    return headBroken ? undefined : headAvatar()
   }
-
   function headAvatar() {
     const session = selected()
     if (session === undefined || session.group) return undefined
     const path = session.avatar
     if (path.length === 0) return undefined
-    const value = avatarMap()[path]
+    const value = avatarMap[path]
     return value === undefined || value.length === 0 ? undefined : value
   }
 }
@@ -915,7 +1075,6 @@ function messageKey(message: MessageRow) {
       : `${message.receipt.available ? 1 : 0}:${message.receipt.read}:${message.receipt.unread}`,
   ].join("\u0001")
 }
-
 function sessionKey(session: SessionRow) {
   return [
     session.id,
@@ -929,7 +1088,6 @@ function sessionKey(session: SessionRow) {
     session.members.map((member) => `${member.name}\u0000${member.headPath}`).join("/"),
   ].join("\u0001")
 }
-
 function reasonLabel(ctx: Context, reason: string) {
   if (reason === "empty") return text(ctx, "hyt.chat.composer.empty")
   if (reason === "not-allowed") return text(ctx, "hyt.chat.composer.disabled.notAllowed")

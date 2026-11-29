@@ -513,7 +513,7 @@ function SessionRow(props: {
       >
         <Icon name="bubble-5" className="size-4 shrink-0 text-[var(--color-icon-secondary)]" />
         <span
-          ref={label}
+          ref={(el) => { if (el) label = el }}
           data-slot="replica-row-title"
           dir="auto"
           className="min-w-0 flex-1 outline-none"

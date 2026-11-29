@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { ComponentProps } from "react"
 import { syncSpinPhase } from "../../hooks/spin-phase"
-export function Loader({ className, classList, width, height, ...rest }: ComponentProps<"svg">) {
+export function Loader({ className, width, height, ...rest }: ComponentProps<"svg">) {
   return (
     <svg
       {...rest}

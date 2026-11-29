@@ -1,6 +1,5 @@
 /** @jsxImportSource react */
-import { Accessor } from "@aicraft/ui/react"
-import { createStore } from "@aicraft/ui/react"
+import { Accessor, createStore } from "@aicraft/ui/react"
 import { Loader } from "@aicraft/ui/loader"
 import { createKeyed, createLatest, usePlugin } from "@aicraft/aix/gui"
 import { OfficePages, type PaintPage, type ScrollToPage } from "./pages"

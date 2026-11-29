@@ -1,9 +1,7 @@
 /** @jsxImportSource react */
 import { type DiffLineAnnotation, type SelectedLineRange } from "@pierre/diffs"
 import { JSX, useEffect, useMemo, useState } from "react"
-import { Accessor } from "@aicraft/ui/react"
-import { createStore } from "@aicraft/ui/react"
-import { render } from "@aicraft/ui/react"
+import { Accessor, createStore, render } from "@aicraft/ui/react"
 import { useI18n } from "@aicraft/ui/context/i18n"
 import { createHoverCommentUtility } from "../pierre/comment-hover"
 import { cloneSelectedLineRange, formatSelectedLineLabel, lineInSelectedRange } from "../pierre/selection-bridge"

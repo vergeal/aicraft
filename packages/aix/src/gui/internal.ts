@@ -8,7 +8,7 @@ import type { Live } from "./core.js"
 import type { PanelFrame } from "./solid.js"
 
 /** The host provides this around every contribution it renders and in the plugin's setup. `usePlugin` reads it. */
-export const PluginContext = createContext<Context>()
+export const PluginContext = createContext<Context | null>(null)
 
 /**
  * Marks a scope that ends before the plugin does, such as a `createKeyed` run. The host disposes at once a
@@ -17,10 +17,10 @@ export const PluginContext = createContext<Context>()
 export const LifetimeContext = createContext<{
   /** The scope has ended. */
   readonly ended: boolean
-}>()
+} | null>(null)
 
 /** The host provides this around panel renders. `usePanel` reads it. */
-export const PanelContext = createContext<PanelFrame>()
+export const PanelContext = createContext<PanelFrame | null>(null)
 
 /** The host provides this around a panel it shows in a narrow-screen drawer (`MobileView.kind` `"drawer"`). */
 export const DrawerContext = createContext<{
@@ -35,7 +35,7 @@ export const DrawerContext = createContext<{
     /** The element that receives focus when the back control returns to the drawer's view. */
     readonly trigger: HTMLElement
   }) => void
-}>()
+} | null>(null)
 const live = Symbol.for("aicraft.plugin.live")
 
 /**

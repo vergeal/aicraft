@@ -105,7 +105,7 @@ function RowVisual(props: { visual: NonNullable<BetaNote["visual"]>; label?: str
   return (
     // Inline, so the host's unlayered control-slot width cannot collapse the space before the visual mounts.
     <div
-      ref={slot}
+      ref={(el) => { if (el) slot = el }}
       data-slot="settings-row-control"
       style={{
         width: "120px",

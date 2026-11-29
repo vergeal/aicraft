@@ -15,9 +15,9 @@ export function TruncatedText(props: { text: string; class?: string }) {
   return (
     <Tooltip
       value={<span dir="auto">{props.text}</span>}
-      disabled={!store.truncated}
+      disabled={!snapshot(store).truncated}
       // Focusable only while there is more to reveal; a -1 would still let a click focus the name.
-      triggerTabIndex={store.truncated ? 0 : undefined}
+      triggerTabIndex={snapshot(store).truncated ? 0 : undefined}
       className={`truncated-text ${props.class ?? ""}`}
       contentClass="truncated-text-tooltip"
     >

@@ -1,7 +1,6 @@
 import { useCommand } from "@/shell/commands/command"
 import { useLanguage } from "@/runtime/i18n/language"
-import { useSettingsSurface } from "./surface"
-import type { SettingsRootTab } from "./surface"
+import { SettingsRootTab, useSettingsSurface } from "./surface"
 
 export const settingsOpenCommand = { id: "settings.open", keybind: "mod+comma" }
 

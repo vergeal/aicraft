@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
-import { ComponentProps, createContext, useContext, useEffect, useMemo } from "react"
+import { ComponentProps, createContext, useContext, useEffect, useMemo, useState } from "react"
 import { motionTuning } from "../../motion-tuning"
 import { attachGeneratedAvatar } from "./animation"
 import { generateProjectIcon, GENERATED_PROJECT_ICON_STYLE, type GeneratedProjectIcon } from "./generated"
@@ -137,7 +137,6 @@ export function ProjectAvatar({
   unread,
   generated,
   className,
-  classList,
   style,
   ...rest
 }: ProjectAvatarProps) {
@@ -147,10 +146,7 @@ export function ProjectAvatar({
       {...rest}
       data-component="project-avatar-v2"
       data-unread={unread ? "" : undefined}
-      className={clsx({
-        ...classList,
-        [className ?? ""]: !!className,
-      })}
+      className={clsx(className)}
       style={style}
     >
       <div
@@ -194,5 +190,5 @@ function GeneratedAvatar(props: { seed: string }) {
       if (store && !stored()) store.remember(props.seed, icon)
     }, [icon])
   }, [])
-  return <canvas ref={canvas} data-slot="project-avatar-generated" aria-hidden="true" />
+  return <canvas ref={(el) => { if (el) canvas = el }} data-slot="project-avatar-generated" aria-hidden="true" />
 }

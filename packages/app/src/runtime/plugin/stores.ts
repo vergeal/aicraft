@@ -114,7 +114,7 @@ export function persistedHandle<T extends object>(input: {
       write(() =>
         input.set(
           produce((draft) => {
-            // SAFETY: Solid's produce draft is writable recursively; schema readonly fields constrain readers, not drafts.
+            // SAFETY: an immer draft is writable recursively; schema readonly fields constrain readers, not drafts.
             const returned = mutate(draft as Mutable<T>)
             if (returned !== undefined)
               throw new Error("Persisted.update must not return a value. Use set(next) to replace the value.")

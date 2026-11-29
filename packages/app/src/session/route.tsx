@@ -1,9 +1,7 @@
 /** @jsxImportSource react */
 import { useEffect, useMemo } from "react"
-import { ParentProps, ErrorBoundary } from "@aicraft/ui/react"
+import { ErrorBoundary, ParentProps, createStore } from "@aicraft/ui/react"
 import { useParams } from "react-router"
-import { createStore, ErrorBoundary } from "@aicraft/ui/react"
-import { ErrorBoundary } from "@aicraft/ui/react"
 import { DataProvider } from "@aicraft/session-ui/context"
 import { SessionUserMessage } from "@aicraft/session-ui/message"
 import { TextShimmer } from "@aicraft/ui/text-shimmer"

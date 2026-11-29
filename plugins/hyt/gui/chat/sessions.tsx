@@ -1,5 +1,6 @@
+/** @jsxImportSource react */
 import type { Context } from "@aicraft/aix/gui"
-import { For, Show, createMemo } from "solid-js"
+import { useMemo } from "react"
 import type { DraftRow, SearchHit, SessionRow } from "./contract.js"
 import { text } from "./i18n.js"
 import type { MenuTarget } from "./menu.js"
@@ -43,50 +44,75 @@ export function Rail(props: {
   onLogout: () => void
 }) {
   const searching = () => props.query.trim().length > 0
-  const draftSessions = createMemo(() => new Set(props.drafts.map((draft) => draft.sessionId)))
+  const draftSessions = useMemo(() => new Set(props.drafts.map((draft) => draft.sessionId)), [])
 
   /** 按天插入日期行：相邻两条会话跨天时才插，不重复写同一个日期。 */
-  const rows = createMemo(() => {
-    const rows: ({ kind: "day"; label: string } | { kind: "entry"; session: SessionRow })[] = []
+  const rows = useMemo(() => {
+    const rows: (
+      | {
+          kind: "day"
+          label: string
+        }
+      | {
+          kind: "entry"
+          session: SessionRow
+        }
+    )[] = []
     let current = ""
     for (const session of props.sessions) {
       const label = dayLabel(props.ctx, session.lastAt)
       if (label !== current) {
-        rows.push({ kind: "day", label })
+        rows.push({
+          kind: "day",
+          label,
+        })
         current = label
       }
-      rows.push({ kind: "entry", session })
+      rows.push({
+        kind: "entry",
+        session,
+      })
     }
     return rows
-  })
-
+  }, [])
   const label = (session: SessionRow) => {
-    const parts = [session.name, session.group ? text(props.ctx, "hyt.chat.sessions.group") : text(props.ctx, "hyt.chat.sessions.direct")]
-    if (session.unread > 0) parts.push(text(props.ctx, "hyt.chat.entry.unread", { count: session.unread }))
+    const parts = [
+      session.name,
+      session.group ? text(props.ctx, "hyt.chat.sessions.group") : text(props.ctx, "hyt.chat.sessions.direct"),
+    ]
+    if (session.unread > 0)
+      parts.push(
+        text(props.ctx, "hyt.chat.entry.unread", {
+          count: session.unread,
+        }),
+      )
     if (session.atMe) parts.push(text(props.ctx, "hyt.chat.entry.atMe"))
-    if (draftSessions().has(session.id)) parts.push(text(props.ctx, "hyt.chat.entry.draft"))
+    if (draftSessions.has(session.id)) parts.push(text(props.ctx, "hyt.chat.entry.draft"))
     parts.push(rowTime(props.ctx, session.lastAt))
     return parts.filter((part) => part.length > 0).join("，")
   }
-
   return (
-    <aside class="rail" aria-label={text(props.ctx, "hyt.chat.rail.label")}>
-      <div class="brand">
-        <div class="brand-text">
-          <h1 class="brand-name">{text(props.ctx, "hyt.chat.brand.name")}</h1>
-          <div class="brand-sub">{props.today}</div>
+    <aside className="rail" aria-label={text(props.ctx, "hyt.chat.rail.label")}>
+      <div className="brand">
+        <div className="brand-text">
+          <h1 className="brand-name">{text(props.ctx, "hyt.chat.brand.name")}</h1>
+          <div className="brand-sub">{props.today}</div>
         </div>
-        <Show when={props.unread > 0}>
-          <div class="brand-tools">
-            <span class="brand-count">{text(props.ctx, "hyt.chat.unread.total", { count: props.unread })}</span>
-            <button class="brand-readall" type="button" onClick={() => props.onMarkAllRead()}>
+        {props.unread > 0 && (
+          <div className="brand-tools">
+            <span className="brand-count">
+              {text(props.ctx, "hyt.chat.unread.total", {
+                count: props.unread,
+              })}
+            </span>
+            <button className="brand-readall" type="button" onClick={() => props.onMarkAllRead()}>
               {text(props.ctx, "hyt.chat.readall")}
             </button>
           </div>
-        </Show>
+        )}
       </div>
 
-      <div class="search">
+      <div className="search">
         <input
           type="search"
           placeholder={text(props.ctx, "hyt.chat.search.placeholder")}
@@ -102,161 +128,156 @@ export function Rail(props: {
         <kbd>{text(props.ctx, "hyt.chat.search.shortcut")}</kbd>
       </div>
 
-      <div class="hits" hidden={!searching()}>
-        <div class="hits-head">
+      <div className="hits" hidden={!searching()}>
+        <div className="hits-head">
           <span>
             {searching() && !props.searching
-              ? text(props.ctx, "hyt.chat.search.result", { count: props.hits.length })
+              ? text(props.ctx, "hyt.chat.search.result", {
+                  count: props.hits.length,
+                })
               : text(props.ctx, "hyt.chat.search.searching")}
           </span>
           <span>{text(props.ctx, "hyt.chat.search.esc")}</span>
         </div>
 
-        <Show when={!props.searching}>
-          <For each={props.hits}>
-            {(hit) => (
-              <button class="hit" type="button" onClick={() => props.onSelect(hit.sessionId, hit.message.id)}>
-                <span class="hit-head">
-                  <span class="hit-name">{hit.sessionName}</span>
-                  <span class="hit-time">{rowTime(props.ctx, hit.message.createdAt)}</span>
+        {!props.searching && (
+          <>
+            {props.hits.map((hit) => (
+              <button className="hit" type="button" onClick={() => props.onSelect(hit.sessionId, hit.message.id)}>
+                <span className="hit-head">
+                  <span className="hit-name">{hit.sessionName}</span>
+                  <span className="hit-time">{rowTime(props.ctx, hit.message.createdAt)}</span>
                 </span>
-                <span class="hit-text">
+                <span className="hit-text">
                   <Snippet text={snippetOf(props.ctx, hit)} query={props.query} />
                 </span>
               </button>
+            ))}
+            {props.hits.length === 0 && props.query.trim().length > 0 && (
+              <div className="search-empty">
+                <strong>{text(props.ctx, "hyt.chat.search.empty")}</strong>
+                {text(props.ctx, "hyt.chat.search.noMore.hint")}
+              </div>
             )}
-          </For>
-
-          <Show when={props.hits.length === 0 && props.query.trim().length > 0}>
-            <div class="search-empty">
-              <strong>{text(props.ctx, "hyt.chat.search.empty")}</strong>
-              {text(props.ctx, "hyt.chat.search.noMore.hint")}
-            </div>
-          </Show>
-          <Show when={props.hits.length > 0}>
-            <div class="search-empty">
-              <strong>{text(props.ctx, "hyt.chat.search.noMore")}</strong>
-              {text(props.ctx, "hyt.chat.search.noMore.hint")}
-            </div>
-          </Show>
-        </Show>
+            {props.hits.length > 0 && (
+              <div className="search-empty">
+                <strong>{text(props.ctx, "hyt.chat.search.noMore")}</strong>
+                {text(props.ctx, "hyt.chat.search.noMore.hint")}
+              </div>
+            )}
+          </>
+        )}
       </div>
 
-      <div class="ledger" hidden={searching()}>
-        <Show
-          when={props.sessions.length > 0}
-          fallback={
-            <div class="search-empty">
-              <strong>{text(props.ctx, "hyt.chat.sessions.empty")}</strong>
-            </div>
-          }
-        >
-          <For each={rows()}>
-            {(row) =>
-              row.kind === "day" ? (
-                <div class="day">{row.label}</div>
-              ) : (
-                <button
-                  class="entry"
-                  type="button"
-                  aria-current={row.session.id === props.selected ? "true" : undefined}
-                  data-unread={row.session.unread > 0 ? "true" : undefined}
-                  aria-label={label(row.session)}
-                  onClick={() => props.onSelect(row.session.id)}
-                  onContextMenu={(event) => props.onMenu(row.session, event)}
-                  onKeyDown={(event) => {
-                    if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
-                      event.preventDefault()
-                      props.onMenu(row.session, event.currentTarget)
-                    }
+      <div className="ledger" hidden={searching()}>
+        {props.sessions.length > 0 ? (
+          rows.map((row) =>
+            row.kind === "day" ? (
+              <div className="day">{row.label}</div>
+            ) : (
+              <button
+                className="entry"
+                type="button"
+                aria-current={row.session.id === props.selected ? "true" : undefined}
+                data-unread={row.session.unread > 0 ? "true" : undefined}
+                aria-label={label(row.session)}
+                onClick={() => props.onSelect(row.session.id)}
+                onContextMenu={(event) => props.onMenu(row.session, event)}
+                onKeyDown={(event) => {
+                  if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
+                    event.preventDefault()
+                    props.onMenu(row.session, event.currentTarget)
+                  }
+                }}
+              >
+                {/* 头像单独响应点击与右键；键盘用户走会话菜单里的「打开资料」。 */}
+                <span
+                  className="entry-face"
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    props.onProfile(row.session, event.currentTarget)
+                  }}
+                  onContextMenu={(event) => {
+                    event.preventDefault()
+                    event.stopPropagation()
+                    props.onPersonMenu(row.session, event)
                   }}
                 >
-                  {/* 头像单独响应点击与右键；键盘用户走会话菜单里的「打开资料」。 */}
-                  <span
-                    class="entry-face"
-                    onClick={(event) => {
-                      event.stopPropagation()
-                      props.onProfile(row.session, event.currentTarget)
-                    }}
-                    onContextMenu={(event) => {
-                      event.preventDefault()
-                      event.stopPropagation()
-                      props.onPersonMenu(row.session, event)
-                    }}
-                  >
-                    <Show
-                      when={row.session.group}
-                      fallback={
-                        <Face
-                          name={row.session.members[0]?.name ?? row.session.name}
-                          src={avatarOf(props.avatars, row.session.avatar)}
-                        />
-                      }
-                    >
-                      <GroupFace />
-                    </Show>
+                  {row.session.group ? (
+                    <GroupFace />
+                  ) : (
+                    <Face
+                      name={row.session.members[0]?.name ?? row.session.name}
+                      src={avatarOf(props.avatars, row.session.avatar)}
+                    />
+                  )}
+                </span>
+                <span className="entry-text">
+                  <span className="entry-head">
+                    {row.session.group ? <GroupGlyph /> : <DirectGlyph />}
+                    <span className="entry-name">{row.session.name}</span>
+                    <span className="entry-time">{rowTime(props.ctx, row.session.lastAt)}</span>
                   </span>
-                  <span class="entry-text">
-                    <span class="entry-head">
-                      {row.session.group ? <GroupGlyph /> : <DirectGlyph />}
-                      <span class="entry-name">{row.session.name}</span>
-                      <span class="entry-time">{rowTime(props.ctx, row.session.lastAt)}</span>
+                  <span className="entry-line">
+                    <span className="entry-preview">
+                      {draftSessions.has(row.session.id) && (
+                        <span className="draft-mark">{text(props.ctx, "hyt.chat.ai.drafts")}</span>
+                      )}
+                      {row.session.unread > 0 ? <span className="hl">{row.session.preview}</span> : row.session.preview}
                     </span>
-                    <span class="entry-line">
-                      <span class="entry-preview">
-                        <Show when={draftSessions().has(row.session.id)}>
-                          <span class="draft-mark">{text(props.ctx, "hyt.chat.ai.drafts")}</span>
-                        </Show>
-                        <Show when={row.session.unread > 0} fallback={row.session.preview}>
-                          <span class="hl">{row.session.preview}</span>
-                        </Show>
+                    {row.session.atMe && (
+                      <span className="badge" aria-hidden="true">
+                        @
                       </span>
-                      <Show when={row.session.atMe}>
-                        <span class="badge" aria-hidden="true">
-                          @
-                        </span>
-                      </Show>
-                      <Show when={!row.session.atMe && row.session.unread > 0}>
-                        <span class="badge badge--count" aria-hidden="true">
-                          {row.session.unread > 99 ? "99+" : row.session.unread}
-                        </span>
-                      </Show>
-                    </span>
+                    )}
+                    {!row.session.atMe && row.session.unread > 0 && (
+                      <span className="badge badge--count" aria-hidden="true">
+                        {row.session.unread > 99 ? "99+" : row.session.unread}
+                      </span>
+                    )}
                   </span>
-                </button>
-              )
-            }
-          </For>
-        </Show>
+                </span>
+              </button>
+            ),
+          )
+        ) : (
+          <div className="search-empty">
+            <strong>{text(props.ctx, "hyt.chat.sessions.empty")}</strong>
+          </div>
+        )}
       </div>
 
-      <div class="rail-foot">
+      <div className="rail-foot">
         {text(props.ctx, "hyt.chat.rail.foot")}
-        <Show when={draftSessions().size > 0}>
-          {" · "}
-          <strong>{text(props.ctx, "hyt.chat.rail.drafts", { count: draftSessions().size })}</strong>
-        </Show>
-        <Show
-          when={props.credential === "saved"}
-          fallback={
-            <>
-              {" · "}
-              <button type="button" onClick={() => props.onLogin()}>
-                {text(props.ctx, "hyt.chat.rail.login")}
-              </button>
-            </>
-          }
-        >
-          {" · "}
-          <button type="button" disabled={props.loggingOut} onClick={() => props.onLogout()}>
-            {text(props.ctx, "hyt.chat.rail.logout")}
-          </button>
-        </Show>
+        {draftSessions.size > 0 && (
+          <>
+            {" · "}
+            <strong>
+              {text(props.ctx, "hyt.chat.rail.drafts", {
+                count: draftSessions.size,
+              })}
+            </strong>
+          </>
+        )}
+        {props.credential === "saved" ? (
+          <>
+            {" · "}
+            <button type="button" disabled={props.loggingOut} onClick={() => props.onLogout()}>
+              {text(props.ctx, "hyt.chat.rail.logout")}
+            </button>
+          </>
+        ) : (
+          <>
+            {" · "}
+            <button type="button" onClick={() => props.onLogin()}>
+              {text(props.ctx, "hyt.chat.rail.login")}
+            </button>
+          </>
+        )}
       </div>
     </aside>
   )
 }
-
 
 /** 命中的一行：正文优先，附件退到文件名，再退到类型说明。 */
 function snippetOf(ctx: Context, hit: SearchHit) {
@@ -281,39 +302,58 @@ function snippetOf(ctx: Context, hit: SearchHit) {
 
 /** 命中片段里把查询词包进 `<mark>`，大小写不敏感。 */
 function Snippet(props: { text: string; query: string }) {
-  const parts = createMemo(() => {
+  const parts = useMemo(() => {
     const body = props.text
     const needle = props.query.trim()
-    if (needle.length === 0) return [{ body, hit: false }]
+    if (needle.length === 0)
+      return [
+        {
+          body,
+          hit: false,
+        },
+      ]
     const lower = body.toLowerCase()
     const target = needle.toLowerCase()
-    const out: { body: string; hit: boolean }[] = []
+    const out: {
+      body: string
+      hit: boolean
+    }[] = []
     let at = 0
     for (;;) {
       const found = lower.indexOf(target, at)
       if (found < 0) {
-        if (at < body.length) out.push({ body: body.slice(at), hit: false })
+        if (at < body.length)
+          out.push({
+            body: body.slice(at),
+            hit: false,
+          })
         break
       }
-      if (found > at) out.push({ body: body.slice(at, found), hit: false })
-      out.push({ body: body.slice(found, found + target.length), hit: true })
+      if (found > at)
+        out.push({
+          body: body.slice(at, found),
+          hit: false,
+        })
+      out.push({
+        body: body.slice(found, found + target.length),
+        hit: true,
+      })
       at = found + target.length
     }
     return out
-  })
-
-  return (
-    <>
-      <For each={parts()}>
-        {(part) => (part.hit ? <mark>{part.body}</mark> : part.body)}
-      </For>
-    </>
-  )
+  }, [])
+  return <>{parts.map((part) => (part.hit ? <mark>{part.body}</mark> : part.body))}</>
 }
-
 function GroupGlyph() {
   return (
-    <svg class="entry-kind" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+    <svg
+      className="entry-kind"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.4"
+      aria-hidden="true"
+    >
       <circle cx="6" cy="5.5" r="2.3" />
       <path d="M2 13c0-2.2 1.8-3.5 4-3.5s4 1.3 4 3.5" />
       <circle cx="11.6" cy="6" r="1.8" />
@@ -321,10 +361,16 @@ function GroupGlyph() {
     </svg>
   )
 }
-
 function DirectGlyph() {
   return (
-    <svg class="entry-kind" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+    <svg
+      className="entry-kind"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.4"
+      aria-hidden="true"
+    >
       <circle cx="8" cy="5.5" r="2.6" />
       <path d="M3.2 13.5c0-2.6 2.1-4.2 4.8-4.2s4.8 1.6 4.8 4.2" />
     </svg>

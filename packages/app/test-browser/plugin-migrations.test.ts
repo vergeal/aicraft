@@ -1,5 +1,6 @@
+/** @jsxImportSource react */
 import { expect, test } from "bun:test"
-import { createRoot } from "solid-js"
+import { createRoot } from "@aicraft/ui/react"
 import { BuiltinPanel, type BuiltinStoreDeclaration } from "@aicraft/aix/gui/builtin"
 import type { Platform } from "@/runtime/platform/platform"
 import { Persist, persisted, removePersisted } from "@/runtime/persistence/storage"
@@ -18,8 +19,9 @@ const web: Platform = {
   notify: async () => undefined,
   openDirectoryPickerDialog: async () => null,
 }
-
-const renamedDiff = { diffStyle: "unified" }
+const renamedDiff = {
+  diffStyle: "unified",
+}
 
 // Every key and id a built-in stored under an older name, and the home it reaches. Each row fails without its mapping.
 test.each([
@@ -28,7 +30,14 @@ test.each([
     home: () =>
       imported("review", "diff", review.stores.diff, "aicraft.global.dat:plugin.review.diff", [
         ["aicraft.global.dat:extension.review.diff", renamedDiff],
-        ["layout", { review: { diffStyle: "split" } }],
+        [
+          "layout",
+          {
+            review: {
+              diffStyle: "split",
+            },
+          },
+        ],
       ]),
     expected: renamedDiff,
   },
@@ -37,10 +46,26 @@ test.each([
     name: "layout review.diffStyle, from the unprefixed layout when the newer one lacks it → plugin.review.diff",
     home: () =>
       imported("review", "diff", review.stores.diff, "aicraft.global.dat:plugin.review.diff", [
-        ["aicraft.global.dat:layout", { fileTree: { opened: true } }],
-        ["layout", { review: { diffStyle: "unified" } }],
+        [
+          "aicraft.global.dat:layout",
+          {
+            fileTree: {
+              opened: true,
+            },
+          },
+        ],
+        [
+          "layout",
+          {
+            review: {
+              diffStyle: "unified",
+            },
+          },
+        ],
       ]),
-    expected: { diffStyle: "unified" },
+    expected: {
+      diffStyle: "unified",
+    },
   },
   {
     name: "Preferences releaseNotes → plugin.updater.releaseNotes",
@@ -50,35 +75,66 @@ test.each([
         "releaseNotes",
         updater.stores.releaseNotes,
         "aicraft.global.dat:plugin.updater.releaseNotes",
-        [["settings.v3", { general: { releaseNotes: false } }]],
+        [
+          [
+            "settings.v3",
+            {
+              general: {
+                releaseNotes: false,
+              },
+            },
+          ],
+        ],
       ),
-    expected: { enabled: false },
+    expected: {
+      enabled: false,
+    },
   },
   {
     name: "Preferences mobileDiffWrap → plugin.review.mobileDiff",
     home: () =>
       imported("review", "mobileDiff", review.stores.mobileDiff, "aicraft.global.dat:plugin.review.mobileDiff", [
-        ["settings.v3", { general: { mobileDiffWrap: false } }],
+        [
+          "settings.v3",
+          {
+            general: {
+              mobileDiffWrap: false,
+            },
+          },
+        ],
       ]),
-    expected: { wrap: false },
+    expected: {
+      wrap: false,
+    },
   },
   {
     name: "What's New highlights.v1 → plugin.updater.seen",
     home: () =>
       imported("updater", "seen", updater.stores.seen, "aicraft.global.dat:plugin.updater.seen", [
-        ["highlights.v1", { version: "2.0.20" }],
+        [
+          "highlights.v1",
+          {
+            version: "2.0.20",
+          },
+        ],
       ]),
-    expected: { version: "2.0.20" },
+    expected: {
+      version: "2.0.20",
+    },
   },
   {
     name: "keybind summary.toggle, the details plugin's earlier id → details.toggle",
     home: () => renamed([["summary.toggle", "f7"]]),
-    expected: { "details.toggle": "f7" },
+    expected: {
+      "details.toggle": "f7",
+    },
   },
   {
     name: "keybind session.summary.toggle, from before plugins → details.toggle",
     home: () => renamed([["session.summary.toggle", "f8"]]),
-    expected: { "details.toggle": "f8" },
+    expected: {
+      "details.toggle": "f8",
+    },
   },
   {
     name: "panel key context, from before plugins → context:main",
@@ -88,12 +144,10 @@ test.each([
 ])("$name", (row) => {
   expect(row.home()).toEqual(row.expected)
 })
-
 test("the import from before the plugin rename leaves the old key for builds that still read it", () => {
   imported("review", "diff", review.stores.diff, "aicraft.global.dat:plugin.review.diff", [
     ["aicraft.global.dat:extension.review.diff", renamedDiff],
   ])
-
   expect(JSON.parse(localStorage.getItem("aicraft.global.dat:extension.review.diff") ?? "null")).toEqual(renamedDiff)
 })
 
@@ -119,14 +173,12 @@ function imported(
     )
     dispose()
   })
-
   return JSON.parse(localStorage.getItem(home) ?? "null")
 }
 
 /** Runs the keybind migration over these stored overrides and returns the overrides it leaves. */
 function renamed(stored: readonly (readonly [string, string])[]) {
   const keybinds = new Map(stored)
-
   const dispose = createRoot((dispose) => {
     migrateKeybinds({
       ready: () => true,
@@ -136,28 +188,34 @@ function renamed(stored: readonly (readonly [string, string])[]) {
         reset: (id: string) => keybinds.delete(id),
       },
     })
-
     return dispose
   })
-
   dispose()
-
   return Object.fromEntries(keybinds)
 }
 
 /** The panels the context plugin's setup contributes, as the host lists them. */
 function contextPanels() {
-  const panels: { plugin: string; value: BuiltinPanel }[] = []
-
+  const panels: {
+    plugin: string
+    value: BuiltinPanel
+  }[] = []
   const fake = {
     t: (key: string) => key,
-    add: (registry: { readonly id: string }, item: () => BuiltinPanel) => {
-      if (registry.id === BuiltinPanel.id) panels.push({ plugin: "context", value: item() })
-
+    add: (
+      registry: {
+        readonly id: string
+      },
+      item: () => BuiltinPanel,
+    ) => {
+      if (registry.id === BuiltinPanel.id)
+        panels.push({
+          plugin: "context",
+          value: item(),
+        })
       return () => undefined
     },
   }
-
   createRoot((dispose) => {
     // SAFETY: this setup reads only `t` and `add`, and contributes its panel in the reactive form, a function returning
     // it, which `add` calls for the panel registry only.
@@ -165,6 +223,5 @@ function contextPanels() {
     contextSetup(fake as unknown as Parameters<typeof contextSetup>[0])
     dispose()
   })
-
   return panels
 }

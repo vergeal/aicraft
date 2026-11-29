@@ -1,7 +1,8 @@
+/** @jsxImportSource react */
+import { createPortal } from "react-dom"
 import type { PluginInfo, SessionMessageInfo } from "@aicraft/client/promise"
 import { DialogProvider } from "@aicraft/ui/context/dialog"
 import { Menu } from "@aicraft/ui/menu"
-import { Toast } from "@aicraft/ui/toast"
 import {
   Panel,
   type Appearance,
@@ -20,21 +21,8 @@ import {
   type Workspaces,
 } from "@aicraft/aix/gui"
 import type { BuiltinLayout, BuiltinLocale } from "@aicraft/aix/gui/builtin"
-import {
-  createComponent,
-  createMemo,
-  createRoot,
-  createSignal,
-  ErrorBoundary,
-  getOwner,
-  onCleanup,
-  runWithOwner,
-  Show,
-  type ParentProps,
-} from "solid-js"
-import { createStore, produce } from "solid-js/store"
+import { ErrorBoundary, ParentProps, createRoot, createStore, render, runWithOwner } from "@aicraft/ui/react"
 import { Schema } from "effect"
-import { render } from "solid-js/web"
 import { PlatformProvider, type Platform } from "@/runtime/platform/platform"
 import { Persist, persisted } from "@/runtime/persistence/storage"
 import { ServerScope } from "@/runtime/server/scope"
@@ -53,7 +41,6 @@ import { LanguageProvider } from "../src/runtime/i18n/language"
 import { ExtensionPlugins } from "../src/runtime/plugin/extension-plugins"
 import { SessionPluginPills } from "../src/session/composer/plugin-pills"
 import { ui } from "../src/runtime/plugin/ui"
-
 export {
   bindPlugin,
   usePlugin,
@@ -68,22 +55,28 @@ export {
   Store,
   Theme,
 } from "@aicraft/aix/gui"
-
 export { Schema }
-
 type PluginHost = ReturnType<typeof usePluginHost>
 
 /** What the app interface hands the real host APIs when it mounts. */
 type Interface = Parameters<ReturnType<typeof createHostApis>["attach"]>[0]
 
 /** The host APIs a mounted fixture created, once it rendered. */
-type Captured = { apis?: ReturnType<typeof createHostApis> }
+type Captured = {
+  apis?: ReturnType<typeof createHostApis>
+}
 
 /** A value the fixture's storage holds as JSON. */
-type Json = string | number | boolean | null | readonly Json[] | { readonly [key: string]: Json }
-
+type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | readonly Json[]
+  | {
+      readonly [key: string]: Json
+    }
 export { createComponent, createMemo, createRoot, createSignal, getOwner, onCleanup, runWithOwner }
-
 const layout: BuiltinLayout = {
   narrow: () => false,
   ready: () => true,
@@ -93,28 +86,57 @@ const layout: BuiltinLayout = {
   hide() {},
   state: () => "closed",
   stored: () => [],
-  side: { opened: () => false, toggle() {}, menu: () => [], width: () => undefined, resize() {} },
-  sidebar: { opened: () => true },
-  scroll: { get: () => undefined, set() {} },
+  side: {
+    opened: () => false,
+    toggle() {},
+    menu: () => [],
+    width: () => undefined,
+    resize() {},
+  },
+  sidebar: {
+    opened: () => true,
+  },
+  scroll: {
+    get: () => undefined,
+    set() {},
+  },
   settings() {},
   project() {},
   draft() {},
   command() {},
 }
-
-const about: App = { name: "opencode", version: "", channel: "dev", platform: "desktop", packaged: false }
-
-const locale: BuiltinLocale = { locale: () => "en", direction: () => "ltr", setDirection() {} }
-
-const appearance: Appearance = { font: () => "monospace", mode: () => "light" }
-
-const router: Router = { routing: () => false, path: () => "/" }
-
-const keybinds: Keybinds = { keybind: () => [], keys: (bind) => bind.split("+"), matches: () => false }
-
-const servers: Servers = { list: () => [], get: () => undefined }
-
-const workspaces: Workspaces = { on: () => () => undefined }
+const about: App = {
+  name: "opencode",
+  version: "",
+  channel: "dev",
+  platform: "desktop",
+  packaged: false,
+}
+const locale: BuiltinLocale = {
+  locale: () => "en",
+  direction: () => "ltr",
+  setDirection() {},
+}
+const appearance: Appearance = {
+  font: () => "monospace",
+  mode: () => "light",
+}
+const router: Router = {
+  routing: () => false,
+  path: () => "/",
+}
+const keybinds: Keybinds = {
+  keybind: () => [],
+  keys: (bind) => bind.split("+"),
+  matches: () => false,
+}
+const servers: Servers = {
+  list: () => [],
+  get: () => undefined,
+}
+const workspaces: Workspaces = {
+  on: () => () => undefined,
+}
 
 /** Every HostApi faked at its boundary, with the given storage; `ui` is the app's own components, which have none. */
 function fakeApis(storage: (plugin: string) => Storage): HostApiFactories {
@@ -127,18 +149,56 @@ function fakeApis(storage: (plugin: string) => Storage): HostApiFactories {
     servers: () => servers,
     workspaces: () => workspaces,
     desktop: () => undefined,
-    sessions: () => ({ list: () => [], current: () => undefined }),
-    screen: () => ({ current: () => undefined }),
+    sessions: () => ({
+      list: () => [],
+      current: () => undefined,
+    }),
+    screen: () => ({
+      current: () => undefined,
+    }),
     layout: () => layout,
     storage,
-    system: () => ({ copy: async () => {}, save: async () => false, openExternal() {} }),
-    embeds: () => ({ View: () => null, capture: async () => undefined }),
-    toast: () => ({ show: () => ({ dismiss() {} }), progress: () => ({ update() {}, done() {} }) }),
-    tabs: () => ({ list: () => [], open() {}, focus() {}, move() {}, close() {} }),
-    attention: () => ({ notify: async () => ({ notification: false, sound: false }) }),
-    commands: () => ({ run: () => false, list: () => [] }),
-    inbox: () => ({ publish: async () => "" }),
-    log: () => ({ write: () => {} }),
+    system: () => ({
+      copy: async () => {},
+      save: async () => false,
+      openExternal() {},
+    }),
+    embeds: () => ({
+      View: () => null,
+      capture: async () => undefined,
+    }),
+    toast: () => ({
+      show: () => ({
+        dismiss() {},
+      }),
+      progress: () => ({
+        update() {},
+        done() {},
+      }),
+    }),
+    tabs: () => ({
+      list: () => [],
+      open() {},
+      focus() {},
+      move() {},
+      close() {},
+    }),
+    attention: () => ({
+      notify: async () => ({
+        notification: false,
+        sound: false,
+      }),
+    }),
+    commands: () => ({
+      run: () => false,
+      list: () => [],
+    }),
+    inbox: () => ({
+      publish: async () => "",
+    }),
+    log: () => ({
+      write: () => {},
+    }),
     ui: () => ui,
   }
 }
@@ -146,7 +206,6 @@ function fakeApis(storage: (plugin: string) => Storage): HostApiFactories {
 /** The fake HostApis' app interface, which is always mounted: a dialog shows at once. */
 function mounted(run: () => void) {
   run()
-
   return () => undefined
 }
 
@@ -158,7 +217,6 @@ const unused = (): Storage => {
 /** Resolves once `check` holds, checking every frame; rejects after five seconds. */
 export async function until(check: () => boolean) {
   const deadline = performance.now() + 5000
-
   while (!check()) {
     if (performance.now() > deadline) throw new Error("The fixture never reached the expected state")
     await new Promise((resolve) => requestAnimationFrame(resolve))
@@ -167,18 +225,17 @@ export async function until(check: () => boolean) {
 
 /** Mounts the real plugin host with one plugin whose every renderer load settles when the test says so. */
 export function mountPluginHost() {
-  const loads: PromiseWithResolvers<{ default: Plugin.Setup<Entry> }>[] = []
+  const loads: PromiseWithResolvers<{
+    default: Plugin.Setup<Entry>
+  }>[] = []
   const [disabled, setDisabled] = createSignal<ReadonlySet<string>>(new Set())
   const hosts: PluginHost[] = []
   const container = document.createElement("div")
   document.body.appendChild(container)
-
   function Capture() {
     hosts.push(usePluginHost())
-
     return null
   }
-
   const dispose = render(
     () => (
       <LanguageProvider locale="en">
@@ -188,9 +245,10 @@ export function mountPluginHost() {
               {
                 id: "fixture",
                 windowEntry: () => {
-                  const load = Promise.withResolvers<{ default: Plugin.Setup<Entry> }>()
+                  const load = Promise.withResolvers<{
+                    default: Plugin.Setup<Entry>
+                  }>()
                   loads.push(load)
-
                   return load.promise
                 },
               },
@@ -206,14 +264,16 @@ export function mountPluginHost() {
     ),
     container,
   )
-
   return {
     unmount: () => {
       dispose()
       container.remove()
     },
     /** Resolves the nth renderer load (the first by default) with this setup. */
-    load: (setup: Plugin.Setup<Entry>, index = 0) => loads[index].resolve({ default: setup }),
+    load: (setup: Plugin.Setup<Entry>, index = 0) =>
+      loads[index].resolve({
+        default: setup,
+      }),
     /** Rejects the nth renderer load. */
     fail: (index: number, cause: unknown) => loads[index].reject(cause),
     /** Renderer loads requested so far. */
@@ -247,13 +307,14 @@ export function mountPlugins(input: {
   plugin?: (id: string) => PluginInput | undefined
 }) {
   const held = Promise.withResolvers<void>()
-  const saved = { ...input.stored }
+  const saved = {
+    ...input.stored,
+  }
   const [disabled, setDisabled] = createSignal<ReadonlySet<string>>(new Set(input.disabled ?? []))
   const [definitions, setDefinitions] = createSignal(input.definitions)
   const hosts: PluginHost[] = []
   const container = document.createElement("div")
   document.body.appendChild(container)
-
   const platform: Platform = {
     platform: "desktop",
     plugins: input.bridge,
@@ -265,7 +326,6 @@ export function mountPlugins(input: {
     storage: () => ({
       getItem: async (key: string) => {
         await held.promise
-
         return key in saved ? JSON.stringify(saved[key]) : null
       },
       setItem: async (key: string, value: string) => {
@@ -274,48 +334,45 @@ export function mountPlugins(input: {
       removeItem: async () => undefined,
     }),
   }
-
   const storage = (plugin: string): Storage => ({
     store<S extends Schema.ConstraintCodec<object, unknown>>(key: string, options: StoreOptions<S>) {
       const pair = persisted(Persist.global(`plugin.${plugin}.${key}`), options.schema, options.initial, platform)
-
-      return persistedHandle({ store: pair[0], set: pair[1], init: pair[3].promise })
+      return persistedHandle({
+        store: pair[0],
+        set: pair[1],
+        init: pair[3].promise,
+      })
     },
     memory: (_key, options) => {
       const [value, set] = createStore(options.initial)
-
       return [value, (mutation) => set(produce(mutation))] as const
     },
     remove() {},
   })
-
   function Capture() {
     const host = usePluginHost()
     hosts.push(host)
-
     return (
-      <Show when={host.ready()}>
-        <Show when={input.plugins}>
-          {(plugins) => (
+      host.ready() && (
+        <>
+          {input.plugins && (
             <div data-testid="extension-plugins">
-              <ExtensionPlugins plugins={plugins()} own />
+              <ExtensionPlugins plugins={input.plugins} own />
             </div>
           )}
-        </Show>
-        <PluginSlot at="window.bottom" input={{}} />
-      </Show>
+          <PluginSlot at="window.bottom" input={{}} />
+        </>
+      )
     )
   }
 
   // Errors that escape the host to the boundary above it, which in the app replaces the whole window.
   const escaped: string[] = []
-
   const dispose = render(
     () => (
       <ErrorBoundary
         fallback={(error) => {
           escaped.push(String(error))
-
           return null
         }}
       >
@@ -342,7 +399,6 @@ export function mountPlugins(input: {
     ),
     container,
   )
-
   return {
     container,
     unmount: () => {
@@ -350,7 +406,9 @@ export function mountPlugins(input: {
       container.remove()
     },
     /** What the window has written to storage, seeded with `stored`. */
-    saved: () => ({ ...saved }),
+    saved: () => ({
+      ...saved,
+    }),
     /** Lets the held storage reads answer. */
     release: () => held.resolve(),
     disable: (ids: readonly string[]) => setDisabled(new Set(ids)),
@@ -365,7 +423,6 @@ export function mountPlugins(input: {
     escaped: () => [...escaped],
   }
 }
-
 const web: Platform = {
   platform: "web",
   openExternal: () => undefined,
@@ -378,7 +435,13 @@ function standIn(overrides: Partial<Interface>): Interface {
   return {
     sessions: () => [],
     current: () => undefined,
-    tabs: { list: () => [], open() {}, focus() {}, move() {}, close() {} },
+    tabs: {
+      list: () => [],
+      open() {},
+      focus() {},
+      move() {},
+      close() {},
+    },
     screen: () => undefined,
     scope: () => ServerScope.local,
     scoped: () => undefined,
@@ -390,9 +453,20 @@ function standIn(overrides: Partial<Interface>): Interface {
       hide() {},
       state: () => "closed",
       stored: () => [],
-      side: { opened: () => true, toggle() {}, menu: () => [], width: () => undefined, resize() {} },
-      sidebar: { opened: () => false },
-      scroll: { get: () => undefined, set() {} },
+      side: {
+        opened: () => true,
+        toggle() {},
+        menu: () => [],
+        width: () => undefined,
+        resize() {},
+      },
+      sidebar: {
+        opened: () => false,
+      },
+      scroll: {
+        get: () => undefined,
+        set() {},
+      },
     },
     settings() {},
     project() {},
@@ -400,7 +474,10 @@ function standIn(overrides: Partial<Interface>): Interface {
     command() {},
     run: () => false,
     commands: () => [],
-    notify: async () => ({ notification: false, sound: false }),
+    notify: async () => ({
+      notification: false,
+      sound: false,
+    }),
     font: () => "fixture mono",
     mode: () => "dark",
     routing: () => false,
@@ -414,12 +491,19 @@ function standIn(overrides: Partial<Interface>): Interface {
 }
 
 /** The real host over the real HostApis of a web window; `mounted`, when given, attaches as the app interface. */
-function RealHost(props: ParentProps<{ definitions: readonly Entry[]; captured: Captured; mounted?: Interface }>) {
+function RealHost(
+  props: ParentProps<{
+    definitions: readonly Entry[]
+    captured: Captured
+    mounted?: Interface
+  }>,
+) {
   const apis = createHostApis()
   props.captured.apis = apis
-
-  if (props.mounted) onCleanup(apis.attach(props.mounted))
-
+  if (props.mounted)
+    useEffect(() => {
+      return apis.attach(props.mounted)
+    }, [])
   return (
     <PluginHostProvider
       definitions={() => props.definitions}
@@ -444,16 +528,25 @@ export function mountPanelWidths(input: { definitions: readonly Entry[]; active:
   document.body.appendChild(container)
   const captured: Captured = {}
   const [active, setActive] = createSignal(input.active)
-
-  const [conversation, setConversation] = createStore<{ width: number; resized: boolean }>({
+  const [conversation, setConversation] = createStore<{
+    width: number
+    resized: boolean
+  }>({
     width: 600,
     resized: false,
   })
-
   const [widths, setWidths] = createStore<Record<string, number>>({})
   const layouts: ReturnType<typeof createSessionScreenLayout>[] = []
-
-  const value = { key: "fixture\na", id: "a", tab: "a", pending: false, location: { directory: "/repo" }, visit: {} }
+  const value = {
+    key: "fixture\na",
+    id: "a",
+    tab: "a",
+    pending: false,
+    location: {
+      directory: "/repo",
+    },
+    visit: {},
+  }
 
   // SAFETY: the region passes the session through; the test's plugins read nothing of it.
   // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- see SAFETY above
@@ -462,17 +555,26 @@ export function mountPanelWidths(input: { definitions: readonly Entry[]; active:
   // SAFETY: the test's plugins never read the screen.
   // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- see SAFETY above
   const screen = {} as unknown as SessionScreen
-
   const model = {
     isDesktop: () => true,
-    identity: { params: { id: "a" } },
+    identity: {
+      params: {
+        id: "a",
+      },
+    },
     layout: {
       view: () => ({
-        side: { opened: () => true },
+        side: {
+          opened: () => true,
+        },
         session: {
           width: () => conversation.width,
           resized: () => conversation.resized,
-          resize: (width: number) => setConversation({ width, resized: true }),
+          resize: (width: number) =>
+            setConversation({
+              width,
+              resized: true,
+            }),
         },
       }),
     },
@@ -481,17 +583,18 @@ export function mountPanelWidths(input: { definitions: readonly Entry[]; active:
   // SAFETY: the screen layout reads only `isDesktop`, `identity.params.id` and the view's side and session fields.
   // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- see SAFETY above
   const session = model as unknown as SessionModel
-
   function Screen() {
     const host = usePluginHost()
     const all = () => host.items(Panel).map((item) => `${item.plugin}:main`)
-
     const region = createRegion({
       region: "side",
       view,
       screen,
       tabs: () => ({
-        tabs: () => ({ all: all(), active: active() }),
+        tabs: () => ({
+          all: all(),
+          active: active,
+        }),
         all,
         active,
         setAll() {},
@@ -501,25 +604,45 @@ export function mountPanelWidths(input: { definitions: readonly Entry[]; active:
       }),
       closed: createClosedTabs(),
       open() {},
-      side: () => ({ opened: () => true, toggle() {} }),
+      side: () => ({
+        opened: () => true,
+        toggle() {},
+      }),
     })
-
     const layout = createSessionScreenLayout(session, {
       wide: region.wide,
       panel: region.pane("side").selected,
-      widths: { get: (panel) => widths[panel], set: (panel, width) => setWidths(panel, width) },
+      widths: {
+        get: (panel) => widths[panel],
+        set: (panel, width) => setWidths(panel, width),
+      },
     })
-
     layouts.push(layout)
-
     return (
-      <div ref={layout.panel.ref} style={{ display: "flex", gap: "8px", width: `${input.width}px` }}>
-        <div data-testid="chat" style={{ "flex-shrink": "0", width: layout.panel.width() }} />
-        <div data-testid="side" style={{ flex: "1" }} />
+      <div
+        ref={layout.panel.ref}
+        style={{
+          display: "flex",
+          gap: "8px",
+          width: `${input.width}px`,
+        }}
+      >
+        <div
+          data-testid="chat"
+          style={{
+            "flex-shrink": "0",
+            width: layout.panel.width(),
+          }}
+        />
+        <div
+          data-testid="side"
+          style={{
+            flex: "1",
+          }}
+        />
       </div>
     )
   }
-
   const dispose = render(
     () => (
       <LanguageProvider locale="en">
@@ -534,15 +657,18 @@ export function mountPanelWidths(input: { definitions: readonly Entry[]; active:
     ),
     container,
   )
-
   return {
     select: (key: string) => setActive(key),
     drag: (width: number) => layouts[0]?.panel.resize(width),
     /** The chat panel width the divider's handle starts a drag from, once the row is measured. */
     handle: () => layouts[0]?.panel.resizedWidth(),
     chat: () => container.querySelector<HTMLElement>('[data-testid="chat"]')?.getBoundingClientRect().width,
-    conversation: () => ({ ...conversation }),
-    widths: () => ({ ...widths }),
+    conversation: () => ({
+      ...conversation,
+    }),
+    widths: () => ({
+      ...widths,
+    }),
     unmount: () => {
       dispose()
       container.remove()
@@ -569,16 +695,25 @@ export function mountSessionRegion(input: {
   const hosts: PluginHost[] = []
   const captured: Captured = {}
   const attached: string[] = []
-
   const object = (id: string) => {
     const value = {
       key: `fixture\n${id}`,
       id,
       tab: id,
       pending: false,
-      location: { directory: "/repo" },
+      location: {
+        directory: "/repo",
+      },
       visit: {},
-      server: { data: { session: { message: { list: () => input.messages ?? [] } } } },
+      server: {
+        data: {
+          session: {
+            message: {
+              list: () => input.messages ?? [],
+            },
+          },
+        },
+      },
     }
 
     // SAFETY: the region and slot pass the object through; the test's plugins read only `key`, `id` and the
@@ -586,32 +721,40 @@ export function mountSessionRegion(input: {
     // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- see SAFETY above
     return value as unknown as MountedSession
   }
-
   const [view, setView] = createSignal(object("a"))
   const [routed, setRouted] = createSignal(true)
-
   const route = {
-    composer: { attach: () => void attached.push(view().id), update() {}, detach() {} },
+    composer: {
+      attach: () => void attached.push(view.id),
+      update() {},
+      detach() {},
+    },
   }
 
   // SAFETY: the test's plugin reads only `composer.attach` of the screen.
   // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- see SAFETY above
   const screen = route as unknown as SessionScreen
-
-  const sidebar = { opened: () => false, width: () => 0, transition: () => false, resize() {}, toggle() {} }
-
+  const sidebar = {
+    opened: () => false,
+    width: () => 0,
+    transition: () => false,
+    resize() {},
+    toggle() {},
+  }
   function Region() {
     const host = usePluginHost()
     hosts.push(host)
     // Every panel's `main` tab is stored, and `active` selected, as a strip restored after a reload.
     const all = () => host.items(Panel).map((item) => `${item.plugin}:main`)
-
     const region = createRegion({
       region: "side",
       view,
       screen,
       tabs: () => ({
-        tabs: () => ({ all: all(), active: input.active }),
+        tabs: () => ({
+          all: all(),
+          active: input.active,
+        }),
         all,
         active: () => input.active,
         setAll() {},
@@ -621,55 +764,65 @@ export function mountSessionRegion(input: {
       }),
       closed: createClosedTabs(),
       open() {},
-      side: () => ({ opened: () => true, toggle() {} }),
+      side: () => ({
+        opened: () => true,
+        toggle() {},
+      }),
     })
-
     return (
-      <Show when={host.ready()}>
-        <PluginSlot
-          at="session.panel.end"
-          input={{
-            get session() {
-              return view()
-            },
-            screen,
-          }}
-        />
-        <Menu modal={false}>
-          {/* Without text, so the cases that read the region's text see only the plugins'. */}
-          <Menu.Trigger aria-label="Project menu" style={{ width: "16px", height: "16px" }} />
-          <Menu.Portal>
-            <Menu.Content>
-              <PluginSlot
-                at="session.location.menu"
-                input={{
-                  get session() {
-                    return view()
-                  },
-                  screen,
-                  shown: true,
-                }}
-              />
-            </Menu.Content>
-          </Menu.Portal>
-        </Menu>
-        <RegionContent
-          pane={region.pane("side")}
-          view={view()}
-          screen={screen}
-          frame={{
-            shown: () => true,
-            present: () => true,
-            placement: () => "side",
-            reserve: () => false,
-            animate: () => false,
-            sidebar,
-          }}
-        />
-      </Show>
+      host.ready() && (
+        <>
+          <PluginSlot
+            at="session.panel.end"
+            input={{
+              get session() {
+                return view
+              },
+              screen,
+            }}
+          />
+          <Menu modal={false}>
+            {/* Without text, so the cases that read the region's text see only the plugins'. */}
+            <Menu.Trigger
+              aria-label="Project menu"
+              style={{
+                width: "16px",
+                height: "16px",
+              }}
+            />
+            {createPortal(
+              <Menu.Content>
+                <PluginSlot
+                  at="session.location.menu"
+                  input={{
+                    get session() {
+                      return view
+                    },
+                    screen,
+                    shown: true,
+                  }}
+                />
+              </Menu.Content>,
+              document.body,
+            )}
+          </Menu>
+          <RegionContent
+            pane={region.pane("side")}
+            view={view}
+            screen={screen}
+            frame={{
+              shown: () => true,
+              present: () => true,
+              placement: () => "side",
+              reserve: () => false,
+              animate: () => false,
+              sidebar,
+            }}
+          />
+        </>
+      )
     )
   }
-
   const dispose = render(
     () => (
       <LanguageProvider locale="en">
@@ -678,7 +831,10 @@ export function mountSessionRegion(input: {
             <RealHost
               definitions={input.definitions}
               captured={captured}
-              mounted={standIn({ current: () => (routed() ? view() : undefined), screen: () => screen })}
+              mounted={standIn({
+                current: () => (routed ? view : undefined),
+                screen: () => screen,
+              })}
             >
               <Region />
             </RealHost>
@@ -688,7 +844,6 @@ export function mountSessionRegion(input: {
     ),
     container,
   )
-
   return {
     container,
     /** Routes a session: the screen creates a new session object for it. */
@@ -718,15 +873,14 @@ export function mountThemes(input: { definitions: readonly Entry[]; pending?: tr
   const [loaded, setLoaded] = createSignal(!input.pending)
   const hosts: PluginHost[] = []
   const themes: ReturnType<typeof useTheme>[] = []
-  const applied = { count: 0 }
-
+  const applied = {
+    count: 0,
+  }
   function Capture() {
     hosts.push(usePluginHost())
     themes.push(useTheme())
-
     return null
   }
-
   const dispose = render(
     () => (
       <ThemeProvider onThemeApplied={() => void applied.count++}>
@@ -747,10 +901,13 @@ export function mountThemes(input: { definitions: readonly Entry[]; pending?: tr
     ),
     container,
   )
-
   return {
     status: (id: string) => hosts[0]?.status(id),
-    options: () => themes[0]?.ids().map((id) => ({ id, name: themes[0]?.name(id) })) ?? [],
+    options: () =>
+      themes[0]?.ids().map((id) => ({
+        id,
+        name: themes[0]?.name(id),
+      })) ?? [],
     select: (id: string) => themes[0]?.setTheme(id),
     selected: () => themes[0]?.themeId(),
     applied: () => applied.count,
@@ -776,8 +933,12 @@ export function mountComposerPills(input: { definitions: readonly Entry[] }) {
   document.body.appendChild(container)
   const hosts: PluginHost[] = []
   const captured: Captured = {}
-
-  const value = { key: "fixture\na", id: "a", directory: "/repo", visit: {} }
+  const value = {
+    key: "fixture\na",
+    id: "a",
+    directory: "/repo",
+    visit: {},
+  }
 
   // SAFETY: the pill renderer passes the session through; the test's plugins read only `directory`.
   // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- see SAFETY above
@@ -786,18 +947,11 @@ export function mountComposerPills(input: { definitions: readonly Entry[] }) {
   // SAFETY: as above; the test's plugins never read the screen.
   // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- see SAFETY above
   const screen = {} as unknown as SessionScreen
-
   function Pills() {
     const host = usePluginHost()
     hosts.push(host)
-
-    return (
-      <Show when={host.ready()}>
-        <SessionPluginPills session={session} screen={screen} alignment={() => "end"} />
-      </Show>
-    )
+    return host.ready() && <SessionPluginPills session={session} screen={screen} alignment={() => "end"} />
   }
-
   const dispose = render(
     () => (
       <LanguageProvider locale="en">
@@ -812,7 +966,6 @@ export function mountComposerPills(input: { definitions: readonly Entry[] }) {
     ),
     container,
   )
-
   return {
     status: (id: string) => hosts[0]?.status(id),
     failure: (id: string) => hosts[0]?.failure(id),
@@ -835,31 +988,36 @@ export function mountCodeBlocks(input: { definitions: readonly Entry[] }) {
   const hosts: PluginHost[] = []
   const captured: Captured = {}
   const [definitions, setDefinitions] = createSignal(input.definitions)
-  const [message, setMessage] = createStore({ text: "", streaming: false })
-
-  const value = { key: "fixture\na", id: "a", tab: "a", pending: false, directory: "/repo", visit: {} }
+  const [message, setMessage] = createStore({
+    text: "",
+    streaming: false,
+  })
+  const value = {
+    key: "fixture\na",
+    id: "a",
+    tab: "a",
+    pending: false,
+    directory: "/repo",
+    visit: {},
+  }
 
   // SAFETY: PluginLinks passes the session through; the test's plugins read only `directory`.
   // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- see SAFETY above
   const session = value as unknown as MountedSession
-
   function Message() {
     const host = usePluginHost()
     hosts.push(host)
-
     return (
-      <Show when={host.ready()}>
+      host.ready() && (
         <PluginLinks session={session}>
           <Markdown text={message.text} streaming={message.streaming} />
         </PluginLinks>
-      </Show>
+      )
     )
   }
-
   function Host() {
     const apis = createHostApis()
     captured.apis = apis
-
     return (
       <PluginHostProvider
         definitions={definitions}
@@ -871,7 +1029,6 @@ export function mountCodeBlocks(input: { definitions: readonly Entry[] }) {
       </PluginHostProvider>
     )
   }
-
   const dispose = render(
     () => (
       <LanguageProvider locale="en">
@@ -884,9 +1041,12 @@ export function mountCodeBlocks(input: { definitions: readonly Entry[] }) {
     ),
     container,
   )
-
   return {
-    show: (text: string, streaming = false) => setMessage({ text, streaming }),
+    show: (text: string, streaming = false) =>
+      setMessage({
+        text,
+        streaming,
+      }),
     define: (next: readonly Entry[]) => setDefinitions(next),
     status: (id: string) => hosts[0]?.status(id),
     failure: (id: string) => hosts[0]?.failure(id),
@@ -910,7 +1070,6 @@ export function mountHostApis(input: { definitions: readonly Entry[] }) {
   const hosts: PluginHost[] = []
   const captured: Captured = {}
   const layout = standIn({}).layout
-
   const mounted = standIn({
     layout: {
       ...layout,
@@ -920,18 +1079,18 @@ export function mountHostApis(input: { definitions: readonly Entry[] }) {
       },
       close: (key) => void writes.push(`close ${key}`),
       toggle: (key) => void writes.push(`toggle ${key}`),
-      state: (key) => (opened().includes(key) ? "visible" : "closed"),
-      scroll: { get: () => undefined, set: (_session, key) => void writes.push(`scroll ${key}`) },
+      state: (key) => (opened.includes(key) ? "visible" : "closed"),
+      scroll: {
+        get: () => undefined,
+        set: (_session, key) => void writes.push(`scroll ${key}`),
+      },
     },
     settings: (page) => void writes.push(`settings ${page}`),
   })
-
   function Capture() {
     hosts.push(usePluginHost())
-
     return null
   }
-
   const dispose = render(
     () => (
       <LanguageProvider locale="en">
@@ -947,7 +1106,6 @@ export function mountHostApis(input: { definitions: readonly Entry[] }) {
     ),
     container,
   )
-
   return {
     /** Layout writes the interface received, in order. */
     writes,

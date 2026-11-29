@@ -401,7 +401,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
           {!touch() && <div className="flex shrink-0 items-center" aria-hidden={state.mode === "shell"} inert={state.mode === "shell" ? true : undefined} style={buttons}>
               <ComposerEditorAddMenu disabled={view.draftOnly || state.mode === "shell"} title={i18n.t("ui.promptInput.add")} keybind={props.attachKeybind ?? ["Mod", "U"]} attachLabel={i18n.t("ui.promptInput.attachments")} attachShortcut={props.attachShortcut ?? "Mod+U"} commandsLabel={i18n.t("ui.promptInput.commands")} contextLabel={i18n.t("ui.promptInput.context")} shellLabel={i18n.t("ui.promptInput.shell")} onAttach={props.controller.attach} onCommands={props.controller.openCommands} onContext={props.controller.openContext} onShell={props.controller.openShell} />
             </div>}
-          <div ref={controlsViewport} data-slot="composer-controls" data-overflow-start={overflow.start} data-overflow-end={overflow.end} className="h-full min-w-0 flex-1 overflow-x-auto overscroll-x-contain no-scrollbar" className={clsx({
+          <div ref={(el) => { if (el) controlsViewport = el }} data-slot="composer-controls" data-overflow-start={overflow.start} data-overflow-end={overflow.end} className="h-full min-w-0 flex-1 overflow-x-auto overscroll-x-contain no-scrollbar" className={clsx({
           "ms-1 me-3": !touch()
         })} onScroll={updateOverflow}
         // Chromium leaves a partly visible control where it is when it takes focus, cut off by the edge.
@@ -409,7 +409,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
           block: "nearest",
           inline: "nearest"
         })} aria-hidden={state.mode === "shell"} inert={state.mode === "shell" ? true : undefined} style={buttons}>
-            <div ref={controlsContent} className="flex h-full w-max min-w-full items-center gap-0.5">
+            <div ref={(el) => { if (el) controlsContent = el }} className="flex h-full w-max min-w-full items-center gap-0.5">
               {view.agent && <ComposerEditorConfiguredSelect fitMenuToOptions title={i18n.t("ui.promptInput.chooseAgent")} keybind={["Mod", "."]} control={view.agent} />}
               {/* The model chip owns the variant on desktop; touch layouts get the slider here. */}
               {mobile() && view.variant && view.variant.options().length > 1 && <ComposerEditorConfiguredSelect mobileDrawer title={i18n.t("ui.promptInput.chooseVariant")} keybind={["Shift", "Mod", "D"]} control={view.variant} />}
@@ -722,7 +722,7 @@ function ComposerAttachments(props: {
     type: "quote";
   }> => comment.type === "quote" && comment.key === props.editingQuote), []);
   return (props.attachments.length > 0 || (props.uploads?.length ?? 0) > 0 || (props.comments?.length ?? 0) > 0 || (props.files?.length ?? 0) > 0) && <div data-component="composer-attachments" data-slot="composer-attachments" className="relative">
-        <div ref={stripViewport} data-slot="composer-attachments-scroll" data-overflow-start={strip.start} data-overflow-end={strip.end} onScroll={updateStrip} className="flex flex-nowrap items-center gap-2 overflow-x-auto no-scrollbar ps-5 pe-2 pt-3 pb-0">
+        <div ref={(el) => { if (el) stripViewport = el }} data-slot="composer-attachments-scroll" data-overflow-start={strip.start} data-overflow-end={strip.end} onScroll={updateStrip} className="flex flex-nowrap items-center gap-2 overflow-x-auto no-scrollbar ps-5 pe-2 pt-3 pb-0">
           {(props.comments ?? []).map(comment => <div ref={element => {
         setAnchors(comment.key, element);
         useEffect(() => {

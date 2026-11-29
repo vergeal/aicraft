@@ -15,7 +15,7 @@ export function GlowOrb(
     style?: CSSProperties
   },
 ) {
-  const { className, classList, width, height, style, ...rest } = props
+  const { className, width, height, style, ...rest } = props
   const size = width ?? height
   return (
     <span
@@ -23,10 +23,7 @@ export function GlowOrb(
       ref={syncSpinPhase}
       data-component={props["data-component"] ?? "glow-orb"}
       data-slot="glow-orb"
-      className={clsx({
-        ...classList,
-        [className ?? ""]: !!className,
-      })}
+      className={clsx(className)}
       style={{
         ...style,
         "--glow-orb-size": size === undefined ? undefined : `${size}px`,

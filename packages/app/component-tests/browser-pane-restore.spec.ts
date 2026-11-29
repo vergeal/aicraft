@@ -1,10 +1,9 @@
+/** @jsxImportSource react */
 import { expect, sourceURL, story } from "../../stories/playwright/story"
-import type { Accessor, ParentProps } from "solid-js"
+import { Accessor, ParentProps } from "@aicraft/ui/react"
 import type { Command, MenuItem } from "@aicraft/aix/gui"
 import type { Item } from "../src/runtime/plugin/host"
-
 const source = (path: string) => sourceURL(new URL(path, import.meta.url))
-
 const modules = {
   fixture: source("../../gui-plugins/src/browser/panel.fixture.tsx"),
   host: source("../src/runtime/plugin/host.tsx"),
@@ -24,7 +23,6 @@ const modules = {
   platform: source("../src/runtime/platform/platform.tsx"),
   solid: source("./plugin-host.fixture.tsx"),
 }
-
 story.beforeEach(async ({ mount, page }) => {
   // Any story loads the app styles; the fixture mounts the real side region and plugins beside it.
   await mount("ui-line-comment--editor")
@@ -62,21 +60,37 @@ story.beforeEach(async ({ mount, page }) => {
       // Load the pane before mounting: Vite must not reload the page to optimize its dependencies mid-fixture.
       import(modules.browserPanel),
     ])
-
     const closedTabs = closed.createClosedTabs()
     mountBrowserRegion({
       LanguageProvider: language.LanguageProvider,
       PluginHostProvider: host.PluginHostProvider,
       usePluginHost: host.usePluginHost,
       createRegion: (region: Omit<Parameters<typeof panels.createRegion>[0], "closed" | "open">) =>
-        panels.createRegion({ ...region, closed: closedTabs, open() {} }),
+        panels.createRegion({
+          ...region,
+          closed: closedTabs,
+          open() {},
+        }),
       definitions: [
-        { ...browser.default, id: "browser", windowEntry: () => import(modules.browserRenderer) },
-        { ...file.default, id: "file", windowEntry: () => import(modules.fileRenderer) },
+        {
+          ...browser.default,
+          id: "browser",
+          windowEntry: () => import(modules.browserRenderer),
+        },
+        {
+          ...file.default,
+          id: "file",
+          windowEntry: () => import(modules.fileRenderer),
+        },
       ],
       Shell: (props: ParentProps) =>
         solid.createComponent(platform.PlatformProvider, {
-          value: { platform: "web", openExternal() {}, restart: async () => undefined, notify: async () => undefined },
+          value: {
+            platform: "web",
+            openExternal() {},
+            restart: async () => undefined,
+            notify: async () => undefined,
+          },
           get children() {
             return solid.createComponent(settings.SettingsProvider, {
               get children() {
@@ -123,7 +137,6 @@ story.beforeEach(async ({ mount, page }) => {
               (entry: { plugin: string; value: MenuItem }) =>
                 entry.plugin === "browser" && entry.value.menu === "session.panel",
             )?.value
-
           return item?.menu === "session.panel" && item.keybind ? command.keybind(item.keybind) : ""
         })
 
@@ -131,7 +144,6 @@ story.beforeEach(async ({ mount, page }) => {
         const sideKey = (event: KeyboardEvent) =>
           !!props.side()?.focus(event) &&
           !pluginCommands.pluginClaims(pluginHost.items(sdk.Command), command.matches, event)
-
         command.register("fixture-session", () => [
           {
             id: "file.close",
@@ -141,7 +153,6 @@ story.beforeEach(async ({ mount, page }) => {
             onSelect: () => {
               const side = props.side()
               const key = side?.active()
-
               if (side && !side.closeNewTab() && key) side.close(key)
             },
           },
@@ -164,7 +175,12 @@ story.beforeEach(async ({ mount, page }) => {
             keybind: "mod+t,mod+n",
             onSelect: props.newSession,
           },
-          { id: "tab.reopenClosed", title: "", keybind: "mod+shift+t", onSelect: props.reopenSession },
+          {
+            id: "tab.reopenClosed",
+            title: "",
+            keybind: "mod+shift+t",
+            onSelect: props.reopenSession,
+          },
           {
             id: "file.tab.reopen",
             title: "",
@@ -172,7 +188,13 @@ story.beforeEach(async ({ mount, page }) => {
             when: (event: Event) => inSide(event),
             onSelect: props.reopenSide,
           },
-          { id: "tab.2", title: "", keybind: "mod+2", hidden: true, onSelect: props.switchSession },
+          {
+            id: "tab.2",
+            title: "",
+            keybind: "mod+2",
+            hidden: true,
+            onSelect: props.switchSession,
+          },
           ...closed.sideTabShortcuts({
             keys: () => props.side()?.keys() ?? [],
             active: () => props.side()?.active(),
@@ -191,7 +213,6 @@ story.beforeEach(async ({ mount, page }) => {
         command.register("fixture-plugins", () =>
           pluginHost.items(sdk.Command).map((item: Item<Command>) => {
             const scope = item.value.scope
-
             return {
               id: `${item.plugin}.${item.value.id}`,
               title: item.value.title,
@@ -206,64 +227,117 @@ story.beforeEach(async ({ mount, page }) => {
             }
           }),
         )
-
         return null
       },
       Contribution: renderer.Contribution,
     })
   }, modules)
 })
-
 story("closes a blank browser tab from its address field without closing the session", async ({ page }) => {
   const root = page.getByTestId("browser-region-fixture")
-  const outside = root.getByRole("button", { name: "Beta", exact: true })
-  await expect(root.getByText("Registrations: 1", { exact: true })).toBeVisible()
+  const outside = root.getByRole("button", {
+    name: "Beta",
+    exact: true,
+  })
+  await expect(
+    root.getByText("Registrations: 1", {
+      exact: true,
+    }),
+  ).toBeVisible()
   await outside.click()
-  await expect(root.getByText("Registrations: 2", { exact: true })).toBeVisible()
-  await root.getByRole("button", { name: "Blank page", exact: true }).click()
-  await expect(root.getByRole("tab", { name: "New tab", exact: true })).toHaveAttribute("aria-selected", "true")
+  await expect(
+    root.getByText("Registrations: 2", {
+      exact: true,
+    }),
+  ).toBeVisible()
+  await root
+    .getByRole("button", {
+      name: "Blank page",
+      exact: true,
+    })
+    .click()
+  await expect(
+    root.getByRole("tab", {
+      name: "New tab",
+      exact: true,
+    }),
+  ).toHaveAttribute("aria-selected", "true")
 
   // Prove the scope while browser.close is still registered.
   await outside.focus()
   await outside.press("ControlOrMeta+w")
   await expect(root.getByTestId("session-state")).toHaveText("closed")
   await expect(root.getByTestId("browser-closes")).toHaveText("[]")
-  await expect(root.getByRole("tab", { name: "New tab", exact: true })).toBeVisible()
+  await expect(
+    root.getByRole("tab", {
+      name: "New tab",
+      exact: true,
+    }),
+  ).toBeVisible()
   await outside.click()
   await expect(root.getByTestId("session-state")).toHaveText("open")
-
-  const address = root.getByRole("combobox", { name: "Browser address", exact: true })
+  const address = root.getByRole("combobox", {
+    name: "Browser address",
+    exact: true,
+  })
   await address.fill("example.com")
   await expect(address).toBeFocused()
   await address.press("ControlOrMeta+w")
-  await expect(root.getByRole("tab", { name: "New tab", exact: true })).toHaveCount(0)
+  await expect(
+    root.getByRole("tab", {
+      name: "New tab",
+      exact: true,
+    }),
+  ).toHaveCount(0)
   await expect(root.getByTestId("browser-closes")).toHaveText('["tab_33333333-3333-3333-3333-333333333333"]')
   await expect(root.getByTestId("session-state")).toHaveText("open")
 })
-
 story("toggles the element picker from the shortcut only inside the browser pane", async ({ page }) => {
   const root = page.getByTestId("browser-region-fixture")
-  const outside = root.getByRole("button", { name: "Beta", exact: true })
-  await expect(root.getByText("Registrations: 1", { exact: true })).toBeVisible()
+  const outside = root.getByRole("button", {
+    name: "Beta",
+    exact: true,
+  })
+  await expect(
+    root.getByText("Registrations: 1", {
+      exact: true,
+    }),
+  ).toBeVisible()
   await outside.click()
-  await expect(root.getByText("Registrations: 2", { exact: true })).toBeVisible()
-
-  await root.getByRole("button", { name: "Blank page", exact: true }).click()
-  const inspect = root.getByRole("button", { name: "Select an element to comment on", exact: true })
-  const address = root.getByRole("combobox", { name: "Browser address", exact: true })
+  await expect(
+    root.getByText("Registrations: 2", {
+      exact: true,
+    }),
+  ).toBeVisible()
+  await root
+    .getByRole("button", {
+      name: "Blank page",
+      exact: true,
+    })
+    .click()
+  const inspect = root.getByRole("button", {
+    name: "Select an element to comment on",
+    exact: true,
+  })
+  const address = root.getByRole("combobox", {
+    name: "Browser address",
+    exact: true,
+  })
   await expect(inspect).toBeDisabled()
   await address.click()
   await address.press("ControlOrMeta+Shift+c")
   await expect(root.getByTestId("browser-inspects")).toHaveText("[]")
-
-  await root.getByRole("button", { name: "First inventory", exact: true }).click()
+  await root
+    .getByRole("button", {
+      name: "First inventory",
+      exact: true,
+    })
+    .click()
   await expect(inspect).toBeEnabled()
-
   await outside.focus()
   await outside.press("ControlOrMeta+Shift+c")
   await expect(inspect).toHaveAttribute("aria-pressed", "false")
   await expect(root.getByTestId("browser-inspects")).toHaveText("[]")
-
   await address.click()
   await expect(address).toBeFocused()
   await address.press("ControlOrMeta+Shift+c")
@@ -271,28 +345,48 @@ story("toggles the element picker from the shortcut only inside the browser pane
   await expect(root.getByTestId("browser-inspects")).toHaveText(
     '[{"tabID":"tab_33333333-3333-3333-3333-333333333333","enabled":true}]',
   )
-
   await address.press("ControlOrMeta+Shift+c")
   await expect(inspect).toHaveAttribute("aria-pressed", "false")
   await expect(root.getByTestId("browser-inspects")).toHaveText(
     '[{"tabID":"tab_33333333-3333-3333-3333-333333333333","enabled":true},{"tabID":"tab_33333333-3333-3333-3333-333333333333","enabled":false}]',
   )
 })
-
 story("keeps in-page shortcuts like ⌘K in the page while forwarding ⌘⇧R and ⌘W to the pane", async ({ page }) => {
   const root = page.getByTestId("browser-region-fixture")
   const mac = await page.evaluate(() => /Mac|iPhone|iPad|iPod/.test(navigator.platform))
   const mod = mac ? "Meta" : "Control"
-
-  const editor = page
-    .frameLocator('iframe[title="Browser page"]')
-    .getByRole("textbox", { name: "Editor page input", exact: true })
-
-  await expect(root.getByText("Registrations: 1", { exact: true })).toBeVisible()
-  await root.getByRole("button", { name: "Beta", exact: true }).click()
-  await expect(root.getByText("Registrations: 2", { exact: true })).toBeVisible()
-  await root.getByRole("button", { name: "First inventory", exact: true }).click()
-  await expect(root.getByRole("tab", { name: "Preview", exact: true })).toHaveAttribute("aria-selected", "true")
+  const editor = page.frameLocator('iframe[title="Browser page"]').getByRole("textbox", {
+    name: "Editor page input",
+    exact: true,
+  })
+  await expect(
+    root.getByText("Registrations: 1", {
+      exact: true,
+    }),
+  ).toBeVisible()
+  await root
+    .getByRole("button", {
+      name: "Beta",
+      exact: true,
+    })
+    .click()
+  await expect(
+    root.getByText("Registrations: 2", {
+      exact: true,
+    }),
+  ).toBeVisible()
+  await root
+    .getByRole("button", {
+      name: "First inventory",
+      exact: true,
+    })
+    .click()
+  await expect(
+    root.getByRole("tab", {
+      name: "Preview",
+      exact: true,
+    }),
+  ).toHaveAttribute("aria-selected", "true")
 
   // In-page shortcuts like ⌘K stay with the focused page.
   await editor.focus()
@@ -307,23 +401,49 @@ story("keeps in-page shortcuts like ⌘K in the page while forwarding ⌘⇧R an
   await expect(root.getByTestId("browser-closes")).toHaveText('["tab_33333333-3333-3333-3333-333333333333"]')
   await expect(root.getByTestId("session-state")).toHaveText("open")
 })
-
 story(
   "reopening the side panel focuses a blank tab's address and closing it returns to the composer",
   async ({ page }) => {
     const root = page.getByTestId("browser-region-fixture")
     const mac = await page.evaluate(() => /Mac|iPhone|iPad|iPod/.test(navigator.platform))
     const toggle = mac ? "Meta+Shift+r" : "Control+Shift+r"
-    const address = root.getByRole("combobox", { name: "Browser address", exact: true })
-    const composer = root.getByRole("textbox", { name: "Composer", exact: true })
+    const address = root.getByRole("combobox", {
+      name: "Browser address",
+      exact: true,
+    })
+    const composer = root.getByRole("textbox", {
+      name: "Composer",
+      exact: true,
+    })
     const side = root.getByTestId("side-state")
-
-    await expect(root.getByText("Registrations: 1", { exact: true })).toBeVisible()
-    await root.getByRole("button", { name: "Beta", exact: true }).click()
-    await expect(root.getByText("Registrations: 2", { exact: true })).toBeVisible()
-    await root.getByRole("button", { name: "Blank page", exact: true }).click()
-    await expect(root.getByRole("tab", { name: "New tab", exact: true })).toHaveAttribute("aria-selected", "true")
-
+    await expect(
+      root.getByText("Registrations: 1", {
+        exact: true,
+      }),
+    ).toBeVisible()
+    await root
+      .getByRole("button", {
+        name: "Beta",
+        exact: true,
+      })
+      .click()
+    await expect(
+      root.getByText("Registrations: 2", {
+        exact: true,
+      }),
+    ).toBeVisible()
+    await root
+      .getByRole("button", {
+        name: "Blank page",
+        exact: true,
+      })
+      .click()
+    await expect(
+      root.getByRole("tab", {
+        name: "New tab",
+        exact: true,
+      }),
+    ).toHaveAttribute("aria-selected", "true")
     await composer.focus()
     await page.keyboard.press(toggle)
     await expect(side).toHaveText("closed")
@@ -335,23 +455,48 @@ story(
     await expect(composer).toBeFocused()
   },
 )
-
 story("opens a browser tab with ⌘T inside the pane and a session everywhere else", async ({ page }) => {
   const root = page.getByTestId("browser-region-fixture")
   const mac = await page.evaluate(() => /Mac|iPhone|iPad|iPod/.test(navigator.platform))
   const mod = mac ? "Meta" : "Control"
-  const outside = root.getByRole("button", { name: "Beta", exact: true })
-  const address = root.getByRole("combobox", { name: "Browser address", exact: true })
-  const editor = page.frameLocator('iframe[title="Browser page"]').getByRole("textbox", { name: "Editor page input" })
+  const outside = root.getByRole("button", {
+    name: "Beta",
+    exact: true,
+  })
+  const address = root.getByRole("combobox", {
+    name: "Browser address",
+    exact: true,
+  })
+  const editor = page.frameLocator('iframe[title="Browser page"]').getByRole("textbox", {
+    name: "Editor page input",
+  })
   const opens = root.getByTestId("browser-opens")
   const sessions = root.getByTestId("new-sessions")
-  await expect(root.getByText("Registrations: 1", { exact: true })).toBeVisible()
+  await expect(
+    root.getByText("Registrations: 1", {
+      exact: true,
+    }),
+  ).toBeVisible()
   // The + advertises the browser launcher's own shortcut, whichever tab shows; ⌘T stays the pane's.
   await expect(root.getByTestId("add-shortcut")).toHaveText(mac ? "⌃⌘B" : "Ctrl+Alt+B")
   await outside.click()
-  await expect(root.getByText("Registrations: 2", { exact: true })).toBeVisible()
-  await root.getByRole("button", { name: "First inventory", exact: true }).click()
-  await expect(root.getByRole("tab", { name: "Preview", exact: true })).toHaveAttribute("aria-selected", "true")
+  await expect(
+    root.getByText("Registrations: 2", {
+      exact: true,
+    }),
+  ).toBeVisible()
+  await root
+    .getByRole("button", {
+      name: "First inventory",
+      exact: true,
+    })
+    .click()
+  await expect(
+    root.getByRole("tab", {
+      name: "Preview",
+      exact: true,
+    }),
+  ).toHaveAttribute("aria-selected", "true")
   await expect(root.getByTestId("add-shortcut")).toHaveText(mac ? "⌃⌘B" : "Ctrl+Alt+B")
 
   // Outside the pane the shell keeps ⌘T.
@@ -391,19 +536,32 @@ story("opens a browser tab with ⌘T inside the pane and a session everywhere el
   await editor.press(mac ? "Control+Meta+b" : "Control+Alt+b")
   await expect(opens).toHaveText("4")
 })
-
 story("⌘T and ⌘W follow focus: side tabs inside the side panel, session tabs elsewhere", async ({ page }) => {
   const root = page.getByTestId("browser-region-fixture")
   const mod = (await page.evaluate(() => /Mac|iPhone|iPad|iPod/.test(navigator.platform))) ? "Meta" : "Control"
-  const outside = root.getByRole("button", { name: "Beta", exact: true })
+  const outside = root.getByRole("button", {
+    name: "Beta",
+    exact: true,
+  })
   const panel = page.locator("#review-panel")
-  const editor = page.frameLocator('iframe[title="Browser page"]').getByRole("textbox", { name: "Editor page input" })
+  const editor = page.frameLocator('iframe[title="Browser page"]').getByRole("textbox", {
+    name: "Editor page input",
+  })
   const sessions = root.getByTestId("new-sessions")
   const opens = root.getByTestId("browser-opens")
   const newTab = root.getByTestId("side-new-tab")
-  await expect(root.getByText("Registrations: 1", { exact: true })).toBeVisible()
+  await expect(
+    root.getByText("Registrations: 1", {
+      exact: true,
+    }),
+  ).toBeVisible()
   await outside.click()
-  await root.getByRole("button", { name: "First inventory", exact: true }).click()
+  await root
+    .getByRole("button", {
+      name: "First inventory",
+      exact: true,
+    })
+    .click()
   await expect(root.getByTestId("selected")).toHaveText(/^browser:/)
 
   // In the main column the chords keep the session's tabs, and the side panel reads as unfocused.
@@ -433,14 +591,20 @@ story("⌘T and ⌘W follow focus: side tabs inside the side panel, session tabs
   await expect(root.getByTestId("session-state")).toHaveText("open")
   await expect(sessions).toHaveText("1")
 })
-
 story("⌘L selects the browser address from the page and the pane, and nowhere else", async ({ page }) => {
   const root = page.getByTestId("browser-region-fixture")
   const mod = (await page.evaluate(() => /Mac|iPhone|iPad|iPod/.test(navigator.platform))) ? "Meta" : "Control"
-  const outside = root.getByRole("button", { name: "Beta", exact: true })
-  const address = root.getByRole("combobox", { name: "Browser address", exact: true })
-  const editor = page.frameLocator('iframe[title="Browser page"]').getByRole("textbox", { name: "Editor page input" })
-
+  const outside = root.getByRole("button", {
+    name: "Beta",
+    exact: true,
+  })
+  const address = root.getByRole("combobox", {
+    name: "Browser address",
+    exact: true,
+  })
+  const editor = page.frameLocator('iframe[title="Browser page"]').getByRole("textbox", {
+    name: "Editor page input",
+  })
   const selected = () =>
     address.evaluate(
       (input: HTMLInputElement) =>
@@ -449,10 +613,18 @@ story("⌘L selects the browser address from the page and the pane, and nowhere 
         input.selectionStart === 0 &&
         input.selectionEnd === input.value.length,
     )
-
-  await expect(root.getByText("Registrations: 1", { exact: true })).toBeVisible()
+  await expect(
+    root.getByText("Registrations: 1", {
+      exact: true,
+    }),
+  ).toBeVisible()
   await outside.click()
-  await root.getByRole("button", { name: "First inventory", exact: true }).click()
+  await root
+    .getByRole("button", {
+      name: "First inventory",
+      exact: true,
+    })
+    .click()
   await expect(root.getByTestId("selected")).toHaveText(/^browser:/)
 
   // In the main column ⌘L does not reach into the side panel.
@@ -467,40 +639,86 @@ story("⌘L selects the browser address from the page and the pane, and nowhere 
   await expect(editor).not.toHaveValue(/l$/)
 
   // On the pane's own surface too.
-  await page.locator('#browser-panel [data-component="browser-bar"]').click({ position: { x: 2, y: 2 } })
+  await page.locator('#browser-panel [data-component="browser-bar"]').click({
+    position: {
+      x: 2,
+      y: 2,
+    },
+  })
   await expect(address).not.toBeFocused()
   await page.keyboard.press(`${mod}+l`)
   await expect.poll(selected).toBe(true)
 })
-
 story("keeps ⌘T in the browser pane after a click on its loading surface", async ({ page }) => {
   const root = page.getByTestId("browser-region-fixture")
   const mod = (await page.evaluate(() => /Mac|iPhone|iPad|iPod/.test(navigator.platform))) ? "Meta" : "Control"
-  await expect(root.getByText("Registrations: 1", { exact: true })).toBeVisible()
-  await root.getByRole("button", { name: "Beta", exact: true }).click()
-  await root.getByRole("button", { name: "First inventory", exact: true }).click()
+  await expect(
+    root.getByText("Registrations: 1", {
+      exact: true,
+    }),
+  ).toBeVisible()
+  await root
+    .getByRole("button", {
+      name: "Beta",
+      exact: true,
+    })
+    .click()
+  await root
+    .getByRole("button", {
+      name: "First inventory",
+      exact: true,
+    })
+    .click()
   await expect(root.getByTestId("selected")).toHaveText(/^browser:/)
 
   // A page still loading shows the pane's own surface where the native page goes; clicking it must not drop focus
   // to the side panel around the pane, where ⌘T would open the region's new tab view instead of a browser tab.
-  await page.locator('#browser-panel [data-component="browser-bar"]').click({ position: { x: 2, y: 2 } })
+  await page.locator('#browser-panel [data-component="browser-bar"]').click({
+    position: {
+      x: 2,
+      y: 2,
+    },
+  })
   await page.keyboard.press(`${mod}+t`)
   await expect(root.getByTestId("browser-opens")).toHaveText("1")
   await expect(root.getByTestId("side-new-tab")).toHaveText("none")
   await expect(root.getByTestId("new-sessions")).toHaveText("0")
 })
-
 story("reloads the browser tab with ⌘R inside the pane and leaves it to the window elsewhere", async ({ page }) => {
   const root = page.getByTestId("browser-region-fixture")
   const mac = await page.evaluate(() => /Mac|iPhone|iPad|iPod/.test(navigator.platform))
-  const outside = root.getByRole("button", { name: "Beta", exact: true })
-  const address = root.getByRole("combobox", { name: "Browser address", exact: true })
+  const outside = root.getByRole("button", {
+    name: "Beta",
+    exact: true,
+  })
+  const address = root.getByRole("combobox", {
+    name: "Browser address",
+    exact: true,
+  })
   const reloads = root.getByTestId("browser-reloads")
-  await expect(root.getByText("Registrations: 1", { exact: true })).toBeVisible()
+  await expect(
+    root.getByText("Registrations: 1", {
+      exact: true,
+    }),
+  ).toBeVisible()
   await outside.click()
-  await expect(root.getByText("Registrations: 2", { exact: true })).toBeVisible()
-  await root.getByRole("button", { name: "First inventory", exact: true }).click()
-  await expect(root.getByRole("tab", { name: "Preview", exact: true })).toHaveAttribute("aria-selected", "true")
+  await expect(
+    root.getByText("Registrations: 2", {
+      exact: true,
+    }),
+  ).toBeVisible()
+  await root
+    .getByRole("button", {
+      name: "First inventory",
+      exact: true,
+    })
+    .click()
+  await expect(
+    root.getByRole("tab", {
+      name: "Preview",
+      exact: true,
+    }),
+  ).toHaveAttribute("aria-selected", "true")
 
   // Returns whether the chord stays unhandled, so it reaches the window's Reload menu item.
   const press = (target: typeof outside) =>
@@ -518,46 +736,100 @@ story("reloads the browser tab with ⌘R inside the pane and leaves it to the wi
         ),
       mac,
     )
-
   expect(await press(outside)).toBe(true)
   await expect(reloads).toHaveText("0")
-
   expect(await press(address)).toBe(false)
   await expect(reloads).toHaveText("1")
 })
-
 story("keeps blank browser tabs when adding tabs and selecting another panel", async ({ page }) => {
   const root = page.getByTestId("browser-region-fixture")
   const mac = await page.evaluate(() => /Mac|iPhone|iPad|iPod/.test(navigator.platform))
-  const address = root.getByRole("combobox", { name: "Browser address", exact: true })
-  await expect(root.getByText("Registrations: 1", { exact: true })).toBeVisible()
-  await root.getByRole("button", { name: "Beta", exact: true }).click()
-  await expect(root.getByText("Registrations: 2", { exact: true })).toBeVisible()
-  await root.getByRole("button", { name: "Blank page", exact: true }).click()
-  await expect(root.getByRole("tab", { name: "New tab", exact: true })).toHaveAttribute("aria-selected", "true")
-
+  const address = root.getByRole("combobox", {
+    name: "Browser address",
+    exact: true,
+  })
+  await expect(
+    root.getByText("Registrations: 1", {
+      exact: true,
+    }),
+  ).toBeVisible()
+  await root
+    .getByRole("button", {
+      name: "Beta",
+      exact: true,
+    })
+    .click()
+  await expect(
+    root.getByText("Registrations: 2", {
+      exact: true,
+    }),
+  ).toBeVisible()
+  await root
+    .getByRole("button", {
+      name: "Blank page",
+      exact: true,
+    })
+    .click()
+  await expect(
+    root.getByRole("tab", {
+      name: "New tab",
+      exact: true,
+    }),
+  ).toHaveAttribute("aria-selected", "true")
   await address.press(`${mac ? "Meta" : "Control"}+t`)
-  const tabs = root.getByRole("tab", { name: "New tab", exact: true })
+  const tabs = root.getByRole("tab", {
+    name: "New tab",
+    exact: true,
+  })
   await expect(tabs).toHaveCount(2)
   await expect(tabs.nth(1)).toHaveAttribute("aria-selected", "true")
   await expect(root.getByTestId("browser-closes")).toHaveText("[]")
 
   // Selecting a different panel must not treat blank browser tabs as disposable placeholders.
   await address.press(`${mac ? "Meta" : "Control"}+1`)
-  await expect(root.getByRole("tab", { name: "beta.ts", exact: true })).toHaveAttribute("aria-selected", "true")
+  await expect(
+    root.getByRole("tab", {
+      name: "beta.ts",
+      exact: true,
+    }),
+  ).toHaveAttribute("aria-selected", "true")
   await expect(tabs).toHaveCount(2)
   await expect(root.getByTestId("browser-closes")).toHaveText("[]")
 })
-
 story("a new tab request that opened no blank tab leaves a later blank page's address alone", async ({ page }) => {
   const root = page.getByTestId("browser-region-fixture")
   const mac = await page.evaluate(() => /Mac|iPhone|iPad|iPod/.test(navigator.platform))
-  const address = root.getByRole("combobox", { name: "Browser address", exact: true })
-  const composer = root.getByRole("textbox", { name: "Composer", exact: true })
-  await expect(root.getByText("Registrations: 1", { exact: true })).toBeVisible()
-  await root.getByRole("button", { name: "Beta", exact: true }).click()
-  await root.getByRole("button", { name: "First inventory", exact: true }).click()
-  await expect(root.getByRole("tab", { name: "Preview", exact: true })).toHaveAttribute("aria-selected", "true")
+  const address = root.getByRole("combobox", {
+    name: "Browser address",
+    exact: true,
+  })
+  const composer = root.getByRole("textbox", {
+    name: "Composer",
+    exact: true,
+  })
+  await expect(
+    root.getByText("Registrations: 1", {
+      exact: true,
+    }),
+  ).toBeVisible()
+  await root
+    .getByRole("button", {
+      name: "Beta",
+      exact: true,
+    })
+    .click()
+  await root
+    .getByRole("button", {
+      name: "First inventory",
+      exact: true,
+    })
+    .click()
+  await expect(
+    root.getByRole("tab", {
+      name: "Preview",
+      exact: true,
+    }),
+  ).toHaveAttribute("aria-selected", "true")
 
   // Main answers this request without a new blank tab.
   await address.press(`${mac ? "Meta" : "Control"}+t`)
@@ -565,33 +837,71 @@ story("a new tab request that opened no blank tab leaves a later blank page's ad
 
   // The page the agent blanks later must not take focus from the composer; a dispatched click leaves focus in place.
   await composer.focus()
-  await root.getByRole("button", { name: "Blank page", exact: true }).dispatchEvent("click")
-  await expect(root.getByRole("tab", { name: "New tab", exact: true })).toHaveAttribute("aria-selected", "true")
+  await root
+    .getByRole("button", {
+      name: "Blank page",
+      exact: true,
+    })
+    .dispatchEvent("click")
+  await expect(
+    root.getByRole("tab", {
+      name: "New tab",
+      exact: true,
+    }),
+  ).toHaveAttribute("aria-selected", "true")
   await expect(composer).toBeFocused()
 })
-
 story("reopens a closed browser tab with ⌘⇧T after the side panel and a session tab elsewhere", async ({ page }) => {
   const root = page.getByTestId("browser-region-fixture")
   const mac = await page.evaluate(() => /Mac|iPhone|iPad|iPod/.test(navigator.platform))
-  const outside = root.getByRole("button", { name: "Beta", exact: true })
-  const editor = page.frameLocator('iframe[title="Browser page"]').getByRole("textbox", { name: "Editor page input" })
+  const outside = root.getByRole("button", {
+    name: "Beta",
+    exact: true,
+  })
+  const editor = page.frameLocator('iframe[title="Browser page"]').getByRole("textbox", {
+    name: "Editor page input",
+  })
   const opens = root.getByTestId("browser-opens")
 
   // Dvorak's T sits on the K key; the pane dispatches a focused page's keys on its root.
   const reopen = (target = "body") =>
     page.evaluate(
       ([selector, meta]) => {
-        const init = { key: "T", code: "KeyK", shiftKey: true, metaKey: meta, ctrlKey: !meta, bubbles: true }
+        const init = {
+          key: "T",
+          code: "KeyK",
+          shiftKey: true,
+          metaKey: meta,
+          ctrlKey: !meta,
+          bubbles: true,
+        }
         document.querySelector(selector)?.dispatchEvent(new KeyboardEvent("keydown", init))
       },
       [target, mac] as const,
     )
-
-  await expect(root.getByText("Registrations: 1", { exact: true })).toBeVisible()
+  await expect(
+    root.getByText("Registrations: 1", {
+      exact: true,
+    }),
+  ).toBeVisible()
   await outside.click()
-  await expect(root.getByText("Registrations: 2", { exact: true })).toBeVisible()
-  await root.getByRole("button", { name: "First inventory", exact: true }).click()
-  await expect(root.getByRole("tab", { name: "Preview", exact: true })).toHaveAttribute("aria-selected", "true")
+  await expect(
+    root.getByText("Registrations: 2", {
+      exact: true,
+    }),
+  ).toBeVisible()
+  await root
+    .getByRole("button", {
+      name: "First inventory",
+      exact: true,
+    })
+    .click()
+  await expect(
+    root.getByRole("tab", {
+      name: "Preview",
+      exact: true,
+    }),
+  ).toHaveAttribute("aria-selected", "true")
 
   // A native page takes focus without a DOM event, so the forwarded key itself places ⌘⇧T in the side panel.
   await outside.click()
@@ -600,7 +910,6 @@ story("reopens a closed browser tab with ⌘⇧T after the side panel and a sess
   // The page hands ⌘W to the pane; the pane and the page go, leaving no focus.
   await editor.press(`${mac ? "Meta" : "Control"}+w`)
   await expect(root.getByTestId("selected")).toHaveText("file://beta.ts")
-
   await reopen()
   await expect(opens).toHaveText("1")
 
@@ -610,24 +919,36 @@ story("reopens a closed browser tab with ⌘⇧T after the side panel and a sess
   await expect(root.getByTestId("session-reopens")).toHaveText("1")
   await expect(opens).toHaveText("1")
 })
-
 story("selects side tabs with ⌘1–9 and ⇧⌘[ ] inside the side panel and session tabs elsewhere", async ({ page }) => {
   const root = page.getByTestId("browser-region-fixture")
   const mod = (await page.evaluate(() => /Mac|iPhone|iPad|iPod/.test(navigator.platform))) ? "Meta" : "Control"
-  const outside = root.getByRole("button", { name: "Beta", exact: true })
+  const outside = root.getByRole("button", {
+    name: "Beta",
+    exact: true,
+  })
   const panel = page.locator("#review-panel")
-  const editor = page.frameLocator('iframe[title="Browser page"]').getByRole("textbox", { name: "Editor page input" })
+  const editor = page.frameLocator('iframe[title="Browser page"]').getByRole("textbox", {
+    name: "Editor page input",
+  })
   const selected = root.getByTestId("selected")
-  await expect(root.getByText("Registrations: 1", { exact: true })).toBeVisible()
+  await expect(
+    root.getByText("Registrations: 1", {
+      exact: true,
+    }),
+  ).toBeVisible()
   await outside.click()
-  await root.getByRole("button", { name: "First inventory", exact: true }).click()
+  await root
+    .getByRole("button", {
+      name: "First inventory",
+      exact: true,
+    })
+    .click()
   await expect(selected).toHaveText(/^browser:/)
 
   // A native page takes focus without a DOM event; the key it forwards still lands in the side panel.
   await outside.click()
   await editor.press(`${mod}+1`)
   await expect(selected).toHaveText("file://beta.ts")
-
   await panel.press(`${mod}+2`)
   await expect(selected).toHaveText(/^browser:/)
   await panel.press(`${mod}+1`)
@@ -639,50 +960,110 @@ story("selects side tabs with ⌘1–9 and ⇧⌘[ ] inside the side panel and s
   await panel.press(`${mod}+Shift+BracketRight`)
   await expect(selected).toHaveText(/^browser:/)
   await expect(root.getByTestId("session-switches")).toHaveText("0")
-
   await outside.focus()
   await outside.press(`${mod}+2`)
   await expect(root.getByTestId("session-switches")).toHaveText("1")
   await expect(selected).toHaveText(/^browser:/)
 })
-
 story("keeps a restored browser tab selected and undrawn until the desktop's first inventory", async ({ page }) => {
   const root = page.getByTestId("browser-region-fixture")
   const tabs = root.getByRole("tab")
-  await expect(root.getByText("Registrations: 1", { exact: true })).toBeVisible()
+  await expect(
+    root.getByText("Registrations: 1", {
+      exact: true,
+    }),
+  ).toBeVisible()
   await expect(tabs).toHaveText(["alpha.ts"])
 
   // Beta was left on its browser tab, which the desktop has not reported yet.
-  await root.getByRole("button", { name: "Beta", exact: true }).click()
-  await expect(root.getByText("Registrations: 2", { exact: true })).toBeVisible()
+  await root
+    .getByRole("button", {
+      name: "Beta",
+      exact: true,
+    })
+    .click()
+  await expect(
+    root.getByText("Registrations: 2", {
+      exact: true,
+    }),
+  ).toBeVisible()
   await expect(root.getByTestId("selected")).toHaveText(/^browser:tab_/)
   await expect(tabs).toHaveText(["beta.ts"])
-
-  await root.getByRole("button", { name: "First inventory", exact: true }).click()
+  await root
+    .getByRole("button", {
+      name: "First inventory",
+      exact: true,
+    })
+    .click()
   await expect(tabs).toHaveText(["beta.ts", "Preview"])
-  await expect(root.getByRole("tab", { name: "Preview", exact: true })).toHaveAttribute("aria-selected", "true")
+  await expect(
+    root.getByRole("tab", {
+      name: "Preview",
+      exact: true,
+    }),
+  ).toHaveAttribute("aria-selected", "true")
 })
-
 story(
   "keeps the browser tabs while the pane's Ipc is away and registers them again when it returns",
   async ({ page }) => {
     const root = page.getByTestId("browser-region-fixture")
     const tabs = root.getByRole("tab")
-    await expect(root.getByText("Registrations: 1", { exact: true })).toBeVisible()
-    await root.getByRole("button", { name: "Beta", exact: true }).click()
-    await expect(root.getByText("Registrations: 2", { exact: true })).toBeVisible()
-    await root.getByRole("button", { name: "First inventory", exact: true }).click()
+    await expect(
+      root.getByText("Registrations: 1", {
+        exact: true,
+      }),
+    ).toBeVisible()
+    await root
+      .getByRole("button", {
+        name: "Beta",
+        exact: true,
+      })
+      .click()
+    await expect(
+      root.getByText("Registrations: 2", {
+        exact: true,
+      }),
+    ).toBeVisible()
+    await root
+      .getByRole("button", {
+        name: "First inventory",
+        exact: true,
+      })
+      .click()
     await expect(tabs).toHaveText(["beta.ts", "Preview"])
 
     // The pane's main plugin reloads: every binding goes with it, and the strip keeps the tab it will restore.
-    await root.getByRole("button", { name: "Pane away", exact: true }).click()
+    await root
+      .getByRole("button", {
+        name: "Pane away",
+        exact: true,
+      })
+      .click()
     await expect(tabs).toHaveText(["beta.ts", "Preview"])
-    await expect(root.getByRole("tab", { name: "Preview", exact: true })).toHaveAttribute("aria-selected", "true")
+    await expect(
+      root.getByRole("tab", {
+        name: "Preview",
+        exact: true,
+      }),
+    ).toHaveAttribute("aria-selected", "true")
 
     // Both attachments register again at once, without a retry timer; Beta hands main the tab to restore.
-    await root.getByRole("button", { name: "Pane back", exact: true }).click()
-    await expect(root.getByText("Registrations: 4", { exact: true })).toBeVisible()
-    await expect(root.getByText("Beta restores: 1", { exact: true })).toBeVisible()
+    await root
+      .getByRole("button", {
+        name: "Pane back",
+        exact: true,
+      })
+      .click()
+    await expect(
+      root.getByText("Registrations: 4", {
+        exact: true,
+      }),
+    ).toBeVisible()
+    await expect(
+      root.getByText("Beta restores: 1", {
+        exact: true,
+      }),
+    ).toBeVisible()
     await expect(tabs).toHaveText(["beta.ts", "Preview"])
   },
 )

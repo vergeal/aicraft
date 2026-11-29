@@ -46,7 +46,7 @@ function DialogShell(props: { title: string; children: JSX.Element; footer: JSX.
         aria-modal="true"
         aria-label={props.title}
         tabIndex="-1"
-        ref={modal}
+        ref={(el) => { if (el) modal = el }}
         onKeyDown={(event) => trapModalTab(event, modal)}
       >
         <div className="modal-head">

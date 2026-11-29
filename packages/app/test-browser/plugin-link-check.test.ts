@@ -1,25 +1,25 @@
+/** @jsxImportSource react */
 import { expect, test } from "bun:test"
-import { createRoot, createSignal } from "solid-js"
+import { createRoot } from "@aicraft/ui/react"
 import { createLinkCheck } from "../src/runtime/plugin/link-check"
-
 function setup(answer: (href: string) => boolean | Promise<boolean>) {
   return createRoot((dispose) => {
     const [active, setActive] = createSignal(true)
     const asked: string[] = []
-
     const exists = createLinkCheck(active, (href) => {
       asked.push(href)
-
       return answer(href)
     })
-
-    return { exists, asked, setActive, dispose }
+    return {
+      exists,
+      asked,
+      setActive,
+      dispose,
+    }
   })
 }
-
 test("passes through a check asked while the timeline is selected", async () => {
   const input = setup((href) => (href === "sync.ts" ? true : Promise.resolve(href === "async.ts")))
-
   try {
     expect(input.exists("sync.ts")).toBe(true)
     expect(await input.exists("async.ts")).toBe(true)
@@ -29,10 +29,8 @@ test("passes through a check asked while the timeline is selected", async () => 
     input.dispose()
   }
 })
-
 test("defers a check asked while the timeline is hidden until it is selected", async () => {
   const input = setup(() => true)
-
   try {
     input.setActive(false)
     const pending = input.exists("src/app.ts")
@@ -45,11 +43,9 @@ test("defers a check asked while the timeline is hidden until it is selected", a
     input.dispose()
   }
 })
-
 test("asks again when a check comes back negative after the timeline was hidden", async () => {
   const answers = [Promise.withResolvers<boolean>(), Promise.withResolvers<boolean>()]
   const input = setup(() => answers[input.asked.length - 1]!.promise)
-
   try {
     const pending = input.exists("src/app.ts")
     input.setActive(false)
@@ -65,11 +61,9 @@ test("asks again when a check comes back negative after the timeline was hidden"
     input.dispose()
   }
 })
-
 test("asks again when a check comes back negative after the timeline was hidden and shown again", async () => {
   const answers = [Promise.withResolvers<boolean>(), Promise.withResolvers<boolean>()]
   const input = setup(() => answers[input.asked.length - 1]!.promise)
-
   try {
     const pending = input.exists("src/app.ts")
     input.setActive(false)

@@ -1,159 +1,132 @@
 /** @jsxImportSource react */
-import { useEffect, useMemo } from "react"
-import { createListState, transitionList, type ListEvent, type ListGroup } from "./list-machine"
-export { groupItems } from "./list-machine"
+import { useEffect, useMemo, useState } from "react";
+import { createListState, transitionList, type ListEvent, type ListGroup } from "./list-machine";
+export { groupItems } from "./list-machine";
 export interface FilteredListProps<T> {
-  items: T[] | ((filter: string) => T[] | Promise<T[]>)
-  key: (item: T) => string
-  filterKeys?: string[]
-  current?: T
-  groupBy?: (x: T) => string
-  sortBy?: (a: T, b: T) => number
-  sortGroupsBy?: (a: ListGroup<T>, b: ListGroup<T>) => number
-  skipFilter?: (item: T) => boolean
+  items: T[] | ((filter: string) => T[] | Promise<T[]>);
+  key: (item: T) => string;
+  filterKeys?: string[];
+  current?: T;
+  groupBy?: (x: T) => string;
+  sortBy?: (a: T, b: T) => number;
+  sortGroupsBy?: (a: ListGroup<T>, b: ListGroup<T>) => number;
+  skipFilter?: (item: T) => boolean;
   /** Groups that appear only when the query matched nothing else. See `ListConfig.fallbackGroups`. */
-  fallbackGroups?: readonly string[]
-  onSelect?: (value: T | undefined, index: number) => void
+  fallbackGroups?: readonly string[];
+  onSelect?: (value: T | undefined, index: number) => void;
   /** Makes the query parent-owned: the list shows this value and reports edits through `onFilter`. */
-  filter?: string
-  onFilter?: (value: string) => void
+  filter?: string;
+  onFilter?: (value: string) => void;
 }
 export function useFilteredList<T>(props: FilteredListProps<T>) {
-  const [state, setState] = useState(createListState<T>(props.filter))
-  const lifetime = new AbortController()
+  const [state, setState] = useState(createListState<T>(props.filter));
+  const lifetime = new AbortController();
   useEffect(() => {
-    return () => lifetime.abort()
-  }, [])
+    return () => lifetime.abort();
+  }, []);
   const dispatch = (event: ListEvent<T>, keyboard?: KeyboardEvent) => {
-    const result = transitionList(state, event, props)
+    const result = transitionList(state, event, props);
     if (result.handled) keyboard?.preventDefault()
 
     // A synchronous load settles inside the batch, so readers never see its `loading` step.
-    ;(() => {
-      setState(() => result.state)
-      result.effects.forEach((effect) => {
-        if (effect.type === "load") load(effect.attempt, effect.query)
-      })
-    })()
-    result.effects.forEach((effect) => {
-      if (effect.type === "notify.filter") props.onFilter?.(effect.value)
-      if (effect.type === "select") props.onSelect?.(effect.item, effect.index)
-    })
-  }
+    ;
+    (() => {
+      setState(() => result.state);
+      result.effects.forEach(effect => {
+        if (effect.type === "load") load(effect.attempt, effect.query);
+      });
+    })();
+    result.effects.forEach(effect => {
+      if (effect.type === "notify.filter") props.onFilter?.(effect.value);
+      if (effect.type === "select") props.onSelect?.(effect.item, effect.index);
+    });
+  };
   const load = (attempt: number, query: string) => {
     // oxlint-disable-next-line anti-slop/no-runtime-typeof -- `items` is either a list or a loader for one
-    const items = typeof props.items === "function" ? props.items(query) : props.items
-    settle(attempt, items)
-  }
+    const items = typeof props.items === "function" ? props.items(query) : props.items;
+    settle(attempt, items);
+  };
   const settle = (attempt: number, items: T[] | Promise<T[]>) => {
-    if (Array.isArray(items))
-      return dispatch({
+    if (Array.isArray(items)) return dispatch({
+      type: "load.resolved",
+      attempt,
+      items
+    });
+    void items.then(items => {
+      if (!lifetime.signal.aborted) dispatch({
         type: "load.resolved",
         attempt,
-        items,
-      })
-    void items.then(
-      (items) => {
-        if (!lifetime.signal.aborted)
-          dispatch({
-            type: "load.resolved",
-            attempt,
-            items: items ?? [],
-          })
-      },
-      () => {
-        if (!lifetime.signal.aborted)
-          dispatch({
-            type: "load.failed",
-            attempt,
-          })
-      },
-    )
-  }
-  useEffect(
-    on(
-      () => props.filter,
-      (value) =>
-        dispatch(
-          value === undefined
-            ? {
-                type: "filter.uncontrolled",
-              }
-            : {
-                type: "filter.controlled",
-                value,
-              },
-        ),
-      {
-        defer: true,
-      },
-    ),
-  )
+        items: items ?? []
+      });
+    }, () => {
+      if (!lifetime.signal.aborted) dispatch({
+        type: "load.failed",
+        attempt
+      });
+    });
+  };
+  useEffect(() => {
+    const value = props.filter;
+    dispatch(value === undefined ? {
+      type: "filter.uncontrolled"
+    } : {
+      type: "filter.controlled",
+      value
+    });
+  }, [props.filter]);
   dispatch({
-    type: "items.reload",
-  })
-  const groups = useMemo(() => state.groups, [state])
-  const loading = useMemo(() => state.status === "loading", [state])
+    type: "items.reload"
+  });
+  const groups = useMemo(() => state.groups, [state]);
+  const loading = useMemo(() => state.status === "loading", [state]);
   return {
     state,
     dispatch,
     grouped: {
       get latest() {
-        return groups
+        return groups;
       },
       get loading() {
-        return loading
+        return loading;
       },
       get state(): "ready" | "refreshing" {
-        return loading ? "refreshing" : "ready"
-      },
+        return loading ? "refreshing" : "ready";
+      }
     },
     filter: useMemo(() => state.filter.query, [state]),
     flat: useMemo(() => state.rows, [state]),
     active: useMemo(() => state.highlight.activeKey, [state]),
-    reset: () =>
-      dispatch({
-        type: "active.reset",
-      }),
-    refetch: () =>
-      dispatch({
-        type: "items.reload",
-      }),
-    clear: () =>
-      dispatch({
-        type: "query.change",
-        value: "",
-      }),
-    onInput: (value: string) =>
-      dispatch({
-        type: "query.change",
-        value,
-      }),
-    setActive: (key: string | null) =>
-      dispatch({
-        type: "active.set",
-        key,
-      }),
-    onKeyDown: (
-      event: KeyboardEvent,
-      options?: {
-        search?: boolean
-        claimed?: boolean
-      },
-    ) =>
-      dispatch(
-        {
-          type: "key.down",
-          key: event.key,
-          ctrl: event.ctrlKey,
-          alt: event.altKey,
-          meta: event.metaKey,
-          shift: event.shiftKey,
-          composing: event.isComposing,
-          search: options?.search === true,
-          claimed: options?.claimed === true,
-        },
-        event,
-      ),
-  }
+    reset: () => dispatch({
+      type: "active.reset"
+    }),
+    refetch: () => dispatch({
+      type: "items.reload"
+    }),
+    clear: () => dispatch({
+      type: "query.change",
+      value: ""
+    }),
+    onInput: (value: string) => dispatch({
+      type: "query.change",
+      value
+    }),
+    setActive: (key: string | null) => dispatch({
+      type: "active.set",
+      key
+    }),
+    onKeyDown: (event: KeyboardEvent, options?: {
+      search?: boolean;
+      claimed?: boolean;
+    }) => dispatch({
+      type: "key.down",
+      key: event.key,
+      ctrl: event.ctrlKey,
+      alt: event.altKey,
+      meta: event.metaKey,
+      shift: event.shiftKey,
+      composing: event.isComposing,
+      search: options?.search === true,
+      claimed: options?.claimed === true
+    }, event)
+  };
 }

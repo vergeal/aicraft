@@ -1,6 +1,7 @@
+/** @jsxImportSource react */
 import type { Platform } from "../../../../app/src/runtime/platform/platform"
-import { createComponent, createContext, useContext, type ParentProps } from "solid-js"
-
+import { createContext, useContext } from "react"
+import { ParentProps } from "@aicraft/ui/react"
 const value: Platform = {
   platform: "web",
   openExternal() {},
@@ -8,10 +9,12 @@ const value: Platform = {
   notify: async () => {},
   fetch: globalThis.fetch.bind(globalThis),
 }
-
 const Context = createContext<Platform>(value)
-
-export function PlatformProvider(props: ParentProps<{ value: Platform }>) {
+export function PlatformProvider(
+  props: ParentProps<{
+    value: Platform
+  }>,
+) {
   return createComponent(Context.Provider, {
     value: props.value,
     get children() {
@@ -19,7 +22,6 @@ export function PlatformProvider(props: ParentProps<{ value: Platform }>) {
     },
   })
 }
-
 export function usePlatform() {
   return useContext(Context)
 }

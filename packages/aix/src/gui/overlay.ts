@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { JSX } from "react"
+import type { JSX } from "react"
 import type { AicraftClient } from "@aicraft/client/promise"
 import type { Cleanup } from "./core.js"
 import type { Context } from "./context.js"
@@ -164,6 +164,6 @@ export type OverlayContext = Pick<
   readonly overlay: OverlaySelf
 }
 
-/** A plugin's overlay render: the root of one overlay window. Runs under the plugin's Solid owner. */
+/** A plugin's overlay render: the root of one overlay window. Runs while the plugin mounts. */
 export type OverlayRender = (ctx: OverlayContext) => JSX.Element
 export type { AicraftClient }

@@ -1,5 +1,6 @@
+/** @jsxImportSource react */
 import type { Context } from "@aicraft/aix/gui"
-import { Show, createSignal, onCleanup, onMount } from "solid-js"
+import { useEffect } from "react"
 import { Face, GroupFace } from "./avatar.js"
 import { text } from "./i18n.js"
 
@@ -23,24 +24,32 @@ export interface Person {
  * 卡片长在头像旁边，位置在渲染后夹进视口；关闭时焦点回到那个头像。
  */
 export function createProfile() {
-  const [opened, setOpened] = createSignal<{ person: Person; anchor: DOMRect }>()
+  const [opened, setOpened] = createSignal<{
+    person: Person
+    anchor: DOMRect
+  }>()
   let restore: HTMLElement | undefined
-
   const open = (element: HTMLElement, person: Person) => {
     restore = element
-    setOpened({ person, anchor: element.getBoundingClientRect() })
+    setOpened({
+      person,
+      anchor: element.getBoundingClientRect(),
+    })
   }
-
   const close = () => {
-    if (opened() === undefined) return
+    if (opened === undefined) return
     setOpened(undefined)
-    restore?.focus({ preventScroll: true })
+    restore?.focus({
+      preventScroll: true,
+    })
     restore = undefined
   }
-
-  return { opened, open, close }
+  return {
+    opened,
+    open,
+    close,
+  }
 }
-
 export type Profile = ReturnType<typeof createProfile>
 
 /** 卡片本体：身份、账号、部门（群聊标「群聊」），以及「发消息 / 复制账号」。 */
@@ -51,13 +60,11 @@ export function ProfileCard(props: {
   onCopy: (value: string) => void
 }) {
   let element: HTMLDivElement | undefined
-
   const copyAccount = (person: Person) => {
     props.profile.close()
     props.onCopy(person.account)
   }
-
-  onMount(() => {
+  useEffect(() => {
     const onPointerDown = (event: PointerEvent) => {
       if (element !== undefined && event.target instanceof Node && element.contains(event.target)) return
       props.profile.close()
@@ -65,110 +72,123 @@ export function ProfileCard(props: {
     const onBlur = () => props.profile.close()
     window.addEventListener("pointerdown", onPointerDown, true)
     window.addEventListener("blur", onBlur)
-    onCleanup(() => {
-      window.removeEventListener("pointerdown", onPointerDown, true)
-      window.removeEventListener("blur", onBlur)
-    })
-  })
-
+    useEffect(() => {
+      return () => {
+        window.removeEventListener("pointerdown", onPointerDown, true)
+        window.removeEventListener("blur", onBlur)
+      }
+    }, [])
+  }, [])
   return (
-    <Show when={props.profile.opened()} keyed>
-      {(opened) => (
-        <div
-          class="profile"
-          role="dialog"
-          aria-label={opened.person.name}
-          tabIndex={-1}
-          style={{ left: "0px", top: "0px", visibility: "hidden" }}
-          ref={(node) => {
-            element = node
-            queueMicrotask(() => {
-              place(node, opened.anchor)
-              node.style.visibility = ""
-              node.querySelector<HTMLElement>("button")?.focus({ preventScroll: true })
+    props.profile.opened() && (
+      <div
+        className="profile"
+        role="dialog"
+        aria-label={props.profile.opened().person.name}
+        tabIndex={-1}
+        style={{
+          left: "0px",
+          top: "0px",
+          visibility: "hidden",
+        }}
+        ref={(node) => {
+          element = node
+          queueMicrotask(() => {
+            place(node, props.profile.opened().anchor)
+            node.style.visibility = ""
+            node.querySelector<HTMLElement>("button")?.focus({
+              preventScroll: true,
             })
-          }}
-          onKeyDown={(event) => {
-            if (event.key === "Escape") {
-              event.preventDefault()
-              props.profile.close()
-              return
-            }
-            if (event.key !== "Tab" || element === undefined) return
-            // Tab 在卡片里循环，出去就等于把焦点丢进页面深处的消息流。
-            const buttons = [...element.querySelectorAll<HTMLElement>("button")]
-            const first = buttons[0]
-            const last = buttons[buttons.length - 1]
-            if (first === undefined || last === undefined) return
-            if (event.shiftKey && document.activeElement === first) {
-              event.preventDefault()
-              last.focus()
-            } else if (!event.shiftKey && document.activeElement === last) {
-              event.preventDefault()
-              first.focus()
-            }
-          }}
-        >
-          <div class="profile-who">
-            <Show
-              when={opened.person.group === true}
-              fallback={<Face class="face profile-face" name={opened.person.name} src={opened.person.head} />}
-            >
-              <GroupFace class="profile-face" />
-            </Show>
-            <div class="profile-id">
-              <div class="profile-name">
-                {opened.person.name}
-                <span class="profile-state" data-online={opened.person.online ? "true" : undefined}>
-                  {opened.person.online ? text(props.ctx, "hyt.chat.user.online") : text(props.ctx, "hyt.chat.user.offline")}
-                </span>
-              </div>
-              <div class="profile-account">{opened.person.account}</div>
-              <div class="profile-dept">
-                {opened.person.group === true
-                  ? text(props.ctx, "hyt.chat.profile.group")
-                  : (opened.person.department ?? "")}
-              </div>
+          })
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") {
+            event.preventDefault()
+            props.profile.close()
+            return
+          }
+          if (event.key !== "Tab" || element === undefined) return
+          // Tab 在卡片里循环，出去就等于把焦点丢进页面深处的消息流。
+          const buttons = [...element.querySelectorAll<HTMLElement>("button")]
+          const first = buttons[0]
+          const last = buttons[buttons.length - 1]
+          if (first === undefined || last === undefined) return
+          if (event.shiftKey && document.activeElement === first) {
+            event.preventDefault()
+            last.focus()
+          } else if (!event.shiftKey && document.activeElement === last) {
+            event.preventDefault()
+            first.focus()
+          }
+        }}
+      >
+        <div className="profile-who">
+          {props.profile.opened().person.group === true ? (
+            <GroupFace className="profile-face" />
+          ) : (
+            <Face
+              className="face profile-face"
+              name={props.profile.opened().person.name}
+              src={props.profile.opened().person.head}
+            />
+          )}
+          <div className="profile-id">
+            <div className="profile-name">
+              {props.profile.opened().person.name}
+              <span className="profile-state" data-online={props.profile.opened().person.online ? "true" : undefined}>
+                {props.profile.opened().person.online
+                  ? text(props.ctx, "hyt.chat.user.online")
+                  : text(props.ctx, "hyt.chat.user.offline")}
+              </span>
+            </div>
+            <div className="profile-account">{props.profile.opened().person.account}</div>
+            <div className="profile-dept">
+              {props.profile.opened().person.group === true
+                ? text(props.ctx, "hyt.chat.profile.group")
+                : (props.profile.opened().person.department ?? "")}
             </div>
           </div>
-
-          <div class="profile-actions">
-            <Show
-              when={opened.person.sessionId}
-              fallback={
-                <button class="profile-primary" type="button" onClick={() => copyAccount(opened.person)}>
-                  {text(props.ctx, "hyt.chat.profile.copy")}
-                </button>
-              }
-            >
-              {(sessionId) => (
-                <>
-                  <button
-                    class="profile-primary"
-                    type="button"
-                    onClick={() => {
-                      props.profile.close()
-                      props.onOpenSession(sessionId())
-                    }}
-                  >
-                    {opened.person.group === true
-                      ? text(props.ctx, "hyt.chat.profile.openGroup")
-                      : text(props.ctx, "hyt.chat.profile.message")}
-                  </button>
-                  <button class="profile-ghost" type="button" onClick={() => copyAccount(opened.person)}>
-                    {text(props.ctx, "hyt.chat.profile.copy")}
-                  </button>
-                </>
-              )}
-            </Show>
-          </div>
-
-          <Show when={opened.person.sessionId === undefined}>
-            <p class="profile-note">{text(props.ctx, "hyt.chat.profile.noSession")}</p>
-          </Show>
         </div>
-      )}
-    </Show>
+
+        <div className="profile-actions">
+          {props.profile.opened().person.sessionId ? (
+            <>
+              <button
+                className="profile-primary"
+                type="button"
+                onClick={() => {
+                  props.profile.close()
+                  props.onOpenSession(props.profile.opened().person.sessionId)
+                }}
+              >
+                {props.profile.opened().person.group === true
+                  ? text(props.ctx, "hyt.chat.profile.openGroup")
+                  : text(props.ctx, "hyt.chat.profile.message")}
+              </button>
+              <button
+                className="profile-ghost"
+                type="button"
+                onClick={() => copyAccount(props.profile.opened().person)}
+              >
+                {text(props.ctx, "hyt.chat.profile.copy")}
+              </button>
+            </>
+          ) : (
+            <button
+              className="profile-primary"
+              type="button"
+              onClick={() => copyAccount(props.profile.opened().person)}
+            >
+              {text(props.ctx, "hyt.chat.profile.copy")}
+            </button>
+          )}
+        </div>
+
+        {props.profile.opened().person.sessionId === undefined && (
+          <p className="profile-note">{text(props.ctx, "hyt.chat.profile.noSession")}</p>
+        )}
+      </div>
+    )
   )
 }
 

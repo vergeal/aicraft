@@ -5,8 +5,7 @@ import { Schema } from "effect"
 import { useNavigate } from "react-router"
 import { Persistence } from "@/runtime/persistence/schema"
 import { JSX, createContext, useContext, useEffect, useId, useMemo } from "react"
-import { Accessor } from "@aicraft/ui/react"
-import { createStore } from "@aicraft/ui/react"
+import { Accessor, createStore } from "@aicraft/ui/react"
 import { DragDropProvider, PointerSensor, type DragDropProviderProps } from "@dnd-kit/solid"
 import { isSortable, useSortable } from "@dnd-kit/solid/sortable"
 import { AutoScroller, Feedback, PointerActivationConstraints } from "@dnd-kit/dom"
@@ -347,7 +346,7 @@ export function SidebarInbox() {
     >
       <div data-slot="sidebar-inbox" className="flex min-h-0 flex-1 flex-col">
         <div
-          ref={scrollRef}
+          ref={(el) => { if (el) scrollRef = el }}
           data-slot="sidebar-inbox-scroll"
           data-scrollable
           className="-me-2.5 flex min-h-0 flex-1 flex-col gap-[2px] overflow-y-auto pb-1 pe-2.5"

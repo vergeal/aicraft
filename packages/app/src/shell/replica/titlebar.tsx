@@ -207,7 +207,7 @@ export function ReplicaTitleBar(props: { sidebarOpen: boolean; width: number; em
 
         <span data-session-only className="flex min-w-0 flex-1 items-center gap-2.5">
           <span
-            ref={titleElement}
+            ref={(el) => { if (el) titleElement = el }}
             className="min-w-0 truncate text-[14px] leading-5 font-[500] text-[var(--color-text-main)] outline-none"
             className={clsx({
               "cursor-text select-text": titleState.editing,

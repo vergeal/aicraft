@@ -392,7 +392,7 @@ export function Titlebar(props: {
         }, [])
         return (
           <div
-            ref={titlebarRow}
+            ref={(el) => { if (el) titlebarRow = el }}
             className="h-full flex-1 overflow-hidden flex flex-row items-center gap-1.5 px-2 md:pe-3"
             className={clsx({
               "pt-[max(0px,calc(8px-env(safe-area-inset-top,0px)))]": !bottom && !windows && !mobileTop,

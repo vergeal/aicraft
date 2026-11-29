@@ -19,7 +19,7 @@ export function SessionHeaderGap(props: { active: boolean; register?: (gap: HTML
         return props.register(gap)
       }, [])
   }, [])
-  return <div ref={gap} data-slot="session-header-gap" aria-hidden="true" className="flex-1 self-stretch" />
+  return <div ref={(el) => { if (el) gap = el }} data-slot="session-header-gap" aria-hidden="true" className="flex-1 self-stretch" />
 }
 
 /**

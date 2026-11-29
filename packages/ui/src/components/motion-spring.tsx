@@ -15,10 +15,9 @@ const DEFAULT = { stiffness: 170, damping: 26, mass: 1 }
 /**
  * A spring that follows `target`.
  *
- * The Solid build used `@kitlangton/solid-motion`, whose value is a signal
- * bound to the animation frame loop. React has no such value, so the same
- * damped-spring integration runs here and writes the position into state once
- * per frame. `stiffness`, `damping` and `mass` map directly; `visualDuration`
+ * The previous build drove an external motion library whose value was bound to
+ * the animation frame loop. React has no such value, so the same damped-spring
+ * integration runs here and writes the position into state once per frame. `stiffness`, `damping` and `mass` map directly; `visualDuration`
  * and `bounce` are accepted for compatibility with the call sites.
  */
 export function useSpring<K>(target: () => number, options?: Opt | (() => Opt), snapKey?: () => K) {

@@ -1,9 +1,7 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
 import { JSX, useMemo, createElement } from "react"
-import { ErrorBoundary } from "@aicraft/ui/react"
-import { createStore, ErrorBoundary } from "@aicraft/ui/react"
-import { ErrorBoundary } from "@aicraft/ui/react"
+import { ErrorBoundary, createStore } from "@aicraft/ui/react"
 import { PreviewControls } from "@aicraft/ui/preview-controls"
 import { useDialog } from "@aicraft/ui/context/dialog"
 import { FileIcon } from "@aicraft/ui/file-icon"

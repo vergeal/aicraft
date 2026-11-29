@@ -5,13 +5,12 @@
 // active UI owners decide what to sync again.
 
 import type { AgentInfo, CommandInfo, ConfigEntry, SessionFormCancelInput, FormInfo, SessionFormReplyInput, IntegrationInfo, LocationRef, LocationGetOutput, McpResource, McpServer, ModelInfo, ModelRef, PermissionSavedInfo, PermissionRequest, PermissionReplyInput, Project, ProviderInfo, ReferenceInfo, SessionMessageInfo, SessionMessageAssistant, SessionMessageAssistantReasoning, SessionMessageAssistantText, SessionMessageAssistantTool, SessionInfo, SessionListInput, SessionInboxInfo, SessionInboxCompaction, ShellInfo, SkillInfo, ToolContent, UsageLimitsInfo, VcsInfo, AicraftEvent, AicraftClient, WebSearchProvider } from "../promise";
-import { useEffect, useMemo, useState } from "react";
 import { Worktree } from "@aicraft/schema/worktree";
 import { SessionID } from "@aicraft/schema/session-id";
 import { SessionMessage } from "@aicraft/schema/session-message";
 import { isFormAlreadySettledError, isFormNotFoundError, isMessageNotFoundError, isPermissionNotFoundError, isSessionNotFoundError, type SessionPromptInput } from "../promise";
-import { produce, type Draft } from "immer";
-import { createStore, mutate, snapshot } from "./store";
+import { produce } from "immer";
+import { createStore, merge, mutate, snapshot } from "./store";
 import type { SessionInbox } from "@aicraft/schema/session-inbox";
 export type DataSessionStatus = "idle" | "running";
 /**
@@ -255,9 +254,6 @@ const DELETED_SESSION_LIMIT = 512;
 export function createData(config: CreateDataInput) {
   const api = config.api;
   let disposed = false;
-  useEffect(() => {
-    return () => disposed = true;
-  }, []);
   function refresh(load: () => Promise<unknown>) {
     if (disposed || config.connection && config.connection.status() !== "connected") return;
     void load().catch(error => {
@@ -274,9 +270,6 @@ export function createData(config: CreateDataInput) {
 
   // Runs `load` once a burst of same-key events goes quiet, so N events cost one refetch.
   const settling = new Map<string, ReturnType<typeof setTimeout>>();
-  useEffect(() => {
-    return () => settling.forEach(timer => clearTimeout(timer));
-  }, []);
   function settle(key: string, load: () => Promise<unknown>) {
     clearTimeout(settling.get(key));
     settling.set(key, setTimeout(() => {
@@ -303,10 +296,11 @@ export function createData(config: CreateDataInput) {
     },
     location: {}
   });
-  const [defaultLocation, setDefaultLocation] = useState<LocationRef>({
+  let defaultLocation: LocationRef = {
     directory: config.directory
-  });
-  const sessions = useMemo(() => Object.values(snapshot(store).session.info).toSorted((a: SessionInfo, b: SessionInfo) => b.time.updated - a.time.updated), []);
+  };
+  const sessions = () =>
+    Object.values(snapshot(store).session.info).toSorted((a: SessionInfo, b: SessionInfo) => b.time.updated - a.time.updated);
   const messageIndex = new Map<string, Map<string, number>>();
   const stored = (message: SessionMessageInfo) => config.omitToolFileData ? omitMessageFileData(message) : message;
   const sync = createSync();
@@ -314,21 +308,21 @@ export function createData(config: CreateDataInput) {
   const pendingUpdates = new Map<string, Map<string, SessionInboxInfo | SessionInbox.Delivery | undefined>>();
   function setSessionActive(sessionID: string, status: DataSessionStatus) {
     activeUpdates?.set(sessionID, status);
-    mutate(store, (d: Draft<DataState>) => {
+    mutate(store, (d) => {
       d.session.active[sessionID] = status;
     });
   }
   function removePending(sessionID: string, inboxID?: string) {
     if (!inboxID) return;
     pendingUpdates.get(sessionID)?.set(inboxID, undefined);
-    if (snapshot(store).session.pending[sessionID]?.some((item: SessionInboxInfo) => item.id === inboxID)) mutate(store, (d: Draft<DataState>) => {
-      d.session.pending[sessionID] = (snapshot(store).session.pending[sessionID] ?? []).filter((item: SessionInboxInfo) => item.id !== inboxID);
+    if (snapshot(store).session.pending[sessionID]?.some((item) => item.id === inboxID)) mutate(store, (d) => {
+      d.session.pending[sessionID] = (snapshot(store).session.pending[sessionID] ?? []).filter((item) => item.id !== inboxID);
     });
   }
   function removePermission(sessionID: string, requestID: string) {
     const requests = snapshot(store).session.permission[sessionID];
     if (!requests?.some((request: PermissionRequest) => request.id === requestID)) return;
-    mutate(store, (d: Draft<DataState>) => {
+    mutate(store, (d) => {
       d.session.permission[sessionID] = requests.filter(request => request.id !== requestID);
     });
   }
@@ -342,7 +336,7 @@ export function createData(config: CreateDataInput) {
       return !form.location || locationKey(form.location) !== location;
     });
     if (next.length === forms.length) return false;
-    mutate(store, (d: Draft<DataState>) => {
+    mutate(store, (d) => {
       d.session.form[sessionID] = next;
     });
     return true;
@@ -357,14 +351,14 @@ export function createData(config: CreateDataInput) {
     });
   }
   function updatePending(sessionID: string, inboxID: string, delivery: SessionInbox.Delivery) {
-    const index = snapshot(store).session.pending[sessionID]?.findIndex((item: SessionInboxInfo) => item.id === inboxID) ?? -1;
+    const index = snapshot(store).session.pending[sessionID]?.findIndex((item) => item.id === inboxID) ?? -1;
     const item = snapshot(store).session.pending[sessionID]?.[index];
     pendingUpdates.get(sessionID)?.set(inboxID, item ? {
       ...item,
       delivery
     } : delivery);
     if (index < 0 || !item || item.delivery === delivery) return;
-    mutate(store, (d: Draft<DataState>) => {
+    mutate(store, (d) => {
       d.session.pending[sessionID][index] = {
         ...item,
         delivery
@@ -400,9 +394,7 @@ export function createData(config: CreateDataInput) {
     observed: Set<string>;
     request: Promise<SessionInboxCompaction>;
   }>();
-  useEffect(() => {
-    return () => compacting.clear();
-  }, []);
+
 
   // Register `promise` under `key` until it settles. A later registration
   // replaces an earlier one; settlement only clears its own entry.
@@ -432,8 +424,8 @@ export function createData(config: CreateDataInput) {
     ;
     (() => {
       const pending = snapshot(store).session.pending[item.sessionID] ?? [];
-      const at = pending.findIndex((entry: SessionInboxInfo) => entry.id === item.id);
-      mutate(store, (d: Draft<DataState>) => {
+      const at = pending.findIndex((entry) => entry.id === item.id);
+      mutate(store, (d) => {
         d.session.pending[item.sessionID] = at < 0 ? [...pending, item] : pending.map((entry: SessionInboxInfo, index: number) => index === at ? item : entry);
       });
       if (item.type === "compaction") return;
@@ -482,7 +474,7 @@ export function createData(config: CreateDataInput) {
   }
   const message = {
     update(sessionID: string, fn: (messages: SessionMessageInfo[], index: Map<string, number>) => void) {
-      mutate(store, (d: Draft<DataState>) => {
+      mutate(store, (d) => {
         d.session.message = produce(d.session.message, (draft: Record<string, SessionMessageInfo[]>) => {
           fn(draft[sessionID] ??= [], index(sessionID));
         });
@@ -589,7 +581,7 @@ export function createData(config: CreateDataInput) {
     const info = snapshot(store).session.info[sessionID];
     if (!info) return;
     const rootID = resolveRoot(sessionID);
-    mutate(store, (d: Draft<DataState>) => {
+    mutate(store, (d) => {
       d.session.family = produce(d.session.family, (draft: Record<string, string[]>) => {
         if (sessionID !== rootID && draft[sessionID]) {
           const members = draft[rootID] ??= [];
@@ -609,11 +601,11 @@ export function createData(config: CreateDataInput) {
     sync.invalidate(`session.message:${sessionID}`);
     messageLoads.delete(sessionID);
     // Keep unacknowledged submissions until their echo or rollback settles them.
-    const pending = snapshot(store).session.pending[sessionID]?.filter((item: SessionInboxInfo) => outbox.has(item.id)) ?? [];
-    const messages = snapshot(store).session.message[sessionID]?.filter((item: SessionInboxInfo) => outbox.has(item.id)) ?? [];
+    const pending = snapshot(store).session.pending[sessionID]?.filter((item) => outbox.has(item.id)) ?? [];
+    const messages = snapshot(store).session.message[sessionID]?.filter((item) => outbox.has(item.id)) ?? [];
     messageIndex.delete(sessionID);
-    if (messages.length) messageIndex.set(sessionID, new Map(messages.map((item: SessionMessageInfo, index: number) => [item.id, index])));
-    mutate(store, (d: Draft<DataState>) => {
+    if (messages.length) messageIndex.set(sessionID, new Map(messages.map((item, index) => [item.id, index])));
+    mutate(store, (d) => {
       d.session = produce(d.session, (draft: DataState["session"]) => {
         delete draft.message[sessionID];
         delete draft.messageCursor[sessionID];
@@ -628,7 +620,7 @@ export function createData(config: CreateDataInput) {
   const deletedAt = new Map<string, number>();
   function clearDeleted(sessionID: string) {
     deletedAt.delete(sessionID);
-    if (snapshot(store).session.missing[sessionID]) mutate(store, (d: Draft<DataState>) => {
+    if (snapshot(store).session.missing[sessionID]) mutate(store, (d) => {
       d.session.missing[sessionID] = undefined;
     });
   }
@@ -641,12 +633,12 @@ export function createData(config: CreateDataInput) {
         const oldest = deletedAt.keys().next().value;
         if (oldest !== undefined) {
           deletedAt.delete(oldest);
-          mutate(store, (d: Draft<DataState>) => {
+          mutate(store, (d) => {
             d.session.missing[oldest] = undefined;
           });
         }
       }
-      mutate(store, (d: Draft<DataState>) => {
+      mutate(store, (d) => {
         d.session.missing[sessionID] = true;
       });
       removeSession(sessionID);
@@ -658,7 +650,7 @@ export function createData(config: CreateDataInput) {
   }
   function removeSession(sessionID: string) {
     activeUpdates?.set(sessionID, undefined);
-    snapshot(store).session.pending[sessionID]?.forEach((item: SessionInboxInfo) => outbox.delete(item.id));
+    snapshot(store).session.pending[sessionID]?.forEach((item) => outbox.delete(item.id));
     messageIndex.delete(sessionID);
     sync.invalidate(`session:${sessionID}`);
     sync.invalidate(`session.family:${sessionID}`);
@@ -666,7 +658,7 @@ export function createData(config: CreateDataInput) {
     sync.invalidate(`session.message:${sessionID}`);
     sync.invalidate(`session.permission:${sessionID}`);
     sync.invalidate(`session.form:${sessionID}:`);
-    mutate(store, (d: Draft<DataState>) => {
+    mutate(store, (d) => {
       d.session = produce(d.session, (draft: DataState["session"]) => {
         delete draft.info[sessionID];
         delete draft.active[sessionID];
@@ -692,18 +684,18 @@ export function createData(config: CreateDataInput) {
           refresh(() => api().session.active().then(active => {
             if (activeUpdates !== updates) return;
             // Lifecycle events received during hydration supersede the snapshot.
-            const snapshot = new Map<string, DataSessionStatus>(Object.keys(active).map(id => [id, "running"]));
+            const merged = new Map<string, DataSessionStatus>(Object.keys(active).map((id) => [id, "running"]));
             updates.forEach((status, id) => {
-              if (status === undefined) return snapshot.delete(id);
-              snapshot.set(id, status);
+              if (status === undefined) return merged.delete(id);
+              merged.set(id, status);
             });
             activeUpdates = undefined;
-            mutate(store, (d: Draft<DataState>) => {
-              d.session.active = Object.fromEntries(snapshot);
+            mutate(store, (d) => {
+              d.session.active = Object.fromEntries(merged);
             });
             // Sessions created before this connection (while disconnected, or before the client started)
             // never delivered `session.created`; without their info a running child never joins its root's family.
-            snapshot.forEach((status, id) => {
+            merged.forEach((status, id) => {
               if (status === "running" && !snapshot(store).session.info[id]) refresh(() => result.session.sync(id));
             });
           }).catch(() => {
@@ -713,7 +705,7 @@ export function createData(config: CreateDataInput) {
             location: locationQuery(defaultLocation)
           }).then(location => {
             const key = locationKey(location);
-            mutate(store, (d: Draft<DataState>) => {
+            mutate(store, (d) => {
               d.location[key] = {
                 info: location
               };
@@ -724,7 +716,7 @@ export function createData(config: CreateDataInput) {
           return;
         }
       case "project.updated":
-        mutate(store, (d: Draft<DataState>) => {
+        mutate(store, (d) => {
           d.project.info[event.data.id] = event.data;
         });
         return;
@@ -744,22 +736,22 @@ export function createData(config: CreateDataInput) {
         markDeleted(event.data.sessionID);
         return;
       case "session.usage.updated":
-        if (snapshot(store).session.info[event.data.sessionID]) mutate(store, (d: Draft<DataState>) => {
-          d.session.info[event.data.sessionID] = {
+        if (snapshot(store).session.info[event.data.sessionID]) mutate(store, (d) => {
+          d.session.info[event.data.sessionID] = merge(d.session.info[event.data.sessionID], {
             cost: event.data.cost,
-            tokens: event.data.tokens
-          };
+            tokens: event.data.tokens,
+          });
         });
         return;
       case "session.stats.updated":
-        if (snapshot(store).session.info[event.data.sessionID]) mutate(store, (d: Draft<DataState>) => {
+        if (snapshot(store).session.info[event.data.sessionID]) mutate(store, (d) => {
           d.session.info[event.data.sessionID].stats = event.data.stats;
         });
         return;
       case "session.agent.selected":
         {
           const previous = snapshot(store).session.info[event.data.sessionID]?.agent;
-          if (snapshot(store).session.info[event.data.sessionID]) mutate(store, (d: Draft<DataState>) => {
+          if (snapshot(store).session.info[event.data.sessionID]) mutate(store, (d) => {
             d.session.info[event.data.sessionID].agent = event.data.agent;
           });
           message.insert(event.data.sessionID, {
@@ -776,7 +768,7 @@ export function createData(config: CreateDataInput) {
       case "session.model.selected":
         {
           const previous = event.data.previous ?? snapshot(store).session.info[event.data.sessionID]?.model;
-          if (snapshot(store).session.info[event.data.sessionID]) mutate(store, (d: Draft<DataState>) => {
+          if (snapshot(store).session.info[event.data.sessionID]) mutate(store, (d) => {
             d.session.info[event.data.sessionID].model = event.data.model;
           });
           if (!snapshot(store).session.message[event.data.sessionID]) return;
@@ -809,7 +801,7 @@ export function createData(config: CreateDataInput) {
               children: true
             }) : Promise.resolve();
             return Promise.all([result.session.sync(event.data.sessionID), family]).then(() => {
-              if (snapshot(store).session.info[event.data.sessionID]) mutate(store, (d: Draft<DataState>) => {
+              if (snapshot(store).session.info[event.data.sessionID]) mutate(store, (d) => {
                 d.session.info[event.data.sessionID].title = event.data.title;
               });
             });
@@ -817,23 +809,23 @@ export function createData(config: CreateDataInput) {
           return;
         }
       case "session.permissions":
-        if (snapshot(store).session.info[event.data.sessionID]) mutate(store, (d: Draft<DataState>) => {
+        if (snapshot(store).session.info[event.data.sessionID]) mutate(store, (d) => {
           d.session.info[event.data.sessionID].permissions = event.data.permissions;
         });
         return;
       case "session.metadata.updated":
         // The event carries the whole record, so keys it drops must go too.
-        if (snapshot(store).session.info[event.data.sessionID]) mutate(store, (d: Draft<DataState>) => {
+        if (snapshot(store).session.info[event.data.sessionID]) mutate(store, (d) => {
           d.session.info[event.data.sessionID].metadata = event.data.metadata;
         });
         return;
       case "session.archived":
-        if (snapshot(store).session.info[event.data.sessionID]) mutate(store, (d: Draft<DataState>) => {
+        if (snapshot(store).session.info[event.data.sessionID]) mutate(store, (d) => {
           d.session.info[event.data.sessionID].time.archived = event.created;
         });
         return;
       case "session.unarchived":
-        if (snapshot(store).session.info[event.data.sessionID]) mutate(store, (d: Draft<DataState>) => {
+        if (snapshot(store).session.info[event.data.sessionID]) mutate(store, (d) => {
           d.session.info[event.data.sessionID].time.archived = undefined;
         });
         return;
@@ -848,13 +840,13 @@ export function createData(config: CreateDataInput) {
               projectID: current.projectID,
               subpath: current.subpath
             };
-            mutate(store, (d: Draft<DataState>) => {
+            mutate(store, (d) => {
               d.session.info[event.data.sessionID].location = event.data.location;
             });
-            mutate(store, (d: Draft<DataState>) => {
+            mutate(store, (d) => {
               d.session.info[event.data.sessionID].projectID = event.data.projectID;
             });
-            mutate(store, (d: Draft<DataState>) => {
+            mutate(store, (d) => {
               d.session.info[event.data.sessionID].subpath = event.data.subpath;
             });
             message.insert(event.data.sessionID, {
@@ -886,10 +878,10 @@ export function createData(config: CreateDataInput) {
               directory
             }, event.data);
             if (!adopted) continue;
-            mutate(store, (d: Draft<DataState>) => {
+            mutate(store, (d) => {
               d.session.info[sessionID].projectID = adopted.projectID;
             });
-            mutate(store, (d: Draft<DataState>) => {
+            mutate(store, (d) => {
               d.session.info[sessionID].subpath = adopted.subpath;
             });
           }
@@ -1264,7 +1256,7 @@ export function createData(config: CreateDataInput) {
             created: event.created
           }
         });
-        if (snapshot(store).session.message[event.data.sessionID]?.some((item: SessionInboxInfo) => item.type === "assistant" && item.content.some(part => part.type === "tool" && (part.state.status === "streaming" || part.state.status === "running")))) {
+        if (snapshot(store).session.message[event.data.sessionID]?.some((item) => item.type === "assistant" && item.content.some(part => part.type === "tool" && (part.state.status === "streaming" || part.state.status === "running")))) {
           sync.invalidate(`session.message:${event.data.sessionID}`);
           refresh(() => result.session.message.sync(event.data.sessionID));
         }
@@ -1279,24 +1271,24 @@ export function createData(config: CreateDataInput) {
         refresh(() => result.session.sync(event.data.sessionID));
         return;
       case "session.revert.staged":
-        if (snapshot(store).session.info[event.data.sessionID]) mutate(store, (d: Draft<DataState>) => {
+        if (snapshot(store).session.info[event.data.sessionID]) mutate(store, (d) => {
           d.session.info[event.data.sessionID].revert = event.data.revert;
         });
         return;
       case "session.revert.cleared":
-        if (snapshot(store).session.info[event.data.sessionID]) mutate(store, (d: Draft<DataState>) => {
+        if (snapshot(store).session.info[event.data.sessionID]) mutate(store, (d) => {
           d.session.info[event.data.sessionID].revert = undefined;
         });
         return;
       case "session.revert.committed":
         if (snapshot(store).session.info[event.data.sessionID]) {
-          mutate(store, (d: Draft<DataState>) => {
+          mutate(store, (d) => {
             d.session.info[event.data.sessionID].revert = undefined;
           });
         }
         // The projector also deletes inbox items enqueued at or after the boundary without a cancel event.
-        mutate(store, (d: Draft<DataState>) => {
-          d.session.pending[event.data.sessionID] = (snapshot(store).session.pending[event.data.sessionID] ?? []).filter((item: SessionInboxInfo) => item.id < event.data.to);
+        mutate(store, (d) => {
+          d.session.pending[event.data.sessionID] = (snapshot(store).session.pending[event.data.sessionID] ?? []).filter((item) => item.id < event.data.to);
         });
         message.update(event.data.sessionID, (draft, index) => {
           const position = draft.findIndex(item => item.id >= event.data.to);
@@ -1374,7 +1366,7 @@ export function createData(config: CreateDataInput) {
         return;
       case "permission.asked":
         if (snapshot(store).session.permission[event.data.sessionID]?.some(request => request.id === event.data.id)) return;
-        mutate(store, (d: Draft<DataState>) => {
+        mutate(store, (d) => {
           d.session.permission[event.data.sessionID] = [...(snapshot(store).session.permission[event.data.sessionID] ?? []), event.data];
         });
         return;
@@ -1398,17 +1390,17 @@ export function createData(config: CreateDataInput) {
           refreshLocation("integration", result.location.integration, location);
           return;
         }
-        if (snapshot(store).location[key]?.integration) mutate(store, (d: Draft<DataState>) => {
-          d.location[key] = (data: LocationData) => ({
-            integration: data?.integration?.map(integration => {
-              if (integration.id !== event.data.integrationID) return integration;
-              const active = integration.connections.find(connection => connection.type === "credential" && connection.id === event.data.credentialID);
-              if (!active) return integration;
-              return {
-                ...integration,
-                connections: [active, ...integration.connections.filter(connection => connection !== active)]
-              };
-            })
+        if (snapshot(store).location[key]?.integration) mutate(store, (d) => {
+          d.location[key].integration = d.location[key].integration?.map((integration) => {
+            if (integration.id !== event.data.integrationID) return integration;
+            const active = integration.connections.find(
+              (connection) => connection.type === "credential" && connection.id === event.data.credentialID,
+            );
+            if (!active) return integration;
+            return {
+              ...integration,
+              connections: [active, ...integration.connections.filter((connection) => connection !== active)],
+            };
           });
         });
         const active = hasLocation("integration", location) || hasLocation("model", location) || hasLocation("provider", location);
@@ -1443,7 +1435,7 @@ export function createData(config: CreateDataInput) {
         break;
       case "form.created":
         if (snapshot(store).session.form[event.data.form.sessionID]?.some((form: FormWithLocation) => form.id === event.data.form.id)) break;
-        mutate(store, (d: Draft<DataState>) => {
+        mutate(store, (d) => {
           d.session.form[event.data.form.sessionID] = [...(snapshot(store).session.form[event.data.form.sessionID] ?? []), event.data.form.sessionID === "global" ? {
             ...event.data.form,
             location
@@ -1451,25 +1443,26 @@ export function createData(config: CreateDataInput) {
         });
         break;
       case "shell.created":
-        mutate(store, (d: Draft<DataState>) => {
-          d.location[locationKey(location)] = data => ({
+        mutate(store, (d) => {
+          const key = locationKey(location);
+          const data = d.location[key];
+          d.location[key] = {
             shell: {
               ...data?.shell,
-              [event.data.info.id]: {
-                ...event.data.info,
-                location
-              }
-            }
-          });
+              [event.data.info.id]: { ...event.data.info, location },
+            },
+          };
         });
         break;
       case "shell.exited":
       case "shell.deleted":
         if (!snapshot(store).location[locationKey(location)]?.shell?.[event.data.id]) break;
-        mutate(store, (d: Draft<DataState>) => {
-          d.location[locationKey(location)] = data => ({
-            shell: Object.fromEntries(Object.entries(data?.shell ?? {}).filter(([id]) => id !== event.data.id))
-          });
+        mutate(store, (d) => {
+          const key = locationKey(location);
+          const data = d.location[key];
+          d.location[key] = {
+            shell: Object.fromEntries(Object.entries(data?.shell ?? {}).filter(([id]) => id !== event.data.id)),
+          };
         });
         break;
       case "reference.updated":
@@ -1535,7 +1528,7 @@ export function createData(config: CreateDataInput) {
   }>, options?: {
     alias?: boolean;
   }) {
-    const publish = (key: string, value: LocationData[Field]) => mutate(store, (d: Draft<DataState>) => {
+    const publish = (key: string, value: LocationData[Field]) => mutate(store, (d) => {
       d.location[key] = {
         [field]: value
       };
@@ -1581,7 +1574,7 @@ export function createData(config: CreateDataInput) {
     listen: config.event.listen,
     session: {
       list() {
-        return sessions;
+        return sessions();
       },
       get(sessionID: string) {
         return snapshot(store).session.info[sessionID];
@@ -1599,7 +1592,7 @@ export function createData(config: CreateDataInput) {
         ;
         (() => {
           clearDeleted(info.id);
-          mutate(store, (d: Draft<DataState>) => {
+          mutate(store, (d) => {
             d.session.info[info.id] = info;
           });
           sync.complete(`session:${info.id}`);
@@ -1637,10 +1630,10 @@ export function createData(config: CreateDataInput) {
       // Inputs are the pending user and synthetic items; compactions are control items.
       input: {
         list(sessionID: string) {
-          return (snapshot(store).session.pending[sessionID] ?? []).flatMap((item: SessionInboxInfo) => item.type === "compaction" ? [] : [item.id]);
+          return (snapshot(store).session.pending[sessionID] ?? []).flatMap((item) => item.type === "compaction" ? [] : [item.id]);
         },
         has(sessionID: string, inboxID: string) {
-          return snapshot(store).session.pending[sessionID]?.some((item: SessionInboxInfo) => item.id === inboxID && item.type !== "compaction") ?? false;
+          return snapshot(store).session.pending[sessionID]?.some((item) => item.id === inboxID && item.type !== "compaction") ?? false;
         }
       },
       pending: {
@@ -1651,7 +1644,7 @@ export function createData(config: CreateDataInput) {
         // once the current execution has delivered input.
         status(sessionID: string, inboxID: string): DataPendingStatus | undefined {
           const pending = snapshot(store).session.pending[sessionID] ?? [];
-          const item = pending.find((entry: SessionInboxInfo) => entry.id === inboxID && entry.type === "user");
+          const item = pending.find((entry) => entry.id === inboxID && entry.type === "user");
           if (!item) return undefined;
           if (item.delivery === "queue") return "queued";
           const messages = snapshot(store).session.message[sessionID] ?? [];
@@ -1665,13 +1658,11 @@ export function createData(config: CreateDataInput) {
             const updates = new Map<string, SessionInboxInfo | SessionInbox.Delivery | undefined>();
             pendingUpdates.set(sessionID, updates);
             try {
-              const snapshot = await api().session.inbox.list({
-                sessionID
-              }).catch(evictMissing);
+              const listed = await api().session.inbox.list({ sessionID }).catch(evictMissing);
               if ((deletedAt.get(sessionID) ?? 0) > started) return;
               // Events can overtake this HTTP response on a remote connection.
               // Reconcile them before an older snapshot can resurrect delivered input.
-              const current = new Map(snapshot.map(item => [item.id, item]));
+              const current = new Map(listed.map((item) => [item.id, item]));
               updates.forEach((item, id) => {
                 if (item === undefined) current.delete(id);else if (typeof item === "string") {
                   const existing = current.get(id);
@@ -1685,14 +1676,17 @@ export function createData(config: CreateDataInput) {
               // A positive read acknowledges admission even when its SSE echo is delayed.
               pending.forEach(item => outbox.delete(item.id));
               // Compactions also coalesce by Session, not just by the proposed ID.
-              if (pending.some((item: SessionInboxInfo) => item.type === "compaction")) snapshot(store).session.pending[sessionID]?.filter((item: SessionInboxInfo) => item.type === "compaction").forEach(item => outbox.delete(item.id));
+              if (pending.some((item) => item.type === "compaction"))
+                snapshot(store)
+                  .session.pending[sessionID]?.filter((item) => item.type === "compaction")
+                  .forEach((item) => outbox.delete(item.id));
               // Keep optimistic rows still awaiting their echo: this fetch may
               // have raced ahead of an in-flight admission the server does not
               // know about yet.
-              const inflight = (snapshot(store).session.pending[sessionID] ?? []).filter((item: SessionInboxInfo) => outbox.has(item.id));
+              const inflight = (snapshot(store).session.pending[sessionID] ?? []).filter((item) => outbox.has(item.id));
               const merged = inflight.length === 0 ? pending : [...pending, ...inflight];
               (() => {
-                mutate(store, (d: Draft<DataState>) => {
+                mutate(store, (d) => {
                   d.session.pending[sessionID] = merged;
                 });
                 merged.forEach(materializeInboxMessage);
@@ -1790,7 +1784,7 @@ export function createData(config: CreateDataInput) {
         // A known pending control ID may be consumed while setup waits. Propose
         // a fresh ID and let the server coalesce, without duplicating its row.
         const id = SessionMessage.ID.create();
-        if (!snapshot(store).session.pending[input.sessionID]?.some((item: SessionInboxInfo) => item.type === "compaction")) {
+        if (!snapshot(store).session.pending[input.sessionID]?.some((item) => item.type === "compaction")) {
           outbox.add(id);
           admitLocal({
             id,
@@ -1855,7 +1849,7 @@ export function createData(config: CreateDataInput) {
         // A retry may reuse an ID that is already rendered — and possibly
         // already durable. Admit optimistically only for new IDs so a failed
         // retry cannot roll back acknowledged state.
-        const fresh = !messageIndex.get(request.sessionID)?.has(id) && !snapshot(store).session.pending[request.sessionID]?.some((item: SessionInboxInfo) => item.id === id);
+        const fresh = !messageIndex.get(request.sessionID)?.has(id) && !snapshot(store).session.pending[request.sessionID]?.some((item) => item.id === id);
         if (fresh) {
           const files = optimisticFiles(request.files);
           const payload: Extract<SessionInboxInfo, {
@@ -1911,10 +1905,8 @@ export function createData(config: CreateDataInput) {
           }) : []]);
           const sessions = [info, ...children].filter(session => (deletedAt.get(session.id) ?? 0) <= started);
           (() => {
-            mutate(store, (d: Draft<DataState>) => {
-              d.session.info = produce(d.session.info, (draft) => {
-                for (const session of sessions) draft[session.id] = session;
-              });
+            mutate(store, (d) => {
+              for (const session of sessions) d.session.info[session.id] = session;
             });
             for (const session of sessions) {
               clearDeleted(session.id);
@@ -1950,7 +1942,7 @@ export function createData(config: CreateDataInput) {
             // admission must not wipe its local transcript row.
             const ids = new Set(fetched.map(item => item.id));
             const admitted = new Set((snapshot(store).session.pending[sessionID] ?? []).flatMap(item => item.type === "user" || item.type === "synthetic" ? [item.id] : []));
-            const local = (snapshot(store).session.message[sessionID] ?? []).filter((item: SessionInboxInfo) => !ids.has(item.id) && (outbox.has(item.id) || admitted.has(item.id)));
+            const local = (snapshot(store).session.message[sessionID] ?? []).filter((item) => !ids.has(item.id) && (outbox.has(item.id) || admitted.has(item.id)));
             const messages = local.length === 0 ? fetched : [...fetched, ...local];
             // The transcript only holds delivered input, so a pending row it contains missed its
             // inbox.delivered event (and maybe its enqueued echo) while the event stream was down.
@@ -1961,10 +1953,10 @@ export function createData(config: CreateDataInput) {
                 removePending(sessionID, id);
               });
               messageIndex.set(sessionID, new Map(messages.map((message, index) => [message.id, index])));
-              mutate(store, (d: Draft<DataState>) => {
+              mutate(store, (d) => {
                 d.session.message[sessionID] = messages;
               });
-              mutate(store, (d: Draft<DataState>) => {
+              mutate(store, (d) => {
                 d.session.messageCursor[sessionID] = response.cursor.next ?? undefined;
               });
             })();
@@ -2003,7 +1995,7 @@ export function createData(config: CreateDataInput) {
           }
           const cursor = snapshot(store).session.messageCursor[sessionID];
           if (!cursor || signal?.aborted) return;
-          mutate(store, (d: Draft<DataState>) => {
+          mutate(store, (d) => {
             d.session.messageLoading[sessionID] = true;
           });
           const request = (async () => {
@@ -2025,21 +2017,21 @@ export function createData(config: CreateDataInput) {
             // A jump through history publishes once, not once per page of offscreen messages.
             const existing = snapshot(store).session.message[sessionID] ?? [];
             const ids = new Set(existing.map(item => item.id));
-            const messages = [...fetched.reverse().filter((item: SessionInboxInfo) => !ids.has(item.id)), ...existing];
+            const messages = [...fetched.reverse().filter((item) => !ids.has(item.id)), ...existing];
             (() => {
               options?.beforePublish?.();
               messageIndex.set(sessionID, new Map(messages.map((item, position) => [item.id, position])));
-              mutate(store, (d: Draft<DataState>) => {
+              mutate(store, (d) => {
                 d.session.message[sessionID] = messages;
               });
-              mutate(store, (d: Draft<DataState>) => {
+              mutate(store, (d) => {
                 d.session.messageCursor[sessionID] = next;
               });
             })();
             return true;
           })().catch(error => {
             if (!signal?.aborted) throw error;
-          }).finally(() => mutate(store, (d: Draft<DataState>) => {
+          }).finally(() => mutate(store, (d) => {
             d.session.messageLoading[sessionID] = false;
           }));
           track(messageLoads, sessionID, request);
@@ -2055,7 +2047,7 @@ export function createData(config: CreateDataInput) {
         }): Promise<"loaded" | "head" | "missing" | "aborted"> {
           const signal = options?.signal;
           if (signal?.aborted) return "aborted";
-          if ((snapshot(store).session.message[sessionID] ?? []).some((item: SessionInboxInfo) => item.id === messageID)) return "loaded";
+          if ((snapshot(store).session.message[sessionID] ?? []).some((item) => item.id === messageID)) return "loaded";
           while (messageLoads.has(sessionID)) {
             const pending = messageLoads.get(sessionID);
             if (!signal) await pending?.catch(() => {});else {
@@ -2069,7 +2061,7 @@ export function createData(config: CreateDataInput) {
             }
             if (signal?.aborted) return "aborted";
           }
-          mutate(store, (d: Draft<DataState>) => {
+          mutate(store, (d) => {
             d.session.messageLoading[sessionID] = true;
           });
           const request = (async (): Promise<"loaded" | "head" | "missing" | "aborted"> => {
@@ -2095,13 +2087,13 @@ export function createData(config: CreateDataInput) {
             const messages = mergeAround(snapshot(store).session.message[sessionID] ?? [], [...page.data.map(stored), stored(anchor)]);
             (() => {
               messageIndex.set(sessionID, new Map(messages.map((item, position) => [item.id, position])));
-              mutate(store, (d: Draft<DataState>) => {
+              mutate(store, (d) => {
                 d.session.message[sessionID] = messages;
               });
             })();
             // An empty page before an existing anchor means the remembered row opens the transcript.
             return page.data.length === 0 ? "head" : "loaded";
-          })().finally(() => mutate(store, (d: Draft<DataState>) => {
+          })().finally(() => mutate(store, (d) => {
             d.session.messageLoading[sessionID] = false;
           }));
           track(messageLoads, sessionID, request);
@@ -2125,7 +2117,7 @@ export function createData(config: CreateDataInput) {
               sessionID
             }).catch(evictMissing);
             if ((deletedAt.get(sessionID) ?? 0) > started) return;
-            mutate(store, (d: Draft<DataState>) => {
+            mutate(store, (d) => {
               d.session.permission[sessionID] = list;
             });
           });
@@ -2162,7 +2154,7 @@ export function createData(config: CreateDataInput) {
                 directory: response.location.directory
               };
               const locationID = locationKey(location);
-              mutate(store, (d: Draft<DataState>) => {
+              mutate(store, (d) => {
                 d.session.form[sessionID] = [...(snapshot(store).session.form[sessionID] ?? []).filter(form => form.location && locationKey(form.location) !== locationID), ...response.data.filter(form => form.sessionID === "global").map(form => ({
                   ...form,
                   location
@@ -2175,7 +2167,7 @@ export function createData(config: CreateDataInput) {
               sessionID
             }).catch(evictMissing);
             if ((deletedAt.get(sessionID) ?? 0) > started) return;
-            mutate(store, (d: Draft<DataState>) => {
+            mutate(store, (d) => {
               d.session.form[sessionID] = list;
             });
           });
@@ -2201,7 +2193,7 @@ export function createData(config: CreateDataInput) {
       sync() {
         return sync.run("project", async () => {
           const projects = await api().project.list();
-          mutate(store, (d: Draft<DataState>) => {
+          mutate(store, (d) => {
             d.project.info = Object.fromEntries(projects.map(project => [project.id, project]));
           });
         });
@@ -2215,10 +2207,9 @@ export function createData(config: CreateDataInput) {
         },
         sync(projectID: string) {
           return sync.run(`project.permission:${projectID}`, async () => {
-            mutate(store, (d: Draft<DataState>) => {
-              d.project.permission[projectID] = await api().permission.saved.list({
-                projectID
-              });
+            const saved = await api().permission.saved.list({ projectID });
+            mutate(store, (d) => {
+              d.project.permission[projectID] = saved;
             });
           });
         },
@@ -2254,16 +2245,14 @@ export function createData(config: CreateDataInput) {
             location: locationQuery(current)
           });
           const key = locationKey(location);
-          if (!snapshot(store).location[key]) mutate(store, (d: Draft<DataState>) => {
+          if (!snapshot(store).location[key]) mutate(store, (d) => {
             d.location[key] = {};
           });
-          mutate(store, (d: Draft<DataState>) => {
+          mutate(store, (d) => {
             d.location[key].info = location;
           });
           if (!ref) {
-            setDefaultLocation({
-              directory: location.directory
-            });
+            defaultLocation = { directory: location.directory };
           }
         });
       },
@@ -2353,7 +2342,7 @@ export function createData(config: CreateDataInput) {
           };
           const providers = await api().websearch.providers(input);
           const key = locationKey(providers.location);
-          mutate(store, (d: Draft<DataState>) => {
+          mutate(store, (d) => {
             d.location[key] = {
               websearch: providers.data
             };
@@ -2365,17 +2354,23 @@ export function createData(config: CreateDataInput) {
       }))
     }
   };
-  useEffect(() => {
-    if (config.connection?.status() === "connected") return;
-    sync.invalidate();
-  }, []);
-  useEffect(() => {
-    return config.event.listen(({
-      details
-    }) => {
-      handleEvent(details);
-    });
-  }, []);
-  return result;
+  if (config.connection?.status() !== "connected") sync.invalidate();
+
+  const unsubscribe = config.event.listen(({ details }) => {
+    handleEvent(details);
+  });
+
+  // The data layer's lifecycle is the caller's: a component disposes it from an
+  // effect, a test disposes it directly.
+  const dispose = () => {
+    if (disposed) return;
+    disposed = true;
+    unsubscribe();
+    settling.forEach((timer) => clearTimeout(timer));
+    settling.clear();
+    compacting.clear();
+  };
+
+  return { ...result, dispose };
 }
 export type Data = ReturnType<typeof createData>;

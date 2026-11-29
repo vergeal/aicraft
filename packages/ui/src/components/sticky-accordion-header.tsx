@@ -10,10 +10,7 @@ export function StickyAccordionHeader(
   return (
     <Accordion.Header
       data-component="sticky-accordion-header"
-      className={clsx({
-        ...props.classList,
-        [props.class ?? ""]: !!props.class,
-      })}
+      className={clsx(props.class)}
     >
       {props.children}
     </Accordion.Header>

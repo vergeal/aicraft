@@ -1,30 +1,63 @@
+/** @jsxImportSource react */
 import { expect, test } from "bun:test"
 import { getEventListeners } from "node:events"
-import { createRoot } from "solid-js"
+import { createRoot } from "@aicraft/ui/react"
 import { createData, type CreateDataInput } from "../src/solid"
 import { Aicraft, type ModelInfo, type AicraftEvent, type Project, type SessionInfo } from "../src/promise"
-
 const session = (viewed: number): SessionInfo => ({
   id: "ses_refresh",
   projectID: "project",
   cost: 0,
-  tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+  tokens: {
+    input: 0,
+    output: 0,
+    reasoning: 0,
+    cache: {
+      read: 0,
+      write: 0,
+    },
+  },
   outcome: "succeeded",
-  time: { created: 0, updated: 0, idle: 2, viewed },
-  location: { directory: "/project" },
+  time: {
+    created: 0,
+    updated: 0,
+    idle: 2,
+    viewed,
+  },
+  location: {
+    directory: "/project",
+  },
 })
-
 test("uses the configured initial window and retains normal cursor page sizes", async () => {
-  const requests: { limit: string | null; cursor: string | null }[] = []
+  const requests: {
+    limit: string | null
+    cursor: string | null
+  }[] = []
   const api = Aicraft.make({
     baseUrl: "http://aicraft.local",
     fetch: async (input, init) => {
       const url = new URL((input instanceof Request ? input : new Request(input, init)).url)
       const cursor = url.searchParams.get("cursor")
-      requests.push({ limit: url.searchParams.get("limit"), cursor })
+      requests.push({
+        limit: url.searchParams.get("limit"),
+        cursor,
+      })
       return Response.json({
-        data: [{ id: cursor ? "msg_1" : "msg_2", type: "user", text: "History", time: { created: cursor ? 1 : 2 } }],
-        cursor: cursor ? {} : { next: "older" },
+        data: [
+          {
+            id: cursor ? "msg_1" : "msg_2",
+            type: "user",
+            text: "History",
+            time: {
+              created: cursor ? 1 : 2,
+            },
+          },
+        ],
+        cursor: cursor
+          ? {}
+          : {
+              next: "older",
+            },
       })
     },
   })
@@ -33,25 +66,38 @@ test("uses the configured initial window and retains normal cursor page sizes", 
       api: () => api,
       directory: "/project",
       initialMessageLimit: () => 40,
-      event: { on: () => () => {}, listen: () => () => {} },
+      event: {
+        on: () => () => {},
+        listen: () => () => {},
+      },
     }),
     dispose,
   }))
   try {
     await setup.data.session.message.sync("ses_refresh")
     await setup.data.session.message.sync("ses_refresh")
-    expect(requests).toEqual([{ limit: "40", cursor: null }])
+    expect(requests).toEqual([
+      {
+        limit: "40",
+        cursor: null,
+      },
+    ])
     await setup.data.session.message.loadMore("ses_refresh")
     expect(requests).toEqual([
-      { limit: "40", cursor: null },
-      { limit: "20", cursor: "older" },
+      {
+        limit: "40",
+        cursor: null,
+      },
+      {
+        limit: "20",
+        cursor: "older",
+      },
     ])
     expect(setup.data.session.message.list("ses_refresh").map((message) => message.id)).toEqual(["msg_1", "msg_2"])
   } finally {
     setup.dispose()
   }
 })
-
 test("counts every subagent page in a root session's cost", async () => {
   const child = (index: number): SessionInfo => ({
     ...session(0),
@@ -65,29 +111,54 @@ test("counts every subagent page in a root session's cost", async () => {
     fetch: async (input, init) => {
       const url = new URL((input instanceof Request ? input : new Request(input, init)).url)
       requests.push(`${url.pathname}?${url.searchParams}`)
-
       if (url.pathname === "/api/session/ses_root")
-        return Response.json({ data: { ...session(0), id: "ses_root", cost: 0.5 } })
-
+        return Response.json({
+          data: {
+            ...session(0),
+            id: "ses_root",
+            cost: 0.5,
+          },
+        })
       if (url.searchParams.get("cursor") === "page_2")
         return Response.json({
-          data: Array.from({ length: 50 }, (_, index) => child(200 + index)),
-          cursor: { next: "page_3" },
+          data: Array.from(
+            {
+              length: 50,
+            },
+            (_, index) => child(200 + index),
+          ),
+          cursor: {
+            next: "page_3",
+          },
         })
-
       return Response.json({
-        data: Array.from({ length: 200 }, (_, index) => child(index)),
-        cursor: { next: "page_2" },
+        data: Array.from(
+          {
+            length: 200,
+          },
+          (_, index) => child(index),
+        ),
+        cursor: {
+          next: "page_2",
+        },
       })
     },
   })
   const setup = createRoot((dispose) => ({
-    data: createData({ api: () => api, directory: "/project", event: { on: () => () => {}, listen: () => () => {} } }),
+    data: createData({
+      api: () => api,
+      directory: "/project",
+      event: {
+        on: () => () => {},
+        listen: () => () => {},
+      },
+    }),
     dispose,
   }))
-
   try {
-    await setup.data.session.sync("ses_root", { children: true })
+    await setup.data.session.sync("ses_root", {
+      children: true,
+    })
     expect(setup.data.session.family("ses_root")).toHaveLength(251)
     expect(setup.data.session.cost("ses_root")).toBe(250.5)
     expect(requests.toSorted()).toEqual([
@@ -99,18 +170,28 @@ test("counts every subagent page in a root session's cost", async () => {
     setup.dispose()
   }
 })
-
 test("keeps the previous model in a live variant notice until the projected message arrives", async () => {
   const projected = Promise.withResolvers<void>()
-  const previous = { providerID: "provider", id: "model", variant: "high" }
-  const model = { providerID: "provider", id: "model" }
+  const previous = {
+    providerID: "provider",
+    id: "model",
+    variant: "high",
+  }
+  const model = {
+    providerID: "provider",
+    id: "model",
+  }
   const listeners = new Set<Parameters<CreateDataInput["event"]["listen"]>[0]>()
   const api = Aicraft.make({
     baseUrl: "http://aicraft.local",
     fetch: async (input, init) => {
       const request = input instanceof Request ? input : new Request(input, init)
       const pathname = new URL(request.url).pathname
-      if (pathname === "/api/session/ses_refresh/message") return Response.json({ data: [], cursor: {} })
+      if (pathname === "/api/session/ses_refresh/message")
+        return Response.json({
+          data: [],
+          cursor: {},
+        })
       if (pathname === "/api/session/ses_refresh/message/msg_variant") {
         await projected.promise
         return Response.json({
@@ -119,8 +200,12 @@ test("keeps the previous model in a live variant notice until the projected mess
             type: "model-switched",
             model,
             previous,
-            metadata: { refetched: true },
-            time: { created: 2 },
+            metadata: {
+              refetched: true,
+            },
+            time: {
+              created: 2,
+            },
           },
         })
       }
@@ -141,17 +226,29 @@ test("keeps the previous model in a live variant notice until the projected mess
     }),
     dispose,
   }))
-
   try {
     await setup.data.session.message.sync("ses_refresh")
     const event: AicraftEvent = {
       id: "evt_variant",
       created: 2,
       type: "session.model.selected",
-      durable: { aggregateID: "ses_refresh", seq: 1, version: 1 },
-      data: { sessionID: "ses_refresh", model, previous },
+      durable: {
+        aggregateID: "ses_refresh",
+        seq: 1,
+        version: 1,
+      },
+      data: {
+        sessionID: "ses_refresh",
+        model,
+        previous,
+      },
     }
-    listeners.forEach((listener) => listener({ name: event.type, details: event }))
+    listeners.forEach((listener) =>
+      listener({
+        name: event.type,
+        details: event,
+      }),
+    )
     expect(setup.data.session.message.get("ses_refresh", "msg_variant")).toMatchObject({
       type: "model-switched",
       model,
@@ -164,7 +261,6 @@ test("keeps the previous model in a live variant notice until the projected mess
     setup.dispose()
   }
 })
-
 test("reconciles a stale running tool when execution settles", async () => {
   const listeners = new Set<Parameters<CreateDataInput["event"]["listen"]>[0]>()
   let completed = false
@@ -179,17 +275,44 @@ test("reconciles a stale running tool when execution settles", async () => {
             id: "msg_assistant",
             type: "assistant",
             agent: "build",
-            model: { providerID: "provider", id: "model" },
-            time: { created: 1, ...(completed ? { completed: 2 } : {}) },
+            model: {
+              providerID: "provider",
+              id: "model",
+            },
+            time: {
+              created: 1,
+              ...(completed
+                ? {
+                    completed: 2,
+                  }
+                : {}),
+            },
             content: [
               {
                 type: "tool",
                 id: "call_execute",
                 name: "execute",
-                time: { created: 1, ran: 1, ...(completed ? { completed: 2 } : {}) },
+                time: {
+                  created: 1,
+                  ran: 1,
+                  ...(completed
+                    ? {
+                        completed: 2,
+                      }
+                    : {}),
+                },
                 state: completed
-                  ? { status: "completed", input: {}, metadata: {}, content: [] }
-                  : { status: "running", input: {}, metadata: {} },
+                  ? {
+                      status: "completed",
+                      input: {},
+                      metadata: {},
+                      content: [],
+                    }
+                  : {
+                      status: "running",
+                      input: {},
+                      metadata: {},
+                    },
               },
             ],
           },
@@ -209,7 +332,9 @@ test("reconciles a stale running tool when execution settles", async () => {
           return () => listeners.delete(handler)
         },
       },
-      connection: { status: () => "connected" },
+      connection: {
+        status: () => "connected",
+      },
     }),
     dispose,
   }))
@@ -220,11 +345,22 @@ test("reconciles a stale running tool when execution settles", async () => {
       id: "evt_interrupted",
       created: 3,
       type: "session.execution.interrupted",
-      durable: { aggregateID: "ses_refresh", seq: 1, version: 1 },
-      data: { sessionID: "ses_refresh", reason: "user" },
+      durable: {
+        aggregateID: "ses_refresh",
+        seq: 1,
+        version: 1,
+      },
+      data: {
+        sessionID: "ses_refresh",
+        reason: "user",
+      },
     }
-    listeners.forEach((listener) => listener({ name: interrupted.type, details: interrupted }))
-
+    listeners.forEach((listener) =>
+      listener({
+        name: interrupted.type,
+        details: interrupted,
+      }),
+    )
     await wait(
       () =>
         setup.data.session.message.get("ses_refresh", "msg_assistant")?.content[0]?.type === "tool" &&
@@ -232,13 +368,14 @@ test("reconciles a stale running tool when execution settles", async () => {
     )
     expect(requests).toBe(2)
     expect(setup.data.session.message.get("ses_refresh", "msg_assistant")?.content[0]).toMatchObject({
-      state: { status: "completed" },
+      state: {
+        status: "completed",
+      },
     })
   } finally {
     setup.dispose()
   }
 })
-
 test("omits inline tool-result file payloads from read and live tool results when asked", async () => {
   const listeners = new Set<Parameters<CreateDataInput["event"]["listen"]>[0]>()
   const screenshot = `data:image/png;base64,${"A".repeat(4096)}`
@@ -246,7 +383,10 @@ test("omits inline tool-result file payloads from read and live tool results whe
     type: "tool",
     id,
     name: "execute",
-    time: { created: 1, ran: 1 },
+    time: {
+      created: 1,
+      ran: 1,
+    },
     state,
   })
   const api = Aicraft.make({
@@ -258,19 +398,40 @@ test("omits inline tool-result file payloads from read and live tool results whe
             id: "msg_assistant",
             type: "assistant",
             agent: "build",
-            model: { providerID: "provider", id: "model" },
-            time: { created: 1 },
+            model: {
+              providerID: "provider",
+              id: "model",
+            },
+            time: {
+              created: 1,
+            },
             content: [
               tool("call_read", {
                 status: "completed",
                 input: {},
                 content: [
-                  { type: "text", text: "Took a screenshot" },
-                  { type: "file", uri: screenshot, mime: "image/png", name: "page.png" },
-                  { type: "file", uri: "file:///project/notes.md", mime: "text/markdown" },
+                  {
+                    type: "text",
+                    text: "Took a screenshot",
+                  },
+                  {
+                    type: "file",
+                    uri: screenshot,
+                    mime: "image/png",
+                    name: "page.png",
+                  },
+                  {
+                    type: "file",
+                    uri: "file:///project/notes.md",
+                    mime: "text/markdown",
+                  },
                 ],
               }),
-              tool("call_live", { status: "running", input: {}, metadata: {} }),
+              tool("call_live", {
+                status: "running",
+                input: {},
+                metadata: {},
+              }),
             ],
           },
         ],
@@ -298,30 +459,65 @@ test("omits inline tool-result file payloads from read and live tool results whe
       id: "evt_success",
       created: 2,
       type: "session.tool.success",
-      durable: { aggregateID: "ses_refresh", seq: 1, version: 2 },
+      durable: {
+        aggregateID: "ses_refresh",
+        seq: 1,
+        version: 2,
+      },
       data: {
         sessionID: "ses_refresh",
         assistantMessageID: "msg_assistant",
         id: "call_live",
         executed: true,
-        content: [{ type: "file", uri: screenshot, mime: "image/png" }],
+        content: [
+          {
+            type: "file",
+            uri: screenshot,
+            mime: "image/png",
+          },
+        ],
       },
     }
-    listeners.forEach((listener) => listener({ name: success.type, details: success }))
-
+    listeners.forEach((listener) =>
+      listener({
+        name: success.type,
+        details: success,
+      }),
+    )
     expect(setup.data.session.message.get("ses_refresh", "msg_assistant")).toMatchObject({
       content: [
         {
           state: {
             content: [
-              { type: "text", text: "Took a screenshot" },
-              { type: "file", uri: "data:image/png;base64,", mime: "image/png", name: "page.png" },
-              { type: "file", uri: "file:///project/notes.md", mime: "text/markdown" },
+              {
+                type: "text",
+                text: "Took a screenshot",
+              },
+              {
+                type: "file",
+                uri: "data:image/png;base64,",
+                mime: "image/png",
+                name: "page.png",
+              },
+              {
+                type: "file",
+                uri: "file:///project/notes.md",
+                mime: "text/markdown",
+              },
             ],
           },
         },
         {
-          state: { status: "completed", content: [{ type: "file", uri: "data:image/png;base64,", mime: "image/png" }] },
+          state: {
+            status: "completed",
+            content: [
+              {
+                type: "file",
+                uri: "data:image/png;base64,",
+                mime: "image/png",
+              },
+            ],
+          },
         },
       ],
     })
@@ -329,7 +525,6 @@ test("omits inline tool-result file payloads from read and live tool results whe
     setup.dispose()
   }
 })
-
 test("refreshes a loaded session's execution start when it starts running", async () => {
   const listeners = new Set<Parameters<CreateDataInput["event"]["listen"]>[0]>()
   const api = Aicraft.make({
@@ -337,14 +532,29 @@ test("refreshes a loaded session's execution start when it starts running", asyn
     fetch: async (input, init) => {
       const request = input instanceof Request ? input : new Request(input, init)
       if (!request.url.endsWith("/api/session/ses_refresh")) throw new Error(`Unexpected request: ${request.url}`)
-      return Response.json({ data: { ...session(2), time: { ...session(2).time, busy: 3 } } })
+      return Response.json({
+        data: {
+          ...session(2),
+          time: {
+            ...session(2).time,
+            busy: 3,
+          },
+        },
+      })
     },
   })
   const event: CreateDataInput["event"] = {
     on:
       <Type extends AicraftEvent["type"]>(
         _type: Type,
-        _handler: (event: Extract<AicraftEvent, { type: Type }>) => void,
+        _handler: (
+          event: Extract<
+            AicraftEvent,
+            {
+              type: Type
+            }
+          >,
+        ) => void,
       ) =>
       () => {},
     listen(handler) {
@@ -353,27 +563,43 @@ test("refreshes a loaded session's execution start when it starts running", asyn
     },
   }
   const setup = createRoot((dispose) => ({
-    data: createData({ api: () => api, directory: "/project", event, connection: { status: () => "connected" } }),
+    data: createData({
+      api: () => api,
+      directory: "/project",
+      event,
+      connection: {
+        status: () => "connected",
+      },
+    }),
     dispose,
   }))
-
   try {
     setup.data.session.remember(session(2))
     const started: AicraftEvent = {
       id: "evt_started",
       created: 3,
       type: "session.execution.started",
-      durable: { aggregateID: "ses_refresh", seq: 1, version: 1 },
-      data: { sessionID: "ses_refresh" },
+      durable: {
+        aggregateID: "ses_refresh",
+        seq: 1,
+        version: 1,
+      },
+      data: {
+        sessionID: "ses_refresh",
+      },
     }
-    listeners.forEach((listener) => listener({ name: started.type, details: started }))
+    listeners.forEach((listener) =>
+      listener({
+        name: started.type,
+        details: started,
+      }),
+    )
     expect(setup.data.session.status("ses_refresh")).toBe("running")
     await wait(() => setup.data.session.get("ses_refresh")?.time.busy === 3)
   } finally {
     setup.dispose()
   }
 })
-
 test("revalidates after an event overtakes an active session read", async () => {
   let release!: () => void
   const gate = new Promise<void>((resolve) => (release = resolve))
@@ -387,16 +613,27 @@ test("revalidates after an event overtakes an active session read", async () => 
       requests++
       if (requests === 1) {
         await gate
-        return Response.json({ data: session(1) })
+        return Response.json({
+          data: session(1),
+        })
       }
-      return Response.json({ data: session(2) })
+      return Response.json({
+        data: session(2),
+      })
     },
   })
   const event: CreateDataInput["event"] = {
     on:
       <Type extends AicraftEvent["type"]>(
         _type: Type,
-        _handler: (event: Extract<AicraftEvent, { type: Type }>) => void,
+        _handler: (
+          event: Extract<
+            AicraftEvent,
+            {
+              type: Type
+            }
+          >,
+        ) => void,
       ) =>
       () => {},
     listen(handler) {
@@ -405,48 +642,72 @@ test("revalidates after an event overtakes an active session read", async () => 
     },
   }
   const setup = createRoot((dispose) => ({
-    data: createData({ api: () => api, directory: "/project", event, connection: { status: () => "connected" } }),
+    data: createData({
+      api: () => api,
+      directory: "/project",
+      event,
+      connection: {
+        status: () => "connected",
+      },
+    }),
     dispose,
   }))
-
   try {
     setup.data.session.remember(session(1))
     setup.data.session.invalidate("ses_refresh")
     const initial = setup.data.session.sync("ses_refresh")
     await wait(() => requests === 1)
-
     const viewed: AicraftEvent = {
       id: "evt_viewed",
       created: 2,
       type: "session.viewed",
-      durable: { aggregateID: "ses_refresh", seq: 1, version: 1 },
-      data: { sessionID: "ses_refresh", idle: 2 },
+      durable: {
+        aggregateID: "ses_refresh",
+        seq: 1,
+        version: 1,
+      },
+      data: {
+        sessionID: "ses_refresh",
+        idle: 2,
+      },
     }
-    listeners.forEach((listener) => listener({ name: viewed.type, details: viewed }))
+    listeners.forEach((listener) =>
+      listener({
+        name: viewed.type,
+        details: viewed,
+      }),
+    )
     await Bun.sleep(20)
     release()
     await initial
-
     await wait(() => requests === 2 && setup.data.session.get("ses_refresh")?.time.viewed === 2)
   } finally {
     setup.dispose()
   }
 })
-
 test("preserves a live session rename across concurrent session and family reads", async () => {
   const family = Promise.withResolvers<void>()
   const renamed = Promise.withResolvers<void>()
   const listeners = new Set<Parameters<CreateDataInput["event"]["listen"]>[0]>()
   let requests = 0
-  const stale = { ...session(0), title: undefined }
+  const stale = {
+    ...session(0),
+    title: undefined,
+  }
   const api = Aicraft.make({
     baseUrl: "http://aicraft.local",
     fetch: async (input, init) => {
       const request = input instanceof Request ? input : new Request(input, init)
-      if (!request.url.endsWith(`/api/session/${stale.id}`)) return Response.json({ data: [], cursor: {} })
+      if (!request.url.endsWith(`/api/session/${stale.id}`))
+        return Response.json({
+          data: [],
+          cursor: {},
+        })
       requests++
       await (requests === 1 ? family.promise : renamed.promise)
-      return Response.json({ data: stale })
+      return Response.json({
+        data: stale,
+      })
     },
   })
   const setup = createRoot((dispose) => ({
@@ -463,25 +724,37 @@ test("preserves a live session rename across concurrent session and family reads
     }),
     dispose,
   }))
-
   try {
-    const initial = setup.data.session.sync(stale.id, { children: true })
+    const initial = setup.data.session.sync(stale.id, {
+      children: true,
+    })
     await wait(() => requests === 1)
     const event: AicraftEvent = {
       id: "evt_renamed",
       created: 1,
       type: "session.renamed",
-      durable: { aggregateID: stale.id, seq: 1, version: 1 },
-      data: { sessionID: stale.id, title: "Generated title" },
+      durable: {
+        aggregateID: stale.id,
+        seq: 1,
+        version: 1,
+      },
+      data: {
+        sessionID: stale.id,
+        title: "Generated title",
+      },
     }
-    listeners.forEach((listener) => listener({ name: event.type, details: event }))
+    listeners.forEach((listener) =>
+      listener({
+        name: event.type,
+        details: event,
+      }),
+    )
     await wait(() => requests === 2)
     renamed.resolve()
     await wait(() => setup.data.session.get(stale.id) !== undefined)
     family.resolve()
     await initial
     await Bun.sleep(0)
-
     expect(setup.data.session.get(stale.id)?.title).toBe("Generated title")
   } finally {
     family.resolve()
@@ -489,21 +762,26 @@ test("preserves a live session rename across concurrent session and family reads
     setup.dispose()
   }
 })
-
 test("updates authoritative cached project metadata from live events", async () => {
   const listeners = new Set<Parameters<CreateDataInput["event"]["listen"]>[0]>()
   const original: Project = {
     id: "project_renamed",
     canonical: "/projects/original",
     name: "Original custom name",
-    time: { created: 1, updated: 1 },
+    time: {
+      created: 1,
+      updated: 1,
+    },
     sandboxes: [],
   }
   const unrelated: Project = {
     id: "project_unrelated",
     canonical: "/projects/unrelated",
     name: "Unrelated project",
-    time: { created: 1, updated: 1 },
+    time: {
+      created: 1,
+      updated: 1,
+    },
     sandboxes: [],
   }
   let requests = 0
@@ -524,14 +802,16 @@ test("updates authoritative cached project metadata from live events", async () 
     },
   }
   const setup = createRoot((dispose) => ({
-    data: createData({ api: () => api, directory: "/projects/original", event }),
+    data: createData({
+      api: () => api,
+      directory: "/projects/original",
+      event,
+    }),
     dispose,
   }))
-
   try {
     await setup.data.project.sync()
     expect(setup.data.project.get(original.id)).toEqual(original)
-
     const updated: AicraftEvent = {
       id: "evt_project_renamed",
       created: 2,
@@ -540,16 +820,22 @@ test("updates authoritative cached project metadata from live events", async () 
         ...original,
         canonical: "/projects/renamed",
         name: "Updated custom name",
-        time: { ...original.time, updated: 2 },
+        time: {
+          ...original.time,
+          updated: 2,
+        },
       },
     }
-    listeners.forEach((listener) => listener({ name: updated.type, details: updated }))
-
+    listeners.forEach((listener) =>
+      listener({
+        name: updated.type,
+        details: updated,
+      }),
+    )
     expect(setup.data.project.get(original.id)?.canonical).toBe("/projects/renamed")
     expect(setup.data.project.get(original.id)?.name).toBe("Updated custom name")
     expect(setup.data.project.get(unrelated.id)).toEqual(unrelated)
     expect(requests).toBe(1)
-
     const reset: AicraftEvent = {
       id: "evt_project_name_reset",
       created: 3,
@@ -557,12 +843,19 @@ test("updates authoritative cached project metadata from live events", async () 
       data: {
         id: original.id,
         canonical: "/projects/renamed-again",
-        time: { ...original.time, updated: 3 },
+        time: {
+          ...original.time,
+          updated: 3,
+        },
         sandboxes: [],
       },
     }
-    listeners.forEach((listener) => listener({ name: reset.type, details: reset }))
-
+    listeners.forEach((listener) =>
+      listener({
+        name: reset.type,
+        details: reset,
+      }),
+    )
     expect(setup.data.project.get(original.id)?.canonical).toBe("/projects/renamed-again")
     expect(setup.data.project.get(original.id)?.name).toBeUndefined()
     expect(setup.data.project.get(unrelated.id)).toEqual(unrelated)
@@ -571,14 +864,15 @@ test("updates authoritative cached project metadata from live events", async () 
     setup.dispose()
   }
 })
-
 test("adopts cached directory-project sessions when their repository is resolved", async () => {
   const listeners = new Set<Parameters<CreateDataInput["event"]["listen"]>[0]>()
   const refreshed: SessionInfo = {
     ...session(0),
     id: "ses_uncached",
     projectID: "repository",
-    location: { directory: "/unknown-alias" },
+    location: {
+      directory: "/unknown-alias",
+    },
     subpath: "app",
   }
   const api = Aicraft.make({
@@ -586,7 +880,9 @@ test("adopts cached directory-project sessions when their repository is resolved
     fetch: async (input, init) => {
       const request = input instanceof Request ? input : new Request(input, init)
       if (!request.url.endsWith("/api/session/ses_uncached")) throw new Error(`Unexpected request: ${request.url}`)
-      return Response.json({ data: refreshed })
+      return Response.json({
+        data: refreshed,
+      })
     },
   })
   const setup = createRoot((dispose) => ({
@@ -603,49 +899,125 @@ test("adopts cached directory-project sessions when their repository is resolved
     }),
     dispose,
   }))
-
   try {
     const sessions: SessionInfo[] = [
-      { ...session(0), id: "ses_root", projectID: "directory-root", location: { directory: "/repo" } },
-      { ...session(0), id: "ses_nested", projectID: "directory-nested", location: { directory: "/repo/app" } },
+      {
+        ...session(0),
+        id: "ses_root",
+        projectID: "directory-root",
+        location: {
+          directory: "/repo",
+        },
+      },
+      {
+        ...session(0),
+        id: "ses_nested",
+        projectID: "directory-nested",
+        location: {
+          directory: "/repo/app",
+        },
+      },
       {
         ...session(0),
         id: "ses_alias",
         projectID: "directory-nested",
-        location: { directory: "/repo/alias/../app" },
+        location: {
+          directory: "/repo/alias/../app",
+        },
       },
-      { ...session(0), id: "ses_symlink", projectID: "directory-nested", location: { directory: "/shortcut" } },
-      { ...refreshed, projectID: "directory-uncached" },
-      { ...session(0), id: "ses_global", projectID: "global", location: { directory: "/repo/legacy" } },
-      { ...session(0), id: "ses_escaped", projectID: "global", location: { directory: "/repo/../other" } },
-      { ...session(0), id: "ses_other", projectID: "other-repository", location: { directory: "/repo/vendor" } },
-      { ...session(0), id: "ses_sibling", projectID: "global", location: { directory: "/repo-other" } },
+      {
+        ...session(0),
+        id: "ses_symlink",
+        projectID: "directory-nested",
+        location: {
+          directory: "/shortcut",
+        },
+      },
+      {
+        ...refreshed,
+        projectID: "directory-uncached",
+      },
+      {
+        ...session(0),
+        id: "ses_global",
+        projectID: "global",
+        location: {
+          directory: "/repo/legacy",
+        },
+      },
+      {
+        ...session(0),
+        id: "ses_escaped",
+        projectID: "global",
+        location: {
+          directory: "/repo/../other",
+        },
+      },
+      {
+        ...session(0),
+        id: "ses_other",
+        projectID: "other-repository",
+        location: {
+          directory: "/repo/vendor",
+        },
+      },
+      {
+        ...session(0),
+        id: "ses_sibling",
+        projectID: "global",
+        location: {
+          directory: "/repo-other",
+        },
+      },
       {
         ...session(0),
         id: "ses_remote",
         projectID: "directory-root",
-        location: { directory: "/repo" },
+        location: {
+          directory: "/repo",
+        },
       },
     ]
     sessions.forEach((item) => setup.data.session.remember(item))
     for (const project of [
-      { id: "directory-root", canonical: "/repo" },
-      { id: "directory-nested", canonical: "/repo/app" },
+      {
+        id: "directory-root",
+        canonical: "/repo",
+      },
+      {
+        id: "directory-nested",
+        canonical: "/repo/app",
+      },
     ]) {
       const updated: AicraftEvent = {
         id: `evt_${project.id}`,
         created: 0,
         type: "project.updated",
-        data: { ...project, time: { created: 0, updated: 0 }, sandboxes: [] },
+        data: {
+          ...project,
+          time: {
+            created: 0,
+            updated: 0,
+          },
+          sandboxes: [],
+        },
       }
-      listeners.forEach((listener) => listener({ name: updated.type, details: updated }))
+      listeners.forEach((listener) =>
+        listener({
+          name: updated.type,
+          details: updated,
+        }),
+      )
     }
-
     const resolved: AicraftEvent = {
       id: "evt_repository_resolved",
       created: 1,
       type: "worktree.resolved",
-      durable: { aggregateID: "repository", seq: 0, version: 1 },
+      durable: {
+        aggregateID: "repository",
+        seq: 0,
+        version: 1,
+      },
       data: {
         projectID: "repository",
         directory: "/repo",
@@ -653,14 +1025,30 @@ test("adopts cached directory-project sessions when their repository is resolved
         adopted: ["directory-root", "directory-nested", "directory-uncached"],
       },
     }
-    listeners.forEach((listener) => listener({ name: resolved.type, details: resolved }))
-
+    listeners.forEach((listener) =>
+      listener({
+        name: resolved.type,
+        details: resolved,
+      }),
+    )
     expect(setup.data.session.get("ses_root")?.projectID).toBe("repository")
     expect(setup.data.session.get("ses_root")?.subpath).toBeUndefined()
-    expect(setup.data.session.get("ses_nested")).toMatchObject({ projectID: "repository", subpath: "app" })
-    expect(setup.data.session.get("ses_alias")).toMatchObject({ projectID: "repository", subpath: "app" })
-    expect(setup.data.session.get("ses_symlink")).toMatchObject({ projectID: "repository", subpath: "app" })
-    expect(setup.data.session.get("ses_global")).toMatchObject({ projectID: "repository", subpath: "legacy" })
+    expect(setup.data.session.get("ses_nested")).toMatchObject({
+      projectID: "repository",
+      subpath: "app",
+    })
+    expect(setup.data.session.get("ses_alias")).toMatchObject({
+      projectID: "repository",
+      subpath: "app",
+    })
+    expect(setup.data.session.get("ses_symlink")).toMatchObject({
+      projectID: "repository",
+      subpath: "app",
+    })
+    expect(setup.data.session.get("ses_global")).toMatchObject({
+      projectID: "repository",
+      subpath: "legacy",
+    })
     expect(setup.data.session.get("ses_escaped")?.projectID).toBe("global")
     expect(setup.data.session.get("ses_other")?.projectID).toBe("other-repository")
     expect(setup.data.session.get("ses_sibling")?.projectID).toBe("global")
@@ -671,7 +1059,6 @@ test("adopts cached directory-project sessions when their repository is resolved
     setup.dispose()
   }
 })
-
 test("refreshes global credential events across every loaded location", async () => {
   const listeners = new Set<Parameters<CreateDataInput["event"]["listen"]>[0]>()
   const requests: URL[] = []
@@ -685,7 +1072,11 @@ test("refreshes global credential events across every loaded location", async ()
       return Response.json({
         location: {
           directory,
-          project: { id: "project", directory, canonical: directory },
+          project: {
+            id: "project",
+            directory,
+            canonical: directory,
+          },
         },
         data: [],
       })
@@ -702,12 +1093,20 @@ test("refreshes global credential events across every loaded location", async ()
           return () => listeners.delete(handler)
         },
       },
-      connection: { status: () => "connected" },
+      connection: {
+        status: () => "connected",
+      },
     }),
     dispose,
   }))
-  const locations = [{ directory: "/project" }, { directory: "/other" }]
-
+  const locations = [
+    {
+      directory: "/project",
+    },
+    {
+      directory: "/other",
+    },
+  ]
   try {
     await Promise.all(
       locations.flatMap((location) => [
@@ -719,29 +1118,40 @@ test("refreshes global credential events across every loaded location", async ()
     )
     const references = locations.map((location) => setup.data.location.reference.list(location))
     requests.length = 0
-
     const updated: AicraftEvent = {
       id: "evt_credential.updated",
       created: 1,
       type: "credential.updated",
       data: {},
     }
-    listeners.forEach((listener) => listener({ name: updated.type, details: updated }))
+    listeners.forEach((listener) =>
+      listener({
+        name: updated.type,
+        details: updated,
+      }),
+    )
     await wait(() => requests.length === 2)
     expect(requests.map((url) => [url.pathname, url.searchParams.get("location[directory]")])).toEqual([
       ["/api/integration", "/project"],
       ["/api/integration", "/other"],
     ])
     requests.length = 0
-
     for (const credentialID of ["credential", null]) {
       const switched: AicraftEvent = {
         id: `evt_credential.switched.${credentialID}`,
         created: 2,
         type: "credential.switched",
-        data: { credentialID, integrationID: "integration" },
+        data: {
+          credentialID,
+          integrationID: "integration",
+        },
       }
-      listeners.forEach((listener) => listener({ name: switched.type, details: switched }))
+      listeners.forEach((listener) =>
+        listener({
+          name: switched.type,
+          details: switched,
+        }),
+      )
       await wait(() => requests.length === 4)
       expect(requests.map((url) => [url.pathname, url.searchParams.get("location[directory]")])).toEqual(
         expect.arrayContaining([
@@ -760,12 +1170,13 @@ test("refreshes global credential events across every loaded location", async ()
     setup.dispose()
   }
 })
-
 for (const resource of ["provider", "model"] as const) {
   test(`refreshes ${resource} values only at the location named by ${resource}.updated`, async () => {
     const listeners = new Set<Parameters<CreateDataInput["event"]["listen"]>[0]>()
     const requests: URL[] = []
-    const current = { name: "Before" }
+    const current = {
+      name: "Before",
+    }
     const api = Aicraft.make({
       baseUrl: "http://aicraft.local",
       fetch: async (input, init) => {
@@ -776,10 +1187,24 @@ for (const resource of ["provider", "model"] as const) {
         if (url.pathname !== "/api/provider" && url.pathname !== "/api/model")
           throw new Error(`Unexpected request: ${request.url}`)
         return Response.json({
-          location: { directory, project: { id: directory, directory, canonical: directory } },
+          location: {
+            directory,
+            project: {
+              id: directory,
+              directory,
+              canonical: directory,
+            },
+          },
           data:
             url.pathname === "/api/provider"
-              ? [{ id: "company", name: current.name, activation: "enabled", package: "aisdk:@ai-sdk/openai" }]
+              ? [
+                  {
+                    id: "company",
+                    name: current.name,
+                    activation: "enabled",
+                    package: "aisdk:@ai-sdk/openai",
+                  },
+                ]
               : [modelInfo(current.name)],
         })
       },
@@ -795,14 +1220,19 @@ for (const resource of ["provider", "model"] as const) {
             return () => listeners.delete(handler)
           },
         },
-        connection: { status: () => "connected" },
+        connection: {
+          status: () => "connected",
+        },
       }),
       dispose,
     }))
-    const project = { directory: "/project" }
-    const other = { directory: "/other" }
+    const project = {
+      directory: "/project",
+    }
+    const other = {
+      directory: "/other",
+    }
     const unaffected = resource === "provider" ? "model" : "provider"
-
     try {
       await Promise.all(
         [project, other].flatMap((location) => [
@@ -821,8 +1251,12 @@ for (const resource of ["provider", "model"] as const) {
         location: project,
         data: {},
       }
-      listeners.forEach((listener) => listener({ name: event.type, details: event }))
-
+      listeners.forEach((listener) =>
+        listener({
+          name: event.type,
+          details: event,
+        }),
+      )
       await wait(() => setup.data.location[resource].list(project)?.[0]?.name === "After")
       expect(requests.map((url) => [url.pathname, url.searchParams.get("location[directory]")])).toEqual([
         [`/api/${resource}`, "/project"],
@@ -836,11 +1270,12 @@ for (const resource of ["provider", "model"] as const) {
     }
   })
 }
-
 test("ignores catalog updates for unloaded locations while refreshing loaded locations", async () => {
   const listeners = new Set<Parameters<CreateDataInput["event"]["listen"]>[0]>()
   const requests: Array<[string, string | null]> = []
-  const current = { version: "v1" }
+  const current = {
+    version: "v1",
+  }
   const api = Aicraft.make({
     baseUrl: "http://aicraft.local",
     fetch: async (input, init) => {
@@ -848,19 +1283,52 @@ test("ignores catalog updates for unloaded locations while refreshing loaded loc
       const url = new URL(request.url)
       const directory = url.searchParams.get("location[directory]") ?? "/project"
       requests.push([url.pathname, directory])
-      const location = { directory, project: { id: directory, directory, canonical: directory } }
+      const location = {
+        directory,
+        project: {
+          id: directory,
+          directory,
+          canonical: directory,
+        },
+      }
       if (url.pathname === "/api/vcs")
-        return Response.json({ location, data: { branch: { current: "main", default: "main" } } })
+        return Response.json({
+          location,
+          data: {
+            branch: {
+              current: "main",
+              default: "main",
+            },
+          },
+        })
       if (url.pathname === "/api/provider")
         return Response.json({
           location,
-          data: [{ id: "company", name: current.version, activation: "enabled", package: "aisdk:@ai-sdk/openai" }],
+          data: [
+            {
+              id: "company",
+              name: current.version,
+              activation: "enabled",
+              package: "aisdk:@ai-sdk/openai",
+            },
+          ],
         })
-      if (url.pathname === "/api/model") return Response.json({ location, data: [modelInfo(current.version)] })
+      if (url.pathname === "/api/model")
+        return Response.json({
+          location,
+          data: [modelInfo(current.version)],
+        })
       if (url.pathname === "/api/command")
         return Response.json({
           location,
-          data: [{ name: current.version, source: "command", template: "run", hints: [] }],
+          data: [
+            {
+              name: current.version,
+              source: "command",
+              template: "run",
+              hints: [],
+            },
+          ],
         })
       if (url.pathname === "/api/agent")
         return Response.json({
@@ -871,7 +1339,10 @@ test("ignores catalog updates for unloaded locations while refreshing loaded loc
               name: current.version,
               mode: "primary",
               hidden: false,
-              request: { headers: {}, body: {} },
+              request: {
+                headers: {},
+                body: {},
+              },
               permissions: [],
             },
           ],
@@ -890,15 +1361,28 @@ test("ignores catalog updates for unloaded locations while refreshing loaded loc
           return () => listeners.delete(handler)
         },
       },
-      connection: { status: () => "connected" },
+      connection: {
+        status: () => "connected",
+      },
     }),
     dispose,
   }))
-  const emit = (details: AicraftEvent) => listeners.forEach((listener) => listener({ name: details.type, details }))
-  const loaded = { directory: "/project" }
-  const vcsOnly = { directory: "/vcs-only" }
-  const unloaded = { directory: "/unloaded" }
-
+  const emit = (details: AicraftEvent) =>
+    listeners.forEach((listener) =>
+      listener({
+        name: details.type,
+        details,
+      }),
+    )
+  const loaded = {
+    directory: "/project",
+  }
+  const vcsOnly = {
+    directory: "/vcs-only",
+  }
+  const unloaded = {
+    directory: "/unloaded",
+  }
   try {
     await Promise.all([
       setup.data.location.provider.sync(loaded),
@@ -909,17 +1393,27 @@ test("ignores catalog updates for unloaded locations while refreshing loaded loc
     ])
     requests.length = 0
     current.version = "v2"
-
     for (const location of [vcsOnly, unloaded]) {
       for (const type of ["provider.updated", "model.updated", "command.updated", "agent.updated"] as const) {
-        emit({ id: `evt_${type}_${location.directory}`, created: 1, type, location, data: {} })
+        emit({
+          id: `evt_${type}_${location.directory}`,
+          created: 1,
+          type,
+          location,
+          data: {},
+        })
       }
     }
     await Bun.sleep(20)
     expect(requests).toEqual([])
-
     for (const type of ["provider.updated", "model.updated", "command.updated", "agent.updated"] as const) {
-      emit({ id: `evt_${type}_loaded`, created: 2, type, location: loaded, data: {} })
+      emit({
+        id: `evt_${type}_loaded`,
+        created: 2,
+        type,
+        location: loaded,
+        data: {},
+      })
     }
     await wait(
       () =>
@@ -938,7 +1432,6 @@ test("ignores catalog updates for unloaded locations while refreshing loaded loc
     setup.dispose()
   }
 })
-
 test("revalidates model discovery when an update overtakes an in-flight model list", async () => {
   const started = Promise.withResolvers<void>()
   const release = Promise.withResolvers<void>()
@@ -955,7 +1448,9 @@ test("revalidates model discovery when an update overtakes an in-flight model li
         await release.promise
       }
       return Response.json({
-        location: { directory: "/project" },
+        location: {
+          directory: "/project",
+        },
         data: [modelInfo(initial ? "Before discovery" : "Discovered model")],
       })
     },
@@ -971,11 +1466,12 @@ test("revalidates model discovery when an update overtakes an in-flight model li
           return () => listeners.delete(handler)
         },
       },
-      connection: { status: () => "connected" },
+      connection: {
+        status: () => "connected",
+      },
     }),
     dispose,
   }))
-
   try {
     const initial = setup.data.location.model.sync()
     await started.promise
@@ -983,10 +1479,17 @@ test("revalidates model discovery when an update overtakes an in-flight model li
       id: "evt_models_discovered",
       created: 1,
       type: "model.updated",
-      location: { directory: "/project" },
+      location: {
+        directory: "/project",
+      },
       data: {},
     }
-    listeners.forEach((listener) => listener({ name: event.type, details: event }))
+    listeners.forEach((listener) =>
+      listener({
+        name: event.type,
+        details: event,
+      }),
+    )
     release.resolve()
     await initial
     await wait(() => setup.data.location.model.list()?.[0]?.name === "Discovered model")
@@ -996,7 +1499,6 @@ test("revalidates model discovery when an update overtakes an in-flight model li
     setup.dispose()
   }
 })
-
 test("refreshes references for the location an update names", async () => {
   const listeners = new Set<Parameters<CreateDataInput["event"]["listen"]>[0]>()
   const requests: URL[] = []
@@ -1010,7 +1512,11 @@ test("refreshes references for the location an update names", async () => {
       return Response.json({
         location: {
           directory,
-          project: { id: "project", directory, canonical: directory },
+          project: {
+            id: "project",
+            directory,
+            canonical: directory,
+          },
         },
         data: [],
       })
@@ -1027,16 +1533,18 @@ test("refreshes references for the location an update names", async () => {
           return () => listeners.delete(handler)
         },
       },
-      connection: { status: () => "connected" },
+      connection: {
+        status: () => "connected",
+      },
     }),
     dispose,
   }))
-  const other = { directory: "/other" }
-
+  const other = {
+    directory: "/other",
+  }
   try {
     await Promise.all([setup.data.location.reference.sync(), setup.data.location.reference.sync(other)])
     requests.length = 0
-
     const updated: AicraftEvent = {
       id: "evt_reference.updated",
       created: 1,
@@ -1044,7 +1552,12 @@ test("refreshes references for the location an update names", async () => {
       location: other,
       data: {},
     }
-    listeners.forEach((listener) => listener({ name: updated.type, details: updated }))
+    listeners.forEach((listener) =>
+      listener({
+        name: updated.type,
+        details: updated,
+      }),
+    )
     await wait(() => requests.length === 1)
     expect([requests[0]!.pathname, requests[0]!.searchParams.get("location[directory]")]).toEqual([
       "/api/reference",
@@ -1054,15 +1567,36 @@ test("refreshes references for the location an update names", async () => {
     setup.dispose()
   }
 })
-
 test("reloads VCS info when the branch changes", async () => {
   const listeners = new Set<Parameters<CreateDataInput["event"]["listen"]>[0]>()
-  const location = { directory: "/worktree", project: { id: "project", directory: "/worktree", canonical: "/main" } }
+  const location = {
+    directory: "/worktree",
+    project: {
+      id: "project",
+      directory: "/worktree",
+      canonical: "/main",
+    },
+  }
   // A location's first read can land before its VCS provider loads, and so has no branches.
-  const responses = [{ branch: {} }, { provider: "git", branch: { current: "feature", default: "dev" } }]
+  const responses = [
+    {
+      branch: {},
+    },
+    {
+      provider: "git",
+      branch: {
+        current: "feature",
+        default: "dev",
+      },
+    },
+  ]
   const api = Aicraft.make({
     baseUrl: "http://aicraft.local",
-    fetch: async () => Response.json({ location, data: responses.shift() }),
+    fetch: async () =>
+      Response.json({
+        location,
+        data: responses.shift(),
+      }),
   })
   const setup = createRoot((dispose) => ({
     data: createData({
@@ -1075,33 +1609,56 @@ test("reloads VCS info when the branch changes", async () => {
           return () => listeners.delete(handler)
         },
       },
-      connection: { status: () => "connected" },
+      connection: {
+        status: () => "connected",
+      },
     }),
     dispose,
   }))
-
   try {
     await setup.data.location.vcs.sync()
-    expect(setup.data.location.vcs.info()).toEqual({ branch: {} })
-
+    expect(setup.data.location.vcs.info()).toEqual({
+      branch: {},
+    })
     const updated: AicraftEvent = {
       id: "evt_vcs.branch.updated",
       created: 1,
       type: "vcs.branch.updated",
-      location: { directory: location.directory },
-      data: { branch: "feature" },
+      location: {
+        directory: location.directory,
+      },
+      data: {
+        branch: "feature",
+      },
     }
-    listeners.forEach((listener) => listener({ name: updated.type, details: updated }))
+    listeners.forEach((listener) =>
+      listener({
+        name: updated.type,
+        details: updated,
+      }),
+    )
     await wait(() => setup.data.location.vcs.info()?.provider === "git")
-    expect(setup.data.location.vcs.info()).toEqual({ provider: "git", branch: { current: "feature", default: "dev" } })
+    expect(setup.data.location.vcs.info()).toEqual({
+      provider: "git",
+      branch: {
+        current: "feature",
+        default: "dev",
+      },
+    })
   } finally {
     setup.dispose()
   }
 })
-
 test("preserves sibling catalogs through location preload, branch, shell, and websearch updates", async () => {
   const listeners = new Set<Parameters<CreateDataInput["event"]["listen"]>[0]>()
-  const location = { directory: "/project", project: { id: "project", directory: "/project", canonical: "/project" } }
+  const location = {
+    directory: "/project",
+    project: {
+      id: "project",
+      directory: "/project",
+      canonical: "/project",
+    },
+  }
   const requests: string[] = []
   let branch = "main"
   const api = Aicraft.make({
@@ -1113,14 +1670,39 @@ test("preserves sibling catalogs through location preload, branch, shell, and we
       if (pathname === "/api/project") return Response.json([])
       if (pathname === "/api/location") return Response.json(location)
       if (pathname === "/api/vcs")
-        return Response.json({ location, data: { branch: { current: branch, default: "main" } } })
+        return Response.json({
+          location,
+          data: {
+            branch: {
+              current: branch,
+              default: "main",
+            },
+          },
+        })
       if (pathname === "/api/reference")
         return Response.json({
           location,
-          data: [{ name: "docs", path: "/docs", source: { type: "local", path: "/docs" } }],
+          data: [
+            {
+              name: "docs",
+              path: "/docs",
+              source: {
+                type: "local",
+                path: "/docs",
+              },
+            },
+          ],
         })
       if (pathname === "/api/websearch/provider")
-        return Response.json({ location, data: [{ id: "search", name: "Search" }] })
+        return Response.json({
+          location,
+          data: [
+            {
+              id: "search",
+              name: "Search",
+            },
+          ],
+        })
       throw new Error(`Unexpected request: ${pathname}`)
     },
   })
@@ -1138,7 +1720,13 @@ test("preserves sibling catalogs through location preload, branch, shell, and we
     }),
     dispose,
   }))
-  const emit = (details: AicraftEvent) => listeners.forEach((listener) => listener({ name: details.type, details }))
+  const emit = (details: AicraftEvent) =>
+    listeners.forEach((listener) =>
+      listener({
+        name: details.type,
+        details,
+      }),
+    )
   const shell = {
     id: "sh_first",
     status: "running" as const,
@@ -1147,41 +1735,81 @@ test("preserves sibling catalogs through location preload, branch, shell, and we
     shell: "/bin/sh",
     file: "/shell-output",
     metadata: {},
-    time: { started: 1 },
+    time: {
+      started: 1,
+    },
   }
-
   try {
     // A live event may arrive before any location reads have populated this key.
-    emit({ type: "shell.created", location, data: { info: shell } })
+    emit({
+      type: "shell.created",
+      location,
+      data: {
+        info: shell,
+      },
+    })
     expect(setup.data.shell.get(shell.id)).toMatchObject(shell)
     const first = setup.data.shell.get(shell.id)
     await Promise.all([setup.data.location.reference.sync(), setup.data.location.vcs.sync()])
     const references = setup.data.location.reference.list()
     expect(references?.map((reference) => [reference.name, reference.path])).toEqual([["docs", "/docs"]])
     expect(setup.data.shell.get(shell.id)).toBe(first)
-
     branch = "feature"
-    emit({ type: "vcs.branch.updated", location, data: { branch: "feature" } })
+    emit({
+      type: "vcs.branch.updated",
+      location,
+      data: {
+        branch: "feature",
+      },
+    })
     await wait(() => setup.data.location.vcs.info()?.branch.current === "feature")
-    expect(setup.data.location.vcs.info()?.branch).toEqual({ current: "feature", default: "main" })
+    expect(setup.data.location.vcs.info()?.branch).toEqual({
+      current: "feature",
+      default: "main",
+    })
     expect(setup.data.location.reference.list()).toBe(references)
-    emit({ type: "shell.created", location, data: { info: { ...shell, id: "sh_second" } } })
+    emit({
+      type: "shell.created",
+      location,
+      data: {
+        info: {
+          ...shell,
+          id: "sh_second",
+        },
+      },
+    })
     expect(setup.data.shell.list().map((shell) => shell.id)).toEqual(["sh_first", "sh_second"])
     expect(setup.data.location.reference.list()).toBe(references)
-    emit({ type: "shell.deleted", location, data: { id: "sh_second" } })
+    emit({
+      type: "shell.deleted",
+      location,
+      data: {
+        id: "sh_second",
+      },
+    })
     expect(setup.data.shell.list().map((shell) => shell.id)).toEqual(["sh_first"])
     expect(setup.data.shell.get(shell.id)).toBe(first)
     expect(setup.data.location.reference.list()).toBe(references)
-
     await setup.data.location.websearch.refresh()
-    expect(setup.data.location.websearch.list()).toEqual([{ id: "search", name: "Search" }])
+    expect(setup.data.location.websearch.list()).toEqual([
+      {
+        id: "search",
+        name: "Search",
+      },
+    ])
     expect(setup.data.location.reference.list()).toBe(references)
-    emit({ type: "server.connected", data: {} })
+    emit({
+      type: "server.connected",
+      data: {},
+    })
     await wait(() => setup.data.location.info() !== undefined)
     expect(setup.data.location.info()).toMatchObject(location)
     expect(setup.data.location.reference.list()).toBe(references)
     expect(setup.data.shell.get(shell.id)).toBe(first)
-    expect(setup.data.location.vcs.info()?.branch).toEqual({ current: "feature", default: "main" })
+    expect(setup.data.location.vcs.info()?.branch).toEqual({
+      current: "feature",
+      default: "main",
+    })
     expect(requests.toSorted()).toEqual([
       "/api/location",
       "/api/project",
@@ -1196,7 +1824,6 @@ test("preserves sibling catalogs through location preload, branch, shell, and we
     setup.dispose()
   }
 })
-
 test("reports optimistic sessions as creating until the request settles", async () => {
   const release = Promise.withResolvers<void>()
   const api = Aicraft.make({
@@ -1205,7 +1832,9 @@ test("reports optimistic sessions as creating until the request settles", async 
       const request = input instanceof Request ? input : new Request(input, init)
       if (!request.url.endsWith("/api/session")) throw new Error(`Unexpected request: ${request.url}`)
       await release.promise
-      return Response.json({ data: session(0) })
+      return Response.json({
+        data: session(0),
+      })
     },
   })
   const event: CreateDataInput["event"] = {
@@ -1213,12 +1842,23 @@ test("reports optimistic sessions as creating until the request settles", async 
     listen: () => () => {},
   }
   const setup = createRoot((dispose) => ({
-    data: createData({ api: () => api, directory: "/project", event, connection: { status: () => "connected" } }),
+    data: createData({
+      api: () => api,
+      directory: "/project",
+      event,
+      connection: {
+        status: () => "connected",
+      },
+    }),
     dispose,
   }))
-
   try {
-    const created = setup.data.session.create({ id: "ses_refresh", location: { directory: "/project" } })
+    const created = setup.data.session.create({
+      id: "ses_refresh",
+      location: {
+        directory: "/project",
+      },
+    })
     expect(setup.data.session.creating(created.id)).toBe(true)
     release.resolve()
     await created.request
@@ -1227,7 +1867,6 @@ test("reports optimistic sessions as creating until the request settles", async 
     setup.dispose()
   }
 })
-
 test("loads bounded message pages", async () => {
   const requests: URL[] = []
   const api = Aicraft.make({
@@ -1236,30 +1875,44 @@ test("loads bounded message pages", async () => {
       const request = input instanceof Request ? input : new Request(input, init)
       const url = new URL(request.url)
       requests.push(url)
-      return Response.json({ data: [], cursor: requests.length === 1 ? { next: "next" } : {} })
+      return Response.json({
+        data: [],
+        cursor:
+          requests.length === 1
+            ? {
+                next: "next",
+              }
+            : {},
+      })
     },
   })
   const setup = createRoot((dispose) => ({
     data: createData({
       api: () => api,
       directory: "/project",
-      event: { on: () => () => {}, listen: () => () => {} },
+      event: {
+        on: () => () => {},
+        listen: () => () => {},
+      },
     }),
     dispose,
   }))
-
   try {
     await setup.data.session.message.sync("ses_refresh")
     await setup.data.session.message.loadMore("ses_refresh")
-
     expect(requests).toHaveLength(2)
-    expect(Object.fromEntries(requests[0].searchParams)).toEqual({ limit: "20", order: "desc" })
-    expect(Object.fromEntries(requests[1].searchParams)).toEqual({ cursor: "next", limit: "20" })
+    expect(Object.fromEntries(requests[0].searchParams)).toEqual({
+      limit: "20",
+      order: "desc",
+    })
+    expect(Object.fromEntries(requests[1].searchParams)).toEqual({
+      cursor: "next",
+      limit: "20",
+    })
   } finally {
     setup.dispose()
   }
 })
-
 test.each(["success", "failure", "cancel", "cancel-retry", "cancel-page", "join-cancel", "join-failure"])(
   "bulk history (%s)",
   async (mode) => {
@@ -1267,7 +1920,9 @@ test.each(["success", "failure", "cancel", "cancel-retry", "cancel-page", "join-
       id: `msg_${index}`,
       type: "user",
       text: `Message ${index}`,
-      time: { created: index },
+      time: {
+        created: index,
+      },
     }))
     const release = Promise.withResolvers<void>()
     const controller = new AbortController()
@@ -1279,28 +1934,69 @@ test.each(["success", "failure", "cancel", "cancel-retry", "cancel-page", "join-
         const url = new URL(input instanceof Request ? input.url : String(input))
         requests.push(url)
         const cursor = url.searchParams.get("cursor")
-        if (!cursor) return Response.json({ data: [messages[2]], cursor: { next: "recent" } })
+        if (!cursor)
+          return Response.json({
+            data: [messages[2]],
+            cursor: {
+              next: "recent",
+            },
+          })
         if (cursor === "recent") {
           if (mode.startsWith("join")) await release.promise
-          if (mode === "join-failure") return Response.json({ message: "offline" }, { status: 503 })
-          return Response.json({ data: [messages[2], messages[1]], cursor: { next: "oldest" } })
+          if (mode === "join-failure")
+            return Response.json(
+              {
+                message: "offline",
+              },
+              {
+                status: 503,
+              },
+            )
+          return Response.json({
+            data: [messages[2], messages[1]],
+            cursor: {
+              next: "oldest",
+            },
+          })
         }
-        if (cursor === "oldest") return Response.json({ data: [messages[0]], cursor: { next: "empty" } })
+        if (cursor === "oldest")
+          return Response.json({
+            data: [messages[0]],
+            cursor: {
+              next: "empty",
+            },
+          })
         expect(init?.signal).toBe(requests.length === 4 ? controller.signal : undefined)
         await release.promise
-        if (mode === "failure") return Response.json({ message: "offline" }, { status: 503 })
-        return Response.json({ data: [], cursor: {} })
+        if (mode === "failure")
+          return Response.json(
+            {
+              message: "offline",
+            },
+            {
+              status: 503,
+            },
+          )
+        return Response.json({
+          data: [],
+          cursor: {},
+        })
       },
     })
     const setup = createRoot((dispose) => {
       const data = createData({
         api: () => api,
         directory: "/project",
-        event: { on: () => () => {}, listen: () => () => {} },
+        event: {
+          on: () => () => {},
+          listen: () => () => {},
+        },
       })
-      return { data, dispose }
+      return {
+        data,
+        dispose,
+      }
     })
-
     try {
       await setup.data.session.message.sync("ses_refresh")
       const newest = setup.data.session.message.get("ses_refresh", "msg_3")
@@ -1317,7 +2013,10 @@ test.each(["success", "failure", "cancel", "cancel-retry", "cancel-page", "join-
               },
             },
       )
-      const joined = setup.data.session.message.loadMore("ses_refresh", { all: true, signal: controller.signal })
+      const joined = setup.data.session.message.loadMore("ses_refresh", {
+        all: true,
+        signal: controller.signal,
+      })
       const settled = Promise.allSettled([load, joined])
       if (mode.startsWith("join")) {
         await wait(() => requests.length === 2)
@@ -1349,7 +2048,14 @@ test.each(["success", "failure", "cancel", "cancel-retry", "cancel-page", "join-
       if (mode.startsWith("cancel")) controller.abort()
       const retry =
         mode === "cancel-retry" || mode === "cancel-page"
-          ? setup.data.session.message.loadMore("ses_refresh", mode === "cancel-retry" ? { all: true } : undefined)
+          ? setup.data.session.message.loadMore(
+              "ses_refresh",
+              mode === "cancel-retry"
+                ? {
+                    all: true,
+                  }
+                : undefined,
+            )
           : undefined
       release.resolve()
       expect((await settled).map((result) => result.status)).toEqual(
@@ -1373,7 +2079,6 @@ test.each(["success", "failure", "cancel", "cancel-retry", "cancel-page", "join-
     }
   },
 )
-
 test.each([
   "session.execution.succeeded",
   "session.execution.failed",
@@ -1388,26 +2093,45 @@ test.each([
     await release.promise
     return Response.json({
       data: {
-        ...(type === "session.execution.started" ? {} : { ses_refresh: { type: "running" } }),
-        ses_hydrated: { type: "running" },
+        ...(type === "session.execution.started"
+          ? {}
+          : {
+              ses_refresh: {
+                type: "running",
+              },
+            }),
+        ses_hydrated: {
+          type: "running",
+        },
       },
     })
   })
-
   try {
     if (type !== "session.execution.started") setup.data.session.setStatus("ses_refresh", "running")
-    setup.emit({ type: "server.connected", data: {} })
+    setup.emit({
+      type: "server.connected",
+      data: {},
+    })
     await requested.promise
     setup.emit({
       id: "evt_activity",
       created: 2,
       type,
-      durable: { aggregateID: "ses_refresh", seq: 2, version: 1 },
+      durable: {
+        aggregateID: "ses_refresh",
+        seq: 2,
+        version: 1,
+      },
       data: {
         sessionID: "ses_refresh",
         reason: "user",
         ...(type === "session.execution.failed"
-          ? { error: { type: "provider.no-route", message: "Model unavailable: opencode/gpt-5.2" } }
+          ? {
+              error: {
+                type: "provider.no-route",
+                message: "Model unavailable: opencode/gpt-5.2",
+              },
+            }
           : {}),
       },
     })
@@ -1417,8 +2141,13 @@ test.each([
         id: "msg_activity",
         type: "idle",
         outcome: "failed",
-        error: { type: "provider.no-route", message: "Model unavailable: opencode/gpt-5.2" },
-        time: { created: 2 },
+        error: {
+          type: "provider.no-route",
+          message: "Model unavailable: opencode/gpt-5.2",
+        },
+        time: {
+          created: 2,
+        },
       })
     }
     release.resolve()
@@ -1429,22 +2158,39 @@ test.each([
     setup.dispose()
   }
 })
-
 test("adds running sessions created while disconnected to their family", async () => {
-  const root = { ...session(0), id: "ses_root" }
-  const child = { ...session(0), id: "ses_child", parentID: "ses_root" }
-  const setup = activityFixture(() => Response.json({ data: { ses_child: { type: "running" } } }), [child])
-
+  const root = {
+    ...session(0),
+    id: "ses_root",
+  }
+  const child = {
+    ...session(0),
+    id: "ses_child",
+    parentID: "ses_root",
+  }
+  const setup = activityFixture(
+    () =>
+      Response.json({
+        data: {
+          ses_child: {
+            type: "running",
+          },
+        },
+      }),
+    [child],
+  )
   try {
     setup.data.session.remember(root)
-    setup.emit({ type: "server.connected", data: {} })
+    setup.emit({
+      type: "server.connected",
+      data: {},
+    })
     await wait(() => setup.data.session.family("ses_root").includes("ses_child"))
     expect(setup.data.session.status("ses_child")).toBe("running")
   } finally {
     setup.dispose()
   }
 })
-
 test("ignores activity snapshots from an older connection", async () => {
   const reads: ReturnType<typeof Promise.withResolvers<Response>>[] = []
   const setup = activityFixture(() => {
@@ -1452,32 +2198,66 @@ test("ignores activity snapshots from an older connection", async () => {
     reads.push(read)
     return read.promise
   })
-
   try {
-    setup.emit({ type: "server.connected", data: {} })
+    setup.emit({
+      type: "server.connected",
+      data: {},
+    })
     await wait(() => reads.length === 1)
-    setup.emit({ type: "server.connected", data: {} })
+    setup.emit({
+      type: "server.connected",
+      data: {},
+    })
     await wait(() => reads.length === 2)
-    reads[1]?.resolve(Response.json({ data: { ses_new: { type: "running" } } }))
+    reads[1]?.resolve(
+      Response.json({
+        data: {
+          ses_new: {
+            type: "running",
+          },
+        },
+      }),
+    )
     await wait(() => setup.data.session.status("ses_new") === "running")
-    reads[0]?.resolve(Response.json({ data: { ses_old: { type: "running" } } }))
+    reads[0]?.resolve(
+      Response.json({
+        data: {
+          ses_old: {
+            type: "running",
+          },
+        },
+      }),
+    )
     await Bun.sleep(20)
     expect(setup.data.session.status("ses_new")).toBe("running")
     expect(setup.data.session.status("ses_old")).toBe("idle")
   } finally {
-    reads.forEach((read) => read.resolve(Response.json({ data: {} })))
+    reads.forEach((read) =>
+      read.resolve(
+        Response.json({
+          data: {},
+        }),
+      ),
+    )
     setup.dispose()
   }
 })
-
 test("projects background user shell metadata from durable shell data", () => {
-  const setup = activityFixture(() => Response.json({ data: {} }))
+  const setup = activityFixture(() =>
+    Response.json({
+      data: {},
+    }),
+  )
   try {
     setup.emit({
       id: "evt_user_shell",
       created: 1,
       type: "session.shell.started",
-      durable: { aggregateID: "ses_refresh", seq: 1, version: 1 },
+      durable: {
+        aggregateID: "ses_refresh",
+        seq: 1,
+        version: 1,
+      },
       data: {
         sessionID: "ses_refresh",
         shell: {
@@ -1487,35 +2267,54 @@ test("projects background user shell metadata from durable shell data", () => {
           cwd: "/project",
           shell: "/bin/sh",
           file: "/project/shell.out",
-          metadata: { sessionID: "ses_refresh", background: true },
-          time: { started: 1 },
+          metadata: {
+            sessionID: "ses_refresh",
+            background: true,
+          },
+          time: {
+            started: 1,
+          },
         },
       },
     })
     expect(setup.data.session.message.list("ses_refresh")).toMatchObject([
-      { type: "shell", shellID: "sh_user", status: "running", metadata: { background: true } },
+      {
+        type: "shell",
+        shellID: "sh_user",
+        status: "running",
+        metadata: {
+          background: true,
+        },
+      },
     ])
   } finally {
     setup.dispose()
   }
 })
-
 function modelInfo(name: string): ModelInfo {
   return {
     id: "chat",
     modelID: "chat",
     providerID: "company",
     name,
-    capabilities: { tools: true, input: ["text"], output: ["text"] },
+    capabilities: {
+      tools: true,
+      input: ["text"],
+      output: ["text"],
+    },
     variants: [],
-    time: { released: 0 },
+    time: {
+      released: 0,
+    },
     cost: [],
     status: "active",
     enabled: true,
-    limit: { context: 8192, output: 1024 },
+    limit: {
+      context: 8192,
+      output: 1024,
+    },
   }
 }
-
 function activityFixture(read: () => Response | Promise<Response>, sessions: SessionInfo[] = []) {
   const listeners = new Set<Parameters<CreateDataInput["event"]["listen"]>[0]>()
   const api = Aicraft.make({
@@ -1525,10 +2324,23 @@ function activityFixture(read: () => Response | Promise<Response>, sessions: Ses
       const path = new URL(request.url).pathname
       if (path === "/api/session/active") return read()
       const known = sessions.find((item) => path === `/api/session/${item.id}`)
-      if (known) return Response.json({ data: known })
+      if (known)
+        return Response.json({
+          data: known,
+        })
       if (path === "/api/project") return Response.json([])
-      if (path === "/api/location") return Response.json({ directory: "/project" })
-      return Response.json({ location: { directory: "/project" }, data: { branch: "main" } })
+      if (path === "/api/location")
+        return Response.json({
+          directory: "/project",
+        })
+      return Response.json({
+        location: {
+          directory: "/project",
+        },
+        data: {
+          branch: "main",
+        },
+      })
     },
   })
   return createRoot((dispose) => ({
@@ -1543,11 +2355,16 @@ function activityFixture(read: () => Response | Promise<Response>, sessions: Ses
         },
       },
     }),
-    emit: (details: AicraftEvent) => listeners.forEach((listener) => listener({ name: details.type, details })),
+    emit: (details: AicraftEvent) =>
+      listeners.forEach((listener) =>
+        listener({
+          name: details.type,
+          details,
+        }),
+      ),
     dispose,
   }))
 }
-
 async function wait(check: () => boolean) {
   const started = Date.now()
   while (!check()) {

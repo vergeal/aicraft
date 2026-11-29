@@ -1,7 +1,7 @@
 import { useEventListener } from "@aicraft/ui/react"
 /** @jsxImportSource react */
 import { clsx } from "clsx"
-import { ComponentProps, JSX, useEffect } from "react"
+import { ComponentProps, JSX, useEffect, useState } from "react"
 import { FileIcon } from "@aicraft/ui/file-icon"
 import { useI18n } from "../../context/i18n"
 import { useFilteredList } from "../../hooks"
@@ -40,7 +40,7 @@ export interface LineCommentProps extends Omit<ComponentProps<"div">, "onClick">
   /** Opens the comment, e.g. its editor, from a click anywhere on the card. Keep a keyboard path in `actions`. */
   onOpen?: VoidFunction
 }
-export function LineComment({ comment, selection, actions, onOpen, className, classList, ...rest }: LineCommentProps) {
+export function LineComment({ comment, selection, actions, onOpen, className, ...rest }: LineCommentProps) {
   return (
     <div
       {...rest}
@@ -48,10 +48,7 @@ export function LineComment({ comment, selection, actions, onOpen, className, cl
       data-variant="display"
       data-clickable={onOpen ? "" : undefined}
       onClick={() => onOpen?.()}
-      className={clsx({
-        ...classList,
-        [className ?? ""]: !!className,
-      })}
+      className={clsx(className)}
     >
       <div data-slot="line-comment-v2-shell">
         <div data-slot="line-comment-v2-column">
@@ -121,7 +118,6 @@ export function LineCommentEditor({
   alternateSubmit,
   submitting,
   className,
-  classList,
   ...rest
 }: LineCommentEditorProps) {
   const i18n = useI18n()
@@ -266,10 +262,7 @@ export function LineCommentEditor({
       data-variant="editor"
       data-layout={variant ?? "default"}
       aria-busy={submitting || undefined}
-      className={clsx({
-        ...classList,
-        [className ?? ""]: !!className,
-      })}
+      className={clsx(className)}
     >
       <div data-slot="line-comment-v2-shell">
         {variant === "compact" && selection && (

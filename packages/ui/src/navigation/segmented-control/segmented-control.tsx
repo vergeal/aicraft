@@ -1,8 +1,7 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
-import { Transition, animate, useMotionValue } from "@aicraft/ui/react"
-import { ComponentProps, JSX, createContext, useContext, useEffect, useMemo } from "react"
-import { Accessor, ParentProps } from "@aicraft/ui/react"
+import { Accessor, ParentProps, Transition, animate, useMotionValue } from "@aicraft/ui/react"
+import { ComponentProps, JSX, createContext, useContext, useEffect, useMemo, useState } from "react"
 import { prefersReducedMotion } from "../../motion"
 type OnChange = (value: string | null) => void
 export const SEGMENTED_CONTROL_SPRING: Transition = {
@@ -65,7 +64,6 @@ export type SegmentedControlProps = Omit<ComponentProps<"div">, "onChange"> &
   }>
 export function SegmentedControl({
   className,
-  classList,
   children,
   value,
   defaultValue,
@@ -84,7 +82,7 @@ export function SegmentedControl({
     },
     props,
   )
-  const [internal, setInternal] = createSignal<string | null>(defaultValue ?? null)
+  const [internal, setInternal] = useState<string | null>(defaultValue ?? null)
   const [layoutVersion, setLayoutVersion] = useState(0)
   const [ready, setReady] = useState(false)
   const selected = useMemo(() => (isControlled ? (value ?? null) : internal), [isControlled, internal])
@@ -195,10 +193,7 @@ export function SegmentedControl({
         data-component="segmented-control-v2"
         data-slot="segmented-control-v2"
         data-ready={ready ? "" : undefined}
-        className={clsx({
-          ...classList,
-          [className ?? ""]: !!className,
-        })}
+        className={clsx(className)}
       >
         {ready && selected !== null && (
           <motion.span
@@ -234,7 +229,6 @@ function invokeButtonHandler<E extends Event>(
 }
 export function SegmentedControlItem({
   className,
-  classList,
   children,
   value,
   disabled,
@@ -317,10 +311,7 @@ export function SegmentedControlItem({
       data-pressed={pressed ? "" : undefined}
       aria-pressed={pressed}
       disabled={disabled}
-      className={clsx({
-        ...classList,
-        [className ?? ""]: !!className,
-      })}
+      className={clsx(className)}
       onClick={onClick}
       onKeyDown={onKeyDown}
     >

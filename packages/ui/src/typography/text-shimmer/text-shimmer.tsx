@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useEffect, useMemo, createElement } from "react"
+import { useEffect, useMemo, createElement, useState } from "react"
 export const TextShimmer = <T extends ValidComponent = "span">(props: {
   text: string
   class?: string

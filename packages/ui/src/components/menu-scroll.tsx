@@ -75,7 +75,7 @@ export function MenuScroll({
             })
         }}
       >
-        <div ref={content} data-slot="menu-scroll-content">
+        <div ref={(el) => { if (el) content = el }} data-slot="menu-scroll-content">
           {children}
         </div>
       </div>

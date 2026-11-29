@@ -75,7 +75,7 @@ export function ImagePreview(props: ImagePreviewProps) {
   let close: HTMLButtonElement | undefined
   // Nothing shows until the image has loaded and the preview knows where it lands; while flying, a stand-in image and
   // its shadow travel above the dialog in place of the real one.
-  const [stage, setStage] = createSignal<"pending" | "flying" | "rest">("pending")
+  const [stage, setStage] = useState<"pending" | "flying" | "rest">("pending")
 
   // The flight under way: where the stand-in is laid out (the flight only transforms and clips it), the springs, and
   // what happens when it lands.
@@ -564,7 +564,7 @@ export function ImagePreview(props: ImagePreviewProps) {
   )
   return (
     <div
-      ref={root}
+      ref={(el) => { if (el) root = el }}
       data-component="image-preview"
       data-stage={stage}
       // Zoomed in, the first Escape zooms back out; the dialog stack leaves it to the preview.
@@ -573,9 +573,9 @@ export function ImagePreview(props: ImagePreviewProps) {
         "--image-preview-exit": `${exit}ms`,
       }}
     >
-      <div ref={scrim} data-slot="image-preview-scrim" />
+      <div ref={(el) => { if (el) scrim = el }} data-slot="image-preview-scrim" />
       <Dialog.Content
-        ref={content}
+        ref={(el) => { if (el) content = el }}
         data-slot="image-preview-content"
         onOpenAutoFocus={(event) => {
           // Open with focus on Close, as before, rather than on the zoom controls that precede it.
@@ -601,7 +601,7 @@ export function ImagePreview(props: ImagePreviewProps) {
         }}
       >
         <div
-          ref={viewport}
+          ref={(el) => { if (el) viewport = el }}
           data-slot="image-preview-body"
           data-zoomed={view.scale > 1 ? "" : undefined}
           data-dragging={drag ? "" : undefined}
@@ -669,9 +669,9 @@ export function ImagePreview(props: ImagePreviewProps) {
           />
         </div>
       </Dialog.Content>
-      <div data-slot="image-preview-surface" ref={surface} />
+      <div data-slot="image-preview-surface" ref={(el) => { if (el) surface = el }} />
       {!props.video && <img data-slot="image-preview-flight" src={props.src} alt="" aria-hidden="true" ref={standIn} />}
-      <div data-slot="image-preview-edge" ref={edge} />
+      <div data-slot="image-preview-edge" ref={(el) => { if (el) edge = el }} />
     </div>
   )
 }

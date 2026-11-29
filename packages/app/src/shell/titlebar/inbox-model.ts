@@ -19,7 +19,7 @@ import { errorMessage } from "@/shell/layout/helpers"
 import { showToast } from "@/shell/notifications/toast"
 import { workingSince } from "./inbox-working"
 
-// Keep the immutable result opaque so Solid Query does not recursively unwrap every session.
+// Keep the immutable result opaque so the query cache does not deeply compare every session.
 const selectSessions = (sessions: SessionInfo[]) => () => sessions
 
 // Paging appends to what is already shown, so a session that came back in two pages keeps one row.

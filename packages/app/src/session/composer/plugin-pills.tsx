@@ -5,8 +5,7 @@ import { Icon } from "@aicraft/ui/icon"
 import { Menu } from "@aicraft/ui/menu"
 import * as Popover from "@radix-ui/react-popover"
 import { JSX, useMemo } from "react"
-import { Accessor } from "@aicraft/ui/react"
-import { createStore } from "@aicraft/ui/react"
+import { Accessor, createStore } from "@aicraft/ui/react"
 import {
   ComposerPill,
   type ComposerPillProps,

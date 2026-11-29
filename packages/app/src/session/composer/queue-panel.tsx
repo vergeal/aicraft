@@ -140,7 +140,7 @@ export function SessionQueuePanel(props: { queue: SessionQueueView; hidden?: boo
               remounting them, which would kill an in-flight drag. */}
           {/* Four 32px rows, their hairlines, and half a row hint at more queued prompts. */}
           <div
-            ref={listRef}
+            ref={(el) => { if (el) listRef = el }}
             data-slot="session-queue-list"
             data-scrollable={count() > 4 ? "" : undefined}
             className="mb-1.5 flex flex-col"

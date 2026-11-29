@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useEffect } from "react"
+import { useEffect, useState } from "react"
 import { Accessor } from "@aicraft/ui/react"
 type Bounds = {
   x: number
@@ -29,8 +29,8 @@ export function SelectionIndicator(props: {
   attribute: string
   class?: string
 }) {
-  const [bounds, setBounds] = createSignal<Bounds>()
-  const [target, setTarget] = createSignal<HTMLElement>()
+  const [bounds, setBounds] = useState<Bounds>()
+  const [target, setTarget] = useState<HTMLElement>()
   const [animated, setAnimated] = useState(false)
   let hide: ReturnType<typeof setTimeout> | undefined
   let placed = false

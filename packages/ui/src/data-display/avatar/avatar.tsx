@@ -28,7 +28,6 @@ export function Avatar({
   size,
   kind,
   className,
-  classList,
   style,
   ...rest
 }: AvatarProps) {
@@ -41,10 +40,7 @@ export function Avatar({
       data-size={size || "large"}
       data-kind={kind || "user"}
       data-has-image={src ? "" : undefined}
-      className={clsx({
-        ...classList,
-        [className ?? ""]: !!className,
-      })}
+      className={clsx(className)}
       style={{
         ...(typeof style === "object" ? style : {}),
         ...(!src && background

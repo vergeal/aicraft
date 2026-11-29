@@ -2,7 +2,8 @@
 import type { Data } from "@aicraft/client/solid"
 import type { LocationRef, AicraftClient, ProjectListOutput, WorktreeDirectory } from "@aicraft/client/promise"
 import type { Schema } from "effect"
-import { JSX } from "react"
+import type { JSX } from "react"
+import type { Store } from "@aicraft/ui/state"
 import type { Cleanup, Json, OS, Persisted, StoreFrom } from "./core.js"
 import type { IconName, Link, SessionPanelMenuItem } from "./registries.js"
 

@@ -1,21 +1,32 @@
+/** @jsxImportSource react */
 import { expect, test } from "bun:test"
-import { createRoot } from "solid-js"
+import { createRoot } from "@aicraft/ui/react"
 import { ModelSelectionSchema } from "@/providers/models/selection"
 import { flushPersisted } from "@/runtime/persistence/persist"
 import { persisted } from "@/runtime/persistence/storage"
-
 test("persisted model selection hydrates, updates and serializes the schema shape", () => {
   const key = `consumer-model-selection-${crypto.randomUUID()}`
   localStorage.setItem(
     key,
-    JSON.stringify({ pick: { session1: { agent: "plan" }, __workspace__: { agent: "build" } } }),
+    JSON.stringify({
+      pick: {
+        session1: {
+          agent: "plan",
+        },
+        __workspace__: {
+          agent: "build",
+        },
+      },
+    }),
   )
   createRoot((dispose) => {
     try {
       const [state, setState] = persisted(
         key,
         ModelSelectionSchema,
-        { session: {} },
+        {
+          session: {},
+        },
         {
           platform: "web",
           openExternal: () => {},
@@ -23,13 +34,20 @@ test("persisted model selection hydrates, updates and serializes the schema shap
           notify: async () => {},
         },
       )
-
       expect(state.session.session1?.agent).toBe("plan")
-      setState("session", "session1", { agent: "build", variant: null })
+      setState("session", "session1", {
+        agent: "build",
+        variant: null,
+      })
       expect(state.session.session1?.agent).toBe("build")
       flushPersisted()
       expect(JSON.parse(localStorage.getItem(key) ?? "null")).toEqual({
-        session: { session1: { agent: "build", variant: null } },
+        session: {
+          session1: {
+            agent: "build",
+            variant: null,
+          },
+        },
       })
     } finally {
       dispose()

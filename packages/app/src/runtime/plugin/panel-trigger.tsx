@@ -1,7 +1,6 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
-import { useMemo } from "react"
-import { JSX } from "react"
+import { JSX, useMemo } from "react"
 import { Icon } from "@aicraft/ui/icon"
 import { IconButton } from "@aicraft/ui/icon-button"
 import { Keybind } from "@aicraft/ui/keybind"

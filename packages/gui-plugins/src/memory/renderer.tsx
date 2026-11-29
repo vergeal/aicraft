@@ -1,6 +1,5 @@
 /** @jsxImportSource react */
-import { useMemo } from "react"
-import { JSX } from "react"
+import { JSX, useMemo } from "react"
 import { createKeyed, createLatest, SearchProvider, SettingsPage, Style, type Plugin } from "@aicraft/aix/gui"
 import { Memory } from "@aicraft/schema/memory"
 import type definition from "./index"

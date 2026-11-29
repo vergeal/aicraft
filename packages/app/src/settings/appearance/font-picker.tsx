@@ -1,8 +1,7 @@
 /** @jsxImportSource react */
 import { createPortal } from "react-dom"
 import { useEffect, useMemo } from "react"
-import { Component } from "@aicraft/ui/react"
-import { createStore } from "@aicraft/ui/react"
+import { Component, createStore } from "@aicraft/ui/react"
 import { SelectionIndicator } from "@aicraft/ui/selection-indicator"
 import { MenuScroll } from "@aicraft/ui/menu-scroll"
 import { useLanguage } from "@/runtime/i18n/language"

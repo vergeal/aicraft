@@ -63,17 +63,14 @@ export interface MenuItemProps extends ComponentProps<typeof DropdownMenu.Item> 
   shortcut?: JSX.Element | string
   badge?: JSX.Element | string
 }
-function MenuItem({ className, classList, children, shortcut, badge, ...r }: ParentProps<MenuItemProps>) {
+function MenuItem({ className, children, shortcut, badge, ...r }: ParentProps<MenuItemProps>) {
   const ctx = useMenuContext()
   return (
     <DropdownMenu.Item
       {...r}
       data-component="menu-v2-item"
       data-appearance={ctx.appearance()}
-      className={clsx({
-        ...classList,
-        [className ?? ""]: !!className,
-      })}
+      className={clsx(className)}
     >
       <ItemBody shortcut={shortcut} badge={badge}>
         {children}
@@ -87,7 +84,6 @@ export interface MenuCheckboxItemProps extends ComponentProps<typeof DropdownMen
 }
 function MenuCheckboxItem({
   className,
-  classList,
   children,
   shortcut,
   badge,
@@ -99,10 +95,7 @@ function MenuCheckboxItem({
       {...r}
       data-component="menu-v2-item"
       data-appearance={ctx.appearance()}
-      className={clsx({
-        ...classList,
-        [className ?? ""]: !!className,
-      })}
+      className={clsx(className)}
     >
       <ItemBody
         shortcut={shortcut}
@@ -122,17 +115,14 @@ export interface MenuRadioItemProps extends ComponentProps<typeof DropdownMenu.R
   shortcut?: JSX.Element | string
   badge?: JSX.Element | string
 }
-function MenuRadioItem({ className, classList, children, shortcut, badge, ...r }: ParentProps<MenuRadioItemProps>) {
+function MenuRadioItem({ className, children, shortcut, badge, ...r }: ParentProps<MenuRadioItemProps>) {
   const ctx = useMenuContext()
   return (
     <DropdownMenu.RadioItem
       {...r}
       data-component="menu-v2-item"
       data-appearance={ctx.appearance()}
-      className={clsx({
-        ...classList,
-        [className ?? ""]: !!className,
-      })}
+      className={clsx(className)}
     >
       <ItemBody
         shortcut={shortcut}
@@ -170,17 +160,14 @@ export interface MenuSubProps extends ComponentProps<typeof DropdownMenu.Sub> {
 function MenuSub(props: MenuSubProps) {
   return <DropdownMenu.Sub {...props} />
 }
-function MenuSubTrigger({ className, classList, children, shortcut, badge, ...r }: ParentProps<MenuSubTriggerProps>) {
+function MenuSubTrigger({ className, children, shortcut, badge, ...r }: ParentProps<MenuSubTriggerProps>) {
   const ctx = useMenuContext()
   return (
     <DropdownMenu.SubTrigger
       {...r}
       data-component="menu-v2-item"
       data-appearance={ctx.appearance()}
-      className={clsx({
-        ...classList,
-        [className ?? ""]: !!className,
-      })}
+      className={clsx(className)}
     >
       <ItemBody shortcut={shortcut} badge={badge} trailing={<ChevronRight />}>
         {children}
@@ -188,7 +175,7 @@ function MenuSubTrigger({ className, classList, children, shortcut, badge, ...r 
     </DropdownMenu.SubTrigger>
   )
 }
-function MenuSubContent({ className, classList, children, ...r }: ComponentProps<typeof DropdownMenu.SubContent>) {
+function MenuSubContent({ className, children, ...r }: ComponentProps<typeof DropdownMenu.SubContent>) {
   const ctx = useMenuContext()
   let content: HTMLElement | undefined
   return (
@@ -197,47 +184,37 @@ function MenuSubContent({ className, classList, children, ...r }: ComponentProps
       ref={(element) => (content = element)}
       data-component="menu-v2-content"
       data-appearance={ctx.appearance()}
-      className={clsx({
-        ...classList,
-        [className ?? ""]: !!className,
-      })}
+      className={clsx(className)}
     >
       <SelectionIndicator container={() => content} selector={MENU_ITEM_SELECTOR} attribute="data-highlighted" />
       {children}
     </DropdownMenu.SubContent>
   )
 }
-function MenuGroupLabel({ className, classList, ...r }: ComponentProps<typeof DropdownMenu.GroupLabel>) {
+function MenuGroupLabel({ className, ...r }: ComponentProps<typeof DropdownMenu.GroupLabel>) {
   const ctx = useMenuContext()
   return (
     <DropdownMenu.GroupLabel
       {...r}
       data-slot="menu-v2-group-label"
       data-appearance={ctx.appearance()}
-      className={clsx({
-        ...classList,
-        [className ?? ""]: !!className,
-      })}
+      className={clsx(className)}
     />
   )
 }
-function MenuSeparator({ className, classList, ...r }: ComponentProps<typeof DropdownMenu.Separator>) {
+function MenuSeparator({ className, ...r }: ComponentProps<typeof DropdownMenu.Separator>) {
   const ctx = useMenuContext()
   return (
     <DropdownMenu.Separator
       {...r}
       data-slot="menu-v2-separator"
       data-appearance={ctx.appearance()}
-      className={clsx({
-        ...classList,
-        [className ?? ""]: !!className,
-      })}
+      className={clsx(className)}
     />
   )
 }
 function MenuContent({
   className,
-  classList,
   onCloseAutoFocus,
   children,
   ...r
@@ -269,10 +246,7 @@ function MenuContent({
       onCloseAutoFocus={onCloseAutoFocus}
       data-component="menu-v2-content"
       data-appearance={ctx.appearance()}
-      className={clsx({
-        ...classList,
-        [className ?? ""]: !!className,
-      })}
+      className={clsx(className)}
     >
       <SelectionIndicator container={() => content} selector={MENU_ITEM_SELECTOR} attribute="data-highlighted" />
       {children}
@@ -327,7 +301,7 @@ function MenuContextRoot({ appearance = "compact", children, ...rest }: MenuCont
     </MenuAppearanceContext.Provider>
   )
 }
-function MenuContextContent({ className, classList, children, ...r }: ComponentProps<typeof ContextMenu.Content>) {
+function MenuContextContent({ className, children, ...r }: ComponentProps<typeof ContextMenu.Content>) {
   const ctx = useMenuContext()
   let content: HTMLElement | undefined
   return (
@@ -336,10 +310,7 @@ function MenuContextContent({ className, classList, children, ...r }: ComponentP
       ref={(element) => (content = element)}
       data-component="menu-v2-content"
       data-appearance={ctx.appearance()}
-      className={clsx({
-        ...classList,
-        [className ?? ""]: !!className,
-      })}
+      className={clsx(className)}
     >
       <SelectionIndicator container={() => content} selector={MENU_ITEM_SELECTOR} attribute="data-highlighted" />
       {children}

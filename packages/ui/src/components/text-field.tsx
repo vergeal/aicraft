@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
-import * as TextField from "@aicraft/ui/react"
-import { ComponentProps } from "react"
+import * as TextFieldPrimitive from "@aicraft/ui/react"
+import { ComponentProps, useState } from "react"
 import { useI18n } from "../context/i18n"
 import { IconButton } from "@aicraft/ui/icon-button"
 import { Icon } from "@aicraft/ui/icon"
@@ -70,7 +70,7 @@ export function TextField({
     if (copyable) void handleCopy()
   }
   return (
-    <TextField.Root
+    <TextFieldPrimitive.Root
       data-component="input"
       data-variant={variant || "normal"}
       name={name}
@@ -85,25 +85,25 @@ export function TextField({
       validationState={validationState}
     >
       {label && (
-        <TextField.Root.Label
+        <TextFieldPrimitive.Root.Label
           data-slot="input-label"
           className={clsx({
             "sr-only": hideLabel,
           })}
         >
           {label}
-        </TextField.Root.Label>
+        </TextFieldPrimitive.Root.Label>
       )}
       <div data-slot="input-wrapper">
         {multiline ? (
-          <TextField.Root.TextArea {...others} autoResize data-slot="input-input" className={className} />
+          <TextFieldPrimitive.Root.TextArea {...others} autoResize data-slot="input-input" className={className} />
         ) : (
-          <TextField.Input {...others} data-slot="input-input" className={className} />
+          <TextFieldPrimitive.Input {...others} data-slot="input-input" className={className} />
         )}
         {copyable && (
           <Tooltip
             appearance="compact"
-            value={label()}
+            value={copyLabel}
             placement="top"
             gutter={4}
             forceOpen={copied ? true : undefined}
@@ -121,10 +121,10 @@ export function TextField({
           </Tooltip>
         )}
       </div>
-      {description && <TextField.Description data-slot="input-description">{description}</TextField.Description>}
-      <TextField.ErrorMessage data-slot="input-error" forceMount={!!error}>
+      {description && <TextFieldPrimitive.Description data-slot="input-description">{description}</TextFieldPrimitive.Description>}
+      <TextFieldPrimitive.ErrorMessage data-slot="input-error" forceMount={!!error}>
         {error}
-      </TextField.ErrorMessage>
-    </TextField.Root>
+      </TextFieldPrimitive.ErrorMessage>
+    </TextFieldPrimitive.Root>
   )
 }

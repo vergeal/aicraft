@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { createPortal } from "react-dom"
-import { JSX, createContext, startTransition, useContext, useEffect } from "react"
+import { JSX, createContext, startTransition, useContext, useEffect, useState } from "react"
 import { ParentProps, createRoot, runWithOwner } from "@aicraft/ui/react"
 import * as Dialog from "@radix-ui/react-dialog"
 type DialogElement = () => JSX.Element
@@ -35,7 +35,7 @@ export function useDialogLayer() {
   return useContext(LayerContext)
 }
 function init(container: () => HTMLElement | undefined) {
-  const [stack, setStack] = createSignal<Active[]>([])
+  const [stack, setStack] = useState<Active[]>([])
   // A dialog is closing from the moment its close starts until its exit animation ends and it is disposed.
   const closing = new Map<string, ReturnType<typeof setTimeout> | undefined>()
   // The same ids, reactive, so the top dialog that stays open owns the focus trap during an exit animation.

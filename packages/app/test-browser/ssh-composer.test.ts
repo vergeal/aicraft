@@ -1,18 +1,28 @@
+/** @jsxImportSource react */
 import { expect, test } from "bun:test"
-import { createRoot } from "solid-js"
-import { createStore } from "solid-js/store"
+import { createRoot } from "@aicraft/ui/react"
+import { createStore } from "@aicraft/ui/react"
 import { createComposerEditor } from "../src/composer/editor/interaction"
 import type { ComposerPersistedState } from "../src/composer/types"
-
 test("a disconnected composer preserves text and ignores submissions until reconnect", () => {
   createRoot((dispose) => {
-    const [state, setState] = createStore({ connected: false, submissions: 0 })
-
-    const store = createStore<ComposerPersistedState>({
-      prompt: [{ type: "text", content: "keep my draft", start: 0, end: 13 }],
-      context: { items: [] },
+    const [state, setState] = createStore({
+      connected: false,
+      submissions: 0,
     })
-
+    const store = createStore<ComposerPersistedState>({
+      prompt: [
+        {
+          type: "text",
+          content: "keep my draft",
+          start: 0,
+          end: 13,
+        },
+      ],
+      context: {
+        items: [],
+      },
+    })
     const editor = createComposerEditor({
       store,
       commands: () => [],
@@ -27,7 +37,6 @@ test("a disconnected composer preserves text and ignores submissions until recon
         },
       },
     })
-
     expect(editor.canSubmit()).toBe(false)
     editor.submit()
     expect(state.submissions).toBe(0)

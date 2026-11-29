@@ -1,8 +1,7 @@
 /** @jsxImportSource react */
 import { createPortal } from "react-dom"
-import * as Tooltip from "@radix-ui/react-tooltip"
-import { JSX, useEffect, CSSProperties } from "react"
-import { ComponentProps, CSSProperties } from "react"
+import * as TooltipPrimitive from "@radix-ui/react-tooltip"
+import { CSSProperties, ComponentProps, JSX, type ComponentProps, useEffect } from "react"
 import { createStore, mutate, snapshot } from "@aicraft/ui/state"
 export interface TooltipProps extends ComponentProps<typeof Root> {
   value: JSX.Element
@@ -135,7 +134,7 @@ export function Tooltip({
         {children}
       </div>
       {snapshot(store).mounted && (
-        <Tooltip.Root
+        <TooltipPrimitive.Root
           gutter={4}
           openDelay={400}
           skipDelayDuration={300}
@@ -155,9 +154,9 @@ export function Tooltip({
         >
           {/* Kobalte calls leave inside its own pointerleave listener. As a separate listener, its microtask would
                 close the tooltip before Kobalte's listener ran, which then skipped the skip-delay window. */}
-          <Tooltip.Trigger as={adopt} onPointerLeave={leave} />
+          <TooltipPrimitive.Trigger as={adopt} onPointerLeave={leave} />
           {createPortal(
-            <Tooltip.Content
+            <TooltipPrimitive.Content
               ref={(el) => {
                 const theme = ref?.closest("[data-theme]")?.getAttribute("data-theme")
                 if (theme) el.setAttribute("data-theme", theme)
@@ -176,10 +175,10 @@ export function Tooltip({
               }}
             >
               {value}
-            </Tooltip.Content>,
+            </TooltipPrimitive.Content>,
             document.body,
           )}
-        </Tooltip.Root>
+        </TooltipPrimitive.Root>
       )}
     </>
   )

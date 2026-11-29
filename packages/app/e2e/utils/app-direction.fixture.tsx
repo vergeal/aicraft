@@ -1,6 +1,6 @@
-import { MemoryRouter, createMemoryHistory } from "@solidjs/router"
-import { createSignal, Show } from "solid-js"
-import { render } from "solid-js/web"
+/** @jsxImportSource react */
+import { MemoryRouter } from "react-router"
+import { createMemoryHistory, render } from "@aicraft/ui/react"
 import { AppBaseProviders, AppInterface, preloadRoute } from "../../src/app"
 import { useLanguage, type Direction } from "../../src/runtime/i18n/language"
 import { PlatformProvider } from "../../src/runtime/platform/platform"
@@ -17,15 +17,22 @@ import { useCommand } from "../../src/shell/commands/command"
  */
 export function mount(input: { server: string; route: string; direction: Direction; held?: boolean }) {
   const root = document.getElementById("root")
-
   if (!root) throw new Error("Missing fixture root")
   const history = createMemoryHistory()
-  history.set({ value: input.route, replace: true, scroll: false })
-  const server: ServerConnection.Http = { type: "http", http: { url: input.server } }
+  history.set({
+    value: input.route,
+    replace: true,
+    scroll: false,
+  })
+  const server: ServerConnection.Http = {
+    type: "http",
+    http: {
+      url: input.server,
+    },
+  }
   const [started, setStarted] = createSignal(!input.held)
   const [finished, setFinished] = createSignal(false)
   const held = Promise.withResolvers<void>()
-
   function StartupGate() {
     const host = usePluginHost()
     const command = useCommand()
@@ -35,7 +42,6 @@ export function mount(input: { server: string; route: string; direction: Directi
       host
         .items(Command)
         .some((item) => command.options.some((option) => option.id === `${item.plugin}.${item.value.id}`))
-
     return (
       <button
         disabled={!registered()}
@@ -48,24 +54,19 @@ export function mount(input: { server: string; route: string; direction: Directi
       </button>
     )
   }
-
   function DirectedApp() {
     const language = useLanguage()
     language.setDirection(input.direction)
-
     return (
       <AppInterface
         servers={[server]}
         canonicalLocalServer={ServerConnection.key(server)}
         router={(props) => <MemoryRouter {...props} history={history} />}
       >
-        <Show when={input.held && !finished()}>
-          <StartupGate />
-        </Show>
+        {input.held && !finished && <StartupGate />}
       </AppInterface>
     )
   }
-
   function Startup() {
     const host = usePluginHost()
     const definition = host.definitions().find((item) => item.windowEntry)
@@ -77,21 +78,15 @@ export function mount(input: { server: string; route: string; direction: Directi
         ...definition,
         windowEntry: async () => {
           await held.promise
-
           return load()
         },
       })
-
-    return (
-      <Show
-        when={started()}
-        fallback={<button onClick={() => void preloadRoute(input.route).then(() => setStarted(true))}>Start app</button>}
-      >
-        <DirectedApp />
-      </Show>
+    return started ? (
+      <DirectedApp />
+    ) : (
+      <button onClick={() => void preloadRoute(input.route).then(() => setStarted(true))}>Start app</button>
     )
   }
-
   render(
     () => (
       <PlatformProvider value={createWebPlatform("test").platform}>

@@ -1,3 +1,4 @@
+import { useState } from "react"
 /** @jsxImportSource react */
 import { SegmentedControlItem, SegmentedControl } from "./segmented-control"
 const docs = `### Overview
@@ -73,7 +74,7 @@ export const Controlled = {
 }
 export const AllowDeselect = {
   render: () => {
-    const [value, setValue] = createSignal<string | null>("a")
+    const [value, setValue] = useState<string | null>("a")
     return (
       <div
         style={{

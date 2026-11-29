@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
-import * as Dialog from "@radix-ui/react-dialog"
+import * as DialogPrimitive from "@radix-ui/react-dialog"
 import { ComponentProps, useEffect } from "react"
 import { ParentProps } from "@aicraft/ui/react"
 import { useDialogLayer } from "../../context/dialog"
@@ -46,15 +46,15 @@ export function DialogBody({
   )
 }
 export function DialogTitle(props: ParentProps) {
-  return <Dialog.Title data-slot="dialog-header-title">{props.children}</Dialog.Title>
+  return <DialogPrimitive.Title data-slot="dialog-header-title">{props.children}</DialogPrimitive.Title>
 }
 export function DialogTitleGroup(props: DialogTitleGroupProps) {
   const title = children(() => props.title)
   const description = children(() => props.description)
   return (
     <div data-slot="dialog-title-group">
-      {title() && <Dialog.Title data-slot="dialog-title">{title()}</Dialog.Title>}
-      {description() && <Dialog.Description data-slot="dialog-description">{description()}</Dialog.Description>}
+      {title() && <DialogPrimitive.Title data-slot="dialog-title">{title()}</DialogPrimitive.Title>}
+      {description() && <DialogPrimitive.Description data-slot="dialog-description">{description()}</DialogPrimitive.Description>}
     </div>
   )
 }
@@ -65,7 +65,7 @@ export function DialogHeader({ closeLabel, hideClose, children }: DialogHeaderPr
     <div data-slot="dialog-header" data-hide-close={hideClose() ? "" : undefined}>
       {children}
       {!hideClose() && (
-        <Dialog.Close data-slot="dialog-close-button" aria-label={closeLabel ?? i18n.t("ui.common.close")}>
+        <DialogPrimitive.Close data-slot="dialog-close-button" aria-label={closeLabel ?? i18n.t("ui.common.close")}>
           <svg
             width="16"
             height="16"
@@ -80,7 +80,7 @@ export function DialogHeader({ closeLabel, hideClose, children }: DialogHeaderPr
               strokeLinejoin="round"
             />
           </svg>
-        </Dialog.Close>
+        </DialogPrimitive.Close>
       )}
     </div>
   )
@@ -90,7 +90,6 @@ export function Dialog({
   variant,
   className,
   containerClass,
-  classList,
   fit,
   children,
   onCloseAutoFocus,
@@ -106,7 +105,7 @@ export function Dialog({
       data-size={size || "normal"}
     >
       <div data-slot="dialog-container" className={containerClass}>
-        <Dialog.Content
+        <DialogPrimitive.Content
           data-slot="dialog-content"
           onCloseAutoFocus={onCloseAutoFocus}
           onPointerDownOutside={(event) => {
@@ -116,10 +115,7 @@ export function Dialog({
             const target = event.target
             if (layer?.container && target instanceof Node && !layer.container.contains(target)) event.preventDefault()
           }}
-          className={clsx({
-            ...classList,
-            [className ?? ""]: !!className,
-          })}
+          className={clsx(className)}
           onOpenAutoFocus={(e) => {
             const content = e.currentTarget
             if (!(content instanceof HTMLElement)) return
@@ -149,7 +145,7 @@ export function Dialog({
           }}
         >
           {children}
-        </Dialog.Content>
+        </DialogPrimitive.Content>
       </div>
     </div>
   )

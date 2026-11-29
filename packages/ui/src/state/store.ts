@@ -23,7 +23,7 @@
  * re-render after this migration.
  */
 import { createStore as createVanillaStore, type StoreApi } from "zustand/vanilla"
-import { produce, type Draft } from "immer"
+import { produce } from "immer"
 
 export type Store<T> = StoreApi<T>
 
@@ -81,4 +81,16 @@ function shallowEqual(a: unknown, b: unknown) {
   const bKeys = Object.keys(b)
   if (aKeys.length !== bKeys.length) return false
   return aKeys.every((key) => Object.is((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key]))
+}
+
+/**
+ * Solid's `setStore(path, object)` merge: writes the given keys into the
+ * existing value and leaves the rest alone.
+ *
+ * The conversion needs this because a plain assignment silently drops every
+ * field the caller did not mention, which is how a session's `id` or `location`
+ * disappears when only `cost` was meant to change.
+ */
+export function merge<T extends object>(current: T | undefined, next: Partial<T>): T {
+  return Object.assign({}, current, next) as T
 }

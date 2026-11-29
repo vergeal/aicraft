@@ -1,17 +1,22 @@
+/** @jsxImportSource react */
 import { expect, test } from "bun:test"
-import { createRoot } from "solid-js"
+import { createRoot } from "@aicraft/ui/react"
 import { createData, type CreateDataInput } from "../src/solid"
 import { Aicraft, type AicraftEvent } from "../src/promise"
-
 const sessionID = "ses_pending"
-
 function fixture() {
   const listeners = new Set<Parameters<CreateDataInput["event"]["listen"]>[0]>()
   const api = Aicraft.make({
     baseUrl: "http://aicraft.local",
     fetch: async (input, init) => {
       const request = input instanceof Request ? input : new Request(input, init)
-      return request.method === "GET" ? Response.json({ data: [] }) : Response.json({ data: {} })
+      return request.method === "GET"
+        ? Response.json({
+            data: [],
+          })
+        : Response.json({
+            data: {},
+          })
     },
   })
   let seq = 0
@@ -33,39 +38,76 @@ function fixture() {
         id: `evt_${seq}`,
         type,
         created: seq,
-        durable: { aggregateID: sessionID, seq, version: 1 },
-        data: { sessionID, ...payload },
+        durable: {
+          aggregateID: sessionID,
+          seq,
+          version: 1,
+        },
+        data: {
+          sessionID,
+          ...payload,
+        },
       } as AicraftEvent
-      listeners.forEach((listener) => listener({ name: event.type, details: event }))
+      listeners.forEach((listener) =>
+        listener({
+          name: event.type,
+          details: event,
+        }),
+      )
     }
     return {
       data,
       dispose,
       enqueue: (id: string, delivery: "steer" | "queue" = "steer") =>
-        emit("session.inbox.enqueued", { inboxID: id, item: { type: "user", delivery, payload: { text: id } } }),
-      deliver: (id: string) => emit("session.inbox.delivered", { inboxID: id }),
+        emit("session.inbox.enqueued", {
+          inboxID: id,
+          item: {
+            type: "user",
+            delivery,
+            payload: {
+              text: id,
+            },
+          },
+        }),
+      deliver: (id: string) =>
+        emit("session.inbox.delivered", {
+          inboxID: id,
+        }),
       started: () => emit("session.execution.started"),
       settled: (outcome: "succeeded" | "failed" | "interrupted") =>
         emit(
           `session.execution.${outcome}`,
           outcome === "failed"
-            ? { error: { type: "provider", message: "Provider unavailable" } }
+            ? {
+                error: {
+                  type: "provider",
+                  message: "Provider unavailable",
+                },
+              }
             : outcome === "interrupted"
-              ? { reason: "user" }
+              ? {
+                  reason: "user",
+                }
               : {},
         ),
       move: (id: string, delivery: "steer" | "queue") =>
-        emit("session.inbox.delivery.changed", { inboxID: id, delivery }),
+        emit("session.inbox.delivery.changed", {
+          inboxID: id,
+          delivery,
+        }),
       status: (id: string) => data.session.pending.status(sessionID, id),
     }
   })
 }
-
 test("an idle send is starting from optimistic admission until delivery", async () => {
   const setup = fixture()
   try {
     // The composer marks the Session running in the same task as optimistic admission.
-    const sending = setup.data.session.prompt({ sessionID, id: "msg_first", text: "first" })
+    const sending = setup.data.session.prompt({
+      sessionID,
+      id: "msg_first",
+      text: "first",
+    })
     expect(setup.status("msg_first")).toBe("starting")
     setup.data.session.setStatus(sessionID, "running")
     expect(setup.status("msg_first")).toBe("starting")
@@ -81,7 +123,6 @@ test("an idle send is starting from optimistic admission until delivery", async 
     setup.dispose()
   }
 })
-
 test("a steer sent after the execution delivered input is steering, and follows delivery changes", () => {
   const setup = fixture()
   try {
@@ -100,7 +141,6 @@ test("a steer sent after the execution delivered input is steering, and follows 
     setup.dispose()
   }
 })
-
 test("rapid follow-ups join the starting execution until it delivers without them", () => {
   const setup = fixture()
   try {
@@ -117,7 +157,6 @@ test("rapid follow-ups join the starting execution until it delivers without the
     setup.dispose()
   }
 })
-
 test.each(["failed", "interrupted"] as const)("an undelivered steer is stranded after execution %s", (outcome) => {
   const setup = fixture()
   try {
@@ -138,7 +177,6 @@ test.each(["failed", "interrupted"] as const)("an undelivered steer is stranded 
     setup.dispose()
   }
 })
-
 test("a later execution starts fresh after an earlier turn delivered input", () => {
   const setup = fixture()
   try {
@@ -154,7 +192,6 @@ test("a later execution starts fresh after an earlier turn delivered input", () 
     setup.dispose()
   }
 })
-
 test("a remote idle prompt is starting", () => {
   const setup = fixture()
   try {
@@ -166,7 +203,6 @@ test("a remote idle prompt is starting", () => {
     setup.dispose()
   }
 })
-
 test("a queued prompt is queued regardless of execution state", () => {
   const setup = fixture()
   try {
@@ -178,7 +214,6 @@ test("a queued prompt is queued regardless of execution state", () => {
     setup.dispose()
   }
 })
-
 test("optimistic prompt admission preserves inline data attachments before the server echo", async () => {
   const gate = Promise.withResolvers<void>()
   const setup = fixture()
@@ -188,21 +223,27 @@ test("optimistic prompt admission preserves inline data attachments before the s
       id: "msg_with_image",
       text: "Inspect this screenshot",
       files: [
-        { uri: "data:image/png;base64,YQ==", name: "shot.png" },
-        { uri: "file:///project/README.md", name: "README.md" },
+        {
+          uri: "data:image/png;base64,YQ==",
+          name: "shot.png",
+        },
+        {
+          uri: "file:///project/README.md",
+          name: "README.md",
+        },
       ],
       gate: gate.promise,
     })
-
     const expected = [
       {
         data: "YQ==",
         mime: "image/png",
-        source: { type: "inline" as const },
+        source: {
+          type: "inline" as const,
+        },
         name: "shot.png",
       },
     ]
-
     expect(setup.data.session.pending.list(sessionID)).toMatchObject([
       {
         id: "msg_with_image",
@@ -219,7 +260,6 @@ test("optimistic prompt admission preserves inline data attachments before the s
       text: "Inspect this screenshot",
       files: expected,
     })
-
     gate.resolve()
     await sending
   } finally {

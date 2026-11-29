@@ -1,8 +1,7 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
-import { ComponentProps } from "react"
+import { ComponentProps, useEffect, useState } from "react"
 import { Component } from "@aicraft/ui/react"
-import { useEffect, useState } from "react"
 import type { IconName } from "./app-icons/types"
 import androidStudio from "../assets/icons/app/android-studio.svg"
 import antigravity from "../assets/icons/app/antigravity.svg"
@@ -59,7 +58,7 @@ const scheme = () => {
 export type AppIconProps = Omit<ComponentProps<"img">, "src"> & {
   id: IconName
 }
-export const AppIcon: Component<AppIconProps> = ({ id, className, classList, alt, draggable, ...rest }) => {
+export const AppIcon: Component<AppIconProps> = ({ id, className, alt, draggable, ...rest }) => {
   const [mode, setMode] = useState(scheme())
   useEffect(() => {
     const sync = () => setMode(scheme())
@@ -80,10 +79,7 @@ export const AppIcon: Component<AppIconProps> = ({ id, className, classList, alt
       src={themed[id]?.[mode] ?? icons[id]}
       alt={alt ?? ""}
       draggable={draggable ?? false}
-      className={clsx({
-        ...classList,
-        [className ?? ""]: !!className,
-      })}
+      className={clsx(className)}
     />
   )
 }

@@ -1,8 +1,7 @@
 /** @jsxImportSource react */
 import { createPortal } from "react-dom"
 import { JSX, useEffect, useMemo } from "react"
-import { Component, ParentProps, runWithOwner, ErrorBoundary } from "@aicraft/ui/react"
-import { render, ErrorBoundary } from "@aicraft/ui/react"
+import { Component, ErrorBoundary, ParentProps, render, runWithOwner } from "@aicraft/ui/react"
 import {
   MarkdownProvider,
   useMarkdown,

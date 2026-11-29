@@ -23,7 +23,7 @@ export interface ButtonProps
 }
 
 // A native button with the attributes Kobalte's Button sets on one, without its per-instance computations.
-export function Button({ variant, size, icon, className, classList, disabled, children, ...rest }: ButtonProps) {
+export function Button({ variant, size, icon, className, disabled, children, ...rest }: ButtonProps) {
   return (
     <button
       // A type the caller passes in `rest` replaces this default.
@@ -35,10 +35,7 @@ export function Button({ variant, size, icon, className, classList, disabled, ch
       data-size={size || "normal"}
       data-variant={variant || "neutral"}
       data-icon={icon}
-      className={clsx({
-        ...classList,
-        [className ?? ""]: !!className,
-      })}
+      className={clsx(className)}
     >
       {icon && <Icon name={icon} />}
       {children}

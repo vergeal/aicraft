@@ -1,5 +1,5 @@
-import { createSignal, Show } from "solid-js"
-import { render } from "solid-js/web"
+/** @jsxImportSource react */
+import { render } from "@aicraft/ui/react"
 import { DialogProvider } from "@aicraft/ui/context/dialog"
 import { I18nProvider, useI18n } from "@aicraft/ui/context/i18n"
 import { Markdown } from "../src/components/markdown"
@@ -7,23 +7,18 @@ import { preloadMarkdown } from "../src/components/markdown-cache"
 import { MarkdownProvider, type MarkdownLocalFileExists } from "../src/context/markdown"
 import { Aicraft } from "@aicraft/client/promise"
 import { readLocalImage } from "../../app/src/runtime/server/image"
-
 export {
   getCachedMarkdown,
   renderCachedMarkdown,
   sanitizeMarkdown,
   touchCachedMarkdown,
 } from "../src/components/markdown-cache"
-
 export { renderMermaidSvg } from "../src/components/markdown-mermaid"
-
 export { MarkdownWorkerDisposedError } from "../src/components/markdown-worker"
-
 export { preloadMarkdown }
 
 // Inline code naming one of these is a file link; any other path stays plain code.
 const existingFiles = new Set(["src/file.ts", "new/file.ts"])
-
 export async function mountMarkdown(options: {
   text: string
   streaming?: boolean
@@ -39,35 +34,35 @@ export async function mountMarkdown(options: {
   render(() => {
     const api = Aicraft.make({
       baseUrl: location.origin,
-      headers: { Authorization: `Basic ${btoa("aicraft:fixture")}` },
+      headers: {
+        Authorization: `Basic ${btoa("aicraft:fixture")}`,
+      },
     })
-
     const [text, setText] = createSignal(options.text)
     const [streaming, setStreaming] = createSignal(options.streaming ?? false)
     const [visible, setVisible] = createSignal(true)
     const [german, setGerman] = createSignal(false)
     const english = useI18n()
-
     return (
       <DialogProvider>
-        <textarea aria-label="Markdown text" value={text()} onInput={(event) => setText(event.currentTarget.value)} />
+        <textarea aria-label="Markdown text" value={text} onInput={(event) => setText(event.currentTarget.value)} />
         <input
           aria-label="Streaming"
           type="checkbox"
-          checked={streaming()}
+          checked={streaming}
           onChange={(event) => setStreaming(event.currentTarget.checked)}
         />
         <input
           aria-label="German"
           type="checkbox"
-          checked={german()}
+          checked={german}
           onChange={(event) => setGerman(event.currentTarget.checked)}
         />
         <button onClick={() => setVisible((value) => !value)}>Toggle Markdown</button>
         <I18nProvider
           value={{
-            locale: () => (german() ? "de" : "en"),
-            t: (key, params) => (german() && key === "ui.message.copy" ? "Kopieren" : english.t(key, params)),
+            locale: () => (german ? "de" : "en"),
+            t: (key, params) => (german && key === "ui.message.copy" ? "Kopieren" : english.t(key, params)),
             plural: english.plural,
             pluralForm: english.pluralForm,
           }}
@@ -81,14 +76,14 @@ export async function mountMarkdown(options: {
               (options.synchronousFiles ? existingFiles.has(path) : Promise.resolve(existingFiles.has(path)))
             }
           >
-            <Show when={visible()}>
+            {visible && (
               <Markdown
-                text={text()}
-                streaming={streaming()}
+                text={text}
+                streaming={streaming}
                 cacheKey={options.cached ? "markdown-test" : undefined}
                 deferUntilReady
               />
-            </Show>
+            )}
           </MarkdownProvider>
         </I18nProvider>
       </DialogProvider>

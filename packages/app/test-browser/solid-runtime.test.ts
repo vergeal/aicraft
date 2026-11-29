@@ -1,44 +1,30 @@
+/** @jsxImportSource react */
 import { expect, test } from "bun:test"
-import {
-  createComputed,
-  createMemo,
-  createResource,
-  createRoot,
-  createSignal,
-  onCleanup,
-  startTransition,
-  Suspense,
-  type Accessor,
-  type JSX,
-} from "solid-js"
-import { createComponent, render } from "solid-js/web"
-
-// Solid 1.9.15 includes the former transition patch for solidjs/solid#2046.
+import { JSX, Suspense, startTransition, useMemo } from "react"
+import { Accessor, createRoot } from "@aicraft/ui/react"
+import { render } from "@aicraft/ui/react" // Solid 1.9.15 includes the former transition patch for solidjs/solid#2046.
 test("a memo created during a paused transition has a committed value", async () => {
   const host = document.createElement("div")
   const loaded = Promise.withResolvers<string>()
   const started = Promise.withResolvers<void>()
   const memos: Accessor<string>[] = []
   const [session, setSession] = createSignal(false)
-
   const dispose = render(
     () =>
       createComponent(Suspense, {
         fallback: "Loading",
         get children() {
-          return createMemo(() => {
-            if (!session()) return "Home"
-            memos.push(createMemo(() => "Session"))
+          return useMemo(() => {
+            if (!session) return "Home"
+            memos.push(useMemo(() => "Session", []))
             const [data] = createResource(() => loaded.promise)
             started.resolve()
-
-            return createMemo(() => data() ?? "")
-          }) as unknown as JSX.Element
+            return useMemo(() => data() ?? "", [])
+          }, [session]) as unknown as JSX.Element
         },
       }),
     host,
   )
-
   try {
     expect(host.textContent).toBe("Home")
     const pending = startTransition(() => setSession(true))
@@ -46,7 +32,6 @@ test("a memo created during a paused transition has a committed value", async ()
     expect(host.textContent).toBe("Home")
     expect(memos).toHaveLength(1)
     expect(memos[0]()).toBe("Session")
-
     loaded.resolve("Session loaded")
     await pending
     expect(host.textContent).toBe("Session loaded")
@@ -66,9 +51,7 @@ test.each(["solid.js", "solid.cjs", "dev.js", "dev.cjs", "server.js", "server.cj
       createComputed: typeof createComputed
       onCleanup: typeof onCleanup
     } = await import(`solid-js/dist/${file}`)
-
     const cleaned: string[] = []
-
     const dispose = runtime.createRoot((dispose) => {
       runtime.onCleanup(() => cleaned.push("root"))
       runtime.createComputed(() => {
@@ -83,10 +66,8 @@ test.each(["solid.js", "solid.cjs", "dev.js", "dev.cjs", "server.js", "server.cj
           if (cleaned.filter((item) => item === "reentrant").length === 1) dispose()
         })
       })
-
       return dispose
     })
-
     expect(dispose).not.toThrow()
     expect(cleaned.toSorted()).toEqual(["first", "reentrant", "root", "second"])
     dispose()

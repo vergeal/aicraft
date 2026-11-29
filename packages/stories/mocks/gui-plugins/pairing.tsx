@@ -1,12 +1,11 @@
+/** @jsxImportSource react */
 import { useDialog } from "@aicraft/ui/context/dialog"
-import { QueryClient, QueryClientProvider } from "@tanstack/solid-query"
-import type { JSX } from "solid-js"
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { JSX } from "react"
 import { usePlugin, type IpcClient } from "../../../aix/src/gui/index"
-import { PluginContext } from "../../../aix/src/gui/internal"
 import type { Pairing } from "../../../gui-plugins/src/pairing/contract"
 import type { PairingServer } from "../../../gui-plugins/src/pairing/page"
 // The pairing page renders inside the app's settings page, which brings these styles.
-import "@/settings/settings.css"
 
 /**
  * A local server and pairing main entry. Remote access starts on or off; turning it on takes a moment, after which
@@ -14,7 +13,9 @@ import "@/settings/settings.css"
  * it on fail, as when the tunnel cannot be created.
  */
 export function pairingRemote(input: { enabled: boolean; fails?: boolean }) {
-  const state = { enabled: input.enabled }
+  const state = {
+    enabled: input.enabled,
+  }
   const server: PairingServer = {
     client: {
       server: {
@@ -24,7 +25,10 @@ export function pairingRemote(input: { enabled: boolean; fails?: boolean }) {
             ...(state.enabled ? ["https://cbf8424f2044b16d.vcybm3xt4hhu.opentunnel.xyz"] : []),
           ],
         }),
-        pair: async () => ({ code: pairingCode(), expires_in: 300 }),
+        pair: async () => ({
+          code: pairingCode(),
+          expires_in: 300,
+        }),
       },
     },
   }
@@ -32,7 +36,6 @@ export function pairingRemote(input: { enabled: boolean; fails?: boolean }) {
     remote: async () => state.enabled,
     setRemote: async (enabled) => {
       await new Promise((resolve) => setTimeout(resolve, 2000))
-
       if (input.fails) throw new Error("Timed out creating the remote access tunnel")
       state.enabled = enabled
     },
@@ -41,8 +44,10 @@ export function pairingRemote(input: { enabled: boolean; fails?: boolean }) {
     state: () => undefined,
     on: () => () => undefined,
   }
-
-  return { server, client }
+  return {
+    server,
+    client,
+  }
 }
 
 /**
@@ -64,15 +69,27 @@ export function PairingHost(props: { children: JSX.Element }) {
       value: {
         open: (render: () => JSX.Element) => {
           void dialog.show(() => scoped(render))
-          return { close: () => dialog.close() }
+          return {
+            close: () => dialog.close(),
+          }
         },
       },
     },
-    system: { value: { copy: async () => undefined } },
+    system: {
+      value: {
+        copy: async () => undefined,
+      },
+    },
   })
-
   return scoped(() => (
-    <div class="settings-screen" style={{ "max-width": "820px", padding: "32px", margin: "0 auto" }}>
+    <div
+      className="settings-screen"
+      style={{
+        "max-width": "820px",
+        padding: "32px",
+        margin: "0 auto",
+      }}
+    >
       {props.children}
     </div>
   ))

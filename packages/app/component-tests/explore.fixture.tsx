@@ -1,12 +1,11 @@
+/** @jsxImportSource react */
 import type { PluginInfo } from "@aicraft/client"
-import { createSignal, Show } from "solid-js"
-import { render } from "solid-js/web"
+import { render } from "@aicraft/ui/react"
 import type { CatalogPlugin } from "../src/explore/catalog"
 import { ExploreMarket, type MarketEntry, type MarketGroup } from "../src/explore/market"
 import { CatalogPluginDetail, InstalledPluginDetail } from "../src/explore/plugins"
 import { LanguageProvider } from "../src/runtime/i18n/language"
 import { PlatformProvider, type Platform } from "../src/runtime/platform/platform"
-
 const sample: CatalogPlugin[] = [
   {
     id: "alpha-plugin",
@@ -26,8 +25,17 @@ const sample: CatalogPlugin[] = [
     description: "Adds beta behaviour",
     package: "aicraft-plugin-beta",
     repository: "https://github.com/example/beta-plugin",
-    mcpServers: [{ name: "beta-mcp" }],
-    skills: [{ name: "Beta Skill", description: "Does beta work" }],
+    mcpServers: [
+      {
+        name: "beta-mcp",
+      },
+    ],
+    skills: [
+      {
+        name: "Beta Skill",
+        description: "Does beta work",
+      },
+    ],
   },
   {
     id: "gamma-plugin",
@@ -50,8 +58,16 @@ export const webwrightCatalog: CatalogPlugin[] = [
     description: "让 AI 直接操作浏览器：打开网页、点击、填表、抓取内容。",
     package: "changhong.aicraft.webwright",
     repository: "https://github.com/anomalyco/opencode/tree/dev/plugins/webwright",
-    bundle: { file: "changhong.aicraft.webwright-2.3.1.aix", format: "aix" },
-    skills: [{ name: "Webwright", description: "用 webwright.* 工具操作专用浏览器。" }],
+    bundle: {
+      file: "changhong.aicraft.webwright-2.3.1.aix",
+      format: "aix",
+    },
+    skills: [
+      {
+        name: "Webwright",
+        description: "用 webwright.* 工具操作专用浏览器。",
+      },
+    ],
   },
 ]
 
@@ -59,14 +75,27 @@ export const webwrightCatalog: CatalogPlugin[] = [
 export const webwrightInstalled: PluginInfo[] = [
   {
     id: "changhong.aicraft.webwright",
-    source: { type: "local", path: "plugins/webwright" },
-    features: { server: true },
-    state: { status: "active" },
+    source: {
+      type: "local",
+      path: "plugins/webwright",
+    },
+    features: {
+      server: true,
+    },
+    state: {
+      status: "active",
+    },
     display: {
       name: "Webwright",
       description: "让 AI 直接操作浏览器：打开网页、点击、填表、抓取内容。",
       category: "automation",
-      skills: [{ id: "webwright", name: "Webwright", description: "用 webwright.* 工具操作专用浏览器。" }],
+      skills: [
+        {
+          id: "webwright",
+          name: "Webwright",
+          description: "用 webwright.* 工具操作专用浏览器。",
+        },
+      ],
       tools: ["webwright.*"],
     },
   },
@@ -76,8 +105,13 @@ export const webwrightInstalled: PluginInfo[] = [
 export const failedInstalled: PluginInfo[] = [
   {
     id: "aicraft.broken",
-    source: { type: "local", path: "plugins/aicraft.broken" },
-    features: { server: true },
+    source: {
+      type: "local",
+      path: "plugins/aicraft.broken",
+    },
+    features: {
+      server: true,
+    },
     state: {
       status: "failed",
       error:
@@ -106,22 +140,24 @@ export function mountExplorePlugins(input?: {
 }) {
   const catalog = input?.catalog ?? sample
   const installed = input?.installed ?? []
-  const [open, setOpen] = createSignal<string | undefined>(input?.selected ? `installed:${input.selected.id}` : undefined)
-
+  const [open, setOpen] = createSignal<string | undefined>(
+    input?.selected ? `installed:${input.selected.id}` : undefined,
+  )
   const host = document.createElement("div")
   host.dataset.testid = "explore-plugins-fixture"
   host.style.cssText = "position:fixed;inset:24px;display:flex;flex-direction:column;min-height:0;overflow:hidden"
   document.body.appendChild(host)
-
   const entries = (): MarketEntry[] => [
     ...installed.map((plugin, index): MarketEntry => {
       const name = plugin.display?.name ?? plugin.id ?? ""
-
       return {
         key: `installed:${plugin.id}`,
         name,
         description: plugin.display?.description ?? "",
-        source: { kind: "local", label: "Local" },
+        source: {
+          kind: "local",
+          label: "Local",
+        },
         tone: index % 8,
         icon: plugin.display?.icon,
         glyph: "plugin",
@@ -137,7 +173,10 @@ export function mountExplorePlugins(input?: {
           key: `catalog:${entry.id}`,
           name: entry.name,
           description: entry.description,
-          source: { kind: "available", label: "Available" },
+          source: {
+            kind: "available",
+            label: "Available",
+          },
           tone: index % 8,
           icon: entry.icon,
           glyph: "plugin",
@@ -147,8 +186,13 @@ export function mountExplorePlugins(input?: {
         }),
       ),
   ]
-
-  const groups = (): MarketGroup[] => [{ key: "fixture", title: "Plugins", entries: entries() }]
+  const groups = (): MarketGroup[] => [
+    {
+      key: "fixture",
+      title: "Plugins",
+      entries: entries(),
+    },
+  ]
 
   // The real route swaps the list for the entry's own page, so the fixture renders exactly one of the two.
   const list = () => (
@@ -174,34 +218,23 @@ export function mountExplorePlugins(input?: {
       emptyHint="Try a shorter keyword."
     />
   )
-
   const page = (key: string) => {
     const [kind, id] = key.split(":")
-
     if (kind === "installed") {
       const plugin = installed.find((plugin) => plugin.id === id)
-
       return plugin ? <InstalledPluginDetail plugin={plugin} /> : undefined
     }
-
     const entry = catalog.find((entry) => entry.id === id)
-
     return entry ? <CatalogPluginDetail entry={entry} /> : undefined
   }
-
   const dispose = render(
     () => (
       <LanguageProvider locale="en">
-        <PlatformProvider value={webPlatform}>
-          <Show when={open()} fallback={list()}>
-            {(key) => page(key())}
-          </Show>
-        </PlatformProvider>
+        <PlatformProvider value={webPlatform}>{open ? page(open) : list()}</PlatformProvider>
       </LanguageProvider>
     ),
     host,
   )
-
   return {
     host,
     unmount: () => {

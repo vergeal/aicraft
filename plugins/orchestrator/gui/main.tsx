@@ -1,8 +1,9 @@
+/** @jsxImportSource react */
 import { mkdirSync, readFileSync, watch } from "node:fs"
 import { homedir } from "node:os"
 import { dirname, join } from "node:path"
 import { Option, Schema } from "effect"
-import { createEffect, createMemo, createSignal, For, Show } from "solid-js"
+import { useEffect, useMemo } from "react"
 import { ComposerPill, Panel, type PanelTab } from "@aicraft/aix/gui"
 import { Plugin } from "@aicraft/aix/gui/main"
 import { project } from "../src/board.js"
@@ -14,7 +15,12 @@ import { Board } from "./ipc.js"
 const LedgerPath = join(homedir(), ".aicraft", "plugin-data", "changhong.aicraft.orchestrator", "ledger.json")
 
 /** What a missing or unreadable ledger reads as. Nothing is written back, so the file stays the server's. */
-const Empty: Ledger.File = { version: 1, plans: {}, tasks: {}, anomalies: [] }
+const Empty: Ledger.File = {
+  version: 1,
+  plans: {},
+  tasks: {},
+  anomalies: [],
+}
 
 /** One color per status, by meaning rather than by the status name. */
 const Tone: Readonly<Record<Ledger.Status, string>> = {
@@ -26,7 +32,6 @@ const Tone: Readonly<Record<Ledger.Status, string>> = {
   失败: "var(--v2-state-fg-danger)",
   阻塞: "var(--v2-state-fg-danger)",
 }
-
 const Muted = "var(--v2-text-text-muted)"
 const Faint = "var(--v2-text-text-faint)"
 const Dangerous = "var(--v2-state-fg-danger)"
@@ -43,7 +48,6 @@ function readLedger(): Ledger.File {
   const decoded = Schema.decodeUnknownOption(Schema.fromJsonString(Ledger.File))(text)
   return Option.isSome(decoded) ? decoded.value : Empty
 }
-
 function readText() {
   try {
     return readFileSync(LedgerPath, "utf8")
@@ -51,7 +55,6 @@ function readText() {
     return undefined
   }
 }
-
 function formatElapsed(ms: number) {
   const seconds = Math.max(0, Math.round(ms / 1000))
   if (seconds < 60) return `${seconds}s`
@@ -68,7 +71,6 @@ function formatElapsed(ms: number) {
  */
 const main: Plugin.MainSetup = (ctx) => {
   const sessions = new Map<number, string>()
-
   const provider = ctx.provide(Board, {
     state: (window: number) => project(readLedger(), sessions.get(window) ?? ""),
     setSession: (id, caller) => {
@@ -81,28 +83,39 @@ const main: Plugin.MainSetup = (ctx) => {
   // Every write replaces the ledger by rename, so watching the file itself would lose it after one write; watch the
   // directory instead, and fold a burst of writes into one push. The directory is the plugin's own data directory.
   const directory = dirname(LedgerPath)
-  mkdirSync(directory, { recursive: true })
-
-  let pending: ReturnType<typeof setTimeout> | undefined
-  const watcher = watch(directory, { persistent: false }, (_event, file) => {
-    if (file && file !== "ledger.json") return
-    if (pending) clearTimeout(pending)
-    pending = setTimeout(() => {
-      pending = undefined
-      provider.changed()
-    }, 200)
+  mkdirSync(directory, {
+    recursive: true,
   })
-  watcher.on("error", (cause) => ctx.log.write("warn", "编排看板：台账监听失败", { error: String(cause) }))
-
+  let pending: ReturnType<typeof setTimeout> | undefined
+  const watcher = watch(
+    directory,
+    {
+      persistent: false,
+    },
+    (_event, file) => {
+      if (file && file !== "ledger.json") return
+      if (pending) clearTimeout(pending)
+      pending = setTimeout(() => {
+        pending = undefined
+        provider.changed()
+      }, 200)
+    },
+  )
+  watcher.on("error", (cause) =>
+    ctx.log.write("warn", "编排看板：台账监听失败", {
+      error: String(cause),
+    }),
+  )
   ctx.onCleanup(() => {
     watcher.close()
     if (pending) clearTimeout(pending)
   })
 }
-
 interface BoardViewProps {
   /** The board Ipc client. Passed as an object, not a bare accessor: solid-js/h wraps zero-arg function props into getters. */
-  readonly board: { state: () => Contract.BoardState | undefined }
+  readonly board: {
+    state: () => Contract.BoardState | undefined
+  }
   readonly openSession: (sessionID: string) => void
 }
 
@@ -113,24 +126,22 @@ interface BoardViewProps {
 function BoardView(props: BoardViewProps) {
   const [selected, setSelected] = createSignal<string | null>(null)
   const [expanded, setExpanded] = createSignal<readonly string[]>([])
-
-  const plans = createMemo(() => props.board.state()?.plans ?? [])
-  const current = createMemo(() => props.board.state()?.current ?? null)
+  const plans = useMemo(() => props.board.state()?.plans ?? [], [])
+  const current = useMemo(() => props.board.state()?.current ?? null, [])
   // The newest batch is the one the projection carries tasks for; an older selection keeps its header only.
-  const active = createMemo(() => {
-    const chosen = selected()
-    const list = plans()
+  const active = useMemo(() => {
+    const chosen = selected
+    const list = plans
     return list.find((plan) => plan.planID === chosen) ?? list[0]
-  })
-  const rows = createMemo(() => {
-    const view = current()
-    if (!view || view.planID !== active()?.planID) return []
+  }, [selected, plans])
+  const rows = useMemo(() => {
+    const view = current
+    if (!view || view.planID !== active?.planID) return []
     // Anomalies first so a problem is never below the fold; the sort is stable, so the rest keeps the ledger order.
     return [...view.tasks].sort((a, b) => Number(b.anomaly !== null) - Number(a.anomaly !== null))
-  })
+  }, [current, active])
   const toggle = (id: string) =>
-    setExpanded(expanded().includes(id) ? expanded().filter((item) => item !== id) : [...expanded(), id])
-
+    setExpanded(expanded.includes(id) ? expanded.filter((item) => item !== id) : [...expanded, id])
   return (
     <div
       style={{
@@ -146,54 +157,72 @@ function BoardView(props: BoardViewProps) {
         color: "var(--v2-text-text-base)",
       }}
     >
-      <Show
-        when={plans().length > 0}
-        fallback={<p style={{ color: Muted, margin: "0" }}>本会话还没有编排批次</p>}
-      >
-        <div style={{ display: "flex", "align-items": "center", gap: "8px", "min-width": "0" }}>
-          <Show
-            when={plans().length > 1}
-            fallback={
-              <span style={{ "font-family": Code, overflow: "hidden", "text-overflow": "ellipsis" }}>
-                {active()?.planID}
-              </span>
-            }
+      {plans.length > 0 ? (
+        <>
+          <div
+            style={{
+              display: "flex",
+              "align-items": "center",
+              gap: "8px",
+              "min-width": "0",
+            }}
           >
-            <select
-              value={active()?.planID ?? ""}
-              onChange={(event) => setSelected(event.currentTarget.value)}
+            {plans.length > 1 ? (
+              <select
+                value={active?.planID ?? ""}
+                onChange={(event) => setSelected(event.currentTarget.value)}
+                style={{
+                  "font-family": Code,
+                  "font-size": "12px",
+                  color: "var(--v2-text-text-base)",
+                  background: "var(--v2-background-bg-layer-01)",
+                  border: `1px solid ${Border}`,
+                  "border-radius": "4px",
+                  padding: "2px 4px",
+                  "max-width": "100%",
+                }}
+              >
+                {plans.map((plan) => (
+                  <option value={plan.planID}>{plan.planID}</option>
+                ))}
+              </select>
+            ) : (
+              <span
+                style={{
+                  "font-family": Code,
+                  overflow: "hidden",
+                  "text-overflow": "ellipsis",
+                }}
+              >
+                {active?.planID}
+              </span>
+            )}
+            <span
               style={{
-                "font-family": Code,
-                "font-size": "12px",
-                color: "var(--v2-text-text-base)",
-                background: "var(--v2-background-bg-layer-01)",
-                border: `1px solid ${Border}`,
-                "border-radius": "4px",
-                padding: "2px 4px",
-                "max-width": "100%",
+                color: Faint,
+                "white-space": "nowrap",
               }}
             >
-              <For each={plans()}>{(plan) => <option value={plan.planID}>{plan.planID}</option>}</For>
-            </select>
-          </Show>
-          <span style={{ color: Faint, "white-space": "nowrap" }}>{active()?.createdAt}</span>
-        </div>
-
-        <Show when={current()}>
-          {(view) => (
-            <Show
-              when={view().planID === active()?.planID}
-              fallback={<p style={{ color: Muted, margin: "0" }}>只有最新批次的任务明细随看板下发</p>}
-            >
-              <div style={{ display: "flex", "flex-wrap": "wrap", gap: "6px" }}>
-                <For each={Ledger.STATUSES}>
-                  {(status) => (
+              {active?.createdAt}
+            </span>
+          </div>
+          {current &&
+            (current.planID === active?.planID ? (
+              <>
+                <div
+                  style={{
+                    display: "flex",
+                    "flex-wrap": "wrap",
+                    gap: "6px",
+                  }}
+                >
+                  {Ledger.STATUSES.map((status) => (
                     <span
                       style={{
                         display: "inline-flex",
                         "align-items": "center",
                         gap: "4px",
-                        color: view().counts[status] ? Muted : Faint,
+                        color: current.counts[status] ? Muted : Faint,
                         "white-space": "nowrap",
                       }}
                     >
@@ -205,17 +234,30 @@ function BoardView(props: BoardViewProps) {
                           background: Tone[status],
                         }}
                       />
-                      {status} {view().counts[status] ?? 0}
+                      {status} {current.counts[status] ?? 0}
                     </span>
-                  )}
-                </For>
-              </div>
-
-              <div style={{ display: "flex", "flex-direction": "column" }}>
-                <For each={rows()}>
-                  {(task) => (
-                    <div style={{ "border-top": `1px solid ${Border}`, padding: "6px 0" }}>
-                      <div style={{ display: "flex", "align-items": "center", gap: "8px" }}>
+                  ))}
+                </div>
+                <div
+                  style={{
+                    display: "flex",
+                    "flex-direction": "column",
+                  }}
+                >
+                  {rows.map((task) => (
+                    <div
+                      style={{
+                        "border-top": `1px solid ${Border}`,
+                        padding: "6px 0",
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: "flex",
+                          "align-items": "center",
+                          gap: "8px",
+                        }}
+                      >
                         <button
                           type="button"
                           onClick={() => toggle(task.id)}
@@ -254,48 +296,82 @@ function BoardView(props: BoardViewProps) {
                           >
                             {task.title}
                           </span>
-                          <span style={{ color: Faint, "font-variant-numeric": "tabular-nums" }}>
+                          <span
+                            style={{
+                              color: Faint,
+                              "font-variant-numeric": "tabular-nums",
+                            }}
+                          >
                             {formatElapsed(task.elapsedMs)}
                           </span>
                         </button>
-                        <Show when={task.sessionID}>
-                          {(id) => (
-                            <button
-                              type="button"
-                              onClick={() => props.openSession(id())}
-                              style={{
-                                flex: "none",
-                                padding: "0",
-                                border: "none",
-                                background: "transparent",
-                                cursor: "pointer",
-                                color: "var(--v2-text-text-accent)",
-                                "font-size": "12px",
-                              }}
-                            >
-                              跳到该任务会话
-                            </button>
-                          )}
-                        </Show>
+                        {task.sessionID && (
+                          <button
+                            type="button"
+                            onClick={() => props.openSession(task.sessionID)}
+                            style={{
+                              flex: "none",
+                              padding: "0",
+                              border: "none",
+                              background: "transparent",
+                              cursor: "pointer",
+                              color: "var(--v2-text-text-accent)",
+                              "font-size": "12px",
+                            }}
+                          >
+                            跳到该任务会话
+                          </button>
+                        )}
                       </div>
 
-                      <Show when={expanded().includes(task.id)}>
-                        <div style={{ display: "grid", gap: "2px", "padding-left": "16px", color: Muted }}>
-                          <Show when={task.anomaly}>
-                            {(detail) => <p style={{ color: Dangerous, margin: "0" }}>{detail()}</p>}
-                          </Show>
+                      {expanded.includes(task.id) && (
+                        <div
+                          style={{
+                            display: "grid",
+                            gap: "2px",
+                            "padding-left": "16px",
+                            color: Muted,
+                          }}
+                        >
+                          {task.anomaly && (
+                            <p
+                              style={{
+                                color: Dangerous,
+                                margin: "0",
+                              }}
+                            >
+                              {task.anomaly}
+                            </p>
+                          )}
                           <span>分支：{task.branch ?? "—"}</span>
                           <span>提交：{task.commit ?? "—"}</span>
                         </div>
-                      </Show>
+                      )}
                     </div>
-                  )}
-                </For>
-              </div>
-            </Show>
-          )}
-        </Show>
-      </Show>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <p
+                style={{
+                  color: Muted,
+                  margin: "0",
+                }}
+              >
+                只有最新批次的任务明细随看板下发
+              </p>
+            ))}
+        </>
+      ) : (
+        <p
+          style={{
+            color: Muted,
+            margin: "0",
+          }}
+        >
+          本会话还没有编排批次
+        </p>
+      )}
     </div>
   )
 }
@@ -309,12 +385,11 @@ const setup: Plugin.Setup = (ctx) => {
   const state = () => board.state()
 
   // The routed session is what the window's board shows; a switch, or a plugin reload, must report it again.
-  createEffect(() => {
+  useEffect(() => {
     const id = ctx.sessions.current()?.id
     if (!id) return
     void board.setSession(id).catch(() => undefined)
-  })
-
+  }, [])
   const tab: PanelTab = {
     id: "board",
     get title() {
@@ -323,7 +398,6 @@ const setup: Plugin.Setup = (ctx) => {
   }
   // One object and one array for the panel's life: the host renders the tab from this identity.
   const tabs: readonly PanelTab[] = [tab]
-
   const panel: Panel = {
     id: "board",
     region: "side",
@@ -332,14 +406,23 @@ const setup: Plugin.Setup = (ctx) => {
     render: (input) => (
       <BoardView
         board={board}
-        openSession={(sessionID) => ctx.tabs.open({ server: input.session.server.id, id: sessionID }, { focus: true })}
+        openSession={(sessionID) =>
+          ctx.tabs.open(
+            {
+              server: input.session.server.id,
+              id: sessionID,
+            },
+            {
+              focus: true,
+            },
+          )
+        }
       />
     ),
   }
 
   // No batch means no board: the pill and the tab both leave rather than showing an empty destination.
   ctx.add(Panel, () => (state()?.plans.length ? panel : undefined))
-
   ctx.add(ComposerPill, {
     id: "board",
     show: (input) => {
@@ -353,5 +436,7 @@ const setup: Plugin.Setup = (ctx) => {
     },
   })
 }
-
-export default Plugin.define({ main, setup })
+export default Plugin.define({
+  main,
+  setup,
+})

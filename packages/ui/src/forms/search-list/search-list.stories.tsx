@@ -32,12 +32,12 @@ function SearchListStory(props: {
     keybind: section === "Commands" && index < 3 ? ["⌥", index % 2 ? "↓" : "↑"] : undefined
   }))), []);
   const visible = useMemo(() => {
-    const query = store.query.trim().toLowerCase();
+    const query = snapshot(store).query.trim().toLowerCase();
     return query ? rows.filter(row => `${row.title} ${row.description}`.toLowerCase().includes(query)) : rows;
   }, [rows]);
   return <div className="flex h-[480px] w-[640px] flex-col overflow-hidden rounded-xl bg-v2-background-bg-base shadow-[var(--v2-elevation-floating)]" data-static-headers={props.sticky ? undefined : ""}>
       <style>{`[data-static-headers] [data-slot="search-list-header"] { position: static; }`}</style>
-      <SearchList query={store.query} onQuery={query => mutate(store, d => {
+      <SearchList query={snapshot(store).query} onQuery={query => mutate(store, d => {
       d.query = query;
     })} placeholder="Search files, commands, and sessions" items={visible} key={row => row.id} section={row => row.section} header={row => row.section} empty="No results" onSelect={row => mutate(store, d => {
       d.selected = row.id;

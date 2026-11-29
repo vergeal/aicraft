@@ -1,6 +1,5 @@
 /** @jsxImportSource react */
 import { createStore, mutate, snapshot } from "./store"
-import { useEffect, useMemo, useState } from "react"
 import type { AicraftClient, AicraftEvent } from "../promise"
 export type ClientConnectionStatus = "connected" | "connecting" | "reconnecting"
 export type ClientConnectionEvent = {
@@ -304,24 +303,8 @@ export function createClientConnection(initialApi: AicraftClient, options: Clien
     window.addEventListener("pageshow", pageshow)
     window.addEventListener("online", online)
     document.addEventListener("visibilitychange", visibility)
-    useEffect(() => {
-      return () => {
-        window.removeEventListener("pagehide", pagehide)
-        window.removeEventListener("pageshow", pageshow)
-        window.removeEventListener("online", online)
-        document.removeEventListener("visibilitychange", visibility)
-      }
-    }, [])
   }
   void start()
-  useEffect(() => {
-    return () => {
-      stop()
-      abort.abort()
-      if (flushTimer) clearTimeout(flushTimer)
-      pending = []
-    }
-  }, [])
   return {
     status: () => connection().status,
     attempt: () => connection().attempt,

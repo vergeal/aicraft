@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { ComponentProps } from "react"
-export function TabStateIndicator({ className, classList, width, height, ...rest }: ComponentProps<"svg">) {
+export function TabStateIndicator({ className, width, height, ...rest }: ComponentProps<"svg">) {
   return (
     <svg
       {...rest}

@@ -60,7 +60,7 @@ type ActiveTree = Extract<FileTreeState, { status: "active" }>
 
 type BusyDirectory = Extract<DirectoryState, { status: "loading" | "refreshing" }>
 
-// Not frozen: the driver reconciles states into a Solid store, which writes into the objects it already holds.
+// Not frozen: the driver reconciles states into the store, which writes into the objects it already holds.
 export function createFileTreeState(): FileTreeState {
   return { status: "active", epoch: 0, issued: 0, nodes: {}, dirs: { "": { status: "idle", expanded: true } } }
 }
@@ -233,7 +233,7 @@ function unchanged(state: FileTreeState): FileTreeTransition {
 
 /*
  * The view selectors below read key presence (`children`, `attempt`, `error`) rather than `status`. Each key exists
- * in exactly the variants it names, and a Solid store reader re-runs only when its answer changes: a root that goes
+ * in exactly the variants it names, and a store selector re-runs only when its answer changes: a root that goes
  * idle, loading, then failed stays "not loaded" without waking the file tree's reload-when-unloaded check.
  */
 

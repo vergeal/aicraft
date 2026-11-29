@@ -37,7 +37,9 @@ export function Typeahead<T>(props: {
   const store = createStore({
     query: "",
     searched: false,
-    answered: props.initial ? "" : undefined
+    answered: props.initial ? "" : undefined,
+    loading: false,
+    failed: false,
   });
   const cache = new Map<string, T[]>();
   let request: AbortController | undefined;
@@ -46,11 +48,11 @@ export function Typeahead<T>(props: {
   useEffect(() => {
     return () => abort(request);
   }, []);
-  const query = () => store.query.trim();
+  const query = () => snapshot(store).query.trim();
   // The parent owns the opening list, so a refresh reaches an open panel without remounting the input.
   const opening = () => query() ? undefined : props.initial;
-  const failed = () => opening() ? opening()?.failed : store.failed;
-  const pending = () => store.loading || store.answered !== query();
+  const failed = () => opening() ? opening()?.failed : snapshot(store).failed;
+  const pending = () => snapshot(store).loading || snapshot(store).answered !== query();
   const search = (query: string) => {
     abort(request);
     if (cache.has(query)) return mutate(store, draft => {
@@ -78,16 +80,13 @@ export function Typeahead<T>(props: {
   };
 
   // A cached or empty query answers at once; a typed one waits, and the request it supersedes is aborted.
-  useEffect(on(query, next => {
+  useEffect(() => {
+    const next = query;
     if (!next || cache.has(next)) return search(next);
     abort(request);
     const timer = setTimeout(() => search(next), props.delay);
-    useEffect(() => {
-      return () => clearTimeout(timer);
-    }, []);
-  }, {
-    defer: !!props.initial
-  }));
+    return () => clearTimeout(timer);
+  }, [query]);
 
   // Narrow visible rows while pending; broadening waits for a cached or server answer, avoiding speculative rows flashing.
   const results = useMemo(previous => {
@@ -97,7 +96,7 @@ export function Typeahead<T>(props: {
       items: preloaded.failed ? [] : preloaded.items,
       stale: false
     };
-    if (store.answered === next && store.failed) return {
+    if (snapshot(store).answered === next && snapshot(store).failed) return {
       items: [],
       stale: false
     };
@@ -111,7 +110,7 @@ export function Typeahead<T>(props: {
       stale: !!previous?.items.length
     };
   }, []);
-  const animateHeight = () => store.searched && results.items.length > 0;
+  const animateHeight = () => snapshot(store).searched && results.items.length > 0;
   const typeahead = createTypeahead<T>({
     items: () => results.items,
     key: item => props.key(item),
@@ -131,11 +130,11 @@ export function Typeahead<T>(props: {
           <Icon name="magnifying-glass" size="small" className="group-data-[pending]:opacity-0" />
           <Loader className="size-3 opacity-0 group-data-[pending]:opacity-100" />
         </span>
-        <input ref={input} role="combobox" aria-expanded="true" aria-controls={typeahead.listID} aria-autocomplete="list" aria-busy={pending()} aria-activedescendant={typeahead.activeID()} aria-label={props.placeholder} placeholder={props.placeholder} value={store.query} autoComplete="off" spellCheck={false} className="h-8 min-w-0 flex-1 outline-none placeholder:text-v2-text-text-faint" onInput={event => mutate(store, d => {
+        <input ref={input} role="combobox" aria-expanded="true" aria-controls={typeahead.listID} aria-autocomplete="list" aria-busy={pending()} aria-activedescendant={typeahead.activeID()} aria-label={props.placeholder} placeholder={props.placeholder} value={snapshot(store).query} autoComplete="off" spellCheck={false} className="h-8 min-w-0 flex-1 outline-none placeholder:text-v2-text-text-faint" onInput={event => mutate(store, d => {
         d.query = event.currentTarget.value;
         d.searched = true;
       })} onKeyDown={typeahead.onKeyDown} />
-        {store.query && <button type="button" aria-label={i18n.t("ui.list.clearFilter")} className="flex size-5 shrink-0 items-center justify-center rounded-sm text-v2-icon-icon-faint outline-none hover:text-v2-icon-icon-base focus-visible:text-v2-icon-icon-base" onPointerDown={event => event.preventDefault()} onClick={() => {
+        {snapshot(store).query && <button type="button" aria-label={i18n.t("ui.list.clearFilter")} className="flex size-5 shrink-0 items-center justify-center rounded-sm text-v2-icon-icon-faint outline-none hover:text-v2-icon-icon-base focus-visible:text-v2-icon-icon-base" onPointerDown={event => event.preventDefault()} onClick={() => {
         mutate(store, d => {
           d.query = "";
         });
@@ -167,7 +166,7 @@ export function Typeahead<T>(props: {
           </MenuScroll>
           {/* Stays mounted while a retry or a newer query is pending, so the list never collapses to nothing. */}
           {results.items.length === 0 && <div className="mx-1 flex h-9 items-center px-2 py-1 text-v2-text-text-faint" className={clsx({
-          invisible: store.answered === undefined
+          invisible: snapshot(store).answered === undefined
         })}>
               {failed() ? <button type="button" className="-mx-2 flex h-7 flex-1 items-center rounded-sm px-2 text-start text-v2-text-text-base outline-none hover:bg-v2-overlay-simple-overlay-hover focus-visible:bg-v2-overlay-simple-overlay-hover" onMouseDown={event => event.preventDefault()} onClick={() => search(query())}>
                   {props.retryLabel}

@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
-import * as Collapsible from "@radix-ui/react-collapsible"
+import * as CollapsiblePrimitive from "@radix-ui/react-collapsible"
 import { ComponentProps } from "react"
 import { ParentProps } from "@aicraft/ui/react"
 import { Icon } from "@aicraft/ui/icon"
@@ -9,24 +9,21 @@ export interface CollapsibleProps extends ParentProps<CollapsibleRootProps> {
   classList?: ComponentProps<"div">["classList"]
   variant?: "normal" | "ghost"
 }
-function CollapsibleRoot({ className, classList, variant, ...others }: CollapsibleProps) {
+function CollapsibleRoot({ className, variant, ...others }: CollapsibleProps) {
   return (
-    <Collapsible.Root
+    <CollapsiblePrimitive.Root
       data-component="collapsible"
       data-variant={variant || "normal"}
-      className={clsx({
-        ...classList,
-        [className ?? ""]: !!className,
-      })}
+      className={clsx(className)}
       {...others}
     />
   )
 }
-function CollapsibleTrigger(props: ComponentProps<typeof Collapsible.Trigger>) {
-  return <Collapsible.Trigger data-slot="collapsible-trigger" {...props} />
+function CollapsibleTrigger(props: ComponentProps<typeof CollapsiblePrimitive.Trigger>) {
+  return <CollapsiblePrimitive.Trigger data-slot="collapsible-trigger" {...props} />
 }
-function CollapsibleContent(props: ComponentProps<typeof Collapsible.Content>) {
-  return <Collapsible.Content data-slot="collapsible-content" {...props} />
+function CollapsibleContent(props: ComponentProps<typeof CollapsiblePrimitive.Content>) {
+  return <CollapsiblePrimitive.Content data-slot="collapsible-content" {...props} />
 }
 function CollapsibleArrow(props?: ComponentProps<"div">) {
   return (

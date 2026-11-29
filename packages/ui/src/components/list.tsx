@@ -2,7 +2,7 @@ import { useEventListener } from "@aicraft/ui/react"
 /** @jsxImportSource react */
 import { clsx } from "clsx"
 import { type FilteredListProps, useFilteredList } from "@aicraft/ui/hooks"
-import { JSX, useEffect, useMemo } from "react"
+import { JSX, useEffect, useMemo, useState } from "react"
 import { createStore, mutate, snapshot } from "@aicraft/ui/state"
 import { useI18n } from "../context/i18n"
 import { listActive, listScrollTarget } from "../hooks/list-machine"
@@ -52,7 +52,7 @@ export function List<T>(
 ) {
   const i18n = useI18n()
   let inputRef: HTMLInputElement | HTMLTextAreaElement | undefined
-  const [scrollRef, setScrollRef] = createSignal<HTMLDivElement>()
+  const [scrollRef, setScrollRef] = useState<HTMLDivElement>()
   const scrollIntoView = (container: HTMLDivElement, node: HTMLElement, block: "center" | "nearest") => {
     const containerRect = container.getBoundingClientRect()
     const nodeRect = node.getBoundingClientRect()
@@ -78,11 +78,9 @@ export function List<T>(
   const searchAction = () => searchProps().action
   const addProps = () => props.add
   const showAdd = () => !!addProps()
-  useEffect(
-    on(list.filter, () => scrollRef?.scrollTo(0, 0), {
-      defer: true,
-    }),
-  )
+  useEffect(() => {
+    scrollRef?.scrollTo(0, 0)
+  }, [list.filter])
   useEffect(() => {
     const target = listScrollTarget({
       keys: keys,

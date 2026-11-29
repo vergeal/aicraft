@@ -1,17 +1,23 @@
-import { createSignal } from "solid-js"
-
+/** @jsxImportSource react */
 type Comment = {
   id: string
   file: string
-  selection: { start: number; end: number }
+  selection: {
+    start: number
+    end: number
+  }
   comment: string
   time: number
 }
-
 const [list, setList] = createSignal<Comment[]>([])
-const [focus, setFocus] = createSignal<{ file: string; id: string } | null>(null)
-const [active, setActive] = createSignal<{ file: string; id: string } | null>(null)
-
+const [focus, setFocus] = createSignal<{
+  file: string
+  id: string
+} | null>(null)
+const [active, setActive] = createSignal<{
+  file: string
+  id: string
+} | null>(null)
 export function useComments() {
   return {
     all: list,

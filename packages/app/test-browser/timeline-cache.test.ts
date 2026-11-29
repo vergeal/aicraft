@@ -1,25 +1,15 @@
+/** @jsxImportSource react */
 import { expect, test } from "bun:test"
 import type { SessionMessageInfo } from "@aicraft/client/promise"
 import { DataContext, useData, type TurnDiffSource } from "@aicraft/session-ui/context"
 import { MarkdownContext, useMarkdown, type ReadMarkdownImage } from "@aicraft/session-ui/context/markdown"
-import {
-  batch,
-  createComponent,
-  createComputed,
-  createEffect,
-  createMemo,
-  createRoot,
-  on,
-  onCleanup,
-  type Context,
-  type JSX,
-} from "solid-js"
-import { createStore } from "solid-js/store"
+import { JSX, useEffect, useMemo } from "react"
+import { createRoot } from "@aicraft/ui/react"
+import { createStore } from "@aicraft/ui/react"
 import { ServerScope, SessionRouteKey, SessionStateKey } from "../src/runtime/server/scope"
 import { createTimelineActions } from "../src/session/composer/timeline-actions"
 import { createTimelineCache } from "../src/session/timeline/cache"
 import { useWorkspaceLocation, WorkspaceLocationContext } from "../src/workspaces/location"
-
 function setup() {
   return createRoot((dispose) => {
     const [state, setState] = createStore<{
@@ -37,17 +27,37 @@ function setup() {
       deferred: false,
       turnDiff: "a1",
       messages: {
-        ses_a: [{ id: "msg_a", type: "user", text: "First session", time: { created: 1 } }],
-        ses_b: [{ id: "msg_b", type: "user", text: "Second session", time: { created: 2 } }],
+        ses_a: [
+          {
+            id: "msg_a",
+            type: "user",
+            text: "First session",
+            time: {
+              created: 1,
+            },
+          },
+        ],
+        ses_b: [
+          {
+            id: "msg_b",
+            type: "user",
+            text: "Second session",
+            time: {
+              created: 2,
+            },
+          },
+        ],
       },
       parents: {},
     })
-
     const views = new Map<
       string,
-      { active: () => boolean; messages: () => SessionMessageInfo[]; element: HTMLDivElement }
+      {
+        active: () => boolean
+        messages: () => SessionMessageInfo[]
+        element: HTMLDivElement
+      }
     >()
-
     const disposed: string[] = []
 
     // The Location of every provider value each view reads, by the view's session and Location.
@@ -55,40 +65,50 @@ function setup() {
     const imageReaders = new Map<ReadMarkdownImage, string>()
     // What each view reads once a deferred part of it, like a Markdown block, first renders.
     const deferredReads: Record<string, string[]> = {}
-    const shellOutput = async () => ({ data: { cursor: 0, size: 0, output: "" } })
+    const shellOutput = async () => ({
+      data: {
+        cursor: 0,
+        size: 0,
+        output: "",
+      },
+    })
     const shells: Record<string, boolean[]> = {}
     // Turn diff sources by label, as the host binds one to the routed tab, and the labels each view saw.
     const turnDiffSources = new Map<string, TurnDiffSource>()
-
     const turnDiffSource = (label: string) => {
-      const source = turnDiffSources.get(label) ?? { get: () => undefined, load: () => {} }
+      const source = turnDiffSources.get(label) ?? {
+        get: () => undefined,
+        load: () => {},
+      }
       turnDiffSources.set(label, source)
-
       return source
     }
-
     const turnDiffs: Record<string, string[]> = {}
     // Views whose effects saw their transcript empty, as a subagent's view reloads its evicted parent.
     const reloads: string[] = []
     // The sessions each view's message actions read, and whether they were a child's.
     const actions: Record<string, string[]> = {}
     let directoryReads = 0
-
-    const imageReader = createMemo(() => {
+    const imageReader = useMemo(() => {
       const read: ReadMarkdownImage = async () => undefined
       imageReaders.set(read, state.directory)
-
       return read
-    })
-
-    const location = createMemo(() => ({
-      directory: state.directory,
-      event: { on: () => () => {}, listen: () => () => {} },
-      ref: { directory: state.directory },
-      current: undefined,
-      missing: undefined,
-    }))
-
+    }, [])
+    const location = useMemo(
+      () => ({
+        directory: state.directory,
+        event: {
+          on: () => () => {},
+          listen: () => () => {},
+        },
+        ref: {
+          directory: state.directory,
+        },
+        current: undefined,
+        missing: undefined,
+      }),
+      [],
+    )
     const provide = <T>(context: Context<T>, value: T, children: () => JSX.Element) =>
       createComponent(context.Provider, {
         value,
@@ -96,16 +116,18 @@ function setup() {
           return children()
         },
       })
-
     let cache!: () => JSX.Element
     provide(WorkspaceLocationContext, location, () =>
       provide(
         DataContext,
         {
-          store: { session: [], session_status: {}, session_diff: {} },
+          store: {
+            session: [],
+            session_status: {},
+            session_diff: {},
+          },
           get directory() {
             directoryReads++
-
             return state.directory
           },
           sessionID: undefined,
@@ -126,18 +148,16 @@ function setup() {
             MarkdownContext,
             {
               get readImage() {
-                return imageReader()
+                return imageReader
               },
             },
             () => {
               cache = createSessionTimelineCache()
-
               return null
             },
           ),
       ),
     )
-
     return {
       state,
       setState,
@@ -153,7 +173,6 @@ function setup() {
       directoryReads: () => directoryReads,
       dispose,
     }
-
     function createSessionTimelineCache() {
       return createTimelineCache(
         {
@@ -169,19 +188,39 @@ function setup() {
               SessionStateKey.from(ServerScope.local, SessionRouteKey.fromRoute(state.directory, state.id)),
           },
           data: {
-            info: createMemo(() => ({
-              id: state.id,
-              projectID: "project",
-              cost: 0,
-              tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
-              time: { created: 1, updated: 1 },
-              location: { directory: state.directory },
-            })),
+            info: useMemo(
+              () => ({
+                id: state.id,
+                projectID: "project",
+                cost: 0,
+                tokens: {
+                  input: 0,
+                  output: 0,
+                  reasoning: 0,
+                  cache: {
+                    read: 0,
+                    write: 0,
+                  },
+                },
+                time: {
+                  created: 1,
+                  updated: 1,
+                },
+                location: {
+                  directory: state.directory,
+                },
+              }),
+              [],
+            ),
             parent: () => undefined,
             parentID: () => state.parents[state.id],
-            status: () => ({ type: "idle" }),
+            status: () => ({
+              type: "idle",
+            }),
           },
-          history: { messages: () => state.messages[state.id] ?? [] },
+          history: {
+            messages: () => state.messages[state.id] ?? [],
+          },
         },
         (source, active) => {
           const id = source.identity.sessionID()!
@@ -189,17 +228,19 @@ function setup() {
           const workspace = useWorkspaceLocation()
           const data = useData()
           const markdown = useMarkdown()
-          createMemo(() =>
-            element.setAttribute(
-              "data-messages",
-              source.history
-                .messages()
-                .map((message) => message.id)
-                .join(","),
-            ),
+          useMemo(
+            () =>
+              element.setAttribute(
+                "data-messages",
+                source.history
+                  .messages()
+                  .map((message) => message.id)
+                  .join(","),
+              ),
+            [],
           )
           const view = `${id} in ${state.directory}`
-          createComputed(() => {
+          useEffect(() => {
             const readImage = markdown?.readImage
             reads[view] = [
               ...(reads[view] ?? []),
@@ -207,8 +248,8 @@ function setup() {
               data.directory,
               (readImage && imageReaders.get(readImage)) ?? "",
             ]
-          })
-          createComputed(() => {
+          }, [])
+          useEffect(() => {
             if (!state.deferred) return
             const readImage = markdown?.readImage
             deferredReads[view] = [
@@ -217,27 +258,31 @@ function setup() {
               (readImage && imageReaders.get(readImage)) ?? "",
               data.backgroundCompaction ? "/other" : "/repo",
             ]
-          })
-          createComputed(() => {
+          }, [])
+          useEffect(() => {
             const source = data.turnDiff
             const label = [...turnDiffSources].find((entry) => entry[1] === source)?.[0] ?? ""
             turnDiffs[view] = [...(turnDiffs[view] ?? []), label]
-          })
-          createComputed(() => {
+          }, [])
+          useEffect(() => {
             shells[view] = [...(shells[view] ?? []), data.shellOutput === shellOutput]
-          })
-          createEffect(
+          }, [])
+          useEffect(
             on(
               () => (state.messages[id] ?? []).length,
               (count) => {
                 if (count === 0) reloads.push(id)
               },
-              { defer: true },
+              {
+                defer: true,
+              },
             ),
           )
-
           const timelineActions = createTimelineActions(
-            { sessionID: source.identity.sessionID, isChild: () => !!source.data.parentID() },
+            {
+              sessionID: source.identity.sessionID,
+              isChild: () => !!source.data.parentID(),
+            },
             {
               revert: () => {},
               fork: () => {},
@@ -251,14 +296,18 @@ function setup() {
               },
             },
           )
-
-          createComputed(() => {
+          useEffect(() => {
             const status = timelineActions.pending?.status("msg")
             actions[view] = [...(actions[view] ?? []), timelineActions.revert ? `root ${status}` : "child"]
+          }, [])
+          views.set(id, {
+            active,
+            messages: source.history.messages,
+            element,
           })
-          views.set(id, { active, messages: source.history.messages, element })
-          onCleanup(() => disposed.push(id))
-
+          useEffect(() => {
+            return () => disposed.push(id)
+          }, [])
           return element
         },
         () => state.visible,
@@ -267,10 +316,8 @@ function setup() {
     }
   })
 }
-
 test("reuses a session view and refreshes its own history when selected again", () => {
   const input = setup()
-
   try {
     const first = input.cache()
     input.setState("id", "ses_b")
@@ -279,9 +326,15 @@ test("reuses a session view and refreshes its own history when selected again", 
     expect(input.views.get("ses_a")!.active()).toBe(false)
     expect(input.views.get("ses_a")!.element.dataset.messages).toBe("msg_a")
     expect(input.views.get("ses_b")!.element.dataset.messages).toBe("msg_b")
-
     input.setState("messages", "ses_a", [
-      { id: "msg_c", type: "user", text: "Updated while inactive", time: { created: 3 } },
+      {
+        id: "msg_c",
+        type: "user",
+        text: "Updated while inactive",
+        time: {
+          created: 3,
+        },
+      },
     ])
     input.setState("id", "ses_a")
     expect(input.cache()).toBe(first)
@@ -292,36 +345,38 @@ test("reuses a session view and refreshes its own history when selected again", 
   } finally {
     input.dispose()
   }
-
   expect(input.disposed.sort()).toEqual(["ses_a", "ses_b"])
 })
-
 test("disposes a detached view once its transcript is evicted, but never the selected one", async () => {
   const input = setup()
-
   try {
     const first = input.cache()
     input.setState("messages", "ses_a", [])
     await Promise.resolve()
     expect(input.disposed).toEqual([])
-
-    input.setState("messages", "ses_a", [{ id: "msg_a", type: "user", text: "Reloaded", time: { created: 1 } }])
+    input.setState("messages", "ses_a", [
+      {
+        id: "msg_a",
+        type: "user",
+        text: "Reloaded",
+        time: {
+          created: 1,
+        },
+      },
+    ])
     input.setState("id", "ses_b")
     input.cache()
     input.setState("messages", "ses_a", [])
     await Promise.resolve()
     expect(input.disposed).toEqual(["ses_a"])
-
     input.setState("id", "ses_a")
     expect(input.cache()).not.toBe(first)
   } finally {
     input.dispose()
   }
 })
-
 test("a detached view goes before its effects can reload its evicted transcript", () => {
   const input = setup()
-
   try {
     input.cache()
     input.setState("id", "ses_b")
@@ -333,10 +388,8 @@ test("a detached view goes before its effects can reload its evicted transcript"
     input.dispose()
   }
 })
-
 test("a session moved to another Location replaces its view under the old one", () => {
   const input = setup()
-
   try {
     const first = input.cache()
     input.setState("directory", "/moved")
@@ -346,13 +399,16 @@ test("a session moved to another Location replaces its view under the old one", 
     input.dispose()
   }
 })
-
 test("a detached view's message actions keep its own session while a child session is routed", () => {
   const input = setup()
-
   try {
     input.cache()
-    input.setState({ id: "ses_child", parents: { ses_child: "ses_a" } })
+    input.setState({
+      id: "ses_child",
+      parents: {
+        ses_child: "ses_a",
+      },
+    })
     input.cache()
     input.setState("id", "ses_b")
     input.cache()
@@ -365,10 +421,8 @@ test("a detached view's message actions keep its own session while a child sessi
     input.dispose()
   }
 })
-
 test("suspends a detached mobile view and reuses it when the conversation returns", () => {
   const input = setup()
-
   try {
     const first = input.cache()
     input.setState("visible", false)
@@ -380,20 +434,15 @@ test("suspends a detached mobile view and reuses it when the conversation return
     input.dispose()
   }
 })
-
 for (const order of ["session-first", "workspace-first"] as const) {
   test(`keeps views across Locations, each reading only its own Location, when updates are ${order}`, () => {
     const input = setup()
-
     const select = (id: string, directory: string) => {
       if (order === "workspace-first") input.setState("directory", directory)
       input.setState("id", id)
-
       if (order === "session-first") input.setState("directory", directory)
-
       return input.cache()
     }
-
     try {
       const first = input.cache()
       const second = select("ses_b", "/other")
@@ -406,7 +455,6 @@ for (const order of ["session-first", "workspace-first"] as const) {
       select("ses_a", "/repo")
       input.setState("visible", true)
       expect(input.cache()).toBe(first)
-
       expect(input.disposed).toEqual([])
       expect(Object.keys(input.reads).sort()).toEqual(["ses_a in /repo", "ses_b in /other"])
       expect(new Set(input.reads["ses_a in /repo"])).toEqual(new Set(["/repo"]))
@@ -414,29 +462,35 @@ for (const order of ["session-first", "workspace-first"] as const) {
     } finally {
       input.dispose()
     }
-
     expect(input.disposed.sort()).toEqual(["ses_a", "ses_b"])
   })
 }
-
 for (const order of ["session-first", "workspace-first"] as const) {
   test(`keeps views live across five workspaces when updates are ${order}`, () => {
     const input = setup()
     input.setState("directory", "/repo/ses_a")
-    const render = createRoot((dispose) => ({ selected: createMemo(input.cache), dispose }))
-
+    const render = createRoot((dispose) => ({
+      selected: useMemo(input.cache, []),
+      dispose,
+    }))
     try {
       ;["ses_b", "ses_c", "ses_d", "ses_e", "ses_a", "ses_c", "ses_b", "ses_e", "ses_d", "ses_a"].forEach(
         (id, index) => {
-          batch(() => {
+          ;(() => {
             if (order === "workspace-first") input.setState("directory", `/repo/${id}`)
             input.setState("id", id)
-
             if (order === "session-first") input.setState("directory", `/repo/${id}`)
-          })
+          })()
           expect(input.disposed).toEqual([])
           input.setState("messages", id, [
-            { id: `msg_live_${index}`, type: "user", text: "Live update", time: { created: index + 3 } },
+            {
+              id: `msg_live_${index}`,
+              type: "user",
+              text: "Live update",
+              time: {
+                created: index + 3,
+              },
+            },
           ])
           render.selected()
           expect(input.views.get(id)!.element.dataset.messages).toBe(`msg_live_${index}`)
@@ -452,10 +506,8 @@ for (const order of ["session-first", "workspace-first"] as const) {
     }
   })
 }
-
 test("a view first reading its providers while another Location is selected reads its own", () => {
   const input = setup()
-
   try {
     input.cache()
     input.setState("id", "ses_b")
@@ -470,10 +522,8 @@ test("a view first reading its providers while another Location is selected read
     input.dispose()
   }
 })
-
 test("a detached view's readers stay still when another Location is selected", () => {
   const input = setup()
-
   try {
     input.cache()
     const runs = input.reads["ses_a in /repo"]!.length
@@ -488,10 +538,8 @@ test("a detached view's readers stay still when another Location is selected", (
     input.dispose()
   }
 })
-
 test("a detached view's shells stop reading output until it is selected again", () => {
   const input = setup()
-
   try {
     input.cache()
     input.setState("id", "ses_b")
@@ -506,17 +554,18 @@ test("a detached view's shells stop reading output until it is selected again", 
     input.dispose()
   }
 })
-
 test("a view follows its routed tab's turn diffs while selected and keeps them once detached", () => {
   const input = setup()
-
   try {
     input.cache()
     // The tab of a newly opened session arrives after its route.
     input.setState("turnDiff", "a2")
     expect(input.turnDiffs["ses_a in /repo"]!.at(-1)).toBe("a2")
     // A child session's tab returns to its parent, whose route resolves its own tab.
-    input.setState({ id: "ses_b", turnDiff: "b1" })
+    input.setState({
+      id: "ses_b",
+      turnDiff: "b1",
+    })
     input.cache()
     expect(input.turnDiffs["ses_a in /repo"]!.at(-1)).toBe("a2")
     expect(input.turnDiffs["ses_b in /repo"]!.at(-1)).toBe("b1")
@@ -524,10 +573,8 @@ test("a view follows its routed tab's turn diffs while selected and keeps them o
     input.dispose()
   }
 })
-
 test("reads each provider value once when a view is created", () => {
   const input = setup()
-
   try {
     input.cache()
     expect(input.directoryReads()).toBe(1)
@@ -535,13 +582,16 @@ test("reads each provider value once when a view is created", () => {
     input.dispose()
   }
 })
-
 test("evicts the least recently selected view and disposes all retained owners", () => {
   const input = setup()
-
   try {
     const first = input.cache()
-    Array.from({ length: 15 }, (_, index) => `ses_${index}`).forEach((id) => {
+    Array.from(
+      {
+        length: 15,
+      },
+      (_, index) => `ses_${index}`,
+    ).forEach((id) => {
       input.setState("id", id)
       input.cache()
     })
@@ -556,6 +606,5 @@ test("evicts the least recently selected view and disposes all retained owners",
   } finally {
     input.dispose()
   }
-
   expect(input.disposed).toHaveLength(18)
 })

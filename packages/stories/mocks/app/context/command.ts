@@ -1,11 +1,11 @@
-import type { ParentProps } from "solid-js"
+/** @jsxImportSource react */
+import { ParentProps } from "@aicraft/ui/react"
 import {
   formatKeybindParts,
   matchKeybind,
   parseKeybind,
   type CommandOption,
 } from "../../../../app/src/shell/commands/command"
-
 export {
   COMMAND_SEARCH_ID,
   DEFAULT_PALETTE_KEYBIND,
@@ -19,7 +19,6 @@ export {
   type CommandSection,
   type CommandSource,
 } from "../../../../app/src/shell/commands/command"
-
 const keybinds: Record<string, string> = {
   "file.attach": "mod+u",
   "prompt.mode.shell": "mod+shift+x",
@@ -31,14 +30,11 @@ const keybinds: Record<string, string> = {
   "session.background": "ctrl+b",
   "project.open": "mod+o",
 }
-
 export function CommandProvider(props: ParentProps) {
   return props.children
 }
-
 export function useCommand() {
   const options: CommandOption[] = []
-
   return {
     options,
     catalog: options,

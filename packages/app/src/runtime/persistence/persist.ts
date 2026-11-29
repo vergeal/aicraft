@@ -111,7 +111,7 @@ export function persistStore<T extends object>(input: {
     })
   }
 
-  // SAFETY: Solid's setter overloads are too deep to spread generically; the wrapper only forwards its arguments.
+  // SAFETY: the store setter's overloads are too deep to spread generically; the wrapper only forwards its arguments.
   // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- see SAFETY above
   const apply = input.setStore as unknown as (...values: unknown[]) => void
 

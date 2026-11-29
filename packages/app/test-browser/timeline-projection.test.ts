@@ -1,7 +1,8 @@
+/** @jsxImportSource react */
 import { describe, expect, test } from "bun:test"
 import type { SessionMessageAssistant, SessionMessageInfo, SessionStatus } from "@aicraft/client/promise"
-import { createRoot } from "solid-js"
-import { createStore, produce } from "solid-js/store"
+import { createRoot } from "@aicraft/ui/react"
+import { createStore } from "@aicraft/ui/react"
 import {
   createReactiveTimelineProjection,
   reuseTimelineRows,
@@ -10,23 +11,27 @@ import {
   type ReasoningMode,
 } from "@aicraft/session-ui/timeline/projection"
 import { createTimelineProjection } from "../src/session/timeline/projection"
-
 const assistant = (id: string, content: SessionMessageAssistant["content"]): SessionMessageAssistant => ({
   id,
   type: "assistant",
   agent: "build",
-  model: { id: "model", providerID: "provider" },
-  time: { created: 2 },
+  model: {
+    id: "model",
+    providerID: "provider",
+  },
+  time: {
+    created: 2,
+  },
   content,
 })
-
 for (const factory of [createTimelineProjection, createReactiveTimelineProjection]) {
   describe(factory.name, () => {
     test("only crosses the renderable boundary on text deltas, while retaining live content", () => {
       createRoot((dispose) => {
         let visits = 0
-
-        const [state, setState] = createStore<{ messages: SessionMessageInfo[] }>({
+        const [state, setState] = createStore<{
+          messages: SessionMessageInfo[]
+        }>({
           messages: [
             {
               id: "old",
@@ -34,25 +39,43 @@ for (const factory of [createTimelineProjection, createReactiveTimelineProjectio
               text: "history",
               get time() {
                 visits++
-
-                return { created: 0 }
+                return {
+                  created: 0,
+                }
               },
             },
-            assistant("old-answer", [{ type: "text", text: "History remains visible." }]),
-            { id: "user", type: "user", text: "question", time: { created: 1 } },
-            assistant("answer", [{ type: "text", text: "" }]),
+            assistant("old-answer", [
+              {
+                type: "text",
+                text: "History remains visible.",
+              },
+            ]),
+            {
+              id: "user",
+              type: "user",
+              text: "question",
+              time: {
+                created: 1,
+              },
+            },
+            assistant("answer", [
+              {
+                type: "text",
+                text: "",
+              },
+            ]),
           ],
         })
-
         const projection = factory({
           sessionMessages: () => state.messages,
-          status: () => ({ type: "busy" }),
+          status: () => ({
+            type: "busy",
+          }),
           reasoningMode: () => "compact",
           shellToolDefaultOpen: () => false,
           editToolDefaultOpen: () => false,
           pendingInputIDs: () => new Set(),
         })
-
         const update = (text: string) =>
           setState(
             "messages",
@@ -61,7 +84,6 @@ for (const factory of [createTimelineProjection, createReactiveTimelineProjectio
               if (message.type === "assistant" && message.content[0].type === "text") message.content[0].text = text
             }),
           )
-
         const empty = projection.rows()
         visits = 0
         update(" \n\t")
@@ -84,7 +106,6 @@ for (const factory of [createTimelineProjection, createReactiveTimelineProjectio
         dispose()
       })
     })
-
     test("matches full construction through grouping, notices, history and preference transitions", () => {
       createRoot((dispose) => {
         const [state, setState] = createStore<{
@@ -97,38 +118,72 @@ for (const factory of [createTimelineProjection, createReactiveTimelineProjectio
         }>({
           messages: [
             assistant("answer", [
-              { type: "reasoning", text: "Inspect the source", time: { created: 1 } },
+              {
+                type: "reasoning",
+                text: "Inspect the source",
+                time: {
+                  created: 1,
+                },
+              },
               {
                 type: "tool",
                 id: "read",
                 name: "read",
-                state: { status: "completed", input: {}, content: [{ type: "text", text: "read" }], metadata: {} },
-                time: { created: 1 },
+                state: {
+                  status: "completed",
+                  input: {},
+                  content: [
+                    {
+                      type: "text",
+                      text: "read",
+                    },
+                  ],
+                  metadata: {},
+                },
+                time: {
+                  created: 1,
+                },
               },
-              { type: "text", text: "" },
+              {
+                type: "text",
+                text: "",
+              },
               {
                 type: "tool",
                 id: "shell",
                 name: "shell",
-                state: { status: "running", input: {}, metadata: {} },
-                time: { created: 1 },
+                state: {
+                  status: "running",
+                  input: {},
+                  metadata: {},
+                },
+                time: {
+                  created: 1,
+                },
               },
               {
                 type: "tool",
                 id: "question",
                 name: "question",
-                state: { status: "running", input: {}, metadata: {} },
-                time: { created: 1 },
+                state: {
+                  status: "running",
+                  input: {},
+                  metadata: {},
+                },
+                time: {
+                  created: 1,
+                },
               },
             ]),
           ],
-          status: { type: "busy" },
+          status: {
+            type: "busy",
+          },
           reasoning: "compact",
           shell: false,
           edit: false,
           pending: new Set<string>(),
         })
-
         const projection = factory({
           sessionMessages: () => state.messages,
           status: () => state.status,
@@ -137,9 +192,7 @@ for (const factory of [createTimelineProjection, createReactiveTimelineProjectio
           editToolDefaultOpen: () => state.edit,
           pendingInputIDs: () => state.pending,
         })
-
         let previous: TimelineRow.TimelineRow[] | undefined
-
         const verify = () => {
           const full = Timeline.constructSessionMessageRows(
             state.messages,
@@ -149,7 +202,6 @@ for (const factory of [createTimelineProjection, createReactiveTimelineProjectio
             state.shell,
             state.edit,
           )
-
           previous = reuseTimelineRows(previous, full.rows)
           expect(projection.rows()).toEqual(previous)
           expect(projection.activeMessageID()).toBe(full.activeMessageID)
@@ -165,7 +217,6 @@ for (const factory of [createTimelineProjection, createReactiveTimelineProjectio
             expect(projection.rowByKey().get(TimelineRow.key(row))).toBe(projection.rows()[index])
           })
         }
-
         const change = (update: (message: SessionMessageAssistant) => void) => {
           setState(
             "messages",
@@ -176,7 +227,6 @@ for (const factory of [createTimelineProjection, createReactiveTimelineProjectio
           )
           verify()
         }
-
         verify()
         change((message) => {
           if (message.content[2].type === "text") message.content[2].text = "Split the context group"
@@ -193,7 +243,9 @@ for (const factory of [createTimelineProjection, createReactiveTimelineProjectio
         verify()
         change((message) => {
           if (message.content[1].type === "tool" && message.content[1].state.status === "completed")
-            message.content[1].state.metadata = { loaded: ["src/example.ts"] }
+            message.content[1].state.metadata = {
+              loaded: ["src/example.ts"],
+            }
         })
         change((message) => {
           if (message.content[3].type === "tool")
@@ -201,7 +253,12 @@ for (const factory of [createTimelineProjection, createReactiveTimelineProjectio
               status: "completed",
               input: {},
               metadata: {},
-              content: [{ type: "text", text: "ok" }],
+              content: [
+                {
+                  type: "text",
+                  text: "ok",
+                },
+              ],
             }
         })
         setState("shell", true)
@@ -212,7 +269,12 @@ for (const factory of [createTimelineProjection, createReactiveTimelineProjectio
               status: "completed",
               input: {},
               metadata: {},
-              content: [{ type: "text", text: "answered" }],
+              content: [
+                {
+                  type: "text",
+                  text: "answered",
+                },
+              ],
             }
         })
         change((message) => {
@@ -223,49 +285,98 @@ for (const factory of [createTimelineProjection, createReactiveTimelineProjectio
             state: {
               status: "completed",
               input: {},
-              metadata: { files: [{ status: "deleted" }] },
-              content: [{ type: "text", text: "edited" }],
+              metadata: {
+                files: [
+                  {
+                    status: "deleted",
+                  },
+                ],
+              },
+              content: [
+                {
+                  type: "text",
+                  text: "edited",
+                },
+              ],
             },
-            time: { created: 1 },
+            time: {
+              created: 1,
+            },
           })
         })
         setState("edit", true)
         verify()
         change((message) => {
           const tool = message.content.at(-1)
-
           if (tool?.type === "tool" && tool.state.status === "completed")
-            tool.state.metadata = { files: [{ status: "modified" }] }
+            tool.state.metadata = {
+              files: [
+                {
+                  status: "modified",
+                },
+              ],
+            }
         })
         change((message) => {
-          message.content.push({ type: "reasoning", text: "Working", time: { created: 3 } })
+          message.content.push({
+            type: "reasoning",
+            text: "Working",
+            time: {
+              created: 3,
+            },
+          })
         })
         expect(projection.rows().at(-1)?._tag).toBe("Thinking")
         change((message) => {
           const part = message.content.at(-1)
-
-          if (part?.type === "reasoning") part.time = { created: 3, completed: 4 }
+          if (part?.type === "reasoning")
+            part.time = {
+              created: 3,
+              completed: 4,
+            }
         })
         change((message) => {
-          message.retry = { attempt: 1, at: 3, error: { type: "Retry", message: "retry" } }
+          message.retry = {
+            attempt: 1,
+            at: 3,
+            error: {
+              type: "Retry",
+              message: "retry",
+            },
+          }
         })
         change((message) => {
           message.retry = undefined
-          message.error = { type: "Interrupted", message: "stopped" }
+          message.error = {
+            type: "Interrupted",
+            message: "stopped",
+          }
         })
         change((message) => {
-          message.error = { type: "Error", message: "failed" }
+          message.error = {
+            type: "Error",
+            message: "failed",
+          }
         })
         change((message) => {
           message.error = undefined
           message.time.completed = 5
         })
-        setState("status", { type: "idle" })
+        setState("status", {
+          type: "idle",
+        })
         verify()
         setState(
           "messages",
           produce((messages) =>
-            messages.unshift({ id: "user", type: "user", text: "Earlier page", time: { created: 0 } }),
+            messages.unshift({
+              id: "user",
+              type: "user",
+              text: "Earlier page",
+              time: {
+                created: 0,
+              },
+            }),
           ),
         )
         verify()
@@ -275,17 +386,40 @@ for (const factory of [createTimelineProjection, createReactiveTimelineProjectio
           "messages",
           produce((messages) =>
             messages.push(
-              { id: "notice", type: "synthetic", text: "hidden", time: { created: 6 } },
-              assistant("later", [{ type: "text", text: "Later work" }]),
+              {
+                id: "notice",
+                type: "synthetic",
+                text: "hidden",
+                time: {
+                  created: 6,
+                },
+              },
+              assistant("later", [
+                {
+                  type: "text",
+                  text: "Later work",
+                },
+              ]),
             ),
           ),
         )
         verify()
-        setState("messages", (message) => message.id === "notice", { description: "Visible notice" })
+        setState("messages", (message) => message.id === "notice", {
+          description: "Visible notice",
+        })
         verify()
         setState(
           "messages",
-          produce((messages) => messages.push({ id: "pending", type: "user", text: "Steer", time: { created: 8 } })),
+          produce((messages) =>
+            messages.push({
+              id: "pending",
+              type: "user",
+              text: "Steer",
+              time: {
+                created: 8,
+              },
+            }),
+          ),
         )
         setState("pending", new Set(["pending"]))
         verify()
@@ -299,11 +433,23 @@ for (const factory of [createTimelineProjection, createReactiveTimelineProjectio
         setState("messages", all)
         verify()
         change((message) => {
-          message.content = [{ type: "text", text: "Replacement" }]
+          message.content = [
+            {
+              type: "text",
+              text: "Replacement",
+            },
+          ]
         })
         setState("messages", [])
         verify()
-        setState("messages", [assistant("new-session", [{ type: "text", text: "New session" }])])
+        setState("messages", [
+          assistant("new-session", [
+            {
+              type: "text",
+              text: "New session",
+            },
+          ]),
+        ])
         verify()
         dispose()
       })

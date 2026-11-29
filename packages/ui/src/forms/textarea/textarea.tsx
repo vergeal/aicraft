@@ -14,7 +14,6 @@ export interface TextareaProps extends ComponentProps<"textarea"> {
 }
 export function Textarea({
   className,
-  classList,
   invalid,
   disabled,
   rows,
@@ -82,10 +81,7 @@ export function Textarea({
       data-disabled={disabled ? "" : undefined}
       data-invalid={invalid ? "" : undefined}
       data-auto-resize={autoResize ? "" : undefined}
-      className={clsx({
-        ...classList,
-        [className ?? ""]: !!className,
-      })}
+      className={clsx(className)}
       onInput={resize}
     >
       <textarea

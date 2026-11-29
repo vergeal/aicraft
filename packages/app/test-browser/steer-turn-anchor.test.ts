@@ -1,5 +1,6 @@
+/** @jsxImportSource react */
 import { expect, test } from "bun:test"
-import { createRoot } from "solid-js"
+import { createRoot } from "@aicraft/ui/react"
 import { Predicate } from "effect"
 import { createData } from "@aicraft/client/solid"
 import { Aicraft, type AicraftEvent, type SessionStatus } from "@aicraft/client/promise"
@@ -10,22 +11,28 @@ import { visibleTimelineMessages } from "../src/session/timeline/controller-proj
 // indicator must move to the steer's bubble, and the next step's first visible work (a tool call, before any
 // text body) must render under the steer, not under the previous user message.
 const sessionID = "ses_steer_anchor"
-
 function fixture() {
-  const listeners = new Set<Parameters<Parameters<typeof createData>[0]["event"]["listen"]>[0] extends infer H
-    ? H extends (event: infer E) => void
-      ? (event: E) => void
+  const listeners = new Set<
+    Parameters<Parameters<typeof createData>[0]["event"]["listen"]>[0] extends infer H
+      ? H extends (event: infer E) => void
+        ? (event: E) => void
+        : never
       : never
-    : never>()
+  >()
   const api = Aicraft.make({
     baseUrl: "http://aicraft.local",
     fetch: async (input, init) => {
       const request = input instanceof Request ? input : new Request(input, init)
-      return request.method === "GET" ? Response.json({ data: [] }) : Response.json({ data: {} })
+      return request.method === "GET"
+        ? Response.json({
+            data: [],
+          })
+        : Response.json({
+            data: {},
+          })
     },
   })
   let seq = 0
-
   return createRoot((dispose) => {
     const data = createData({
       api: () => api,
@@ -44,50 +51,98 @@ function fixture() {
         id: `evt_${seq}`,
         type,
         created: seq,
-        durable: { aggregateID: sessionID, seq, version: 1 },
-        data: { sessionID, ...payload },
+        durable: {
+          aggregateID: sessionID,
+          seq,
+          version: 1,
+        },
+        data: {
+          sessionID,
+          ...payload,
+        },
       } as AicraftEvent
-      listeners.forEach((listener) => (listener as (event: { name: string; details: AicraftEvent }) => void)({ name: event.type, details: event }))
+      listeners.forEach((listener) =>
+        (listener as (event: { name: string; details: AicraftEvent }) => void)({
+          name: event.type,
+          details: event,
+        }),
+      )
       return seq
     }
     const enqueue = (id: string, text: string, delivery: "steer" | "queue" = "steer") =>
-      emit("session.inbox.enqueued", { inboxID: id, item: { type: "user", delivery, payload: { text } } })
-    const deliver = (id: string) => emit("session.inbox.delivered", { inboxID: id })
+      emit("session.inbox.enqueued", {
+        inboxID: id,
+        item: {
+          type: "user",
+          delivery,
+          payload: {
+            text,
+          },
+        },
+      })
+    const deliver = (id: string) =>
+      emit("session.inbox.delivered", {
+        inboxID: id,
+      })
     const stepStarted = (assistantMessageID: string, started: number) =>
       emit("session.step.started", {
         assistantMessageID,
         started,
         agent: "build",
-        model: { id: "model", providerID: "provider" },
+        model: {
+          id: "model",
+          providerID: "provider",
+        },
       })
     const toolCall = (assistantMessageID: string, id: string, name: string) => {
-      emit("session.tool.input.started", { assistantMessageID, id, name })
-      emit("session.tool.called", { assistantMessageID, id, input: {} })
+      emit("session.tool.input.started", {
+        assistantMessageID,
+        id,
+        name,
+      })
+      emit("session.tool.called", {
+        assistantMessageID,
+        id,
+        input: {},
+      })
     }
     const textBody = (assistantMessageID: string, text: string) => {
-      emit("session.text.started", { assistantMessageID })
-      emit("session.text.delta", { assistantMessageID, delta: text })
+      emit("session.text.started", {
+        assistantMessageID,
+      })
+      emit("session.text.delta", {
+        assistantMessageID,
+        delta: text,
+      })
     }
     const stepEnded = (assistantMessageID: string) =>
-      emit("session.step.ended", { assistantMessageID, finish: "stop" })
+      emit("session.step.ended", {
+        assistantMessageID,
+        finish: "stop",
+      })
 
     // Mirrors the controller: inputs waiting behind delivered work never own a turn.
     const pendingInputIDs = () => {
       const pending = data.session.pending.list(sessionID)
-
       return new Set(
         pending.flatMap((item) =>
-          (item.type === "user" && item.delivery === "steer" && data.session.pending.status(sessionID, item.id) !== "starting") ||
+          (item.type === "user" &&
+            item.delivery === "steer" &&
+            data.session.pending.status(sessionID, item.id) !== "starting") ||
           item.type === "synthetic"
             ? [item.id]
             : [],
         ),
       )
     }
-
     const status = (): SessionStatus =>
-      data.session.status(sessionID) === "running" ? ({ type: "busy" } as SessionStatus) : ({ type: "idle" } as SessionStatus)
-
+      data.session.status(sessionID) === "running"
+        ? ({
+            type: "busy",
+          } as SessionStatus)
+        : ({
+            type: "idle",
+          } as SessionStatus)
     const view = () =>
       Timeline.constructSessionMessageRows(
         visibleTimelineMessages(data.session.message.list(sessionID), data.session.pending.list(sessionID), undefined),
@@ -95,19 +150,29 @@ function fixture() {
         status(),
         pendingInputIDs(),
       )
-
     const ownerOf = (assistantMessageID: string) =>
       view().rows.find((row) => {
         if (!Predicate.isTagged(row, "AssistantPart")) return false
         const group = row.group
-
-        return group.type === "part" ? group.ref.messageID === assistantMessageID : group.refs.some((ref) => ref.messageID === assistantMessageID)
+        return group.type === "part"
+          ? group.ref.messageID === assistantMessageID
+          : group.refs.some((ref) => ref.messageID === assistantMessageID)
       })
-
-    return { data, dispose, seq: () => seq, enqueue, deliver, stepStarted, toolCall, textBody, stepEnded, view, ownerOf }
+    return {
+      data,
+      dispose,
+      seq: () => seq,
+      enqueue,
+      deliver,
+      stepStarted,
+      toolCall,
+      textBody,
+      stepEnded,
+      view,
+      ownerOf,
+    }
   })
 }
-
 test("a steer waiting behind running work keeps the anchor on the previous turn", () => {
   const setup = fixture()
   try {
@@ -125,7 +190,6 @@ test("a steer waiting behind running work keeps the anchor on the previous turn"
     setup.dispose()
   }
 })
-
 test("the delivered steer owns the next step from its first visible tool call", () => {
   const setup = fixture()
   try {
@@ -141,7 +205,6 @@ test("the delivered steer owns the next step from its first visible tool call", 
     // Step boundary: the server promotes the steer before the next stream call.
     setup.deliver("u2")
     expect(setup.view().activeMessageID).toBe("u2")
-
     setup.stepStarted("a2", setup.seq() + 1)
     setup.toolCall("a2", "t2", "grep")
 

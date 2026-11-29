@@ -1,8 +1,7 @@
 /** @jsxImportSource react */
 import { useDialog } from "@aicraft/ui/context/dialog"
 import { useEffect, useMemo } from "react"
-import { Accessor } from "@aicraft/ui/react"
-import { createStore } from "@aicraft/ui/react"
+import { Accessor, createStore } from "@aicraft/ui/react"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useTabs } from "@/shell/tabs/tabs"
 import { useGlobal, useServerCtx } from "@/runtime/server/runtime"

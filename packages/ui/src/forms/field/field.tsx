@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
-import { ComponentProps, createContext, useContext, useEffect, useId } from "react"
+import { ComponentProps, createContext, useContext, useEffect, useId, useState } from "react"
 import { ParentProps } from "@aicraft/ui/react"
 import { Tooltip } from "@aicraft/ui/tooltip"
 type FieldContextValue = {
@@ -31,7 +31,7 @@ const CONTROL_SELECTOR = [
 export interface FieldProps extends ComponentProps<"div"> {
   invalid?: boolean
 }
-function FieldRoot({ invalid, className, classList, children, ...rest }: ParentProps<FieldProps>) {
+function FieldRoot({ invalid, className, children, ...rest }: ParentProps<FieldProps>) {
   const controlId = `field-control-${useId()}`
   const labelId = `field-label-${useId()}`
   const prefixId = `field-prefix-${useId()}`
@@ -96,10 +96,7 @@ function FieldRoot({ invalid, className, classList, children, ...rest }: ParentP
         ref={rootRef}
         data-component="field-v2"
         data-invalid={invalid ? "" : undefined}
-        className={clsx({
-          ...classList,
-          [className ?? ""]: !!className,
-        })}
+        className={clsx(className)}
       >
         {children}
       </div>
@@ -122,7 +119,7 @@ export interface FieldLabelProps extends ComponentProps<"label"> {
   /** When set, shows the info icon with a tooltip containing this text. */
   tooltip?: string
 }
-function FieldLabel({ className, classList, children, tooltip, ...rest }: ParentProps<FieldLabelProps>) {
+function FieldLabel({ className, children, tooltip, ...rest }: ParentProps<FieldLabelProps>) {
   const field = useField()
   return (
     <label
@@ -130,10 +127,7 @@ function FieldLabel({ className, classList, children, tooltip, ...rest }: Parent
       id={field.labelId}
       htmlFor={field.controlId}
       data-slot="field-v2-label"
-      className={clsx({
-        ...classList,
-        [className ?? ""]: !!className,
-      })}
+      className={clsx(className)}
     >
       <span data-slot="field-v2-label-text">{children}</span>
       {tooltip && (
@@ -151,7 +145,7 @@ function FieldLabel({ className, classList, children, tooltip, ...rest }: Parent
     </label>
   )
 }
-function FieldPrefix({ className, classList, children, ...rest }: ParentProps<ComponentProps<"div">>) {
+function FieldPrefix({ className, children, ...rest }: ParentProps<ComponentProps<"div">>) {
   const field = useField()
   useEffect(() => {
     field.registerPrefix()
@@ -164,16 +158,13 @@ function FieldPrefix({ className, classList, children, ...rest }: ParentProps<Co
       {...rest}
       id={field.prefixId}
       data-slot="field-v2-prefix"
-      className={clsx({
-        ...classList,
-        [className ?? ""]: !!className,
-      })}
+      className={clsx(className)}
     >
       {children}
     </div>
   )
 }
-function FieldSuffix({ className, classList, children, ...rest }: ParentProps<ComponentProps<"div">>) {
+function FieldSuffix({ className, children, ...rest }: ParentProps<ComponentProps<"div">>) {
   const field = useField()
   useEffect(() => {
     field.registerSuffix()
@@ -186,10 +177,7 @@ function FieldSuffix({ className, classList, children, ...rest }: ParentProps<Co
       {...rest}
       id={field.suffixId}
       data-slot="field-v2-suffix"
-      className={clsx({
-        ...classList,
-        [className ?? ""]: !!className,
-      })}
+      className={clsx(className)}
     >
       {children}
     </div>
@@ -197,15 +185,12 @@ function FieldSuffix({ className, classList, children, ...rest }: ParentProps<Co
 }
 
 /** Optional layout wrapper around the control. */
-function FieldControl({ className, classList, children, ...rest }: ParentProps<ComponentProps<"div">>) {
+function FieldControl({ className, children, ...rest }: ParentProps<ComponentProps<"div">>) {
   return (
     <div
       {...rest}
       data-slot="field-v2-control"
-      className={clsx({
-        ...classList,
-        [className ?? ""]: !!className,
-      })}
+      className={clsx(className)}
     >
       {children}
     </div>

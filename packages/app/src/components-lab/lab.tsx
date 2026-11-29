@@ -1,16 +1,14 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
-import { ErrorBoundary } from "@aicraft/ui/react"
+import { ErrorBoundary, createRoot, createStore } from "@aicraft/ui/react"
 import { useSearchParams } from "react-router"
 import { JSX, useEffect, useMemo, createElement } from "react"
-import { createRoot, ErrorBoundary } from "@aicraft/ui/react"
-import { createStore, ErrorBoundary } from "@aicraft/ui/react"
 import { DialogProvider } from "@aicraft/ui/context/dialog"
 import { useTheme } from "@aicraft/ui/theme"
 import { motionGlobals, motionTuning } from "@aicraft/ui/motion-tuning"
 import { choice, defineControls, matchesCombo, toolbar, type Field } from "knobs"
 import { canvas, commandPalette, restyle, split, toast, type CommandPalette } from "knobs/ui"
-import { Tree } from "knobs/ui/solid"
+import { Tree } from "knobs/ui/react"
 import { useLanguage } from "@/runtime/i18n/language"
 import { CommentsProvider } from "@/composer/comments"
 import { ComposerPersistenceProvider } from "@/composer/persistence"
@@ -326,7 +324,7 @@ export default function ComponentsLab() {
   }, [])
   return (
     <SessionRouteFrame padded>
-      <div ref={element} data-component="components-lab" className="min-h-0 flex-1" />
+      <div ref={(el) => { if (el) element = el }} data-component="components-lab" className="min-h-0 flex-1" />
     </SessionRouteFrame>
   )
 }
@@ -641,7 +639,7 @@ function folder(entries: LabEntry[], path: string[]): Row[] {
   ].toSorted((a, b) => a.label.localeCompare(b.label))
 }
 
-// knobs' split takes each pane's content as a node; Solid keeps it reactive where it sits.
+// knobs' split takes each pane's content as a node; React re-renders it where it sits.
 /** The library's stories on a canvas that pans and zooms, each in its first state; clicking one opens it on its own. */
 function Grid(props: { entries: LabEntry[]; scheme: "dark" | "light"; onOpen: (file: string) => void }) {
   const language = useLanguage()
@@ -703,7 +701,7 @@ function Grid(props: { entries: LabEntry[]; scheme: "dark" | "light"; onOpen: (f
       }
     }, [])
   }, [])
-  return <div ref={element} className="size-full" />
+  return <div ref={(el) => { if (el) element = el }} className="size-full" />
 }
 
 // A story's first state at its natural size, holding its own dialogs as the stage does.

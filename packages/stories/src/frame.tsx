@@ -1,7 +1,6 @@
 /** @jsxImportSource react */
 import { JSX, useEffect, createElement } from "react"
-import { Component } from "@aicraft/ui/react"
-import { render } from "@aicraft/ui/react"
+import { Component, render } from "@aicraft/ui/react"
 import { DialogProvider } from "@aicraft/ui/context/dialog"
 import { ThemeProvider, useTheme, type ColorScheme } from "@aicraft/ui/theme"
 import { Font } from "@aicraft/ui/font"

@@ -1,7 +1,7 @@
+/** @jsxImportSource react */
 import { MainSurface, Style } from "@aicraft/aix/gui"
 import type { Context } from "@aicraft/aix/gui"
 import { Schema } from "effect"
-import { createSignal } from "solid-js"
 import { ChatIpc } from "./contract.js"
 import { text } from "./i18n.js"
 import { ChatPage } from "./page.js"
@@ -9,7 +9,9 @@ import { css } from "./styles.js"
 import { RAIL_DEFAULT } from "./util.js"
 
 /** 左栏宽度：拖动分隔线改，窗口记住上次的值。 */
-const Layout = Schema.Struct({ listWidth: Schema.Number })
+const Layout = Schema.Struct({
+  listWidth: Schema.Number,
+})
 
 /**
  * 聊天主界面：注册为一级导航页 `/plugins/<plugin>/chat`。
@@ -20,15 +22,19 @@ const Layout = Schema.Struct({ listWidth: Schema.Number })
 export function registerChat(ctx: Context) {
   ctx.add(Style, css)
   const client = ctx.main(ChatIpc)
-  const layout = ctx.storage.store("layout", { schema: Layout, initial: { listWidth: RAIL_DEFAULT } })
+  const layout = ctx.storage.store("layout", {
+    schema: Layout,
+    initial: {
+      listWidth: RAIL_DEFAULT,
+    },
+  })
   // 拖动中的宽度只留在内存里，松手才写盘，免得每一帧都写一次存储。
   const [dragWidth, setDragWidth] = createSignal<number>()
-  const listWidth = () => dragWidth() ?? layout.value?.listWidth ?? RAIL_DEFAULT
+  const listWidth = () => dragWidth ?? layout.value?.listWidth ?? RAIL_DEFAULT
 
   // 整页视图（登录、空态、错误）铺的是纸张底色；窗口顶栏必须跟着换色，
   // 否则顶栏是左栏的深灰、页面是纸色，看起来像两套界面拼在一起。
   const [fullPage, setFullPage] = createSignal(false)
-
   ctx.add(MainSurface, {
     id: "chat",
     get title() {
@@ -43,8 +49,10 @@ export function registerChat(ctx: Context) {
       // 整页视图没有左栏，顶栏换成页面的纸张色，读起来才是同一张纸。
       const paper = dark ? "#1a1e23" : "#ffffff"
       const chrome = dark ? "#0d1013" : "#f3f5f7"
-
-      return { background: fullPage() ? paper : chrome, foreground: dark ? "#e3e8ed" : "#1b2430" }
+      return {
+        background: fullPage ? paper : chrome,
+        foreground: dark ? "#e3e8ed" : "#1b2430",
+      }
     },
     render: () => (
       <ChatPage
@@ -53,9 +61,12 @@ export function registerChat(ctx: Context) {
         listWidth={listWidth}
         onListWidth={(width) => setDragWidth(width)}
         onListWidthEnd={() => {
-          const width = dragWidth()
+          const width = dragWidth
           setDragWidth(undefined)
-          if (width !== undefined) layout.set({ listWidth: width })
+          if (width !== undefined)
+            layout.set({
+              listWidth: width,
+            })
         }}
         onFullPage={(value) => setFullPage(value)}
       />

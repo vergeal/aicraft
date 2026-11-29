@@ -32,7 +32,6 @@ export interface TextInputProps extends Omit<ComponentProps<"input">, "type"> {
 }
 export function TextInput({
   className,
-  classList,
   leadingIcon,
   trailing,
   showCopyButton,
@@ -59,10 +58,7 @@ export function TextInput({
       data-appearance={appearance ?? "base"}
       data-surface={surface ?? "base"}
       data-leading-icon={leadingIcon ? "" : undefined}
-      className={clsx({
-        ...classList,
-        [className ?? ""]: !!className,
-      })}
+      className={clsx(className)}
     >
       <div data-slot="text-input-v2-value">
         {leadingIcon && <span data-slot="text-input-v2-leading-icon">{leadingIcon}</span>}

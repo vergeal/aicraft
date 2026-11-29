@@ -89,7 +89,7 @@ export function DialogBetaNotes(props: {
       </DialogHeader>
       <DialogBody className="min-h-0">
         <div
-          ref={list}
+          ref={(el) => { if (el) list = el }}
           className="flex max-h-[min(calc(100vh-220px),440px)] flex-col gap-6 overflow-y-auto px-4 pb-2"
           style={{
             "mask-image":
@@ -163,7 +163,7 @@ export function Visual(props: { visual: NonNullable<BetaNote["visual"]>; label?:
     }, [])
   }, [])
   return (
-    <span ref={frame} className="block h-9 w-[120px] shrink-0 rounded-[6px] bg-current/[0.05] text-v2-icon-icon-base">
+    <span ref={(el) => { if (el) frame = el }} className="block h-9 w-[120px] shrink-0 rounded-[6px] bg-current/[0.05] text-v2-icon-icon-base">
       {color && (
         <img
           src={visualSource(props.visual, {

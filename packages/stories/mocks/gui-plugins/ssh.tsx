@@ -1,7 +1,8 @@
+/** @jsxImportSource react */
 import { useDialog } from "@aicraft/ui/context/dialog"
 import { showToast } from "@aicraft/ui/toast"
-import { createContext, createEffect, createSignal, For, onCleanup, Show, untrack, useContext } from "solid-js"
-import type { ParentProps } from "solid-js"
+import { createContext, useContext, useEffect } from "react"
+import { ParentProps } from "@aicraft/ui/react"
 import { HomeProjectsView, type HomeProjectsViewProps } from "@/home/projects/view"
 import { PluginHostProvider, usePluginHost, type HostApiFactories } from "@/runtime/plugin/host"
 import { Contribution, PluginStyles } from "@/runtime/plugin/render"
@@ -18,7 +19,6 @@ import { DialogSsh } from "../../../gui-plugins/src/ssh/dialog"
 import { createSshController } from "../../../gui-plugins/src/ssh/state"
 import { createStoryHostApis } from "../../src/plugin"
 // Settings rows render inside the app's settings page, which brings these styles.
-import "@/settings/settings.css"
 
 // The app API the SSH dialog stories were written against, before SSH moved into its GUI plugin. The SSH
 // plugin's renderer runs in the app's plugin host; only its main process and the HostApis it reads are
@@ -26,7 +26,9 @@ import "@/settings/settings.css"
 
 export { useLanguage }
 export type { SshItem }
-export type SshState = { servers: readonly SshItem[] }
+export type SshState = {
+  servers: readonly SshItem[]
+}
 export type SshPlatform = {
   getState(): Promise<SshState>
   subscribe(callback: (state: SshState) => void): () => void
@@ -40,13 +42,17 @@ export type SshPlatform = {
   openConfig(): Promise<void>
 }
 type SshIpc = IpcClient<(typeof Ssh)["spec"]>
-
 const plugin = builtins.find((definition) => definition.id === "ssh")!
 const none = new Set<string>()
 const SshPlatformContext = createContext<SshPlatform>()
 const SshIpcContext = createContext<SshIpc>()
-
-function StoryPlatformProvider(props: ParentProps<{ value: Platform & { sshServers?: SshPlatform } }>) {
+function StoryPlatformProvider(
+  props: ParentProps<{
+    value: Platform & {
+      sshServers?: SshPlatform
+    }
+  }>,
+) {
   return (
     <SshPlatformContext.Provider value={props.value.sshServers}>
       <PlatformProvider value={props.value}>{props.children}</PlatformProvider>
@@ -56,12 +62,20 @@ function StoryPlatformProvider(props: ParentProps<{ value: Platform & { sshServe
 
 // Stands in for the SSH plugin's main entry: the story's platform fixture answers the Ipc.
 function createSshMain(platform: SshPlatform): SshIpc {
-  const [state, setState] = createSignal<{ servers: readonly SshItem[]; revision: number }>()
+  const [state, setState] = createSignal<{
+    servers: readonly SshItem[]
+    revision: number
+  }>()
   const publish = (next: SshState) =>
-    setState((current) => ({ servers: next.servers, revision: (current?.revision ?? 0) + 1 }))
+    setState((current) => ({
+      servers: next.servers,
+      revision: (current?.revision ?? 0) + 1,
+    }))
   void platform.getState().then(publish)
-  onCleanup(platform.subscribe(publish))
-  const revision = () => state()?.revision ?? 0
+  useEffect(() => {
+    return platform.subscribe(publish)
+  }, [])
+  const revision = () => state?.revision ?? 0
   return {
     state,
     on: () => () => {},
@@ -71,7 +85,7 @@ function createSshMain(platform: SshPlatform): SshIpc {
     resolve: (input) => platform.resolve(input.id),
     // Main answers only the challenge the server is waiting on: a confirmation with "yes", a secret with a value.
     respond: (input) => {
-      const prompt = state()?.servers.find((item) => item.config.id === input.id)?.prompt
+      const prompt = state?.servers.find((item) => item.config.id === input.id)?.prompt
       if (prompt?.id !== input.prompt || !(prompt.confirm ? input.value === "yes" : input.value))
         return Promise.resolve()
       return platform.respond(input.id, input.prompt, input.value)
@@ -80,7 +94,6 @@ function createSshMain(platform: SshPlatform): SshIpc {
     forget: (input) => platform.forget(input.id),
   }
 }
-
 export function SshProvider(props: ParentProps) {
   const platform = useContext(SshPlatformContext)
   const ipc = platform && createSshMain(platform)
@@ -95,7 +108,12 @@ export function SshProvider(props: ParentProps) {
       definitions={() => [plugin]}
       disabled={() => none}
       // The SSH plugin's renderer reads no other HostApi in these stories.
-      apis={{ ...apis, layout: () => layout } as HostApiFactories}
+      apis={
+        {
+          ...apis,
+          layout: () => layout,
+        } as HostApiFactories
+      }
       // The stories have no app interface to wait for: a dialog shows at once.
       whenMounted={(run) => {
         run()
@@ -116,11 +134,10 @@ function SshHost(props: ParentProps) {
   return (
     <PluginServersProvider>
       <PluginStyles />
-      <Show when={host.status(plugin.id) === "active"}>{props.children}</Show>
+      {host.status(plugin.id) === "active" && props.children}
     </PluginServersProvider>
   )
 }
-
 export function useSsh() {
   const ipc = useContext(SshIpcContext)
   const servers = usePluginServers()
@@ -133,11 +150,9 @@ export function useSsh() {
     connect: (config: SshConfig) => void entry(config.id)?.connect?.(),
   }
 }
-
 export function useSshAuthenticate() {
   return ServerConnection.authenticate
 }
-
 function StoryDialogSsh(props: { config?: SshConfig; connect?: boolean }) {
   if (props.config) return <PresetDialogSsh config={props.config} connect={props.connect} />
   return <AddDialogSsh />
@@ -147,16 +162,18 @@ function StoryDialogSsh(props: { config?: SshConfig; connect?: boolean }) {
 function AddDialogSsh() {
   const dialog = useDialog()
   const items = useServerAddItems()
-  const state = { opened: false }
-  createEffect(() => {
+  const state = {
+    opened: false,
+  }
+  useEffect(() => {
     const item = items()[0]
     if (!item || state.opened) return
     state.opened = true
-    untrack(() => {
+    ;(() => {
       dialog.close()
       item.run("")
-    })
-  })
+    })()
+  }, [])
   return null
 }
 
@@ -170,7 +187,11 @@ function PresetDialogSsh(props: { config: SshConfig; connect?: boolean }) {
     api: () => ipc,
     // The stand-in main publishes an attempt's state before `start` resolves.
     refresh: () => Promise.resolve(),
-    error: () => showToast({ variant: "error", title: language.t("common.requestFailed") }),
+    error: () =>
+      showToast({
+        variant: "error",
+        title: language.t("common.requestFailed"),
+      }),
   })
   return (
     <Contribution plugin={plugin.id}>
@@ -178,7 +199,6 @@ function PresetDialogSsh(props: { config: SshConfig; connect?: boolean }) {
     </Contribution>
   )
 }
-
 namespace StoryServerConnection {
   export type Ssh = {
     type: "ssh"
@@ -195,7 +215,9 @@ namespace StoryServerConnection {
 
 // The home list shows the server the SSH plugin contributes for each story server.
 function StoryHomeProjectsView(
-  props: Omit<HomeProjectsViewProps, "servers"> & { servers: StoryServerConnection.Ssh[] },
+  props: Omit<HomeProjectsViewProps, "servers"> & {
+    servers: StoryServerConnection.Ssh[]
+  },
 ) {
   const servers = usePluginServers()
   return (
@@ -214,11 +236,15 @@ function StoryHomeProjectsView(
 export function SshConnectionPanel(props: { item: SshItem; pending?: boolean; onReconnect: () => void }) {
   const servers = usePluginServers()
   return (
-    <Show when={servers.entry(`ssh:${props.item.config.id}`)}>
-      {(source) => (
-        <Contribution plugin={source().plugin}>{() => source().entry.cover?.({ tab: "story" })}</Contribution>
-      )}
-    </Show>
+    servers.entry(`ssh:${props.item.config.id}`) && (
+      <Contribution plugin={servers.entry(`ssh:${props.item.config.id}`).plugin}>
+        {() =>
+          servers.entry(`ssh:${props.item.config.id}`).entry.cover?.({
+            tab: "story",
+          })
+        }
+      </Contribution>
+    )
   )
 }
 
@@ -235,9 +261,8 @@ export function SshServerSettings(props: { filter: string; id?: string; domain: 
           item.entry.name.toLowerCase().includes(props.filter.toLowerCase()),
       )
       .map((item) => ServerConnection.Key.make(item.key))
-  return <For each={keys()}>{(key) => <PluginServerRow server={key} controller={props.domain} />}</For>
+  return keys().map((key) => <PluginServerRow server={key} controller={props.domain} />)
 }
-
 export {
   StoryDialogSsh as DialogSsh,
   StoryHomeProjectsView as HomeProjectsView,

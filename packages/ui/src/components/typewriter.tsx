@@ -45,11 +45,11 @@ export const Typewriter = <T extends ValidComponent = "p">(props: { text?: strin
       class: props.class,
     },
     <>
-      {store.displayed}
-      {store.cursor && (
+      {snapshot(store).displayed}
+      {snapshot(store).cursor && (
         <span
           className={clsx({
-            "blinking-cursor": !store.typing,
+            "blinking-cursor": !snapshot(store).typing,
           })}
         >
           │

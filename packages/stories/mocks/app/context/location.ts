@@ -1,8 +1,11 @@
-import { createComponent, createContext, useContext, type ParentProps } from "solid-js"
-
+/** @jsxImportSource react */
+import { createContext, useContext } from "react"
+import { ParentProps } from "@aicraft/ui/react"
 type WorkspaceLocation = {
   directory: string
-  ref: { directory: string }
+  ref: {
+    directory: string
+  }
   current: undefined
   error: undefined
   event: {
@@ -10,11 +13,12 @@ type WorkspaceLocation = {
     listen: () => () => undefined
   }
 }
-
 function makeLocation(directory: string): WorkspaceLocation {
   return {
     directory,
-    ref: { directory },
+    ref: {
+      directory,
+    },
     current: undefined,
     error: undefined,
     event: {
@@ -23,18 +27,17 @@ function makeLocation(directory: string): WorkspaceLocation {
     },
   }
 }
-
 const defaultLocation = makeLocation("/tmp/story")
-
 const LocationContext = createContext<() => WorkspaceLocation>()
-
 export function useWorkspaceLocation() {
   return useContext(LocationContext) ?? (() => defaultLocation)
 }
-
-export function LocationProvider(props: ParentProps<{ directory?: string }>) {
+export function LocationProvider(
+  props: ParentProps<{
+    directory?: string
+  }>,
+) {
   const accessor = () => (props.directory ? makeLocation(props.directory) : defaultLocation)
-
   return createComponent(LocationContext.Provider, {
     value: accessor,
     get children() {

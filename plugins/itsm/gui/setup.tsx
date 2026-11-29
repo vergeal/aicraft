@@ -1,4 +1,5 @@
-import { createEffect, createSignal, Show } from "solid-js"
+/** @jsxImportSource react */
+import { useEffect } from "react"
 import { Command, MainSurface, Plugin, SettingsPage, Style } from "@aicraft/aix/gui"
 import { uuid } from "@aicraft/util/uuid"
 import { ItsmContract } from "../src/contract.js"
@@ -27,11 +28,9 @@ export const setup: Plugin.Setup<typeof definition> = (ctx) => {
       .find((item) => item?.builtin || item?.local)
   const rpc = () => server()?.client.rpc(ItsmContract.Definition)
   const browser = () => ctx.main(ItsmBrowser)
-
   const [snapshot, setSnapshot] = createSignal<Snapshot | null>(null)
   const [loading, setLoading] = createSignal(true)
   const [failed, setFailed] = createSignal(false)
-
   let generation = 0
   const refresh = async () => {
     const client = rpc()
@@ -54,20 +53,16 @@ export const setup: Plugin.Setup<typeof definition> = (ctx) => {
       if (ticket === generation) setLoading(false)
     }
   }
-
-  createEffect(() => {
+  useEffect(() => {
     server()?.id
     void refresh()
-  })
-
+  }, [])
   const now = () => new Date().toISOString()
-
   const requireRpc = () => {
     const client = rpc()
     if (!client) throw new Error(ctx.t("settings.failed"))
     return client
   }
-
   const addAccount = async (label: string) => {
     const client = requireRpc()
     const id = `acc_${uuid()}`
@@ -83,20 +78,26 @@ export const setup: Plugin.Setup<typeof definition> = (ctx) => {
     await refresh()
     return saved.account
   }
-
   const removeAccount = async (account: Account) => {
-    await requireRpc().removeAccount({ id: account.id })
+    await requireRpc().removeAccount({
+      id: account.id,
+    })
     await refresh()
   }
-
   const importCookies = async (account: Account) => {
     const result = await browser().importCookies(
       {
         accountId: account.id,
         partition: account.profileDir,
-        ...(account.chromeProfile.length > 0 ? { chromeProfile: account.chromeProfile } : {}),
+        ...(account.chromeProfile.length > 0
+          ? {
+              chromeProfile: account.chromeProfile,
+            }
+          : {}),
       },
-      { signal: ctx.signal },
+      {
+        signal: ctx.signal,
+      },
     )
     if (!result.ok) throw new Error(result.reason ?? ctx.t("settings.account.import.failed"))
     const profile =
@@ -104,27 +105,31 @@ export const setup: Plugin.Setup<typeof definition> = (ctx) => {
         ? account.chromeProfile
         : result.profiles[0]
     if (profile) {
-      await requireRpc().saveAccount({ ...account, chromeProfile: profile, lastUsedAt: now() })
+      await requireRpc().saveAccount({
+        ...account,
+        chromeProfile: profile,
+        lastUsedAt: now(),
+      })
       await refresh()
     }
-    return ctx.t("settings.account.import.ok", { count: result.imported })
+    return ctx.t("settings.account.import.ok", {
+      count: result.imported,
+    })
   }
-
   const saveSettings = async (settings: Settings) => {
     await requireRpc().saveSettings(settings)
     await refresh()
   }
-
   const saveTemplate = async (template: Template) => {
     await requireRpc().saveTemplate(template)
     await refresh()
   }
-
   const removeTemplate = async (template: Template) => {
-    await requireRpc().removeTemplate({ id: template.id })
+    await requireRpc().removeTemplate({
+      id: template.id,
+    })
     await refresh()
   }
-
   const saveCatalog = async (catalog: ServiceCatalog) => {
     await requireRpc().saveCatalog(catalog)
     await refresh()
@@ -138,85 +143,82 @@ export const setup: Plugin.Setup<typeof definition> = (ctx) => {
     const client = server()?.client
     if (!client) throw new Error(ctx.t("release.ai.failed"))
     const generated = await client.experimental.generate.text(
-      { prompt: releasePrompt(input.change, input.context) },
-      { signal: ctx.signal },
+      {
+        prompt: releasePrompt(input.change, input.context),
+      },
+      {
+        signal: ctx.signal,
+      },
     )
     return parseReleaseDraft(generated.text)
   }
-
-  const saveAnswers = async (
-    templateId: string,
-    accountId: string,
-    values: Readonly<Record<string, AnswerValue>>,
-  ) => {
-    await requireRpc().saveAnswers({ templateId, accountId, values, updatedAt: now() })
+  const saveAnswers = async (templateId: string, accountId: string, values: Readonly<Record<string, AnswerValue>>) => {
+    await requireRpc().saveAnswers({
+      templateId,
+      accountId,
+      values,
+      updatedAt: now(),
+    })
     await refresh()
   }
-
   const recordRun = async (run: Run) => {
     await requireRpc().recordRun(run)
     await refresh()
   }
-
   const clearHistory = async () => {
     await requireRpc().clearHistory({})
     await refresh()
   }
-
   const openWorkbench = () => {
     window.history.pushState({}, "", route(ctx.id))
     window.dispatchEvent(new PopStateEvent("popstate"))
   }
-
   const profileOf = (account: Account) =>
     account.chromeProfile.length > 0
-      ? ctx.t("settings.profile", { profile: account.chromeProfile })
+      ? ctx.t("settings.profile", {
+          profile: account.chromeProfile,
+        })
       : ctx.t("settings.profile.manual")
-
-  const Page = () => (
-    <Show
-      when={snapshot()}
-      fallback={
-        <Show when={!loading() && failed()}>
-          <ctx.ui.SettingsLayout title={ctx.t("settings.title")} description={ctx.t("settings.description")}>
-            <ctx.ui.SettingsSection title={ctx.t("settings.failed")}>
-              <ctx.ui.SettingsRow
-                id="itsm-settings-failed"
-                title={ctx.t("settings.failed")}
-                description={ctx.t("settings.failed.hint")}
-              >
-                <ctx.ui.Button variant="neutral" icon="refresh" onClick={() => void refresh()}>
-                  {ctx.t("common.retry")}
-                </ctx.ui.Button>
-              </ctx.ui.SettingsRow>
-            </ctx.ui.SettingsSection>
-          </ctx.ui.SettingsLayout>
-        </Show>
-      }
-    >
-      {(value) => (
-        <AccountSettings
-          accounts={value().accounts}
-          settings={value().settings}
-          profileOf={profileOf}
-          onAddAccount={async (label) => {
-            await addAccount(label)
-          }}
-          onRemoveAccount={async (account) => {
-            await removeAccount(account)
-          }}
-          onImport={async (account) => {
-            ctx.toast.show({ title: await importCookies(account), variant: "success" })
-          }}
-          onSaveSettings={saveSettings}
-          onOpenWorkbench={openWorkbench}
-        />
-      )}
-    </Show>
-  )
-
+  const Page = () =>
+    snapshot ? (
+      <AccountSettings
+        accounts={snapshot.accounts}
+        settings={snapshot.settings}
+        profileOf={profileOf}
+        onAddAccount={async (label) => {
+          await addAccount(label)
+        }}
+        onRemoveAccount={async (account) => {
+          await removeAccount(account)
+        }}
+        onImport={async (account) => {
+          ctx.toast.show({
+            title: await importCookies(account),
+            variant: "success",
+          })
+        }}
+        onSaveSettings={saveSettings}
+        onOpenWorkbench={openWorkbench}
+      />
+    ) : (
+      !loading &&
+      failed && (
+        <ctx.ui.SettingsLayout title={ctx.t("settings.title")} description={ctx.t("settings.description")}>
+          <ctx.ui.SettingsSection title={ctx.t("settings.failed")}>
+            <ctx.ui.SettingsRow
+              id="itsm-settings-failed"
+              title={ctx.t("settings.failed")}
+              description={ctx.t("settings.failed.hint")}
+            >
+              <ctx.ui.Button variant="neutral" icon="refresh" onClick={() => void refresh()}>
+                {ctx.t("common.retry")}
+              </ctx.ui.Button>
+            </ctx.ui.SettingsRow>
+          </ctx.ui.SettingsSection>
+        </ctx.ui.SettingsLayout>
+      )
+    )
   ctx.add(Style, styles)
-
   ctx.add(MainSurface, {
     id: "new",
     icon: "file-document",
@@ -245,7 +247,6 @@ export const setup: Plugin.Setup<typeof definition> = (ctx) => {
       />
     ),
   })
-
   ctx.add(Command, {
     id: "new",
     keywords: "itsm ticket 工单 长虹 堡垒机 发版",
@@ -257,7 +258,6 @@ export const setup: Plugin.Setup<typeof definition> = (ctx) => {
     },
     run: openWorkbench,
   })
-
   ctx.add(SettingsPage, {
     id: "itsm",
     icon: "file-document",
@@ -272,8 +272,16 @@ export const setup: Plugin.Setup<typeof definition> = (ctx) => {
           description: ctx.t("settings.description"),
           keywords: "itsm ticket 工单 堡垒机 发版 账号",
         },
-        { id: "itsm-account-add", title: ctx.t("settings.account.add"), description: ctx.t("settings.accounts.hint") },
-        { id: "itsm-portal", title: ctx.t("settings.portal"), description: ctx.t("settings.portal.hint") },
+        {
+          id: "itsm-account-add",
+          title: ctx.t("settings.account.add"),
+          description: ctx.t("settings.accounts.hint"),
+        },
+        {
+          id: "itsm-portal",
+          title: ctx.t("settings.portal"),
+          description: ctx.t("settings.portal.hint"),
+        },
         {
           id: "itsm-ask-defaults",
           title: ctx.t("settings.answers.ask"),
@@ -305,15 +313,31 @@ function parseReleaseDraft(text: string) {
   const fenced = /```(?:json)?\s*([\s\S]*?)```/i.exec(text)?.[1] ?? text
   const start = fenced.indexOf("{")
   const end = fenced.lastIndexOf("}")
-  if (start < 0 || end <= start) return { title: "", plan: "", rollback: "" }
+  if (start < 0 || end <= start)
+    return {
+      title: "",
+      plan: "",
+      rollback: "",
+    }
   try {
     const parsed: unknown = JSON.parse(fenced.slice(start, end + 1))
     const field = (key: string) =>
-      typeof parsed === "object" && parsed !== null && key in parsed && typeof parsed[key as keyof typeof parsed] === "string"
+      typeof parsed === "object" &&
+      parsed !== null &&
+      key in parsed &&
+      typeof parsed[key as keyof typeof parsed] === "string"
         ? (parsed[key as keyof typeof parsed] as string)
         : ""
-    return { title: field("title"), plan: field("plan"), rollback: field("rollback") }
+    return {
+      title: field("title"),
+      plan: field("plan"),
+      rollback: field("rollback"),
+    }
   } catch {
-    return { title: "", plan: "", rollback: "" }
+    return {
+      title: "",
+      plan: "",
+      rollback: "",
+    }
   }
 }

@@ -1,8 +1,7 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
-import { SVGAttributes } from "react"
+import { SVGAttributes, useEffect, useId, useMemo } from "react"
 import { Component } from "@aicraft/ui/react"
-import { useEffect, useId, useMemo, SVGAttributes } from "react"
 import type { IconName } from "./file-icons/types"
 export type FileIconProps = SVGAttributes<SVGSVGElement> & {
   node: {
@@ -12,7 +11,7 @@ export type FileIconProps = SVGAttributes<SVGSVGElement> & {
   expanded?: boolean
   mono?: boolean
 }
-export const FileIcon: Component<FileIconProps> = ({ node, className, classList, expanded, mono, ...rest }) => {
+export const FileIcon: Component<FileIconProps> = ({ node, className, expanded, mono, ...rest }) => {
   const name = useMemo(() => chooseIconName(node.path, node.type, expanded || false), [])
   const id = `file-icon-mono-${useId()}`
   useEffect(() => loadSymbol(name), [name])
@@ -20,10 +19,7 @@ export const FileIcon: Component<FileIconProps> = ({ node, className, classList,
     <svg
       data-component="file-icon"
       {...rest}
-      className={clsx({
-        ...classList,
-        [className ?? ""]: !!className,
-      })}
+      className={clsx(className)}
     >
       {mono ? (
         <>

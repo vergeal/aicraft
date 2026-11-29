@@ -1,8 +1,7 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
-import * as Tabs from "@radix-ui/react-tabs"
-import { JSX, createContext, useContext } from "react"
-import { ComponentProps } from "react"
+import * as TabsPrimitive from "@radix-ui/react-tabs"
+import { ComponentProps, JSX, createContext, type ComponentProps, useContext } from "react"
 import { Component, ParentProps } from "@aicraft/ui/react"
 import { useI18n } from "../../context/i18n"
 export type TabsVariant = "panel" | "underline" | "surface" | "line" | "pill" | "settings"
@@ -27,7 +26,7 @@ const TabsContext = createContext<{
 }>({
   current: () => false,
 })
-function TabsRoot({ className, classList, variant = "panel", orientation, children, ...rest }: TabsProps) {
+function TabsRoot({ className, variant = "panel", orientation, children, ...rest }: TabsProps) {
   const current = () => variant === "line" || variant === "pill" || variant === "settings"
   const dataVariant = () => {
     if (variant === "panel" || variant === "line") return "normal"
@@ -41,38 +40,31 @@ function TabsRoot({ className, classList, variant = "panel", orientation, childr
         current,
       }}
     >
-      <Tabs.Root
+      <TabsPrimitive.Root
         {...rest}
         orientation={orientation}
         data-component={current() ? "tabs-v2" : "tabs"}
         data-variant={dataVariant()}
         data-orientation={orientation || "horizontal"}
-        className={clsx({
-          ...classList,
-          [className ?? ""]: !!className,
-        })}
+        className={clsx(className)}
       >
         {children}
-      </Tabs.Root>
+      </TabsPrimitive.Root>
     </TabsContext.Provider>
   )
 }
-function TabsList({ className, classList, ...rest }: TabsListProps) {
+function TabsList({ className, ...rest }: TabsListProps) {
   const ctx = useContext(TabsContext)
   return (
-    <Tabs.List
+    <TabsPrimitive.List
       {...rest}
       data-slot={ctx.current() ? "tabs-v2-list" : "tabs-list"}
-      className={clsx({
-        ...classList,
-        [className ?? ""]: !!className,
-      })}
+      className={clsx(className)}
     />
   )
 }
 function TabsTrigger({
   className,
-  classList,
   classes,
   children,
   closeButton,
@@ -90,10 +82,7 @@ function TabsTrigger({
     <div
       data-slot={wrapperSlot()}
       data-value={props.value}
-      className={clsx({
-        ...classList,
-        [className ?? ""]: !!className,
-      })}
+      className={clsx(className)}
       onMouseDown={(event) => {
         if (event.button !== 1 || !onMiddleClick) return
         event.preventDefault()
@@ -104,7 +93,7 @@ function TabsTrigger({
         onMiddleClick()
       }}
     >
-      <Tabs.Trigger
+      <TabsPrimitive.Trigger
         {...rest}
         dir={dir ?? "auto"}
         data-slot={triggerSlot()}
@@ -125,7 +114,7 @@ function TabsTrigger({
         ) : (
           children
         )}
-      </Tabs.Trigger>
+      </TabsPrimitive.Trigger>
       {closeButton && (
         <div data-slot={closeSlot()} data-hidden={hideCloseButton ? "" : undefined}>
           {closeButton}
@@ -135,7 +124,7 @@ function TabsTrigger({
   )
 }
 function TabsCloseButton(props: TabsCloseButtonProps) {
-  const { className, classList, onClick, onPointerDown, ...rest } = props
+  const { className, onClick, onPointerDown, ...rest } = props
   const i18n = useI18n()
   return (
     <button
@@ -143,10 +132,7 @@ function TabsCloseButton(props: TabsCloseButtonProps) {
       {...rest}
       aria-label={props["aria-label"] ?? i18n.t("ui.tabs.close")}
       data-slot="tabs-close-button"
-      className={clsx({
-        [className ?? ""]: !!className,
-        ...classList,
-      })}
+      className={clsx(className)}
       onPointerDown={(event) => {
         event.stopPropagation()
         if (typeof onPointerDown === "function") onPointerDown(event)
@@ -164,19 +150,16 @@ function TabsCloseButton(props: TabsCloseButtonProps) {
     </button>
   )
 }
-function TabsContent({ className, classList, children, ...rest }: ParentProps<TabsContentProps>) {
+function TabsContent({ className, children, ...rest }: ParentProps<TabsContentProps>) {
   const ctx = useContext(TabsContext)
   return (
-    <Tabs.Content
+    <TabsPrimitive.Content
       {...rest}
       data-slot={ctx.current() ? "tabs-v2-content" : "tabs-content"}
-      className={clsx({
-        ...classList,
-        [className ?? ""]: !!className,
-      })}
+      className={clsx(className)}
     >
       {children}
-    </Tabs.Content>
+    </TabsPrimitive.Content>
   )
 }
 const TabsSectionTitle: Component<ParentProps> = (props) => {

@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
-import { JSX } from "react"
-import { Component } from "@aicraft/ui/react"
+import type { JSX } from "react"
+import type { Component } from "@aicraft/ui/react"
 import type { ArtifactKind } from "@aicraft/util/artifact"
 import type { ChangeKind } from "./review.js"
 import { Contract, Registry } from "./core.js"

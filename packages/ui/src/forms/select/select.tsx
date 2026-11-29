@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
-import * as Select from "@radix-ui/react-select"
+import * as SelectPrimitive from "@radix-ui/react-select"
 import { useEffect, useMemo, useRef, type JSX, type ReactNode } from "react"
 import { MenuScroll } from "../../components/menu-scroll"
 import { SelectionIndicator } from "../../components/selection-indicator"
@@ -77,7 +77,6 @@ export interface SelectProps<T> {
  */
 export function Select<T>({
   className,
-  classList,
   placeholder,
   options,
   current,
@@ -131,7 +130,7 @@ export function Select<T>({
   const selected = current === undefined ? undefined : keyFor(current)
 
   return (
-    <Select.Root
+    <SelectPrimitive.Root
       value={selected}
       disabled={disabled}
       onOpenChange={(open) => {
@@ -143,7 +142,7 @@ export function Select<T>({
         onSelect?.(item ?? null)
       }}
     >
-      <Select.Trigger
+      <SelectPrimitive.Trigger
         aria-label={ariaLabel}
         aria-labelledby={ariaLabelledBy}
         data-component="select-v2"
@@ -152,28 +151,28 @@ export function Select<T>({
         data-invalid={invalid ? "" : undefined}
         data-numeric={numeric ? "" : undefined}
         data-disabled={disabled ? "" : undefined}
-        className={clsx({ ...classList, [className ?? ""]: !!className })}
+        className={clsx(className)}
       >
         <div data-slot="select-v2-value">
-          <Select.Value placeholder={placeholder}>
+          <SelectPrimitive.Value placeholder={placeholder}>
             {current === undefined
               ? (placeholder ?? null)
               : (label?.(current) ?? (current != null ? String(current) : ""))}
-          </Select.Value>
+          </SelectPrimitive.Value>
         </div>
         <span data-slot="select-v2-chevron" aria-hidden="true">
           <ChevronDown />
         </span>
-      </Select.Trigger>
-      <Select.Portal>
-        <Select.Content className={clsx(contentClass)} data-component="menu-v2" position="popper" sideOffset={4}>
+      </SelectPrimitive.Trigger>
+      <SelectPrimitive.Portal>
+        <SelectPrimitive.Content className={clsx(contentClass)} data-component="menu-v2" position="popper" sideOffset={4}>
           <MenuScroll>
-            <Select.Viewport data-slot="select-v2-listbox">
+            <SelectPrimitive.Viewport data-slot="select-v2-listbox">
               {grouped.map((group) => {
                 const items = group.options.map((option) => {
                   const key = keyFor(option)
                   return (
-                    <Select.Item
+                    <SelectPrimitive.Item
                       key={key}
                       value={key}
                       data-component="menu-v2-item"
@@ -182,24 +181,24 @@ export function Select<T>({
                       onFocus={() => move(option)}
                     >
                       <SelectionIndicator>{children ? children(option) : String(option)}</SelectionIndicator>
-                      <Select.ItemIndicator>
+                      <SelectPrimitive.ItemIndicator>
                         <CheckSmall />
-                      </Select.ItemIndicator>
-                    </Select.Item>
+                      </SelectPrimitive.ItemIndicator>
+                    </SelectPrimitive.Item>
                   )
                 })
                 if (!group.category) return items
                 return (
-                  <Select.Group key={group.category}>
-                    <Select.Label className="menu-v2-group-label">{group.category}</Select.Label>
+                  <SelectPrimitive.Group key={group.category}>
+                    <SelectPrimitive.Label className="menu-v2-group-label">{group.category}</SelectPrimitive.Label>
                     {items}
-                  </Select.Group>
+                  </SelectPrimitive.Group>
                 )
               })}
-            </Select.Viewport>
+            </SelectPrimitive.Viewport>
           </MenuScroll>
-        </Select.Content>
-      </Select.Portal>
-    </Select.Root>
+        </SelectPrimitive.Content>
+      </SelectPrimitive.Portal>
+    </SelectPrimitive.Root>
   )
 }

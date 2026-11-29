@@ -52,13 +52,25 @@
   },
   "peerDependencies": {
     "electron": "*",
-    "vite": ">=6"
+    "vite": ">=6",
+    "react": ">=19",
+    "react-dom": ">=19",
+    "@vitejs/plugin-react": ">=5"
   },
   "peerDependenciesMeta": {
     "electron": {
       "optional": true
     },
     "vite": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    },
+    "react-dom": {
+      "optional": true
+    },
+    "@vitejs/plugin-react": {
       "optional": true
     }
   },
@@ -69,7 +81,12 @@
     "electron": "45.2.3",
     "typescript": "catalog:",
     "vite": "catalog:",
-    "@typescript/native": "catalog:"
+    "@typescript/native": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@vitejs/plugin-react": "catalog:"
   },
   "repository": {
     "type": "git",

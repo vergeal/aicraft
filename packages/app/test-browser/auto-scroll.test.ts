@@ -1,7 +1,7 @@
+/** @jsxImportSource react */
 import { expect, test } from "bun:test"
 import { createAutoScroll } from "@aicraft/ui/hooks"
-import { createRoot } from "solid-js"
-
+import { createRoot } from "@aicraft/ui/react"
 test("restores bottom anchoring when Suspense reattaches the scroll viewport", async () => {
   const main = document.createElement("main")
   const surface = document.createElement("div")
@@ -11,11 +11,14 @@ test("restores bottom anchoring when Suspense reattaches the scroll viewport", a
   viewport.append(content)
   main.append(surface)
   document.body.append(main)
-
   let scrollTop = 200
   Object.defineProperties(viewport, {
-    clientHeight: { value: 100 },
-    scrollHeight: { value: 300 },
+    clientHeight: {
+      value: 100,
+    },
+    scrollHeight: {
+      value: 300,
+    },
     scrollTop: {
       get: () => scrollTop,
       set: (value: number) => {
@@ -23,22 +26,19 @@ test("restores bottom anchoring when Suspense reattaches the scroll viewport", a
       },
     },
   })
-
   const dispose = createRoot((dispose) => {
-    const scroll = createAutoScroll({ working: () => true })
+    const scroll = createAutoScroll({
+      working: () => true,
+    })
     scroll.scrollRef(viewport)
     scroll.contentRef(content)
-
     return dispose
   })
-
   surface.remove()
   viewport.scrollTop = 0
   main.append(surface)
   await Promise.resolve()
-
   expect(viewport.scrollTop).toBe(200)
-
   dispose()
   main.remove()
 })

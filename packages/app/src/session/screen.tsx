@@ -1,8 +1,7 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
 import { useEffect, useMemo } from "react"
-import { Accessor, ErrorBoundary } from "@aicraft/ui/react"
-import { createStore, ErrorBoundary } from "@aicraft/ui/react"
+import { Accessor, ErrorBoundary, createStore } from "@aicraft/ui/react"
 import { ResizeHandle } from "@aicraft/ui/resize-handle"
 import type { BackgroundTask, MountedSession, SessionScreen } from "@aicraft/aix/gui"
 import { MessageTimeline } from "@/session/timeline/message-timeline"

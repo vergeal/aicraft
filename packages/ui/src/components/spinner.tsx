@@ -19,17 +19,14 @@ export function Spinner(
     style?: CSSProperties
   },
 ) {
-  const { className, classList, width, height, style, ...rest } = props
+  const { className, width, height, style, ...rest } = props
   return (
     <span
       {...rest}
       ref={syncSpinPhase}
       data-component={props["data-component"] ?? "spinner"}
       data-slot="spinner-dots"
-      className={clsx({
-        ...classList,
-        [className ?? ""]: !!className,
-      })}
+      className={clsx(className)}
       style={{
         ...style,
         "--spinner-width": width === undefined ? undefined : `${width}px`,

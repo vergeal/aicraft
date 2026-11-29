@@ -1,6 +1,5 @@
 /** @jsxImportSource react */
 import { CSSProperties } from "react"
-import { CSSProperties } from "react"
 import { createStore, mutate, snapshot } from "@aicraft/ui/state"
 import { useSpring } from "./motion-spring"
 export function TextStrikethrough(props: {

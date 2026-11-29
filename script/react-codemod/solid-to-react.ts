@@ -182,6 +182,10 @@ translations.Transition = { kind: "local", name: "Transition" }
 translations.spread = null
 translations.SuspenseList = null
 translations.makeResizeObserver = { kind: "local", name: "makeResizeObserver" }
+translations.observeElementOffset = { kind: "local", name: "observeElementOffset" }
+translations.observeElementRect = { kind: "local", name: "observeElementRect" }
+translations.createVirtualizer = { kind: "virtual", name: "createVirtualizer" }
+translations.useVirtualizer = { kind: "virtual", name: "useVirtualizer" }
 translations.useMatch = null
 translations.useBeforeLeave = null
 translations.RouteSectionProps = null
@@ -211,6 +215,10 @@ translations.Transition = { kind: "local", name: "Transition" }
 translations.spread = null
 translations.SuspenseList = null
 translations.makeResizeObserver = { kind: "local", name: "makeResizeObserver" }
+translations.observeElementOffset = { kind: "local", name: "observeElementOffset" }
+translations.observeElementRect = { kind: "local", name: "observeElementRect" }
+translations.createVirtualizer = { kind: "virtual", name: "createVirtualizer" }
+translations.useVirtualizer = { kind: "virtual", name: "useVirtualizer" }
 translations.RouterContext = null
 translations.createGlobalEmitter = null
 translations.messageSync = null
@@ -363,6 +371,7 @@ function convert(source: string): Outcome {
       const localNames: string[] = []
       const routerNames: string[] = []
       const queryNames: string[] = []
+      const virtualNames: string[] = []
       const sonnerNames: string[] = []
       const radixNames: string[] = []
       let blocked = false
@@ -385,6 +394,7 @@ function convert(source: string): Outcome {
         else if (translation.kind === "router") routerNames.push(translation.name)
         else if (translation.kind === "query") queryNames.push(translation.name)
         else if (translation.kind === "sonner") sonnerNames.push(translation.name)
+        else if (translation.kind === "virtual") virtualNames.push(translation.name)
         else if (translation.kind === "radix") radixNames.push(translation.name)
         else localNames.push(translation.name)
       }
@@ -397,6 +407,13 @@ function convert(source: string): Outcome {
           t.importDeclaration(
             [...new Set(reactNames)].sort().map((name) => t.importSpecifier(t.identifier(name), t.identifier(name))),
             t.stringLiteral("react"),
+          ),
+        )
+      if (virtualNames.length)
+        declarations.push(
+          t.importDeclaration(
+            [...new Set(virtualNames)].sort().map((name) => t.importSpecifier(t.identifier(name), t.identifier(name))),
+            t.stringLiteral("@tanstack/react-virtual"),
           ),
         )
       if (sonnerNames.length)

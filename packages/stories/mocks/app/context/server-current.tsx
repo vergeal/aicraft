@@ -1,4 +1,6 @@
-import { createContext, Show, useContext, type ParentProps } from "solid-js"
+/** @jsxImportSource react */
+import { createContext, useContext } from "react"
+import { ParentProps } from "@aicraft/ui/react"
 import { ServerConnection } from "@/runtime/server/registry"
 import { useGlobal, type ServerCtx } from "@/runtime/server/runtime"
 
@@ -13,7 +15,9 @@ const fallbackData = {
     },
   },
   location: {
-    default: () => ({ directory: "/tmp/story" }),
+    default: () => ({
+      directory: "/tmp/story",
+    }),
     syncInfo: async () => {},
     agent: {
       list: () => undefined,
@@ -48,7 +52,6 @@ const fallbackData = {
     },
   },
 }
-
 type ActiveServerValue = {
   conn: ServerConnection.Any
   key: ServerConnection.Key
@@ -56,48 +59,44 @@ type ActiveServerValue = {
   ctx: ServerCtx
   readonly health: ReturnType<typeof useGlobal>["servers"]["health"][ServerConnection.Key]
 }
-
 const ServerContext = createContext<ActiveServerValue>()
-
 export function useServer() {
   const active = useContext(ServerContext)
-
   if (active) return active
-
-  return { ctx: { data: fallbackData } }
+  return {
+    ctx: {
+      data: fallbackData,
+    },
+  }
 }
-
 export function useData() {
   return useServer().ctx.data
 }
-
-export function ServerProvider(props: ParentProps<{ conn?: ServerConnection.Any }>) {
+export function ServerProvider(
+  props: ParentProps<{
+    conn?: ServerConnection.Any
+  }>,
+) {
   if (!props.conn) return props.children
   const conn = props.conn
-
   const global = useGlobal()
-
   const key = ServerConnection.key(conn)
-
   const ctx = () => global.serverCtx(key)
-
   return (
-    <Show when={ctx()} keyed>
-      {(resolved) => (
-        <ServerContext.Provider
-          value={{
-            conn,
-            key,
-            isLocal: ServerConnection.local(conn),
-            ctx: resolved,
-            get health() {
-              return global.servers.health[key]
-            },
-          }}
-        >
-          {props.children}
-        </ServerContext.Provider>
-      )}
-    </Show>
+    ctx() && (
+      <ServerContext.Provider
+        value={{
+          conn,
+          key,
+          isLocal: ServerConnection.local(conn),
+          ctx: ctx(),
+          get health() {
+            return global.servers.health[key]
+          },
+        }}
+      >
+        {props.children}
+      </ServerContext.Provider>
+    )
   )
 }

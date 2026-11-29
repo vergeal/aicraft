@@ -1,33 +1,30 @@
 /** @jsxImportSource react */
 import { createPortal } from "react-dom"
 import { clsx } from "clsx"
-import * as HoverCard from "@radix-ui/react-hover-card"
-import { ComponentProps } from "react"
+import * as HoverCardPrimitive from "@radix-ui/react-hover-card"
+import { ComponentProps, type ReactNode } from "react"
 import { ParentProps } from "@aicraft/ui/react"
-export interface HoverCardProps extends ParentProps, Omit<ComponentProps<typeof HoverCard.Root>, "children"> {
-  trigger: JSXElement
+export interface HoverCardProps extends ParentProps, Omit<ComponentProps<typeof HoverCardPrimitive.Root>, "children"> {
+  trigger: ReactNode
   mount?: HTMLElement
   class?: ComponentProps<"div">["class"]
   classList?: ComponentProps<"div">["classList"]
 }
-export function HoverCard({ trigger, mount, className, classList, children, ...rest }: HoverCardProps) {
+export function HoverCard({ trigger, mount, className, children, ...rest }: HoverCardProps) {
   return (
-    <HoverCard.Root gutter={4} {...rest}>
-      <HoverCard.Trigger as="div" data-slot="hover-card-trigger" tabIndex={-1}>
+    <HoverCardPrimitive.Root gutter={4} {...rest}>
+      <HoverCardPrimitive.Trigger as="div" data-slot="hover-card-trigger" tabIndex={-1}>
         {trigger}
-      </HoverCard.Trigger>
+      </HoverCardPrimitive.Trigger>
       {createPortal(
-        <HoverCard.Content
+        <HoverCardPrimitive.Content
           data-component="hover-card-content"
-          className={clsx({
-            ...classList,
-            [className ?? ""]: !!className,
-          })}
+          className={clsx(className)}
         >
           <div data-slot="hover-card-body">{children}</div>
-        </HoverCard.Content>,
+        </HoverCardPrimitive.Content>,
         mount,
       )}
-    </HoverCard.Root>
+    </HoverCardPrimitive.Root>
   )
 }

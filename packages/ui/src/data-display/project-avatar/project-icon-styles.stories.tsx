@@ -956,7 +956,7 @@ function Icon(props: { style: ProjectIconStyle; name: string; size: number; anim
       }}
     >
       <div data-slot="project-avatar-surface" data-generated="">
-        <canvas ref={canvas} data-slot="project-avatar-generated" aria-hidden="true" />
+        <canvas ref={(el) => { if (el) canvas = el }} data-slot="project-avatar-generated" aria-hidden="true" />
       </div>
     </div>
   )

@@ -1,7 +1,6 @@
 /** @jsxImportSource react */
 import { Suspense, lazy, useMemo } from "react"
-import { ParentProps } from "@aicraft/ui/react"
-import { createStore } from "@aicraft/ui/react"
+import { ParentProps, createStore } from "@aicraft/ui/react"
 import { Icon } from "@aicraft/ui/icon"
 import { encodeFilePath, getFilename } from "@aicraft/util/path"
 import {

@@ -1,16 +1,18 @@
+/** @jsxImportSource react */
 import { expect, test } from "bun:test"
-import { render } from "solid-js/web"
+import { render } from "@aicraft/ui/react"
 import { createComposerAttachments } from "@/composer/attachments/attachments"
-
 test("clears drag state on platform cancellation", async () => {
   let cancel = () => {}
-
   let subscribed = false
   let dragging: "image" | "@mention" | null = "image"
-
   const dispose = render(() => {
     createComposerAttachments({
-      capture: () => ({ current: () => [], cursor: () => 0, set: () => {} }),
+      capture: () => ({
+        current: () => [],
+        cursor: () => 0,
+        set: () => {},
+      }),
       editor: () => undefined,
       focusEditor: () => {},
       addPart: () => false,
@@ -23,18 +25,13 @@ test("clears drag state on platform cancellation", async () => {
       onDragCancel: (callback) => {
         cancel = callback
         subscribed = true
-
         return () => (subscribed = false)
       },
     })
-
     return null
   }, document.createElement("div"))
-
   await Promise.resolve()
-
   cancel()
-
   expect(dragging).toBeNull()
   dispose()
   expect(subscribed).toBeFalse()

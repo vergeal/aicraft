@@ -173,8 +173,8 @@ export function mainOnlyModule(name: string) {
 
 /**
  * A placeholder for a module that exists only in the other process, so one plugin `./gui-experimental` bundle runs in
- * both: a window gets one for `electron` and Node built-ins, main gets one for Solid and the window-only modules.
- * Bundlers hoist `require` calls and Solid hoists template creation to module scope, so the placeholder accepts any
+ * both: a window gets one for `electron` and Node built-ins, main gets one for React and the window-only modules.
+ * Bundlers hoist `require` calls and React creates elements at call time, so the placeholder accepts any
  * property read, call or construction and returns itself, and ignores writes. It is never a thenable, so a promise
  * never waits on it, and nothing is an instance of it. Code that actually runs in the wrong process gets placeholders
  * back instead of working values; keep each process's code in its entry.

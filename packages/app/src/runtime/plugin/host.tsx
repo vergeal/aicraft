@@ -1,8 +1,7 @@
 /** @jsxImportSource react */
 import { abort } from "@aicraft/util/abort"
 import { JSX, createContext, useContext, useEffect, useMemo } from "react"
-import { Accessor, ParentProps, createRoot, runWithOwner, ErrorBoundary } from "@aicraft/ui/react"
-import { createStore, ErrorBoundary } from "@aicraft/ui/react"
+import { Accessor, ErrorBoundary, ParentProps, createRoot, createStore, runWithOwner } from "@aicraft/ui/react"
 import { LifetimeContext, liveAccessor, PluginContext, type Bridge, type Entry } from "@aicraft/aix/gui/host"
 import type { BuiltinCatalog, BuiltinContext } from "@aicraft/aix/gui/builtin"
 import { Predicate } from "effect"
@@ -508,7 +507,7 @@ function createHost(input: HostInput) {
         createRoot((dispose) => {
           const root = getOwner()
 
-          // Caught here: inside a root, Solid hands a throw to the nearest error boundary, the app's own, and never
+          // Caught here: inside a tree, React hands a throw to the nearest error boundary, the app's own, and never
           // returns it to the caller.
           try {
             const instance = createInstance(effect.definition, dispose, root, effect.messages)

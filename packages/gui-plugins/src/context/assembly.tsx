@@ -1,7 +1,6 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
-import { useEffect, useMemo } from "react"
-import { JSX } from "react"
+import { JSX, useEffect, useMemo } from "react"
 import { usePlugin, type MountedSession } from "@aicraft/aix/gui"
 import { useI18n } from "@aicraft/ui/context/i18n"
 import { Icon } from "@aicraft/ui/icon"

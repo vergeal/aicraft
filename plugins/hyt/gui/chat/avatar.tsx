@@ -1,4 +1,5 @@
-import { Show, createEffect, createSignal } from "solid-js"
+/** @jsxImportSource react */
+import { useEffect } from "react"
 import { hueOf, initialsOf } from "./util.js"
 
 /** 头像路径 → 主进程解码好的 data URL；还没取到就返回 undefined，头像退回首字。 */
@@ -34,8 +35,19 @@ export function GroupMark() {
 export function GroupFace(props: { class?: string; small?: boolean; size?: number }) {
   return (
     <span
-      class={props.small === true ? "face face--sm face--group" : `face face--group${props.class === undefined ? "" : ` ${props.class}`}`}
-      style={props.size === undefined ? undefined : { width: `${props.size}px`, height: `${props.size}px` }}
+      className={
+        props.small === true
+          ? "face face--sm face--group"
+          : `face face--group${props.class === undefined ? "" : ` ${props.class}`}`
+      }
+      style={
+        props.size === undefined
+          ? undefined
+          : {
+              width: `${props.size}px`,
+              height: `${props.size}px`,
+            }
+      }
       aria-hidden="true"
     >
       <GroupMark />
@@ -48,36 +60,35 @@ export function GroupFace(props: { class?: string; small?: boolean; size?: numbe
  * 底色只由名字散列决定（`data-hue`），与设计稿的两种底色对应。
  * 图片解码失败时退回文字，不留浏览器默认的破图图标。
  */
-export function Face(props: {
-  name: string
-  src?: string
-  class?: string
-  small?: boolean
-  size?: number
-}) {
+export function Face(props: { name: string; src?: string; class?: string; small?: boolean; size?: number }) {
   const [broken, setBroken] = createSignal(false)
   let last: string | undefined
-  createEffect(() => {
+  useEffect(() => {
     if (props.src === last) return
     last = props.src
     setBroken(false)
-  })
+  }, [])
   const source = () => {
     const value = props.src
-    if (broken() || value === undefined || value.length === 0) return undefined
+    if (broken || value === undefined || value.length === 0) return undefined
     return value
   }
-
   return (
     <span
-      class={props.small === true ? "face face--sm" : (props.class ?? "face")}
+      className={props.small === true ? "face face--sm" : (props.class ?? "face")}
       data-hue={hueOf(props.name)}
-      style={props.size === undefined ? undefined : { width: `${props.size}px`, height: `${props.size}px`, "font-size": "13px" }}
+      style={
+        props.size === undefined
+          ? undefined
+          : {
+              width: `${props.size}px`,
+              height: `${props.size}px`,
+              "font-size": "13px",
+            }
+      }
       aria-hidden="true"
     >
-      <Show when={source()} fallback={initialsOf(props.name)}>
-        {(src) => <img src={src()} alt="" onError={() => setBroken(true)} />}
-      </Show>
+      {source() ? <img src={source()} alt="" onError={() => setBroken(true)} /> : initialsOf(props.name)}
     </span>
   )
 }

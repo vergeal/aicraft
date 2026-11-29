@@ -27,7 +27,6 @@ export function ResizeHandle({
   collapseThreshold,
   onDraggingChange,
   className,
-  classList,
   ...rest
 }: ResizeHandleProps) {
   const handleMouseDown = (e: MouseEvent) => {
@@ -121,10 +120,7 @@ export function ResizeHandle({
       data-component="resize-handle"
       data-direction={direction}
       data-edge={edge ?? (direction === "vertical" ? "start" : "end")}
-      className={clsx({
-        ...classList,
-        [className ?? ""]: !!className,
-      })}
+      className={clsx(className)}
       onPointerDown={handlePointerDown}
       onMouseDown={handleMouseDown}
     />

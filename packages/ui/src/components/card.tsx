@@ -37,7 +37,7 @@ function mix(style: ComponentProps<"div">["style"], value?: string) {
     "--card-accent": value,
   }
 }
-export function Card({ variant = "normal", style, className, classList, ...rest }: CardProps) {
+export function Card({ variant = "normal", style, className, ...rest }: CardProps) {
   const accent = () => {
     const v = variant
     if (v === "error") return "var(--v2-state-fg-danger)"
@@ -52,16 +52,13 @@ export function Card({ variant = "normal", style, className, classList, ...rest 
       data-component="card"
       data-variant={variant}
       style={mix(style, accent())}
-      className={clsx({
-        ...classList,
-        [className ?? ""]: !!className,
-      })}
+      className={clsx(className)}
     >
       {children}
     </div>
   )
 }
-export function CardTitle({ variant = "normal", icon, className, classList, children, ...rest }: CardTitleProps) {
+export function CardTitle({ variant = "normal", icon, className, children, ...rest }: CardTitleProps) {
   const show = () => icon !== false && icon !== null
   const name = () => {
     if (icon === false || icon === null) return
@@ -73,10 +70,7 @@ export function CardTitle({ variant = "normal", icon, className, classList, chil
     <div
       {...rest}
       data-slot="card-title"
-      className={clsx({
-        ...classList,
-        [className ?? ""]: !!className,
-      })}
+      className={clsx(className)}
     >
       {show() && (
         <span data-slot="card-title-icon" data-placeholder={placeholder() || undefined}>
@@ -87,29 +81,23 @@ export function CardTitle({ variant = "normal", icon, className, classList, chil
     </div>
   )
 }
-export function CardDescription({ className, classList, children, ...rest }: ComponentProps<"div">) {
+export function CardDescription({ className, children, ...rest }: ComponentProps<"div">) {
   return (
     <div
       {...rest}
       data-slot="card-description"
-      className={clsx({
-        ...classList,
-        [className ?? ""]: !!className,
-      })}
+      className={clsx(className)}
     >
       {children}
     </div>
   )
 }
-export function CardActions({ className, classList, children, ...rest }: ComponentProps<"div">) {
+export function CardActions({ className, children, ...rest }: ComponentProps<"div">) {
   return (
     <div
       {...rest}
       data-slot="card-actions"
-      className={clsx({
-        ...classList,
-        [className ?? ""]: !!className,
-      })}
+      className={clsx(className)}
     >
       {children}
     </div>

@@ -1,9 +1,7 @@
 /** @jsxImportSource react */
 import { createContext, useContext } from "react"
-import { Accessor, ParentProps } from "@aicraft/ui/react"
-import { I18nProvider } from "@aicraft/ui/react"
-import { dict as en } from "../i18n/en"
-import type { Key, LocaleKey, PluralCategory, PluralKey, PluralLookupKey } from "../i18n/en"
+import { Accessor, I18nProvider, ParentProps } from "@aicraft/ui/react"
+import { Key, LocaleKey, PluralCategory, PluralKey, PluralLookupKey, dict as en } from "../i18n/en"
 export type UiI18nKey = Key
 export type UiI18nPluralKey = PluralKey
 export type UiPluralCategory = PluralCategory

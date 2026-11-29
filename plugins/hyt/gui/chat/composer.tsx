@@ -1,5 +1,6 @@
+/** @jsxImportSource react */
 import type { Context } from "@aicraft/aix/gui"
-import { For, Show, createEffect, createMemo, createSignal, onMount } from "solid-js"
+import { useEffect, useMemo } from "react"
 import { Face, avatarOf } from "./avatar.js"
 import type { DraftRow, MemberRow, SendState } from "./contract.js"
 import { text } from "./i18n.js"
@@ -38,32 +39,28 @@ export function Composer(props: {
   const [mentionQuery, setMentionQuery] = createSignal("")
   const [active, setActive] = createSignal(0)
   const mentioned = new Map<string, string>()
-
   const locked = () => !props.send.enabled
   const canSend = () => props.send.enabled && !props.sending && props.value.trim().length > 0
-
-  const candidates = createMemo(() => {
-    const query = mentionQuery().trim().toLowerCase()
+  const candidates = useMemo(() => {
+    const query = mentionQuery.trim().toLowerCase()
     const list = props.members.filter((member) => {
       if (query.length === 0) return true
       return member.name.toLowerCase().includes(query) || member.account.toLowerCase().includes(query)
     })
     return list.slice(0, 8)
-  })
-
+  }, [mentionQuery])
   const resize = () => {
     if (box === undefined) return
     box.style.height = "auto"
     box.style.height = `${Math.min(box.scrollHeight, 148)}px`
   }
-
   onMount(resize)
 
   // 卡片里点「发消息」后聚焦输入框；拖动分隔线这类操作不会碰它，所以只看变化。
-  createEffect(() => {
+  useEffect(() => {
     if (props.focus === 0) return
     box?.focus()
-  })
+  }, [])
 
   /** 输入时盯着光标前那个 @：还在同一个词里就继续过滤，遇到空格就收起。 */
   const syncMention = () => {
@@ -84,7 +81,6 @@ export function Composer(props: {
     setMentionOpen(true)
     setActive(0)
   }
-
   const insertMention = (member: MemberRow) => {
     if (box === undefined) return
     const caret = box.selectionStart ?? props.value.length
@@ -104,18 +100,14 @@ export function Composer(props: {
       resize()
     })
   }
-
   const submit = () => {
     if (!canSend()) return
     const body = props.value
-    const at = [...mentioned.entries()]
-      .filter(([name]) => body.includes(`@${name}`))
-      .map(([, account]) => account)
+    const at = [...mentioned.entries()].filter(([name]) => body.includes(`@${name}`)).map(([, account]) => account)
     mentioned.clear()
     setMentionOpen(false)
     props.onSend(body, at)
   }
-
   const reason = () => {
     const state = props.send
     if (state.reason === "whitelist-empty") return text(props.ctx, "hyt.chat.composer.disabled.whitelist")
@@ -123,76 +115,77 @@ export function Composer(props: {
     if (state.reason === "pending") return text(props.ctx, "hyt.chat.composer.disabled.pending")
     return ""
   }
-
   return (
-    <div class="composer">
-      <Show when={props.draft !== undefined}>
-        <div class="ai-draft">
-          <div class="ai-draft-head">
+    <div className="composer">
+      {props.draft !== undefined && (
+        <div className="ai-draft">
+          <div className="ai-draft-head">
             {text(props.ctx, "hyt.chat.ai.suggestion")}
-            <span>{text(props.ctx, "hyt.chat.ai.basis", { count: props.basis })}</span>
+            <span>
+              {text(props.ctx, "hyt.chat.ai.basis", {
+                count: props.basis,
+              })}
+            </span>
           </div>
-          <p class="ai-draft-text">{props.draft?.text}</p>
-          <div class="ai-draft-actions">
-            <button class="draft-btn" type="button" data-primary="true" onClick={() => props.onUseDraft(props.draft?.text ?? "")}>
+          <p className="ai-draft-text">{props.draft?.text}</p>
+          <div className="ai-draft-actions">
+            <button
+              className="draft-btn"
+              type="button"
+              data-primary="true"
+              onClick={() => props.onUseDraft(props.draft?.text ?? "")}
+            >
               {text(props.ctx, "hyt.chat.ai.insert")}
             </button>
-            <button class="draft-btn" type="button" onClick={() => props.onRefresh()}>
+            <button className="draft-btn" type="button" onClick={() => props.onRefresh()}>
               {text(props.ctx, "hyt.chat.ai.drafts.refresh")}
             </button>
-            <button class="draft-btn" type="button" onClick={() => props.onIgnoreDraft()}>
+            <button className="draft-btn" type="button" onClick={() => props.onIgnoreDraft()}>
               {text(props.ctx, "hyt.chat.ai.ignore")}
             </button>
           </div>
         </div>
-      </Show>
+      )}
 
-      <Show when={props.bridge === "missing"}>
-        <div class="send-note">
+      {props.bridge === "missing" && (
+        <div className="send-note">
           <b>{text(props.ctx, "hyt.chat.composer.bridge.missing")}</b>
           {text(props.ctx, "hyt.chat.composer.bridge.hint")}
           <button type="button" onClick={() => props.onRefresh()}>
             {text(props.ctx, "hyt.chat.composer.retry")}
           </button>
-          <span class="send-note-extra">{text(props.ctx, "hyt.chat.composer.markNote")}</span>
+          <span className="send-note-extra">{text(props.ctx, "hyt.chat.composer.markNote")}</span>
         </div>
-      </Show>
+      )}
 
-      <Show when={props.bridge === "ready" && reason().length > 0}>
-        <div class="send-note">{reason()}</div>
-      </Show>
+      {props.bridge === "ready" && reason().length > 0 && <div className="send-note">{reason()}</div>}
 
-      <Show when={props.notice !== undefined}>
-        <div class="send-note">{props.notice}</div>
-      </Show>
+      {props.notice !== undefined && <div className="send-note">{props.notice}</div>}
 
-      <div class="box" data-locked={locked() ? "true" : undefined}>
-        <Show when={mentionOpen()}>
-          <div class="mention-pop" role="listbox" aria-label={text(props.ctx, "hyt.chat.ai.members")}>
-            <Show
-              when={candidates().length > 0}
-              fallback={<div class="mention-empty">{text(props.ctx, "hyt.chat.composer.mentionEmpty")}</div>}
-            >
-              <For each={candidates()}>
-                {(member, index) => (
-                  <button
-                    class="mention-item"
-                    type="button"
-                    role="option"
-                    aria-selected={index() === active()}
-                    data-active={index() === active() ? "true" : undefined}
-                    onMouseDown={(event) => event.preventDefault()}
-                    onClick={() => insertMention(member)}
-                  >
-                    <Face small name={member.name} src={avatarOf(props.avatars, member.headPath)} />
-                    {member.name}
-                    <small>{member.department || member.account}</small>
-                  </button>
-                )}
-              </For>
-            </Show>
+      <div className="box" data-locked={locked() ? "true" : undefined}>
+        {mentionOpen && (
+          <div className="mention-pop" role="listbox" aria-label={text(props.ctx, "hyt.chat.ai.members")}>
+            {candidates.length > 0 ? (
+              candidates.map((member, index) => (
+                <button
+                  className="mention-item"
+                  type="button"
+                  role="option"
+                  aria-selected={index() === active}
+                  data-active={index() === active ? "true" : undefined}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => insertMention(member)}
+                >
+                  <Face small name={member.name} src={avatarOf(props.avatars, member.headPath)} />
+                  {member.name}
+                  <small>{member.department || member.account}</small>
+                </button>
+              ))
+            ) : (
+              <div className="mention-empty">{text(props.ctx, "hyt.chat.composer.mentionEmpty")}</div>
+            )}
           </div>
-        </Show>
+        )}
 
         <textarea
           ref={box}
@@ -201,7 +194,9 @@ export function Composer(props: {
           disabled={locked()}
           placeholder={
             props.sessionName.length > 0
-              ? text(props.ctx, "hyt.chat.composer.replyPlaceholder", { name: props.sessionName })
+              ? text(props.ctx, "hyt.chat.composer.replyPlaceholder", {
+                  name: props.sessionName,
+                })
               : text(props.ctx, "hyt.chat.composer.placeholder")
           }
           onInput={(event) => {
@@ -210,20 +205,20 @@ export function Composer(props: {
             resize()
           }}
           onKeyDown={(event) => {
-            if (mentionOpen() && candidates().length > 0) {
+            if (mentionOpen && candidates.length > 0) {
               if (event.key === "ArrowDown") {
                 event.preventDefault()
-                setActive((active() + 1) % candidates().length)
+                setActive((active + 1) % candidates.length)
                 return
               }
               if (event.key === "ArrowUp") {
                 event.preventDefault()
-                setActive((active() - 1 + candidates().length) % candidates().length)
+                setActive((active - 1 + candidates.length) % candidates.length)
                 return
               }
               if (event.key === "Enter" && !event.isComposing) {
                 event.preventDefault()
-                insertMention(candidates()[active()]!)
+                insertMention(candidates[active]!)
                 return
               }
               if (event.key === "Escape") {
@@ -238,50 +233,71 @@ export function Composer(props: {
           }}
         />
 
-        <div class="tools">
+        <div className="tools">
           <button
-            class="tool"
+            className="tool"
             type="button"
             disabled={locked() || props.sending}
             aria-label={text(props.ctx, "hyt.chat.composer.image")}
             onClick={() => props.onPickMedia("image")}
           >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.7"
+              strokeLinecap="round"
+              aria-hidden="true"
+            >
               <rect x="3.5" y="5" width="17" height="14" rx="2.5" />
               <circle cx="9" cy="10" r="1.6" />
               <path d="m5 17 4.5-4 3.5 3 2.5-2 3.5 3" />
             </svg>
           </button>
           <button
-            class="tool"
+            className="tool"
             type="button"
             disabled={locked() || props.sending}
             aria-label={text(props.ctx, "hyt.chat.composer.attach")}
             onClick={() => props.onPickMedia("file")}
           >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.7"
+              strokeLinecap="round"
+              aria-hidden="true"
+            >
               <path d="M13.5 6.5 8 12a3.5 3.5 0 0 0 5 5l6-6a2.5 2.5 0 0 0-3.5-3.5l-5.5 5.5" />
             </svg>
           </button>
           <button
-            class="tool"
+            className="tool"
             type="button"
             aria-label={text(props.ctx, "hyt.chat.composer.mention")}
-            aria-expanded={mentionOpen() ? "true" : "false"}
+            aria-expanded={mentionOpen ? "true" : "false"}
             onClick={() => {
               setMentionQuery("")
-              setMentionOpen(!mentionOpen())
+              setMentionOpen(!mentionOpen)
               setActive(0)
               box?.focus()
             }}
           >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.7"
+              strokeLinecap="round"
+              aria-hidden="true"
+            >
               <circle cx="12" cy="12" r="4" />
               <path d="M16 12v1.5a2.5 2.5 0 0 0 5 0V12a9 9 0 1 0-3.6 7.2" />
             </svg>
           </button>
-          <span class="tools-hint">{text(props.ctx, "hyt.chat.composer.hint")}</span>
-          <button class="send" type="button" disabled={!canSend()} onClick={submit}>
+          <span className="tools-hint">{text(props.ctx, "hyt.chat.composer.hint")}</span>
+          <button className="send" type="button" disabled={!canSend()} onClick={submit}>
             {props.sending ? text(props.ctx, "hyt.chat.composer.sending") : text(props.ctx, "hyt.chat.composer.send")}
           </button>
         </div>

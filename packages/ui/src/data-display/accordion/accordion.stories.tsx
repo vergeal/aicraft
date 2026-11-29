@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 // @ts-nocheck
-import { useEffect } from "react"
+import { useEffect, useState } from "react"
 import { Accordion } from "./accordion"
 const docs = `### Overview
 Accordion for collapsible content sections with optional multi-open behavior.

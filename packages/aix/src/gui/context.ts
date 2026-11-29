@@ -45,7 +45,7 @@ import type {
  * What every window entry gets. Contracts are provided and read at runtime: `ctx.provide` for your own, `ctx.use` for
  * other plugins', `ctx.main` for your main process. The APIs the host always provides are properties, each created
  * on first read.
- * Setup runs under the plugin's root owner: Solid's `onCleanup` in setup runs when the plugin goes away.
+ * Setup runs while the plugin mounts: a cleanup returned from setup runs when the plugin goes away.
  * `usePlugin()` returns the same object inside contributions.
  */
 export interface Context extends BaseContext {

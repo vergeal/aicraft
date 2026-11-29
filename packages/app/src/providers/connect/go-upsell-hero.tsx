@@ -13,7 +13,7 @@ export function GoUpsellHero() {
   return (
     <div className="relative -mb-6 h-[176px] w-full shrink-0" aria-hidden="true">
       <canvas
-        ref={canvas}
+        ref={(el) => { if (el) canvas = el }}
         data-slot="go-upsell-hero"
         className="absolute inset-0 block size-full [mask-image:linear-gradient(to_bottom,#000_58%,transparent_100%)]"
       />

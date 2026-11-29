@@ -13,7 +13,6 @@ export function ProgressCircle({
   size = viewBoxSize(),
   strokeWidth = appearance() === "indicator" ? 3 : 1.5,
   className,
-  classList,
   ...rest
 }: ProgressCircleProps) {
   const viewBoxSize = () => (appearance === "indicator" ? 16 : 14)
@@ -30,10 +29,7 @@ export function ProgressCircle({
       fill="none"
       data-component="progress-circle"
       data-appearance={appearance}
-      className={clsx({
-        ...classList,
-        [className ?? ""]: !!className,
-      })}
+      className={clsx(className)}
     >
       <circle
         cx={center()}

@@ -10,16 +10,13 @@ export interface ProjectFolderProps extends ComponentProps<"div"> {
  * The mark for a project: one folder glyph, identical for every project. Projects carry no avatar of their own, so a
  * row is identified by its name and path instead of by a generated or uploaded image.
  */
-export function ProjectFolder({ unread, className, classList, style, ...rest }: ProjectFolderProps) {
+export function ProjectFolder({ unread, className, style, ...rest }: ProjectFolderProps) {
   return (
     <div
       {...rest}
       data-component="project-folder"
       data-unread={unread ? "" : undefined}
-      className={clsx({
-        ...classList,
-        [className ?? ""]: !!className,
-      })}
+      className={clsx(className)}
       style={style}
     >
       <Icon name="folder" />

@@ -1,7 +1,6 @@
 /** @jsxImportSource react */
 import { useEffect } from "react"
-import { Component } from "@aicraft/ui/react"
-import { createStore } from "@aicraft/ui/react"
+import { Component, createStore } from "@aicraft/ui/react"
 import { Button } from "@aicraft/ui/button"
 import { Icon } from "@aicraft/ui/icon"
 import { IconButton } from "@aicraft/ui/icon-button"

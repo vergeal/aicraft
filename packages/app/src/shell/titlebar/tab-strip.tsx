@@ -8,13 +8,12 @@ import { Accessibility, AutoScroller, Feedback, PointerActivationConstraints } f
 import { RestrictToHorizontalAxis, RestrictToVerticalAxis } from "@dnd-kit/abstract/modifiers"
 import { RestrictToElement } from "@dnd-kit/dom/modifiers"
 import { arrayMove } from "@/runtime/array-move"
-import { tabHref, tabKey, type SessionTab, type Tab } from "@/shell/tabs/tabs"
+import { tabHref, tabKey, type SessionTab, type Tab, useTabs } from "@/shell/tabs/tabs"
 import { ServerConnection } from "@/runtime/server/registry"
 import { DraftTabItem, TabNavItem, type TabCloseActions } from "@/shell/titlebar/tab-nav"
 import { useGlobal, useServerCtx, type ServerCtx } from "@/runtime/server/runtime"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useCommand } from "@/shell/commands/command"
-import { useTabs } from "@/shell/tabs/tabs"
 import { usePinnedSessions } from "@/session/pins"
 import { useSessionTabAvatarState } from "@/shell/layout/project-avatar-state"
 import { createTabComposerState } from "@/composer/persistence"
@@ -523,7 +522,7 @@ export function TitlebarTabStrip(props: {
       })}
     >
       <div
-        ref={scrollRef}
+        ref={(el) => { if (el) scrollRef = el }}
         data-slot={vertical() ? "vertical-tabs-scroll" : "titlebar-tabs-scroll"}
         data-scrollable
         className="flex min-w-0 no-scrollbar [app-region:no-drag]"
@@ -622,7 +621,7 @@ export function TitlebarTabStrip(props: {
               "flex-row items-center": !vertical(),
               "flex-col items-stretch": vertical(),
             })}
-            ref={listRef}
+            ref={(el) => { if (el) listRef = el }}
           >
             {props.tabs.map((tab) => {
               const id = tabKey(tab)

@@ -7,12 +7,12 @@ export type { Cleanup, Declarations }
 
 /**
  * A window setup: the `setup` of `Plugin.define`. `Plugin.Setup<typeof definition>` types one written apart from
- * its declarations, with `ctx.stores` from the declared stores. Runs synchronously under the plugin's Solid owner;
+ * its declarations, with `ctx.stores` from the declared stores. Runs synchronously while the plugin mounts;
  * return nothing, or a cleanup that runs when the plugin goes away. Put async work in `createKeyed` or
  * `createLatest`, and pass `ctx.signal` or a signal derived from it. The return type rejects async functions and
  * replacement values; the host also rejects thenables from JavaScript bundles.
  *
- * @param ctx - The plugin's context, under its Solid owner.
+ * @param ctx - The plugin's context, while the plugin mounts.
  *
  * @example
  * ```ts

@@ -78,7 +78,7 @@ export const Basic = {
 }
 export const InlineMount = {
   render: () => {
-    const [mount, setMount] = createSignal<HTMLDivElement | undefined>(undefined)
+    const [mount, setMount] = useState<HTMLDivElement | undefined>(undefined)
     return (
       <div
         ref={setMount}

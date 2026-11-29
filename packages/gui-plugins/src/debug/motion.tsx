@@ -3,7 +3,7 @@ import { createPortal } from "react-dom"
 import { clsx } from "clsx"
 import { useEffect, useMemo } from "react"
 import { createRemoteControls, type ControlDescriptor, type State, type Value } from "knobs"
-import { KnobsPanel } from "knobs/solid"
+import { KnobsPanel } from "knobs/react"
 import { Icon } from "@aicraft/ui/icon"
 import { IconButton } from "@aicraft/ui/icon-button"
 import { springStyle } from "@aicraft/ui/motion/solid"
@@ -260,7 +260,7 @@ export default function Motion(props: { title: string; onClose: () => void }) {
     feature() && <FeaturePage feature={feature()} live={live} back={wide() ? undefined : back} onFocus={focus} />
   return createPortal(
     <div
-      ref={container}
+      ref={(el) => { if (el) container = el }}
       className="pointer-events-auto fixed bottom-10 right-3 z-50 flex h-[min(600px,calc(100vh-6rem))] flex-col overflow-hidden rounded-[10px] border border-v2-border-border-muted bg-v2-background-bg-base text-v2-text-text-base shadow-[var(--v2-elevation-floating)]"
       style={{
         width: `${width}px`,

@@ -1,6 +1,8 @@
 /** @jsxImportSource react */
 import { useEffect } from "react"
-import { createStore } from "@aicraft/ui/react"
+import { createStore } from "@aicraft/ui/state"
+import { liveStore } from "@/runtime/persistence/live-store"
+import { createSetStore } from "@/runtime/persistence/set-store"
 import { useLocation, useNavigate } from "react-router"
 import { applyPath, backPath, forwardPath, type HistoryLocation } from "./history"
 
@@ -11,7 +13,7 @@ import { applyPath, backPath, forwardPath, type HistoryLocation } from "./histor
 export function createTitlebarHistory() {
   const navigate = useNavigate()
   const location = useLocation()
-  const [history, setHistory] = createStore<{
+  const historyStore = createStore<{
     stack: HistoryLocation[]
     index: number
     action: "back" | "forward" | undefined
@@ -20,6 +22,8 @@ export function createTitlebarHistory() {
     index: 0,
     action: undefined,
   })
+  const history = liveStore(historyStore)
+  const setHistory = createSetStore(historyStore)
   const path = () => `${location.pathname}${location.search}${location.hash}`
   useEffect(() => {
     const current = {
@@ -37,7 +41,7 @@ export function createTitlebarHistory() {
     if (!next) return
     setHistory(next.state)
     navigate(next.to.url, {
-      state: unwrap(next.to.state),
+      state: next.to.state,
     })
   }
   const forward = () => {
@@ -45,7 +49,7 @@ export function createTitlebarHistory() {
     if (!next) return
     setHistory(next.state)
     navigate(next.to.url, {
-      state: unwrap(next.to.state),
+      state: next.to.state,
     })
   }
   return {

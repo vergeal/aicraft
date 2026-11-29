@@ -1,5 +1,6 @@
 /** @jsxImportSource react */
 import { Menu } from "@aicraft/ui/menu"
+import { Tabs } from "@aicraft/ui/tabs"
 import { createPortal } from "react-dom"
 import { clsx } from "clsx"
 import { JSX } from "react"

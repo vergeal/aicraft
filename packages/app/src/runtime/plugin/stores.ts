@@ -2,7 +2,6 @@
 import { useEffect, useRef, useState } from "react"
 import { Accessor } from "@aicraft/ui/react"
 import { produce } from "immer"
-import { createStore, mutate } from "@aicraft/ui/state"
 import type { SetStoreFunction } from "@/runtime/persistence/set-store"
 import { Predicate } from "effect"
 import type { Mutable, Persisted, SessionRef } from "@aicraft/aix/gui"
@@ -268,7 +267,7 @@ export function createSessionStore<T extends object>(input: {
       entries.set(session.key, created)
 
       // Listed already, it closes with its tab.
-      if (input.sessions.list.some((item) => item.key === session.key)) listed.add(session.key)
+      if (input.sessions.list().some((item) => item.key === session.key)) listed.add(session.key)
       return created.handle
     },
     dispose() {

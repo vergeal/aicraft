@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
 import { Match } from "effect"
-import { useEffect, useMemo } from "react"
+import { useEffect } from "react"
 import { ParentProps } from "@aicraft/ui/react"
 import { usePlatform } from "@/runtime/platform/platform"
 import { ServerConnection, useServers } from "@/runtime/server/registry"

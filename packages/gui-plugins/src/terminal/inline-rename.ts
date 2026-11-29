@@ -48,7 +48,7 @@ export function createInlineRename(options: {
       dispatch({
         type: "blur",
       }),
-    keydown(event: KeyboardEvent) {
+    keydown(event: { key: string; preventDefault(): void }) {
       if (event.key !== "Enter" && event.key !== "Escape") return
       event.preventDefault()
       dispatch({
@@ -56,7 +56,7 @@ export function createInlineRename(options: {
       })
     },
     /** The tab's context menu closed: the field, not the trigger, takes focus while renaming. */
-    closeAutoFocus(event: Event) {
+    closeAutoFocus(event: { preventDefault(): void }) {
       const current = state
       if (current.status === "idle") return
       event.preventDefault()

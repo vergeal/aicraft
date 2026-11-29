@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { createStore, mutate } from "@aicraft/ui/state";
+import { createStore, mutate, snapshot } from "@aicraft/ui/state";
 import { createPortal } from "react-dom";
 import { clsx } from "clsx";
 import type { SessionInfo } from "@aicraft/client/promise";
@@ -117,8 +117,10 @@ export function SessionLocation(props: {
   const navigate = useNavigate();
   const collapse = useContext(SessionHeaderCollapse);
   const store = createStore({
-    open: false
+    open: false,
   });
+  // The menu's open flag is read from getters the plugin slot evaluates later, so it is read from the store itself.
+  const storeOpen = () => snapshot(store).open;
   const projectName = useMemo(() => displayName(props.project ?? {
     worktree: props.directory ?? ""
   }), []);
@@ -238,7 +240,7 @@ export function SessionLocation(props: {
             return props.context.screen;
           },
           get shown() {
-            return store.open;
+            return storeOpen();
           },
           get label() {
             return worktree ?? language.t("session.new.workspace.local");
@@ -267,7 +269,7 @@ export function SessionLocation(props: {
                 return props.context.screen;
               },
               get shown() {
-                return store.open;
+                return storeOpen();
               }
             }} />}
                     </Menu.SubContent>, document.body)}
@@ -292,7 +294,7 @@ export function SessionLocation(props: {
             return props.context.screen;
           },
           get shown() {
-            return store.open;
+            return storeOpen();
           }
         }} />}
             <Menu.Separator />
@@ -330,7 +332,7 @@ export function SessionLocation(props: {
                 return props.context.screen;
               },
               get shown() {
-                return store.open;
+                return storeOpen();
               }
             }} />}
                   </Menu.SubContent>, document.body)}

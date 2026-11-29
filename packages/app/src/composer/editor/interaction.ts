@@ -143,8 +143,9 @@ export function createComposerEditor(input: {
   }, [])
   const draft = createComposerEditorActions(input.store)
   const [localQuoteComment, setLocalQuoteComment] = useState<string | undefined>(undefined)
+  // Both branches are readers: an injected one, or this editor's own local state.
   const quoteComment = input.quoteComment ?? {
-    key: localQuoteComment,
+    key: () => localQuoteComment,
     set: setLocalQuoteComment,
   }
   // The interaction state machine's state. Handlers dispatch several events in a row and read the result back, so the
@@ -500,7 +501,7 @@ export function createComposerEditor(input: {
       type: "key.down",
       key: event.key,
       ctrl: event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey,
-      composing: event.nativeEvent.isComposing,
+      composing: event.isComposing,
       ids: selectable(),
       empty: draft.state.prompt.every((part) => !("content" in part) || part.content.length === 0),
     })
@@ -523,7 +524,7 @@ export function createComposerEditor(input: {
       !event.altKey &&
       !event.ctrlKey &&
       !event.metaKey &&
-      !event.nativeEvent.isComposing
+      !event.isComposing
     ) {
       event.preventDefault()
       return true
@@ -546,7 +547,7 @@ export function createComposerEditor(input: {
       !event.altKey &&
       !event.ctrlKey &&
       !event.metaKey &&
-      !event.nativeEvent.isComposing &&
+      !event.isComposing &&
       (event.key === "ArrowUp" || event.key === "ArrowDown") &&
       (event.shiftKey
         ? event.key === "ArrowUp" && openHistory()
@@ -690,7 +691,7 @@ export function createComposerEditor(input: {
       input.openContext?.(id)
     },
     editingQuote: () => quoteComment.key(),
-    quoteAnchor: () => ("anchor" in quoteComment ? quoteComment.anchor?.() : undefined),
+    quoteAnchor: () => quoteComment.anchor?.(),
     editQuote: (key?: string) => quoteComment.set(key),
     focusQuotePrompt: () => restoreFocus(),
     commentQuote(id: string, comment: string) {

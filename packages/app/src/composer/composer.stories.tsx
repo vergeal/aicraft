@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
-import { createStore, mutate } from "@aicraft/ui/state";
-import { JSX, useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState, type ReactElement } from "react";
 
+import { applyRecipe } from "@/session/requests/store-recipe";
 import type { ModelSelection } from "@/providers/models/selection";
 import { STORY_MODEL, emptySessionDocument, pendingAndQueuedDocument } from "@aicraft/session-ui/storybook";
 import { Composer } from "./composer";
@@ -94,11 +94,11 @@ function ComposerStory(props: {
   fileSearch?: boolean;
   suggestionBoundary?: () => HTMLElement | undefined;
 }) {
-  const fileSearch = createStore<{
+  const [fileSearch, setFileSearch] = useState<{
     pending?: string;
   }>({});
   let returnFiles: (() => void) | undefined;
-  const draft = createStore<ComposerPersistedState>({
+  const [draft, setDraft] = useState<ComposerPersistedState>({
     prompt: props.prompt ?? [{
       type: "text",
       content: "",
@@ -115,9 +115,9 @@ function ComposerStory(props: {
       items: props.comments ?? []
     }
   });
-  const story = createStore({
+  const [story, setStory] = useState({
     activity: props.label ?? "Ready",
-    variant: STORY_MODEL.variant
+    variant: STORY_MODEL.variant,
   });
   const modelOption = useMemo(() => ({
     ...selectedModel,
@@ -127,17 +127,17 @@ function ComposerStory(props: {
     ready: Object.assign(() => true, {
       promise: undefined
     }),
-    key: () => ({
+    key: {
       providerID: modelOption.provider.id,
-      modelID: modelOption.id
-    }),
-    current: () => modelOption,
-    recent: () => [modelOption],
-    favorite: {
-      list: () => [],
-      toggle() {}
+      modelID: modelOption.id,
     },
-    list: () => [modelOption],
+    current: modelOption,
+    recent: [modelOption],
+    favorite: {
+      list: [],
+      toggle() {},
+    },
+    list: [modelOption],
     cycle() {},
     set() {},
     visible: () => true,
@@ -147,7 +147,8 @@ function ComposerStory(props: {
       selected: () => story.variant,
       current: () => story.variant,
       list: () => ["balanced", "high"],
-      set: (variant: string | undefined) => setStory("variant", variant ?? "balanced"),
+      set: (variant: string | undefined) =>
+        setStory((current) => ({ ...current, variant: variant ?? "balanced" })),
       cycle() {}
     }
   } satisfies ModelSelection;
@@ -712,7 +713,7 @@ export const DemoContinueOnStop = {
 function DemoFrame(props: {
   title: string;
   description: string;
-  children: JSX.Element;
+  children: ReactElement;
 }) {
   return <section className="flex w-[min(920px,calc(100vw-32px))] flex-col gap-3 rounded-xl bg-v2-background-bg-deep p-4">
       <div className="flex flex-col gap-1">
@@ -723,9 +724,11 @@ function DemoFrame(props: {
     </section>;
 }
 function PendingInboxDemo() {
-  const store = createStore({
-    hydrated: false
+  const [store, setStore] = useState({
+    hydrated: false,
   });
+  const mutate = (recipe: (draft: typeof store) => void) =>
+    setStore((current) => applyRecipe(current, recipe));
   return <DemoFrame title="Active pending-inbox hydration" description="Toggle hydration to simulate the active Session loading durable pending inbox rows with its messages.">
       <div className="flex flex-col gap-3">
         <button type="button" className="self-start rounded-md bg-background-base px-3 py-2 text-13-medium text-text-strong" onClick={() => mutate(store, d => {
@@ -738,10 +741,12 @@ function PendingInboxDemo() {
     </DemoFrame>;
 }
 function ServerStatusDemo() {
-  const store = createStore({
+  const [store, setStore] = useState({
     running: false,
-    activity: "Idle from server projection"
+    activity: "Idle from server projection",
   });
+  const mutate = (recipe: (draft: typeof store) => void) =>
+    setStore((current) => applyRecipe(current, recipe));
   const document = useMemo(() => ({
     ...emptySessionDocument,
     status: store.running ? {

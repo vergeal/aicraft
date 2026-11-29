@@ -1,5 +1,4 @@
 import { Effect, Layer, Logger, References } from "effect"
-
 /** Services for running the updater's effects: every log goes to the desktop log file, debug included. */
 export function logContext(
   log: (level: "debug" | "info" | "warn" | "error", message: string, data?: Record<string, unknown>) => void,

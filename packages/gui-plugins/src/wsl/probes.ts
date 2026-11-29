@@ -2,7 +2,7 @@
 import { useMutation } from "@tanstack/react-query"
 import { useMemo } from "react"
 import { Accessor } from "@aicraft/ui/react"
-import { createKeyed, type IpcClient } from "@aicraft/aix/gui"
+import { useKeyed, type IpcClient } from "@aicraft/aix/gui"
 import type { Wsl, WslInstalledDistro, WslServersState } from "./contract"
 import {
   addServerProbePlan,
@@ -22,7 +22,7 @@ export function useWslAddServerProbes(input: {
   onError: (cause: unknown) => void
 }) {
   const gate = createProbeFailureGate()
-  const probe = useMutation(() => ({
+  const probe = useMutation({
     mutationFn: async (command: AddServerProbePlan) => {
       if (command.kind === "addable") {
         await runAddableProbePlan({
@@ -41,7 +41,7 @@ export function useWslAddServerProbes(input: {
     onSettled: (_result, error, command) => {
       if (command) gate.settle(command.key, error === null)
     },
-  }))
+  })
 
   // The probe main should run next for what the dialog shows: one at a time, and not again after it failed until the
   // user asks to check again.
@@ -59,7 +59,7 @@ export function useWslAddServerProbes(input: {
   }, [])
 
   // Asks main to probe; its answer arrives as a new state.
-  createKeyed(next, (command) => probe.mutate(command))
+  useKeyed(next, (command) => probe.mutate(command))
   return {
     probingAddable: () => probe.isPending && probe.variables?.kind === "addable",
     resetProbeFailure: () => gate.reset(),

@@ -1,3 +1,4 @@
+import { snapshot, replace } from "@aicraft/ui/state"
 import type { WebContents } from "electron"
 import { Browser } from "@aicraft/plugin-browser/rpc"
 import { gzipSync, gunzipSync } from "node:zlib"
@@ -5,7 +6,6 @@ import { Schema } from "effect"
 import type { Cdp } from "./cdp"
 import type { BrowserFiles } from "./files"
 import { analyzeCpu, analyzeTrace, parseHeap } from "./analysis"
-
 export type Recording = {
   owner: WebContents
   pid: number

@@ -1,5 +1,4 @@
 import type { SshConfig, SshError, SshHttp, SshItem, SshPrompt, SshStart } from "./contract"
-
 /** Failures in a row after which main stops reconnecting a saved server by itself. */
 export const SSH_RETRY_LIMIT = 5
 

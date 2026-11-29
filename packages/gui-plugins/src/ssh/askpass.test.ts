@@ -1,11 +1,10 @@
 import { expect } from "bun:test"
 import { NodeSocket } from "@effect/platform-node"
 import { Deferred, Effect, Fiber, Layer, Queue, Scope, Exit } from "effect"
-import net from "node:net"
 import { Socket } from "effect/socket"
 import { testEffect } from "../../../core/test/lib/effect"
 import { createAskpass } from "./askpass"
-
+import net from "node:net"
 const it = testEffect(Layer.empty)
 
 const request = Effect.fn("test.askpass.request")(function* (

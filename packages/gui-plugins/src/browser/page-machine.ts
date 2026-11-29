@@ -1,6 +1,5 @@
 import type { Browser } from "@aicraft/plugin-browser/rpc"
 import { destinationOrigin } from "./policy"
-
 // The document a browser page shows, folded from Electron's navigation events. Electron-free so it stays
 // unit-testable under Bun.
 

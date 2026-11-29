@@ -1,5 +1,4 @@
 import type { Browser } from "@aicraft/plugin-browser/rpc"
-
 export function protocolError(method: string, error: unknown) {
   const detail = message(error)
 

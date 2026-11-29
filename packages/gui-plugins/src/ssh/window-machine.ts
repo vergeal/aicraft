@@ -1,5 +1,4 @@
 import type { SshConfig, SshItem } from "./contract"
-
 /** Who shows the attempt's prompts: nobody yet, a prompt dialog whose chunk is loading, or an open dialog. */
 export type SshDialogSlot = "none" | "loading" | "owned"
 

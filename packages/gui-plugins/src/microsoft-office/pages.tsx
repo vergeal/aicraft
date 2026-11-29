@@ -1,11 +1,11 @@
-/** @jsxImportSource react */
-import { JSX, useEffect, useMemo } from "react"
-import { createStore } from "@aicraft/ui/react"
-import { createKeyed } from "@aicraft/aix/gui"
+import { JSX, useEffect, useMemo, useState } from "react"
+import { useResizeObserver } from "@aicraft/ui/react"
+import { produce } from "immer"
+import { useKeyed } from "@aicraft/aix/gui"
 import { PreviewControls } from "@aicraft/ui/preview-controls"
 import { DocumentSurface } from "@aicraft/ui/document-surface"
 import { paper } from "./paper"
-
+/** @jsxImportSource react */
 /** Paints one page into `canvas` at `scale`; `signal` aborts once a newer paint replaces this one or the page leaves. */
 export type PaintPage = (index: number, canvas: HTMLCanvasElement, scale: number, signal: AbortSignal) => Promise<void>
 
@@ -76,16 +76,16 @@ export function OfficePages(props: {
   /** Receives the column's scroll function once it mounts. */
   onScrollTo?: (scrollTo: ScrollToPage) => void
 }) {
-  const [view, setView] = createStore({
+  const [view, setView] = useState(() => ({
     zoom: 1,
     gutter: 20,
-  })
-  const [width, setWidth] = createSignal(0)
+  }))
+  const [width, setWidth] = useState(0)
   // The width pages paint at: a resize repaints each visible page once it settles, while the CSS size follows at once.
-  const [settled, setSettled] = createSignal(0)
-  const [ratio, setRatio] = createSignal(window.devicePixelRatio || 1)
+  const [settled, setSettled] = useState(0)
+  const [ratio, setRatio] = useState(window.devicePixelRatio || 1)
   // How many rows are mounted: the first slice at once, the rest a slice per task.
-  const [mounted, setMounted] = createSignal(firstSlice)
+  const [mounted, setMounted] = useState(firstSlice)
   const shown = useMemo(() => props.pages.slice(0, mounted), [mounted])
   // A scroll to a page whose row is not mounted yet.
   const pending: PendingScroll = {
@@ -96,20 +96,23 @@ export function OfficePages(props: {
   const observer: SharedObserver = {
     value: undefined,
   }
-  let scroller: HTMLDivElement | undefined
-  let column: HTMLDivElement | undefined
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
+  const [column, setColumn] = useState<HTMLDivElement | null>(null)
   let timer: ReturnType<typeof setTimeout> | undefined
-  createResizeObserver(
-    () => scroller,
-    (rect) => {
-      if (!column) return
-      ;(() => {
-        setView("gutter", Number.parseFloat(getComputedStyle(column).paddingInlineStart))
-        setWidth(rect.width)
-      })()
+  // The inset's padding and the scrollport's width decide the page scale.
+  useResizeObserver(
+    () => [scroller],
+    () => {
+      if (!scroller || !column) return
+      setView((view) =>
+        produce(view, (draft) => {
+          draft.gutter = Number.parseFloat(getComputedStyle(column).paddingInlineStart)
+        }),
+      )
+      setWidth(scroller.clientWidth)
       clearTimeout(timer)
-      if (settled === 0) return void setSettled(rect.width)
-      timer = setTimeout(() => setSettled(rect.width), settleDelay)
+      if (settled === 0) return void setSettled(scroller.clientWidth)
+      timer = setTimeout(() => setSettled(scroller.clientWidth), settleDelay)
     },
   )
   useEffect(() => {
@@ -121,14 +124,15 @@ export function OfficePages(props: {
 
   // Syncs with the display's pixel ratio, which changes when the window moves to another screen. A media query
   // matches one ratio, so each new ratio arms a new one.
-  createKeyed(ratio, (value) => {
-    const query = window.matchMedia(`(resolution: ${value}dppx)`)
-    const change = () => setRatio(window.devicePixelRatio || 1)
-    query.addEventListener("change", change)
-    useEffect(() => {
+  useKeyed(
+    () => ratio,
+    (value) => {
+      const query = window.matchMedia(`(resolution: ${value}dppx)`)
+      const change = () => setRatio(window.devicePixelRatio || 1)
+      query.addEventListener("change", change)
       return () => query.removeEventListener("change", change)
-    }, [])
-  })
+    },
+  )
 
   // Scrolls to a page once its row is mounted.
   const scrollTo: ScrollToPage = (index, y) => {
@@ -149,7 +153,7 @@ export function OfficePages(props: {
 
   // Mounts the rows a slice at a time, each slice sized to take about `sliceBudget`, so no one update builds hundreds
   // of them; rows only ever join below the ones mounted, so nothing on screen moves.
-  createKeyed(
+  useKeyed(
     () => props.pages.length,
     (total) => {
       const state: Growth = {
@@ -196,28 +200,30 @@ export function OfficePages(props: {
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <div
-        ref={scroller}
+        ref={setScroller}
         data-slot="artifact-stage"
         data-document-surface-scrollport
         className="relative min-h-0 flex-1 overflow-auto"
         data-scrollable
       >
         <div
-          ref={column}
+          ref={setColumn}
           data-document-surface-inset
           data-document-surface-column
           className="flex w-max min-w-full flex-col items-center gap-4 pb-18"
         >
           {/* Keyed by position: a replaced page keeps its row and canvas, and paints over its old bitmap. */}
-          {shown.map((_, index) => (
-            <div className="flex shrink-0 flex-col items-center gap-3">
+          {shown.map((size, index) => (
+            <div key={index} className="flex shrink-0 flex-col items-center gap-3">
               <OfficePage
-                ref={(element) => (pages[index] = element)}
+                ref={(element) => {
+                  if (element) pages[index] = element
+                }}
                 watch={watch}
                 index={index}
-                page={page()}
-                scale={fit(width, page().width)}
-                rasterScale={fit(settled, page().width)}
+                page={size}
+                scale={fit(width, size.width)}
+                rasterScale={fit(settled, size.width)}
                 ratio={ratio}
                 paint={props.paint}
                 overlay={props.overlay}
@@ -233,10 +239,26 @@ export function OfficePages(props: {
         disabled={width === 0 || props.pages.length === 0}
         zoomInDisabled={view.zoom >= 2}
         zoomOutDisabled={view.zoom <= 0.25}
-        onZoomIn={() => setView("zoom", Math.min(2, view.zoom * 1.25))}
-        onZoomOut={() => setView("zoom", Math.max(0.25, view.zoom / 1.25))}
+        onZoomIn={() =>
+          setView((view) =>
+            produce(view, (draft) => {
+              draft.zoom = Math.min(2, view.zoom * 1.25)
+            }),
+          )
+        }
+        onZoomOut={() =>
+          setView((view) =>
+            produce(view, (draft) => {
+              draft.zoom = Math.max(0.25, view.zoom / 1.25)
+            }),
+          )
+        }
         onFit={() => {
-          setView("zoom", 1)
+          setView((view) =>
+            produce(view, (draft) => {
+              draft.zoom = 1
+            }),
+          )
           scroller?.scrollTo({
             left: 0,
           })
@@ -258,7 +280,7 @@ function OfficePage(props: {
   text: boolean
   label: string
 }) {
-  const [visible, setVisible] = createSignal(false)
+  const [visible, setVisible] = useState(false)
   let frame: HTMLDivElement | undefined
   let canvas: HTMLCanvasElement | undefined
   useEffect(() => {
@@ -266,8 +288,8 @@ function OfficePage(props: {
   }, [])
   return (
     <DocumentSurface
-      ref={(element) => {
-        frame = element
+      ref={(element: HTMLDivElement | null) => {
+        if (element) frame = element
         props.ref(element)
       }}
       role={props.text ? "group" : undefined}
@@ -336,14 +358,12 @@ function PageBitmap(props: {
   }
 
   // Syncs the canvas bitmap with the page's scale and the display's pixel ratio.
-  createKeyed(
-    raster,
+  useKeyed(
+    () => raster,
     (value) => {
       const controller = new AbortController()
-      useEffect(() => {
-        return () => controller.abort()
-      }, [])
       void props.paint(props.index, canvas, value.scale, controller.signal).catch(() => undefined)
+      return () => controller.abort()
     },
     {
       otherwise: clear,

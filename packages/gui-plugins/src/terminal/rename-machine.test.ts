@@ -6,7 +6,6 @@ import {
   type RenameState,
   type RenameTransition,
 } from "./rename-machine"
-
 const replay = (events: readonly RenameEvent[], state: RenameState = initialRenameState) =>
   events.reduce<RenameTransition>((last, event) => transitionRename(last.state, event), { state, effects: [] })
 

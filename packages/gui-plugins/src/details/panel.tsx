@@ -1,6 +1,5 @@
 import type { MountedSession } from "@aicraft/aix/gui"
 import { SessionServerPanel } from "./server-panel"
-
 export type DetailsPanelProps = {
   session: MountedSession
   shown?: boolean

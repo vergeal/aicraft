@@ -1,9 +1,10 @@
 /** @jsxImportSource react */
+import { useEffect, useState, type UIEvent } from "react"
 import { SessionReview } from "@aicraft/session-ui/session-review"
-import { createKeyed, usePlugin, type MountedSession } from "@aicraft/aix/gui"
-import type Review from "./index"
+import { useKeyed, usePlugin, type MountedSession } from "@aicraft/aix/gui"
 import type { ReviewModel } from "./model"
 import { ReviewEmpty, ReviewTitle } from "./parts"
+import type Review from "./index"
 type ScrollState = {
   scroll?: HTMLDivElement
   restoreFrame?: number
@@ -21,7 +22,7 @@ export default function SessionMobileReview(props: { review: ReviewModel; sessio
   const mobileDiff = ctx.stores.mobileDiff
   return (
     <div className="relative h-full overflow-hidden">
-      {!props.review.deferRender() && (
+      {!props.review.panelRendered && (
         <SessionReviewTab
           review={props.review}
           session={props.session}
@@ -50,6 +51,32 @@ function SessionReviewTab(props: {
   const state: ScrollState = {
     userInteracted: false,
   }
+  const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null)
+
+  // The list's own scrolling must not stop the restore; wheel, pointer, touch and keys are the reader's intent.
+  useEffect(() => {
+    if (!scrollElement) return
+    const el = scrollElement
+    state.scroll = el
+    const options = {
+      passive: true,
+      capture: true,
+    }
+    el.addEventListener("wheel", handleInput, options)
+    el.addEventListener("mousewheel", handleInput, options)
+    el.addEventListener("pointerdown", handleInput, options)
+    el.addEventListener("touchstart", handleInput, options)
+    el.addEventListener("keydown", handleInput, { capture: true })
+    review.setScroll(el)
+    queueRestore()
+    return () => {
+      el.removeEventListener("wheel", handleInput, options)
+      el.removeEventListener("mousewheel", handleInput, options)
+      el.removeEventListener("pointerdown", handleInput, options)
+      el.removeEventListener("touchstart", handleInput, options)
+      el.removeEventListener("keydown", handleInput, { capture: true })
+    }
+  }, [scrollElement])
   const handleInteraction = () => {
     state.userInteracted = true
     if (state.restoreFrame !== undefined) {
@@ -86,11 +113,7 @@ function SessionReviewTab(props: {
     if (state.userInteracted || state.restoreFrame !== undefined) return
     state.restoreFrame = requestAnimationFrame(doRestore)
   }
-  const handleScroll = (
-    event: Event & {
-      currentTarget: HTMLDivElement
-    },
-  ) => {
+  const handleScroll = (event: UIEvent<HTMLDivElement>) => {
     const el = event.currentTarget
     const prev = state.restored
     if (prev && el.scrollTop === prev.y && el.scrollLeft === prev.x) {
@@ -108,9 +131,9 @@ function SessionReviewTab(props: {
   }
 
   // Restores the stored scroll once the layout loads, and again when the list or its wrapping changes.
-  createKeyed(
+  useKeyed(
     () => {
-      const count = review.diffs().length
+      const count = review.diffs.length
       const overflow = props.overflow
       return layout.ready()
         ? {
@@ -131,30 +154,7 @@ function SessionReviewTab(props: {
     <SessionReview
       title={<ReviewTitle review={review} />}
       empty={<ReviewEmpty review={review} loadingClass="px-2 py-2 text-text-weak" />}
-      scrollRef={(el) => {
-        state.scroll = el
-        makeEventListener(el, "wheel", handleInput, {
-          passive: true,
-          capture: true,
-        })
-        makeEventListener(el, "mousewheel", handleInput, {
-          passive: true,
-          capture: true,
-        })
-        makeEventListener(el, "pointerdown", handleInput, {
-          passive: true,
-          capture: true,
-        })
-        makeEventListener(el, "touchstart", handleInput, {
-          passive: true,
-          capture: true,
-        })
-        makeEventListener(el, "keydown", handleInput, {
-          capture: true,
-        })
-        review.setScroll(el)
-        queueRestore()
-      }}
+      scrollRef={setScrollElement}
       onScroll={handleScroll}
       onDiffRendered={queueRestore}
       open={review.open()}
@@ -165,18 +165,18 @@ function SessionReviewTab(props: {
           "!px-2 !h-10 !pb-0 relative before:pointer-events-none before:absolute before:inset-x-0 before:bottom-0 before:h-px before:bg-v2-border-border-base before:content-['']",
         container: "!px-0",
       }}
-      diffs={review.diffs()}
+      diffs={review.diffs}
       diffStyle="unified"
       changeSummary
       overflow={props.overflow}
       disableLineNumbers={false}
       onViewFile={props.onViewFile}
-      focusedFile={review.activeFile()}
+      focusedFile={review.activeFile}
       readFile={review.readFile}
       onLineComment={review.comments.add}
       onLineCommentUpdate={review.comments.update}
       onLineCommentDelete={review.comments.remove}
-      lineCommentActions={review.comments.actions()}
+      lineCommentActions={review.comments.actions}
       lineCommentMention={{
         items: review.comments.mentions,
       }}

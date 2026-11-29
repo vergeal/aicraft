@@ -1,6 +1,5 @@
 import fuzzysort from "fuzzysort"
 import type { WslInstalledDistro, WslOnlineDistro, WslAicraftCheck, WslServersState } from "./contract"
-
 export type AddServerText = {
   key: string
   params?: Record<string, string>

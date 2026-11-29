@@ -1,4 +1,3 @@
-/** @jsxImportSource react */
 import type { FileDiffInfo } from "@aicraft/client/promise"
 import type { SessionReviewLineComment } from "@aicraft/session-ui/session-review"
 import { previewSelectedLines } from "@aicraft/session-ui/pierre/selection-bridge"
@@ -6,19 +5,18 @@ import { artifactMime } from "@aicraft/util/artifact"
 import { bytesToBase64 } from "@aicraft/util/base64"
 import { checksum } from "@aicraft/util/encode"
 import { showToast } from "@aicraft/ui/toast"
-import { useQueries, useQueryClient } from "@tanstack/react-query"
-import { useMemo } from "react"
+import { focusManager, useQueries, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useMemo, useEffect, useRef, useState } from "react"
+import { produce } from "immer"
 import { Accessor } from "@aicraft/ui/react"
-import { createStore } from "@aicraft/ui/react"
 import {
-  createKeyed,
-  createVisitState,
+  useKeyed,
+  useVisitState,
   type LineRange,
   type MountedSession,
   type SessionScreen,
   type SetupContext,
 } from "@aicraft/aix/gui"
-import type Review from "./index"
 import {
   expandReviewFolders,
   filterRenderableDiff,
@@ -42,7 +40,6 @@ import {
   REVIEW_DIFF_TIMEOUT_MS,
   reviewDiffReady,
   reviewDiffView,
-  sameReviewDiffTarget,
   transitionReviewDiff,
   type ReviewDiffContext,
   type ReviewDiffEffect,
@@ -50,8 +47,9 @@ import {
   type ReviewDiffRows,
   type ReviewDiffState,
   type ReviewDiffTarget,
-  type ReviewDiffView,
 } from "./machine"
+/** @jsxImportSource react */
+import type Review from "./index"
 export type ChangeMode = "git" | "branch" | "turn"
 type FileSelection = {
   startLine: number
@@ -102,14 +100,14 @@ export function createReviewModel(input: {
   const directory = () => screen.file.root
 
   // The filter is transient by design: a persisted filter would silently hide files after a reload.
-  const [state, setState] = createStore<{
+  const [state, setState] = useState<{
     filter: string
     initializingGit: Record<string, true | undefined>
-  }>({
+  }>(() => ({
     filter: "",
     initializingGit: {},
-  })
-  const [rendered, setRendered] = createVisitState(false)
+  }))
+  const [rendered, setRendered] = useVisitState(false)
 
   // The routed session's review state. Desktop loads it asynchronously; until it has, its defaults are not the
   // session's choice, so nothing shows them or requests their diff, and changes wait to apply over the stored state.
@@ -121,7 +119,7 @@ export function createReviewModel(input: {
   const selectedFile = useMemo(() => stored()?.file, [])
 
   // After a session switch the review renders a frame later, so the switch paints first.
-  createKeyed(
+  useKeyed(
     () => view().visit,
     () => {
       const run = {
@@ -231,7 +229,7 @@ export function createReviewModel(input: {
       demanded: wantsReview,
     }
   }, [mode, vcs, wantsReview])
-  const [diffState, setDiffState] = createSignal<ReviewDiffState>(INITIAL_REVIEW_DIFF_STATE)
+  const [diffState, setDiffState] = useState<ReviewDiffState>(INITIAL_REVIEW_DIFF_STATE)
   const diffRequest: DiffRequest = {}
 
   // The diffs a target last loaded stay in the query cache, so returning to a mode or directory shows them at once.
@@ -310,17 +308,19 @@ export function createReviewModel(input: {
       )
       .then((result) => result.data)
   }
-  createKeyed(diffContext, (context) =>
-    dispatchDiff({
-      type: "context.changed",
-      context:
-        context.kind === "ready"
-          ? {
-              ...context,
-              cached: queryClient.getQueryData<ReviewDiffRows>(diffKey(context.target)),
-            }
-          : context,
-    }),
+  useKeyed(
+    () => diffContext,
+    (context) =>
+      dispatchDiff({
+        type: "context.changed",
+        context:
+          context.kind === "ready"
+            ? {
+                ...context,
+                cached: queryClient.getQueryData<ReviewDiffRows>(diffKey(context.target)),
+              }
+            : context,
+      }),
   )
 
   // A finished turn does not change on focus or filesystem events; the machine refreshes only Git changes then.
@@ -344,7 +344,7 @@ export function createReviewModel(input: {
 
   // The session details' changes row: the session directory's working tree, loaded only while the details show.
   const detailsKey = () => [ctx.id, view().server.id, "session-details", view().directory] as const
-  const detailsQuery = createQuery(() => ({
+  const detailsQuery = useQuery({
     queryKey: detailsKey(),
     enabled: input.demand.details > 0 && view().server.connected && !!view().project?.vcs,
     queryFn: () =>
@@ -362,8 +362,14 @@ export function createReviewModel(input: {
           })
           return []
         }),
-  }))
-  const refresh = debounce(() => {
+  })
+  // Coalesces the bursts a filesystem watch reports into one refresh.
+  const pendingRefresh = { timer: undefined as ReturnType<typeof setTimeout> | undefined }
+  const refresh = () => {
+    clearTimeout(pendingRefresh.timer)
+    pendingRefresh.timer = setTimeout(apply, 100)
+  }
+  const apply = () => {
     dispatchDiff({
       type: "refresh",
       source: "vcs",
@@ -374,11 +380,11 @@ export function createReviewModel(input: {
     void queryClient.invalidateQueries({
       queryKey: detailsKey(),
     })
-  }, 100)
+  }
 
   // The server reports file changes in the directory; its event stream follows a restarted server. Routing another
   // session of the same directory and server keeps the listener.
-  createKeyed(
+  useKeyed(
     () => ({
       directory: directory(),
       data: view().server.data,
@@ -397,17 +403,12 @@ export function createReviewModel(input: {
   // Opening the side region refreshes changes a tree already shows. Otherwise it loads them once, so the
   // pinned tab reads "N files changed": v2 opened the region on the review tab before selecting another.
   // A region restored open does not load them until something shows them.
-  const opened = useMemo(
-    on(
-      () => !layout.narrow() && layout.side.opened(view()),
-      (open, previous) => (open && !previous ? {} : undefined),
-      {
-        defer: true,
-      },
-    ),
-    [],
-  )
-  createKeyed(opened, () => {
+  const sideOpened = !layout.narrow() && layout.side.opened(view())
+  const wasSideOpened = useRef(sideOpened)
+  useEffect(() => {
+    const previous = wasSideOpened.current
+    wasSideOpened.current = sideOpened
+    if (!sideOpened || previous) return
     if (input.demand.tree > 0) {
       refresh()
       return
@@ -415,7 +416,7 @@ export function createReviewModel(input: {
     dispatchDiff({
       type: "side.opened",
     })
-  })
+  }, [sideOpened])
   const noRows: readonly FileDiffInfo[] = []
   const rows = () => {
     const current = diffView
@@ -424,12 +425,12 @@ export function createReviewModel(input: {
 
   // Git lists an untracked folder as one row. Once the change tree opens it, the folder lists its entries one level
   // deep; they stay loaded while it is closed again, until the changes' source changes.
-  const [openFolders, setOpenFolders] = createSignal<readonly string[]>([])
-  createKeyed(
+  const [openFolders, setOpenFolders] = useState<readonly string[]>([])
+  useKeyed(
     () => [...vcsKey, mode].join("\0"),
     () => setOpenFolders([]),
   )
-  const folderQueries = useQueries(() => ({
+  const folderQueries = useQueries({
     queries: openFolders.map((folder) => ({
       queryKey: [...vcsKey, mode, "folder", folder] as const,
       enabled: view().server.connected && mode !== "turn",
@@ -444,7 +445,7 @@ export function createReviewModel(input: {
           })
           .then((result) => result.data),
     })),
-  }))
+  })
   const diffs = useMemo(
     () =>
       expandReviewFolders(
@@ -474,7 +475,7 @@ export function createReviewModel(input: {
   )
 
   // The tree's expanded state belongs to the session screen's file model.
-  createKeyed(
+  useKeyed(
     () => {
       const next = diffs
         .map((diff) => diff.file)
@@ -486,17 +487,17 @@ export function createReviewModel(input: {
   )
   const renderable = useMemo(() => diffs.filter(filterRenderableDiff), [diffs])
   const kinds = useMemo(() => reviewDiffKinds(renderable), [renderable])
-  const activeFile = () => {
+  const activeFile = (() => {
     const list = diffs
     const selected = selectedFile
     if (selected && list.some((diff) => diff.file === selected)) return selected
     return list.find((diff) => !isReviewFolder(diff.file))?.file
-  }
+  })()
 
   // What `git status` lists: an untracked folder counts once, opened or not.
-  const count = () => rows().length
-  const hasChanges = () => count() > 0
-  const ready = () => reviewDiffReady(diffState)
+  const count = rows().length
+  const hasChanges = count > 0
+  const ready = reviewDiffReady(diffState)
   const alive = () => diffState.status !== "disposed" && !ctx.signal.aborted
 
   // Initializes Git for the routed session. The request keeps that session's object, so its server and location stay
@@ -513,7 +514,11 @@ export function createReviewModel(input: {
       return
     }
     const current = () => alive() && view().key === session.key
-    setState("initializingGit", session.key, true)
+    setState((state) =>
+      produce(state, (draft) => {
+        draft.initializingGit[session.key] = true
+      }),
+    )
     void session.server.client.vcs
       .init({
         location,
@@ -541,7 +546,12 @@ export function createReviewModel(input: {
         })
       })
       .finally(() => {
-        if (alive()) setState("initializingGit", session.key, undefined)
+        if (alive())
+          setState((state) =>
+            produce(state, (draft) => {
+              delete draft.initializingGit[session.key]
+            }),
+          )
       })
   }
   const loadDiff = async (path: string, version?: number): Promise<FileDiffInfo | undefined> => {
@@ -748,8 +758,8 @@ export function createReviewModel(input: {
 
   // The narrow review's list: the element lives here, the machine knows only whether it is mounted.
   const scroller: ScrollTarget = {}
-  const [hasScroller, setHasScroller] = createSignal(false)
-  const [scrollState, setScrollState] = createSignal<ReviewScrollState>(INITIAL_REVIEW_SCROLL_STATE)
+  const [hasScroller, setHasScroller] = useState(false)
+  const [scrollState, setScrollState] = useState<ReviewScrollState>(INITIAL_REVIEW_SCROLL_STATE)
   // The machine keeps numbers, not the visit objects that tell routing visits apart.
   const visits = {
     ids: new WeakMap<MountedSession["visit"], number>(),
@@ -784,12 +794,12 @@ export function createReviewModel(input: {
       })
     })
   }
-  createKeyed(
+  useKeyed(
     () => ({
       visitID: visitID(view().visit),
       narrow: layout.narrow(),
       scroller: hasScroller,
-      ready: ready(),
+      ready,
     }),
     (context) =>
       dispatchScroll({
@@ -806,19 +816,14 @@ export function createReviewModel(input: {
         type: "disposed",
       })
   }, [])
-  const idled = useMemo(
-    on(
-      () => view().server.data.session.status(view().id),
-      (next, previous) => (next === "idle" && previous !== undefined && previous !== "idle" ? {} : undefined),
-      {
-        defer: true,
-      },
-    ),
-    [],
-  )
-
   // A session that goes idle has finished its turn, which may have changed files.
-  createKeyed(idled, () => {
+  const sessionStatus = view().server.data.session.status(view().id)
+  const wasIdle = useRef(sessionStatus === "idle")
+  useEffect(() => {
+    const idle = sessionStatus === "idle"
+    const previous = wasIdle.current
+    wasIdle.current = idle
+    if (!idle || previous) return
     refresh()
     dispatchDiff({
       type: "refresh",
@@ -827,15 +832,14 @@ export function createReviewModel(input: {
     void queryClient.invalidateQueries({
       queryKey: turnKey(),
     })
-  })
-  const deferRender = () => !rendered()
-  const panelRendered = useMemo((previous) => previous || !deferRender(), [])
+  }, [sessionStatus])
+  const panelRendered = rendered
   return {
     screen,
     view,
     activeFile,
     // The mode picker waits for the stored mode.
-    canReview: () => !!view().project && !!stored(),
+    canReview: !!view().project && !!stored(),
     comments: {
       actions: commentActions,
       add: addComment,
@@ -867,14 +871,10 @@ export function createReviewModel(input: {
       update: updateComment,
     },
     count,
-    deferRender,
-    details: (): FileDiffInfo[] | undefined => (detailsQuery.isFetched ? (detailsQuery.data ?? []) : undefined),
+    details: detailsQuery.isFetched ? detailsQuery.data : undefined,
     /** What the review shows: diffs, or why there are none yet. */
     diff: diffView,
-    diffVersion: () => {
-      const current = diffView
-      return current.status === "ready" ? current.version : 0
-    },
+    diffVersion: diffView.status === "ready" ? diffView.version : 0,
     diffs,
     folderLabels,
     renderable,
@@ -882,12 +882,17 @@ export function createReviewModel(input: {
     focusFile,
     hasChanges,
     initializeGit,
-    initializingGit: () => !!state.initializingGit[view().key],
+    initializingGit: !!state.initializingGit[view().key],
     loadDiff,
     readFile,
     mode,
     filter: () => state.filter,
-    setFilter: (value: string) => setState("filter", value),
+    setFilter: (value: string) =>
+      setState((state) =>
+        produce(state, (draft) => {
+          draft.filter = value
+        }),
+      ),
     open: () => stored()?.open ?? [],
     setOpen: (next: string[]) =>
       update((draft) => {
@@ -919,17 +924,3 @@ export function createReviewModel(input: {
   }
 }
 export type ReviewModel = ReturnType<typeof createReviewModel>
-function sameDiffContext(previous: ReviewDiffContext, next: ReviewDiffContext) {
-  if (previous.kind !== "ready" || next.kind !== "ready") return previous.kind === next.kind
-  return (
-    previous.connected === next.connected &&
-    previous.demanded === next.demanded &&
-    sameReviewDiffTarget(previous.target, next.target)
-  )
-}
-function sameDiffView(previous: ReviewDiffView, next: ReviewDiffView) {
-  if (previous.status === "ready" && next.status === "ready")
-    return previous.rows === next.rows && previous.version === next.version
-  if (previous.status === "error" && next.status === "error") return previous.failure === next.failure
-  return previous.status === next.status
-}

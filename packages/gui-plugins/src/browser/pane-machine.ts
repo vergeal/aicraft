@@ -1,7 +1,6 @@
 import { Browser } from "@aicraft/plugin-browser/rpc"
 import { Option, Predicate, Schema } from "effect"
 import type { PaneCloseReason, PaneEvent } from "./ipc"
-
 /** How long a binding may wait for the server's `attached` handshake before it closes. */
 export const REGISTER_TIMEOUT_MS = 15_000
 

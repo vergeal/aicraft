@@ -1,9 +1,9 @@
 /** @jsxImportSource react */
-import { Suspense, lazy } from "react"
+import { Suspense, lazy, useEffect } from "react"
 import { Panel, Slot, Style, usePanel, type Plugin } from "@aicraft/aix/gui"
-import type Details from "./index"
 import { DetailsHeader, type DetailsMenus } from "./popover"
 import { BuiltinSlot, onIdle } from "@aicraft/aix/gui/builtin"
+import type Details from "./index"
 const setup: Plugin.Setup<typeof Details> = (ctx) => {
   const sessions = ctx.sessions
   const menus: DetailsMenus = new Set()
@@ -19,9 +19,9 @@ const setup: Plugin.Setup<typeof Details> = (ctx) => {
   // Compile the panel while the app idles, so the first open renders at once.
   useEffect(() => {
     return onIdle(() => {
-      void DetailsPanel.preload()
-      void LocationMenu.preload()
-      void LocationWorkspace.preload()
+      void import("./panel")
+      void import("./location-menu")
+      void import("./location-workspace")
     })
   }, [])
   ctx.add(Slot, {

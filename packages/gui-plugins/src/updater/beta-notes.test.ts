@@ -1,3 +1,4 @@
+import { merge, replace } from "@aicraft/ui/state"
 import { expect, test } from "bun:test"
 import { Option } from "effect"
 import {
@@ -9,7 +10,6 @@ import {
   visualSource,
   type EmbeddedNotes,
 } from "./beta-notes"
-
 const sha = (n: number) => n.toString(16).padStart(4, "0").padEnd(40, "a")
 
 const short = (n: number) => sha(n).slice(0, 12)

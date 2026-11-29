@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test"
 import { openInAppParentPath, resolveOpenInAppPath } from "./path"
-
 describe("resolveOpenInAppPath", () => {
   test("joins relative paths using the workspace separator", () => {
     expect(resolveOpenInAppPath("/workspace/project", "src/file.ts")).toBe("/workspace/project/src/file.ts")

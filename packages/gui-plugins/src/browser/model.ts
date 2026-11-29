@@ -1,8 +1,7 @@
-/** @jsxImportSource react */
-import { createRoot } from "@aicraft/ui/react"
-import { createStore } from "@aicraft/ui/react"
+import { useEffect, useState } from "react"
+import { produce } from "immer"
 import type { Browser } from "@aicraft/plugin-browser/rpc"
-import { createKeyed, type SessionRef, type SetupContext } from "@aicraft/aix/gui"
+import { useKeyed, type SessionRef, type SetupContext } from "@aicraft/aix/gui"
 import { readHref } from "./comment"
 import {
   openBinding,
@@ -14,7 +13,6 @@ import {
   type Zoom,
 } from "./connection"
 import { recordable, remember, withIcon } from "./history"
-import type definition from "./index"
 import { workspaceFileURL } from "./link"
 import { BrowserPane, type PaneEvent } from "./ipc"
 import {
@@ -37,6 +35,8 @@ import {
   type MachineEffect,
   type State,
 } from "./machine"
+/** @jsxImportSource react */
+import type definition from "./index"
 type Session = Pick<SessionRef, "key">
 
 /** A session the machine attached: its ref, and the I/O its effects drive. */
@@ -101,14 +101,13 @@ export function createModel(ctx: SetupContext<typeof definition>) {
           status: current.status,
         }
   }
-  const owner = getOwner()
   const history = ctx.stores.history
-  const [state, setState] = createStore<ModelState>({
-    machine: createInitialState(ipc),
+  const [state, setState] = useState<ModelState>(() => ({
+    machine: createInitialState(ipc()),
     pages: {},
-  })
+  }))
   const machine = () => state.machine
-  const [panes, setPanes] = createSignal<readonly PaneHandle[]>([])
+  const [panes, setPanes] = useState<readonly PaneHandle[]>([])
   // The I/O handles the machine's effects drive. They are never read as state.
   const drives = new Map<string, Drive>()
   const registrations = new Map<
@@ -137,14 +136,11 @@ export function createModel(ctx: SetupContext<typeof definition>) {
   }
   const dispatch = (event: Event) => {
     // Reads from reactive computations, such as a pane's `opened`, must not subscribe them to every state change.
-    const previous = (() => unwrap(state.machine))()
+    const previous = state.machine
     const next = transition(previous, event)
 
     // The state lands before the effects: closing a strip tab asks this model whether the desktop still has it.
-    // Reconciled field by field, as the pane's memos count changes of a tab's fields; a whole new state would wake
-    // every reader on every event. `reconcile` writes into the store's objects in place, so the store takes a copy
-    // and never holds an object of the machine's.
-    if (next.state !== previous) setState("machine", reconcile(structuredClone(next.state)))
+    if (next.state !== previous) setState((state) => ({ ...state, machine: next.state }))
     next.effects.forEach(run)
   }
   const run = (effect: MachineEffect) => {
@@ -415,17 +411,15 @@ export function createModel(ctx: SetupContext<typeof definition>) {
     })
   }
   const page = (sessionKey: string, event: PageEvent) => {
-    setState("pages", sessionKey, (pages) => ({
-      ...pages,
-      [event.tabID]: event.icon
-        ? {
-            icon: event.icon,
-            zoom: event.zoom,
-          }
-        : {
-            zoom: event.zoom,
-          },
-    }))
+    setState((state) =>
+      produce(state, (draft) => {
+        const pages = (draft.pages[sessionKey] ??= {})
+        pages[event.tabID] = {
+          icon: event.icon,
+          zoom: event.zoom,
+        }
+      }),
+    )
     const url = sessionTab(machine(), sessionKey, event.tabID)?.url
     const visits = url && event.icon ? withIcon(history.value.visits, url, event.icon) : undefined
     if (visits)
@@ -440,7 +434,11 @@ export function createModel(ctx: SetupContext<typeof definition>) {
     Array.from(recorded.keys())
       .filter((item) => item.startsWith(`${sessionKey}\n`))
       .forEach((item) => recorded.delete(item))
-    setState("pages", sessionKey, undefined)
+    setState((state) =>
+      produce(state, (draft) => {
+        delete draft.pages[sessionKey]
+      }),
+    )
   }
 
   // A server whose plugin lacked the browser RPC may have it once its event stream reconnects or a restarted server
@@ -455,30 +453,23 @@ export function createModel(ctx: SetupContext<typeof definition>) {
         }),
       )
     const find = () => sessions.list().find((ref) => ref.server.id === serverID)?.server
-    const marked = find?.data
+    const marked = find()?.data
     if (!marked) return changed()
-    servers.set(
-      serverID,
-      createRoot((dispose) => {
-        createKeyed(
-          () => find()?.data,
-          (data) => {
-            if (data !== marked) return changed()
-            useEffect(() => {
-              return data.on("server.connected", changed)
-            }, [])
-          },
-          {
-            otherwise: changed,
-          },
-        )
-        return dispose
-      }, owner),
+    useKeyed(
+      () => find()?.data,
+      (data) => {
+        if (data !== marked) return changed()
+        return () => data.on("server.connected", changed)
+      },
+      {
+        otherwise: changed,
+      },
     )
+    servers.set(serverID, () => undefined)
   }
 
   // The SDK removes the listener when the Ipc's generation ends.
-  createKeyed(pane, (current) => current.on("event", (value) => listeners.get(value.binding)?.(value.event)))
+  useKeyed(pane, (current) => current.on("event", (value) => listeners.get(value.binding)?.(value.event)))
   const wakeCurrent = () => {
     if (document.visibilityState !== "visible") return
     const view = sessions.current()
@@ -490,12 +481,12 @@ export function createModel(ctx: SetupContext<typeof definition>) {
   }
 
   // The pane's Ipc goes away while its main plugin reloads or is not active, taking every binding with it.
-  createKeyed(
+  useKeyed(
     pane,
     () => {
       dispatch({
         type: "ipc.changed",
-        ipc: ipc,
+        ipc: ipc(),
       })
       wakeCurrent()
     },
@@ -503,13 +494,13 @@ export function createModel(ctx: SetupContext<typeof definition>) {
       otherwise: () =>
         dispatch({
           type: "ipc.changed",
-          ipc: ipc,
+          ipc: ipc(),
         }),
     },
   )
   const attach = (ref: SessionRef) => {
     const sessionKey = ref.key
-    if (drives.has(sessionKey) || !serverSupported(machine, ref.server.id)) return
+    if (drives.has(sessionKey) || !serverSupported(machine(), ref.server.id)) return
     const drive: Drive = {
       ref,
       previews: [],
@@ -523,74 +514,72 @@ export function createModel(ctx: SetupContext<typeof definition>) {
       located: !!ref.location,
     })
 
-    // The attachment's own root, not the route effect that happened to call attach(), so `detach` ends it.
-    drive.dispose = createRoot((dispose) => {
-      // A new session appears in the UI before its server-side creation finishes. The listeners follow the server's
-      // live data: a re-authenticated server gets a new controller under the same ref.
-      createKeyed(
-        () => ref.server.data,
-        (data) => {
-          useEffect(() => {
-            return data.on("session.created", (event) => {
-              if (event.data.sessionID === ref.id)
-                dispatch({
-                  type: "session.created",
-                  sessionKey,
-                })
-            })
-          }, [])
-          useEffect(() => {
-            return data.on("session.execution.started", (event) => {
-              if (event.data.sessionID === ref.id)
-                dispatch({
-                  type: "session.wake",
-                  sessionKey,
-                })
-            })
-          }, [])
-        },
-      )
-
-      // The server finished creating the session.
-      createKeyed(
-        () => !ref.pending,
-        () =>
-          dispatch({
-            type: "session.wake",
-            sessionKey,
+    // The attachment's listeners live as long as the pane: `detach` clears the drive, and React unmounts the hooks
+    // with the component that created the model.
+    drive.dispose = () => undefined
+    // A new session appears in the UI before its server-side creation finishes. The listeners follow the server's
+    // live data: a re-authenticated server gets a new controller under the same ref.
+    useKeyed(
+      () => ref.server.data,
+      (data) => {
+        const stops = [
+          data.on("session.created", (event) => {
+            if (event.data.sessionID === ref.id)
+              dispatch({
+                type: "session.created",
+                sessionKey,
+              })
           }),
-      )
+          data.on("session.execution.started", (event) => {
+            if (event.data.sessionID === ref.id)
+              dispatch({
+                type: "session.wake",
+                sessionKey,
+              })
+          }),
+        ]
+        return () => stops.forEach((stop) => stop())
+      },
+    )
 
-      // The strip can be written once the server reports the session's location.
-      createKeyed(
-        () => !!ref.location,
-        () =>
+    // The server finished creating the session.
+    useKeyed(
+      () => !ref.pending,
+      () =>
+        dispatch({
+          type: "session.wake",
+          sessionKey,
+        }),
+    )
+
+    // The strip can be written once the server reports the session's location.
+    useKeyed(
+      () => !!ref.location,
+      () =>
+        dispatch({
+          type: "session.located",
+          sessionKey,
+          located: true,
+        }),
+      {
+        otherwise: () =>
           dispatch({
             type: "session.located",
             sessionKey,
-            located: true,
+            located: false,
           }),
-        {
-          otherwise: () =>
-            dispatch({
-              type: "session.located",
-              sessionKey,
-              located: false,
-            }),
-        },
-      )
+      },
+    )
 
-      // Previews made while another session was on screen open once the user returns to this one.
-      createKeyed(
-        () => sessions.current()?.key === sessionKey && ctx.screen.current(),
-        () => drive.previews.splice(0).forEach((path) => preview(drive, path)),
-      )
-      return dispose
-    }, owner)
+    // Previews made while another session was on screen open once the user returns to this one.
+    useKeyed(
+      () => sessions.current()?.key === sessionKey && ctx.screen.current(),
+      () => drive.previews.splice(0).forEach((path) => preview(drive, path)),
+    )
   }
 
   // The routed session attaches, once its server is compatible and has the browser RPC.
-  createKeyed(() => {
+  useKeyed(() => {
     const view = sessions.current()
     if (!view?.id) return
     const ref = sessions.list().find((item) => item.key === view.key)
@@ -598,7 +587,7 @@ export function createModel(ctx: SetupContext<typeof definition>) {
   }, attach)
 
   // An attachment closes with its shell tab, or when its server stops being compatible.
-  createKeyed(
+  useKeyed(
     () => {
       const current = machine()
       if (current.status !== "open") return
@@ -626,7 +615,7 @@ export function createModel(ctx: SetupContext<typeof definition>) {
 
   // These are edges, not a reactive dependency on suspended state: eviction while the window
   // remains focused must not immediately reopen the browser and defeat resource cleanup.
-  createKeyed(
+  useKeyed(
     () => sessions.current()?.key,
     (sessionKey) => {
       dispatch({
@@ -643,10 +632,30 @@ export function createModel(ctx: SetupContext<typeof definition>) {
         }),
     },
   )
-  makeEventListener(window, "focus", wakeCurrent)
-  makeEventListener(document, "visibilitychange", wakeCurrent)
-  makeEventListener(document, "pointerdown", wakeCurrent)
-  makeEventListener(document, "keydown", wakeCurrent)
+  useEffect(() => {
+    window.addEventListener("focus", wakeCurrent)
+    return () => {
+      window.removeEventListener("focus", wakeCurrent)
+    }
+  }, [])
+  useEffect(() => {
+    document.addEventListener("visibilitychange", wakeCurrent)
+    return () => {
+      document.removeEventListener("visibilitychange", wakeCurrent)
+    }
+  }, [])
+  useEffect(() => {
+    document.addEventListener("pointerdown", wakeCurrent)
+    return () => {
+      document.removeEventListener("pointerdown", wakeCurrent)
+    }
+  }, [])
+  useEffect(() => {
+    document.addEventListener("keydown", wakeCurrent)
+    return () => {
+      document.removeEventListener("keydown", wakeCurrent)
+    }
+  }, [])
   const attached = (session: Session) => sessionAttached(machine(), session.key)
   const available = (session: SessionRef) =>
     serverSupported(machine(), session.server.id) && !!session.id && session.server.compatible && !layout.narrow()
@@ -720,7 +729,7 @@ export function createModel(ctx: SetupContext<typeof definition>) {
     },
     /** Whether the user just opened the blank tab this session shows; true once, for the pane that focuses its address. */
     opened(session: Session) {
-      const tabID = addressFocusTab(machine, session.key)
+      const tabID = addressFocusTab(machine(), session.key)
       if (!tabID) return false
       dispatch({
         type: "address.focused",
@@ -766,7 +775,7 @@ export function createModel(ctx: SetupContext<typeof definition>) {
      * e.g. after a suspension, has no page for the tab and loads it again.
      */
     load(session: Session, tabID: Browser.TabID) {
-      createKeyed(
+      useKeyed(
         () => sessionRegistration(machine(), session.key),
         () => registration(session)?.load(tabID),
       )

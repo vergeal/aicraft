@@ -1,7 +1,7 @@
-/** @jsxImportSource react */
-import { createStore } from "@aicraft/ui/react"
+import { useState, useEffect } from "react"
+import { produce } from "immer"
 import { Loader } from "@aicraft/ui/loader"
-import { createKeyed, usePlugin } from "@aicraft/aix/gui"
+import { useKeyed, usePlugin } from "@aicraft/aix/gui"
 import { OfficePages, type PaintPage } from "./pages"
 import { paper } from "./paper"
 import {
@@ -14,6 +14,7 @@ import {
 } from "./slide-protocol"
 import { createWorkerClient, movableBuffer, SupersededError, WorkerClosedError } from "./worker-rpc"
 import type { FileViewerProps } from "@aicraft/aix/gui/file"
+/** @jsxImportSource react */
 type Opened = {
   readonly slides: readonly SlideSummary[]
   readonly paint: PaintPage
@@ -27,16 +28,16 @@ type Client = ReturnType<typeof createWorkerClient<SlideMethods>>
  */
 export default function OfficePresentation(props: FileViewerProps) {
   const ctx = usePlugin()
-  const [state, setState] = createStore<{
+  const [state, setState] = useState<{
     opened: Opened | undefined
     failed: boolean[]
-  }>({
+  }>(() => ({
     opened: undefined,
     failed: [],
-  })
+  }))
 
   // Syncs one deck's worker with the loaded bytes. Terminating the worker frees the engine's memory.
-  createKeyed(
+  useKeyed(
     () => props.bytes,
     (bytes) => {
       const controller = new AbortController()
@@ -52,10 +53,11 @@ export default function OfficePresentation(props: FileViewerProps) {
         return () => {
           controller.abort()
           client.close()
-          setState({
+          setState((previous) => ({
+            ...previous,
             opened: undefined,
             failed: [],
-          })
+          }))
         }
       }, [])
       const fail = () => {
@@ -68,7 +70,12 @@ export default function OfficePresentation(props: FileViewerProps) {
       worker.addEventListener("error", fail)
       worker.addEventListener("messageerror", fail)
       const painted = (index: number, failed: boolean) => {
-        if (!controller.signal.aborted) setState("failed", index, failed)
+        if (controller.signal.aborted) return
+        setState((state) =>
+          produce(state, (draft) => {
+            draft.failed[index] = failed
+          }),
+        )
       }
 
       // The view owns its bytes, so they move to the worker rather than being copied.
@@ -86,12 +93,13 @@ export default function OfficePresentation(props: FileViewerProps) {
         )
         .then((slides) => {
           if (controller.signal.aborted) return
-          setState({
+          setState((previous) => ({
+            ...previous,
             opened: {
               slides,
               paint: createPaint(client, painted),
             },
-          })
+          }))
           props.onDetails([ctx.plural("slides", slides.length)])
         }, fail)
     },
@@ -107,7 +115,7 @@ export default function OfficePresentation(props: FileViewerProps) {
       }
       overlay={(input) => (
         <>
-          {state.opened.slides[input.index]?.hidden && (
+          {state.opened?.slides[input.index]?.hidden && (
             <>
               {/* Paper-coloured, like the slide itself, so a hidden slide fades the same way in every theme. */}
               <div
@@ -130,30 +138,31 @@ export default function OfficePresentation(props: FileViewerProps) {
           )}
         </>
       )}
-      footer={(index) =>
-        state.opened.slides[index] &&
-        (state.opened.slides[index].hidden || state.opened.slides[index].notes) && (
+      footer={(index) => {
+        const slide = state.opened?.slides[index]
+        if (!slide || (!slide.hidden && !slide.notes)) return <></>
+        return (
           <>
             {/* Zero width and full minimum width: the slide sets the column's width, and long notes wrap to it. */}
             <div className="flex w-0 min-w-full flex-col items-start gap-1.5">
-              {state.opened.slides[index].hidden && (
+              {slide.hidden && (
                 <span className="rounded-[4px] border border-v2-border-border-base px-1.5 text-11-regular text-v2-text-text-muted">
                   {ctx.t("hiddenSlide")}
                 </span>
               )}
-              {state.opened.slides[index].notes && (
+              {slide.notes && (
                 <p
                   role="note"
                   aria-label={ctx.t("speakerNotes")}
                   className="w-full select-text whitespace-pre-wrap [overflow-wrap:anywhere] text-12-regular text-v2-text-text-muted"
                 >
-                  {state.opened.slides[index].notes}
+                  {slide.notes}
                 </p>
               )}
             </div>
           </>
         )
-      }
+      }}
     />
   ) : (
     <div className="flex min-h-0 flex-1 items-center justify-center">

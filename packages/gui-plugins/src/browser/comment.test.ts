@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { Browser } from "@aicraft/plugin-browser/rpc"
 import { commentNote } from "./comment"
-
 const comment = {
   origin: "browser",
   tabID: Browser.TabID.make("tab_00000000-0000-4000-8000-000000000000"),

@@ -1,9 +1,8 @@
 import { expect, test } from "bun:test"
 import { rm } from "node:fs/promises"
-import path from "node:path"
 import { Browser } from "@aicraft/plugin-browser/rpc"
 import { createBrowserFiles } from "./files"
-
+import path from "node:path"
 test("files distinguish pending, failed, unknown and missing desktop copies", async () => {
   const files = createBrowserFiles(() => ["https://example.com"])
   await files.ready

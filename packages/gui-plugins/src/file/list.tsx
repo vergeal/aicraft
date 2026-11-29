@@ -1,10 +1,11 @@
 /** @jsxImportSource react */
 import { createFileTreeIconResolver } from "@pierre/trees"
-import { useMemo } from "react"
-import { createVirtualizer } from "@aicraft/ui/react"
+import { useMemo, useState } from "react"
+import { useVirtualizer } from "@tanstack/react-virtual"
+import { defaultRangeExtractor, type Range } from "@tanstack/react-virtual"
 import { getDirectory, getFilename } from "@aicraft/util/path"
 import type { ChangeKind } from "@aicraft/aix/gui/review"
-import { createKeyed, usePlugin, type MountedSession, type SessionScreen } from "@aicraft/aix/gui"
+import { useKeyed, usePlugin, type MountedSession, type SessionScreen } from "@aicraft/aix/gui"
 import { OpenInAppContextMenuV2, useOpenInApp } from "./open-in-app"
 import { resolveOpenInAppPath } from "./path"
 import { FILE_TREE_ICONS } from "./material-icons"
@@ -65,43 +66,33 @@ export default function SessionFileList(props: {
   const openIn = ctx.desktop
     ? useOpenInApp({
         session: props.session,
-        path: () => props.screen.file.root,
+        path: props.screen.file.root,
       })
     : undefined
   const active = () => normalizeFileTreeV2Path(props.active ?? "")
   const highlighted = () => normalizeFileTreeV2Path(props.highlighted ?? "")
   const normalized = useMemo(() => props.files.map(normalizeFileTreeV2Path), [])
-  const [root, setRoot] = createSignal<HTMLDivElement>()
-  const [focused, setFocused] = createSignal<string>()
+  const [root, setRoot] = useState<HTMLDivElement | null>(null)
+  const [focused, setFocused] = useState<string>()
   const iconResolver = createFileTreeIconResolver(FILE_TREE_ICONS)
   const spriteSheet = FILE_TREE_ICONS.spriteSheet
-  const virtualizer = createVirtualizer<HTMLDivElement, HTMLDivElement>({
-    get count() {
-      return props.files.length
-    },
-    getScrollElement: () => virtualScrollElement(root),
-    initialRect: {
-      width: 0,
-      height: 600,
-    },
+  const virtualizer = useVirtualizer({
+    count: props.files.length,
+    getScrollElement: () => virtualScrollElement(root ?? undefined),
     estimateSize: () => FILE_TREE_ROW_HEIGHT,
     gap: 2,
     overscan: 10,
-    get getItemKey() {
-      const files = props.files
-      return (index: number) => files[index] ?? index
-    },
-    rangeExtractor: (range) => {
-      const indexes = defaultRangeExtractor(range)
-      const path = focused
-      const index = path ? props.files.indexOf(path) : -1
+    getItemKey: (index: number) => props.files[index] ?? index,
+    rangeExtractor: (range: Range) => {
+      const indexes = [...defaultRangeExtractor(range)]
+      const index = focused ? props.files.indexOf(focused) : -1
       if (index < 0 || indexes.includes(index)) return indexes
       return [...indexes, index].sort((a, b) => a - b)
     },
   })
 
   // Keeps the highlighted result in the virtualized viewport.
-  createKeyed(
+  useKeyed(
     () => {
       const index = normalized.indexOf(highlighted())
       return index < 0
@@ -112,8 +103,10 @@ export default function SessionFileList(props: {
     },
     (target) =>
       queueMicrotask(() => {
-        const range = virtualizer.range
-        if (range && target.index >= range.startIndex && target.index <= range.endIndex) return
+        const items = virtualizer.getVirtualItems()
+        const visible =
+          items.length > 0 && target.index >= items[0].index && target.index <= items[items.length - 1].index
+        if (visible) return
         virtualizer.scrollToIndex(target.index, {
           align: "auto",
         })
@@ -144,14 +137,14 @@ export default function SessionFileList(props: {
           height: `${virtualizer.getTotalSize()}px`,
         }}
       >
-        <div aria-hidden="true" className="hidden" innerHTML={spriteSheet} />
+        <div aria-hidden="true" className="hidden" dangerouslySetInnerHTML={{ __html: spriteSheet }} />
         {virtualRowKeys.map((key) => {
           const path = String(key)
           const value = normalizeFileTreeV2Path(path)
           const icon = () => iconResolver.resolveIcon("file-tree-icon-file", value)
           const selected = () => (highlighted() ? highlighted() === value : active() === value)
           const highlightedRow = () => highlighted() === value
-          const kind = () => props.kinds?.get(value)
+          const current = props.kinds?.get(value)
           const directory = () => (value.includes("/") ? getDirectory(value) : undefined)
           const filename = () => getFilename(value)
           return (
@@ -160,11 +153,11 @@ export default function SessionFileList(props: {
                 style={{
                   position: "absolute",
                   top: "0",
-                  "inset-inline-start": "0",
+                  insetInlineStart: "0",
                   width: "100%",
-                  "min-width": "max-content",
-                  height: `${virtualItemByKey.get(key).size}px`,
-                  transform: `translateY(${virtualItemByKey.get(key).start}px)`,
+                  minWidth: "max-content",
+                  height: `${virtualItemByKey.get(key)?.size ?? FILE_TREE_ROW_HEIGHT}px`,
+                  transform: `translateY(${virtualItemByKey.get(key)?.start ?? 0}px)`,
                 }}
               >
                 <button
@@ -176,11 +169,11 @@ export default function SessionFileList(props: {
                   data-path={path}
                   data-selected={selected() ? "" : undefined}
                   data-highlighted={highlightedRow() ? "" : undefined}
-                  style="padding-inline-start: 8px"
+                  style={{ paddingInlineStart: 8 }}
                   onFocus={() => setFocused(path)}
                   onBlur={() => setFocused(undefined)}
                   onClick={() => props.onFileClick(path)}
-                  onDblClick={() => props.onFileDoubleClick?.(path)}
+                  onDoubleClick={() => props.onFileDoubleClick?.(path)}
                 >
                   <svg
                     aria-hidden="true"
@@ -196,9 +189,9 @@ export default function SessionFileList(props: {
                     {directory() && <span className="text-12-medium text-text-muted shrink-0">{directory()}</span>}
                     <span className="text-12-medium text-text-base shrink-0">{filename()}</span>
                   </span>
-                  {kind() ? (
-                    <span data-slot="file-tree-v2-change" data-change={kindChange(kind())}>
-                      {kindLabel(kind())}
+                  {current ? (
+                    <span data-slot="file-tree-v2-change" data-change={kindChange(current)}>
+                      {kindLabel(current)}
                     </span>
                   ) : (
                     <span data-slot="file-tree-v2-end" />

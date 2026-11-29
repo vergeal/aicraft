@@ -1,5 +1,4 @@
 import type { Method } from "./worker-rpc"
-
 /** The longest side a decoded picture keeps: enough for a full-width slide on a high-density screen. */
 export const maxImageSide = 2560
 

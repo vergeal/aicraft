@@ -1,7 +1,6 @@
 import { expect, test } from "bun:test"
-import path from "node:path"
 import { signalIncludesServer, snapshotDirectory } from "./signal"
-
+import path from "node:path"
 test.each([
   [undefined, false],
   ["relative", false],

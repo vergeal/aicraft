@@ -7,8 +7,8 @@ import { resolveThemeVariantV2 } from "@aicraft/ui/theme/v2/resolve"
 import type { HexColor, ResolvedV2Theme } from "@aicraft/ui/theme/types"
 import { createPersistentPtyClient } from "@aicraft/client/solid"
 import type { FitAddon, Terminal as Term } from "ghostty-web"
-import { useEffect, useMemo } from "react"
-import { createKeyed, usePlugin } from "@aicraft/aix/gui"
+import { useEffect, useMemo, useState } from "react"
+import { useKeyed, usePlugin } from "@aicraft/aix/gui"
 import { uuid } from "@aicraft/util/uuid"
 import { terminalConnection, type TerminalFailure } from "./connection"
 import type { TerminalProps } from "./props"
@@ -124,9 +124,9 @@ export const Terminal = (props: TerminalProps) => {
   let disposed = false
   const cleanups: VoidFunction[] = []
   // The opened terminal, for the quote toolbar.
-  const [opened, setOpened] = createSignal<Term>()
-  const [written, setWritten] = createSignal(0)
-  const [failure, setFailure] = createSignal<TerminalFailure>()
+  const [opened, setOpened] = useState<Term>()
+  const [written, setWritten] = useState(0)
+  const [failure, setFailure] = useState<TerminalFailure>()
   const reveal = () => {
     if (revealed) return
     revealed = true
@@ -223,7 +223,7 @@ export const Terminal = (props: TerminalProps) => {
   }
 
   // The terminal follows the theme and font; it is created with the current ones, so changes before then wait.
-  createKeyed(
+  useKeyed(
     () => ({
       colors: terminalColors,
       mode: theme.mode() === "dark" ? "dark" : "light",
@@ -234,7 +234,7 @@ export const Terminal = (props: TerminalProps) => {
       setOptionIfSupported(term, "colorScheme", current.mode)
     },
   )
-  createKeyed(
+  useKeyed(
     () => appearance.font("mono"),
     (font) => {
       if (!term) return
@@ -244,7 +244,7 @@ export const Terminal = (props: TerminalProps) => {
   )
 
   // A new zoom remeasures; the first value finds no fit addon yet.
-  createKeyed(
+  useKeyed(
     () => desktop?.zoom(),
     () => measure(),
   )
@@ -445,28 +445,30 @@ export const Terminal = (props: TerminalProps) => {
   return (
     <>
       <div
-        ref={(el) => { if (el) container = el }}
+        ref={(el) => {
+          if (el) container = el
+        }}
         data-component="terminal"
         dir="ltr"
         data-prevent-autofocus
         tabIndex={-1}
         style={{
-          "background-color": terminalColors.background,
-          "caret-color": "transparent",
-          "font-family": appearance.font("mono"),
+          backgroundColor: terminalColors.background,
+          caretColor: "transparent",
+          fontFamily: appearance.font("mono"),
           opacity: 0,
         }}
         className={clsx({
           "select-text": true,
           "size-full px-6 py-3 relative overflow-hidden": true,
-          [props.class ?? ""]: !!props.class,
+          [props.className ?? ""]: !!props.className,
         })}
       />
       {failureText() && (
         <div
           className="absolute inset-x-0 top-0 px-6 py-3 text-12-regular text-text-danger-base pointer-events-none"
           style={{
-            "background-color": terminalColors.background,
+            backgroundColor: terminalColors.background,
           }}
         >
           {failureText()}

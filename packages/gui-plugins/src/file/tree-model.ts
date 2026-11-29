@@ -1,6 +1,5 @@
 import type { ChangeKind } from "@aicraft/aix/gui/review"
 import type { FileNode } from "@aicraft/aix/gui"
-
 export type TreeGitStatus = "added" | "deleted" | "modified" | "ignored"
 
 export const FILE_TREE_ROW_HEIGHT = 28

@@ -1,5 +1,4 @@
 import { homedir } from "node:os"
-
 /** The `/json/version` reply a Chrome that accepts DevTools connections reports. */
 export type Version = {
   /** The browser's product string, such as `HeadlessChrome/131.0.6778.86`. */

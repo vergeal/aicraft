@@ -11,22 +11,24 @@ import type { SshController } from "./state"
 export default function SshRow(props: { row: ServerRow; id: string; ssh: SshController }) {
   const plugin = usePlugin()
   const pending = () => props.ssh.pending(props.id)
+  const item = props.ssh.item(props.id)
   return (
-    props.ssh.item(props.id) &&
+    item &&
     (() => {
+      const current = item
       const indicator = () => {
-        if (props.ssh.item(props.id).stage === "ready")
+        if (current.stage === "ready")
           return (
             props.row.health() ?? {
               healthy: true,
             }
           )
-        if (props.ssh.item(props.id).stage === "incompatible")
+        if (current.stage === "incompatible")
           return {
             healthy: false,
             incompatible: true,
           }
-        if (props.ssh.item(props.id).stage === "failed")
+        if (current.stage === "failed")
           return {
             healthy: false,
           }
@@ -37,22 +39,19 @@ export default function SshRow(props: { row: ServerRow; id: string; ssh: SshCont
           <div className="settings-servers-lead">
             <props.row.Indicator
               health={indicator()}
-              connecting={props.ssh.item(props.id).stage === "connecting"}
-              auth={props.ssh.item(props.id).stage === "authentication"}
+              connecting={current.stage === "connecting"}
+              auth={current.stage === "authentication"}
             />
             <div className="settings-servers-copy">
               <span className="flex min-w-0 items-center gap-1">
-                <bdi
-                  className="settings-servers-name truncate"
-                  dir={props.ssh.item(props.id).config.name ? "auto" : "ltr"}
-                >
-                  {sshName(props.ssh.item(props.id).config)}
+                <bdi className="settings-servers-name truncate" dir={current.config.name ? "auto" : "ltr"}>
+                  {sshName(current.config)}
                 </bdi>
                 <span className="shrink-0 rounded-[3px] border border-v2-border-border-base px-1 py-0.5 text-[9px] leading-none text-v2-text-text-muted">
                   {plugin.t("label")}
                 </span>
               </span>
-              {props.ssh.item(props.id).stage === "authentication" ? (
+              {current.stage === "authentication" ? (
                 <span className="settings-servers-meta">{plugin.t("stage.authentication")}</span>
               ) : (
                 props.row.health()?.version && (
@@ -62,26 +61,27 @@ export default function SshRow(props: { row: ServerRow; id: string; ssh: SshCont
             </div>
           </div>
           <div className="settings-servers-actions">
-            {(props.ssh.item(props.id).stage === "authentication" || pending()) && (
+            {(current.stage === "authentication" || pending()) && (
               <Button
                 size="small"
                 variant="ghost-muted"
                 disabled={pending()}
                 aria-busy={pending()}
-                onClick={() => props.ssh.connect(props.ssh.item(props.id).config)}
+                onClick={() => props.ssh.connect(current.config)}
               >
                 {pending() && <Loader className="size-3.5" />}
                 {pending() ? plugin.t("session.connecting") : plugin.t("action.authenticate")}
               </Button>
             )}
-            <Menu gutter={4} modal={false} placement="bottom-end">
-              <Menu.Trigger
-                as={IconButton}
-                variant="ghost-muted"
-                size="small"
-                icon={<Icon name="outline-dots" />}
-                aria-label={plugin.t("common.moreOptions")}
-              />
+            <Menu modal={false}>
+              <Menu.Trigger asChild>
+                <IconButton
+                  variant="ghost-muted"
+                  size="small"
+                  icon={<Icon name="outline-dots" />}
+                  aria-label={plugin.t("common.moreOptions")}
+                />
+              </Menu.Trigger>
               {createPortal(
                 <Menu.Content>
                   <Menu.Group>

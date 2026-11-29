@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { useMemo } from "react"
 import { Accessor } from "@aicraft/ui/react"
-import { createKeyed, type MountedSession } from "@aicraft/aix/gui"
+import { useKeyed, type MountedSession } from "@aicraft/aix/gui"
 const location = (session: MountedSession) =>
   session.directory
     ? {
@@ -24,24 +24,16 @@ export function syncCatalog(session: Accessor<MountedSession>, active: Accessor<
         }
       : undefined
   }, [])
-  const changes = useMemo((count: number) => (live, count + 1), [live])
-  const target = useMemo(
-    (previous) => {
-      if (!active()) return previous
-      const current = live
-      return (
-        current && {
-          ...current,
-          change: changes,
-        }
-      )
-    },
-    [live, changes],
-  )
+  // The object the load keys on: a new one whenever the live ref or the routed directory changes.
+  const target = useMemo(() => {
+    if (!active()) return undefined
+    const current = live
+    return current && { ...current }
+  }, [live])
 
   // Loads again when the server reconnects or is replaced, and when another session's directory is routed.
-  createKeyed(
-    target,
+  useKeyed(
+    () => target,
     (current) =>
       void (async () => {
         if (!current.ref) await current.data.location.syncInfo()

@@ -15,7 +15,6 @@ import {
   type MachineEffect,
   type State,
 } from "./machine"
-
 const server = "browser-test"
 
 const key = `${server}\nses_alpha`

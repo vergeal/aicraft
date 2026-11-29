@@ -1,7 +1,7 @@
-/** @jsxImportSource react */
 import { clsx } from "clsx"
-import { JSX, useMemo, createElement } from "react"
-import { ErrorBoundary, createStore } from "@aicraft/ui/react"
+import { JSX, PointerEvent, useMemo, createElement, useEffect, useState } from "react"
+import { produce } from "immer"
+import { ErrorBoundary, useResizeObserver } from "@aicraft/ui/react"
 import { PreviewControls } from "@aicraft/ui/preview-controls"
 import { useDialog } from "@aicraft/ui/context/dialog"
 import { FileIcon } from "@aicraft/ui/file-icon"
@@ -14,7 +14,7 @@ import { Markdown } from "@aicraft/session-ui/markdown"
 import { MarkdownProvider, useMarkdown } from "@aicraft/session-ui/context/markdown"
 import { artifactKind, type ArtifactKind } from "@aicraft/util/artifact"
 import { getDirectory, getFilename } from "@aicraft/util/path"
-import { createKeyed, usePlugin, type FileContent, type MountedSession, type SessionScreen } from "@aicraft/aix/gui"
+import { useKeyed, usePlugin, type FileContent, type MountedSession, type SessionScreen } from "@aicraft/aix/gui"
 import {
   blobUrlFromContent,
   bytesFromContent,
@@ -26,6 +26,7 @@ import {
 } from "./artifact"
 import { FileViewer } from "@aicraft/aix/gui/file"
 import { ArtifactToolbar } from "./artifact-toolbar"
+/** @jsxImportSource react */
 type ArtifactMode = "preview" | "source"
 
 /** Facts a viewer learns from the decoded media, shown in the toolbar. */
@@ -77,7 +78,7 @@ export default function ArtifactView(props: {
     undecodable: false,
   }
   // The viewer state belongs to one loaded content: a reloaded file starts from the preview again.
-  const [saved, setSaved] = createSignal({
+  const [saved, setSaved] = useState({
     ...initial,
     content: props.content,
   })
@@ -191,44 +192,39 @@ export default function ArtifactView(props: {
         html={kind === "html"}
       />
       {!previewable || state().mode === "preview" ? (
-        <Switch fallback={<ArtifactBinary path={props.path} size={size()} reason={state().reason} />}>
-          <Match when={kind === "image" || kind === "svg"}>
-            <ArtifactImage path={props.path} content={props.content} {...media} />
-          </Match>
-          <Match when={kind === "video"}>
-            <ArtifactVideo path={props.path} content={props.content} {...media} />
-          </Match>
-          <Match when={kind === "audio"}>
-            <ArtifactAudio path={props.path} content={props.content} {...media} />
-          </Match>
-          <Match when={kind === "pdf" || kind === "html"}>
-            <ArtifactFrame path={props.path} content={props.content} kind={kind === "pdf" ? "pdf" : "html"} />
-          </Match>
-          <Match when={kind === "font"}>
-            <ArtifactFont path={props.path} content={props.content} />
-          </Match>
-          <Match when={table}>{(parsed) => <ArtifactTable parsed={parsed()} />}</Match>
-          <Match when={kind === "markdown" || kind === "mermaid"}>{rendered()}</Match>
-          {/* Keyed, so another viewer for the file mounts with bytes of its own. */}
-          <Match when={viewer} keyed>
-            {(viewer) => (
-              <ArtifactViewer
-                viewer={viewer}
-                path={props.path}
-                size={size()}
-                content={props.content}
-                onDetails={(details) =>
-                  change({
-                    info: {
-                      details,
-                    },
-                  })
-                }
-                onError={fail}
-              />
-            )}
-          </Match>
-        </Switch>
+        kind === "image" || kind === "svg" ? (
+          <ArtifactImage path={props.path} content={props.content} {...media} />
+        ) : kind === "video" ? (
+          <ArtifactVideo path={props.path} content={props.content} {...media} />
+        ) : kind === "audio" ? (
+          <ArtifactAudio path={props.path} content={props.content} {...media} />
+        ) : kind === "pdf" || kind === "html" ? (
+          <ArtifactFrame path={props.path} content={props.content} kind={kind === "pdf" ? "pdf" : "html"} />
+        ) : kind === "font" ? (
+          <ArtifactFont path={props.path} content={props.content} />
+        ) : table ? (
+          <ArtifactTable parsed={table} />
+        ) : kind === "markdown" || kind === "mermaid" ? (
+          rendered()
+        ) : viewer ? (
+          // Keyed, so another viewer for the file mounts with bytes of its own.
+          <ArtifactViewer
+            viewer={viewer}
+            path={props.path}
+            size={size()}
+            content={props.content}
+            onDetails={(details) =>
+              change({
+                info: {
+                  details,
+                },
+              })
+            }
+            onError={fail}
+          />
+        ) : (
+          <ArtifactBinary path={props.path} size={size()} reason={state().reason} />
+        )
       ) : (
         props.source
       )}
@@ -253,15 +249,14 @@ function formatDuration(seconds: number) {
   return `${minutes}:${String(total % 60).padStart(2, "0")}`
 }
 function createMediaUrl(content: () => FileContent) {
-  return useMemo(() => {
-    const streamed = content().url
-    if (streamed) return streamed
-    const value = blobUrlFromContent(content())
-    useEffect(() => {
-      return () => URL.revokeObjectURL(value)
-    }, [])
-    return value
-  }, [])
+  const current = content()
+  // A streamed file carries its own URL; a buffered one is a blob this component owns and revokes.
+  const blob = useMemo(() => (current.url ? undefined : blobUrlFromContent(current)), [current])
+  useEffect(() => {
+    if (!blob) return
+    return () => URL.revokeObjectURL(blob)
+  }, [blob])
+  return current.url ?? blob
 }
 
 /** Holds the pane until the media's first frame, so a file still streaming never shows as blank. */
@@ -281,14 +276,14 @@ function MediaLoading() {
 /** Images and SVG previews: each decoded image owns its viewport. */
 function ArtifactImage(props: MediaProps) {
   const url = createMediaUrl(() => props.content)
-  return url() && <ImageStage {...props} src={url()} />
+  return url && <ImageStage {...props} src={url} />
 }
 function ImageStage(
   props: MediaProps & {
     src: string
   },
 ) {
-  const [view, setView] = createStore({
+  const [view, setView] = useState(() => ({
     width: 0,
     height: 0,
     imageWidth: 0,
@@ -297,7 +292,7 @@ function ImageStage(
     x: 0,
     y: 0,
     dragging: false,
-  })
+  }))
   const fit = () =>
     Math.min(
       artifactKind(props.path) === "svg" ? Infinity : 1,
@@ -315,17 +310,19 @@ function ImageStage(
   const x = () => bound(view.x, view.imageWidth, view.zoom)
   const y = () => bound(view.y, view.imageHeight, view.zoom)
   const reset = () =>
-    setView({
+    setView((previous) => ({
+      ...previous,
       zoom: 1,
       x: 0,
       y: 0,
-    })
+    }))
   const pan = (left: number, top: number) =>
-    setView({
+    setView((previous) => ({
+      ...previous,
       x: bound(left, view.imageWidth, view.zoom),
       y: bound(top, view.imageHeight, view.zoom),
-    })
-  let stage: HTMLDivElement | undefined
+    }))
+  const [stage, setStage] = useState<HTMLDivElement | null>(null)
   let drag:
     | {
         id: number
@@ -343,7 +340,11 @@ function ImageStage(
   const endDrag = (event: PointerEvent) => {
     if (event.pointerId !== drag?.id) return
     drag = undefined
-    setView("dragging", false)
+    setView((view) =>
+      produce(view, (draft) => {
+        draft.dragging = false
+      }),
+    )
   }
   const zoomAt = (zoom: number, clientX: number, clientY: number) => {
     if (!stage) return
@@ -354,39 +355,39 @@ function ImageStage(
       x: clientX - rect.left - rect.width / 2,
       y: clientY - rect.top - rect.height / 2,
     }
-    setView({
+    setView((previous) => ({
+      ...previous,
       zoom: next,
       x: bound(anchor.x - (anchor.x - x()) * ratio, view.imageWidth, next),
       y: bound(anchor.y - (anchor.y - y()) * ratio, view.imageHeight, next),
-    })
+    }))
   }
   const zoomBy = (factor: number) => {
     if (!stage) return
     const rect = stage.getBoundingClientRect()
     zoomAt(view.zoom * factor, rect.left + rect.width / 2, rect.top + rect.height / 2)
   }
-  createResizeObserver(
-    () => stage,
+  useResizeObserver(
+    () => [stage],
     () => {
       if (!stage) return
-      setView({
+      setView((previous) => ({
+        ...previous,
         width: stage.clientWidth,
         height: stage.clientHeight,
-      })
-      setView({
         x: x(),
         y: y(),
-      })
+      }))
     },
   )
   return (
     <div
-      ref={stage}
+      ref={setStage}
       data-slot="artifact-stage"
       data-zoom={view.zoom === 1 ? "fit" : "actual"}
       data-overflow={fit() < 1 || undefined}
       className="relative min-h-0 flex-1 overflow-hidden"
-      on:wheel={(event) => {
+      onWheel={(event) => {
         if (!view.imageWidth || (!event.ctrlKey && view.zoom <= 1)) return
 
         // Chromium delivers trackpad pinch as Ctrl-wheel. Consume it here before
@@ -412,10 +413,10 @@ function ImageStage(
         style={{
           width: view.imageWidth ? `${view.imageWidth * fit()}px` : undefined,
           height: view.imageHeight ? `${view.imageHeight * fit()}px` : undefined,
-          "max-width": "none",
-          "max-height": "none",
+          maxWidth: "none",
+          maxHeight: "none",
           transform: `translate(-50%, -50%) translate(${x()}px, ${y()}px) scale(${view.zoom})`,
-          "touch-action": view.zoom > 1 ? "none" : "auto",
+          touchAction: view.zoom > 1 ? "none" : "auto",
           cursor: cursor(),
         }}
         onPointerDown={(event) => {
@@ -430,7 +431,11 @@ function ImageStage(
             y: y(),
           }
           event.currentTarget.setPointerCapture(event.pointerId)
-          setView("dragging", true)
+          setView((view) =>
+            produce(view, (draft) => {
+              draft.dragging = true
+            }),
+          )
         }}
         onPointerMove={(event) => {
           if (!drag || drag.id !== event.pointerId) return
@@ -448,12 +453,13 @@ function ImageStage(
           const image = event.currentTarget
           const width = image.naturalWidth || image.width || image.clientWidth || 300
           const height = image.naturalHeight || image.height || image.clientHeight || 150
-          setView({
+          setView((previous) => ({
+            ...previous,
             imageWidth: width,
             imageHeight: height,
             width: stage?.clientWidth ?? 0,
             height: stage?.clientHeight ?? 0,
-          })
+          }))
           props.onInfo({
             width,
             height,
@@ -484,17 +490,17 @@ function ArtifactVideo(props: MediaProps) {
   const ctx = usePlugin()
   const dialog = useDialog()
   const url = createMediaUrl(() => props.content)
-  const [loadedUrl, setLoadedUrl] = createSignal<string>()
-  const [paused, setPaused] = createSignal(true)
-  const [active, setActive] = createSignal(false)
-  const [open, setOpen] = createSignal(false)
-  const [box, setBox] = createStore({
+  const [loadedUrl, setLoadedUrl] = useState<string>()
+  const [paused, setPaused] = useState(true)
+  const [active, setActive] = useState(false)
+  const [open, setOpen] = useState(false)
+  const [box, setBox] = useState(() => ({
     left: 0,
     top: 0,
     ready: false,
-  })
-  let stage: HTMLDivElement | undefined
-  let video: HTMLVideoElement | undefined
+  }))
+  const [stage, setStage] = useState<HTMLDivElement | null>(null)
+  const [video, setVideo] = useState<HTMLVideoElement | null>(null)
   let idleTimer: ReturnType<typeof setTimeout> | undefined
   const clearIdle = () => {
     if (idleTimer !== undefined) clearTimeout(idleTimer)
@@ -530,14 +536,14 @@ function ArtifactVideo(props: MediaProps) {
       ready: true,
     })
   }
-  createResizeObserver(
+  useResizeObserver(
     () => [stage, video],
     () => measure(),
   )
   const controlsVisible = () => !open && (paused || active)
   return (
     <div
-      ref={stage}
+      ref={setStage}
       data-slot="artifact-stage"
       data-zoom="fit"
       className="relative min-h-0 flex-1 overflow-hidden"
@@ -549,14 +555,14 @@ function ArtifactVideo(props: MediaProps) {
     >
       <div className="absolute inset-0 flex items-center justify-center p-6">
         <video
-          ref={video}
+          ref={setVideo}
           data-slot="artifact-media"
           className="w-full bg-black"
           controls
           preload="metadata"
-          playsinline
+          playsInline
           onError={() => props.onError()}
-          src={url()}
+          src={url}
           onClick={(event) => {
             // Chromium's controls answer the second click of a double click with a native fullscreen request, which
             // covers the preview the double click opens. Opting out with controlslist="nofullscreen" would also end
@@ -570,7 +576,7 @@ function ArtifactVideo(props: MediaProps) {
             el.showPopover?.()
             requestAnimationFrame(() => el.removeAttribute("popover"))
           }}
-          onDblClick={expand}
+          onDoubleClick={expand}
           onPlay={() => setPaused(false)}
           onPause={() => setPaused(true)}
           onEnded={() => setPaused(true)}
@@ -584,9 +590,9 @@ function ArtifactVideo(props: MediaProps) {
             })
             measure()
           }}
-          onLoadedData={() => setLoadedUrl(url())}
+          onLoadedData={() => setLoadedUrl(url)}
         />
-        {loadedUrl !== url() && <MediaLoading />}
+        {loadedUrl !== url && <MediaLoading />}
         <button
           type="button"
           data-slot="artifact-video-fullscreen"
@@ -640,7 +646,7 @@ function ArtifactAudio(props: MediaProps) {
             onError={() => props.onError()}
             controls
             preload="metadata"
-            src={url()}
+            src={url}
             onLoadedMetadata={(event) =>
               props.onInfo({
                 duration: event.currentTarget.duration,
@@ -655,7 +661,7 @@ function ArtifactAudio(props: MediaProps) {
 function ArtifactFrame(props: { path: string; content: FileContent; kind: "pdf" | "html" }) {
   const url = createMediaUrl(() => props.content)
   // PDF Open Parameters: start with the thumbnail pane closed and the page fitted to the pane width.
-  const src = () => (props.kind === "pdf" ? `${url()}#navpanes=0&view=FitH` : url())
+  const src = () => (props.kind === "pdf" ? `${url}#navpanes=0&view=FitH` : url)
   return (
     <iframe
       className="block h-full w-full flex-1 border-0 bg-white"
@@ -707,7 +713,7 @@ function ArtifactMarkdown(props: { session: MountedSession; path: string; text: 
 }
 function ArtifactProperties(props: { properties: FrontmatterProperty[] }) {
   const ctx = usePlugin()
-  const [expanded, setExpanded] = createSignal(false)
+  const [expanded, setExpanded] = useState(false)
   // Long frontmatter shows its first entries until the reader asks for the rest.
   const shown = () => (expanded || props.properties.length <= 8 ? props.properties : props.properties.slice(0, 6))
   return (
@@ -733,18 +739,25 @@ function ArtifactProperties(props: { properties: FrontmatterProperty[] }) {
 
 /** Mermaid sources render through the same fenced-block pipeline the timeline uses. */
 function ArtifactMermaid(props: { text: string; cacheKey?: string }) {
-  const [view, setView] = createStore({
+  const [view, setView] = useState(() => ({
     zoom: 1,
     width: 0,
-  })
-  let scroller: HTMLDivElement | undefined
-  createResizeObserver(
-    () => scroller,
-    (rect) => setView("width", rect.width),
+  }))
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
+  useResizeObserver(
+    () => [scroller],
+    () => {
+      if (!scroller) return
+      setView((view) =>
+        produce(view, (draft) => {
+          draft.width = scroller.clientWidth
+        }),
+      )
+    },
   )
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
-      <div ref={scroller} className="min-h-0 flex-1 overflow-auto" data-scrollable>
+      <div ref={setScroller} className="min-h-0 flex-1 overflow-auto" data-scrollable>
         <div className="grid min-h-full w-max min-w-full place-items-center">
           <div
             data-slot="artifact-diagram"
@@ -761,10 +774,26 @@ function ArtifactMermaid(props: { text: string; cacheKey?: string }) {
         disabled={view.width === 0}
         zoomInDisabled={view.zoom >= 4}
         zoomOutDisabled={view.zoom <= 0.25}
-        onZoomIn={() => setView("zoom", Math.min(4, view.zoom * 1.25))}
-        onZoomOut={() => setView("zoom", Math.max(0.25, view.zoom / 1.25))}
+        onZoomIn={() =>
+          setView((view) =>
+            produce(view, (draft) => {
+              draft.zoom = Math.min(4, view.zoom * 1.25)
+            }),
+          )
+        }
+        onZoomOut={() =>
+          setView((view) =>
+            produce(view, (draft) => {
+              draft.zoom = Math.max(0.25, view.zoom / 1.25)
+            }),
+          )
+        }
         onFit={() => {
-          setView("zoom", 1)
+          setView((view) =>
+            produce(view, (draft) => {
+              draft.zoom = 1
+            }),
+          )
           scroller?.scrollTo({
             top: 0,
             left: 0,
@@ -822,11 +851,11 @@ function ArtifactTable(props: { parsed: ReturnType<typeof parseDelimited> }) {
           </tr>
         </thead>
         <tbody>
-          {body().map((row) => (
-            <tr>
+          {body().map((row, index) => (
+            <tr key={index}>
               {header().map((_, column) => (
-                <td>
-                  <span data-slot="artifact-table-cell-text">{row[column()] ?? ""}</span>
+                <td key={column}>
+                  <span data-slot="artifact-table-cell-text">{row[column] ?? ""}</span>
                   <IconButton
                     data-slot="artifact-table-copy"
                     variant="ghost-muted"
@@ -834,7 +863,7 @@ function ArtifactTable(props: { parsed: ReturnType<typeof parseDelimited> }) {
                     icon={<Icon name="outline-copy" size="normal" />}
                     aria-label={ctx.t("view.table.copyCell")}
                     title={ctx.t("view.table.copyCell")}
-                    onClick={() => copy(row[column()] ?? "")}
+                    onClick={() => copy(row[column] ?? "")}
                   />
                 </td>
               ))}
@@ -860,14 +889,15 @@ function ArtifactFont(props: { path: string; content: FileContent }) {
   const family = useMemo(() => `artifact-${Math.random().toString(36).slice(2)}`, [])
 
   // The document's font set holds the face while it shows.
-  createKeyed(url, (source) => {
-    const face = new FontFace(family, `url(${source})`)
-    document.fonts.add(face)
-    void face.load().catch(() => undefined)
-    useEffect(() => {
+  useKeyed(
+    () => url,
+    (source) => {
+      const face = new FontFace(family, `url(${source})`)
+      document.fonts.add(face)
+      void face.load().catch(() => undefined)
       return () => document.fonts.delete(face)
-    }, [])
-  })
+    },
+  )
   return (
     <div
       data-slot="artifact-document-stage"
@@ -882,14 +912,14 @@ function ArtifactFont(props: { path: string; content: FileContent }) {
         data-component="document-surface"
         className="flex min-h-full w-full flex-col gap-6 px-8 py-8"
         style={{
-          "font-family": `"${family}"`,
+          fontFamily: `"${family}"`,
         }}
       >
         <div
           className="text-text-strong"
           style={{
-            "font-size": "56px",
-            "line-height": "1.1",
+            fontSize: "56px",
+            lineHeight: "1.1",
           }}
         >
           {getFilename(props.path).replace(/\.[^.]+$/, "")}
@@ -897,8 +927,8 @@ function ArtifactFont(props: { path: string; content: FileContent }) {
         <div
           className="break-all text-text-base"
           style={{
-            "font-size": "22px",
-            "line-height": "1.4",
+            fontSize: "22px",
+            lineHeight: "1.4",
           }}
         >
           ABCDEFGHIJKLMNOPQRSTUVWXYZ
@@ -913,7 +943,7 @@ function ArtifactFont(props: { path: string; content: FileContent }) {
               <span
                 className="w-8 shrink-0 text-12-regular text-text-faint tabular-nums"
                 style={{
-                  "font-family": "var(--font-family-mono)",
+                  fontFamily: "var(--font-family-mono)",
                 }}
               >
                 {size}
@@ -921,8 +951,8 @@ function ArtifactFont(props: { path: string; content: FileContent }) {
               <span
                 className="text-text-base"
                 style={{
-                  "font-size": `${size}px`,
-                  "line-height": "1.25",
+                  fontSize: `${size}px`,
+                  lineHeight: "1.25",
                 }}
               >
                 {ctx.t("view.fontSample")}
@@ -958,8 +988,7 @@ function ArtifactViewer(props: {
   }, [])
   return !decoded.problem ? (
     <ErrorBoundary
-      // Taking the error makes Solid call this once per error, untracked, rather than render it as a reactive child.
-      fallback={(_) => {
+      fallback={() => {
         // Fails the file as a rejection does: its details leave the toolbar, and a reloaded file mounts a new viewer.
         props.onError()
         return <ArtifactBinary path={props.path} size={props.size} />

@@ -1,12 +1,12 @@
-/** @jsxImportSource react */
+import { useState } from "react"
 import { Aicraft } from "@aicraft/client/promise"
 import { ThemeProvider } from "@aicraft/ui/theme/context"
 import { render } from "@aicraft/ui/react"
 import type { Context, ServerRef } from "@aicraft/aix/gui"
-import en from "./i18n/en"
 import type { TerminalModel } from "./model"
 import { Terminal } from "./terminal"
-
+/** @jsxImportSource react */
+import en from "./i18n/en"
 /**
  * One terminal pane attached to `ptyID` on the server at `url`, with the real ghostty-web and connection. Mounted by
  * `packages/app/component-tests/terminal.spec.ts`, which serves the server with the e2e persistent PTY mock.
@@ -16,7 +16,7 @@ export function mountTerminal(input: { url: string; ptyID: string }) {
   host.dataset.testid = "terminal-fixture"
   host.style.cssText = "position: fixed; inset: 40px auto auto 40px; width: 640px; height: 320px; z-index: 1000"
   document.body.append(host)
-  const [failures, setFailures] = createSignal(0)
+  const [failures, setFailures] = useState(0)
   const strings: Record<string, string> = en
   const fake = {
     appearance: {

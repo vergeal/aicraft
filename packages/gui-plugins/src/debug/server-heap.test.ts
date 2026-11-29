@@ -1,9 +1,8 @@
 import { GlobalRegistrator } from "@happy-dom/global-registrator"
 import { afterAll, beforeAll, expect, test } from "bun:test"
+import { captureServer } from "./server-heap"
 import os from "node:os"
 import path from "node:path"
-import { captureServer } from "./server-heap"
-
 // Main-process code: run it with the runtime's own fetch and Response, as Electron's main process has, not happy-dom's.
 beforeAll(() => GlobalRegistrator.unregister())
 
@@ -32,7 +31,12 @@ test("asks the server to write into the folder, and records where an older serve
     },
   })
 
-  const endpoint = { id: "sidecar", url: server.url.href, headers: { authorization: "Basic secret" }, sameMachine: true }
+  const endpoint = {
+    id: "sidecar",
+    url: server.url.href,
+    headers: { authorization: "Basic secret" },
+    sameMachine: true,
+  }
   const current = await captureServer(endpoint, directory, AbortSignal.timeout(10_000))
   const old = await captureServer(endpoint, directory, AbortSignal.timeout(10_000))
 

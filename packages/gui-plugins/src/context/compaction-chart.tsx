@@ -1,9 +1,9 @@
 /** @jsxImportSource react */
-import { useEffect, useMemo } from "react"
+import { useEffect, useMemo, useState } from "react"
+import { useResizeObserver } from "@aicraft/ui/react"
 import { lastAssistantWithUsage } from "@aicraft/client/solid"
 import { usePlugin, type MountedSession } from "@aicraft/aix/gui"
 import { catalogModel } from "./catalog"
-
 /**
  * The compaction sawtooth: the prompt size of every finished step against the model's context window, drawn since
  * the session's last undo boundary. A completed compaction is a vertical rule; the step right after one shows the
@@ -35,19 +35,16 @@ export function CompactionChart(props: {
   const ctx = usePlugin()
   // The rule the pointer is over. A native SVG `<title>` waits out the browser's own tooltip delay, so
   // the hint is drawn here instead: it appears on pointerenter, with no dwell.
-  const [hovered, setHovered] = createSignal<number | undefined>()
+  const [hovered, setHovered] = useState<number | undefined>()
 
   // The side panel is resizable, so the geometry follows the container's real width instead of a fixed viewBox
   // scale, which centers and letterboxes the line once the panel is wider or narrower than the fallback.
-  let plot: HTMLDivElement | undefined
-  const width = createSignal(INITIAL_WIDTH)
-  useEffect(() => {
-    if (plot) width[1](plot.clientWidth)
-  }, [])
-  createResizeObserver(
-    () => plot,
+  const [plot, setPlot] = useState<HTMLDivElement | null>(null)
+  const [width, setWidth] = useState(INITIAL_WIDTH)
+  useResizeObserver(
+    () => [plot],
     () => {
-      if (plot) width[1](plot.clientWidth)
+      if (plot) setWidth(plot.clientWidth)
     },
   )
 
@@ -62,7 +59,7 @@ export function CompactionChart(props: {
     const values = props.points
     const last = values.length - 1
     if (last < 1) return
-    const full = width[0]()
+    const full = width
     const ceiling = limit
     const tokens = values.map((point) => point.tokens)
     // Without a catalog limit the fill level is unknown; scale to the data instead of a false occupancy.
@@ -84,11 +81,12 @@ export function CompactionChart(props: {
     }
   }, [limit])
   useEffect(() => {
-    return () => width[1](INITIAL_WIDTH)
+    return () => setWidth(INITIAL_WIDTH)
   }, [])
+  const hoveredMark = hovered !== undefined ? geometry?.marks[hovered] : undefined
   return (
     geometry && (
-      <div ref={plot} className="flex flex-col gap-1.5 pt-1">
+      <div ref={setPlot} className="flex flex-col gap-1.5 pt-1">
         <div className="flex items-baseline gap-2 text-[11.5px] text-v2-text-text-faint">
           <span>{ctx.t("window.history")}</span>
           <span className="text-v2-text-text-muted">
@@ -121,7 +119,7 @@ export function CompactionChart(props: {
                 x2={mark.x}
                 y1={PAD - 2}
                 y2={HEIGHT - PAD + 2}
-                stroke={hovered === index() ? "var(--v2-text-text-base)" : "var(--v2-border-border-strong)"}
+                stroke={hovered === index ? "var(--v2-text-text-base)" : "var(--v2-border-border-strong)"}
                 strokeWidth="1"
                 strokeDasharray="2 2"
               />
@@ -137,32 +135,29 @@ export function CompactionChart(props: {
                 // `stroke` alone ignores a fully transparent stroke in some engines; `all` hits the
                 // band regardless of paint, which is the point of an invisible target.
                 style={{
-                  "pointer-events": "all",
+                  pointerEvents: "all",
                   cursor: "help",
                 }}
-                onPointerEnter={() => setHovered(index())}
+                onPointerEnter={() => setHovered(index)}
                 onPointerLeave={() => setHovered(undefined)}
               />
             </>
           ))}
           {/* The hint for the hovered rule, anchored to its position and clamped inside the plot. */}
-          {(hovered !== undefined ? geometry.marks[hovered!] : undefined) && (
+          {hoveredMark && (
             <foreignObject
-              x={Math.min(
-                Math.max((hovered !== undefined ? geometry.marks[hovered!] : undefined).x - 60, 0),
-                Math.max(geometry.width - 120, 0),
-              )}
+              x={Math.min(Math.max(hoveredMark.x - 60, 0), Math.max(geometry.width - 120, 0))}
               y={0}
               width={120}
               height={22}
               style={{
-                "pointer-events": "none",
+                pointerEvents: "none",
               }}
             >
               <div className="flex h-full items-center justify-center">
                 <span className="rounded-[5px] bg-v2-background-bg-layer-03 px-1.5 py-0.5 text-[10.5px] whitespace-nowrap text-v2-text-text-base shadow-[var(--v2-elevation-floating)]">
                   {ctx.t("window.compactionRule", {
-                    count: String((hovered !== undefined ? geometry.marks[hovered!] : undefined).turns),
+                    count: String(hoveredMark.turns),
                   })}
                 </span>
               </div>

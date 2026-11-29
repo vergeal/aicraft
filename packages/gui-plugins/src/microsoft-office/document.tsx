@@ -1,7 +1,7 @@
-/** @jsxImportSource react */
-import { Accessor, createStore } from "@aicraft/ui/react"
+import { useEffect, useState } from "react"
+import { Accessor } from "@aicraft/ui/react"
 import { Loader } from "@aicraft/ui/loader"
-import { createKeyed, createLatest, usePlugin } from "@aicraft/aix/gui"
+import { useKeyed, useLatest, usePlugin } from "@aicraft/aix/gui"
 import { OfficePages, type PaintPage, type ScrollToPage } from "./pages"
 import {
   layerFont,
@@ -13,6 +13,7 @@ import {
 } from "./word-protocol"
 import { createWorkerClient, movableBuffer } from "./worker-rpc"
 import type { FileViewerProps } from "@aicraft/aix/gui/file"
+/** @jsxImportSource react */
 type Opened = {
   readonly pages: Accessor<readonly WordPageSize[]>
   /** The pages shown so far are the document's first; the rest are still being laid out. */
@@ -53,10 +54,10 @@ type Lazy<T> = {
  */
 export default function OfficeDocument(props: FileViewerProps) {
   const ctx = usePlugin()
-  const [opened, setOpened] = createSignal<Opened>()
+  const [opened, setOpened] = useState<Opened>()
 
   // Syncs one document worker with the loaded bytes. Terminating it is what frees the engine's memory.
-  createKeyed(
+  useKeyed(
     () => props.bytes,
     (bytes) => {
       const controller = new AbortController()
@@ -149,7 +150,7 @@ function WordTextLayer(props: {
   follow: (link: WordLink) => void
 }) {
   // A changed page asks for its text again; the old text stays until the new arrives.
-  const spans = createLatest(
+  const spans = useLatest(
     () => props.page,
     (_, signal) => props.text(props.index, signal),
   )
@@ -158,9 +159,9 @@ function WordTextLayer(props: {
       className="absolute inset-0 select-text overflow-hidden whitespace-pre text-transparent [container-type:inline-size] selection:bg-[rgb(0_120_215/0.3)] selection:text-transparent"
       // Separators flow at the layer's corner; at no size they keep words and paragraphs apart in copied text unseen.
       style={{
-        "font-family": layerFont,
-        "font-size": "0",
-        "line-height": lineHeight,
+        fontFamily: layerFont,
+        fontSize: "0",
+        lineHeight: lineHeight,
       }}
     >
       {spans.latest.map((span) => (
@@ -219,10 +220,10 @@ async function open(client: Client, bytes: Uint8Array): Promise<Opened> {
       transfer: [buffer],
     },
   )
-  const [layout, setLayout] = createStore({
+  const [layout, setLayout] = useState(() => ({
     pages: first.pages,
     loading: first.loading,
-  })
+  }))
   const layOut = async (): Promise<number> => {
     const step = await client.call("layout", undefined)
     if (!step.done) return layOut()
@@ -235,10 +236,11 @@ async function open(client: Client, bytes: Uint8Array): Promise<Opened> {
     })
 
     // The column mounts the new rows a slice at a time.
-    setLayout({
+    setLayout((previous) => ({
+      ...previous,
       pages: sizes,
       loading: false,
-    })
+    }))
     return sizes.length
   }
   const rest: Lazy<Promise<number>> = {

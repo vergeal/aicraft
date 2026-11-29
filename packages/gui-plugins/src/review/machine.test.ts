@@ -11,7 +11,6 @@ import {
   type ReviewDiffState,
   type ReviewDiffTarget,
 } from "./machine"
-
 const git: ReviewDiffTarget = {
   kind: "vcs",
   serverID: "local",

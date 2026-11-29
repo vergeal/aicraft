@@ -4,8 +4,8 @@ import { turnMessages, turnSources } from "@aicraft/session-ui/sources"
 import { sourcesExperiment } from "@aicraft/session-ui/sources/experiment"
 import { SourcesPanel } from "@aicraft/session-ui/sources/panel"
 import { usePlugin, type MountedSession } from "@aicraft/aix/gui"
-import type Sources from "./index"
 import { Browser } from "@aicraft/aix/gui/browser"
+import type Sources from "./index"
 export default function SourcesTab(props: { session: MountedSession; from: string }) {
   const ctx = usePlugin<typeof Sources>()
   const sources = useMemo(

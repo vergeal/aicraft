@@ -1,6 +1,5 @@
 import { expect, test } from "bun:test"
 import { pageLetter, pageReload, pageShortcut, type PageKey } from "./keys"
-
 /** A key press with `mod` as the platform's modifier: Command on macOS, Control elsewhere. */
 const press = (modifiers: string, key: string, mac: boolean, code = ""): PageKey => {
   const held = modifiers.split("+")

@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import type { FileNode } from "@aicraft/aix/gui"
 import { buildAllowedTreeInput, buildGitStatusMap, buildLiveTreeInput, diffGitStatusPatch } from "./tree-model"
-
 describe("buildAllowedTreeInput", () => {
   test("collects normalized paths, ancestor directories, and total count", () => {
     const input = buildAllowedTreeInput(["src/z.ts", "src/lib/b.ts", "src/lib/a.ts", "README.md", "docs/guide.md"])

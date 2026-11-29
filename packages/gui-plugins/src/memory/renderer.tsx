@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
-import { JSX, useMemo } from "react"
-import { createKeyed, createLatest, SearchProvider, SettingsPage, Style, type Plugin } from "@aicraft/aix/gui"
+import { JSX, KeyboardEvent, useMemo, useState } from "react"
+import { useKeyed, useLatest, SearchProvider, SettingsPage, Style, type Plugin } from "@aicraft/aix/gui"
 import { Memory } from "@aicraft/schema/memory"
 import type definition from "./index"
 import styles from "./memory.css?inline"
@@ -38,14 +38,14 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
       .map((id) => ctx.servers.get(id))
       .find((item) => item?.builtin || item?.local)
   const rpc = () => server()?.client.rpc(Memory.Definition)
-  const [global, setGlobal] = createSignal<readonly Entry[]>([])
-  const [project, setProject] = createSignal<readonly Entry[]>([])
-  const [pluginGroups, setPluginGroups] = createSignal<readonly PluginGroup[]>([])
-  const [manualProject, setManualProject] = createSignal<string | null>(null)
-  const [query, setQuery] = createSignal("")
-  const [activeTag, setActiveTag] = createSignal<string | null>(null)
-  const [loading, setLoading] = createSignal(true)
-  const [error, setError] = createSignal(false)
+  const [global, setGlobal] = useState<readonly Entry[]>([])
+  const [project, setProject] = useState<readonly Entry[]>([])
+  const [pluginGroups, setPluginGroups] = useState<readonly PluginGroup[]>([])
+  const [manualProject, setManualProject] = useState<string | null>(null)
+  const [query, setQuery] = useState("")
+  const [activeTag, setActiveTag] = useState<string | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(false)
   const projects = useMemo(() => server()?.data.project.list() ?? [], [])
 
   /** The routed session's project first, else the project used most recently; a pick wins while it is still listed. */
@@ -58,7 +58,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
     return available.find((item) => item.id === routed)?.id ?? available[0]!.id
   }, [projects, manualProject])
   const currentProject = useMemo(() => projects.find((item) => item.id === selected), [projects, selected])
-  createKeyed(
+  useKeyed(
     () => server()?.id,
     () => {
       const connected = server()
@@ -104,7 +104,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
       }
     }
   }
-  createKeyed(
+  useKeyed(
     () => {
       const client = rpc()
       if (!client) return
@@ -219,10 +219,10 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
   /**
    * A search reaches every project, not just the loaded page: while a filter is active the other projects are
    * fetched too and grouped by name, the same cross-project reach the command palette has. The key is a plain
-   * string because `createLatest` keys by identity and the project list is rebuilt on every read; the version
+   * string because `useLatest` keys by identity and the project list is rebuilt on every read; the version
    * bumps on every write, so the groups track edits and deletions made from this dialog.
    */
-  const [crossVersion, setCrossVersion] = createSignal(0)
+  const [crossVersion, setCrossVersion] = useState(0)
   const crossKey = () => {
     if (!filtering()) return
     const current = selected
@@ -230,7 +230,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
     if (ids.length === 0) return
     return [query.trim().toLowerCase(), activeTag?.toLowerCase() ?? "", ids.join(","), crossVersion].join(" ")
   }
-  const cross = createLatest(
+  const cross = useLatest(
     crossKey,
     (_, signal) =>
       new Promise<readonly CrossGroup[]>((resolve) => {
@@ -310,12 +310,12 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
 
   /** The new-or-edit dialog. Signals live in the component so the dialog's owner disposes them when it closes. */
   const Editor = (props: { scope: Scope; entry?: Entry; project?: string; close: () => void }) => {
-    const [scope, setScope] = createSignal<Scope>(props.scope)
-    const [text, setText] = createSignal(props.entry?.text ?? "")
-    const [tags, setTags] = createSignal<string[]>(props.entry ? [...props.entry.tags] : [])
-    const [draft, setDraft] = createSignal("")
-    const [tagError, setTagError] = createSignal<"long" | "max" | null>(null)
-    const [busy, setBusy] = createSignal(false)
+    const [scope, setScope] = useState<Scope>(props.scope)
+    const [text, setText] = useState(props.entry?.text ?? "")
+    const [tags, setTags] = useState<string[]>(props.entry ? [...props.entry.tags] : [])
+    const [draft, setDraft] = useState("")
+    const [tagError, setTagError] = useState<"long" | "max" | null>(null)
+    const [busy, setBusy] = useState(false)
     let tagField: HTMLInputElement | undefined
     const overLimit = () => text.length > MAX_TEXT
     const count = () => `${text.length} / ${MAX_TEXT}`
@@ -364,12 +364,8 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
       return true
     }
     const removeTag = (index: number) => setTags((current) => current.filter((_, at) => at !== index))
-    const onTagKey = (
-      event: KeyboardEvent & {
-        currentTarget: HTMLInputElement
-      },
-    ) => {
-      if (event.isComposing) return
+    const onTagKey = (event: KeyboardEvent<HTMLInputElement>) => {
+      if (event.nativeEvent.isComposing) return
       const input = event.currentTarget
       if (event.key === "Enter" || event.key === "," || event.key === "，") {
         event.preventDefault()
@@ -447,7 +443,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
       })
       if (confirmed) props.close()
     }
-    const onTextKey = (event: KeyboardEvent) => {
+    const onTextKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
       if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
         event.preventDefault()
         void submit()
@@ -459,9 +455,11 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
         size="fit"
         footer={
           <>
-            <ctx.ui.Button onClick={() => void cancel()}>{ctx.t("cancel")}</ctx.ui.Button>
+            <ctx.ui.Button onClick={() => void cancel()}>
+              <span>{ctx.t("cancel")}</span>
+            </ctx.ui.Button>
             <ctx.ui.Button variant="contrast" busy={busy} disabled={!canSave()} onClick={() => void submit()}>
-              {ctx.t("save")}
+              <span>{ctx.t("save")}</span>
             </ctx.ui.Button>
           </>
         }
@@ -492,6 +490,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
               <span className="memory-field-label">{ctx.t("field.text")}</span>
               <textarea
                 ref={(element) => {
+                  if (!element) return
                   // The dialog mounts before the field is focusable; focus once it is in the document.
                   requestAnimationFrame(() => element.focus())
                 }}
@@ -500,7 +499,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
                 placeholder={ctx.t("field.text.placeholder")}
                 value={text}
                 rows={4}
-                onInput={(event) => setText(event.currentTarget.value)}
+                onChange={(event) => setText(event.currentTarget.value)}
                 onKeyDown={onTextKey}
               />
             </label>
@@ -524,7 +523,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
                     aria-label={ctx.t("tag.remove", {
                       tag,
                     })}
-                    onClick={() => removeTag(index())}
+                    onClick={() => removeTag(index)}
                   >
                     <ctx.ui.Icon name="close" size="small" />
                   </button>
@@ -532,12 +531,14 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
               ))}
               {tags.length < MAX_TAGS && (
                 <input
-                  ref={(element) => (tagField = element)}
+                  ref={(element) => {
+                    if (element) tagField = element
+                  }}
                   className="memory-tag-input"
                   aria-label={ctx.t("field.tags")}
                   placeholder={ctx.t(!props.entry ? "field.tags.placeholder" : "field.tags.more")}
                   value={draft}
-                  onInput={(event) => {
+                  onChange={(event) => {
                     setDraft(event.currentTarget.value)
                     setTagError(null)
                   }}
@@ -660,7 +661,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
     )
   }
   const Row = (props: { scope: Scope | "plugin"; plugin?: string; project?: string; entry: Entry }) => {
-    const [expanded, setExpanded] = createSignal(false)
+    const [expanded, setExpanded] = useState(false)
     const long = () => props.entry.text.length > CLAMP_AT
     return (
       <ctx.ui.SettingsRow
@@ -706,7 +707,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
         }
       >
         {props.scope !== "plugin" && (
-          <ctx.ui.Tooltip value={ctx.t("edit")}>
+          <ctx.ui.Tooltip value={<span>{ctx.t("edit")}</span>}>
             <ctx.ui.IconButton
               icon="edit"
               size="small"
@@ -718,7 +719,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
             />
           </ctx.ui.Tooltip>
         )}
-        <ctx.ui.Tooltip value={ctx.t("delete")}>
+        <ctx.ui.Tooltip value={<span>{ctx.t("delete")}</span>}>
           <ctx.ui.IconButton
             icon="outline-trash"
             size="small"
@@ -766,7 +767,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
       hint={ctx.t("error.hint")}
       action={
         <ctx.ui.Button variant="neutral" icon="refresh" onClick={() => void refresh()}>
-          {ctx.t("error.retry")}
+          {<span>{ctx.t("error.retry")}</span>}
         </ctx.ui.Button>
       }
     />
@@ -779,7 +780,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
       disabled={scope === "project" && selected === null}
       onClick={() => openEditor(scope)}
     >
-      {label}
+      {<span>{label}</span>}
     </ctx.ui.Button>
   )
   const SectionHead = (props: { title: string; count: number; actions?: JSX.Element }) => (
@@ -1032,7 +1033,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
               hint={ctx.t("empty.search.hint")}
               action={
                 <ctx.ui.Button variant="neutral" icon="close" onClick={clearFilters}>
-                  {ctx.t("filter.clear")}
+                  {<span>{ctx.t("filter.clear")}</span>}
                 </ctx.ui.Button>
               }
             />
@@ -1071,10 +1072,10 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
       ]
     },
     render: () => (
-      <ctx.ui.SettingsSection title={ctx.t("content.section")}>
-        <ctx.ui.SettingsRow id="memory-content" title={ctx.t("content.row")} description={updatedLine()}>
+      <ctx.ui.SettingsSection title={<span>{ctx.t("content.section")}</span>}>
+        <ctx.ui.SettingsRow id="memory-content" title={<span>{ctx.t("content.row")}</span>} description={updatedLine()}>
           <ctx.ui.Button variant="neutral" size="small" onClick={openBrowser}>
-            {ctx.t("content.browse")}
+            <span>{ctx.t("content.browse")}</span>
           </ctx.ui.Button>
         </ctx.ui.SettingsRow>
       </ctx.ui.SettingsSection>

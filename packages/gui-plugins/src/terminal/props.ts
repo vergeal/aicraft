@@ -1,7 +1,6 @@
 import type { ServerRef } from "@aicraft/aix/gui"
 import type { TerminalModel } from "./model"
 import type { TerminalQuoteTarget } from "./quote"
-
 export type TerminalProps = {
   ptyID: string
   server: ServerRef
@@ -12,5 +11,5 @@ export type TerminalProps = {
   onSubmit?: () => void
   /** The connection failed or closed; the pane shows why and stays until it unmounts. */
   onFailure?: () => void
-  class?: string
+  className?: string
 }

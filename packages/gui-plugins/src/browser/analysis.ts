@@ -1,5 +1,4 @@
 import { Schema } from "effect"
-
 const number = Schema.Finite
 
 const Trace = Schema.Struct({

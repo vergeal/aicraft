@@ -1,7 +1,6 @@
 import { expect, test } from "bun:test"
 import { Browser } from "@aicraft/plugin-browser/rpc"
 import { browserFailure, protocolError } from "./errors"
-
 const tabID = Browser.TabID.make(`tab_${crypto.randomUUID()}`)
 
 test("navigation failures explain the server network and never recommend disabling TLS", () => {

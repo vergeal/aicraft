@@ -18,7 +18,11 @@ function PairingDialogStory(props: { mode: "ready" | "pending" | "failed" }) {
   useEffect(() => root.getElementsByTagName("button")[0].click(), [])
   return (
     <PairingHost>
-      <div ref={(el) => { if (el) root = el }}>
+      <div
+        ref={(el) => {
+          if (el) root = el
+        }}
+      >
         <PairingPage
           server={() => mock.server}
           pairing={() => ({

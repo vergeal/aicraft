@@ -1,7 +1,6 @@
 import { nativeImage } from "electron"
 import { MAX_ICON_URL } from "./ipc"
 import type { BrowserNetwork } from "./network"
-
 type Fetched = { mime: string; data: Buffer }
 
 /**

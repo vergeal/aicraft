@@ -10,7 +10,6 @@ import {
 } from "@betteroffice/docx/layout/render"
 import { wordLink } from "./links"
 import { lineHeight, type WordSpan } from "./word-protocol"
-
 /** Measures text in the layer's font. */
 export type TextMeasure = {
   /** The natural width of `text` at a font size of 1. */

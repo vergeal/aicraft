@@ -1,11 +1,12 @@
-/** @jsxImportSource react */
-import { Suspense, lazy, useMemo } from "react"
-import { ParentProps, createStore } from "@aicraft/ui/react"
+import { snapshot } from "@aicraft/ui/state"
+import { Suspense, lazy, useMemo, useEffect, useRef, useState } from "react"
+import { produce } from "immer"
+import { ParentProps } from "@aicraft/ui/react"
 import { Icon } from "@aicraft/ui/icon"
 import { encodeFilePath, getFilename } from "@aicraft/util/path"
 import {
   Command,
-  createKeyed,
+  useKeyed,
   bindPlugin,
   LinkHandler,
   MenuItem,
@@ -23,10 +24,9 @@ import {
 import { artifactKind } from "@aicraft/util/artifact"
 import { uuid } from "@aicraft/util/uuid"
 import { resolveArtifactPath } from "./artifact"
-import { type FileShared } from "./context"
+import { FileContext, type FileShared } from "./context"
 import type { OpenApp } from "./apps"
 import { FileTree, OpenInApp, type FileListProps, type FileTreeProps, type OpenInAppProps } from "@aicraft/aix/gui/file"
-import type File from "./index"
 import { FileVisual } from "./label"
 import {
   createLinkExistsState,
@@ -52,10 +52,12 @@ import {
   transitionPicker,
   type PickerEvent,
 } from "./picker-machine"
-import tabStyles from "./tabs.css?inline"
 import { onIdle, BuiltinPanel, BuiltinSlot, type BuiltinPanelTab } from "@aicraft/aix/gui/builtin"
 import { Browser } from "@aicraft/aix/gui/browser"
 import { Changes } from "@aicraft/aix/gui/review"
+/** @jsxImportSource react */
+import type File from "./index"
+import tabStyles from "./tabs.css?inline"
 const OPEN = "open"
 const isLauncher = (id: string) => id === OPEN || id.startsWith(`${OPEN}:`)
 const GROUP = "browser"
@@ -105,13 +107,13 @@ const setup: Plugin.Setup<typeof File> = (ctx) => {
     },
   })
   const preference = desktop ? ctx.stores.app : undefined
-  const [request, setRequest] = createStore<{
+  const [request, setRequest] = useState<{
     app?: OpenApp
-  }>({})
-  const [machines, setMachines] = createStore({
+  }>(() => ({}))
+  const [machines, setMachines] = useState(() => ({
     linkOpen: createLinkOpenState(),
     picker: createPickerState(),
-  })
+  }))
   const revealListeners = new Map<string, Set<() => void>>()
   const linkAttempts = new Map<number, LinkAttempt>()
   const focusTimer: FocusTimer = {}
@@ -136,7 +138,7 @@ const setup: Plugin.Setup<typeof File> = (ctx) => {
   }
   const dispatchPicker = (event: PickerEvent) => {
     // Renders read the filters; a dispatch from one must not subscribe it to every change.
-    const previous = (() => unwrap(machines.picker))()
+    const previous = machines.picker
     const next = transitionPicker(previous, event)
     if (next.state !== previous) setMachines(produce((draft) => void (draft.picker = next.state)))
     next.effects.forEach((effect) => {
@@ -257,11 +259,18 @@ const setup: Plugin.Setup<typeof File> = (ctx) => {
         }),
     },
     request: {
-      app: () => request.app,
-      set: (app) => setRequest("app", app),
+      get app() {
+        return request.app
+      },
+      set: (app) =>
+        setRequest((request) =>
+          produce(request, (draft) => {
+            draft.app = app
+          }),
+        ),
     },
     handoff: {
-      get: (session, path) => handoff.sessions[session]?.[path],
+      get: (session, path) => snapshot(handoff).sessions[session]?.[path],
       set: (session, files) =>
         setHandoff((draft) => {
           delete draft.sessions[session]
@@ -306,11 +315,11 @@ const setup: Plugin.Setup<typeof File> = (ctx) => {
   useEffect(() => {
     return onIdle(() => {
       void import("./pierre-tree")
-      void FileBrowser.preload()
-      void Tree.preload()
-      void List.preload()
+      void import("./browser")
+      void import("./pierre-tree")
+      void import("./list")
       void import("./resolve-link")
-      if (layout.narrow()) void MobileFiles.preload()
+      if (layout.narrow()) void import("./mobile")
     })
   }, [])
   const launcher = (id: string): BuiltinPanelTab => ({
@@ -475,19 +484,31 @@ const setup: Plugin.Setup<typeof File> = (ctx) => {
   )
 
   // How many "Open in" buttons each screen's panel headers show; the tab strip shows its own only while none do.
-  const headers = new WeakMap<SessionScreen, Signal<number>>()
+  const headers = new WeakMap<SessionScreen, Set<() => void>>()
+  const headerCounts = new WeakMap<SessionScreen, number>()
+  const notify = (screen: SessionScreen, delta: number) => {
+    headerCounts.set(screen, (headerCounts.get(screen) ?? 0) + delta)
+    headers.get(screen)?.forEach((listener) => listener())
+  }
   const headerButtons = (screen: SessionScreen) => {
-    const existing = headers.get(screen)
-    if (existing) return existing
-    const created = createSignal(0)
-    headers.set(screen, created)
-    return created
+    const [count, setCount] = useState(() => headerCounts.get(screen) ?? 0)
+    useEffect(() => {
+      const refresh = () => setCount(headerCounts.get(screen) ?? 0)
+      const listeners = headers.get(screen) ?? new Set()
+      listeners.add(refresh)
+      headers.set(screen, listeners)
+      refresh()
+      return () => {
+        listeners.delete(refresh)
+      }
+    }, [screen])
+    return count
   }
   if (desktop) {
     useEffect(() => {
       return onIdle(() => {
-        void OpenInAppButton.preload()
-        void OpenInAppMenuItem.preload()
+        void import("./open-in-app")
+        void import("./open-in-app")
       })
     }, [])
     ctx.add(BuiltinSlot, {
@@ -503,11 +524,11 @@ const setup: Plugin.Setup<typeof File> = (ctx) => {
   }
   ctx.provide(OpenInApp, {
     Button: bindPlugin((props: OpenInAppProps) => {
-      const count = headerButtons(props.screen)
-      count[1]((value) => value + 1)
+      headerButtons(props.screen)
       useEffect(() => {
-        return () => count[1]((value) => value - 1)
-      }, [])
+        notify(props.screen, 1)
+        return () => notify(props.screen, -1)
+      }, [props.screen])
       return (
         desktop && (
           <FileProvider>
@@ -692,7 +713,7 @@ const setup: Plugin.Setup<typeof File> = (ctx) => {
     linux: "google-chrome",
   } as const
   const dispatchLink = (event: LinkOpenEvent) => {
-    const previous = (() => unwrap(machines.linkOpen))()
+    const previous = machines.linkOpen
     const next = transitionLinkOpen(previous, event)
     if (next.state !== previous) setMachines(produce((draft) => void (draft.linkOpen = next.state)))
     next.effects.forEach(runLink)
@@ -947,23 +968,25 @@ const setup: Plugin.Setup<typeof File> = (ctx) => {
   })
 
   // A new workspace directory drops loaded files; reload the selected file tab.
-  const root = useMemo((previous) => ctx.screen.current()?.file.root ?? previous, [])
-  const moved = useMemo(
-    on(root, () => ({}), {
-      defer: true,
-    }),
-    [],
+  const rootRef = useRef<string | undefined>(undefined)
+  const nextRoot = ctx.screen.current()?.file.root
+  if (nextRoot !== undefined) rootRef.current = nextRoot
+  const root = rootRef.current
+  // A new root, so the loaded files under the old one are gone.
+  const moved = useMemo(() => ({}), [root])
+  useKeyed(
+    () => moved,
+    () => {
+      const session = sessions.current()
+      const screen = ctx.screen.current()
+      if (!session || !screen) return
+      const id = focused.get(screen)
+      if (id && active(session, id))
+        void screen.file.sync(fileTabPath(screen.file, id), {
+          force: true,
+          silent: true,
+        })
+    },
   )
-  createKeyed(moved, () => {
-    const session = sessions.current()
-    const screen = ctx.screen.current()
-    if (!session || !screen) return
-    const id = focused.get(screen)
-    if (id && active(session, id))
-      void screen.file.sync(fileTabPath(screen.file, id), {
-        force: true,
-        silent: true,
-      })
-  })
 }
 export default setup

@@ -1,5 +1,5 @@
+import { snapshot, replace } from "@aicraft/ui/state"
 import { Browser } from "@aicraft/plugin-browser/rpc"
-import electron, { type BrowserWindow, type WebContents } from "electron"
 import type { Protocol } from "devtools-protocol"
 import { Schema } from "effect"
 import type { Embeds } from "@aicraft/aix/gui/main"
@@ -32,7 +32,7 @@ import {
   type Policy,
 } from "./policy"
 import type { PaneElement } from "./ipc"
-
+import electron, { type BrowserWindow, type WebContents } from "electron"
 /** The shared state a page of the pane uses; exported for the pane's other page implementations. */
 export type { Shared }
 

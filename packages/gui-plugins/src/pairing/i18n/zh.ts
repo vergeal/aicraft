@@ -8,8 +8,7 @@ export default {
   "pair.unavailable": "当前无法进行设备配对。",
   "dialog.description": "用其他设备上的 AI Craft 应用扫描二维码，或复制链接。",
   "remote.title": "远程访问",
-  "remote.description":
-    "已配对的设备会通过互联网访问本机的 AI Craft 服务器。关闭后它们会断开连接，直到你重新配对。",
+  "remote.description": "已配对的设备会通过互联网访问本机的 AI Craft 服务器。关闭后它们会断开连接，直到你重新配对。",
   "remote.error": "无法更新远程访问设置，请重试。",
   "setup.title": "正在设置远程访问…",
   "setup.description": "这可能需要一分钟。",

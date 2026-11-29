@@ -1,116 +1,151 @@
+import { useState, JSX } from "react"
+import { produce } from "immer"
+import { createStore, mutate, setValue, snapshot } from "@aicraft/ui/state"
+import { createPortal } from "react-dom"
+import { Browser } from "@aicraft/plugin-browser/rpc"
+import { DialogProvider } from "@aicraft/ui/context/dialog"
+import { ResizeHandle } from "@aicraft/ui/resize-handle"
+import { Accessor, Component, ParentProps } from "@aicraft/ui/react"
+import { createRoot as createReactRoot } from "react-dom/client"
+import {
+  liveAccessor,
+  PanelContext,
+  PluginContext,
+  type Bridge,
+  type BridgeLayout,
+  type Entry,
+} from "@aicraft/aix/gui/host"
+import {
+  type Appearance,
+  type App,
+  type ComposerNote,
+  type Context,
+  type Embeds,
+  type Ipc,
+  type IpcClient,
+  type Keybinds,
+  type Locale,
+  type MountedSession,
+  type Mutable,
+  type PanelFrame,
+  type Panel,
+  type PanelTab,
+  type Router,
+  type Servers,
+  type SessionRef,
+  type SessionScreen,
+  type SetupContext,
+  type Storage,
+  type Workspaces,
+} from "@aicraft/aix/gui"
+import type { History } from "./history"
+import { createModel } from "./model"
+import { BrowserPane, type PaneEvent } from "./ipc"
+import { pageShortcut } from "./keys"
+import { refusal } from "./policy"
+import { type BuiltinLayout } from "@aicraft/aix/gui/builtin"
 /** @jsxImportSource react */
-import { createPortal } from "react-dom";
-import { Browser } from "@aicraft/plugin-browser/rpc";
-import { DialogProvider } from "@aicraft/ui/context/dialog";
-import { ResizeHandle } from "@aicraft/ui/resize-handle";
-import { JSX } from "react";
-import { Accessor, Component, ParentProps } from "@aicraft/ui/react";
-import { createStore, mutate } from "@aicraft/ui/react";
-import { render } from "@aicraft/ui/react";
-import { liveAccessor, type Bridge, type BridgeLayout, type Entry } from "@aicraft/aix/gui/host";
-import { type Appearance, type App, type ComposerNote, type Context, type Embeds, type Ipc, type IpcClient, type Keybinds, type Locale, type MountedSession, type Mutable, type PanelFrame, type Panel, type PanelTab, type Router, type Servers, type SessionRef, type SessionScreen, type SetupContext, type Storage, type Workspaces } from "@aicraft/aix/gui";
-import barStyles from "./bar.css?inline";
-import type { History } from "./history";
-import browserEn from "./i18n/en";
-import type definition from "./index";
-import { createModel } from "./model";
-import SessionBrowserPane from "./panel";
-import { BrowserPane, type PaneEvent } from "./ipc";
-import { pageShortcut } from "./keys";
-import { refusal } from "./policy";
-import { type BuiltinLayout } from "@aicraft/aix/gui/builtin";
-
+import barStyles from "./bar.css?inline"
+import browserEn from "./i18n/en"
+import type definition from "./index"
+import SessionBrowserPane from "./panel"
 /** The renderer host pieces the pane runs on, passed in by `packages/app/component-tests/browser-pane.spec.ts`. */
 type PaneHost = {
   createEmbeds(input: {
-    bridge: Bridge | undefined;
-    zoom: () => number;
-    dialog: () => boolean;
-    moving: () => boolean;
-  }): Embeds;
+    bridge: Bridge | undefined
+    zoom: () => number
+    dialog: () => boolean
+    moving: () => boolean
+  }): Embeds
   /** The host's panel motion, whose resize drags hide native views like flights do. */
   panelMotion: {
-    panelsMoving(): boolean;
-    setPanelResizing(dragging: boolean): void;
-  };
+    panelsMoving(): boolean
+    setPanelResizing(dragging: boolean): void
+  }
   LanguageProvider: Component<{
-    locale: string;
-    children: JSX.Element;
-  }>;
-  UiI18nBridge: ParentComponent;
+    locale: string
+    children: JSX.Element
+  }>
+  UiI18nBridge: Component<{ children?: JSX.Element }>
   useLanguage(): {
-    t(key: string): string;
-  };
-};
+    t(key: string): string
+  }
+}
 type PaneFixtureState = {
-  session: string;
-  mounted: boolean;
-  visible: boolean;
-  url: string | undefined;
-  loading: boolean;
-  generation: number;
-  delayNavigation: boolean;
-  pendingURL: string | undefined;
-  loadErrors: Record<string, string | undefined>;
-  error: string | undefined;
-  layouts: Record<string, BridgeLayout | undefined>;
-  covered: boolean;
+  session: string
+  mounted: boolean
+  visible: boolean
+  url: string | undefined
+  loading: boolean
+  generation: number
+  delayNavigation: boolean
+  pendingURL: string | undefined
+  loadErrors: Record<string, string | undefined>
+  error: string | undefined
+  layouts: Record<string, BridgeLayout | undefined>
+  covered: boolean
   /** A panel is in flight, as the host's panel motion reports it. */
-  moving: boolean;
+  moving: boolean
   /** The pane box's width, which its resize handle drags. */
-  width: number;
+  width: number
   /** Whether a host dialog is open over the app. */
-  dialog: boolean;
-  captures: number;
-  holdCapture: boolean;
-  picker: Record<string, boolean | undefined>;
+  dialog: boolean
+  captures: number
+  holdCapture: boolean
+  picker: Record<string, boolean | undefined>
   highlights: {
-    sessionKey: string;
-    ref?: Browser.Ref;
-  }[];
-  comments: ComposerNote[];
+    sessionKey: string
+    ref?: Browser.Ref
+  }[]
+  comments: ComposerNote[]
   /** The page's zoom as main last reported it. */
-  zoom: number;
+  zoom: number
   /** The browser history store. */
-  history: History;
+  history: History
   /** URLs the pane opened in the system browser. */
-  external: string[];
+  external: string[]
   /** Cookies the page's address can read. */
-  cookies: number;
+  cookies: number
   /** Main fails the next cookie read, as when the pane is suspended. */
-  failSite: boolean;
-  selection: string;
-};
+  failSite: boolean
+  selection: string
+}
 
 // A 16px blue square, as main reports a page icon.
-const icon = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxNiAxNiI+PHJlY3Qgd2lkdGg9IjE2IiBoZWlnaHQ9IjE2IiByeD0iMyIgZmlsbD0iIzNiODJmNiIvPjwvc3ZnPg==";
-const visits: History["visits"] = [{
-  url: "https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements",
-  title: "HTML elements reference - HTML | MDN",
-  icon
-}, {
-  url: "https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Colors/Color_format_converter",
-  title: "Color format converter - CSS | MDN",
-  icon
-}, {
-  url: "http://localhost:5173/settings",
-  title: "Settings - Preview"
-}, {
-  url: "https://alpha.example/",
-  title: "Alpha"
-}];
+const icon =
+  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxNiAxNiI+PHJlY3Qgd2lkdGg9IjE2IiBoZWlnaHQ9IjE2IiByeD0iMyIgZmlsbD0iIzNiODJmNiIvPjwvc3ZnPg=="
+const visits: History["visits"] = [
+  {
+    url: "https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements",
+    title: "HTML elements reference - HTML | MDN",
+    icon,
+  },
+  {
+    url: "https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Colors/Color_format_converter",
+    title: "Color format converter - CSS | MDN",
+    icon,
+  },
+  {
+    url: "http://localhost:5173/settings",
+    title: "Settings - Preview",
+  },
+  {
+    url: "https://alpha.example/",
+    title: "Alpha",
+  },
+]
 
 // Component-test fixture: the real pane on the real host embeds, with the desktop faked at its two
 // boundaries: the model's main-process pane (tab state, picker events) and the host bridge that shows native views.
 export function mountBrowserPane(input: PaneHost) {
-  const host = document.createElement("main");
-  host.dataset.testid = "browser-pane-fixture";
-  host.style.cssText = "position:fixed;inset:0;z-index:1000;background:#181818;color:#eee;padding:24px";
-  document.body.appendChild(host);
+  const host = document.createElement("main")
+  host.dataset.testid = "browser-pane-fixture"
+  host.style.cssText = "position:fixed;inset:0;z-index:1000;background:#181818;color:#eee;padding:24px"
+  document.body.appendChild(host)
   function Fixture() {
-    const language = input.useLanguage();
-    const messages = new Map(Object.entries(browserEn));
-    const store = createStore<PaneFixtureState>({
+    const language = input.useLanguage()
+    const messages = new Map(Object.entries(browserEn))
+    const [store, setStore] = useState<PaneFixtureState>(() => ({
       session: "Alpha",
       mounted: true,
       visible: true,
@@ -133,90 +168,105 @@ export function mountBrowserPane(input: PaneHost) {
       comments: [],
       zoom: 1,
       history: {
-        visits: []
+        visits: [],
       },
       external: [],
       cookies: 3,
       failSite: false,
-      selection: "default"
-    });
+      selection: "default",
+    }))
 
     // Each capture waits until the fixture releases it, so a spec can observe the pending state.
-    const held: (() => void)[] = [];
-    const bindings = new Map<string, string>();
-    const listeners = new Set<(value: {
-      binding: string;
-      event: PaneEvent;
-    }) => void>();
+    const held: (() => void)[] = []
+    const bindings = new Map<string, string>()
+    const listeners = new Set<(value: { binding: string; event: PaneEvent }) => void>()
     const emit = (key: string, event: PaneEvent) => {
-      const binding = bindings.get(key);
-      if (binding) listeners.forEach(listener => listener({
-        binding,
-        event
-      }));
-    };
-    const tabs = ["Alpha", "Beta"].map(name => ({
+      const binding = bindings.get(key)
+      if (binding)
+        listeners.forEach((listener) =>
+          listener({
+            binding,
+            event,
+          }),
+        )
+    }
+    const tabs = ["Alpha", "Beta"].map((name) => ({
       id: Browser.TabID.make(`tab_${name === "Alpha" ? "11111111" : "22222222"}-1111-1111-1111-111111111111`),
       title: name,
       url: `https://${name.toLowerCase()}.example/`,
       loading: false,
       canGoBack: false,
       canGoForward: false,
-      generation: 0
-    }));
-    const current = () => tabs.find(tab => tab.title === store.session) ?? tabs[0];
+      generation: 0,
+    }))
+    const current = () => tabs.find((tab) => tab.title === store.session) ?? tabs[0]
 
     // Main's window focus reports, which focus moving into an embed does not end.
-    const windowFocus = new Set<Parameters<Bridge["on"]>[0]>();
+    const windowFocus = new Set<Parameters<Bridge["on"]>[0]>()
     const bridge: Pick<Bridge, "embed" | "capture" | "on"> = {
-      on: listener => {
-        windowFocus.add(listener);
-        return () => windowFocus.delete(listener);
+      on: (listener) => {
+        windowFocus.add(listener)
+        return () => windowFocus.delete(listener)
       },
-      embed: (id, layout) => mutate(store, d => {
-        d.layouts = layout;
-      }),
+      embed: (id, layout) =>
+        setStore((store) => ({
+          ...store,
+          layouts:
+            layout === undefined
+              ? Object.fromEntries(Object.entries(store.layouts).filter(([key]) => key !== id))
+              : { ...store.layouts, [id]: layout },
+        })),
       capture: async () => {
-        mutate(store, d => {
-          d.captures = count => count + 1;
-        });
-        if (store.holdCapture) await new Promise<void>(resolve => held.push(resolve));
-        const canvas = new OffscreenCanvas(4, 4);
-        const paint = canvas.getContext("2d");
+        setStore((store) =>
+          produce(store, (d) => {
+            d.captures += 1
+          }),
+        )
+        if (store.holdCapture) await new Promise<void>((resolve) => held.push(resolve))
+        const canvas = new OffscreenCanvas(4, 4)
+        const paint = canvas.getContext("2d")
         if (paint) {
-          paint.fillStyle = "#3b82f6";
-          paint.fillRect(0, 0, 4, 4);
+          paint.fillStyle = "#3b82f6"
+          paint.fillRect(0, 0, 4, 4)
         }
-        return new Uint8Array(await (await canvas.convertToBlob({
-          type: "image/jpeg"
-        })).arrayBuffer());
-      }
-    };
+        return new Uint8Array(
+          await (
+            await canvas.convertToBlob({
+              type: "image/jpeg",
+            })
+          ).arrayBuffer(),
+        )
+      },
+    }
 
     // SAFETY: the host embeds call only `embed`, `capture` and `on` on their bridge (`runtime/plugin/embeds.tsx`).
     const embeds = input.createEmbeds({
       bridge: bridge as Bridge,
-      zoom: () => store.selection === "zoomed" ? 1.25 : 1,
+      zoom: () => (store.selection === "zoomed" ? 1.25 : 1),
       dialog: () => store.dialog,
-      moving: () => store.moving || input.panelMotion.panelsMoving()
-    });
-    const t = (key: string, params?: Readonly<Partial<Record<string, string | number>>>) => (messages.get(key) ?? language.t(key)).replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(params?.[name] ?? ""));
+      moving: () => store.moving || input.panelMotion.panelsMoving(),
+    })
+    const t = (key: string, params?: Readonly<Partial<Record<string, string | number>>>) =>
+      (messages.get(key) ?? language.t(key)).replace(/\{\{(\w+)\}\}/g, (_, name: string) =>
+        String(params?.[name] ?? ""),
+      )
     const base = {
       id: "browser",
       keybinds: {
         keybind: () => [],
-        keys: (bind: string) => bind.split("+")
+        keys: (bind: string) => bind.split("+"),
       },
       desktop: {
-        zoom: () => store.selection === "zoomed" ? 1.25 : 1
+        zoom: () => (store.selection === "zoomed" ? 1.25 : 1),
       },
       embeds,
       t,
       // English plural forms, as the host picks them.
-      plural: (key: string, count: number) => t(`${key}.${count === 1 ? "one" : "other"}`, {
-        count
-      })
-    };
+      plural: (key: string, count: number) =>
+        t(`${key}.${count === 1 ? "one" : "other"}`, {
+          count,
+        }),
+    }
     const panel: PanelFrame = {
       visible: () => store.visible,
       present: () => store.visible,
@@ -228,203 +278,234 @@ export function mountBrowserPane(input: PaneHost) {
         width: () => 0,
         transition: () => false,
         resize() {},
-        toggle() {}
+        toggle() {},
       },
-      open: () => []
-    };
+      open: () => [],
+    }
     const server = {
       id: "browser-test",
       name: "Local",
       local: true,
       compatible: true,
       data: {
-        on: () => () => undefined
-      }
-    };
-    const reads = createStore({
-      directory: 0
-    });
+        on: () => () => undefined,
+      },
+    }
+    const [reads, setReads] = useState(() => ({
+      directory: 0,
+    }))
 
     // Frozen session refs, as the real host supplies. Only the key belongs in the pane's transient state.
-    const views = new Map(["Alpha", "Beta", "Empty"].map(key => {
-      const value = Object.freeze({
-        key,
-        id: key,
-        server,
-        pending: false,
-        location: {
-          directory: "/repo"
-        },
-        get directory() {
-          setReads("directory", count => count + 1);
-          return "/repo";
-        }
-      });
+    const views = new Map(
+      ["Alpha", "Beta", "Empty"].map((key) => {
+        const value = Object.freeze({
+          key,
+          id: key,
+          server,
+          pending: false,
+          location: {
+            directory: "/repo",
+          },
+          get directory() {
+            setReads((reads) =>
+              produce(reads, (draft) => {
+                draft.directory = ((count) => count + 1)(draft.directory)
+              }),
+            )
+            return "/repo"
+          },
+        })
 
-      // SAFETY: the pane reads only `key`; the real model reads these listed fields and `server.data.on`.
-      // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- see SAFETY above
-      return [key, value as unknown as MountedSession] as const;
-    }));
-    const session = () => views.get(store.session) ?? views.get("Alpha");
+        // SAFETY: the pane reads only `key`; the real model reads these listed fields and `server.data.on`.
+        // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- see SAFETY above
+        return [key, value as unknown as MountedSession] as const
+      }),
+    )
+    const session = () => views.get(store.session) ?? views.get("Alpha")
 
     // The session screen: one object that follows the route, with the composer the pane attaches comments to.
     // SAFETY: the pane reads only file.search and composer.attach; the model's workspace-link paths are not invoked.
     // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- see SAFETY above
     const screen = {
       file: {
-        search: async () => []
+        search: async () => [],
       },
       composer: {
-        attach: (note: ComposerNote) => mutate(store, d => {
-          d.comments = items => [...items, note];
-        })
-      }
-    } as unknown as SessionScreen;
+        attach: (note: ComposerNote) =>
+          setStore((store) =>
+            produce(store, (d) => {
+              d.comments.push(note)
+            }),
+          ),
+      },
+    } as unknown as SessionScreen
     const report = (key = store.session) => {
-      const tab = tabs.find(item => item.title === key);
-      if (!tab) return;
+      const tab = tabs.find((item) => item.title === key)
+      if (!tab) return
       emit(key, {
         type: "state",
         state: {
-          tabs: [{
-            ...tab,
-            url: store.url ?? tab.url,
-            loading: store.loading,
-            generation: store.generation,
-            loadError: store.loadErrors[key]
-          }],
-          focusedTabID: tab.id
+          tabs: [
+            {
+              ...tab,
+              url: store.url ?? tab.url,
+              loading: store.loading,
+              generation: store.generation,
+              loadError: store.loadErrors[key],
+            },
+          ],
+          focusedTabID: tab.id,
         },
-        error: store.error
-      });
-    };
+        error: store.error,
+      })
+    }
 
     // Address rejection counters and cleanup run through the real model over this main-process Ipc boundary.
     const pane: PaneClient = {
-      register: async value => {
-        bindings.set(value.session, value.binding);
+      register: async (value) => {
+        bindings.set(value.session, value.binding)
         queueMicrotask(() => {
-          report(value.session);
-          const tab = tabs.find(item => item.title === value.session);
-          if (tab) emit(value.session, {
-            type: "embed",
-            tabID: tab.id,
-            embed: `embed-${tab.title}`
-          });
-        });
+          report(value.session)
+          const tab = tabs.find((item) => item.title === value.session)
+          if (tab)
+            emit(value.session, {
+              type: "embed",
+              tabID: tab.id,
+              embed: `embed-${tab.title}`,
+            })
+        })
       },
       load: async () => undefined,
-      command: async value => {
-        const command = value.command;
+      command: async (value) => {
+        const command = value.command
         // Main refuses what it does not open before anything happens, naming why.
-        const reason = command.type === "navigate" ? refusal(command.url) : undefined;
-        if (reason) throw new Error(reason);
-        mutate(store, d => {
-          d.error = undefined;
-        });
-        if (command.type === "navigate" || command.type === "reload") mutate(store, d => {
-          d.loadErrors = undefined;
-        });
+        const reason = command.type === "navigate" ? refusal(command.url) : undefined
+        if (reason) throw new Error(reason)
+        setStore((store) =>
+          produce(store, (d) => {
+            d.error = undefined
+          }),
+        )
+        if (command.type === "navigate" || command.type === "reload")
+          setStore((store) =>
+            produce(store, (d) => {
+              d.loadErrors = {}
+            }),
+          )
         if (command.type === "navigate") {
           if (store.delayNavigation) {
-            mutate(store, d => {
-              d.pendingURL = command.url;
-            });
-            return;
+            setStore((store) =>
+              produce(store, (d) => {
+                d.pendingURL = command.url
+              }),
+            )
+            return
           }
-          mutate(store, d => {
-            d.url = command.url;
-            d.loading = false;
-            d.generation = store.generation + 1;
-          });
+          setStore((store) =>
+            produce(store, (d) => {
+              d.url = command.url
+              d.loading = false
+              d.generation = store.generation + 1
+            }),
+          )
         }
-        if (command.type === "stop") mutate(store, d => {
-          d.loading = false;
-        });
-        report();
+        if (command.type === "stop")
+          setStore((store) =>
+            produce(store, (d) => {
+              d.loading = false
+            }),
+          )
+        report()
       },
       // The desktop confirms each picker change, as the page does once inspect mode is armed.
-      inspect: async value => {
-        const key = Array.from(bindings).find(item => item[1] === value.binding)?.[0];
-        if (!key) throw new Error("Unknown picker binding");
-        mutate(store, d => {
-          d.picker = value.enabled;
-        });
+      inspect: async (value) => {
+        const key = Array.from(bindings).find((item) => item[1] === value.binding)?.[0]
+        if (!key) throw new Error("Unknown picker binding")
+        setStore((store) =>
+          produce(store, (d) => {
+            d.picker[key] = value.enabled
+          }),
+        )
         emit(key, {
           type: "inspect",
           tabID: value.tabID,
-          active: value.enabled
-        });
+          active: value.enabled,
+        })
       },
-      highlight: async value => {
-        const key = Array.from(bindings).find(item => item[1] === value.binding)?.[0];
-        if (!key) throw new Error("Unknown highlight binding");
-        mutate(store, d => {
-          d.highlights = items => [...items, {
-            sessionKey: key,
-            ref: value.ref
-          }];
-        });
+      highlight: async (value) => {
+        const key = Array.from(bindings).find((item) => item[1] === value.binding)?.[0]
+        if (!key) throw new Error("Unknown highlight binding")
+        setStore((store) =>
+          produce(store, (d) => {
+            d.highlights.push({
+              sessionKey: key,
+              ref: value.ref,
+            })
+          }),
+        )
       },
       // Main steps through Chromium's presets and reports the page's new zoom.
-      zoom: async value => {
-        const steps = [0.9, 1, 1.1, 1.25];
-        const index = steps.indexOf(store.zoom);
-        const next = value.zoom === "reset" ? 1 : steps[index + (value.zoom === "in" ? 1 : -1)] ?? store.zoom;
-        mutate(store, d => {
-          d.zoom = next;
-        });
+      zoom: async (value) => {
+        const steps = [0.9, 1, 1.1, 1.25]
+        const index = steps.indexOf(store.zoom)
+        const next = value.zoom === "reset" ? 1 : (steps[index + (value.zoom === "in" ? 1 : -1)] ?? store.zoom)
+        setStore((store) =>
+          produce(store, (d) => {
+            d.zoom = next
+          }),
+        )
         emit(store.session, {
           type: "page",
           tabID: value.tabID,
-          zoom: next
-        });
+          zoom: next,
+        })
       },
       site: async () => {
         if (store.failSite) {
-          mutate(store, d => {
-            d.failSite = false;
-          });
-          throw new Error("browser.pane.unavailable");
+          setStore((store) =>
+            produce(store, (d) => {
+              d.failSite = false
+            }),
+          )
+          throw new Error("browser.pane.unavailable")
         }
         return {
-          cookies: store.cookies
-        };
+          cookies: store.cookies,
+        }
       },
       // Main deletes the site's data and reloads the page.
       clearSite: async () => {
-        mutate(store, d => {
-          d.cookies = 0;
-          d.generation = store.generation + 1;
-        });
-        report();
+        setStore((store) =>
+          produce(store, (d) => {
+            d.cookies = 0
+            d.generation = store.generation + 1
+          }),
+        )
+        report()
       },
       close: async () => undefined,
       state: () => undefined,
       on: (_name, listener) => {
         // SAFETY: the pane's Ipc has one event, whose payload is exactly this binding and PaneEvent.
-        const added = listener as (value: {
-          binding: string;
-          event: PaneEvent;
-        }) => void;
-        listeners.add(added);
-        return () => void listeners.delete(added);
-      }
-    };
+        const added = listener as (value: { binding: string; event: PaneEvent }) => void
+        listeners.add(added)
+        return () => void listeners.delete(added)
+      },
+    }
     const live = liveAccessor(() => ({
       status: "active",
       generation: 1,
-      value: pane
-    }));
+      value: pane,
+    }))
     const fake = {
       ...base,
       use: () => live,
       sessions: {
         current: session,
-        list: () => Array.from(views.values()).filter(view => view.key !== "Empty")
+        list: () => Array.from(views.values()).filter((view) => view.key !== "Empty"),
       },
       screen: {
-        current: () => screen
+        current: () => screen,
       },
       layout: {
         narrow: () => false,
@@ -437,43 +518,47 @@ export function mountBrowserPane(input: PaneHost) {
           toggle() {},
           menu: () => [],
           width: () => undefined,
-          resize() {}
-        }
+          resize() {},
+        },
       },
       links: {
-        open() {}
+        open() {},
       },
       stores: {
         history: {
           get value() {
-            return store.history;
+            return store.history
           },
-          set: (next: History) => mutate(store, d => {
-            d.history = reconcile(next);
-          })
-        }
+          set: (next: History) => setStore((store) => ({ ...store, history: next })),
+        },
       },
       system: {
         copy: async () => undefined,
-        openExternal: (url: string) => mutate(store, d => {
-          d.external = items => [...items, url];
-        })
-      }
-    };
+        openExternal: (url: string) =>
+          setStore((store) =>
+            produce(store, (d) => {
+              d.external.push(url)
+            }),
+          ),
+      },
+    }
 
     // SAFETY: the real model and pane use only the host boundaries implemented above in this fixture's flows.
     // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- see SAFETY above
-    const plugin = fake as unknown as Context & SetupContext<typeof definition>;
-    const model = createModel(plugin);
+    const plugin = fake as unknown as Context & SetupContext<typeof definition>
+    const model = createModel(plugin)
     const pick = () => {
       const selector = () => {
-        if (store.selection === "fallback") return "";
-        if (store.selection === "long") return `main > section[data-label="إعدادات"] > ${".nested-selector".repeat(24)} > button.primary`;
-        return "main > button.primary";
-      };
-      mutate(store, d => {
-        d.picker = false;
-      });
+        if (store.selection === "fallback") return ""
+        if (store.selection === "long")
+          return `main > section[data-label="إعدادات"] > ${".nested-selector".repeat(24)} > button.primary`
+        return "main > button.primary"
+      }
+      setStore((store) =>
+        produce(store, (d) => {
+          d.picker = {}
+        }),
+      )
       emit(store.session, {
         type: "inspect",
         tabID: current().id,
@@ -488,364 +573,536 @@ export function mountBrowserPane(input: PaneHost) {
             x: 48,
             y: store.selection === "low" ? 180 : 40,
             width: 160,
-            height: 36
-          }
-        }
-      });
-    };
-    return <PluginContext.Provider value={plugin}>
+            height: 36,
+          },
+        },
+      })
+    }
+    return (
+      <PluginContext.Provider value={plugin}>
         <PanelContext.Provider value={panel}>
           {/* The plugin contributes the bar's styles through the host's Style registry, which this fixture skips.
               Menus and suggestions portal into <body>, under this fixture's fixed host unless raised above it. */}
           <style>{`${barStyles}\n[data-popper-positioner] { z-index: 1001 !important; }`}</style>
-          <h1 style={{
-          "font-size": "24px",
-          "margin-bottom": "16px"
-        }}>
+          <h1
+            style={{
+              fontSize: "24px",
+              marginBottom: "16px",
+            }}
+          >
             Browser pane lifecycle
           </h1>
-          <nav style={{
-          display: "flex",
-          "flex-wrap": "wrap",
-          gap: "12px",
-          margin: "16px 0"
-        }}>
-            {["Alpha", "Beta", "Empty"].map(name => <button onClick={() => mutate(store, d => {
-            d.session = name;
-            d.mounted = name !== "Empty";
-          })}>
+          <nav
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              gap: "12px",
+              margin: "16px 0",
+            }}
+          >
+            {["Alpha", "Beta", "Empty"].map((name) => (
+              <button
+                onClick={() =>
+                  setStore((store) =>
+                    produce(store, (d) => {
+                      d.session = name
+                      d.mounted = name !== "Empty"
+                    }),
+                  )
+                }
+              >
                 {name}
-              </button>)}
-            <button onClick={() => mutate(store, d => {
-            d.mounted = false;
-          })}>Unmount pane</button>
-            <button onClick={() => {
-            mutate(store, d => {
-              d.url = "about:blank";
-              d.loading = false;
-            });
-            report();
-          }}>
+              </button>
+            ))}
+            <button
+              onClick={() =>
+                setStore((store) =>
+                  produce(store, (d) => {
+                    d.mounted = false
+                  }),
+                )
+              }
+            >
+              Unmount pane
+            </button>
+            <button
+              onClick={() => {
+                setStore((store) =>
+                  produce(store, (d) => {
+                    d.url = "about:blank"
+                    d.loading = false
+                  }),
+                )
+                report()
+              }}
+            >
               Blank page
             </button>
-            <button onClick={() => {
-            mutate(store, d => {
-              d.url = "about:blank";
-              d.loading = true;
-            });
-            report();
-          }}>
+            <button
+              onClick={() => {
+                setStore((store) =>
+                  produce(store, (d) => {
+                    d.url = "about:blank"
+                    d.loading = true
+                  }),
+                )
+                report()
+              }}
+            >
               Loading page
             </button>
-            <button onClick={() => {
-            mutate(store, d => {
-              d.loading = true;
-              d.generation = store.generation + 1;
-              d.loadErrors = {
-                [store.session]: undefined
-              };
-            });
-            report();
-          }}>
+            <button
+              onClick={() => {
+                setStore((store) =>
+                  produce(store, (d) => {
+                    d.loading = true
+                    d.generation = store.generation + 1
+                    d.loadErrors = {
+                      [store.session]: undefined,
+                    }
+                  }),
+                )
+                report()
+              }}
+            >
               Load current page
             </button>
-            <button onClick={() => {
-            mutate(store, d => {
-              d.loadErrors = "ERR_CONNECTION_REFUSED";
-            });
-            report();
-          }}>
+            <button
+              onClick={() => {
+                setStore((store) =>
+                  produce(store, (d) => {
+                    d.loadErrors[store.session] = "ERR_CONNECTION_REFUSED"
+                  }),
+                )
+                report()
+              }}
+            >
               Failed page
             </button>
-            <button onClick={() => mutate(store, d => {
-            d.delayNavigation = true;
-          })}>Delay navigation</button>
-            <button onClick={() => {
-            mutate(store, d => {
-              d.error = "browser.address.web";
-              d.pendingURL = undefined;
-            });
-            report();
-          }}>
+            <button
+              onClick={() =>
+                setStore((store) =>
+                  produce(store, (d) => {
+                    d.delayNavigation = true
+                  }),
+                )
+              }
+            >
+              Delay navigation
+            </button>
+            <button
+              onClick={() => {
+                setStore((store) =>
+                  produce(store, (d) => {
+                    d.error = "browser.address.web"
+                    d.pendingURL = undefined
+                  }),
+                )
+                report()
+              }}
+            >
               Block navigation
             </button>
-            <button onClick={() => {
-            mutate(store, d => {
-              d.url = store.pendingURL;
-              d.pendingURL = undefined;
-              d.loading = false;
-              d.generation = store.generation + 1;
-            });
-            report();
-          }}>
+            <button
+              onClick={() => {
+                setStore((store) =>
+                  produce(store, (d) => {
+                    d.url = store.pendingURL
+                    d.pendingURL = undefined
+                    d.loading = false
+                    d.generation = store.generation + 1
+                  }),
+                )
+                report()
+              }}
+            >
               Complete navigation
             </button>
-            <button onClick={() => mutate(store, d => {
-            d.visible = visible => !visible;
-          })}>Toggle Review tab</button>
-            <button onClick={() => mutate(store, d => {
-            d.holdCapture = true;
-          })}>Hold capture</button>
-            <button onClick={() => held.splice(0).forEach(resolve => resolve())}>Release capture</button>
-            <button onClick={() => mutate(store, d => {
-            d.covered = covered => !covered;
-          })}>Toggle popover</button>
-            <button onClick={() => mutate(store, d => {
-            d.moving = moving => !moving;
-          })}>Toggle panel motion</button>
-            {[false, true].map(focused => <button onClick={() => windowFocus.forEach(listener => listener({
-            type: "focus",
-            focused
-          }))}>
+            <button
+              onClick={() =>
+                setStore((store) =>
+                  produce(store, (d) => {
+                    d.visible = !d.visible
+                  }),
+                )
+              }
+            >
+              Toggle Review tab
+            </button>
+            <button
+              onClick={() =>
+                setStore((store) =>
+                  produce(store, (d) => {
+                    d.holdCapture = true
+                  }),
+                )
+              }
+            >
+              Hold capture
+            </button>
+            <button onClick={() => held.splice(0).forEach((resolve) => resolve())}>Release capture</button>
+            <button
+              onClick={() =>
+                setStore((store) =>
+                  produce(store, (d) => {
+                    d.covered = !d.covered
+                  }),
+                )
+              }
+            >
+              Toggle popover
+            </button>
+            <button
+              onClick={() =>
+                setStore((store) =>
+                  produce(store, (d) => {
+                    d.moving = !d.moving
+                  }),
+                )
+              }
+            >
+              Toggle panel motion
+            </button>
+            {[false, true].map((focused) => (
+              <button
+                onClick={() =>
+                  windowFocus.forEach((listener) =>
+                    listener({
+                      type: "focus",
+                      focused,
+                    }),
+                  )
+                }
+              >
                 {focused ? "Focus window" : "Blur window"}
-              </button>)}
-            <button onClick={() => mutate(store, d => {
-            d.dialog = open => !open;
-          })}>Toggle dialog</button>
+              </button>
+            ))}
+            <button
+              onClick={() =>
+                setStore((store) =>
+                  produce(store, (d) => {
+                    d.dialog = !d.dialog
+                  }),
+                )
+              }
+            >
+              Toggle dialog
+            </button>
             <button onClick={pick}>Pick element</button>
-            <select aria-label="Picked element scenario" onChange={event => mutate(store, d => {
-            d.selection = event.currentTarget.value;
-          })}>
-              {["default", "long", "fallback", "low", "zoomed"].map(value => <option>{value}</option>)}
+            <select
+              aria-label="Picked element scenario"
+              onChange={(event) =>
+                setStore((store) =>
+                  produce(store, (d) => {
+                    d.selection = event.currentTarget.value
+                  }),
+                )
+              }
+            >
+              {["default", "long", "fallback", "low", "zoomed"].map((value) => (
+                <option>{value}</option>
+              ))}
             </select>
-            <button onClick={() => mutate(store, d => {
-            d.history = {
-              visits
-            };
-          })}>
+            <button
+              onClick={() =>
+                setStore((store) =>
+                  produce(store, (d) => {
+                    d.history = {
+                      visits: [...visits],
+                    }
+                  }),
+                )
+              }
+            >
               Seed history
             </button>
-            <button onClick={() => mutate(store, d => {
-            d.failSite = true;
-          })}>Fail next site read</button>
-            <button onClick={() => emit(store.session, {
-            type: "page",
-            tabID: current().id,
-            icon,
-            zoom: store.zoom
-          })}>
+            <button
+              onClick={() =>
+                setStore((store) =>
+                  produce(store, (d) => {
+                    d.failSite = true
+                  }),
+                )
+              }
+            >
+              Fail next site read
+            </button>
+            <button
+              onClick={() =>
+                emit(store.session, {
+                  type: "page",
+                  tabID: current().id,
+                  icon,
+                  zoom: store.zoom,
+                })
+              }
+            >
               Page icon
             </button>
           </nav>
           <p>Captures: {store.captures}</p>
           <p>Zoom: {Math.round(store.zoom * 100)}</p>
-          <p>Visits: {store.history.visits.map(visit => visit.url).join(" ")}</p>
+          <p>Visits: {store.history.visits.map((visit) => visit.url).join(" ")}</p>
           <p>External: {store.external.join(" ")}</p>
           <p>Session getter reads: {reads.directory}</p>
           <p>Picker: {store.picker[store.session] ? "on" : "off"}</p>
-          {tabs.map(tab => <p>
+          {tabs.map((tab) => (
+            <p>
               Picker {tab.title}: {store.picker[tab.title] ? "on" : "off"}
-            </p>)}
-          <p>Highlights: {store.highlights.map(item => item.ref ?? "clear").join(",")}</p>
-          <p>Highlight owners: {store.highlights.map(item => item.sessionKey).join(",")}</p>
-          <div style={{
-          position: "relative",
-          width: `${store.width}px`,
-          height: "360px",
-          border: "1px solid #555"
-        }}>
-            {store.mounted && session() && <SessionBrowserPane tab={() => current()} session={store.mounted && session()} screen={screen} model={model} />}
-            <ResizeHandle data-testid="pane-resize-handle" direction="horizontal" size={store.width} min={320} max={800} onResize={width => mutate(store, d => {
-            d.width = width;
-          })} onDraggingChange={input.panelMotion.setPanelResizing} />
+            </p>
+          ))}
+          <p>Highlights: {store.highlights.map((item) => item.ref ?? "clear").join(",")}</p>
+          <p>Highlight owners: {store.highlights.map((item) => item.sessionKey).join(",")}</p>
+          <div
+            style={{
+              position: "relative",
+              width: `${store.width}px`,
+              height: "360px",
+              border: "1px solid #555",
+            }}
+          >
+            {store.mounted && session() && (
+              <SessionBrowserPane tab={() => current()} session={session()!} screen={screen} model={model} />
+            )}
+            <ResizeHandle
+              data-testid="pane-resize-handle"
+              direction="horizontal"
+              size={store.width}
+              min={320}
+              max={800}
+              onResize={(width) =>
+                setStore((store) =>
+                  produce(store, (d) => {
+                    d.width = width
+                  }),
+                )
+              }
+              onDraggingChange={input.panelMotion.setPanelResizing}
+            />
           </div>
           <ul data-testid="fixture-comments">
-            {store.comments.map(note => <li>
+            {store.comments.map((note) => (
+              <li>
                 {note.label} {note.live?.href?.includes("#") ? `@${note.live.href.split("#")[1]}` : "(no ref)"}:{" "}
                 {note.comment}
-              </li>)}
+              </li>
+            ))}
           </ul>
           <div data-testid="fixture-comment-metadata">{JSON.stringify(store.comments)}</div>
-          {store.covered && <>
+          {store.covered && (
+            <>
               {/* Floating content portals into <body> like a menu or hover card over the page. */}
-              {createPortal(<div data-popper-positioner style={{
-            position: "fixed",
-            top: "0",
-            left: "0",
-            width: "320px",
-            height: "480px",
-            "z-index": "1001",
-            "pointer-events": "none"
-          }} />, document.body)}
-            </>}
-          {tabs.map(tab => <div data-testid={`native-${tab.title}`} data-visible={!!store.layouts[`embed-${tab.title}`]?.visible} style={{
-          padding: "12px",
-          margin: "8px 0",
-          border: "1px solid #555"
-        }}>
+              {createPortal(
+                <div
+                  data-popper-positioner
+                  style={{
+                    position: "fixed",
+                    top: "0",
+                    left: "0",
+                    width: "320px",
+                    height: "480px",
+                    zIndex: "1001",
+                    pointerEvents: "none",
+                  }}
+                />,
+                document.body,
+              )}
+            </>
+          )}
+          {tabs.map((tab) => (
+            <div
+              data-testid={`native-${tab.title}`}
+              data-visible={!!store.layouts[`embed-${tab.title}`]?.visible}
+              style={{
+                padding: "12px",
+                margin: "8px 0",
+                border: "1px solid #555",
+              }}
+            >
               {tab.title}: {store.layouts[`embed-${tab.title}`]?.visible ? "visible" : "hidden"}
-            </div>)}
+            </div>
+          ))}
         </PanelContext.Provider>
-      </PluginContext.Provider>;
+      </PluginContext.Provider>
+    )
   }
-  return render(() => <input.LanguageProvider locale="en">
-        <input.UiI18nBridge>
-          <Fixture />
-        </input.UiI18nBridge>
-      </input.LanguageProvider>, host);
+  createReactRoot(host).render(
+    <input.LanguageProvider locale="en">
+      <input.UiI18nBridge>
+        <Fixture />
+      </input.UiI18nBridge>
+    </input.LanguageProvider>,
+  )
 }
 type StripTabs = {
   /** The stored strip; the fixture keeps every tab in the side pane. */
   tabs(): {
-    all: string[];
-    active?: string;
-  };
-  all(): string[];
-  active(): string | undefined;
-  setAll(all: string[]): void;
-  setActive(tab: string | undefined): void;
-  close(tab: string): void;
-  remap(rewrite: (tab: string) => string): void;
-};
-type PaneClient = IpcClient<(typeof BrowserPane)["spec"]>;
+    all: string[]
+    active?: string
+  }
+  all(): string[]
+  active(): string | undefined
+  setAll(all: string[]): void
+  setActive(tab: string | undefined): void
+  close(tab: string): void
+  remap(rewrite: (tab: string) => string): void
+}
+type PaneClient = IpcClient<(typeof BrowserPane)["spec"]>
 
 /** Whether a key event belongs to the side region, and whether the user's focus last was there. */
 type SideFocus = ((event: Event) => boolean) & {
-  focused: () => boolean;
-};
+  focused: () => boolean
+}
 
 /** What the side region's shortcuts drive. */
 type SideShortcuts = {
-  keys: () => readonly string[];
-  active: () => string | undefined;
-  select: (key: string) => void;
-  close: (key: string) => void;
-  focus: SideFocus;
-  openNewTab: () => void;
-  closeNewTab: () => boolean;
-};
+  keys: () => readonly string[]
+  active: () => string | undefined
+  select: (key: string) => void
+  close: (key: string) => void
+  focus: SideFocus
+  openNewTab: () => void
+  closeNewTab: () => boolean
+}
 
 /** The app's plugin host and side region, passed in by `packages/app/component-tests/browser-pane-restore.spec.ts`. */
 type RegionHost = {
   LanguageProvider: Component<{
-    locale: string;
-    children: JSX.Element;
-  }>;
-  PluginHostProvider: Component<ParentProps<{
-    definitions: Accessor<readonly Entry[]>;
-    disabled: Accessor<ReadonlySet<string>>;
-    /** The HostApis the fixture provides, by context property; the host provides links and dialogs itself. */
-    apis: {
-      readonly [api: string]: (plugin: string) => object | undefined;
-    };
-    /** Runs once the app interface mounts; the fixture's is always mounted. */
-    whenMounted: (run: () => void) => () => void;
-    ipc: (token: Ipc) => PaneClient | undefined;
-  }>>;
+    locale: string
+    children: JSX.Element
+  }>
+  PluginHostProvider: Component<
+    ParentProps<{
+      definitions: Accessor<readonly Entry[]>
+      disabled: Accessor<ReadonlySet<string>>
+      /** The HostApis the fixture provides, by context property; the host provides links and dialogs itself. */
+      apis: {
+        readonly [api: string]: (plugin: string) => object | undefined
+      }
+      /** Runs once the app interface mounts; the fixture's is always mounted. */
+      whenMounted: (run: () => void) => () => void
+      ipc: (token: Ipc) => PaneClient | undefined
+    }>
+  >
   usePluginHost(): {
-    ready(): boolean;
-  };
+    ready(): boolean
+  }
   createRegion(input: {
-    region: "side";
-    view: Accessor<MountedSession>;
-    screen: SessionScreen;
-    tabs: Accessor<StripTabs>;
+    region: "side"
+    view: Accessor<MountedSession>
+    screen: SessionScreen
+    tabs: Accessor<StripTabs>
     side: Accessor<{
-      opened(): boolean;
-      toggle(): void;
-    }>;
+      opened(): boolean
+      toggle(): void
+    }>
   }): {
-    keys(): readonly string[];
-    active(): string | undefined;
-    toggle(): void;
-    entry(key: string): {
-      readonly tab: PanelTab;
-      readonly plugin: string;
-      readonly provider: Panel;
-    } | undefined;
-    select(key: string): void;
-    close(key: string): void;
-    reopen(): void;
-    focus: SideFocus;
-    newTab(pane: "side"): boolean;
-    openNewTab(): void;
-    closeNewTab(): boolean;
-  };
+    keys(): readonly string[]
+    active(): string | undefined
+    toggle(): void
+    entry(key: string):
+      | {
+          readonly tab: PanelTab
+          readonly plugin: string
+          readonly provider: Panel
+        }
+      | undefined
+    select(key: string): void
+    close(key: string): void
+    reopen(): void
+    focus: SideFocus
+    newTab(pane: "side"): boolean
+    openNewTab(): void
+    closeNewTab(): boolean
+  }
   /** The real browser and file plugins. */
-  definitions: readonly Entry[];
+  definitions: readonly Entry[]
   /** Real shell command providers for shortcut cases. */
-  Shell: ParentComponent;
+  Shell: Component<{ children?: JSX.Element }>
   /** Shell fallback and the real plugin command adapter. */
   Commands: Component<{
-    close: () => void;
-    review: () => void;
-    newSession: () => void;
-    reopenSession: () => void;
-    reopenSide: () => void;
-    switchSession: () => void;
+    close: () => void
+    review: () => void
+    newSession: () => void
+    reopenSession: () => void
+    reopenSide: () => void
+    switchSession: () => void
     /** The side region, for its tab shortcuts. */
-    side: () => SideShortcuts | undefined;
+    side: () => SideShortcuts | undefined
     /** The shortcut the browser's + menu item shows, as the host formats it; empty when it shows none. */
-    shortcut: (shortcut: Accessor<string>) => void;
-  }>;
+    shortcut: (shortcut: Accessor<string>) => void
+  }>
   /** The real host wrapper that renders a plugin in its context. */
   Contribution: Component<{
-    plugin: string;
-    children: () => JSX.Element;
-  }>;
-};
+    plugin: string
+    children: () => JSX.Element
+  }>
+}
 type RegionFixtureState = {
-  session: string;
-  strips: Record<string, {
-    all: string[];
-    active?: string;
-  }>;
+  session: string
+  strips: Record<
+    string,
+    {
+      all: string[]
+      active?: string
+    }
+  >
   /** Each registration of a pane binding, with how many tabs it asked main to restore. */
   registrations: {
-    binding: string;
-    session: string;
-    restore: number;
-  }[];
+    binding: string
+    session: string
+    restore: number
+  }[]
   /** The pane's Ipc is gone, as while its main plugin reloads or is not active. */
-  away: boolean;
+  away: boolean
   /** Whether the fixture's shell session was closed by its fallback shortcut. */
-  closed: boolean;
+  closed: boolean
   /** How many times the review side panel toggled from a shortcut. */
-  reviews: number;
+  reviews: number
   /** Whether the side region is open. The pane stays mounted either way, so a page keeps its shortcuts. */
-  opened: boolean;
+  opened: boolean
   /** How many times the shell's new session shortcut ran. */
-  sessions: number;
+  sessions: number
   /** How many browser tabs the pane asked main to open. */
-  opens: number;
+  opens: number
   /** How many page reloads the pane asked main for. */
-  reloads: number;
-  reopens: number;
-  switches: number;
+  reloads: number
+  reopens: number
+  switches: number
   /** The page main reports, blank or loaded. */
-  blank: boolean;
+  blank: boolean
   /** Native browser tab close requests, by tab id. */
-  closes: string[];
+  closes: string[]
   /** Native element picker requests, by tab id and state. */
   inspects: {
-    tabID: string;
-    enabled: boolean;
-  }[];
-};
+    tabID: string
+    enabled: boolean
+  }[]
+}
 
 // Component-test fixture: the real side region over the real browser and file plugins, with the host's
 // session, layout, and storage HostApis and the pane's main-process Ipc faked at their boundaries. Alpha was
 // left on a file tab; Beta on a browser tab whose page the desktop reports only with its first inventory.
 export function mountBrowserRegion(input: RegionHost) {
-  const host = document.createElement("main");
-  host.dataset.testid = "browser-region-fixture";
-  host.style.cssText = "position:fixed;inset:0;z-index:1000;background:#181818;color:#eee;padding:24px";
-  document.body.appendChild(host);
+  const host = document.createElement("main")
+  host.dataset.testid = "browser-region-fixture"
+  host.style.cssText = "position:fixed;inset:0;z-index:1000;background:#181818;color:#eee;padding:24px"
+  document.body.appendChild(host)
   function Fixture() {
-    const alpha = "browser-test\nses_alpha";
-    const beta = "browser-test\nses_beta";
-    const tabID = Browser.TabID.make("tab_33333333-3333-3333-3333-333333333333");
-    const store = createStore<RegionFixtureState>({
+    const alpha = "browser-test\nses_alpha"
+    const beta = "browser-test\nses_beta"
+    const tabID = Browser.TabID.make("tab_33333333-3333-3333-3333-333333333333")
+    const [store, setStore] = useState<RegionFixtureState>(() => ({
       session: alpha,
       strips: {
         [alpha]: {
           all: ["file://alpha.ts"],
-          active: "file://alpha.ts"
+          active: "file://alpha.ts",
         },
         [beta]: {
           all: ["file://beta.ts", `browser:${tabID}`],
-          active: `browser:${tabID}`
-        }
+          active: `browser:${tabID}`,
+        },
       },
       registrations: [],
       away: false,
@@ -859,48 +1116,64 @@ export function mountBrowserRegion(input: RegionHost) {
       switches: 0,
       blank: false,
       closes: [],
-      inspects: []
-    });
-    const [shortcut, setShortcut] = createSignal<Accessor<string>>(() => "");
-    const [sideRegion, setSideRegion] = createSignal<ReturnType<RegionHost["createRegion"]>>();
-    const strip = (session: string) => store.strips[session] ?? {
-      all: []
-    };
-    const setAll = (session: string, all: string[]) => mutate(store, d => {
-      d.strips = all;
-    });
-    const close = (session: string, key: string) => (() => {
-      setAll(session, strip(session).all.filter(item => item !== key));
-      if (strip(session).active === key) mutate(store, d => {
-        d.strips = undefined;
-      });
-    })();
+      inspects: [],
+    }))
+    const [shortcut] = useState<Accessor<string>>(() => () => "")
+    const [sideRegion, setSideRegion] = useState<ReturnType<RegionHost["createRegion"]>>()
+    const strip = (session: string) =>
+      store.strips[session] ?? {
+        all: [],
+      }
+    const setAll = (session: string, all: string[]) =>
+      setStore((store) =>
+        produce(store, (d) => {
+          d.strips[session] = {
+            ...d.strips[session],
+            all,
+          }
+        }),
+      )
+    const close = (session: string, key: string) =>
+      (() => {
+        setAll(
+          session,
+          strip(session).all.filter((item) => item !== key),
+        )
+        if (strip(session).active === key)
+          setStore((store) =>
+            produce(store, (d) => {
+              delete d.strips[session].active
+            }),
+          )
+      })()
     const server = {
       id: "browser-test",
       name: "Browser test",
       url: "http://127.0.0.1:4096",
       data: {
-        on: () => () => undefined
+        on: () => () => undefined,
       },
       local: true,
       builtin: true,
       compatible: true,
-      connected: true
-    };
+      connected: true,
+    }
     const location = {
-      directory: "/repo"
-    };
+      directory: "/repo",
+    }
     const refs = [alpha, beta].map(
-    // SAFETY: the plugins read only these fields of a listed session, and of its server the ones `server` has.
-    // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- see SAFETY above
-    key => ({
-      key,
-      id: key.split("\n")[1],
-      tab: key,
-      server,
-      pending: false,
-      location
-    }) as unknown as SessionRef);
+      // SAFETY: the plugins read only these fields of a listed session, and of its server the ones `server` has.
+      // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- see SAFETY above
+      (key) =>
+        ({
+          key,
+          id: key.split("\n")[1],
+          tab: key,
+          server,
+          pending: false,
+          location,
+        }) as unknown as SessionRef,
+    )
 
     // The session screen's file model, which follows the route.
     const file = {
@@ -912,31 +1185,33 @@ export function mountBrowserRegion(input: RegionHost) {
       missing: () => false,
       sync: async () => undefined,
       exists: async () => true,
-      search: async () => []
-    };
+      search: async () => [],
+    }
 
     // One object per routed session, as the host gives each its own.
-    const views = new Map([alpha, beta].map(key => {
-      const routed = {
-        key,
-        id: key.split("\n")[1],
-        tab: key,
-        visit: {},
-        server,
-        pending: false,
-        location,
-        directory: "/repo",
-        local: true,
-        background: []
-      };
+    const views = new Map(
+      [alpha, beta].map((key) => {
+        const routed = {
+          key,
+          id: key.split("\n")[1],
+          tab: key,
+          visit: {},
+          server,
+          pending: false,
+          location,
+          directory: "/repo",
+          local: true,
+          background: [],
+        }
 
-      // SAFETY: the browser and file plugins read only these fields of the routed session in this fixture's flows.
-      // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- see SAFETY above
-      return [key, routed as unknown as MountedSession] as const;
-    }));
-    const fallback = views.get(alpha);
-    if (!fallback) throw new Error("The fixture has no Alpha session");
-    const view = () => views.get(store.session) ?? fallback;
+        // SAFETY: the browser and file plugins read only these fields of the routed session in this fixture's flows.
+        // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- see SAFETY above
+        return [key, routed as unknown as MountedSession] as const
+      }),
+    )
+    const fallback = views.get(alpha)
+    if (!fallback) throw new Error("The fixture has no Alpha session")
+    const view = () => views.get(store.session) ?? fallback
 
     // One screen object while the strip mounts, whichever session it routes.
     // SAFETY: this fixture draws file tab triggers and the browser pane. Its file model implements list,
@@ -945,104 +1220,104 @@ export function mountBrowserRegion(input: RegionHost) {
     const screen = {
       file,
       composer: {
-        attach() {}
-      }
-    } as unknown as SessionScreen;
+        attach() {},
+      },
+    } as unknown as SessionScreen
     const layout = (plugin: string): BuiltinLayout => ({
       narrow: () => false,
       ready: () => true,
       open(key, session, options) {
-        if (!strip(session.key).all.includes(key)) setAll(session.key, [...strip(session.key).all, key]);
-        if (options?.tab !== "append") mutate(store, d => {
-          d.strips = key;
-        });
+        if (!strip(session.key).all.includes(key)) setAll(session.key, [...strip(session.key).all, key])
+        if (options?.tab !== "append")
+          setStore((store) =>
+            produce(store, (d) => {
+              d.strips[session.key] = {
+                ...d.strips[session.key],
+                active: key,
+              }
+            }),
+          )
       },
       // As the host does, the routed session's strip closes it.
-      close: (key, session) => session.key === view().key ? sideRegion?.close(key) : close(session.key, key),
+      close: (key, session) => (session.key === view().key ? sideRegion?.close(key) : close(session.key, key)),
       toggle() {},
       hide() {},
       state(key, session) {
-        if (strip(session.key).active === key) return "visible";
-        return strip(session.key).all.includes(key) ? "open" : "closed";
+        if (strip(session.key).active === key) return "visible"
+        return strip(session.key).all.includes(key) ? "open" : "closed"
       },
-      stored: session => strip(session.key).all.flatMap(key => key.startsWith(`${plugin}:`) ? [key.slice(plugin.length + 1)] : []),
+      stored: (session) =>
+        strip(session.key).all.flatMap((key) => (key.startsWith(`${plugin}:`) ? [key.slice(plugin.length + 1)] : [])),
       side: {
         opened: () => true,
         toggle() {},
         menu: () => [],
         width: () => undefined,
-        resize() {}
+        resize() {},
       },
       sidebar: {
-        opened: () => true
+        opened: () => true,
       },
       scroll: {
         get: () => undefined,
-        set() {}
+        set() {},
       },
       settings() {},
       project() {},
       draft() {},
-      command() {}
-    });
-    const keep = <T extends object,>(key: string, initial: T) => {
-      const value = createStore<T>(structuredClone(initial));
+      command() {},
+    })
+    const keep = <T extends object>(key: string, initial: T) => {
+      const store = createStore<T>(structuredClone(initial))
       return {
-        memory: [value, (mutation: (draft: T) => void) => set(produce(mutation))] as const,
+        memory: [store, (mutation: (draft: T) => void) => mutate(store, mutation)] as const,
         store: {
-          value,
+          value: snapshot(store),
           ready: () => true,
-          update: (mutate: (draft: Mutable<T>) => undefined) => set(produce(draft => {
-            // SAFETY: keep uses Solid's writable produce draft; readonly schema fields apply only to readers.
-            const returned = mutate(draft as Mutable<T>);
-            if (returned !== undefined) throw new Error("Use set(next) to replace the value.");
-          })),
-          set: (next: T) => set(reconcile(next))
-        }
-      };
-    };
+          update: (recipe: (draft: Mutable<T>) => undefined) => mutate(store, recipe as (draft: T) => void),
+          set: (next: T) => setValue(store, next),
+        },
+      }
+    }
 
     // Loaded at once.
     const storage = (plugin: string): Storage => ({
       store: (key, options) => keep(`${plugin}:${key}`, options.initial).store,
       memory: (key, options) => keep(`${plugin}:${key}`, options.initial).memory,
-      remove() {}
-    });
+      remove() {},
+    })
     const about: App = {
       name: "opencode",
       version: "",
       channel: "dev",
       platform: "desktop",
-      packaged: false
-    };
+      packaged: false,
+    }
     const locale: Locale = {
       locale: () => "en",
-      direction: () => "ltr"
-    };
+      direction: () => "ltr",
+    }
     const appearance: Appearance = {
       font: () => "monospace",
-      mode: () => "light"
-    };
+      mode: () => "light",
+    }
     const router: Router = {
       routing: () => false,
-      path: () => "/"
-    };
+      path: () => "/",
+    }
     const keybinds: Keybinds = {
       keybind: () => [],
-      keys: bind => bind.split("+"),
-      matches: () => false
-    };
+      keys: (bind) => bind.split("+"),
+      matches: () => false,
+    }
     const servers: Servers = {
       list: () => [server.id],
-      get: () => undefined
-    };
+      get: () => undefined,
+    }
     const workspaces: Workspaces = {
-      on: () => () => undefined
-    };
-    const listeners = new Set<(value: {
-      binding: string;
-      event: PaneEvent;
-    }) => void>();
+      on: () => () => undefined,
+    }
+    const listeners = new Set<(value: { binding: string; event: PaneEvent }) => void>()
 
     // The page main reports for a tab.
     const tab = (id: Browser.TabID) => ({
@@ -1052,99 +1327,116 @@ export function mountBrowserRegion(input: RegionHost) {
       loading: false,
       canGoBack: false,
       canGoForward: false,
-      generation: 0
-    });
+      generation: 0,
+    })
     const pane: PaneClient = {
-      register: async value => {
-        mutate(store, d => {
-          d.registrations = items => [...items, {
-            binding: value.binding,
-            session: value.session,
-            restore: value.restore?.tabs.length ?? 0
-          }];
-        });
+      register: async (value) => {
+        setStore((store) =>
+          produce(store, (d) => {
+            d.registrations.push({
+              binding: value.binding,
+              session: value.session,
+              restore: value.restore?.tabs.length ?? 0,
+            })
+          }),
+        )
       },
       load: async () => undefined,
-      command: async value => {
-        if (value.command.type === "tabs.open") mutate(store, d => {
-          d.opens = count => count + 1;
-        });
-        if (value.command.type === "reload") mutate(store, d => {
-          d.reloads = count => count + 1;
-        });
+      command: async (value) => {
+        if (value.command.type === "tabs.open")
+          setStore((store) =>
+            produce(store, (d) => {
+              d.opens += 1
+            }),
+          )
+        if (value.command.type === "reload")
+          setStore((store) =>
+            produce(store, (d) => {
+              d.reloads += 1
+            }),
+          )
 
         // As main answers a new tab beside a blank page: the new blank tab joins the inventory and is selected.
         if (value.command.type === "tabs.open" && !value.command.url && store.blank) {
-          const opened = Browser.TabID.make(`tab_44444444-4444-4444-4444-${String(store.opens).padStart(12, "0")}`);
+          const opened = Browser.TabID.make(`tab_44444444-4444-4444-4444-${String(store.opens).padStart(12, "0")}`)
           const state = {
             tabs: [tab(tabID), tab(opened)],
-            focusedTabID: opened
-          };
-          listeners.forEach(listener => listener({
+            focusedTabID: opened,
+          }
+          listeners.forEach((listener) =>
+            listener({
+              binding: value.binding,
+              event: {
+                type: "state",
+                state,
+              },
+            }),
+          )
+          listeners.forEach((listener) =>
+            listener({
+              binding: value.binding,
+              event: {
+                type: "focus",
+                tabID: opened,
+              },
+            }),
+          )
+        }
+        if (value.command.type !== "tabs.close") return
+        const closed = value.command.tabID
+        setStore((store) =>
+          produce(store, (d) => {
+            d.closes.push(closed)
+          }),
+        )
+        listeners.forEach((listener) =>
+          listener({
             binding: value.binding,
             event: {
               type: "state",
-              state
-            }
-          }));
-          listeners.forEach(listener => listener({
+              state: {
+                tabs: [],
+                focusedTabID: null,
+              },
+            },
+          }),
+        )
+      },
+      inspect: async (value) => {
+        setStore((store) =>
+          produce(store, (d) => {
+            d.inspects.push({
+              tabID: value.tabID,
+              enabled: value.enabled,
+            })
+          }),
+        )
+        listeners.forEach((listener) =>
+          listener({
             binding: value.binding,
             event: {
-              type: "focus",
-              tabID: opened
-            }
-          }));
-        }
-        if (value.command.type !== "tabs.close") return;
-        const closed = value.command.tabID;
-        mutate(store, d => {
-          d.closes = items => [...items, closed];
-        });
-        listeners.forEach(listener => listener({
-          binding: value.binding,
-          event: {
-            type: "state",
-            state: {
-              tabs: [],
-              focusedTabID: null
-            }
-          }
-        }));
-      },
-      inspect: async value => {
-        mutate(store, d => {
-          d.inspects = items => [...items, {
-            tabID: value.tabID,
-            enabled: value.enabled
-          }];
-        });
-        listeners.forEach(listener => listener({
-          binding: value.binding,
-          event: {
-            type: "inspect",
-            tabID: value.tabID,
-            active: value.enabled
-          }
-        }));
+              type: "inspect",
+              tabID: value.tabID,
+              active: value.enabled,
+            },
+          }),
+        )
       },
       highlight: async () => undefined,
       zoom: async () => undefined,
       site: async () => ({
-        cookies: 0
+        cookies: 0,
       }),
       clearSite: async () => undefined,
       close: async () => undefined,
       state: () => undefined,
       on: (_name, listener) => {
         // SAFETY: the pane's Ipc has one event, so every listener takes that event's payload.
-        const added = listener as (value: {
-          binding: string;
-          event: PaneEvent;
-        }) => void;
-        listeners.add(added);
-        return () => void listeners.delete(added);
-      }
-    };
+        const added = listener as (value: { binding: string; event: PaneEvent }) => void
+        listeners.add(added)
+        return () => void listeners.delete(added)
+      },
+    }
     const apis = {
       app: () => about,
       locale: () => locale,
@@ -1154,95 +1446,111 @@ export function mountBrowserRegion(input: RegionHost) {
       servers: () => servers,
       workspaces: () => workspaces,
       desktop: () => ({
-        zoom: () => 1
+        zoom: () => 1,
       }),
       embeds: () => ({
         View: () => null,
-        capture: async () => undefined
+        capture: async () => undefined,
       }),
       system: () => ({
         copy: async () => undefined,
         openExternal() {},
-        save: async () => false
+        save: async () => false,
       }),
       sessions: () => ({
         list: () => refs,
-        current: view
+        current: view,
       }),
       screen: () => ({
-        current: () => screen
+        current: () => screen,
       }),
       toast: () => ({
         show: () => ({
-          dismiss() {}
-        })
+          dismiss() {},
+        }),
       }),
       tabs: () => ({
         list: () => [],
         open() {},
         focus() {},
         move() {},
-        close() {}
+        close() {},
       }),
       layout,
-      storage
-    };
-    const latest = () => store.registrations.filter(item => item.session === "ses_beta").at(-1);
+      storage,
+    }
+    const latest = () => store.registrations.filter((item) => item.session === "ses_beta").at(-1)
 
     // The desktop answers Beta's latest registration with the tab it restored.
     const inventory = () => {
-      const binding = latest()?.binding;
-      if (!binding) return;
-      listeners.forEach(listener => listener({
-        binding,
-        event: {
-          type: "state",
-          state: {
-            tabs: [tab(tabID)],
-            focusedTabID: tabID
-          }
-        }
-      }));
-    };
+      const binding = latest()?.binding
+      if (!binding) return
+      listeners.forEach((listener) =>
+        listener({
+          binding,
+          event: {
+            type: "state",
+            state: {
+              tabs: [tab(tabID)],
+              focusedTabID: tabID,
+            },
+          },
+        }),
+      )
+    }
 
     // Wires an embedded page with the same before-input-event shortcut interception as chromium.ts.
     const wirePage = (frame: HTMLIFrameElement) => {
-      const win = frame.contentWindow;
-      if (!win) return;
-      const mac = /(Mac|iPod|iPhone|iPad)/.test(navigator.platform);
-      win.addEventListener("keydown", event => {
-        const shortcut = pageShortcut({
-          key: event.key,
-          code: event.code,
-          control: event.ctrlKey,
-          meta: event.metaKey,
-          shift: event.shiftKey,
-          alt: event.altKey
-        }, mac);
-        const binding = latest()?.binding;
-        if (!shortcut || !binding) return;
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        listeners.forEach(listener => listener({
-          binding,
-          event: {
-            type: "shortcut",
-            ...shortcut
-          }
-        }));
-      }, true);
+      const win = frame.contentWindow
+      if (!win) return
+      const mac = /(Mac|iPod|iPhone|iPad)/.test(navigator.platform)
+      win.addEventListener(
+        "keydown",
+        (event) => {
+          const shortcut = pageShortcut(
+            {
+              key: event.key,
+              code: event.code,
+              control: event.ctrlKey,
+              meta: event.metaKey,
+              shift: event.shiftKey,
+              alt: event.altKey,
+            },
+            mac,
+          )
+          const binding = latest()?.binding
+          if (!shortcut || !binding) return
+          event.preventDefault()
+          event.stopImmediatePropagation()
+          listeners.forEach((listener) =>
+            listener({
+              binding,
+              event: {
+                type: "shortcut",
+                ...shortcut,
+              },
+            }),
+          )
+        },
+        true,
+      )
       // As chromium.ts reports the native page taking keyboard focus, which arrives over IPC after the click.
-      win.addEventListener("focus", () => setTimeout(() => {
-        const binding = latest()?.binding;
-        if (binding) listeners.forEach(listener => listener({
-          binding,
-          event: {
-            type: "focused",
-            tabID
-          }
-        }));
-      }));
-    };
+      win.addEventListener("focus", () =>
+        setTimeout(() => {
+          const binding = latest()?.binding
+          if (binding)
+            listeners.forEach((listener) =>
+              listener({
+                binding,
+                event: {
+                  type: "focused",
+                  tabID,
+                },
+              }),
+            )
+        }),
+      )
+    }
 
     // Mounts once every plugin is active, as the session screen does.
     function Strip() {
@@ -1254,140 +1562,245 @@ export function mountBrowserRegion(input: RegionHost) {
           tabs: () => strip(view().key),
           all: () => strip(view().key).all,
           active: () => strip(view().key).active,
-          setAll: all => setAll(view().key, all),
-          setActive: tab => mutate(store, d => {
-            d.strips = tab;
-          }),
-          close: tab => close(view().key, tab),
+          setAll: (all) => setAll(view().key, all),
+          setActive: (tab) =>
+            setStore((store) =>
+              produce(store, (d) => {
+                d.strips[view().key] = {
+                  ...d.strips[view().key],
+                  active: tab,
+                }
+              }),
+            ),
+          close: (tab) => close(view().key, tab),
           remap(rewrite) {
-            const all = strip(view().key).all;
-            const next = Array.from(new Set(all.map(rewrite)));
-            if (next.length !== all.length || next.some((key, index) => key !== all[index])) setAll(view().key, next);
-          }
+            const all = strip(view().key).all
+            const next = Array.from(new Set(all.map(rewrite)))
+            if (next.length !== all.length || next.some((key, index) => key !== all[index])) setAll(view().key, next)
+          },
         }),
         side: () => ({
           opened: () => store.opened,
-          toggle: () => mutate(store, d => {
-            d.opened = opened => !opened;
-          })
-        })
-      });
-      setSideRegion(() => region);
+          toggle: () =>
+            setStore((store) =>
+              produce(store, (d) => {
+                d.opened = !d.opened
+              }),
+            ),
+        }),
+      })
+      setSideRegion(() => region)
       const browser = () => {
-        const entry = region.entry(region.active() ?? "");
-        return entry?.plugin === "browser" ? entry : undefined;
-      };
-      return <aside id="review-panel" tabIndex={-1} aria-label="Side region" data-focused={region.focus.focused() || undefined}>
+        const entry = region.entry(region.active() ?? "")
+        return entry?.plugin === "browser" ? entry : undefined
+      }
+      return (
+        <aside
+          id="review-panel"
+          tabIndex={-1}
+          aria-label="Side region"
+          data-focused={region.focus.focused() || undefined}
+        >
           {/* The host strip draws a trigger for each of these keys. */}
-          <div role="tablist" aria-label="Side panel" style={{
-          display: "flex",
-          gap: "8px",
-          margin: "16px 0"
-        }}>
-            {region.keys().map(key => <span role="tab" aria-selected={region.active() === key} style={{
-            padding: "4px 8px"
-          }}>
+          <div
+            role="tablist"
+            aria-label="Side panel"
+            style={{
+              display: "flex",
+              gap: "8px",
+              margin: "16px 0",
+            }}
+          >
+            {region.keys().map((key) => (
+              <span
+                role="tab"
+                aria-selected={region.active() === key}
+                style={{
+                  padding: "4px 8px",
+                }}
+              >
                 {region.entry(key)?.tab.title}
-              </span>)}
+              </span>
+            ))}
           </div>
           <p data-testid="selected">{region.active() ?? "none"}</p>
           <p data-testid="side-new-tab">{region.newTab("side") ? "shown" : "none"}</p>
-          {browser() && <PanelContext.Provider value={{
-          visible: () => true,
-          present: () => true,
-          placement: () => "side",
-          reserve: () => false,
-          animate: () => false,
-          sidebar: {
-            opened: () => false,
-            width: () => 0,
-            transition: () => false,
-            resize() {},
-            toggle() {}
-          },
-          open: () => [tabID]
-        }}>
-              <input.Contribution plugin={browser().plugin}>
-                {() => browser().provider.render({
-              get tab() {
-                return browser().tab;
-              },
-              get session() {
-                return view();
-              },
-              screen
-            })}
+          {browser() && (
+            <PanelContext.Provider
+              value={{
+                visible: () => true,
+                present: () => true,
+                placement: () => "side",
+                reserve: () => false,
+                animate: () => false,
+                sidebar: {
+                  opened: () => false,
+                  width: () => 0,
+                  transition: () => false,
+                  resize() {},
+                  toggle() {},
+                },
+                open: () => [tabID],
+              }}
+            >
+              <input.Contribution plugin={browser()!.plugin}>
+                {() =>
+                  browser()!.provider.render({
+                    get tab() {
+                      return browser()!.tab
+                    },
+                    get session() {
+                      return view()!
+                    },
+                    screen,
+                  })
+                }
               </input.Contribution>
-            </PanelContext.Provider>}
-        </aside>;
+            </PanelContext.Provider>
+          )}
+        </aside>
+      )
     }
     function Ready(props: ParentProps) {
-      const plugins = input.usePluginHost();
-      return plugins.ready() && props.children;
+      const plugins = input.usePluginHost()
+      return plugins.ready() && props.children
     }
-    return <DialogProvider>
+    return (
+      <DialogProvider>
         <input.Shell>
-          <input.PluginHostProvider definitions={() => input.definitions} disabled={() => new Set<string>()} apis={apis} whenMounted={run => {
-          run();
-          return () => undefined;
-        }} ipc={token => token.id === BrowserPane.id && !store.away ? pane : undefined}>
-            <input.Commands close={() => mutate(store, d => {
-            d.closed = true;
-          })} review={() => {
-            mutate(store, d => {
-              d.reviews = count => count + 1;
-            });
-            sideRegion?.toggle();
-          }} newSession={() => mutate(store, d => {
-            d.sessions = count => count + 1;
-          })} reopenSession={() => mutate(store, d => {
-            d.reopens = count => count + 1;
-          })} reopenSide={() => sideRegion?.reopen()} switchSession={() => mutate(store, d => {
-            d.switches = count => count + 1;
-          })} side={sideRegion} shortcut={next => setShortcut(() => next)} />
-            <h1 style={{
-            "font-size": "24px",
-            "margin-bottom": "16px"
-          }}>
+          <input.PluginHostProvider
+            definitions={() => input.definitions}
+            disabled={() => new Set<string>()}
+            apis={apis}
+            whenMounted={(run) => {
+              run()
+              return () => undefined
+            }}
+            ipc={(token) => (token.id === BrowserPane.id && !store.away ? pane : undefined)}
+          >
+            <input.Commands
+              close={() =>
+                setStore((store) =>
+                  produce(store, (d) => {
+                    d.closed = true
+                  }),
+                )
+              }
+              review={() => {
+                setStore((store) =>
+                  produce(store, (d) => {
+                    d.reviews += 1
+                  }),
+                )
+                sideRegion?.toggle()
+              }}
+              newSession={() =>
+                setStore((store) =>
+                  produce(store, (d) => {
+                    d.sessions += 1
+                  }),
+                )
+              }
+              reopenSession={() =>
+                setStore((store) =>
+                  produce(store, (d) => {
+                    d.reopens += 1
+                  }),
+                )
+              }
+              reopenSide={() => sideRegion?.reopen()}
+              switchSession={() =>
+                setStore((store) =>
+                  produce(store, (d) => {
+                    d.switches += 1
+                  }),
+                )
+              }
+              side={() => sideRegion}
+              shortcut={shortcut}
+            />
+            <h1
+              style={{
+                fontSize: "24px",
+                marginBottom: "16px",
+              }}
+            >
               Restored side strip
             </h1>
-            <nav style={{
-            display: "flex",
-            gap: "12px",
-            margin: "16px 0"
-          }}>
-              <button onClick={() => mutate(store, d => {
-              d.session = beta;
-              d.closed = false;
-            })}>
+            <nav
+              style={{
+                display: "flex",
+                gap: "12px",
+                margin: "16px 0",
+              }}
+            >
+              <button
+                onClick={() =>
+                  setStore((store) =>
+                    produce(store, (d) => {
+                      d.session = beta
+                      d.closed = false
+                    }),
+                  )
+                }
+              >
                 Beta
               </button>
-              <button onClick={() => {
-              mutate(store, d => {
-                d.blank = false;
-              });
-              inventory();
-            }}>
+              <button
+                onClick={() => {
+                  setStore((store) =>
+                    produce(store, (d) => {
+                      d.blank = false
+                    }),
+                  )
+                  inventory()
+                }}
+              >
                 First inventory
               </button>
-              <button onClick={() => {
-              mutate(store, d => {
-                d.blank = true;
-              });
-              inventory();
-            }}>
+              <button
+                onClick={() => {
+                  setStore((store) =>
+                    produce(store, (d) => {
+                      d.blank = true
+                    }),
+                  )
+                  inventory()
+                }}
+              >
                 Blank page
               </button>
-              <button onClick={() => mutate(store, d => {
-              d.away = true;
-            })}>Pane away</button>
-              <button onClick={() => mutate(store, d => {
-              d.away = false;
-            })}>Pane back</button>
+              <button
+                onClick={() =>
+                  setStore((store) =>
+                    produce(store, (d) => {
+                      d.away = true
+                    }),
+                  )
+                }
+              >
+                Pane away
+              </button>
+              <button
+                onClick={() =>
+                  setStore((store) =>
+                    produce(store, (d) => {
+                      d.away = false
+                    }),
+                  )
+                }
+              >
+                Pane back
+              </button>
             </nav>
-            <iframe title="Browser page" srcdoc='<!doctype html><input aria-label="Editor page input" onkeydown="if ((event.ctrlKey || event.metaKey) &amp;&amp; /^[kw]$/i.test(event.key)) { event.preventDefault(); this.value = &apos;handled:&apos; + event.key.toLowerCase() }" />' onLoad={event => wirePage(event.currentTarget)} style={{
-            height: "48px"
-          }} />
+            <iframe
+              title="Browser page"
+              srcDoc='<!doctype html><input aria-label="Editor page input" onkeydown="if ((event.ctrlKey || event.metaKey) &amp;&amp; /^[kw]$/i.test(event.key)) { event.preventDefault(); this.value = &apos;handled:&apos; + event.key.toLowerCase() }" />'
+              onLoad={(event) => wirePage(event.currentTarget)}
+              style={{
+                height: "48px",
+              }}
+            />
             <p>Registrations: {store.registrations.length}</p>
             <p>Beta restores: {latest()?.restore ?? 0}</p>
             <p data-testid="session-state">{store.closed ? "closed" : "open"}</p>
@@ -1407,9 +1820,12 @@ export function mountBrowserRegion(input: RegionHost) {
             </Ready>
           </input.PluginHostProvider>
         </input.Shell>
-      </DialogProvider>;
+      </DialogProvider>
+    )
   }
-  return render(() => <input.LanguageProvider locale="en">
-        <Fixture />
-      </input.LanguageProvider>, host);
+  createReactRoot(host).render(
+    <input.LanguageProvider locale="en">
+      <Fixture />
+    </input.LanguageProvider>,
+  )
 }

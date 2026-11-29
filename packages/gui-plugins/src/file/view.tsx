@@ -1,7 +1,6 @@
-/** @jsxImportSource react */
 import { createPortal } from "react-dom"
-import { useEffect, useMemo, createElement } from "react"
-import { createStore } from "@aicraft/ui/react"
+import { useEffect, useMemo, createElement, useState, type UIEvent } from "react"
+import { produce } from "immer"
 import type { FileSearchHandle } from "@aicraft/session-ui/file"
 import { useFileComponent } from "@aicraft/ui/context/file"
 import { cloneSelectedLineRange, previewSelectedLines } from "@aicraft/session-ui/pierre/selection-bridge"
@@ -9,12 +8,13 @@ import { createLineCommentControllerV2 } from "@aicraft/session-ui/v2/line-comme
 import { sampledChecksum } from "@aicraft/util/encode"
 import { LineCommentOverflowIcon } from "@aicraft/ui/line-comment"
 import { Menu } from "@aicraft/ui/menu"
-import { createKeyed, usePlugin, type LineRange, type MountedSession, type SessionScreen } from "@aicraft/aix/gui"
+import { useKeyed, usePlugin, type LineRange, type MountedSession, type SessionScreen } from "@aicraft/aix/gui"
 import { artifactKind } from "@aicraft/util/artifact"
-import ArtifactView from "./artifact-view"
 import { ArtifactToolbar } from "./artifact-toolbar"
 import { useShared } from "./context"
 import { fileTabPath } from "./path"
+/** @jsxImportSource react */
+import ArtifactView from "./artifact-view"
 type FileSelection = {
   startLine: number
   endLine: number
@@ -41,9 +41,11 @@ function FileCommentMenu(props: {
 }) {
   return (
     <div onMouseDown={(event) => event.stopPropagation()} onClick={(event) => event.stopPropagation()}>
-      <Menu gutter={4}>
-        <Menu.Trigger as="button" type="button" data-slot="line-comment-v2-overflow" aria-label={props.moreLabel}>
-          <LineCommentOverflowIcon />
+      <Menu>
+        <Menu.Trigger asChild>
+          <button type="button" data-slot="line-comment-v2-overflow" aria-label={props.moreLabel}>
+            <LineCommentOverflowIcon />
+          </button>
         </Menu.Trigger>
         {createPortal(
           <Menu.Content>
@@ -76,7 +78,7 @@ type FindState = {
 }
 function createScrollSync(input: { get: () => ScrollPos | undefined; set: (pos: ScrollPos) => void }) {
   const state: ScrollSyncState = {}
-  const [code, setCode] = createSignal<HTMLElement[]>([])
+  const [code, setCode] = useState<HTMLElement[]>([])
   const getCode = () => {
     const el = state.scroll
     if (!el) return []
@@ -137,11 +139,7 @@ function createScrollSync(input: { get: () => ScrollPos | undefined; set: (pos: 
       restore()
     })
   }
-  const handleScroll = (
-    event: Event & {
-      currentTarget: HTMLDivElement
-    },
-  ) => {
+  const handleScroll = (event: UIEvent<HTMLDivElement>) => {
     if (code.length === 0) sync()
     save({
       x: code[0]?.scrollLeft ?? event.currentTarget.scrollLeft,
@@ -150,11 +148,18 @@ function createScrollSync(input: { get: () => ScrollPos | undefined; set: (pos: 
   }
 
   // The diff's code columns scroll on their own; listen to the ones on screen.
-  createKeyed(code, (items) => items.forEach((item) => makeEventListener(item, "scroll", onCodeScroll)))
-  const setViewport = (el: HTMLDivElement) => {
+  useKeyed(
+    () => code,
+    (items) => {
+      items.forEach((item) => item.addEventListener("scroll", onCodeScroll))
+      return () => items.forEach((item) => item.removeEventListener("scroll", onCodeScroll))
+    },
+  )
+  const setViewport = (el: HTMLDivElement | null) => {
+    if (!el) return
     state.scroll = el
     // The ref runs before the file renders into the element.
-    onMount(restore)
+    requestAnimationFrame(restore)
   }
   useEffect(() => {
     return () => {
@@ -272,11 +277,11 @@ export function SessionFileView(props: { session: MountedSession; screen: Sessio
     return [...comment.list(p)]
   }, [path])
   const commentedLines = useMemo(() => fileComments.map((comment) => comment.selection), [fileComments])
-  const [note, setNote] = createStore<NoteState>({
+  const [note, setNote] = useState<NoteState>(() => ({
     openedComment: null,
     commenting: null,
     selected: null,
-  })
+  }))
   const syncSelected = (range: LineRange | null) => {
     const p = path
     if (!p) return
@@ -284,7 +289,7 @@ export function SessionFileView(props: { session: MountedSession; screen: Sessio
   }
   const activeSelection = () => note.selected ?? selectedLines
   const commentsUi = createLineCommentControllerV2({
-    comments: fileComments,
+    comments: () => fileComments,
     label: ctx.t("ui.lineComment.submit"),
     draftKey: () => path ?? props.id,
     mention: {
@@ -296,11 +301,26 @@ export function SessionFileView(props: { session: MountedSession; screen: Sessio
     getSide: selectionSide,
     state: {
       opened: () => note.openedComment,
-      setOpened: (id) => setNote("openedComment", id),
+      setOpened: (id) =>
+        setNote((note) =>
+          produce(note, (draft) => {
+            draft.openedComment = id
+          }),
+        ),
       selected: () => note.selected,
-      setSelected: (range) => setNote("selected", range),
+      setSelected: (range) =>
+        setNote((note) =>
+          produce(note, (draft) => {
+            draft.selected = range
+          }),
+        ),
       commenting: () => note.commenting,
-      setCommenting: (range) => setNote("commenting", range),
+      setCommenting: (range) =>
+        setNote((note) =>
+          produce(note, (draft) => {
+            draft.commenting = range
+          }),
+        ),
       syncSelected,
       hoverSelected: syncSelected,
     },
@@ -345,33 +365,32 @@ export function SessionFileView(props: { session: MountedSession; screen: Sessio
   })
 
   // Mod+F finds in the shown file.
-  makeEventListener(
-    window,
-    "keydown",
-    (event: KeyboardEvent) => {
+  useEffect(() => {
+    const listener = (event: KeyboardEvent) => {
       if (!active()) return
       if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return
       if (event.key.toLowerCase() !== "f") return
       event.preventDefault()
       event.stopPropagation()
       state.find?.focus()
-    },
-    {
+    }
+    window.addEventListener("keydown", listener, {
       capture: true,
-    },
+    })
+    return () => {
+      window.removeEventListener("keydown", listener, {
+        capture: true,
+      })
+    }
+  }, []) // A new path, e.g. after the workspace directory changes, drops the comment draft and selection of the old one.
+  const moved = useMemo(() => ({}), [path])
+  useKeyed(
+    () => moved,
+    () => commentsUi.note.reset(),
   )
-
-  // A new path, e.g. after the workspace directory changes, drops the comment draft and selection of the old one.
-  const moved = useMemo(
-    on(path, () => ({}), {
-      defer: true,
-    }),
-    [],
-  )
-  createKeyed(moved, () => commentsUi.note.reset())
 
   // A comment focused elsewhere, e.g. from its composer chip, opens here once this file shows.
-  createKeyed(
+  useKeyed(
     () => {
       const focus = comment.focus.current()
       const p = path
@@ -395,7 +414,7 @@ export function SessionFileView(props: { session: MountedSession; screen: Sessio
     ready: false,
     active: false,
   }
-  createKeyed(
+  useKeyed(
     () => {
       const p = path
       return p
@@ -408,7 +427,11 @@ export function SessionFileView(props: { session: MountedSession; screen: Sessio
     (target) =>
       useEffect(() => {
         return shared.reveal.register(target.session, target.path, () => {
-          setNote("selected", null)
+          setNote((note) =>
+            produce(note, (draft) => {
+              draft.selected = null
+            }),
+          )
           scrollSync.queueRestore()
         })
       }, []),
@@ -418,7 +441,7 @@ export function SessionFileView(props: { session: MountedSession; screen: Sessio
   )
 
   // Restores the stored scroll when the file loads, its view state loads, or the tab shows a loaded file again.
-  createKeyed(
+  useKeyed(
     () => ({
       loaded: !!current?.loaded,
       ready: file.ready(),
@@ -513,32 +536,29 @@ export function SessionFileView(props: { session: MountedSession; screen: Sessio
   )
   return (
     <div className="relative h-full min-h-0 flex flex-col">
-      {(current?.loaded ? current?.content : undefined) ? (
-        (value) =>
-          artifact ? (
-            <ArtifactView
-              session={props.session}
-              screen={props.screen}
-              path={path ?? ""}
-              content={value()}
-              cacheKey={cacheKey}
-              source={codeView()}
-            />
-          ) : (
-            textView()
-          )
+      {current?.loaded && current.content ? (
+        artifact ? (
+          <ArtifactView
+            session={props.session}
+            screen={props.screen}
+            path={path ?? ""}
+            content={current.content}
+            cacheKey={cacheKey}
+            source={codeView()}
+          />
+        ) : (
+          textView()
+        )
       ) : current?.loading ? (
         <div className="px-6 py-4 text-text-weak">{ctx.t("common.loading")}…</div>
-      ) : (current?.notFound ? current?.name : undefined) ? (
-        (name) => (
-          <div className="px-6 py-4 text-text-weak">
-            {ctx.t("tab.notFound", {
-              name: name(),
-            })}
-          </div>
-        )
+      ) : current?.notFound && current.name ? (
+        <div className="px-6 py-4 text-text-weak">
+          {ctx.t("tab.notFound", {
+            name: current.name,
+          })}
+        </div>
       ) : current?.error ? (
-        (err) => <div className="px-6 py-4 text-text-weak">{err()}</div>
+        <div className="px-6 py-4 text-text-weak">{current.error}</div>
       ) : null}
     </div>
   )

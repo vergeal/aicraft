@@ -1,8 +1,8 @@
 /** @jsxImportSource react */
 import { FileTree, type FileTreeDirectoryHandle, type FileTreeItemHandle } from "@pierre/trees"
-import { useEffect, useMemo } from "react"
+import { useEffect, useMemo, useState } from "react"
 import type { ChangeKind } from "@aicraft/aix/gui/review"
-import { createKeyed, usePlugin, type FileNode, type MountedSession, type SessionScreen } from "@aicraft/aix/gui"
+import { useKeyed, usePlugin, type FileNode, type MountedSession, type SessionScreen } from "@aicraft/aix/gui"
 import { startFileDrag } from "./drag"
 import { FILE_TREE_ICONS } from "./material-icons"
 import { OpenInAppContextMenuV2, useOpenInApp } from "./open-in-app"
@@ -153,12 +153,12 @@ function parentDirectories(path: string) {
   const segments = path.split("/")
   return segments.slice(1).map((_, index) => segments.slice(0, index + 1).join("/"))
 }
-function findTreeItemButton(event: Event) {
+function findTreeItemButton(event: { composedPath(): EventTarget[] }) {
   for (const target of event.composedPath()) {
     if (target instanceof HTMLElement && target.dataset.type === "item" && target.dataset.itemPath) return target
   }
 }
-function findFileButtonPath(event: Event) {
+function findFileButtonPath(event: { composedPath(): EventTarget[] }) {
   const button = findTreeItemButton(event)
   return button?.dataset.itemType === "file" ? button.dataset.itemPath : undefined
 }
@@ -180,7 +180,7 @@ export default function PierreFileTree(props: {
   const openIn = ctx.desktop
     ? useOpenInApp({
         session: props.session,
-        path: () => file.root,
+        path: file.root ?? "",
       })
     : undefined
   const live = () => props.allowed === undefined
@@ -195,12 +195,12 @@ export default function PierreFileTree(props: {
     () => (live() ? buildLiveTreeInput((path) => file.tree.list(path), expanded) : undefined),
     [],
   )
-  const [ready, setReady] = createSignal(false)
+  const [ready, setReady] = useState(false)
   const knownPaths = new Set<string>()
   const scrolled = {
     active: "",
   }
-  let wrapper: HTMLDivElement | undefined
+  const [wrapper, setWrapper] = useState<HTMLDivElement | null>(null)
   let tree: FileTree | undefined
   let syncingSelection = false
   let syncingExpansion = false
@@ -299,7 +299,7 @@ export default function PierreFileTree(props: {
       middleTruncate: false,
       stickyFolders: false,
       gitStatus: initialGitStatus.length > 0 ? initialGitStatus : undefined,
-      dragAndDrop: draggable
+      dragAndDrop: props.draggable
         ? {
             canDrag: () => true,
             canDrop: () => false,
@@ -366,7 +366,7 @@ export default function PierreFileTree(props: {
   }, [])
 
   // The live tree lists the root whenever it is not loaded, e.g. again after the workspace's tree resets.
-  createKeyed(
+  useKeyed(
     () => {
       if (!live()) return
       const root = file.tree.state("")
@@ -380,7 +380,7 @@ export default function PierreFileTree(props: {
   )
 
   // Replaces the tree paths when `allowed` changes after mount.
-  createKeyed(
+  useKeyed(
     () => (ready && !live() ? allowedModel : undefined),
     (model) => {
       if (!tree || model === renderedAllowed) return
@@ -394,7 +394,7 @@ export default function PierreFileTree(props: {
   )
 
   // Re-renders visible row decorations when untracked-folder labels change without resetting paths.
-  createKeyed(
+  useKeyed(
     () =>
       ready && !live()
         ? {
@@ -415,7 +415,7 @@ export default function PierreFileTree(props: {
   )
 
   // Incrementally batches newly loaded or unlinked directory entries into the live tree.
-  createKeyed(
+  useKeyed(
     () =>
       ready && live()
         ? {
@@ -483,7 +483,7 @@ export default function PierreFileTree(props: {
   )
 
   // Incrementally patches git status badges and ignored entries via `applyGitStatusPatch`.
-  createKeyed(
+  useKeyed(
     () =>
       ready
         ? {
@@ -510,7 +510,7 @@ export default function PierreFileTree(props: {
   )
 
   // Only scroll when the active path changes (or first appears in the tree) and is outside the viewport.
-  createKeyed(
+  useKeyed(
     () => {
       if (!ready)
         return {
@@ -589,7 +589,7 @@ export default function PierreFileTree(props: {
     for (const dir of dirs) file.tree.expand(dir)
     void Promise.all(dirs.map((dir) => file.tree.sync(dir))).then(() => expandFolders(path, dirs))
   }
-  createKeyed(
+  useKeyed(
     () => {
       const request = props.revealRequest?.() ?? 0
       const path = active()
@@ -614,13 +614,12 @@ export default function PierreFileTree(props: {
   return (
     <OpenInAppContextMenuV2 state={openIn} resolvePath={resolveContextPath} fit>
       <div
-        ref={wrapper}
+        ref={setWrapper}
         data-component="file-tree-v2"
         data-total-rows={live() ? (liveModel?.paths.length ?? 0) : (allowedModel?.total ?? 0)}
         className="group/file-tree-v2"
-        on:keydown={{
-          capture: true,
-          handleEvent(event: KeyboardEvent) {
+        onKeyDownCapture={(event) => {
+          {
             if (!tree || !wrapper?.matches(":dir(rtl)")) return
             if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return
             if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
@@ -640,20 +639,20 @@ export default function PierreFileTree(props: {
             }
             if (dir?.isExpanded()) dir.collapse()
             else tree.focusParentItem()
-          },
+          }
         }}
         onClick={(event) => {
-          const path = findFileButtonPath(event)
+          const path = findFileButtonPath(event.nativeEvent)
           if (path) props.onFileClick?.(toFileNode(path))
         }}
-        onDblClick={(event) => {
-          const path = findFileButtonPath(event)
+        onDoubleClick={(event) => {
+          const path = findFileButtonPath(event.nativeEvent)
           if (path) props.onFileDoubleClick?.(toFileNode(path))
         }}
         onDragStart={(event) => {
-          if (!draggable) return
-          const button = findTreeItemButton(event)
-          if (button?.dataset.itemPath) startFileDrag(event, originalPath(button.dataset.itemPath))
+          if (!props.draggable) return
+          const button = findTreeItemButton(event.nativeEvent)
+          if (button?.dataset.itemPath) startFileDrag(event.nativeEvent, originalPath(button.dataset.itemPath))
         }}
       />
     </OpenInAppContextMenuV2>

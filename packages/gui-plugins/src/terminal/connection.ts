@@ -1,7 +1,6 @@
 import { decodePersistentPtyMessage, persistentPtyFrame } from "@aicraft/client/solid"
 import { Option } from "effect"
 import { terminalWriter } from "./writer"
-
 export type TerminalSize = { cols: number; rows: number }
 
 export type TerminalFailure = "disconnected" | "failed" | "outdated"

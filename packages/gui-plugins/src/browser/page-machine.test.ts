@@ -11,7 +11,6 @@ import {
   type DocumentState,
   type DocumentTransition,
 } from "./page-machine"
-
 const history = { id: Browser.TabID.make(`tab_${"0".repeat(36)}`), canGoBack: false, canGoForward: false }
 
 // Folds the events in order and returns the last transition, with every effect on the way.

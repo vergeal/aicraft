@@ -7,7 +7,6 @@ import {
   type SiteState,
   type SiteTransition,
 } from "./site-machine"
-
 // Folds the events in order and returns the last transition.
 const replay = (events: readonly SiteEvent[], state: SiteState = initialSiteState) =>
   events.reduce<SiteTransition>((last, event) => transitionSite(last.state, event), { state, effects: [] })

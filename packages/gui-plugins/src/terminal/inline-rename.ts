@@ -1,4 +1,5 @@
 /** @jsxImportSource react */
+import { useEffect, useState } from "react"
 import {
   initialRenameState,
   isRenaming,
@@ -7,7 +8,6 @@ import {
   type RenameEvent,
   type RenameSource,
 } from "./rename-machine"
-
 /** The rename field while it is mounted, and the frame that arms it. */
 type InlineRenameField = {
   input?: HTMLInputElement
@@ -20,7 +20,7 @@ export function createInlineRename(options: {
   /** Receives the edited title, or `null` for an emptied field; without it the terminal cannot be renamed. */
   rename: () => ((title: string | null) => void) | undefined
 }) {
-  const [state, setState] = createSignal(initialRenameState)
+  const [state, setState] = useState(initialRenameState)
   const field: InlineRenameField = {}
   useEffect(() => {
     return disarm
@@ -48,7 +48,7 @@ export function createInlineRename(options: {
       dispatch({
         type: "blur",
       }),
-    keydown(event: KeyboardEvent) {
+    keydown(event: { key: string; preventDefault(): void }) {
       if (event.key !== "Enter" && event.key !== "Escape") return
       event.preventDefault()
       dispatch({
@@ -56,7 +56,7 @@ export function createInlineRename(options: {
       })
     },
     /** The tab's context menu closed: the field, not the trigger, takes focus while renaming. */
-    closeAutoFocus(event: Event) {
+    closeAutoFocus(event: { preventDefault(): void }) {
       const current = state
       if (current.status === "idle") return
       event.preventDefault()

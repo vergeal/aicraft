@@ -1,10 +1,11 @@
 /** @jsxImportSource react */
+import { Menu } from "@aicraft/ui/menu"
 import { DiffChanges } from "@aicraft/ui/diff-changes"
 import { Icon } from "@aicraft/ui/icon"
-import { useMemo } from "react"
-import { createKeyed, usePlugin, type MountedSession, type SessionScreen } from "@aicraft/aix/gui"
-import type Details from "./index"
+import { useMemo, useEffect } from "react"
+import { useKeyed, usePlugin, type MountedSession, type SessionScreen } from "@aicraft/aix/gui"
 import { Changes } from "@aicraft/aix/gui/review"
+import type Details from "./index"
 export default function SessionLocationMenu(props: { session: MountedSession; screen: SessionScreen; shown: boolean }) {
   const ctx = usePlugin<typeof Details>()
   const changes = ctx.use(Changes)
@@ -14,8 +15,8 @@ export default function SessionLocationMenu(props: { session: MountedSession; sc
   }, [])
 
   // Keep uncommitted changes fresh only while the project menu is visible.
-  createKeyed(changes, (service) =>
-    createKeyed(
+  useKeyed(changes, (service) =>
+    useKeyed(
       () => props.shown && !!props.session.project?.vcs && props.screen,
       (screen) =>
         useEffect(() => {

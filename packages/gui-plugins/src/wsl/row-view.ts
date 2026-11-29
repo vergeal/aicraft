@@ -1,5 +1,4 @@
 import type { WslAicraftCheck, WslServersState } from "./contract"
-
 /** A configured distro's settings row, from main's state alone. A server still starting can be updated or removed. */
 export function wslRowView(state: WslServersState | undefined, distro: string) {
   const job = state?.distroJobs[distro]

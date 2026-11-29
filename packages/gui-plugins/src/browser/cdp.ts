@@ -1,7 +1,6 @@
 import type { WebContents } from "electron"
 import type { ProtocolMapping } from "devtools-protocol/types/protocol-mapping.js"
 import { protocolError } from "./errors"
-
 /**
  * The Chrome DevTools Protocol transport a page speaks its protocol through.
  *

@@ -3,7 +3,6 @@ import type { Plugin } from "@aicraft/aix/gui/main"
 import type { Pane } from "./pane"
 import { RefsStore } from "./refs"
 import { BrowserPane } from "./ipc"
-
 /** The pane once a window first registered one. */
 type LoadedPane = { pane?: Promise<Pane> }
 

@@ -1,15 +1,14 @@
 /** @jsxImportSource react */
 import { createPortal } from "react-dom"
-import * as Popover from "@radix-ui/react-popover"
 import { Icon } from "@aicraft/ui/icon"
 import { IconButton } from "@aicraft/ui/icon-button"
 import { Keybind } from "@aicraft/ui/keybind"
 import { Tooltip } from "@aicraft/ui/tooltip"
-import { Suspense } from "react"
+import { Suspense, useEffect, useState } from "react"
 import { Component, ParentProps } from "@aicraft/ui/react"
-import { Command, createVisitState, usePlugin, type MountedSession } from "@aicraft/aix/gui"
+import { Command, useVisitState, usePlugin, type MountedSession } from "@aicraft/aix/gui"
 import type { DetailsPanelProps } from "./panel"
-
+import * as Popover from "@radix-ui/react-popover"
 /** Every mounted details popover, so a shortcut finds the one on screen. */
 export type DetailsMenus = Set<{
   trigger: () => HTMLButtonElement | undefined
@@ -25,12 +24,12 @@ export function DetailsHeader(props: {
 }) {
   const Panel = props.panel
   // Cached timelines stay mounted while hidden; routing away from the session closes its details.
-  const [open, setOpen] = createVisitState(false)
+  const [open, setOpen] = useVisitState(false)
   return (
     props.session.project && (
-      <DetailsPopover menus={props.menus} active={props.active} open={open()} onOpenChange={setOpen}>
+      <DetailsPopover menus={props.menus} active={props.active} open={open} onOpenChange={setOpen}>
         <Suspense>
-          <Panel session={props.session} shown={open()} onClose={() => setOpen(false)} />
+          <Panel session={props.session} shown={open} onClose={() => setOpen(false)} />
         </Suspense>
       </DetailsPopover>
     )
@@ -49,14 +48,14 @@ function DetailsPopover(
 
   // Cached timelines remain mounted; only the visible details own the command. It leaves with this component.
   // A shortcut opens the popover without clicking its trigger.
-  let trigger: HTMLButtonElement | undefined
+  const [trigger, setTrigger] = useState<HTMLButtonElement | null>(null)
   // How the popover last opened: a pointer open focuses the popover itself, so its first row shows no focus ring
   // beside the row the pointer opens.
   const opening = {
     pointer: false,
   }
   const self = {
-    trigger: () => trigger,
+    trigger: () => trigger ?? undefined,
     toggle: () => {
       opening.pointer = false
       props.onOpenChange(!props.open)
@@ -64,7 +63,9 @@ function DetailsPopover(
   }
   props.menus.add(self)
   useEffect(() => {
-    return () => props.menus.delete(self)
+    return () => {
+      props.menus.delete(self)
+    }
   }, [])
   ctx.add(Command, (): Command | undefined =>
     props.active
@@ -81,7 +82,7 @@ function DetailsPopover(
   )
   const keybind = () => [...keybinds.keybind(`${ctx.id}.toggle`)]
   return (
-    <Popover placement="bottom-end" gutter={8} overflowPadding={16} open={props.open} onOpenChange={props.onOpenChange}>
+    <Popover.Root open={props.open} onOpenChange={props.onOpenChange}>
       <Popover.Anchor className="pointer-events-none absolute end-3 top-2.5 h-7 w-0" aria-hidden="true" />
       <Tooltip
         placement="bottom"
@@ -92,28 +93,33 @@ function DetailsPopover(
           </>
         }
       >
-        <Popover.Trigger
-          ref={trigger}
-          as={IconButton}
-          icon={<Icon name="window-analytics" />}
-          variant="ghost-muted"
-          size="large"
-          state={props.open ? "pressed" : undefined}
-          aria-label={ctx.t("title")}
-          aria-expanded={props.open}
-          onPointerDown={() => (opening.pointer = true)}
-          onKeyDown={() => (opening.pointer = false)}
-        />
+        <Popover.Trigger asChild>
+          <IconButton
+            ref={setTrigger}
+            icon={<Icon name="window-analytics" />}
+            variant="ghost-muted"
+            size="large"
+            state={props.open ? "pressed" : undefined}
+            aria-label={ctx.t("title")}
+            aria-expanded={props.open}
+            onPointerDown={() => (opening.pointer = true)}
+            onKeyDown={() => (opening.pointer = false)}
+          />
+        </Popover.Trigger>
       </Tooltip>
       {createPortal(
         <>
           {/* Kobalte positions the content relatively, so it places the Extensions flyout. */}
           <Popover.Content
+            side="bottom"
+            align="end"
+            sideOffset={8}
+            collisionPadding={16}
             className="session-summary-popover z-50 border-0 bg-transparent outline-none"
             aria-label={ctx.t("title")}
             // Keys pressed in the popover, Escape included, stay out of the session view's shortcuts.
             data-prevent-autofocus
-            onOpenAutoFocus={(event: Event) => {
+            onOpenAutoFocus={(event) => {
               if (!opening.pointer) return
               event.preventDefault()
               const content = event.currentTarget
@@ -132,6 +138,6 @@ function DetailsPopover(
         </>,
         document.body,
       )}
-    </Popover>
+    </Popover.Root>
   )
 }

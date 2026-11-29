@@ -2,7 +2,6 @@ import type { SheetInfo } from "@betteroffice/xlsx"
 import type { CellAddr, CellRange, GridMeta, HyperlinkRegion } from "@betteroffice/xlsx/headless"
 import type { Span } from "./sheet-cells"
 import type { Method } from "./worker-rpc"
-
 // What the Excel preview's window and its workbook worker say to each other. The window keeps the selection, the
 // headers and the scroll area; the engine, its recalculation, the display lists and the cells' painting live in the
 // worker.

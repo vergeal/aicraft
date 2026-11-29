@@ -1,18 +1,17 @@
 /** @jsxImportSource react */
-import { Suspense, lazy, useMemo } from "react"
-import { runWithOwner } from "@aicraft/ui/react"
-import { Command, createKeyed, LinkHandler, MenuItem, Style, type Plugin } from "@aicraft/aix/gui"
+import { Suspense, lazy, useMemo, useEffect, useState } from "react"
+import { Command, useKeyed, LinkHandler, MenuItem, Style, type Plugin } from "@aicraft/aix/gui"
 import { BuiltinCommand, BuiltinPanel, onIdle, type BuiltinPanelTab } from "@aicraft/aix/gui/builtin"
 import { Browser } from "@aicraft/aix/gui/browser"
-import type definition from "./index"
 import type { Model } from "./model"
 import { PageIcon } from "./page-icon"
+import type definition from "./index"
 import barStyles from "./bar.css?inline"
 import commentStyles from "./comment.css?inline"
 import tabStyles from "./tabs.css?inline"
 const setup: Plugin.Setup<typeof definition> = (ctx) => {
   const sessions = ctx.sessions
-  const [model, setModel] = createSignal<Model>()
+  const [model, setModel] = useState<Model>()
   const mac = /(Mac|iPhone|iPad)/.test(navigator.platform)
   // Settings > Shortcuts lists the command on every platform; it stays disabled until the pane can open. Bound like
   // Review's and Open file's launchers, since the sidebar owns mod+shift+b and mod+t opens a tab inside the pane.
@@ -40,12 +39,10 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
   // Everything here serves a mounted session, so the attachment model and the pane's protocol
   // schemas load when the first session opens instead of at startup.
   const opened = useMemo((seen: boolean) => seen || !!sessions.current(), [])
-  createKeyed(opened, () => {
-    const owner = getOwner()
+  useKeyed(opened, () => {
     void import("./model").then((module) => {
       if (ctx.signal.aborted) return
-      const created = runWithOwner(owner, () => module.createModel(ctx))
-      setModel(() => created)
+      setModel(() => module.createModel(ctx))
     })
   })
   ctx.provide(Browser, {
@@ -258,7 +255,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
   }
   const SessionBrowserPane = lazy(() => import("./panel"))
   useEffect(() => {
-    return onIdle(() => void SessionBrowserPane.preload())
+    return onIdle(() => void import("./panel"))
   }, [])
   ctx.add(BuiltinPanel, {
     id: "main",

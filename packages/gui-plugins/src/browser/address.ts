@@ -1,5 +1,4 @@
 import { destinationOrigin } from "./policy"
-
 /** Where text that is not an address goes. Shared with the system browser's default so results look familiar. */
 const SEARCH = "https://www.google.com/search?q="
 

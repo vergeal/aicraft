@@ -7,7 +7,6 @@ import { createDiagnostics, type Diagnostics } from "./diagnostics"
 import { createPageCdp } from "./page-cdp"
 import type { Shared } from "./page-shared"
 import { normalizeURL, type Policy } from "./policy"
-
 /**
  * A tab driven in a local Chrome over CDP.
  *

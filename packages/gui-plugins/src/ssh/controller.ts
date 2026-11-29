@@ -29,7 +29,6 @@ import {
   type SshMainEffect,
   type SshMainEvent,
 } from "./main-machine"
-
 /** Runs the SSH machine's effects and reports their outcomes back to it; the machine alone decides what is current. */
 export const createSshController = Effect.fn("Ssh.controller")(function* (input: {
   version: string

@@ -3,7 +3,6 @@ import { copyFile, mkdtemp, readFile, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { promisify } from "node:util"
-
 const execFileAsync = promisify(execFile)
 
 /** Development only: builds the Linux CLI from this checkout so WSL runs the same source. */

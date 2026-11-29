@@ -2,7 +2,6 @@ import { Browser } from "@aicraft/plugin-browser/rpc"
 import type { Protocol } from "devtools-protocol"
 import type { ProtocolMapping } from "devtools-protocol/types/protocol-mapping.js"
 import type { Cdp } from "./cdp"
-
 type Request = {
   info: Browser.NetworkRequest
   nativeID: string

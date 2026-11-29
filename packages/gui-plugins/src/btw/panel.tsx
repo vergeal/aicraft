@@ -1,6 +1,5 @@
-/** @jsxImportSource react */
-import { useMemo } from "react"
-import { createStore } from "@aicraft/ui/react"
+import { useState, useMemo } from "react"
+import { produce } from "immer"
 import { Button } from "@aicraft/ui/button"
 import { useI18n } from "@aicraft/ui/context/i18n"
 import { Icon } from "@aicraft/ui/icon"
@@ -11,6 +10,7 @@ import { showToast } from "@aicraft/ui/toast"
 import { Markdown } from "@aicraft/session-ui/markdown"
 import { usePlugin, type MountedSession } from "@aicraft/aix/gui"
 import type { BtwModel } from "./model"
+/** @jsxImportSource react */
 export default function SessionBtwPanel(props: { btw: BtwModel; session: MountedSession; id: string }) {
   const ctx = usePlugin()
   const i18n = useI18n()
@@ -19,18 +19,12 @@ export default function SessionBtwPanel(props: { btw: BtwModel; session: Mounted
   const question = () => chat()?.question
   const answer = () => chat()?.answer
   // New primitive tokens clear the copied mark when text changes without being proxied by the store.
-  const shownQuestion = useMemo(
-    on(question, () => Symbol()),
-    [],
-  )
-  const shownAnswer = useMemo(
-    on(answer, () => Symbol()),
-    [],
-  )
-  const [copied, setCopied] = createStore<{
+  const shownQuestion = useMemo(() => Symbol(), [question()])
+  const shownAnswer = useMemo(() => Symbol(), [answer()])
+  const [copied, setCopied] = useState<{
     question?: symbol
     answer?: symbol
-  }>({})
+  }>(() => ({}))
   const isQuestionCopied = () => copied.question === shownQuestion
   const isAnswerCopied = () => copied.answer === shownAnswer
   const timefmt = useMemo(
@@ -93,7 +87,12 @@ export default function SessionBtwPanel(props: { btw: BtwModel; session: Mounted
     const value = question()
     if (!value) return
     void system.copy(value).then(
-      () => setCopied("question", shownQuestion),
+      () =>
+        setCopied((copied) =>
+          produce(copied, (draft) => {
+            draft.question = shownQuestion
+          }),
+        ),
       () =>
         showToast({
           title: ctx.t("common.requestFailed"),
@@ -104,7 +103,12 @@ export default function SessionBtwPanel(props: { btw: BtwModel; session: Mounted
     const value = answer()
     if (!value) return
     void system.copy(value).then(
-      () => setCopied("answer", shownAnswer),
+      () =>
+        setCopied((copied) =>
+          produce(copied, (draft) => {
+            draft.answer = shownAnswer
+          }),
+        ),
       () =>
         showToast({
           title: ctx.t("common.requestFailed"),
@@ -142,7 +146,13 @@ export default function SessionBtwPanel(props: { btw: BtwModel; session: Mounted
                 </span>
                 <Tooltip
                   appearance="compact"
-                  value={isQuestionCopied() ? i18n.t("ui.message.copied") : i18n.t("ui.message.copyMessage")}
+                  value={
+                    isQuestionCopied() ? (
+                      <span>{i18n.t("ui.message.copied")}</span>
+                    ) : (
+                      <span>{i18n.t("ui.message.copyMessage")}</span>
+                    )
+                  }
                   placement="top"
                   gutter={4}
                 >
@@ -183,7 +193,7 @@ export default function SessionBtwPanel(props: { btw: BtwModel; session: Mounted
                 <div data-slot="text-part-copy-wrapper">
                   <Tooltip
                     appearance="compact"
-                    value={isAnswerCopied() ? ctx.t("common.copied") : ctx.t("copy")}
+                    value={isAnswerCopied() ? <span>{ctx.t("common.copied")}</span> : <span>{ctx.t("copy")}</span>}
                     placement="top"
                     gutter={4}
                   >

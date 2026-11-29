@@ -20,7 +20,6 @@ import { createBitmapImageResolver } from "./word-images"
 import { layerFont, type WordMethods, type WordPageSize, type WordSpan } from "./word-protocol"
 import { pageText, positionTarget, type TextMeasure } from "./word-text"
 import { serveWorker, Transfer } from "./worker-rpc"
-
 // One worker holds one open Word document: its engine session, fonts, layout, built pages and painting. The window
 // terminates the worker when the document closes, which is the only way the engine's memory is given back.
 

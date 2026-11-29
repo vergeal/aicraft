@@ -11,7 +11,6 @@ import {
   type SshWindowEvent,
   type SshWindowState,
 } from "./window-machine"
-
 const config = { id: "box", target: "ssh box", name: "Box" }
 
 const prompt = { id: "password", text: "box's password:", confirm: false }

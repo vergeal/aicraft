@@ -1,11 +1,10 @@
 /** @jsxImportSource react */
-import { Suspense, lazy, useMemo } from "react"
-import { createRoot } from "@aicraft/ui/react"
+import { Suspense, lazy, useMemo, useEffect, useRef, useState } from "react"
 import { Icon } from "@aicraft/ui/icon"
 import type { FileDiffInfo } from "@aicraft/client/promise"
 import {
   Command,
-  createKeyed,
+  useKeyed,
   LinkHandler,
   MenuItem,
   SettingsPage,
@@ -18,7 +17,6 @@ import {
 } from "@aicraft/aix/gui"
 import { BuiltinPanel, onIdle, type BuiltinPanelTab } from "@aicraft/aix/gui/builtin"
 import { Changes, type ChangeKind } from "@aicraft/aix/gui/review"
-import type Review from "./index"
 import { createReviewModel, type Demand, type ReviewModel } from "./model"
 import {
   INITIAL_REVIEW_SCREEN_STATE,
@@ -29,10 +27,10 @@ import {
   type ReviewScreenEvent,
   type ReviewScreenState,
 } from "./screen-machine"
+import type Review from "./index"
 const TAB = "changes"
 const KEY = `review:${TAB}`
 const setup: Plugin.Setup<typeof Review> = (ctx) => {
-  const owner = getOwner()
   const sessions = ctx.sessions
   const layout = ctx.layout
   const diff = ctx.stores.diff
@@ -40,14 +38,14 @@ const setup: Plugin.Setup<typeof Review> = (ctx) => {
 
   // One review model per session screen, like the review the screen created before plugins. The screen keeps it while
   // it is routed, a review panel renders it, or a view watches its changes; it follows the routed session through `view`.
-  const [screens, setScreens] = createSignal<ReviewScreenState>(INITIAL_REVIEW_SCREEN_STATE)
+  const [screens, setScreens] = useState<ReviewScreenState>(INITIAL_REVIEW_SCREEN_STATE)
   const screenIDs = new WeakMap<SessionScreen, number>()
   const runtimes = new Map<
     number,
     {
       attempt: number
-      model: ReviewModel
-      dispose: () => void
+      /** The model the screen's render created; undefined until that render runs. */
+      model: ReviewModel | undefined
     }
   >()
   const ids = {
@@ -80,47 +78,14 @@ const setup: Plugin.Setup<typeof Review> = (ctx) => {
           const runtime = runtimes.get(effect.screenID)
           if (runtime?.attempt !== effect.attempt) return
           runtimes.delete(effect.screenID)
-          runtime.dispose()
           return
         }
+        // A model needs hooks, so only the screen's render creates one; this records that it is due.
         if (!origin) return
-        const screen = origin.screen
-        const id = effect.screenID
-        runtimes.set(
-          id,
-          createRoot((dispose) => {
-            // The routed session of this screen; the last one stays while it routes none.
-            const view = useMemo(
-              (last) => (ctx.screen.current() === screen ? sessions.current() : undefined) ?? last,
-              [],
-            )
-            const demand = useMemo(() => reviewScreenDemand(screens, id), [screens])
-            const model = createReviewModel({
-              ctx,
-              screen,
-              view,
-              demand: {
-                get tree() {
-                  return demand.tree
-                },
-                get files() {
-                  return demand.files
-                },
-                get panel() {
-                  return demand.panel
-                },
-                get details() {
-                  return demand.details
-                },
-              },
-            })
-            return {
-              attempt: effect.attempt,
-              model,
-              dispose,
-            }
-          }, owner),
-        )
+        runtimes.set(effect.screenID, {
+          attempt: effect.attempt,
+          model: undefined,
+        })
       })
     })()
   }
@@ -143,7 +108,7 @@ const setup: Plugin.Setup<typeof Review> = (ctx) => {
         watchID,
       })
   }
-  createKeyed(
+  useKeyed(
     () => {
       const screen = ctx.screen.current()
       const session = sessions.current()
@@ -190,7 +155,7 @@ const setup: Plugin.Setup<typeof Review> = (ctx) => {
   }
   const count = () => {
     const session = sessions.current()
-    return session ? (modelFor(session)?.count() ?? 0) : 0
+    return session ? (modelFor(session)?.count ?? 0) : 0
   }
 
   // One tab object for every session, so a session switch never renders its trigger again.
@@ -218,7 +183,7 @@ const setup: Plugin.Setup<typeof Review> = (ctx) => {
   const ReviewPanel = lazy(() => import("./panel"))
   const MobileReview = lazy(() => import("./mobile"))
   useEffect(() => {
-    return onIdle(() => void (layout.narrow() ? MobileReview : ReviewPanel).preload())
+    return onIdle(() => void import(layout.narrow() ? "./mobile" : "./panel"))
   }, [])
   ctx.add(BuiltinPanel, {
     id: "main",
@@ -246,8 +211,44 @@ const setup: Plugin.Setup<typeof Review> = (ctx) => {
     render: (props) => {
       const frame = usePanel()
       const id = screenID(props.screen)
+      const screen = props.screen
       ids.lease += 1
       const panelID = ids.lease
+
+      // The routed session of this screen; the last one stays while it routes none.
+      const viewRef = useRef<MountedSession | undefined>(undefined)
+      const routed = ctx.screen.current() === screen ? sessions.current() : undefined
+      if (routed) viewRef.current = routed
+      const view = viewRef.current
+      const runtime = runtimes.get(id)
+      const demand = reviewScreenDemand(screens, id)
+      const model = useMemo(
+        () =>
+          view
+            ? createReviewModel({
+                ctx,
+                screen,
+                view: () => view,
+                demand: {
+                  get tree() {
+                    return demand.tree
+                  },
+                  get files() {
+                    return demand.files
+                  },
+                  get panel() {
+                    return demand.panel
+                  },
+                  get details() {
+                    return demand.details
+                  },
+                },
+              })
+            : undefined,
+        [screen, view, demand],
+      )
+      // The registry holds what this render made, so readers outside the panel find it.
+      if (model && runtime && runtime.model !== model) runtime.model = model
 
       // The panel holds its screen's model, so a screen it renders before the route publishes it has one at once.
       dispatchScreen(
@@ -269,25 +270,23 @@ const setup: Plugin.Setup<typeof Review> = (ctx) => {
             panelID,
           })
       }, [])
-      const model = () => liveModel(screens, id)
-      return (
-        model() &&
+      return model ? (
         (() => {
-          createKeyed(frame.visible, () =>
+          useKeyed(frame.visible, () =>
             useEffect(() => {
               return watch(props.screen, "panel")
             }, []),
           )
           return frame.placement() === "mobile" ? (
             <Suspense>
-              <MobileReview review={model()} session={props.session} />
+              <MobileReview review={model} session={props.session} />
             </Suspense>
           ) : (
             <div className="flex flex-col h-full overflow-hidden bg-v2-background-bg-base contain-strict">
-              {model().panelRendered() && (
+              {model.panelRendered && (
                 <Suspense>
                   <ReviewPanel
-                    review={model()}
+                    review={model}
                     session={props.session}
                     diffStyle={diff.value.diffStyle}
                     onDiffStyleChange={(style) =>
@@ -307,6 +306,8 @@ const setup: Plugin.Setup<typeof Review> = (ctx) => {
             </div>
           )
         })()
+      ) : (
+        <></>
       )
     },
   })
@@ -365,7 +366,7 @@ const setup: Plugin.Setup<typeof Review> = (ctx) => {
   const WrapLinesRow = lazy(() => import("./settings"))
   // Settings rows are small; load them while idle so settings opens without a blank row.
   useEffect(() => {
-    return onIdle(() => void WrapLinesRow.preload())
+    return onIdle(() => void import("./settings"))
   }, [])
 
   // The narrow-screen diff wrap toggle, in its place in the host's General section.
@@ -394,11 +395,11 @@ const setup: Plugin.Setup<typeof Review> = (ctx) => {
   const none: readonly FileDiffInfo[] = []
   const noKinds: ReadonlyMap<string, ChangeKind> = new Map()
   ctx.provide(Changes, {
-    diffs: (session) => modelFor(session)?.diffs() ?? none,
-    ready: (session) => modelFor(session)?.ready() ?? false,
-    kinds: (session) => modelFor(session)?.kinds() ?? noKinds,
-    active: (session) => modelFor(session)?.activeFile(),
-    details: (session) => modelFor(session)?.details(),
+    diffs: (session) => modelFor(session)?.diffs ?? none,
+    ready: (session) => modelFor(session)?.ready ?? false,
+    kinds: (session) => modelFor(session)?.kinds ?? noKinds,
+    active: (session) => modelFor(session)?.activeFile,
+    details: (session) => modelFor(session)?.details,
     focus: (session, path) => modelFor(session)?.focusFile(path),
     open(session) {
       // The session details' changes row: narrow screens switch to the Changes view; wide ones open the review tab.
@@ -406,13 +407,5 @@ const setup: Plugin.Setup<typeof Review> = (ctx) => {
     },
     watch,
   })
-}
-function sameDemand(previous: Demand, next: Demand) {
-  return (
-    previous.tree === next.tree &&
-    previous.files === next.files &&
-    previous.panel === next.panel &&
-    previous.details === next.details
-  )
 }
 export default setup

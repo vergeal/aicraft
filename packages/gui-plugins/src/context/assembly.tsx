@@ -1,13 +1,14 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
-import { JSX, useEffect, useMemo } from "react"
+import { JSX, useMemo, useState } from "react"
+import { useResizeObserver } from "@aicraft/ui/react"
+import { useQuery } from "@tanstack/react-query"
 import { usePlugin, type MountedSession } from "@aicraft/aix/gui"
 import { useI18n } from "@aicraft/ui/context/i18n"
 import { Icon } from "@aicraft/ui/icon"
 import { SegmentedControl, SegmentedControlItem } from "@aicraft/ui/segmented-control"
 import { Treemap } from "./treemap.js"
 import { RowKey } from "./row-key.js"
-
 /**
  * What the assembly endpoint reports. Kept structural instead of importing the generated client types:
  * the panel only reads these fields, and the endpoint is experimental (it may change shape).
@@ -242,13 +243,13 @@ function toolText(part: Record<string, unknown>): string {
 export default function ContextAssembly(props: { session: MountedSession }) {
   const ctx = usePlugin()
   const i18n = useI18n()
-  const [expandedRows, setExpandedRows] = createSignal(new Set<string>())
+  const [expandedRows, setExpandedRows] = useState(new Set<string>())
   // Every layer starts collapsed: L1 alone is 9 rows and 26 KB of text, which pushed the layers below it
   // out of view before a reader had decided what to look at.
-  const [expandedLayers, setExpandedLayers] = createSignal(new Set<string>())
+  const [expandedLayers, setExpandedLayers] = useState(new Set<string>())
   // L3 can hold hundreds of turns; each layer shows a page at a time.
   const PAGE = 10
-  const [pageSizes, setPageSizes] = createSignal(new Map<string, number>())
+  const [pageSizes, setPageSizes] = useState(new Map<string, number>())
 
   // A completed compaction rebakes the baseline: the epoch advances and L1-L3 change wholesale. Keying
   // the read on that row makes the panel follow it instead of showing the pre-compaction snapshot until
@@ -265,9 +266,11 @@ export default function ContextAssembly(props: { session: MountedSession }) {
   }, [])
 
   // The panel is read-only, so a failed or missing read leaves the section empty instead of failing the tab.
-  const [inspection, { refetch }] = createResource(
-    () => [props.session.id, rebaked] as const,
-    async ([sessionID]) => {
+  const sessionID = props.session.id
+  const inspection = useQuery({
+    queryKey: ["assembly", sessionID, rebaked],
+    enabled: !!sessionID,
+    queryFn: async (): Promise<Inspection | undefined> => {
       if (!sessionID) return undefined
       try {
         return (await props.session.server.client.experimental.session.assembly({
@@ -277,7 +280,8 @@ export default function ContextAssembly(props: { session: MountedSession }) {
         return undefined
       }
     },
-  )
+  })
+  const refetch = () => void inspection.refetch()
   const toggleRow = (key: string) =>
     setExpandedRows((current) => {
       const next = new Set(current)
@@ -312,7 +316,7 @@ export default function ContextAssembly(props: { session: MountedSession }) {
     // The endpoint groups the whole window server-side and reports the text the model reads; take it
     // when it reaches further back than the page the store loaded, and let store rows that arrived
     // after that read carry the live tail.
-    const history = inspection()?.history ?? []
+    const history = inspection.data?.history ?? []
     const fromHistory = history.flatMap((turn) =>
       turn.messages.map((message) => ({
         id: message.id,
@@ -403,7 +407,7 @@ export default function ContextAssembly(props: { session: MountedSession }) {
 
   // One entry per layer, each with the rows that actually contribute to the request.
   const layers = useMemo(() => {
-    const data = inspection()
+    const data = inspection.data
     const snapshot = data?.snapshot
     return LAYERS.map(
       (
@@ -579,21 +583,34 @@ export default function ContextAssembly(props: { session: MountedSession }) {
    * the question the panel exists for; `detail` is the row-by-row tree a reader drills into. The map is
    * the default so the answer comes before the tooling.
    */
-  const [view, setView] = createSignal<"map" | "detail">("map")
+  const [view, setView] = useState<"map" | "detail">("map")
 
   // The side panel is resizable, so the treemap follows its real width instead of an assumed one: the
   // tiles are laid out in pixels, and a stale width would leave gaps or overflow.
-  let map: HTMLDivElement | undefined
-  const [mapWidth, setMapWidth] = createSignal(0)
-  useEffect(() => {
-    if (map) setMapWidth(map.clientWidth)
-  }, [])
-  createResizeObserver(
-    () => map,
+  const [map, setMap] = useState<HTMLDivElement | null>(null)
+  const [mapWidth, setMapWidth] = useState(0)
+  useResizeObserver(
+    () => [map],
     () => {
       if (map) setMapWidth(map.clientWidth)
     },
   )
+
+  /** One band per layer, proportioned by the bytes it contributes to this request. */
+  const bands = useMemo(() => {
+    const all = layers
+    const total = all.reduce((sum, entry) => sum + entry.rows.reduce((inner, row) => inner + row.bytes, 0), 0)
+    return all.map((entry) => {
+      const bytes = entry.rows.reduce((sum, row) => sum + row.bytes, 0)
+      return {
+        layer: entry.layer,
+        bytes,
+        churn: entry.churn,
+        share: total === 0 ? 0 : (bytes / total) * 100,
+        rows: entry.rows.length,
+      }
+    })
+  }, [layers])
 
   /**
    * The treemap's tiles, laid out in the panel's current width. A layer with no bytes gets no tile: it
@@ -623,21 +640,6 @@ export default function ContextAssembly(props: { session: MountedSession }) {
     }))
   }, [mapWidth, bands])
 
-  /** One band per layer, proportioned by the bytes it contributes to this request. */
-  const bands = useMemo(() => {
-    const all = layers
-    const total = all.reduce((sum, entry) => sum + entry.rows.reduce((inner, row) => inner + row.bytes, 0), 0)
-    return all.map((entry) => {
-      const bytes = entry.rows.reduce((sum, row) => sum + row.bytes, 0)
-      return {
-        layer: entry.layer,
-        bytes,
-        churn: entry.churn,
-        share: total === 0 ? 0 : (bytes / total) * 100,
-        rows: entry.rows.length,
-      }
-    })
-  }, [layers])
   const rowKey = (layer: string, index: number, row: Row) =>
     RowKey.make({
       layer,
@@ -656,8 +658,7 @@ export default function ContextAssembly(props: { session: MountedSession }) {
     const expandable = () => rowProps.row.text.length > 0
     return (
       <div
-        className="flex flex-col"
-        className={clsx({
+        className={clsx("flex flex-col", {
           "border-t border-v2-border-border-muted": rowProps.index > 0,
         })}
       >
@@ -690,9 +691,9 @@ export default function ContextAssembly(props: { session: MountedSession }) {
           <div className="border-t border-v2-border-border-muted bg-v2-background-bg-base">
             {/* The records behind the row, named by their own id: a retrieved memory lists as its
                 `mem_*` so the reader can match it against the memory tool's output and the store. */}
-            {(rowProps.row.items?.length ? rowProps.row.items : undefined) && (
+            {rowProps.row.items?.length ? (
               <div className="flex flex-col divide-y divide-v2-border-border-muted">
-                {(rowProps.row.items?.length ? rowProps.row.items : undefined).map((item) => (
+                {rowProps.row.items.map((item) => (
                   <div className="flex flex-col gap-0.5 px-3 py-1.5">
                     <div className="flex items-center gap-2">
                       <span className="min-w-0 truncate font-mono text-[11px] text-v2-text-text-base">{item.name}</span>
@@ -706,7 +707,7 @@ export default function ContextAssembly(props: { session: MountedSession }) {
                   </div>
                 ))}
               </div>
-            )}
+            ) : null}
             <pre className="max-h-[280px] overflow-auto whitespace-pre-wrap break-words border-t border-v2-border-border-muted px-3 py-2 text-[11px] leading-[1.5] text-v2-text-text-muted select-text">
               {rowProps.row.text}
             </pre>
@@ -725,46 +726,51 @@ export default function ContextAssembly(props: { session: MountedSession }) {
           onChange={(value) => value && setView(value as "map" | "detail")}
           className="ms-auto"
         >
-          <SegmentedControlItem value="map">{ctx.t("assembly.viewMap")}</SegmentedControlItem>
-          <SegmentedControlItem value="detail">{ctx.t("assembly.viewDetail")}</SegmentedControlItem>
+          <SegmentedControlItem value="map">
+            <span>{ctx.t("assembly.viewMap")}</span>
+          </SegmentedControlItem>
+          <SegmentedControlItem value="detail">
+            <span>{ctx.t("assembly.viewDetail")}</span>
+          </SegmentedControlItem>
         </SegmentedControl>
         <button
           type="button"
           className="text-[11.5px] text-v2-text-text-accent hover:underline disabled:opacity-50"
-          onClick={() => void refetch()}
-          disabled={inspection.loading}
+          onClick={() => refetch()}
+          disabled={inspection.isFetching}
         >
-          {inspection.loading ? ctx.t("assembly.loading") : ctx.t("assembly.refresh")}
+          {inspection.isFetching ? ctx.t("assembly.loading") : ctx.t("assembly.refresh")}
         </button>
       </div>
 
-      {inspection()?.snapshot ? (
+      {inspection.data?.snapshot ? (
         <div className={`${card} flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2.5 text-[12px]`}>
           <span className="text-v2-text-text-base">
-            {ctx.t("assembly.epoch")} <span className="tabular-nums">{(inspection()?.snapshot).epoch}</span>
+            {ctx.t("assembly.epoch")} <span className="tabular-nums">{(inspection.data?.snapshot).epoch}</span>
           </span>
           <span className="text-v2-text-text-base">
-            {ctx.t("assembly.version")} <span className="tabular-nums">v{(inspection()?.snapshot).prefixVersion}</span>
+            {ctx.t("assembly.version")}{" "}
+            <span className="tabular-nums">v{(inspection.data?.snapshot).prefixVersion}</span>
           </span>
           <span className="text-v2-text-text-faint">
             {ctx.t("assembly.parent", {
-              version: (inspection()?.snapshot).parentVersion ?? "—",
+              version: (inspection.data?.snapshot).parentVersion ?? "—",
             })}
           </span>
-          {(inspection()?.snapshot).bumpReason !== "initial" && (
+          {(inspection.data?.snapshot).bumpReason !== "initial" && (
             <span className="rounded-[5px] bg-v2-background-bg-layer-02 px-1.5 text-[11px] text-v2-text-text-muted">
-              {ctx.t(`assembly.reason.${(inspection()?.snapshot).bumpReason}`)}
+              {ctx.t(`assembly.reason.${(inspection.data?.snapshot).bumpReason}`)}
             </span>
           )}
-          {(inspection()?.snapshot).pendingAdvance && (
+          {(inspection.data?.snapshot).pendingAdvance && (
             <span className="rounded-[5px] bg-v2-state-bg-warning px-1.5 text-[11px] text-v2-state-fg-warning">
               {ctx.t("assembly.pendingAdvance")}
             </span>
           )}
           <span className="ms-auto text-v2-text-text-faint">
             {ctx.t("assembly.agentModel", {
-              agent: (inspection()?.snapshot).agentID,
-              model: (inspection()?.snapshot).modelID,
+              agent: (inspection.data?.snapshot).agentID,
+              model: (inspection.data?.snapshot).modelID,
             })}
           </span>
         </div>
@@ -812,7 +818,7 @@ export default function ContextAssembly(props: { session: MountedSession }) {
           </div>
 
           <div
-            ref={map}
+            ref={setMap}
             className="relative w-full overflow-hidden rounded-[6px] bg-v2-background-bg-layer-02"
             style={{
               height: `${MAP_HEIGHT}px`,
@@ -835,9 +841,9 @@ export default function ContextAssembly(props: { session: MountedSession }) {
                   className="flex h-full w-full flex-col justify-end overflow-hidden p-1.5"
                   style={{
                     background: layerColor(tile.layer),
-                    "border-radius": "3px",
+                    borderRadius: "3px",
                     // Inset by half a pixel on each side so neighbouring tiles read as separate blocks.
-                    "box-shadow": "inset 0 0 0 0.5px var(--v2-background-bg-layer-02)",
+                    boxShadow: "inset 0 0 0 0.5px var(--v2-background-bg-layer-02)",
                   }}
                   title={`${ctx.t(`assembly.layer.${tile.layer}`)} · ${bytes(tile.bytes)}`}
                 >
@@ -881,21 +887,21 @@ export default function ContextAssembly(props: { session: MountedSession }) {
         <div className={`${card} flex flex-col overflow-hidden`}>
           {/* The lineage root: every prefix version descends from the session's first bake, so the tree
             starts here instead of implying L1 is where the assembly began. */}
-          {inspection()?.snapshot && (
+          {inspection.data?.snapshot && (
             <div className="flex items-center gap-2 px-3 py-2">
               <span className="w-3 shrink-0" />
               <span className="min-w-0 truncate text-[11.5px] font-[590] text-v2-text-text-base">
                 {ctx.t("assembly.origin", {
-                  version: (inspection()?.snapshot).prefixVersion,
+                  version: (inspection.data?.snapshot).prefixVersion,
                 })}
               </span>
               <span className="shrink-0 text-[10.5px] tabular-nums text-v2-text-text-faint">
                 {ctx.t("assembly.originEpoch", {
-                  epoch: (inspection()?.snapshot).epoch,
+                  epoch: (inspection.data?.snapshot).epoch,
                 })}
               </span>
               <span className="ms-auto shrink-0 text-[11px] text-v2-text-text-faint">
-                {ctx.t(`assembly.reason.${(inspection()?.snapshot).bumpReason}`)}
+                {ctx.t(`assembly.reason.${(inspection.data?.snapshot).bumpReason}`)}
               </span>
             </div>
           )}
@@ -904,9 +910,8 @@ export default function ContextAssembly(props: { session: MountedSession }) {
             const layerBytes = () => entry.rows.reduce((sum, row) => sum + row.bytes, 0)
             return (
               <div
-                className="flex flex-col"
-                className={clsx({
-                  "border-t border-v2-border-border-muted": index() > 0,
+                className={clsx("flex flex-col", {
+                  "border-t border-v2-border-border-muted": index > 0,
                 })}
               >
                 <button
@@ -930,8 +935,7 @@ export default function ContextAssembly(props: { session: MountedSession }) {
                     {ctx.t(`assembly.layer.${entry.layer}`)}
                   </span>
                   <span
-                    className="shrink-0 rounded-[4px] px-1 text-[10.5px]"
-                    className={clsx({
+                    className={clsx("shrink-0 rounded-[4px] px-1 text-[10.5px]", {
                       "bg-v2-background-bg-layer-02 text-v2-text-text-muted": entry.churn === "frozen",
                       "bg-v2-background-bg-layer-03 text-v2-text-text-base": entry.churn === "low",
                       "bg-v2-state-bg-success text-v2-state-fg-success": entry.churn === "hot",
@@ -960,7 +964,7 @@ export default function ContextAssembly(props: { session: MountedSession }) {
                   (entry.rows.length > 0 ? (
                     <div className="bg-v2-background-bg-base">
                       {visibleRows(entry.layer, entry.rows).map((row, rowIndex) => (
-                        <RowView layer={entry.layer} row={row} index={rowIndex()} />
+                        <RowView layer={entry.layer} row={row} index={rowIndex} />
                       ))}
                       {entry.rows.length > pageSize(entry.layer) && (
                         <button
@@ -985,13 +989,12 @@ export default function ContextAssembly(props: { session: MountedSession }) {
       )}
 
       {/* Genealogy: every version ever built, oldest first. */}
-      {(inspection()?.lineage.length ?? 0) > 0 && (
+      {(inspection.data?.lineage.length ?? 0) > 0 && (
         <div className={`${card} overflow-hidden`}>
-          {inspection()!.lineage.map((entry, index) => (
+          {inspection.data!.lineage.map((entry, index) => (
             <div
-              className="flex items-center gap-2.5 px-3 py-1.5 text-[11.5px]"
-              className={clsx({
-                "border-t border-v2-border-border-muted": index() > 0,
+              className={clsx("flex items-center gap-2.5 px-3 py-1.5 text-[11.5px]", {
+                "border-t border-v2-border-border-muted": index > 0,
               })}
             >
               <span className="w-10 shrink-0 tabular-nums text-v2-text-text-faint">

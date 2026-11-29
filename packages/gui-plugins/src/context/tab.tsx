@@ -1,8 +1,8 @@
 /** @jsxImportSource react */
 import { createPortal } from "react-dom"
 import { clsx } from "clsx"
-import * as Popover from "@radix-ui/react-popover"
-import { JSX, useEffect, useMemo } from "react"
+import { ReactNode, UIEvent, useEffect, useMemo, useRef, useState } from "react"
+import { useResizeObserver } from "@aicraft/ui/react"
 import { checksum } from "@aicraft/util/encode"
 import { Icon } from "@aicraft/ui/icon"
 import { IconButton } from "@aicraft/ui/icon-button"
@@ -16,12 +16,14 @@ import { File } from "@aicraft/session-ui/file"
 import { Markdown } from "@aicraft/session-ui/markdown"
 import type { SessionMessageAssistant, SessionMessageInfo } from "@aicraft/client/promise"
 import { lastAssistantWithUsage } from "@aicraft/client/solid"
-import { createKeyed, usePlugin, type MountedSession } from "@aicraft/aix/gui"
+import { useQuery } from "@tanstack/react-query"
+import { usePlugin, type MountedSession } from "@aicraft/aix/gui"
 import { catalogModel, syncCatalog } from "./catalog"
 import { createCNY, createCostAmount, createUSD, flashCostBreakdown, flashCostCNY, flashPrice } from "./cost"
 import { fetchSessionExport, sessionExportFilename } from "./export"
 import { createSessionContextFormatter } from "./format"
 import { CompactionChart } from "./compaction-chart"
+import * as Popover from "@radix-ui/react-popover"
 import ContextAssembly from "./assembly"
 
 /** A finished step carries the usage the ledger prices; steps still streaming are left out. */
@@ -118,7 +120,7 @@ const callColumnsAt = (width: number) => {
   if (width >= 340) return callColumns.narrow
   return callColumns.tight
 }
-function Tile(props: { label: string; value: JSX.Element; sub: JSX.Element }) {
+function Tile(props: { label: string; value: ReactNode; sub: ReactNode }) {
   return (
     <div className="flex min-w-0 flex-col gap-1 bg-v2-background-bg-base px-2.5 py-2.5">
       <div className="text-[11px] leading-4 text-v2-text-text-faint">{props.label}</div>
@@ -129,7 +131,7 @@ function Tile(props: { label: string; value: JSX.Element; sub: JSX.Element }) {
     </div>
   )
 }
-function Field(props: { label: string; value: JSX.Element }) {
+function Field(props: { label: string; value: ReactNode }) {
   return (
     <div className="flex flex-col gap-0.5">
       <span className="text-[10.5px] text-v2-text-text-faint">{props.label}</span>
@@ -139,10 +141,7 @@ function Field(props: { label: string; value: JSX.Element }) {
 }
 
 // The estimate behind a locally priced total, as the three lines a Flash invoice has.
-function PriceDetails(props: {
-  breakdown: () => ReturnType<typeof flashCostBreakdown> | undefined
-  cost: () => string
-}) {
+function PriceDetails(props: { breakdown: ReturnType<typeof flashCostBreakdown> | undefined; cost: string }) {
   const ctx = usePlugin()
   const i18n = useI18n()
   const cny = useMemo(() => createCNY(i18n.locale()), [])
@@ -169,27 +168,31 @@ function PriceDetails(props: {
     </div>
   )
   return (
-    <Popover placement="bottom-end" gutter={6}>
-      <Tooltip value={ctx.t("usage.breakdown.open")} placement="top">
-        <Popover.Trigger
-          as={IconButton}
-          variant="ghost-muted"
-          size="small"
-          icon={<Icon name="circle-exclamation" className="size-3.5" />}
-          style={{
-            width: "16px",
-            height: "16px",
-            color: "var(--v2-text-text-faint)",
-          }}
-          aria-label={ctx.t("usage.breakdown.open")}
-        />
+    <Popover.Root>
+      <Tooltip value={<span>{ctx.t("usage.breakdown.open")}</span>} placement="top">
+        <Popover.Trigger asChild>
+          <IconButton
+            variant="ghost-muted"
+            size="small"
+            icon={<Icon name="circle-exclamation" className="size-3.5" />}
+            style={{
+              width: "16px",
+              height: "16px",
+              color: "var(--v2-text-text-faint)",
+            }}
+            aria-label={ctx.t("usage.breakdown.open")}
+          />
+        </Popover.Trigger>
       </Tooltip>
       {createPortal(
         <Popover.Content
+          side="bottom"
+          align="end"
+          sideOffset={6}
           className="z-50 w-[268px] max-w-[calc(100vw-16px)] rounded-[10px] p-3 outline-none"
           style={{
             background: "var(--v2-background-bg-layer-01)",
-            "box-shadow": "var(--v2-elevation-floating)",
+            boxShadow: "var(--v2-elevation-floating)",
           }}
           aria-label={ctx.t("usage.breakdown")}
         >
@@ -201,25 +204,29 @@ function PriceDetails(props: {
               <span className="text-[11px] leading-4 text-v2-text-text-faint">{ctx.t("usage.breakdown.source")}</span>
             </div>
             <div className="flex flex-col gap-2">
-              {props.breakdown() && (
-                <>
-                  {priceRow(ctx.t("usage.breakdown.input"), props.breakdown().input, flashPrice.input)}
-                  {priceRow(ctx.t("usage.breakdown.cacheRead"), props.breakdown().cacheRead, flashPrice.cacheRead)}
-                  {priceRow(ctx.t("usage.breakdown.output"), props.breakdown().output, flashPrice.output)}
-                </>
-              )}
+              {(() => {
+                const breakdown = props.breakdown
+                if (!breakdown) return null
+                return (
+                  <>
+                    {priceRow(ctx.t("usage.breakdown.input"), breakdown.input, flashPrice.input)}
+                    {priceRow(ctx.t("usage.breakdown.cacheRead"), breakdown.cacheRead, flashPrice.cacheRead)}
+                    {priceRow(ctx.t("usage.breakdown.output"), breakdown.output, flashPrice.output)}
+                  </>
+                )
+              })()}
             </div>
             <div className="h-px bg-v2-border-border-muted" />
             <div className="flex items-baseline justify-between gap-3">
               <span className="text-[13px] font-[530] text-v2-text-text-base">{ctx.t("usage.breakdown.total")}</span>
-              <span className="text-[13px] font-[530] tabular-nums text-v2-text-text-base">{props.cost()}</span>
+              <span className="text-[13px] font-[530] tabular-nums text-v2-text-text-base">{props.cost}</span>
             </div>
             <p className="text-[11px] leading-4 text-v2-text-text-faint">{ctx.t("usage.breakdown.offPeak")}</p>
           </div>
         </Popover.Content>,
         document.body,
       )}
-    </Popover>
+    </Popover.Root>
   )
 }
 function RawMessageContent(props: { message: SessionMessageInfo; onRendered: () => void }) {
@@ -273,15 +280,12 @@ function RawMessage(props: {
 /** The recent calls' output rate, with the session average as a dashed baseline. */
 function Sparkline(props: { rates: readonly number[]; baseline: number | undefined }) {
   // The stats tile is a grid cell, so the line follows the cell's real width instead of a fixed 120px.
-  let plot: HTMLDivElement | undefined
-  const width = createSignal(120)
-  useEffect(() => {
-    if (plot) width[1](plot.clientWidth)
-  }, [])
-  createResizeObserver(
-    () => plot,
+  const [plot, setPlot] = useState<HTMLDivElement | null>(null)
+  const [width, setWidth] = useState(120)
+  useResizeObserver(
+    () => [plot],
     () => {
-      if (plot) width[1](plot.clientWidth)
+      if (plot) setWidth(plot.clientWidth)
     },
   )
   const geometry = useMemo(() => {
@@ -291,7 +295,7 @@ function Sparkline(props: { rates: readonly number[]; baseline: number | undefin
     const max = Math.max(...values)
     const min = Math.min(...values)
     const span = Math.max(max - min, 1)
-    const full = width[0]()
+    const full = width
     const height = 26
     const y = (value: number) => height - ((value - min) / span) * (height - 4) - 2
     const points = rates
@@ -305,10 +309,10 @@ function Sparkline(props: { rates: readonly number[]; baseline: number | undefin
       lowX: (rates.indexOf(low) / (rates.length - 1)) * full,
       lowY: y(low),
     }
-  }, [])
+  }, [width, props.rates, props.baseline])
   return (
     geometry && (
-      <div ref={plot} className="w-full">
+      <div ref={setPlot} className="w-full">
         <svg
           width={geometry.width}
           height="26"
@@ -355,38 +359,33 @@ export default function SessionContextTab(props: { session: MountedSession }) {
   // chart and the occupancy figures would all move as the reader scrolls up. Pull the whole transcript
   // once per session, so a number here means the same thing whatever is on screen. A cached panel view
   // swaps sessions without remounting, which is why this follows the id rather than running on mount.
-  useEffect(
-    on(
-      () => props.session.id,
-      (id) => {
-        if (!id || !data().session.message.more(id)) return
-        void data()
-          .session.message.loadMore(id, {
-            all: true,
-          })
-          .catch(() => undefined)
-      },
-      {
-        defer: true,
-      },
-    ),
-  )
+  const sessionID = props.session.id
+  useEffect(() => {
+    if (!sessionID || !data().session.message.more(sessionID)) return
+    void data()
+      .session.message.loadMore(sessionID, {
+        all: true,
+      })
+      .catch(() => undefined)
+  }, [sessionID])
 
   // Whole-Session totals, read from the server in one aggregate. This replaces folding the loaded
   // transcript: the store holds only the pages the timeline has scrolled to, so every figure derived
   // from it described the tail of the conversation and moved as the reader scrolled up.
-  const [totals] = createResource(
-    () => props.session.id,
-    async (id) => {
-      if (!id) return undefined
+  const totalsQuery = useQuery({
+    queryKey: ["context-window", props.session.server.id, sessionID],
+    enabled: !!sessionID,
+    queryFn: async () => {
+      if (!sessionID) return undefined
       return await props.session.server.client.experimental.session.contextWindow({
-        sessionID: id,
+        sessionID,
       })
     },
-  )
+  })
+  const totals = totalsQuery.data
 
   /** Rows a panel number should use: the whole Session once the read lands, the loaded page before that. */
-  const scope = useMemo(() => totals(), [])
+  const scope = useMemo(() => totals, [totals])
   const messages = useMemo(() => {
     const id = props.session.id
     if (!id) return emptyMessages
@@ -395,9 +394,9 @@ export default function SessionContextTab(props: { session: MountedSession }) {
 
   // The raw transcript lists every loaded message, one accordion item each. A collapsed `<details>` still renders its
   // subtree, so each cached session view kept a full copy of it while the reader never saw it.
-  const [rawOpen, setRawOpen] = createSignal(false)
+  const [rawOpen, setRawOpen] = useState(false)
   const rawPage = 50
-  const rawShown = createSignal(rawPage)
+  const [rawShown, setRawShown] = useState(rawPage)
   const formatter = useMemo(() => createSessionContextFormatter(i18n.locale()), [])
   const cny = useMemo(() => createCNY(i18n.locale()), [])
   const usd = useMemo(() => createUSD(i18n.locale()), [])
@@ -440,37 +439,37 @@ export default function SessionContextTab(props: { session: MountedSession }) {
       success: all.length ? Math.round(((all.length - failed) / all.length) * 100) : 100,
     }
   }, [steps])
-  const filter = createSignal<"all" | "failed" | "slow">("all")
+  const [filter, setFilter] = useState<"all" | "failed" | "slow">("all")
 
   // One row per call, and a long session has hundreds. Render the newest page first and let the reader pull the
   // rest, so opening the panel never builds the whole table at once.
   const callsPage = 10
-  const callsShown = createSignal(callsPage)
+  const [callsShown, setCallsShown] = useState(callsPage)
   const revealCalls = (mode: "all" | "failed" | "slow") => {
-    filter[1](mode)
-    callsShown[1](callsPage)
+    setFilter(mode)
+    setCallsShown(callsPage)
   }
   const shownCalls = useMemo(() => {
-    const mode = filter[0]()
+    const mode = filter
     if (mode === "failed") return calls.filter((step) => step.failed)
     if (mode === "slow") return calls.filter((step) => (step.duration ?? 0) >= 10_000)
     return calls
   }, [calls])
-  const openCall = createSignal<string>()
-  const toggleCall = (id: string) => openCall[1](openCall[0]() === id ? undefined : id)
+  const [openCall, setOpenCall] = useState<string>()
+  const toggleCall = (id: string) => setOpenCall(openCall === id ? undefined : id)
 
   // The side panel is resizable, so the call table measures the row it actually has and
   // hides columns in order of how little they cost the reader, instead of trusting a
   // fixed template that clips every token count once the panel narrows.
-  let callTable: HTMLDivElement | undefined
-  const callWidth = createSignal(0)
-  createResizeObserver(
-    () => callTable,
+  const [callTable, setCallTable] = useState<HTMLDivElement | null>(null)
+  const [callWidth, setCallWidth] = useState(0)
+  useResizeObserver(
+    () => [callTable],
     () => {
-      if (callTable) callWidth[1](callTable.clientWidth)
+      if (callTable) setCallWidth(callTable.clientWidth)
     },
   )
-  const callLayout = useMemo(() => callColumnsAt(callWidth[0]()), [])
+  const callLayout = callColumnsAt(callWidth)
   const callAmount = useMemo(() => createCostAmount(i18n.locale()), [])
 
   // Amounts carry no currency mark; the column header names it instead, so the same cell
@@ -823,7 +822,7 @@ export default function SessionContextTab(props: { session: MountedSession }) {
       })
     }
   }
-  let scroll: HTMLDivElement | undefined
+  const [scroll, setScroll] = useState<HTMLDivElement | null>(null)
   let frame: number | undefined
   let pending:
     | {
@@ -839,11 +838,7 @@ export default function SessionContextTab(props: { session: MountedSession }) {
     if (el.scrollTop !== s.y) el.scrollTop = s.y
     if (el.scrollLeft !== s.x) el.scrollLeft = s.x
   }
-  const handleScroll = (
-    event: Event & {
-      currentTarget: HTMLDivElement
-    },
-  ) => {
+  const handleScroll = (event: UIEvent<HTMLDivElement>) => {
     pending = {
       x: event.currentTarget.scrollLeft,
       y: event.currentTarget.scrollTop,
@@ -859,15 +854,15 @@ export default function SessionContextTab(props: { session: MountedSession }) {
   }
 
   // Restores the stored scroll a frame after the messages change; on mount the viewport ref restores it.
-  createKeyed(
-    useMemo(
-      on(messages, (list) => list, {
-        defer: true,
-      }),
-      [],
-    ),
-    () => void requestAnimationFrame(restoreScroll),
-  )
+  const firstMessages = useRef(true)
+  useEffect(() => {
+    if (firstMessages.current) {
+      firstMessages.current = false
+      return
+    }
+    const frame = requestAnimationFrame(restoreScroll)
+    return () => cancelAnimationFrame(frame)
+  }, [messages])
   useEffect(() => {
     return () => {
       if (frame === undefined) return
@@ -878,10 +873,10 @@ export default function SessionContextTab(props: { session: MountedSession }) {
     <div
       className="@container h-full overflow-y-auto"
       data-scrollable
-      ref={(el) => {
-        scroll = el
+      ref={(element) => {
+        setScroll(element)
         // The ref runs before the content renders into the element.
-        onMount(restoreScroll)
+        if (element) requestAnimationFrame(restoreScroll)
       }}
       onScroll={handleScroll}
     >
@@ -1108,10 +1103,9 @@ export default function SessionContextTab(props: { session: MountedSession }) {
           <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
-              className="rounded-full border px-2 py-px text-[11.5px]"
-              className={clsx({
-                "border-transparent bg-v2-background-bg-accent text-v2-text-text-contrast": filter[0]() === "all",
-                "border-v2-border-border-muted text-v2-text-text-muted": filter[0]() !== "all",
+              className={clsx("rounded-full border px-2 py-px text-[11.5px]", {
+                "border-transparent bg-v2-background-bg-accent text-v2-text-text-contrast": filter === "all",
+                "border-v2-border-border-muted text-v2-text-text-muted": filter !== "all",
               })}
               onClick={() => revealCalls("all")}
             >
@@ -1120,10 +1114,9 @@ export default function SessionContextTab(props: { session: MountedSession }) {
             </button>
             <button
               type="button"
-              className="rounded-full border px-2 py-px text-[11.5px]"
-              className={clsx({
-                "border-transparent bg-v2-background-bg-accent text-v2-text-text-contrast": filter[0]() === "failed",
-                "border-v2-border-border-muted text-v2-text-text-muted": filter[0]() !== "failed",
+              className={clsx("rounded-full border px-2 py-px text-[11.5px]", {
+                "border-transparent bg-v2-background-bg-accent text-v2-text-text-contrast": filter === "failed",
+                "border-v2-border-border-muted text-v2-text-text-muted": filter !== "failed",
               })}
               onClick={() => revealCalls("failed")}
             >
@@ -1132,10 +1125,9 @@ export default function SessionContextTab(props: { session: MountedSession }) {
             </button>
             <button
               type="button"
-              className="rounded-full border px-2 py-px text-[11.5px]"
-              className={clsx({
-                "border-transparent bg-v2-background-bg-accent text-v2-text-text-contrast": filter[0]() === "slow",
-                "border-v2-border-border-muted text-v2-text-text-muted": filter[0]() !== "slow",
+              className={clsx("rounded-full border px-2 py-px text-[11.5px]", {
+                "border-transparent bg-v2-background-bg-accent text-v2-text-text-contrast": filter === "slow",
+                "border-v2-border-border-muted text-v2-text-text-muted": filter !== "slow",
               })}
               onClick={() => revealCalls("slow")}
             >
@@ -1145,13 +1137,13 @@ export default function SessionContextTab(props: { session: MountedSession }) {
           </div>
 
           <div
-            ref={callTable}
+            ref={setCallTable}
             className="overflow-hidden rounded-[10px] border border-v2-border-border-muted bg-v2-background-bg-base"
           >
             <div
               className="grid h-7 items-center gap-x-1.5 bg-v2-background-bg-layer-01 px-2.5 text-[11px] text-v2-text-text-faint [&>*:nth-child(n+2)]:text-end"
               style={{
-                "grid-template-columns": callLayout.grid,
+                gridTemplateColumns: callLayout.grid,
               }}
             >
               <span>{ctx.t("calls.time")}</span>
@@ -1169,19 +1161,21 @@ export default function SessionContextTab(props: { session: MountedSession }) {
             </div>
 
             {shownCalls.length > 0 ? (
-              shownCalls.slice(0, callsShown[0]()).map((call) => {
-                const open = () => openCall[0]() === call.message.id
+              shownCalls.slice(0, callsShown).map((call) => {
+                const open = () => openCall === call.message.id
                 return (
                   <>
                     <button
                       type="button"
-                      className="grid w-full items-center gap-x-1.5 border-b border-v2-border-border-muted px-2.5 text-start text-[12px] [&>*:nth-child(n+2)]:text-end last:border-b-0 hover:bg-v2-overlay-simple-overlay-hover"
-                      className={clsx({
-                        "h-[34px]": true,
-                      })}
+                      className={clsx(
+                        "grid w-full items-center gap-x-1.5 border-b border-v2-border-border-muted px-2.5 text-start text-[12px] [&>*:nth-child(n+2)]:text-end last:border-b-0 hover:bg-v2-overlay-simple-overlay-hover",
+                        {
+                          "h-[34px]": true,
+                        },
+                      )}
                       style={{
-                        "grid-template-columns": callLayout.grid,
-                        "box-shadow": call.failed
+                        gridTemplateColumns: callLayout.grid,
+                        boxShadow: call.failed
                           ? "inset 2px 0 0 var(--v2-state-fg-danger)"
                           : call.retried
                             ? "inset 2px 0 0 var(--v2-state-fg-warning)"
@@ -1195,8 +1189,7 @@ export default function SessionContextTab(props: { session: MountedSession }) {
                       </span>
                       <span className="tabular-nums text-v2-text-text-base">{formatter.number(call.tokens.input)}</span>
                       <span
-                        className="tabular-nums"
-                        className={clsx({
+                        className={clsx("tabular-nums", {
                           "text-v2-text-text-faint": call.tokens.cache.read === 0,
                           "text-v2-text-text-base": call.tokens.cache.read > 0,
                         })}
@@ -1220,8 +1213,7 @@ export default function SessionContextTab(props: { session: MountedSession }) {
                           />
                         </i>
                         <span
-                          className="tabular-nums"
-                          className={clsx({
+                          className={clsx("tabular-nums", {
                             "text-v2-state-fg-warning": (call.duration ?? 0) >= 10_000,
                             "text-v2-text-text-base": (call.duration ?? 0) < 10_000,
                           })}
@@ -1231,8 +1223,7 @@ export default function SessionContextTab(props: { session: MountedSession }) {
                       </span>
                       {callLayout.duration && (
                         <span
-                          className="tabular-nums"
-                          className={clsx({
+                          className={clsx("tabular-nums", {
                             "text-v2-state-fg-warning": (call.duration ?? 0) >= 10_000,
                             "text-v2-text-text-muted": (call.duration ?? 0) < 10_000,
                           })}
@@ -1327,14 +1318,14 @@ export default function SessionContextTab(props: { session: MountedSession }) {
               </div>
             )}
 
-            {shownCalls.length > callsShown[0]() && (
+            {shownCalls.length > callsShown && (
               <button
                 type="button"
                 className="flex w-full items-center justify-center gap-1.5 border-t border-v2-border-border-muted px-2.5 py-2 text-[12px] text-v2-text-text-accent hover:bg-v2-overlay-simple-overlay-hover"
-                onClick={() => callsShown[1](callsShown[0]() + callsPage)}
+                onClick={() => setCallsShown(callsShown + callsPage)}
               >
                 {ctx.t("common.loadMore")}
-                <span className="text-v2-text-text-faint">{shownCalls.length - callsShown[0]()}</span>
+                <span className="text-v2-text-text-faint">{shownCalls.length - callsShown}</span>
               </button>
             )}
           </div>
@@ -1350,7 +1341,7 @@ export default function SessionContextTab(props: { session: MountedSession }) {
                 </div>
               </div>
               <div className="flex items-center gap-2.5">
-                <Sparkline rates={rateStats.rateStats.slice(-8)} baseline={rateStats.avg} />
+                <Sparkline rates={rateStats.rates.slice(-8)} baseline={rateStats.avg} />
                 <span className="text-[11px] text-v2-text-text-faint">
                   {ctx.t("stats.rateSub", {
                     last: formatter.rate(rateStats.last),
@@ -1412,8 +1403,7 @@ export default function SessionContextTab(props: { session: MountedSession }) {
                   >
                     <span className="truncate text-v2-text-text-base">{child.title}</span>
                     <span
-                      className="shrink-0 rounded px-1 text-[10.5px]"
-                      className={clsx({
+                      className={clsx("shrink-0 rounded px-1 text-[10.5px]", {
                         "text-v2-text-text-muted": !child.running,
                         "text-v2-text-text-accent": child.running,
                       })}
@@ -1476,17 +1466,17 @@ export default function SessionContextTab(props: { session: MountedSession }) {
                 multiple
                 className="max-h-[320px] overflow-y-auto rounded-md border border-v2-border-border-muted"
               >
-                {messages.slice(0, rawShown[0]()).map((message) => (
+                {messages.slice(0, rawShown).map((message) => (
                   <RawMessage message={message} onRendered={restoreScroll} time={formatter.time} />
                 ))}
-                {messages.length > rawShown[0]() && (
+                {messages.length > rawShown && (
                   <button
                     type="button"
                     className="flex w-full items-center justify-center gap-1.5 border-t border-v2-border-border-muted px-2.5 py-2 text-[12px] text-v2-text-text-accent hover:bg-v2-overlay-simple-overlay-hover"
-                    onClick={() => rawShown[1](rawShown[0]() + rawPage)}
+                    onClick={() => setRawShown(rawShown + rawPage)}
                   >
                     {ctx.t("common.loadMore")}
-                    <span className="text-v2-text-text-faint">{messages.length - rawShown[0]()}</span>
+                    <span className="text-v2-text-text-faint">{messages.length - rawShown}</span>
                   </button>
                 )}
               </Accordion>
@@ -1510,10 +1500,4 @@ export default function SessionContextTab(props: { session: MountedSession }) {
       </div>
     </div>
   )
-}
-function same<T>(a: readonly T[] | undefined, b: readonly T[] | undefined) {
-  if (a === b) return true
-  if (!a || !b) return false
-  if (a.length !== b.length) return false
-  return a.every((x, i) => x === b[i])
 }

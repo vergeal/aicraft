@@ -1,11 +1,13 @@
-/** @jsxImportSource react */
+import { useState, useEffect, MouseEvent } from "react"
+import { useResizeObserver } from "@aicraft/ui/react"
+import { produce } from "immer"
 import { createPortal } from "react-dom"
-import { createStore } from "@aicraft/ui/react"
 import { Button } from "@aicraft/ui/button"
 import { Keybind } from "@aicraft/ui/keybind"
 import { Tooltip } from "@aicraft/ui/tooltip"
 import type { Terminal as Term } from "ghostty-web"
 import { usePlugin, type ComposerQuoteAnchor } from "@aicraft/aix/gui"
+/** @jsxImportSource react */
 const SETTLE_MS = 150
 const GAP = 8
 
@@ -38,7 +40,7 @@ export function TerminalQuote(props: {
 }) {
   const plugin = usePlugin()
   const mac = /(Mac|iPhone|iPad)/.test(navigator.platform)
-  const [state, setState] = createStore<{
+  const [state, setState] = useState<{
     text: string | undefined
     truncated: boolean
     anchor: Anchor | undefined
@@ -50,7 +52,7 @@ export function TerminalQuote(props: {
       width: number
       height: number
     }
-  }>({
+  }>(() => ({
     text: undefined,
     truncated: false,
     anchor: undefined,
@@ -62,19 +64,20 @@ export function TerminalQuote(props: {
       width: 0,
       height: 0,
     },
-  })
-  let element: HTMLElement | undefined
+  }))
+  const [element, setElement] = useState<HTMLDivElement | null>(null)
   let timer: ReturnType<typeof setTimeout> | undefined
   let frame: number | undefined
   let pointer = false
   const close = () => {
     clearTimeout(timer)
-    setState({
+    setState((previous) => ({
+      ...previous,
       text: undefined,
       truncated: false,
       anchor: undefined,
       bounds: undefined,
-    })
+    }))
   }
 
   // The selection is in cells, so its box comes from the canvas and the cell size.
@@ -86,12 +89,14 @@ export function TerminalQuote(props: {
 
     // The selection scrolled out of view, or the terminal is hidden.
     if (!canvas || !metrics || !position || bounds.height === 0)
-      return setState({
+      return setState((previous) => ({
+        ...previous,
         anchor: undefined,
         bounds,
-      })
+      }))
     const origin = canvas.getBoundingClientRect()
-    setState({
+    setState((previous) => ({
+      ...previous,
       bounds,
       anchor: {
         top: origin.top + position.start.y * metrics.height,
@@ -100,7 +105,7 @@ export function TerminalQuote(props: {
         end: origin.left + (position.end.x + 1) * metrics.width,
         single: position.start.y === position.end.y,
       },
-    })
+    }))
   }
   const read = () => {
     if (pointer) return
@@ -108,10 +113,11 @@ export function TerminalQuote(props: {
     // Output keeps trailing blank rows a drag past the last line picks up.
     const text = props.term.hasSelection() ? props.term.getSelection().replace(/^\n+|\s+$/g, "") : ""
     if (!text) return close()
-    setState({
+    setState((previous) => ({
+      ...previous,
       text,
       truncated: text.length > MAX_LENGTH,
-    })
+    }))
     place()
   }
   const schedule = () => {
@@ -120,7 +126,11 @@ export function TerminalQuote(props: {
   }
   const schedulePlace = () => {
     // The source editor can outlive the selection, and follows terminal scrolling and resizing.
-    setState("revision", (value) => value + 1)
+    setState((state) =>
+      produce(state, (draft) => {
+        draft.revision = ((value) => value + 1)(draft.revision)
+      }),
+    )
     if (frame !== undefined || state.text === undefined) return
     frame = requestAnimationFrame(() => {
       frame = undefined
@@ -129,7 +139,22 @@ export function TerminalQuote(props: {
   }
 
   // A cached tab can regain its DOM size after visibility changes without changing the terminal's grid.
-  createResizeObserver(() => props.container, schedulePlace)
+  useResizeObserver(() => [props.container], schedulePlace)
+  // The quote's own box follows the text it carries.
+  useResizeObserver(
+    () => [element],
+    () => {
+      if (!element) return
+      setState((state) =>
+        produce(state, (draft) => {
+          draft.size = {
+            width: element.offsetWidth,
+            height: element.offsetHeight,
+          }
+        }),
+      )
+    },
+  )
   const inside = (target: EventTarget | null) => target instanceof Node && !!element?.contains(target)
 
   // ghostty-web announces a finished selection but clears one without an event, on a press or while typing.
@@ -138,32 +163,70 @@ export function TerminalQuote(props: {
     props.term.onScroll(schedulePlace),
     props.term.onResize(() => {
       // Both column reflow and row changes can move content without preserving its captured cell coordinates.
-      setState("resized", (value) => value + 1)
+      setState((state) =>
+        produce(state, (draft) => {
+          draft.resized = ((value) => value + 1)(draft.resized)
+        }),
+      )
       schedulePlace()
     }),
   ]
-  makeEventListener(document, "pointerdown", (event) => {
-    if (inside(event.target)) return
-    pointer = true
-    close()
-  })
-  makeEventListener(document, "pointerup", () => {
-    if (!pointer) return
-    pointer = false
-    schedule()
-  })
-  makeEventListener(window, "blur", () => {
-    pointer = false
-  })
-  makeEventListener(props.container, "keydown", (event) => {
-    if (event.metaKey || event.ctrlKey || ["Shift", "Control", "Alt", "Meta"].includes(event.key)) return
-    close()
-  })
-  makeEventListener(window, "resize", schedulePlace)
+  useEffect(() => {
+    const listener = (event: Event) => {
+      if (inside(event.target)) return
+      pointer = true
+      close()
+    }
+    document.addEventListener("pointerdown", listener)
+    return () => {
+      document.removeEventListener("pointerdown", listener)
+    }
+  }, [])
+  useEffect(() => {
+    const listener = () => {
+      if (!pointer) return
+      pointer = false
+      schedule()
+    }
+    document.addEventListener("pointerup", listener)
+    return () => {
+      document.removeEventListener("pointerup", listener)
+    }
+  }, [])
+  useEffect(() => {
+    const listener = () => {
+      pointer = false
+    }
+    window.addEventListener("blur", listener)
+    return () => {
+      window.removeEventListener("blur", listener)
+    }
+  }, [])
+  useEffect(() => {
+    const listener = (event: Event) => {
+      if (!(event instanceof KeyboardEvent)) return
+      if (event.metaKey || event.ctrlKey || ["Shift", "Control", "Alt", "Meta"].includes(event.key)) return
+      close()
+    }
+    props.container.addEventListener("keydown", listener)
+    return () => {
+      props.container.removeEventListener("keydown", listener)
+    }
+  }, [props.container])
+  useEffect(() => {
+    window.addEventListener("resize", schedulePlace)
+    return () => {
+      window.removeEventListener("resize", schedulePlace)
+    }
+  }, [])
   useEffect(() => {
     return () => {
       // The composer can retain a memoized anchor after this component is disposed.
-      setState("disposed", true)
+      setState((state) =>
+        produce(state, (draft) => {
+          draft.disposed = true
+        }),
+      )
       subscriptions.forEach((subscription) => subscription.dispose())
       clearTimeout(timer)
       if (frame !== undefined) cancelAnimationFrame(frame)
@@ -217,34 +280,22 @@ export function TerminalQuote(props: {
       left: Math.min(Math.max(center, bounds.left + GAP), bounds.right - size.width - GAP),
     }
   }
+  const box = state.text !== undefined && props.target.available() ? position() : false
   return (
     state.text !== undefined &&
     props.target.available() &&
-    position() &&
+    box &&
     createPortal(
       <div
-        ref={(value) => {
-          element = value
-          createResizeObserver(value, () =>
-            setState("size", {
-              width: value.offsetWidth,
-              height: value.offsetHeight,
-            }),
-          )
-          useEffect(() => {
-            return () => {
-              element = undefined
-            }
-          }, [])
-        }}
+        ref={setElement}
         data-component="terminal-quote"
         data-prevent-autofocus
         role="toolbar"
         aria-label={plugin.t("quote.actions")}
         className="fixed z-50 flex items-center gap-0.5 rounded-[8px] p-0.5 shadow-[var(--v2-elevation-raised)]"
         style={{
-          top: `${(state.text !== undefined && props.target.available() && position()).top}px`,
-          left: `${(state.text !== undefined && props.target.available() && position()).left}px`,
+          top: `${box.top}px`,
+          left: `${box.left}px`,
           visibility: state.size.height === 0 ? "hidden" : undefined,
         }}
         onMouseDown={(event) => event.preventDefault()}
@@ -269,7 +320,7 @@ export function TerminalQuote(props: {
             variant="ghost"
             icon="outline-quote"
             disabled={state.truncated}
-            onClick={(event: MouseEvent) => add(event.altKey)}
+            onClick={(event: MouseEvent<Element>) => add(event.altKey)}
           >
             {plugin.t("quote.add")}
           </Button>

@@ -1,9 +1,9 @@
 /** @jsxImportSource react */
 import { showToast, toaster } from "@aicraft/ui/toast"
 import { Suspense, lazy } from "react"
-import { createKeyed, Command, Slot, type Plugin } from "@aicraft/aix/gui"
-import type Debug from "./index"
+import { useKeyed, Command, Slot, type Plugin } from "@aicraft/aix/gui"
 import { HeapSnapshots, MemoryDiagnostics } from "./contract"
+import type Debug from "./index"
 const setup: Plugin.Setup<typeof Debug> = (ctx) => {
   const DebugBar = lazy(() => import("./bar"))
   // Motion tuning lives only in the debug bar, on the dev server and in Beta. Both are fixed at build time, so other
@@ -62,7 +62,7 @@ const setup: Plugin.Setup<typeof Debug> = (ctx) => {
 
   // Offered only while main answers: never on the web, and not while the plugin restarts.
   if (desktop)
-    createKeyed(ctx.use(HeapSnapshots), (heap) =>
+    useKeyed(ctx.use(HeapSnapshots), (heap) =>
       ctx.add(Command, {
         id: "heap",
         get title() {

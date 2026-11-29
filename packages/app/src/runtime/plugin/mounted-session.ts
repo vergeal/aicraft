@@ -26,11 +26,6 @@ import { pathKey } from "@/workspaces/path-key"
 import { usePluginAttachment } from "./host-apis"
 const noTasks: readonly BackgroundTask[] = []
 
-/** The root of the routed session's object, which ends when the screen routes another session. */
-type ObjectRoot = {
-  dispose?: () => void
-}
-
 /**
  * The routed session as plugins see it: one frozen object per routed session, a new one each time the screen
  * routes another session, and the `SessionScreen` that owns the route-following files, comments and composer.
@@ -292,10 +287,6 @@ export function createMountedSession(session: SessionModel) {
     comment,
     composer: composerRef,
   })
-  const root = useRef<ObjectRoot>({})
-
-  // A new object for each routed session, and for the same session once it moves to another directory or its shell tab
-  // is known: its fields never change. A moment without an id keeps the last one. A move is the same routing visit.
   // One object per routed session, and a new one once that session moves to another
   // directory or its shell tab is known: its fields never change. A moment without an
   // id keeps the last object. A move is the same routing visit.

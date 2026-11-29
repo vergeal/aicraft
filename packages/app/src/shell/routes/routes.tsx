@@ -38,19 +38,19 @@ const ComponentsLab =
     : undefined
 export function AppRoutes() {
   return (
-    <Route component={AppLayout}>
-      <Route path="/" component={Home} />
-      <Route path="/settings" component={SettingsScreen} />
-      <Route path="/knowledge" component={KnowledgeScreen} />
-      <Route path="/explore" component={ExploreScreen} />
-      <Route path="/explore/:section" component={ExploreScreen} />
-      <Route path="/explore/:section/:id" component={ExploreScreen} />
-      <Route path="/scheduled" component={ScheduledScreen} />
-      <Route path="/inbox" component={InboxScreen} />
-      <Route path="/plugins/:plugin/:surface" component={PluginSurfaceScreen} />
+    <Route element={<AppLayout />}>
+      <Route path="/" element={<Home />} />
+      <Route path="/settings" element={<SettingsScreen />} />
+      <Route path="/knowledge" element={<KnowledgeScreen />} />
+      <Route path="/explore" element={<ExploreScreen />} />
+      <Route path="/explore/:section" element={<ExploreScreen />} />
+      <Route path="/explore/:section/:id" element={<ExploreScreen />} />
+      <Route path="/scheduled" element={<ScheduledScreen />} />
+      <Route path="/inbox" element={<InboxScreen />} />
+      <Route path="/plugins/:plugin/:surface" element={<PluginSurfaceScreen />} />
       <Route
         path="/server/:serverKey/session/:id"
-        component={() => (
+        element={(
           <SessionRouteFrame>
             <Suspense
               fallback={
@@ -66,8 +66,8 @@ export function AppRoutes() {
           </SessionRouteFrame>
         )}
       />
-      <Route path="/new-session" component={DraftRoute} />
-      {ComponentsLab && <Route path="/components" component={ComponentsLab} />}
+      <Route path="/new-session" element={<DraftRoute />} />
+      {ComponentsLab && <Route path="/components" element={<ComponentsLab />} />}
     </Route>
   )
 }

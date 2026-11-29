@@ -9,8 +9,6 @@ import type {
   SessionStatus,
 } from "@aicraft/client/promise"
 import { Effect, Option, Predicate, Schema } from "effect"
-import { useEffect, useMemo } from "react"
-import { Accessor } from "@aicraft/ui/react"
 import { currentToolFailed } from "../message/current-tool-state"
 import { TimelineRow, type PartGroup, type PartRef, type TimelineRowMap } from "./timeline-row"
 import { timelineCategory, timelineNoticePlacement, timelineNoticeRequired, type TimelineDetail } from "./detail"
@@ -156,109 +154,21 @@ export function createTimelineProjection(input: TimelineProjectionInput) {
     previousSelectionByID: indexPreviousSelection(input.sessionMessages),
   }
 }
-export function createReactiveTimelineProjection(input: {
-  sessionMessages: Accessor<SessionMessageInfo[]>
-  status: Accessor<SessionStatus>
-  reasoningMode: Accessor<ReasoningMode>
-  shellToolDefaultOpen?: Accessor<boolean>
-  editToolDefaultOpen?: Accessor<boolean>
-  timelineDetail?: Accessor<TimelineDetail>
-  pendingInputIDs?: Accessor<ReadonlySet<string>>
-  queuedCompactionIDs?: Accessor<readonly string[]>
-  /** Summarize each finished turn's changed files after it. */
-  turnDiffs?: Accessor<boolean>
-}) {
-  const sessionMessageByID = useMemo(
-    () => new Map(input.sessionMessages().map((message) => [message.id, message] as const)),
-    [],
-  )
-  const userContextByID = useMemo(() => indexUserContext(input.sessionMessages()), [])
-  const previousSelectionByID = useMemo(() => indexPreviousSelection(input.sessionMessages()), [])
-  const assistantMessagesByParent = useMemo(() => indexAssistantMessages(input.sessionMessages()), [])
-
-  // Row structure depends on the empty/non-empty boundary, not each text delta.
-  // Keep the original content objects so row renderers still read live text.
-  const textParts = mapArray(
-    () =>
-      input
-        .sessionMessages()
-        .flatMap((message) =>
-          message.type === "assistant" ? message.content.filter((content) => content.type !== "tool") : [],
-        ),
-    (content) => {
-      // A memo here went stale on every streamed delta, which marked the projection below pending; Solid then
-      // re-checked each of its thousands of sources to find nothing changed. A signal set from a computation
-      // notifies only when visibility actually flips.
-      const [visible, setVisible] = createSignal(false)
-      useEffect(() => setVisible(!!content.text.trim()), [])
-      return [content, visible] as const
-    },
-  )
-  const textVisible = useMemo(() => new Map<Content, Accessor<boolean>>(textParts()), [])
-  const projection = useMemo(
-    () =>
-      Timeline.constructSessionMessageRows(
-        input.sessionMessages(),
-        input.reasoningMode() !== "hidden",
-        input.status(),
-        input.pendingInputIDs?.(),
-        input.shellToolDefaultOpen?.() ?? false,
-        input.editToolDefaultOpen?.() ?? false,
-        (content, showReasoning, detail) =>
-          content.type === "tool"
-            ? renderable(content, showReasoning, detail)
-            : (content.type === "text" || (detail ? detail.thinking.placement !== "hidden" : showReasoning)) &&
-              textVisible.get(content)!(),
-        input.timelineDetail?.(),
-        input.queuedCompactionIDs?.(),
-        input.turnDiffs?.(),
-      ),
-    [textVisible],
-  )
-  const activeMessageID = useMemo(() => projection.activeMessageID, [projection])
-
-  // Rows read their turn's phase, so a recomputed projection that leaves every phase as it was notifies none of them.
-  const turnPhaseByID = useMemo(() => projection.turnPhaseByID, [projection])
-  const rows = useMemo(
-    (previous: TimelineRow.TimelineRow[] | undefined) => reuseTimelineRows(previous, projection.rows),
-    [projection],
-  )
-  const rowByKey = useMemo(() => new Map(rows.map((row) => [TimelineRow.key(row), row] as const)), [rows])
-  const messageRowIndex = useMemo(() => {
-    const result = new Map<string, number>()
-    rows.forEach((row, index) => {
-      if (result.has(row.userMessageID)) return
-      result.set(row.userMessageID, index)
-    })
-    return result
-  }, [rows])
-  const messageLastRowIndex = useMemo(() => {
-    const result = new Map<string, number>()
-    rows.forEach((row, index) => result.set(row.userMessageID, index))
-    return result
-  }, [rows])
-  const lastAssistantGroupKey = useMemo(() => {
-    const result = new Map<string, string>()
-    rows.forEach((row) => {
-      if (Predicate.isTagged(row, "AssistantPart")) result.set(row.userMessageID, row.group.key)
-    })
-    return result
-  }, [rows])
-  return {
-    activeMessageID,
-    turnPhaseByID,
-    assistantMessagesByParent,
-    lastAssistantGroupKey,
-    messageByID: sessionMessageByID,
-    messageRowIndex,
-    messageLastRowIndex,
-    rowByKey,
-    rows,
-    sessionMessageByID,
-    userContextByID,
-    previousSelectionByID,
-  }
+/**
+ * The rows a session's messages project to, with the indexes the timeline reads them through.
+ *
+ * Everything here is derived from the inputs, so the caller memoizes one call rather than subscribing to a chain of
+ * memos: the row structure changes when a message set does, and a streamed delta re-projects through `previousRows`.
+ */
+export function createReactiveTimelineProjection(input: Omit<TimelineProjectionInput, "previousRows">) {
+  return createTimelineProjection(input)
 }
+
+/**
+ * The session-message fields the timeline subscribes to. Kept as one accessor-free shape so a row renderer receives
+ * values, not accessors.
+ */
+export type TimelineProjection = ReturnType<typeof createReactiveTimelineProjection>
 export namespace Timeline {
   export function constructSessionMessageRows(
     messages: SessionMessageInfo[],

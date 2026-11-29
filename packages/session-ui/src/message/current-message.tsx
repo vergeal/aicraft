@@ -70,51 +70,50 @@ export function SessionAssistantContent(props: {
   onToolOpenChange?: (open: boolean) => void
   onContentRendered?: () => void
 }) {
-  return (props.content.type === "text" ? props.content : undefined)
-    ? (content) => (
-        <AssistantTextContent
-          id={props.contentID}
-          text={content().text}
-          message={props.message}
-          showCopy={props.showAssistantCopyPartID === props.contentID}
-          onFork={props.onFork}
-          turnDurationMs={props.turnDurationMs}
-          turnTokensPerSecond={props.turnTokensPerSecond}
-          sources={props.sources}
-          onOpenSources={props.onOpenSources}
-        />
-      )
-    : (props.content.type === "reasoning" ? props.content : undefined)
-      ? (content) => (
-          <AssistantReasoningContent
-            id={props.contentID}
-            content={content()}
-            streaming={false}
-            defaultOpen={props.reasoningDefaultOpen}
-            open={props.toolOpen}
-            onOpenChange={props.onToolOpenChange}
-            onContentRendered={props.onContentRendered}
-          />
-        )
-      : (props.content.type === "tool" ? props.content : undefined)
-        ? (tool) => (
-            <ToolDisplay
-              id={props.contentID}
-              tool={tool().name}
-              input={currentToolInput(tool())}
-              metadata={currentToolMetadata(tool())}
-              output={currentToolOutput(tool())}
-              status={tool().state.status}
-              error={currentToolError(tool())}
-              defaultOpen={props.defaultOpen}
-              open={props.toolOpen}
-              onOpenChange={props.onToolOpenChange}
-              deferContent
-              virtualizeDiff={false}
-              onContentRendered={props.onContentRendered}
-            />
-          )
-        : null
+  const content = props.content
+  if (content.type === "text")
+    return (
+      <AssistantTextContent
+        id={props.contentID}
+        text={content.text}
+        message={props.message}
+        showCopy={props.showAssistantCopyPartID === props.contentID}
+        onFork={props.onFork}
+        turnDurationMs={props.turnDurationMs}
+        turnTokensPerSecond={props.turnTokensPerSecond}
+        sources={props.sources}
+        onOpenSources={props.onOpenSources}
+      />
+    )
+  if (content.type === "reasoning")
+    return (
+      <AssistantReasoningContent
+        id={props.contentID}
+        content={content}
+        streaming={false}
+        defaultOpen={props.reasoningDefaultOpen}
+        open={props.toolOpen}
+        onOpenChange={props.onToolOpenChange}
+        onContentRendered={props.onContentRendered}
+      />
+    )
+  return (
+    <ToolDisplay
+      id={props.contentID}
+      tool={content.name}
+      input={currentToolInput(content)}
+      metadata={currentToolMetadata(content)}
+      output={currentToolOutput(content)}
+      status={content.state.status}
+      error={currentToolError(content)}
+      defaultOpen={props.defaultOpen}
+      open={props.toolOpen}
+      onOpenChange={props.onToolOpenChange}
+      deferContent
+      virtualizeDiff={false}
+      onContentRendered={props.onContentRendered}
+    />
+  )
 }
 export function SessionContextToolGroup(props: ComponentProps<typeof CurrentContextToolGroup>) {
   return <CurrentContextToolGroup {...props} />

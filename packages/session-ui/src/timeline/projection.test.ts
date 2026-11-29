@@ -1,7 +1,6 @@
 /** @jsxImportSource react */
 import { describe, expect, test } from "bun:test";
 import type { ModelRef, SessionMessageAssistant, SessionMessageAssistantTool, SessionMessageInfo } from "@aicraft/client/promise";
-import { createStore } from "@aicraft/ui/react";
 import { createTimelineProjection, reasoningHeading, reuseTimelineRows, Timeline, TimelineRow, type PartGroup } from "./projection";
 import { timelinePresets } from "./detail";
 const context = (key: string, partIDs: string[], identity: {
@@ -94,54 +93,41 @@ describe("Timeline.resolveContent", () => {
       created: 0
     }
   });
-  test("resolves interleaved ordinals and current store references", () => {
-    const store = createStore({
-      message: assistant([{
-        type: "text",
-        text: ""
-      }, {
-        type: "reasoning",
-        text: "",
-        time: {
-          created: 0
-        }
-      }, tool("read"), {
-        type: "text",
-        text: "answer"
-      }, {
-        type: "reasoning",
-        text: "thought",
-        time: {
-          created: 0
-        }
-      }])
-    });
-    expect(Timeline.resolveContent(store.message, "assistant:text:0")).toBe(store.message.content[0]);
-    expect(Timeline.resolveContent(store.message, "assistant:reasoning:0")).toBe(store.message.content[1]);
-    expect(Timeline.resolveContent(store.message, "read")).toBe(store.message.content[2]);
-    expect(Timeline.resolveContent(store.message, "assistant:text:1")).toBe(store.message.content[3]);
-    expect(Timeline.resolveContent(store.message, "assistant:reasoning:1")).toBe(store.message.content[4]);
-    const original = store.message.content[3];
-    mutate(store, d => {
-      d.message.content = {
-        type: "text",
-        text: "updated"
-      };
-    });
-    expect(Timeline.resolveContent(store.message, "assistant:text:1")).toBe(original);
-    expect(Timeline.resolveContent(store.message, "assistant:text:1")).toMatchObject({
-      text: "updated"
-    });
-    mutate(store, d => {
-      d.message.content = () => [{
-        type: "text" as const,
-        text: "replacement"
-      }, tool("replacement-tool")];
-    });
-    expect(Timeline.resolveContent(store.message, "assistant:text:0")).toBe(store.message.content[0]);
-    expect(Timeline.resolveContent(store.message, "replacement-tool")).toBe(store.message.content[1]);
-    expect(Timeline.resolveContent(store.message, "read")).toBeUndefined();
-    expect(Timeline.resolveContent(store.message, "assistant:text:1")).toBeUndefined();
+  test("resolves interleaved ordinals from the message it is given", () => {
+    const message = assistant([{
+      type: "text",
+      text: ""
+    }, {
+      type: "reasoning",
+      text: "",
+      time: {
+        created: 0
+      }
+    }, tool("read"), {
+      type: "text",
+      text: "answer"
+    }, {
+      type: "reasoning",
+      text: "thought",
+      time: {
+        created: 0
+      }
+    }]);
+    expect(Timeline.resolveContent(message, "assistant:text:0")).toBe(message.content[0]);
+    expect(Timeline.resolveContent(message, "assistant:reasoning:0")).toBe(message.content[1]);
+    expect(Timeline.resolveContent(message, "read")).toBe(message.content[2]);
+    expect(Timeline.resolveContent(message, "assistant:text:1")).toBe(message.content[3]);
+    expect(Timeline.resolveContent(message, "assistant:reasoning:1")).toBe(message.content[4]);
+
+    // A replaced part list resolves against the new list, and the old ids stop resolving.
+    const replaced = assistant([{
+      type: "text",
+      text: "replacement"
+    }, tool("replacement-tool")]);
+    expect(Timeline.resolveContent(replaced, "assistant:text:0")).toBe(replaced.content[0]);
+    expect(Timeline.resolveContent(replaced, "replacement-tool")).toBe(replaced.content[1]);
+    expect(Timeline.resolveContent(replaced, "read")).toBeUndefined();
+    expect(Timeline.resolveContent(replaced, "assistant:text:1")).toBeUndefined();
   });
   test("stops reading as soon as the part is found", () => {
     const message = assistant([tool("first")]);

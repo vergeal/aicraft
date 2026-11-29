@@ -154,7 +154,7 @@ export function SessionElicitationDock(props: {
       }),
     onError: fail,
   })
-  const sending = () => reply.isPending || cancel.isPending
+  const sending = reply.isPending || cancel.isPending
   const submit = () => {
     if (sending()) return
     const answer = Object.fromEntries(
@@ -227,134 +227,118 @@ export function SessionElicitationDock(props: {
       >
         <div data-slot="elicitation-fields">
           {fields.map((field) => (
-            <div data-slot="elicitation-field">
-              <Branch>
-                <Match when={field.type === "boolean" && field}>
-                  <Label field={field} />
-                  <Switch
-                    hideLabel
-                    checked={values.flag[field.key] === true}
-                    onChange={(checked) => setValues("flag", field.key, checked)}
-                    disabled={sending()}
-                  >
-                    {field.title ?? field.key}
-                  </Switch>
-                </Match>
-                <Match when={(field.type === "number" || field.type === "integer") && field}>
-                  <Label field={field} />
-                  <TextInput
-                    type="number"
-                    numeric
-                    step={field.type === "integer" ? 1 : "any"}
-                    value={values.number[field.key] ?? ""}
-                    disabled={sending()}
-                    aria-label={field.title ?? field.key}
-                    onInput={(event) => setValues("number", field.key, event.currentTarget.value)}
-                  />
-                </Match>
-                <Match when={field.type === "string" && field.options?.length ? field : undefined}>
-                  {(select) => {
+              <div data-slot="elicitation-field" key={field.key}>
+                {field.type === "boolean" ? (
+                  <>
+                    <Label field={field} />
+                    <Switch
+                      hideLabel
+                      checked={values.flag[field.key] === true}
+                      onChange={(checked) => setValues("flag", field.key, checked)}
+                      disabled={sending}
+                    >
+                      {field.title ?? field.key}
+                    </Switch>
+                  </>
+                ) : field.type === "number" || field.type === "integer" ? (
+                  <>
+                    <Label field={field} />
+                    <TextInput
+                      type="number"
+                      numeric
+                      step={field.type === "integer" ? 1 : "any"}
+                      value={values.number[field.key] ?? ""}
+                      disabled={sending}
+                      aria-label={field.title ?? field.key}
+                      onInput={(event) => setValues("number", field.key, event.currentTarget.value)}
+                    />
+                  </>
+                ) : field.type === "string" && field.options?.length ? (
+                  (() => {
                     // An option list the server marks as open ends with the choice that writes a reply by hand.
-                    const own = useMemo(() => select().custom === true, [])
-                    const choices = useMemo(
-                      () => (own ? [...(select().options ?? []), ownOption] : (select().options ?? [])),
-                      [own, ownOption],
-                    )
-                    const picked = useMemo(
-                      () =>
-                        values.own[select().key]
-                          ? ownOption
-                          : select().options?.find((option) => option.value === values.text[select().key]),
-                      [ownOption],
-                    )
+                    const own = field.custom === true
+                    const choices = own ? [...(field.options ?? []), ownOption] : (field.options ?? [])
+                    const picked = values.own[field.key]
+                      ? ownOption
+                      : field.options?.find((option) => option.value === values.text[field.key])
                     return (
                       <>
-                        <Label field={select()} />
+                        <Label field={field} />
                         <Select
-                          aria-label={select().title ?? select().key}
+                          aria-label={field.title ?? field.key}
                           appearance="base"
                           options={choices}
                           current={picked}
                           value={(option) => option.value}
                           label={(option) => option.label || option.value}
                           onSelect={(option) => {
-                            const key = select().key
                             const free = option?.value === ownValue
-                            setValues("own", key, free)
-                            setValues("text", key, free ? "" : (option?.value ?? ""))
+                            setValues("own", field.key, free)
+                            setValues("text", field.key, free ? "" : (option?.value ?? ""))
                           }}
                           placeholder={language.t("session.elicitation.selectPlaceholder")}
-                          disabled={sending()}
+                          disabled={sending}
                         />
-                        {values.own[select().key] && (
+                        {values.own[field.key] && (
                           <TextInput
                             dir="auto"
                             aria-label={language.t("ui.question.custom.answerPlaceholder")}
                             placeholder={language.t("ui.question.custom.answerPlaceholder")}
-                            value={values.text[select().key] ?? ""}
-                            disabled={sending()}
-                            onInput={(event) => setValues("text", select().key, event.currentTarget.value)}
+                            value={values.text[field.key] ?? ""}
+                            disabled={sending}
+                            onInput={(event) => setValues("text", field.key, event.currentTarget.value)}
                           />
                         )}
                       </>
                     )
-                  }}
-                </Match>
-                <Match when={field.type === "string" && field}>
-                  {(text) => (
-                    <>
-                      <Label field={text()} />
-                      <TextInput
-                        type={inputType(text().format)}
-                        value={values.text[text().key] ?? ""}
-                        placeholder={text().placeholder}
-                        disabled={sending()}
-                        aria-label={text().title ?? text().key}
-                        onInput={(event) => setValues("text", text().key, event.currentTarget.value)}
-                      />
-                    </>
-                  )}
-                </Match>
-                <Match when={field.type === "multiselect" && field}>
-                  {(multi) => (
-                    <>
-                      <Label field={multi()} />
-                      {multi().options.map((option) => (
-                        <Checkbox
-                          checked={(values.list[multi().key] ?? []).includes(option.value)}
-                          disabled={sending()}
-                          onChange={(checked) =>
-                            setValues("list", multi().key, (current = []) =>
-                              checked ? [...current, option.value] : current.filter((value) => value !== option.value),
-                            )
-                          }
-                        >
-                          {option.label}
-                        </Checkbox>
-                      ))}
-                    </>
-                  )}
-                </Match>
-                <Match when={field.type === "external" && field}>
-                  {(external) => (
-                    <>
-                      <Label field={external()} />
-                      <div data-slot="elicitation-external">
-                        <span data-slot="elicitation-url">{external().url}</span>
-                        <Button
-                          variant="neutral"
-                          size="small"
-                          disabled={sending()}
-                          onClick={() => platform.openExternal(external().url)}
-                        >
-                          {language.t("common.open")}
-                        </Button>
-                      </div>
-                    </>
-                  )}
-                </Match>
-              </Branch>
-            </div>
+                  })()
+                ) : field.type === "string" ? (
+                  <>
+                    <Label field={field} />
+                    <TextInput
+                      type={inputType(field.format)}
+                      value={values.text[field.key] ?? ""}
+                      placeholder={field.placeholder}
+                      disabled={sending}
+                      aria-label={field.title ?? field.key}
+                      onInput={(event) => setValues("text", field.key, event.currentTarget.value)}
+                    />
+                  </>
+                ) : field.type === "multiselect" ? (
+                  <>
+                    <Label field={field} />
+                    {field.options.map((option) => (
+                      <Checkbox
+                        key={option.value}
+                        checked={(values.list[field.key] ?? []).includes(option.value)}
+                        disabled={sending}
+                        onChange={(checked) =>
+                          setValues("list", field.key, (current = []) =>
+                            checked ? [...current, option.value] : current.filter((value) => value !== option.value),
+                          )
+                        }
+                      >
+                        {option.label}
+                      </Checkbox>
+                    ))}
+                  </>
+                ) : field.type === "external" ? (
+                  <>
+                    <Label field={field} />
+                    <div data-slot="elicitation-external">
+                      <span data-slot="elicitation-url">{field.url}</span>
+                      <Button
+                        variant="neutral"
+                        size="small"
+                        disabled={sending}
+                        onClick={() => platform.openExternal(field.url)}
+                      >
+                        {language.t("common.open")}
+                      </Button>
+                    </div>
+                  </>
+                ) : null}
+              </div>
           ))}
         </div>
       </DockPrompt>

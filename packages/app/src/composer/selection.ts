@@ -224,8 +224,8 @@ export function createComposerModelSelection(input: {
     ready: Object.assign(() => models.ready() && configuredModel.ready(), {
       promise: models.ready.promise,
     }),
-    key,
-    current,
+    key: key() ?? undefined,
+    current: current(),
     recent: recentModels,
     favorite: {
       list: favoriteModels,

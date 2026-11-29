@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import type { JSX } from "react"
+import type { JSX, ReactNode } from "react"
 import type { IconName } from "./icon-name.js"
 import { Registry } from "./core.js"
 import type { SessionRef, MountedSession, SessionScreen } from "./host-apis.js"
@@ -746,7 +746,7 @@ export interface CodeBlock {
    * @param props - The block and its session. Do not destructure.
    * @returns Your UI for the block, or `undefined` or `null` to keep the code.
    */
-  render(props: CodeBlockProps): JSX.Element | undefined
+  render(props: CodeBlockProps): ReactNode | undefined
 }
 
 /**

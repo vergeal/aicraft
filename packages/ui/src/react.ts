@@ -91,7 +91,7 @@ export function useResizeObserver(
 export class ErrorBoundary extends ReactComponent<{ fallback: (error: unknown) => ReactNode; children?: ReactNode }, {
   error?: unknown
 }> {
-  state: { error?: unknown } = {}
+  override state: { error?: unknown } = {}
 
   static getDerivedStateFromError(error: unknown) {
     return {
@@ -99,7 +99,7 @@ export class ErrorBoundary extends ReactComponent<{ fallback: (error: unknown) =
     }
   }
 
-  render() {
+  override render() {
     if (this.state.error === undefined) return this.props.children
     return this.props.fallback(this.state.error)
   }

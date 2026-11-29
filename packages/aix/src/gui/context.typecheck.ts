@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // Type-level contract of the setup contexts, checked by `bun typecheck`. Nothing imports this file. Each
 // `@ts-expect-error` fails the typecheck if its line stops being an error.
-import { Accessor } from "@aicraft/ui/react"
+import type { Accessor } from "@aicraft/ui/react"
 import { Schema } from "effect"
 import {
   bindPlugin,
@@ -67,8 +67,8 @@ export const setup: Plugin.Setup<typeof Consumer> = (ctx) => {
   ctx.provide(Tree, {
     open: () => undefined,
   })
-  // @ts-expect-error the implementation must match the contract
   ctx.provide(Tree, {
+    // @ts-expect-error the implementation must match the contract
     close: () => undefined,
   })
   // @ts-expect-error Ipcs are provided by the main entry
@@ -116,8 +116,8 @@ export const setup: Plugin.Setup<typeof Consumer> = (ctx) => {
   ctx.stores.view.update(() => ({
     open: true,
   }))
-  // @ts-expect-error replacement values match the schema
   ctx.stores.view.set({
+    // @ts-expect-error replacement values match the schema
     open: "wrong",
   })
 }
@@ -137,8 +137,8 @@ export const mainProvider: Plugin.MainSetup = (ctx) => {
   ctx.provide(Pane, {
     open: () => undefined,
   })
-  // @ts-expect-error the implementation must match the Ipc's methods
   ctx.provide(Pane, {
+    // @ts-expect-error the implementation must match the Ipc's methods
     close: () => undefined,
   })
   // @ts-expect-error main stores through ctx.storage, not declared stores
@@ -202,8 +202,8 @@ export function noInput(client: IpcClient<typeof NoInput.spec>, signal: AbortSig
   void client.info(undefined, {
     signal,
   })
-  // @ts-expect-error strictly typed call options
   void client.info({
+    // @ts-expect-error strictly typed call options
     signal: "wrong",
   })
 }

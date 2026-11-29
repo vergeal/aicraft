@@ -11,7 +11,7 @@ import { ProjectFolder } from "@aicraft/ui/project-folder";
 import { TextInput } from "@aicraft/ui/text-input";
 import { createTypeahead } from "@aicraft/ui/typeahead";
 import { getFilename } from "@aicraft/util/path";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useResource } from "@aicraft/ui/use-resource";
 import { createStore, mutate } from "@aicraft/ui/state";
 import type { PromptProject, PromptProjectController, PromptServer } from "@/new-session/project/selector";
@@ -223,12 +223,16 @@ export function NewSessionLocationCard(props: {
       type: "add"
     })
   }]);
-  createEventListener(document, "keydown", event => {
-    if (event.isComposing || !command.matches("project.open", event)) return;
-    event.preventDefault();
-    event.stopPropagation();
-    command.trigger("project.open", "keybind");
-  });
+  useEffect(() => {
+    const listen = (event: KeyboardEvent) => {
+      if (event.isComposing || !command.matches("project.open", event)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      command.trigger("project.open", "keybind");
+    };
+    document.addEventListener("keydown", listen);
+    return () => document.removeEventListener("keydown", listen);
+  }, [command]);
 
   // Every step opens on its first row; the user's choice holds while it stays in the results.
   const typeahead = createTypeahead<LocationEntry>({
@@ -237,15 +241,15 @@ export function NewSessionLocationCard(props: {
     onSelect: choose
   });
   const activeEntry = typeahead.activeItem;
-  let resultsRef: HTMLDivElement | undefined;
-  let resultsList: HTMLDivElement | undefined;
+  const resultsRef = useRef<HTMLDivElement>(null);
+  const resultsList = useRef<HTMLDivElement>(null);
   let inputRef: HTMLInputElement | undefined;
 
   // The popover hands focus back to the chips, so the search field takes it when the card mounts.
   useEffect(() => inputRef?.focus(), []);
   useEffect(() => {
     if (!activeEntry()) return;
-    const frame = requestAnimationFrame(() => resultsRef?.querySelector("[data-active]")?.scrollIntoView({
+    const frame = requestAnimationFrame(() => resultsRef.current?.querySelector("[data-active]")?.scrollIntoView({
       block: "nearest"
     }));
     useEffect(() => {
@@ -344,10 +348,16 @@ export function NewSessionLocationCard(props: {
       "transition-[height]": searched,
       "transition-none": !searched
     })}>
-        <div ref={element => createResizeObserver(element, rect => element.parentElement?.style.setProperty("height", `${rect.height}px`))}>
-          <MenuScroll className="new-session-location-scroll" viewportClass="command-palette-scroll" viewportRef={el => resultsRef = el}>
-            <div ref={element => resultsList = element} id={typeahead.listID} className="command-palette-results" role="listbox">
-              <SelectionIndicator container={() => resultsList} selector={".palette-menu-row[data-active]"} attribute="data-active" />
+        <div ref={(element) => {
+          if (!element) return
+          const observer = new ResizeObserver(() =>
+            element.parentElement?.style.setProperty("height", `${element.getBoundingClientRect().height}px`),
+          )
+          observer.observe(element)
+        }}>
+          <MenuScroll className="new-session-location-scroll" viewportClass="command-palette-scroll" viewportRef={resultsRef}>
+            <div ref={resultsList} id={typeahead.listID} className="command-palette-results" role="listbox">
+              <SelectionIndicator container={() => resultsList.current} selector={".palette-menu-row[data-active]"} attribute="data-active" />
               <div className="command-palette-group">
                 {title() && <div className="command-palette-group-title">{title()}</div>}
                 {entries().length > 0 ? entries().map((entry, index) => <>

@@ -13,7 +13,7 @@ const listingLimitTiers = [50, 100, 200, 500, 2000]
 const Section: Component<{
   id: string
   title: string
-  children: JSX.Element
+  children: ReactNode
 }> = (props) => (
   <section className="settings-section" aria-labelledby={props.id}>
     <h3 id={props.id} className="settings-section-title">

@@ -31,7 +31,7 @@ export function SettingsNavigation(props: {
   onBack: () => void;
   onChange: (value: string) => void;
   mobileAction?: JSX.Element;
-  children: JSX.Element;
+  children: ReactNode;
 }) {
   const surface = useSettingsSurface();
   const searchable = () => surface.view().type === "root";

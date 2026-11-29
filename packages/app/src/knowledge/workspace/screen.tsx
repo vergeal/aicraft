@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { Icon } from "@aicraft/ui/icon"
-import { JSX, useEffect, CSSProperties } from "react"
+import { JSX, useEffect, CSSProperties, ReactNode } from "react";
 import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
 import { PagePanel } from "@/shell/page"
@@ -166,7 +166,7 @@ function WorkspaceMenu() {
     )
   )
 }
-function MenuSurface(props: { style: CSSProperties; children: JSX.Element }) {
+function MenuSurface(props: { style: CSSProperties; children: ReactNode }) {
   const ws = useWorkspace()
   useEffect(() => {
     const close = () => ws.ui.closeMenu()

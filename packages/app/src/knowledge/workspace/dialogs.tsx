@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { Icon } from "@aicraft/ui/icon";
-import { JSX, useEffect, useState } from "react";
+import { JSX, useEffect, useState, ReactNode } from "react";
 import { useLanguage } from "@/runtime/i18n/language";
 import { usePlatform } from "@/runtime/platform/platform";
 import { trapModalTab } from "./bits";
@@ -20,7 +20,7 @@ function pathOf(dialog: DialogState) {
 /** One modal shell for every workspace dialog; escape and the scrim both dismiss it. */
 function DialogShell(props: {
   title: string;
-  children: JSX.Element;
+  children: ReactNode;
   footer: JSX.Element;
 }) {
   const ws = useWorkspace();

@@ -7,7 +7,7 @@ import { IconButton } from "@aicraft/ui/icon-button";
 import { iconNames, type IconName } from "@aicraft/ui/icons/provider";
 import { Menu } from "@aicraft/ui/menu";
 import { ProviderIcon } from "@aicraft/ui/provider-icon";
-import { JSX, useMemo } from "react";
+import { JSX, useMemo, ReactNode } from "react";
 import { consoleProviderGroup, consoleProviderName } from "@/providers/catalog/console";
 import { AicraftLogo } from "@/providers/aicraft-logo";
 import { useLanguage } from "@/runtime/i18n/language";
@@ -147,7 +147,7 @@ export function ProviderModelGroup(props: {
   expanded: boolean;
   disabled?: boolean;
   onSetVisibility?: (visible: boolean) => void;
-  children: JSX.Element;
+  children: ReactNode;
   ref?: (element: HTMLElement) => void;
   onExpandedChange: (expanded: boolean) => void;
 }) {

@@ -12,7 +12,7 @@ import { TextField } from "@aicraft/ui/text-field";
 import { DialogBody, DialogFooter, DialogHeader, DialogTitle, DialogTitleGroup, Dialog } from "@aicraft/ui/dialog";
 import { TextInput } from "@aicraft/ui/text-input";
 import { showToast } from "@/shell/notifications/toast";
-import { JSX, useEffect, useId, useMemo, useState } from "react";
+import { JSX, useEffect, useId, useMemo, useState, ReactNode } from "react";
 import { Component } from "@aicraft/ui/react";
 import { useParams } from "react-router";
 import { useLanguage } from "@/runtime/i18n/language";
@@ -969,7 +969,7 @@ function ProviderConnection(props: {
       </div>;
   }
   function StatusRow(input: {
-    children: JSX.Element;
+    children: ReactNode;
   }) {
     return <div className="flex items-center gap-2 text-[15px] font-[400] leading-5 tracking-[-0.04px] text-v2-text-text-muted">
         <Loader className="size-4 shrink-0 text-v2-icon-icon-muted" />

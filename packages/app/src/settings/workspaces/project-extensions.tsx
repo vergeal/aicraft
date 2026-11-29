@@ -17,7 +17,7 @@ import { configuredLanguageServers } from "./project-lsp";
 import { SettingsList } from "@/settings/list";
 import { SettingsPageHeader } from "@/settings/page-header";
 const ExtensionCard: Component<{
-  children: JSX.Element;
+  children: ReactNode;
 }> = props => <SettingsList variant="catalog">{props.children}</SettingsList>;
 const ExtensionRow: Component<{
   icon: "mcp" | "code";
@@ -53,7 +53,7 @@ const ProjectSectionHeader: Component<{
 };
 const SharedSection: Component<{
   count: number;
-  children: JSX.Element;
+  children: ReactNode;
 }> = props => {
   const language = useLanguage();
   const [open, setOpen] = useState(false);

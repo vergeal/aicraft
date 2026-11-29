@@ -186,7 +186,7 @@ export function ImagePreview(props: ImagePreviewProps) {
   }
   const step = (factor: number) => ease(zoomAt(goal, goal.scale * factor, CENTER, bounds()))
 
-  // Kobalte keeps the content mounted while an exit animation runs; the dialog stack waits for the flight too.
+  // The preview stays mounted while its exit animation runs; the dialog stack waits for the flight too.
   const [exit, setExit] = useState(0)
   const holdExit = () => {
     setExit(exitDuration)

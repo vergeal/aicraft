@@ -265,8 +265,8 @@ function createToastActions(entry: ActiveToast) {
   if (!entry.options.actions?.length) return undefined
   return (
     <Toast.Actions>
-      {/* Static map, not <For>: this JSX is created imperatively outside any Solid
-          root, where a <For> computation would never be disposed. */}
+      {/* A plain map: this JSX is built imperatively by `toast.custom`, outside any component, so nothing would own a
+          list child there. */}
       {entry.options.actions.map((action, index) => (
         <button
           type="button"

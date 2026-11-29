@@ -1114,7 +1114,10 @@ function ComposerEditorPopover(props: {
       "min-h-0 flex-1": !!props.history
     })}>
         {props.history && <>{props.search && <div className="flex h-[30px] shrink-0 items-center px-2">
-                <input ref={element => requestAnimationFrame(() => element.isConnected && element.focus())} value={props.search.value} aria-label={props.search.label} placeholder={props.search.placeholder} autoComplete="off" spellCheck={false} className="w-full bg-transparent text-[13px] leading-5 text-v2-text-text-base outline-none placeholder:text-v2-text-text-faint" role="combobox" aria-expanded="true" aria-autocomplete="list" aria-controls={listID} aria-activedescendant={props.activeID ? `${listID}-${props.activeID}` : undefined} onInput={event => props.search.onValueChange(event.currentTarget.value)} onKeyDown={event => props.search.onKeyDown(event)} onMouseDown={event => event.stopPropagation()} />
+                <input ref={(element) => {
+                  if (!element) return
+                  requestAnimationFrame(() => element.isConnected && element.focus())
+                }} value={props.search.value} aria-label={props.search.label} placeholder={props.search.placeholder} autoComplete="off" spellCheck={false} className="w-full bg-transparent text-[13px] leading-5 text-v2-text-text-base outline-none placeholder:text-v2-text-text-faint" role="combobox" aria-expanded="true" aria-autocomplete="list" aria-controls={listID} aria-activedescendant={props.activeID ? `${listID}-${props.activeID}` : undefined} onInput={event => props.search.onValueChange(event.currentTarget.value)} onKeyDown={(event) => props.search?.onKeyDown(event.nativeEvent)} onMouseDown={event => event.stopPropagation()} />
               </div>}<MenuScroll className="min-h-0 flex-1">
             <div ref={(element) => {
           historyList = element ?? undefined
@@ -1136,7 +1139,7 @@ function ComposerEditorPopover(props: {
             </div>
           </MenuScroll></>}
         {!props.history && <>{props.search && <div className="flex h-[30px] shrink-0 items-center px-2">
-                <input ref={element => requestAnimationFrame(() => element.focus())} value={props.search.value} aria-label={props.search.label} placeholder={props.search.placeholder} className="w-full bg-transparent text-[13px] leading-5 text-v2-text-text-base outline-none placeholder:text-v2-text-text-faint" onInput={event => props.search.onValueChange(event.currentTarget.value)} onKeyDown={event => props.search.onKeyDown(event)} onMouseDown={event => event.stopPropagation()} />
+                <input ref={element => requestAnimationFrame(() => element.focus())} value={props.search.value} aria-label={props.search.label} placeholder={props.search.placeholder} className="w-full bg-transparent text-[13px] leading-5 text-v2-text-text-base outline-none placeholder:text-v2-text-text-faint" onInput={event => props.search.onValueChange(event.currentTarget.value)} onKeyDown={(event) => props.search?.onKeyDown(event.nativeEvent)} onMouseDown={event => event.stopPropagation()} />
               </div>}{props.items.length > 0 ? <div ref={(element) => {
           list = element ?? undefined
         }} className="relative flex flex-col">

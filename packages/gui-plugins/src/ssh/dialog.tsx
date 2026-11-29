@@ -3,10 +3,10 @@ import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitle } from "@ai
 import { TextInput } from "@aicraft/ui/text-input"
 import { useDialog } from "@aicraft/ui/context/dialog"
 import { uuid } from "@aicraft/util/uuid"
-import { useEffect, useMemo, useState } from "react"
+import { KeyboardEvent, useEffect, useMemo, useRef, useState } from "react"
 import { produce } from "immer"
 import { useKeyed, usePlugin } from "@aicraft/aix/gui"
-import type { SshConfig } from "./contract"
+import type { SshConfig, SshPrompt } from "./contract"
 import { sshName } from "./name"
 import type { SshController } from "./state"
 /** @jsxImportSource react */
@@ -45,26 +45,24 @@ export function DialogSsh(props: {
     () => ssh.submitting(id) || (state.started && !ssh.error(id) && (item?.stage ?? "connecting") === "connecting"),
     [item],
   )
-  const prompt = useMemo((previous) => item?.prompt ?? (busy ? previous : undefined), [item, busy])
+  const previousPrompt = useRef<SshPrompt | undefined>(undefined)
+  const prompt = item?.prompt ?? (busy ? previousPrompt.current : undefined)
+  previousPrompt.current = prompt
   // A new object for each challenge shown, and when one goes away.
   const challenge = useMemo(() => ({}), [prompt])
 
   // A challenge showed since the dialog opened, or since the last start when it was started again.
-  const prompted = useMemo(
-    (previous: { readonly starts: number; readonly value: boolean }) => {
-      const shown = !!prompt
-      return previous.starts === state.starts
-        ? {
-            starts: state.starts,
-            value: previous.value || shown,
-          }
-        : {
-            starts: state.starts,
-            value: shown,
-          }
-    },
-    [prompt],
-  )
+  const previousPrompted = useRef({ starts: state.starts, value: false })
+  const prompted = (() => {
+    const shown = !!prompt
+    const previous = previousPrompted.current
+    const next =
+      previous.starts === state.starts
+        ? { starts: state.starts, value: previous.value || shown }
+        : { starts: state.starts, value: shown }
+    previousPrompted.current = next
+    return next
+  })()
 
   // What the user typed belongs to the challenge it was typed for; the next one starts empty.
   const [typed, setTyped] = useState({
@@ -129,8 +127,8 @@ export function DialogSsh(props: {
       if (state.started && !state.complete) ssh.cancel(id)
     }
   }, [])
-  const keyDown = (event: KeyboardEvent) => {
-    if (event.key !== "Enter" || event.isComposing) return
+  const keyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== "Enter" || event.nativeEvent.isComposing) return
     event.preventDefault()
     if (prompt) return
     start(item?.stage === "incompatible")
@@ -217,11 +215,12 @@ export function DialogSsh(props: {
                 <TextInput
                   id="ssh-response"
                   aria-labelledby="ssh-prompt"
-                  ref={(element) =>
+                  ref={(element) => {
+                    if (!element) return
                     queueMicrotask(() => {
                       if (element.isConnected) element.focus()
                     })
-                  }
+                  }}
                   type="password"
                   appearance="large"
                   className="!w-full self-stretch"
@@ -237,7 +236,7 @@ export function DialogSsh(props: {
                     })
                   }
                   onKeyDown={(event) => {
-                    if (event.key === "Enter" && !event.isComposing) {
+                    if (event.key === "Enter" && !event.nativeEvent.isComposing) {
                       event.preventDefault()
                       respond()
                     }
@@ -246,9 +245,9 @@ export function DialogSsh(props: {
               )}
             </div>
           )}
-          {item?.stage !== "incompatible" && error && (
+          {error && (
             <span className="settings-server-dialog-error" role="alert">
-              {item?.stage !== "incompatible" && error}
+              {error}
             </span>
           )}
         </div>

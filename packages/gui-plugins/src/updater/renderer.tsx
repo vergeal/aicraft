@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { showToast } from "@aicraft/ui/toast"
-import { Suspense, lazy } from "react"
+import { Suspense, lazy, useEffect } from "react"
 import { Command, SettingsPage, TitlebarItem, type SetupContext, type Plugin } from "@aicraft/aix/gui"
 import { onIdle } from "@aicraft/aix/gui/builtin"
 import { Updater } from "@aicraft/aix/gui/updater"

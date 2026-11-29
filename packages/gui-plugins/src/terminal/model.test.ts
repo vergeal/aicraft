@@ -1,10 +1,12 @@
-/** @jsxImportSource react */
+import { useState } from "react"
+import { produce } from "immer"
+import { createStore } from "@aicraft/ui/state"
 import { describe, expect, test } from "bun:test"
-import { createStore, mutate } from "@aicraft/ui/react"
 import { ClientError, type PersistentPtyInfo } from "@aicraft/client"
 import type { Layout, ServerRef, SessionRef, Storage, ToastOptions } from "@aicraft/aix/gui"
 import { PtyFeatureUnsupportedError, ServiceUnavailableError } from "@aicraft/protocol/errors"
 import { createTerminalModel } from "./model"
+/** @jsxImportSource react */
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
 const info = (id: string, title: string, sessionID = "ses_1"): PersistentPtyInfo => ({
   id,
@@ -196,15 +198,20 @@ function setup(server: ReturnType<typeof fakeServer>) {
         initial: T
       },
     ) {
-      const [value, set] = createStore({
+      const [value, set] = useState(() => ({
         value: options.initial,
-      })
+      }))
       return {
         get value() {
           return value.value
         },
         ready: () => true,
-        set: (next: T) => set("value", next),
+        set: (next: T) =>
+          set((value) =>
+            produce(value, (draft) => {
+              draft.value = next
+            }),
+          ),
         update: () => undefined,
       }
     },

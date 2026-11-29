@@ -6,7 +6,6 @@ import type { Plugin } from "@aicraft/aix/gui/main"
 import { SshFailure } from "./command"
 import { Ssh, SshConfig } from "./contract"
 import { createSshController } from "./controller"
-
 const setup: Plugin.MainSetup = async (ctx) => {
   const cli = ctx.cli
 

@@ -6,7 +6,6 @@ import type { Changes } from "@aicraft/aix/gui/review"
 import type { LineRange, Live, MountedSession, OpenOptions } from "@aicraft/aix/gui"
 import type { OpenApp } from "./apps"
 import type { PickerView } from "./picker-machine"
-
 /** An open-in-app request in flight: the app it opens, or undefined while none is. */
 export interface OpenRequest {
   app(): OpenApp | undefined

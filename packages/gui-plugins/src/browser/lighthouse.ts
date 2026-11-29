@@ -1,8 +1,9 @@
+import { produce } from "immer"
+import { snapshot } from "@aicraft/ui/state"
 import type { WebContents } from "electron"
 import { EventEmitter } from "node:events"
 import type { BrowserFiles } from "./files"
 import type { Cdp } from "./cdp"
-
 export async function audit(contents: WebContents, files: BrowserFiles, cdp: Cdp, resources: readonly string[]) {
   const { snapshot, generateReport } = await import("lighthouse")
   const info = (await contents.debugger.sendCommand("Target.getTargetInfo")) as { targetInfo: { targetId: string } }

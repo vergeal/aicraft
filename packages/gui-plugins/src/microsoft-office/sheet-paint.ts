@@ -1,7 +1,6 @@
 import { rangeRect, type CellRange, type GridMeta } from "@betteroffice/xlsx/headless"
 import { columnName } from "./sheet-cells"
 import type { SheetFrame, SheetFrameRequest } from "./sheet-protocol"
-
 /** Excel's light headers and green selection. The sheet keeps them on its white paper in every theme. */
 const colours = {
   header: "#f5f5f5",

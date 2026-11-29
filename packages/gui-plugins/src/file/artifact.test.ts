@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test"
 import { bytesFromContent, contentBytes, parseDelimited, resolveArtifactPath, splitFrontmatter } from "./artifact"
-
 describe("binary content helpers", () => {
   test("reads size and independent byte copies from raw bytes", () => {
     const bytes = new Uint8Array([0, 1, 2, 3])

@@ -9,7 +9,6 @@ import {
   type SurfaceState,
   type SurfaceTransition,
 } from "./surface-machine"
-
 const NOWHERE: ReadonlySet<string> = new Set()
 
 // The panel's sync for the side region showing ses_1's pty_1 under the first server connection.

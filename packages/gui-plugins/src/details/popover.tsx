@@ -1,15 +1,14 @@
 /** @jsxImportSource react */
 import { createPortal } from "react-dom"
-import * as Popover from "@radix-ui/react-popover"
 import { Icon } from "@aicraft/ui/icon"
 import { IconButton } from "@aicraft/ui/icon-button"
 import { Keybind } from "@aicraft/ui/keybind"
 import { Tooltip } from "@aicraft/ui/tooltip"
-import { Suspense } from "react"
+import { Suspense, useEffect } from "react"
 import { Component, ParentProps } from "@aicraft/ui/react"
-import { Command, createVisitState, usePlugin, type MountedSession } from "@aicraft/aix/gui"
+import { Command, useVisitState, usePlugin, type MountedSession } from "@aicraft/aix/gui"
 import type { DetailsPanelProps } from "./panel"
-
+import * as Popover from "@radix-ui/react-popover"
 /** Every mounted details popover, so a shortcut finds the one on screen. */
 export type DetailsMenus = Set<{
   trigger: () => HTMLButtonElement | undefined
@@ -25,7 +24,7 @@ export function DetailsHeader(props: {
 }) {
   const Panel = props.panel
   // Cached timelines stay mounted while hidden; routing away from the session closes its details.
-  const [open, setOpen] = createVisitState(false)
+  const [open, setOpen] = useVisitState(false)
   return (
     props.session.project && (
       <DetailsPopover menus={props.menus} active={props.active} open={open()} onOpenChange={setOpen}>

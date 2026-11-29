@@ -1,6 +1,6 @@
-/** @jsxImportSource react */
-import { useId, useMemo } from "react"
-import { createStore } from "@aicraft/ui/react"
+import { createStore } from "@aicraft/ui/state"
+import { useId, useMemo, useEffect, useState } from "react"
+import { produce } from "immer"
 import { Loader } from "@aicraft/ui/loader"
 import { showToast } from "@aicraft/ui/toast"
 import {
@@ -20,7 +20,7 @@ import {
   type Selection,
   type SelectionLimits,
 } from "@betteroffice/xlsx/headless"
-import { createKeyed, createLatest, usePlugin } from "@aicraft/aix/gui"
+import { useKeyed, useLatest, usePlugin } from "@aicraft/aix/gui"
 import type { FileViewerProps } from "@aicraft/aix/gui/file"
 import { externalUrl } from "./links"
 import { paper } from "./paper"
@@ -37,7 +37,7 @@ import {
 } from "./sheet-paint"
 import type { SheetFrameRequest, SheetLayout, SheetMethods, SheetTab, SheetViewport } from "./sheet-protocol"
 import { createWorkerClient, movableBuffer, SupersededError, WorkerClosedError } from "./worker-rpc"
-
+/** @jsxImportSource react */
 /** The workbook worker's end in the window. */
 type Client = ReturnType<typeof createWorkerClient<SheetMethods>>
 type Opened = {
@@ -100,7 +100,7 @@ export default function OfficeSpreadsheet(props: FileViewerProps) {
 
   // Syncs one workbook worker with the loaded bytes. Terminating it, when they change or the view closes, is what frees
   // the engine's memory.
-  createKeyed(
+  useKeyed(
     () => props.bytes,
     (bytes) => {
       const controller = new AbortController()
@@ -165,10 +165,19 @@ export default function OfficeSpreadsheet(props: FileViewerProps) {
     picking.controller?.abort()
 
     // Back to the sheet on show: the pick that was opening is withdrawn, and the grid stays.
-    if (index === state.shown?.layout.info.activeSheet && !target) return void setState("selecting", undefined)
+    if (index === state.shown?.layout.info.activeSheet && !target)
+      return void setState((state) =>
+        produce(state, (draft) => {
+          draft.selecting = undefined
+        }),
+      )
     const controller = new AbortController()
     picking.controller = controller
-    setState("selecting", index)
+    setState((state) =>
+      produce(state, (draft) => {
+        draft.selecting = index
+      }),
+    )
     void opened.client
       .call(
         "show",
@@ -195,7 +204,11 @@ export default function OfficeSpreadsheet(props: FileViewerProps) {
           if (state.opened !== opened || error instanceof WorkerClosedError) return
 
           // One sheet that fails to open leaves the others readable: the sheet on show stays.
-          setState("selecting", undefined)
+          setState((state) =>
+            produce(state, (draft) => {
+              draft.selecting = undefined
+            }),
+          )
           showToast({
             title: ctx.t("sheet.openFailed"),
           })
@@ -335,7 +348,7 @@ function SpreadsheetGrid(props: {
 
   // The last paint, in the engine's scroll coordinates: the scroll position, the size of the cells beside the headers,
   // the frozen panes', the row headers' width, and the farthest point a jump asked for.
-  const [view, setView] = createStore({
+  const [view, setView] = useState(() => ({
     left: 0,
     top: 0,
     width: 0,
@@ -345,11 +358,11 @@ function SpreadsheetGrid(props: {
     header: 0,
     reachX: 0,
     reachY: 0,
-  })
+  }))
 
   // Where the sheet's last cell ends, past the frozen panes, as the latest frame reports it. A viewport past it makes
   // the engine throw.
-  const [end, setEnd] = createSignal<
+  const [end, setEnd] = useState<
     | {
         readonly x: number
         readonly y: number
@@ -360,14 +373,14 @@ function SpreadsheetGrid(props: {
   })
 
   // `failed` is set while the cells under the scroll position cannot be drawn and the last frame stays on screen.
-  const [state, setState] = createStore<{
+  const [state, setState] = useState<{
     selection: Selection
     hover: {
       cursor: string
       title: string | undefined
     }
     failed: boolean
-  }>({
+  }>(() => ({
     selection: selectionAt({
       row: 0,
       col: 0,
@@ -377,8 +390,8 @@ function SpreadsheetGrid(props: {
       title: undefined,
     },
     failed: false,
-  })
-  const [ratio, setRatio] = createSignal(window.devicePixelRatio || 1)
+  }))
+  const [ratio, setRatio] = useState(window.devicePixelRatio || 1)
   const info = () => props.layout.info
   const sheet = () => info().activeSheet
   const name = () => info().sheetNames[sheet()] ?? ""
@@ -620,7 +633,11 @@ function SpreadsheetGrid(props: {
           frames.received = order
           // Cells the engine cannot draw here leave the last frame on screen, with a notice; the next scroll or resize
           // may draw again.
-          setState("failed", !reply)
+          setState((state) =>
+            produce(state, (draft) => {
+              draft.failed = !reply
+            }),
+          )
           if (!reply) return
           painted?.frame.bitmap.close()
           painted = {
@@ -633,7 +650,11 @@ function SpreadsheetGrid(props: {
         (error: Error) => {
           settled()
           if (error instanceof SupersededError || controller.signal.aborted) return
-          setState("failed", true)
+          setState((state) =>
+            produce(state, (draft) => {
+              draft.failed = true
+            }),
+          )
         },
       )
   }
@@ -664,7 +685,7 @@ function SpreadsheetGrid(props: {
 
   // Syncs with the display's pixel ratio, which changes at the same CSS size when the window moves to another screen. A
   // media query matches one ratio, so each new ratio arms a new one.
-  createKeyed(ratio, (value) => {
+  useKeyed(ratio, (value) => {
     const query = window.matchMedia(`(resolution: ${value}dppx)`)
     const change = () => {
       setRatio(window.devicePixelRatio || 1)
@@ -688,7 +709,7 @@ function SpreadsheetGrid(props: {
       right: Math.min(lastCell.col, left + readerBlock.cols * 3 - 1),
     }
   }, [])
-  const reading = createLatest(block, (range, signal) =>
+  const reading = useLatest(block, (range, signal) =>
     props.client
       .call(
         "cells",
@@ -772,7 +793,11 @@ function SpreadsheetGrid(props: {
     })
   }
   const select = (selection: Selection) => {
-    setState("selection", selection)
+    setState((state) =>
+      produce(state, (draft) => {
+        draft.selection = selection
+      }),
+    )
     schedule()
   }
 
@@ -965,15 +990,23 @@ function SpreadsheetGrid(props: {
     }
     const target = hit(event, false)
     if (!target || target.kind !== "cell")
-      return setState("hover", {
-        cursor: "default",
-        title: undefined,
-      })
+      return setState((state) =>
+        produce(state, (draft) => {
+          draft.hover = {
+            cursor: "default",
+            title: undefined,
+          }
+        }),
+      )
     const link = linkAt(target.cell)
-    setState("hover", {
-      cursor: link ? "pointer" : "cell",
-      title: link ? linkTitle(link) : undefined,
-    })
+    setState((state) =>
+      produce(state, (draft) => {
+        draft.hover = {
+          cursor: link ? "pointer" : "cell",
+          title: link ? linkTitle(link) : undefined,
+        }
+      }),
+    )
   }
 
   // A drag moves the selection's far corner: to the cell under the pointer, or along the row or column headers.

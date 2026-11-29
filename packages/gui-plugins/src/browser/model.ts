@@ -1,8 +1,9 @@
-/** @jsxImportSource react */
+import { useEffect, useState } from "react"
+import { produce } from "immer"
+import { reconcile, unwrap } from "@aicraft/ui/state"
 import { createRoot } from "@aicraft/ui/react"
-import { createStore } from "@aicraft/ui/react"
 import type { Browser } from "@aicraft/plugin-browser/rpc"
-import { createKeyed, type SessionRef, type SetupContext } from "@aicraft/aix/gui"
+import { useKeyed, type SessionRef, type SetupContext } from "@aicraft/aix/gui"
 import { readHref } from "./comment"
 import {
   openBinding,
@@ -14,7 +15,6 @@ import {
   type Zoom,
 } from "./connection"
 import { recordable, remember, withIcon } from "./history"
-import type definition from "./index"
 import { workspaceFileURL } from "./link"
 import { BrowserPane, type PaneEvent } from "./ipc"
 import {
@@ -37,6 +37,8 @@ import {
   type MachineEffect,
   type State,
 } from "./machine"
+/** @jsxImportSource react */
+import type definition from "./index"
 type Session = Pick<SessionRef, "key">
 
 /** A session the machine attached: its ref, and the I/O its effects drive. */
@@ -103,12 +105,12 @@ export function createModel(ctx: SetupContext<typeof definition>) {
   }
   const owner = getOwner()
   const history = ctx.stores.history
-  const [state, setState] = createStore<ModelState>({
+  const [state, setState] = useState<ModelState>(() => ({
     machine: createInitialState(ipc),
     pages: {},
-  })
+  }))
   const machine = () => state.machine
-  const [panes, setPanes] = createSignal<readonly PaneHandle[]>([])
+  const [panes, setPanes] = useState<readonly PaneHandle[]>([])
   // The I/O handles the machine's effects drive. They are never read as state.
   const drives = new Map<string, Drive>()
   const registrations = new Map<
@@ -144,7 +146,12 @@ export function createModel(ctx: SetupContext<typeof definition>) {
     // Reconciled field by field, as the pane's memos count changes of a tab's fields; a whole new state would wake
     // every reader on every event. `reconcile` writes into the store's objects in place, so the store takes a copy
     // and never holds an object of the machine's.
-    if (next.state !== previous) setState("machine", reconcile(structuredClone(next.state)))
+    if (next.state !== previous)
+      setState((state) =>
+        produce(state, (draft) => {
+          draft.machine = reconcile(structuredClone(next.state))
+        }),
+      )
     next.effects.forEach(run)
   }
   const run = (effect: MachineEffect) => {
@@ -415,17 +422,11 @@ export function createModel(ctx: SetupContext<typeof definition>) {
     })
   }
   const page = (sessionKey: string, event: PageEvent) => {
-    setState("pages", sessionKey, (pages) => ({
-      ...pages,
-      [event.tabID]: event.icon
-        ? {
-            icon: event.icon,
-            zoom: event.zoom,
-          }
-        : {
-            zoom: event.zoom,
-          },
-    }))
+    setState((state) =>
+      produce(state, (draft) => {
+        draft.pages = sessionKey
+      }),
+    )
     const url = sessionTab(machine(), sessionKey, event.tabID)?.url
     const visits = url && event.icon ? withIcon(history.value.visits, url, event.icon) : undefined
     if (visits)
@@ -440,7 +441,11 @@ export function createModel(ctx: SetupContext<typeof definition>) {
     Array.from(recorded.keys())
       .filter((item) => item.startsWith(`${sessionKey}\n`))
       .forEach((item) => recorded.delete(item))
-    setState("pages", sessionKey, undefined)
+    setState((state) =>
+      produce(state, (draft) => {
+        draft.pages = sessionKey
+      }),
+    )
   }
 
   // A server whose plugin lacked the browser RPC may have it once its event stream reconnects or a restarted server
@@ -460,7 +465,7 @@ export function createModel(ctx: SetupContext<typeof definition>) {
     servers.set(
       serverID,
       createRoot((dispose) => {
-        createKeyed(
+        useKeyed(
           () => find()?.data,
           (data) => {
             if (data !== marked) return changed()
@@ -478,7 +483,7 @@ export function createModel(ctx: SetupContext<typeof definition>) {
   }
 
   // The SDK removes the listener when the Ipc's generation ends.
-  createKeyed(pane, (current) => current.on("event", (value) => listeners.get(value.binding)?.(value.event)))
+  useKeyed(pane, (current) => current.on("event", (value) => listeners.get(value.binding)?.(value.event)))
   const wakeCurrent = () => {
     if (document.visibilityState !== "visible") return
     const view = sessions.current()
@@ -490,7 +495,7 @@ export function createModel(ctx: SetupContext<typeof definition>) {
   }
 
   // The pane's Ipc goes away while its main plugin reloads or is not active, taking every binding with it.
-  createKeyed(
+  useKeyed(
     pane,
     () => {
       dispatch({
@@ -527,7 +532,7 @@ export function createModel(ctx: SetupContext<typeof definition>) {
     drive.dispose = createRoot((dispose) => {
       // A new session appears in the UI before its server-side creation finishes. The listeners follow the server's
       // live data: a re-authenticated server gets a new controller under the same ref.
-      createKeyed(
+      useKeyed(
         () => ref.server.data,
         (data) => {
           useEffect(() => {
@@ -552,7 +557,7 @@ export function createModel(ctx: SetupContext<typeof definition>) {
       )
 
       // The server finished creating the session.
-      createKeyed(
+      useKeyed(
         () => !ref.pending,
         () =>
           dispatch({
@@ -562,7 +567,7 @@ export function createModel(ctx: SetupContext<typeof definition>) {
       )
 
       // The strip can be written once the server reports the session's location.
-      createKeyed(
+      useKeyed(
         () => !!ref.location,
         () =>
           dispatch({
@@ -581,7 +586,7 @@ export function createModel(ctx: SetupContext<typeof definition>) {
       )
 
       // Previews made while another session was on screen open once the user returns to this one.
-      createKeyed(
+      useKeyed(
         () => sessions.current()?.key === sessionKey && ctx.screen.current(),
         () => drive.previews.splice(0).forEach((path) => preview(drive, path)),
       )
@@ -590,7 +595,7 @@ export function createModel(ctx: SetupContext<typeof definition>) {
   }
 
   // The routed session attaches, once its server is compatible and has the browser RPC.
-  createKeyed(() => {
+  useKeyed(() => {
     const view = sessions.current()
     if (!view?.id) return
     const ref = sessions.list().find((item) => item.key === view.key)
@@ -598,7 +603,7 @@ export function createModel(ctx: SetupContext<typeof definition>) {
   }, attach)
 
   // An attachment closes with its shell tab, or when its server stops being compatible.
-  createKeyed(
+  useKeyed(
     () => {
       const current = machine()
       if (current.status !== "open") return
@@ -626,7 +631,7 @@ export function createModel(ctx: SetupContext<typeof definition>) {
 
   // These are edges, not a reactive dependency on suspended state: eviction while the window
   // remains focused must not immediately reopen the browser and defeat resource cleanup.
-  createKeyed(
+  useKeyed(
     () => sessions.current()?.key,
     (sessionKey) => {
       dispatch({
@@ -766,7 +771,7 @@ export function createModel(ctx: SetupContext<typeof definition>) {
      * e.g. after a suspension, has no page for the tab and loads it again.
      */
     load(session: Session, tabID: Browser.TabID) {
-      createKeyed(
+      useKeyed(
         () => sessionRegistration(machine(), session.key),
         () => registration(session)?.load(tabID),
       )

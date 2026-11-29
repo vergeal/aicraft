@@ -19,7 +19,6 @@ import {
 } from "./slide-protocol"
 import { deckText } from "./slide-text"
 import { serveWorker, Transfer } from "./worker-rpc"
-
 // One worker holds one open PowerPoint deck: its engine, fonts, laid-out slides, decoded pictures and painting. The
 // window terminates the worker when the deck closes, which is the only way the engine's memory is given back.
 

@@ -2,7 +2,6 @@ import type { Browser } from "@aicraft/plugin-browser/rpc"
 import type { IpcClient } from "@aicraft/aix/gui"
 import { uuid } from "@aicraft/util/uuid"
 import type { BrowserPane, PaneEvent } from "./ipc"
-
 type Client = IpcClient<(typeof BrowserPane)["spec"]>
 
 export type InspectEvent = Extract<PaneEvent, { type: "inspect" }>

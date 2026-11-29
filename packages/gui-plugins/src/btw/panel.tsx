@@ -1,6 +1,5 @@
-/** @jsxImportSource react */
-import { useMemo } from "react"
-import { createStore } from "@aicraft/ui/react"
+import { useState, useMemo } from "react"
+import { produce } from "immer"
 import { Button } from "@aicraft/ui/button"
 import { useI18n } from "@aicraft/ui/context/i18n"
 import { Icon } from "@aicraft/ui/icon"
@@ -11,6 +10,7 @@ import { showToast } from "@aicraft/ui/toast"
 import { Markdown } from "@aicraft/session-ui/markdown"
 import { usePlugin, type MountedSession } from "@aicraft/aix/gui"
 import type { BtwModel } from "./model"
+/** @jsxImportSource react */
 export default function SessionBtwPanel(props: { btw: BtwModel; session: MountedSession; id: string }) {
   const ctx = usePlugin()
   const i18n = useI18n()
@@ -27,10 +27,10 @@ export default function SessionBtwPanel(props: { btw: BtwModel; session: Mounted
     on(answer, () => Symbol()),
     [],
   )
-  const [copied, setCopied] = createStore<{
+  const [copied, setCopied] = useState<{
     question?: symbol
     answer?: symbol
-  }>({})
+  }>(() => ({}))
   const isQuestionCopied = () => copied.question === shownQuestion
   const isAnswerCopied = () => copied.answer === shownAnswer
   const timefmt = useMemo(
@@ -93,7 +93,12 @@ export default function SessionBtwPanel(props: { btw: BtwModel; session: Mounted
     const value = question()
     if (!value) return
     void system.copy(value).then(
-      () => setCopied("question", shownQuestion),
+      () =>
+        setCopied((copied) =>
+          produce(copied, (draft) => {
+            draft.question = shownQuestion
+          }),
+        ),
       () =>
         showToast({
           title: ctx.t("common.requestFailed"),
@@ -104,7 +109,12 @@ export default function SessionBtwPanel(props: { btw: BtwModel; session: Mounted
     const value = answer()
     if (!value) return
     void system.copy(value).then(
-      () => setCopied("answer", shownAnswer),
+      () =>
+        setCopied((copied) =>
+          produce(copied, (draft) => {
+            draft.answer = shownAnswer
+          }),
+        ),
       () =>
         showToast({
           title: ctx.t("common.requestFailed"),

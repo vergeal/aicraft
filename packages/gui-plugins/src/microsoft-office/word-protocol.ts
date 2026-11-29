@@ -1,5 +1,4 @@
 import type { Method } from "./worker-rpc"
-
 // What the Word preview's window and its document worker say to each other. The window keeps only the page column, the
 // text layer's DOM and the painted bitmaps; the engine, its fonts, the layout and the painting live in the worker.
 
@@ -71,8 +70,5 @@ export type WordMethods = {
   /** A page's text layer. */
   readonly text: Method<{ readonly index: number }, readonly WordSpan[]>
   /** Where a bookmark sits in the pages laid out so far: its page and the height on it, in page pixels. */
-  readonly bookmark: Method<
-    { readonly name: string },
-    { readonly index: number; readonly y: number } | undefined
-  >
+  readonly bookmark: Method<{ readonly name: string }, { readonly index: number; readonly y: number } | undefined>
 }

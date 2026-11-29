@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
+import { useEffect, useState } from "react"
 import { Accessor, createRoot } from "@aicraft/ui/react"
-import { createKeyed, type IpcClient } from "@aicraft/aix/gui"
+import { useKeyed, type IpcClient } from "@aicraft/aix/gui"
 import type { Ssh, SshConfig, SshHttp, SshItem } from "./contract"
 import {
   createSshWindowState,
@@ -28,7 +29,7 @@ export function createSshController(input: {
   error: () => void
 }) {
   // The machine state is immutable; each transition replaces it whole.
-  const [machine, setMachine] = createSignal(createSshWindowState())
+  const [machine, setMachine] = useState(createSshWindowState())
   // Aborts the wait for an admitted attempt's state, per server.
   const tasks = new Map<string, AbortController>()
   const lifetime = new AbortController()
@@ -151,7 +152,7 @@ export function createSshController(input: {
         signal.addEventListener("abort", aborted, {
           once: true,
         })
-        createKeyed(
+        useKeyed(
           () => {
             const items = input.items()
             const api = input.api()
@@ -197,7 +198,7 @@ export function createSshController(input: {
   }, [])
 
   // Follows main's state: attempts it shows an outcome for settle, and saved servers this window has not seen restore.
-  createKeyed(
+  useKeyed(
     () => ({
       ipcActive: !!input.api(),
       items: input.items(),

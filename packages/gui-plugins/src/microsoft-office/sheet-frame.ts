@@ -2,7 +2,6 @@ import { paintDisplayList, type DisplayList, type GridMeta, type WorkbookHandle 
 import { attempt } from "./sheet-cells"
 import { frozenSize } from "./sheet-paint"
 import type { SheetViewport } from "./sheet-protocol"
-
 // The workbook worker's frames: the display lists of one viewport, split into tiles where the engine refuses it whole,
 // and their painting.
 

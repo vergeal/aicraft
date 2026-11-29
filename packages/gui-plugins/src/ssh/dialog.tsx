@@ -1,15 +1,15 @@
-/** @jsxImportSource react */
 import { Button } from "@aicraft/ui/button"
 import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitle } from "@aicraft/ui/dialog"
 import { TextInput } from "@aicraft/ui/text-input"
 import { useDialog } from "@aicraft/ui/context/dialog"
 import { uuid } from "@aicraft/util/uuid"
-import { useEffect, useMemo } from "react"
-import { createStore } from "@aicraft/ui/react"
-import { createKeyed, usePlugin } from "@aicraft/aix/gui"
+import { useEffect, useMemo, useState } from "react"
+import { produce } from "immer"
+import { useKeyed, usePlugin } from "@aicraft/aix/gui"
 import type { SshConfig } from "./contract"
 import { sshName } from "./name"
 import type { SshController } from "./state"
+/** @jsxImportSource react */
 export { default as css } from "./ssh.css?inline"
 export function DialogSsh(props: {
   ssh: SshController
@@ -27,14 +27,14 @@ export function DialogSsh(props: {
   const openProject = props.onOpenProject
   const id = props.config?.id ?? uuid()
   let cancelButton: HTMLButtonElement | undefined
-  const [state, setState] = createStore({
+  const [state, setState] = useState(() => ({
     target: props.config?.target ?? "",
     name: props.config?.name ?? "",
     started: !!props.promptOnly,
     // Counts `start` calls, each of which forgets the challenges shown before it.
     starts: 0,
     complete: false,
-  })
+  }))
   const item = useMemo(() => ssh.item(id), [])
   const error = useMemo(() => {
     if (ssh.error(id)) return plugin.t("common.requestFailed")
@@ -70,7 +70,7 @@ export function DialogSsh(props: {
   )
 
   // What the user typed belongs to the challenge it was typed for; the next one starts empty.
-  const [typed, setTyped] = createSignal({
+  const [typed, setTyped] = useState({
     challenge: challenge,
     value: "",
   })
@@ -104,16 +104,20 @@ export function DialogSsh(props: {
   }
 
   // Never let a focused Continue button become Trust between SSH challenges.
-  createKeyed(
+  useKeyed(
     () => (prompt?.confirm ? challenge : undefined),
     () => queueMicrotask(() => cancelButton?.focus()),
   )
 
   // Closes the dialog once the server it started is ready.
-  createKeyed(
+  useKeyed(
     () => state.started && item?.stage === "ready" && !ssh.submitting(id) && !state.complete,
     () => {
-      setState("complete", true)
+      setState((state) =>
+        produce(state, (draft) => {
+          draft.complete = true
+        }),
+      )
       dialog.close()
       if (openProject) queueMicrotask(() => openProject(id))
       if (props.onConnected) queueMicrotask(props.onConnected)
@@ -165,7 +169,13 @@ export function DialogSsh(props: {
                   autoComplete="off"
                   disabled={busy || !!prompt}
                   invalid={!!error}
-                  onInput={(event) => setState("target", event.currentTarget.value)}
+                  onInput={(event) =>
+                    setState((state) =>
+                      produce(state, (draft) => {
+                        draft.target = event.currentTarget.value
+                      }),
+                    )
+                  }
                   onKeyDown={keyDown}
                 />
               </div>
@@ -182,7 +192,13 @@ export function DialogSsh(props: {
                   value={state.name}
                   placeholder={plugin.t("form.namePlaceholder")}
                   disabled={busy || !!prompt}
-                  onInput={(event) => setState("name", event.currentTarget.value)}
+                  onInput={(event) =>
+                    setState((state) =>
+                      produce(state, (draft) => {
+                        draft.name = event.currentTarget.value
+                      }),
+                    )
+                  }
                   onKeyDown={keyDown}
                 />
               </div>

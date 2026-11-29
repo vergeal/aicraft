@@ -8,7 +8,6 @@ import {
   normalizeURL,
   refusal,
 } from "./policy"
-
 test("allows cross-origin HTTP navigation but rejects unsafe destinations and embedded credentials", () => {
   expect(destinationOrigin("https://other.example/path")).toBe("https://other.example")
   expect(destinationOrigin("http://localhost:3000/")).toBe("http://localhost:3000")

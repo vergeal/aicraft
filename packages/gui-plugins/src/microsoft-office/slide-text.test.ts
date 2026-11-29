@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test"
 import { withoutMedia } from "./slide-text"
-
 type File = { readonly name: string; readonly text: string }
 
 const files: readonly File[] = [

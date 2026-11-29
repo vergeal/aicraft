@@ -1,10 +1,9 @@
 import { execFile } from "node:child_process"
 import { promisify } from "node:util"
 import { app, autoUpdater } from "electron"
-import pkg from "electron-updater"
 import { Effect } from "effect"
 import type { Platform } from "./machine"
-
+import pkg from "electron-updater"
 const updateClient = pkg.autoUpdater
 
 const execFileAsync = promisify(execFile)

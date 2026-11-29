@@ -1,9 +1,9 @@
 /** @jsxImportSource react */
-import { Suspense, lazy } from "react"
+import { Suspense, lazy, useEffect } from "react"
 import { Panel, Slot, Style, usePanel, type Plugin } from "@aicraft/aix/gui"
-import type Details from "./index"
 import { DetailsHeader, type DetailsMenus } from "./popover"
 import { BuiltinSlot, onIdle } from "@aicraft/aix/gui/builtin"
+import type Details from "./index"
 const setup: Plugin.Setup<typeof Details> = (ctx) => {
   const sessions = ctx.sessions
   const menus: DetailsMenus = new Set()

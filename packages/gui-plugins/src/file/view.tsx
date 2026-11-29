@@ -1,7 +1,6 @@
-/** @jsxImportSource react */
 import { createPortal } from "react-dom"
-import { useEffect, useMemo, createElement } from "react"
-import { createStore } from "@aicraft/ui/react"
+import { useEffect, useMemo, createElement, useState } from "react"
+import { produce } from "immer"
 import type { FileSearchHandle } from "@aicraft/session-ui/file"
 import { useFileComponent } from "@aicraft/ui/context/file"
 import { cloneSelectedLineRange, previewSelectedLines } from "@aicraft/session-ui/pierre/selection-bridge"
@@ -9,12 +8,13 @@ import { createLineCommentControllerV2 } from "@aicraft/session-ui/v2/line-comme
 import { sampledChecksum } from "@aicraft/util/encode"
 import { LineCommentOverflowIcon } from "@aicraft/ui/line-comment"
 import { Menu } from "@aicraft/ui/menu"
-import { createKeyed, usePlugin, type LineRange, type MountedSession, type SessionScreen } from "@aicraft/aix/gui"
+import { useKeyed, usePlugin, type LineRange, type MountedSession, type SessionScreen } from "@aicraft/aix/gui"
 import { artifactKind } from "@aicraft/util/artifact"
-import ArtifactView from "./artifact-view"
 import { ArtifactToolbar } from "./artifact-toolbar"
 import { useShared } from "./context"
 import { fileTabPath } from "./path"
+/** @jsxImportSource react */
+import ArtifactView from "./artifact-view"
 type FileSelection = {
   startLine: number
   endLine: number
@@ -76,7 +76,7 @@ type FindState = {
 }
 function createScrollSync(input: { get: () => ScrollPos | undefined; set: (pos: ScrollPos) => void }) {
   const state: ScrollSyncState = {}
-  const [code, setCode] = createSignal<HTMLElement[]>([])
+  const [code, setCode] = useState<HTMLElement[]>([])
   const getCode = () => {
     const el = state.scroll
     if (!el) return []
@@ -150,7 +150,7 @@ function createScrollSync(input: { get: () => ScrollPos | undefined; set: (pos: 
   }
 
   // The diff's code columns scroll on their own; listen to the ones on screen.
-  createKeyed(code, (items) => items.forEach((item) => makeEventListener(item, "scroll", onCodeScroll)))
+  useKeyed(code, (items) => items.forEach((item) => makeEventListener(item, "scroll", onCodeScroll)))
   const setViewport = (el: HTMLDivElement) => {
     state.scroll = el
     // The ref runs before the file renders into the element.
@@ -272,11 +272,11 @@ export function SessionFileView(props: { session: MountedSession; screen: Sessio
     return [...comment.list(p)]
   }, [path])
   const commentedLines = useMemo(() => fileComments.map((comment) => comment.selection), [fileComments])
-  const [note, setNote] = createStore<NoteState>({
+  const [note, setNote] = useState<NoteState>(() => ({
     openedComment: null,
     commenting: null,
     selected: null,
-  })
+  }))
   const syncSelected = (range: LineRange | null) => {
     const p = path
     if (!p) return
@@ -296,11 +296,26 @@ export function SessionFileView(props: { session: MountedSession; screen: Sessio
     getSide: selectionSide,
     state: {
       opened: () => note.openedComment,
-      setOpened: (id) => setNote("openedComment", id),
+      setOpened: (id) =>
+        setNote((note) =>
+          produce(note, (draft) => {
+            draft.openedComment = id
+          }),
+        ),
       selected: () => note.selected,
-      setSelected: (range) => setNote("selected", range),
+      setSelected: (range) =>
+        setNote((note) =>
+          produce(note, (draft) => {
+            draft.selected = range
+          }),
+        ),
       commenting: () => note.commenting,
-      setCommenting: (range) => setNote("commenting", range),
+      setCommenting: (range) =>
+        setNote((note) =>
+          produce(note, (draft) => {
+            draft.commenting = range
+          }),
+        ),
       syncSelected,
       hoverSelected: syncSelected,
     },
@@ -368,10 +383,10 @@ export function SessionFileView(props: { session: MountedSession; screen: Sessio
     }),
     [],
   )
-  createKeyed(moved, () => commentsUi.note.reset())
+  useKeyed(moved, () => commentsUi.note.reset())
 
   // A comment focused elsewhere, e.g. from its composer chip, opens here once this file shows.
-  createKeyed(
+  useKeyed(
     () => {
       const focus = comment.focus.current()
       const p = path
@@ -395,7 +410,7 @@ export function SessionFileView(props: { session: MountedSession; screen: Sessio
     ready: false,
     active: false,
   }
-  createKeyed(
+  useKeyed(
     () => {
       const p = path
       return p
@@ -408,7 +423,11 @@ export function SessionFileView(props: { session: MountedSession; screen: Sessio
     (target) =>
       useEffect(() => {
         return shared.reveal.register(target.session, target.path, () => {
-          setNote("selected", null)
+          setNote((note) =>
+            produce(note, (draft) => {
+              draft.selected = null
+            }),
+          )
           scrollSync.queueRestore()
         })
       }, []),
@@ -418,7 +437,7 @@ export function SessionFileView(props: { session: MountedSession; screen: Sessio
   )
 
   // Restores the stored scroll when the file loads, its view state loads, or the tab shows a loaded file again.
-  createKeyed(
+  useKeyed(
     () => ({
       loaded: !!current?.loaded,
       ready: file.ready(),

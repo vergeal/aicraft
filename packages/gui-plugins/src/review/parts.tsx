@@ -4,8 +4,8 @@ import { SessionReviewEmptyNoGitV2 } from "@aicraft/session-ui/v2/session-review
 import { Button } from "@aicraft/ui/button"
 import { Select } from "@aicraft/ui/select"
 import { usePlugin } from "@aicraft/aix/gui"
-import type Review from "./index"
 import type { ChangeMode, ReviewModel } from "./model"
+import type Review from "./index"
 export function ReviewTitle(props: { review: ReviewModel }) {
   const ctx = usePlugin()
   const label = (option: ChangeMode) => {

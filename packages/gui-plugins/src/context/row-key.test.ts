@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test"
 import { RowKey } from "./row-key"
-
 describe("assembly row key", () => {
   test("distinguishes one source listed twice in the same layer", () => {
     // The reported bug: L4 showed core/skill-guidance twice, once as the pending notice and once as the

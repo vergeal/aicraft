@@ -3,7 +3,6 @@
 
 import type { IconName } from "@aicraft/aix/gui"
 import type { iconNames } from "@aicraft/ui/icons/catalog"
-
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false
 
 export const iconNamesMatch: Same<IconName, ReturnType<typeof iconNames>[number]> = true

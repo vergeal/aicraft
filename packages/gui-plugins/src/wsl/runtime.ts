@@ -4,7 +4,6 @@ import { join } from "node:path"
 import type { MainContext } from "@aicraft/aix/gui/main"
 import type { WslDistroProbe, WslInstalledDistro, WslOnlineDistro, WslRuntimeCheck } from "./contract"
 import { discoverScript, installScript, parseVersion, versionScript } from "./remote-cli"
-
 export type WslCommandLine = {
   stream: "stdout" | "stderr"
   text: string

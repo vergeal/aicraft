@@ -1,11 +1,12 @@
-/** @jsxImportSource react */
-import { Suspense, lazy, useMemo } from "react"
-import { ParentProps, createStore } from "@aicraft/ui/react"
+import { unwrap } from "@aicraft/ui/state"
+import { Suspense, lazy, useMemo, useEffect, useState } from "react"
+import { produce } from "immer"
+import { ParentProps } from "@aicraft/ui/react"
 import { Icon } from "@aicraft/ui/icon"
 import { encodeFilePath, getFilename } from "@aicraft/util/path"
 import {
   Command,
-  createKeyed,
+  useKeyed,
   bindPlugin,
   LinkHandler,
   MenuItem,
@@ -26,7 +27,6 @@ import { resolveArtifactPath } from "./artifact"
 import { type FileShared } from "./context"
 import type { OpenApp } from "./apps"
 import { FileTree, OpenInApp, type FileListProps, type FileTreeProps, type OpenInAppProps } from "@aicraft/aix/gui/file"
-import type File from "./index"
 import { FileVisual } from "./label"
 import {
   createLinkExistsState,
@@ -52,10 +52,12 @@ import {
   transitionPicker,
   type PickerEvent,
 } from "./picker-machine"
-import tabStyles from "./tabs.css?inline"
 import { onIdle, BuiltinPanel, BuiltinSlot, type BuiltinPanelTab } from "@aicraft/aix/gui/builtin"
 import { Browser } from "@aicraft/aix/gui/browser"
 import { Changes } from "@aicraft/aix/gui/review"
+/** @jsxImportSource react */
+import type File from "./index"
+import tabStyles from "./tabs.css?inline"
 const OPEN = "open"
 const isLauncher = (id: string) => id === OPEN || id.startsWith(`${OPEN}:`)
 const GROUP = "browser"
@@ -105,13 +107,13 @@ const setup: Plugin.Setup<typeof File> = (ctx) => {
     },
   })
   const preference = desktop ? ctx.stores.app : undefined
-  const [request, setRequest] = createStore<{
+  const [request, setRequest] = useState<{
     app?: OpenApp
-  }>({})
-  const [machines, setMachines] = createStore({
+  }>(() => ({}))
+  const [machines, setMachines] = useState(() => ({
     linkOpen: createLinkOpenState(),
     picker: createPickerState(),
-  })
+  }))
   const revealListeners = new Map<string, Set<() => void>>()
   const linkAttempts = new Map<number, LinkAttempt>()
   const focusTimer: FocusTimer = {}
@@ -258,7 +260,12 @@ const setup: Plugin.Setup<typeof File> = (ctx) => {
     },
     request: {
       app: () => request.app,
-      set: (app) => setRequest("app", app),
+      set: (app) =>
+        setRequest((request) =>
+          produce(request, (draft) => {
+            draft.app = app
+          }),
+        ),
     },
     handoff: {
       get: (session, path) => handoff.sessions[session]?.[path],
@@ -479,7 +486,7 @@ const setup: Plugin.Setup<typeof File> = (ctx) => {
   const headerButtons = (screen: SessionScreen) => {
     const existing = headers.get(screen)
     if (existing) return existing
-    const created = createSignal(0)
+    const [created, setCreated] = useState(0)
     headers.set(screen, created)
     return created
   }
@@ -954,7 +961,7 @@ const setup: Plugin.Setup<typeof File> = (ctx) => {
     }),
     [],
   )
-  createKeyed(moved, () => {
+  useKeyed(moved, () => {
     const session = sessions.current()
     const screen = ctx.screen.current()
     if (!session || !screen) return

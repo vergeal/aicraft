@@ -3,7 +3,6 @@ import { Browser } from "@aicraft/plugin-browser/rpc"
 import type { IpcClient } from "@aicraft/aix/gui"
 import { openBinding } from "./connection"
 import type { BrowserPane, PaneEvent } from "./ipc"
-
 type Client = IpcClient<(typeof BrowserPane)["spec"]>
 
 const tabID = Browser.TabID.make("tab_aaaaaaaa-1111-1111-1111-111111111111")

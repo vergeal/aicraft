@@ -8,7 +8,6 @@ import {
   type LinkOpenTransition,
   type LinkRoute,
 } from "./link-open-machine"
-
 const here: LinkRoute = { sessionKey: "s1", root: "/repo/main", sameScreen: true }
 
 const click: Extract<LinkOpenEvent, { type: "link.clicked" }> = {

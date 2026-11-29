@@ -1,6 +1,5 @@
 import { expect, test } from "bun:test"
 import { chromeCandidates, launchArgs, parseVersion, probeEndpoint } from "./discovery"
-
 const wire = { Browser: "Chrome/131.0.6778.86", webSocketDebuggerUrl: "ws://127.0.0.1:9222/devtools/browser/abc" }
 const version = { browser: wire.Browser, webSocketDebuggerUrl: wire.webSocketDebuggerUrl }
 

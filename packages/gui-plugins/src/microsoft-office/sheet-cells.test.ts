@@ -10,7 +10,6 @@ import {
   settleMerges,
   skipHidden,
 } from "./sheet-cells"
-
 describe("columnName", () => {
   test("names columns as Excel does, up to the last one", () => {
     expect([0, 1, 25, 26, 27, 51, 52, 701, 702, lastCell.col].map(columnName)).toEqual([

@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { PlatformError } from "effect"
 import { parseTarget, quote, sshArgs, tunnelArgs, commandFailureDetail, SshFailure } from "./command"
-
 describe("SSH connection commands", () => {
   test("classifies a missing SSH executable from the platform error", () => {
     const error = PlatformError.systemError({

@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test"
 import { loadFace, presentationFace, wordFonts } from "./fonts"
-
 // East Asian families the font package maps to its CJK add-on, which the app does not ship: by name, by alias, and as
 // weight variants that resolve through their base family.
 const eastAsian = [

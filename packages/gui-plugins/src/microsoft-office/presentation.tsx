@@ -1,7 +1,7 @@
-/** @jsxImportSource react */
-import { createStore } from "@aicraft/ui/react"
+import { useState, useEffect } from "react"
+import { produce } from "immer"
 import { Loader } from "@aicraft/ui/loader"
-import { createKeyed, usePlugin } from "@aicraft/aix/gui"
+import { useKeyed, usePlugin } from "@aicraft/aix/gui"
 import { OfficePages, type PaintPage } from "./pages"
 import { paper } from "./paper"
 import {
@@ -14,6 +14,7 @@ import {
 } from "./slide-protocol"
 import { createWorkerClient, movableBuffer, SupersededError, WorkerClosedError } from "./worker-rpc"
 import type { FileViewerProps } from "@aicraft/aix/gui/file"
+/** @jsxImportSource react */
 type Opened = {
   readonly slides: readonly SlideSummary[]
   readonly paint: PaintPage
@@ -27,16 +28,16 @@ type Client = ReturnType<typeof createWorkerClient<SlideMethods>>
  */
 export default function OfficePresentation(props: FileViewerProps) {
   const ctx = usePlugin()
-  const [state, setState] = createStore<{
+  const [state, setState] = useState<{
     opened: Opened | undefined
     failed: boolean[]
-  }>({
+  }>(() => ({
     opened: undefined,
     failed: [],
-  })
+  }))
 
   // Syncs one deck's worker with the loaded bytes. Terminating the worker frees the engine's memory.
-  createKeyed(
+  useKeyed(
     () => props.bytes,
     (bytes) => {
       const controller = new AbortController()
@@ -68,7 +69,12 @@ export default function OfficePresentation(props: FileViewerProps) {
       worker.addEventListener("error", fail)
       worker.addEventListener("messageerror", fail)
       const painted = (index: number, failed: boolean) => {
-        if (!controller.signal.aborted) setState("failed", index, failed)
+        if (!controller.signal.aborted)
+          setState((state) =>
+            produce(state, (draft) => {
+              draft.failed = index
+            }),
+          )
       }
 
       // The view owns its bytes, so they move to the worker rather than being copied.

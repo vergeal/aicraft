@@ -1,5 +1,4 @@
 import { serveWorker, Transfer, type Method } from "./worker-rpc"
-
 // The worker end of `worker-rpc.test.ts`, run in a Bun worker.
 
 /** The methods the test calls, each recording that it ran. */

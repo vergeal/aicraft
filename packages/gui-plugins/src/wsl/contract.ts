@@ -1,6 +1,5 @@
 import { Schema } from "effect"
 import { Ipc } from "@aicraft/aix/gui"
-
 export const WslServerConfig = Schema.Struct({ id: Schema.String, distro: Schema.String })
 
 export type WslServerConfig = typeof WslServerConfig.Type

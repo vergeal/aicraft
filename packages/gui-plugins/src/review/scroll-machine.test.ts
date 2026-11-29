@@ -8,7 +8,6 @@ import {
   type ReviewScrollEvent,
   type ReviewScrollState,
 } from "./scroll-machine"
-
 const narrow: ReviewScrollContext = { visitID: 1, narrow: true, scroller: true, ready: true }
 
 const wide: ReviewScrollContext = { visitID: 1, narrow: false, scroller: false, ready: true }

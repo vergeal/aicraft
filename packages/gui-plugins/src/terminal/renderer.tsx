@@ -1,9 +1,9 @@
 /** @jsxImportSource react */
-import { Suspense, lazy, useMemo } from "react"
+import { Suspense, lazy, useMemo, useEffect } from "react"
 import { Icon } from "@aicraft/ui/icon"
 import {
   Command,
-  createKeyed,
+  useKeyed,
   MenuItem,
   Panel,
   Style,
@@ -12,14 +12,14 @@ import {
   type Plugin,
   type SessionRef,
 } from "@aicraft/aix/gui"
-import type Terminal from "./index"
 import { terminalToggleCommand } from "./index"
 import { createTerminalModel, type TerminalSession } from "./model"
 import { tabHidden, tabTargetable } from "./machine"
 import { terminalTabLabel } from "./title"
 import { TerminalTabLabel } from "./label"
-import quoteStyles from "./quote.css?inline"
 import { onIdle, BuiltinCommand, BuiltinSlot } from "@aicraft/aix/gui/builtin"
+import type Terminal from "./index"
+import quoteStyles from "./quote.css?inline"
 const setup: Plugin.Setup<typeof Terminal> = (ctx) => {
   const sessions = ctx.sessions
   const layout = ctx.layout
@@ -183,7 +183,7 @@ const setup: Plugin.Setup<typeof Terminal> = (ctx) => {
     return onIdle(() => void TerminalPanel.preload())
   }, [])
   // A terminal tab stored in a strip renders with its session at startup, so its chunk loads with the app.
-  createKeyed(
+  useKeyed(
     () => sessions.list().some((session) => layout.stored(session).length > 0),
     () => void TerminalPanel.preload(),
   )
@@ -192,7 +192,7 @@ const setup: Plugin.Setup<typeof Terminal> = (ctx) => {
   const tabs = new Map<string, Map<string, PanelTab>>()
 
   // Drops the tab objects of sessions whose shell tab closed.
-  createKeyed(
+  useKeyed(
     () => [...sessions.list().map((session) => session.key), sessions.current()?.key].join("\u0000"),
     () => {
       const keep = new Set([...sessions.list().map((session) => session.key), sessions.current()?.key])

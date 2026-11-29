@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import type { FixtureMethods } from "./worker-rpc.fixture"
 import { createWorkerClient, SupersededError, WorkerClosedError } from "./worker-rpc"
-
 const clients: ReturnType<typeof createWorkerClient<FixtureMethods>>[] = []
 
 afterEach(() => clients.splice(0).forEach((client) => client.close()))

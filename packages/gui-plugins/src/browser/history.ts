@@ -1,5 +1,4 @@
 import { Schema } from "effect"
-
 /** A page the browser showed, newest first in the history. */
 export const Visit = Schema.Struct({
   url: Schema.String,

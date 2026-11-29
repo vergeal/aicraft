@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
-import { useMemo } from "react"
+import { useMemo, useEffect, useState } from "react"
 import { Button } from "@aicraft/ui/button"
 import { Tabs } from "@aicraft/ui/tabs"
 import { IconButton } from "@aicraft/ui/icon-button"
@@ -8,7 +8,7 @@ import { Icon } from "@aicraft/ui/icon"
 import { Tooltip } from "@aicraft/ui/tooltip"
 import { Keybind } from "@aicraft/ui/keybind"
 import { uuid } from "@aicraft/util/uuid"
-import { createKeyed, usePlugin, usePanel, type MountedSession, type SessionScreen } from "@aicraft/aix/gui"
+import { useKeyed, usePlugin, usePanel, type MountedSession, type SessionScreen } from "@aicraft/aix/gui"
 import type { TerminalModel } from "./model"
 import { TerminalTab } from "./tab"
 import { Terminal } from "./terminal"
@@ -22,7 +22,6 @@ import {
   transitionSurface,
   type SurfaceEvent,
 } from "./surface-machine"
-
 /**
  * The routed session's terminals. In the side region each terminal is its own strip tab and `tab` names the one to
  * show; the narrow-screen view has no strip, so it lists the terminals in its own tabs.
@@ -70,7 +69,7 @@ export default function TerminalPanel(props: {
   useEffect(() => {
     return () => terminal.cancelFocus()
   }, [])
-  const [surfaceState, setSurfaceState] = createSignal(initialSurfaceState)
+  const [surfaceState, setSurfaceState] = useState(initialSurfaceState)
   const dispatch = (event: SurfaceEvent) => {
     const previous = surfaceState
     const next = transitionSurface(previous, event)
@@ -80,7 +79,7 @@ export default function TerminalPanel(props: {
   const newTerminalKeybind = useMemo(() => [...keybinds.keybind("terminal.new")], [])
 
   // Focuses the shown terminal once the panel is visible and a focus request names it.
-  createKeyed(
+  useKeyed(
     () => {
       const id = active()
       return opened() && id ? terminal.focusRequest(id) : undefined
@@ -108,7 +107,7 @@ export default function TerminalPanel(props: {
 
   // Mounts the terminals the session shows, and their sockets, through the surface machine. The narrow-screen view also
   // creates the first terminal of a session it finds empty.
-  createKeyed(
+  useKeyed(
     () => {
       const current = terminal
       return {

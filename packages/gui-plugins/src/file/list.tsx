@@ -1,10 +1,10 @@
 /** @jsxImportSource react */
 import { createFileTreeIconResolver } from "@pierre/trees"
-import { useMemo } from "react"
+import { useMemo, useState } from "react"
 import { createVirtualizer } from "@aicraft/ui/react"
 import { getDirectory, getFilename } from "@aicraft/util/path"
 import type { ChangeKind } from "@aicraft/aix/gui/review"
-import { createKeyed, usePlugin, type MountedSession, type SessionScreen } from "@aicraft/aix/gui"
+import { useKeyed, usePlugin, type MountedSession, type SessionScreen } from "@aicraft/aix/gui"
 import { OpenInAppContextMenuV2, useOpenInApp } from "./open-in-app"
 import { resolveOpenInAppPath } from "./path"
 import { FILE_TREE_ICONS } from "./material-icons"
@@ -71,8 +71,8 @@ export default function SessionFileList(props: {
   const active = () => normalizeFileTreeV2Path(props.active ?? "")
   const highlighted = () => normalizeFileTreeV2Path(props.highlighted ?? "")
   const normalized = useMemo(() => props.files.map(normalizeFileTreeV2Path), [])
-  const [root, setRoot] = createSignal<HTMLDivElement>()
-  const [focused, setFocused] = createSignal<string>()
+  const [root, setRoot] = useState<HTMLDivElement>()
+  const [focused, setFocused] = useState<string>()
   const iconResolver = createFileTreeIconResolver(FILE_TREE_ICONS)
   const spriteSheet = FILE_TREE_ICONS.spriteSheet
   const virtualizer = createVirtualizer<HTMLDivElement, HTMLDivElement>({
@@ -101,7 +101,7 @@ export default function SessionFileList(props: {
   })
 
   // Keeps the highlighted result in the virtualized viewport.
-  createKeyed(
+  useKeyed(
     () => {
       const index = normalized.indexOf(highlighted())
       return index < 0

@@ -1,4 +1,5 @@
-/** @jsxImportSource react */
+import { useState } from "react"
+import { unwrap } from "@aicraft/ui/state"
 import { createRoot, runWithOwner } from "@aicraft/ui/react"
 import { Predicate, Schema } from "effect"
 import {
@@ -8,7 +9,7 @@ import {
   type PersistentPtyInfo,
 } from "@aicraft/client"
 import {
-  createKeyed,
+  useKeyed,
   type Layout,
   type Persisted,
   type ServerRef,
@@ -37,7 +38,7 @@ import {
   transitionFocus,
   type FocusRequestEvent,
 } from "./focus-machine"
-
+/** @jsxImportSource react */
 // The keys terminals were stored under before they lived on the server. Their PTY ids no longer exist anywhere.
 const LEGACY = {
   key: "terminals",
@@ -85,7 +86,7 @@ export function createTerminalModel(input: {
       servers: {},
     },
   })
-  const [focus, setFocus] = createSignal(initialFocusState)
+  const [focus, setFocus] = useState(initialFocusState)
   const sessions = new Map<string, SessionRef>()
   const handles = new Map<string, ReturnType<typeof handle>>()
   const selected = new Map<string, Persisted<typeof Selected.Type>>()
@@ -565,7 +566,7 @@ function settled(session: SessionRef, owner: Owner | null) {
   return new Promise<void>((resolve) =>
     createRoot(
       (dispose) =>
-        createKeyed(
+        useKeyed(
           () => !session.pending,
           () => {
             dispose()

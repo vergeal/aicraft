@@ -58,6 +58,5 @@ export default {
   "setup.plugins.prompt":
     "帮我在 AI Craft 的全局配置里添加一个插件。先问我想实现什么，再推荐一个合适的插件并添加进去。",
   "setup.skills": "用 AI Craft 新建技能",
-  "setup.skills.prompt":
-    "帮我在 AI Craft 的全局配置里编写一个新技能。先问我要教你些什么，然后写出它的 SKILL.md。",
+  "setup.skills.prompt": "帮我在 AI Craft 的全局配置里编写一个新技能。先问我要教你些什么，然后写出它的 SKILL.md。",
 }

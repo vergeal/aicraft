@@ -1,6 +1,5 @@
 import { expect, test } from "bun:test"
 import { globalConfigDirectory, serviceConfigFile } from "./config-file"
-
 const global = "/home/kit/.config/aicraft/aicraft.jsonc"
 
 const project = "/work/acme/.aicraft/aicraft.jsonc"

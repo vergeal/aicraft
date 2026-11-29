@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { showToast } from "@aicraft/ui/toast"
-import { Suspense, lazy } from "react"
+import { Suspense, lazy, useEffect } from "react"
 import { MenuItem, Server, Style, type ServerEntry, type ServerState, type Plugin } from "@aicraft/aix/gui"
 import { onIdle } from "@aicraft/aix/gui/builtin"
 import { Wsl, type WslServerItem } from "./contract"

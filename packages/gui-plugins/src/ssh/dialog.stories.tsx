@@ -3,6 +3,7 @@ import { Button } from "@aicraft/ui/button"
 import { useDialog } from "@aicraft/ui/context/dialog"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { useEffect } from "react"
+import { replace } from "@aicraft/ui/state"
 import {
   DialogSsh,
   HomeProjectsView,

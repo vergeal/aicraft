@@ -1,14 +1,14 @@
 /** @jsxImportSource react */
 import { showToast } from "@aicraft/ui/toast"
-import { JSX, Suspense, lazy, useMemo } from "react"
+import { JSX, Suspense, lazy, useMemo, useEffect } from "react"
 import { createRoot } from "@aicraft/ui/react"
-import { Command, createKeyed, MenuItem, Server, Style, type ServerEntry, type Plugin } from "@aicraft/aix/gui"
+import { Command, useKeyed, MenuItem, Server, Style, type ServerEntry, type Plugin } from "@aicraft/aix/gui"
 import { onIdle } from "@aicraft/aix/gui/builtin"
 import { Ssh, type SshItem } from "./contract"
 import { SshCover, type SshOffer } from "./cover"
-import type definition from "./index"
 import { sshName, sshServerState } from "./name"
 import { createSshController } from "./state"
+import type definition from "./index"
 const loadDialog = () => import("./dialog")
 const setup: Plugin.Setup<typeof definition> = (ctx) => {
   // SSH lives in the desktop main process.
@@ -48,7 +48,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
           signal.addEventListener("abort", done, {
             once: true,
           })
-          createKeyed(() => ipc().status !== "active" || (state()?.revision ?? 0) >= revision, done)
+          useKeyed(() => ipc().status !== "active" || (state()?.revision ?? 0) >= revision, done)
         }),
       ),
     error: () =>
@@ -197,7 +197,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
 
   // Challenges of an attempt started without its dialog open one of their own. The attempt holds the dialog while its
   // chunk loads, and a chunk that fails to load ends the attempt.
-  createKeyed(
+  useKeyed(
     () => (dialog.active() ? undefined : ssh.dialog.next()),
     (target) => {
       const id = target.item.config.id

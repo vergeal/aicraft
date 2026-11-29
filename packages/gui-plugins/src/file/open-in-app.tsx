@@ -1,8 +1,8 @@
-/** @jsxImportSource react */
 import { createPortal } from "react-dom"
 import { clsx } from "clsx"
-import { JSX, useMemo } from "react"
-import { ParentProps, createStore } from "@aicraft/ui/react"
+import { JSX, useMemo, useEffect, useState } from "react"
+import { produce } from "immer"
+import { ParentProps } from "@aicraft/ui/react"
 import { AppIcon } from "@aicraft/ui/app-icon"
 import { Icon } from "@aicraft/ui/icon"
 import { Menu } from "@aicraft/ui/menu"
@@ -10,17 +10,11 @@ import { Loader } from "@aicraft/ui/loader"
 import { SplitButton, SplitButtonAction, SplitButtonMenuTrigger } from "@aicraft/ui/split-button"
 import { showToast } from "@aicraft/ui/toast"
 import { Tooltip } from "@aicraft/ui/tooltip"
-import {
-  createLatest,
-  usePlugin,
-  type Context,
-  type OS,
-  type MountedSession,
-  type SessionScreen,
-} from "@aicraft/aix/gui"
+import { useLatest, usePlugin, type Context, type OS, type MountedSession, type SessionScreen } from "@aicraft/aix/gui"
 import type { OpenApp } from "./apps"
 import { useShared, type OpenRequest } from "./context"
 import { openInAppParentPath } from "./path"
+/** @jsxImportSource react */
 const MAC_OPEN_APPS = [
   {
     id: "vscode",
@@ -203,7 +197,7 @@ export function useOpenInApp(input: { session: MountedSession; path: () => strin
   }
 
   // Which of the OS's apps are installed; none are listed until the check answers.
-  const installed = createLatest(
+  const installed = useLatest(
     () => desktop && apps,
     (list) =>
       Promise.all(list.map((app) => checkAppExists(app.openWith).then((ok) => [app.id, ok] as const))).then(
@@ -225,22 +219,27 @@ export function useOpenInApp(input: { session: MountedSession; path: () => strin
         })),
     ] as const
   }, [fileManager, apps])
-  const [menu, setMenu] = createStore({
+  const [menu, setMenu] = useState(() => ({
     open: false,
-  })
-  const [local, setLocal] = createStore<{
+  }))
+  const [local, setLocal] = useState<{
     app?: OpenApp
-  }>({})
+  }>(() => ({}))
   const request = input.request ?? {
     app: () => local.app,
-    set: (app: OpenApp | undefined) => setLocal("app", app),
+    set: (app: OpenApp | undefined) =>
+      setLocal((local) =>
+        produce(local, (draft) => {
+          draft.app = app
+        }),
+      ),
   }
   const canOpen = useMemo(
     () =>
       !!desktop &&
       input.session.server.local &&
-      !input.path().startsWith("skill://") &&
-      !input.path().startsWith("/builtin/"),
+      !input.path.startsWith("skill://") &&
+      !input.path.startsWith("/builtin/"),
     [],
   )
   const current = useMemo(
@@ -259,7 +258,7 @@ export function useOpenInApp(input: { session: MountedSession; path: () => strin
     if (!options.some((item) => item.id === app)) return
     shared.app?.set(app)
   }
-  const openPath = (app: OpenApp | "finder", target = input.path(), reveal = false) => {
+  const openPath = (app: OpenApp | "finder", target = input.path, reveal = false) => {
     if (opening || !canOpen || !desktop) return
     if (!target) return
     const item = options.find((o) => o.id === app)
@@ -277,7 +276,7 @@ export function useOpenInApp(input: { session: MountedSession; path: () => strin
         request.set(undefined)
       })
   }
-  const copyPath = (target = input.path()) => {
+  const copyPath = (target = input.path) => {
     if (!target) return
     navigator.clipboard
       .writeText(target)
@@ -469,8 +468,8 @@ export function OpenInAppContextMenuV2(
 ) {
   const state = props.state
   if (!state) return props.children
-  const [open, setOpen] = createSignal(false)
-  const [path, setPath] = createSignal("")
+  const [open, setOpen] = useState(false)
+  const [path, setPath] = useState("")
   let hoveredRow: HTMLElement | undefined
   const clearHover = () => {
     if (!hoveredRow) return

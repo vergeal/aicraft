@@ -82,7 +82,14 @@ export function layout<Key>(
     let next = index + 1
     while (next < scaled.length) {
       const candidate = [...row, scaled[next]!].map((item) => item.area)
-      if (worst(candidate, shorter) > worst(row.map((item) => item.area), shorter)) break
+      if (
+        worst(candidate, shorter) >
+        worst(
+          row.map((item) => item.area),
+          shorter,
+        )
+      )
+        break
       row.push(scaled[next]!)
       next++
     }

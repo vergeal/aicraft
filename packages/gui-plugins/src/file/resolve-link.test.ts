@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test"
 import { checkFileLinkExists, findFileLink, parseFileLink } from "./resolve-link"
-
 const workspaceFiles = [
   "src/index.ts",
   "packages/app/src/index.ts",

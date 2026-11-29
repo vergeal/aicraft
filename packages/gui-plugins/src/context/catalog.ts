@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { useMemo } from "react"
 import { Accessor } from "@aicraft/ui/react"
-import { createKeyed, type MountedSession } from "@aicraft/aix/gui"
+import { useKeyed, type MountedSession } from "@aicraft/aix/gui"
 const location = (session: MountedSession) =>
   session.directory
     ? {
@@ -40,7 +40,7 @@ export function syncCatalog(session: Accessor<MountedSession>, active: Accessor<
   )
 
   // Loads again when the server reconnects or is replaced, and when another session's directory is routed.
-  createKeyed(
+  useKeyed(
     target,
     (current) =>
       void (async () => {

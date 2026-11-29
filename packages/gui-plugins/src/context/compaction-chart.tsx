@@ -1,9 +1,8 @@
 /** @jsxImportSource react */
-import { useEffect, useMemo } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { lastAssistantWithUsage } from "@aicraft/client/solid"
 import { usePlugin, type MountedSession } from "@aicraft/aix/gui"
 import { catalogModel } from "./catalog"
-
 /**
  * The compaction sawtooth: the prompt size of every finished step against the model's context window, drawn since
  * the session's last undo boundary. A completed compaction is a vertical rule; the step right after one shows the
@@ -35,19 +34,19 @@ export function CompactionChart(props: {
   const ctx = usePlugin()
   // The rule the pointer is over. A native SVG `<title>` waits out the browser's own tooltip delay, so
   // the hint is drawn here instead: it appears on pointerenter, with no dwell.
-  const [hovered, setHovered] = createSignal<number | undefined>()
+  const [hovered, setHovered] = useState<number | undefined>()
 
   // The side panel is resizable, so the geometry follows the container's real width instead of a fixed viewBox
   // scale, which centers and letterboxes the line once the panel is wider or narrower than the fallback.
   let plot: HTMLDivElement | undefined
-  const width = createSignal(INITIAL_WIDTH)
+  const [width, setWidth] = useState(INITIAL_WIDTH)
   useEffect(() => {
-    if (plot) width[1](plot.clientWidth)
+    if (plot) setWidth(plot.clientWidth)
   }, [])
   createResizeObserver(
     () => plot,
     () => {
-      if (plot) width[1](plot.clientWidth)
+      if (plot) setWidth(plot.clientWidth)
     },
   )
 
@@ -62,7 +61,7 @@ export function CompactionChart(props: {
     const values = props.points
     const last = values.length - 1
     if (last < 1) return
-    const full = width[0]()
+    const full = width
     const ceiling = limit
     const tokens = values.map((point) => point.tokens)
     // Without a catalog limit the fill level is unknown; scale to the data instead of a false occupancy.
@@ -84,7 +83,7 @@ export function CompactionChart(props: {
     }
   }, [limit])
   useEffect(() => {
-    return () => width[1](INITIAL_WIDTH)
+    return () => setWidth(INITIAL_WIDTH)
   }, [])
   return (
     geometry && (

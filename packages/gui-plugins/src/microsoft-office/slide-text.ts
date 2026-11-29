@@ -1,6 +1,5 @@
 import { Option, Schema } from "effect"
 import { inspectPresentation, type DeckSnapshot } from "@betteroffice/pptx"
-
 /** A text style a deck draws with. */
 export type FontStyle = { readonly bold: boolean; readonly italic: boolean }
 

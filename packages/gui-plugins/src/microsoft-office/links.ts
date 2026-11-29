@@ -1,5 +1,4 @@
 import type { WordLink } from "./word-protocol"
-
 /** The schemes the host opens outside the app; it refuses any other, such as `javascript:`, `file:` or `tel:`. */
 const schemes = ["http:", "https:", "mailto:"]
 

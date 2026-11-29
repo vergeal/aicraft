@@ -3,7 +3,6 @@ import { clsx } from "clsx"
 import { JSX } from "react"
 import { FileIcon } from "@aicraft/ui/file-icon"
 import { getFilename } from "@aicraft/util/path"
-
 /** A file tab's trigger content. The selected tab's icon colour comes from the tab CSS. */
 export function FileVisual(props: { path: string; temporary?: boolean; notFound?: boolean }): JSX.Element {
   return (

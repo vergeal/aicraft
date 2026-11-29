@@ -5,7 +5,6 @@ import { abortError, type Cdp } from "./cdp"
 import type { BrowserFiles } from "./files"
 import type { Diagnostics } from "./diagnostics"
 import type { Shared } from "./page-shared"
-
 /** One element a snapshot or a user pick named. */
 export type Element = { backendID: number; frameID: string; sessionID?: string }
 

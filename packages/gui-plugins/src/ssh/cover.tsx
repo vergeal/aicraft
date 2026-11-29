@@ -3,10 +3,9 @@ import { Button } from "@aicraft/ui/button"
 import { useDialog } from "@aicraft/ui/context/dialog"
 import { Icon } from "@aicraft/ui/icon"
 import { Loader } from "@aicraft/ui/loader"
-import { createKeyed, usePlugin } from "@aicraft/aix/gui"
+import { useKeyed, usePlugin } from "@aicraft/aix/gui"
 import { sshName } from "./name"
 import type { SshController } from "./state"
-
 /** The visit to a routed tab in which authentication was offered. Shared by the window's covers. */
 export type SshOffer = {
   visit: object | undefined
@@ -19,7 +18,7 @@ export function SshCover(props: { id: string; visit: object; ssh: SshController;
   // Offer authentication once per visit to a tab. Cancelling must not immediately reopen the prompt, and a sign-in
   // requested again after the server was ready (a new cover) shows the Authenticate button without a dialog.
   // Background hosts never open a dialog here. A new object for each change, so every change is considered.
-  createKeyed(
+  useKeyed(
     () => {
       const current = item()
       if (current?.stage !== "authentication" || current.authenticatingElsewhere || dialog.active) return

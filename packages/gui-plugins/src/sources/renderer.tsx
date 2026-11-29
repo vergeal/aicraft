@@ -1,12 +1,11 @@
 /** @jsxImportSource react */
-import { Suspense, lazy, useMemo } from "react"
+import { Suspense, lazy, useMemo, useEffect } from "react"
 import { turnMessages, turnSources } from "@aicraft/session-ui/sources"
 import { sourcesExperiment } from "@aicraft/session-ui/sources/experiment"
 import { SourcesTitle } from "@aicraft/session-ui/sources/title"
-import { createKeyed, LinkHandler, Panel, type MountedSession, type PanelTab, type Plugin } from "@aicraft/aix/gui"
-import type Sources from "./index"
+import { useKeyed, LinkHandler, Panel, type MountedSession, type PanelTab, type Plugin } from "@aicraft/aix/gui"
 import { onIdle } from "@aicraft/aix/gui/builtin"
-
+import type Sources from "./index"
 /**
  * The Sources experiment's side panel: one transient tab per turn, keyed by the user message that opened it. The
  * timeline's sources chip opens it with a link whose origin is this plugin and whose href is that message's ID.
@@ -24,7 +23,7 @@ const setup: Plugin.Setup<typeof Sources> = (ctx) => {
   const tabs = new Map<string, Map<string, PanelTab>>()
 
   // Drops the tab objects of sessions whose shell tab closed.
-  createKeyed(
+  useKeyed(
     () => [...ctx.sessions.list().map((session) => session.key), ctx.sessions.current()?.key].join("\u0000"),
     () => {
       const keep = new Set([...ctx.sessions.list().map((session) => session.key), ctx.sessions.current()?.key])

@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test"
 import { consumeTerminalMetaKey, terminalKeyInput } from "./terminal-key-event"
-
 function keyEvent(init: KeyboardEventInit) {
   return new KeyboardEvent("keydown", { cancelable: true, ...init })
 }
@@ -8,7 +7,9 @@ function keyEvent(init: KeyboardEventInit) {
 describe("terminalKeyEvent", () => {
   test("maps unmodified Command+Backspace to line kill", () => {
     expect(terminalKeyInput(keyEvent({ key: "Backspace", code: "Backspace", metaKey: true }))).toBe("\x15")
-    expect(terminalKeyInput(keyEvent({ key: "Backspace", code: "Backspace", metaKey: true, shiftKey: true }))).toBeUndefined()
+    expect(
+      terminalKeyInput(keyEvent({ key: "Backspace", code: "Backspace", metaKey: true, shiftKey: true })),
+    ).toBeUndefined()
   })
 
   test("consumes printable Command chords but leaves physical paste and copy to ghostty-web", () => {
@@ -24,7 +25,11 @@ describe("terminalKeyEvent", () => {
     expect(consumeTerminalMetaKey(keyEvent({ key: "ؤ", code: "KeyC", metaKey: true }))).toBe(false)
 
     let pasted = 0
-    expect(consumeTerminalMetaKey(keyEvent({ key: "v", code: "Period", metaKey: true }), { paste: () => void (pasted += 1) })).toBe(true)
+    expect(
+      consumeTerminalMetaKey(keyEvent({ key: "v", code: "Period", metaKey: true }), {
+        paste: () => void (pasted += 1),
+      }),
+    ).toBe(true)
     expect(pasted).toBe(1)
 
     expect(consumeTerminalMetaKey(keyEvent({ key: "c", code: "KeyI", metaKey: true }), { copy: () => true })).toBe(true)

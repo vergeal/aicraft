@@ -8,7 +8,6 @@ import type { TerminalSession } from "./model"
 import { terminalTabLabel } from "./title"
 import { focusTerminalById } from "./focus"
 import { createInlineRename } from "./inline-rename"
-
 /** A terminal's tab in the narrow-screen view. Without `rename` the terminal cannot be renamed. */
 export function TerminalTab(props: {
   terminal: PersistentPtyInfo

@@ -1,6 +1,5 @@
 import { afterEach, expect, setSystemTime, test } from "bun:test"
 import { memoryRecord } from "./memory-record"
-
 afterEach(() => setSystemTime())
 
 test("JSONL correlates renderer heaps and OS memory by pid, with explicit units and unavailable values", () => {

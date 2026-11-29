@@ -2,7 +2,7 @@
 import { useMutation } from "@tanstack/react-query"
 import { useMemo } from "react"
 import { Accessor } from "@aicraft/ui/react"
-import { createKeyed, type IpcClient } from "@aicraft/aix/gui"
+import { useKeyed, type IpcClient } from "@aicraft/aix/gui"
 import type { Wsl, WslInstalledDistro, WslServersState } from "./contract"
 import {
   addServerProbePlan,
@@ -59,7 +59,7 @@ export function useWslAddServerProbes(input: {
   }, [])
 
   // Asks main to probe; its answer arrives as a new state.
-  createKeyed(next, (command) => probe.mutate(command))
+  useKeyed(next, (command) => probe.mutate(command))
   return {
     probingAddable: () => probe.isPending && probe.variables?.kind === "addable",
     resetProbeFailure: () => gate.reset(),

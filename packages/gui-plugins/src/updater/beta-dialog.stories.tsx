@@ -1,4 +1,5 @@
-/** @jsxImportSource react */
+import { useState } from "react"
+import { merge } from "@aicraft/ui/state"
 import { Button } from "@aicraft/ui/button"
 import { useDialog } from "@aicraft/ui/context/dialog"
 import { Option } from "effect"
@@ -6,6 +7,7 @@ import { SettingsPanel } from "../../../stories/mocks/gui-plugins/settings-page"
 import { DialogBetaNotes } from "./beta-dialog"
 import { BetaNotesView } from "./beta-page"
 import { sliceBetaNotes, type EmbeddedNotes } from "./beta-notes"
+/** @jsxImportSource react */
 type Author = {
   name: string
   login?: string
@@ -160,7 +162,7 @@ const offline = (picked: typeof commits): typeof commits =>
 // View all opens the What's new page in place of the story, as the app opens it in Settings.
 function Fixture(props: { picked: typeof commits; previous?: string; previousCommit?: string }) {
   const dialog = useDialog()
-  const [page, setPage] = createSignal(false)
+  const [page, setPage] = useState(false)
   const notes = Option.getOrThrow(sliceBetaNotes(embedded(props.picked), props.previousCommit ?? sha(999)))
   const open = () =>
     dialog.show(() => (

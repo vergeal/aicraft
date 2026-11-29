@@ -1,6 +1,5 @@
 import { Schema } from "effect"
 import { Ipc } from "@aicraft/aix/gui"
-
 /**
  * Turns on remote access and keeps this machine's display awake while another device uses it. The window asks the
  * local server for its remote address and pairing codes through its own `ServerRef`; remote access, which changes

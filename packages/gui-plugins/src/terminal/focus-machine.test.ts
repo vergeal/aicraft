@@ -7,7 +7,6 @@ import {
   type FocusRequestEvent,
   type FocusState,
 } from "./focus-machine"
-
 const replay = (events: readonly FocusRequestEvent[], state: FocusState = initialFocusState) =>
   events.reduce(transitionFocus, state)
 

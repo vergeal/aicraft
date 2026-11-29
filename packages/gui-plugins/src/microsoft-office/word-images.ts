@@ -1,6 +1,5 @@
 import type { ImageResolver } from "@betteroffice/docx/layout/render"
 import type { YrsMediaSource } from "@betteroffice/docx/yrs"
-
 /** An embedded image's source, which names a part of the package the session reads. */
 const mediaToken = /^media:(0|[1-9]\d*)$/u
 

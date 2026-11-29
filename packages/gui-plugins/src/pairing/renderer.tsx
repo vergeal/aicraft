@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { Suspense, lazy } from "react"
+import { Suspense, lazy, useEffect } from "react"
 import { Command, SettingsPage, type Plugin } from "@aicraft/aix/gui"
 import { onIdle } from "@aicraft/aix/gui/builtin"
 import { Pairing } from "./contract"

@@ -4,7 +4,6 @@ import { Schema } from "effect"
 import { builtinMainContext } from "@aicraft/aix/gui/builtin"
 import type { Plugin } from "@aicraft/aix/gui/main"
 import { Pairing } from "./contract"
-
 /** The display sleep blocker this instance holds, if any. */
 type Blocker = { id?: number }
 

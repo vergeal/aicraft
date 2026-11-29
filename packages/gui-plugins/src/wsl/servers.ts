@@ -11,7 +11,6 @@ import {
   type WslMachineEvent,
 } from "./machine"
 import type { WslCliBuild, WslRuntime } from "./runtime"
-
 type RunningSidecar = {
   stop: () => Promise<void>
   onExit: (cb: (code: number | null, signal: NodeJS.Signals | null) => void) => void

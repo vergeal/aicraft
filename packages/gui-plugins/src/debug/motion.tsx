@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { createPortal } from "react-dom"
 import { clsx } from "clsx"
-import { useEffect, useMemo } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { createRemoteControls, type ControlDescriptor, type State, type Value } from "knobs"
 import { KnobsPanel } from "knobs/react"
 import { Icon } from "@aicraft/ui/icon"
@@ -21,7 +21,6 @@ import {
 } from "@aicraft/ui/motion-tuning-features"
 import { applyMotion } from "@aicraft/ui/motion-tuning-fields"
 import { usePlugin } from "@aicraft/aix/gui"
-
 // Where the panel was dragged to, as an offset from its bottom-right home, its width, and the feature it last showed;
 // kept per device.
 const key = "aicraft.motion.panel"
@@ -48,12 +47,12 @@ export default function Motion(props: { title: string; onClose: () => void }) {
     x: saved.x,
     y: saved.y,
   }
-  const [width, setWidth] = createSignal(saved.width)
-  const [selected, setSelected] = createSignal(saved.feature)
-  const [pushed, setPushed] = createSignal(false)
-  const [stack, setStack] = createSignal<HTMLDivElement>()
+  const [width, setWidth] = useState(saved.width)
+  const [selected, setSelected] = useState(saved.feature)
+  const [pushed, setPushed] = useState(false)
+  const [stack, setStack] = useState<HTMLDivElement>()
   // The registry isn't reactive; this ticks on every registration and edit, including the debug bar's.
-  const [live, setLive] = createSignal(0)
+  const [live, setLive] = useState(0)
   useEffect(() => {
     return motionTuning.subscribe(() => setLive((value) => value + 1))
   }, [])
@@ -260,7 +259,9 @@ export default function Motion(props: { title: string; onClose: () => void }) {
     feature() && <FeaturePage feature={feature()} live={live} back={wide() ? undefined : back} onFocus={focus} />
   return createPortal(
     <div
-      ref={(el) => { if (el) container = el }}
+      ref={(el) => {
+        if (el) container = el
+      }}
       className="pointer-events-auto fixed bottom-10 right-3 z-50 flex h-[min(600px,calc(100vh-6rem))] flex-col overflow-hidden rounded-[10px] border border-v2-border-border-muted bg-v2-background-bg-base text-v2-text-text-base shadow-[var(--v2-elevation-floating)]"
       style={{
         width: `${width}px`,
@@ -331,7 +332,7 @@ function FeaturePage(props: {
   // knobs fixes a store's presets when it's made, so a new store is made whenever the rows, the mode or the replays
   // change.
   const rows = useMemo(() => {
-    props.live()
+    props.live
     return {
       feature: props.feature,
       mode: props.feature.modes.find((item) => item.value),
@@ -431,7 +432,7 @@ function FeatureKnobs(props: {
     item === toggle ? descriptor(item, group, ctx.t("motion.enabled")) : descriptor(item, group, item.label, off),
   )
   const values = () => {
-    props.live()
+    props.live
     return Object.fromEntries(knobs.map((item) => [item.id, item.value]))
   }
   const set = (key: string, value: Value | null) => {

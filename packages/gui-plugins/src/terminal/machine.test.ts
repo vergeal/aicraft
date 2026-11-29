@@ -12,7 +12,6 @@ import {
   type State,
   type Transition,
 } from "./machine"
-
 const info = (id: string, title = id): PersistentPtyInfo => ({
   id,
   title,

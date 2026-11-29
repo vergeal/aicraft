@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test"
 import { terminalWriter } from "./writer"
-
 const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
 
 describe("terminalWriter", () => {

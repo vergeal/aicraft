@@ -1,9 +1,10 @@
-/** @jsxImportSource react */
+import { useState } from "react"
 import { clsx } from "clsx"
 import { Effect, Option, Predicate, Schema } from "effect"
 import { Button } from "@aicraft/ui/button"
 import { Dialog } from "@aicraft/ui/dialog"
 import { usePlugin, type DialogHandle, type SetupContext } from "@aicraft/aix/gui"
+/** @jsxImportSource react */
 import type definition from "./index"
 const CHANGELOG_URL = "https://opencode.ai/changelog.json"
 type Highlight = {
@@ -183,7 +184,7 @@ function sliceHighlights(
 }
 function DialogReleaseNotes(props: { highlights: Highlight[]; dialog: DialogHandle }) {
   const ctx = usePlugin<typeof definition>()
-  const [index, setIndex] = createSignal(0)
+  const [index, setIndex] = useState(0)
   const total = () => props.highlights.length
   const last = () => Math.max(0, total() - 1)
   const feature = () => props.highlights[index] ?? props.highlights[last()]

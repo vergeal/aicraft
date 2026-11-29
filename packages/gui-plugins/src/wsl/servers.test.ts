@@ -3,7 +3,6 @@ import { spawn, type ChildProcess } from "node:child_process"
 import type { WslServerConfig } from "./contract"
 import type { WslRuntime } from "./runtime"
 import { createWslServersController } from "./servers"
-
 // SAFETY: these tests never need WSL; the CLI checks that call into it fail, and the controller only logs that.
 const runtime = {} as WslRuntime
 

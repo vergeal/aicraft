@@ -3,13 +3,13 @@ import { Button } from "@aicraft/ui/button"
 import { Dialog, DialogBody, DialogHeader, DialogTitleGroup } from "@aicraft/ui/dialog"
 import { Loader } from "@aicraft/ui/loader"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { useMemo } from "react"
+import { useMemo, useEffect, useState } from "react"
 import { Accessor } from "@aicraft/ui/react"
 import { renderSVG } from "@aicraft/util/qr"
 import { usePlugin, type Live, type IpcClient } from "@aicraft/aix/gui"
 import type { Pairing } from "./contract"
-import type definition from "./index"
 import { remoteAddress } from "./remote"
+import type definition from "./index"
 type Client = IpcClient<typeof Pairing.spec>
 
 /**
@@ -254,8 +254,8 @@ function DialogPairing(props: {
   }))
 
   // The countdown is the only clock on the page.
-  const [now, setNow] = createSignal(Date.now())
-  const clock = setInterval(() => setNow(Date.now()), 1000)
+  const [now, setNow] = useState(Date.now)
+  const clock = setInterval(() => setNow(Date.now), 1000)
   useEffect(() => {
     return () => clearInterval(clock)
   }, [])

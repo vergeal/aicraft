@@ -1,8 +1,7 @@
 /** @jsxImportSource react */
 import { createPortal } from "react-dom"
 import { clsx } from "clsx"
-import * as Popover from "@radix-ui/react-popover"
-import { JSX, useEffect, useMemo } from "react"
+import { JSX, useEffect, useMemo, useState } from "react"
 import { checksum } from "@aicraft/util/encode"
 import { Icon } from "@aicraft/ui/icon"
 import { IconButton } from "@aicraft/ui/icon-button"
@@ -16,12 +15,13 @@ import { File } from "@aicraft/session-ui/file"
 import { Markdown } from "@aicraft/session-ui/markdown"
 import type { SessionMessageAssistant, SessionMessageInfo } from "@aicraft/client/promise"
 import { lastAssistantWithUsage } from "@aicraft/client/solid"
-import { createKeyed, usePlugin, type MountedSession } from "@aicraft/aix/gui"
+import { useKeyed, usePlugin, type MountedSession } from "@aicraft/aix/gui"
 import { catalogModel, syncCatalog } from "./catalog"
 import { createCNY, createCostAmount, createUSD, flashCostBreakdown, flashCostCNY, flashPrice } from "./cost"
 import { fetchSessionExport, sessionExportFilename } from "./export"
 import { createSessionContextFormatter } from "./format"
 import { CompactionChart } from "./compaction-chart"
+import * as Popover from "@radix-ui/react-popover"
 import ContextAssembly from "./assembly"
 
 /** A finished step carries the usage the ledger prices; steps still streaming are left out. */
@@ -274,14 +274,14 @@ function RawMessage(props: {
 function Sparkline(props: { rates: readonly number[]; baseline: number | undefined }) {
   // The stats tile is a grid cell, so the line follows the cell's real width instead of a fixed 120px.
   let plot: HTMLDivElement | undefined
-  const width = createSignal(120)
+  const [width, setWidth] = useState(120)
   useEffect(() => {
-    if (plot) width[1](plot.clientWidth)
+    if (plot) setWidth(plot.clientWidth)
   }, [])
   createResizeObserver(
     () => plot,
     () => {
-      if (plot) width[1](plot.clientWidth)
+      if (plot) setWidth(plot.clientWidth)
     },
   )
   const geometry = useMemo(() => {
@@ -291,7 +291,7 @@ function Sparkline(props: { rates: readonly number[]; baseline: number | undefin
     const max = Math.max(...values)
     const min = Math.min(...values)
     const span = Math.max(max - min, 1)
-    const full = width[0]()
+    const full = width
     const height = 26
     const y = (value: number) => height - ((value - min) / span) * (height - 4) - 2
     const points = rates
@@ -395,9 +395,9 @@ export default function SessionContextTab(props: { session: MountedSession }) {
 
   // The raw transcript lists every loaded message, one accordion item each. A collapsed `<details>` still renders its
   // subtree, so each cached session view kept a full copy of it while the reader never saw it.
-  const [rawOpen, setRawOpen] = createSignal(false)
+  const [rawOpen, setRawOpen] = useState(false)
   const rawPage = 50
-  const rawShown = createSignal(rawPage)
+  const [rawShown, setRawShown] = useState(rawPage)
   const formatter = useMemo(() => createSessionContextFormatter(i18n.locale()), [])
   const cny = useMemo(() => createCNY(i18n.locale()), [])
   const usd = useMemo(() => createUSD(i18n.locale()), [])
@@ -440,37 +440,37 @@ export default function SessionContextTab(props: { session: MountedSession }) {
       success: all.length ? Math.round(((all.length - failed) / all.length) * 100) : 100,
     }
   }, [steps])
-  const filter = createSignal<"all" | "failed" | "slow">("all")
+  const [filter, setFilter] = useState<"all" | "failed" | "slow">("all")
 
   // One row per call, and a long session has hundreds. Render the newest page first and let the reader pull the
   // rest, so opening the panel never builds the whole table at once.
   const callsPage = 10
-  const callsShown = createSignal(callsPage)
+  const [callsShown, setCallsShown] = useState(callsPage)
   const revealCalls = (mode: "all" | "failed" | "slow") => {
-    filter[1](mode)
-    callsShown[1](callsPage)
+    setFilter(mode)
+    setCallsShown(callsPage)
   }
   const shownCalls = useMemo(() => {
-    const mode = filter[0]()
+    const mode = filter
     if (mode === "failed") return calls.filter((step) => step.failed)
     if (mode === "slow") return calls.filter((step) => (step.duration ?? 0) >= 10_000)
     return calls
   }, [calls])
-  const openCall = createSignal<string>()
-  const toggleCall = (id: string) => openCall[1](openCall[0]() === id ? undefined : id)
+  const [openCall, setOpenCall] = useState<string>()
+  const toggleCall = (id: string) => setOpenCall(openCall === id ? undefined : id)
 
   // The side panel is resizable, so the call table measures the row it actually has and
   // hides columns in order of how little they cost the reader, instead of trusting a
   // fixed template that clips every token count once the panel narrows.
   let callTable: HTMLDivElement | undefined
-  const callWidth = createSignal(0)
+  const [callWidth, setCallWidth] = useState(0)
   createResizeObserver(
     () => callTable,
     () => {
-      if (callTable) callWidth[1](callTable.clientWidth)
+      if (callTable) setCallWidth(callTable.clientWidth)
     },
   )
-  const callLayout = useMemo(() => callColumnsAt(callWidth[0]()), [])
+  const callLayout = useMemo(() => callColumnsAt(callWidth), [])
   const callAmount = useMemo(() => createCostAmount(i18n.locale()), [])
 
   // Amounts carry no currency mark; the column header names it instead, so the same cell
@@ -859,7 +859,7 @@ export default function SessionContextTab(props: { session: MountedSession }) {
   }
 
   // Restores the stored scroll a frame after the messages change; on mount the viewport ref restores it.
-  createKeyed(
+  useKeyed(
     useMemo(
       on(messages, (list) => list, {
         defer: true,
@@ -1110,8 +1110,8 @@ export default function SessionContextTab(props: { session: MountedSession }) {
               type="button"
               className="rounded-full border px-2 py-px text-[11.5px]"
               className={clsx({
-                "border-transparent bg-v2-background-bg-accent text-v2-text-text-contrast": filter[0]() === "all",
-                "border-v2-border-border-muted text-v2-text-text-muted": filter[0]() !== "all",
+                "border-transparent bg-v2-background-bg-accent text-v2-text-text-contrast": filter === "all",
+                "border-v2-border-border-muted text-v2-text-text-muted": filter !== "all",
               })}
               onClick={() => revealCalls("all")}
             >
@@ -1122,8 +1122,8 @@ export default function SessionContextTab(props: { session: MountedSession }) {
               type="button"
               className="rounded-full border px-2 py-px text-[11.5px]"
               className={clsx({
-                "border-transparent bg-v2-background-bg-accent text-v2-text-text-contrast": filter[0]() === "failed",
-                "border-v2-border-border-muted text-v2-text-text-muted": filter[0]() !== "failed",
+                "border-transparent bg-v2-background-bg-accent text-v2-text-text-contrast": filter === "failed",
+                "border-v2-border-border-muted text-v2-text-text-muted": filter !== "failed",
               })}
               onClick={() => revealCalls("failed")}
             >
@@ -1134,8 +1134,8 @@ export default function SessionContextTab(props: { session: MountedSession }) {
               type="button"
               className="rounded-full border px-2 py-px text-[11.5px]"
               className={clsx({
-                "border-transparent bg-v2-background-bg-accent text-v2-text-text-contrast": filter[0]() === "slow",
-                "border-v2-border-border-muted text-v2-text-text-muted": filter[0]() !== "slow",
+                "border-transparent bg-v2-background-bg-accent text-v2-text-text-contrast": filter === "slow",
+                "border-v2-border-border-muted text-v2-text-text-muted": filter !== "slow",
               })}
               onClick={() => revealCalls("slow")}
             >
@@ -1169,8 +1169,8 @@ export default function SessionContextTab(props: { session: MountedSession }) {
             </div>
 
             {shownCalls.length > 0 ? (
-              shownCalls.slice(0, callsShown[0]()).map((call) => {
-                const open = () => openCall[0]() === call.message.id
+              shownCalls.slice(0, callsShown).map((call) => {
+                const open = () => openCall === call.message.id
                 return (
                   <>
                     <button
@@ -1327,14 +1327,14 @@ export default function SessionContextTab(props: { session: MountedSession }) {
               </div>
             )}
 
-            {shownCalls.length > callsShown[0]() && (
+            {shownCalls.length > callsShown && (
               <button
                 type="button"
                 className="flex w-full items-center justify-center gap-1.5 border-t border-v2-border-border-muted px-2.5 py-2 text-[12px] text-v2-text-text-accent hover:bg-v2-overlay-simple-overlay-hover"
-                onClick={() => callsShown[1](callsShown[0]() + callsPage)}
+                onClick={() => setCallsShown(callsShown + callsPage)}
               >
                 {ctx.t("common.loadMore")}
-                <span className="text-v2-text-text-faint">{shownCalls.length - callsShown[0]()}</span>
+                <span className="text-v2-text-text-faint">{shownCalls.length - callsShown}</span>
               </button>
             )}
           </div>
@@ -1476,17 +1476,17 @@ export default function SessionContextTab(props: { session: MountedSession }) {
                 multiple
                 className="max-h-[320px] overflow-y-auto rounded-md border border-v2-border-border-muted"
               >
-                {messages.slice(0, rawShown[0]()).map((message) => (
+                {messages.slice(0, rawShown).map((message) => (
                   <RawMessage message={message} onRendered={restoreScroll} time={formatter.time} />
                 ))}
-                {messages.length > rawShown[0]() && (
+                {messages.length > rawShown && (
                   <button
                     type="button"
                     className="flex w-full items-center justify-center gap-1.5 border-t border-v2-border-border-muted px-2.5 py-2 text-[12px] text-v2-text-text-accent hover:bg-v2-overlay-simple-overlay-hover"
-                    onClick={() => rawShown[1](rawShown[0]() + rawPage)}
+                    onClick={() => setRawShown(rawShown + rawPage)}
                   >
                     {ctx.t("common.loadMore")}
-                    <span className="text-v2-text-text-faint">{messages.length - rawShown[0]()}</span>
+                    <span className="text-v2-text-text-faint">{messages.length - rawShown}</span>
                   </button>
                 )}
               </Accordion>

@@ -5,7 +5,6 @@ import { Wsl } from "./contract"
 import { createWslRuntime } from "./runtime"
 import { createWslServersController, wslServerIdForDistro } from "./servers"
 import { spawnWslSidecar } from "./sidecar"
-
 // A record is kept when it names a distro; an id that is missing or not a non-empty string is derived from the distro.
 const Distro = Schema.Struct({ distro: Schema.NonEmptyString })
 

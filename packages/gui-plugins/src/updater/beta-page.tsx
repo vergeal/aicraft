@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useEffect } from "react"
+import { useEffect, useState } from "react"
 import { Option } from "effect"
 import { Button } from "@aicraft/ui/button"
 import { usePlugin } from "@aicraft/aix/gui"
@@ -93,7 +93,7 @@ function Notes(props: {
 
 /** A row's visual in its control slot, mounted only while the row is near the viewport so off-screen loops stop. */
 function RowVisual(props: { visual: NonNullable<BetaNote["visual"]>; label?: string; watch: Watch }) {
-  const [visible, setVisible] = createSignal(false)
+  const [visible, setVisible] = useState(false)
   let slot!: HTMLDivElement
   useEffect(
     () =>
@@ -105,7 +105,9 @@ function RowVisual(props: { visual: NonNullable<BetaNote["visual"]>; label?: str
   return (
     // Inline, so the host's unlayered control-slot width cannot collapse the space before the visual mounts.
     <div
-      ref={(el) => { if (el) slot = el }}
+      ref={(el) => {
+        if (el) slot = el
+      }}
       data-slot="settings-row-control"
       style={{
         width: "120px",

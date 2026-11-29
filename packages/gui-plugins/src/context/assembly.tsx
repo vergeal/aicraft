@@ -1,13 +1,12 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
-import { JSX, useEffect, useMemo } from "react"
+import { JSX, useEffect, useMemo, useState } from "react"
 import { usePlugin, type MountedSession } from "@aicraft/aix/gui"
 import { useI18n } from "@aicraft/ui/context/i18n"
 import { Icon } from "@aicraft/ui/icon"
 import { SegmentedControl, SegmentedControlItem } from "@aicraft/ui/segmented-control"
 import { Treemap } from "./treemap.js"
 import { RowKey } from "./row-key.js"
-
 /**
  * What the assembly endpoint reports. Kept structural instead of importing the generated client types:
  * the panel only reads these fields, and the endpoint is experimental (it may change shape).
@@ -242,13 +241,13 @@ function toolText(part: Record<string, unknown>): string {
 export default function ContextAssembly(props: { session: MountedSession }) {
   const ctx = usePlugin()
   const i18n = useI18n()
-  const [expandedRows, setExpandedRows] = createSignal(new Set<string>())
+  const [expandedRows, setExpandedRows] = useState(new Set<string>())
   // Every layer starts collapsed: L1 alone is 9 rows and 26 KB of text, which pushed the layers below it
   // out of view before a reader had decided what to look at.
-  const [expandedLayers, setExpandedLayers] = createSignal(new Set<string>())
+  const [expandedLayers, setExpandedLayers] = useState(new Set<string>())
   // L3 can hold hundreds of turns; each layer shows a page at a time.
   const PAGE = 10
-  const [pageSizes, setPageSizes] = createSignal(new Map<string, number>())
+  const [pageSizes, setPageSizes] = useState(new Map<string, number>())
 
   // A completed compaction rebakes the baseline: the epoch advances and L1-L3 change wholesale. Keying
   // the read on that row makes the panel follow it instead of showing the pre-compaction snapshot until
@@ -579,12 +578,12 @@ export default function ContextAssembly(props: { session: MountedSession }) {
    * the question the panel exists for; `detail` is the row-by-row tree a reader drills into. The map is
    * the default so the answer comes before the tooling.
    */
-  const [view, setView] = createSignal<"map" | "detail">("map")
+  const [view, setView] = useState<"map" | "detail">("map")
 
   // The side panel is resizable, so the treemap follows its real width instead of an assumed one: the
   // tiles are laid out in pixels, and a stale width would leave gaps or overflow.
   let map: HTMLDivElement | undefined
-  const [mapWidth, setMapWidth] = createSignal(0)
+  const [mapWidth, setMapWidth] = useState(0)
   useEffect(() => {
     if (map) setMapWidth(map.clientWidth)
   }, [])

@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { persistentPtyFrame } from "@aicraft/client/solid"
 import { terminalConnection, type TerminalFailure } from "./connection"
-
 const info = {
   id: "pty_1",
   title: "zsh",

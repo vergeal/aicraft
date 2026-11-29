@@ -11,7 +11,6 @@ import {
   type PickerState,
   type PickerTransition,
 } from "./picker-machine"
-
 const opened = (sessionKey: string, tabId: string, background = false): PickerEvent => ({
   type: "picker.opened",
   sessionKey,

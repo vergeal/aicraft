@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
+import { useEffect, useState } from "react"
 import { observeReducedMotion, prefersReducedMotion } from "@aicraft/ui/motion"
 import { motionTuning } from "@aicraft/ui/motion-tuning"
-
 // The Extensions submenu's motion (fading in beside its row, gliding between rows and resizing to each list) is off
 // unless this knob is on. Off, the submenu shows, moves and resizes on the frame it changes.
 const toggle = motionTuning.toggle("details.flyout.motion", {
@@ -17,7 +17,7 @@ const toggle = motionTuning.toggle("details.flyout.motion", {
  * inside a component so its listeners end with it. */
 export function createFlyoutMotion() {
   const read = () => toggle() && !prefersReducedMotion()
-  const [motion, setMotion] = createSignal(read())
+  const [motion, setMotion] = useState(read())
   useEffect(() => {
     return motionTuning.subscribe(() => setMotion(read()))
   }, [])

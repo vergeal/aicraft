@@ -1,5 +1,4 @@
 import { pathToFileUrl } from "./path"
-
 const buildDragImage = (target: HTMLElement) => {
   const icon = target.querySelector('[data-component="file-icon"]') ?? target.querySelector("svg")
   const text = target.querySelector("span")

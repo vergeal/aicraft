@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test"
 import { layout } from "./treemap"
-
 const W = 300
 const H = 120
 const area = (tiles: ReturnType<typeof layout>) => tiles.reduce((sum, tile) => sum + tile.width * tile.height, 0)

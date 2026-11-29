@@ -5,7 +5,6 @@ import { Browser } from "@aicraft/plugin-browser/rpc"
 import { BrowserProxy } from "@aicraft/plugin-browser/proxy"
 import { Effect } from "effect"
 import { Base64 } from "effect/encoding"
-
 export type BrowserNetwork = Effect.Success<ReturnType<typeof createBrowserNetwork>>
 
 export const createBrowserNetwork = Effect.fn("BrowserNetwork.create")(function* (input: {

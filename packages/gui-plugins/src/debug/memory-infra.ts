@@ -1,5 +1,4 @@
 import { Option, Schema } from "effect"
-
 /**
  * The DevTools Protocol `Tracing.start` config that makes Chromium dump every process's memory, broken down by
  * allocator. Chromium converts these camelCase names to its own config keys.

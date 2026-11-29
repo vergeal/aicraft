@@ -8,7 +8,6 @@ import {
   type BundledFontFace,
   type BundledFontScript,
 } from "@betteroffice/fonts"
-
 // Every face loads from the app's own files, so no font request leaves the machine. The Chinese, Japanese and Korean
 // faces are an add-on the app does not ship (see `fonts-cjk.ts`), yet the font package still maps East Asian families
 // such as Microsoft YaHei or Yu Gothic Medium to them, so every lookup passes through `shippedFace`.

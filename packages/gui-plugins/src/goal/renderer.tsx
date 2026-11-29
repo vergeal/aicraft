@@ -1,9 +1,9 @@
-/** @jsxImportSource react */
-import { createStore } from "@aicraft/ui/react"
-import { ComposerPill, createKeyed, type ComposerPillProps, type Plugin } from "@aicraft/aix/gui"
+import { useState, useEffect } from "react"
+import { ComposerPill, useKeyed, type ComposerPillProps, type Plugin } from "@aicraft/aix/gui"
 import { Goal } from "@aicraft/schema/goal"
 import { Button } from "@aicraft/ui/button"
 import { showToast } from "@aicraft/ui/toast"
+/** @jsxImportSource react */
 import type GoalDefinition from "./index"
 const status = {
   active: {
@@ -30,20 +30,20 @@ const status = {
  */
 const setup: Plugin.Setup<typeof GoalDefinition> = (ctx) => {
   // The last goal heard for each server and session. A session switched back to shows it until the refetch lands.
-  const [goals, setGoals] = createStore<
+  const [goals, setGoals] = useState<
     Record<
       string,
       {
         goal: Goal.State | null
       }
     >
-  >({})
+  >(() => ({}))
   const key = (server: string, sessionID: string) => `${server}\u0000${sessionID}`
   const goal = (input: ComposerPillProps) => goals[key(input.session.server.id, input.session.id)]?.goal
 
   // Subscribes to the routed session's goal: its current value, then every change. It runs again when another session
   // is routed, the session moves, or its server reconnects, since changes published meanwhile were missed.
-  createKeyed(
+  useKeyed(
     () => {
       const session = ctx.sessions.current()
       return session?.server.connected ? key(session.server.id, session.id) + `\u0000${session.directory}` : undefined

@@ -1,7 +1,7 @@
+import { snapshot, replace } from "@aicraft/ui/state"
 import { app, screen, type BrowserWindow, type Debugger, type WebContents } from "electron"
 import { Option, Schema } from "effect"
 import { mkdir, stat, writeFile } from "node:fs/promises"
-import path from "node:path"
 import { getHeapSpaceStatistics, getHeapStatistics, writeHeapSnapshot } from "node:v8"
 import type { Plugin } from "@aicraft/aix/gui/main"
 import { HeapSnapshots, MemoryDiagnostics } from "./contract"
@@ -11,7 +11,7 @@ import { debugBuild, memoryLogInterval } from "./options"
 import { captureServer } from "./server-heap"
 import { signalIncludesServer, snapshotDirectory } from "./signal"
 import { ProcessSignal } from "@aicraft/util/process-signal"
-
+import path from "node:path"
 /** A desktop process the manifest lists: the file written, or why there is none. */
 type Snapshot = { readonly process: "main" | "window"; readonly pid: number; readonly window?: number } & (
   | { readonly file: string }

@@ -1,6 +1,5 @@
 import type { ServerState } from "@aicraft/aix/gui"
 import type { SshConfig, SshItem } from "./contract"
-
 export function sshHostname(target: string) {
   // Accepted SSH targets end with a hostname or user@hostname, never a remote
   // command. Strip shell quoting for display only; keep the saved target intact.

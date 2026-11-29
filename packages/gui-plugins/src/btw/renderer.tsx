@@ -1,10 +1,10 @@
 /** @jsxImportSource react */
-import { Suspense, lazy, useMemo } from "react"
+import { Suspense, lazy, useMemo, useEffect } from "react"
 import { Icon } from "@aicraft/ui/icon"
-import { Command, createKeyed, type PanelTab, type Plugin } from "@aicraft/aix/gui"
+import { Command, useKeyed, type PanelTab, type Plugin } from "@aicraft/aix/gui"
 import { BuiltinPanel, onIdle } from "@aicraft/aix/gui/builtin"
-import type Btw from "./index"
 import { createBtw } from "./model"
+import type Btw from "./index"
 const setup: Plugin.Setup<typeof Btw> = (ctx) => {
   const SessionBtwPanel = lazy(() => import("./panel"))
   useEffect(() => {
@@ -20,7 +20,7 @@ const setup: Plugin.Setup<typeof Btw> = (ctx) => {
   const tabs = new Map<string, Map<string, PanelTab>>()
 
   // Drops the tab objects of sessions whose shell tab closed.
-  createKeyed(
+  useKeyed(
     () => [...sessions.list().map((session) => session.key), sessions.current()?.key].join("\u0000"),
     () => {
       const keep = new Set([...sessions.list().map((session) => session.key), sessions.current()?.key])

@@ -1,8 +1,9 @@
-/** @jsxImportSource react */
-import { createStore } from "@aicraft/ui/react"
+import { useState, useEffect } from "react"
+import { produce } from "immer"
 import { showToast } from "@aicraft/ui/toast"
 import { uuid } from "@aicraft/util/uuid"
 import type { MountedSession, SetupContext } from "@aicraft/aix/gui"
+/** @jsxImportSource react */
 import type Btw from "./index"
 const instructions = [
   "The user is asking a quick side question about the conversation so far.",
@@ -13,16 +14,20 @@ const instructions = [
 /** One-shot side questions per session, one tab each, stored until the tab closes. */
 export function createBtw(ctx: SetupContext<typeof Btw>) {
   const controllers = new Map<string, AbortController>()
-  const [requests, setRequests] = createStore<{
+  const [requests, setRequests] = useState<{
     pending: string[]
-  }>({
+  }>(() => ({
     pending: [],
-  })
+  }))
   const saved = (session: MountedSession) => ctx.stores.chats(session)
   const stop = (id: string) => {
     controllers.get(id)?.abort()
     controllers.delete(id)
-    setRequests("pending", (list) => list.filter((item) => item !== id))
+    setRequests((requests) =>
+      produce(requests, (draft) => {
+        draft.pending = ((list) => list.filter((item) => item !== id))(draft.pending)
+      }),
+    )
   }
 
   // In-flight questions keep running when the user leaves their session and answer into its store; only a reload,
@@ -63,7 +68,11 @@ export function createBtw(ctx: SetupContext<typeof Btw>) {
     const started = Date.now()
     const current = selection(session)
     controllers.set(id, controller)
-    setRequests("pending", (list) => [...list, id])
+    setRequests((requests) =>
+      produce(requests, (draft) => {
+        draft.pending = ((list) => [...list, id])(draft.pending)
+      }),
+    )
     return (
       session.server.client.session
         .generate(

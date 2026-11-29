@@ -1,10 +1,9 @@
 import { appendFile, mkdir } from "node:fs/promises"
-import path from "node:path"
 import { app, webContents } from "electron"
 import { Schema } from "effect"
 import type { Log } from "@aicraft/aix/gui/main"
 import { memoryRecord, RendererMemory, type RendererRecord } from "./memory-record"
-
+import path from "node:path"
 // Runs only while diagnostics are on; no preload hooks, observers, or store subscriptions.
 const probe = `(() => {
   const memory = performance.memory;

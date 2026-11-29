@@ -1,9 +1,10 @@
 /** @jsxImportSource react */
+import { useEffect } from "react"
 import { SessionReview } from "@aicraft/session-ui/session-review"
-import { createKeyed, usePlugin, type MountedSession } from "@aicraft/aix/gui"
-import type Review from "./index"
+import { useKeyed, usePlugin, type MountedSession } from "@aicraft/aix/gui"
 import type { ReviewModel } from "./model"
 import { ReviewEmpty, ReviewTitle } from "./parts"
+import type Review from "./index"
 type ScrollState = {
   scroll?: HTMLDivElement
   restoreFrame?: number
@@ -108,7 +109,7 @@ function SessionReviewTab(props: {
   }
 
   // Restores the stored scroll once the layout loads, and again when the list or its wrapping changes.
-  createKeyed(
+  useKeyed(
     () => {
       const count = review.diffs().length
       const overflow = props.overflow

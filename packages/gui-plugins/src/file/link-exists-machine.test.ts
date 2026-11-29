@@ -11,7 +11,6 @@ import {
   type LinkExistsState,
   type LinkExistsTransition,
 } from "./link-exists-machine"
-
 const requested = (key: string, now: number): LinkExistsEvent => ({ type: "check.requested", key, now })
 
 const settled = (key: string, attempt: number, exists: boolean, now: number): LinkExistsEvent => ({

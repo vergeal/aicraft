@@ -4,7 +4,6 @@ import { createServer } from "node:net"
 import { Predicate } from "effect"
 import type { MainContext } from "@aicraft/aix/gui/main"
 import { type WslCommandLine, type WslRuntime, shellEscape, wslArgs } from "./runtime"
-
 export type WslSidecar = {
   stop: () => Promise<void>
   onExit: (cb: (code: number | null, signal: NodeJS.Signals | null) => void) => void

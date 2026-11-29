@@ -1,6 +1,5 @@
 import { Schema } from "effect"
 import { Ipc } from "@aicraft/aix/gui"
-
 export const SshConfig = Schema.Struct({ id: Schema.String, target: Schema.String, name: Schema.String })
 
 export type SshConfig = typeof SshConfig.Type

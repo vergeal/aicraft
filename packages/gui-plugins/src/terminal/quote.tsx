@@ -1,11 +1,12 @@
-/** @jsxImportSource react */
+import { useState, useEffect } from "react"
+import { produce } from "immer"
 import { createPortal } from "react-dom"
-import { createStore } from "@aicraft/ui/react"
 import { Button } from "@aicraft/ui/button"
 import { Keybind } from "@aicraft/ui/keybind"
 import { Tooltip } from "@aicraft/ui/tooltip"
 import type { Terminal as Term } from "ghostty-web"
 import { usePlugin, type ComposerQuoteAnchor } from "@aicraft/aix/gui"
+/** @jsxImportSource react */
 const SETTLE_MS = 150
 const GAP = 8
 
@@ -38,7 +39,7 @@ export function TerminalQuote(props: {
 }) {
   const plugin = usePlugin()
   const mac = /(Mac|iPhone|iPad)/.test(navigator.platform)
-  const [state, setState] = createStore<{
+  const [state, setState] = useState<{
     text: string | undefined
     truncated: boolean
     anchor: Anchor | undefined
@@ -50,7 +51,7 @@ export function TerminalQuote(props: {
       width: number
       height: number
     }
-  }>({
+  }>(() => ({
     text: undefined,
     truncated: false,
     anchor: undefined,
@@ -62,7 +63,7 @@ export function TerminalQuote(props: {
       width: 0,
       height: 0,
     },
-  })
+  }))
   let element: HTMLElement | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
   let frame: number | undefined
@@ -120,7 +121,11 @@ export function TerminalQuote(props: {
   }
   const schedulePlace = () => {
     // The source editor can outlive the selection, and follows terminal scrolling and resizing.
-    setState("revision", (value) => value + 1)
+    setState((state) =>
+      produce(state, (draft) => {
+        draft.revision = ((value) => value + 1)(draft.revision)
+      }),
+    )
     if (frame !== undefined || state.text === undefined) return
     frame = requestAnimationFrame(() => {
       frame = undefined
@@ -138,7 +143,11 @@ export function TerminalQuote(props: {
     props.term.onScroll(schedulePlace),
     props.term.onResize(() => {
       // Both column reflow and row changes can move content without preserving its captured cell coordinates.
-      setState("resized", (value) => value + 1)
+      setState((state) =>
+        produce(state, (draft) => {
+          draft.resized = ((value) => value + 1)(draft.resized)
+        }),
+      )
       schedulePlace()
     }),
   ]
@@ -163,7 +172,11 @@ export function TerminalQuote(props: {
   useEffect(() => {
     return () => {
       // The composer can retain a memoized anchor after this component is disposed.
-      setState("disposed", true)
+      setState((state) =>
+        produce(state, (draft) => {
+          draft.disposed = true
+        }),
+      )
       subscriptions.forEach((subscription) => subscription.dispose())
       clearTimeout(timer)
       if (frame !== undefined) cancelAnimationFrame(frame)
@@ -226,10 +239,14 @@ export function TerminalQuote(props: {
         ref={(value) => {
           element = value
           createResizeObserver(value, () =>
-            setState("size", {
-              width: value.offsetWidth,
-              height: value.offsetHeight,
-            }),
+            setState((state) =>
+              produce(state, (draft) => {
+                draft.size = {
+                  width: value.offsetWidth,
+                  height: value.offsetHeight,
+                }
+              }),
+            ),
           )
           useEffect(() => {
             return () => {

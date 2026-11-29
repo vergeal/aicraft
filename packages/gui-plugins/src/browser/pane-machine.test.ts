@@ -16,7 +16,6 @@ import {
   type PaneMachineEvent,
   type PaneState,
 } from "./pane-machine"
-
 const connectionID = "connection-1"
 
 const tabA = Browser.TabID.make("tab_00000000-0000-0000-0000-00000000000a")

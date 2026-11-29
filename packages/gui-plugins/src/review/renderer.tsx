@@ -1,11 +1,11 @@
 /** @jsxImportSource react */
-import { Suspense, lazy, useMemo } from "react"
+import { Suspense, lazy, useMemo, useEffect, useState } from "react"
 import { createRoot } from "@aicraft/ui/react"
 import { Icon } from "@aicraft/ui/icon"
 import type { FileDiffInfo } from "@aicraft/client/promise"
 import {
   Command,
-  createKeyed,
+  useKeyed,
   LinkHandler,
   MenuItem,
   SettingsPage,
@@ -18,7 +18,6 @@ import {
 } from "@aicraft/aix/gui"
 import { BuiltinPanel, onIdle, type BuiltinPanelTab } from "@aicraft/aix/gui/builtin"
 import { Changes, type ChangeKind } from "@aicraft/aix/gui/review"
-import type Review from "./index"
 import { createReviewModel, type Demand, type ReviewModel } from "./model"
 import {
   INITIAL_REVIEW_SCREEN_STATE,
@@ -29,6 +28,7 @@ import {
   type ReviewScreenEvent,
   type ReviewScreenState,
 } from "./screen-machine"
+import type Review from "./index"
 const TAB = "changes"
 const KEY = `review:${TAB}`
 const setup: Plugin.Setup<typeof Review> = (ctx) => {
@@ -40,7 +40,7 @@ const setup: Plugin.Setup<typeof Review> = (ctx) => {
 
   // One review model per session screen, like the review the screen created before plugins. The screen keeps it while
   // it is routed, a review panel renders it, or a view watches its changes; it follows the routed session through `view`.
-  const [screens, setScreens] = createSignal<ReviewScreenState>(INITIAL_REVIEW_SCREEN_STATE)
+  const [screens, setScreens] = useState<ReviewScreenState>(INITIAL_REVIEW_SCREEN_STATE)
   const screenIDs = new WeakMap<SessionScreen, number>()
   const runtimes = new Map<
     number,
@@ -143,7 +143,7 @@ const setup: Plugin.Setup<typeof Review> = (ctx) => {
         watchID,
       })
   }
-  createKeyed(
+  useKeyed(
     () => {
       const screen = ctx.screen.current()
       const session = sessions.current()
@@ -273,7 +273,7 @@ const setup: Plugin.Setup<typeof Review> = (ctx) => {
       return (
         model() &&
         (() => {
-          createKeyed(frame.visible, () =>
+          useKeyed(frame.visible, () =>
             useEffect(() => {
               return watch(props.screen, "panel")
             }, []),

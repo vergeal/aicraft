@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
-import { JSX, useMemo } from "react"
-import { createKeyed, createLatest, SearchProvider, SettingsPage, Style, type Plugin } from "@aicraft/aix/gui"
+import { JSX, useMemo, useState } from "react"
+import { useKeyed, useLatest, SearchProvider, SettingsPage, Style, type Plugin } from "@aicraft/aix/gui"
 import { Memory } from "@aicraft/schema/memory"
 import type definition from "./index"
 import styles from "./memory.css?inline"
@@ -38,14 +38,14 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
       .map((id) => ctx.servers.get(id))
       .find((item) => item?.builtin || item?.local)
   const rpc = () => server()?.client.rpc(Memory.Definition)
-  const [global, setGlobal] = createSignal<readonly Entry[]>([])
-  const [project, setProject] = createSignal<readonly Entry[]>([])
-  const [pluginGroups, setPluginGroups] = createSignal<readonly PluginGroup[]>([])
-  const [manualProject, setManualProject] = createSignal<string | null>(null)
-  const [query, setQuery] = createSignal("")
-  const [activeTag, setActiveTag] = createSignal<string | null>(null)
-  const [loading, setLoading] = createSignal(true)
-  const [error, setError] = createSignal(false)
+  const [global, setGlobal] = useState<readonly Entry[]>([])
+  const [project, setProject] = useState<readonly Entry[]>([])
+  const [pluginGroups, setPluginGroups] = useState<readonly PluginGroup[]>([])
+  const [manualProject, setManualProject] = useState<string | null>(null)
+  const [query, setQuery] = useState("")
+  const [activeTag, setActiveTag] = useState<string | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(false)
   const projects = useMemo(() => server()?.data.project.list() ?? [], [])
 
   /** The routed session's project first, else the project used most recently; a pick wins while it is still listed. */
@@ -58,7 +58,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
     return available.find((item) => item.id === routed)?.id ?? available[0]!.id
   }, [projects, manualProject])
   const currentProject = useMemo(() => projects.find((item) => item.id === selected), [projects, selected])
-  createKeyed(
+  useKeyed(
     () => server()?.id,
     () => {
       const connected = server()
@@ -104,7 +104,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
       }
     }
   }
-  createKeyed(
+  useKeyed(
     () => {
       const client = rpc()
       if (!client) return
@@ -219,10 +219,10 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
   /**
    * A search reaches every project, not just the loaded page: while a filter is active the other projects are
    * fetched too and grouped by name, the same cross-project reach the command palette has. The key is a plain
-   * string because `createLatest` keys by identity and the project list is rebuilt on every read; the version
+   * string because `useLatest` keys by identity and the project list is rebuilt on every read; the version
    * bumps on every write, so the groups track edits and deletions made from this dialog.
    */
-  const [crossVersion, setCrossVersion] = createSignal(0)
+  const [crossVersion, setCrossVersion] = useState(0)
   const crossKey = () => {
     if (!filtering()) return
     const current = selected
@@ -230,7 +230,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
     if (ids.length === 0) return
     return [query.trim().toLowerCase(), activeTag?.toLowerCase() ?? "", ids.join(","), crossVersion].join(" ")
   }
-  const cross = createLatest(
+  const cross = useLatest(
     crossKey,
     (_, signal) =>
       new Promise<readonly CrossGroup[]>((resolve) => {
@@ -310,12 +310,12 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
 
   /** The new-or-edit dialog. Signals live in the component so the dialog's owner disposes them when it closes. */
   const Editor = (props: { scope: Scope; entry?: Entry; project?: string; close: () => void }) => {
-    const [scope, setScope] = createSignal<Scope>(props.scope)
-    const [text, setText] = createSignal(props.entry?.text ?? "")
-    const [tags, setTags] = createSignal<string[]>(props.entry ? [...props.entry.tags] : [])
-    const [draft, setDraft] = createSignal("")
-    const [tagError, setTagError] = createSignal<"long" | "max" | null>(null)
-    const [busy, setBusy] = createSignal(false)
+    const [scope, setScope] = useState<Scope>(props.scope)
+    const [text, setText] = useState(props.entry?.text ?? "")
+    const [tags, setTags] = useState<string[]>(props.entry ? [...props.entry.tags] : [])
+    const [draft, setDraft] = useState("")
+    const [tagError, setTagError] = useState<"long" | "max" | null>(null)
+    const [busy, setBusy] = useState(false)
     let tagField: HTMLInputElement | undefined
     const overLimit = () => text.length > MAX_TEXT
     const count = () => `${text.length} / ${MAX_TEXT}`
@@ -660,7 +660,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
     )
   }
   const Row = (props: { scope: Scope | "plugin"; plugin?: string; project?: string; entry: Entry }) => {
-    const [expanded, setExpanded] = createSignal(false)
+    const [expanded, setExpanded] = useState(false)
     const long = () => props.entry.text.length > CLAMP_AT
     return (
       <ctx.ui.SettingsRow

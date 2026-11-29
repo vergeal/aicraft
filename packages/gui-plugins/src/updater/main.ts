@@ -5,7 +5,6 @@ import { MenubarItem, type Plugin } from "@aicraft/aix/gui/main"
 import { Updater } from "@aicraft/aix/gui/updater"
 import { logContext } from "./log"
 import { make } from "./machine"
-
 const setup: Plugin.MainSetup = async (ctx) => {
   const builtin = builtinMainContext(ctx)
   const build = ctx.app

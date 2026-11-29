@@ -2,7 +2,6 @@ import { NodeHttpClient } from "@effect/platform-node"
 import { Browser } from "@aicraft/plugin-browser/rpc"
 import { Aicraft } from "@aicraft/client/effect"
 import { SessionID } from "@aicraft/schema/session-id"
-import electron, { type BrowserWindow } from "electron"
 import { Cause, Deferred, Effect, ManagedRuntime, Option, Queue, Schedule, Schema, Stream } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import type { BuiltinMainStorage } from "@aicraft/aix/gui/builtin"
@@ -39,7 +38,7 @@ import {
   type PaneState,
 } from "./pane-machine"
 import { createBrowserRestoreStore } from "./restore"
-
+import electron, { type BrowserWindow } from "electron"
 type Target = { readonly server: string; readonly session: string; readonly restore?: Browser.State }
 
 /** The Electron and Effect handles of one binding; its phase lives in the pane machine. */

@@ -2,7 +2,6 @@ import { expect, test } from "bun:test"
 import { resolveBackend, type BackendDependencies } from "./backend"
 import type { Cdp } from "./cdp"
 import type { ProbeResult } from "./discovery"
-
 const version = { browser: "Chrome/131.0.6778.86", webSocketDebuggerUrl: "ws://127.0.0.1:9222/devtools/browser/abc" }
 
 const input = {

@@ -1,5 +1,4 @@
 import type { Demand } from "./model"
-
 /** One `Changes.watch` hold: which view shows the screen's changes. */
 export type ReviewScreenWatch = { readonly id: number; readonly source: keyof Demand }
 

@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { JSX, useMemo, createElement } from "react"
+import { JSX, useMemo, createElement, useState } from "react"
 import type { FileDiffInfo } from "@aicraft/client/promise"
 import {
   SESSION_REVIEW_V2_SIDEBAR_WIDTH_MAX,
@@ -22,7 +22,6 @@ import type {
 } from "@aicraft/session-ui/session-review"
 import { usePlugin, usePanel, type MountedSession, type PanelSidebar, type SessionScreen } from "@aicraft/aix/gui"
 import { FileTree, OpenInApp } from "@aicraft/aix/gui/file"
-import type Review from "./index"
 import {
   applyFileListKeyDown,
   filterReviewFiles,
@@ -35,6 +34,7 @@ import {
 import type { ReviewDiffView } from "./machine"
 import type { ReviewModel } from "./model"
 import { ReviewPanelEmpty, ReviewTitle } from "./parts"
+import type Review from "./index"
 type ReviewPanelState = {
   sidebar: PanelSidebar
   filter: () => string
@@ -265,7 +265,7 @@ function ReviewPanelSidebar(props: {
     const tree = ctx.use(FileTree)()
     return tree.status === "active" ? tree.value : undefined
   }
-  const [explicitHighlight, setExplicitHighlight] = createSignal<string | undefined>()
+  const [explicitHighlight, setExplicitHighlight] = useState<string | undefined>()
   const highlightedPath = useMemo(() => {
     if (!props.searching) return undefined
     const files = props.filteredFiles

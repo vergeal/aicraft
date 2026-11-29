@@ -9,7 +9,6 @@ import {
   type ReviewScreenEvent,
   type ReviewScreenState,
 } from "./screen-machine"
-
 // Replays events through the pure machine and collects every effect it asked for, in order.
 function play(state: ReviewScreenState, ...events: ReviewScreenEvent[]) {
   return events.reduce<{ state: ReviewScreenState; effects: readonly ReviewScreenEffect[] }>(

@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
-import { useMemo } from "react"
+import { useMemo, useEffect, useState } from "react"
 import { Icon } from "@aicraft/ui/icon"
 import { IconButton } from "@aicraft/ui/icon-button"
 import { Tooltip } from "@aicraft/ui/tooltip"
@@ -122,7 +122,7 @@ export default function DebugBar(props: {
   const locale = ctx.locale
   const desktop = ctx.desktop
   const sessions = ctx.sessions
-  const [focus, setFocus] = createSignal(false)
+  const [focus, setFocus] = useState(false)
   const target = useMemo(() => {
     const session = sessions.current()
     if (!session?.id) return
@@ -157,7 +157,7 @@ export default function DebugBar(props: {
   }, [target])
 
   // The Motion workspace's global speed, kept in view while tuning.
-  const [globals, setGlobals] = createSignal({
+  const [globals, setGlobals] = useState({
     speed: motionGlobals.speed.value,
     slow: motionGlobals.slow.value,
   })

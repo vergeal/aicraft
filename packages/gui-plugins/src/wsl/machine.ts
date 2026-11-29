@@ -8,7 +8,6 @@ import type {
   WslServerRuntime,
   WslServersState,
 } from "./contract"
-
 /** A configured distro's server while no job owns it. `attempt` names the start that brought it up. */
 export type WslServer =
   | { readonly kind: "stopped" }

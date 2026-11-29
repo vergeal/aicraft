@@ -5,7 +5,6 @@ import { JSX } from "react"
 import { Icon } from "@aicraft/ui/icon"
 import { usePlugin } from "@aicraft/aix/gui"
 import { createInlineRename } from "./inline-rename"
-
 /**
  * A terminal's side panel tab label: renamed by double-click or its context menu, which also closes it. Without
  * `rename` the terminal cannot be renamed.

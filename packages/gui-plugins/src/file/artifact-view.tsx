@@ -1,7 +1,8 @@
-/** @jsxImportSource react */
+import { createStore } from "@aicraft/ui/state"
 import { clsx } from "clsx"
-import { JSX, useMemo, createElement } from "react"
-import { ErrorBoundary, createStore } from "@aicraft/ui/react"
+import { JSX, useMemo, createElement, useEffect, useState } from "react"
+import { produce } from "immer"
+import { ErrorBoundary } from "@aicraft/ui/react"
 import { PreviewControls } from "@aicraft/ui/preview-controls"
 import { useDialog } from "@aicraft/ui/context/dialog"
 import { FileIcon } from "@aicraft/ui/file-icon"
@@ -14,7 +15,7 @@ import { Markdown } from "@aicraft/session-ui/markdown"
 import { MarkdownProvider, useMarkdown } from "@aicraft/session-ui/context/markdown"
 import { artifactKind, type ArtifactKind } from "@aicraft/util/artifact"
 import { getDirectory, getFilename } from "@aicraft/util/path"
-import { createKeyed, usePlugin, type FileContent, type MountedSession, type SessionScreen } from "@aicraft/aix/gui"
+import { useKeyed, usePlugin, type FileContent, type MountedSession, type SessionScreen } from "@aicraft/aix/gui"
 import {
   blobUrlFromContent,
   bytesFromContent,
@@ -26,6 +27,7 @@ import {
 } from "./artifact"
 import { FileViewer } from "@aicraft/aix/gui/file"
 import { ArtifactToolbar } from "./artifact-toolbar"
+/** @jsxImportSource react */
 type ArtifactMode = "preview" | "source"
 
 /** Facts a viewer learns from the decoded media, shown in the toolbar. */
@@ -77,7 +79,7 @@ export default function ArtifactView(props: {
     undecodable: false,
   }
   // The viewer state belongs to one loaded content: a reloaded file starts from the preview again.
-  const [saved, setSaved] = createSignal({
+  const [saved, setSaved] = useState({
     ...initial,
     content: props.content,
   })
@@ -343,7 +345,11 @@ function ImageStage(
   const endDrag = (event: PointerEvent) => {
     if (event.pointerId !== drag?.id) return
     drag = undefined
-    setView("dragging", false)
+    setView((view) =>
+      produce(view, (draft) => {
+        draft.dragging = false
+      }),
+    )
   }
   const zoomAt = (zoom: number, clientX: number, clientY: number) => {
     if (!stage) return
@@ -430,7 +436,11 @@ function ImageStage(
             y: y(),
           }
           event.currentTarget.setPointerCapture(event.pointerId)
-          setView("dragging", true)
+          setView((view) =>
+            produce(view, (draft) => {
+              draft.dragging = true
+            }),
+          )
         }}
         onPointerMove={(event) => {
           if (!drag || drag.id !== event.pointerId) return
@@ -484,15 +494,15 @@ function ArtifactVideo(props: MediaProps) {
   const ctx = usePlugin()
   const dialog = useDialog()
   const url = createMediaUrl(() => props.content)
-  const [loadedUrl, setLoadedUrl] = createSignal<string>()
-  const [paused, setPaused] = createSignal(true)
-  const [active, setActive] = createSignal(false)
-  const [open, setOpen] = createSignal(false)
-  const [box, setBox] = createStore({
+  const [loadedUrl, setLoadedUrl] = useState<string>()
+  const [paused, setPaused] = useState(true)
+  const [active, setActive] = useState(false)
+  const [open, setOpen] = useState(false)
+  const [box, setBox] = useState(() => ({
     left: 0,
     top: 0,
     ready: false,
-  })
+  }))
   let stage: HTMLDivElement | undefined
   let video: HTMLVideoElement | undefined
   let idleTimer: ReturnType<typeof setTimeout> | undefined
@@ -707,7 +717,7 @@ function ArtifactMarkdown(props: { session: MountedSession; path: string; text: 
 }
 function ArtifactProperties(props: { properties: FrontmatterProperty[] }) {
   const ctx = usePlugin()
-  const [expanded, setExpanded] = createSignal(false)
+  const [expanded, setExpanded] = useState(false)
   // Long frontmatter shows its first entries until the reader asks for the rest.
   const shown = () => (expanded || props.properties.length <= 8 ? props.properties : props.properties.slice(0, 6))
   return (
@@ -733,14 +743,19 @@ function ArtifactProperties(props: { properties: FrontmatterProperty[] }) {
 
 /** Mermaid sources render through the same fenced-block pipeline the timeline uses. */
 function ArtifactMermaid(props: { text: string; cacheKey?: string }) {
-  const [view, setView] = createStore({
+  const [view, setView] = useState(() => ({
     zoom: 1,
     width: 0,
-  })
+  }))
   let scroller: HTMLDivElement | undefined
   createResizeObserver(
     () => scroller,
-    (rect) => setView("width", rect.width),
+    (rect) =>
+      setView((view) =>
+        produce(view, (draft) => {
+          draft.width = rect.width
+        }),
+      ),
   )
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
@@ -761,10 +776,26 @@ function ArtifactMermaid(props: { text: string; cacheKey?: string }) {
         disabled={view.width === 0}
         zoomInDisabled={view.zoom >= 4}
         zoomOutDisabled={view.zoom <= 0.25}
-        onZoomIn={() => setView("zoom", Math.min(4, view.zoom * 1.25))}
-        onZoomOut={() => setView("zoom", Math.max(0.25, view.zoom / 1.25))}
+        onZoomIn={() =>
+          setView((view) =>
+            produce(view, (draft) => {
+              draft.zoom = Math.min(4, view.zoom * 1.25)
+            }),
+          )
+        }
+        onZoomOut={() =>
+          setView((view) =>
+            produce(view, (draft) => {
+              draft.zoom = Math.max(0.25, view.zoom / 1.25)
+            }),
+          )
+        }
         onFit={() => {
-          setView("zoom", 1)
+          setView((view) =>
+            produce(view, (draft) => {
+              draft.zoom = 1
+            }),
+          )
           scroller?.scrollTo({
             top: 0,
             left: 0,
@@ -860,7 +891,7 @@ function ArtifactFont(props: { path: string; content: FileContent }) {
   const family = useMemo(() => `artifact-${Math.random().toString(36).slice(2)}`, [])
 
   // The document's font set holds the face while it shows.
-  createKeyed(url, (source) => {
+  useKeyed(url, (source) => {
     const face = new FontFace(family, `url(${source})`)
     document.fonts.add(face)
     void face.load().catch(() => undefined)

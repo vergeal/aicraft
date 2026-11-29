@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test"
 import { externalUrl, wordLink } from "./links"
-
 describe("externalUrl", () => {
   test("allows the web and mail addresses the host opens", () => {
     expect(externalUrl("https://example.com/a b")).toBe("https://example.com/a%20b")

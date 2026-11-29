@@ -1,6 +1,5 @@
 import type { XlsxAnchor } from "@betteroffice/xlsx"
 import { selectionAt, type CellAddr, type CellRange, type Selection } from "@betteroffice/xlsx/headless"
-
 /** The sheet's last cell, zero-based: row 1,048,576 in column XFD. */
 export const lastCell = { row: 1048575, col: 16383 }
 

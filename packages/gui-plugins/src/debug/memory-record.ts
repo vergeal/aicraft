@@ -1,6 +1,5 @@
 import type { ProcessMetric } from "electron"
 import { Schema } from "effect"
-
 export const RendererMemory = Schema.Struct({
   jsHeap: Schema.NullOr(Schema.Struct({ used: Schema.Number, total: Schema.Number, limit: Schema.Number })),
   domElements: Schema.Number,

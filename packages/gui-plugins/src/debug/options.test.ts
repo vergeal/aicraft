@@ -1,6 +1,5 @@
 import { expect, test } from "bun:test"
 import { debugBuild, memoryLogInterval } from "./options"
-
 test.each([
   [{ packaged: false, channel: "dev" }, true],
   [{ packaged: false, channel: "prod" }, true],

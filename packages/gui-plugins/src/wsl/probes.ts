@@ -59,7 +59,7 @@ export function useWslAddServerProbes(input: {
   }, [])
 
   // Asks main to probe; its answer arrives as a new state.
-  useKeyed(next, (command) => probe.mutate(command))
+  useKeyed(() => next, (command) => probe.mutate(command))
   return {
     probingAddable: () => probe.isPending && probe.variables?.kind === "addable",
     resetProbeFailure: () => gate.reset(),

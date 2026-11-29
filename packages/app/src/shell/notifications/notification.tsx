@@ -139,7 +139,11 @@ export function createServerNotificationState(input: {
       )
   const legacyTarget = Persist.serverGlobal(input.sdk.scope, "notification")
   const [legacy, setLegacy, , legacyReady] = persisted(legacyTarget, LegacyNotificationStore, {}, platform)
-  const [legacyState, setLegacyState] = createSignal(INITIAL_LEGACY_MIGRATION_STATE)
+  // The migration's phase is data-layer state: it drives effects, and no component renders it.
+  let legacyState = INITIAL_LEGACY_MIGRATION_STATE
+  const setLegacyState = (next: typeof INITIAL_LEGACY_MIGRATION_STATE) => {
+    legacyState = next
+  }
   const discovered = Date.now()
   let legacyRun: AbortController | undefined
   const dispatchLegacy = (event: LegacyMigrationEvent) => {
@@ -225,7 +229,7 @@ export function createServerNotificationState(input: {
       }))()
 
   // localStorage reads the old list at once; hydrate now so unread state is right before the first effect runs.
-  if (legacyReady) hydrateLegacy()
+  if (legacyReady()) hydrateLegacy()
   useEffect(() => {
     if (legacyReady()) hydrateLegacy()
   }, [])
@@ -283,10 +287,10 @@ export function createServerNotificationState(input: {
       if (!session) return
       if (session.subagent) return
       const hasOpenTab = sessionIDHasOpenTab(tabs.store, input.key, sessionID)
-      if (hasOpenTab && settings.sounds.agentEnabled()) {
-        void input.coordinator.sound(`${input.key}\0${eventID}`, () => playSoundById(settings.sounds.agent()))
+      if (hasOpenTab && settings.sounds.agentEnabled) {
+        void input.coordinator.sound(`${input.key}\0${eventID}`, () => playSoundById(settings.sounds.agent))
       }
-      if (hasOpenTab && settings.notifications.agent()) {
+      if (hasOpenTab && settings.notifications.agent) {
         void input.coordinator.system(`${input.key}\0${eventID}`, () =>
           platform.notify(language.t("notification.session.responseReady.title"), session.title ?? sessionID, () =>
             openNotificationSession(tabs, input.key, sessionID),
@@ -300,11 +304,11 @@ export function createServerNotificationState(input: {
       if (disposed.value) return
       if (session?.subagent) return
       const hasOpenTab = sessionIDHasOpenTab(tabs.store, input.key, sessionID)
-      if (hasOpenTab && settings.sounds.errorsEnabled()) {
-        void input.coordinator.sound(`${input.key}\0${eventID}`, () => playSoundById(settings.sounds.errors()))
+      if (hasOpenTab && settings.sounds.errorsEnabled) {
+        void input.coordinator.sound(`${input.key}\0${eventID}`, () => playSoundById(settings.sounds.errors))
       }
       const description = session?.title ?? language.t("notification.session.error.fallbackDescription")
-      if (hasOpenTab && settings.notifications.errors()) {
+      if (hasOpenTab && settings.notifications.errors) {
         void input.coordinator.system(`${input.key}\0${eventID}`, () =>
           platform.notify(language.t("notification.session.error.title"), description, () =>
             openNotificationSession(tabs, input.key, sessionID),
@@ -327,12 +331,18 @@ export function createServerNotificationState(input: {
     }
     if (!pending()) return
     const key = `${input.key}\0${kind}:${requestID}`
-    if (settings.sounds[`${category}Enabled`]()) {
+    // The two categories name their own settings fields; there is no index signature to
+    // read them through.
+    const soundEnabled =
+      category === "questions" ? settings.sounds.questionsEnabled : settings.sounds.permissionsEnabled
+    const sound = category === "questions" ? settings.sounds.questions : settings.sounds.permissions
+    const notices = category === "questions" ? settings.notifications.questions : settings.notifications.permissions
+    if (soundEnabled) {
       void input.coordinator.sound(key, () => {
-        if (pending()) return playSoundById(settings.sounds[category]())
+        if (pending()) return playSoundById(sound)
       })
     }
-    if (!settings.notifications[category]()) return
+    if (!notices) return
     void input.coordinator.system(key, () => {
       if (!pending()) return
       return platform.notify(language.t(requestTitles[kind]), session.title ?? sessionID, () =>

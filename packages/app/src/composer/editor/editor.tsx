@@ -883,7 +883,7 @@ function ComposerEditorAddMenu(props: {
       <Menu gutter={6} modal={false} placement="top-start">
         <Menu.Trigger {...focus.trigger} as={IconButton} data-action="composer-attach" type="button" icon={<Icon name="plus" />} variant="ghost-muted" size="large" disabled={props.disabled} aria-label={props.title} />
         {createPortal(<Menu.Content onCloseAutoFocus={focus.onCloseAutoFocus} className="composer-overlay-surface [&_[data-slot=menu-v2-item-shortcut]]:min-w-5 [&_[data-slot=menu-v2-item-shortcut]]:justify-center" style={{
-        "min-width": "180px"
+        minWidth: "180px"
       }}>
             <Menu.Item onSelect={props.onAttach} shortcut={props.attachShortcut}>
               {props.attachLabel}
@@ -958,30 +958,26 @@ function ComposerEditorSelect(props: {
   keybind?: string[];
   options: ComposerOption[];
   current: string;
-  currentIcon?: JSX.Element;
+  currentIcon?: ReactElement;
   class?: string;
   onOpenChange?: (open: boolean) => void;
   onSelect: (id: string) => void;
 }) {
   const mobile = useMediaQuery("(max-width: 767px)");
-  const store = createStore({
+  const [store, setStore] = useState({
     open: false,
-    loaded: false
+    loaded: false,
   });
   const focus = pointerFocusReturn();
   let trigger: HTMLButtonElement | undefined;
   const setOpen = (open: boolean) => {
-    mutate(store, d => {
-      d.open = open;
-    });
-    if (open) mutate(store, d => {
-      d.loaded = true;
-    });
+    // Once the drawer has loaded it stays mounted, so reopening it does not reload the list.
+    setStore((current) => ({ open, loaded: current.loaded || open }));
     props.onOpenChange?.(open);
   };
   useEffect(() => {
     if (!mobile && store.open) setOpen(false);
-  }, []);
+  }, [mobile, store.open]);
   const selected = () => props.options.find(option => option.id === props.current);
   const content = () => <>
       {props.currentIcon ?? (selected()?.icon && <Icon name={selected()?.icon} className="shrink-0 opacity-60" />)}

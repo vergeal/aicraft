@@ -21,7 +21,7 @@ const isTriggerTitle = (value: TriggerTitle | JSX.Element): value is TriggerTitl
 export interface BasicToolProps {
   icon: IconProps["name"]
   trigger: TriggerTitle | JSX.Element | ((open: boolean) => JSX.Element)
-  children?: JSX.Element
+  children?: JSX.Element | null
   /** Declare known content without constructing lazy JSX to test its presence. */
   hasContent?: boolean
   status?: string

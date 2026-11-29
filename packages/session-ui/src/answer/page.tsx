@@ -1,6 +1,5 @@
 /** @jsxImportSource react */
-import { JSX, createContext, useContext, useEffect, useId, useMemo, useState } from "react";
-import { createStore, mutate, snapshot } from "@aicraft/ui/state";
+import { Fragment, JSX, createContext, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Predicate } from "effect";
 import { mediaHashFromUri, type PromptAgentAttachment, type PromptAttachment, type PromptSkillAttachment, type SessionMessageAssistant, type SessionMessageInfo } from "@aicraft/client/promise";
 import { DiffChanges } from "@aicraft/ui/diff-changes";
@@ -37,7 +36,7 @@ type RowDisclosure = {
   open: (key: string) => boolean | undefined;
   toggle: (key: string, next: boolean) => void;
 };
-const RowDisclosureContext = createContext<RowDisclosure>();
+const RowDisclosureContext = createContext<RowDisclosure>({ open: () => undefined, toggle: () => {} });
 
 /** The session and its message actions, so an input row can offer revert, fork and its sent time. */
 type MessageActionsValue = {
@@ -423,7 +422,7 @@ function processTitle(i18n: ReturnType<typeof useI18n>, group: TimelineGroup) {
       second: continuation(shared ? second.slice(prefix.length) : second)
     });
   }
-  const title = [first, ...map(continuation)].join(i18n.t("ui.answer.step.comma"));
+  const title = [first, ...rest.map(continuation)].join(i18n.t("ui.answer.step.comma"));
   return group.counts.length > 3 ? i18n.t("ui.answer.step.more", {
     title
   }) : title;
@@ -491,7 +490,12 @@ export function AnswerPage(props: AnswerPageProps) {
 
   // The previous projection is passed back in so unchanged rows keep their payload object: a streamed
   // delta then only invalidates the row it touched instead of every memo in the transcript.
-  const snapshot = useMemo(previous => projectTimeline(messages, previous, props.pendingInputIDs?.()), [messages]);
+  const previousSnapshot = useRef<Snapshot | undefined>(undefined);
+  const snapshot = useMemo(() => {
+    const next = projectTimeline(messages, previousSnapshot.current, props.pendingInputIDs?.());
+    previousSnapshot.current = next;
+    return next;
+  }, [messages, props.pendingInputIDs]);
 
   // The footer reports facts the projection leaves out: the model and agent that produced a reply, and when it
   // finished. Keep them keyed by message so each row reads only its own.
@@ -508,21 +512,22 @@ export function AnswerPage(props: AnswerPageProps) {
     for (const turn of snapshot.turns.values()) if (turn.status !== "open" && turn.answer) index.set(turn.turn, turn.answer);
     return index;
   }, [snapshot]);
-  const replyMeta = useMemo(() => ({
-    assistant: messageID => assistantByID.get(messageID),
-    closingReply: turn => closingReplyKey.get(turn)
-  }), [assistantByID, closingReplyKey]);
-  const foldedStore = createStore<Record<string, boolean | undefined>>({});
-  const openGroupsStore = createStore<Record<string, boolean | undefined>>({});
-  // Row disclosures live here rather than in the row components: streamed projection rebuilds those
-  // components, and local state would come back closed.
-  const openRowsStore = createStore<Record<string, boolean | undefined>>({});
+  const replyMeta = useMemo(
+    () => ({
+      assistant: (messageID: string) => assistantByID.get(messageID),
+      closingReply: (turn: number) => closingReplyKey.get(turn),
+    }),
+    [assistantByID, closingReplyKey],
+  );
+  // Disclosure state of the transcript's own rows. It lives here rather than in the rows: a streamed projection
+  // rebuilds them, and their local state would come back closed.
+  const [folded, setFolded] = useState<Record<string, boolean | undefined>>({});
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean | undefined>>({});
+  const [openRows, setOpenRows] = useState<Record<string, boolean | undefined>>({});
   const [now, setNow] = useState(Date.now());
   // A mode change resets the transcript layout, including the groups the reader opened.
   useEffect(() => {
-    mutate(openGroupsStore, d => {
-      for (const k of Object.keys(d)) delete d[k];
-    });
+    setOpenGroups({});
   }, [props.view]);
   const entryKey = (entry: TimelineEntry) => entry.kind === "fold" ? entry.key : `node:${entry.key}`;
   const entries = useMemo(() => snapshot.entries, [snapshot]);
@@ -533,9 +538,13 @@ export function AnswerPage(props: AnswerPageProps) {
 
   // Gaps depend on the entry kinds, not on their text, so a streamed delta keeps the previous array and every
   // row keeps its `padding-top` without re-running.
-  const rowGaps = useMemo(previous => {
+  const previousRowGaps = useRef<number[] | undefined>(undefined);
+  const rowGaps = useMemo(() => {
     const next = entries.map((_, position) => flowGapPx(snapshot, entries, position));
-    return previous && previous.length === next.length && previous.every((gap, index) => gap === next[index]) ? previous : next;
+    const previous = previousRowGaps.current;
+    const reused = previous && previous.length === next.length && previous.every((gap, index) => gap === next[index]) ? previous : next;
+    previousRowGaps.current = reused;
+    return reused;
   }, [entries, snapshot]);
 
   // Every loaded row renders its content. A row that scrolled in therefore never swapped a guessed height for its real
@@ -564,8 +573,8 @@ export function AnswerPage(props: AnswerPageProps) {
     const entry = key ? index.get(key) : undefined;
     if (!entry || entry.kind !== "fold" || !key) return false;
     const value = snapshot.turns.get(entry.turn);
-    if (!value || value.status !== "closed" || view === "verbose") return false;
-    const explicit = snapshot(foldedStore)[key];
+    if (!value || value.status !== "closed" || props.view === "verbose") return false;
+    const explicit = folded[key];
     if (explicit !== undefined) return explicit;
     if ((props.collapseTiming ?? "completion") === "next-input" && entry.turn === lastTurn()) return false;
     return true;
@@ -850,17 +859,11 @@ export function AnswerPage(props: AnswerPageProps) {
     // The gap is the row's own memos so a streamed row that grows re-runs only the row it belongs to. There is no
     // placeholder height: the row's box is its content, so nothing on this page is an estimate.
     const gap = useMemo(() => `${rowGaps[position()] ?? 0}px`, [rowGaps]);
-    const rowStyle = useMemo(() => ({
-      "padding-top": gap
-    }), [gap]);
+    const rowStyle = { paddingTop: gap };
     return <div data-answer-key={key} className="select-text" style={rowStyle}>
-        {visibleNode && <NodeRow node={visibleNode} view={view} live={snapshot.turns.get(visibleNode.turn)?.status === "open"} />}
+        {visibleNode && <NodeRow node={visibleNode} view={props.view ?? "standard"} live={snapshot.turns.get(visibleNode.turn)?.status === "open"} />}
         {answerTurn && <TurnChanges snapshot={snapshot} turn={answerTurn} onOpenFile={props.onOpenFile} />}
-        {turn && <FoldRow turn={turn} stretch={stretch} closing={closing} open={!isFolded(key)} snapshot={snapshot} view={view} foldedReplies={props.foldedReplies ?? "final"} now={now} groupOpen={key => snapshot(openGroupsStore)[key]} toggleGroup={(key, next) => mutate(openGroupsStore, d => {
-        d[key] = next;
-      })} onToggle={() => mutate(foldedStore, d => {
-        d[key] = !isFolded(key);
-      })} />}
+        {turn && <FoldRow turn={turn} stretch={stretch} closing={closing} open={!isFolded(key)} snapshot={snapshot} view={props.view ?? "standard"} foldedReplies={props.foldedReplies ?? "final"} now={now} groupOpen={key => openGroups[key] === true} toggleGroup={(key, next) => setOpenGroups(current => ({ ...current, [key]: next }))} onToggle={() => setFolded(current => ({ ...current, [key]: !isFolded(key) }))} />}
       </div>;
   };
 
@@ -877,15 +880,9 @@ export function AnswerPage(props: AnswerPageProps) {
     // steered turn splits into several.
     const entry = keys.find(key => key === `node:${node.key}`) ?? foldOfChild.get(group?.[0] ?? node.key) ?? foldKeys.get(node.turn);
     if (!entry) return false;
-    mutate(foldedStore, d => {
-      d[entry] = false;
-    });
-    if (group) mutate(openGroupsStore, d => {
-      d[group[0]] = true;
-    });
-    mutate(openRowsStore, d => {
-      d[node.key] = true;
-    });
+    setFolded(current => ({ ...current, [entry]: false }));
+    if (group) setOpenGroups(current => ({ ...current, [group[0]!]: true }));
+    setOpenRows(current => ({ ...current, [node.key]: true }));
     requestAnimationFrame(() => requestAnimationFrame(() => {
       const row = [...root.querySelectorAll<HTMLElement>("[data-timeline-part-id], [data-message-id]")].find(element => partID ? element.dataset.timelinePartId === partID : element.dataset.messageId === id);
       row?.scrollIntoView?.({
@@ -904,10 +901,8 @@ export function AnswerPage(props: AnswerPageProps) {
       actions: props.actions
     }}>
         <RowDisclosureContext.Provider value={{
-        open: key => snapshot(openRowsStore)[key],
-        toggle: (key, next) => mutate(openRowsStore, d => {
-          d[key] = next;
-        })
+        open: key => openRows[key],
+        toggle: (key, next) => setOpenRows(current => ({ ...current, [key]: next }))
       }}>
           <div className={`answer-scope flex flex-col ${props.class ?? ""}`} data-component="answer-page">
             <div className="mx-auto flex w-full max-w-[var(--container-session,840px)] flex-col px-4 pt-4 pb-10">
@@ -933,9 +928,9 @@ function RunningStatus(props: {
         <span className="min-w-0 shrink-0 overflow-hidden leading-[24px]">
           <TextShimmer text={label()} active />
         </span>
-        {(props.elapsedMs !== undefined && props.elapsedMs >= 1000 ? props.elapsedMs : undefined) && <span className="shrink-0 leading-[24px] tabular-nums">
-            {durationText(i18n, props.elapsedMs !== undefined && props.elapsedMs >= 1000 ? props.elapsedMs : undefined)}
-          </span>}
+        {props.elapsedMs !== undefined && props.elapsedMs >= 1000 ? <span className="shrink-0 leading-[24px] tabular-nums">
+            {durationText(i18n, props.elapsedMs)}
+          </span> : null}
         <span className="shrink-0 leading-[24px]">{i18n.t("ui.answer.deepDivingEllipsis")}</span>
       </div>
     </div>;
@@ -990,8 +985,8 @@ function FoldRow(props: {
   onToggle: () => void;
 }) {
   const grouping = () => stepGrouping(props.view);
-  const expandable = () => props.turn.status === "closed" && grouping() !== "none";
-  const open = () => expandable() ? props.open : true;
+  const expandable = props.turn.status === "closed" && grouping() !== "none";
+  const open = expandable ? props.open === true : true;
 
   // A stretch a steered prompt interrupted already did its work; what the run is doing now lives in the stretch below
   // the bubble, so only that one speaks for the turn.
@@ -1002,35 +997,42 @@ function FoldRow(props: {
   const flat = () => grouping() === "none";
   const elapsedMs = () => props.closing && props.turn.status === "open" ? runningElapsed(props.turn, props.now) : props.turn.elapsedMs;
 
-  // `childKeys` reads the stretch by id so streamed updates reuse the group and row components instead of
-  // rebuilding them under the pointer: the projection hands out a fresh array on every run.
-  const childKeys = useMemo(() => props.stretch.map(child => child.key), []);
-  const childIndex = useMemo(() => new Map(props.stretch.map(child => [child.key, child] as const)), []);
   return <section data-slot="answer-fold" data-turn={props.turn.turn} data-state={state()} className="flex flex-col">
       {props.closing && props.turn.status === "open" && <RunningStatus elapsedMs={elapsedMs()} />}
-      {(!props.closing || props.turn.status !== "open") && <RunHeader state={state()} elapsedMs={props.closing ? elapsedMs() : undefined} expandable={expandable()} open={open} onToggle={props.onToggle} />}
-      {open && <div className={flat() ? "flex flex-col gap-1 pt-2" : "flex flex-col gap-3 pt-2"}>
-          {childKeys.map(key => {
-        const child = useMemo(() => childIndex.get(key), [childIndex]);
-        return child && (() => {
-          if (child.kind === "node") {
-            const node = useMemo(() => props.snapshot.nodes.get(key), []);
-            return node && <NodeRow node={node} view={props.view} live={props.turn.status === "open"} />;
-          }
-          const group = useMemo(() => props.snapshot.groups.get(key), []); // A group with one row has nothing to summarize: a heading around it would restate that row
-          // and opening it would show the same line twice. Lay the row itself down instead.
-          const solo = useMemo(() => {
-            const items = group?.items;
-            return items?.length === 1 && items[0].kind === "row" ? items[0] : undefined;
-          }, [group]);
-          return group && (solo ? <GroupItemRow item={solo} snapshot={props.snapshot} view={props.view} live={!group.closed} /> : <GroupSeat group={group} snapshot={props.snapshot} view={props.view} flat={flat()} open={props.groupOpen(key)} onToggle={next => props.toggleGroup(key, next)} />);
-        })();
-      })}
-        </div>}
+      {(!props.closing || props.turn.status !== "open") && <RunHeader state={state()} elapsedMs={props.closing ? elapsedMs() : undefined} expandable={expandable} open={open} onToggle={props.onToggle} />}
+      {open ? <div className={flat() ? "flex flex-col gap-1 pt-2" : "flex flex-col gap-3 pt-2"}>
+          {props.stretch.map(child => {
+            if (child.kind === "node") {
+              const node = props.snapshot.nodes.get(child.key);
+              return node ? <NodeRow key={child.key} node={node} view={props.view} live={props.turn.status === "open"} /> : null;
+            }
+            const group = props.snapshot.groups.get(child.key);
+            if (!group) return null;
+            // A group with one row has nothing to summarize: a heading around it would restate that row, and opening
+            // it would show the same line twice. Lay the row itself down instead.
+            const solo = group.items.length === 1 && group.items[0]?.kind === "row" ? group.items[0] : undefined;
+            return solo ? (
+              <GroupItemRow key={child.key} item={solo} snapshot={props.snapshot} view={props.view} live={!group.closed} />
+            ) : (
+              <GroupSeat
+                key={child.key}
+                group={group}
+                snapshot={props.snapshot}
+                view={props.view}
+                flat={flat()}
+                open={props.groupOpen(child.key)}
+                onToggle={(next: boolean) => props.toggleGroup(child.key, next)}
+              />
+            );
+          })}
+        </div> : null}
       {/* Without a closing answer, a folded turn still keeps its last step summary readable. */}
-      {!open && props.turn.answer === null && <div className="flex flex-col gap-1 pt-2">
-          {lastReply(props.snapshot, props.turn.turn) && <NodeRow node={lastReply(props.snapshot, props.turn.turn)} view={props.view} live={false} />}
-        </div>}
+      {!open && props.turn.answer === null ? <div className="flex flex-col gap-1 pt-2">
+          {(() => {
+            const reply = lastReply(props.snapshot, props.turn.turn);
+            return reply ? <NodeRow node={reply} view={props.view} live={false} /> : null;
+          })()}
+        </div> : null}
     </section>;
 }
 
@@ -1086,12 +1088,8 @@ function GroupSeat(props: {
   onToggle: (next: boolean) => void;
 }) {
   const i18n = useI18n();
-  const rows = useContext(RowDisclosureContext);
   const live = () => !props.group.closed;
 
-  // A step opens itself while it runs and closes when it settles, unless the reader set it themselves. A row the
-  // reader opened inside it counts too: settling the step must not fold away what they are reading.
-  const readerOpened = () => props.group.members.some(key => rows?.open(key) === true) || props.group.items.some(item => item.kind === "repeat" && rows?.open(item.key) === true);
   const activity = () => props.group.running ?? props.group.counts[0]?.kind ?? "thinking";
 
   // While the heading reads as a pending analysis it carries the thinking mark, even when the
@@ -1104,7 +1102,7 @@ function GroupSeat(props: {
 
   // Standard appends the live task detail to the category summary while the group is still running. An open body
   // already shows that same line, so only the collapsed heading spells it out.
-  const detail = () => props.view === "standard" && live() && !open ? props.group.runningDetail : "";
+  const detail = () => props.view === "standard" && live() && !props.open ? props.group.runningDetail : "";
   const title = () => {
     // A run of one tool phrases that tool itself; a mixed run still reads as a summary of categories.
     const own = props.group.single && props.group.lead ? toolTitle(i18n, props.group.lead, !live()) : undefined;
@@ -1123,7 +1121,7 @@ function GroupSeat(props: {
 
   // Every open group's body is the scrollport, running or settled; verbose lays rows out flat, so it keeps the cap
   // off. No size threshold: a short group simply does not overflow its cap, so it looks exactly as it did before.
-  const capped = () => !props.flat && open;
+  const capped = () => !props.flat && props.open === true;
 
   // Only a body that actually overflows becomes a keyboard-reachable region and reserves a scrollbar gutter.
   const panel = () => capped() && overflowing;
@@ -1197,22 +1195,20 @@ function GroupSeat(props: {
   };
   useEffect(() => {
     // The body is already mounted when the cap first applies; rebind so the observer follows the current element.
-    open;
-    capped();
     if (body?.isConnected) bind(body);
   }, []);
   useEffect(() => {
     return () => observer?.disconnect();
   }, []);
-  return <section data-slot="answer-group" data-state={open ? "open" : "closed"} data-process-activity={activity()} className="flex flex-col">
-      <button type="button" data-process-activity={activity()} aria-expanded={open} aria-controls={bodyID} hidden={props.flat} className="group/heading flex min-w-0 w-full items-center gap-[6px] text-start text-[length:var(--content-font-size,14px)] leading-[24px] hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-v2-border-border-focus" style={{
+  return <section data-slot="answer-group" data-state={props.open ? "open" : "closed"} data-process-activity={activity()} className="flex flex-col">
+      <button type="button" data-process-activity={activity()} aria-expanded={props.open} aria-controls={bodyID} hidden={props.flat} className="group/heading flex min-w-0 w-full items-center gap-[6px] text-start text-[length:var(--content-font-size,14px)] leading-[24px] hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-v2-border-border-focus" style={{
       color: "var(--answer-ink-tertiary)"
     }} onClick={event => {
       event.currentTarget.focus();
-      props.onToggle(!open);
+      props.onToggle(!props.open);
     }}>
         <span className="flex min-w-0 items-center" data-slot="answer-group-leading">
-          <LeadingSlot icon={<FlowIcon name={icon()} />} open={open} scope="heading" />
+          <LeadingSlot icon={<FlowIcon name={icon()} />} open={props.open === true} scope="heading" />
         </span>
         <span className="flex h-[24px] min-w-0 flex-1 items-center overflow-hidden" data-slot="answer-group-content">
           <span className="shrink-0">
@@ -1221,14 +1217,11 @@ function GroupSeat(props: {
           {detail() && <span className="min-w-0 flex-1 truncate opacity-70">{` · ${detail()}`}</span>}
         </span>
       </button>
-      {(props.flat || open) && <div id={bodyID} data-slot="answer-group-body" data-capped={capped() ? "" : undefined} data-overflowing={panel() ? "" : undefined} data-can-scroll-up={edges.up ? "" : undefined} data-can-scroll-down={edges.down ? "" : undefined} tabIndex={panel() ? 0 : undefined} role={panel() ? "region" : undefined} aria-label={panel() ? i18n.t("ui.scrollView.ariaLabel") : undefined} ref={attach} onScroll={onScroll} className="answer-group-body">
+      {(props.flat || props.open) ? <div id={bodyID} data-slot="answer-group-body" data-capped={capped() ? "" : undefined} data-overflowing={panel() ? "" : undefined} data-can-scroll-up={edges.up ? "" : undefined} data-can-scroll-down={edges.down ? "" : undefined} tabIndex={panel() ? 0 : undefined} role={panel() ? "region" : undefined} aria-label={panel() ? i18n.t("ui.scrollView.ariaLabel") : undefined} ref={attach} onScroll={onScroll} className="answer-group-body">
           <div className={props.flat ? "flex flex-col gap-1" : "answer-tree flex flex-col gap-1 pt-1"}>
-            {props.group.items.map(item => item.key).map(key => {
-          const item = useMemo(() => props.group.items.find(entry => entry.key === key), []);
-          return item && <GroupItemRow item={item} snapshot={props.snapshot} view={props.view} live={!props.group.closed} />;
-        })}
+            {props.group.items.map(item => <GroupItemRow key={item.key} item={item} snapshot={props.snapshot} view={props.view} live={!props.group.closed} />)}
           </div>
-        </div>}
+        </div> : null}
     </section>;
 }
 
@@ -1239,7 +1232,9 @@ function GroupItemRow(props: {
   view: TranscriptView;
   live: boolean;
 }) {
-  return props.item.kind === "row" ? props.snapshot.nodes.get(props.item.key) && <NodeRow node={props.snapshot.nodes.get(props.item.key)} view={props.view} live={props.live} /> : <RepeatRow item={props.item} snapshot={props.snapshot} view={props.view} live={props.live} />;
+  if (props.item.kind !== "row") return <RepeatRow item={props.item} snapshot={props.snapshot} view={props.view} live={props.live} />;
+  const node = props.snapshot.nodes.get(props.item.key);
+  return node ? <NodeRow node={node} view={props.view} live={props.live} /> : null;
 }
 
 /** L2: identical consecutive steps folded into one row; open it to read each step, and each step again. */
@@ -1254,7 +1249,7 @@ function RepeatRow(props: {
   const i18n = useI18n();
   const rows = useContext(RowDisclosureContext);
   // The run's disclosure outlives a streamed projection for the same reason the rows' does.
-  const expanded = () => rows?.open(props.item.key) ?? false;
+  const expanded = rows.open(props.item.key) ?? false;
   const first = useMemo(() => props.snapshot.nodes.get(props.item.members[0]), []);
   const count = () => i18n.t("ui.answer.repeat.count", {
     count: String(props.item.members.length)
@@ -1269,9 +1264,12 @@ function RepeatRow(props: {
     if (members.some(payload => payload?.kind === "tool" && (payload.tool.state.status === "running" || payload.tool.state.status === "streaming"))) return "running";
     return "ok";
   };
-  return <DisclosureRow title={repeatLabel(i18n, first)} summary={summary()} summaryDanger={state() === "error"} state={state()} expanded={expanded()} leading={<FlowIcon name={ACTIVITY_ICONS[props.item.activity]} />} onToggle={() => rows?.toggle(props.item.key, !expanded())}>
+  return <DisclosureRow title={repeatLabel(i18n, first)} summary={summary()} summaryDanger={state() === "error"} state={state()} expanded={expanded} leading={<FlowIcon name={ACTIVITY_ICONS[props.item.activity]} />} onToggle={() => rows.toggle(props.item.key, !expanded)}>
       <div className="answer-tree answer-tree-nested flex flex-col gap-1">
-        {props.item.members.map(key => props.snapshot.nodes.get(key) && <NodeRow node={props.snapshot.nodes.get(key)} view={props.view} live={props.live} />)}
+        {props.item.members.map(key => {
+          const node = props.snapshot.nodes.get(key);
+          return node ? <NodeRow key={key} node={node} view={props.view} live={props.live} /> : null;
+        })}
       </div>
     </DisclosureRow>;
 }
@@ -1303,9 +1301,9 @@ function RunHeader(props: {
         {props.state === "working" ? <TextShimmer text={label()} active /> : <bdi dir="auto" className="min-w-0 truncate">
             {label()}
           </bdi>}
-        {(showDuration() ? props.elapsedMs : undefined) && (showDuration() ? props.elapsedMs : undefined) >= 1000 && <span className="shrink-0 font-mono tabular-nums">
-            {durationText(i18n, showDuration() ? props.elapsedMs : undefined)}
-          </span>}
+        {showDuration() && props.elapsedMs !== undefined && props.elapsedMs >= 1000 ? <span className="shrink-0 font-mono tabular-nums">
+            {durationText(i18n, props.elapsedMs)}
+          </span> : null}
         {props.expandable && <Icon aria-hidden="true" name="chevron-down" size="small" className={`shrink-0 transition-transform motion-reduce:transition-none ${props.open ? "" : "-rotate-90"}`} />}
       </button>
     </div>;
@@ -1360,22 +1358,24 @@ function ReplyFooter(props: {
     return [agent, name, variant].filter(label => label);
   }, [message]);
   return closing && props.text.trim().length > 0 && message && <div data-slot="answer-reply-footer">
-        <Tooltip appearance="compact" value={copied ? i18n.t("ui.message.copied") : i18n.t("ui.message.copyResponse")} placement="top" gutter={4}>
+        <Tooltip appearance="compact" value={<>{copied ? i18n.t("ui.message.copied") : i18n.t("ui.message.copyResponse")}</>} placement="top" gutter={4}>
           <IconButton icon={<Icon name={copied ? "check" : "outline-copy"} size="small" />} size="small" variant="ghost-muted" onMouseDown={event => event.preventDefault()} onClick={copy} aria-label={copied ? i18n.t("ui.message.copied") : i18n.t("ui.message.copyResponse")} />
         </Tooltip>
-        {actions.actions?.forkAfter && actions.sessionID && <Tooltip appearance="compact" value={i18n.t("ui.message.forkResponse")} placement="top" gutter={4}>
+        {actions.actions?.forkAfter && actions.sessionID ? <Tooltip appearance="compact" value={<>{i18n.t("ui.message.forkResponse")}</>} placement="top" gutter={4}>
             <IconButton icon={<Icon name="fork" size="small" />} size="small" variant="ghost-muted" disabled={message?.time.completed === undefined} onMouseDown={event => event.preventDefault()} onClick={fork} aria-label={i18n.t("ui.message.forkResponse")} />
-          </Tooltip>}
-        {labels.length > 0 && <span data-slot="answer-reply-meta">
-            {labels.map((label, index) => <>
+          </Tooltip> : null}
+        {labels.length > 0 ? <span data-slot="answer-reply-meta">
+            {labels.map((label, index) => (
+              <Fragment key={index}>
                 {index > 0 && <span data-slot="answer-reply-meta-separator" aria-hidden="true">
                     {"\u00B7"}
                   </span>}
                 <span data-slot="answer-reply-meta-item" dir="auto">
                   {label}
                 </span>
-              </>)}
-          </span>}
+              </Fragment>
+            ))}
+          </span> : null}
       </div>;
 }
 
@@ -1409,32 +1409,35 @@ function InputBubble(props: {
   const messageActions = useContext(MessageActionsContext);
   const rows = useContext(RowDisclosureContext);
   // The reader's disclosure lives in the page's store, so a streamed projection rebuild keeps it open.
-  const expanded = () => rows?.open(props.cacheKey) === true;
+  const expanded = rows.open(props.cacheKey) === true;
   // Hard line breaks are a floor on the laid-out lines, so most long prompts fold before the bubble is measured.
   const [lines, setLines] = useState(props.text.trimEnd().split("\n").length);
-  const long = () => lines > INPUT_FOLD.over;
-  const folded = () => long() && !expanded();
+  const long = lines > INPUT_FOLD.over;
+  const folded = long && !expanded;
+  const attachments = props.attachments ?? NO_ATTACHMENTS;
   const pictures = () => attachments.filter(file => file.mime.startsWith("image/"));
   const links = () => attachments.filter(file => !file.mime.startsWith("image/") && file.mention === undefined);
   // A file the writer already named in the text keeps its mention there and gets no second link.
   const inlineFiles = () => attachments.filter(file => !!file.mention);
   const hasText = () => props.text.trim().length > 0 || links().length > 0;
-  let content: HTMLDivElement | undefined;
+  const agents = props.agents ?? NO_AGENTS;
+  const skills = props.skills ?? NO_SKILLS;
+  const content = useRef<HTMLDivElement>(null);
 
   // The prompt is laid out whole and clipped, so its own height is the measure at any width.
-  const measure = () => {
-    if (!content?.isConnected || content.offsetHeight === 0) return;
-    const lineHeight = parseFloat(getComputedStyle(content).lineHeight) || 22;
-    setLines(Math.round(content.offsetHeight / lineHeight));
-  };
   useEffect(() => {
+    const element = content.current;
+    if (!element) return;
+    const measure = () => {
+      if (!element.isConnected || element.offsetHeight === 0) return;
+      const lineHeight = parseFloat(getComputedStyle(element).lineHeight) || 22;
+      setLines(Math.round(element.offsetHeight / lineHeight));
+    };
     measure();
     const observer = new ResizeObserver(measure);
-    observer.observe(content!);
-    useEffect(() => {
-      return () => observer.disconnect();
-    }, []);
-  }, []);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [props.text]);
   return <div data-slot="user-message-body" className="flex w-fit max-w-[min(82%,64ch)] flex-col items-end ms-auto">
       {pictures().length > 0 && <div data-slot="user-message-attachments" data-pictures={pictures().length}>
           {pictures().map(file => <PromptPicture file={file} />)}
@@ -1452,8 +1455,8 @@ function InputBubble(props: {
       {hasText() && <div dir="auto" data-slot="user-message-text" className="inline-block max-w-full overflow-hidden whitespace-pre-wrap rounded-[14px] bg-v2-background-bg-layer-02 px-3 py-2 text-[length:var(--content-font-size,14px)] leading-[calc(var(--content-font-size,14px)+8px)] [overflow-wrap:anywhere] [unicode-bidi:plaintext]" style={{
       color: "var(--answer-ink)"
     }}>
-          <div data-slot="user-message-fold" data-folded={folded() ? "" : undefined} style={{
-        "max-height": folded() ? `${INPUT_FOLD.show}lh` : undefined
+          <div data-slot="user-message-fold" data-folded={folded ? "" : undefined} style={{
+        maxHeight: folded ? `${INPUT_FOLD.show}lh` : undefined
       }}>
             <div ref={content}>
               {props.text.length > 0 && (hasMarkdownSyntax(props.text) ? <Markdown text={props.text} cacheKey={`${props.cacheKey}:input`} className="answer-input-markdown" /> : <HighlightedText text={props.text} files={inlineFiles()} agents={agents} skills={skills} />)}
@@ -1462,8 +1465,8 @@ function InputBubble(props: {
                 </div>}
             </div>
           </div>
-          {long() && <button type="button" data-slot="user-message-fold-toggle" aria-expanded={expanded()} onClick={() => rows?.toggle(props.cacheKey, !expanded())}>
-              <span>{i18n.t(expanded() ? "ui.message.showLess" : "ui.message.readMore")}</span>
+          {long && <button type="button" data-slot="user-message-fold-toggle" aria-expanded={expanded} onClick={() => rows.toggle(props.cacheKey, !expanded)}>
+              <span>{i18n.t(expanded ? "ui.message.showLess" : "ui.message.readMore")}</span>
               <Icon name="chevron-down" size="small" />
             </button>}
         </div>}
@@ -1475,19 +1478,33 @@ function InputBubble(props: {
 function PromptPicture(props: {
   file: PromptAttachment;
 }) {
-  const i18n = useI18n();
   const preview = createImagePreview();
   const image = useImageUrl(() => ({
     uri: attachmentUri(props.file),
     mime: props.file.mime
   }));
-  return <div data-slot="user-message-attachment" data-state={image.broken() ? "broken" : image.url() ? "ready" : "loading"} className="relative shrink-0 overflow-hidden border-[0.5px] border-v2-border-border-base" style={{
+  const name = getFilename(props.file.name ?? "");
+  return <div data-slot="user-message-attachment" data-state={image.broken ? "broken" : image.url ? "ready" : "loading"} className="relative shrink-0 overflow-hidden border-[0.5px] border-v2-border-border-base" style={{
     background: "var(--v2-background-bg-layer-02)"
   }}>
-      {(image.broken() ? undefined : image.url()) && <img
-    // Wired as it mounts: the url arrives after this wrapper rendered, so scanning the wrapper would miss an
-    // image the <Show> had not created yet and the thumbnail would never open.
-    ref={preview} data-slot="user-message-attachment-image" src={image.broken() ? undefined : image.url()} alt={name} className="size-full cursor-zoom-in object-cover" onError={() => image.setBroken(true)} />}
+      {(() => {
+        const url = image.url;
+        if (image.broken || !url) return null;
+        // Wired as it mounts: the url arrives after this wrapper rendered, so scanning the wrapper would miss an
+        // image that did not exist yet, and the thumbnail would never open.
+        return <img
+          ref={(el) => {
+            if (el) {
+              preview(el);
+            }
+          }}
+          data-slot="user-message-attachment-image"
+          src={url}
+          alt={name}
+          className="size-full cursor-zoom-in object-cover"
+          onError={() => image.setBroken(true)}
+        />;
+      })()}
     </div>;
 }
 
@@ -1495,8 +1512,8 @@ function PromptPicture(props: {
 function PromptFileLink(props: {
   file: PromptAttachment;
 }) {
-  const i18n = useI18n();
   const messageActions = useContext(MessageActionsContext);
+  const name = getFilename(props.file.name ?? "");
   return <button type="button" data-slot="user-message-file-link" title={props.file.description || name} onClick={() => messageActions.actions?.openAttachment?.(props.file)}>
       <FileIcon node={{
       path: name,
@@ -1644,7 +1661,7 @@ function NoticeRow(props: {
   onToggleRow?: (next: boolean) => void;
 }) {
   const i18n = useI18n();
-  const expanded = () => props.rowOpen ?? false;
+  const expanded = props.rowOpen ?? false;
 
   // A background wake that opened its own segment reads as an expandable completion block: the call
   // it reports sits far above (often folded), so the row carries the command and the output itself.
@@ -1658,7 +1675,7 @@ function NoticeRow(props: {
           {title()}
         </bdi>
       </div>;
-  return <DisclosureRow title={title()} state="ok" expanded={expanded()} leading={<FlowIcon name="answer-context" />} onToggle={() => props.onToggleRow?.(!expanded())}>
+  return <DisclosureRow title={title()} state="ok" expanded={expanded} leading={<FlowIcon name="answer-context" />} onToggle={() => props.onToggleRow?.(!expanded)}>
       <Markdown text={props.detail} cacheKey={`${props.cacheKey}:detail`} deferUntilReady className="answer-markdown ps-[30px] py-1 [overflow-wrap:anywhere]" />
     </DisclosureRow>;
 }
@@ -1677,7 +1694,7 @@ function WakeNoticeRow(props: {
   onToggleRow?: (next: boolean) => void;
 }) {
   const i18n = useI18n();
-  const expanded = () => props.rowOpen ?? false;
+  const expanded = props.rowOpen ?? false;
   const titleClass = () => {
     if (props.wake.outcome === "error") return "text-v2-state-fg-danger";
     if (props.wake.outcome === "cancelled") return "text-[var(--v2-yellow-900)] [[data-color-scheme=dark]_&]:text-v2-state-fg-warning";
@@ -1691,7 +1708,7 @@ function WakeNoticeRow(props: {
   return <div data-slot="answer-wake" data-outcome={props.wake.outcome} className="w-full min-w-0 rounded-[16px] border-[0.5px] border-v2-border-border-base px-5 py-3" style={{
     background: "var(--answer-surface)"
   }}>
-      <DisclosureRow title={title()} titleClass={titleClass()} summary={props.text} summaryDanger={props.wake.outcome === "error"} state={props.wake.outcome === "error" ? "error" : "ok"} expanded={expanded()} leading={<FlowIcon name={props.wake.source === "shell" ? "answer-console" : "answer-subagent"} />} onToggle={() => props.onToggleRow?.(!expanded())}>
+      <DisclosureRow title={title()} titleClass={titleClass()} summary={props.text} summaryDanger={props.wake.outcome === "error"} state={props.wake.outcome === "error" ? "error" : "ok"} expanded={expanded} leading={<FlowIcon name={props.wake.source === "shell" ? "answer-console" : "answer-subagent"} />} onToggle={() => props.onToggleRow?.(!expanded)}>
         <div data-slot="answer-wake-body" className="ms-[24px] mt-1 flex flex-col gap-2 border-t-[0.5px] border-v2-border-border-muted pt-2">
           {props.wake.command && <>
               <section className="flex flex-col gap-1">
@@ -1735,7 +1752,7 @@ function ContextRow(props: {
 }) {
   const i18n = useI18n();
   const rows = useContext(RowDisclosureContext);
-  const expanded = () => props.rowOpen ?? false;
+  const expanded = props.rowOpen ?? false;
   const label = (key: string) => {
     const known = CONTEXT_LABELS[key];
     if (known) return i18n.t(known);
@@ -1749,7 +1766,7 @@ function ContextRow(props: {
   // single section. The card answers "what did this step inject", so it shows one entry holding exactly the
   // block the model read — `source.text`, header and list included — rendered as markdown. The per-record
   // breakdown stays in the context panel, which is where an operator matches ids against the store.
-  const entries = () => props.sources.flatMap(source => source.key === "memory" && (source.text ?? "").trim().length > 0 ? [{
+  const entries = props.sources.flatMap(source => source.key === "memory" && (source.text ?? "").trim().length > 0 ? [{
     key: `${props.cacheKey}:context:${source.key}`,
     title: i18n.t("ui.answer.context.memoryInjected"),
     chars: source.chars,
@@ -1765,18 +1782,18 @@ function ContextRow(props: {
     chars: source.chars,
     text: source.text
   }]);
-  return <DisclosureRow title={i18n.t(props.change === "inject" ? "ui.answer.context.inject" : "ui.answer.context.change")} summary={expanded() ? undefined : props.sources.map(source =>
+  return <DisclosureRow title={i18n.t(props.change === "inject" ? "ui.answer.context.inject" : "ui.answer.context.change")} summary={expanded ? undefined : props.sources.map(source =>
   // Match the row it opens: the memory block is titled by what it is, not by its key.
-  source.key === "memory" && (source.text ?? "").trim().length > 0 ? i18n.t("ui.answer.context.memoryInjected") : label(source.key)).join(i18n.t("ui.answer.step.comma"))} state="ok" expanded={expanded()} leading={<FlowIcon name="answer-context" />} onToggle={() => props.onToggleRow?.(!expanded())}>
+  source.key === "memory" && (source.text ?? "").trim().length > 0 ? i18n.t("ui.answer.context.memoryInjected") : label(source.key)).join(i18n.t("ui.answer.step.comma"))} state="ok" expanded={expanded} leading={<FlowIcon name="answer-context" />} onToggle={() => props.onToggleRow?.(!expanded)}>
       <div data-slot="answer-context-sources" className="answer-tree flex flex-col gap-1 py-1">
         {entries.map(entry => {
-        const open = () => rows?.open(entry.key) ?? false;
-        const chars = () => i18n.t("ui.answer.context.chars", {
+        const open = rows.open(entry.key) ?? false;
+        const chars = i18n.t("ui.answer.context.chars", {
           count: String(entry.chars)
         });
-        return entry.text ? <DisclosureRow title={entry.title} summary={chars()} state="ok" expanded={open} leading={<FlowIcon name="file-document" />} onToggle={() => rows?.toggle(entry.key, !open)}>
+        return entry.text ? <DisclosureRow key={entry.key} title={entry.title} summary={chars} state="ok" expanded={open} leading={<FlowIcon name="file-document" />} onToggle={() => rows.toggle(entry.key, !open)}>
               <Markdown text={entry.text} cacheKey={`${entry.key}:text`} deferUntilReady className="answer-markdown ps-[30px] py-1 [overflow-wrap:anywhere]" />
-            </DisclosureRow> : <div className="flex min-w-0 items-center gap-1.5 text-[length:var(--content-font-size,14px)] leading-[calc(var(--content-font-size,14px)+6px)]" style={{
+            </DisclosureRow> : <div key={entry.key} className="flex min-w-0 items-center gap-1.5 text-[length:var(--content-font-size,14px)] leading-[calc(var(--content-font-size,14px)+6px)]" style={{
           color: "var(--answer-ink-secondary)"
         }}>
               <FlowIcon name="file-document" />
@@ -1786,7 +1803,7 @@ function ContextRow(props: {
               <span className="ms-auto shrink-0 tabular-nums" style={{
             color: "var(--answer-ink-tertiary)"
           }}>
-                {chars()}
+                {chars}
               </span>
             </div>;
       })}
@@ -1855,7 +1872,7 @@ function DisclosureRow(props: {
   expanded: boolean;
   leading: JSX.Element;
   onToggle: () => void;
-  children: JSX.Element;
+  children?: JSX.Element | JSX.Element[] | null;
 }) {
   const i18n = useI18n();
   const id = useId();
@@ -1894,7 +1911,7 @@ function ReasoningRow(props: {
   // Only this reasoning part, inside a running turn, is live; a finished step stops spinning at once.
   const streaming = () => props.live === true && props.streaming === true;
   // Thinking never opens itself, not even while it streams; only the reader opens it, and once open it stays open.
-  const expanded = () => props.rowOpen ?? false;
+  const expanded = props.rowOpen ?? false;
   const preview = () => props.preview === false ? undefined : reasoningPreview(props.text, streaming());
 
   // An expanded thought caps at ten lines and scrolls in place, so a long one cannot stretch the turn. A finished
@@ -1947,9 +1964,9 @@ function ReasoningRow(props: {
   useEffect(() => {
     return () => reasoningObserver?.disconnect();
   }, []);
-  return <DisclosureRow title={i18n.t("ui.answer.thinking")} summary={expanded() ? undefined : preview()} state={streaming() ? "running" : "ok"} expanded={expanded()} leading={streaming() ? <span data-slot="answer-reasoning-spinner" className="grid size-[18px] shrink-0 place-items-center overflow-hidden [&_svg]:size-[18px] [&_svg]:translate-y-[0.5px]">
+  return <DisclosureRow title={i18n.t("ui.answer.thinking")} summary={expanded ? undefined : preview()} state={streaming() ? "running" : "ok"} expanded={expanded} leading={streaming() ? <span data-slot="answer-reasoning-spinner" className="grid size-[18px] shrink-0 place-items-center overflow-hidden [&_svg]:size-[18px] [&_svg]:translate-y-[0.5px]">
             <Spinner width={18} height={18} className="size-[18px]" />
-          </span> : <FlowIcon name="answer-thinking" />} onToggle={() => props.onToggleRow?.(!expanded())}>
+          </span> : <FlowIcon name="answer-thinking" />} onToggle={() => props.onToggleRow?.(!expanded)}>
       <div data-slot="answer-reasoning-body" data-can-scroll-up={reasoningEdges.up ? "" : undefined} data-can-scroll-down={reasoningEdges.down ? "" : undefined} ref={bindReasoning} onScroll={onReasoningScroll}>
         <Markdown text={props.text} cacheKey={props.text.length.toString()} streaming={streaming()} deferUntilReady className="answer-markdown ps-[30px] py-1 [overflow-wrap:anywhere]" />
       </div>
@@ -1997,9 +2014,9 @@ function ToolRow(props: {
 }) {
   const i18n = useI18n();
   const failed = () => props.tool.state.status === "error";
-  const running = () => props.tool.state.status === "running" || props.tool.state.status === "streaming";
+  const running = props.tool.state.status === "running" || props.tool.state.status === "streaming";
   // Kept outside the component so a streamed rebuild does not close the row the reader opened.
-  const expanded = () => props.rowOpen ?? false;
+  const expanded = props.rowOpen ?? false;
   const [copied, setCopied] = useState(false);
   let copyTimer: number | undefined;
 
@@ -2041,16 +2058,17 @@ function ToolRow(props: {
     if (failed()) return toolError(props.tool) ?? undefined;
     return toolDescription(props.tool);
   };
-  return <DisclosureRow title={title()} summary={summary()} summaryDanger={failed()} state={failed() ? "error" : running ? "running" : "ok"} expanded={expanded()} leading={running ? <span data-slot="answer-tool-spinner" className="grid size-[18px] shrink-0 place-items-center overflow-hidden [&_svg]:size-[18px] [&_svg]:translate-y-[0.5px]">
+  return <DisclosureRow title={title()} summary={summary()} summaryDanger={failed()} state={failed() ? "error" : running ? "running" : "ok"} expanded={expanded} leading={running ? <span data-slot="answer-tool-spinner" className="grid size-[18px] shrink-0 place-items-center overflow-hidden [&_svg]:size-[18px] [&_svg]:translate-y-[0.5px]">
             <Spinner width={18} height={18} className="size-[18px]" />
-          </span> : <FlowIcon name={icon()} />} onToggle={() => props.onToggleRow?.(!expanded())}>
-      {images.length > 0 && <div data-slot="answer-tool-images" className="mt-1 ms-[30px] flex min-w-0 flex-col gap-2">
-          {images.map(image => <ToolImage image={image} fallbackPath={toolImagePath(props.tool)} />)}
-        </div>}
-      {!failed() && diffs.length > 0 && <div data-slot="answer-diff" className="mt-1 ms-[30px] flex min-w-0 flex-col gap-2 overflow-hidden rounded-[12px] border-[0.5px] border-v2-border-border-muted" style={{
+          </span> : <FlowIcon name={icon()} />} onToggle={() => props.onToggleRow?.(!expanded)}>
+      <>
+      {images.length > 0 ? <div key="images" data-slot="answer-tool-images" className="mt-1 ms-[30px] flex min-w-0 flex-col gap-2">
+          {images.map((image, index) => <ToolImage key={index} image={image} fallbackPath={toolImagePath(props.tool)} />)}
+        </div> : null}
+      {!failed() && diffs.length > 0 ? <div key="diff" data-slot="answer-diff" className="mt-1 ms-[30px] flex min-w-0 flex-col gap-2 overflow-hidden rounded-[12px] border-[0.5px] border-v2-border-border-muted" style={{
       "--diffs-code-font-size": "11px",
       "--diffs-code-line-height": "19px"
-    }}>
+    } as React.CSSProperties}>
           {diffs.map(entry => <div data-slot="answer-diff-file" className="flex min-w-0 flex-col">
               {diffs.length > 1 && <span className="truncate px-3 pt-[6px] font-mono text-[11px] leading-[19px]" style={{
           color: "var(--answer-ink-tertiary)"
@@ -2059,8 +2077,8 @@ function ToolRow(props: {
                 </span>}
               <File mode="diff" fileDiff={entry.fileDiff} virtualize={false} diffIndicators="classic" overflow="scroll" hunkSeparators={entry.fileDiff.isPartial ? "simple" : "line-info-basic"} />
             </div>)}
-        </div>}
-      {(failed() || diffs.length === 0 && images.length === 0) && <div data-slot="answer-io-card" className="mt-1 ms-[30px] flex flex-col gap-2 rounded-[12px] px-[22px] pt-[10px] pb-[12px]" style={{
+        </div> : null}
+      {failed() || (diffs.length === 0 && images.length === 0) ? <div key="io" data-slot="answer-io-card" className="mt-1 ms-[30px] flex flex-col gap-2 rounded-[12px] px-[22px] pt-[10px] pb-[12px]" style={{
       background: "var(--answer-surface)"
     }}>
           <section className="flex flex-col gap-1">
@@ -2131,7 +2149,8 @@ function ToolRow(props: {
               </form>
             </div>
           </dialog>
-        </div>}
+        </div> : null}
+      </>
     </DisclosureRow>;
 }
 
@@ -2150,22 +2169,36 @@ function ToolImage(props: {
     mime: props.image.mime,
     fallbackPath: props.fallbackPath
   }));
-  const kind = () => i18n.t("ui.fileMedia.kind.image");
+  const kind = i18n.t("ui.fileMedia.kind.image");
+  const name = i18n.t("ui.imagePreview.alt");
   return <div data-slot="answer-tool-image" className="w-fit max-w-full overflow-hidden rounded-[12px] border-[0.5px] border-v2-border-border-muted" style={{
     background: "var(--answer-surface)"
   }}>
-      {(image.broken() ? undefined : image.url()) ? <img
-    // Wired as it mounts: the url arrives after this row rendered, so scanning the row would miss an image the
-    // <Show> had not created yet and the screenshot would never open.
-    ref={preview} data-slot="answer-tool-image-thumb" src={image.broken() ? undefined : image.url()} alt={name} className="block max-h-[360px] w-auto max-w-full cursor-zoom-in object-contain" onError={() => image.setBroken(true)} /> : <div data-slot="answer-tool-image-state" className="flex h-[180px] w-[320px] items-center justify-center text-[11px] leading-[19px]" style={{
-      color: "var(--answer-ink-tertiary)"
-    }}>
-          {image.broken() ? i18n.t("ui.fileMedia.state.unavailable", {
-        kind: kind()
-      }) : i18n.t("ui.fileMedia.state.loading", {
-        kind: kind()
-      })}
-        </div>}
+      {(() => {
+        const url = image.url;
+        if (image.broken || !url)
+          return (
+            <div data-slot="answer-tool-image-state" className="flex h-[180px] w-[320px] items-center justify-center text-[11px] leading-[19px]" style={{ color: "var(--answer-ink-tertiary)" }}>
+              {image.broken
+                ? i18n.t("ui.fileMedia.state.unavailable", { kind })
+                : i18n.t("ui.fileMedia.state.loading", { kind })}
+            </div>
+          );
+        // Wired as it mounts, because the url arrives after this row rendered; scanning the row would miss an image
+        // that did not exist yet and the screenshot would never open.
+        return <img
+          ref={(el) => {
+            if (el) {
+              preview(el);
+            }
+          }}
+          data-slot="answer-tool-image-thumb"
+          src={url}
+          alt={name}
+          className="block max-h-[360px] w-auto max-w-full cursor-zoom-in object-contain"
+          onError={() => image.setBroken(true)}
+        />;
+      })()}
     </div>;
 }
 
@@ -2183,17 +2216,14 @@ function useImageUrl(source: () => {
   const data = useContext(DataContext);
   const [url, setUrl] = useState<string>();
   const [broken, setBroken] = useState(false);
-  let objectUrl: string | undefined;
+  const objectUrl = useRef<string | undefined>(undefined);
+  const current = source();
   useEffect(() => {
-    const current = source();
     const controller = new AbortController();
-    useEffect(() => {
-      return () => controller.abort();
-    }, []);
     setBroken(false);
-    if (objectUrl) {
-      URL.revokeObjectURL(objectUrl);
-      objectUrl = undefined;
+    if (objectUrl.current) {
+      URL.revokeObjectURL(objectUrl.current);
+      objectUrl.current = undefined;
     }
 
     // With `experimental.media_blob`, a stored image arrives as a `media:<hash>` ref whose bytes live on the server,
@@ -2244,17 +2274,17 @@ function useImageUrl(source: () => {
         setBroken(true);
         return;
       }
-      objectUrl = URL.createObjectURL(blob);
-      setUrl(objectUrl);
+      objectUrl.current = URL.createObjectURL(blob);
+      setUrl(objectUrl.current);
     }).catch(() => {
       if (!controller.signal.aborted) setBroken(true);
     });
-  }, []);
-  useEffect(() => {
     return () => {
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      controller.abort();
+      if (objectUrl.current) URL.revokeObjectURL(objectUrl.current);
+      objectUrl.current = undefined;
     };
-  }, []);
+  }, [current.uri, current.mime, current.fallbackPath, markdown, data]);
   return {
     url,
     broken,

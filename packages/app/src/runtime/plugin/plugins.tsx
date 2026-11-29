@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useEffect, useMemo } from "react"
+import { useEffect, useState } from "react"
 import type { PluginOptions } from "@aicraft/aix/gui"
 import type { Bridge, BridgePluginGui, BridgePluginGuis, Entry } from "@aicraft/aix/gui/host"
 import type { AicraftClient } from "@aicraft/client/promise"
@@ -37,14 +37,14 @@ export function PluginGuiLoader(props: {
   onChange: (plugins: readonly PluginGui[], reserved: readonly string[]) => void
 }) {
   const global = useGlobal()
-  const controller = useMemo(() => {
+  const controller = (() => {
     const conn = global.servers.list().find(ServerConnection.builtin)
     return conn ? global.serverCtx(ServerConnection.key(conn)) : undefined
-  }, [])
+  })()
 
   // One evaluation per plugin revision, so an unchanged plugin keeps its definition and the host does not reload it.
   const cache = new Map<string, Loaded>()
-  const [guis, setGuis] = createSignal<BridgePluginGuis>()
+  const [guis, setGuis] = useState<BridgePluginGuis | undefined>(undefined)
   useEffect(() => {
     return props.bridge.on((message) => {
       if (message.type === "pluginGuis")
@@ -59,21 +59,29 @@ export function PluginGuiLoader(props: {
     (initial) => setGuis((current) => current ?? initial),
     () => undefined,
   )
-  const [found] = createResource(guis, async (input) => {
-    const plugins = await Promise.all(input.plugins.map((plugin) => load(plugin, cache)))
-    const ids = new Set(plugins.map((plugin) => plugin.id))
-    cache.forEach((_, id) => {
-      if (!ids.has(id)) cache.delete(id)
-    })
-    return {
-      plugins,
-      reserved: input.reserved,
+  const [found, setFound] = useState<{ plugins: Loaded[]; reserved: readonly string[] } | undefined>(undefined)
+  useEffect(() => {
+    if (!guis) {
+      setFound(undefined)
+      return
     }
-  })
+    let cancelled = false
+    void Promise.all(guis.plugins.map((plugin) => load(plugin, cache))).then((plugins) => {
+      if (cancelled) return
+      const ids = new Set(plugins.map((plugin) => plugin.id))
+      cache.forEach((_, id) => {
+        if (!ids.has(id)) cache.delete(id)
+      })
+      setFound({ plugins, reserved: guis.reserved })
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [guis])
 
   // Syncs the loaded plugins out to the plugin host.
   useEffect(() => {
-    const latest = found.latest
+    const latest = found
     if (!latest) return
     // The server that runs the plugin, read each time: it is a new client after that server restarts.
     const client = () => controller?.sdk.api

@@ -218,12 +218,11 @@ export const {
         cancelled = true;
       };
     }, [locale]);
-    const t = <Key extends Extract<keyof Dictionary, string>,>(key: TranslationKey<Key>, params?: Record<string, string | number | boolean>) => {
-      const template: string | undefined = dictionary[key];
-
-      // A key outside the dictionary translates to nothing, as it did with the package translator.
-      return template === undefined ? template : resolveTemplate(template, params);
-    };
+    // `Dictionary` indexes every key it knows to a string, so `t` always returns one.
+    const t = <Key extends Extract<keyof Dictionary, string>,>(
+      key: TranslationKey<Key>,
+      params?: Record<string, string | number | boolean>,
+    ) => resolveTemplate(dictionary[key], params);
     const pluralForm = (key: PluralKey, category: UiPluralCategory, params?: Record<string, string | number | boolean>) => {
       // SAFETY: every dictionary value is a string (`language.test.ts`).
       const current = (loading ? base : dictionary) as Record<string, string>;

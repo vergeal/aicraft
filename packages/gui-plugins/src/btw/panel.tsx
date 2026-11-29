@@ -185,35 +185,33 @@ export default function SessionBtwPanel(props: { btw: BtwModel; session: Mounted
               </Button>
             </div>
           ) : answer() ? (
-            (text) => (
-              <div data-component="text-part">
-                <div data-slot="text-part-body">
-                  <Markdown text={text()} className="text-14-regular" />
-                </div>
-                <div data-slot="text-part-copy-wrapper">
-                  <Tooltip
-                    appearance="compact"
-                    value={isAnswerCopied() ? <span>{ctx.t("common.copied")}</span> : <span>{ctx.t("copy")}</span>}
-                    placement="top"
-                    gutter={4}
-                  >
-                    <IconButton
-                      size="normal"
-                      variant="ghost-muted"
-                      icon={<Icon name={isAnswerCopied() ? "check" : "outline-copy"} size="small" />}
-                      aria-label={isAnswerCopied() ? ctx.t("common.copied") : ctx.t("copy")}
-                      onMouseDown={(event) => event.preventDefault()}
-                      onClick={copy}
-                    />
-                  </Tooltip>
-                  {answerMeta && (
-                    <span data-slot="text-part-meta" className="text-12-regular text-text-weak cursor-default">
-                      {answerMeta}
-                    </span>
-                  )}
-                </div>
+            <div data-component="text-part">
+              <div data-slot="text-part-body">
+                <Markdown text={answer() ?? ""} className="text-14-regular" />
               </div>
-            )
+              <div data-slot="text-part-copy-wrapper">
+                <Tooltip
+                  appearance="compact"
+                  value={isAnswerCopied() ? <span>{ctx.t("common.copied")}</span> : <span>{ctx.t("copy")}</span>}
+                  placement="top"
+                  gutter={4}
+                >
+                  <IconButton
+                    size="normal"
+                    variant="ghost-muted"
+                    icon={<Icon name={isAnswerCopied() ? "check" : "outline-copy"} size="small" />}
+                    aria-label={isAnswerCopied() ? ctx.t("common.copied") : ctx.t("copy")}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={copy}
+                  />
+                </Tooltip>
+                {answerMeta && (
+                  <span data-slot="text-part-meta" className="text-12-regular text-text-weak cursor-default">
+                    {answerMeta}
+                  </span>
+                )}
+              </div>
+            </div>
           ) : null}
         </div>
       </div>

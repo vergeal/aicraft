@@ -124,7 +124,7 @@ export default function OfficeDocument(props: FileViewerProps) {
             <WordTextLayer index={input.index} page={opened.pages()[input.index]} text={opened.text} follow={follow} />
           )}
           text
-          footer={(index) => opened.loading() && index === opened.pages().length - 1 && <Loader />}
+          footer={(index) => (opened.loading() && index === opened.pages().length - 1 ? <Loader /> : <></>)}
           onScrollTo={(scrollTo) => {
             scroll.to = scrollTo
           }}
@@ -164,7 +164,7 @@ function WordTextLayer(props: {
         lineHeight: lineHeight,
       }}
     >
-      {spans.latest.map((span) => (
+      {(spans.latest ?? []).map((span) => (
         <>
           {span.link ? (
             <span
@@ -176,12 +176,12 @@ function WordTextLayer(props: {
               style={place(span)}
               onClick={(event) => {
                 // A drag that ends on the link selects text instead of following it.
-                if (event.button === 0 && (globalThis.getSelection()?.isCollapsed ?? true)) props.follow(span.link)
+                if (event.button === 0 && (globalThis.getSelection()?.isCollapsed ?? true)) props.follow(span.link!)
               }}
               onKeyDown={(event) => {
                 if (event.key !== "Enter") return
                 event.preventDefault()
-                props.follow(span.link)
+                props.follow(span.link!)
               }}
             >
               {span.text}

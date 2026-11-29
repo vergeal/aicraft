@@ -10,8 +10,8 @@ export default function WrapLinesRow() {
   return (
     <ui.SettingsRow
       id="settings-mobile-diff-wrap"
-      title={ctx.t("settings.wrapLines.title")}
-      description={ctx.t("settings.wrapLines.description")}
+      title={<span>{ctx.t("settings.wrapLines.title")}</span>}
+      description={<span>{ctx.t("settings.wrapLines.description")}</span>}
     >
       <ui.Switch
         label={ctx.t("settings.wrapLines.title")}

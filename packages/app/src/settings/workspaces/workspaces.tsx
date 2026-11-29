@@ -77,11 +77,11 @@ export const SettingsWorkspaces: Component<{
       d.project = "all";
     }));
   }, []);
-  const projectQuery = useQuery(() => ({
+  const projectQuery = useQuery({
     ...workspaceInventoryQuery(server.ctx, queryClient, props.projectID),
     enabled: serverSDK.connection.status() === "connected",
     refetchOnMount: true
-  }));
+  });
   const inventory = useMemo(() => projectQuery.isPending ? [] : projectQuery.data ?? [], []);
   const workspaces = useMemo(() => workspaceInventory(inventory), [inventory]);
   const projects = useMemo(() => inventory.filter(project => managedWorkspaceDirectories(project).length > 0), [inventory]);
@@ -115,13 +115,13 @@ export const SettingsWorkspaces: Component<{
     return mergeWorkspaceSessionInventory(sessions, context.data.session.list());
   };
   const workspaceDirectories = useMemo(() => workspaces.map(workspace => workspace.directory), [workspaces]);
-  const sessionQuery = useQuery(() => ({
+  const sessionQuery = useQuery({
     queryKey: [serverSDK.scope, null, "settings-workspace-sessions", workspaceDirectories.map(directory => String(pathKey(directory)))] as const,
     queryFn: () => loadSessions(workspaceDirectories),
     enabled: serverSDK.connection.status() === "connected" && workspaceDirectories.length > 0,
     placeholderData: previous => previous,
     refetchOnMount: "always"
-  }));
+  });
   const sessionsByWorkspace = useMemo(() => {
     const sessions = mergeWorkspaceSessionInventory(sessionQuery.isPending ? [] : sessionQuery.data ?? [], data.session.list());
     return new Map(workspaces.map(workspace => [pathKey(workspace.directory), sessionsForWorkspace(sessions, workspace.directory)]));
@@ -487,11 +487,11 @@ function DialogDeleteWorkspace(props: {
   onDelete: () => Promise<void>;
 }) {
   const language = useLanguage();
-  const status = useQuery(() => ({
+  const status = useQuery({
     queryKey: [props.scope, pathKey(props.workspace.directory), "workspace-delete-status", props.inspectionID] as const,
     queryFn: props.inspect,
     staleTime: 0
-  }));
+  });
   const descriptions = () => {
     if (status.isPending) return [];
     if (status.isError) return [language.t("workspace.status.error")];

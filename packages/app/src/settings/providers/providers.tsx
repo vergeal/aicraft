@@ -104,7 +104,7 @@ export const SettingsProviders: Component<{
 
   // Custom providers are the ones declared in the document the server would write; everything else in a
   // configuration file stays read-only here.
-  const config = useQuery(() => ({
+  const config = useQuery({
     queryKey: [serverSdk.scope, "settings-provider-config", props.directory],
     enabled: serverSdk.connection.status() === "connected",
     queryFn: () => serverSdk.api.config.get({
@@ -112,17 +112,17 @@ export const SettingsProviders: Component<{
         directory: props.directory
       } : undefined
     })
-  }));
+  });
   useEffect(() => {
     return serverSdk.event.on("config.updated", () => void config.refetch());
   }, []);
 
   // The integration list carries the accounts but not which one is active, so the credential list supplies that bit.
-  const credentials = useQuery(() => ({
+  const credentials = useQuery({
     queryKey: [serverSdk.scope, "settings-provider-credentials"],
     enabled: serverSdk.connection.status() === "connected",
     queryFn: () => serverSdk.api.credential.list()
-  }));
+  });
   const isActiveCredential = (credentialID: string) => credentials.data?.some(entry => entry.id === credentialID && entry.active);
 
   // Discovery borrows the key the provider already stores while the key field stays empty, the same way saving an

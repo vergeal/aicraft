@@ -21,7 +21,9 @@ export function workspaceInventoryQuery(
 ) {
   return queryOptions({
     queryKey: worktreeInventoryViewKey(context.sdk.scope, projectID),
-    queryFn: async () =>
+    // Named so `useQuery` keeps the element type instead of widening the
+    // whole options object to `{}`.
+    queryFn: async (): Promise<ReturnType<typeof normalizeProjectInfo>[]> =>
       Promise.all(
         (await client.fetchQuery(workspaceProjectsQuery(context.sdk)))
           .filter((project) => projectID === undefined || project.id === projectID)

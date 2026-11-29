@@ -77,7 +77,7 @@ const ProjectLanguageServers: Component = () => {
   const language = useLanguage();
   const server = useServerSDK();
   const location = useWorkspaceLocation();
-  const config = useQuery(() => ({
+  const config = useQuery({
     queryKey: [server.scope, "settings-project-language-servers", location().directory],
     enabled: server.connection.status() === "connected",
     queryFn: () => server.api.config.get({
@@ -85,7 +85,7 @@ const ProjectLanguageServers: Component = () => {
         directory: location().directory
       }
     })
-  }));
+  });
   const configured = useMemo(() => configuredLanguageServers(config.isPending || config.isError ? [] : config.data ?? []), []);
   const empty = () => !config.isPending && !config.isError && configured.servers.length === 0;
   useEffect(() => {

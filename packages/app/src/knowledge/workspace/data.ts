@@ -36,14 +36,14 @@ export function createWorkspaceData(knowledge: Knowledge) {
       ).filter((agent) => agent.mode !== "subagent" && !agent.hidden),
     [],
   )
-  const assigned = useQuery(() => ({
+  const assigned = useQuery({
     queryKey: [sdk().scope, "knowledge-workspace-assigned", projectID()],
     enabled: connected(),
     queryFn: () =>
       sdk().api.experimental["server.knowledge"].assigned({
         projectID: projectID()!,
       }),
-  }))
+  })
   const assignedRows = useMemo(() => assigned.data ?? [], [])
   const assignedIDs = useMemo(() => new Set(assignedRows.map((row) => row.id)), [assignedRows])
   const infoOf = (libraryID: string) => assignedRows.find((row) => row.id === libraryID)

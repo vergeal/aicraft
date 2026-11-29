@@ -27,7 +27,7 @@ export const ProjectKnowledge: Component<{
   const sdk = useServerSDK();
   const libraries = useKnowledgeLibraries();
   const desktop = () => platform.platform === "desktop";
-  const queried = useQuery(() => ({
+  const queried = useQuery({
     queryKey: [sdk.scope, "settings-project-knowledge", props.projectID],
     enabled: sdk.connection.status() === "connected",
     queryFn: () => sdk.api.experimental["server.knowledge"].assigned({
@@ -35,7 +35,7 @@ export const ProjectKnowledge: Component<{
     }),
     // Indexing finishes in the background, so poll while a server copy is still being built.
     refetchInterval: query => query.state.data?.some(row => row.status === "indexing") ? 3_000 : false
-  }));
+  });
   const assigned = useMemo(() => {
     const rows = queried.data ?? [];
     return new Map(rows.map(row => [row.id, row]));

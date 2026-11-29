@@ -2,6 +2,7 @@
 import { clsx } from "clsx"
 import { useEffect, useState } from "react"
 import { Option } from "effect"
+import { useResizeObserver } from "@aicraft/ui/react"
 import { Button } from "@aicraft/ui/button"
 import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitleGroup } from "@aicraft/ui/dialog"
 import { prefersReducedMotion } from "@aicraft/ui/motion"
@@ -188,11 +189,11 @@ export function Visual(props: { visual: NonNullable<BetaNote["visual"]>; label?:
 }
 
 /** Who made it and its pull request, quietly; `class` sets the type, the dialog's own scale by default. */
-export function Meta(props: { note: BetaNote; open: (href: string) => void; class?: string }) {
+export function Meta(props: { note: BetaNote; open: (href: string) => void; className?: string }) {
   return (
     (props.note.author || props.note.pr) && (
       <div
-        className={`flex min-w-0 flex-wrap items-center gap-x-1.5 ${props.class ?? "text-[13px] leading-4 font-[400] text-v2-text-text-faint"}`}
+        className={`flex min-w-0 flex-wrap items-center gap-x-1.5 ${props.className ?? "text-[13px] leading-4 font-[400] text-v2-text-text-faint"}`}
       >
         {props.note.author && (
           <span className="flex min-w-0 items-center gap-1.5">
@@ -200,21 +201,26 @@ export function Meta(props: { note: BetaNote; open: (href: string) => void; clas
             {props.note.author.name}
           </span>
         )}
-        {props.note.pr && (
-          <>
-            {props.note.author && <span aria-hidden="true">·</span>}
-            <a
-              href={props.note.pr.url}
-              className="rounded-[4px] tabular-nums text-v2-text-text-faint underline-offset-2 hover:text-v2-text-text-base hover:underline focus-visible:underline focus-visible:outline-none"
-              onClick={(event) => {
-                event.preventDefault()
-                props.open(props.note.pr.url)
-              }}
-            >
-              #{props.note.pr.number}
-            </a>
-          </>
-        )}
+        {props.note.pr &&
+          (() => {
+            const pr = props.note.pr
+            if (!pr) return
+            return (
+              <>
+                {props.note.author && <span aria-hidden="true">·</span>}
+                <a
+                  href={pr.url}
+                  className="rounded-[4px] tabular-nums text-v2-text-text-faint underline-offset-2 hover:text-v2-text-text-base hover:underline focus-visible:underline focus-visible:outline-none"
+                  onClick={(event) => {
+                    event.preventDefault()
+                    props.open(pr.url)
+                  }}
+                >
+                  #{pr.number}
+                </a>
+              </>
+            )
+          })()}
       </div>
     )
   )

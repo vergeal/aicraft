@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react"
 import { Option } from "effect"
 import { Button } from "@aicraft/ui/button"
+import { useMediaQuery } from "@aicraft/ui/use-media-query"
 import { usePlugin } from "@aicraft/aix/gui"
 import { Meta, Visual } from "./beta-dialog"
 import { allBetaNotes, betaHistory, decodeEmbeddedNotes, type BetaNote, type EmbeddedNotes } from "./beta-notes"
@@ -20,7 +21,7 @@ export default function BetaNotesPage() {
 export function BetaNotesView(props: { embedded: EmbeddedNotes | undefined; open: (href: string) => void }) {
   const ctx = usePlugin<typeof definition>()
   // Below 640px a row's control slot wraps under its title, so narrow windows leave the visuals to the dialog.
-  const wide = createMediaQuery("(min-width: 640px)")
+  const wide = useMediaQuery("(min-width: 640px)")
   const watch = createWatch()
   return (
     props.embedded &&
@@ -39,7 +40,7 @@ export function BetaNotesView(props: { embedded: EmbeddedNotes | undefined; open
                   type="button"
                   variant="ghost-muted"
                   className="whitespace-nowrap"
-                  onClick={() => props.open(betaHistory(props.embedded))}
+                  onClick={() => props.open(betaHistory(props.embedded!))}
                 >
                   {ctx.t("beta.github")}
                 </Button>
@@ -47,8 +48,8 @@ export function BetaNotesView(props: { embedded: EmbeddedNotes | undefined; open
             </div>
           </div>
           <div className="settings-tab-body settings-tab-body--sectioned">
-            <Notes title={ctx.t("beta.added")} notes={notes.added} open={props.open} wide={wide()} watch={watch} />
-            <Notes title={ctx.t("beta.fixed")} notes={notes.fixed} open={props.open} wide={wide()} watch={watch} />
+            <Notes title={ctx.t("beta.added")} notes={notes.added} open={props.open} wide={wide} watch={watch} />
+            <Notes title={ctx.t("beta.fixed")} notes={notes.fixed} open={props.open} wide={wide} watch={watch} />
           </div>
         </>
       )
@@ -76,7 +77,7 @@ function Notes(props: {
                 </div>
                 {(note.author || note.pr) && (
                   <div data-slot="settings-row-description">
-                    <Meta note={note} open={props.open} className="" />
+                    <Meta note={note} open={props.open} />
                   </div>
                 )}
               </div>

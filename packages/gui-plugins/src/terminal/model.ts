@@ -1,6 +1,5 @@
 import { useState } from "react"
-import { unwrap } from "@aicraft/ui/state"
-import { createRoot, runWithOwner } from "@aicraft/ui/react"
+import { snapshot } from "@aicraft/ui/state"
 import { Predicate, Schema } from "effect"
 import {
   ClientError,
@@ -9,7 +8,6 @@ import {
   type PersistentPtyInfo,
 } from "@aicraft/client"
 import {
-  useKeyed,
   type Layout,
   type Persisted,
   type ServerRef,
@@ -75,7 +73,6 @@ export function createTerminalModel(input: {
   /** The panel key of a terminal's side panel tab. */
   tab: (ptyID: string) => string
 }) {
-  const owner = getOwner()
   const lifetime = new AbortController()
 
   // Survives plugin reloads, so restored terminals show at once; the first watch checks every server again.
@@ -100,13 +97,13 @@ export function createTerminalModel(input: {
   const cleared = new Set<string>()
   const cleanups: VoidFunction[] = []
   const ghostty: Ghostty = {}
-  const serverState = (id: string) => machine.servers[id] ?? initialState
+  const serverState = (id: string) => snapshot(machine).servers[id] ?? initialState
 
   /** Resolves once the requests the event started have answered and their answers were dispatched. */
   const dispatch = (server: ServerRef, event: Event): Promise<void> => {
     if (lifetime.signal.aborted) return Promise.resolve()
     // Reads from reactive computations, such as `load`, must not subscribe them to every state change.
-    const previous = (() => unwrap(machine.servers[server.id]))() ?? initialState
+    const previous = snapshot(machine).servers[server.id] ?? initialState
     const next = transition(previous, event)
     if (next.state !== previous) setMachine((draft) => void (draft.servers[server.id] = next.state))
     return Promise.all(next.commands.map((command) => run(server, command))).then(() => undefined)
@@ -184,9 +181,8 @@ export function createTerminalModel(input: {
     if (current?.data === data) return
     current?.stop()
 
-    // Subscriptions end with the owner they start under, and this runs from whichever computation first read the
-    // server, so they belong to the model.
-    const stops = runWithOwner(owner, () => [
+    // The model owns these subscriptions and stops them in `current?.stop()` above.
+    const stops = [
       // The event stream opens with server.connected, so this runs for the first connection and every reconnect.
       data.on(
         "server.connected",
@@ -220,7 +216,7 @@ export function createTerminalModel(input: {
             terminal: event.data.terminal,
           }),
       ),
-    ])!
+    ]
     watched.set(server.id, {
       data,
       stop: () => stops.forEach((stop) => stop()),
@@ -235,16 +231,13 @@ export function createTerminalModel(input: {
     const existing = selected.get(session.key)
     if (existing) return existing
 
-    // Opened from reactive reads, so it belongs to the model rather than the computation that first asked.
-    const created = runWithOwner(owner, () =>
-      input.storage.store("selected", {
-        schema: Selected,
-        initial: {},
-        scope: {
-          session,
-        },
-      }),
-    )!
+    const created = input.storage.store("selected", {
+      schema: Selected,
+      initial: {},
+      scope: {
+        session,
+      },
+    })
     selected.set(session.key, created)
     return created
   }
@@ -328,7 +321,7 @@ export function createTerminalModel(input: {
           session: key,
           overlay: overlay(),
         }).request
-        await settled(target, owner)
+        await settled(target)
 
         // The next default title counts the terminals the server already has.
         const known =
@@ -560,20 +553,19 @@ function inOverlay(node: EventTarget | null) {
   return node instanceof Element && node.closest(OVERLAYS) !== null
 }
 
-/** Resolves once the server has created the session. */
-function settled(session: SessionRef, owner: Owner | null) {
+/**
+ * Resolves once the server has created the session.
+ *
+ * The caller is a promise, so there is no component to key on: the check re-runs each frame until the server reports
+ * the session.
+ */
+function settled(session: SessionRef) {
   if (!session.pending) return Promise.resolve()
-  return new Promise<void>((resolve) =>
-    createRoot(
-      (dispose) =>
-        useKeyed(
-          () => !session.pending,
-          () => {
-            dispose()
-            resolve()
-          },
-        ),
-      owner,
-    ),
-  )
+  return new Promise<void>((resolve) => {
+    const check = () => {
+      if (session.pending) return void requestAnimationFrame(check)
+      resolve()
+    }
+    requestAnimationFrame(check)
+  })
 }

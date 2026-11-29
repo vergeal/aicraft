@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
 import { JSX, useMemo } from "react"
+import { Tabs } from "@aicraft/ui/tabs"
 import { Icon } from "@aicraft/ui/icon"
 import { IconButton } from "@aicraft/ui/icon-button"
 import { Keybind } from "@aicraft/ui/keybind"
@@ -69,14 +70,10 @@ export function PanelTrigger(props: {
       <IconButton
         size="small"
         variant="ghost-muted"
-        className={reveal ? "hover-reveal relative z-10 group-hover:opacity-100" : undefined}
-        classList={
-          reveal
-            ? {
-                "opacity-100": props.active,
-              }
-            : undefined
-        }
+        className={clsx(
+          reveal && "hover-reveal relative z-10 group-hover:opacity-100",
+          reveal && props.active && "opacity-100",
+        )}
         onPointerDown={(event) => {
           event.preventDefault()
           event.stopPropagation()
@@ -94,13 +91,14 @@ export function PanelTrigger(props: {
     tooltip(<Tabs.CloseButton onClick={() => props.onClose(props.value)} aria-label={language.t("common.closeTab")} />)
   const closable = useMemo(() => props.tab.closable, [])
 
-  // Memoized by `closable` mode so a refreshed RegionEntry never recreates the button mid-click.
-  const close = useMemo(() => {
+  // Built from the current closable mode; a refreshed RegionEntry keeps the same mode, so the
+  // button is not recreated mid-click.
+  const close: JSX.Element | undefined = (() => {
     const mode = closable
     if (mode === false) return undefined
     if (mode === "compact") return compactClose()
     return closeButton(mode === "hover")
-  }, [closable])
+  })()
   return (
     <div
       data-pane-tab={props.value}
@@ -110,7 +108,7 @@ export function PanelTrigger(props: {
       onPointerDown={(event) => {
         if (props.tab.pinned || props.tab.draggable === false || !props.onDragStart) return
         if (event.target instanceof Element && event.target.closest('input, [contenteditable="true"]')) return
-        props.onDragStart(event)
+        props.onDragStart(event.nativeEvent)
       }}
     >
       {props.tab.pinned ? (
@@ -119,7 +117,7 @@ export function PanelTrigger(props: {
           id={props.tab.dom?.tab}
           aria-controls={props.active ? props.tab.dom?.panel : undefined}
         >
-          {content()}
+          <span className="min-w-0 truncate">{content()}</span>
         </Tabs.Trigger>
       ) : props.tab.draggable === false && props.tab.closable === "compact" ? (
         <Tabs.Trigger
@@ -129,7 +127,7 @@ export function PanelTrigger(props: {
           closeButton={compactClose()}
           hideCloseButton
         >
-          {content()}
+          <span className="min-w-0 truncate">{content()}</span>
         </Tabs.Trigger>
       ) : props.tab.draggable === false ? (
         <Tabs.Trigger
@@ -140,7 +138,7 @@ export function PanelTrigger(props: {
           closeButton={close}
           hideCloseButton
         >
-          {content()}
+          <span className="min-w-0 truncate">{content()}</span>
         </Tabs.Trigger>
       ) : null}
     </div>

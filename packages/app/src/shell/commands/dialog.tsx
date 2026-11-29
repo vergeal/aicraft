@@ -5,7 +5,8 @@ import { Icon } from "@aicraft/ui/icon";
 import { Keybind } from "@aicraft/ui/keybind";
 import { Loader } from "@aicraft/ui/loader";
 import { SearchHighlight, SearchList, type SearchListRow } from "@aicraft/ui/search-list";
-import { JSX, useMemo } from "react";
+import { JSX, useMemo } from "react"
+import { mutate } from "@aicraft/ui/state";
 import { createStore } from "@aicraft/ui/react";
 import { formatKeybindParts } from "@/shell/commands/command";
 import { useLanguage } from "@/runtime/i18n/language";

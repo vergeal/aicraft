@@ -5,7 +5,8 @@ import type { Project } from "@/runtime/server/types";
 import type { SessionInfo } from "@aicraft/client/promise";
 import { useDialog } from "@aicraft/ui/context/dialog";
 import { useQueryClient } from "@tanstack/react-query";
-import { useMemo } from "react";
+import { useMemo } from "react"
+import { useEffect } from "react";
 import { Accessor } from "@aicraft/ui/react";
 import { mutate } from "@aicraft/ui/state"
 import { createStore } from "@aicraft/ui/react";

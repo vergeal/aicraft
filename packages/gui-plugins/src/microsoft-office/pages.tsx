@@ -1,4 +1,5 @@
 import { JSX, useEffect, useMemo, useState } from "react"
+import { useResizeObserver } from "@aicraft/ui/react"
 import { produce } from "immer"
 import { useKeyed } from "@aicraft/aix/gui"
 import { PreviewControls } from "@aicraft/ui/preview-controls"
@@ -95,24 +96,23 @@ export function OfficePages(props: {
   const observer: SharedObserver = {
     value: undefined,
   }
-  let scroller: HTMLDivElement | undefined
-  let column: HTMLDivElement | undefined
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
+  const [column, setColumn] = useState<HTMLDivElement | null>(null)
   let timer: ReturnType<typeof setTimeout> | undefined
-  createResizeObserver(
-    () => scroller,
-    (rect) => {
-      if (!column) return
-      ;(() => {
-        setView((view) =>
-          produce(view, (draft) => {
-            draft.gutter = Number.parseFloat(getComputedStyle(column).paddingInlineStart)
-          }),
-        )
-        setWidth(rect.width)
-      })()
+  // The inset's padding and the scrollport's width decide the page scale.
+  useResizeObserver(
+    () => [scroller],
+    () => {
+      if (!scroller || !column) return
+      setView((view) =>
+        produce(view, (draft) => {
+          draft.gutter = Number.parseFloat(getComputedStyle(column).paddingInlineStart)
+        }),
+      )
+      setWidth(scroller.clientWidth)
       clearTimeout(timer)
-      if (settled === 0) return void setSettled(rect.width)
-      timer = setTimeout(() => setSettled(rect.width), settleDelay)
+      if (settled === 0) return void setSettled(scroller.clientWidth)
+      timer = setTimeout(() => setSettled(scroller.clientWidth), settleDelay)
     },
   )
   useEffect(() => {
@@ -124,14 +124,15 @@ export function OfficePages(props: {
 
   // Syncs with the display's pixel ratio, which changes when the window moves to another screen. A media query
   // matches one ratio, so each new ratio arms a new one.
-  useKeyed(ratio, (value) => {
-    const query = window.matchMedia(`(resolution: ${value}dppx)`)
-    const change = () => setRatio(window.devicePixelRatio || 1)
-    query.addEventListener("change", change)
-    useEffect(() => {
+  useKeyed(
+    () => ratio,
+    (value) => {
+      const query = window.matchMedia(`(resolution: ${value}dppx)`)
+      const change = () => setRatio(window.devicePixelRatio || 1)
+      query.addEventListener("change", change)
       return () => query.removeEventListener("change", change)
-    }, [])
-  })
+    },
+  )
 
   // Scrolls to a page once its row is mounted.
   const scrollTo: ScrollToPage = (index, y) => {
@@ -199,28 +200,30 @@ export function OfficePages(props: {
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <div
-        ref={scroller}
+        ref={setScroller}
         data-slot="artifact-stage"
         data-document-surface-scrollport
         className="relative min-h-0 flex-1 overflow-auto"
         data-scrollable
       >
         <div
-          ref={column}
+          ref={setColumn}
           data-document-surface-inset
           data-document-surface-column
           className="flex w-max min-w-full flex-col items-center gap-4 pb-18"
         >
           {/* Keyed by position: a replaced page keeps its row and canvas, and paints over its old bitmap. */}
-          {shown.map((_, index) => (
-            <div className="flex shrink-0 flex-col items-center gap-3">
+          {shown.map((size, index) => (
+            <div key={index} className="flex shrink-0 flex-col items-center gap-3">
               <OfficePage
-                ref={(element) => (pages[index] = element)}
+                ref={(element) => {
+                  if (element) pages[index] = element
+                }}
                 watch={watch}
                 index={index}
-                page={page()}
-                scale={fit(width, page().width)}
-                rasterScale={fit(settled, page().width)}
+                page={size}
+                scale={fit(width, size.width)}
+                rasterScale={fit(settled, size.width)}
                 ratio={ratio}
                 paint={props.paint}
                 overlay={props.overlay}
@@ -285,8 +288,8 @@ function OfficePage(props: {
   }, [])
   return (
     <DocumentSurface
-      ref={(element) => {
-        frame = element
+      ref={(element: HTMLDivElement | null) => {
+        if (element) frame = element
         props.ref(element)
       }}
       role={props.text ? "group" : undefined}
@@ -356,13 +359,11 @@ function PageBitmap(props: {
 
   // Syncs the canvas bitmap with the page's scale and the display's pixel ratio.
   useKeyed(
-    raster,
+    () => raster,
     (value) => {
       const controller = new AbortController()
-      useEffect(() => {
-        return () => controller.abort()
-      }, [])
       void props.paint(props.index, canvas, value.scale, controller.signal).catch(() => undefined)
+      return () => controller.abort()
     },
     {
       otherwise: clear,

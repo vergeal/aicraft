@@ -1,51 +1,46 @@
 /** @jsxImportSource react */
-import { useEffect } from "react"
-import { createStore } from "@aicraft/ui/react"
+import { useEffect, useRef, useState } from "react"
 import { prefersReducedMotion } from "@aicraft/ui/motion"
+
 const target = ["o", "p", "e", "n", "c", "o", "d", "e"] as const
 const choices = ["o", "p", "e", "n", "c", "d"] as const
+
 export function AnimatedWordmark(props: { active: boolean }) {
-  const [state, setState] = createStore({
-    letters: [...target],
-  })
-  const timers = new Set<ReturnType<typeof setTimeout>>()
-  useEffect(
-    on(
-      () => props.active,
-      (active) => {
-        timers.forEach(clearTimeout)
-        timers.clear()
-        if (!active || prefersReducedMotion()) {
-          setState("letters", [...target])
-          return
-        }
-        const starts = target.map(() => choices[Math.floor(Math.random() * choices.length)])
-        const settles = target.map(() => 6 + Math.floor(Math.random() * 8))
-        const last = Math.max(...settles)
-        setState("letters", starts)
-        Array.from(
-          {
-            length: last,
-          },
-          (_, index) => index + 1,
-        ).forEach((tick) => {
-          const timer = setTimeout(() => {
-            setState(
-              "letters",
-              target.map((letter, index) =>
-                tick >= settles[index] ? letter : choices[Math.floor(Math.random() * choices.length)],
-              ),
-            )
-            timers.delete(timer)
-          }, tick * 75)
-          timers.add(timer)
-        })
-      },
-    ),
-  )
+  const [letters, setLetters] = useState<readonly string[]>(target)
+  const timers = useRef(new Set<ReturnType<typeof setTimeout>>())
+
+  // Each activation scrambles the wordmark and then settles it letter by letter, left to right.
   useEffect(() => {
-    return () => timers.forEach(clearTimeout)
+    const pending = timers.current
+    pending.forEach(clearTimeout)
+    pending.clear()
+    if (!props.active || prefersReducedMotion()) {
+      setLetters([...target])
+      return
+    }
+    const starts = target.map(() => choices[Math.floor(Math.random() * choices.length)])
+    const settles = target.map(() => 6 + Math.floor(Math.random() * 8))
+    const last = Math.max(...settles)
+    setLetters(starts)
+    for (const tick of Array.from({ length: last }, (_, index) => index + 1)) {
+      const timer = setTimeout(() => {
+        setLetters(
+          target.map((letter, index) =>
+            tick >= settles[index] ? letter : choices[Math.floor(Math.random() * choices.length)],
+          ),
+        )
+        pending.delete(timer)
+      }, tick * 75)
+      pending.add(timer)
+    }
+  }, [props.active])
+
+  // Timers left running by a closing page would write state after unmount.
+  useEffect(() => {
+    const pending = timers.current
+    return () => pending.forEach(clearTimeout)
   }, [])
+
   return (
     <svg className="settings-about-wordmark" viewBox="0 0 234 42" aria-hidden="true">
       <defs>
@@ -74,8 +69,8 @@ export function AnimatedWordmark(props: { active: boolean }) {
           <path d="M18 12H6V30H18V12ZM24 36H0V6H18V0H24V36Z" />
         </symbol>
       </defs>
-      {state.letters.map((letter, index) => (
-        <use href={`#settings-about-letter-${letter}`} x={index() * 30} width="24" height="42" />
+      {letters.map((letter, index) => (
+        <use key={index} href={`#settings-about-letter-${letter}`} x={index * 30} width="24" height="42" />
       ))}
     </svg>
   )

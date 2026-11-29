@@ -176,13 +176,15 @@ export function useKnowledgeLibraries() {
   })
 
   const update = (id: string, patch: Partial<Omit<KnowledgeLibrary, "id">>) =>
-    setState("libraries", (current) =>
+    setState("libraries", (current: KnowledgeLibrary[]) =>
       current.map((library) => (library.id === id ? { ...library, ...patch } : library)),
     )
 
   return {
-    libraries: () => state.libraries,
-    get: (id: string) => state.libraries.find((library) => library.id === id),
+    // `persisted` widens the store to `any` while the persistence layer is
+    // still being converted; the stored shape is this module's own list.
+    libraries: (): KnowledgeLibrary[] => state.libraries,
+    get: (id: string) => (state.libraries as KnowledgeLibrary[]).find((library) => library.id === id),
     create: (name: string, description: string) => {
       const library: KnowledgeLibrary = {
         id: uuid(),
@@ -196,12 +198,12 @@ export function useKnowledgeLibraries() {
         flags: [],
       }
 
-      setState("libraries", (current) => [...current, library])
+      setState("libraries", (current: KnowledgeLibrary[]) => [...current, library])
 
       return library.id
     },
     rename: (id: string, name: string) => update(id, { name }),
-    remove: (id: string) => setState("libraries", (current) => current.filter((library) => library.id !== id)),
+    remove: (id: string) => setState("libraries", (current: KnowledgeLibrary[]) => current.filter((library) => library.id !== id)),
     /**
      * Adds what an import kept and folds its counters into the library's totals, so the card can
      * report what has been deduplicated since the library was created.
@@ -215,7 +217,7 @@ export function useKnowledgeLibraries() {
         discards: ReadonlyArray<KnowledgeDiscard>
       },
     ) =>
-      setState("libraries", (current) =>
+      setState("libraries", (current: KnowledgeLibrary[]) =>
         current.map((library) => {
           if (library.id !== id) return library
           const known = new Set(library.files.map((file) => file.path))
@@ -242,7 +244,7 @@ export function useKnowledgeLibraries() {
       ),
     /** Replaces the file list from desktop storage, which owns the content a library holds. */
     setFiles: (id: string, files: ReadonlyArray<KnowledgeFile>) =>
-      setState("libraries", (current) =>
+      setState("libraries", (current: KnowledgeLibrary[]) =>
         current.map((library) => {
           if (library.id !== id) return library
 
@@ -277,7 +279,7 @@ export function useKnowledgeLibraries() {
       path: string,
       patch: Partial<Omit<KnowledgeFile, "path" | "name" | "size" | "kind" | "root" | "source">>,
     ) =>
-      setState("libraries", (current) =>
+      setState("libraries", (current: KnowledgeLibrary[]) =>
         current.map((library) =>
           library.id === id
             ? {
@@ -296,7 +298,7 @@ export function useKnowledgeLibraries() {
     ) => {
       const changed = new Set(paths)
 
-      return setState("libraries", (current) =>
+      return setState("libraries", (current: KnowledgeLibrary[]) =>
         current.map((library) =>
           library.id === id
             ? {
@@ -310,7 +312,7 @@ export function useKnowledgeLibraries() {
     },
     /** A document keeps its entry while trashed, so restoring it brings the filing back too. */
     trashFiles: (id: string, paths: ReadonlyArray<string>) =>
-      setState("libraries", (current) =>
+      setState("libraries", (current: KnowledgeLibrary[]) =>
         current.map((library) =>
           library.id === id
             ? {
@@ -324,7 +326,7 @@ export function useKnowledgeLibraries() {
         ),
       ),
     restoreFiles: (id: string, paths: ReadonlyArray<string>) =>
-      setState("libraries", (current) =>
+      setState("libraries", (current: KnowledgeLibrary[]) =>
         current.map((library) =>
           library.id === id
             ? {
@@ -340,7 +342,7 @@ export function useKnowledgeLibraries() {
     /** Favorites and recent lists read the same flags the workspace toggles. */
     setFavorite: (id: string, favorite: boolean) => update(id, { favorite }),
     setFileFavorite: (id: string, path: string, favorite: boolean) =>
-      setState("libraries", (current) =>
+      setState("libraries", (current: KnowledgeLibrary[]) =>
         current.map((library) =>
           library.id === id
             ? {
@@ -352,7 +354,7 @@ export function useKnowledgeLibraries() {
       ),
     markOpened: (id: string) => update(id, { openedAt: Date.now() }),
     markFileOpened: (id: string, path: string) =>
-      setState("libraries", (current) =>
+      setState("libraries", (current: KnowledgeLibrary[]) =>
         current.map((library) =>
           library.id === id
             ? {
@@ -365,7 +367,7 @@ export function useKnowledgeLibraries() {
         ),
       ),
     addFolder: (id: string, folder: string) =>
-      setState("libraries", (current) =>
+      setState("libraries", (current: KnowledgeLibrary[]) =>
         current.map((library) =>
           library.id === id && !(library.folders ?? []).includes(folder)
             ? { ...library, folders: [...(library.folders ?? []), folder], updatedAt: Date.now() }
@@ -376,7 +378,7 @@ export function useKnowledgeLibraries() {
     removeFiles: (id: string, paths: ReadonlyArray<string>) => {
       const removed = new Set(paths)
 
-      return setState("libraries", (current) =>
+      return setState("libraries", (current: KnowledgeLibrary[]) =>
         current.map((library) =>
           library.id === id
             ? {
@@ -391,7 +393,7 @@ export function useKnowledgeLibraries() {
     setSummary: (id: string, summary: string) => update(id, { summary }),
     /** Adds the flags an import found; a later import replaces the reason for the same document. */
     setFlags: (id: string, flags: ReadonlyArray<KnowledgeFlag>) =>
-      setState("libraries", (current) =>
+      setState("libraries", (current: KnowledgeLibrary[]) =>
         current.map((library) => {
           if (library.id !== id) return library
           const merged = new Map((library.flags ?? []).map((flag) => [flag.path, flag]))
@@ -404,7 +406,7 @@ export function useKnowledgeLibraries() {
         }),
       ),
     clearFlag: (id: string, path: string) =>
-      setState("libraries", (current) =>
+      setState("libraries", (current: KnowledgeLibrary[]) =>
         current.map((library) =>
           library.id === id
             ? { ...library, flags: (library.flags ?? []).filter((flag) => flag.path !== path) }
@@ -415,7 +417,7 @@ export function useKnowledgeLibraries() {
     clearFlags: (id: string, paths: ReadonlyArray<string>) => {
       const removed = new Set(paths)
 
-      return setState("libraries", (current) =>
+      return setState("libraries", (current: KnowledgeLibrary[]) =>
         current.map((library) =>
           library.id === id
             ? { ...library, flags: (library.flags ?? []).filter((flag) => !removed.has(flag.path)) }

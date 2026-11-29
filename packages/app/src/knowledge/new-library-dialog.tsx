@@ -1,3 +1,4 @@
+import { useState } from "react"
 /** @jsxImportSource react */
 import { Button } from "@aicraft/ui/button"
 import { useDialog } from "@aicraft/ui/context/dialog"
@@ -10,8 +11,8 @@ import { useLanguage } from "@/runtime/i18n/language"
 export function NewLibraryDialog(props: { onCreate: (name: string, description: string) => void }) {
   const dialog = useDialog()
   const language = useLanguage()
-  const [name, setName] = createSignal("")
-  const [description, setDescription] = createSignal("")
+  const [name, setName] = useState("")
+  const [description, setDescription] = useState("")
   const create = () => {
     const value = name.trim()
     if (!value) return

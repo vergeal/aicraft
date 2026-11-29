@@ -15,15 +15,15 @@ export function createHomeController() {
   const sessions = createProjectSessionActions()
   const selection = layout.home.selection
   const focusedServer = useMemo(
-    () => servers.visible.find((conn) => ServerConnection.key(conn) === selection().server) ?? servers.visible[0],
+    () => servers.visible.find((conn) => ServerConnection.key(conn) === selection.server) ?? servers.visible[0],
     [],
   )
-  const focusedServerCtx = useServerCtx(focusedServer)
+  const focusedServerCtx = useServerCtx(() => focusedServer)
   const focusedSync = () => focusedServerCtx()?.sync
   // Home lists the server's projects this client has used.
-  const projects = useMemo(() => focusedServerCtx()?.projects.used() ?? [], [])
+  const projects = useMemo(() => focusedServerCtx()?.projects.used ?? [], [])
   const selectedProject = useMemo(
-    () => projects.find((project) => project.worktree === selection().directory),
+    () => projects.find((project) => project.worktree === selection.directory),
     [projects],
   )
   const newSessionProject = useMemo(
@@ -32,7 +32,7 @@ export function createHomeController() {
   )
   useEffect(() => {
     const list = servers.visible
-    if (list.some((conn) => ServerConnection.key(conn) === selection().server)) return
+    if (list.some((conn) => ServerConnection.key(conn) === selection.server)) return
     const conn = list[0]
     if (conn)
       setSelection({
@@ -50,14 +50,14 @@ export function createHomeController() {
     // The project list is empty until the server store hydrates and the server answers; clearing the restored
     // selection against it would persist the loss.
     if (!servers.hydrated()) return
-    const current = selection()
+    const current = selection
     const directory = current.directory
     if (!directory) return
     const conn = servers.visible.find((conn) => ServerConnection.key(conn) === current.server)
     if (!conn) return
     const ctx = global.serverCtx(ServerConnection.key(conn))
     if (!ctx?.sync.project.ready()) return
-    if (ctx.projects.used().some((project) => pathKey(project.worktree) === pathKey(directory))) return
+    if (ctx.projects.used.some((project) => pathKey(project.worktree) === pathKey(directory))) return
     setSelection({
       server: current.server,
     })
@@ -87,18 +87,18 @@ export function createHomeController() {
       list: projects,
       selected: selectedProject,
       newSession: newSessionProject,
-      forServer: (conn: ServerConnection.Any) => global.serverCtx(ServerConnection.key(conn))?.projects.used() ?? [],
+      forServer: (conn: ServerConnection.Any) => global.serverCtx(ServerConnection.key(conn))?.projects.used ?? [],
       select: (conn: ServerConnection.Any, directory: string) => {
         const key = ServerConnection.key(conn)
         if (isServerFailed(global.servers.health[key])) return
         if (
           !global
             .serverCtx(key)
-            ?.projects.used()
+            ?.projects.used
             .some((project) => project.worktree === directory)
         )
           return
-        setSelection(toggleHomeProjectSelection(selection(), key, directory))
+        setSelection(toggleHomeProjectSelection(selection, key, directory))
       },
       add: async (conn: ServerConnection.Any, directories: string[]) => {
         const ctx = global.serverCtx(ServerConnection.key(conn))

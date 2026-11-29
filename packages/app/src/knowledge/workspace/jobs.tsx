@@ -42,13 +42,18 @@ type DrawerStageRow = {
 /** Advanced surface: every parse and index job, its progress, and why one failed. */
 export function JobsView() {
   const ws = useWorkspace()
+  // The navigation state is an external store; each rendered field is read
+  // through a selector so a change repaints this view.
+  const ui = {
+    jobTab: ws.ui.useStore((state) => state.jobTab),
+  }
   const language = useLanguage()
   const active = useMemo(() => ws.documents().filter((entry) => ACTIVE_STATUSES.includes(fileStatus(entry.file))), [])
   const failed = useMemo(() => ws.documents().filter((entry) => fileStatus(entry.file) === "failed"), [])
   const done = useMemo(() => ws.documents().filter((entry) => fileStatus(entry.file) === "ready"), [])
   const rows = useMemo(() => {
-    if (ws.ui.store.jobTab === "failed") return failed
-    if (ws.ui.store.jobTab === "done") return done
+    if (ui.jobTab === "failed") return failed
+    if (ui.jobTab === "done") return done
     return active
   }, [failed, done, active])
   const tabs = useMemo(
@@ -151,7 +156,7 @@ export function JobsView() {
                 <button
                   type="button"
                   role="tab"
-                  aria-selected={ws.ui.store.jobTab === tab.id}
+                  aria-selected={ui.jobTab === tab.id}
                   onClick={() => ws.ui.setStore("jobTab", tab.id)}
                 >
                   {tab.label}
@@ -235,7 +240,7 @@ export function JobsView() {
               <span className="kb-empty-glyph">
                 <Icon name="check" className="ico" />
               </span>
-              <h2>{language.t(EMPTY_KEYS[ws.ui.store.jobTab])}</h2>
+              <h2>{language.t(EMPTY_KEYS[ui.jobTab])}</h2>
               <p>{language.t("knowledge.workspace.jobs.empty.hint")}</p>
             </div>
           )}
@@ -252,7 +257,7 @@ export function JobDrawer() {
   let panel!: HTMLElement
   let opener: HTMLElement | undefined
   useEffect(() => {
-    if (ws.ui.drawer()) {
+    if (ws.ui.drawer) {
       opener = document.activeElement instanceof HTMLElement ? document.activeElement : undefined
       queueMicrotask(() => panel?.focus())
       return
@@ -261,7 +266,7 @@ export function JobDrawer() {
     opener = undefined
   }, [])
   const entry = () => {
-    const drawer = ws.ui.drawer()
+    const drawer = ws.ui.drawer
     if (!drawer) return undefined
     const library = ws.knowledge.libraries.get(drawer.libraryID)
     const file = library?.files.find((candidate) => candidate.path === drawer.path)
@@ -393,8 +398,9 @@ export function JobDrawer() {
       },
     ]
   }, [])
+  const opened = entry()
+  if (!opened) return null
   return (
-    entry() && (
       <>
         <div className="drawer-scrim" onClick={() => ws.ui.closeDrawer()} />
         <aside
@@ -420,24 +426,24 @@ export function JobDrawer() {
 
           <div className="drawer-body" data-scrollable>
             <div className="drawer-status">
-              <FileStatus file={entry().file} />
-              <span className="drawer-task">{entry().file.path}</span>
+              <FileStatus file={opened.file} />
+              <span className="drawer-task">{opened.file.path}</span>
             </div>
 
             <div className="drawer-doc">
               <FileGlyph />
               <div>
-                <div className="name">{fileName(entry().file)}</div>
+                <div className="name">{fileName(opened.file)}</div>
                 <div className="lib">
-                  {entry().library.name} · {fileFolder(entry().file) || "—"} · {formatBytes(entry().file.size)}
+                  {opened.library.name} · {fileFolder(opened.file) || "—"} · {formatBytes(opened.file.size)}
                 </div>
               </div>
             </div>
 
-            {entry().file.processing?.error && (
+            {opened.file.processing?.error && (
               <div className="agent-note" data-tone="danger">
                 <Icon name="outline-hexagonal-warning" className="ico" />
-                <span>{entry().file.processing?.error}</span>
+                <span>{opened.file.processing?.error}</span>
               </div>
             )}
 
@@ -466,9 +472,9 @@ export function JobDrawer() {
               </div>
               <div className="drawer-progress">
                 <i
-                  data-state={fileStatus(entry().file) === "failed" ? "failed" : undefined}
+                  data-state={fileStatus(opened.file) === "failed" ? "failed" : undefined}
                   style={{
-                    width: `${fileStatus(entry().file) === "ready" ? 100 : fileProgress(entry().file)}%`,
+                    width: `${fileStatus(opened.file) === "ready" ? 100 : fileProgress(opened.file)}%`,
                   }}
                 />
               </div>
@@ -478,20 +484,20 @@ export function JobDrawer() {
               <h3>{language.t("knowledge.workspace.jobs.drawer.index")}</h3>
               <dl className="drawer-meta">
                 <dt>{language.t("knowledge.workspace.jobs.drawer.source")}</dt>
-                <dd>{entry().file.path}</dd>
+                <dd>{opened.file.path}</dd>
                 <dt>{language.t("knowledge.workspace.jobs.drawer.chunks")}</dt>
-                <dd>{fileChunks(entry().file)}</dd>
+                <dd>{fileChunks(opened.file)}</dd>
                 <dt>{language.t("knowledge.workspace.jobs.drawer.embedding")}</dt>
-                <dd>{language.t(stageLabelKey(fileStatus(entry().file)))}</dd>
+                <dd>{language.t(stageLabelKey(fileStatus(opened.file)))}</dd>
                 <dt>{language.t("knowledge.workspace.jobs.drawer.updated")}</dt>
-                <dd>{formatWhen(fileUpdatedAt(entry().file), language)}</dd>
+                <dd>{formatWhen(fileUpdatedAt(opened.file), language)}</dd>
               </dl>
               <p className="drawer-note">{language.t("knowledge.workspace.jobs.drawer.note")}</p>
             </div>
           </div>
 
           <div className="drawer-foot">
-            {fileStatus(entry().file) === "failed" ? (
+            {fileStatus(opened.file) === "failed" ? (
               <button className="btn btn-ghost" type="button" onClick={retry}>
                 <Icon name="refresh" className="ico" />
                 {language.t("knowledge.workspace.jobs.drawer.retry")}
@@ -502,7 +508,7 @@ export function JobDrawer() {
                 type="button"
                 onClick={() => {
                   ws.ui.closeDrawer()
-                  ws.openDocument(entry().library.id, entry().file.path)
+                  ws.openDocument(opened.library.id, opened.file.path)
                 }}
               >
                 <Icon name="file-document" className="ico" />
@@ -516,6 +522,5 @@ export function JobDrawer() {
           </div>
         </aside>
       </>
-    )
   )
 }

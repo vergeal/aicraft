@@ -1,6 +1,8 @@
 /** @jsxImportSource react */
-import { useMemo } from "react"
+import { useEffect, useMemo, useState } from "react"
+import { useResource } from "@aicraft/ui/use-resource"
 import { Component } from "@aicraft/ui/react"
+import { useMediaQuery } from "@/settings/media-query"
 import { Select } from "@aicraft/ui/select"
 import { Switch } from "@aicraft/ui/switch"
 import { useLanguage } from "@/runtime/i18n/language"
@@ -304,28 +306,32 @@ export const SettingsGeneral: Component = () => {
   const language = useLanguage()
   const platform = usePlatform()
   const settings = useSettings()
-  const mobile = createMediaQuery("(max-width: 767px)")
+  const mobile = useMediaQuery("(max-width: 767px)")
   const desktop = useMemo(() => platform.platform === "desktop", [])
-  const [pinchZoom, { mutate: setPinchZoom }] = createResource(
-    () => desktop && "getPinchZoomEnabled" in platform,
-    () => Promise.resolve(platform.getPinchZoomEnabled?.() ?? false).catch(() => false),
-    {
-      initialValue: false,
-    },
+  // The platform owns these two toggles. Each starts from its reading and keeps
+  // the value the reader just chose, so a failed write can be rolled back.
+  const [pinchZoom, setPinchZoom] = useState(false)
+  const [readPinchZoom] = useResource(desktop && "getPinchZoomEnabled" in platform ? true : undefined, () =>
+    Promise.resolve(platform.getPinchZoomEnabled?.() ?? false).catch(() => false),
   )
+  useEffect(() => {
+    if (readPinchZoom.latest === undefined) return
+    setPinchZoom(readPinchZoom.latest)
+  }, [readPinchZoom.latest])
   const onPinchZoomChange = (checked: boolean) => {
     setPinchZoom(checked)
     const update = platform.setPinchZoomEnabled?.(checked)
     if (!update) return
     void update.catch(() => setPinchZoom(!checked))
   }
-  const [spellcheck, { mutate: setSpellcheck }] = createResource(
-    () => desktop && "getSpellcheckEnabled" in platform,
-    () => platform.getSpellcheckEnabled?.().catch(() => true) ?? true,
-    {
-      initialValue: true,
-    },
+  const [spellcheck, setSpellcheck] = useState(true)
+  const [readSpellcheck] = useResource(desktop && "getSpellcheckEnabled" in platform ? true : undefined, () =>
+    platform.getSpellcheckEnabled?.().catch(() => true) ?? true,
   )
+  useEffect(() => {
+    if (readSpellcheck.latest === undefined) return
+    setSpellcheck(readSpellcheck.latest)
+  }, [readSpellcheck.latest])
   const onSpellcheckChange = (checked: boolean) => {
     setSpellcheck(checked)
     void platform.setSpellcheckEnabled?.(checked).catch(() => setSpellcheck(!checked))
@@ -373,7 +379,7 @@ export const SettingsGeneral: Component = () => {
           description={language.t("settings.general.row.pinchZoom.description")}
         >
           <div data-action="settings-pinch-zoom">
-            <Switch checked={pinchZoom.latest} onChange={onPinchZoomChange} />
+            <Switch checked={pinchZoom} onChange={onPinchZoomChange} />
           </div>
         </SettingsRow>
         <SettingsRow
@@ -381,7 +387,7 @@ export const SettingsGeneral: Component = () => {
           description={language.t("settings.general.row.spellcheck.description")}
         >
           <div data-action="settings-spellcheck">
-            <Switch checked={spellcheck.latest} onChange={onSpellcheckChange} />
+            <Switch checked={spellcheck} onChange={onSpellcheckChange} />
           </div>
         </SettingsRow>
       </SettingsList>

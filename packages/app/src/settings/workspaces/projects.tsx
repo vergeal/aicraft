@@ -1,8 +1,8 @@
+import { produce } from "immer";
 /** @jsxImportSource react */
 import { clsx } from "clsx";
-import { JSX, useEffect, useMemo } from "react";
+import { JSX, useEffect, useMemo, useState } from "react";
 import { Component } from "@aicraft/ui/react";
-import { createStore } from "@aicraft/ui/react";
 import { Button } from "@aicraft/ui/button";
 import { Icon } from "@aicraft/ui/icon";
 import { useLanguage } from "@/runtime/i18n/language";
@@ -29,7 +29,7 @@ export const SettingsProjects: Component<{
   // The server provider mounts this page again for a new controller.
   const context = useServer().ctx;
   const pickDirectory = useDirectoryPicker();
-  const store = createStore({
+  const [store, setStore] = useState({
     filter: "",
     others: false
   });
@@ -43,9 +43,9 @@ export const SettingsProjects: Component<{
   const added = useMemo(() => filtered.filter(project => used.has(project.id)), [filtered, used]);
   const otherResults = useMemo(() => filtered.filter(project => !used.has(project.id)), [filtered, used]);
   useEffect(() => {
-    if (!searchable) mutate(store, d => {
+    if (!searchable) setStore(__prev => produce(__prev, d => {
       d.filter = "";
-    });
+    }));
   }, [searchable]);
   const addProject = () => pickDirectory({
     server: props.server,
@@ -65,9 +65,9 @@ export const SettingsProjects: Component<{
               </Button>}
             {props.headerAction}
           </>}>
-        {searchable && <SettingsSearchField value={store.filter} active={props.active} onInput={value => mutate(store, d => {
+        {searchable && <SettingsSearchField value={store.filter} active={props.active} onInput={value => setStore(__prev => produce(__prev, d => {
         d.filter = value;
-      })} placeholder={language.t("settings.projects.search.placeholder")} />}
+      }))} placeholder={language.t("settings.projects.search.placeholder")} />}
       </SettingsPageHeader>
 
       <div className="settings-tab-body">
@@ -82,10 +82,10 @@ export const SettingsProjects: Component<{
                 </Key>
               </SettingsList>}
             {otherResults.length > 0 && <section className="settings-section">
-                {!query ? <button type="button" className="settings-projects-group-trigger" aria-expanded={store.others} onClick={() => mutate(store, d => {
+                {!query ? <button type="button" className="settings-projects-group-trigger" aria-expanded={store.others} onClick={() => setStore(__prev => produce(__prev, d => {
             d.others = value => !value;
-          })}>
-                    <span className="settings-projects-group-chevron" className={clsx({
+          }))}>
+                    <span className={clsx("settings-projects-group-chevron", {
               open: store.others
             })}>
                       <Icon name="fill-triangle-down" size="small" />

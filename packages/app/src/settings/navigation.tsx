@@ -1,83 +1,72 @@
 /** @jsxImportSource react */
-import { createPortal } from "react-dom"
-import { Button } from "@aicraft/ui/button"
-import { Icon } from "@aicraft/ui/icon"
-import { Menu } from "@aicraft/ui/menu"
-import { Tabs } from "@aicraft/ui/tabs"
-import { Tooltip } from "@aicraft/ui/tooltip"
-import { ComponentProps, JSX, useEffect } from "react"
-import { ErrorBoundary } from "@aicraft/ui/react"
-import { useLanguage } from "@/runtime/i18n/language"
-import { ErrorPage } from "@/shell/errors/error"
-import { CollapsedSidebarToggleSpace } from "@/shell/sidebar-toggle"
-import { useSettingsSurface } from "./surface"
-import { SettingsSearch } from "./search"
+import { createPortal } from "react-dom";
+import { Button } from "@aicraft/ui/button";
+import { Icon } from "@aicraft/ui/icon";
+import { Menu } from "@aicraft/ui/menu";
+import { Tabs } from "@aicraft/ui/tabs";
+import { Tooltip } from "@aicraft/ui/tooltip";
+import { ComponentProps, JSX, ReactNode, useEffect, useRef, useState } from "react";
+import { ErrorBoundary } from "@aicraft/ui/react";
+import { useLanguage } from "@/runtime/i18n/language";
+import { ErrorPage } from "@/shell/errors/error";
+import { CollapsedSidebarToggleSpace } from "@/shell/sidebar-toggle";
+import { useSettingsSurface } from "./surface";
+import { SettingsSearch } from "./search";
 type SettingsNavItem = {
-  value: string
-  label: string
-  icon: ComponentProps<typeof Icon>["name"]
-  disabled?: boolean
-  onPrefetch?: () => void
-}
+  value: string;
+  label: string;
+  icon: ComponentProps<typeof Icon>["name"];
+  disabled?: boolean;
+  onPrefetch?: () => void;
+};
 export type SettingsNavGroup = {
-  label?: string
-  action?: JSX.Element
-  items: readonly SettingsNavItem[]
-}
+  label?: string;
+  action?: JSX.Element;
+  items: readonly SettingsNavItem[];
+};
 export function SettingsNavigation(props: {
-  value: string
-  groups: readonly SettingsNavGroup[]
-  backLabel: string
-  onBack: () => void
-  onChange: (value: string) => void
-  mobileAction?: JSX.Element
-  children: JSX.Element
+  value: string;
+  groups: readonly SettingsNavGroup[];
+  backLabel: string;
+  onBack: () => void;
+  onChange: (value: string) => void;
+  mobileAction?: JSX.Element;
+  children: ReactNode;
 }) {
-  const surface = useSettingsSurface()
-  const searchable = () => surface.view().type === "root"
-  const language = useLanguage()
+  const surface = useSettingsSurface();
+  const searchable = () => surface.view().type === "root";
+  const language = useLanguage();
   // Below the wide layout the navigation becomes an icon rail: every row keeps its icon and names itself in a
   // tooltip. The breakpoint is the same one the stylesheet uses to narrow the column, so the rows and the column
   // can never disagree about which layout they are in.
-  const [compact, setCompact] = createSignal(false)
+  const [compact, setCompact] = useState(false);
   useEffect(() => {
-    const sync = () => setCompact(window.matchMedia("(max-width: 1024px)").matches)
-    sync()
-    window.addEventListener("resize", sync)
+    const sync = () => setCompact(window.matchMedia("(max-width: 1024px)").matches);
+    sync();
+    window.addEventListener("resize", sync);
     useEffect(() => {
-      return () => window.removeEventListener("resize", sync)
-    }, [])
-  }, [])
+      return () => window.removeEventListener("resize", sync);
+    }, []);
+  }, []);
   const back = () => {
-    if (!searchable() && surface.search.back()) return
-    props.onBack()
-  }
-  const backLabel = () =>
-    !searchable() && surface.search.state.selected ? language.t("settings.backToSettings") : props.backLabel
-  const current = () => props.groups.flatMap((group) => group.items).find((item) => item.value === props.value)
+    if (!searchable() && surface.search.back()) return;
+    props.onBack();
+  };
+  const backLabel = () => !searchable() && surface.search.state.selected ? language.t("settings.backToSettings") : props.backLabel;
+  const current = () => props.groups.flatMap(group => group.items).find(item => item.value === props.value);
   const change = (value: string) => {
-    surface.search.clear()
-    props.onChange(value)
-  }
-  let content: HTMLDivElement | undefined
+    surface.search.clear();
+    props.onChange(value);
+  };
+  const content = useRef<HTMLDivElement>(null);
 
   // In the wide layout every page shares this scroller, so a newly opened page starts at its top. The scroll offset is
   // DOM state, and a page opens from tabs, search, links between pages and history, so this follows the selected page
   // instead of one event handler. The scroller is .settings-content: .settings and .settings-screen clip their overflow.
-  useEffect(
-    on(
-      () => props.value,
-      () =>
-        content?.scrollTo({
-          top: 0,
-        }),
-      {
-        defer: true,
-      },
-    ),
-  )
-  return (
-    <Tabs orientation="vertical" variant="settings" value={props.value} onChange={change} className="settings">
+  useEffect(() => {
+    content.current?.scrollTo({ top: 0 });
+  }, [props.value]);
+  return <Tabs orientation="vertical" variant="settings" value={props.value} onChange={change} className="settings">
       <div className="settings-mobile-nav">
         <div className="flex min-w-0 items-center">
           {/* Starts after the shell's 8px inset and this row's 16px padding. Its 32px height makes the row 48px tall,
@@ -95,109 +84,60 @@ export function SettingsNavigation(props: {
               <span>{current()?.label}</span>
               <Icon name="chevron-down" size="small" />
             </Menu.Trigger>
-            {createPortal(
-              <Menu.Content className="settings-mobile-menu" onEscapeKeyDown={(event) => event.stopPropagation()}>
+            {createPortal(<Menu.Content className="settings-mobile-menu" onEscapeKeyDown={event => event.stopPropagation()}>
                 <Menu.RadioGroup value={props.value} onChange={change}>
-                  {props.groups.map((group, index) => (
-                    <Menu.Group>
+                  {props.groups.map((group, index) => <Menu.Group>
                       {index() > 0 && <Menu.Separator />}
                       {/* The menu names each group, since its items mean different things in each one. */}
                       {group.label && <Menu.GroupLabel>{group.label}</Menu.GroupLabel>}
-                      {group.items.map((item) => (
-                        <Menu.RadioItem
-                          value={item.value}
-                          disabled={item.disabled}
-                          closeOnSelect
-                          onPointerEnter={(event: PointerEvent) => {
-                            if (item.disabled || event.pointerType === "touch") return
-                            item.onPrefetch?.()
-                          }}
-                          onFocus={() => !item.disabled && item.onPrefetch?.()}
-                        >
+                      {group.items.map(item => <Menu.RadioItem value={item.value} disabled={item.disabled} closeOnSelect onPointerEnter={(event: PointerEvent) => {
+                  if (item.disabled || event.pointerType === "touch") return;
+                  item.onPrefetch?.();
+                }} onFocus={() => !item.disabled && item.onPrefetch?.()}>
                           <Icon name={item.icon} />
                           {item.label}
-                        </Menu.RadioItem>
-                      ))}
-                    </Menu.Group>
-                  ))}
+                        </Menu.RadioItem>)}
+                    </Menu.Group>)}
                 </Menu.RadioGroup>
-              </Menu.Content>,
-              document.body,
-            )}
+              </Menu.Content>, document.body)}
           </Menu>
         </div>
       </div>
       <aside className="settings-sidebar" data-searchable={searchable()} aria-label={language.t("settings.nav.label")}>
         <div className="settings-nav">
-          <Tooltip
-            value={backLabel()}
-            placement="right"
-            inactive={!compact}
-            triggerTabIndex={-1}
-            className="settings-nav-back-tooltip"
-          >
+          <Tooltip value={backLabel()} placement="right" inactive={!compact} triggerTabIndex={-1} className="settings-nav-back-tooltip">
             <button type="button" className="settings-back" onClick={back}>
               <Icon name="arrow-left" size="small" className="settings-back-icon" />
               <span className="settings-back-label">{backLabel()}</span>
             </button>
           </Tooltip>
           {searchable() && <SettingsSearch />}
-          {(!searchable() || !surface.search.state.query.trim()) && (
-            <Tabs.List className="settings-nav-groups" data-scrollable>
-              {props.groups.map((group) => (
-                <div className="settings-nav-group" role="presentation">
-                  {(group.label || group.action) && (
-                    <div className="settings-nav-group-header" data-component="settings-nav-group-header">
+          {(!searchable() || !surface.search.state.query.trim()) && <Tabs.List className="settings-nav-groups" data-scrollable>
+              {props.groups.map(group => <div className="settings-nav-group" role="presentation">
+                  {(group.label || group.action) && <div className="settings-nav-group-header" data-component="settings-nav-group-header">
                       {/* Group names organize the list visually; they are not tabs, so the label stays out of the
                             tablist's reading order. The optional action is a real control, so it does not. */}
                       <span aria-hidden="true">{group.label}</span>
                       {group.action}
-                    </div>
-                  )}
-                  {group.items.map((item) => (
-                    <Tooltip
-                      value={item.label}
-                      placement="right"
-                      inactive={!compact}
-                      triggerTabIndex={-1}
-                      className="settings-nav-tooltip"
-                    >
-                      <Tabs.Trigger
-                        value={item.value}
-                        disabled={item.disabled}
-                        aria-label={item.label}
-                        onPointerEnter={(event: PointerEvent) => {
-                          if (item.disabled || event.pointerType === "touch") return
-                          item.onPrefetch?.()
-                        }}
-                        onFocus={() => !item.disabled && item.onPrefetch?.()}
-                      >
+                    </div>}
+                  {group.items.map(item => <Tooltip value={item.label} placement="right" inactive={!compact} triggerTabIndex={-1} className="settings-nav-tooltip">
+                      <Tabs.Trigger value={item.value} disabled={item.disabled} aria-label={item.label} onPointerEnter={(event: PointerEvent) => {
+                if (item.disabled || event.pointerType === "touch") return;
+                item.onPrefetch?.();
+              }} onFocus={() => !item.disabled && item.onPrefetch?.()}>
                         <Icon name={item.icon} size="large" />
                         <span className="settings-nav-item-label">{item.label}</span>
                       </Tabs.Trigger>
-                    </Tooltip>
-                  ))}
-                </div>
-              ))}
-            </Tabs.List>
-          )}
+                    </Tooltip>)}
+                </div>)}
+            </Tabs.List>}
         </div>
       </aside>
       <div className="settings-content" data-scrollable ref={content}>
-        <ErrorBoundary
-          fallback={(error, reset) => {
-            // Keep a failed page inside the content area; choosing another page renders it again.
-            useEffect(
-              on(() => props.value, reset, {
-                defer: true,
-              }),
-            )
-            return <ErrorPage error={error} />
-          }}
-        >
+        {/* A keyed boundary drops the failed subtree when another page is chosen, so the page renders again. */}
+        <ErrorBoundary key={props.value} fallback={(error) => <ErrorPage error={error} />}>
           {props.children}
         </ErrorBoundary>
       </div>
-    </Tabs>
-  )
+    </Tabs>;
 }

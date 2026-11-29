@@ -1,3 +1,4 @@
+import { produce } from "immer";
 /** @jsxImportSource react */
 import { clsx } from "clsx";
 import { Button } from "@aicraft/ui/button";
@@ -11,9 +12,8 @@ import { TextField } from "@aicraft/ui/text-field";
 import { DialogBody, DialogFooter, DialogHeader, DialogTitle, DialogTitleGroup, Dialog } from "@aicraft/ui/dialog";
 import { TextInput } from "@aicraft/ui/text-input";
 import { showToast } from "@/shell/notifications/toast";
-import { JSX, useEffect, useId, useMemo } from "react";
+import { JSX, useEffect, useId, useMemo, useState, ReactNode } from "react";
 import { Component } from "@aicraft/ui/react";
-import { createStore } from "@aicraft/ui/react";
 import { useParams } from "react-router";
 import { useLanguage } from "@/runtime/i18n/language";
 import { usePlatform } from "@/runtime/platform/platform";
@@ -44,17 +44,17 @@ import { providerAccounts, type ProviderAccount } from "@/settings/providers/acc
 import { ProviderAccountList } from "@/settings/providers/account-list";
 import { useProviderAccountActions } from "@/settings/providers/account-actions";
 export function useProviderConnectController() {
-  const store = createStore<{
+  const [store, setStore] = useState<{
     selected?: string;
   }>({});
-  const reset = () => mutate(store, d => {
+  const reset = () => setStore(__prev => produce(__prev, d => {
     d.selected = undefined;
-  });
+  }));
   return {
-    selected: () => store.selected,
-    select: (provider?: string) => mutate(store, d => {
+    selected: store.selected,
+    select: (provider?: string) => setStore(__prev => produce(__prev, d => {
       d.selected = provider;
-    }),
+    })),
     reset
   };
 }
@@ -75,7 +75,7 @@ export const DialogConnectProvider: Component<{
 }> = props => {
   const fallback = useProviderConnectController();
   const controller = props.controller ?? fallback;
-  const state = createStore<{
+  const [state, setState] = useState<{
     completed: boolean;
     modelProvider?: {
       id: string;
@@ -109,9 +109,9 @@ export const DialogConnectProvider: Component<{
   const back = {
     current: reset
   };
-  const accounts = () => state.accounts && !!controller.selected() && !state.modelProvider;
+  const accounts = () => state.accounts && !!controller.selected && !state.modelProvider;
   // The step views inside `ProviderConnection` own their own controller, so they report the footer's state up here.
-  const form = createStore({
+  const [form, setForm] = useState({
     active: false,
     ready: true,
     busy: false
@@ -130,19 +130,43 @@ export const DialogConnectProvider: Component<{
   });
   const select = (provider?: string) => {
     back.current = reset;
-    setState("picked", true);
+    setState(d => ({
+      ...d,
+      picked: true
+    }));
     controller.select(provider);
   };
   function Content() {
-    return controller.selected() ? provider => <ProviderConnection provider={provider} accounts={state.picked} initialAdding={props.initialAdding} directory={props.directory} defaultLocation={props.defaultLocation} onBack={reset} setBack={handler => back.current = handler} selection={props.selection} onDone={props.onDone ? () => setState("completed", true) : undefined} onConnected={methodID => {
-      props.onConnected?.(provider);
-      if (provider === "openai" && methodID === "chatgpt-token-sharing") setState("chatgptWelcome", true);
-    }} onFirstConnection={provider => setState("modelProvider", provider)} onAuthorization={authorization => setState("authorization", authorization)} onStepBack={stepBack => setState("stepBack", stepBack)} onAccounts={accounts => setState("accounts", accounts)} onTitle={title => setState("title", title)} onForm={reportForm} /> : <ProviderPicker directory={props.directory} onSelect={select} onPrepare={holdFocus} />;
+    return controller.selected ? <ProviderConnection provider={controller.selected} accounts={state.picked} initialAdding={props.initialAdding} directory={props.directory} defaultLocation={props.defaultLocation} onBack={reset} setBack={handler => back.current = handler} selection={props.selection} onDone={props.onDone ? () => setState(d => ({
+      ...d,
+      completed: true
+    })) : undefined} onConnected={methodID => {
+      props.onConnected?.(controller.selected);
+      if (controller.selected === "openai" && methodID === "chatgpt-token-sharing") setState(d => ({
+        ...d,
+        chatgptWelcome: true
+      }));
+    }} onFirstConnection={provider => setState(d => ({
+      ...d,
+      modelProvider: provider
+    }))} onAuthorization={authorization => setState(d => ({
+      ...d,
+      authorization
+    }))} onStepBack={stepBack => setState(d => ({
+      ...d,
+      stepBack
+    }))} onAccounts={accounts => setState(d => ({
+      ...d,
+      accounts
+    }))} onTitle={title => setState(d => ({
+      ...d,
+      title
+    }))} onForm={reportForm} /> : <ProviderPicker directory={props.directory} onSelect={select} onPrepare={holdFocus} />;
   }
   return <Dialog preventBackdropDismiss={state.authorization}
   // The list and a provider's details keep one height. A step that fits its own content only moves the bottom
   // edge: the top edge stays where the list put it, so the actions keep their place as the step changes.
-  size="normal" containerClass={`!self-start [--connect-top:max(8px,calc((100vh_-_560px)/2))] !mt-[var(--connect-top)] ${controller.selected() && !state.modelProvider ? "!h-auto !max-h-[min(calc(100vh_-_8px_-_var(--connect-top)),560px)]" : "!h-[min(calc(100vh_-_8px_-_var(--connect-top)),560px)]"}`} onCloseAutoFocus={event => {
+  size="normal" containerClass={`!self-start [--connect-top:max(8px,calc((100vh_-_560px)/2))] !mt-[var(--connect-top)] ${controller.selected && !state.modelProvider ? "!h-auto !max-h-[min(calc(100vh_-_8px_-_var(--connect-top)),560px)]" : "!h-[min(calc(100vh_-_8px_-_var(--connect-top)),560px)]"}`} onCloseAutoFocus={event => {
     if (state.completed && props.onDone) {
       event.preventDefault();
       props.onDone();
@@ -153,15 +177,15 @@ export const DialogConnectProvider: Component<{
       setWelcome("seen", true);
       void dialog.show(() => <DialogChatGPTPlanWelcome />);
     });
-  }} className="[font-family:var(--v2-font-family-sans)]" className={clsx({
-    "search-dialog": !controller.selected() || accounts()
+  }} className={clsx("[font-family:var(--v2-font-family-sans)]", {
+    "search-dialog": !controller.selected || accounts()
   })}>
       <DialogHeader closeLabel={language.t("common.close")}>
-        {state.modelProvider ? provider => <div className="flex items-center gap-2">
-              <ProviderModelIcon provider={provider} className="shrink-0" />
+        {state.modelProvider ? <div className="flex items-center gap-2">
+              <ProviderModelIcon provider={state.modelProvider} className="shrink-0" />
               <DialogTitle>
                 {language.t("provider.connect.models.title", {
-            provider: provider.name
+            provider: state.modelProvider.name
           })}
               </DialogTitle>
             </div> : accounts() ? <div className="flex min-w-0 flex-1 items-center gap-0.5">
@@ -172,12 +196,12 @@ export const DialogConnectProvider: Component<{
                 <Icon name="chevron-right" size="small" className="shrink-0 text-v2-icon-icon-muted" />
               </>}
             <DialogTitle>{state.title}</DialogTitle>
-          </div> : controller.selected() ? provider => <div className="flex min-w-0 flex-1 items-center gap-2">
+          </div> : controller.selected ? <div className="flex min-w-0 flex-1 items-center gap-2">
               {(!props.standalone || state.stepBack) && <button type="button" className="-my-1 -ms-1 flex size-6 shrink-0 items-center justify-center rounded-md text-v2-icon-icon-muted hover:bg-v2-overlay-simple-overlay-hover focus-visible:bg-v2-overlay-simple-overlay-hover focus-visible:outline-none" onClick={() => back.current()} aria-label={language.t("common.goBack")}>
                   <Icon name="arrow-left" size="small" />
                 </button>}
               <ProviderModelIcon provider={{
-          id: provider,
+          id: controller.selected,
           name: state.title
         }} className="shrink-0 text-v2-icon-icon-base" />
               <DialogTitle>{state.title}</DialogTitle>
@@ -210,7 +234,7 @@ function ProviderPicker(props: {
 }) {
   const integrations = useIntegrations(() => props.directory);
   const language = useLanguage();
-  const store = createStore<{
+  const [store, setStore] = useState<{
     filter: string;
     active?: string;
   }>({
@@ -264,9 +288,9 @@ function ProviderPicker(props: {
     if (items.length === 0) return;
     const index = items.findIndex(provider => provider.id === store.active);
     const next = index < 0 ? direction > 0 ? 0 : items.length - 1 : (index + direction + items.length) % items.length;
-    mutate(store, d => {
+    setStore(__prev => produce(__prev, d => {
       d.active = items[next].id;
-    });
+    }));
     picker?.querySelector<HTMLElement>(`[data-provider-id="${CSS.escape(items[next].id)}"]`)?.focus({
       preventScroll: true
     });
@@ -282,10 +306,10 @@ function ProviderPicker(props: {
   return <div ref={picker} className="flex min-h-0 flex-1 flex-col gap-0.5" onKeyDown={handleKeyDown}>
       <div className="search-dialog-search shrink-0">
         <TextInput ref={search} type="search" className="!w-full [font-family:var(--v2-font-family-sans)]" leadingIcon={<Icon name="magnifying-glass" />} placeholder={language.t("common.search.placeholder")} aria-label={language.t("dialog.provider.search.placeholder")} value={store.filter} onInput={event => {
-        mutate(store, d => {
+        setStore(__prev => produce(__prev, d => {
           d.filter = event.currentTarget.value;
           d.active = undefined;
-        });
+        }));
       }} />
       </div>
       {/* The fade masks the scrolled rows instead of painting the page color, which would show as an opaque strip on the glass panel. */}
@@ -294,11 +318,11 @@ function ProviderPicker(props: {
       "-webkit-mask-image": "linear-gradient(to bottom, black calc(100% - 40px), transparent)"
     }}>
         <div className="flex size-full min-h-0 flex-col gap-0.5 overflow-y-auto pb-8 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          {groups().map(group => group.items().length > 0 && <section className="flex flex-col gap-0.5">
+          {groups().map(group => group.items.length > 0 && <section className="flex flex-col gap-0.5">
                   <div className="px-2 pt-2.5 pb-0.5 text-[15px] font-[400] leading-5 tracking-[-0.04px] text-v2-text-text-faint">
                     {group.title}
                   </div>
-                  {group.items().map(provider => {
+                  {group.items.map(provider => {
             const connection = () => provider.connections[0];
 
             // The server lists the active account first.
@@ -307,13 +331,13 @@ function ProviderPicker(props: {
               if (!current) return;
               return current.type === "credential" ? current.label : `$${current.name}`;
             };
-            return <button type="button" data-provider-id={provider.id} className="flex min-h-8 w-full items-center gap-2 rounded-md py-1.5 ps-2 pe-1.5 text-left text-[15px] leading-5 tracking-[-0.04px] hover:bg-v2-overlay-simple-overlay-hover focus:bg-v2-overlay-simple-overlay-hover focus:outline-none disabled:pointer-events-none" className={clsx({
+            return <button type="button" data-provider-id={provider.id} className={clsx("flex min-h-8 w-full items-center gap-2 rounded-md py-1.5 ps-2 pe-1.5 text-left text-[15px] leading-5 tracking-[-0.04px] hover:bg-v2-overlay-simple-overlay-hover focus:bg-v2-overlay-simple-overlay-hover focus:outline-none disabled:pointer-events-none", {
               "bg-v2-overlay-simple-overlay-hover": store.active === provider.id
-            })} onMouseEnter={() => mutate(store, d => {
+            })} onMouseEnter={() => setStore(__prev => produce(__prev, d => {
               d.active = provider.id;
-            })} disabled={disabled(provider)} onClick={() => connect(provider.id)}>
+            }))} disabled={disabled(provider)} onClick={() => connect(provider.id)}>
                         <ProviderModelIcon provider={provider} className={`shrink-0 text-v2-icon-icon-base ${disabled(provider) ? "opacity-50" : ""}`} />
-                        <span className="min-w-0 truncate font-[440]" className={clsx({
+                        <span className={clsx("min-w-0 truncate font-[440]", {
                 "text-v2-text-text-base": !disabled(provider),
                 "text-v2-text-text-faint": disabled(provider)
               })}>
@@ -384,7 +408,7 @@ function ProviderConnection(props: {
   const isConsole = props.provider === CONSOLE_INTEGRATION;
   const isClaudeAgent = props.provider === CLAUDE_AGENT_INTEGRATION;
   const remote = isConsole && authServerName(sdk.server) !== undefined;
-  const state = createStore<{
+  const [state, setState] = useState<{
     copied: boolean;
     copyFailed: boolean;
     models: boolean;
@@ -448,13 +472,13 @@ function ProviderConnection(props: {
   });
   const view = controller.view;
   // The form's primary action lives in the shared footer, so its readiness is mirrored out of the form component.
-  const [formReady, setFormReady] = createSignal(true);
+  const [formReady, setFormReady] = useState(true);
 
   // The footer sits outside this component, so the shell needs to know which step owns a form and how ready it is.
   useEffect(() => props.onForm({
-    active: !state.models && (view().screen === "form" || view().screen === "key" || view().screen === "code"),
+    active: !state.models && (view.screen === "form" || view.screen === "key" || view.screen === "code"),
     ready: formReady,
-    busy: !!view().submitting
+    busy: !!view.submitting
   }), [formReady]);
   function showConnected() {
     // The picker only lists the newest model per family by default, which hides most of
@@ -464,7 +488,10 @@ function ProviderConnection(props: {
       modelID: model.id
     })));
     if (state.catalogPending) {
-      setState("noModels", true);
+      setState(d => ({
+        ...d,
+        noModels: true
+      }));
       return;
     }
     showToast({
@@ -494,7 +521,10 @@ function ProviderConnection(props: {
 
     // Keep the "connected, but no models" state visible so the workspace can be fixed.
     if (isConsole) {
-      setState("noModels", true);
+      setState(d => ({
+        ...d,
+        noModels: true
+      }));
       return;
     }
     dialog.close();
@@ -517,14 +547,20 @@ function ProviderConnection(props: {
   const claudeAgentProblem = () => isClaudeAgent ? serverAccounts()[0]?.status : undefined;
 
   // A healthy connection keeps the usual accounts list; anything else shows the setup and its latest check.
-  const claudeAgentSetup = () => isClaudeAgent && view().status !== "failed" && (!showAccounts() || !!state.claudeAgent || !!claudeAgentProblem() || view().methodIndex !== undefined);
+  const claudeAgentSetup = () => isClaudeAgent && view.status !== "failed" && (!showAccounts() || !!state.claudeAgent || !!claudeAgentProblem() || view.methodIndex !== undefined);
 
   // A check that outlives the timeout can still finish, so a late result replaces the timeout message.
   useEffect(() => {
     if (!state.claudeAgent) return;
-    if (claudeAgentProblem()) return setState("claudeAgent", undefined);
+    if (claudeAgentProblem()) return setState(d => ({
+      ...d,
+      claudeAgent: undefined
+    }));
     if (state.claudeAgent === "confirming" || connectionGroups.length === 0) return;
-    setState("claudeAgent", "confirming");
+    setState(d => ({
+      ...d,
+      claudeAgent: "confirming"
+    }));
     void confirmClaudeAgent;
   }, [connectionGroups]);
 
@@ -535,13 +571,19 @@ function ProviderConnection(props: {
     data.location.integration.invalidate(ref);
     await data.location.integration.sync(ref).catch(() => undefined);
     if (state.claudeAgent !== "confirming" || claudeAgentProblem()) return;
-    setState("claudeAgent", undefined);
+    setState(d => ({
+      ...d,
+      claudeAgent: undefined
+    }));
     showConnected();
   }
   useEffect(() => {
     if (state.claudeAgent !== "checking") return;
     // The server allows 30 seconds for `claude` to start and 30 more to read each model's context size.
-    const timer = setTimeout(() => setState("claudeAgent", "timeout"), 65_000);
+    const timer = setTimeout(() => setState(d => ({
+      ...d,
+      claudeAgent: "timeout"
+    })), 65_000);
     useEffect(() => {
       return () => clearTimeout(timer);
     }, []);
@@ -569,7 +611,10 @@ function ProviderConnection(props: {
       data.location.model.invalidate(location());
       await Promise.all([data.location.provider.sync(location()), data.location.model.sync(location())]).catch(() => undefined);
     }
-    setState("catalogPending", !loaded());
+    setState(d => ({
+      ...d,
+      catalogPending: !loaded()
+    }));
     return active();
   }
   const connectionGroupName = (name: string) => {
@@ -582,16 +627,16 @@ function ProviderConnection(props: {
   }) => `${model.providerID}:${model.id}`;
   const selectedModel = () => connectionModels.find(model => modelKey(model) === state.selectedModel);
   const copyLink = async () => {
-    const url = view().authorization?.url;
+    const url = view.authorization?.url;
     if (!url) return;
     const copied = await Promise.resolve().then(() => platform.writeClipboardText ? platform.writeClipboardText(url) : navigator.clipboard.writeText(url)).then(() => true).catch(() => false);
-    if (view().authorization?.url !== url) return;
+    if (view.authorization?.url !== url) return;
     setState({
       copied,
       copyFailed: !copied
     });
   };
-  const attemptID = useMemo(() => view().authorization?.attemptID, []);
+  const attemptID = useMemo(() => view.authorization?.attemptID, []);
   useEffect(() => {
     attemptID;
     setState({
@@ -599,14 +644,14 @@ function ProviderConnection(props: {
       copyFailed: false
     });
   }, [attemptID]);
-  useEffect(() => props.onAuthorization(view().authorizing), []);
+  useEffect(() => props.onAuthorization(view.authorizing), []);
   const provider = useMemo(() => ({
     id: props.provider,
-    name: integrations.list().find(item => item.id === props.provider)?.name ?? providers.all().get(props.provider)?.name ?? view().integration?.name ?? props.provider
+    name: integrations.list().find(item => item.id === props.provider)?.name ?? providers.all().get(props.provider)?.name ?? view.integration?.name ?? props.provider
   }), []);
   const methodLabel = (value: ProviderConnectMethod) => value.type === "key" ? value.label ?? language.t("provider.connect.method.apiKey") : value.label;
   const code = useMemo(() => {
-    const authorization = view().authorization;
+    const authorization = view.authorization;
     if (!authorization) return;
     const userCode = new URL(authorization.url).searchParams.get("user_code");
     if (userCode) return userCode;
@@ -614,12 +659,12 @@ function ProviderConnection(props: {
     if (instructions?.includes(":")) return instructions.split(":").pop()?.trim();
     return instructions;
   }, []);
-  const consoleSignIn = () => isConsole && !state.noModels && view().screen === "browser";
+  const consoleSignIn = () => isConsole && !state.noModels && view.screen === "browser";
   useEffect(() => {
     if (showAccounts() && !claudeAgentSetup()) return props.onTitle(provider.name);
-    if (isConsole && view().status === "failed") return props.onTitle(language.t("provider.connect.aicraft.errorTitle"));
+    if (isConsole && view.status === "failed") return props.onTitle(language.t("provider.connect.aicraft.errorTitle"));
     if (consoleSignIn()) return props.onTitle(language.t(props.provider === "opencode-go" ? "provider.connect.console.titleGo" : "provider.connect.console.title"));
-    if (props.provider === "anthropic" && view().method?.label?.toLowerCase().includes("max")) return props.onTitle(language.t("provider.connect.title.anthropicProMax"));
+    if (props.provider === "anthropic" && view.method?.label?.toLowerCase().includes("max")) return props.onTitle(language.t("provider.connect.title.anthropicProMax"));
     props.onTitle(language.t("provider.connect.title", {
       provider: props.provider === "opencode" ? language.t("provider.connect.aicraft.name") : provider.name
     }));
@@ -627,10 +672,10 @@ function ProviderConnection(props: {
 
   // Asks one visible field at a time, like the TUI, so `when` conditions see every earlier answer.
   function AuthFormView() {
-    const method = view().method;
+    const method = view.method;
     const fields = method && method.type !== "command" ? method.form ?? [] : [];
     const hidden = providerFormDefaults(fields);
-    const formStore = createStore<{
+    const [formStore, setFormStore] = useState<{
       answer: FormAnswer;
       index: number;
       text: string;
@@ -885,13 +930,13 @@ function ProviderConnection(props: {
           </div>
         </form>;
   }
-  const backToAccounts = () => !!props.accounts && state.adding && accounts().length > 0 && (state.direct || view().methodIndex === undefined);
-  const backToMethods = () => (isConsole || view().methods.length > 1) && view().methodIndex !== undefined;
+  const backToAccounts = () => !!props.accounts && state.adding && accounts().length > 0 && (state.direct || view.methodIndex === undefined);
+  const backToMethods = () => (isConsole || view.methods.length > 1) && view.methodIndex !== undefined;
   useEffect(() => props.onStepBack(backToAccounts() || backToMethods()), []);
   useEffect(() => {
     return () => props.onAccounts(false);
   }, []);
-  useEffect(() => props.onAccounts(showAccounts() && view().methodIndex === undefined && !claudeAgentSetup() && !(state.noModels && view().status !== "failed")), []);
+  useEffect(() => props.onAccounts(showAccounts() && view.methodIndex === undefined && !claudeAgentSetup() && !(state.noModels && view.status !== "failed")), []);
   function goBack() {
     if (backToAccounts()) {
       controller.back();
@@ -910,21 +955,21 @@ function ProviderConnection(props: {
   props.setBack(goBack);
   function MethodSelection() {
     return <div className="flex flex-col">
-        {view().methods.map((item, index) => <button type="button" data-action="provider-connect-method" className="group flex h-9 w-full items-center gap-2 rounded-md px-3 text-left text-[15px] leading-5 tracking-[-0.04px] hover:bg-v2-overlay-simple-overlay-hover focus-visible:bg-v2-overlay-simple-overlay-hover focus-visible:outline-none" onClick={() => controller.select(index())}>
+        {view.methods.map((item, index) => <button type="button" data-action="provider-connect-method" className="group flex h-9 w-full items-center gap-2 rounded-md px-3 text-left text-[15px] leading-5 tracking-[-0.04px] hover:bg-v2-overlay-simple-overlay-hover focus-visible:bg-v2-overlay-simple-overlay-hover focus-visible:outline-none" onClick={() => controller.select(index())}>
             <span className="font-[530] text-v2-text-text-base">{methodLabel(item)}</span>
           </button>)}
       </div>;
   }
   function CommandView() {
     return <div className="flex flex-col gap-4 px-2 text-[15px] font-[400] leading-5 tracking-[-0.04px] text-v2-text-text-muted">
-        {view().commandOutput.trim() && <pre data-component="provider-connect-command-output" className="max-h-60 overflow-auto whitespace-pre-wrap rounded-md bg-v2-background-bg-layer-03 px-3 py-2 font-mono text-[13px] leading-[18px] text-v2-text-text-base">
-            {view().commandOutput.trim()}
+        {view.commandOutput.trim() && <pre data-component="provider-connect-command-output" className="max-h-60 overflow-auto whitespace-pre-wrap rounded-md bg-v2-background-bg-layer-03 px-3 py-2 font-mono text-[13px] leading-[18px] text-v2-text-text-base">
+            {view.commandOutput.trim()}
           </pre>}
         <StatusRow>{language.t("provider.connect.command.waiting")}</StatusRow>
       </div>;
   }
   function StatusRow(input: {
-    children: JSX.Element;
+    children: ReactNode;
   }) {
     return <div className="flex items-center gap-2 text-[15px] font-[400] leading-5 tracking-[-0.04px] text-v2-text-text-muted">
         <Loader className="size-4 shrink-0 text-v2-icon-icon-muted" />
@@ -932,15 +977,15 @@ function ProviderConnection(props: {
       </div>;
   }
   function ErrorRow() {
-    return <div className="flex flex-col items-start" className={clsx({
+    return <div className={clsx("flex flex-col items-start", {
       "gap-3": !isConsole,
       "gap-4": isConsole
     })}>
         <div className="flex items-start gap-2 text-[15px] font-[400] leading-5 tracking-[-0.04px] text-v2-text-text-base">
           <Icon name="circle-ban-sign" size="small" className="mt-0.5 shrink-0 text-v2-state-fg-danger" />
           <span role="alert">
-            {isConsole ? view().error : language.t("provider.connect.status.failed", {
-            error: view().error ?? ""
+            {isConsole ? view.error : language.t("provider.connect.status.failed", {
+            error: view.error ?? ""
           })}
           </span>
         </div>
@@ -950,10 +995,10 @@ function ProviderConnection(props: {
       </div>;
   }
   const entryError = () => {
-    const error = view().entryError;
+    const error = view.entryError;
     if (error?.type === "rejected") return error.message;
     if (!error) return;
-    return language.t(view().screen === "code" ? "provider.connect.oauth.code.required" : "provider.connect.apiKey.required");
+    return language.t(view.screen === "code" ? "provider.connect.oauth.code.required" : "provider.connect.apiKey.required");
   };
   const submitEntry = (event: SubmitEvent, name: string) => {
     event.preventDefault();
@@ -969,7 +1014,7 @@ function ProviderConnection(props: {
         preventScroll: true
       });
     }, []);
-    return <div className="flex flex-col gap-5 px-2 text-[15px] font-[400] leading-5 tracking-[-0.04px] text-v2-text-text-muted" className={clsx({
+    return <div className={clsx("flex flex-col gap-5 px-2 text-[15px] font-[400] leading-5 tracking-[-0.04px] text-v2-text-text-muted", {
       "pb-1": isConsole
     })}>
         <p>
@@ -980,9 +1025,9 @@ function ProviderConnection(props: {
         <form id="provider-connect-form" onSubmit={event => submitEntry(event, "apiKey")} className="flex flex-col items-start gap-5 self-stretch">
           <label className="flex w-full flex-col gap-2 font-[530] leading-4 text-v2-text-text-base">
             {language.t("provider.connect.apiKey.label", {
-            provider: provider.name
+            provider: state.modelProvider.name
           })}
-            <TextInput ref={apiKey} className="!w-full" name="apiKey" data-input="provider-api-key" placeholder={language.t("provider.connect.apiKey.placeholder")} readOnly={view().submitting} invalid={entryError() !== undefined} aria-describedby={entryError() ? errorID : undefined} autoComplete="off" spellCheck={false} />
+            <TextInput ref={apiKey} className="!w-full" name="apiKey" data-input="provider-api-key" placeholder={language.t("provider.connect.apiKey.placeholder")} readOnly={view.submitting} invalid={entryError() !== undefined} aria-describedby={entryError() ? errorID : undefined} autoComplete="off" spellCheck={false} />
           </label>
           {/* One reserved line for a rejected key, so the footer keeps its place while the step verifies. */}
           <div id={errorID} role="alert" className="-mt-4 min-h-5 text-xs text-v2-state-fg-danger">
@@ -1011,9 +1056,9 @@ function ProviderConnection(props: {
         <form id="provider-connect-form" onSubmit={event => submitEntry(event, "code")} className="flex flex-col items-start gap-5 self-stretch">
           <label className="flex w-full flex-col gap-2 font-[530] leading-4 text-v2-text-text-base">
             {language.t("provider.connect.oauth.code.label", {
-            method: view().method?.label ?? ""
+            method: view.method?.label ?? ""
           })}
-            <TextInput ref={codeInput} className="!w-full" name="code" placeholder={language.t("provider.connect.oauth.code.placeholder")} readOnly={view().submitting} invalid={entryError() !== undefined} aria-describedby={entryError() ? errorID : undefined} autoComplete="off" spellCheck={false} />
+            <TextInput ref={codeInput} className="!w-full" name="code" placeholder={language.t("provider.connect.oauth.code.placeholder")} readOnly={view.submitting} invalid={entryError() !== undefined} aria-describedby={entryError() ? errorID : undefined} autoComplete="off" spellCheck={false} />
           </label>
           {/* One reserved line for a rejected code, so the footer keeps its place while the step verifies. */}
           <div id={errorID} role="alert" className="-mt-4 min-h-5 text-xs text-v2-state-fg-danger">
@@ -1046,8 +1091,11 @@ function ProviderConnection(props: {
     });
 
     // Like the TUI: a lone method starts directly, several show the method list. Claude Agent shows its setup first.
-    if (isClaudeAgent || view().methods.length !== 1) return;
-    setState("direct", true);
+    if (isClaudeAgent || view.methods.length !== 1) return;
+    setState(d => ({
+      ...d,
+      direct: true
+    }));
     controller.select(0);
   };
   const activateAccount = async (account: ProviderAccount) => {
@@ -1079,7 +1127,10 @@ function ProviderConnection(props: {
       account,
       final
     });
-    setState("switching", undefined);
+    setState(d => ({
+      ...d,
+      switching: undefined
+    }));
 
     // Removing the last account disconnects the integration, so the dialog is done, as in the TUI.
     if (final && accounts().length === 0) dialog.close();
@@ -1095,11 +1146,11 @@ function ProviderConnection(props: {
   function AccountsView() {
     return <ProviderAccountList accounts={accounts()} activeID={activeAccount()} size="comfortable" disabled={state.switching !== undefined} removeConfirm={account => language.t("dialog.provider.accounts.removeConfirm", {
       account: account.label
-    })} onActivate={account => void activateAccount(account)} onReconnect={selectAccount} onRename={(account, label) => accountActions.rename(account, label)} onRemove={account => void removeAccount(account)} onAdd={addAccount} addDisabled={view().methods.length === 0} />;
+    })} onActivate={account => void activateAccount(account)} onReconnect={selectAccount} onRename={(account, label) => accountActions.rename(account, label)} onRemove={account => void removeAccount(account)} onAdd={addAccount} addDisabled={view.methods.length === 0} />;
   }
   function ClaudeAgentSetup() {
     const problem = () => claudeAgentProblem()?.message ?? (state.claudeAgent === "timeout" ? language.t("provider.connect.claudeAgent.timeout") : undefined);
-    const checking = () => state.claudeAgent === "checking" || state.claudeAgent === "confirming" || view().status === "starting" || view().status === "refreshing";
+    const checking = () => state.claudeAgent === "checking" || state.claudeAgent === "confirming" || view.status === "starting" || view.status === "refreshing";
     return <div data-component="claude-agent-setup" className="flex flex-col items-start gap-5 px-2 pb-2 text-[13px] font-[440] leading-5 tracking-[-0.04px] text-v2-text-text-muted">
         <p>{language.t("provider.connect.claudeAgent.description")}</p>
         {problem() && <div className="flex items-start gap-2 text-v2-text-text-base">
@@ -1108,7 +1159,7 @@ function ProviderConnection(props: {
           </div>}
         <TextField label={language.t("provider.connect.claudeAgent.signIn.command")} hideLabel className="font-mono" value="claude auth login" readOnly copyable />
         {!checking() ? <div className="flex flex-wrap items-center gap-2">
-            <Button variant="contrast" data-action="provider-connect-submit" disabled={view().status === "loading"} onClick={checkClaudeAgent}>
+            <Button variant="contrast" data-action="provider-connect-submit" disabled={view.status === "loading"} onClick={checkClaudeAgent}>
               {language.t(serverAccounts().length > 0 ? "provider.connect.claudeAgent.checkAgain" : "provider.connect.claudeAgent.connect")}
             </Button>
             <Button variant="neutral" icon="arrow-up-right" onClick={() => platform.openExternal(claudeAgentProblem()?.url ?? CLAUDE_CODE_SETUP_URL)}>
@@ -1132,7 +1183,7 @@ function ProviderConnection(props: {
           {!state.catalogPending && <Button onClick={() => platform.openExternal("https://opencode.ai/console")}>
               {language.t("provider.connect.console.openAgain")}
             </Button>}
-          <Button disabled={view().status === "refreshing"} aria-busy={view().status === "refreshing"} onClick={() => controller.refresh()}>
+          <Button disabled={view.status === "refreshing"} aria-busy={view.status === "refreshing"} onClick={() => controller.refresh()}>
             {language.t("provider.connect.console.refresh")}
           </Button>
         </div>
@@ -1164,7 +1215,10 @@ function ProviderConnection(props: {
         {listProps.items.map(model => {
         const selected = () => state.selectedModel === modelKey(model);
         return <div data-component="connected-model-row-shell" className="connected-model-row-shell">
-              <button type="button" role="radio" data-component="settings-row" data-first-provider-model="" data-selected={selected() ? "" : undefined} aria-checked={selected()} className="connected-model-row text-start focus-visible:outline-none" onClick={() => setState("selectedModel", modelKey(model))}>
+              <button type="button" role="radio" data-component="settings-row" data-first-provider-model="" data-selected={selected() ? "" : undefined} aria-checked={selected()} className="connected-model-row text-start focus-visible:outline-none" onClick={() => setState(d => ({
+            ...d,
+            selectedModel: modelKey(model)
+          }))}>
                 <div data-slot="settings-row-copy">
                   <div data-slot="settings-row-title">
                     <span className="min-w-0 truncate">{model.name}</span>
@@ -1194,14 +1248,26 @@ function ProviderConnection(props: {
           provider: provider.name
         })}>
             {managedProviders ? <div className="provider-model-groups provider-model-groups--dialog">
-                {connectionGroups.map(group => <ProviderModelGroup provider={group.provider} name={connectionGroupName(group.provider.name)} expanded={!state.collapsed[group.provider.id]} onExpandedChange={value => setState("collapsed", group.provider.id, !value)}>
+                {connectionGroups.map(group => <ProviderModelGroup provider={group.provider} name={connectionGroupName(group.provider.name)} expanded={!state.collapsed[group.provider.id]} onExpandedChange={value => setState(d => ({
+              ...d,
+              collapsed: {
+                ...d.collapsed,
+                [group.provider.id]: !value
+              }
+            }))}>
                     <ConnectionModelList items={group.models} />
                   </ProviderModelGroup>)}
               </div> : connectionGroups.length > 1 ? connectionGroups.map(group => {
             const expanded = () => !state.collapsed[group.provider.id];
             return <section className="settings-section" data-expanded={expanded() ? "" : undefined}>
                     <h3 className="settings-models-group-header sticky top-0 z-[1] box-content bg-v2-background-bg-base">
-                      <button type="button" className="settings-models-group-trigger" aria-expanded={expanded()} onClick={() => setState("collapsed", group.provider.id, expanded())}>
+                      <button type="button" className="settings-models-group-trigger" aria-expanded={expanded()} onClick={() => setState(d => ({
+                  ...d,
+                  collapsed: {
+                    ...d.collapsed,
+                    [group.provider.id]: expanded()
+                  }
+                }))}>
                         <span className="settings-models-group-chevron">
                           <Icon name="chevron-down" size="small" className={clsx({
                       collapsed: !expanded()
@@ -1229,14 +1295,14 @@ function ProviderConnection(props: {
       {remote && <div className="mb-5 px-3">
           <RemoteAuthNotice server={sdk.server} />
         </div>}
-      {state.noModels && view().status !== "failed" ? <ConsoleNoModels /> : consoleSignIn() ? <div className="px-3">
-          <ConsoleAuthorization code={code} browserFailed={view().browserFailed} copied={state.copied} copyFailed={state.copyFailed} onCopy={() => void copyLink()} onOpen={() => controller.openBrowser()} />
-        </div> : claudeAgentSetup() ? <ClaudeAgentSetup /> : showAccounts() && view().methodIndex === undefined ? <AccountsView /> : view().screen === "busy" ? <div className="px-3">
+      {state.noModels && view.status !== "failed" ? <ConsoleNoModels /> : consoleSignIn() ? <div className="px-3">
+          <ConsoleAuthorization code={code} browserFailed={view.browserFailed} copied={state.copied} copyFailed={state.copyFailed} onCopy={() => void copyLink()} onOpen={() => controller.openBrowser()} />
+        </div> : claudeAgentSetup() ? <ClaudeAgentSetup /> : showAccounts() && view.methodIndex === undefined ? <AccountsView /> : view.screen === "busy" ? <div className="px-3">
           <StatusRow>{language.t("provider.connect.status.inProgress")}</StatusRow>
-        </div> : view().screen === "environment-only" ? <div className="px-3 text-[15px] font-[400] leading-5 tracking-[-0.04px] text-v2-text-text-muted">
+        </div> : view.screen === "environment-only" ? <div className="px-3 text-[15px] font-[400] leading-5 tracking-[-0.04px] text-v2-text-text-muted">
           {language.t("dialog.provider.environmentOnly")}
-        </div> : view().screen === "methods" ? <MethodSelection /> : view().screen === "form" ? <AuthFormView /> : view().screen === "failed" ? <div className="px-3">
+        </div> : view.screen === "methods" ? <MethodSelection /> : view.screen === "form" ? <AuthFormView /> : view.screen === "failed" ? <div className="px-3">
           <ErrorRow />
-        </div> : view().screen === "command" ? <CommandView /> : view().screen === "key" ? <ApiAuthView /> : view().screen === "code" ? <OAuthCodeView /> : view().screen === "browser" ? <OAuthAutoView /> : null}
+        </div> : view.screen === "command" ? <CommandView /> : view.screen === "key" ? <ApiAuthView /> : view.screen === "code" ? <OAuthCodeView /> : view.screen === "browser" ? <OAuthAutoView /> : null}
     </div> : <FirstConnectionModels />;
 }

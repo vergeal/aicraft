@@ -1,5 +1,6 @@
 /** @jsxImportSource react */
-import { useEffect, useMemo } from "react"
+import { useEffect, useMemo, useState } from "react"
+import { useResource } from "@aicraft/ui/use-resource"
 import { Accessor } from "@aicraft/ui/react"
 import type { ColorScheme } from "@aicraft/ui/theme/context"
 import { useTheme } from "@aicraft/ui/theme/context"
@@ -17,9 +18,9 @@ export function createServerShellController(server: Accessor<ServerConnection.An
   const serverCtx = useServerCtx(server)
 
   // Loads again for the controller a server's new credentials start; a server without one keeps the initial value.
-  const [state, actions] = createResource(
-    serverCtx,
-    async (context) => {
+  const [resource] = useResource(serverCtx(), async (context) => {
+    // The resource skips the request for a server without a context.
+    if (!context) return { shells: [] as string[], shell: undefined };
       const [entries, shells] = await Promise.all([
         context.sdk.api.config.get().catch(() => []),
         context.sdk.api.config.shells().catch(() => []),
@@ -32,31 +33,25 @@ export function createServerShellController(server: Accessor<ServerConnection.An
           .flatMap((entry) => (entry.type === "document" && entry.info.shell !== undefined ? [entry.info.shell] : []))
           .at(-1),
       }
-    },
-    {
-      initialValue: {
-        shells: [],
-        shell: undefined,
-      },
-    },
-  )
+  })
+  // The value the reader sees: the optimistic shell between a write and the
+  // server's echo, or what the last successful load returned.
+  const [overridden, setOverridden] = useState<{ shells: string[]; shell: string | undefined } | undefined>(undefined)
+  const currentState = overridden ?? resource.latest ?? { shells: [], shell: undefined }
   return {
-    shells: () => state.latest.shells,
-    current: () => state.latest.shell ?? "",
+    shells: () => currentState.shells,
+    current: () => currentState.shell ?? "",
     select: (value: string) => {
       const context = serverCtx()
-      if (!context || value === (state.latest.shell ?? "")) return
-      const previous = state.latest
-      actions.mutate({
-        ...previous,
-        shell: value || undefined,
-      })
+      if (!context || value === (currentState.shell ?? "")) return
+      const previous = currentState
+      setOverridden({ ...previous, shell: value || undefined })
       void context.sdk.api.experimental.config
         .update({
           shell: value || null,
         })
         .catch((error) => {
-          actions.mutate(previous)
+          setOverridden(previous)
           showToast({
             variant: "error",
             title: language.t("common.requestFailed"),

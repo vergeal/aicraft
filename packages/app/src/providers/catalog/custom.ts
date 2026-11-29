@@ -16,7 +16,7 @@ import { useServerSDK } from "@/runtime/server/client"
  */
 export function useCustomProviders(directory: Accessor<string | undefined>) {
   const server = useServerSDK()
-  const config = useQuery(() => ({
+  const config = useQuery({
     queryKey: [server.scope, "settings-provider-config", directory()],
     enabled: server.connection.status() === "connected",
     queryFn: async () => {
@@ -33,7 +33,7 @@ export function useCustomProviders(directory: Accessor<string | undefined>) {
       const { customProvidersFrom } = await import("@/settings/providers/custom/dialog")
       return customProvidersFrom(entries)
     },
-  }))
+  })
   useEffect(() => {
     useEffect(() => {
       return server.event.on("config.updated", () => void config.refetch())

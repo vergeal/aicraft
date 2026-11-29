@@ -1,4 +1,5 @@
 /** @jsxImportSource react */
+import { useMediaQuery } from "@/settings/media-query"
 import { ScrollView } from "@aicraft/ui/scroll-view"
 import { createHomeController } from "./model"
 import { createHomeProjectsController } from "./projects/controller"
@@ -10,12 +11,12 @@ import { createHomeSessionsController } from "./sessions/controller"
 import { HomeSessions } from "./sessions/region"
 import { ServerConnection } from "@/runtime/server/registry"
 export function Home() {
-  const mobile = createMediaQuery("(max-width: 767px)")
+  const mobile = useMediaQuery("(max-width: 767px)")
   const home = createHomeController()
   const projects = createHomeProjectsController(home)
   const sessions = createHomeSessionsController(home)
   const search = createHomeSessionSearchController(home, sessions)
-  const scroll = createHomeScrollController(sessions.data.groups)
+  const scroll = createHomeScrollController(() => sessions.data.groups)
   return (
     <div
       data-slot="home-panel"

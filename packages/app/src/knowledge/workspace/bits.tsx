@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { Icon } from "@aicraft/ui/icon"
-import { ComponentProps, JSX } from "react"
+import { ComponentProps, JSX, ReactNode } from "react";
 import { useLanguage } from "@/runtime/i18n/language"
 import type { KnowledgeFile } from "../store"
 import { useWorkspace } from "./context"
@@ -11,10 +11,11 @@ import type { WorkspaceView } from "./state"
 export type IconName = ComponentProps<typeof Icon>["name"]
 
 /** One view of the workspace: the section the prototype draws inside its single page column. */
-export function View(props: { name: WorkspaceView; children: JSX.Element }) {
+export function View(props: { name: WorkspaceView; children: ReactNode }) {
   const ws = useWorkspace()
+  const view = ws.ui.useStore((state) => state.view)
   return (
-    <section className="kb-view" data-view={props.name} data-active={ws.ui.store.view === props.name ? "" : undefined}>
+    <section className="kb-view" data-view={props.name} data-active={view === props.name ? "" : undefined}>
       {props.children}
     </section>
   )

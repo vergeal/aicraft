@@ -1,7 +1,7 @@
+import { produce } from "immer";
 /** @jsxImportSource react */
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Component } from "@aicraft/ui/react";
-import { createStore } from "@aicraft/ui/react";
 import fuzzysort from "fuzzysort";
 import { Predicate } from "effect";
 import type { McpServer } from "@aicraft/client/promise";
@@ -62,7 +62,7 @@ export function McpDialog(props: {
 }) {
   const language = useLanguage();
   const platform = usePlatform();
-  const store = createStore<{
+  const [store, setStore] = useState<{
     detail?: string;
     copied: boolean;
     query: string;
@@ -100,18 +100,18 @@ export function McpDialog(props: {
   };
   const select = (name: string) => {
     if (servers.find(server => server.name === name)?.status.status !== "failed") return toggleServer(name);
-    mutate(store, d => {
+    setStore(__prev => produce(__prev, d => {
       d.detail = name;
       d.copied = false;
-    });
+    }));
     requestAnimationFrame(() => backRef?.focus());
   };
 
   // The list stays mounted behind the error, so going back keeps the search, the highlight and the scroll.
   const back = () => {
-    mutate(store, d => {
+    setStore(__prev => produce(__prev, d => {
       d.detail = undefined;
-    });
+    }));
     requestAnimationFrame(() => listRef?.querySelector<HTMLInputElement>('[role="combobox"]')?.focus());
   };
   const onDetailKeyDown = (event: KeyboardEvent) => {
@@ -133,9 +133,9 @@ export function McpDialog(props: {
       name: current.name,
       error: current.error
     });
-    return (platform.writeClipboardText?.(details) ?? navigator.clipboard.writeText(details)).then(() => mutate(store, d => {
+    return (platform.writeClipboardText?.(details) ?? navigator.clipboard.writeText(details)).then(() => setStore(__prev => produce(__prev, d => {
       d.copied = true;
-    })).catch(error => showToast({
+    }))).catch(error => showToast({
       variant: "error",
       title: language.t("dialog.mcp.error.copyFailed"),
       description: error instanceof Error ? error.message : String(error)
@@ -182,9 +182,9 @@ export function McpDialog(props: {
         display: failure ? "none" : undefined
       }}>
         <DialogBody className="command-palette-body">
-          <SearchList query={store.query} onQuery={query => mutate(store, d => {
+          <SearchList query={store.query} onQuery={query => setStore(__prev => produce(__prev, d => {
             d.query = query;
-          })} placeholder={language.t("dialog.mcp.search.placeholder")} items={results} key={item => item.name} empty={language.t(items.length > 0 ? "dialog.mcp.search.empty" : "dialog.mcp.empty")} onSelect={item => select(item.name)}>
+          }))} placeholder={language.t("dialog.mcp.search.placeholder")} items={results} key={item => item.name} empty={language.t(items.length > 0 ? "dialog.mcp.search.empty" : "dialog.mcp.empty")} onSelect={item => select(item.name)}>
             {(item, row) => {
               const server = () => servers.find(entry => entry.name === item().name);
               const status = () => server()?.status;

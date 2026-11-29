@@ -1,6 +1,7 @@
+import type * as React from "react";
 /** @jsxImportSource react */
 import { Icon } from "@aicraft/ui/icon"
-import { JSX, useEffect, CSSProperties } from "react"
+import { JSX, useEffect, CSSProperties, ReactNode } from "react";
 import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
 import { PagePanel } from "@/shell/page"
@@ -22,46 +23,52 @@ const MENU_MAX_HEIGHT = 260
  */
 export function WorkspaceScreen() {
   const ws = useWorkspace()
+  // The navigation state is an external store; each rendered field is read
+  // through a selector so a change repaints this view.
+  const ui = {
+    libraryID: ws.ui.useStore((state) => state.libraryID),
+    docPath: ws.ui.useStore((state) => state.docPath),
+  }
   const language = useLanguage()
   const platform = usePlatform()
   const currentLibraryID = () => {
-    const id = ws.ui.store.libraryID
+    const id = ui.libraryID
     return id && ws.knowledge.libraries.get(id) ? id : undefined
   }
   useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
+    const onKeyDown = (event: React.KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLocaleLowerCase() === "k") {
         event.preventDefault()
         ws.ui.openSearch()
         return
       }
       if (event.key !== "Escape") return
-      if (ws.ui.dialog()) {
+      if (ws.ui.dialog) {
         ws.ui.closeDialog()
         return
       }
-      if (ws.ui.menu()) {
+      if (ws.ui.menu) {
         ws.ui.closeMenu()
         return
       }
-      if (ws.ui.store.docPath) {
+      if (ui.docPath) {
         ws.ui.closeDoc()
         return
       }
-      if (ws.ui.drawer()) ws.ui.closeDrawer()
+      if (ws.ui.drawer) ws.ui.closeDrawer()
     }
     window.addEventListener("keydown", onKeyDown)
     useEffect(() => {
       return () => window.removeEventListener("keydown", onKeyDown)
     }, [])
   }, [])
-  const pathsOf = (event: DragEvent) =>
+  const pathsOf = (event: React.DragEvent) =>
     [...(event.dataTransfer?.files ?? [])].flatMap((file) => {
       const path = platform.getPathForFile?.(file)
       return path ? [path] : []
     })
-  const hasFiles = (event: DragEvent) => [...(event.dataTransfer?.types ?? [])].includes("Files")
-  const drop = async (event: DragEvent) => {
+  const hasFiles = (event: React.DragEvent) => [...(event.dataTransfer?.types ?? [])].includes("Files")
+  const drop = async (event: React.DragEvent) => {
     event.preventDefault()
     ws.ui.setDragging(false)
     const paths = pathsOf(event)
@@ -121,7 +128,7 @@ export function WorkspaceScreen() {
 function WorkspaceMenu() {
   const ws = useWorkspace()
   const style = (): CSSProperties => {
-    const menu = ws.ui.menu()
+    const menu = ws.ui.menu
     if (!menu) return {}
     const left = Math.max(8, Math.min(menu.x, window.innerWidth - MENU_WIDTH - 8))
     const top = Math.max(8, Math.min(menu.y, window.innerHeight - MENU_MAX_HEIGHT))
@@ -131,9 +138,9 @@ function WorkspaceMenu() {
     }
   }
   return (
-    ws.ui.menu() && (
+    ws.ui.menu && (
       <MenuSurface style={style()}>
-        {ws.ui.menu().items.map((item) =>
+        {ws.ui.menu.items.map((item) =>
           "separator" in item ? (
             <div className="sep" aria-hidden="true" />
           ) : (
@@ -160,7 +167,7 @@ function WorkspaceMenu() {
     )
   )
 }
-function MenuSurface(props: { style: CSSProperties; children: JSX.Element }) {
+function MenuSurface(props: { style: CSSProperties; children: ReactNode }) {
   const ws = useWorkspace()
   useEffect(() => {
     const close = () => ws.ui.closeMenu()
@@ -181,7 +188,7 @@ function WorkspaceToast() {
   const ws = useWorkspace()
   const language = useLanguage()
   useEffect(() => {
-    const toast = ws.ui.toast()
+    const toast = ws.ui.toast
     if (!toast) return
     const timer = setTimeout(() => ws.ui.dismissToast(), 4000)
     useEffect(() => {
@@ -189,19 +196,19 @@ function WorkspaceToast() {
     }, [])
   }, [])
   return (
-    ws.ui.toast() && (
+    ws.ui.toast && (
       <div className="toast" role="status">
         <Icon name="check" className="ico ico-sm" />
-        <span>{ws.ui.toast().message}</span>
-        {ws.ui.toast().actionLabel && (
+        <span>{ws.ui.toast.message}</span>
+        {ws.ui.toast.actionLabel && (
           <button
             type="button"
             onClick={() => {
-              ws.ui.toast().onAction?.()
+              ws.ui.toast.onAction?.()
               ws.ui.dismissToast()
             }}
           >
-            {ws.ui.toast().actionLabel}
+            {ws.ui.toast.actionLabel}
           </button>
         )}
         <button

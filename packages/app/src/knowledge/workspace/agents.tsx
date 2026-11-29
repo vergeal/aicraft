@@ -12,10 +12,15 @@ import type { MenuItem } from "./state"
  */
 export function AgentsView() {
   const ws = useWorkspace()
+  // The navigation state is an external store; each rendered field is read
+  // through a selector so a change repaints this view.
+  const ui = {
+    agentLibraryID: ws.ui.useStore((state) => state.agentLibraryID),
+  }
   const language = useLanguage()
   const libraries = () => ws.knowledge.libraries.libraries()
   const selected = useMemo(() => {
-    const id = ws.ui.store.agentLibraryID
+    const id = ui.agentLibraryID
     const found = id ? libraries().find((library) => library.id === id) : undefined
     return found ?? libraries()[0]
   }, [])

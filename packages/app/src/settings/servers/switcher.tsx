@@ -21,7 +21,7 @@ export function SettingsServerSwitcher() {
   const unreachable = (server: SettingsServer) => !settingsServerReachable(server, health(server))
   return (
     servers().length > 1 &&
-    surface.server() && (
+    surface.server && (
       <Menu placement="bottom-end" gutter={6} modal={false}>
         <Menu.Trigger
           as={Button}
@@ -31,21 +31,21 @@ export function SettingsServerSwitcher() {
           data-action="settings-server-select"
         >
           <ServerDot
-            health={health(servers().length > 1 && surface.server())}
-            unreachable={unreachable(servers().length > 1 && surface.server())}
+            health={health(servers().length > 1 && surface.server)}
+            unreachable={unreachable(servers().length > 1 && surface.server)}
           />
           <span className="settings-server-switcher-label">{language.t("settings.server.switcher.label")}</span>
           <ServerLabel
             className="settings-server-switcher-name"
-            server={(servers().length > 1 && surface.server()).connection}
-            name={(servers().length > 1 && surface.server()).name}
+            server={(servers().length > 1 && surface.server).connection}
+            name={(servers().length > 1 && surface.server).name}
           />
           <Icon name="chevron-down" className="settings-server-switcher-chevron" />
         </Menu.Trigger>
         {createPortal(
           <Menu.Content className="settings-server-switcher-menu">
             <Menu.RadioGroup
-              value={(servers().length > 1 && surface.server()).key}
+              value={(servers().length > 1 && surface.server).key}
               onChange={(key) => surface.selectServer(key)}
             >
               {servers().map((server) => (

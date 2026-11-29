@@ -1,5 +1,6 @@
-/** @jsxImportSource react */
-import { createStore } from "@aicraft/ui/react";
+import { useState } from "react";
+import { createStore, mutate } from "@aicraft/ui/state"
+import { useStore } from "@aicraft/ui/state/react";
 import type { IconName } from "./bits";
 import type { FileTypeGroup } from "./format";
 export type WorkspaceView = "libraries" | "library" | "search" | "jobs" | "agents";
@@ -63,7 +64,7 @@ export type DialogState = {
 } | {
   type: "confirm-empty-trash";
 };
-type WorkspaceStore = {
+export type WorkspaceStore = {
   view: WorkspaceView;
   collection: LibraryCollection;
   libraryID: string | undefined;
@@ -107,14 +108,14 @@ export function createWorkspaceState() {
     searchLibraries: [],
     searchFocused: 0
   });
-  const [dialog, setDialog] = createSignal<DialogState>();
-  const [menu, setMenu] = createSignal<MenuState>();
-  const [toast, setToast] = createSignal<ToastState>();
-  const [drawer, setDrawer] = createSignal<{
+  const [dialog, setDialog] = useState<DialogState | undefined>(undefined);
+  const [menu, setMenu] = useState<MenuState | undefined>(undefined);
+  const [toast, setToast] = useState<ToastState | undefined>(undefined);
+  const [drawer, setDrawer] = useState<{
     libraryID: string;
     path: string;
-  }>();
-  const [dragging, setDragging] = createSignal(false);
+  } | undefined>(undefined);
+  const [dragging, setDragging] = useState(false);
   const go = (view: WorkspaceView) => {
     mutate(store, d => {
       d.view = view;
@@ -161,10 +162,10 @@ export function createWorkspaceState() {
     d.selected = [];
   });
   const toggleSelected = (path: string, checked: boolean) => mutate(store, d => {
-    d.selected = current => checked ? [...new Set([...current, path])] : current.filter(item => item !== path);
+    d.selected = checked ? [...new Set([...d.selected, path])] : d.selected.filter(item => item !== path);
   });
   const selectPaths = (paths: ReadonlyArray<string>, checked: boolean) => mutate(store, d => {
-    d.selected = current => checked ? [...new Set([...current, ...paths])] : current.filter(path => !paths.includes(path));
+    d.selected = checked ? [...new Set([...d.selected, ...paths])] : d.selected.filter(candidate => !paths.includes(candidate));
   });
   const clearSelection = () => mutate(store, d => {
     d.selected = [];
@@ -172,18 +173,43 @@ export function createWorkspaceState() {
   const openSearch = () => {
     go("search");
     mutate(store, d => {
-      d.searchFocused = store.searchFocused + 1;
+      d.searchFocused += 1;
     });
   };
   return {
     store,
-    setStore,
+    /**
+     * Reads one field of the workspace navigation state as a subscription.
+     * A component that renders the field must read it through here: the store
+     * itself is a plain zustand store, so reading `store.x` directly returns
+     * the value at that render and never updates.
+     */
+    useStore: <T,>(selector: (state: WorkspaceStore) => T) => useStore(store, selector),
+    /**
+     * Solid's store setter, kept as one call because the views write one field
+     * at a time. A partial object merges and a function receives the previous
+     * value, which is what the call sites already assume.
+     */
+    setStore: (
+      key: keyof WorkspaceStore | Partial<WorkspaceStore>,
+      value?: unknown,
+    ) =>
+      mutate(store, (d) => {
+        if (typeof key === "object") {
+          Object.assign(d, key)
+          return
+        }
+        // SAFETY: `key` indexes the same record `d` is a draft of, and the
+        // caller passes the type that field holds.
+        ;(d as Record<string, unknown>)[key] =
+          typeof value === "function" ? (value as (current: unknown) => unknown)(d[key]) : value
+      }),
     dialog,
     openDialog: (next: DialogState) => setDialog(next),
-    closeDialog: () => setDialog(),
+    closeDialog: () => setDialog(undefined),
     menu,
     openMenu: (next: MenuState) => setMenu(next),
-    closeMenu: () => setMenu(),
+    closeMenu: () => setMenu(undefined),
     toast,
     notify: (message: string, actionLabel?: string, onAction?: () => void) => setToast({
       id: Date.now(),
@@ -191,13 +217,13 @@ export function createWorkspaceState() {
       actionLabel,
       onAction
     }),
-    dismissToast: () => setToast(),
+    dismissToast: () => setToast(undefined),
     drawer,
     openDrawer: (libraryID: string, path: string) => setDrawer({
       libraryID,
       path
     }),
-    closeDrawer: () => setDrawer(),
+    closeDrawer: () => setDrawer(undefined),
     dragging,
     setDragging,
     go,

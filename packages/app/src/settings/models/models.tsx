@@ -1,10 +1,12 @@
+import { mutate } from "@aicraft/ui/state";
 /** @jsxImportSource react */
 import { Button } from "@aicraft/ui/button";
 import { useFilteredList } from "@aicraft/ui/hooks";
 import { Loader } from "@aicraft/ui/loader";
 import { Switch } from "@aicraft/ui/switch";
-import { JSX, useEffect, useMemo } from "react";
-import { Component } from "@aicraft/ui/react";
+import { JSX, useEffect, useMemo, useState } from "react";
+import { Component } from "@aicraft/ui/react"
+import { useRef } from "react";
 import { Schema } from "effect";
 import { Persistence } from "@/runtime/persistence/schema";
 import { useLanguage } from "@/runtime/i18n/language";
@@ -42,10 +44,10 @@ export const SettingsModels: Component<{
   // The page header is sticky and opaque, so group headers pinned at 0 would stay hidden behind it. They pin just
   // below its measured height instead of a fixed offset that drifts when the description wraps. CSS keeps `top` at
   // `auto` until this value lands (`onMount` runs before the first paint), so no band ever pins behind the header.
-  let body: HTMLDivElement | undefined;
-  const [stickyTop, setStickyTop] = createSignal<number>();
+  const body = useRef<HTMLDivElement>(null);
+  const [stickyTop, setStickyTop] = useState<number>(undefined);
   useEffect(() => {
-    const header = body?.closest<HTMLElement>(".settings-panel")?.querySelector<HTMLElement>(".settings-tab-header");
+    const header = body.current?.closest<HTMLElement>(".settings-panel")?.querySelector<HTMLElement>(".settings-tab-header");
     if (!header) return;
     const sync = () => setStickyTop(header.getBoundingClientRect().height);
     sync();
@@ -148,7 +150,7 @@ export const SettingsModels: Component<{
         <SettingsSearchField value={list.filter()} active={props.active ?? true} onInput={list.onInput} placeholder={language.t("dialog.model.search.placeholder")} />
       </SettingsPageHeader>
 
-      <div ref={element => body = element} className="settings-tab-body settings-models" style={stickyTop === undefined ? undefined : {
+      <div ref={body} className="settings-tab-body settings-models" style={stickyTop === undefined ? undefined : {
       "--settings-models-sticky-top": `${stickyTop}px`
     }}>
         {/* `list` reads a synchronous array, so its own loading flag never shows. Wait for both provider catalogs

@@ -1,3 +1,5 @@
+import type * as React from "react";
+import { produce } from "immer";
 /** @jsxImportSource react */
 import { Button } from "@aicraft/ui/button";
 import { Checkbox } from "@aicraft/ui/checkbox";
@@ -7,8 +9,7 @@ import { MenuScroll } from "@aicraft/ui/menu-scroll";
 import { SegmentedControl, SegmentedControlItem } from "@aicraft/ui/segmented-control";
 import { SelectionIndicator } from "@aicraft/ui/selection-indicator";
 import { TextInput } from "@aicraft/ui/text-input";
-import { useMemo } from "react";
-import { createStore } from "@aicraft/ui/react";
+import { useMemo, useState } from "react";
 import { useLanguage } from "@/runtime/i18n/language";
 import type { Discovery } from "./machine";
 
@@ -35,7 +36,7 @@ export function ProviderModelPicker(props: {
   onAddManual: (id: string) => void;
 }) {
   const language = useLanguage();
-  const store = createStore<{
+  const [store, setStore] = useState<{
     query: string;
     scope: "all" | "selected";
     manual: string;
@@ -76,9 +77,9 @@ export function ProviderModelPicker(props: {
     if (ids.length === 0) return;
     const index = ids.indexOf(store.active);
     const next = ids[(index + step + ids.length) % ids.length];
-    mutate(store, d => {
+    setStore(__prev => produce(__prev, d => {
       d.active = next;
-    });
+    }));
     viewport?.querySelector<HTMLInputElement>(`[data-model-id="${CSS.escape(next)}"] input`)?.focus({
       preventScroll: true
     });
@@ -88,9 +89,9 @@ export function ProviderModelPicker(props: {
     const id = store.manual.trim();
     if (!id || props.models.includes(id) || props.disabled) return;
     props.onAddManual(id);
-    mutate(store, d => {
+    setStore(__prev => produce(__prev, d => {
       d.manual = "";
-    });
+    }));
   };
   const action = () => {
     if (props.discovery.type === "loading") return language.t("settings.providers.custom.models.fetching");
@@ -98,11 +99,11 @@ export function ProviderModelPicker(props: {
   };
   return <div className="settings-provider-editor-models">
       <div className="settings-provider-editor-models-bar">
-        <TextInput type="search" appearance="large" className="settings-provider-editor-models-search" leadingIcon={<Icon name="magnifying-glass" size="small" />} showClearButton value={store.query} placeholder={language.t("settings.providers.custom.models.search")} aria-label={language.t("settings.providers.custom.models.search")} onInput={event => mutate(store, d => {
+        <TextInput type="search" appearance="large" className="settings-provider-editor-models-search" leadingIcon={<Icon name="magnifying-glass" size="small" />} showClearButton value={store.query} placeholder={language.t("settings.providers.custom.models.search")} aria-label={language.t("settings.providers.custom.models.search")} onInput={event => setStore(__prev => produce(__prev, d => {
         d.query = event.currentTarget.value;
-      })} onClearClick={() => mutate(store, d => {
+      }))} onClearClick={() => setStore(__prev => produce(__prev, d => {
         d.query = "";
-      })} />
+      }))} />
         <Button variant="neutral" size="large" disabled={props.disabled || props.discovery.type === "loading" || props.keyPending} onClick={() => props.onDiscover()}>
           {props.discovery.type === "loading" ? <Loader className="size-4" /> : <Icon name="refresh" size="small" />}
           {action()}
@@ -112,9 +113,9 @@ export function ProviderModelPicker(props: {
       <div className="settings-provider-editor-models-meta">
         <SegmentedControl value={store.scope}
       // SAFETY: the control's value space is exactly the two items it renders below.
-      onChange={value => value && mutate(store, d => {
+      onChange={value => value && setStore(__prev => produce(__prev, d => {
         d.scope = value as "all" | "selected";
-      })} className="settings-provider-editor-models-filter">
+      }))} className="settings-provider-editor-models-filter">
           <SegmentedControlItem value="all">
             {language.t("settings.providers.custom.models.filter.all")}
             <span className="settings-provider-editor-models-count">{all.length}</span>
@@ -153,11 +154,11 @@ export function ProviderModelPicker(props: {
       element.addEventListener("focusin", event => {
         // SAFETY: focusin targets are always elements; closest ignores anything that is not a model row.
         const row = (event.target as HTMLElement).closest<HTMLElement>("[data-model-id]");
-        if (row?.dataset.modelId) mutate(store, d => {
+        if (row?.dataset.modelId) setStore(__prev => produce(__prev, d => {
           d.active = row.dataset.modelId;
-        });
+        }));
       });
-    }} onKeyDown={(event: KeyboardEvent) => {
+    }} onKeyDown={(event: React.KeyboardEvent) => {
       if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
       event.preventDefault();
       moveActive(event.key === "ArrowDown" ? 1 : -1);
@@ -175,9 +176,9 @@ export function ProviderModelPicker(props: {
         </p> : <p className="settings-provider-editor-models-empty">{language.t("settings.providers.custom.models.none")}</p>}
 
       <form className="settings-provider-editor-models-add" onSubmit={addManual}>
-        <TextInput appearance="large" className="settings-provider-editor-mono" value={store.manual} placeholder={language.t("settings.providers.custom.models.manual")} aria-label={language.t("settings.providers.custom.models.manual")} disabled={props.disabled} onInput={event => mutate(store, d => {
+        <TextInput appearance="large" className="settings-provider-editor-mono" value={store.manual} placeholder={language.t("settings.providers.custom.models.manual")} aria-label={language.t("settings.providers.custom.models.manual")} disabled={props.disabled} onInput={event => setStore(__prev => produce(__prev, d => {
         d.manual = event.currentTarget.value;
-      })} />
+      }))} />
         <Button variant="neutral" size="large" type="submit" disabled={props.disabled || store.manual.trim() === ""}>
           {language.t("settings.providers.custom.models.manual.add")}
         </Button>

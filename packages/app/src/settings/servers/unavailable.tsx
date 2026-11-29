@@ -2,7 +2,7 @@
 import { Button } from "@aicraft/ui/button";
 import { useDialog } from "@aicraft/ui/context/dialog";
 import { Icon } from "@aicraft/ui/icon";
-import { JSX } from "react";
+import { JSX, useState } from "react";
 import { useLanguage } from "@/runtime/i18n/language";
 import { useGlobal } from "@/runtime/server/runtime";
 import { ServerConnection } from "@/runtime/server/registry";
@@ -24,7 +24,7 @@ export function SettingsServerUnavailable(props: {
   const language = useLanguage();
   const dialog = useDialog();
   const global = useGlobal();
-  const [retryState, setRetryState] = createSignal<RetryState>({
+  const [retryState, setRetryState] = useState<RetryState>({
     status: "idle"
   });
   const retrying = () => retryState.status === "retrying";

@@ -1,56 +1,51 @@
+import { useEffect } from "react";
 /** @jsxImportSource react */
-import { Button } from "@aicraft/ui/button"
-import { useDialog } from "@aicraft/ui/context/dialog"
-import { DialogStoryRuntime, STORY_DIRECTORY } from "@/components-lab/dialog-story-runtime"
-import { DialogConnectProvider, useProviderConnectController } from "./dialog"
+import { Button } from "@aicraft/ui/button";
+import { useDialog } from "@aicraft/ui/context/dialog";
+import { DialogStoryRuntime, STORY_DIRECTORY } from "@/components-lab/dialog-story-runtime";
+import { DialogConnectProvider, useProviderConnectController } from "./dialog";
 function ConnectProviderDialogStory() {
-  const dialog = useDialog()
-  const open = () => void dialog.show(() => <DialogConnectProvider directory={STORY_DIRECTORY} />)
-  onMount(open)
-  return (
-    <Button variant="neutral" onClick={open}>
+  const dialog = useDialog();
+  const open = () => void dialog.show(() => <DialogConnectProvider directory={STORY_DIRECTORY} />);
+  useEffect(open, []);
+  return <Button variant="neutral" onClick={open}>
       Open connect integration dialog
-    </Button>
-  )
+    </Button>;
 }
-function ProviderConnectionDialogStory(props: { provider: string }) {
-  const dialog = useDialog()
-  const controller = useProviderConnectController()
+function ProviderConnectionDialogStory(props: {
+  provider: string;
+}) {
+  const dialog = useDialog();
+  const controller = useProviderConnectController();
   const open = () => {
-    controller.select(props.provider)
-    void dialog.show(() => <DialogConnectProvider directory={STORY_DIRECTORY} controller={controller} />)
-  }
-  onMount(open)
-  return (
-    <Button variant="neutral" onClick={open}>
+    controller.select(props.provider);
+    void dialog.show(() => <DialogConnectProvider directory={STORY_DIRECTORY} controller={controller} />);
+  };
+  useEffect(open, []);
+  return <Button variant="neutral" onClick={open}>
       Open {props.provider} connection dialog
-    </Button>
-  )
+    </Button>;
 }
 function renderConnection(provider: string) {
-  return () => (
-    <DialogStoryRuntime>
+  return () => <DialogStoryRuntime>
       <ProviderConnectionDialogStory provider={provider} />
-    </DialogStoryRuntime>
-  )
+    </DialogStoryRuntime>;
 }
 export default {
   title: "App/Dialogs/Connect Provider",
-  id: "app-dialog-connect-provider",
-}
+  id: "app-dialog-connect-provider"
+};
 export const Picker = {
-  render: () => (
-    <DialogStoryRuntime>
+  render: () => <DialogStoryRuntime>
       <ConnectProviderDialogStory />
     </DialogStoryRuntime>
-  ),
-}
+};
 export const ChooseMethod = {
-  render: renderConnection("opencode"),
-}
+  render: renderConnection("opencode")
+};
 export const ApiKey = {
-  render: renderConnection("openrouter"),
-}
+  render: renderConnection("openrouter")
+};
 export const LoginMethods = {
-  render: renderConnection("openai"),
-}
+  render: renderConnection("openai")
+};

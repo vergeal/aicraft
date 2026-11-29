@@ -1,3 +1,5 @@
+import type * as React from "react";
+import { produce } from "immer";
 /** @jsxImportSource react */
 import { clsx } from "clsx";
 import { Badge } from "@aicraft/ui/badge";
@@ -10,8 +12,9 @@ import { ProjectFolder } from "@aicraft/ui/project-folder";
 import { TextInput } from "@aicraft/ui/text-input";
 import { createTypeahead } from "@aicraft/ui/typeahead";
 import { getFilename } from "@aicraft/util/path";
-import { useEffect, useMemo } from "react";
-import { createStore } from "@aicraft/ui/react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useResource } from "@aicraft/ui/use-resource";
+import { createStore, mutate } from "@aicraft/ui/state";
 import type { PromptProject, PromptProjectController, PromptServer } from "@/new-session/project/selector";
 import type { NewSessionWorkspaceController } from "@/new-session/workspace/controller";
 import { useLanguage } from "@/runtime/i18n/language";
@@ -47,14 +50,23 @@ export function useNewSessionLocationPicker(input: {
   workspace: NewSessionWorkspaceController;
   onDone: () => void;
 }) {
-  const state = createStore<{
-    open: boolean;
-    /** The project the card opens on, when the worktree chip opened it. */
-    drilled?: PromptProject;
-    onWorkspace?: (value: string) => void;
-  }>({
+  // The card reads this store, so it lives as a subscribable value the reader
+  // selects from rather than a snapshot.
+  const state = createStore<PickerStore>({
     open: false
   });
+  // Solid's store setter, kept as one call: the picker writes one field at a
+  // time, and a partial object merges.
+  const setState = (next: Partial<PickerStore> | "open", value?: unknown) => {
+    mutate(state, d => {
+      if (typeof next === "string") {
+        // SAFETY: the one path call sets `open`, a boolean.
+        d.open = value as boolean;
+        return;
+      }
+      Object.assign(d, next);
+    });
+  };
   return {
     state,
     project: input.project,
@@ -89,6 +101,12 @@ export function useNewSessionLocationPicker(input: {
     }
   };
 }
+type PickerStore = {
+  open: boolean;
+  /** The project the card opens on, when the worktree chip opened it. */
+  drilled?: PromptProject;
+  onWorkspace?: (value: string) => void;
+};
 export type NewSessionLocationPicker = ReturnType<typeof useNewSessionLocationPicker>;
 export function NewSessionLocationCard(props: {
   picker: NewSessionLocationPicker;
@@ -99,7 +117,7 @@ export function NewSessionLocationCard(props: {
   const global = useGlobal();
   const servers = useServers();
   const serverSDK = useServerSDK();
-  const store = createStore<{
+  const [store, setStore] = useState<{
     /** The project whose worktrees the card lists; only the worktree chip opens the card with it. */
     drilled?: PromptProject;
     picking?: boolean;
@@ -113,18 +131,24 @@ export function NewSessionLocationCard(props: {
     query: "",
     drilled: props.drilled
   });
-  const [searched, setSearched] = createSignal(false);
+  const [searched, setSearched] = useState(false);
   const connection = (project: PromptProject) => project.server ? servers.list.find(item => ServerConnection.key(item) === project.server!.key) : serverSDK.server;
   const context = (project: PromptProject) => {
     const target = connection(project);
     return target ? global.serverCtx(ServerConnection.key(target)) : undefined;
   };
-  const [listed, listedActions] = createResource(() => store.drilled, async project => ({
-    projectID: project.id,
-    items: (await context(project)?.sdk.api.worktree.list({
-      projectID: project.id!
-    }).catch(() => undefined)) ?? project.worktrees ?? []
-  }));
+  const [listed, listedActions] = useResource(store.drilled, async project => {
+    if (!project) return {
+      projectID: "",
+      items: []
+    };
+    return {
+      projectID: project.id,
+      items: (await context(project)?.sdk.api.worktree.list({
+        projectID: project.id!
+      }).catch(() => undefined)) ?? project.worktrees ?? []
+    };
+  });
 
   // `latest` only skips Suspense once the resource has resolved at least once. Before that it behaves like a plain
   // read, which suspends the dialog and makes it flash on the first drill into a project.
@@ -200,12 +224,16 @@ export function NewSessionLocationCard(props: {
       type: "add"
     })
   }]);
-  createEventListener(document, "keydown", event => {
-    if (event.isComposing || !command.matches("project.open", event)) return;
-    event.preventDefault();
-    event.stopPropagation();
-    command.trigger("project.open", "keybind");
-  });
+  useEffect(() => {
+    const listen = (event: React.KeyboardEvent) => {
+      if (event.isComposing || !command.matches("project.open", event)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      command.trigger("project.open", "keybind");
+    };
+    document.addEventListener("keydown", listen);
+    return () => document.removeEventListener("keydown", listen);
+  }, [command]);
 
   // Every step opens on its first row; the user's choice holds while it stays in the results.
   const typeahead = createTypeahead<LocationEntry>({
@@ -214,15 +242,15 @@ export function NewSessionLocationCard(props: {
     onSelect: choose
   });
   const activeEntry = typeahead.activeItem;
-  let resultsRef: HTMLDivElement | undefined;
-  let resultsList: HTMLDivElement | undefined;
+  const resultsRef = useRef<HTMLDivElement>(null);
+  const resultsList = useRef<HTMLDivElement>(null);
   let inputRef: HTMLInputElement | undefined;
 
   // The popover hands focus back to the chips, so the search field takes it when the card mounts.
   useEffect(() => inputRef?.focus(), []);
   useEffect(() => {
     if (!activeEntry()) return;
-    const frame = requestAnimationFrame(() => resultsRef?.querySelector("[data-active]")?.scrollIntoView({
+    const frame = requestAnimationFrame(() => resultsRef.current?.querySelector("[data-active]")?.scrollIntoView({
       block: "nearest"
     }));
     useEffect(() => {
@@ -236,23 +264,23 @@ export function NewSessionLocationCard(props: {
     return getFilename(value);
   }
   function pick() {
-    mutate(store, d => {
+    setStore(__prev => produce(__prev, d => {
       d.picking = true;
       d.query = "";
       d.back = {
         query: store.query,
         active: "add"
       };
-    });
+    }));
     inputRef?.focus();
   }
   function back() {
     const active = store.back?.active ?? "add";
-    mutate(store, d => {
+    setStore(__prev => produce(__prev, d => {
       d.picking = undefined;
       d.query = store.back?.query ?? "";
       d.back = undefined;
-    });
+    }));
     typeahead.setActive(active);
     inputRef?.focus();
   }
@@ -284,7 +312,7 @@ export function NewSessionLocationCard(props: {
     props.picker.state.onWorkspace?.(entry.value);
     props.picker.finish();
   }
-  const handleKeyDown = (event: KeyboardEvent) => {
+  const handleKeyDown = (event: React.KeyboardEvent) => {
     // SAFETY: this handler is only attached to the search TextInput's <input>, so currentTarget is that element.
     const target = event.currentTarget as HTMLInputElement;
     const atEnd = target.selectionStart === target.value.length && target.selectionEnd === target.value.length;
@@ -309,35 +337,41 @@ export function NewSessionLocationCard(props: {
   return <div className="new-session-location">
       <div className="palette-menu-search">
         <TextInput ref={inputRef} value={store.query} autoFocus autoComplete="off" spellCheck={false} appearance="large" aria-label={placeholder()} placeholder={placeholder()} leadingIcon={<Icon name="magnifying-glass" />} role="combobox" aria-expanded="true" data-owns-escape={store.picking ? "" : undefined} aria-controls={typeahead.listID} aria-activedescendant={typeahead.activeID()} onInput={event => {
-        mutate(store, d => {
+        setStore(__prev => produce(__prev, d => {
           d.query = event.currentTarget.value;
-        });
+        }));
         setSearched(true);
       }} onKeyDown={handleKeyDown} />
       </div>
       <div className="new-session-location-divider" aria-hidden="true" />
       {/* Results resize with the query; the height transition matches the branch card's search. */}
-      <div className="overflow-hidden duration-[200ms] ease-[cubic-bezier(0.645,0.045,0.355,1)] motion-reduce:transition-none" className={clsx({
+      <div className={clsx("overflow-hidden duration-[200ms] ease-[cubic-bezier(0.645,0.045,0.355,1)] motion-reduce:transition-none", {
       "transition-[height]": searched,
       "transition-none": !searched
     })}>
-        <div ref={element => createResizeObserver(element, rect => element.parentElement?.style.setProperty("height", `${rect.height}px`))}>
-          <MenuScroll className="new-session-location-scroll" viewportClass="command-palette-scroll" viewportRef={el => resultsRef = el}>
-            <div ref={element => resultsList = element} id={typeahead.listID} className="command-palette-results" role="listbox">
-              <SelectionIndicator container={() => resultsList} selector={".palette-menu-row[data-active]"} attribute="data-active" />
+        <div ref={(element) => {
+          if (!element) return
+          const observer = new ResizeObserver(() =>
+            element.parentElement?.style.setProperty("height", `${element.getBoundingClientRect().height}px`),
+          )
+          observer.observe(element)
+        }}>
+          <MenuScroll className="new-session-location-scroll" viewportClass="command-palette-scroll" viewportRef={resultsRef}>
+            <div ref={resultsList} id={typeahead.listID} className="command-palette-results" role="listbox">
+              <SelectionIndicator container={() => resultsList.current} selector={".palette-menu-row[data-active]"} attribute="data-active" />
               <div className="command-palette-group">
                 {title() && <div className="command-palette-group-title">{title()}</div>}
                 {entries().length > 0 ? entries().map((entry, index) => <>
                       {index() > 0 && (entry.type === "add" || entry.type === "workspace" && entry.value !== "main" && entry.value !== "create" && ["main", "create"].includes(entries()[index() - 1]!.id)) && <div className="new-session-location-action-divider" role="separator" />}
-                      <button type="button" id={typeahead.optionID(entry)} className="command-palette-row palette-menu-row" data-size="compact" className={clsx({
+                      <button type="button" id={typeahead.optionID(entry)} className={clsx("command-palette-row palette-menu-row", {
                   "new-session-location-option": entry.type === "add",
                   "new-session-location-workspace": entry.type === "workspace"
-                })} role="option" aria-selected={activeEntry()?.id === entry.id} data-active={activeEntry()?.id === entry.id ? "" : undefined} onMouseMove={event => {
+                })} data-size="compact" role="option" aria-selected={activeEntry()?.id === entry.id} data-active={activeEntry()?.id === entry.id ? "" : undefined} onMouseMove={event => {
                   // Ignore hover from a static cursor when keyboard scrolling moves rows underneath it.
                   if (event.movementX === 0 && event.movementY === 0) return;
                   typeahead.setActive(entry.id);
                 }} onMouseDown={event => event.preventDefault()} onFocus={() => typeahead.setActive(entry.id)} onClick={() => choose(entry)}>
-                        {entry.type === "project" && entry ? item => <ProjectRow project={item().project} path={item().project.worktree} /> : entry.type === "add" ? <>
+                        {entry.type === "project" ? <ProjectRow project={entry.project} path={entry.project.worktree} /> : entry.type === "add" ? <>
                             <div className="command-palette-row-main">
                               <Icon name="plus" className="command-palette-row-icon" />
                               <div className="command-palette-row-text">
@@ -347,17 +381,17 @@ export function NewSessionLocationCard(props: {
                               </div>
                             </div>
                             {command.keybindParts("project.open").length && <Keybind keys={command.keybindParts("project.open")} variant="neutral" className="shrink-0" />}
-                          </> : entry.type === "server" && entry ? item => <div className="command-palette-row-main">
-                              <Icon name={serverIcon(item().server)} className="command-palette-row-icon" />
+                          </> : entry.type === "server" ? <div className="command-palette-row-main">
+                              <Icon name={serverIcon(entry.server)} className="command-palette-row-icon" />
                               <div className="command-palette-row-text">
-                                <span className="command-palette-title palette-menu-title">{item().server.name}</span>
-                                {item().server.hint && <span className="command-palette-description">{item().server.hint}</span>}
+                                <span className="command-palette-title palette-menu-title">{entry.server.name}</span>
+                                {entry.server.hint && <span className="command-palette-description">{entry.server.hint}</span>}
                               </div>
-                            </div> : entry.type === "workspace" && store.drilled && entry ? item => <WorkspaceRow title={workspaceTitle(item().value)} value={item().value} description={item().value === "create" ? language.t("session.new.workspace.new.tooltip") : item().directory} /> : null}
+                            </div> : entry.type === "workspace" && store.drilled ? <WorkspaceRow title={workspaceTitle(entry.value)} value={entry.value} description={entry.value === "create" ? language.t("session.new.workspace.new.tooltip") : entry.directory} /> : null}
                       </button>
                     </>) :
               // The worktree list may still be loading; hold the row's height without flashing a label.
-              <div className="command-palette-state" className={clsx({
+              <div className={clsx("command-palette-state", {
                 invisible: !!store.drilled && listed.loading
               })}>
                     {language.t("palette.empty")}

@@ -1,9 +1,9 @@
+import { produce } from "immer";
 /** @jsxImportSource react */
 import { createSimpleContext } from "@aicraft/ui/context";
 import { base64Encode } from "@aicraft/util/encode";
 import { useParams } from "react-router";
-import { useEffect, useMemo } from "react";
-import { createStore } from "@aicraft/ui/react";
+import { useEffect, useMemo, useState } from "react";
 import { Schema, SchemaGetter } from "effect";
 import { useModels } from "@/providers/models/models";
 import { useSettings } from "@/settings/model";
@@ -93,7 +93,7 @@ export const {
     const [saved, setSaved,, savedReady] = persisted(Persist.serverWorkspace(serverSDK.scope, sdk().directory, "model-selection"), ModelSelectionSchema, {
       session: {}
     });
-    const store = createStore<{
+    const [store, setStore] = useState<{
       current?: string;
       draft?: State;
       promoting?: State;
@@ -118,15 +118,15 @@ export const {
     useEffect(() => {
       const items = list;
       if (items.length === 0) {
-        if (store.current !== undefined) mutate(store, d => {
+        if (store.current !== undefined) setStore(__prev => produce(__prev, d => {
           d.current = undefined;
-        });
+        }));
         return;
       }
       if (items.some(item => item.name === store.current)) return;
-      mutate(store, d => {
+      setStore(__prev => produce(__prev, d => {
         d.current = items[0]?.name;
-      });
+      }));
     }, [list]);
     const scope = useMemo(() => {
       const session = id;
@@ -141,16 +141,16 @@ export const {
       if (!next) return;
       if (saved.session[session] !== undefined) {
         handoff.delete(key);
-        mutate(store, d => {
+        setStore(__prev => produce(__prev, d => {
           d.promoting = undefined;
-        });
+        }));
         return;
       }
       setSaved("session", session, clone(next));
       handoff.delete(key);
-      mutate(store, d => {
+      setStore(__prev => produce(__prev, d => {
         d.promoting = undefined;
-      });
+      }));
     }, [id]);
     const recentModel = () => {
       for (const item of models.recent.list()) {
@@ -182,9 +182,9 @@ export const {
       set(name: string | undefined) {
         const item = pickAgent(name);
         if (!item) {
-          mutate(store, d => {
+          setStore(__prev => produce(__prev, d => {
             d.current = undefined;
-          });
+          }));
           return;
         }
         ;
@@ -199,9 +199,9 @@ export const {
             model: previous.model,
             variant: previous.variant
           };
-          mutate(store, d => {
+          setStore(__prev => produce(__prev, d => {
             d.current = item.name;
-          });
+          }));
           const next = {
             agent: item.name,
             model: choices[item.name]?.model,
@@ -220,9 +220,9 @@ export const {
       move(direction: 1 | -1) {
         const items = list;
         if (items.length === 0) {
-          mutate(store, d => {
+          setStore(__prev => produce(__prev, d => {
             d.current = undefined;
-          });
+          }));
           return;
         }
         let next = items.findIndex(item => item.name === agent.current()?.name) + direction;
@@ -329,9 +329,9 @@ export const {
         setSaved("session", session, state);
         return;
       }
-      mutate(store, d => {
+      setStore(__prev => produce(__prev, d => {
         d.draft = state;
-      });
+      }));
     };
     const recent = useMemo(() => models.recent.list().filter(validModel).map(models.find).filter(Boolean), []);
     const favorite = useMemo(() => models.favorite.list().filter(validModel).map(models.find).filter((item): item is NonNullable<typeof item> => !!item), []);
@@ -495,10 +495,10 @@ export const {
       session: {
         ready: savedReady,
         reset() {
-          mutate(store, d => {
+          setStore(__prev => produce(__prev, d => {
             d.draft = undefined;
             d.promoting = undefined;
-          });
+          }));
         },
         promote(dir: string, session: string, state?: State) {
           const next = clone(state ?? snapshot());
@@ -522,12 +522,12 @@ export const {
           if (dir === sdk().directory) {
             setSaved("session", session, committed);
           }
-          mutate(store, d => {
+          setStore(__prev => produce(__prev, d => {
             d.promoting = committed;
-          });
-          mutate(store, d => {
+          }));
+          setStore(__prev => produce(__prev, d => {
             d.draft = undefined;
-          });
+          }));
         },
         restore(msg: {
           sessionID: string;

@@ -1,9 +1,9 @@
+import { produce } from "immer";
 /** @jsxImportSource react */
 import { createPortal } from "react-dom";
-import { JSX } from "react";
-import { Component } from "@aicraft/ui/react";
+import { JSX, useState } from "react";
+import { Component, useResizeObserver } from "@aicraft/ui/react";
 import { useEffect, useMemo } from "react";
-import { createStore } from "@aicraft/ui/react";
 import type { SessionInfo } from "@aicraft/client/promise";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@aicraft/ui/button";
@@ -54,7 +54,7 @@ export const SettingsWorkspaces: Component<{
   const tabs = useTabs();
   const hostApis = useHostApis();
   const surface = useSettingsSurface();
-  const store = createStore<{
+  const [store, setStore] = useState<{
     project: string;
     transaction: "confirm" | "running" | undefined;
     deleting: string[];
@@ -67,21 +67,21 @@ export const SettingsWorkspaces: Component<{
   });
   useEffect(() => {
     if (props.projectID) {
-      mutate(store, d => {
+      setStore(__prev => produce(__prev, d => {
         d.project = props.projectID;
-      });
+      }));
       return;
     }
     props.resetProjectFilter?.();
-    mutate(store, d => {
+    setStore(__prev => produce(__prev, d => {
       d.project = "all";
-    });
+    }));
   }, []);
-  const projectQuery = useQuery(() => ({
+  const projectQuery = useQuery({
     ...workspaceInventoryQuery(server.ctx, queryClient, props.projectID),
     enabled: serverSDK.connection.status() === "connected",
     refetchOnMount: true
-  }));
+  });
   const inventory = useMemo(() => projectQuery.isPending ? [] : projectQuery.data ?? [], []);
   const workspaces = useMemo(() => workspaceInventory(inventory), [inventory]);
   const projects = useMemo(() => inventory.filter(project => managedWorkspaceDirectories(project).length > 0), [inventory]);
@@ -115,13 +115,13 @@ export const SettingsWorkspaces: Component<{
     return mergeWorkspaceSessionInventory(sessions, context.data.session.list());
   };
   const workspaceDirectories = useMemo(() => workspaces.map(workspace => workspace.directory), [workspaces]);
-  const sessionQuery = useQuery(() => ({
+  const sessionQuery = useQuery({
     queryKey: [serverSDK.scope, null, "settings-workspace-sessions", workspaceDirectories.map(directory => String(pathKey(directory)))] as const,
     queryFn: () => loadSessions(workspaceDirectories),
     enabled: serverSDK.connection.status() === "connected" && workspaceDirectories.length > 0,
     placeholderData: previous => previous,
     refetchOnMount: "always"
-  }));
+  });
   const sessionsByWorkspace = useMemo(() => {
     const sessions = mergeWorkspaceSessionInventory(sessionQuery.isPending ? [] : sessionQuery.data ?? [], data.session.list());
     return new Map(workspaces.map(workspace => [pathKey(workspace.directory), sessionsForWorkspace(sessions, workspace.directory)]));
@@ -195,9 +195,9 @@ export const SettingsWorkspaces: Component<{
   };
   const remove = async (workspace: Workspace, force = false, context = captureDeleteContext()) => {
     const key = String(pathKey(workspace.directory));
-    mutate(store, d => {
-      d.deleting = items => [...items, key];
-    });
+    setStore(__prev => produce(__prev, d => {
+      d.deleting = [...d.deleting, key];
+    }));
     try {
       const preflight = await inspect(workspace, context);
 
@@ -223,9 +223,9 @@ export const SettingsWorkspaces: Component<{
         return false;
       });
       if (!removed) return;
-      mutate(store, d => {
-        d.removing = items => [...items, key];
-      });
+      setStore(__prev => produce(__prev, d => {
+        d.removing = [...d.removing, key];
+      }));
       await new Promise(resolve => setTimeout(resolve, 150));
       tabs.store.forEach(tab => {
         if (tab.type !== "draft" || tab.server !== context.server) return;
@@ -248,25 +248,25 @@ export const SettingsWorkspaces: Component<{
         queryKey: [context.sdk.scope, "settings-workspace-inventory"]
       });
     } finally {
-      mutate(store, d => {
-        d.deleting = items => items.filter(item => item !== key);
-      });
-      mutate(store, d => {
-        d.removing = items => items.filter(item => item !== key);
-      });
+      setStore(__prev => produce(__prev, d => {
+        d.deleting = d.deleting.filter(item => item !== key);
+      }));
+      setStore(__prev => produce(__prev, d => {
+        d.removing = d.removing.filter(item => item !== key);
+      }));
     }
   };
   let inspectionID = 0;
   const releaseConfirmation = () => {
-    if (store.transaction === "confirm") mutate(store, d => {
+    if (store.transaction === "confirm") setStore(__prev => produce(__prev, d => {
       d.transaction = undefined;
-    });
+    }));
   };
   const transact = async (task: () => Promise<void>) => {
     if (store.transaction !== "confirm") return;
-    mutate(store, d => {
+    setStore(__prev => produce(__prev, d => {
       d.transaction = "running";
-    });
+    }));
     try {
       await task();
     } catch (error) {
@@ -276,23 +276,23 @@ export const SettingsWorkspaces: Component<{
         description: error instanceof Error ? error.message : language.t("common.requestFailed")
       });
     } finally {
-      mutate(store, d => {
+      setStore(__prev => produce(__prev, d => {
         d.transaction = undefined;
-      });
+      }));
     }
   };
   const confirmDelete = (workspace: Workspace) => {
     if (store.transaction) return;
     const context = captureDeleteContext();
     const current = ++inspectionID;
-    mutate(store, d => {
+    setStore(__prev => produce(__prev, d => {
       d.transaction = "confirm";
-    });
+    }));
     void dialog.push(() => <DialogDeleteWorkspace workspace={workspace} scope={context.sdk.scope} inspectionID={current} inspect={() => inspect(workspace, context)} inspectionMessages={inspectionMessages} onDelete={() => {
       // The dialog releases the confirm transaction as it closes; claim it again before running the removal.
-      mutate(store, d => {
+      setStore(__prev => produce(__prev, d => {
         d.transaction = "confirm";
-      });
+      }));
       return transact(() => remove(workspace, true, context));
     }} />, releaseConfirmation);
   };
@@ -303,18 +303,18 @@ export const SettingsWorkspaces: Component<{
     if (store.transaction) return;
     const context = captureDeleteContext();
     const inventory = [...filtered];
-    mutate(store, d => {
+    setStore(__prev => produce(__prev, d => {
       d.transaction = "confirm";
-    });
+    }));
     void dialog.push(() => <DialogDeleteWorkspaces title={language.t("settings.workspaces.deleteAll")} confirmation={language.plural("settings.workspaces.deleteAll.confirm", inventory.length)} warning={language.t("settings.workspaces.deleteAll.warning")} onDelete={() => transact(() => removeAll(inventory, context))} />, releaseConfirmation);
   };
   const confirmDeleteWithoutSessions = () => {
     if (store.transaction || workspacesWithoutSessions.length === 0) return;
     const context = captureDeleteContext();
     const inventory = [...workspacesWithoutSessions];
-    mutate(store, d => {
+    setStore(__prev => produce(__prev, d => {
       d.transaction = "confirm";
-    });
+    }));
     void dialog.push(() => <DialogDeleteWorkspaces title={language.t("settings.workspaces.deleteWithoutSessions")} confirmation={language.plural("settings.workspaces.deleteWithoutSessions.confirm", inventory.length)} warning={language.t("settings.workspaces.deleteWithoutSessions.warning")} onDelete={() => transact(() => removeAll(inventory, context))} />, releaseConfirmation);
   };
   return <>
@@ -334,9 +334,9 @@ export const SettingsWorkspaces: Component<{
                     <Icon name="chevron-down" size="small" className="shrink-0 text-v2-icon-icon-muted" />
                   </Menu.Trigger>
                   {createPortal(<Menu.Content>
-                      {projectOptions.map(option => <Menu.Item onSelect={() => mutate(store, d => {
+                      {projectOptions.map(option => <Menu.Item onSelect={() => setStore(__prev => produce(__prev, d => {
                 d.project = option.id;
-              })}>
+              }))}>
                           <span className="min-w-0 flex-1 truncate">{option.label}</span>
                           {selectedProject === option.id && <Icon name="check" size="small" className="shrink-0" />}
                         </Menu.Item>)}
@@ -379,7 +379,7 @@ export const SettingsWorkspaces: Component<{
               const linked = () => workspaceSessions(workspace());
               const key = () => String(pathKey(workspace().directory));
               const deleting = () => store.deleting.includes(key());
-              const [sessionsExpanded, setSessionsExpanded] = createSignal(false);
+              const [sessionsExpanded, setSessionsExpanded] = useState(false);
               const visibleSessions = () => sessionsExpanded ? linked() : linked().slice(0, SESSION_PREVIEW);
               return <div className="settings-workspaces-row-motion" data-removing={store.removing.includes(key())}>
                     <div className="settings-workspaces-row">
@@ -428,14 +428,14 @@ export const SettingsWorkspaces: Component<{
 function WorkspacePath(props: {
   directory: string;
 }) {
-  const [directoryTruncated, setDirectoryTruncated] = createSignal(false);
-  const [nameTruncated, setNameTruncated] = createSignal(false);
+  const [directoryTruncated, setDirectoryTruncated] = useState(false);
+  const [nameTruncated, setNameTruncated] = useState(false);
   const truncated = () => directoryTruncated || nameTruncated;
   const name = () => getFilename(props.directory);
   // The inserted separator is the path's own, so a Windows path keeps "\" and a POSIX one "/".
   const separator = () => props.directory.includes("\\") ? "\\" : "/";
   // Both segments ellipsize inside the row, so measure each: a long file name alone still truncates the path.
-  const measure = (set: (value: boolean) => void) => (element: HTMLElement) => createResizeObserver(element, () => set(element.scrollWidth > element.clientWidth));
+  const measure = (set: (value: boolean) => void) => (element: HTMLElement) => useResizeObserver(element, () => set(element.scrollWidth > element.clientWidth));
   return <Tooltip value={props.directory} placement="top-start" disabled={!truncated()} contentClass="max-w-[calc(100vw-32px)] break-all">
       <span tabIndex={truncated() ? 0 : undefined} dir="ltr" aria-label={props.directory} data-truncated={truncated() ? "true" : undefined} className="settings-workspaces-path">
         <span ref={measure(setDirectoryTruncated)}>{props.directory.slice(0, -name().length)}</span>
@@ -487,11 +487,11 @@ function DialogDeleteWorkspace(props: {
   onDelete: () => Promise<void>;
 }) {
   const language = useLanguage();
-  const status = useQuery(() => ({
+  const status = useQuery({
     queryKey: [props.scope, pathKey(props.workspace.directory), "workspace-delete-status", props.inspectionID] as const,
     queryFn: props.inspect,
     staleTime: 0
-  }));
+  });
   const descriptions = () => {
     if (status.isPending) return [];
     if (status.isError) return [language.t("workspace.status.error")];

@@ -1,7 +1,8 @@
+import { produce } from "immer";
+import { useState, useEffect } from "react";
 /** @jsxImportSource react */
 import { Button } from "@aicraft/ui/button";
 import { useDialog } from "@aicraft/ui/context/dialog";
-import { createStore } from "@aicraft/ui/react";
 import { DialogStoryRuntime } from "@/components-lab/dialog-story-runtime";
 import type { ModelSelection } from "./selection";
 import { DialogSelectModel } from "./select-dialog";
@@ -125,7 +126,7 @@ function SelectorStory(props: {
   favorite?: boolean;
 }) {
   const dialog = useDialog();
-  const store = createStore<{
+  const [store, setStore] = useState<{
     current: string;
     favorite: string[];
     variant?: string;
@@ -154,9 +155,9 @@ function SelectorStory(props: {
         modelID: string;
       }) => {
         const id = `${key.providerID}:${key.modelID}`;
-        mutate(store, d => {
+        setStore(__prev => produce(__prev, d => {
           d.favorite = ids => ids.includes(id) ? ids.filter(entry => entry !== id) : [id, ...ids];
-        });
+        }));
       }
     },
     list: () => models,
@@ -165,9 +166,9 @@ function SelectorStory(props: {
       providerID: string;
       modelID: string;
     } | undefined) => {
-      if (key) mutate(store, d => {
+      if (key) setStore(__prev => produce(__prev, d => {
         d.current = `${key.providerID}:${key.modelID}`;
-      });
+      }));
     },
     visible: () => true,
     setVisibility() {},
@@ -176,14 +177,14 @@ function SelectorStory(props: {
       selected: () => store.variant,
       current: () => store.variant,
       list: () => Object.keys(find(store.current)?.variants ?? {}),
-      set: (variant: string | undefined) => mutate(store, d => {
+      set: (variant: string | undefined) => setStore(__prev => produce(__prev, d => {
         d.variant = variant;
-      }),
+      })),
       cycle() {}
     }
   } satisfies ModelSelection;
   const open = () => void dialog.show(() => <DialogSelectModel model={selection} />);
-  onMount(open);
+  useEffect(open, []);
   return <div className="flex min-h-[280px] items-end justify-center">
       <Button variant="ghost-muted" onClick={open}>
         {find(store.current)?.name}

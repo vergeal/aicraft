@@ -18,8 +18,8 @@ export function PluginServerCover(props: ParentProps) {
   const servers = usePluginServers()
   const route = useCurrentRoute()
   const tabs = useTabs()
-  const covered = useMemo(() => {
-    const current = route()
+  const covered = (() => {
+    const current = route
     const key = Match.value(current).pipe(
       Match.when(
         {
@@ -39,9 +39,9 @@ export function PluginServerCover(props: ParentProps) {
     const source = servers.entry(key)
     if (!source?.entry.cover || source.entry.state === "ready") return
     return source.key
-  }, [])
+  })()
   const tab = () => {
-    const current = route()
+    const current = route
     if (current.type === "session") return `${current.server}:${current.sessionId}`
     if (current.type === "draft") return current.draftID
     return ""

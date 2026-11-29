@@ -3,7 +3,7 @@ import { DataProvider, type TurnDiffInput } from "@aicraft/session-ui/context"
 import { MarkdownProvider } from "@aicraft/session-ui/context/markdown"
 import { useNavigate, useParams } from "react-router"
 import { useQuery } from "@tanstack/react-query"
-import { useMemo } from "react"
+import { useEffect, useMemo } from "react"
 import { ParentProps } from "@aicraft/ui/react"
 import { useProviders } from "@/providers/catalog/providers"
 import { LocalProvider } from "@/providers/models/selection"
@@ -36,10 +36,8 @@ export function SessionUIProvider(
   const settings = useSettings()
   const settingsSurface = useSettingsSurface()
   const directory = () => props.directory
-  const readImage = useMemo(() => {
-    const dir = directory()
-    return (path, signal) => readLocalImage(serverSDK.api, dir, path, signal)
-  }, [])
+  const readImage = (path: string, signal: AbortSignal) =>
+    readLocalImage(serverSDK.api, directory(), path, signal)
   const href = (sessionID: string) => sessionHref(props.server, sessionID)
   const navigateToSession = async (sessionID: string) => {
     const tab = tabs.store.find(
@@ -79,7 +77,7 @@ export function SessionUIProvider(
     return session && !session.time.archived ? session.title || language.t("command.session.new") : undefined
   }
   const providers = useProviders(directory)
-  const config = useQuery(() => ({
+  const config = useQuery({
     queryKey: [serverSDK.scope, "session-ui-config", directory()],
     enabled: serverSDK.connection.status() === "connected",
     queryFn: () =>
@@ -88,7 +86,7 @@ export function SessionUIProvider(
           directory: directory(),
         },
       }),
-  }))
+  })
   useEffect(() => {
     return serverSDK.event.on("config.updated", (event) => {
       if (event.location && event.location.directory !== directory()) return
@@ -97,27 +95,31 @@ export function SessionUIProvider(
   }, [])
 
   // Matches the server: the highest-priority document that sets `experimental` decides.
-  const backgroundCompaction = () =>
-    config.data
-      ?.flatMap((entry) => (entry.type === "document" && entry.info.experimental ? [entry.info.experimental] : []))
-      .at(-1)?.background_compaction === true
+  const backgroundCompaction = () => {
+    const experimental = config.data
+      ?.flatMap((entry) =>
+        entry.type === "document" && entry.info.experimental
+          ? [entry.info.experimental as { background_compaction?: boolean }]
+          : [],
+      )
+      .at(-1)
+    return experimental?.background_compaction === true
+  }
 
   // Turn diffs live in the routed tab's in-memory state, so they outlast timeline remounts and go when the tab closes.
   // A cached timeline keeps the source it had while routed, so a child keeps its tab's diffs after the tab returns to
   // the parent. A route without an open tab, such as one whose tab is closing, loads into a loose cache rather than
   // tab state nothing would remove.
   const looseTurnDiffs = createTurnDiffCache()
-  const turnDiffCache = useMemo(() => {
+  // The routed tab owns its cache, so it outlasts timeline remounts and leaves with the tab.
+  const turnDiffCache = (() => {
     const tab = params.id ? findSessionTab(tabs.store, props.server, params.id) : undefined
-    return tab ? (() => tabs.state(tab, "turnDiffs", createTurnDiffCache))() : looseTurnDiffs
-  }, [])
-  const turnDiff = useMemo(() => {
-    const cache = turnDiffCache
-    return {
-      get: cache.get,
-      load: (input: TurnDiffInput) => cache.load(input, () => serverSDK.api.session.diff(input)),
-    }
-  }, [turnDiffCache])
+    return tab ? tabs.state(tab, "turnDiffs", createTurnDiffCache) : looseTurnDiffs
+  })()
+  const turnDiff = {
+    get: turnDiffCache.get,
+    load: (input: TurnDiffInput) => turnDiffCache.load(input, () => serverSDK.api.session.diff(input)),
+  }
   const sessionUIData = useMemo(
     () => ({
       provider: providers.ready()
@@ -150,7 +152,7 @@ export function SessionUIProvider(
         data={sessionUIData}
         directory={directory()}
         sessionID={params.id}
-        agents={settings.visibility.customAgents()}
+        agents={settings.visibility.customAgents}
         shellRunning={(id) => !!data.shell.get(id)}
         shellOutput={(input) => serverSDK.api.shell.output(input)}
         readMedia={(uri, mime, signal) => serverSDK.media.load(uri, mime, signal)}
@@ -173,8 +175,7 @@ export function SessionUIProvider(
           projectExists={(directory) =>
             !!global
               .serverCtx(props.server)
-              ?.projects.list()
-              .some((item) => pathKey(item.worktree) === pathKey(directory))
+              ?.projects.list.some((item) => pathKey(item.worktree) === pathKey(directory))
           }
         >
           {props.children}

@@ -461,7 +461,7 @@ export const Terminal = (props: TerminalProps) => {
         className={clsx({
           "select-text": true,
           "size-full px-6 py-3 relative overflow-hidden": true,
-          [props.class ?? ""]: !!props.class,
+          [props.className ?? ""]: !!props.className,
         })}
       />
       {failureText() && (

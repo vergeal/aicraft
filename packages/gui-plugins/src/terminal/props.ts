@@ -11,5 +11,5 @@ export type TerminalProps = {
   onSubmit?: () => void
   /** The connection failed or closed; the pane shows why and stays until it unmounts. */
   onFailure?: () => void
-  class?: string
+  className?: string
 }

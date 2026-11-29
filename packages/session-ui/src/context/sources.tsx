@@ -2,11 +2,14 @@
 import { createContext, useContext } from "react"
 import { ParentProps } from "@aicraft/ui/react"
 import type { SiteIconMode } from "../sources/experiment"
-const context = createContext<{
+type SourcesValue = {
   readonly enabled: boolean
   readonly icons: SiteIconMode
   readonly open: (from: string) => void
-}>()
+}
+
+// Undefined outside a provider: a caller without one hides the chip instead of opening searches nothing listens for.
+const context = createContext<SourcesValue | undefined>(undefined)
 
 /**
  * Shows a turn's sources chip, which opens the turn's searches and fetches. `open` receives the ID of the user message

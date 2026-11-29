@@ -34,7 +34,7 @@ export function FileSearchBar(props: {
         value={props.query}
         className="w-40 bg-transparent outline-none text-14-regular text-v2-text-text-base placeholder:text-v2-text-text-faint"
         onInput={(e) => props.onInput(e.currentTarget.value)}
-        onKeyDown={(e) => props.onKeyDown(e as KeyboardEvent)}
+        onKeyDown={(e) => props.onKeyDown(e.nativeEvent)}
       />
       <div
         className="shrink-0 text-12-regular text-v2-text-text-faint tabular-nums text-right"

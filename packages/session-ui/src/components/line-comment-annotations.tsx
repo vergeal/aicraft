@@ -1,11 +1,12 @@
 /** @jsxImportSource react */
 import { type DiffLineAnnotation, type SelectedLineRange } from "@pierre/diffs"
-import { JSX, useEffect, useMemo, useState } from "react"
-import { Accessor, createStore, render } from "@aicraft/ui/react"
+import { type ReactNode, useSyncExternalStore } from "react"
+import { createRoot } from "react-dom/client"
 import { useI18n } from "@aicraft/ui/context/i18n"
 import { createHoverCommentUtility } from "../pierre/comment-hover"
 import { cloneSelectedLineRange, formatSelectedLineLabel, lineInSelectedRange } from "../pierre/selection-bridge"
 import { LineComment, LineCommentEditor, type LineCommentEditorProps } from "./line-comment"
+
 export type LineCommentAnnotationMeta<T> =
   | {
       kind: "comment"
@@ -17,43 +18,50 @@ export type LineCommentAnnotationMeta<T> =
       key: string
       range: SelectedLineRange
     }
+
 export type LineCommentAnnotation<T> = {
   lineNumber: number
   side?: "additions" | "deletions"
   metadata: LineCommentAnnotationMeta<T>
 }
+
 type LineCommentAnnotationsProps<T> = {
-  comments: Accessor<T[]>
+  comments: () => T[]
   getCommentId: (comment: T) => string
   getCommentSelection: (comment: T) => SelectedLineRange
-  draftRange: Accessor<SelectedLineRange | null>
-  draftKey: Accessor<string>
+  draftRange: () => SelectedLineRange | null
+  draftKey: () => string
 }
+
 type LineCommentAnnotationsWithSideProps<T> = LineCommentAnnotationsProps<T> & {
   getSide: (range: SelectedLineRange) => "additions" | "deletions"
 }
+
 type HoverCommentLine = {
   lineNumber: number
   side?: "additions" | "deletions"
 }
+
 export type LineCommentStateProps<T> = {
-  opened: Accessor<T | null>
+  opened: () => T | null
   setOpened: (id: T | null) => void
-  selected: Accessor<SelectedLineRange | null>
+  selected: () => SelectedLineRange | null
   setSelected: (range: SelectedLineRange | null) => void
-  commenting: Accessor<SelectedLineRange | null>
+  commenting: () => SelectedLineRange | null
   setCommenting: (range: SelectedLineRange | null) => void
   syncSelected?: (range: SelectedLineRange | null) => void
   hoverSelected?: (range: SelectedLineRange) => void
 }
+
 export type SavedLineComment = {
   id: string
   selection: SelectedLineRange
   comment: string
 }
+
 type LineCommentControllerProps<T extends SavedLineComment> = {
-  comments: Accessor<T[]>
-  draftKey: Accessor<string>
+  comments: () => T[]
+  draftKey: () => string
   label: string
   mention?: LineCommentEditorProps["mention"]
   state: LineCommentStateProps<string>
@@ -66,81 +74,108 @@ type LineCommentControllerProps<T extends SavedLineComment> = {
       edit: VoidFunction
       remove: VoidFunction
     },
-  ) => JSX.Element
+  ) => ReactNode
   editSubmitLabel?: string
-  onDraftPopoverFocusOut?: (event: FocusEvent) => void
-  getHoverSelectedRange?: Accessor<SelectedLineRange | null>
+  onDraftPopoverFocusOut?: (event: React.FocusEvent) => void
+  getHoverSelectedRange?: () => SelectedLineRange | null
   cancelDraftOnCommentToggle?: boolean
   clearSelectionOnSelectionEndNull?: boolean
 }
+
 type LineCommentControllerWithSideProps<T extends SavedLineComment> = LineCommentControllerProps<T> & {
   getSide: (range: SelectedLineRange) => "additions" | "deletions"
 }
+
 type CommentProps = {
   id?: string
   open: boolean
-  comment: JSX.Element
-  selection: JSX.Element
-  actions?: JSX.Element
+  comment: ReactNode
+  selection: ReactNode
+  actions?: ReactNode
   editor?: DraftProps
-  onClick?: (event: MouseEvent) => void
-  onMouseEnter?: (event: MouseEvent) => void
+  onClick?: (event: React.MouseEvent) => void
+  onMouseEnter?: (event: React.MouseEvent) => void
 }
+
 type DraftProps = {
   value: string
-  selection: JSX.Element
+  selection: ReactNode
   mention?: LineCommentEditorProps["mention"]
   onInput: (value: string) => void
   onCancel: VoidFunction
   onSubmit: (value: string) => void
-  onPopoverFocusOut?: (event: FocusEvent) => void
+  onPopoverFocusOut?: (event: React.FocusEvent) => void
   cancelLabel?: string
   submitLabel?: string
 }
 
-// Generic host machinery shared by the inline and panel annotation renderers: each
-// annotation key gets a detached DOM host with its own Solid root, updated in
-// place through a signal so Pierre can reparent the host without re-rendering.
-export function createLineCommentAnnotationRenderer<T, C, D>(props: {
+/**
+ * The change notification one annotation host needs: the note state changes outside React (pointer handlers, Pierre's
+ * annotation callbacks), so each mounted host re-reads the view it renders instead of holding a stale copy.
+ */
+type Notifier = {
+  subscribe: (listener: () => void) => () => void
+  snapshot: () => number
+  notify: () => void
+}
+
+function createNotifier(): Notifier {
+  const listeners = new Set<() => void>()
+  let version = 0
+  return {
+    subscribe: (listener) => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+    snapshot: () => version,
+    notify: () => {
+      version++
+      for (const listener of listeners) listener()
+    },
+  }
+}
+
+type AnnotationNode<T, C, D> = {
+  host: HTMLDivElement
+  dispose: VoidFunction
+  setMeta: (meta: LineCommentAnnotationMeta<T>) => void
+}
+
+type RendererConfig<T, C, D> = {
   renderComment: (comment: T) => C
   renderDraft: (range: SelectedLineRange) => D
-  commentElement: (view: Accessor<C>) => JSX.Element
-  draftElement: (view: Accessor<D>) => JSX.Element
-}) {
-  const nodes = new Map<
-    string,
-    {
-      host: HTMLDivElement
-      dispose: VoidFunction
-      setMeta: (meta: LineCommentAnnotationMeta<T>) => void
-    }
-  >()
+  commentElement: (view: C) => ReactNode
+  draftElement: (view: D) => ReactNode
+}
+
+/**
+ * Generic host machinery shared by the inline and panel annotation renderers: each annotation key gets a detached DOM
+ * host with its own React root, redrawn in place when Pierre re-renders the annotation. React opts into this by
+ * `createRoot`, which is what makes a host Pierre may reparent stay mounted while its content updates.
+ */
+export function createLineCommentAnnotationRenderer<T, C, D>(props: RendererConfig<T, C, D> & { notifier?: Notifier }) {
+  const nodes = new Map<string, AnnotationNode<T, C, D>>()
   const mount = (meta: LineCommentAnnotationMeta<T>) => {
     if (typeof document === "undefined") return
     const host = document.createElement("div")
     host.setAttribute("data-prevent-autofocus", "")
-    const [current, setCurrent] = useState(meta)
-    const dispose = renderSolid(() => {
-      const active = current
-      if (active.kind === "comment") {
-        const view = useMemo(() => {
-          const next = current
-          if (next.kind !== "comment") return props.renderComment(active.comment)
-          return props.renderComment(next.comment)
-        }, [current])
-        return props.commentElement(view)
-      }
-      const view = useMemo(() => {
-        const next = current
-        if (next.kind !== "draft") return props.renderDraft(active.range)
-        return props.renderDraft(next.range)
-      }, [current])
-      return props.draftElement(view)
-    }, host)
-    const node = {
+    let current = meta
+    const notifier = createNotifier()
+    const root = createRoot(host)
+    const draw = () => {
+      root.render(<AnnotationView config={props} meta={current} notifier={notifier} shared={props.notifier} />)
+    }
+    draw()
+    const node: AnnotationNode<T, C, D> = {
       host,
-      dispose,
-      setMeta: setCurrent,
+      dispose: () => {
+        root.unmount()
+        notifier.notify()
+      },
+      setMeta: (next) => {
+        current = next
+        notifier.notify()
+      },
     }
     nodes.set(meta.key, node)
     return node
@@ -182,20 +217,48 @@ export function createLineCommentAnnotationRenderer<T, C, D>(props: {
     cleanup,
   }
 }
-function lineCommentElement(view: Accessor<CommentProps>) {
+
+/**
+ * One annotation host's content. It subscribes to its own meta and to the note state, so a click that opens an editor
+ * redraws the card without Pierre re-rendering the annotation.
+ */
+function AnnotationView<T, C, D>(props: {
+  config: RendererConfig<T, C, D>
+  meta: LineCommentAnnotationMeta<T>
+  notifier: Notifier
+  shared: Notifier | undefined
+}) {
+  useSyncExternalStore(props.notifier.subscribe, props.notifier.snapshot)
+  const shared = props.shared
+  // Hooks cannot be called conditionally, so the shared subscription is expressed as one store that may never fire.
+  useSyncExternalStore(shared ? shared.subscribe : ignoreSubscribe, shared ? shared.snapshot : zero)
+  const meta = props.meta
+  if (meta.kind === "comment") return <>{props.config.commentElement(props.config.renderComment(meta.comment))}</>
+  return <>{props.config.draftElement(props.config.renderDraft(meta.range))}</>
+}
+
+const noop = () => {}
+function ignoreSubscribe() {
+  return noop
+}
+function zero() {
+  return 0
+}
+
+function lineCommentElement(view: CommentProps) {
   return view.editor ? (
     <LineCommentEditor
       inline
       id={view.id}
-      value={view.editor!.value}
-      selection={view.editor!.selection}
-      onInput={view.editor!.onInput}
-      onCancel={view.editor!.onCancel}
-      onSubmit={view.editor!.onSubmit}
-      onPopoverFocusOut={view.editor!.onPopoverFocusOut}
-      cancelLabel={view.editor!.cancelLabel}
-      submitLabel={view.editor!.submitLabel}
-      mention={view.editor!.mention}
+      value={view.editor.value}
+      selection={view.editor.selection}
+      onInput={view.editor.onInput}
+      onCancel={view.editor.onCancel}
+      onSubmit={view.editor.onSubmit}
+      onPopoverFocusOut={view.editor.onPopoverFocusOut}
+      cancelLabel={view.editor.cancelLabel}
+      submitLabel={view.editor.submitLabel}
+      mention={view.editor.mention}
     />
   ) : (
     <LineComment
@@ -210,7 +273,8 @@ function lineCommentElement(view: Accessor<CommentProps>) {
     />
   )
 }
-function lineCommentDraftElement(view: Accessor<DraftProps>) {
+
+function lineCommentDraftElement(view: DraftProps) {
   return (
     <LineCommentEditor
       inline
@@ -224,45 +288,50 @@ function lineCommentDraftElement(view: Accessor<DraftProps>) {
     />
   )
 }
+
+/**
+ * The draft and edit state behind a comment UI. It is a plain object, not a hook: the file review renders one per file
+ * inside a map, which a hook cannot do.
+ */
 export function createLineCommentState<T>(props: LineCommentStateProps<T>) {
-  const [state, setState] = createStore<{
-    draft: string
-    editing: T | null
-  }>({
-    draft: "",
-    editing: null,
-  })
-  const draft = () => state.draft
-  const setDraft = (value: string) => setState("draft", value)
-  const editing = () => state.editing
-  // The updater form stores `value` as is, even when it is itself a function.
-  const setEditing = (value: T | null) => setState("editing", () => value)
+  let draft = ""
+  let editing: T | null = null
+  const notifier = createNotifier()
+  const changed = () => notifier.notify()
   const toRange = (range: SelectedLineRange | null) => (range ? cloneSelectedLineRange(range) : null)
   const setSelected = (range: SelectedLineRange | null) => {
     const next = toRange(range)
     props.setSelected(next)
     props.syncSelected?.(toRange(next))
+    changed()
     return next
   }
   const setCommenting = (range: SelectedLineRange | null) => {
     const next = toRange(range)
     props.setCommenting(next)
+    changed()
     return next
+  }
+  const setDraft = (value: string) => {
+    draft = value
+    changed()
   }
   const closeComment = () => {
     props.setOpened(null)
+    changed()
   }
   const cancelDraft = () => {
-    setDraft("")
-    setEditing(null)
+    draft = ""
+    editing = null
     setCommenting(null)
   }
   const reset = () => {
-    setDraft("")
-    setEditing(null)
+    draft = ""
+    editing = null
     props.setOpened(null)
     props.setSelected(null)
     props.setCommenting(null)
+    changed()
   }
   const openComment = (
     id: T,
@@ -274,6 +343,7 @@ export function createLineCommentState<T>(props: LineCommentStateProps<T>) {
     if (options?.cancelDraft) cancelDraft()
     props.setOpened(id)
     setSelected(range)
+    changed()
   }
   const toggleComment = (
     id: T,
@@ -283,43 +353,47 @@ export function createLineCommentState<T>(props: LineCommentStateProps<T>) {
     },
   ) => {
     if (options?.cancelDraft) cancelDraft()
-    const next = props.opened() === id ? null : id
-    props.setOpened(next)
+    props.setOpened(props.opened() === id ? null : id)
     setSelected(range)
+    changed()
   }
   const openDraft = (range: SelectedLineRange) => {
     const next = toRange(range)
-    setDraft("")
-    setEditing(null)
-    closeComment()
+    draft = ""
+    editing = null
+    props.setOpened(null)
     setSelected(next)
     setCommenting(next)
+    changed()
   }
   const openEditor = (id: T, range: SelectedLineRange, value: string) => {
-    closeComment()
+    props.setOpened(null)
     setSelected(range)
     props.setCommenting(null)
-    setEditing(id)
-    setDraft(value)
+    editing = id
+    draft = value
+    changed()
   }
   const hoverComment = (range: SelectedLineRange) => {
     const next = toRange(range)
     if (!next) return
     if (props.hoverSelected) {
       props.hoverSelected(next)
+      changed()
       return
     }
     setSelected(next)
   }
   return {
-    draft,
+    notifier,
+    draft: () => draft,
     setDraft,
-    editing,
+    editing: () => editing,
     opened: props.opened,
     selected: props.selected,
     commenting: props.commenting,
     isOpen: (id: T) => props.opened() === id,
-    isEditing: (id: T) => editing() === id,
+    isEditing: (id: T) => editing === id,
     closeComment,
     openComment,
     toggleComment,
@@ -331,14 +405,13 @@ export function createLineCommentState<T>(props: LineCommentStateProps<T>) {
     reset,
   }
 }
+
 export function createLineCommentController<T extends SavedLineComment>(
   props: LineCommentControllerWithSideProps<T>,
 ): {
   note: ReturnType<typeof createLineCommentState<string>>
-  annotations: Accessor<DiffLineAnnotation<LineCommentAnnotationMeta<T>>[]>
-  renderAnnotation: ReturnType<
-    typeof createManagedLineCommentAnnotationRenderer<T, CommentProps, DraftProps>
-  >["renderAnnotation"]
+  annotations: () => DiffLineAnnotation<LineCommentAnnotationMeta<T>>[]
+  renderAnnotation: ReturnType<typeof createManagedLineCommentAnnotationRenderer<T, CommentProps, DraftProps>>["renderAnnotation"]
   renderGutterUtility: ReturnType<typeof createLineCommentGutterRenderer>
   onLineSelected: (range: SelectedLineRange | null) => void
   onLineSelectionEnd: (range: SelectedLineRange | null) => void
@@ -347,10 +420,8 @@ export function createLineCommentController<T extends SavedLineComment>(
   props: LineCommentControllerProps<T>,
 ): {
   note: ReturnType<typeof createLineCommentState<string>>
-  annotations: Accessor<LineCommentAnnotation<T>[]>
-  renderAnnotation: ReturnType<
-    typeof createManagedLineCommentAnnotationRenderer<T, CommentProps, DraftProps>
-  >["renderAnnotation"]
+  annotations: () => LineCommentAnnotation<T>[]
+  renderAnnotation: ReturnType<typeof createManagedLineCommentAnnotationRenderer<T, CommentProps, DraftProps>>["renderAnnotation"]
   renderGutterUtility: ReturnType<typeof createLineCommentGutterRenderer>
   onLineSelected: (range: SelectedLineRange | null) => void
   onLineSelectionEnd: (range: SelectedLineRange | null) => void
@@ -381,6 +452,7 @@ export function createLineCommentController<T extends SavedLineComment>(
     annotations,
     commentElement: lineCommentElement,
     draftElement: lineCommentDraftElement,
+    notifier: note.notifier,
     renderComment: (comment) => {
       const edit = () => note.openEditor(comment.id, comment.selection, comment.comment)
       const remove = () => {
@@ -389,39 +461,31 @@ export function createLineCommentController<T extends SavedLineComment>(
       }
       return {
         id: comment.id,
-        get open() {
-          return note.isOpen(comment.id) || note.isEditing(comment.id)
-        },
+        open: note.isOpen(comment.id) || note.isEditing(comment.id),
         comment: comment.comment,
         selection: formatSelectedLineLabel(comment.selection, i18n.t),
-        get actions() {
-          return props.renderCommentActions?.(comment, {
-            edit,
-            remove,
-          })
-        },
-        get editor() {
-          return note.isEditing(comment.id)
-            ? {
-                get value() {
-                  return note.draft()
-                },
-                selection: formatSelectedLineLabel(comment.selection, i18n.t),
-                mention: props.mention,
-                onInput: note.setDraft,
-                onCancel: note.cancelDraft,
-                onSubmit: (value: string) => {
-                  props.onUpdate?.({
-                    id: comment.id,
-                    comment: value,
-                    selection: cloneSelectedLineRange(comment.selection),
-                  })
-                  note.cancelDraft()
-                },
-                submitLabel: props.editSubmitLabel,
-              }
-            : undefined
-        },
+        actions: props.renderCommentActions?.(comment, {
+          edit,
+          remove,
+        }),
+        editor: note.isEditing(comment.id)
+          ? {
+              value: note.draft(),
+              selection: formatSelectedLineLabel(comment.selection, i18n.t),
+              mention: props.mention,
+              onInput: note.setDraft,
+              onCancel: note.cancelDraft,
+              onSubmit: (value: string) => {
+                props.onUpdate?.({
+                  id: comment.id,
+                  comment: value,
+                  selection: cloneSelectedLineRange(comment.selection),
+                })
+                note.cancelDraft()
+              },
+              submitLabel: props.editSubmitLabel,
+            }
+          : undefined,
         onMouseEnter: () => note.hoverComment(comment.selection),
         onClick: () => {
           if (note.isEditing(comment.id)) return
@@ -432,9 +496,7 @@ export function createLineCommentController<T extends SavedLineComment>(
       }
     },
     renderDraft: (range) => ({
-      get value() {
-        return note.draft()
-      },
+      value: note.draft(),
       selection: formatSelectedLineLabel(range, i18n.t),
       mention: props.mention,
       onInput: note.setDraft,
@@ -485,28 +547,27 @@ export function createLineCommentController<T extends SavedLineComment>(
     onLineSelectionEnd,
   }
 }
+
 export function createLineCommentAnnotations<T>(
   props: LineCommentAnnotationsWithSideProps<T>,
-): Accessor<DiffLineAnnotation<LineCommentAnnotationMeta<T>>[]>
-export function createLineCommentAnnotations<T>(
-  props: LineCommentAnnotationsProps<T>,
-): Accessor<LineCommentAnnotation<T>[]>
+): () => DiffLineAnnotation<LineCommentAnnotationMeta<T>>[]
+export function createLineCommentAnnotations<T>(props: LineCommentAnnotationsProps<T>): () => LineCommentAnnotation<T>[]
 export function createLineCommentAnnotations<T>(
   props: LineCommentAnnotationsProps<T> | LineCommentAnnotationsWithSideProps<T>,
 ) {
   const line = (range: SelectedLineRange) => Math.max(range.start, range.end)
   if ("getSide" in props) {
-    return useMemo(() => {
+    return () => {
       const list = props.comments().map((comment) => {
         const range = props.getCommentSelection(comment)
         return {
           side: props.getSide(range),
           lineNumber: line(range),
           metadata: {
-            kind: "comment",
+            kind: "comment" as const,
             key: `comment:${props.getCommentId(comment)}`,
             comment,
-          } satisfies LineCommentAnnotationMeta<T>,
+          },
         }
       })
       const range = props.draftRange()
@@ -517,15 +578,15 @@ export function createLineCommentAnnotations<T>(
           side: props.getSide(range),
           lineNumber: line(range),
           metadata: {
-            kind: "draft",
+            kind: "draft" as const,
             key: `draft:${props.draftKey()}`,
             range,
-          } satisfies LineCommentAnnotationMeta<T>,
+          },
         },
       ]
-    }, [])
+    }
   }
-  return useMemo(() => {
+  return () => {
     const list = props.comments().map((comment) => {
       const range = props.getCommentSelection(comment)
       const entry: LineCommentAnnotation<T> = {
@@ -549,60 +610,38 @@ export function createLineCommentAnnotations<T>(
       },
     }
     return [...list, draft]
-  }, [])
-}
-type AnnotationListItem = {
-  lineNumber: number
-  side?: unknown
-  metadata: {
-    kind: string
-    key: string
-    comment?: unknown
-    range?: unknown
   }
 }
-function sameAnnotationLists(previous: AnnotationListItem[], next: AnnotationListItem[]) {
-  if (previous.length !== next.length) return false
-  return previous.every((item, index) => {
-    const other = next[index]!
-    return (
-      item.lineNumber === other.lineNumber &&
-      item.side === other.side &&
-      item.metadata.kind === other.metadata.kind &&
-      item.metadata.key === other.metadata.key &&
-      item.metadata.comment === other.metadata.comment &&
-      item.metadata.range === other.metadata.range
-    )
-  })
-}
+
+/**
+ * Creates the annotation renderer for one review surface. The returned `renderAnnotation` is called by Pierre in the
+ * middle of its own render pass, so reconciling happens on the caller's schedule rather than inside a React effect.
+ */
 export function createManagedLineCommentAnnotationRenderer<T, C, D>(props: {
-  annotations: Accessor<LineCommentAnnotation<T>[]>
+  annotations: () => LineCommentAnnotation<T>[]
   renderComment: (comment: T) => C
   renderDraft: (range: SelectedLineRange) => D
-  commentElement: (view: Accessor<C>) => JSX.Element
-  draftElement: (view: Accessor<D>) => JSX.Element
+  commentElement: (view: C) => ReactNode
+  draftElement: (view: D) => ReactNode
+  notifier?: Notifier
 }) {
   const renderer = createLineCommentAnnotationRenderer<T, C, D>({
     renderComment: props.renderComment,
     renderDraft: props.renderDraft,
     commentElement: props.commentElement,
     draftElement: props.draftElement,
+    notifier: props.notifier,
   })
-  useEffect(() => {
-    renderer.reconcile(props.annotations())
-  }, [])
-  useEffect(() => {
-    return () => {
-      renderer.cleanup()
-    }
-  }, [])
   return {
     renderAnnotation: renderer.render,
+    reconcile: () => renderer.reconcile(props.annotations()),
+    cleanup: renderer.cleanup,
   }
 }
+
 export function createLineCommentGutterRenderer(props: {
   label: string
-  getSelectedRange: Accessor<SelectedLineRange | null>
+  getSelectedRange: () => SelectedLineRange | null
   onOpenDraft: (range: SelectedLineRange) => void
 }) {
   return (getHoveredLine: () => HoverCommentLine | undefined) =>

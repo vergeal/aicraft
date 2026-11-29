@@ -6,8 +6,8 @@ import {
   registerCustomTheme,
   type SelectedLineRange,
 } from "@pierre/diffs"
+import type { CSSProperties } from "react"
 import { AicraftTheme } from "@aicraft/ui/context/highlight-theme"
-import { ComponentProps } from "react"
 import { lineCommentStyles } from "../components/line-comment-styles"
 import quoteHighlightStyles from "../components/quote-highlight.css?inline"
 
@@ -27,8 +27,7 @@ export type DiffProps<T = {}> = FileDiffOptions<T, undefined> & {
   commentedLines?: SelectedLineRange[]
   onLineNumberSelectionEnd?: (selection: SelectedLineRange | null) => void
   onRendered?: () => void
-  class?: string
-  classList?: ComponentProps<"div">["classList"]
+  className?: string
 }
 const unsafeCSS = `
 :host {
@@ -330,4 +329,4 @@ export const styleVariables = {
   "--diffs-gap-block": 0,
   "--diffs-gap-style": 0,
   "--diffs-min-number-column-width": "3ch",
-}
+} as CSSProperties

@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { JSX } from "react"
+import { type ReactNode } from "react"
 /** Shared 160px two-line card used by file and comment attachments. */
 export function AttachmentCard(props: {
   title: string
@@ -9,9 +9,9 @@ export function AttachmentCard(props: {
   surface?: "base"
   /** native title attribute */
   hover?: string
-  titleRef?: (element: HTMLSpanElement) => void
+  titleRef?: (element: HTMLSpanElement | null) => void
   onClick?: () => void
-  children: JSX.Element
+  children?: ReactNode
 }) {
   return (
     <div

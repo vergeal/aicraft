@@ -159,9 +159,7 @@ export function CurrentSessionTimelineStory(props: {
   return (
     <section
       className="mx-auto flex w-full flex-col gap-4 p-6"
-      style={{
-        "max-width": props.width ?? "840px",
-      }}
+      style={{ maxWidth: props.width ?? "840px" }}
     >
       <header className="flex items-start justify-between gap-4 border-b border-border-weak-base pb-3">
         <div className="min-w-0">

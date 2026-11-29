@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { JSX } from "react"
+import { JSX, type KeyboardEventHandler } from "react"
 export function DockPrompt(props: {
   kind: "question" | "permission"
   variant?: "experimental"
@@ -7,7 +7,7 @@ export function DockPrompt(props: {
   children: JSX.Element
   footer: JSX.Element
   ref?: (el: HTMLDivElement) => void
-  onKeyDown?: JSX.EventHandlerUnion<HTMLDivElement, KeyboardEvent>
+  onKeyDown?: KeyboardEventHandler<HTMLDivElement>
 }) {
   const slot = (name: string) => `${props.kind}-${name}`
   return (

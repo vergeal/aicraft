@@ -1,11 +1,10 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
 import { useI18n } from "@aicraft/ui/context/i18n"
-import { abort } from "@aicraft/util/abort"
 import { checksum } from "@aicraft/util/encode"
 import { getFilename, parsePathLineSuffix } from "@aicraft/util/path"
-import { ComponentProps, useEffect, useId, useState } from "react"
-import { isServer, render } from "@aicraft/ui/react"
+import { ComponentProps, useEffect, useId, useRef, useState } from "react"
+import { createRoot } from "react-dom/client"
 import { Icon } from "@aicraft/ui/icon"
 import { IconButton } from "@aicraft/ui/icon-button"
 import { Tooltip } from "@aicraft/ui/tooltip"
@@ -129,8 +128,8 @@ type CopyLabels = {
   copied: string
 }
 type CopyButtonState = {
-  setLabels: Setter<CopyLabels>
-  setCopied: Setter<boolean>
+  setLabels: (labels: CopyLabels) => void
+  setCopied: (copied: boolean) => void
   dispose: () => void
 }
 const copyButtonState = new WeakMap<HTMLElement, CopyButtonState>()
@@ -145,28 +144,34 @@ function codeUrl(text: string) {
     return
   }
 }
+/**
+ * The copy button of one code block, mounted into its own host so the block's HTML stays the worker's.
+ *
+ * The button is the only React-owned node inside a code block, so it keeps its own root; clicking it changes state
+ * through the host the decorator holds, and `copyButtonState` is how the copy handler finds that host again.
+ */
 function createCopyButton(labels: CopyLabels) {
   const host = document.createElement("div")
   host.setAttribute("data-slot", "markdown-copy-button")
   const state: Partial<CopyButtonState> = {}
-  const dispose = render(() => {
-    const [labelState, setLabels] = useState(labels, {
-      equals: false,
-    })
+  const root = createRoot(host)
+  function CopyHost() {
+    const [current, setLabels] = useState(labels)
     const [copied, setCopied] = useState(false)
     state.setLabels = setLabels
     state.setCopied = setCopied
-    return <MarkdownCopyButton labels={labelState} copied={copied} />
-  }, host)
-  state.dispose = dispose
-  // SAFETY: `render` runs its function synchronously, so both setters are assigned before this line.
+    return <MarkdownCopyButton labels={current} copied={copied} />
+  }
+  root.render(<CopyHost />)
+  state.dispose = () => root.unmount()
+  // SAFETY: rendering assigns both setters, and they are only read after the button is in the document.
   copyButtonState.set(host, state as CopyButtonState)
   return host
 }
 function MarkdownCopyButton(props: { labels: CopyLabels; copied: boolean }) {
   const label = () => (props.copied ? props.labels.copied : props.labels.copy)
   return (
-    <Tooltip placement="top" value={label()}>
+    <Tooltip placement="top" value={<>{label()}</>}>
       <IconButton
         type="button"
         size="normal"
@@ -378,10 +383,11 @@ function showCodeDecoration(
 function createCodeActions(blocks: MarkdownCodeBlocks, block: MarkdownCodeBlock) {
   const host = document.createElement("div")
   host.setAttribute("data-slot", "markdown-code-actions")
-  const dispose = render(
-    () =>
-      blocks.actions(block.language).map((action) => (
-        <Tooltip placement="top" value={action.title}>
+  const root = createRoot(host)
+  root.render(
+    <>
+      {blocks.actions(block.language).map((action) => (
+        <Tooltip key={action.title} placement="top" value={<>{action.title}</>}>
           <IconButton
             type="button"
             size="normal"
@@ -391,12 +397,12 @@ function createCodeActions(blocks: MarkdownCodeBlocks, block: MarkdownCodeBlock)
             onClick={() => action.run(block)}
           />
         </Tooltip>
-      )),
-    host,
+      ))}
+    </>,
   )
   return {
     host,
-    dispose,
+    dispose: () => root.unmount(),
   }
 }
 function markCodeLinks(root: HTMLDivElement) {
@@ -622,11 +628,7 @@ function setupCodeCopy(root: HTMLDivElement, getLabels: () => CopyLabels) {
 }
 
 // Selections that leave this message keep the browser's copy, since surrounding UI may hold hidden content.
-function copySelection(
-  event: ClipboardEvent & {
-    currentTarget: HTMLDivElement
-  },
-) {
+function copySelection(event: React.ClipboardEvent<HTMLDivElement>) {
   const selection = window.getSelection()
   if (event.defaultPrevented || !event.clipboardData || !selection || selection.isCollapsed) return
   const ranges = Array.from(
@@ -713,6 +715,206 @@ function pendingProjection(text: string): Projection {
       : [],
   }
 }
+/** The per-instance state the renderer carries between runs: caches and the block list the last run produced. */
+type RenderSession = {
+  streamed: boolean
+  renderedBlocks: RenderedBlock[]
+  appliedLabels: CopyLabels | undefined
+  /** The code block languages the blocks were decorated for; false before the first run. */
+  decoratedMatch: MarkdownCodeBlockMatch | undefined | false
+  /** The inputs the last run applied. A streamed delta wakes the DOM sync for every Markdown block in the timeline,
+   * so a run that changes nothing must return before it touches the DOM. */
+  applied:
+    | {
+        text: string
+        resultText: string
+        ready: boolean
+        streaming: boolean
+        codeBlocks: MarkdownCodeBlocks | undefined
+        match: MarkdownCodeBlockMatch | undefined
+        sessionLinks: ((sessionID: string) => string | undefined) | undefined
+        projectExists: ((directory: string) => boolean) | undefined
+        localFileExists: MarkdownLocalFileExists | undefined
+        readImage: ReadMarkdownImage | undefined
+        openLocalFile: OpenMarkdownLocalFile | undefined
+        labels: {
+          copy: string
+          copied: string
+        }
+      }
+    | undefined
+  activeCodeKeys: Set<string>
+  completedCode: Map<
+    string,
+    Extract<
+      RenderedBlock,
+      {
+        mode: "code"
+      }
+    >
+  >
+  settledMarkdown: Map<
+    string,
+    Exclude<
+      RenderedBlock,
+      {
+        mode: "code"
+      }
+    >
+  >
+  lastRender:
+    | {
+        base: string | undefined
+        blocks: Block[]
+        rendered: RenderedBlock[]
+      }
+    | undefined
+}
+
+function createRenderSession(): RenderSession {
+  return {
+    streamed: false,
+    renderedBlocks: [],
+    appliedLabels: undefined,
+    decoratedMatch: false,
+    applied: undefined,
+    activeCodeKeys: new Set(),
+    completedCode: new Map(),
+    settledMarkdown: new Map(),
+    lastRender: undefined,
+  }
+}
+
+/** Renders one text's blocks, reusing the previous run's work for every block that did not change. */
+function renderMarkdown(params: {
+  text: string
+  key: string | undefined
+  owner: string
+  streamed: boolean
+  projection: Projection | undefined
+  initial: RenderResult
+  state: RenderSession
+  signal: AbortSignal
+}): Promise<RenderResult> {
+  const src = params.projection ? { text: params.text, key: params.key, projection: params.projection } : undefined
+  if (!src) return Promise.resolve(params.initial)
+  if (typeof window === "undefined")
+    return Promise.resolve({
+      text: src.text,
+      ready: true,
+      blocks: [
+        {
+          key: "server",
+          mode: "full" as const,
+          raw: src.text,
+          hash: checksum(src.text) ?? "",
+          html: fallback(src.text),
+        },
+      ],
+    } satisfies RenderResult)
+  if (!src.text)
+    return Promise.resolve({
+      text: src.text,
+      blocks: [],
+      ready: true,
+    } satisfies RenderResult)
+  if (!params.streamed && params.initial.ready && params.initial.text === src.text) return Promise.resolve(params.initial)
+  const base = src.key ?? (!params.streamed ? checksum(src.text) : undefined)
+  const render = async (block: Block, index: number): Promise<RenderedBlock> => {
+    const key = base ? `${base}:${index}:${block.mode}` : undefined
+    const blockKey = markdownBlockKey(params.owner, src.key, index, block.mode)
+    if (block.mode === "code") {
+      const cached = params.state.completedCode.get(blockKey)
+      if (block.complete && cached?.raw === block.raw) return cached
+      const result = await code(block.src, block.language, blockKey, block.complete)
+      const rendered = {
+        key: blockKey,
+        mode: block.mode,
+        raw: block.raw,
+        hash: String(block.raw.length),
+        complete: !!block.complete,
+        ...result,
+      }
+      if (block.complete) params.state.completedCode.set(blockKey, rendered)
+      return rendered
+    }
+    if (block.mode === "full") {
+      const settled = params.state.settledMarkdown.get(blockKey)
+      if (settled && (settled.src ?? settled.raw) === block.src) {
+        if (key) {
+          const cached = getCachedMarkdown(key)
+          if (cached) touchCachedMarkdown(key, cached)
+        }
+        return settled
+      }
+    }
+    const ready = block.mode === "full" ? getReadyMarkdown(block, key) : undefined
+    const entry = ready ?? (await renderCachedMarkdown(block, key, params.signal))
+    if (block.mode === "full") {
+      const settled = {
+        key: blockKey,
+        mode: block.mode,
+        ...entry,
+      }
+      params.state.settledMarkdown.set(blockKey, settled)
+      return settled
+    }
+    return {
+      key: blockKey,
+      mode: block.mode,
+      ...entry,
+    }
+  }
+
+  // The worker keeps an unchanged block as the same object, so the block the last render made from it is reused.
+  // Rendering every block of the answer again on each delta cost a promise and two key strings per block.
+  const previous = params.state.lastRender?.base === base ? params.state.lastRender : undefined
+  const queued = src.projection.blocks.map((block, index) =>
+    previous?.blocks[index] === block ? previous.rendered[index]! : render(block, index),
+  )
+  return Promise.all(
+    queued.flatMap((item, index) =>
+      item instanceof Promise ? [item.then((block) => [index, block] as const)] : [],
+    ),
+  )
+    .then((done) => {
+      const resolved = new Map(done)
+      const blocks = queued.map((item, index) => (item instanceof Promise ? resolved.get(index)! : item))
+      params.state.lastRender = {
+        base,
+        blocks: src.projection.blocks,
+        rendered: blocks,
+      }
+      return {
+        text: src.text,
+        blocks,
+        ready: true,
+      } satisfies RenderResult
+    })
+    .catch(
+      () =>
+        (params.signal.aborted
+          ? {
+              text: src.text,
+              blocks: [],
+              ready: false,
+            }
+          : {
+              text: src.text,
+              ready: true,
+              blocks: [
+                {
+                  key: base ?? "fallback",
+                  mode: "full" as const,
+                  raw: src.text,
+                  hash: checksum(src.text) ?? "",
+                  html: fallback(src.text),
+                },
+              ],
+            }) satisfies RenderResult,
+    )
+}
+
 export function hasMarkdownSyntax(text: string) {
   return (
     /(?:^|\n)\s*(?:`{3,}|~{3,}|#{1,6}\s|>\s|[-+*]\s|\d+\.\s)/.test(text) ||
@@ -738,229 +940,63 @@ export function Markdown({
   const i18n = useI18n()
   const markdown = useMarkdown()
   const previewImages = createImagePreview()
-  const [root, setRoot] = useState<HTMLDivElement>()
+  const [root, setRoot] = useState<HTMLDivElement | null>(null)
   const owner = useId()
-  const lifetime = new AbortController()
-  const activeCodeKeys = new Set<string>()
-  const completedCode = new Map<
-    string,
-    Extract<
-      RenderedBlock,
-      {
-        mode: "code"
-      }
-    >
-  >()
-  const settledMarkdown = new Map<
-    string,
-    Exclude<
-      RenderedBlock,
-      {
-        mode: "code"
-      }
-    >
-  >()
-  let renderedBlocks: RenderedBlock[] = []
-  let lastRender:
-    | {
-        base: string | undefined
-        blocks: Block[]
-        rendered: RenderedBlock[]
-      }
-    | undefined
-  let appliedLabels: CopyLabels | undefined
-  // The code block languages the blocks were decorated for; false before the first run.
-  let decoratedMatch: MarkdownCodeBlockMatch | undefined | false = false
-  let streamed = false
-  // The inputs the last run applied. A streamed delta wakes this effect on every Markdown block in the timeline,
-  // so a run that changes nothing must return before it touches the DOM.
-  let applied:
-    | {
-        text: string
-        resultText: string | undefined
-        ready: boolean
-        streaming: boolean
-        codeBlocks: MarkdownCodeBlocks | undefined
-        match: MarkdownCodeBlockMatch | undefined
-        sessionLinks: ((sessionID: string) => string | undefined) | undefined
-        projectExists: ((directory: string) => boolean) | undefined
-        localFileExists: MarkdownLocalFileExists | undefined
-        readImage: ReadMarkdownImage | undefined
-        openLocalFile: OpenMarkdownLocalFile | undefined
-        labels: {
-          copy: string
-          copied: string
-        }
-      }
-    | undefined
-  const [projection] = createResource(
-    () => {
-      if (isServer) return
-      const live = streaming ?? false
-      if (live) streamed = true
-      if (!live && !streamed) return
-      return {
-        key: owner,
-        text: text,
-        live,
-      }
-    },
-    (src) => projectMarkdown(src.key, src.text, src.live),
-    {
-      initialValue: pendingProjection(""),
-    },
+  // One controller for the component's lifetime: it aborts in-flight worker reads on unmount.
+  const lifetime = useRef<AbortController>(undefined)
+  if (lifetime.current === undefined) lifetime.current = new AbortController()
+  // The DOM this effect owns between runs. It is per instance, not per render, so a re-render keeps the blocks it has.
+  const session = useRef<RenderSession>(undefined)
+  if (session.current === undefined) session.current = createRenderSession()
+  const state = session.current
+  const [projection, setProjection] = useState<Projection | undefined>(undefined)
+  const [result, setResult] = useState<RenderResult>(() =>
+    initialResult(
+      text,
+      cacheKey,
+      streaming ? pendingProjection(text) : completedProjection(text),
+      owner,
+      deferUntilReady,
+    ),
   )
-  const currentProjection = () => {
-    if (!(streaming ?? false) && !streamed) return completedProjection(text)
-    const value = projection.latest
-    if (value?.text === text) return value
-    if (value?.text) return value
-    return pendingProjection(text)
-  }
-  const initial = initialResult(
-    text,
-    cacheKey,
-    streaming ? pendingProjection(text) : completedProjection(text),
-    owner,
-    deferUntilReady,
-  )
-  const [html] = createResource(
-    () => {
-      if (isServer)
-        return {
-          text: text,
-          key: cacheKey,
-          projection: pendingProjection(text),
-        }
-      const value = !(streaming ?? false) && !streamed ? completedProjection(text) : projection.latest
-      if (!value || value.text !== text) return
-      return {
-        text: text,
-        key: cacheKey,
-        projection: value,
-      }
-    },
-    (src): RenderResult | Promise<RenderResult> => {
-      if (isServer)
-        return {
-          text: src.text,
-          ready: true,
-          blocks: [
-            {
-              key: "server",
-              mode: "full" as const,
-              raw: src.text,
-              hash: checksum(src.text) ?? "",
-              html: fallback(src.text),
-            },
-          ],
-        } satisfies RenderResult
-      if (!src.text)
-        return {
-          text: src.text,
-          blocks: [],
-          ready: true,
-        } satisfies RenderResult
-      if (!streamed && initial.ready && initial.text === src.text) return initial
-      const base = src.key ?? (!streamed ? checksum(src.text) : undefined)
-      const render = async (block: Block, index: number): Promise<RenderedBlock> => {
-        const key = base ? `${base}:${index}:${block.mode}` : undefined
-        const blockKey = markdownBlockKey(owner, src.key, index, block.mode)
-        if (block.mode === "code") {
-          const cached = completedCode.get(blockKey)
-          if (block.complete && cached?.raw === block.raw) return cached
-          const result = await code(block.src, block.language, blockKey, block.complete)
-          const rendered = {
-            key: blockKey,
-            mode: block.mode,
-            raw: block.raw,
-            hash: String(block.raw.length),
-            complete: !!block.complete,
-            ...result,
-          }
-          if (block.complete) completedCode.set(blockKey, rendered)
-          return rendered
-        }
-        if (block.mode === "full") {
-          const settled = settledMarkdown.get(blockKey)
-          if (settled && (settled.src ?? settled.raw) === block.src) {
-            if (key) {
-              const cached = getCachedMarkdown(key)
-              if (cached) touchCachedMarkdown(key, cached)
-            }
-            return settled
-          }
-        }
-        const ready = block.mode === "full" ? getReadyMarkdown(block, key) : undefined
-        const entry = ready ?? (await renderCachedMarkdown(block, key, lifetime.signal))
-        if (block.mode === "full") {
-          const settled = {
-            key: blockKey,
-            mode: block.mode,
-            ...entry,
-          }
-          settledMarkdown.set(blockKey, settled)
-          return settled
-        }
-        return {
-          key: blockKey,
-          mode: block.mode,
-          ...entry,
-        }
-      }
 
-      // The worker keeps an unchanged block as the same object, so the block the last render made from it is reused.
-      // Rendering every block of the answer again on each delta cost a promise and two key strings per block.
-      const previous = lastRender?.base === base ? lastRender : undefined
-      const queued = src.projection.blocks.map((block, index) =>
-        previous?.blocks[index] === block ? previous.rendered[index]! : render(block, index),
-      )
-      return Promise.all(
-        queued.flatMap((item, index) =>
-          item instanceof Promise ? [item.then((block) => [index, block] as const)] : [],
-        ),
-      )
-        .then((done) => {
-          const resolved = new Map(done)
-          const blocks = queued.map((item, index) => (item instanceof Promise ? resolved.get(index)! : item))
-          lastRender = {
-            base,
-            blocks: src.projection.blocks,
-            rendered: blocks,
-          }
-          return {
-            text: src.text,
-            blocks,
-            ready: true,
-          } satisfies RenderResult
-        })
-        .catch(
-          () =>
-            (lifetime.signal.aborted
-              ? {
-                  text: src.text,
-                  blocks: [],
-                  ready: false,
-                }
-              : {
-                  text: src.text,
-                  ready: true,
-                  blocks: [
-                    {
-                      key: base ?? "fallback",
-                      mode: "full" as const,
-                      raw: src.text,
-                      hash: checksum(src.text) ?? "",
-                      html: fallback(src.text),
-                    },
-                  ],
-                }) satisfies RenderResult,
-        )
-    },
-    {
-      initialValue: initial,
-    },
-  )
+  // A streamed projection arrives from the worker; `streamed` records that this instance ever streamed, which decides
+  // whether a settled text still needs the worker's block split.
+  useEffect(() => {
+    if (typeof window === "undefined") return
+    const live = streaming ?? false
+    if (live) state.streamed = true
+    if (!live && !state.streamed) return
+    let active = true
+    void projectMarkdown(owner, text, live).then((next) => {
+      if (!active) return
+      setProjection(next)
+    })
+    return () => {
+      active = false
+    }
+  }, [text, streaming, owner])
+
+  // The rendered blocks follow the projection once it matches the text; until then the previous result stands.
+  useEffect(() => {
+    if (typeof window === "undefined") return
+    const source = !(streaming ?? false) && !state.streamed ? completedProjection(text) : projection
+    const signal = lifetime.current!.signal
+    void renderMarkdown({
+      text,
+      key: cacheKey,
+      owner,
+      streamed: state.streamed,
+      projection: source,
+      initial: result,
+      state,
+      signal,
+    }).then((next) => {
+      if (signal.aborted) return
+      setResult(next)
+    })
+  }, [text, cacheKey, streaming, projection, owner])
+
   let copyCleanup: (() => void) | undefined
   let linkCleanup: (() => void) | undefined
   let faviconCleanup: (() => void) | undefined
@@ -969,11 +1005,13 @@ export function Markdown({
   let fragmentLinkCleanup: (() => void) | undefined
   let readImage: ReadMarkdownImage | undefined
   let images: ReturnType<typeof createMarkdownImages> | undefined
+  const lifetimeController = lifetime.current!
+  const signal = lifetimeController.signal
   useEffect(() => {
     const container = root
-    const result = html.latest ?? html()
-    const projected = currentProjection()
-    const content = text ? pendingBlocks(result, projected, cacheKey, owner, deferUntilReady) : []
+    const source = result
+    const projected = projection
+    const content = text ? pendingBlocks(source, projected, cacheKey, owner, deferUntilReady) : []
     const codeBlocks = markdown?.codeBlocks
     const match = codeBlocks?.current()
     const sessionLinks = markdown?.sessionTitle
@@ -985,38 +1023,38 @@ export function Markdown({
       copy: i18n.t("ui.message.copy"),
       copied: i18n.t("ui.message.copied"),
     }
-    const streaming = streaming ?? false
-    const ready = !!(result?.ready && result.text === text)
+    const live = streaming ?? false
+    const ready = !!(source.ready && source.text === text)
     if (!container) return
-    if (isServer) return
+    if (typeof window === "undefined") return
 
     // Nothing this run owns changed: keep the DOM as it is instead of deleting and restoring
     // `data-markdown-ready` and rescanning the whole container for every streamed delta.
     if (
-      applied !== undefined &&
-      applied.text === text &&
-      applied.resultText === result?.text &&
-      applied.ready === ready &&
-      applied.streaming === streaming &&
-      applied.codeBlocks === codeBlocks &&
-      applied.match === match &&
-      applied.sessionLinks === sessionLinks &&
-      applied.projectExists === projectExists &&
-      applied.localFileExists === localFileExists &&
-      applied.readImage === providerReadImage &&
-      applied.openLocalFile === openLocalFile &&
-      applied.labels.copy === labels.copy &&
-      applied.labels.copied === labels.copied &&
-      content.length === renderedBlocks.length &&
-      content.every((block, index) => renderedBlocks[index] === block) &&
+      state.applied !== undefined &&
+      state.applied.text === text &&
+      state.applied.resultText === source.text &&
+      state.applied.ready === ready &&
+      state.applied.streaming === live &&
+      state.applied.codeBlocks === codeBlocks &&
+      state.applied.match === match &&
+      state.applied.sessionLinks === sessionLinks &&
+      state.applied.projectExists === projectExists &&
+      state.applied.localFileExists === localFileExists &&
+      state.applied.readImage === providerReadImage &&
+      state.applied.openLocalFile === openLocalFile &&
+      state.applied.labels.copy === labels.copy &&
+      state.applied.labels.copied === labels.copied &&
+      content.length === state.renderedBlocks.length &&
+      content.every((block, index) => state.renderedBlocks[index] === block) &&
       container.hasAttribute("data-markdown-ready") === ready
     )
       return
-    applied = {
+    state.applied = {
       text: text,
-      resultText: result?.text,
+      resultText: source.text,
       ready,
-      streaming,
+      streaming: live,
       codeBlocks,
       match,
       sessionLinks,
@@ -1039,27 +1077,27 @@ export function Markdown({
             match,
           }
         : undefined
-    const redecorate = decoratedMatch !== false && decoratedMatch !== match
-    decoratedMatch = match
+    const redecorate = state.decoratedMatch !== false && state.decoratedMatch !== match
+    state.decoratedMatch = match
     if (content.length === 0) {
-      renderedBlocks = []
+      state.renderedBlocks = []
       disposeCodeHosts(container)
       disposeRenderedMarkdown(container)
       container.innerHTML = ""
       images?.update(container)
-      if (result?.ready && result.text === text) container.dataset.markdownReady = ""
+      if (source.ready && source.text === text) container.dataset.markdownReady = ""
       return
     }
     const nextCodeKeys = new Set(content.filter((block) => block.mode === "code").map((block) => block.key))
-    activeCodeKeys.forEach((key) => {
+    state.activeCodeKeys.forEach((key) => {
       if (!nextCodeKeys.has(key)) disposeCode(key)
     })
-    activeCodeKeys.clear()
-    nextCodeKeys.forEach((key) => activeCodeKeys.add(key))
+    state.activeCodeKeys.clear()
+    nextCodeKeys.forEach((key) => state.activeCodeKeys.add(key))
     const pending = content.flatMap((block, index) => {
       const current = container.children[index]
       const check =
-        renderedBlocks[index] === block && current instanceof HTMLDivElement
+        state.renderedBlocks[index] === block && current instanceof HTMLDivElement
           ? inlineCodeChecks.get(current)?.pending
           : updateBlock(
               container,
@@ -1068,13 +1106,13 @@ export function Markdown({
               labels,
               plugins,
               sessionLinks,
-              lifetime.signal,
+              signal,
               localFileExists,
               projectExists,
             )
       return check ? [check] : []
     })
-    renderedBlocks = content
+    state.renderedBlocks = content
 
     // Blocks kept from earlier runs follow a plugin that starts or stops handling their language.
     if (redecorate)
@@ -1099,11 +1137,11 @@ export function Markdown({
 
     // A button gets the labels of the run that creates it, so the others only need new ones when the language changes.
     // Relabelling every button on each streamed delta re-rendered each one's tooltip and icon button.
-    if (appliedLabels?.copy !== labels.copy || appliedLabels?.copied !== labels.copied)
+    if (state.appliedLabels?.copy !== labels.copy || state.appliedLabels?.copied !== labels.copied)
       container
         .querySelectorAll<HTMLElement>('[data-slot="markdown-copy-button"]')
         .forEach((button) => setCopyState(button, labels, button.dataset.copied === "true"))
-    appliedLabels = labels
+    state.appliedLabels = labels
     if (!copyCleanup)
       copyCleanup = setupCodeCopy(container, () => ({
         copy: i18n.t("ui.message.copy"),
@@ -1115,8 +1153,8 @@ export function Markdown({
     if (!fragmentLinkCleanup) fragmentLinkCleanup = setupFragmentLinks(container)
     if (!faviconCleanup) faviconCleanup = setupExternalLinkFavicons(container)
     container.toggleAttribute("data-local-links", !!openLocalFile)
-    if (!result?.ready || result.text !== text) return
-    if (streaming || pending.length === 0) {
+    if (!source.ready || source.text !== text) return
+    if (live || pending.length === 0) {
       container.dataset.markdownReady = ""
       return
     }
@@ -1124,13 +1162,23 @@ export function Markdown({
     // Cold timelines already wait for Markdown readiness before measuring and revealing their content. Include
     // path classification so the first visible frame uses the final blue-link styling and padding.
     void Promise.all(pending).then(() => {
-      if (lifetime.signal.aborted || renderedBlocks !== content || result.text !== text) return
+      if (signal.aborted || state.renderedBlocks !== content || source.text !== text) return
       container.dataset.markdownReady = ""
     })
-  }, [root])
+  }, [
+    root,
+    text,
+    cacheKey,
+    owner,
+    deferUntilReady,
+    streaming,
+    result,
+    markdown,
+    i18n,
+  ])
   useEffect(() => {
     return () => {
-      abort(lifetime)
+      lifetimeController.abort()
       images?.dispose()
       if (copyCleanup) copyCleanup()
       if (linkCleanup) linkCleanup()
@@ -1140,11 +1188,11 @@ export function Markdown({
       if (faviconCleanup) faviconCleanup()
       const container = root
       if (container) disposeRenderedMarkdown(container)
-      if (streamed) disposeMarkdownProjection(owner)
-      activeCodeKeys.forEach(disposeCode)
-      completedCode.clear()
-      settledMarkdown.clear()
-      renderedBlocks = []
+      if (state.streamed) disposeMarkdownProjection(owner)
+      state.activeCodeKeys.forEach(disposeCode)
+      state.completedCode.clear()
+      state.settledMarkdown.clear()
+      state.renderedBlocks = []
     }
   }, [])
   return (

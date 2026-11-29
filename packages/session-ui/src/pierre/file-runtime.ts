@@ -1,4 +1,4 @@
-type ReadyWatcher = {
+export type ReadyWatcher = {
   observer?: MutationObserver
   token: number
 }

@@ -1,7 +1,6 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
-import { JSX, useMemo } from "react"
-import { Accessor } from "@aicraft/ui/react"
+import { JSX, type KeyboardEventHandler, type MouseEventHandler } from "react"
 import { Option, Schema } from "effect"
 import { useI18n } from "@aicraft/ui/context/i18n"
 import { Collapsible } from "@aicraft/ui/collapsible"
@@ -21,7 +20,7 @@ const isTriggerTitle = (value: TriggerTitle | JSX.Element): value is TriggerTitl
   value instanceof Object && !("nodeType" in value) && "title" in value
 export interface BasicToolProps {
   icon: IconProps["name"]
-  trigger: TriggerTitle | JSX.Element | ((open: Accessor<boolean>) => JSX.Element)
+  trigger: TriggerTitle | JSX.Element | ((open: boolean) => JSX.Element)
   children?: JSX.Element
   /** Declare known content without constructing lazy JSX to test its presence. */
   hasContent?: boolean
@@ -36,8 +35,8 @@ export interface BasicToolProps {
   locked?: boolean
   rail?: boolean
   onSubtitleClick?: () => void
-  onTriggerClick?: JSX.EventHandlerUnion<HTMLElement, MouseEvent>
-  onTriggerKeyDown?: JSX.EventHandlerUnion<HTMLElement, KeyboardEvent>
+  onTriggerClick?: MouseEventHandler<HTMLElement>
+  onTriggerKeyDown?: KeyboardEventHandler<HTMLElement>
   triggerHref?: string
   triggerAsLink?: boolean
   clickable?: boolean
@@ -46,33 +45,24 @@ export interface BasicToolProps {
   action?: JSX.Element
 }
 export function BasicTool(props: BasicToolProps) {
-  const pending = () => props.status === "streaming" || props.status === "running"
-  const hasChildren = () => props.hasContent ?? (props.defer ? "children" in props : props.children)
+  const pending = props.status === "streaming" || props.status === "running"
+  const hasChildren = props.hasContent ?? (props.defer ? "children" in props : props.children)
   const disclosure = createDisclosure({
-    open: () => props.open,
-    defaultOpen: () => props.defaultOpen ?? false,
-    forceOpen: () => props.forceOpen ?? false,
-    defer: () => props.defer ?? false,
+    open: props.open,
+    defaultOpen: props.defaultOpen,
+    forceOpen: props.forceOpen,
+    defer: props.defer,
     queue: "deferred",
-    locked: () => props.locked ?? false,
+    locked: props.locked,
     pending,
-    allowOpenWhilePending: () => props.allowOpenWhilePending ?? false,
-    onOpenChange: (open) => props.onOpenChange?.(open),
+    allowOpenWhilePending: props.allowOpenWhilePending,
+    onOpenChange: props.onOpenChange,
   })
   const open = disclosure.open
-  const triggerContent = useMemo(() => {
-    const value = props.trigger
-    return value instanceof Function ? value(open) : value
-  }, [])
-  const triggerTitle = useMemo(() => {
-    const value = triggerContent
-    return isTriggerTitle(value) ? value : undefined
-  }, [triggerContent])
-  const triggerElement = () => {
-    const value = triggerContent
-    return isTriggerTitle(value) ? undefined : value
-  }
-  const trigger = () => (
+  const triggerContent = props.trigger instanceof Function ? props.trigger(open) : props.trigger
+  const triggerTitle = isTriggerTitle(triggerContent) ? triggerContent : undefined
+  const triggerNode = isTriggerTitle(triggerContent) ? undefined : triggerContent
+  const trigger = (
     <div
       data-component="tool-trigger"
       data-clickable={props.clickable ? "true" : undefined}
@@ -80,99 +70,99 @@ export function BasicTool(props: BasicToolProps) {
     >
       <div data-slot="basic-tool-tool-trigger-content">
         <div data-slot="basic-tool-tool-info">
-          {triggerTitle
-            ? (title) => (
-                <div data-slot="basic-tool-tool-info-structured">
-                  <div data-slot="basic-tool-tool-info-main">
-                    <span
-                      data-slot="basic-tool-tool-title"
-                      className={clsx({
-                        [title().titleClass ?? ""]: !!title().titleClass,
-                      })}
-                    >
-                      <TextShimmer text={title().title} active={pending()} />
-                    </span>
-                    {(!pending() || title().subtitle || title().args?.length) && (
-                      <>
-                        {title().subtitle && (
-                          <span
-                            data-slot="basic-tool-tool-subtitle"
-                            className={clsx({
-                              [title().subtitleClass ?? ""]: !!title().subtitleClass,
-                              clickable: !!props.onSubtitleClick,
-                            })}
-                            onClick={(e) => {
-                              if (props.onSubtitleClick) {
-                                e.stopPropagation()
-                                props.onSubtitleClick()
-                              }
-                            }}
-                          >
-                            {title().subtitle}
-                          </span>
-                        )}
-                        {title().args?.length &&
-                          title().args.map((arg) => (
-                            <span
-                              data-slot="basic-tool-tool-arg"
-                              className={clsx({
-                                [title().argsClass ?? ""]: !!title().argsClass,
-                              })}
-                            >
-                              {arg}
-                            </span>
-                          ))}
-                      </>
+          {triggerTitle ? (
+            <div data-slot="basic-tool-tool-info-structured">
+              <div data-slot="basic-tool-tool-info-main">
+                <span data-slot="basic-tool-tool-title" className={clsx({ [triggerTitle.titleClass ?? ""]: !!triggerTitle.titleClass })}>
+                  <TextShimmer text={triggerTitle.title} active={pending} />
+                </span>
+                {(!pending || triggerTitle.subtitle || triggerTitle.args?.length) && (
+                  <>
+                    {triggerTitle.subtitle && (
+                      <span
+                        data-slot="basic-tool-tool-subtitle"
+                        className={clsx({
+                          [triggerTitle.subtitleClass ?? ""]: !!triggerTitle.subtitleClass,
+                          clickable: !!props.onSubtitleClick,
+                        })}
+                        onClick={(e) => {
+                          if (props.onSubtitleClick) {
+                            e.stopPropagation()
+                            props.onSubtitleClick()
+                          }
+                        }}
+                      >
+                        {triggerTitle.subtitle}
+                      </span>
                     )}
-                  </div>
-                  {!pending() && title().action && <span data-slot="basic-tool-tool-action">{title().action}</span>}
-                </div>
-              )
-            : triggerElement()}
+                    {triggerTitle.args?.length &&
+                      triggerTitle.args.map((arg) => (
+                        <span
+                          key={arg}
+                          data-slot="basic-tool-tool-arg"
+                          className={clsx({ [triggerTitle.argsClass ?? ""]: !!triggerTitle.argsClass })}
+                        >
+                          {arg}
+                        </span>
+                      ))}
+                  </>
+                )}
+              </div>
+              {!pending && triggerTitle.action && <span data-slot="basic-tool-tool-action">{triggerTitle.action}</span>}
+            </div>
+          ) : (
+            triggerNode
+          )}
         </div>
       </div>
-      {hasChildren() && !props.hideDetails && disclosure.canToggle() && <Collapsible.Arrow />}
+      {hasChildren && !props.hideDetails && disclosure.canToggle && <Collapsible.Arrow />}
     </div>
   )
   return (
     <Collapsible
-      open={open()}
+      open={open}
       onOpenChange={props.locked ? undefined : disclosure.setOpen}
       className="tool-collapsible"
       data-compact={props.compact ? "true" : undefined}
       data-rail={props.rail === false ? "false" : undefined}
       data-has-action={props.action ? "true" : undefined}
     >
-      {!props.locked && (props.triggerAsLink || props.triggerHref) ? (
+      {props.locked ? (
+        <div data-slot="collapsible-trigger" data-locked data-hide-details={props.hideDetails ? "true" : undefined}>
+          {trigger}
+        </div>
+      ) : (
         <Collapsible.Trigger
-          as="a"
-          href={props.triggerHref}
-          role={!props.triggerHref && props.clickable ? "button" : undefined}
-          tabIndex={!props.triggerHref && props.clickable ? 0 : undefined}
           data-hide-details={props.hideDetails ? "true" : undefined}
           onClick={props.onTriggerClick}
           onKeyDown={props.onTriggerKeyDown}
+          // The trigger is an anchor when the tool links somewhere, and a button otherwise. Radix's Trigger renders its
+          // own button, so `asChild` hands it this element instead of nesting one inside the other.
+          asChild={props.triggerAsLink || props.triggerHref !== undefined}
         >
-          {trigger()}
+          {props.triggerAsLink || props.triggerHref !== undefined ? (
+            <a
+              href={props.triggerHref}
+              role={!props.triggerHref && props.clickable ? "button" : undefined}
+              tabIndex={!props.triggerHref && props.clickable ? 0 : undefined}
+              data-hide-details={props.hideDetails ? "true" : undefined}
+            >
+              {trigger}
+            </a>
+          ) : (
+            trigger
+          )}
         </Collapsible.Trigger>
-      ) : !props.locked ? (
-        <Collapsible.Trigger data-hide-details={props.hideDetails ? "true" : undefined} onClick={props.onTriggerClick}>
-          {trigger()}
-        </Collapsible.Trigger>
-      ) : (
-        <div data-slot="collapsible-trigger" data-locked data-hide-details={props.hideDetails ? "true" : undefined}>
-          {trigger()}
-        </div>
       )}
       {props.action && <span data-slot="basic-tool-action">{props.action}</span>}
-      {hasChildren() &&
+      {hasChildren &&
         !props.hideDetails &&
-        (props.locked && open() && !props.defer ? (
+        (props.locked && open && !props.defer ? (
           <div data-slot="collapsible-content" data-expanded="">
             {props.children}
           </div>
         ) : (
-          <Collapsible.Content>{(!props.defer || disclosure.mounted()) && props.children}</Collapsible.Content>
+          <Collapsible.Content>{(!props.defer || disclosure.mounted) && props.children}</Collapsible.Content>
         ))}
     </Collapsible>
   )

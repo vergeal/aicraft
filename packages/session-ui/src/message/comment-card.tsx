@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { FileIcon } from "@aicraft/ui/file-icon"
 import { Icon } from "@aicraft/ui/icon"
 import { useI18n } from "@aicraft/ui/context/i18n"
@@ -97,22 +97,21 @@ export function CommentCard(props: {
   onClick?: () => void
 }) {
   const i18n = useI18n()
-  let title: HTMLSpanElement | undefined
+  const title = useRef<HTMLSpanElement>(null)
   const [truncated, setTruncated] = useState(false)
-  const quote = () => (props.target.type === "quote" ? props.target.text.slice(0, QUOTE_PREVIEW_LENGTH) : undefined)
-  const source = () => (props.target.type === "quote" ? props.target.source : undefined)
-  const note = () => (props.target.type === "note" ? props.target : undefined)
-  const subtitle = () => note()?.subtitle?.trim() || note()?.label
-  const heading = () => {
-    const target = note()
-    if (target) return props.comment.trim() ? props.comment : target.title?.trim() || target.label
-    return props.comment || (quote() ?? "")
-  }
-  const tooltipDisabled = () =>
-    !props.tooltip ||
-    (!truncated && !(note() && !props.comment.trim()) && !(props.target.type === "quote" && props.comment))
+  const quote = props.target.type === "quote" ? props.target.text.slice(0, QUOTE_PREVIEW_LENGTH) : undefined
+  const source = props.target.type === "quote" ? props.target.source : undefined
+  const note = props.target.type === "note" ? props.target : undefined
+  const subtitle = note?.subtitle?.trim() || note?.label
+  const heading = note
+    ? props.comment.trim()
+      ? props.comment
+      : note.title?.trim() || note.label
+    : props.comment || (quote ?? "")
+  const tooltipDisabled =
+    !props.tooltip || (!truncated && !(note && !props.comment.trim()) && !(props.target.type === "quote" && props.comment))
   useEffect(() => {
-    const element = title
+    const element = title.current
     if (!element) return
     const sync = () => setTruncated(element.scrollWidth > element.clientWidth)
     const measure = () => requestAnimationFrame(sync)
@@ -120,80 +119,79 @@ export function CommentCard(props: {
     observer.observe(element)
     measure()
     void document.fonts?.ready.then(measure)
-    useEffect(() => {
-      return () => observer.disconnect()
-    }, [])
+    return () => observer.disconnect()
   }, [])
+
+  const body = (() => {
+    if (props.target.type === "file")
+      return (
+        <>
+          <FileIcon
+            node={{
+              path: props.target.path,
+              type: "file",
+            }}
+          />
+          <span>
+            {getFilenameTruncated(props.target.path, 14)}
+            {props.target.selection &&
+              (props.target.selection.startLine === props.target.selection.endLine
+                ? `:${props.target.selection.startLine}`
+                : `:${props.target.selection.startLine}-${props.target.selection.endLine}`)}
+          </span>
+        </>
+      )
+    if (props.target.type === "note")
+      return (
+        <>
+          <Icon name={props.target.icon} />
+          <span data-slot="attachment-card-label" dir="ltr">
+            {subtitle}
+          </span>
+        </>
+      )
+    if (!quote) return null
+    return (
+      <>
+        <span data-slot="comment-card-quote">
+          <Icon name={source?.icon ?? "outline-quote"} />
+          <span data-slot="attachment-card-label" dir="auto">
+            {props.comment ? quote : (source?.label ?? i18n.t("ui.commentCard.quote"))}
+          </span>
+        </span>
+        {props.onClick && (
+          <span data-slot="comment-card-action" data-commented={props.comment ? "" : undefined}>
+            <Icon name="comment" />
+            <span data-slot="attachment-card-label">
+              {props.comment ? i18n.t("ui.commentCard.editComment") : i18n.t("ui.commentCard.addComment")}
+            </span>
+          </span>
+        )}
+      </>
+    )
+  })()
+
   return (
     <Tooltip
       placement="top"
       openDelay={1000}
-      value={props.title ?? (note() && !props.comment.trim() ? `${heading()}\n${subtitle()}` : heading())}
-      disabled={tooltipDisabled()}
+      value={props.title ?? (note && !props.comment.trim() ? `${heading}\n${subtitle}` : heading)}
+      disabled={tooltipDisabled}
       className={props.wide ? "w-full" : undefined}
-      contentStyle={{
-        "max-width": "320px",
-        "white-space": "pre-wrap",
-      }}
+      contentStyle={{ maxWidth: "320px", whiteSpace: "pre-wrap" }}
     >
       <AttachmentCard
-        title={heading()}
+        title={heading}
         active={props.active}
         clickable={!!props.onClick}
         wide={props.wide}
         surface="base"
         titleRef={(element) => {
-          title = element
+          title.current = element
         }}
         onClick={props.onClick}
       >
-        {(props.target.type === "file" ? props.target : undefined)
-          ? (file) => (
-              <>
-                <FileIcon
-                  node={{
-                    path: file().path,
-                    type: "file",
-                  }}
-                />
-                <span>
-                  {getFilenameTruncated(file().path, 14)}
-                  {file().selection &&
-                    (file().selection.startLine === file().selection.endLine
-                      ? `:${file().selection.startLine}`
-                      : `:${file().selection.startLine}-${file().selection.endLine}`)}
-                </span>
-              </>
-            )
-          : (props.target.type === "note" ? props.target : undefined)
-            ? (note) => (
-                <>
-                  <Icon name={note().icon} />
-                  <span data-slot="attachment-card-label" dir="ltr">
-                    {subtitle()}
-                  </span>
-                </>
-              )
-            : quote()
-              ? (text) => (
-                  <>
-                    <span data-slot="comment-card-quote">
-                      <Icon name={source()?.icon ?? "outline-quote"} />
-                      <span data-slot="attachment-card-label" dir="auto">
-                        {props.comment ? text() : (source()?.label ?? i18n.t("ui.commentCard.quote"))}
-                      </span>
-                    </span>
-                    {props.onClick && (
-                      <span data-slot="comment-card-action" data-commented={props.comment ? "" : undefined}>
-                        <Icon name="comment" />
-                        <span data-slot="attachment-card-label">
-                          {props.comment ? i18n.t("ui.commentCard.editComment") : i18n.t("ui.commentCard.addComment")}
-                        </span>
-                      </span>
-                    )}
-                  </>
-                )
-              : null}
+        {body}
       </AttachmentCard>
     </Tooltip>
   )

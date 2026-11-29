@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useEffect, useMemo } from "react"
+import { useEffect, useMemo, useRef } from "react"
 import type { PromptAgentAttachment, PromptAttachment, PromptSkillAttachment } from "@aicraft/client/promise"
 import { linkSegments } from "./link-segments"
 import { sessionReferenceText, setupSessionLinks } from "./markdown-session-links"
@@ -75,7 +75,7 @@ export function HighlightedText(props: {
     })
     if (last < props.text.length) pushText(props.text.slice(last))
     return result
-  }, [])
+  }, [props.text, props.files, props.agents, props.skills])
   return segments.map((segment) =>
     segment.type === "link" ? (
       <a data-slot="user-message-link" href={segment.text} target="_blank" rel="noopener noreferrer">
@@ -99,12 +99,22 @@ type HighlightSegment = {
   text: string
   type?: "file" | "agent" | "skill" | "link"
 }
+/**
+ * A session mention as its title, or `@session:<id>` when it has none. The reference markup is built by the same
+ * DOM builder the markdown path uses, so both read identically; React only owns the wrapper span.
+ */
 function SessionReferenceText(props: { text: string }) {
   const markdown = useMarkdown()
-  const root = document.createElement("span")
-  useEffect(() => root.replaceChildren(sessionReferenceText(props.text, (id) => markdown?.sessionTitle?.(id))), [])
+  const root = useRef<HTMLSpanElement>(null)
   useEffect(() => {
-    return setupSessionLinks(root, () => markdown?.openSession)
-  }, [])
-  return root
+    const element = root.current
+    if (!element) return
+    element.replaceChildren(sessionReferenceText(props.text, (id) => markdown?.sessionTitle?.(id)))
+  }, [props.text, markdown])
+  useEffect(() => {
+    const element = root.current
+    if (!element) return
+    return setupSessionLinks(element, () => markdown?.openSession)
+  }, [markdown])
+  return <span ref={root} />
 }

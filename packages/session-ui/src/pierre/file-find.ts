@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
-import { useEffect } from "react"
-import { createStore } from "@aicraft/ui/react"
+import { useEffect, useRef, useState } from "react"
+
 export type FindHost = {
   element: () => HTMLElement | undefined
   open: () => void
@@ -8,10 +8,12 @@ export type FindHost = {
   next: (dir: 1 | -1) => void
   isOpen: () => boolean
 }
+
 const hosts = new Set<FindHost>()
 let target: FindHost | undefined
 let current: FindHost | undefined
 let installed = false
+
 function isEditable(node: unknown): boolean {
   if (!(node instanceof HTMLElement)) return false
   if (node.closest("[data-prevent-autofocus]")) return true
@@ -95,18 +97,34 @@ function scrollParent(el: HTMLElement): HTMLElement | undefined {
     parent = parent.parentElement
   }
 }
-type CreateFileFindOptions = {
+
+type FindState = {
+  open: boolean
+  query: string
+  index: number
+  count: number
+  pos: {
+    top: number
+    right: number
+  }
+}
+
+export type FileFindOptions = {
   wrapper: () => HTMLElement | undefined
   overlay: () => HTMLDivElement | undefined
   getRoot: () => ShadowRoot | undefined
 }
-export function createFileFind(opts: CreateFileFindOptions) {
-  let input: HTMLInputElement | undefined
-  let overlayFrame: number | undefined
-  let mode: "highlights" | "overlay" = "overlay"
-  let hits: Range[] = []
-  const [overlayScroll, setOverlayScroll] = createSignal<HTMLElement[]>([])
-  const [state, setState] = createStore({
+
+/**
+ * The file viewer's find bar: the query, the match it is on, where the bar sits, and the highlight overlay drawn over
+ * the viewer's own DOM.
+ *
+ * The viewer is imperative (Pierre owns its rows), so the matches live in a ref and only the numbers the bar renders
+ * sit in React state. The state ref is updated before `setState`, so a call that reads it back in the same tick — a
+ * keystroke that sets the query and scans for it — sees the new value.
+ */
+export function useFileFind(opts: FileFindOptions) {
+  const [state, setState] = useState<FindState>(() => ({
     open: false,
     query: "",
     index: 0,
@@ -115,39 +133,49 @@ export function createFileFind(opts: CreateFileFindOptions) {
       top: 8,
       right: 8,
     },
-  })
-  const open = () => state.open
-  const query = () => state.query
-  const index = () => state.index
-  const count = () => state.count
-  const pos = () => state.pos
-  const clearOverlayScroll = () => {
-    setOverlayScroll([])
+  }))
+  const stateRef = useRef(state)
+  const update = (patch: Partial<FindState>) => {
+    stateRef.current = { ...stateRef.current, ...patch }
+    setState(stateRef.current)
   }
+  const [overlayScroll, setOverlayScroll] = useState<HTMLElement[]>([])
+  const overlayScrollRef = useRef(overlayScroll)
+  const setScroll = (next: HTMLElement[]) => {
+    overlayScrollRef.current = next
+    setOverlayScroll(next)
+  }
+  const optionsRef = useRef(opts)
+  optionsRef.current = opts
+  const input = useRef<HTMLInputElement | undefined>(undefined)
+  const overlayFrame = useRef<number | undefined>(undefined)
+  const mode = useRef<"highlights" | "overlay">("overlay")
+  const hits = useRef<Range[]>([])
+
   const clearOverlay = () => {
-    const el = opts.overlay()
+    const el = optionsRef.current.overlay()
     if (!el) return
-    if (overlayFrame !== undefined) {
-      cancelAnimationFrame(overlayFrame)
-      overlayFrame = undefined
+    if (overlayFrame.current !== undefined) {
+      cancelAnimationFrame(overlayFrame.current)
+      overlayFrame.current = undefined
     }
     el.innerHTML = ""
   }
   const renderOverlay = () => {
-    if (mode !== "overlay") {
+    if (mode.current !== "overlay") {
       clearOverlay()
       return
     }
-    const wrapper = opts.wrapper()
-    const overlay = opts.overlay()
+    const wrapper = optionsRef.current.wrapper()
+    const overlay = optionsRef.current.overlay()
     if (!wrapper || !overlay) return
     clearOverlay()
-    if (hits.length === 0) return
+    if (hits.current.length === 0) return
     const base = wrapper.getBoundingClientRect()
-    const currentIndex = index()
+    const currentIndex = stateRef.current.index
     const frag = document.createDocumentFragment()
-    for (let i = 0; i < hits.length; i++) {
-      const range = hits[i]
+    for (let i = 0; i < hits.current.length; i++) {
+      const range = hits.current[i]!
       const active = i === currentIndex
       for (const rect of Array.from(range.getClientRects())) {
         if (!rect.width || !rect.height) continue
@@ -166,47 +194,51 @@ export function createFileFind(opts: CreateFileFindOptions) {
     }
     overlay.appendChild(frag)
   }
-  function scheduleOverlay() {
-    if (mode !== "overlay") return
-    if (!open()) return
-    if (overlayFrame !== undefined) return
-    overlayFrame = requestAnimationFrame(() => {
-      overlayFrame = undefined
+  const scheduleOverlay = () => {
+    if (mode.current !== "overlay") return
+    if (!stateRef.current.open) return
+    if (overlayFrame.current !== undefined) return
+    overlayFrame.current = requestAnimationFrame(() => {
+      overlayFrame.current = undefined
       renderOverlay()
     })
   }
+  const clearOverlayScroll = () => {
+    if (overlayScrollRef.current.length === 0) return
+    setScroll([])
+  }
   const syncOverlayScroll = () => {
-    if (mode !== "overlay") return
-    const root = opts.getRoot()
+    if (mode.current !== "overlay") return
+    const root = optionsRef.current.getRoot()
     const next = root
       ? Array.from(root.querySelectorAll("[data-code]")).filter(
           (node): node is HTMLElement => node instanceof HTMLElement,
         )
       : []
-    const current = overlayScroll
-    if (next.length === current.length && next.every((el, i) => el === current[i])) return
-    clearOverlayScroll()
-    setOverlayScroll(next)
+    const mounted = overlayScrollRef.current
+    if (next.length === mounted.length && next.every((el, i) => el === mounted[i])) return
+    setScroll(next)
   }
   const clearFind = () => {
     clearHighlightFind()
     clearOverlay()
     clearOverlayScroll()
-    hits = []
-    setState("count", 0)
-    setState("index", 0)
+    hits.current = []
+    update({ count: 0, index: 0 })
   }
   const positionBar = () => {
     if (typeof window === "undefined") return
-    const wrapper = opts.wrapper()
+    const wrapper = optionsRef.current.wrapper()
     if (!wrapper) return
     const root = scrollParent(wrapper) ?? wrapper
     const rect = root.getBoundingClientRect()
     const title = parseFloat(getComputedStyle(root).getPropertyValue("--session-title-height"))
     const header = Number.isNaN(title) ? 0 : title
-    setState("pos", {
-      top: Math.round(rect.top) + header - 4,
-      right: Math.round(window.innerWidth - rect.right) + 8,
+    update({
+      pos: {
+        top: Math.round(rect.top) + header - 4,
+        right: Math.round(window.innerWidth - rect.right) + 8,
+      },
     })
   }
   const scan = (root: ShadowRoot, value: string) => {
@@ -240,12 +272,12 @@ export function createFileFind(opts: CreateFileFindOptions) {
         let hi = ends.length - 1
         while (lo < hi) {
           const mid = (lo + hi) >> 1
-          if (ends[mid] >= offset) hi = mid
+          if (ends[mid]! >= offset) hi = mid
           else lo = mid + 1
         }
-        const prev = lo === 0 ? 0 : ends[lo - 1]
+        const prev = lo === 0 ? 0 : ends[lo - 1]!
         return {
-          node: nodes[lo],
+          node: nodes[lo]!,
           offset: offset - prev,
         }
       }
@@ -291,28 +323,28 @@ export function createFileFind(opts: CreateFileFindOptions) {
     return true
   }
   const apply = (args?: { reset?: boolean; scroll?: boolean }) => {
-    if (!open()) return
-    const value = query().trim()
+    const state = stateRef.current
+    if (!state.open) return
+    const value = state.query.trim()
     if (!value) {
       clearFind()
       return
     }
-    const root = opts.getRoot()
+    const root = optionsRef.current.getRoot()
     if (!root) return
-    mode = supportsHighlights() ? "highlights" : "overlay"
+    mode.current = supportsHighlights() ? "highlights" : "overlay"
     const ranges = scan(root, value)
     const total = ranges.length
-    const desired = args?.reset ? 0 : index()
+    const desired = args?.reset ? 0 : state.index
     const currentIndex = total ? Math.min(desired, total - 1) : 0
-    hits = ranges
-    setState("count", total)
-    setState("index", currentIndex)
+    hits.current = ranges
+    update({ count: total, index: currentIndex })
     const active = ranges[currentIndex]
-    if (mode === "highlights") {
+    if (mode.current === "highlights") {
       clearOverlay()
       clearOverlayScroll()
       if (!setHighlights(ranges, currentIndex)) {
-        mode = "overlay"
+        mode.current = "overlay"
         clearHighlightFind()
         syncOverlayScroll()
         scheduleOverlay()
@@ -326,35 +358,36 @@ export function createFileFind(opts: CreateFileFindOptions) {
     scheduleOverlay()
   }
   const close = () => {
-    setState("open", false)
-    setState("query", "")
+    update({ open: false, query: "" })
     clearFind()
-    if (current === host) current = undefined
+    if (current === host.current) current = undefined
   }
   const focus = () => {
-    if (current && current !== host) current.close()
-    current = host
-    target = host
-    if (!open()) setState("open", true)
+    const self = host.current
+    if (current && current !== self) current.close()
+    current = self
+    target = self
+    if (!stateRef.current.open) update({ open: true })
     requestAnimationFrame(() => {
       apply({
         scroll: true,
       })
-      input?.focus()
-      input?.select()
+      input.current?.focus()
+      input.current?.select()
     })
   }
   const next = (dir: 1 | -1) => {
-    if (!open()) return
-    const total = count()
+    const state = stateRef.current
+    if (!state.open) return
+    const total = state.count
     if (total <= 0) return
-    const currentIndex = (index() + dir + total) % total
-    setState("index", currentIndex)
-    const active = hits[currentIndex]
+    const currentIndex = (state.index + dir + total) % total
+    update({ index: currentIndex })
+    const active = hits.current[currentIndex]
     if (!active) return
-    if (mode === "highlights") {
-      if (!setHighlights(hits, currentIndex)) {
-        mode = "overlay"
+    if (mode.current === "highlights") {
+      if (!setHighlights(hits.current, currentIndex)) {
+        mode.current = "overlay"
         apply({
           reset: true,
           scroll: true,
@@ -369,69 +402,88 @@ export function createFileFind(opts: CreateFileFindOptions) {
     scrollToRange(active)
     scheduleOverlay()
   }
-  const host: FindHost = {
-    element: opts.wrapper,
-    isOpen: () => open(),
-    next,
-    open: focus,
-    close,
+
+  // Every entry point the keyboard shortcuts and the bar call, so a listener installed once still reaches this render's
+  // closures.
+  const host = useRef<FindHost>(undefined)
+  if (host.current === undefined) {
+    host.current = {
+      element: () => optionsRef.current.wrapper(),
+      isOpen: () => stateRef.current.open,
+      next: (dir) => latest.current.next(dir),
+      open: () => latest.current.focus(),
+      close: () => latest.current.close(),
+    }
   }
+  const latest = useRef({ next, focus, close, apply, scheduleOverlay, positionBar, clearOverlay, clearOverlayScroll })
+  latest.current = { next, focus, close, apply, scheduleOverlay, positionBar, clearOverlay, clearOverlayScroll }
+
+  // A match marker scrolls with its code block, so the overlay is redrawn when one of those scrolls.
   useEffect(() => {
-    for (const el of overlayScroll)
-      makeEventListener(el, "scroll", scheduleOverlay, {
-        passive: true,
-      })
+    const redraw = () => latest.current.scheduleOverlay()
+    for (const el of overlayScroll) el.addEventListener("scroll", redraw, { passive: true })
+    return () => {
+      for (const el of overlayScroll) el.removeEventListener("scroll", redraw)
+    }
   }, [overlayScroll])
+
   useEffect(() => {
-    mode = supportsHighlights() ? "highlights" : "overlay"
+    const self = host.current!
+    mode.current = supportsHighlights() ? "highlights" : "overlay"
     installShortcuts()
-    hosts.add(host)
-    if (!target) target = host
-    useEffect(() => {
-      return () => {
-        hosts.delete(host)
-        if (current === host) {
-          current = undefined
-          clearHighlightFind()
-        }
-        if (target === host) target = undefined
+    hosts.add(self)
+    if (!target) target = self
+    return () => {
+      hosts.delete(self)
+      if (current === self) {
+        current = undefined
+        clearHighlightFind()
       }
-    }, [])
+      if (target === self) target = undefined
+    }
   }, [])
+
+  // While the bar is open it follows the viewer's box: the window resizing, or the scroll container reflowing.
+  const isOpen = state.open
   useEffect(() => {
-    if (!open()) return
-    const update = () => positionBar()
+    if (!isOpen) return
+    const update = () => latest.current.positionBar()
     requestAnimationFrame(update)
-    makeEventListener(window, "resize", update, {
-      passive: true,
-    })
-    const wrapper = opts.wrapper()
-    if (!wrapper) return
-    const root = scrollParent(wrapper) ?? wrapper
-    createResizeObserver(root, update)
-  }, [])
+    window.addEventListener("resize", update, { passive: true })
+    const wrapper = optionsRef.current.wrapper()
+    const root = wrapper ? (scrollParent(wrapper) ?? wrapper) : undefined
+    const observer = root ? new ResizeObserver(() => update()) : undefined
+    if (root) observer!.observe(root)
+    return () => {
+      window.removeEventListener("resize", update)
+      observer?.disconnect()
+    }
+  }, [isOpen])
+
   useEffect(() => {
     return () => {
-      clearOverlayScroll()
-      clearOverlay()
-      if (current === host) {
+      const pending = latest.current
+      if (overlayFrame.current !== undefined) cancelAnimationFrame(overlayFrame.current)
+      pending.clearOverlay()
+      pending.clearOverlayScroll()
+      if (current === host.current) {
         current = undefined
         clearHighlightFind()
       }
     }
   }, [])
+
   return {
-    open,
-    query,
-    count,
-    index,
-    pos,
-    setInput: (el: HTMLInputElement) => {
-      input = el
+    open: state.open,
+    query: state.query,
+    count: state.count,
+    index: state.index,
+    pos: state.pos,
+    setInput: (el: HTMLInputElement | null) => {
+      input.current = el ?? undefined
     },
     setQuery: (value: string) => {
-      setState("query", value)
-      setState("index", 0)
+      update({ query: value, index: 0 })
       apply({
         reset: true,
         scroll: true,
@@ -442,13 +494,13 @@ export function createFileFind(opts: CreateFileFindOptions) {
     next,
     refresh: (args?: { reset?: boolean; scroll?: boolean }) => apply(args),
     onPointerDown: () => {
-      target = host
-      opts.wrapper()?.focus({
+      target = host.current
+      optionsRef.current.wrapper()?.focus({
         preventScroll: true,
       })
     },
     onFocus: () => {
-      target = host
+      target = host.current
     },
     onInputKeyDown: (event: KeyboardEvent) => {
       if (event.key === "Escape") {

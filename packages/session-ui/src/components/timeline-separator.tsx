@@ -1,5 +1,6 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
+import type { CSSProperties } from "react"
 import { ProviderIcon } from "@aicraft/ui/provider-icon"
 import { Tooltip } from "@aicraft/ui/tooltip"
 export function TimelineSeparator(props: {
@@ -15,10 +16,7 @@ export function TimelineSeparator(props: {
     <bdi
       data-slot="session-timeline-notice-label"
       dir="auto"
-      className="block truncate"
-      className={clsx({
-        "shrink-0": !!props.value,
-      })}
+      className={clsx("block truncate", { "shrink-0": !!props.value })}
       title={props.tooltip ? undefined : props.label}
     >
       {props.label}
@@ -28,9 +26,11 @@ export function TimelineSeparator(props: {
     <div className="flex h-8 w-full items-center gap-3 text-v2-text-text-faint">
       <span
         className="h-px min-w-0 flex-1"
-        style={{
-          "background-image": gradient,
-        }}
+        style={
+          {
+            backgroundImage: gradient,
+          } as CSSProperties
+        }
       />
       <span className="flex min-w-0 items-center gap-1 text-[15px] font-[400] leading-text-compact tracking-[-0.04px]">
         {props.providerID && (
@@ -69,9 +69,11 @@ export function TimelineSeparator(props: {
       </span>
       <span
         className="h-px min-w-0 flex-1 -scale-x-100"
-        style={{
-          "background-image": gradient,
-        }}
+        style={
+          {
+            backgroundImage: gradient,
+          } as CSSProperties
+        }
       />
     </div>
   )

@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import type { IconName } from "@aicraft/ui/icons/catalog"
-import { createContext, useContext } from "react"
+import { createContext, useContext, useMemo } from "react"
 import { ParentProps } from "@aicraft/ui/react"
 export type ReadMarkdownImage = (path: string, signal: AbortSignal) => Promise<Blob | undefined>
 
@@ -59,7 +59,7 @@ export type MarkdownCodeBlocks = {
   /** The buttons for a language, in order. Reactive. */
   readonly actions: (language: string) => readonly MarkdownCodeAction[]
 }
-const context = createContext<{
+type MarkdownHandlers = {
   readonly readImage?: ReadMarkdownImage
   readonly openLocalFile?: OpenMarkdownLocalFile
   readonly localFileExists?: MarkdownLocalFileExists
@@ -68,7 +68,10 @@ const context = createContext<{
   readonly openProject?: (directory: string) => void
   readonly projectExists?: (directory: string) => boolean
   readonly codeBlocks?: MarkdownCodeBlocks
-}>()
+}
+
+// Undefined outside a provider, so `useMarkdown()` can distinguish "no handlers" from "inherits the parent's".
+const context = createContext<MarkdownHandlers | undefined>(undefined)
 export function MarkdownProvider(
   props: ParentProps<{
     readImage?: ReadMarkdownImage
@@ -83,36 +86,24 @@ export function MarkdownProvider(
   }>,
 ) {
   const parent = useMarkdown()
+  const { readImage, openLocalFile, localFileExists, openSession, sessionTitle, openProject, projectExists } = props
+  // Handlers the provider sets win; the rest fall through to the enclosing provider's, so a nested provider overrides
+  // one handler without dropping the others.
+  const value = useMemo<MarkdownHandlers>(
+    () => ({
+      readImage,
+      openLocalFile,
+      localFileExists: localFileExists ?? parent?.localFileExists,
+      openSession: openSession ?? parent?.openSession,
+      sessionTitle: sessionTitle ?? parent?.sessionTitle,
+      openProject: openProject ?? parent?.openProject,
+      projectExists: projectExists ?? parent?.projectExists,
+      codeBlocks: props.codeBlocks === false ? undefined : (props.codeBlocks ?? parent?.codeBlocks),
+    }),
+    [readImage, openLocalFile, localFileExists, openSession, sessionTitle, openProject, projectExists, props.codeBlocks, parent],
+  )
   return (
-    <context.Provider
-      value={{
-        get readImage() {
-          return props.readImage
-        },
-        get openLocalFile() {
-          return props.openLocalFile
-        },
-        get localFileExists() {
-          return props.localFileExists ?? parent?.localFileExists
-        },
-        get openSession() {
-          return props.openSession ?? parent?.openSession
-        },
-        get sessionTitle() {
-          return props.sessionTitle ?? parent?.sessionTitle
-        },
-        get openProject() {
-          return props.openProject ?? parent?.openProject
-        },
-        get projectExists() {
-          return props.projectExists ?? parent?.projectExists
-        },
-        get codeBlocks() {
-          if (props.codeBlocks === false) return undefined
-          return props.codeBlocks ?? parent?.codeBlocks
-        },
-      }}
-    >
+    <context.Provider value={value}>
       {props.children}
     </context.Provider>
   )

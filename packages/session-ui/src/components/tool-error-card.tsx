@@ -1,6 +1,5 @@
 /** @jsxImportSource react */
-import { ComponentProps, useEffect, useMemo } from "react"
-import { createStore, mutate, snapshot } from "@aicraft/ui/state"
+import { ComponentProps, useEffect, useMemo, useRef, useState } from "react"
 import { Card, CardDescription } from "@aicraft/ui/card"
 import { Collapsible } from "@aicraft/ui/collapsible"
 import { Icon } from "@aicraft/ui/icon"
@@ -8,6 +7,7 @@ import { IconButton } from "@aicraft/ui/icon-button"
 import { Tooltip } from "@aicraft/ui/tooltip"
 import { useI18n } from "@aicraft/ui/context/i18n"
 import { createDisclosure } from "./disclosure"
+
 export interface ToolErrorCardProps extends Omit<ComponentProps<typeof Card>, "children" | "variant"> {
   tool: string
   error: string
@@ -17,14 +17,15 @@ export interface ToolErrorCardProps extends Omit<ComponentProps<typeof Card>, "c
   onOpenChange?: (open: boolean) => void
   subtitle?: string
   href?: string
-  onSubtitleClick?: (event: MouseEvent) => void
+  onSubtitleClick?: (event: globalThis.MouseEvent) => void
 }
+
 export function ToolErrorCard({
   tool,
   error,
   title,
   defaultOpen,
-  open,
+  open: controlledOpen,
   onOpenChange,
   subtitle,
   href,
@@ -32,27 +33,25 @@ export function ToolErrorCard({
   ...rest
 }: ToolErrorCardProps) {
   const i18n = useI18n()
-  const store = createStore({
-    copied: false,
-    clipped: false,
-  })
+  const [copied, setCopied] = useState(false)
+  const [clipped, setClipped] = useState(false)
   const disclosure = createDisclosure({
-    open: () => props.open,
-    defaultOpen: () => props.defaultOpen ?? false,
-    onOpenChange: (open) => props.onOpenChange?.(open),
+    open: controlledOpen,
+    defaultOpen,
+    onOpenChange,
   })
   const open = disclosure.open
-  const copied = () => snapshot(store).copied
-  let subtitle: HTMLSpanElement | undefined
+  const subtitleRef = useRef<HTMLSpanElement>(null)
 
   // Measured in the collapsed layout: a clipped subtitle moves from the one-line header into the open body.
   const measure = () => {
-    if (!subtitle) return
-    mutate(store, (d) => { d.clipped = subtitle.textContent!.includes("\n") || subtitle.scrollWidth > subtitle.clientWidth })
+    const element = subtitleRef.current
+    if (!element) return
+    setClipped(element.textContent!.includes("\n") || element.scrollWidth > element.clientWidth)
   }
   useEffect(() => {
-    if (open()) measure()
-  }, [])
+    if (open) measure()
+  }, [open])
   const setOpen = (value: boolean) => {
     if (value) measure()
     disclosure.setOpen(value)
@@ -79,54 +78,28 @@ export function ToolErrorCard({
     if (!key) return tool
     if (!key.includes(".")) return key
     return i18n.t(key)
-  }, [])
-  const cleaned = useMemo(() => error.replace(/^Error:\s*/, "").trim(), [])
+  }, [title, tool, i18n])
+  const cleaned = useMemo(() => error.replace(/^Error:\s*/, "").trim(), [error])
   const tail = useMemo(() => {
-    const value = cleaned
     const prefix = `${tool} `
-    if (value.startsWith(prefix)) return value.slice(prefix.length)
-    return value
-  }, [cleaned])
+    if (cleaned.startsWith(prefix)) return cleaned.slice(prefix.length)
+    return cleaned
+  }, [cleaned, tool])
   const summary = useMemo(() => {
     const head = (tail.split(": ")[0] ?? "").trim()
     if (!head) return i18n.t("ui.toolErrorCard.failed")
     return head[0].toUpperCase() + head.slice(1)
-  }, [tail])
+  }, [tail, i18n])
   const copy = async () => {
-    const text = cleaned
-    if (!text) return
-    await navigator.clipboard.writeText(text)
-    mutate(store, (d) => { d.copied = true })
-    setTimeout(() => mutate(store, (d) => { d.copied = false }), 2000)
+    if (!cleaned) return
+    await navigator.clipboard.writeText(cleaned)
+    setCopied(true)
+    setTimeout(() => setCopied(false), 2000)
   }
-  const copyButton = () => (
-    <Tooltip
-      appearance="compact"
-      value={copied() ? i18n.t("ui.message.copied") : i18n.t("ui.toolErrorCard.copyError")}
-      placement="top"
-      gutter={4}
-    >
-      <IconButton
-        icon={<Icon name={copied() ? "check" : "copy"} />}
-        size="normal"
-        variant="ghost"
-        onMouseDown={(e) => e.preventDefault()}
-        onClick={(e) => {
-          e.stopPropagation()
-          void copy()
-        }}
-        aria-label={copied() ? i18n.t("ui.message.copied") : i18n.t("ui.toolErrorCard.copyError")}
-      />
-    </Tooltip>
-  )
+  const copyLabel = copied ? i18n.t("ui.message.copied") : i18n.t("ui.toolErrorCard.copyError")
   return (
-    <Card {...rest} data-kind="tool-error-card" data-tool={tool} data-open={open() ? "true" : "false"} variant="error">
-      <Collapsible
-        className="tool-collapsible"
-        data-open={open() ? "true" : "false"}
-        open={open()}
-        onOpenChange={setOpen}
-      >
+    <Card {...rest} data-kind="tool-error-card" data-tool={tool} data-open={open ? "true" : "false"} variant="error">
+      <Collapsible className="tool-collapsible" data-open={open ? "true" : "false"} open={open} onOpenChange={setOpen}>
         <Collapsible.Trigger>
           <div data-component="tool-trigger">
             <div data-slot="basic-tool-tool-trigger-content">
@@ -138,25 +111,25 @@ export function ToolErrorCard({
                   <div data-slot="basic-tool-tool-info-main">
                     <span data-slot="basic-tool-tool-title">{name}</span>
                     {subtitle &&
-                      (href || !(open() && snapshot(store).clipped)) &&
+                      (href || !(open && clipped)) &&
                       (href ? (
                         <a
                           data-slot="basic-tool-tool-subtitle"
                           className="clickable subagent-link"
-                          href={href!}
+                          href={href}
                           onClick={(event) => {
                             event.stopPropagation()
-                            onSubtitleClick?.(event)
+                            onSubtitleClick?.(event.nativeEvent)
                           }}
                         >
                           {subtitle}
                         </a>
                       ) : (
-                        <span ref={subtitle} data-slot="basic-tool-tool-subtitle">
+                        <span ref={subtitleRef} data-slot="basic-tool-tool-subtitle">
                           {subtitle}
                         </span>
                       ))}
-                    {!open() && <span data-slot="tool-error-card-summary">{summary}</span>}
+                    {!open && <span data-slot="tool-error-card-summary">{summary}</span>}
                   </div>
                 </div>
               </div>
@@ -166,8 +139,24 @@ export function ToolErrorCard({
         </Collapsible.Trigger>
         <Collapsible.Content>
           <div data-slot="tool-error-card-content">
-            {open() && <div data-slot="tool-error-card-copy">{copyButton()}</div>}
-            {snapshot(store).clipped && subtitle && <p data-slot="tool-error-card-subtitle">{snapshot(store).clipped && subtitle}</p>}
+            {open && (
+              <div data-slot="tool-error-card-copy">
+                <Tooltip appearance="compact" value={copyLabel} placement="top" gutter={4}>
+                  <IconButton
+                    icon={<Icon name={copied ? "check" : "copy"} />}
+                    size="normal"
+                    variant="ghost"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      void copy()
+                    }}
+                    aria-label={copyLabel}
+                  />
+                </Tooltip>
+              </div>
+            )}
+            {clipped && subtitle && <p data-slot="tool-error-card-subtitle">{subtitle}</p>}
             <CardDescription>{cleaned}</CardDescription>
           </div>
         </Collapsible.Content>

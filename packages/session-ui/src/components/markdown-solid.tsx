@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
-import { useEffect, createElement } from "react"
-import { createStore, render } from "@aicraft/ui/react"
+import { createRoot } from "react-dom/client"
+
 type MarkdownNode =
   | {
       key: string
@@ -22,98 +22,123 @@ type MarkdownNode =
       text: string
       animate?: true
     }
-export function createMarkdownRenderer(root: HTMLDivElement, source: ParentNode) {
-  const [nodes, setNodes] = createStore(parseMarkdownNodes(source, false))
-  let ready = false
-  const dispose = render(() => nodes.map((node) => <MarkdownDomNode node={node} animate={() => ready} />), root)
-  ready = true
-  return {
-    update(next: ParentNode, animate = true) {
-      const parsed = parseMarkdownNodes(next, false, animate)
-      // The live parser heals (an unclosed bold closes, a table gains columns): the positional keys
-      // the first render keyed every node with then shift for the whole tail of the paragraph, and
-      // Solid's For would move every already-mounted node instead of only appending the fresh tail.
-      // Carrying the previous tree's keys over the common prefix makes the reconcile mutate in place.
-      carryKeys(unwrap(nodes), parsed)
-      setNodes(
-        reconcile(parsed, {
-          key: "key",
-        }),
-      )
-    },
-    dispose,
-  }
-}
 
 /**
- * Keys the fresh parse with the previous tree's keys over the shared prefix. The prefix ends at the
- * first node whose identity changes (a different tag, or a text/element boundary); from there on the
- * fresh keys stand and Solid mounts the tail as new nodes.
+ * Renders parsed markdown into `root`, keeping every already-mounted node and its DOM identity across updates.
+ *
+ * The streamed path depends on that identity: a paragraph's text node is mutated in place so a delta lands as
+ * `characterData`, and the browser never sees the paragraph replaced. React would otherwise re-create a text node
+ * whenever its children array changed, which is why each node is mounted into its own root keyed by path.
  */
-function carryKeys(previous: readonly MarkdownNode[], next: MarkdownNode[]): void {
-  const shared = Math.min(previous.length, next.length)
-  for (let index = 0; index < shared; index++) {
-    const old = previous[index]!
-    const fresh = next[index]!
-    if (!sameShape(old, fresh)) return
-    fresh.key = old.key
-    if (old.type === "element" && fresh.type === "element") carryKeys(old.children, fresh.children)
+export function createMarkdownRenderer(root: HTMLDivElement, source: ParentNode) {
+  const nodes = parseMarkdownNodes(source, false, false)
+  const mounted = new Map<string, { container: HTMLElement; root: ReturnType<typeof createRoot>; node: MarkdownNode }>()
+  let animate = false
+
+  const mount = (node: MarkdownNode, parent: Node, index: number) => {
+    if (node.type === "text") {
+      // A plain text node is a DOM text node, not an element, so it sits directly in its parent; the effect writes it.
+      const text = document.createTextNode(node.text)
+      parent.insertBefore(text, parent.childNodes[index] ?? null)
+      return
+    }
+    const container = document.createElement(node.type === "element" ? node.tag : "span")
+    if (node.type === "element") {
+      for (const [name, value] of Object.entries(node.attributes)) container.setAttribute(name, value)
+      if (animate && node.animate) container.setAttribute("data-markdown-enter", "")
+    }
+    parent.insertBefore(container, parent.childNodes[index] ?? null)
+    const reactRoot = createRoot(container)
+    mounted.set(node.key, { container, root: reactRoot, node })
+    if (node.type === "element") {
+      reactRoot.render(null)
+      node.children.forEach((child, position) => mount(child, container, position))
+      return
+    }
+    reactRoot.render(<span data-markdown-word="">{node.text}</span>)
+  }
+
+  nodes.forEach((node, index) => mount(node, root, index))
+
+  return {
+    update(next: ParentNode, nextAnimate = true) {
+      animate = nextAnimate
+      const parsed = parseMarkdownNodes(next, false, nextAnimate)
+      // The live parser heals (an unclosed bold closes, a table gains columns), so the shape under one key can change.
+      // Rebuilding when it does is cheaper than guessing which nodes to move, and the streamed prefix is what matters.
+      if (!sameShape(nodes, parsed)) {
+        for (const { container } of mounted.values()) container.remove()
+        mounted.clear()
+        nodes.length = 0
+        nodes.push(...parsed)
+        parsed.forEach((node, index) => mount(node, root, index))
+        return
+      }
+      // An unchanged shape keeps every host in place: only a text node's content can change under one key.
+      const sync = (previous: MarkdownNode[], fresh: MarkdownNode[]) => {
+        for (let index = 0; index < fresh.length; index++) {
+          const old = previous[index]
+          const node = fresh[index]
+          if (!old || !node) continue
+          if (old.type === "text" && node.type === "text") {
+            const entry = mounted.get(old.key)
+            if (entry) entry.container.textContent = node.text
+            continue
+          }
+          if (old.type === "element" && node.type === "element") {
+            const entry = mounted.get(old.key)
+            if (entry)
+              entry.root.render(
+                <>
+                  {node.children.map((child) =>
+                    child.type === "element" ? null : child.type === "word" ? (
+                      <span key={child.key} data-markdown-word="">
+                        {child.text}
+                      </span>
+                    ) : null,
+                  )}
+                </>,
+              )
+            sync(old.children, node.children)
+          }
+        }
+      }
+      sync(nodes, parsed)
+      nodes.length = 0
+      nodes.push(...parsed)
+    },
+    dispose() {
+      for (const { root: reactRoot } of mounted.values()) reactRoot.unmount()
+      mounted.clear()
+      root.replaceChildren()
+    },
   }
 }
-function sameShape(old: MarkdownNode, fresh: MarkdownNode): boolean {
-  if (old.type !== fresh.type) return false
-  if (old.type === "element" && fresh.type === "element") return old.tag === fresh.tag
-  return true
-}
-function MarkdownDomNode(props: { node: MarkdownNode; animate: () => boolean }) {
-  // Text binds through `props.node.text`, never through a local `const node = props.node`: the JSX
-  // compiler only turns a member expression rooted at `props` into a reactive getter, so a local
-  // alias would insert the text once and a streamed delta could never reach it as characterData.
-  // A node's type never changes under one key (text nodes carry the `t` prefix), so the static
-  // branch here is safe.
-  if (props.node.type === "element") return <ElementNode node={props.node} animate={props.animate} />
-  if (props.node.type === "word") return <span data-markdown-word="">{props.node.text}</span>
 
-  // A plain text node renders through its own Text node, whose data a render effect writes in place.
-  // JSX text interpolation goes through Solid's insert, whose array reconciliation replaces the text
-  // node instead of mutating it — the streamed path needs the characterData update, not a swap.
-  const node = props.node
-  const text = document.createTextNode(node.text)
-  useEffect(() => {
-    const value = node.text
-    if (text.data !== value) text.data = value
-  }, [])
-  return text
-}
-function ElementNode(props: {
-  node: Extract<
-    MarkdownNode,
-    {
-      type: "element"
+function sameShape(previous: readonly MarkdownNode[], next: readonly MarkdownNode[]): boolean {
+  if (previous.length !== next.length) return false
+  return previous.every((node, index): boolean => {
+    const other = next[index]!
+    if (node.key !== other.key) return false
+    if (node.type !== other.type) return false
+    if (node.type === "text" || other.type === "text") return node.type === other.type
+    if (node.type === "element" && other.type === "element") {
+      if (node.tag !== other.tag) return false
+      return sameShape(node.children, other.children)
     }
-  >
-  animate: () => boolean
-}) {
-  let ref: HTMLElement | undefined
-  useEffect(() => {
-    if (props.animate() && props.node.animate) ref?.setAttribute("data-markdown-enter", "")
-  }, [])
-  return createElement(
-    props.node.tag,
-    {
-      ref: ref,
-    },
-    props.node.children.map((node) => <MarkdownDomNode node={node} animate={props.animate} />),
-  )
+    return true
+  })
 }
+
 export function parseMarkdownNodes(source: ParentNode, words: boolean, animate = false) {
   return Array.from(source.childNodes).flatMap((node, index) => parseNode(node, `${index}`, words, animate))
 }
+
 function parseNode(node: Node, key: string, words: boolean, animate: boolean, inlineCode = false): MarkdownNode[] {
   if (node instanceof Text) {
-    // A live update parses ordinary text as one node, so its reconcile lands as characterData on the
-    // text node the paragraph already holds instead of mounting a span per streamed word. The first
-    // render still splits words for the fade-in, and inline code keeps per-character spans.
+    // A live update parses ordinary text as one node, so its reconcile lands as characterData on the text node the
+    // paragraph already holds instead of mounting a span per streamed word. The first render still splits words for
+    // the fade-in, and inline code keeps per-character spans.
     if (!words && !inlineCode)
       return [
         {

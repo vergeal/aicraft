@@ -1,4 +1,5 @@
 /** @jsxImportSource react */
+import { useState, type CSSProperties } from "react"
 import type { SiteIconMode } from "./experiment"
 
 // The project avatar colours, so a site's tile reads like the rest of the app's letter tiles in light and dark.
@@ -9,18 +10,24 @@ const failed = new Set<string>()
 
 /** A site's letter tile, or with `site` its own favicon over the tile, falling back to the letter if that fails. */
 export function SiteIcon(props: { site: string; host: string; mode: SiteIconMode }) {
-  const [state, setState] = useState<"loading" | "loaded" | "failed">(failed.has(props.host) ? "failed" : "loading")
-  const favicon = () => props.mode === "site" && state !== "failed"
+  const [state, setState] = useState<"loading" | "loaded" | "failed">(() =>
+    failed.has(props.host) ? "failed" : "loading",
+  )
+  // A tile whose host changed to one that already failed shows its letter without waiting for a request.
+  const failedForHost = failed.has(props.host)
+  const showFavicon = props.mode === "site" && !failedForHost && state !== "failed"
   return (
     <span
       data-component="site-icon"
-      data-state={favicon() ? state : undefined}
+      data-state={showFavicon ? state : undefined}
       aria-hidden="true"
-      style={{
-        "--site-icon-bg": `var(--v2-avatar-bg-${colors[hash(props.site) % colors.length]})`,
-      }}
+      style={
+        {
+          "--site-icon-bg": `var(--v2-avatar-bg-${colors[hash(props.site) % colors.length]})`,
+        } as CSSProperties
+      }
     >
-      {favicon() ? (
+      {showFavicon ? (
         <img
           data-slot="site-icon-image"
           src={`https://${props.host}/favicon.ico`}

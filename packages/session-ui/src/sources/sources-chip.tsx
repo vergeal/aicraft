@@ -2,7 +2,7 @@
 import { useI18n } from "@aicraft/ui/context/i18n"
 import { Icon } from "@aicraft/ui/icon"
 import { frameLoop, prefersReducedMotion, Spring } from "@aicraft/ui/motion"
-import { useEffect, useMemo } from "react"
+import { useEffect, useMemo, useRef } from "react"
 import { sourcesFade, type SiteIconMode } from "./experiment"
 import { SiteIcon } from "./site-icon"
 import type { TurnSources } from "./sources"
@@ -12,17 +12,20 @@ import type { TurnSources } from "./sources"
  */
 export function SourcesChip(props: { sources: TurnSources; icons: SiteIconMode; appear: boolean; onOpen: () => void }) {
   const i18n = useI18n()
-  let button: HTMLButtonElement | undefined
+  const button = useRef<HTMLButtonElement>(null)
   const sites = useMemo(
     () =>
       props.sources.sources
         .filter((source, index, all) => all.findIndex((item) => item.site === source.site) === index)
         .slice(0, 3),
-    [],
+    [props.sources.sources],
   )
+  // The fade follows the element rather than the first mount: `appear` turns true when the turn finishes, and the chip
+  // may have been rendered before that.
   useEffect(() => {
-    if (!props.appear || !button) return
-    const el = button
+    if (!props.appear) return
+    const el = button.current
+    if (!el) return
     const spring = Spring.fromDuration(
       0,
       prefersReducedMotion()
@@ -34,20 +37,18 @@ export function SourcesChip(props: { sources: TurnSources; icons: SiteIconMode; 
     )
     spring.set(1)
     el.style.opacity = "0"
-    useEffect(() => {
-      return frameLoop.add((dt) => {
-        el.style.opacity = String(spring.step(dt))
-        if (!spring.resting) return true
-        el.style.opacity = ""
-        return false
-      })
-    }, [])
-  }, [])
+    return frameLoop.add((dt) => {
+      el.style.opacity = String(spring.step(dt))
+      if (!spring.resting) return true
+      el.style.opacity = ""
+      return false
+    })
+  }, [props.appear])
   return (
     <button ref={button} type="button" data-component="sources-chip" onClick={() => props.onOpen()}>
       <span data-slot="sources-chip-icons">
         {props.sources.sources.length > 0 ? (
-          sites.map((source) => <SiteIcon site={source.site} host={source.host} mode={props.icons} />)
+          sites.map((source) => <SiteIcon key={source.site} site={source.site} host={source.host} mode={props.icons} />)
         ) : (
           <Icon name="globe" size="small" />
         )}

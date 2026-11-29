@@ -1,7 +1,8 @@
 /** @jsxImportSource react */
-import { useEffect, useMemo } from "react"
-import { createStore } from "@aicraft/ui/react"
+import { useEffect, useRef, useState } from "react"
 import { TextShimmer } from "@aicraft/ui/text-shimmer"
+
+/** The characters both texts share at the start, and each one's remainder. */
 function common(active: string, done: string) {
   const a = Array.from(active)
   const b = Array.from(done)
@@ -13,10 +14,16 @@ function common(active: string, done: string) {
     done: b.slice(i).join(""),
   }
 }
+
 function contentWidth(el: HTMLSpanElement | undefined) {
   if (!el) return
   return `${Math.ceil(el.getBoundingClientRect().width)}px`
 }
+
+/**
+ * The status line of a running tool: while it runs only the active text shows, and on completion the text it shares
+ * with the done text stays put while the tails swap, measured so the row does not jump.
+ */
 export function ToolStatusTitle(props: {
   active: boolean
   activeText: string
@@ -24,91 +31,74 @@ export function ToolStatusTitle(props: {
   class?: string
   split?: boolean
 }) {
-  const split = useMemo(() => common(props.activeText, props.doneText), [])
-  const suffix = useMemo(
-    () => (props.split ?? true) && prefix.length >= 2 && active.length > 0 && done.length > 0,
-    [split],
-  )
-  const prefixLen = useMemo(() => Array.from(prefix).length, [split])
-  const activeTail = useMemo(() => (suffix ? active : props.activeText), [suffix, split])
-  const doneTail = useMemo(() => (suffix ? done : props.doneText), [suffix, split])
-  const [state, setState] = createStore({
-    active: props.active,
-    animating: false,
-    width: undefined as string | undefined,
-  })
-  const width = () => state.width
-  const active = () => state.active
-  const animating = () => state.animating
-  let activeRef: HTMLSpanElement | undefined
-  let doneRef: HTMLSpanElement | undefined
-  let widthRef: HTMLSpanElement | undefined
-  let frame: number | undefined
-  let finishTimer: ReturnType<typeof setTimeout> | undefined
+  const split = common(props.activeText, props.doneText)
+  const suffix = (props.split ?? true) && split.prefix.length >= 2 && split.active.length > 0 && split.done.length > 0
+  const prefixLen = Array.from(split.prefix).length
+  const activeTail = suffix ? split.active : props.activeText
+  const doneTail = suffix ? split.done : props.doneText
+  const [animating, setAnimating] = useState(false)
+  const [width, setWidth] = useState<string | undefined>(undefined)
+  const activeRef = useRef<HTMLSpanElement>(null)
+  const doneRef = useRef<HTMLSpanElement>(null)
+  const widthRef = useRef<HTMLSpanElement>(null)
+  const frame = useRef<number | undefined>(undefined)
+  const finishTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+
   const finish = () => {
-    if (frame !== undefined) cancelAnimationFrame(frame)
-    if (finishTimer !== undefined) clearTimeout(finishTimer)
-    frame = undefined
-    finishTimer = undefined
-    setState("animating", false)
-    setState("width", undefined)
+    if (frame.current !== undefined) cancelAnimationFrame(frame.current)
+    if (finishTimer.current !== undefined) clearTimeout(finishTimer.current)
+    frame.current = undefined
+    finishTimer.current = undefined
+    setAnimating(false)
+    setWidth(undefined)
   }
-  const animate = () => {
-    const first = contentWidth(widthRef)
-    const next = props.active
-    finish()
-    setState("active", next)
+
+  // Measured before the swap: the width the row has now is where the new text animates from.
+  const first = contentWidth(widthRef.current ?? undefined)
+  const previous = useRef<string | undefined>(undefined)
+  useEffect(() => {
+    // The first render only records what it started with; the animation belongs to a change.
+    if (previous.current === undefined) {
+      previous.current = props.active ? props.activeText : props.doneText
+      return
+    }
     if (!first) return
-    setState("animating", true)
-    setState("width", first)
-    frame = requestAnimationFrame(() => {
-      frame = undefined
-      const last = contentWidth(next ? activeRef : doneRef)
+    setAnimating(true)
+    setWidth(first)
+    frame.current = requestAnimationFrame(() => {
+      frame.current = undefined
+      const last = contentWidth((props.active ? activeRef.current : doneRef.current) ?? undefined)
       if (!last) {
         finish()
         return
       }
-      if (first !== last) setState("width", last)
-      finishTimer = setTimeout(finish, 600)
+      if (first !== last) setWidth(last)
+      finishTimer.current = setTimeout(finish, 600)
     })
-  }
-  useEffect(
-    on([() => props.active, activeTail, doneTail], () => animate(), {
-      defer: true,
-    }),
-  )
-  useEffect(() => {
-    return () => {
-      finish()
-    }
-  }, [])
+  }, [props.active, activeTail, doneTail])
+
+  useEffect(() => finish, [])
   return (
     <span
       data-component="tool-status-title"
-      data-active={active() ? "true" : "false"}
-      data-ready={animating() ? "true" : "false"}
+      data-active={props.active ? "true" : "false"}
+      data-ready={animating ? "true" : "false"}
       data-mode={suffix ? "suffix" : "swap"}
       className={props.class}
-      aria-label={active() ? props.activeText : props.doneText}
+      aria-label={props.active ? props.activeText : props.doneText}
     >
       {suffix ? (
         <span data-slot="tool-status-suffix">
           <span data-slot="tool-status-prefix">
-            <TextShimmer text={prefix} active={active()} offset={0} />
+            <TextShimmer text={split.prefix} active={props.active} offset={0} />
           </span>
-          <span
-            data-slot="tool-status-tail"
-            ref={widthRef}
-            style={{
-              width: width(),
-            }}
-          >
-            {(animating() || active()) && (
+          <span data-slot="tool-status-tail" ref={widthRef} style={{ width }}>
+            {(animating || props.active) && (
               <span data-slot="tool-status-active" ref={activeRef}>
-                <TextShimmer text={activeTail} active={active()} offset={prefixLen} />
+                <TextShimmer text={activeTail} active={props.active} offset={prefixLen} />
               </span>
             )}
-            {(animating() || !active()) && (
+            {(animating || !props.active) && (
               <span data-slot="tool-status-done" ref={doneRef}>
                 <TextShimmer text={doneTail} active={false} offset={prefixLen} />
               </span>
@@ -116,19 +106,13 @@ export function ToolStatusTitle(props: {
           </span>
         </span>
       ) : (
-        <span
-          data-slot="tool-status-swap"
-          ref={widthRef}
-          style={{
-            width: width(),
-          }}
-        >
-          {(animating() || active()) && (
+        <span data-slot="tool-status-swap" ref={widthRef} style={{ width }}>
+          {(animating || props.active) && (
             <span data-slot="tool-status-active" ref={activeRef}>
-              <TextShimmer text={activeTail} active={active()} offset={0} />
+              <TextShimmer text={activeTail} active={props.active} offset={0} />
             </span>
           )}
-          {(animating() || !active()) && (
+          {(animating || !props.active) && (
             <span data-slot="tool-status-done" ref={doneRef}>
               <TextShimmer text={doneTail} active={false} offset={0} />
             </span>

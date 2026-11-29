@@ -1,6 +1,5 @@
 /** @jsxImportSource react */
 import { motionTuning } from "@aicraft/ui/motion-tuning"
-import { createStore } from "@aicraft/ui/react"
 export type SiteIconMode = "letters" | "site"
 const enabled = motionTuning.toggle("sources.enabled", {
   label: "Enabled",
@@ -70,16 +69,17 @@ export const sourcesExpand = motionTuning.spring("sources.expand", {
     },
   },
 })
-const [state, setState] = createStore({
-  enabled: enabled(),
-  icons: icons(),
-})
-motionTuning.subscribe(() =>
-  setState({
-    enabled: enabled(),
-    icons: icons(),
-  }),
-)
-
-/** Experiment: a "N sources" chip under a reply that searched the web, opening the turn's searches in the side panel. */
-export const sourcesExperiment = state
+/**
+ * Experiment: a "N sources" chip under a reply that searched the web, opening the turn's searches in the side panel.
+ *
+ * Read through the knobs on every access rather than mirrored into a module object: the values are experiment settings,
+ * and a copy would go stale the moment the panel changes one.
+ */
+export const sourcesExperiment = {
+  get enabled() {
+    return enabled()
+  },
+  get icons() {
+    return icons()
+  },
+}

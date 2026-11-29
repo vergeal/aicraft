@@ -34,7 +34,7 @@ export function ArtifactToolbar(props: {
     get session() {
       return props.session
     },
-    path,
+    path: path(),
   })
   const browser = () => {
     if (!props.html) return
@@ -71,7 +71,7 @@ export function ArtifactToolbar(props: {
         <div data-slot="artifact-metadata">
           {props.meta.map((item, index) => (
             <>
-              {index() > 0 && <span aria-hidden>·</span>}
+              {index > 0 && <span aria-hidden>·</span>}
               <bdi className="truncate" title={item}>
                 {item}
               </bdi>
@@ -103,8 +103,6 @@ export function ArtifactToolbar(props: {
             </Tooltip>
           )}
           <Menu
-            gutter={0}
-            placement="bottom-end"
             open={store.open}
             onOpenChange={(open) =>
               setStore((store) =>
@@ -114,13 +112,14 @@ export function ArtifactToolbar(props: {
               )
             }
           >
-            <Menu.Trigger
-              as={IconButton}
-              variant="ghost-muted"
-              size="large"
-              aria-label={ctx.t("view.actions")}
-              icon={<Icon name="outline-dots" size="normal" />}
-            />
+            <Menu.Trigger asChild>
+              <IconButton
+                variant="ghost-muted"
+                size="large"
+                aria-label={ctx.t("view.actions")}
+                icon={<Icon name="outline-dots" size="normal" />}
+              />
+            </Menu.Trigger>
             {createPortal(
               <Menu.Content className="artifact-actions-menu">
                 {props.text !== undefined && (
@@ -140,22 +139,24 @@ export function ArtifactToolbar(props: {
                 {props.onModeChange && <Menu.Item onSelect={toggleMode}>{modeLabel()}</Menu.Item>}
                 {browser() && (
                   <Menu.Item
-                    onSelect={() => browser().open(props.session, workspaceFileUrl(props.screen.file.root, props.path))}
+                    onSelect={() =>
+                      browser()?.open(props.session, workspaceFileUrl(props.screen.file.root, props.path))
+                    }
                   >
                     {ctx.t("view.openInBrowser")}
                   </Menu.Item>
                 )}
-                {apps.canOpen() && (
-                  <Menu.Item onSelect={() => apps.openPath("finder", path(), true)} disabled={apps.opening()}>
+                {apps.canOpen && (
+                  <Menu.Item onSelect={() => apps.openPath("finder", path(), true)} disabled={apps.opening}>
                     {ctx.t("view.reveal", {
-                      app: apps.options()[0].label,
+                      app: apps.options[0].label,
                     })}
                   </Menu.Item>
                 )}
                 <Menu.Item onSelect={() => copy(path())}>{ctx.t("open.copyPath")}</Menu.Item>
-                {apps.canOpen() && kind() !== "audio" && kind() !== "video" && (
+                {apps.canOpen && kind() !== "audio" && kind() !== "video" && (
                   <Menu.Sub>
-                    <Menu.SubTrigger disabled={apps.opening()}>{ctx.t("open.in")}</Menu.SubTrigger>
+                    <Menu.SubTrigger disabled={apps.opening}>{ctx.t("open.in")}</Menu.SubTrigger>
                     {createPortal(
                       <Menu.SubContent className="open-in-app-v2-menu">
                         <OpenInAppMenuItemsV2

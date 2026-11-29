@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { Button } from "@aicraft/ui/button"
-import { createStore } from "@aicraft/ui/react"
+import { useState } from "react"
 import { AnimatedCountList, type CountItem } from "./tool-count-summary"
 import { ToolStatusTitle } from "./tool-status-title"
 const text = {
@@ -8,13 +8,13 @@ const text = {
   done: "Explored",
 } as const
 function ContextProgress() {
-  const [state, setState] = createStore({
+  const [state, setState] = useState({
     reads: 2,
     searches: 1,
     lists: 0,
     active: true,
   })
-  const items = (): CountItem[] => [
+  const items: CountItem[] = [
     {
       key: "ui.messagePart.context.read",
       count: state.reads,
@@ -42,20 +42,20 @@ function ContextProgress() {
           <ToolStatusTitle active={state.active} activeText={text.active} doneText={text.done} split={false} />
         </span>
         <span className="min-w-0 truncate text-14-regular text-text-base">
-          <AnimatedCountList items={items()} fallback="" />
+          <AnimatedCountList items={items} fallback="" />
         </span>
       </span>
       <div className="flex flex-wrap gap-2">
-        <Button size="small" variant="neutral" onClick={() => setState("reads", (value) => value + 1)}>
+        <Button size="small" variant="neutral" onClick={() => setState((current) => ({ ...current, reads: current.reads + 1 }))}>
           Read file
         </Button>
-        <Button size="small" variant="neutral" onClick={() => setState("searches", (value) => value + 1)}>
+        <Button size="small" variant="neutral" onClick={() => setState((current) => ({ ...current, searches: current.searches + 1 }))}>
           Search code
         </Button>
-        <Button size="small" variant="neutral" onClick={() => setState("lists", (value) => value + 1)}>
+        <Button size="small" variant="neutral" onClick={() => setState((current) => ({ ...current, lists: current.lists + 1 }))}>
           List directory
         </Button>
-        <Button size="small" variant="contrast" onClick={() => setState("active", false)}>
+        <Button size="small" variant="contrast" onClick={() => setState((current) => ({ ...current, active: false }))}>
           Finish
         </Button>
         <Button size="small" variant="ghost" onClick={reset}>

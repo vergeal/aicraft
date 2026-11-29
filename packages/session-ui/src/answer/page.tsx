@@ -1333,8 +1333,8 @@ function ReplyFooter(props: {
   const data = useContext(DataContext);
   const meta = useContext(ReplyMetaContext);
   const actions = useContext(MessageActionsContext);
-  const message = useMemo(() => props.node.messageID ? meta.assistant(props.node.messageID) : undefined, []);
-  const closing = () => meta.closingReply(props.node.turn) === props.node.key;
+  const message = props.node.messageID ? meta.assistant(props.node.messageID) : undefined;
+  const closing = meta.closingReply(props.node.turn) === props.node.key;
   const [copied, setCopied] = useState(false);
   const copy = async () => {
     if (!(await writeClipboard(props.text))) return;
@@ -1361,7 +1361,7 @@ function ReplyFooter(props: {
         <Tooltip appearance="compact" value={<>{copied ? i18n.t("ui.message.copied") : i18n.t("ui.message.copyResponse")}</>} placement="top" gutter={4}>
           <IconButton icon={<Icon name={copied ? "check" : "outline-copy"} size="small" />} size="small" variant="ghost-muted" onMouseDown={event => event.preventDefault()} onClick={copy} aria-label={copied ? i18n.t("ui.message.copied") : i18n.t("ui.message.copyResponse")} />
         </Tooltip>
-        {actions.actions?.forkAfter && actions.sessionID ? <Tooltip appearance="compact" value={<>{i18n.t("ui.message.forkResponse")}</>} placement="top" gutter={4}>
+        {actions.actions && actions.sessionID ? <Tooltip appearance="compact" value={<>{i18n.t("ui.message.forkResponse")}</>} placement="top" gutter={4}>
             <IconButton icon={<Icon name="fork" size="small" />} size="small" variant="ghost-muted" disabled={message?.time.completed === undefined} onMouseDown={event => event.preventDefault()} onClick={fork} aria-label={i18n.t("ui.message.forkResponse")} />
           </Tooltip> : null}
         {labels.length > 0 ? <span data-slot="answer-reply-meta">

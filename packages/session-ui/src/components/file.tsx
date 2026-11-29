@@ -66,7 +66,6 @@ type SharedProps<T> = {
   onLineNumberSelectionEnd?: (selection: SelectedLineRange | null) => void
   onRendered?: () => void
   class?: string
-  classList?: Record<string, boolean | undefined>
   media?: FileMediaOptions
   search?: FileSearchControl
 }
@@ -698,12 +697,7 @@ function diffSelectionSide(node: Node | null) {
 // Shared JSX shell
 // ---------------------------------------------------------------------------
 
-function ViewerShell(props: {
-  mode: "text" | "diff"
-  viewer: Viewer
-  class: string | undefined
-  classList: Record<string, boolean | undefined> | undefined
-}) {
+function ViewerShell(props: { mode: "text" | "diff"; viewer: Viewer; className: string | undefined }) {
   const find = props.viewer.find
   return (
     <div
@@ -711,7 +705,7 @@ function ViewerShell(props: {
       data-mode={props.mode}
       dir="ltr"
       style={styleVariables}
-      className={clsx("relative select-text outline-none", props.classList, props.class)}
+      className={clsx("relative select-text outline-none", props.className)}
       ref={props.viewer.wrapper}
       tabIndex={0}
       onPointerDown={find.onPointerDown}
@@ -742,7 +736,7 @@ function ViewerShell(props: {
 // ---------------------------------------------------------------------------
 
 function TextViewer<T>(props: TextFileProps<T>) {
-  const { file, annotations, selectedLines, commentedLines, search, onRendered, class: className, classList } = props
+  const { file, annotations, selectedLines, commentedLines, search, onRendered, class: className } = props
   // Every option Pierre takes is passed through untouched; the named props above are the ones this component reads.
   const { mode, media, onLineNumberSelectionEnd, onLineSelected, onLineSelectionEnd, preloadedDiff, ...others } = props
   const instance = useRef<PierreFile<T> | VirtualizedFile<T> | undefined>(undefined)
@@ -946,7 +940,7 @@ function TextViewer<T>(props: TextFileProps<T>) {
       strategy.cleanup()
     }
   }, [])
-  return <ViewerShell mode="text" viewer={viewer} class={className} classList={classList} />
+  return <ViewerShell mode="text" viewer={viewer} className={className} />
 }
 
 // ---------------------------------------------------------------------------
@@ -965,7 +959,6 @@ function DiffViewer<T>(props: DiffFileProps<T>) {
     search,
     onRendered,
     class: className,
-    classList,
   } = props
   const { mode, media, onLineNumberSelectionEnd, onLineSelected, onLineSelectionEnd, preloadedDiff, ...others } = props
   const instance = useRef<FileDiff<T> | undefined>(undefined)
@@ -1282,7 +1275,7 @@ function DiffViewer<T>(props: DiffFileProps<T>) {
       dragEndSide.current = undefined
     }
   }, [])
-  return <ViewerShell mode="diff" viewer={viewer} class={className} classList={classList} />
+  return <ViewerShell mode="diff" viewer={viewer} className={className} />
 }
 
 // ---------------------------------------------------------------------------

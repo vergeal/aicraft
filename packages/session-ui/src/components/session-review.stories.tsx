@@ -1,5 +1,4 @@
 /** @jsxImportSource react */
-import { createStore } from "@aicraft/ui/react"
 import { parseDiffFromFile } from "@pierre/diffs"
 import { CurrentSessionProviders } from "../storybook/current-session-story"
 import { editThenTestDocument, reviewDiffs } from "../storybook/current-session-fixtures"
@@ -46,7 +45,7 @@ export const UnifiedDark = {
   render: () => <ReviewStory />,
 }
 function InteractiveCommentsStory() {
-  const [state, setState] = createStore({
+  const [state, setState] = useState({
     comments: [] as SessionReviewComment[],
   })
   const file = "src/review.ts"
@@ -69,13 +68,13 @@ function InteractiveCommentsStory() {
           open={[file]}
           comments={state.comments}
           onLineComment={(comment) =>
-            setState("comments", (comments) => [
-              ...comments,
+            setState((current) => ({ ...current, comments: [
+              ...current.comments,
               {
-                id: `comment-${comments.length + 1}`,
+                id: `comment-${current.comments.length + 1}`,
                 ...comment,
               },
-            ])
+            ] }))
           }
         />
       </div>

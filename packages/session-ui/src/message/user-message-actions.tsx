@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { createPortal } from "react-dom"
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { Icon } from "@aicraft/ui/icon"
 import { IconButton } from "@aicraft/ui/icon-button"
 import { Menu } from "@aicraft/ui/menu"
@@ -96,23 +96,24 @@ export function UserMessageActions(props: {
         dateStyle: "medium",
         timeStyle: "short",
       }).format(props.createdAt),
-    [],
+    [i18n, props.createdAt],
   )
   return (
     <span data-slot="user-message-actions" className="inline-flex items-center gap-[6px]">
       {props.actions && (
         <>
           <Menu gutter={4} placement="bottom-end">
-            <Tooltip appearance="compact" value={i18n.t("ui.message.moreActions")} placement="top" gutter={4}>
-              <Menu.Trigger
-                as={IconButton}
-                icon={<Icon name="outline-dots" size="small" />}
-                size="small"
-                variant="ghost-muted"
-                onMouseDown={(event: MouseEvent) => event.preventDefault()}
-                onClick={(event: MouseEvent) => event.stopPropagation()}
-                aria-label={i18n.t("ui.message.moreActions")}
-              />
+            <Tooltip appearance="compact" value={<>{i18n.t("ui.message.moreActions")}</>} placement="top" gutter={4}>
+              <Menu.Trigger asChild>
+                <IconButton
+                  icon={<Icon name="outline-dots" size="small" />}
+                  size="small"
+                  variant="ghost-muted"
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={(event) => { event.stopPropagation() }}
+                  aria-label={i18n.t("ui.message.moreActions")}
+                />
+              </Menu.Trigger>
             </Tooltip>
             {createPortal(
               <Menu.Content>
@@ -120,11 +121,15 @@ export function UserMessageActions(props: {
                   {i18n.t("ui.message.copyMessage")}
                 </Menu.Item>
                 {/* Like the iOS app, a Voice message also offers the full prompt the session received. */}
-                {props.fullText && (
-                  <Menu.Item onSelect={() => void writeClipboard(props.fullText)}>
+                {props.fullText ? (
+                  <Menu.Item
+                    onSelect={() => {
+                      if (props.fullText) void writeClipboard(props.fullText)
+                    }}
+                  >
                     {i18n.t("ui.message.copyFullMessage")}
                   </Menu.Item>
-                )}
+                ) : null}
               </Menu.Content>,
               document.body,
             )}
@@ -183,7 +188,7 @@ function ActionButton(props: {
   onRequest: () => void
 }) {
   return (
-    <Tooltip appearance="compact" value={props.label} placement="top" gutter={4}>
+    <Tooltip appearance="compact" value={<>{props.label}</>} placement="top" gutter={4}>
       <IconButton
         icon={<Icon name={props.icon} size="small" />}
         size="small"

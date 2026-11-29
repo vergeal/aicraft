@@ -1,6 +1,5 @@
 /** @jsxImportSource react */
 import { useMemo, useState } from "react"
-import { createStore } from "@aicraft/ui/react"
 import { createTwoFilesPatch } from "diff"
 import { CurrentSessionProviders } from "../storybook/current-session-story"
 import { storyDocument, storyTool } from "../storybook/current-session-scenarios"
@@ -54,7 +53,7 @@ export const MixedTools = {
 }
 export const NoticesOnly = {
   render: () => {
-    const [open, setOpen] = createStore({
+    const [open, setOpen] = useState({
       tools: false,
       notices: false,
     })
@@ -70,7 +69,7 @@ export const NoticesOnly = {
             parts={tools}
             busy={false}
             open={open.tools}
-            onOpenChange={(value) => setOpen("tools", value)}
+            onOpenChange={(value) => setOpen((current) => ({ ...current, tools: value }))}
           />
           <CurrentContextToolGroup
             parts={[
@@ -82,7 +81,7 @@ export const NoticesOnly = {
             ]}
             busy={false}
             open={open.notices}
-            onOpenChange={(value) => setOpen("notices", value)}
+            onOpenChange={(value) => setOpen((current) => ({ ...current, notices: value }))}
           />
         </CurrentSessionProviders>
       </section>
@@ -150,7 +149,7 @@ export const MixedReasoning = {
 }
 export const CountRollover = {
   render: () => {
-    const [state, setState] = createStore({
+    const [state, setState] = useState({
       open: false,
       count: 9,
       attached: true,
@@ -176,20 +175,20 @@ export const CountRollover = {
           parts={parts}
           busy={false}
           open={state.open}
-          onOpenChange={(open) => setState("open", open)}
+          onOpenChange={(open) => setState((current) => ({ ...current, open }))}
         />
       </CurrentSessionProviders>
     )
     return (
       <section className="mx-auto flex w-full max-w-[860px] flex-col gap-4 p-6">
         <div className="flex gap-3">
-          <button type="button" onClick={() => setState("count", (count) => count + 1)}>
+          <button type="button" onClick={() => setState((current) => ({ ...current, count: current.count + 1 }))}>
             Add read
           </button>
-          <button type="button" onClick={() => setState("count", (count) => count - 1)}>
+          <button type="button" onClick={() => setState((current) => ({ ...current, count: current.count - 1 }))}>
             Remove read
           </button>
-          <button type="button" onClick={() => setState("attached", (attached) => !attached)}>
+          <button type="button" onClick={() => setState((current) => ({ ...current, attached: !current.attached }))}>
             {state.attached ? "Detach" : "Attach"}
           </button>
         </div>
@@ -290,7 +289,7 @@ export const StickyHeader = {
     },
   },
   render: (args: { height: number }) => {
-    const [state, setState] = createStore<{
+    const [state, setState] = useState<{
       open: boolean
       files: Record<string, boolean>
     }>({
@@ -325,9 +324,11 @@ export const StickyHeader = {
               parts={stickyParts}
               busy={false}
               open={state.open}
-              onOpenChange={(open) => setState("open", open)}
+              onOpenChange={(open) => setState((current) => ({ ...current, open }))}
               fileOpen={(path) => state.files[path] ?? path.endsWith("model.ts")}
-              onFileOpenChange={(path, open) => setState("files", path, open)}
+              onFileOpenChange={(path, open) =>
+                setState((current) => ({ ...current, files: { ...current.files, [path]: open } }))
+              }
             />
           </CurrentSessionProviders>
         </div>
@@ -346,7 +347,7 @@ export const PatchFollowUps = {
     },
   },
   render: (args: { separator: string }) => {
-    const [state, setState] = createStore({
+    const [state, setState] = useState({
       phase: "initial",
       open: true,
       reasoning: true,
@@ -445,14 +446,14 @@ export const PatchFollowUps = {
     return (
       <section className="mx-auto flex w-full max-w-[860px] flex-col gap-4 p-6">
         <div className="flex flex-wrap gap-3">
-          <button type="button" onClick={() => setState("phase", "running")}>
+          <button type="button" onClick={() => setState((current) => ({ ...current, phase: "running" }))}>
             Start follow-up patch
           </button>
-          <button type="button" onClick={() => setState("phase", "completed")}>
+          <button type="button" onClick={() => setState((current) => ({ ...current, phase: "completed" }))}>
             Finish follow-up patch
           </button>
           {args.separator === "reasoning" && (
-            <button type="button" onClick={() => setState("reasoning", (value) => !value)}>
+            <button type="button" onClick={() => setState((current) => ({ ...current, reasoning: !current.reasoning }))}>
               {state.reasoning ? "Hide thoughts" : "Show thoughts"}
             </button>
           )}
@@ -462,7 +463,7 @@ export const PatchFollowUps = {
             parts={parts}
             busy={state.phase === "running"}
             open={state.open}
-            onOpenChange={(open) => setState("open", open)}
+            onOpenChange={(open) => setState((current) => ({ ...current, open }))}
           />
         </CurrentSessionProviders>
       </section>

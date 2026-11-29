@@ -99,7 +99,6 @@ export interface SessionReviewProps {
   scrollRef?: (el: HTMLDivElement | null) => void
   onScroll?: (event: React.UIEvent<HTMLDivElement>) => void
   class?: string
-  classList?: Record<string, boolean | undefined>
   classes?: {
     root?: string
     header?: string
@@ -317,7 +316,7 @@ export const SessionReview = (props: SessionReviewProps) => {
   }, [props.focusedComment])
 
   return (
-    <div data-component="session-review" className={clsx(props.class, props.classList)}>
+    <div data-component="session-review" className={clsx(props.class)}>
       <div data-slot="session-review-header" className={props.classes?.header}>
         <div data-slot="session-review-title">
           {props.title === undefined ? i18n.t("ui.sessionReview.title") : props.title}

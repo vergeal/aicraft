@@ -1,7 +1,6 @@
 /** @jsxImportSource react */
 import type { SessionMessageAssistant, SessionMessageInfo } from "@aicraft/client/promise"
 import { useEffect, useMemo } from "react"
-import { createStore } from "@aicraft/ui/react"
 import type { SessionDocument } from "../document"
 import { SessionTimeline } from "./session-timeline"
 import { CommentCard, commentCardTarget } from "../message/comment-card"
@@ -251,7 +250,7 @@ const AgentReasoning = {
   ),
 }
 function HiddenReasoningStory() {
-  const [state, setState] = createStore({
+  const [state, setState] = useState({
     phase: "thinking",
   })
   const document = useMemo(() => {
@@ -325,10 +324,10 @@ function HiddenReasoningStory() {
   return (
     <section className="mx-auto flex w-full max-w-[720px] flex-col gap-4 p-6">
       <div className="flex gap-3">
-        <button type="button" onClick={() => setState("phase", "running")}>
+        <button type="button" onClick={() => setState((current) => ({ ...current, phase: "running")}>
           Start shell
         </button>
-        <button type="button" onClick={() => setState("phase", "idle")}>
+        <button type="button" onClick={() => setState((current) => ({ ...current, phase: "idle" }))}>
           Finish session
         </button>
       </div>
@@ -336,13 +335,13 @@ function HiddenReasoningStory() {
         <SessionTimeline document={document} reasoningMode="compact" />
       </CurrentSessionProviders>
     </section>
-  )
+   }))
 }
 const WorkingWithoutReasoningDetails = {
   render: () => <HiddenReasoningStory />,
 }
 function RetryAndRecoverStory() {
-  const [state, setState] = createStore({
+  const [state, setState] = useState({
     phase: "thinking",
   })
   const document = useMemo(() => {
@@ -390,13 +389,13 @@ function RetryAndRecoverStory() {
   return (
     <section className="mx-auto flex w-full max-w-[720px] flex-col gap-4 p-6">
       <div className="flex gap-3">
-        <button type="button" onClick={() => setState("phase", "retry")}>
+        <button type="button" onClick={() => setState((current) => ({ ...current, phase: "retry")}>
           Retry request
         </button>
-        <button type="button" onClick={() => setState("phase", "thinking")}>
+        <button type="button" onClick={() => setState((current) => ({ ...current, phase: "thinking" }))}>
           Recover request
         </button>
-        <button type="button" onClick={() => setState("phase", "idle")}>
+        <button type="button" onClick={() => setState((current) => ({ ...current, phase: "idle" }))}>
           Finish response
         </button>
       </div>
@@ -404,7 +403,7 @@ function RetryAndRecoverStory() {
         <SessionTimeline document={document} />
       </CurrentSessionProviders>
     </section>
-  )
+   }))
 }
 const RetryAndRecover = {
   render: () => <RetryAndRecoverStory />,
@@ -505,7 +504,7 @@ const AgentActivityNotices = {
   ),
 }
 function CompactSessionStory() {
-  const [state, setState] = createStore({
+  const [state, setState] = useState({
     phase: "running",
     summary: "",
     second: false,
@@ -557,7 +556,7 @@ function CompactSessionStory() {
   return (
     <section className="mx-auto flex w-full max-w-[760px] flex-col gap-4 p-6">
       <div className="flex flex-wrap gap-3">
-        <button type="button" onClick={() => setState("summary", "## Checkpoint\n\nStreamed implementation details.")}>
+        <button type="button" onClick={() => setState((current) => ({ ...current, summary: "## Checkpoint\n\nStreamed implementation details.")}>
           Stream summary
         </button>
         <button
@@ -566,15 +565,15 @@ function CompactSessionStory() {
             setState({
               phase: "completed",
               summary: "## Checkpoint\n\nFinal implementation details.",
-            })
+            } }))
           }
         >
           Complete summary
         </button>
-        <button type="button" onClick={() => setState("phase", "failed")}>
+        <button type="button" onClick={() => setState((current) => ({ ...current, phase: "failed")}>
           Fail compaction
         </button>
-        <button type="button" onClick={() => setState("second", true)}>
+        <button type="button" onClick={() => setState((current) => ({ ...current, second: true }))}>
           Cancel next compaction
         </button>
       </div>
@@ -582,7 +581,7 @@ function CompactSessionStory() {
         <SessionTimeline document={document} />
       </CurrentSessionProviders>
     </section>
-  )
+   }))
 }
 const CompactSession = {
   render: () => <CompactSessionStory />,
@@ -647,7 +646,7 @@ function CompactionReplayStory(props: { duration: number }) {
       : message,
   )
   const [compaction, continuation] = [compactionDocument.messages[2], compactionDocument.messages[3]]
-  const [state, setState] = createStore({
+  const [state, setState] = useState({
     phase: "working",
     created: 0,
     run: 0,
@@ -666,12 +665,12 @@ function CompactionReplayStory(props: { duration: number }) {
         created: Date.now(),
       }),
     )
-    at(1_500 + props.duration, () => setState("phase", "completed"))
-    at(2_900 + props.duration, () => setState("phase", "continued"))
+    at(1_500 + props.duration, () => setState((current) => ({ ...current, phase: "completed") }))
+    at(2_900 + props.duration, () => setState((current) => ({ ...current, phase: "continued") }))
   }
   onMount(start)
   useEffect(() => {
-    return () => setState("run", -1)
+    return () => setState((current) => ({ ...current, run: -1 }))
   }, [])
   const document = useMemo(() => {
     if (state.phase === "working" || compaction?.type !== "compaction" || compaction.status !== "completed")
@@ -828,7 +827,7 @@ export const QuoteAttachments = {
 }
 export const NoteAttachments = {
   render: () => {
-    const [state, setState] = createStore({
+    const [state, setState] = useState({
       selected: "None",
     })
     const notes = [
@@ -914,13 +913,13 @@ export const NoteAttachments = {
               })}
               comment={note.comment ?? ""}
               tooltip
-              onClick={() => setState("selected", note.name)}
+              onClick={() => setState((current) => ({ ...current, selected: note.name)}
             />
           </section>
         ))}
         <output aria-label="Selected attachment">{state.selected}</output>
       </div>
-    )
+     }))
   },
 }
 export const VoiceMessages = {

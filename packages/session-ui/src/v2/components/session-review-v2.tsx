@@ -8,10 +8,12 @@ import { IconButton } from "@aicraft/ui/icon-button"
 import { Tooltip } from "@aicraft/ui/tooltip"
 import type { SessionReviewDiffStyle } from "../../components/session-review"
 import { ResizeHandle } from "@aicraft/ui/resize-handle"
-import { useLocale } from "@aicraft/ui/react"
-import { JSX, useEffect, useMemo, useState } from "react"
+import { JSX, useEffect, useMemo, useRef, useState, type KeyboardEventHandler } from "react"
 import { getWorkerPool } from "../../pierre/worker"
 import { SessionFilePanelV2, SessionFilePanelV2Empty } from "./session-file-panel-v2"
+/** Locales laid out right to left, so the file-cycle arrows and their hints mirror. */
+const RTL_LOCALES: ReadonlySet<string> = new Set(["ar", "he", "ur", "pa", "fa", "dv"])
+
 export const SESSION_REVIEW_V2_SIDEBAR_WIDTH_DEFAULT = 240
 export const SESSION_REVIEW_V2_SIDEBAR_WIDTH_MIN = 200
 export const SESSION_REVIEW_V2_SIDEBAR_WIDTH_MAX = 480
@@ -43,7 +45,7 @@ export type SessionReviewV2SidebarProps = {
   headerActions?: JSX.Element
   filter: string
   onFilterChange: (value: string) => void
-  onFilterKeyDown?: JSX.EventHandlerUnion<HTMLInputElement, KeyboardEvent>
+  onFilterKeyDown?: KeyboardEventHandler<HTMLInputElement>
   filterAutofocus?: boolean
   filterRef?: (element: HTMLInputElement) => void
   filterControls?: string
@@ -59,11 +61,18 @@ export type SessionReviewV2SidebarProps = {
 export function SessionReviewV2Sidebar(props: SessionReviewV2SidebarProps) {
   const i18n = useI18n()
   const [resizing, setResizing] = useState(false)
+  const width = props.width ?? SESSION_REVIEW_V2_SIDEBAR_WIDTH_DEFAULT
+  const minWidth = props.minWidth ?? SESSION_REVIEW_V2_SIDEBAR_WIDTH_MIN
+  const maxWidth = props.maxWidth ?? SESSION_REVIEW_V2_SIDEBAR_WIDTH_MAX
   useEffect(() => {
     if (!resizing) return
     const stop = () => setResizing(false)
-    makeEventListener(document, "pointerup", stop)
-    makeEventListener(document, "pointercancel", stop)
+    document.addEventListener("pointerup", stop)
+    document.addEventListener("pointercancel", stop)
+    return () => {
+      document.removeEventListener("pointerup", stop)
+      document.removeEventListener("pointercancel", stop)
+    }
   }, [resizing])
   return (
     <div data-component="session-review-v2-sidebar-root">
@@ -123,7 +132,9 @@ export function SessionReviewV2Sidebar(props: SessionReviewV2SidebarProps) {
             <div
               data-slot="session-review-v2-sidebar-viewport"
               data-scrollable
-              ref={(element) => props.viewportRef?.(element)}
+              ref={(element) => {
+                if (element) props.viewportRef?.(element)
+              }}
             >
               {props.children}
             </div>
@@ -137,8 +148,12 @@ export function SessionReviewV2Sidebar(props: SessionReviewV2SidebarProps) {
             size={width}
             min={minWidth}
             max={maxWidth}
-            onResize={(next) => props.onWidthChange?.(next)}
-            onDblClick={() => props.onWidthChange?.(SESSION_REVIEW_V2_SIDEBAR_WIDTH_DEFAULT)}
+            onResize={(next: number) => {
+              props.onWidthChange?.(next)
+            }}
+            onDblClick={() => {
+              props.onWidthChange?.(SESSION_REVIEW_V2_SIDEBAR_WIDTH_DEFAULT)
+            }}
           />
         </div>
       )}
@@ -147,9 +162,11 @@ export function SessionReviewV2Sidebar(props: SessionReviewV2SidebarProps) {
 }
 export function SessionReviewV2(props: SessionReviewV2Props) {
   const i18n = useI18n()
-  const locale = useLocale()
-  let previousButton: HTMLButtonElement | undefined
-  let nextButton: HTMLButtonElement | undefined
+  // A right-to-left locale mirrors the arrow keys and their hints; the direction belongs to the rendering layer, so it
+  // follows the locale the provider already exposes rather than the host's layout override.
+  const rtl = RTL_LOCALES.has(i18n.locale().split("-")[0]!.toLowerCase())
+  const previousButton = useRef<HTMLButtonElement>(null)
+  const nextButton = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     getWorkerPool()
   }, [])
@@ -170,8 +187,8 @@ export function SessionReviewV2(props: SessionReviewV2Props) {
     return props.files[(fileIndex() + 1) % props.files.length]
   }
   const canCycle = () => props.files.length > 0
-  const previousKey = () => (locale.direction() === "rtl" ? "ArrowRight" : "ArrowLeft")
-  const nextKey = () => (locale.direction() === "rtl" ? "ArrowLeft" : "ArrowRight")
+  const previousKey = rtl ? "ArrowRight" : "ArrowLeft"
+  const nextKey = rtl ? "ArrowLeft" : "ArrowRight"
   const showCollapsedMeta = () => props.sidebarOpen === false
   // Memoize slot getters so Show conditions do not instantiate throwaway elements.
   const title = useMemo(() => props.title, [])
@@ -183,24 +200,28 @@ export function SessionReviewV2(props: SessionReviewV2Props) {
 
   // Keep the advertised arrow keys working while the
   // pane is mounted, but never while typing in an input or comment editor.
-  makeEventListener(document, "keydown", (event) => {
+  useEffect(() => {
+    const listener = (event: KeyboardEvent) => {
     if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return
-    if (event.key !== previousKey() && event.key !== nextKey()) return
+    if (event.key !== previousKey && event.key !== nextKey) return
     const target = event.target
     if (target instanceof HTMLElement && (target.isContentEditable || target.closest("input, textarea, select"))) return
     if (!props.hasDiffs || !canCycle()) return
-    const previous = event.key === previousKey()
+    const previous = event.key === previousKey
     const file = previous ? prev() : next()
     if (!file) return
     const active = document.activeElement
     event.preventDefault()
     cycle(file)
-    if (active !== previousButton && active !== nextButton) return
-    ;(previous ? previousButton : nextButton)?.focus({
+    if (active !== previousButton.current && active !== nextButton.current) return
+    ;(previous ? previousButton.current : nextButton.current)?.focus({
       preventScroll: true,
     })
-  })
-  const toolbarStart = () => (
+  }
+    document.addEventListener("keydown", listener)
+    return () => document.removeEventListener("keydown", listener)
+  }, [props.hasDiffs, props.files, props.activeFile])
+  const toolbarStart = (
     <>
       {showCollapsedMeta() && (
         <div data-slot="session-review-v2-toolbar-collapsed-meta">
@@ -220,7 +241,7 @@ export function SessionReviewV2(props: SessionReviewV2Props) {
           value={
             <>
               {i18n.t("ui.sessionReviewV2.previousFile")}
-              <Keybind keys={[locale.direction() === "rtl" ? "→" : "←"]} variant="neutral" />
+              <Keybind keys={[rtl ? "→" : "←"]} variant="neutral" />
             </>
           }
         >
@@ -241,7 +262,7 @@ export function SessionReviewV2(props: SessionReviewV2Props) {
           value={
             <>
               {i18n.t("ui.sessionReviewV2.nextFile")}
-              <Keybind keys={[locale.direction() === "rtl" ? "←" : "→"]} variant="neutral" />
+              <Keybind keys={[rtl ? "←" : "→"]} variant="neutral" />
             </>
           }
         >
@@ -259,7 +280,7 @@ export function SessionReviewV2(props: SessionReviewV2Props) {
       </div>
     </>
   )
-  const toolbarEnd = () => (
+  const toolbarEnd = (
     <>
       {props.toolbarAction}
       <SegmentedControl
@@ -271,12 +292,12 @@ export function SessionReviewV2(props: SessionReviewV2Props) {
         className="session-review-v2-segmented-control session-review-v2-segmented-control--icon"
         aria-label={i18n.t("ui.sessionReviewV2.expandMode")}
       >
-        <Tooltip openDelay={2000} value={i18n.t("ui.sessionReviewV2.showAllLines")}>
+        <Tooltip openDelay={2000} value={<>{i18n.t("ui.sessionReviewV2.showAllLines")}</>}>
           <SegmentedControlItem value="expand" aria-label={i18n.t("ui.sessionReviewV2.showAllLines")}>
             <Icon name="expand" />
           </SegmentedControlItem>
         </Tooltip>
-        <Tooltip openDelay={2000} value={i18n.t("ui.sessionReviewV2.hideNonDiffLines")}>
+        <Tooltip openDelay={2000} value={<>{i18n.t("ui.sessionReviewV2.hideNonDiffLines")}</>}>
           <SegmentedControlItem value="collapse" aria-label={i18n.t("ui.sessionReviewV2.hideNonDiffLines")}>
             <Icon name="collapse" />
           </SegmentedControlItem>
@@ -292,12 +313,12 @@ export function SessionReviewV2(props: SessionReviewV2Props) {
           className="session-review-v2-segmented-control session-review-v2-segmented-control--icon"
           aria-label={i18n.t("ui.sessionReviewV2.diffView")}
         >
-          <Tooltip openDelay={2000} value={i18n.t("ui.sessionReviewV2.unifiedDiff")}>
+          <Tooltip openDelay={2000} value={<>i18n.t("ui.sessionReviewV2.unifiedDiff")</>}>
             <SegmentedControlItem value="unified" aria-label={i18n.t("ui.sessionReviewV2.unifiedDiff")}>
               <Icon name="unified" />
             </SegmentedControlItem>
           </Tooltip>
-          <Tooltip openDelay={2000} value={i18n.t("ui.sessionReviewV2.splitDiff")}>
+          <Tooltip openDelay={2000} value={<>i18n.t("ui.sessionReviewV2.splitDiff")</>}>
             <SegmentedControlItem value="split" aria-label={i18n.t("ui.sessionReviewV2.splitDiff")}>
               <Icon name="split" />
             </SegmentedControlItem>
@@ -312,8 +333,8 @@ export function SessionReviewV2(props: SessionReviewV2Props) {
       sidebarToggle={props.sidebarToggle}
       sidebarCollapsed={props.sidebarOpen === false}
       toolbar={props.hasDiffs || props.sidebarOpen === false}
-      toolbarStart={toolbarStart()}
-      toolbarEnd={toolbarEnd()}
+      toolbarStart={toolbarStart}
+      toolbarEnd={toolbarEnd}
     >
       {props.hasDiffs ? (
         props.activeFile ? (
@@ -330,7 +351,7 @@ export function SessionReviewV2(props: SessionReviewV2Props) {
 export function SessionReviewV2SidebarToggle(props: { opened: boolean; disabled?: boolean; onToggle: () => void }) {
   const i18n = useI18n()
   return (
-    <Tooltip value={i18n.t("ui.sessionReviewV2.toggleSidebar")}>
+    <Tooltip value={<>i18n.t("ui.sessionReviewV2.toggleSidebar")</>}>
       <IconButton
         variant="ghost"
         size="small"

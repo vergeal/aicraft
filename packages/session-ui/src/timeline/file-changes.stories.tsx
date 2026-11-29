@@ -1,7 +1,6 @@
 /** @jsxImportSource react */
 import { createTwoFilesPatch } from "diff"
 import { useMemo } from "react"
-import { createStore } from "@aicraft/ui/react"
 import { CurrentSessionProviders, CurrentSessionTimelineStory } from "../storybook/current-session-story"
 import {
   editThenTestDocument,
@@ -113,7 +112,7 @@ const RepeatedEdits = {
   ),
 }
 function EditSiblingUpdateStory() {
-  const [state, setState] = createStore({
+  const [state, setState] = useState({
     sibling: false,
   })
   const document = useMemo(
@@ -149,14 +148,14 @@ function EditSiblingUpdateStory() {
   )
   return (
     <section className="mx-auto flex w-full max-w-[860px] flex-col gap-4 p-6">
-      <button type="button" onClick={() => setState("sibling", true)}>
+      <button type="button" onClick={() => setState((current) => ({ ...current, sibling: true)}>
         Stream sibling content
       </button>
       <CurrentSessionProviders document={document}>
         <SessionTimeline document={document} editToolDefaultOpen />
       </CurrentSessionProviders>
     </section>
-  )
+   }))
 }
 const EditWithStreamedSibling = {
   render: () => <EditSiblingUpdateStory />,
@@ -347,7 +346,7 @@ const fileScenarios = {
 }
 export const AppendingToolCalls = {
   render: () => {
-    const [state, setState] = createStore({
+    const [state, setState] = useState({
       calls: 0,
     })
     const files = ["src/a.ts", "src/b.ts"].map((file) => ({
@@ -405,14 +404,14 @@ export const AppendingToolCalls = {
     )
     return (
       <section className="mx-auto flex w-full max-w-[860px] flex-col gap-4 p-6">
-        <button type="button" onClick={() => setState("calls", (count) => count + 1)}>
+        <button type="button" onClick={() => setState((current) => ({ ...current, calls: current.calls + 1)}>
           Append tool call
         </button>
         <CurrentSessionProviders document={document}>
           <SessionTimeline document={document} />
         </CurrentSessionProviders>
       </section>
-    )
+     }))
   },
 }
 export const ChangingFiles = {
@@ -462,13 +461,13 @@ export const FileToolFallbacks = {
     },
   },
   render: (args: { tool: string; empty: boolean; forceOpen: boolean; controlled: boolean }) => {
-    const [state, setState] = createStore({
+    const [state, setState] = useState({
       completed: false,
       open: false,
     })
     return (
       <section className="mx-auto flex w-full max-w-[860px] flex-col gap-4 p-6">
-        <button type="button" onClick={() => setState("completed", true)}>
+        <button type="button" onClick={() => setState((current) => ({ ...current, completed: true)}>
           Complete file tool
         </button>
         <CurrentSessionProviders document={storyDocument([])}>
@@ -501,11 +500,11 @@ export const FileToolFallbacks = {
                 : {},
             }}
             open={args.controlled ? state.open : undefined}
-            onOpenChange={(open) => setState("open", open)}
+            onOpenChange={(open) => setState((current) => ({ ...current, open: open }))}
             forceOpen={args.forceOpen}
           />
         </CurrentSessionProviders>
       </section>
-    )
+     }))
   },
 }

@@ -10,8 +10,7 @@ import { mediaKindFromPath } from "../../pierre/media";
 import { cloneSelectedLineRange, previewSelectedLines } from "../../pierre/selection-bridge";
 import type { FileDiffInfo } from "@aicraft/client/promise";
 import type { PresentationFileContent, PresentationFileDiff } from "../../file-presentation";
-import { useEffect, useMemo, createElement } from "react";
-import { createStore } from "@aicraft/ui/react";
+import { useEffect, useMemo, useRef, useState, createElement } from "react";
 import { normalize, text, type ViewDiff } from "../../components/session-diff";
 import type { SessionReviewComment, SessionReviewCommentActions, SessionReviewCommentDelete, SessionReviewCommentUpdate, SessionReviewDiffStyle, SessionReviewFocus, SessionReviewLineComment } from "../../components/session-review";
 import type { SessionReviewExpandMode } from "./session-review-v2";
@@ -62,8 +61,10 @@ function ReviewCommentMenu(props: {
 }) {
   return <div onMouseDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()}>
       <Menu gutter={4}>
-        <Menu.Trigger as="button" type="button" data-slot="line-comment-v2-overflow" aria-label={props.labels.moreLabel}>
-          <LineCommentOverflowIcon />
+        <Menu.Trigger asChild>
+          <button type="button" data-slot="line-comment-v2-overflow" aria-label={props.labels.moreLabel}>
+            <LineCommentOverflowIcon />
+          </button>
         </Menu.Trigger>
         {createPortal(<Menu.Content>
             <Menu.Item onSelect={props.onEdit}>{props.labels.editLabel}</Menu.Item>
@@ -75,39 +76,32 @@ function ReviewCommentMenu(props: {
 export function SessionReviewFilePreviewV2(props: SessionReviewFilePreviewV2Props) {
   const i18n = useI18n();
   const fileComponent = useFileComponent();
-  let scrollRef: HTMLDivElement | undefined;
-  let focusToken = 0;
-  const store = createStore({
-    selection: null as SelectedLineRange | null,
-    commenting: null as SelectedLineRange | null,
-    opened: null as string | null
-  });
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const focusToken = useRef(0);
+  // The comment UI reads its own state between renders, so it lives in a ref the controller can mutate.
+  const [selection, setSelection] = useState<SelectedLineRange | null>(null);
+  const [commenting, setCommenting] = useState<SelectedLineRange | null>(null);
+  const [opened, setOpened] = useState<string | null>(null);
   const view = useMemo(() => ({
     ...normalize(props.diff),
     preloaded: "preloaded" in props.diff ? props.diff.preloaded : undefined
-  }), []);
+  }), [props.diff]);
   const diffCanRender = useMemo(() => view.additions !== 0 || view.deletions !== 0, [view]);
-  const mediaKind = useMemo(() => mediaKindFromPath(props.file), []);
-  const comments = useMemo(() => (props.comments ?? []).filter(comment => comment.file === props.file), []);
+  const mediaKind = useMemo(() => mediaKindFromPath(props.file), [props.file]);
+  const comments = useMemo(() => (props.comments ?? []).filter(comment => comment.file === props.file), [props.comments, props.file]);
   const commentedLines = useMemo(() => comments.map(comment => comment.selection), [comments]);
-  const lineCommentsEnabled = () => props.onLineComment != null;
+  const lineCommentsEnabled = props.onLineComment != null;
   const commentsUi = createLineCommentControllerV2<SessionReviewComment>({
-    comments,
+    comments: () => comments,
     label: i18n.t("ui.lineComment.submit"),
     draftKey: () => props.file,
     state: {
-      opened: () => store.opened,
-      setOpened: id => mutate(store, d => {
-        d.opened = id;
-      }),
-      selected: () => store.selection,
-      setSelected: range => mutate(store, d => {
-        d.selection = range;
-      }),
-      commenting: () => store.commenting,
-      setCommenting: range => mutate(store, d => {
-        d.commenting = range;
-      })
+      opened: () => opened,
+      setOpened,
+      selected: () => selection,
+      setSelected: setSelection,
+      commenting: () => commenting,
+      setCommenting,
     },
     getSide: selectionSide,
     onSubmit: ({
@@ -145,7 +139,7 @@ export function SessionReviewFilePreviewV2(props: SessionReviewFilePreviewV2Prop
   });
   useEffect(() => {
     return () => {
-      focusToken++;
+      focusToken.current++;
     };
   }, []);
   useEffect(() => {
@@ -156,33 +150,25 @@ export function SessionReviewFilePreviewV2(props: SessionReviewFilePreviewV2Prop
       // set); clear the focus anyway so it cannot hijack a later diff refresh.
       // Clear unconditionally so an unavailable file cannot retain stale focus.
       ;
-      (() => {
-        const token = focusToken;
-        requestAnimationFrame(() => {
-          if (token !== focusToken) return;
-          props.onFocusedCommentChange?.(null);
-        });
-      })();
+      const token = focusToken.current;
+      requestAnimationFrame(() => {
+        if (token !== focusToken.current) return;
+        props.onFocusedCommentChange?.(null);
+      });
       return;
     }
-    ;
-    (() => {
-      mutate(store, d => {
-        d.opened = focus.id;
-      });
-      const comment = (props.comments ?? []).find(item => item.file === focus.file && item.id === focus.id);
-      if (comment) mutate(store, d => {
-        d.selection = cloneSelectedLineRange(comment.selection);
-      });
+    setOpened(focus.id);
+    const comment = (props.comments ?? []).find(item => item.file === focus.file && item.id === focus.id);
+    setSelection(comment ? cloneSelectedLineRange(comment.selection) : null);
 
-      // The diff renders asynchronously, so poll for the comment anchor before
-      // scrolling; clear the focus once handled so revisiting the file does not
-      // re-open a stale comment.
-      focusToken++;
-      const token = focusToken;
+    // The diff renders asynchronously, so poll for the comment anchor before scrolling; clear the focus once handled
+    // so revisiting the file does not re-open a stale comment.
+    focusToken.current++;
+    const token = focusToken.current;
+    {
       const scrollTo = (attempt: number) => {
-        if (token !== focusToken) return;
-        const anchor = scrollRef?.querySelector(`[data-comment-id="${focus.id}"]`);
+        if (token !== focusToken.current) return;
+        const anchor = scrollRef.current?.querySelector(`[data-comment-id="${focus.id}"]`);
         if (anchor instanceof HTMLElement) {
           anchor.scrollIntoView({
             block: "center"
@@ -194,38 +180,37 @@ export function SessionReviewFilePreviewV2(props: SessionReviewFilePreviewV2Prop
       };
       requestAnimationFrame(() => scrollTo(0));
       requestAnimationFrame(() => {
-        if (token !== focusToken) return;
+        if (token !== focusToken.current) return;
         props.onFocusedCommentChange?.(null);
       });
-    })();
-  }, []);
-  const expandUnchanged = () => props.expandMode === "expand";
+    }
+  }, [props.focusedComment, props.file, props.comments, props.onFocusedCommentChange]);
   const diffViewer = () => createElement(fileComponent, {
     mode: "diff",
     fileDiff: view.fileDiff,
     preloadedDiff: view.preloaded,
     diffStyle: props.diffStyle,
-    expandUnchanged: expandUnchanged(),
+    expandUnchanged: props.expandMode === "expand",
     virtualize: shouldVirtualizeReviewDiff({
       additionLines: view.fileDiff.additionLines.length,
       deletionLines: view.fileDiff.deletionLines.length
     }),
     hunkSeparators: view.fileDiff.isPartial ? "simple" : "line-info-basic",
-    enableLineSelection: lineCommentsEnabled(),
-    enableGutterUtility: lineCommentsEnabled(),
+    enableLineSelection: lineCommentsEnabled,
+    enableGutterUtility: lineCommentsEnabled,
     onLineSelected: (range: SelectedLineRange | null) => {
-      if (!lineCommentsEnabled()) return;
+      if (!lineCommentsEnabled) return;
       commentsUi.onLineSelected(range);
     },
     onLineSelectionEnd: (range: SelectedLineRange | null) => {
-      if (!lineCommentsEnabled()) return;
+      if (!lineCommentsEnabled) return;
       commentsUi.onLineSelectionEnd(range);
     },
     onLineNumberSelectionEnd: commentsUi.onLineNumberSelectionEnd,
     annotations: commentsUi.annotations(),
     renderAnnotation: commentsUi.renderAnnotation,
-    renderGutterUtility: lineCommentsEnabled() ? commentsUi.renderGutterUtility : undefined,
-    selectedLines: store.selection,
+    renderGutterUtility: lineCommentsEnabled ? commentsUi.renderGutterUtility : undefined,
+    selectedLines: selection,
     commentedLines: commentedLines,
     media: {
       mode: "auto",
@@ -251,9 +236,7 @@ export function SessionReviewFilePreviewV2(props: SessionReviewFilePreviewV2Prop
           <DiffChanges changes={view} />
         </div>
       </div>
-      <div ref={el => {
-      scrollRef = el;
-    }} data-slot="session-review-v2-diff-scroll">
+      <div ref={scrollRef} data-slot="session-review-v2-diff-scroll">
         {diffCanRender || mediaKind ? diffViewer() : <div data-slot="session-review-v2-empty">
             <span className="text-12-regular text-text-weak">{i18n.t("ui.fileMedia.binary.title")}</span>
           </div>}

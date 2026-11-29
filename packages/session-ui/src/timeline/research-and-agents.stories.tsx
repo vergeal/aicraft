@@ -1,7 +1,6 @@
 /** @jsxImportSource react */
 import type { JsonValue, SessionMessageAssistant, SessionMessageAssistantTool } from "@aicraft/client/promise"
 import { useMemo } from "react"
-import { createStore } from "@aicraft/ui/react"
 import type { SessionDocument } from "../document"
 import { CurrentSessionProviders, CurrentSessionTimelineStory } from "../storybook/current-session-story"
 import {
@@ -169,7 +168,7 @@ export const DelegateBetweenTools = {
   ),
 }
 function CodebaseExplorationStory() {
-  const [state, setState] = createStore({
+  const [state, setState] = useState({
     read: false,
     glob: false,
   })
@@ -249,10 +248,10 @@ function CodebaseExplorationStory() {
   return (
     <section className="mx-auto flex w-full max-w-[720px] flex-col gap-4 p-6">
       <div className="flex gap-2">
-        <button type="button" onClick={() => setState("read", true)}>
+        <button type="button" onClick={() => setState((current) => ({ ...current, read: true)}>
           Complete read
         </button>
-        <button type="button" onClick={() => setState("glob", true)}>
+        <button type="button" onClick={() => setState((current) => ({ ...current, glob: true }))}>
           Complete glob
         </button>
       </div>
@@ -260,7 +259,7 @@ function CodebaseExplorationStory() {
         <SessionTimeline document={document} />
       </CurrentSessionProviders>
     </section>
-  )
+   }))
 }
 const ExploreTheCodebase = {
   render: () => <CodebaseExplorationStory />,
@@ -603,7 +602,7 @@ const RecoverFromToolFailures = {
   },
 }
 function FailedCommandAndQuestionStory() {
-  const [state, setState] = createStore({
+  const [state, setState] = useState({
     failed: false,
   })
   const document = useMemo(
@@ -631,14 +630,14 @@ function FailedCommandAndQuestionStory() {
   )
   return (
     <section className="mx-auto flex w-full max-w-[720px] flex-col gap-4 p-6">
-      <button type="button" onClick={() => setState("failed", true)}>
+      <button type="button" onClick={() => setState((current) => ({ ...current, failed: true)}>
         Fail running tools
       </button>
       <CurrentSessionProviders document={document}>
         <SessionTimeline document={document} shellToolDefaultOpen />
       </CurrentSessionProviders>
     </section>
-  )
+   }))
 }
 const FailedCommandAndQuestion = {
   render: () => <FailedCommandAndQuestionStory />,

@@ -2,7 +2,6 @@
 import type { SessionMessageAssistant, SessionMessageShell } from "@aicraft/client/promise"
 import { Match } from "effect"
 import { useMemo, useState } from "react"
-import { createStore } from "@aicraft/ui/react"
 import { DataProvider } from "../context/data"
 import { SessionShellMessage } from "../tools/tool-renderer"
 import { CurrentSessionProviders, CurrentSessionTimelineStory } from "../storybook/current-session-story"
@@ -79,7 +78,7 @@ export const LiveUserCommand = {
     },
   },
   render: (args: { outcome: "exited" | "nonzero" | "timeout" | "killed"; output: boolean; expanded: boolean }) => {
-    const [stats, setStats] = createStore({
+    const [stats, setStats] = useState({
       reads: 0,
     })
     const [message, setMessage] = useState<SessionMessageShell>({
@@ -134,7 +133,7 @@ export const LiveUserCommand = {
             session_diff: {},
           }}
           shellOutput={async (input) => {
-            setStats("reads", (value) => value + 1)
+            setStats((current) => ({ ...current, reads: current.reads + 1 }))
             if (message.status !== "running") throw new Error("Shell output unavailable")
             if (input.id !== "shell_live" || input.location?.directory !== "/workspace") {
               throw new Error("Unexpected shell output request")
@@ -368,7 +367,7 @@ function InteractiveCommandStory(props: {
   tool?: "shell" | "execute" | "subagent"
 }) {
   const initialPhase: "streaming" | "input" | "running" | "completed" = props.streaming ? "streaming" : "completed"
-  const [state, setState] = createStore({
+  const [state, setState] = useState({
     phase: initialPhase,
     started: !props.existingGroup,
     lines: 3,
@@ -454,25 +453,25 @@ function InteractiveCommandStory(props: {
             Start tool
           </button>
         )}
-        <button type="button" onClick={() => setState("phase", "input")}>
+        <button type="button" onClick={() => setState((current) => ({ ...current, phase: "input")}>
           Complete input
         </button>
-        <button type="button" onClick={() => setState("phase", "running")}>
+        <button type="button" onClick={() => setState((current) => ({ ...current, phase: "running" }))}>
           Run command
         </button>
-        <button type="button" onClick={() => setState("phase", "completed")}>
+        <button type="button" onClick={() => setState((current) => ({ ...current, phase: "completed" }))}>
           Complete command
         </button>
-        <button type="button" onClick={() => setState("lines", 6)}>
+        <button type="button" onClick={() => setState((current) => ({ ...current, lines: 6 }))}>
           Update output
         </button>
-        <button type="button" onClick={() => setState("sibling", true)}>
+        <button type="button" onClick={() => setState((current) => ({ ...current, sibling: true }))}>
           Append sibling
         </button>
-        <button type="button" onClick={() => setState("busy", true)}>
+        <button type="button" onClick={() => setState((current) => ({ ...current, busy: true }))}>
           Mark session busy
         </button>
-        <button type="button" onClick={() => setState("busy", false)}>
+        <button type="button" onClick={() => setState((current) => ({ ...current, busy: false }))}>
           Mark session idle
         </button>
       </div>
@@ -480,7 +479,7 @@ function InteractiveCommandStory(props: {
         <SessionTimeline document={document} shellToolDefaultOpen={props.expanded} />
       </CurrentSessionProviders>
     </section>
-  )
+   }))
 }
 export const TerminalCommands = {
   args: {

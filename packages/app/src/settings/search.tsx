@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
-import { useEffect, useMemo } from "react";
-import { createStore } from "@aicraft/ui/state";
+import { useEffect, useMemo, useState } from "react";
+import { useMediaQuery, useResizeObserver } from "@aicraft/ui/react";
 import { Icon } from "@aicraft/ui/icon";
 import { SearchHighlight, SearchList, type SearchListHandle } from "@aicraft/ui/search-list";
 import { Slash } from "@aicraft/ui/slash";
@@ -21,7 +21,7 @@ export function SettingsSearch() {
   const servers = useSettingsServers();
   const surface = useSettingsSurface();
   const search = surface.search;
-  const [state, setState] = createStore({
+  const [state, setState] = useState({
     narrow: false,
     overflow: {
       start: false,
@@ -34,19 +34,24 @@ export function SettingsSearch() {
   const updateOverflow = () => {
     if (!input) return;
     const offset = Math.abs(input.scrollLeft);
-    setState("overflow", {
-      start: offset > 1,
-      end: input.scrollWidth - input.clientWidth - offset > 1
-    });
+    setState((d) => ({
+      ...d,
+      overflow: {
+        start: offset > 1,
+        end: input.scrollWidth - input.clientWidth - offset > 1
+      }
+    }));
   };
-  useEffect(on(() => search.state.query, updateOverflow));
+  useEffect(updateOverflow, [search.state.query]);
+  const screen = root ? root.closest<HTMLElement>(".settings-screen") : undefined;
+  useResizeObserver([input, screen], updateOverflow);
+
+  // The narrow layout drops the result preview; the breakpoint matches the
+  // stylesheet's, so the two cannot disagree about which layout is on screen.
   useEffect(() => {
-    if (input) createResizeObserver(input, updateOverflow);
-    const screen = root?.closest<HTMLElement>(".settings-screen");
     if (!screen) return;
-    setState("narrow", screen.clientWidth < 800);
-    createResizeObserver(screen, rect => setState("narrow", rect.width < 800));
-  }, []);
+    setState((d) => ({ ...d, narrow: screen.clientWidth < 800 }));
+  }, [screen]);
   command.register("settings.search", () => [{
     id: "settings.search.focus",
     title: language.t("settings.search.placeholder"),
@@ -147,7 +152,7 @@ export function createSettingsSearchCatalog() {
   const global = useGlobal();
   const servers = useSettingsServers();
   const surface = useSettingsSurface();
-  const mobile = createMediaQuery("(max-width: 767px)");
+  const mobile = useMediaQuery("(max-width: 767px)");
   const inventory = useMemo(() => servers().map(server => {
     const context = server.connection ? global.serverCtx(server.key) : undefined;
     return {
@@ -161,7 +166,7 @@ export function createSettingsSearchCatalog() {
     selected: surface.server()?.key,
     desktop: platform.platform === "desktop",
     browser: platform.platform === "desktop",
-    mobile: mobile(),
+    mobile: mobile,
     translate: language.t,
     plugins: surface.plugins.items()
   }), [inventory]);

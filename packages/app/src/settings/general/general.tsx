@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { useMemo } from "react"
-import { Component } from "@aicraft/ui/react"
+import { Component, useMediaQuery } from "@aicraft/ui/react"
 import { Select } from "@aicraft/ui/select"
 import { Switch } from "@aicraft/ui/switch"
 import { useLanguage } from "@/runtime/i18n/language"
@@ -304,7 +304,7 @@ export const SettingsGeneral: Component = () => {
   const language = useLanguage()
   const platform = usePlatform()
   const settings = useSettings()
-  const mobile = createMediaQuery("(max-width: 767px)")
+  const mobile = useMediaQuery("(max-width: 767px)")
   const desktop = useMemo(() => platform.platform === "desktop", [])
   const [pinchZoom, { mutate: setPinchZoom }] = createResource(
     () => desktop && "getPinchZoomEnabled" in platform,

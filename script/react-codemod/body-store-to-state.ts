@@ -44,19 +44,26 @@ for (const file of files) {
   let changed = false
   const notes: string[] = []
 
-  const candidates: { path: NodePath<t.VariableDeclarator>; id: t.Identifier; init: t.CallExpression }[] = []
+  const candidates: { path: NodePath<t.VariableDeclarator>; id: t.Identifier; init: t.CallExpression; setter?: t.Identifier }[] = []
   traverse(ast, {
     VariableDeclarator(path) {
       const init = path.node.init
       if (!t.isCallExpression(init)) return
       if (!t.isIdentifier(init.callee, { name: "createStore" })) return
-      if (!t.isIdentifier(path.node.id)) return
       if (init.arguments.length !== 1) return
       if (!path.getFunctionParent()) return
+      if (t.isArrayPattern(path.node.id)) {
+        const [id, setter] = path.node.id.elements
+        if (!t.isIdentifier(id) || !t.isIdentifier(setter)) return
+        candidates.push({ path, id, init, setter })
+        return
+      }
+      if (!t.isIdentifier(path.node.id)) return
       candidates.push({ path, id: path.node.id, init })
     },
   })
 
+  if (process.env.TRACE) console.log(file, "candidates", candidates.length)
   for (const { path, id, init } of candidates) {
     const binding = path.scope.getBinding(id.name)
     if (!binding) continue
@@ -75,7 +82,7 @@ for (const file of files) {
       return true
     })
     if (passed) {
-      notes.push(`${id.name}: used as a value`)
+      notes.push(`${id.name}: used as a value (${binding.referencePaths.map((r) => r.parent.type).join(",")})`)
       continue
     }
     changed = true
@@ -84,7 +91,8 @@ for (const file of files) {
   if (changed) {
     // Apply the rewrite in a second pass over the same declarations, after the
     // first pass has decided every candidate is convertible.
-    for (const { path, id, init } of candidates) {
+    for (const candidate of candidates) {
+      const { path, id, init } = candidate
       const binding = path.scope.getBinding(id.name)
       if (!binding) continue
       if (
@@ -99,22 +107,17 @@ for (const file of files) {
             return false
           return true
         })
-      )
+      ) {
+        notes.push(`${id.name}: skipped in pass 2`)
         continue
+      }
 
-      const setter = t.identifier(`set${id.name[0].toUpperCase()}${id.name.slice(1)}`)
-      path.node.id = t.arrayPattern([id, setter])
-      // Keep the store's explicit type arguments: the initializer alone often
-      // widens (`title: ""` would make the slot `string`), and an optional
-      // field that starts undefined would drop out of the type entirely.
-      path.node.init = t.callExpression(
-        init.typeParameters ? t.tsInstantiationExpression(t.identifier("useState"), init.typeParameters) : t.identifier("useState"),
-        init.arguments,
-      )
-
-      // Re-collect from a fresh traversal: replacing one call invalidates the
-      // collected paths of the others.
-      for (const call of findCalls(ast, id.name, setter)) {
+      const setter = candidate.setter ?? t.identifier(`set${id.name[0].toUpperCase()}${id.name.slice(1)}`)
+      // Collect the write sites while scope information is still valid, and
+      // rewrite them before touching the declaration: replacing the declarator
+      // rebuilds the scope, which invalidates paths collected from it.
+      const calls = findCalls(ast, id.name, setter)
+      for (const call of calls) {
         const prev = t.identifier("__prev")
         const draft = t.identifier("__d")
         const args = call.node.arguments as t.Expression[]
@@ -157,6 +160,15 @@ for (const file of files) {
         ])
         call.replaceWith(next)
       }
+
+      // Keep the store's explicit type arguments: the initializer alone often
+      // widens (`title: ""` would make the slot `string`), and an optional
+      // field that starts undefined would drop out of the type entirely.
+      path.node.id = t.arrayPattern([id, setter])
+      path.node.init = t.callExpression(
+        init.typeParameters ? t.tsInstantiationExpression(t.identifier("useState"), init.typeParameters) : t.identifier("useState"),
+        init.arguments,
+      )
     }
   }
 
@@ -228,7 +240,10 @@ function findCalls(ast: t.File, storeName: string, setterName: string) {
         return
       }
       if (name !== setterName) return
+      // Only the binding this declaration introduced; a same-named setter in
+      // another scope is a different store.
       if (!path.scope.getBinding(setterName)) return
+      if (path.scope.getBinding(setterName)?.identifier === undefined) return
       const args = path.node.arguments
       if (args.some((arg) => t.isSpreadElement(arg))) return
       if (t.isObjectExpression(args[0]) && args.length === 1) {

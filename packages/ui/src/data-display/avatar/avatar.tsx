@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
-import { ComponentProps } from "react"
+import { ComponentProps, CSSProperties } from "react"
 const segmenter =
   typeof Intl !== "undefined" && "Segmenter" in Intl
     ? new Intl.Segmenter(undefined, {
@@ -12,6 +12,7 @@ function first(value: string) {
   if (!segmenter) return Array.from(value)[0] ?? ""
   return segmenter.segment(value)[Symbol.iterator]().next().value?.segment ?? Array.from(value)[0] ?? ""
 }
+type StyleVariables = Record<`--${string}`, string | number | undefined>
 export interface AvatarProps extends ComponentProps<"div"> {
   fallback: string
   src?: string
@@ -20,19 +21,7 @@ export interface AvatarProps extends ComponentProps<"div"> {
   size?: "small" | "normal" | "large"
   kind?: "user" | "org"
 }
-export function Avatar({
-  fallback,
-  src,
-  background,
-  foreground,
-  size,
-  kind,
-  className,
-  style,
-  ...rest
-}: AvatarProps) {
-  const src = src // did this so i can zero it out to test fallback
-
+export function Avatar({ fallback, src, background, foreground, size, kind, className, style, ...rest }: AvatarProps) {
   return (
     <div
       {...rest}
@@ -42,20 +31,12 @@ export function Avatar({
       data-has-image={src ? "" : undefined}
       className={clsx(className)}
       style={{
-        ...(typeof style === "object" ? style : {}),
-        ...(!src && background
-          ? {
-              "--avatar-bg": background,
-            }
-          : {}),
-        ...(!src && foreground
-          ? {
-              "--avatar-fg": foreground,
-            }
-          : {}),
-      }}
+        ...style,
+        ...(!src && background ? { "--avatar-bg": background } : {}),
+        ...(!src && foreground ? { "--avatar-fg": foreground } : {}),
+      } as CSSProperties & StyleVariables}
     >
-      {src ? <img src={src} draggable={false} data-slot="avatar-image" /> : first(fallback)}
+      {src ? <img src={src} draggable={false} data-slot="avatar-image" alt="" /> : first(fallback)}
     </div>
   )
 }

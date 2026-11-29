@@ -2,34 +2,41 @@
 import { clsx } from "clsx"
 import * as ProgressPrimitive from "@radix-ui/react-progress"
 import { ComponentProps } from "react"
-import { ParentProps } from "@aicraft/ui/react"
-export interface ProgressProps extends ParentProps<ComponentProps<typeof ProgressPrimitive.Root>> {
+import { ParentProps } from "../react"
+export interface ProgressProps
+  extends ParentProps<Omit<ComponentProps<typeof ProgressPrimitive.Root>, "value" | "max">> {
+  value?: number
+  max?: number
   hideLabel?: boolean
   showValueLabel?: boolean
 }
-export function Progress({ children, className, hideLabel, showValueLabel, ...others }: ProgressProps) {
+
+/**
+ * Radix has `Root` and `Indicator` only: the label, value label and track are
+ * plain elements, because the stylesheet targets those slots by name.
+ */
+export function Progress({ children, className, hideLabel, showValueLabel, value, max, ...others }: ProgressProps) {
+  const fraction = value === undefined ? undefined : Math.max(0, Math.min(1, value / (max ?? 100)))
   return (
-    <ProgressPrimitive.Root
-      {...others}
-      data-component="progress"
-      className={clsx(className)}
-    >
+    <ProgressPrimitive.Root {...others} value={value} max={max} data-component="progress" className={clsx(className)}>
       {(children || showValueLabel) && (
         <div data-slot="progress-header">
           {children && (
-            <ProgressPrimitive.Label
-              data-slot="progress-label"
-              className={clsx({
-                "sr-only": hideLabel,
-              })}
-            >
+            <span data-slot="progress-label" className={clsx({ "sr-only": hideLabel })}>
               {children}
-            </ProgressPrimitive.Label>
+            </span>
           )}
-          {showValueLabel && <ProgressPrimitive.Label data-slot="progress-value-label" />}
+          {showValueLabel && (
+            <span data-slot="progress-value-label">{`${Math.round((fraction ?? 0) * 100)}%`}</span>
+          )}
         </div>
       )}
-      <ProgressPrimitive.Indicator data-slot="progress-fill" />
+      <div data-slot="progress-track">
+        <ProgressPrimitive.Indicator
+          data-slot="progress-fill"
+          style={fraction === undefined ? undefined : { width: `${fraction * 100}%` }}
+        />
+      </div>
     </ProgressPrimitive.Root>
   )
 }

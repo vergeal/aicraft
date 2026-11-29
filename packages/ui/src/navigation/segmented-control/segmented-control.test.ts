@@ -2,12 +2,10 @@ import { describe, expect, test } from "bun:test"
 import { measureOffset, SEGMENTED_CONTROL_SPRING, type OffsetElement } from "./segmented-control"
 
 describe("SegmentedControl", () => {
-  test("uses snappier non-bouncy spring default", () => {
-    expect(SEGMENTED_CONTROL_SPRING).toEqual({
-      type: "spring",
-      visualDuration: 0.15,
-      bounce: 0,
-    })
+  test("uses a snappy, non-bouncy default trip", () => {
+    // 150 ms with an ease-out curve that settles where it lands: the pill travels, then stops dead.
+    expect(SEGMENTED_CONTROL_SPRING.duration).toBe(150)
+    expect(SEGMENTED_CONTROL_SPRING.easing).toBe("cubic-bezier(0.22, 1, 0.36, 1)")
   })
 
   test("measures button offset along offsetParent chain to root", () => {

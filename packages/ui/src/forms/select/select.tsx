@@ -1,9 +1,8 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
 import * as SelectPrimitive from "@radix-ui/react-select"
-import { useEffect, useMemo, useRef, type JSX, type ReactNode } from "react"
+import { useEffect, useMemo, useRef, type ReactNode } from "react"
 import { MenuScroll } from "../../components/menu-scroll"
-import { SelectionIndicator } from "../../components/selection-indicator"
 
 function groupOptions<T>(
   options: T[],
@@ -180,7 +179,7 @@ export function Select<T>({
                       onPointerMove={() => move(option)}
                       onFocus={() => move(option)}
                     >
-                      <SelectionIndicator>{children ? children(option) : String(option)}</SelectionIndicator>
+                      <span data-slot="menu-v2-item-content">{children ? children(option) : String(option)}</span>
                       <SelectPrimitive.ItemIndicator>
                         <CheckSmall />
                       </SelectPrimitive.ItemIndicator>

@@ -1,27 +1,14 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
-import * as TextFieldPrimitive from "@aicraft/ui/react"
-import { ComponentProps, useState } from "react"
+import { ComponentProps, KeyboardEventHandler, Ref, useState } from "react"
 import { useI18n } from "../context/i18n"
 import { IconButton } from "@aicraft/ui/icon-button"
 import { Icon } from "@aicraft/ui/icon"
 import { Tooltip } from "@aicraft/ui/tooltip"
 export interface TextFieldProps
-  extends ComponentProps<"input">,
-    Partial<
-      Pick<
-        ComponentProps<typeof Kobalte>,
-        | "name"
-        | "defaultValue"
-        | "value"
-        | "onChange"
-        | "onKeyDown"
-        | "validationState"
-        | "required"
-        | "disabled"
-        | "readOnly"
-      >
-    > {
+  extends Omit<ComponentProps<"input">, "onChange" | "value" | "defaultValue" | "onKeyDown" | "ref"> {
+  /** The field is an input or, with `multiline`, a textarea, so the ref receives whichever it rendered. */
+  ref?: Ref<HTMLInputElement | HTMLTextAreaElement>
   label?: string
   hideLabel?: boolean
   description?: string
@@ -30,6 +17,12 @@ export interface TextFieldProps
   copyable?: boolean
   copyKind?: "clipboard" | "link"
   multiline?: boolean
+  /** Text value, reported through `onChange` as a plain string in the field's own event. */
+  value?: string
+  defaultValue?: string
+  onChange?: (value: string) => void
+  /** The field is an input or, with `multiline`, a textarea; a handler that takes either fits both. */
+  onKeyDown?: KeyboardEventHandler<HTMLInputElement | HTMLTextAreaElement>
 }
 export function TextField({
   name,
@@ -37,7 +30,6 @@ export function TextField({
   value,
   onChange,
   onKeyDown,
-  validationState,
   required,
   disabled,
   readOnly,
@@ -50,6 +42,7 @@ export function TextField({
   copyable,
   copyKind,
   multiline,
+  ref,
   ...others
 }: TextFieldProps) {
   const i18n = useI18n()
@@ -61,70 +54,88 @@ export function TextField({
       : i18n.t("ui.textField.copyToClipboard")
   const copyIcon = copied ? "check" : copyKind === "link" ? "link" : "copy"
   async function handleCopy() {
-    const value = value ?? defaultValue ?? ""
-    await navigator.clipboard.writeText(value)
+    await navigator.clipboard.writeText(value ?? defaultValue ?? "")
     setCopied(true)
     setTimeout(() => setCopied(false), 2000)
   }
-  function handleClick() {
-    if (copyable) void handleCopy()
-  }
   return (
-    <TextFieldPrimitive.Root
+    <div
       data-component="input"
       data-variant={variant || "normal"}
-      name={name}
-      defaultValue={defaultValue}
-      value={value}
-      onChange={onChange}
-      onKeyDown={onKeyDown}
-      onClick={handleClick}
-      required={required}
-      disabled={disabled}
-      readOnly={readOnly}
-      validationState={validationState}
+      data-invalid={error ? "" : undefined}
+      onClick={() => {
+        if (copyable) void handleCopy()
+      }}
     >
       {label && (
-        <TextFieldPrimitive.Root.Label
-          data-slot="input-label"
-          className={clsx({
-            "sr-only": hideLabel,
-          })}
-        >
+        <label data-slot="input-label" className={clsx({ "sr-only": hideLabel })}>
           {label}
-        </TextFieldPrimitive.Root.Label>
+        </label>
       )}
       <div data-slot="input-wrapper">
         {multiline ? (
-          <TextFieldPrimitive.Root.TextArea {...others} autoResize data-slot="input-input" className={className} />
+          <textarea
+            // SAFETY: the two elements share every attribute this component accepts; only element-specific handlers
+            // (`onCopy` and friends) are typed per element, and a caller of a text field cannot reach them by kind.
+            {...(others as ComponentProps<"textarea">)}
+            name={name}
+            defaultValue={defaultValue}
+            value={value}
+            required={required}
+            disabled={disabled}
+            readOnly={readOnly}
+            onChange={(event) => onChange?.(event.currentTarget.value)}
+            onKeyDown={onKeyDown}
+            ref={ref ? (element) => applyRef(ref, element) : undefined}
+            data-slot="input-input"
+            className={className}
+          />
         ) : (
-          <TextFieldPrimitive.Input {...others} data-slot="input-input" className={className} />
+          <input
+            {...others}
+            name={name}
+            defaultValue={defaultValue}
+            value={value}
+            required={required}
+            disabled={disabled}
+            readOnly={readOnly}
+            onChange={(event) => onChange?.(event.currentTarget.value)}
+            onKeyDown={onKeyDown}
+            ref={ref ? (element) => applyRef(ref, element) : undefined}
+            data-slot="input-input"
+            className={className}
+          />
         )}
         {copyable && (
           <Tooltip
             appearance="compact"
-            value={copyLabel}
+            value={<span>{copyLabel}</span>}
             placement="top"
             gutter={4}
-            forceOpen={copied ? true : undefined}
-            skipDelayDuration={0}
+            forceOpen={copied || undefined}
           >
             <IconButton
               type="button"
-              icon={<Icon name={icon()} />}
+              icon={<Icon name={copyIcon} />}
               variant="ghost"
               onClick={handleCopy}
               tabIndex={-1}
               data-slot="input-copy-button"
-              aria-label={label()}
+              aria-label={copyLabel}
             />
           </Tooltip>
         )}
       </div>
-      {description && <TextFieldPrimitive.Description data-slot="input-description">{description}</TextFieldPrimitive.Description>}
-      <TextFieldPrimitive.ErrorMessage data-slot="input-error" forceMount={!!error}>
+      {description && <span data-slot="input-description">{description}</span>}
+      <span data-slot="input-error" data-force-mount={error ? "" : undefined}>
         {error}
-      </TextFieldPrimitive.ErrorMessage>
-    </TextFieldPrimitive.Root>
+      </span>
+    </div>
   )
+}
+
+/** Hands the rendered control to a callback ref or an object ref, whichever the caller passed. */
+function applyRef(ref: Ref<HTMLInputElement | HTMLTextAreaElement>, element: HTMLInputElement | HTMLTextAreaElement | null) {
+  if (typeof ref === "function") ref(element)
+  else if (ref) ref.current = element
 }

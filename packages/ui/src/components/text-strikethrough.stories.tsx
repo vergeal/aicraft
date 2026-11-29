@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 /** @jsxImportSource react */
 // @ts-nocheck
 import { createStore, mutate, snapshot } from "@aicraft/ui/state"
@@ -156,7 +156,7 @@ function VariantF(props: { active: boolean; text: string }) {
     if (baseRef) mutate(store, (d) => { d.textWidth = baseRef.scrollWidth })
     if (containerRef) mutate(store, (d) => { d.containerWidth = containerRef.offsetWidth })
   }
-  onMount(measure)
+  useEffect(measure, [])
   useResizeObserver(() => containerRef, measure)
   const clipRight = () => {
     const cw = containerWidth()

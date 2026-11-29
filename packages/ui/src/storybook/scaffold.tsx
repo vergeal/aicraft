@@ -1,26 +1,24 @@
 /** @jsxImportSource react */
+import { ElementType, createElement } from "react"
 import { ErrorBoundary } from "@aicraft/ui/react"
-import { createElement } from "react"
-function fn(value: unknown): value is (...args: never[]) => unknown {
+function fn(value: unknown): value is ElementType {
   return typeof value === "function"
 }
 function pick(mod: Record<string, unknown>, name?: string) {
   if (name && fn(mod[name])) return mod[name]
   if (fn(mod.default)) return mod.default
   const preferred = Object.keys(mod)
-    .filter((k) => k[0] && k[0] === k[0].toUpperCase())
-    .find((k) => fn(mod[k]))
+    .filter((key) => key[0] && key[0] === key[0].toUpperCase())
+    .find((key) => fn(mod[key]))
   if (preferred) return mod[preferred]
-  const first = Object.keys(mod).find((k) => fn(mod[k]))
+  const first = Object.keys(mod).find((key) => fn(mod[key]))
   if (first) return mod[first]
-  return () => {
-    return (
-      <div data-component="storybook-missing">
-        <div>Missing component export.</div>
-        <div style="opacity:0.7;font-size:12px">Exports: {Object.keys(mod).join(", ") || "(none)"}</div>
-      </div>
-    )
-  }
+  return () => (
+    <div data-component="storybook-missing">
+      <div>Missing component export.</div>
+      <div style={{ opacity: 0.7, fontSize: 12 }}>Exports: {Object.keys(mod).join(", ") || "(none)"}</div>
+    </div>
+  )
 }
 export function create(input: {
   title: string
@@ -28,29 +26,26 @@ export function create(input: {
   name?: string
   args?: Record<string, unknown>
 }) {
-  const component = pick(input.mod, input.name) as unknown as ValidComponent
+  const component = pick(input.mod, input.name)
+  const Component = component as ElementType
   return {
     meta: {
       title: input.title,
-      component,
+      component: Component,
     },
     Basic: {
       args: input.args ?? {},
-      render: (args: Record<string, unknown>) => {
-        return (
-          <ErrorBoundary
-            fallback={(err) => {
-              return (
-                <pre data-component="storybook-error" style="white-space:pre-wrap">
-                  {String(err)}
-                </pre>
-              )
-            }}
-          >
-            {createElement(component, {})}
-          </ErrorBoundary>
-        )
-      },
+      render: (args: Record<string, unknown>) => (
+        <ErrorBoundary
+          fallback={(error) => (
+            <pre data-component="storybook-error" style={{ whiteSpace: "pre-wrap" }}>
+              {String(error)}
+            </pre>
+          )}
+        >
+          {createElement(Component, args)}
+        </ErrorBoundary>
+      ),
     },
   }
 }

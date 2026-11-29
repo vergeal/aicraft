@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { ComponentProps, useState } from "react"
+import { ComponentProps, useEffect, useSyncExternalStore } from "react"
 import { iconNames, isIconName, getIcon, type IconName } from "../catalog"
 import { getNewIcon, newIconViewBox } from "../new-icons"
 const spriteID = "aicraft-v2-icon-sprite"
@@ -7,14 +7,22 @@ const symbol = (name: IconName) => `aicraft-v2-icon-${name}`
 const newSymbol = (name: IconName) => `aicraft-v2-icon-new-${name}`
 let spriteInserted = false
 
-// The "New icons" experiment, set by the app from its settings.
-const [newIconsEnabled, setNewIconsEnabled] = useState(false)
+// The "New icons" experiment, set by the app from its settings. It outlives every component, so it is a module value
+// that icons subscribe to; a `useState` here would be one copy per importer of the module.
+let newIconsEnabled = false
+const newIconsListeners = new Set<() => void>()
 export function setNewIcons(enabled: boolean) {
-  setNewIconsEnabled(enabled)
+  if (enabled === newIconsEnabled) return
+  newIconsEnabled = enabled
+  for (const listener of newIconsListeners) listener()
+}
+function subscribeNewIcons(listener: () => void) {
+  newIconsListeners.add(listener)
+  return () => newIconsListeners.delete(listener)
 }
 
 /** Whether the "New icons" experiment is on, for call sites that pick a different icon under it. */
-export const newIcons = newIconsEnabled
+export const newIcons = () => newIconsEnabled
 function spriteContent() {
   return iconNames()
     .map((name) => {
@@ -50,38 +58,37 @@ export interface IconProps extends ComponentProps<"svg"> {
   size?: "small" | "normal" | "large"
 }
 export function Icon({ name, size, ...rest }: IconProps) {
-  const iconName = (): IconName => {
-    return isIconName(name) ? name : "plus"
-  }
-  const icon = () => getIcon(iconName())
+  const newIconsOn = useSyncExternalStore(subscribeNewIcons, () => newIconsEnabled, () => false)
+  const iconName: IconName = isIconName(name) ? name : "plus"
+  const icon = getIcon(iconName)
   // Names without new artwork keep today's under the experiment.
-  const next = () => newIconsEnabled && getNewIcon(iconName()) !== undefined
+  const next = newIconsOn && getNewIcon(iconName) !== undefined
   // New artwork is drawn on a 16px grid, so it stays at 16px where today's small icons shrink to 14px.
-  const pixelSize = () => (size === "large" ? 20 : size === "small" && !next() ? 14 : 16)
-  onMount(ensureSprite)
+  const pixelSize = size === "large" ? 20 : size === "small" && !next ? 14 : 16
+  useEffect(ensureSprite, [])
   return (
     <svg
       {...rest}
       data-slot="icon-svg"
       data-directional={
-        iconName() === "arrow-left" ||
-        iconName() === "arrow-right" ||
-        iconName() === "outline-arrow-left" ||
-        iconName() === "outline-arrow-right" ||
-        iconName() === "outline-chevron-right" ||
-        iconName() === "chevron-left" ||
-        iconName() === "chevron-right"
+        iconName === "arrow-left" ||
+        iconName === "arrow-right" ||
+        iconName === "outline-arrow-left" ||
+        iconName === "outline-arrow-right" ||
+        iconName === "outline-chevron-right" ||
+        iconName === "chevron-left" ||
+        iconName === "chevron-right"
           ? ""
           : undefined
       }
-      width={pixelSize()}
-      height={pixelSize()}
-      viewBox={next() ? newIconViewBox : icon().viewBox}
+      width={pixelSize}
+      height={pixelSize}
+      viewBox={next ? newIconViewBox : icon.viewBox}
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
       aria-hidden={rest["aria-hidden"] ?? "true"}
     >
-      <use href={`#${next() ? newSymbol(iconName()) : symbol(iconName())}`} />
+      <use href={`#${next ? newSymbol(iconName) : symbol(iconName)}`} />
     </svg>
   )
 }

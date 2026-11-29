@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import * as Dialog from "@radix-ui/react-dialog"
-import { useEffect, useMemo, useRef, useState } from "react"
-import { useEventListener , useResizeObserver} from "@aicraft/ui/react"
+import { CSSProperties, useEffect, useMemo, useState } from "react"
+import { useEventListener, useResizeObserver } from "../react"
 import { useDialogLayer } from "../context/dialog"
 import { useI18n } from "../context/i18n"
 import { Button } from "@aicraft/ui/button"
@@ -60,7 +60,7 @@ const CENTER = {
 }
 export function ImagePreview(props: ImagePreviewProps) {
   const i18n = useI18n()
-  const dialog = useDialogContext()
+  const layer = useDialogLayer()
   let root!: HTMLDivElement
   let scrim!: HTMLDivElement
   let content!: HTMLDivElement
@@ -187,7 +187,6 @@ export function ImagePreview(props: ImagePreviewProps) {
   const step = (factor: number) => ease(zoomAt(goal, goal.scale * factor, CENTER, bounds()))
 
   // Kobalte keeps the content mounted while an exit animation runs; the dialog stack waits for the flight too.
-  const layer = useDialogLayer()
   const [exit, setExit] = useState(0)
   const holdExit = () => {
     setExit(exitDuration)
@@ -196,7 +195,7 @@ export function ImagePreview(props: ImagePreviewProps) {
   holdExit()
   const reveal = async () => {
     if (image instanceof HTMLImageElement) await Promise.all([image.decode(), standIn?.decode()]).catch(() => undefined)
-    if (stage !== "pending" || !dialog.isOpen()) return
+    if (stage !== "pending" || layer?.closing) return
     const from = prefersReducedMotion() ? undefined : originFrame()
     if (props.video) borrow(props.video)
     holdExit()
@@ -278,7 +277,7 @@ export function ImagePreview(props: ImagePreviewProps) {
       stop = undefined
 
       // A video that faded out rather than flying home goes back once it has.
-      if (!dialog.isOpen()) giveBack()
+      if (layer?.closing) giveBack()
       return false
     })
   }
@@ -408,11 +407,11 @@ export function ImagePreview(props: ImagePreviewProps) {
     }
   }, [])
   useEffect(() => {
-    const open = dialog.isOpen()
+    const closing = layer?.closing ?? false
     // See image-preview.css: the body takes clicks again while the closing flight holds the dialog mounted.
-    document.body.toggleAttribute("data-image-preview-closing", !open)
-    if (!open) dismiss()
-  }, [dialog.isOpen()])
+    document.body.toggleAttribute("data-image-preview-closing", closing)
+    if (closing) dismiss()
+  }, [layer?.closing])
 
   // From the center of the box zoom is measured in: the window's for an image, the frame's for a video.
   const point = (event: MouseEvent) => {
@@ -436,7 +435,7 @@ export function ImagePreview(props: ImagePreviewProps) {
     if (stage === "pending") return void reveal()
     if (holder && !course) place(fitted())
   }
-  useResizeObserver([viewport, image], measure)
+  useResizeObserver(() => [viewport, image], measure)
   useEffect(() => {
     follow(FIT_VIEW)
   }, [props.src])
@@ -452,8 +451,7 @@ export function ImagePreview(props: ImagePreviewProps) {
       id: event.pointerId,
       x: event.clientX,
       y: event.clientY,
-    
-  })()
+    })
   }
   const pan = (event: PointerEvent) => {
     const current = drag
@@ -479,30 +477,31 @@ export function ImagePreview(props: ImagePreviewProps) {
   const release = (event: PointerEvent) => {
     if (drag?.id === event.pointerId) setDrag(undefined)
   }
-  if (props.video) {
-    const video = props.video
-    useEventListener(video, "pointerdown", (event: PointerEvent) => {
+  // The borrowed video takes the same gestures as the image, minus the strip its own controls occupy.
+  const video = props.video
+  useEventListener(video, "pointerdown", (event: PointerEvent) => {
+    panned = false
+    if (holder && video && event.clientY < video.getBoundingClientRect().bottom - CONTROLS) grab(event, video)
+  })
+  useEventListener(video, "pointermove", pan)
+  useEventListener(video, "pointerup", release)
+  useEventListener(video, "pointercancel", release)
+  useEventListener(video, "dblclick", (event: MouseEvent) => {
+    if (holder) detail(event)
+  })
+  useEventListener(
+    video,
+    "click",
+    (event: MouseEvent) => {
+      if (!panned) return
       panned = false
-      if (holder && event.clientY < video.getBoundingClientRect().bottom - CONTROLS) grab(event, video)
-    })
-    useEventListener(video, "pointermove", pan)
-    useEventListener(video, "pointerup", release)
-    useEventListener(video, "pointercancel", release)
-    useEventListener(video, "dblclick", (event: MouseEvent) => holder && detail(event))
-    useEventListener(
-      video,
-      "click",
-      (event: MouseEvent) => {
-        if (!panned) return
-        panned = false
-        event.preventDefault()
-        event.stopImmediatePropagation()
-      },
-      {
-        capture: true,
-      },
-    )
-  }
+      event.preventDefault()
+      event.stopImmediatePropagation()
+    },
+    {
+      capture: true,
+    },
+  )
 
   // The preview owns zoom gestures while it is open: the page behind must neither scroll nor zoom the whole window.
   useEventListener(
@@ -569,9 +568,11 @@ export function ImagePreview(props: ImagePreviewProps) {
       data-stage={stage}
       // Zoomed in, the first Escape zooms back out; the dialog stack leaves it to the preview.
       data-owns-escape={goal.scale > 1 ? "" : undefined}
-      style={{
-        "--image-preview-exit": `${exit}ms`,
-      }}
+      style={
+        {
+          "--image-preview-exit": `${exit}ms`,
+        } as CSSProperties
+      }
     >
       <div ref={(el) => { if (el) scrim = el }} data-slot="image-preview-scrim" />
       <Dialog.Content
@@ -591,13 +592,13 @@ export function ImagePreview(props: ImagePreviewProps) {
         onInteractOutside={(event) => {
           if (props.video && event.target === props.video) event.preventDefault()
         }}
-        onPointerDown={(event: PointerEvent) => {
+        onPointerDown={(event) => {
           backdrop = event.target === content || event.target === viewport
         }}
-        onClick={(event: MouseEvent) => {
+        onClick={(event) => {
           // The preview fills the window, so a click on the backdrop around the image lands here rather than outside.
           if (!backdrop || (event.target !== content && event.target !== viewport)) return
-          dialog.close()
+          layer?.close()
         }}
       >
         <div
@@ -605,22 +606,26 @@ export function ImagePreview(props: ImagePreviewProps) {
           data-slot="image-preview-body"
           data-zoomed={view.scale > 1 ? "" : undefined}
           data-dragging={drag ? "" : undefined}
-          onDblClick={detail}
-          onPointerDown={(event) => grab(event, viewport)}
-          onPointerMove={pan}
-          onPointerUp={release}
-          onPointerCancel={release}
+          onDoubleClick={(event) => detail(event.nativeEvent)}
+          onPointerDown={(event) => grab(event.nativeEvent, viewport)}
+          onPointerMove={(event) => pan(event.nativeEvent)}
+          onPointerUp={(event) => release(event.nativeEvent)}
+          onPointerCancel={(event) => release(event.nativeEvent)}
         >
           {props.video ? (
             <canvas
-              ref={(element) => (image = element)}
+              ref={(element) => {
+                image = element!
+              }}
               data-slot="image-preview-image"
               width={props.video.videoWidth}
               height={props.video.videoHeight}
             />
           ) : (
             <img
-              ref={(element) => (image = element)}
+              ref={(element) => {
+                image = element!
+              }}
               src={props.src}
               alt={props.alt ?? i18n.t("ui.imagePreview.alt")}
               data-slot="image-preview-image"
@@ -659,18 +664,31 @@ export function ImagePreview(props: ImagePreviewProps) {
             onClick={() => step(STEP)}
           />
           <div data-slot="image-preview-divider" />
-          <Dialog.Root.CloseButton
-            ref={close}
-            data-slot="image-preview-close"
-            as={IconButton}
-            icon={<Icon name="close" />}
-            variant="ghost"
-            aria-label={i18n.t("ui.common.close")}
-          />
+          <Dialog.Close asChild>
+            <IconButton
+              ref={(element) => {
+                close = element ?? undefined
+              }}
+              data-slot="image-preview-close"
+              icon={<Icon name="close" />}
+              variant="ghost"
+              aria-label={i18n.t("ui.common.close")}
+            />
+          </Dialog.Close>
         </div>
       </Dialog.Content>
       <div data-slot="image-preview-surface" ref={(el) => { if (el) surface = el }} />
-      {!props.video && <img data-slot="image-preview-flight" src={props.src} alt="" aria-hidden="true" ref={standIn} />}
+      {!props.video && (
+        <img
+          data-slot="image-preview-flight"
+          src={props.src}
+          alt=""
+          aria-hidden="true"
+          ref={(element) => {
+            standIn = element ?? undefined
+          }}
+        />
+      )}
       <div data-slot="image-preview-edge" ref={(el) => { if (el) edge = el }} />
     </div>
   )

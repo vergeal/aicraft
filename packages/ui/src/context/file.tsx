@@ -1,9 +1,10 @@
 /** @jsxImportSource react */
+import type { ElementType } from "react"
 import { createSimpleContext } from "./helper"
 const ctx = createSimpleContext<
-  ValidComponent,
+  ElementType,
   {
-    component: ValidComponent
+    component: ElementType
   }
 >({
   name: "FileComponent",

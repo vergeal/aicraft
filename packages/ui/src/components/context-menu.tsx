@@ -1,149 +1,92 @@
 /** @jsxImportSource react */
-import { createPortal } from "react-dom"
 import { clsx } from "clsx"
 import * as ContextMenuPrimitive from "@radix-ui/react-context-menu"
 import { ComponentProps } from "react"
-import { ParentProps } from "@aicraft/ui/react"
-export interface ContextMenuProps extends ComponentProps<typeof ContextMenuPrimitive.Root> {}
-export interface ContextMenuTriggerProps extends ComponentProps<typeof ContextMenuPrimitive.Trigger> {}
-export interface ContextMenuIconProps extends ComponentProps<typeof ContextMenuPrimitive.Item> {}
-export interface ContextMenuPortalProps extends ComponentProps<typeof ContextMenuPrimitive.Portal> {}
-export interface ContextMenuContentProps extends ComponentProps<typeof ContextMenuPrimitive.Content> {}
-export interface ContextMenuArrowProps extends ComponentProps<typeof ContextMenuPrimitive.Arrow> {}
-export interface ContextMenuSeparatorProps extends ComponentProps<typeof ContextMenuPrimitive.Separator> {}
-export interface ContextMenuGroupProps extends ComponentProps<typeof ContextMenuPrimitive.Group> {}
-export interface ContextMenuGroupLabelProps extends ComponentProps<typeof ContextMenuPrimitive.Label> {}
-export interface ContextMenuItemProps extends ComponentProps<typeof ContextMenuPrimitive.Item> {}
-export interface ContextMenuItemLabelProps extends ComponentProps<typeof ContextMenuPrimitive.ItemText> {}
-export interface ContextMenuItemDescriptionProps extends ComponentProps<typeof ContextMenuPrimitive.ItemDescription> {}
-export interface ContextMenuItemIndicatorProps extends ComponentProps<typeof ContextMenuPrimitive.ItemIndicator> {}
-export interface ContextMenuRadioGroupProps extends ComponentProps<typeof ContextMenuPrimitive.RadioGroup> {}
-export interface ContextMenuRadioItemProps extends ComponentProps<typeof ContextMenuPrimitive.RadioItem> {}
-export interface ContextMenuCheckboxItemProps extends ComponentProps<typeof ContextMenuPrimitive.CheckboxItem> {}
-export interface ContextMenuSubProps extends ComponentProps<typeof ContextMenuPrimitive.Sub> {}
-export interface ContextMenuSubTriggerProps extends ComponentProps<typeof ContextMenuPrimitive.SubTrigger> {}
-export interface ContextMenuSubContentProps extends ComponentProps<typeof ContextMenuPrimitive.SubContent> {}
-function ContextMenuRoot(props: ContextMenuProps) {
+/**
+ * A context menu.
+ *
+ * Radix supplies the root, trigger, content, items and their checked/radio
+ * indicators. The icon, label and description slots have no Radix part, so they
+ * are plain elements here; the stylesheet targets those slots by name, and every
+ * call site keeps the props it already passes.
+ */
+export interface ContextMenuIconProps extends ComponentProps<"div"> {}
+export interface ContextMenuItemLabelProps extends ComponentProps<"span"> {}
+export interface ContextMenuItemDescriptionProps extends ComponentProps<"span"> {}
+export interface ContextMenuGroupLabelProps extends ComponentProps<"div"> {}
+function ContextMenuRoot(props: ComponentProps<typeof ContextMenuPrimitive.Root>) {
   return <ContextMenuPrimitive.Root {...props} data-component="context-menu" />
 }
-function ContextMenuTrigger({ className, children, ...rest }: ParentProps<ContextMenuTriggerProps>) {
+function ContextMenuTrigger({ className, children, ...rest }: ComponentProps<typeof ContextMenuPrimitive.Trigger>) {
   return (
-    <ContextMenuPrimitive.Trigger
-      {...rest}
-      data-slot="context-menu-trigger"
-      className={clsx(className)}
-    >
+    <ContextMenuPrimitive.Trigger {...rest} data-slot="context-menu-trigger" className={clsx(className)}>
       {children}
     </ContextMenuPrimitive.Trigger>
   )
 }
-function ContextMenuIcon({ className, children, ...rest }: ParentProps<ContextMenuIconProps>) {
+function ContextMenuIcon({ className, children, ...rest }: ContextMenuIconProps) {
   return (
-    <ContextMenuPrimitive.Icon
-      {...rest}
-      data-slot="context-menu-icon"
-      className={clsx(className)}
-    >
+    <div {...rest} data-slot="context-menu-icon" className={clsx(className)}>
       {children}
-    </ContextMenuPrimitive.Icon>
+    </div>
   )
 }
-function ContextMenuPortal(props: ContextMenuPortalProps) {
-  return createPortal(null, document.body)
+function ContextMenuPortal(props: ComponentProps<typeof ContextMenuPrimitive.Portal>) {
+  return <ContextMenuPrimitive.Portal {...props} />
 }
-function ContextMenuContent({ className, children, ...rest }: ParentProps<ContextMenuContentProps>) {
+function ContextMenuContent({ className, children, ...rest }: ComponentProps<typeof ContextMenuPrimitive.Content>) {
   return (
-    <ContextMenuPrimitive.Content
-      {...rest}
-      data-component="context-menu-content"
-      className={clsx(className)}
-    >
+    <ContextMenuPrimitive.Content {...rest} data-component="context-menu-content" className={clsx(className)}>
       {children}
     </ContextMenuPrimitive.Content>
   )
 }
-function ContextMenuArrow({ className, ...rest }: ContextMenuArrowProps) {
-  return (
-    <ContextMenuPrimitive.Arrow
-      {...rest}
-      data-slot="context-menu-arrow"
-      className={clsx(className)}
-    />
-  )
+function ContextMenuArrow({ className, ...rest }: ComponentProps<typeof ContextMenuPrimitive.Arrow>) {
+  return <ContextMenuPrimitive.Arrow {...rest} data-slot="context-menu-arrow" className={clsx(className)} />
 }
-function ContextMenuSeparator({ className, ...rest }: ContextMenuSeparatorProps) {
-  return (
-    <ContextMenuPrimitive.Separator
-      {...rest}
-      data-slot="context-menu-separator"
-      className={clsx(className)}
-    />
-  )
+function ContextMenuSeparator({ className, ...rest }: ComponentProps<typeof ContextMenuPrimitive.Separator>) {
+  return <ContextMenuPrimitive.Separator {...rest} data-slot="context-menu-separator" className={clsx(className)} />
 }
-function ContextMenuGroup({ className, children, ...rest }: ParentProps<ContextMenuGroupProps>) {
+function ContextMenuGroup({ className, children, ...rest }: ComponentProps<typeof ContextMenuPrimitive.Group>) {
   return (
-    <ContextMenuPrimitive.Group
-      {...rest}
-      data-slot="context-menu-group"
-      className={clsx(className)}
-    >
+    <ContextMenuPrimitive.Group {...rest} data-slot="context-menu-group" className={clsx(className)}>
       {children}
     </ContextMenuPrimitive.Group>
   )
 }
-function ContextMenuGroupLabel({ className, children, ...rest }: ParentProps<ContextMenuGroupLabelProps>) {
+function ContextMenuGroupLabel({ className, children, ...rest }: ContextMenuGroupLabelProps) {
   return (
-    <ContextMenuPrimitive.GroupLabel
-      {...rest}
-      data-slot="context-menu-group-label"
-      className={clsx(className)}
-    >
+    <div {...rest} data-slot="context-menu-group-label" className={clsx(className)}>
       {children}
-    </ContextMenuPrimitive.GroupLabel>
+    </div>
   )
 }
-function ContextMenuItem({ className, children, ...rest }: ParentProps<ContextMenuItemProps>) {
+function ContextMenuItem({ className, children, ...rest }: ComponentProps<typeof ContextMenuPrimitive.Item>) {
   return (
-    <ContextMenuPrimitive.Item
-      {...rest}
-      data-slot="context-menu-item"
-      className={clsx(className)}
-    >
+    <ContextMenuPrimitive.Item {...rest} data-slot="context-menu-item" className={clsx(className)}>
       {children}
     </ContextMenuPrimitive.Item>
   )
 }
-function ContextMenuItemLabel({ className, children, ...rest }: ParentProps<ContextMenuItemLabelProps>) {
+function ContextMenuItemLabel({ className, children, ...rest }: ContextMenuItemLabelProps) {
   return (
-    <ContextMenuPrimitive.ItemText
-      {...rest}
-      data-slot="context-menu-item-label"
-      className={clsx(className)}
-    >
+    <span {...rest} data-slot="context-menu-item-label" className={clsx(className)}>
       {children}
-    </ContextMenuPrimitive.ItemText>
+    </span>
   )
 }
-function ContextMenuItemDescription({
-  className,
-  children,
-  ...rest
-}: ParentProps<ContextMenuItemDescriptionProps>) {
+function ContextMenuItemDescription({ className, children, ...rest }: ContextMenuItemDescriptionProps) {
   return (
-    <ContextMenuPrimitive.ItemDescription
-      {...rest}
-      data-slot="context-menu-item-description"
-      className={clsx(className)}
-    >
+    <span {...rest} data-slot="context-menu-item-description" className={clsx(className)}>
       {children}
-    </ContextMenuPrimitive.ItemDescription>
+    </span>
   )
 }
 function ContextMenuItemIndicator({
   className,
   children,
   ...rest
-}: ParentProps<ContextMenuItemIndicatorProps>) {
+}: ComponentProps<typeof ContextMenuPrimitive.ItemIndicator>) {
   return (
     <ContextMenuPrimitive.ItemIndicator
       {...rest}
@@ -154,24 +97,16 @@ function ContextMenuItemIndicator({
     </ContextMenuPrimitive.ItemIndicator>
   )
 }
-function ContextMenuRadioGroup({ className, children, ...rest }: ParentProps<ContextMenuRadioGroupProps>) {
+function ContextMenuRadioGroup({ className, children, ...rest }: ComponentProps<typeof ContextMenuPrimitive.RadioGroup>) {
   return (
-    <ContextMenuPrimitive.RadioGroup
-      {...rest}
-      data-slot="context-menu-radio-group"
-      className={clsx(className)}
-    >
+    <ContextMenuPrimitive.RadioGroup {...rest} data-slot="context-menu-radio-group" className={clsx(className)}>
       {children}
     </ContextMenuPrimitive.RadioGroup>
   )
 }
-function ContextMenuRadioItem({ className, children, ...rest }: ParentProps<ContextMenuRadioItemProps>) {
+function ContextMenuRadioItem({ className, children, ...rest }: ComponentProps<typeof ContextMenuPrimitive.RadioItem>) {
   return (
-    <ContextMenuPrimitive.RadioItem
-      {...rest}
-      data-slot="context-menu-radio-item"
-      className={clsx(className)}
-    >
+    <ContextMenuPrimitive.RadioItem {...rest} data-slot="context-menu-radio-item" className={clsx(className)}>
       {children}
     </ContextMenuPrimitive.RadioItem>
   )
@@ -180,38 +115,26 @@ function ContextMenuCheckboxItem({
   className,
   children,
   ...rest
-}: ParentProps<ContextMenuCheckboxItemProps>) {
+}: ComponentProps<typeof ContextMenuPrimitive.CheckboxItem>) {
   return (
-    <ContextMenuPrimitive.CheckboxItem
-      {...rest}
-      data-slot="context-menu-checkbox-item"
-      className={clsx(className)}
-    >
+    <ContextMenuPrimitive.CheckboxItem {...rest} data-slot="context-menu-checkbox-item" className={clsx(className)}>
       {children}
     </ContextMenuPrimitive.CheckboxItem>
   )
 }
-function ContextMenuSub(props: ContextMenuSubProps) {
+function ContextMenuSub(props: ComponentProps<typeof ContextMenuPrimitive.Sub>) {
   return <ContextMenuPrimitive.Sub {...props} />
 }
-function ContextMenuSubTrigger({ className, children, ...rest }: ParentProps<ContextMenuSubTriggerProps>) {
+function ContextMenuSubTrigger({ className, children, ...rest }: ComponentProps<typeof ContextMenuPrimitive.SubTrigger>) {
   return (
-    <ContextMenuPrimitive.SubTrigger
-      {...rest}
-      data-slot="context-menu-sub-trigger"
-      className={clsx(className)}
-    >
+    <ContextMenuPrimitive.SubTrigger {...rest} data-slot="context-menu-sub-trigger" className={clsx(className)}>
       {children}
     </ContextMenuPrimitive.SubTrigger>
   )
 }
-function ContextMenuSubContent({ className, children, ...rest }: ParentProps<ContextMenuSubContentProps>) {
+function ContextMenuSubContent({ className, children, ...rest }: ComponentProps<typeof ContextMenuPrimitive.SubContent>) {
   return (
-    <ContextMenuPrimitive.SubContent
-      {...rest}
-      data-component="context-menu-sub-content"
-      className={clsx(className)}
-    >
+    <ContextMenuPrimitive.SubContent {...rest} data-component="context-menu-sub-content" className={clsx(className)}>
       {children}
     </ContextMenuPrimitive.SubContent>
   )

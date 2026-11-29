@@ -1,13 +1,14 @@
 /** @jsxImportSource react */
+import { CSSProperties } from "react"
 /**
  * The ChangHong mark: the brand wordmark and its star, extracted from the shared changhong.svg artwork so
  * loading, error and empty surfaces show the product identity without shipping a second copy of the file.
  * The base mark takes `currentColor`; `sweep` paints a light band that travels across the letterforms and is
  * meant for surfaces that are waiting on something.
  */
-export function ChanghongLogo(props: { class?: string; sweep?: boolean }) {
+export function ChanghongLogo(props: { className?: string; sweep?: boolean }) {
   return (
-    <span data-component="changhong-logo" className={props.class}>
+    <span data-component="changhong-logo" className={props.className}>
       <svg className="changhong-logo-art" viewBox="0 0 264.58333 42.29704" role="img" aria-label="ChangHong">
         <g fill="currentColor">
           <Artwork />
@@ -129,7 +130,7 @@ function Artwork() {
     <g transform="translate(262.10299 255.69761)">
       <g transform="matrix(4.2814887,0,0,-4.2814887,-9.4821358,-231.95241)">
         {LETTERS.map((letter) => (
-          <g className="changhong-logo-glyph" style={`--i: ${letter.index}`}>
+          <g className="changhong-logo-glyph" style={{ "--i": letter.index } as CSSProperties}>
             {letter.parts.map((part) => (
               <g transform={`translate(${part.x} ${part.y})`}>
                 <path d={part.d} />
@@ -139,7 +140,7 @@ function Artwork() {
         ))}
       </g>
       <g transform="matrix(4.2814887,0,0,-4.2814887,-64.85287,-228.08924)">
-        <g className="changhong-logo-glyph" style="--i: 6">
+        <g className="changhong-logo-glyph" style={{ "--i": 6 } as CSSProperties}>
           <path d={STAR} />
         </g>
       </g>

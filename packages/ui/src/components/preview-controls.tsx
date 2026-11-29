@@ -1,3 +1,4 @@
+/** @jsxImportSource react */
 import { Icon } from "@aicraft/ui/icon"
 import { IconButton } from "@aicraft/ui/icon-button"
 import { Tooltip } from "@aicraft/ui/tooltip"
@@ -16,7 +17,7 @@ export function PreviewControls(props: {
 
   return (
     <div data-component="preview-controls" role="group" aria-label={i18n.t("ui.preview.controls")}>
-      <Tooltip value={i18n.t("ui.preview.zoomIn")} placement="top">
+      <Tooltip value={<span>{i18n.t("ui.preview.zoomIn")}</span>} placement="top">
         <IconButton
           variant="ghost-muted"
           size="large"
@@ -27,7 +28,7 @@ export function PreviewControls(props: {
         />
       </Tooltip>
       <span data-slot="preview-controls-divider" aria-hidden />
-      <Tooltip value={i18n.t("ui.preview.zoomOut")} placement="top">
+      <Tooltip value={<span>{i18n.t("ui.preview.zoomOut")}</span>} placement="top">
         <IconButton
           variant="ghost-muted"
           size="large"
@@ -38,7 +39,7 @@ export function PreviewControls(props: {
         />
       </Tooltip>
       <span data-slot="preview-controls-divider" aria-hidden />
-      <Tooltip value={i18n.t("ui.preview.fit")} placement="top">
+      <Tooltip value={<span>{i18n.t("ui.preview.fit")}</span>} placement="top">
         <IconButton
           variant="ghost-muted"
           size="large"

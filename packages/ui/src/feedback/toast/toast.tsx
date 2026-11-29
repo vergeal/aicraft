@@ -2,16 +2,18 @@
 import { createPortal } from "react-dom"
 import { Toaster, toast, type ToasterProps } from "sonner"
 import { boundToastDescription } from "./description"
-import { isRTL } from "@aicraft/ui/react"
-import { ComponentProps, JSX, createContext, useContext, useEffect } from "react"
+import { ComponentProps, CSSProperties, JSX, ReactNode, createContext, useContext, useEffect, useRef } from "react"
 import { useI18n } from "../../context/i18n"
 import { prefersReducedMotion } from "../../motion"
 export interface ToastRegionProps extends ToasterProps {}
 function ToastRegion({ className, style, toastOptions, swipeDirections, ...rest }: ToastRegionProps) {
   const i18n = useI18n()
-  // The Portal's container holds the toast region whenever it exists. Watching the container, not the whole body,
-  // keeps every DOM change elsewhere in the page (each streamed delta, each mounted row) from scanning the document.
-  const observe = (container: HTMLDivElement) => {
+  const region = useRef<HTMLOListElement>(null)
+  // The region holds the toasts whenever it exists. Watching it, not the whole body, keeps every DOM change elsewhere
+  // in the page (each streamed delta, each mounted row) from scanning the document.
+  useEffect(() => {
+    const container = region.current
+    if (!container) return
     const sync = () => {
       container.querySelectorAll<HTMLElement>(".toast-v2-region .toast-v2").forEach((element) => {
         const hidden = element.dataset.visible === "false"
@@ -27,19 +29,18 @@ function ToastRegion({ className, style, toastOptions, swipeDirections, ...rest 
       attributeFilter: ["data-visible"],
     })
     sync()
-    useEffect(() => {
-      return () => observer.disconnect()
-    }, [])
-  }
-  const rtl = () => isRTL(i18n.locale())
+    return () => observer.disconnect()
+  })
+  const rtl = isRightToLeft(i18n.locale())
 
   // Keep clear of the window titlebar, whose height follows the desktop zoom level via the overlay env var.
   const topOffset = "calc(env(titlebar-area-height, 36px) + 12px)"
   return createPortal(
     <Toaster
-      position={rtl() ? "top-left" : "top-right"}
+      ref={region}
+      position={rtl ? "top-left" : "top-right"}
       offset={
-        rtl()
+        rtl
           ? {
               top: topOffset,
               left: 32,
@@ -57,11 +58,13 @@ function ToastRegion({ className, style, toastOptions, swipeDirections, ...rest 
       gap={10}
       duration={5000}
       swipeDirections={["top"]}
-      className={["toast-v2-region", className, className].filter(Boolean).join(" ")}
-      style={{
-        "--width": "320px",
-        ...style,
-      }}
+      className={["toast-v2-region", className].filter(Boolean).join(" ")}
+      style={
+        {
+          "--width": "320px",
+          ...style,
+        } as CSSProperties
+      }
       toastOptions={{
         ...toastOptions,
         unstyled: true,
@@ -73,13 +76,15 @@ function ToastRegion({ className, style, toastOptions, swipeDirections, ...rest 
     document.body,
   )
 }
-const ToastContext = createContext<number>()
+const ToastContext = createContext<number | undefined>(undefined)
 export interface ToastRootComponentProps {
   toastId: number
-  children?: JSX.Element
+  children?: ReactNode
 }
 function ToastRoot(props: ToastRootComponentProps) {
-  return <ToastContext.Provider value={props.toastId}>{props.children}</ToastContext.Provider>
+  return (
+    <ToastContext.Provider value={props.toastId}>{props.children}</ToastContext.Provider>
+  )
 }
 function ToastIcon(props: ComponentProps<"div">) {
   return <div data-slot="toast-v2-icon" {...props} />
@@ -157,9 +162,9 @@ export const toaster = {
         // the hook for a custom toast whose height depends on reactive state. It renders nothing;
         // toast.css collapses the empty description element.
         description: options?.resize
-          ? (): JSX.Element => {
+          ? () => {
               options.resize?.()
-              return undefined
+              return null
             }
           : undefined,
       },
@@ -314,4 +319,10 @@ export interface ToastPromiseOptions<T, U = unknown> {
   loading?: JSX.Element
   success?: (data: T) => JSX.Element
   error?: (error: U) => JSX.Element
+}
+
+/** Locales whose script reads right to left; the same set the i18n bridge reports. */
+const RIGHT_TO_LEFT = new Set(["ar", "he", "ur", "pa", "fa", "dv"])
+function isRightToLeft(locale: string) {
+  return RIGHT_TO_LEFT.has(locale.toLowerCase().split("-")[0] ?? "")
 }

@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
-import { HTMLAttributes } from "react"
+import { HTMLAttributes, MouseEvent, PointerEvent } from "react"
 export interface ResizeHandleProps extends Omit<HTMLAttributes<HTMLDivElement>, "onResize"> {
   direction: "horizontal" | "vertical"
   edge?: "start" | "end"
@@ -29,24 +29,15 @@ export function ResizeHandle({
   className,
   ...rest
 }: ResizeHandleProps) {
-  const handleMouseDown = (e: MouseEvent) => {
-    if (e.detail > 1) return
-    e.preventDefault()
-    const handle = e.currentTarget instanceof HTMLElement ? e.currentTarget : undefined
-    const edge = edge ?? (direction === "vertical" ? "start" : "end")
-    const start = direction === "horizontal" ? e.clientX : e.clientY
-    const rtl =
-      direction === "horizontal" &&
-      e.currentTarget instanceof Element &&
-      getComputedStyle(e.currentTarget).direction === "rtl"
+  const handleMouseDown = (event: MouseEvent<HTMLDivElement>) => {
+    if (event.detail > 1) return
+    event.preventDefault()
+    const handle = event.currentTarget
+    const resolvedEdge = edge ?? (direction === "vertical" ? "start" : "end")
+    const start = direction === "horizontal" ? event.clientX : event.clientY
+    const rtl = direction === "horizontal" && getComputedStyle(handle).direction === "rtl"
     const startSize = size
-    const min = min
-    const max = max
     const threshold = collapseThreshold ?? 0
-    const onResize = onResize
-    const onCollapse = onCollapse
-    const onCollapseChange = onCollapseChange
-    const onDraggingChange = onDraggingChange
     let current = startSize
     let collapsed = false
     let moved = false
@@ -54,21 +45,21 @@ export function ResizeHandle({
     document.body.style.userSelect = "none"
     document.body.style.overflow = "hidden"
     document.body.style.cursor = direction === "horizontal" ? "col-resize" : "row-resize"
-    handle?.setAttribute("data-dragging", "")
-    const onMouseMove = (moveEvent: MouseEvent) => {
+    handle.setAttribute("data-dragging", "")
+    const onMouseMove = (moveEvent: globalThis.MouseEvent) => {
       if (!moved) {
         moved = true
         onDraggingChange?.(true)
       }
-      const pos = direction === "horizontal" ? moveEvent.clientX : moveEvent.clientY
+      const position = direction === "horizontal" ? moveEvent.clientX : moveEvent.clientY
       const delta =
         direction === "vertical"
-          ? edge === "end"
-            ? pos - start
-            : start - pos
-          : (edge === "start") !== rtl
-            ? start - pos
-            : pos - start
+          ? resolvedEdge === "end"
+            ? position - start
+            : start - position
+          : (resolvedEdge === "start") !== rtl
+            ? start - position
+            : position - start
       current = startSize + delta
       const nextCollapsed = threshold > 0 && current < threshold
       if (nextCollapsed !== collapsed) {
@@ -83,11 +74,11 @@ export function ResizeHandle({
       document.body.style.userSelect = ""
       document.body.style.overflow = ""
       document.body.style.cursor = ""
-      handle?.removeAttribute("data-dragging")
+      handle.removeAttribute("data-dragging")
       document.removeEventListener("mousemove", onMouseMove)
       document.removeEventListener("mouseup", onMouseUp)
-      handle?.removeEventListener("pointercancel", onMouseUp)
-      handle?.removeEventListener("lostpointercapture", onMouseUp)
+      handle.removeEventListener("pointercancel", onMouseUp)
+      handle.removeEventListener("lostpointercapture", onMouseUp)
       window.removeEventListener("blur", onMouseUp)
       if (moved) onDraggingChange?.(false)
       if (collapsed) {
@@ -100,19 +91,15 @@ export function ResizeHandle({
     document.addEventListener("mouseup", onMouseUp)
     // A release the pointer never reports — the window loses focus, the pointer leaves the window, the capture is
     // taken away — must still end the drag: callers derive state from it, and a drag left open would freeze them.
-    handle?.addEventListener("pointercancel", onMouseUp)
-    handle?.addEventListener("lostpointercapture", onMouseUp)
+    handle.addEventListener("pointercancel", onMouseUp)
+    handle.addEventListener("lostpointercapture", onMouseUp)
     window.addEventListener("blur", onMouseUp)
   }
 
   // The handle holds the pointer until the button comes up, so hover stays on it rather than following the pointer
   // across the panels it resizes, each crossing restyling their contents.
-  const handlePointerDown = (
-    e: PointerEvent & {
-      currentTarget: HTMLDivElement
-    },
-  ) => {
-    if (e.pointerType === "mouse" && e.button === 0) e.currentTarget.setPointerCapture(e.pointerId)
+  const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {
+    if (event.pointerType === "mouse" && event.button === 0) event.currentTarget.setPointerCapture(event.pointerId)
   }
   return (
     <div

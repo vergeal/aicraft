@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
 import { ComponentProps, CSSProperties } from "react"
+type StyleVariables = Record<`--${string}`, string | number | undefined>
 import { syncSpinPhase } from "../hooks/spin-phase"
 
 // Every AI activity spinner (busy session tabs, the activity chip, subagents, tool cards) shows this thin ring.
@@ -27,11 +28,13 @@ export function Spinner(
       data-component={props["data-component"] ?? "spinner"}
       data-slot="spinner-dots"
       className={clsx(className)}
-      style={{
-        ...style,
-        "--spinner-width": width === undefined ? undefined : `${width}px`,
-        "--spinner-height": height === undefined ? undefined : `${height}px`,
-      }}
+      style={
+        {
+          ...style,
+          "--spinner-width": width === undefined ? undefined : `${width}px`,
+          "--spinner-height": height === undefined ? undefined : `${height}px`,
+        } as CSSProperties & StyleVariables
+      }
     >
       <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
         <circle cx="8" cy="8" r="6" stroke="currentColor" strokeWidth="1.5" opacity="0.18" />

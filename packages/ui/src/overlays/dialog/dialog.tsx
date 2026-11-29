@@ -1,10 +1,11 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
 import * as DialogPrimitive from "@radix-ui/react-dialog"
-import { ComponentProps, useEffect } from "react"
-import { ParentProps } from "@aicraft/ui/react"
+import { ComponentProps, ReactNode, useEffect } from "react"
+import { ParentProps } from "../../react"
 import { useDialogLayer } from "../../context/dialog"
 import { useI18n } from "../../context/i18n"
+import "./dialog.css"
 const TEXT_FIELD = [
   'input:not([type="hidden"], [type="checkbox"], [type="radio"], [type="button"], [type="submit"], [type="reset"], [type="range"], [type="file"], [type="color"], [type="image"]):not(:disabled, [readonly])',
   "textarea:not(:disabled, [readonly])",
@@ -13,11 +14,11 @@ const TEXT_FIELD = [
 export interface DialogProps extends ParentProps {
   size?: "normal" | "large" | "x-large"
   variant?: "default" | "settings"
-  class?: ComponentProps<"div">["class"]
-  containerClass?: ComponentProps<"div">["class"]
-  classList?: ComponentProps<"div">["classList"]
+  className?: string
+  containerClass?: string
+  classList?: Record<string, boolean | undefined>
   fit?: boolean
-  onCloseAutoFocus?: ComponentProps<typeof Content>["onCloseAutoFocus"]
+  onCloseAutoFocus?: ComponentProps<typeof DialogPrimitive.Content>["onCloseAutoFocus"]
   preventBackdropDismiss?: boolean
 }
 export interface DialogHeaderProps extends ParentProps {
@@ -25,8 +26,8 @@ export interface DialogHeaderProps extends ParentProps {
   hideClose?: boolean
 }
 export interface DialogTitleGroupProps {
-  title?: JSXElement
-  description?: JSXElement
+  title?: ReactNode
+  description?: ReactNode
 }
 export function DialogFooter(props: ParentProps) {
   return <div data-slot="dialog-footer">{props.children}</div>
@@ -36,7 +37,7 @@ export function DialogBody({
   children,
   flush,
 }: ParentProps & {
-  class?: ComponentProps<"div">["class"]
+  className?: string
   flush?: boolean
 }) {
   return (
@@ -49,22 +50,23 @@ export function DialogTitle(props: ParentProps) {
   return <DialogPrimitive.Title data-slot="dialog-header-title">{props.children}</DialogPrimitive.Title>
 }
 export function DialogTitleGroup(props: DialogTitleGroupProps) {
-  const title = children(() => props.title)
-  const description = children(() => props.description)
   return (
     <div data-slot="dialog-title-group">
-      {title() && <DialogPrimitive.Title data-slot="dialog-title">{title()}</DialogPrimitive.Title>}
-      {description() && <DialogPrimitive.Description data-slot="dialog-description">{description()}</DialogPrimitive.Description>}
+      {props.title && <DialogPrimitive.Title data-slot="dialog-title">{props.title}</DialogPrimitive.Title>}
+      {props.description && (
+        <DialogPrimitive.Description data-slot="dialog-description">
+          {props.description}
+        </DialogPrimitive.Description>
+      )}
     </div>
   )
 }
 export function DialogHeader({ closeLabel, hideClose, children }: DialogHeaderProps) {
   const i18n = useI18n()
-  const hideClose = () => hideClose === true
   return (
-    <div data-slot="dialog-header" data-hide-close={hideClose() ? "" : undefined}>
+    <div data-slot="dialog-header" data-hide-close={hideClose ? "" : undefined}>
       {children}
-      {!hideClose() && (
+      {!hideClose && (
         <DialogPrimitive.Close data-slot="dialog-close-button" aria-label={closeLabel ?? i18n.t("ui.common.close")}>
           <svg
             width="16"
@@ -90,13 +92,16 @@ export function Dialog({
   variant,
   className,
   containerClass,
+  classList,
   fit,
   children,
   onCloseAutoFocus,
   preventBackdropDismiss,
 }: DialogProps) {
   const layer = useDialogLayer()
-  useEffect(() => layer?.setBackdropDismiss(!preventBackdropDismiss), [])
+  useEffect(() => {
+    layer?.setBackdropDismiss(!preventBackdropDismiss)
+  }, [layer, preventBackdropDismiss])
   return (
     <div
       data-component="dialog-v2"
@@ -115,15 +120,14 @@ export function Dialog({
             const target = event.target
             if (layer?.container && target instanceof Node && !layer.container.contains(target)) event.preventDefault()
           }}
-          className={clsx(className)}
-          onOpenAutoFocus={(e) => {
-            const content = e.currentTarget
+          className={clsx(className, classList)}
+          onOpenAutoFocus={(event) => {
+            const content = event.currentTarget
             if (!(content instanceof HTMLElement)) return
-            // Kobalte would focus the first tabbable element, usually the close button, which Escape already covers.
-            e.preventDefault()
-            // Kobalte attaches its focus trap after this event, so focusing now would leave the trap with no element
-            // to return to. Deferring, as Kobalte's own autofocus does, also lets children that focus themselves on
-            // mount keep that focus.
+            // Radix would focus the first tabbable element, usually the close button, which Escape already covers.
+            event.preventDefault()
+            // Radix attaches its focus trap after this event, so focusing now would leave the trap with no element to
+            // return to. Deferring also lets children that focus themselves on mount keep that focus.
             setTimeout(() => {
               const autofocus = content.querySelector<HTMLElement>("[autofocus]")
               const active = document.activeElement

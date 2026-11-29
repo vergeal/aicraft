@@ -1,12 +1,12 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
 import { ComponentProps } from "react"
-export const Mark = (props: { class?: string }) => {
+export const Mark = (props: { className?: string }) => {
   return (
     <svg
       data-component="logo-mark"
       className={clsx({
-        [props.class ?? ""]: !!props.class,
+        [props.className ?? ""]: !!props.className,
       })}
       viewBox="0 0 16 20"
       fill="none"
@@ -17,13 +17,13 @@ export const Mark = (props: { class?: string }) => {
     </svg>
   )
 }
-export const Splash = (props: Pick<ComponentProps<"svg">, "ref" | "class">) => {
+export const Splash = (props: Pick<ComponentProps<"svg">, "ref" | "className">) => {
   return (
     <svg
       ref={props.ref}
       data-component="logo-splash"
       className={clsx({
-        [props.class ?? ""]: !!props.class,
+        [props.className ?? ""]: !!props.className,
       })}
       viewBox="0 0 80 100"
       fill="none"
@@ -34,14 +34,14 @@ export const Splash = (props: Pick<ComponentProps<"svg">, "ref" | "class">) => {
     </svg>
   )
 }
-export const Logo = (props: { class?: string }) => {
+export const Logo = (props: { className?: string }) => {
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
       viewBox="0 0 234 42"
       fill="none"
       className={clsx({
-        [props.class ?? ""]: !!props.class,
+        [props.className ?? ""]: !!props.className,
       })}
     >
       <g>

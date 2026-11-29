@@ -1,16 +1,16 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
 import * as TabsPrimitive from "@radix-ui/react-tabs"
-import { ComponentProps, JSX, createContext, type ComponentProps, useContext } from "react"
-import { Component, ParentProps } from "@aicraft/ui/react"
+import { ComponentProps, JSX, createContext, useContext } from "react"
+import { ParentProps } from "../../react"
 import { useI18n } from "../../context/i18n"
 export type TabsVariant = "panel" | "underline" | "surface" | "line" | "pill" | "settings"
-export interface TabsProps extends ComponentProps<typeof Root> {
+export interface TabsProps extends Omit<ComponentProps<typeof TabsPrimitive.Root>, "orientation"> {
   variant?: TabsVariant
   orientation?: "horizontal" | "vertical"
 }
-export interface TabsListProps extends ComponentProps<typeof List> {}
-export interface TabsTriggerProps extends ComponentProps<typeof Trigger> {
+export interface TabsListProps extends ComponentProps<typeof TabsPrimitive.List> {}
+export interface TabsTriggerProps extends Omit<ComponentProps<typeof TabsPrimitive.Trigger>, "children"> {
   classes?: {
     button?: string
   }
@@ -18,33 +18,23 @@ export interface TabsTriggerProps extends ComponentProps<typeof Trigger> {
   hideCloseButton?: boolean
   onMiddleClick?: () => void
   subtext?: JSX.Element | string
+  children?: JSX.Element
 }
 export interface TabsCloseButtonProps extends ComponentProps<"button"> {}
-export interface TabsContentProps extends ComponentProps<typeof Content> {}
-const TabsContext = createContext<{
-  current: () => boolean
-}>({
-  current: () => false,
+export interface TabsContentProps extends ComponentProps<typeof TabsPrimitive.Content> {}
+const TabsContext = createContext({
+  current: false,
 })
-function TabsRoot({ className, variant = "panel", orientation, children, ...rest }: TabsProps) {
-  const current = () => variant === "line" || variant === "pill" || variant === "settings"
-  const dataVariant = () => {
-    if (variant === "panel" || variant === "line") return "normal"
-    if (variant === "underline") return "alt"
-    if (variant === "surface") return "pill"
-    return variant
-  }
+function TabsRoot({ className, variant = "panel", orientation, children, ...rest }: ParentProps<TabsProps>) {
+  const current = variant === "line" || variant === "pill" || variant === "settings"
+  const dataVariant = variant === "underline" ? "alt" : variant === "surface" ? "pill" : variant === "panel" || variant === "line" ? "normal" : variant
   return (
-    <TabsContext.Provider
-      value={{
-        current,
-      }}
-    >
+    <TabsContext.Provider value={{ current }}>
       <TabsPrimitive.Root
         {...rest}
         orientation={orientation}
-        data-component={current() ? "tabs-v2" : "tabs"}
-        data-variant={dataVariant()}
+        data-component={current ? "tabs-v2" : "tabs"}
+        data-variant={dataVariant}
         data-orientation={orientation || "horizontal"}
         className={clsx(className)}
       >
@@ -58,7 +48,7 @@ function TabsList({ className, ...rest }: TabsListProps) {
   return (
     <TabsPrimitive.List
       {...rest}
-      data-slot={ctx.current() ? "tabs-v2-list" : "tabs-list"}
+      data-slot={ctx.current ? "tabs-v2-list" : "tabs-list"}
       className={clsx(className)}
     />
   )
@@ -72,16 +62,17 @@ function TabsTrigger({
   onMiddleClick,
   subtext,
   dir,
+  value,
   ...rest
-}: ParentProps<TabsTriggerProps>) {
+}: TabsTriggerProps) {
   const ctx = useContext(TabsContext)
-  const wrapperSlot = () => (ctx.current() ? "tabs-v2-trigger-wrapper" : "tabs-trigger-wrapper")
-  const triggerSlot = () => (ctx.current() ? "tabs-v2-trigger" : "tabs-trigger")
-  const closeSlot = () => (ctx.current() ? "tabs-v2-trigger-close-button" : "tabs-trigger-close-button")
+  const wrapperSlot = ctx.current ? "tabs-v2-trigger-wrapper" : "tabs-trigger-wrapper"
+  const triggerSlot = ctx.current ? "tabs-v2-trigger" : "tabs-trigger"
+  const closeSlot = ctx.current ? "tabs-v2-trigger-close-button" : "tabs-trigger-close-button"
   return (
     <div
-      data-slot={wrapperSlot()}
-      data-value={props.value}
+      data-slot={wrapperSlot}
+      data-value={value}
       className={clsx(className)}
       onMouseDown={(event) => {
         if (event.button !== 1 || !onMiddleClick) return
@@ -95,14 +86,13 @@ function TabsTrigger({
     >
       <TabsPrimitive.Trigger
         {...rest}
+        value={value}
         dir={dir ?? "auto"}
-        data-slot={triggerSlot()}
-        data-value={props.value}
-        className={clsx({
-          [classes?.button ?? ""]: !!classes?.button,
-        })}
+        data-slot={triggerSlot}
+        data-value={value}
+        className={clsx(classes?.button ? { [classes.button]: true } : undefined)}
       >
-        {ctx.current() ? (
+        {ctx.current ? (
           <span className="inline-flex items-center gap-2" data-slot="tabs-v2-trigger-content">
             {children}
             {subtext && (
@@ -116,31 +106,30 @@ function TabsTrigger({
         )}
       </TabsPrimitive.Trigger>
       {closeButton && (
-        <div data-slot={closeSlot()} data-hidden={hideCloseButton ? "" : undefined}>
+        <div data-slot={closeSlot} data-hidden={hideCloseButton ? "" : undefined}>
           {closeButton}
         </div>
       )}
     </div>
   )
 }
-function TabsCloseButton(props: TabsCloseButtonProps) {
-  const { className, onClick, onPointerDown, ...rest } = props
+function TabsCloseButton({ className, onClick, onPointerDown, ...rest }: TabsCloseButtonProps) {
   const i18n = useI18n()
   return (
     <button
       type="button"
       {...rest}
-      aria-label={props["aria-label"] ?? i18n.t("ui.tabs.close")}
+      aria-label={rest["aria-label"] ?? i18n.t("ui.tabs.close")}
       data-slot="tabs-close-button"
       className={clsx(className)}
       onPointerDown={(event) => {
         event.stopPropagation()
-        if (typeof onPointerDown === "function") onPointerDown(event)
+        onPointerDown?.(event)
       }}
       onClick={(event) => {
         event.preventDefault()
         event.stopPropagation()
-        if (typeof onClick === "function") onClick(event)
+        onClick?.(event)
       }}
     >
       <svg width="14" height="14" viewBox="0 0 14 14" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -155,16 +144,16 @@ function TabsContent({ className, children, ...rest }: ParentProps<TabsContentPr
   return (
     <TabsPrimitive.Content
       {...rest}
-      data-slot={ctx.current() ? "tabs-v2-content" : "tabs-content"}
+      data-slot={ctx.current ? "tabs-v2-content" : "tabs-content"}
       className={clsx(className)}
     >
       {children}
     </TabsPrimitive.Content>
   )
 }
-const TabsSectionTitle: Component<ParentProps> = (props) => {
+function TabsSectionTitle(props: ParentProps) {
   const ctx = useContext(TabsContext)
-  return <div data-slot={ctx.current() ? "tabs-v2-section-title" : "tabs-section-title"}>{props.children}</div>
+  return <div data-slot={ctx.current ? "tabs-v2-section-title" : "tabs-section-title"}>{props.children}</div>
 }
 export const Tabs = Object.assign(TabsRoot, {
   List: TabsList,

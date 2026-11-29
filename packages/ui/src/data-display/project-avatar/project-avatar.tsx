@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
-import { ComponentProps, createContext, useContext, useEffect, useMemo, useState } from "react"
+import { ComponentProps, createContext, useContext, useEffect, useMemo, useRef, useState } from "react"
 import { motionTuning } from "../../motion-tuning"
 import { attachGeneratedAvatar } from "./animation"
 import { generateProjectIcon, GENERATED_PROJECT_ICON_STYLE, type GeneratedProjectIcon } from "./generated"
@@ -98,7 +98,7 @@ export type ProjectIconStore = {
   get: (key: string) => GeneratedProjectIcon | undefined
   remember: (key: string, icon: GeneratedProjectIcon) => void
 }
-const ProjectIconStoreContext = createContext<ProjectIconStore>()
+const ProjectIconStoreContext = createContext<ProjectIconStore | undefined>(undefined)
 export const ProjectIconStoreProvider = ProjectIconStoreContext.Provider
 
 /**
@@ -140,7 +140,7 @@ export function ProjectAvatar({
   style,
   ...rest
 }: ProjectAvatarProps) {
-  const generated = () => (src || variant === "outline" || avatarStyle === "letters" ? undefined : generated)
+  const seed = src || variant === "outline" || avatarStyle === "letters" ? undefined : generated
   return (
     <div
       {...rest}
@@ -153,12 +153,12 @@ export function ProjectAvatar({
         data-slot="project-avatar-surface"
         data-variant={variant ?? "gray"}
         data-has-image={src ? "" : undefined}
-        data-generated={generated() ? "" : undefined}
+        data-generated={seed ? "" : undefined}
       >
         {src ? (
           <img src={src} draggable={false} data-slot="project-avatar-image" />
-        ) : generated() ? (
-          <GeneratedAvatar seed={generated()} />
+        ) : seed ? (
+          <GeneratedAvatar seed={seed} />
         ) : (
           first(fallback)
         )}
@@ -175,20 +175,22 @@ function GeneratedAvatar(props: { seed: string }) {
     // An icon from another generator style is replaced, so every project shows the current style.
     return icon?.style === GENERATED_PROJECT_ICON_STYLE ? icon : undefined
   }
-  const icon = useMemo(() => stored() ?? generateProjectIcon(props.seed), [])
-  let canvas!: HTMLCanvasElement
+  const icon = useMemo(() => stored() ?? generateProjectIcon(props.seed), [props.seed, store])
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const avatar = useRef<ReturnType<typeof attachGeneratedAvatar> | undefined>(undefined)
+  // The attach stays a getter so a repaint reads the icon current at that frame; the ref makes it stable across renders.
+  const latest = useRef(icon)
+  latest.current = icon
   useEffect(() => {
-    const avatar = attachGeneratedAvatar(canvas, icon)
-    useEffect(() => {
-      return avatar.dispose
-    }, [])
-    useEffect(() => {
-      icon
-      avatar.refresh()
-    }, [icon])
-    useEffect(() => {
-      if (store && !stored()) store.remember(props.seed, icon)
-    }, [icon])
-  }, [])
-  return <canvas ref={(el) => { if (el) canvas = el }} data-slot="project-avatar-generated" aria-hidden="true" />
+    if (!canvas.current) return
+    avatar.current = attachGeneratedAvatar(canvas.current, () => latest.current)
+    return () => avatar.current?.dispose()
+  }, [icon])
+  useEffect(() => {
+    avatar.current?.refresh()
+  }, [icon])
+  useEffect(() => {
+    if (store && !stored()) store.remember(props.seed, icon)
+  }, [store, icon, props.seed])
+  return <canvas ref={canvas} data-slot="project-avatar-generated" aria-hidden="true" />
 }

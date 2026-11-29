@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
-import { ComponentProps, useEffect } from "react"
+import { ComponentProps, useEffect, useRef } from "react"
+import "./textarea.css"
 /** Leaves room for roughly a dozen lines before the field starts scrolling instead of growing. */
 const DEFAULT_AUTO_RESIZE_MAX = 320
 export interface TextareaProps extends ComponentProps<"textarea"> {
@@ -20,60 +21,62 @@ export function Textarea({
   surface,
   autoResize,
   autoResizeMax,
+  value,
   ...textareaProps
 }: TextareaProps) {
-  let element: HTMLTextAreaElement | undefined
-  let frame: number | undefined
-  let measuredWidth = 0
+  const element = useRef<HTMLTextAreaElement>(null)
+  const frame = useRef<number | undefined>(undefined)
+  const measuredWidth = useRef(0)
 
   // A hidden textarea reports zero height, so only measure while it has layout.
   const resize = () => {
-    if (!autoResize || !element) return
+    const field = element.current
+    if (!autoResize || !field) return
     const max = autoResizeMax ?? DEFAULT_AUTO_RESIZE_MAX
-    element.style.height = "auto"
-    if (element.scrollHeight === 0) return
-    element.style.height = `${Math.min(element.scrollHeight, max)}px`
-    element.style.overflowY = element.scrollHeight > max ? "auto" : "hidden"
+    field.style.height = "auto"
+    if (field.scrollHeight === 0) return
+    field.style.height = `${Math.min(field.scrollHeight, max)}px`
+    field.style.overflowY = field.scrollHeight > max ? "auto" : "hidden"
   }
 
-  // A ref runs before its element is in the document, and a fresh field can also report no height until it has layout
-  // or until its font loads, so measure again on the next frame instead of keeping the `rows` height.
+  // A fresh field can report no height until it has layout or until its font loads, so measure again on the next frame
+  // instead of keeping the `rows` height.
   const schedule = () => {
-    if (frame !== undefined) return
-    frame = requestAnimationFrame(() => {
-      frame = undefined
+    if (frame.current !== undefined) return
+    frame.current = requestAnimationFrame(() => {
+      frame.current = undefined
       resize()
     })
   }
 
   // Follow controlled value changes as well as typing, so a saved prompt keeps the right height.
   useEffect(() => {
-    void textareaProps.value
     resize()
-  }, [])
+  }, [value, autoResize, autoResizeMax])
+
   useEffect(() => {
     schedule()
-    if (typeof document !== "undefined" && document.fonts) void document.fonts.ready.then(schedule)
-    if (!("ResizeObserver" in globalThis) || !element) return
+    void document.fonts?.ready.then(schedule)
+    return () => {
+      if (frame.current !== undefined) cancelAnimationFrame(frame.current)
+    }
+  }, [])
 
+  useEffect(() => {
+    const field = element.current
+    if (!("ResizeObserver" in globalThis) || !field) return
     // Only a width change reflows the text. Our own height writes fire this observer too, and measuring on those would
     // feed the height back into itself.
     const observer = new ResizeObserver(([entry]) => {
       const width = entry?.contentRect.width ?? 0
-      if (width === measuredWidth) return
-      measuredWidth = width
+      if (width === measuredWidth.current) return
+      measuredWidth.current = width
       resize()
     })
-    observer.observe(element)
-    useEffect(() => {
-      return () => observer.disconnect()
-    }, [])
-  }, [])
-  useEffect(() => {
-    return () => {
-      if (frame !== undefined) cancelAnimationFrame(frame)
-    }
-  }, [])
+    observer.observe(field)
+    return () => observer.disconnect()
+  }, [autoResize, autoResizeMax])
+
   return (
     <div
       data-component="textarea-v2"
@@ -86,11 +89,8 @@ export function Textarea({
     >
       <textarea
         {...textareaProps}
-        ref={(node) => {
-          element = node
-          resize()
-          schedule()
-        }}
+        ref={element}
+        value={value}
         rows={rows ?? 3}
         disabled={disabled}
         aria-invalid={invalid ? true : undefined}

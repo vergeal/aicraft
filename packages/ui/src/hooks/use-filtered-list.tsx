@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createListState, transitionList, type ListEvent, type ListGroup } from "./list-machine";
 export { groupItems } from "./list-machine";
 export interface FilteredListProps<T> {
@@ -20,9 +20,13 @@ export interface FilteredListProps<T> {
 }
 export function useFilteredList<T>(props: FilteredListProps<T>) {
   const [state, setState] = useState(createListState<T>(props.filter));
-  const lifetime = new AbortController();
+  // One controller for the hook's lifetime: a fresh one per render would never be the one that was aborted on unmount,
+  // so a slow load could still settle into an unmounted hook.
+  const lifetime = useRef<AbortController>(undefined);
+  lifetime.current ??= new AbortController();
   useEffect(() => {
-    return () => lifetime.abort();
+    const controller = lifetime.current;
+    return () => controller?.abort();
   }, []);
   const dispatch = (event: ListEvent<T>, keyboard?: KeyboardEvent) => {
     const result = transitionList(state, event, props);
@@ -53,13 +57,13 @@ export function useFilteredList<T>(props: FilteredListProps<T>) {
       items
     });
     void items.then(items => {
-      if (!lifetime.signal.aborted) dispatch({
+      if (!lifetime.current?.signal.aborted) dispatch({
         type: "load.resolved",
         attempt,
         items: items ?? []
       });
     }, () => {
-      if (!lifetime.signal.aborted) dispatch({
+      if (!lifetime.current?.signal.aborted) dispatch({
         type: "load.failed",
         attempt
       });
@@ -74,9 +78,13 @@ export function useFilteredList<T>(props: FilteredListProps<T>) {
       value
     });
   }, [props.filter]);
-  dispatch({
-    type: "items.reload"
-  });
+  // Reload when the caller hands over a new list or loader. Dispatching during render would be a state update in the
+  // render phase on every pass, which React runs again and again.
+  useEffect(() => {
+    dispatch({
+      type: "items.reload"
+    });
+  }, [props.items]);
   const groups = useMemo(() => state.groups, [state]);
   const loading = useMemo(() => state.status === "loading", [state]);
   return {

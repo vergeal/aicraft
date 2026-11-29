@@ -1,7 +1,6 @@
-import { batch, onCleanup } from "solid-js"
-import { createStore } from "solid-js/store"
+/** @jsxImportSource react */
+import { createStore } from "@aicraft/ui/react"
 import type { AicraftClient, AicraftEvent } from "../promise"
-
 export type ClientConnectionStatus = "connected" | "connecting" | "reconnecting"
 export type ClientConnectionEvent = {
   readonly type: "client.connection"
@@ -12,7 +11,6 @@ export type ClientConnectionEvent = {
     readonly error?: string
   }
 }
-
 export type ClientConnectionOptions = {
   readonly reconnect?: (signal: AbortSignal) => Promise<AicraftClient>
   readonly onEvent: (event: AicraftEvent) => void
@@ -28,7 +26,6 @@ export type ClientConnectionOptions = {
     readonly info?: (message: string, data?: Readonly<Record<string, unknown>>) => void
   }
 }
-
 const connectTimeout = 2_000
 const reconnectDelay = 1_000
 const connectionHistoryLimit = 50
@@ -42,7 +39,6 @@ export const defaultIdleTimeout = 45_000
 // Longer than one server keepalive interval: a stream that is silent this long when the page
 // returns to the foreground is probably half-open after the device slept.
 export const foregroundIdleThreshold = 20_000
-
 export function createClientConnection(initialApi: AicraftClient, options: ClientConnectionOptions) {
   const abort = new AbortController()
   const history: ClientConnectionEvent[] = []
@@ -51,7 +47,10 @@ export function createClientConnection(initialApi: AicraftClient, options: Clien
     status: ClientConnectionStatus
     attempt: number
     error?: string
-  }>({ status: "connecting", attempt: 0 })
+  }>({
+    status: "connecting",
+    attempt: 0,
+  })
   let api = initialApi
   let pending: AicraftEvent[] = []
   let flushTimer: ReturnType<typeof setTimeout> | undefined
@@ -62,51 +61,54 @@ export function createClientConnection(initialApi: AicraftClient, options: Clien
   let generation = 0
   let lastActivity = 0
   let forced = false
-
   function record(status: ClientConnectionEvent["data"]["status"], attempt: number, error?: string) {
-    history.push({ type: "client.connection", created: Date.now(), data: { status, attempt, error } })
+    history.push({
+      type: "client.connection",
+      created: Date.now(),
+      data: {
+        status,
+        attempt,
+        error,
+      },
+    })
     if (history.length > connectionHistoryLimit) history.shift()
   }
-
   function publish(event: AicraftEvent) {
     pending.push(event)
     if (flushTimer) return
     flushTimer = setTimeout(flush, options.flushInterval ?? 10)
   }
-
   function flush() {
     flushTimer = undefined
     const started = performance.now()
     // Events published while this batch runs belong to the next one, so the limit is fixed up front.
     const limit = pending.length
     let consumed = 0
-
     try {
-      batch(() => {
+      ;(() => {
         while (consumed < limit) {
           options.onEvent(pending[consumed])
           consumed += 1
-
           if (consumed % budgetCheckInterval === 0 && performance.now() - started >= flushBudget) break
         }
-      })
+      })()
     } finally {
       if (consumed > 0) pending.splice(0, consumed)
     }
-
     if (pending.length === 0) return
     // Drop the timer a publication scheduled for the normal interval: the backlog should continue now.
     if (flushTimer) clearTimeout(flushTimer)
     flushTimer = setTimeout(flush, 0)
   }
-
   async function connect(signal: AbortSignal, attempt: number) {
     let connectedAt: number | undefined
     const request = new AbortController()
     current = request
     const cancel = () => request.abort(signal.reason)
     const timeout = setTimeout(() => request.abort(new Error("Timed out connecting to server")), connectTimeout)
-    signal.addEventListener("abort", cancel, { once: true })
+    signal.addEventListener("abort", cancel, {
+      once: true,
+    })
 
     // Any received bytes, including keepalive comments, push the stall deadline out. A timer whose
     // deadline passed while the page was suspended fires as soon as the page resumes.
@@ -117,13 +119,23 @@ export function createClientConnection(initialApi: AicraftClient, options: Clien
       clearTimeout(watchdog)
       watchdog = setTimeout(() => request.abort(new Error("Event stream stalled")), idleTimeout)
     }
-
     try {
       record(attempt === 0 ? "connecting" : "reconnecting", attempt)
-      options.log?.info?.("event stream connecting", { attempt })
-      const iterator = api.event.subscribe({ signal: request.signal, onActivity: touch })[Symbol.asyncIterator]()
+      options.log?.info?.("event stream connecting", {
+        attempt,
+      })
+      const iterator = api.event
+        .subscribe({
+          signal: request.signal,
+          onActivity: touch,
+        })
+        [Symbol.asyncIterator]()
       const first = await iterator.next()
-      if (signal.aborted) return { error: undefined, connectedAt }
+      if (signal.aborted)
+        return {
+          error: undefined,
+          connectedAt,
+        }
       if (first.done)
         return {
           error:
@@ -131,19 +143,28 @@ export function createClientConnection(initialApi: AicraftClient, options: Clien
           connectedAt,
         }
       if (first.value.type !== "server.connected")
-        return { error: new Error("Event stream did not start with server.connected"), connectedAt }
-
+        return {
+          error: new Error("Event stream did not start with server.connected"),
+          connectedAt,
+        }
       clearTimeout(timeout)
       record("connected", attempt)
       connectedAt = Date.now()
       touch()
       options.log?.info?.("event stream connected")
       publish(first.value)
-      setConnection({ status: "connected", attempt: 0, error: undefined })
-
+      setConnection({
+        status: "connected",
+        attempt: 0,
+        error: undefined,
+      })
       while (!signal.aborted) {
         const event = await iterator.next()
-        if (signal.aborted) return { error: undefined, connectedAt }
+        if (signal.aborted)
+          return {
+            error: undefined,
+            connectedAt,
+          }
         if (event.done)
           return {
             error:
@@ -159,9 +180,15 @@ export function createClientConnection(initialApi: AicraftClient, options: Clien
           })
         publish(event.value)
       }
-      return { error: undefined, connectedAt }
+      return {
+        error: undefined,
+        connectedAt,
+      }
     } catch (error) {
-      return { error, connectedAt }
+      return {
+        error,
+        connectedAt,
+      }
     } finally {
       request.abort()
       if (current === request) current = undefined
@@ -170,11 +197,13 @@ export function createClientConnection(initialApi: AicraftClient, options: Clien
       signal.removeEventListener("abort", cancel)
     }
   }
-
   async function runStream(active: number) {
     let attempt = 0
     while (!abort.signal.aborted && started && generation === active) {
-      setConnection({ status: attempt === 0 ? "connecting" : "reconnecting", attempt })
+      setConnection({
+        status: attempt === 0 ? "connecting" : "reconnecting",
+        attempt,
+      })
       const controller = new AbortController()
       stream = controller
       const cancel = () => controller.abort(abort.signal.reason)
@@ -186,13 +215,22 @@ export function createClientConnection(initialApi: AicraftClient, options: Clien
       attempt += 1
       const message = errorMessage(result.error)
       record("disconnected", attempt, message)
-      options.log?.info?.("event stream disconnected", { attempt, error: message })
-      setConnection({ status: "reconnecting", attempt, error: message })
-
+      options.log?.info?.("event stream disconnected", {
+        attempt,
+        error: message,
+      })
+      setConnection({
+        status: "reconnecting",
+        attempt,
+        error: message,
+      })
       if (options.reconnect) {
         const next = await options.reconnect(controller.signal).catch((error) => {
           if (!controller.signal.aborted)
-            options.log?.info?.("server resolution failed", { attempt, error: errorMessage(error) })
+            options.log?.info?.("server resolution failed", {
+              attempt,
+              error: errorMessage(error),
+            })
         })
         if (abort.signal.aborted || controller.signal.aborted || !started || generation !== active) return
         if (next) {
@@ -208,7 +246,6 @@ export function createClientConnection(initialApi: AicraftClient, options: Clien
       await wait(reconnectDelay, controller.signal)
     }
   }
-
   function start() {
     if (started) return run
     started = true
@@ -225,24 +262,29 @@ export function createClientConnection(initialApi: AicraftClient, options: Clien
     run = current
     return run
   }
-
   function stop() {
     if (!started) return
     started = false
     generation += 1
     stream?.abort()
     // Nothing is listening once stopped, so consumers must treat their data as stale until start() reconnects.
-    setConnection({ status: "connecting", attempt: 0, error: undefined })
+    setConnection({
+      status: "connecting",
+      attempt: 0,
+      error: undefined,
+    })
   }
 
   // Drop the live request so the reconnect loop replaces it now instead of waiting for the idle watchdog.
   function resync(reason: string) {
     if (!started || connection.status !== "connected") return
-    options.log?.info?.("event stream resync", { reason, idle: Date.now() - lastActivity })
+    options.log?.info?.("event stream resync", {
+      reason,
+      idle: Date.now() - lastActivity,
+    })
     forced = true
     current?.abort(new Error(reason))
   }
-
   if (options.pageLifecycle) {
     const pagehide = () => stop()
     const pageshow = () => void start()
@@ -258,22 +300,24 @@ export function createClientConnection(initialApi: AicraftClient, options: Clien
     window.addEventListener("pageshow", pageshow)
     window.addEventListener("online", online)
     document.addEventListener("visibilitychange", visibility)
-    onCleanup(() => {
-      window.removeEventListener("pagehide", pagehide)
-      window.removeEventListener("pageshow", pageshow)
-      window.removeEventListener("online", online)
-      document.removeEventListener("visibilitychange", visibility)
-    })
+    useEffect(() => {
+      return () => {
+        window.removeEventListener("pagehide", pagehide)
+        window.removeEventListener("pageshow", pageshow)
+        window.removeEventListener("online", online)
+        document.removeEventListener("visibilitychange", visibility)
+      }
+    }, [])
   }
   void start()
-
-  onCleanup(() => {
-    stop()
-    abort.abort()
-    if (flushTimer) clearTimeout(flushTimer)
-    pending = []
-  })
-
+  useEffect(() => {
+    return () => {
+      stop()
+      abort.abort()
+      if (flushTimer) clearTimeout(flushTimer)
+      pending = []
+    }
+  }, [])
   return {
     status: () => connection.status,
     attempt: () => connection.attempt,
@@ -284,17 +328,17 @@ export function createClientConnection(initialApi: AicraftClient, options: Clien
     },
   }
 }
-
 function errorMessage(error: unknown) {
   if (error === undefined) return undefined
   if (error instanceof Error) return error.message
   return String(error)
 }
-
 function wait(delay: number, signal: AbortSignal) {
   return new Promise<void>((resolve) => {
     const timer = setTimeout(done, delay)
-    signal.addEventListener("abort", done, { once: true })
+    signal.addEventListener("abort", done, {
+      once: true,
+    })
     function done() {
       clearTimeout(timer)
       signal.removeEventListener("abort", done)

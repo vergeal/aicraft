@@ -1,6 +1,6 @@
-import { Show, type JSX, type ParentProps } from "solid-js"
-import "./session-review-v2.css"
-
+/** @jsxImportSource react */
+import { JSX } from "react"
+import { ParentProps } from "@aicraft/ui/react"
 export function SessionFilePanelV2(props: {
   sidebar?: JSX.Element
   sidebarToggle?: JSX.Element
@@ -22,27 +22,24 @@ export function SessionFilePanelV2(props: {
       <div data-slot="session-review-v2-body">
         {props.sidebar}
         <div data-slot="session-review-v2-preview">
-          <Show when={props.toolbar}>
+          {props.toolbar && (
             <div data-slot="session-review-v2-toolbar">
-              <div data-slot="session-review-v2-toolbar-group" class="session-review-v2-toolbar-group--start">
+              <div data-slot="session-review-v2-toolbar-group" className="session-review-v2-toolbar-group--start">
                 {props.toolbarStart}
               </div>
-              <Show when={props.toolbarEnd}>
-                {(toolbar) => (
-                  <div data-slot="session-review-v2-toolbar-group" class="session-review-v2-toolbar-group--segments">
-                    {toolbar()}
-                  </div>
-                )}
-              </Show>
+              {props.toolbarEnd && (
+                <div data-slot="session-review-v2-toolbar-group" className="session-review-v2-toolbar-group--segments">
+                  {props.toolbarEnd}
+                </div>
+              )}
             </div>
-          </Show>
+          )}
           {props.children}
         </div>
       </div>
     </div>
   )
 }
-
 export function SessionFilePanelV2Empty(props: ParentProps) {
   return <div data-slot="session-review-v2-empty">{props.children}</div>
 }

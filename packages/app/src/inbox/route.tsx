@@ -1,8 +1,9 @@
+/** @jsxImportSource react */
 import { Button } from "@aicraft/ui/button"
 import { Icon } from "@aicraft/ui/icon"
 import { Loader } from "@aicraft/ui/loader"
-import { useNavigate } from "@solidjs/router"
-import { createMemo, createSignal, For, Show } from "solid-js"
+import { useNavigate } from "react-router"
+import { useMemo } from "react"
 import { useInbox } from "@/inbox/context"
 import { inboxItemIcon } from "@/inbox/filters"
 import type { InboxItem } from "@/inbox/model"
@@ -12,7 +13,6 @@ import { getRelativeTime } from "@/shell/time"
 import { createModuleSearch, ModuleGroup, ModuleHeader, ModulePage, ModuleSearch } from "@/shell/module-page"
 import { InboxDetail } from "./detail"
 import { PluginInboxDetail } from "./plugin-detail"
-
 const STATUS_LABELS = {
   pending: "inbox.detail.status.pending",
   failed: "inbox.detail.status.failed",
@@ -30,39 +30,35 @@ export function InboxScreen() {
   const layout = useLayout()
   const search = createModuleSearch()
   const [doneCollapsed, setDoneCollapsed] = createSignal(false)
-
   const expanded = () => layout.destination.inbox.selected()
-
   const toggle = (item: InboxItem) => {
     const current = expanded()
-
     layout.destination.inbox.setSelected(current === item.key ? undefined : item.key)
     if (current !== item.key) inbox.markSeen(item)
   }
-
   const needle = () => search.query().trim().toLocaleLowerCase()
-
   const matches = (item: InboxItem) => {
     if (!needle()) return true
-
     return `${item.title}\n${item.summary}\n${item.source.name ?? ""}`.toLocaleLowerCase().includes(needle())
   }
-
-  const pending = createMemo(() =>
-    inbox
-      .items()
-      .filter((item) => item.status !== "done")
-      .filter(matches),
+  const pending = useMemo(
+    () =>
+      inbox
+        .items()
+        .filter((item) => item.status !== "done")
+        .filter(matches),
+    [],
   )
-  const done = createMemo(() =>
-    inbox
-      .items()
-      .filter((item) => item.status === "done")
-      .filter(matches),
+  const done = useMemo(
+    () =>
+      inbox
+        .items()
+        .filter((item) => item.status === "done")
+        .filter(matches),
+    [],
   )
-  const unread = createMemo(() => inbox.items().filter((item) => inbox.unread(item)).length)
-  const results = createMemo(() => [...pending(), ...done()])
-
+  const unread = useMemo(() => inbox.items().filter((item) => inbox.unread(item)).length, [])
+  const results = useMemo(() => [...pending, ...done], [pending, done])
   const follow = (item: InboxItem) => {
     switch (item.source.type) {
       case "session":
@@ -76,69 +72,63 @@ export function InboxScreen() {
         break
     }
   }
-
   const card = (item: InboxItem) => (
-    <article class="module-card" data-open={expanded() === item.key ? "" : undefined}>
+    <article className="module-card" data-open={expanded() === item.key ? "" : undefined}>
       <button
         type="button"
-        class="module-card-head"
+        className="module-card-head"
         aria-expanded={expanded() === item.key}
         onClick={() => toggle(item)}
       >
-        <span class="module-card-glyph" data-tone={item.status}>
+        <span className="module-card-glyph" data-tone={item.status}>
           <Icon name={inboxItemIcon(item)} size="small" />
         </span>
-        <span class="module-card-title">
-          <strong class="truncate">{item.title}</strong>
-          <span class="module-card-meta">
-            <Show when={item.source.name}>
-              {(name) => (
-                <>
-                  <span class="truncate">{name()}</span>
-                  <span class="sep" aria-hidden="true" />
-                </>
-              )}
-            </Show>
+        <span className="module-card-title">
+          <strong className="truncate">{item.title}</strong>
+          <span className="module-card-meta">
+            {item.source.name && (
+              <>
+                <span className="truncate">{item.source.name}</span>
+                <span className="sep" aria-hidden="true" />
+              </>
+            )}
             <span>{getRelativeTime(new Date(item.createdAt).toISOString(), language.t)}</span>
-            <span class="sep" aria-hidden="true" />
+            <span className="sep" aria-hidden="true" />
             <span>{language.t(STATUS_LABELS[item.status])}</span>
-            <Show when={inbox.unread(item)}>
-              <span class="size-1.5 rounded-full bg-[var(--color-accent-blue)]" aria-hidden="true" />
-            </Show>
+            {inbox.unread(item) && (
+              <span className="size-1.5 rounded-full bg-[var(--color-accent-blue)]" aria-hidden="true" />
+            )}
           </span>
         </span>
-        <Icon name="chevron-down" size="small" class="module-card-trail" />
+        <Icon name="chevron-down" size="small" className="module-card-trail" />
       </button>
 
-      <Show when={expanded() === item.key}>
-        <div class="module-card-body">
-          <Show
-            when={item.source.type === "plugin"}
-            fallback={<InboxDetail item={item} inbox={inbox} onOpen={() => follow(item)} />}
-          >
-            <Show
-              when={inbox.pluginRecord(item)}
-              fallback={
-                <div class="flex items-center justify-center py-4">
-                  <Loader class="text-[var(--color-icon-secondary)]" />
-                </div>
-              }
-            >
-              {(record) => <PluginInboxDetail record={record()} onDelete={() => inbox.remove(item)} />}
-            </Show>
-          </Show>
+      {expanded() === item.key && (
+        <div className="module-card-body">
+          {item.source.type === "plugin" ? (
+            inbox.pluginRecord(item) ? (
+              <PluginInboxDetail record={inbox.pluginRecord(item)} onDelete={() => inbox.remove(item)} />
+            ) : (
+              <div className="flex items-center justify-center py-4">
+                <Loader className="text-[var(--color-icon-secondary)]" />
+              </div>
+            )
+          ) : (
+            <InboxDetail item={item} inbox={inbox} onOpen={() => follow(item)} />
+          )}
         </div>
-      </Show>
+      )}
     </article>
   )
-
   return (
     <ModulePage label={language.t("inbox.title")}>
       <ModuleHeader
         title={language.t("inbox.title")}
         count={
-          pending().length > 0
-            ? language.plural("inbox.pending", pending().length, { count: pending().length })
+          pending.length > 0
+            ? language.plural("inbox.pending", pending.length, {
+                count: pending.length,
+              })
             : undefined
         }
         description={language.t("inbox.description")}
@@ -154,7 +144,7 @@ export function InboxScreen() {
             <Button
               size="small"
               variant="ghost-muted"
-              disabled={unread() === 0}
+              disabled={unread === 0}
               onClick={() => inbox.markAllSeen(inbox.items())}
             >
               {language.t("replica.nav.markAllRead")}
@@ -163,37 +153,35 @@ export function InboxScreen() {
         }
       />
 
-      <Show
-        when={inbox.items().length > 0}
-        fallback={
-          <div class="flex flex-col items-center justify-center gap-2 py-16 text-center">
-            <span class="flex size-10 items-center justify-center rounded-[var(--radius-card)] bg-v2-background-bg-layer-02 text-v2-text-text-faint">
-              <Icon name="notifications" />
-            </span>
-            <p class="text-[13px] leading-5 font-medium">{language.t("inbox.empty")}</p>
-            <p class="max-w-80 text-[12px] leading-[var(--line-height-base)] text-v2-text-text-muted">
-              {language.t("inbox.empty.hint")}
-            </p>
-          </div>
-        }
-      >
-        <Show when={pending().length > 0}>
-          <ModuleGroup title={language.t("inbox.filter.pending")} count={pending().length}>
-            <For each={pending()}>{card}</For>
-          </ModuleGroup>
-        </Show>
-
-        <Show when={done().length > 0}>
-          <ModuleGroup
-            title={language.t("inbox.filter.done")}
-            count={done().length}
-            collapsed={doneCollapsed()}
-            onToggle={() => setDoneCollapsed(!doneCollapsed())}
-          >
-            <For each={done()}>{card}</For>
-          </ModuleGroup>
-        </Show>
-      </Show>
+      {inbox.items().length > 0 ? (
+        <>
+          {pending.length > 0 && (
+            <ModuleGroup title={language.t("inbox.filter.pending")} count={pending.length}>
+              {pending.map((item) => card)}
+            </ModuleGroup>
+          )}
+          {done.length > 0 && (
+            <ModuleGroup
+              title={language.t("inbox.filter.done")}
+              count={done.length}
+              collapsed={doneCollapsed}
+              onToggle={() => setDoneCollapsed(!doneCollapsed)}
+            >
+              {done.map((item) => card)}
+            </ModuleGroup>
+          )}
+        </>
+      ) : (
+        <div className="flex flex-col items-center justify-center gap-2 py-16 text-center">
+          <span className="flex size-10 items-center justify-center rounded-[var(--radius-card)] bg-v2-background-bg-layer-02 text-v2-text-text-faint">
+            <Icon name="notifications" />
+          </span>
+          <p className="text-[13px] leading-5 font-medium">{language.t("inbox.empty")}</p>
+          <p className="max-w-80 text-[12px] leading-[var(--line-height-base)] text-v2-text-text-muted">
+            {language.t("inbox.empty.hint")}
+          </p>
+        </div>
+      )}
 
       <ModuleSearch
         state={search}
@@ -201,35 +189,34 @@ export function InboxScreen() {
         placeholder={language.t("inbox.search.placeholder")}
         hint={
           needle()
-            ? results().length
-              ? language.plural("inbox.search.results", results().length, { count: results().length })
+            ? results.length
+              ? language.plural("inbox.search.results", results.length, {
+                  count: results.length,
+                })
               : undefined
             : undefined
         }
       >
-        <Show
-          when={results().length > 0}
-          fallback={<p class="module-search-empty">{language.t("inbox.search.empty")}</p>}
-        >
-          <For each={results()}>
-            {(item) => (
-              <button
-                type="button"
-                class="module-search-hit"
-                onClick={() => {
-                  if (doneCollapsed() && item.status === "done") setDoneCollapsed(false)
-                  layout.destination.inbox.setSelected(item.key)
-                  inbox.markSeen(item)
-                  search.close()
-                }}
-              >
-                <Icon name={inboxItemIcon(item)} size="small" />
-                <span class="module-search-hit-label">{item.title}</span>
-                <span class="text-[12px] text-v2-text-text-faint">{language.t(STATUS_LABELS[item.status])}</span>
-              </button>
-            )}
-          </For>
-        </Show>
+        {results.length > 0 ? (
+          results.map((item) => (
+            <button
+              type="button"
+              className="module-search-hit"
+              onClick={() => {
+                if (doneCollapsed && item.status === "done") setDoneCollapsed(false)
+                layout.destination.inbox.setSelected(item.key)
+                inbox.markSeen(item)
+                search.close()
+              }}
+            >
+              <Icon name={inboxItemIcon(item)} size="small" />
+              <span className="module-search-hit-label">{item.title}</span>
+              <span className="text-[12px] text-v2-text-text-faint">{language.t(STATUS_LABELS[item.status])}</span>
+            </button>
+          ))
+        ) : (
+          <p className="module-search-empty">{language.t("inbox.search.empty")}</p>
+        )}
       </ModuleSearch>
     </ModulePage>
   )

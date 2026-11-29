@@ -1,6 +1,6 @@
-import { batch, createEffect, createMemo, on } from "solid-js"
-import { createStore } from "solid-js/store"
-import type { ComposerControls } from "./adapter"
+/** @jsxImportSource react */
+import { useEffect, useMemo } from "react"
+import { createStore } from "@aicraft/ui/react"
 import { useLocal, type ModelKey, type ModelSelection } from "@/providers/models/selection"
 import { useWorkspaceLocation } from "@/workspaces/location"
 import { useProviders } from "@/providers/catalog/providers"
@@ -12,37 +12,41 @@ import { useComposerState } from "./persistence"
 import { useConfiguredModel } from "@/providers/models/configured"
 import { useGlobal } from "@/runtime/server/runtime"
 import { composerModelLabelKey, composerModelLabels, composerProviderName } from "./model-label"
-
-export function createComposerControls(input: { model?: ModelSelection } = {}) {
+export function createComposerControls(
+  input: {
+    model?: ModelSelection
+  } = {},
+) {
   const local = useLocal()
   const sdk = useWorkspaceLocation()
   const data = useData()
   const providers = useProviders(() => sdk().directory)
   const models = useGlobal().models
-
-  const modelLabels = createMemo(() =>
-    composerModelLabels(
-      providers.all(),
-      providers.connected().map((provider) => provider.id),
-    ),
+  const modelLabels = useMemo(
+    () =>
+      composerModelLabels(
+        providers.all(),
+        providers.connected().map((provider) => provider.id),
+      ),
+    [],
   )
-
   const loading = () => {
     const selection = input.model ?? local.model
-
     return (
-      !selection.ready() || data.location.agent.list({ directory: sdk().directory }) === undefined || !providers.ready()
+      !selection.ready() ||
+      data.location.agent.list({
+        directory: sdk().directory,
+      }) === undefined ||
+      !providers.ready()
     )
   }
 
   // Until this Location's catalog loads, the default Location's or one visited earlier nearly always lists the same
   // model, so it names the chips; the loaded names then replace them in place.
-  const preview = createMemo(() => {
+  const preview = useMemo(() => {
     if (!loading()) return
     const expected = (input.model ?? local.model).preview?.()
-
     if (!expected) return
-
     const catalogs = providers.ready()
       ? [
           {
@@ -53,13 +57,13 @@ export function createComposerControls(input: { model?: ModelSelection } = {}) {
       : [undefined, ...data.session.list().map((item) => item.location)].map((location) => {
           const provider = data.location.provider.list(location)
           const catalog = data.location.model.list(location)
-
           if (!provider || !catalog) return
           const normalized = normalizeProviderList(provider, catalog)
-
-          return { all: normalized.all, connected: normalized.connected }
+          return {
+            all: normalized.all,
+            connected: normalized.connected,
+          }
         })
-
     const match = catalogs
       .map(
         (catalog) =>
@@ -69,10 +73,8 @@ export function createComposerControls(input: { model?: ModelSelection } = {}) {
           },
       )
       .find((item) => !!item?.model)
-
     if (!match?.model) return
     const variants = Object.keys(match.model.variants ?? {})
-
     return {
       provider: composerProviderName(expected.model.providerID, match.all, match.connected),
       model: match.model.name.replace("(latest)", "").trim(),
@@ -88,15 +90,17 @@ export function createComposerControls(input: { model?: ModelSelection } = {}) {
           preferred: models.store.variant?.[`${expected.model.providerID}/${expected.model.modelID}`],
         }) ?? "default",
     }
-  })
-
-  return createMemo<ComposerControls>(() => {
+  }, [])
+  return useMemo(() => {
     const selection = input.model ?? local.model
     const key = selection.key()
-
     return {
       agents: {
-        available: normalizeAgentList(data.location.agent.list({ directory: sdk().directory }) ?? []),
+        available: normalizeAgentList(
+          data.location.agent.list({
+            directory: sdk().directory,
+          }) ?? [],
+        ),
         options: local.agent.list().map((agent) => agent.name),
         current: local.agent.current()?.name ?? "",
         visible: local.agent.visible(),
@@ -111,18 +115,23 @@ export function createComposerControls(input: { model?: ModelSelection } = {}) {
             providers.all(),
             providers.connected().map((provider) => provider.id),
           ),
-        label: key && modelLabels().get(composerModelLabelKey(key.providerID, key.modelID)),
+        label: key && modelLabels.get(composerModelLabelKey(key.providerID, key.modelID)),
         paid: providers.paid().length > 0,
         // The session's model applies only to its agent, so resolve agents before showing a model.
         loading: loading(),
-        preview: preview(),
+        preview: preview,
       },
     }
-  })
+  }, [modelLabels, preview])
 }
-
 export function createComposerModelSelection(input: {
-  agent: () => { name: string; model?: ModelKey; variant?: string } | undefined
+  agent: () =>
+    | {
+        name: string
+        model?: ModelKey
+        variant?: string
+      }
+    | undefined
 }) {
   const sdk = useWorkspaceLocation()
   const models = useModels()
@@ -130,163 +139,226 @@ export function createComposerModelSelection(input: {
   const prompt = useComposerState()
   const configuredModel = useConfiguredModel()
   const [remembered, setRemembered] = createStore<Record<string, ModelKey | undefined>>({})
-  createEffect(
+  useEffect(
     on(
       () => input.agent()?.name,
       (name, previous) => {
         if (!name || !previous || name === previous) return
-        batch(() => {
+        ;(() => {
           const model = prompt.model.current()
-          setRemembered(previous, model ? { providerID: model.providerID, modelID: model.modelID } : undefined)
-          prompt.model.set(remembered[name] ? { ...remembered[name] } : undefined)
-        })
+          setRemembered(
+            previous,
+            model
+              ? {
+                  providerID: model.providerID,
+                  modelID: model.modelID,
+                }
+              : undefined,
+          )
+          prompt.model.set(
+            remembered[name]
+              ? {
+                  ...remembered[name],
+                }
+              : undefined,
+          )
+        })()
       },
     ),
   )
   const providers = useProviders(() => sdk().directory)
-  const connected = createMemo(() => new Set(providers.connected().map((item) => item.id)))
+  const connected = useMemo(() => new Set(providers.connected().map((item) => item.id)), [])
 
   // A model the catalog knows about, whether or not its provider is currently connected. The connected set only
   // decides the implicit fallbacks: a model the user picked stays picked, so a transient provider listing never
   // silently replaces it with "choose a model".
   const known = (model: Pick<ModelKey, "providerID" | "modelID">) => {
     const provider = providers.all().get(model.providerID)
-
     return !!provider?.models[model.modelID]
   }
-  const valid = (model: Pick<ModelKey, "providerID" | "modelID">) => known(model) && connected().has(model.providerID)
-
+  const valid = (model: Pick<ModelKey, "providerID" | "modelID">) => known(model) && connected.has(model.providerID)
   const recent = () => models.recent.list().find(valid)
-
   const fallback = () =>
     providers.connected().flatMap((provider) => {
       const modelID = Object.values(provider.models)[0]?.id
-
-      return modelID ? [{ providerID: provider.id, modelID }] : []
+      return modelID
+        ? [
+            {
+              providerID: provider.id,
+              modelID,
+            },
+          ]
+        : []
     })[0]
-
   const key = () => {
     if (!configuredModel.ready()) return
-
     const chosen = prompt.model.current()
 
     // A pick is kept exactly as chosen, including a null variant meaning "no effort override".
-    if (chosen) return { providerID: chosen.providerID, modelID: chosen.modelID, variant: chosen.variant ?? undefined }
-
+    if (chosen)
+      return {
+        providerID: chosen.providerID,
+        modelID: chosen.modelID,
+        variant: chosen.variant ?? undefined,
+      }
     return [input.agent()?.model, configuredModel(), recent(), fallback()].find(
       (item): item is ModelKey => !!item && valid(item),
     )
   }
-
   const current = () => {
     const item = key()
-
     return item ? models.find(item) : undefined
   }
-
-  const recentModels = createMemo(() =>
-    models.recent
-      .list()
-      .map(models.find)
-      .filter((item): item is NonNullable<typeof item> => !!item),
+  const recentModels = useMemo(
+    () =>
+      models.recent
+        .list()
+        .map(models.find)
+        .filter((item): item is NonNullable<typeof item> => !!item),
+    [],
   )
-
-  const favoriteModels = createMemo(() =>
-    models.favorite
-      .list()
-      .map(models.find)
-      .filter((item): item is NonNullable<typeof item> => !!item),
+  const favoriteModels = useMemo(
+    () =>
+      models.favorite
+        .list()
+        .map(models.find)
+        .filter((item): item is NonNullable<typeof item> => !!item),
+    [],
   )
-
   const selection = {
     trackSessionCommit: local.model.trackSessionCommit,
-    remembered: () => Object.fromEntries(Object.entries(remembered).map(([name, model]) => [name, { model }])),
-    ready: Object.assign(() => models.ready() && configuredModel.ready(), { promise: models.ready.promise }),
+    remembered: () =>
+      Object.fromEntries(
+        Object.entries(remembered).map(([name, model]) => [
+          name,
+          {
+            model,
+          },
+        ]),
+      ),
+    ready: Object.assign(() => models.ready() && configuredModel.ready(), {
+      promise: models.ready.promise,
+    }),
     key,
     current,
     recent: recentModels,
-    favorite: { list: favoriteModels, toggle: models.favorite.toggle },
+    favorite: {
+      list: favoriteModels,
+      toggle: models.favorite.toggle,
+    },
     list: models.list,
     cycle(direction: 1 | -1) {
-      const items = recentModels()
+      const items = recentModels
       const item = current()
-
       if (!item) return
       const index = items.findIndex((entry) => entry.provider.id === item.provider.id && entry.id === item.id)
-
       const next =
         items[
           index === -1 ? (direction === 1 ? 0 : items.length - 1) : (index + direction + items.length) % items.length
         ]
-
-      if (next) selection.set({ providerID: next.provider.id, modelID: next.id })
+      if (next)
+        selection.set({
+          providerID: next.provider.id,
+          modelID: next.id,
+        })
     },
-    set(item: ModelKey | undefined, options?: { recent?: boolean }) {
-      batch(() => {
+    set(
+      item: ModelKey | undefined,
+      options?: {
+        recent?: boolean
+      },
+    ) {
+      ;(() => {
         if (item && !known(item)) return
         const previous = current()
         const same = item && previous?.provider.id === item.providerID && previous.id === item.modelID
         prompt.model.set(
-          item ? { ...item, variant: same ? (selection.variant.current() ?? null) : undefined } : undefined,
+          item
+            ? {
+                ...item,
+                variant: same ? (selection.variant.current() ?? null) : undefined,
+              }
+            : undefined,
         )
-
         if (!item) return
         models.setVisibility(item, true)
-
         if (options?.recent) models.recent.push(item)
-      })
+      })()
     },
     visible: models.visible,
     setVisibility: models.setVisibility,
     variant: {
       configured(model = current()) {
         const item = input.agent()
-
         if (!item || !model) return
         const global = configuredModel()
-
         return (
           getConfiguredAgentVariant({
-            agent: { model: item.model, variant: item.variant },
-            model: { providerID: model.provider.id, modelID: model.id, variants: model.variants },
+            agent: {
+              model: item.model,
+              variant: item.variant,
+            },
+            model: {
+              providerID: model.provider.id,
+              modelID: model.id,
+              variants: model.variants,
+            },
           }) ??
           getConfiguredAgentVariant({
-            agent: { model: global, variant: global?.variant },
-            model: { providerID: model.provider.id, modelID: model.id, variants: model.variants },
+            agent: {
+              model: global,
+              variant: global?.variant,
+            },
+            model: {
+              providerID: model.provider.id,
+              modelID: model.id,
+              variants: model.variants,
+            },
           })
         )
       },
       selected() {
         const model = prompt.model.current()
-
         return model && valid(model) ? model.variant : undefined
       },
       current(item?: ModelKey) {
         const model = item ? models.find(item) : current()
         const same = !item || (current()?.provider.id === item.providerID && current()?.id === item.modelID)
-
         return resolveModelVariant({
           variants: Object.keys(model?.variants ?? {}),
           selected: same ? this.selected() : undefined,
           configured: this.configured(model),
-          preferred: model ? models.variant.get({ providerID: model.provider.id, modelID: model.id }) : undefined,
+          preferred: model
+            ? models.variant.get({
+                providerID: model.provider.id,
+                modelID: model.id,
+              })
+            : undefined,
         })
       },
       list() {
         return Object.keys(current()?.variants ?? {})
       },
       set(value: string | undefined) {
-        batch(() => {
+        ;(() => {
           const model = current()
-
           if (!model) return
-          prompt.model.set({ providerID: model.provider.id, modelID: model.id, variant: value ?? null })
-          models.variant.set({ providerID: model.provider.id, modelID: model.id }, value)
-        })
+          prompt.model.set({
+            providerID: model.provider.id,
+            modelID: model.id,
+            variant: value ?? null,
+          })
+          models.variant.set(
+            {
+              providerID: model.provider.id,
+              modelID: model.id,
+            },
+            value,
+          )
+        })()
       },
       cycle() {
         const variants = this.list()
-
         if (variants.length === 0) return
         this.set(
           cycleModelVariant({
@@ -298,6 +370,5 @@ export function createComposerModelSelection(input: {
       },
     },
   }
-
   return selection satisfies ModelSelection
 }

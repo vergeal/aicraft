@@ -1,4 +1,4 @@
-import { createSignal, onCleanup } from "solid-js"
+/** @jsxImportSource react */
 import { observeReducedMotion, prefersReducedMotion } from "@aicraft/ui/motion"
 import { motionTuning } from "@aicraft/ui/motion-tuning"
 
@@ -18,9 +18,11 @@ const toggle = motionTuning.toggle("details.flyout.motion", {
 export function createFlyoutMotion() {
   const read = () => toggle() && !prefersReducedMotion()
   const [motion, setMotion] = createSignal(read())
-
-  onCleanup(motionTuning.subscribe(() => setMotion(read())))
-  onCleanup(observeReducedMotion(() => setMotion(read())))
-
+  useEffect(() => {
+    return motionTuning.subscribe(() => setMotion(read()))
+  }, [])
+  useEffect(() => {
+    return observeReducedMotion(() => setMotion(read()))
+  }, [])
   return motion
 }

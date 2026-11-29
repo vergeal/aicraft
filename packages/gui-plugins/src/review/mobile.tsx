@@ -1,16 +1,17 @@
-import { onCleanup, Show } from "solid-js"
-import { makeEventListener } from "@solid-primitives/event-listener"
+/** @jsxImportSource react */
 import { SessionReview } from "@aicraft/session-ui/session-review"
 import { createKeyed, usePlugin, type MountedSession } from "@aicraft/aix/gui"
 import type Review from "./index"
 import type { ReviewModel } from "./model"
 import { ReviewEmpty, ReviewTitle } from "./parts"
-
 type ScrollState = {
   scroll?: HTMLDivElement
   restoreFrame?: number
   userInteracted: boolean
-  restored?: { x: number; y: number }
+  restored?: {
+    x: number
+    y: number
+  }
 }
 
 /** The narrow-screen review: every changed file as one scrollable list. */
@@ -18,21 +19,25 @@ export default function SessionMobileReview(props: { review: ReviewModel; sessio
   const ctx = usePlugin<typeof Review>()
   const links = ctx.links
   const mobileDiff = ctx.stores.mobileDiff
-
   return (
-    <div class="relative h-full overflow-hidden">
-      <Show when={!props.review.deferRender()}>
+    <div className="relative h-full overflow-hidden">
+      {!props.review.deferRender() && (
         <SessionReviewTab
           review={props.review}
           session={props.session}
           overflow={mobileDiff.value.wrap ? "wrap" : "scroll"}
-          onViewFile={(file) => void links.open({ href: file, exact: true, session: props.session })}
+          onViewFile={(file) =>
+            void links.open({
+              href: file,
+              exact: true,
+              session: props.session,
+            })
+          }
         />
-      </Show>
+      )}
     </div>
   )
 }
-
 function SessionReviewTab(props: {
   review: ReviewModel
   session: MountedSession
@@ -42,11 +47,11 @@ function SessionReviewTab(props: {
   const ctx = usePlugin()
   const layout = ctx.layout
   const review = props.review
-  const state: ScrollState = { userInteracted: false }
-
+  const state: ScrollState = {
+    userInteracted: false,
+  }
   const handleInteraction = () => {
     state.userInteracted = true
-
     if (state.restoreFrame !== undefined) {
       cancelAnimationFrame(state.restoreFrame)
       state.restoreFrame = undefined
@@ -58,55 +63,44 @@ function SessionReviewTab(props: {
     handleInteraction()
     review.cancelScroll()
   }
-
   const doRestore = () => {
     state.restoreFrame = undefined
     const el = state.scroll
-
     if (!el || !layout.ready() || state.userInteracted) return
-
     if (el.clientHeight === 0 || el.clientWidth === 0) return
-
     const s = layout.scroll.get(props.session, "review")
-
     if (!s || (s.x === 0 && s.y === 0)) return
-
     const maxY = Math.max(0, el.scrollHeight - el.clientHeight)
     const maxX = Math.max(0, el.scrollWidth - el.clientWidth)
-
     const targetY = Math.min(s.y, maxY)
     const targetX = Math.min(s.x, maxX)
-
     if (el.scrollTop === targetY && el.scrollLeft === targetX) return
-
     if (el.scrollTop !== targetY) el.scrollTop = targetY
-
     if (el.scrollLeft !== targetX) el.scrollLeft = targetX
-    state.restored = { x: el.scrollLeft, y: el.scrollTop }
+    state.restored = {
+      x: el.scrollLeft,
+      y: el.scrollTop,
+    }
   }
-
   const queueRestore = () => {
     if (state.userInteracted || state.restoreFrame !== undefined) return
     state.restoreFrame = requestAnimationFrame(doRestore)
   }
-
-  const handleScroll = (event: Event & { currentTarget: HTMLDivElement }) => {
+  const handleScroll = (
+    event: Event & {
+      currentTarget: HTMLDivElement
+    },
+  ) => {
     const el = event.currentTarget
     const prev = state.restored
-
     if (prev && el.scrollTop === prev.y && el.scrollLeft === prev.x) {
       state.restored = undefined
-
       return
     }
-
     state.restored = undefined
     handleInteraction()
-
     if (!layout.ready()) return
-
     if (el.clientHeight === 0 || el.clientWidth === 0) return
-
     layout.scroll.set(props.session, "review", {
       x: el.scrollLeft,
       y: el.scrollTop,
@@ -118,28 +112,46 @@ function SessionReviewTab(props: {
     () => {
       const count = review.diffs().length
       const overflow = props.overflow
-
-      return layout.ready() ? { count, overflow } : undefined
+      return layout.ready()
+        ? {
+            count,
+            overflow,
+          }
+        : undefined
     },
     () => queueRestore(),
   )
-
-  onCleanup(() => {
-    if (state.restoreFrame !== undefined) cancelAnimationFrame(state.restoreFrame)
-    review.setScroll(undefined)
-  })
-
+  useEffect(() => {
+    return () => {
+      if (state.restoreFrame !== undefined) cancelAnimationFrame(state.restoreFrame)
+      review.setScroll(undefined)
+    }
+  }, [])
   return (
     <SessionReview
       title={<ReviewTitle review={review} />}
       empty={<ReviewEmpty review={review} loadingClass="px-2 py-2 text-text-weak" />}
       scrollRef={(el) => {
         state.scroll = el
-        makeEventListener(el, "wheel", handleInput, { passive: true, capture: true })
-        makeEventListener(el, "mousewheel", handleInput, { passive: true, capture: true })
-        makeEventListener(el, "pointerdown", handleInput, { passive: true, capture: true })
-        makeEventListener(el, "touchstart", handleInput, { passive: true, capture: true })
-        makeEventListener(el, "keydown", handleInput, { capture: true })
+        makeEventListener(el, "wheel", handleInput, {
+          passive: true,
+          capture: true,
+        })
+        makeEventListener(el, "mousewheel", handleInput, {
+          passive: true,
+          capture: true,
+        })
+        makeEventListener(el, "pointerdown", handleInput, {
+          passive: true,
+          capture: true,
+        })
+        makeEventListener(el, "touchstart", handleInput, {
+          passive: true,
+          capture: true,
+        })
+        makeEventListener(el, "keydown", handleInput, {
+          capture: true,
+        })
         review.setScroll(el)
         queueRestore()
       }}
@@ -165,7 +177,9 @@ function SessionReviewTab(props: {
       onLineCommentUpdate={review.comments.update}
       onLineCommentDelete={review.comments.remove}
       lineCommentActions={review.comments.actions()}
-      lineCommentMention={{ items: review.comments.mentions }}
+      lineCommentMention={{
+        items: review.comments.mentions,
+      }}
       comments={review.comments.all()}
       focusedComment={review.comments.focus()}
       onFocusedCommentChange={review.comments.setFocus}

@@ -1,5 +1,7 @@
-import { useQuery } from "@tanstack/solid-query"
-import { createEffect, onCleanup, type Accessor } from "solid-js"
+/** @jsxImportSource react */
+import { useQuery } from "@tanstack/react-query"
+import { useEffect } from "react"
+import { Accessor } from "@aicraft/ui/react"
 import { useServerSDK } from "@/runtime/server/client"
 
 /**
@@ -14,27 +16,29 @@ import { useServerSDK } from "@/runtime/server/client"
  */
 export function useCustomProviders(directory: Accessor<string | undefined>) {
   const server = useServerSDK()
-
   const config = useQuery(() => ({
     queryKey: [server.scope, "settings-provider-config", directory()],
     enabled: server.connection.status() === "connected",
     queryFn: async () => {
       const entries = await server.api.config.get({
-        location: directory() ? { directory: directory() } : undefined,
+        location: directory()
+          ? {
+              directory: directory(),
+            }
+          : undefined,
       })
 
       // `customProvidersFrom` is exported by the custom-provider form module. Importing it statically would drag that
       // form onto the composer's model-picker path, and this runs while the sheet is being built.
       const { customProvidersFrom } = await import("@/settings/providers/custom/dialog")
-
       return customProvidersFrom(entries)
     },
   }))
-
-  createEffect(() => {
-    onCleanup(server.event.on("config.updated", () => void config.refetch()))
-  })
-
+  useEffect(() => {
+    useEffect(() => {
+      return server.event.on("config.updated", () => void config.refetch())
+    }, [])
+  }, [])
   return {
     ready: () => !config.isPending,
     list: () => config.data ?? [],

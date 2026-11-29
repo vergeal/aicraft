@@ -1,10 +1,11 @@
-import { Overlay, Portal, Root, Trigger } from "@kobalte/core/dialog"
+/** @jsxImportSource react */
+import { createPortal } from "react-dom"
+import * as Dialog from "@radix-ui/react-dialog"
 import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitle, DialogTitleGroup } from "./dialog"
 import { ConfirmDialog } from "./confirm-dialog"
 import { Button } from "@aicraft/ui/button"
 import { useDialog } from "@aicraft/ui/context/dialog"
-import { onMount, type JSX } from "solid-js"
-
+import { JSX } from "react"
 const docs = `### Overview
 Dialog content wrapper built on Kobalte's dialog primitive with v2 styling.
 
@@ -32,7 +33,6 @@ Compose with \`DialogHeader\`, \`DialogTitle\`, \`DialogTitleGroup\`, \`DialogBo
 ### Theming/tokens
 - Uses \`data-component="dialog-v2"\` and slot attributes.
 `
-
 export default {
   title: "UI/Dialog",
   id: "ui-dialog",
@@ -46,7 +46,6 @@ export default {
     },
   },
 }
-
 function dialogHeader(title: string, description: string) {
   return (
     <DialogHeader>
@@ -58,18 +57,14 @@ function dialogHeader(title: string, description: string) {
 // Opens through the dialog stack, so a preview that holds its dialogs holds this one too.
 function OpenStoryDialog(props: { render: () => JSX.Element }) {
   const dialog = useDialog()
-
   const open = () => void dialog.show(props.render)
-
   onMount(open)
-
   return (
     <Button variant="neutral" onClick={open}>
       Open dialog
     </Button>
   )
 }
-
 export const Basic = {
   render: () => (
     <OpenStoryDialog
@@ -82,52 +77,64 @@ export const Basic = {
     />
   ),
 }
-
 export const Sizes = {
   render: () => (
-    <div style={{ display: "flex", gap: "12px" }}>
+    <div
+      style={{
+        display: "flex",
+        gap: "12px",
+      }}
+    >
       <Root>
         <Trigger as={Button} variant="neutral">
           Normal
         </Trigger>
-        <Portal>
-          <Overlay />
-          <Dialog>
-            {dialogHeader("Normal", "Normal size")}
-            <DialogBody>Normal dialog content.</DialogBody>
-          </Dialog>
-        </Portal>
+        {createPortal(
+          <>
+            <Overlay />
+            <Dialog>
+              {dialogHeader("Normal", "Normal size")}
+              <DialogBody>Normal dialog content.</DialogBody>
+            </Dialog>
+          </>,
+          document.body,
+        )}
       </Root>
 
       <Root>
         <Trigger as={Button} variant="neutral">
           Large
         </Trigger>
-        <Portal>
-          <Overlay />
-          <Dialog size="large">
-            {dialogHeader("Large", "Large size")}
-            <DialogBody>Large dialog content.</DialogBody>
-          </Dialog>
-        </Portal>
+        {createPortal(
+          <>
+            <Overlay />
+            <Dialog size="large">
+              {dialogHeader("Large", "Large size")}
+              <DialogBody>Large dialog content.</DialogBody>
+            </Dialog>
+          </>,
+          document.body,
+        )}
       </Root>
 
       <Root>
         <Trigger as={Button} variant="neutral">
           X-Large
         </Trigger>
-        <Portal>
-          <Overlay />
-          <Dialog size="x-large">
-            {dialogHeader("Extra large", "X-large size")}
-            <DialogBody>X-large dialog content.</DialogBody>
-          </Dialog>
-        </Portal>
+        {createPortal(
+          <>
+            <Overlay />
+            <Dialog size="x-large">
+              {dialogHeader("Extra large", "X-large size")}
+              <DialogBody>X-large dialog content.</DialogBody>
+            </Dialog>
+          </>,
+          document.body,
+        )}
       </Root>
     </div>
   ),
 }
-
 export const TitleOnly = {
   render: () => (
     <OpenStoryDialog
@@ -142,29 +149,30 @@ export const TitleOnly = {
     />
   ),
 }
-
 export const HeaderControls = {
   render: () => (
     <Root>
       <Trigger as={Button} variant="neutral">
         Open dialog
       </Trigger>
-      <Portal>
-        <Overlay />
-        <Dialog>
-          <DialogHeader>
-            <DialogTitleGroup title="Custom header" description="Dialog with an extra header control" />
-            <Button variant="neutral" size="small">
-              Help
-            </Button>
-          </DialogHeader>
-          <DialogBody>Dialog body content.</DialogBody>
-        </Dialog>
-      </Portal>
+      {createPortal(
+        <>
+          <Overlay />
+          <Dialog>
+            <DialogHeader>
+              <DialogTitleGroup title="Custom header" description="Dialog with an extra header control" />
+              <Button variant="neutral" size="small">
+                Help
+              </Button>
+            </DialogHeader>
+            <DialogBody>Dialog body content.</DialogBody>
+          </Dialog>
+        </>,
+        document.body,
+      )}
     </Root>
   ),
 }
-
 export const WithFooter = {
   render: () => (
     <OpenStoryDialog
@@ -180,7 +188,6 @@ export const WithFooter = {
     />
   ),
 }
-
 export const WithFooterThreeButtons = {
   render: () => (
     <OpenStoryDialog
@@ -188,7 +195,11 @@ export const WithFooterThreeButtons = {
         <Dialog fit>
           {dialogHeader("Unsaved changes", "You have unsaved changes. What would you like to do?")}
           <DialogFooter>
-            <span style={{ "margin-right": "auto" }}>
+            <span
+              style={{
+                "margin-right": "auto",
+              }}
+            >
               <Button variant="neutral">Remind me later</Button>
             </span>
             <Button variant="neutral">Cancel</Button>
@@ -199,27 +210,27 @@ export const WithFooterThreeButtons = {
     />
   ),
 }
-
 export const Fit = {
   render: () => (
     <Root>
       <Trigger as={Button} variant="neutral">
         Open fit dialog
       </Trigger>
-      <Portal>
-        <Overlay />
-        <Dialog fit>
-          {dialogHeader("Fit content", "Dialog fits its content.")}
-          <DialogBody>Dialog fits its content.</DialogBody>
-        </Dialog>
-      </Portal>
+      {createPortal(
+        <>
+          <Overlay />
+          <Dialog fit>
+            {dialogHeader("Fit content", "Dialog fits its content.")}
+            <DialogBody>Dialog fits its content.</DialogBody>
+          </Dialog>
+        </>,
+        document.body,
+      )}
     </Root>
   ),
 }
-
 function OpenFromButton() {
   const dialog = useDialog()
-
   return (
     <Button
       variant="neutral"
@@ -236,11 +247,9 @@ function OpenFromButton() {
     </Button>
   )
 }
-
 export const OpenedFromButton = {
   render: () => <OpenFromButton />,
 }
-
 export const Confirm = {
   render: () => (
     <OpenStoryDialog
@@ -256,7 +265,6 @@ export const Confirm = {
     />
   ),
 }
-
 export const ConfirmDanger = {
   render: () => (
     <OpenStoryDialog
@@ -273,7 +281,6 @@ export const ConfirmDanger = {
     />
   ),
 }
-
 export const ConfirmWithDetails = {
   render: () => (
     <OpenStoryDialog

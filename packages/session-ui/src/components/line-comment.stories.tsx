@@ -1,6 +1,5 @@
-import { createSignal } from "solid-js"
+/** @jsxImportSource react */
 import { LineComment, LineCommentAnchor, LineCommentEditor } from "./line-comment"
-
 const docs = `### Overview
 Inline comment anchor and editor for code review or annotation flows.
 
@@ -25,7 +24,6 @@ Pair with \`Diff\` or \`Code\` to align comments to lines.
 - Uses \`data-component="line-comment"\` and related slots.
 
 `
-
 export default {
   title: "AI Craft/Review/Line comments",
   id: "components-line-comment",
@@ -39,7 +37,6 @@ export default {
     },
   },
 }
-
 export const Default = {
   render: () => (
     <div
@@ -60,11 +57,9 @@ export const Default = {
     </div>
   ),
 }
-
 export const Editor = {
   render: () => {
     const [value, setValue] = createSignal("Add context for this change.")
-
     return (
       <div
         style={{
@@ -81,7 +76,7 @@ export const Editor = {
         <div>40 | if (values.length === 0) return 0</div>
         <LineCommentEditor
           top={24}
-          value={value()}
+          value={value}
           selection="L40"
           onInput={setValue}
           onCancel={() => setValue("")}
@@ -91,7 +86,6 @@ export const Editor = {
     )
   },
 }
-
 export const AnchorOnly = {
   render: () => (
     <div

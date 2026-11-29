@@ -32,8 +32,6 @@
     "@tsconfig/bun": "catalog:",
     "@types/bun": "catalog:",
     "@typescript/native": "catalog:",
-    "babel-preset-solid": "1.9.16",
-    "solid-js": "catalog:",
     "typescript": "catalog:"
   }
 }

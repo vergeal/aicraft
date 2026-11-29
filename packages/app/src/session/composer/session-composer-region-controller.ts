@@ -1,6 +1,6 @@
-import type { Accessor } from "solid-js"
+/** @jsxImportSource react */
+import { Accessor } from "@aicraft/ui/react"
 import type { SessionRequestModel } from "../requests/model"
-
 export function createSessionComposerRegionController(input: {
   state: SessionRequestModel
   child: Accessor<boolean>
@@ -23,5 +23,4 @@ export function createSessionComposerRegionController(input: {
     showComposer: () => !input.state.blocked() || input.child(),
   }
 }
-
 export type SessionComposerRegionController = ReturnType<typeof createSessionComposerRegionController>

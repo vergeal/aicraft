@@ -1,5 +1,8 @@
-import { createEffect, createMemo, createSignal, on, onCleanup, Show, untrack, type Accessor } from "solid-js"
-import { Portal } from "solid-js/web"
+/** @jsxImportSource react */
+import { createPortal } from "react-dom"
+import { clsx } from "clsx"
+import { useEffect, useMemo } from "react"
+import { Accessor } from "@aicraft/ui/react"
 import { SESSION_PANES, type SessionPane } from "@/shell/state/session-tabs"
 import {
   INITIAL_PANE_DRAG_STATE,
@@ -28,11 +31,9 @@ export function createPaneDrag(input: {
   drop: (key: string, target: PaneDropTarget) => void
 }) {
   const [paneDrag, setPaneDrag] = createSignal<PaneDragState>(INITIAL_PANE_DRAG_STATE)
-  const dragging = createMemo(() => selectDraggingKey(paneDrag()))
-  const layer = createMemo(() => selectDragLayer(paneDrag()))
-
+  const dragging = useMemo(() => selectDraggingKey(paneDrag), [paneDrag])
+  const layer = useMemo(() => selectDragLayer(paneDrag), [paneDrag])
   let clearSuppression: (() => void) | undefined
-
   const hit = (x: number, y: number, key: string): PaneDropTarget | undefined => {
     const inside = (rect: DOMRect) =>
       rect.width > 0 && rect.height > 0 && x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom
@@ -41,23 +42,17 @@ export function createPaneDrag(input: {
     const strip = Array.from(document.querySelectorAll<HTMLElement>("[data-pane-strip]")).find((element) =>
       inside(visibleRect(element)),
     )
-
     const stripPane = paneOf(strip?.dataset.paneStrip)
-
     if (strip && stripPane) {
       const tabs = Array.from(strip.querySelectorAll<HTMLElement>("[data-pane-tab]")).filter(
         (element) => element.dataset.paneTab !== key,
       )
-
       const next = tabs.find((element) => {
         const rect = element.getBoundingClientRect()
-
         return x < rect.left + rect.width / 2
       })
-
       const anchor = (next ?? tabs.at(-1))?.getBoundingClientRect()
       const bounds = visibleRect(strip)
-
       return {
         pane: stripPane,
         before: next?.dataset.paneTab,
@@ -69,57 +64,63 @@ export function createPaneDrag(input: {
               width: 2,
               height: anchor.height - 4,
             }
-          : { left: bounds.left + 12, top: bounds.top + 12, width: 2, height: bounds.height - 24 },
+          : {
+              left: bounds.left + 12,
+              top: bounds.top + 12,
+              width: 2,
+              height: bounds.height - 24,
+            },
       }
     }
-
     const content = Array.from(document.querySelectorAll<HTMLElement>("[data-pane-content]")).find((element) =>
       inside(element.getBoundingClientRect()),
     )
-
     const contentPane = paneOf(content?.dataset.paneContent)
-
     if (content && contentPane) {
       const rect = content.getBoundingClientRect()
-
       if (contentPane === "side" && !input.shown("split") && y > rect.top + rect.height / 2)
         return {
           pane: "split",
           strip: false,
-          rect: { left: rect.left, top: rect.top + rect.height / 2, width: rect.width, height: rect.height / 2 },
+          rect: {
+            left: rect.left,
+            top: rect.top + rect.height / 2,
+            width: rect.width,
+            height: rect.height / 2,
+          },
         }
-
-      return { pane: contentPane, strip: false, rect: toRect(rect) }
+      return {
+        pane: contentPane,
+        strip: false,
+        rect: toRect(rect),
+      }
     }
-
     const chat = document.querySelector<HTMLElement>('[data-slot="session-chat-panel"]')?.getBoundingClientRect()
     const row = document.querySelector<HTMLElement>("[data-pane-row]")?.getBoundingClientRect()
-
     if (!chat || !row || input.shown("bottom") || !inside(chat) || y < chat.bottom - chat.height / 4) return
     const height = Math.min(280, row.height / 3)
-
     return {
       pane: "bottom",
       strip: false,
-      rect: { left: row.left, top: row.bottom - height, width: row.width, height },
+      rect: {
+        left: row.left,
+        top: row.bottom - height,
+        width: row.width,
+        height,
+      },
     }
   }
-
   const dispatch = (event: PaneDragEvent) => {
-    const previous = untrack(paneDrag)
+    const previous = paneDrag
     const next = transitionPaneDrag(previous, event)
-
     if (next.state === previous) return false
     setPaneDrag(next.state)
     next.effects.forEach(run)
-
     return true
   }
-
   const move = (event: PointerEvent) => {
     // Only the gesture's pointer, once it drags, hit-tests the drop zones.
-    const key = selectMoveKey(untrack(paneDrag), event.pointerId, event.clientX, event.clientY)
-
+    const key = selectMoveKey(paneDrag, event.pointerId, event.clientX, event.clientY)
     if (key === undefined) return
     dispatch({
       type: "pointer.move",
@@ -129,20 +130,33 @@ export function createPaneDrag(input: {
       target: hit(event.clientX, event.clientY, key),
     })
   }
-
-  const up = (event: PointerEvent) => dispatch({ type: "pointer.up", pointerId: event.pointerId })
-  const cancel = (event: PointerEvent) => dispatch({ type: "pointer.cancel", pointerId: event.pointerId })
+  const up = (event: PointerEvent) =>
+    dispatch({
+      type: "pointer.up",
+      pointerId: event.pointerId,
+    })
+  const cancel = (event: PointerEvent) =>
+    dispatch({
+      type: "pointer.cancel",
+      pointerId: event.pointerId,
+    })
   // Leaving the window loses the release, which would leave the drag stuck.
-  const blur = () => dispatch({ type: "blur" })
-
+  const blur = () =>
+    dispatch({
+      type: "blur",
+    })
   const escape = (keyboard: KeyboardEvent) => {
-    if (keyboard.key !== "Escape" || !dispatch({ type: "escape" })) return
+    if (
+      keyboard.key !== "Escape" ||
+      !dispatch({
+        type: "escape",
+      })
+    )
+      return
     keyboard.preventDefault()
     keyboard.stopPropagation()
   }
-
   const swallow = (click: MouseEvent) => click.stopPropagation()
-
   const run = (effect: PaneDragEffect) => {
     if (effect.type === "gesture.attach") {
       window.addEventListener("pointermove", move)
@@ -150,37 +164,28 @@ export function createPaneDrag(input: {
       window.addEventListener("pointercancel", cancel)
       window.addEventListener("blur", blur)
       window.addEventListener("keydown", escape, true)
-
       return
     }
-
     if (effect.type === "gesture.cleanup") {
       window.removeEventListener("pointermove", move)
       window.removeEventListener("pointerup", up)
       window.removeEventListener("pointercancel", cancel)
       window.removeEventListener("blur", blur)
       window.removeEventListener("keydown", escape, true)
-
       if (!effect.unlockBody) return
       document.body.style.userSelect = ""
       document.body.style.cursor = ""
-
       return
     }
-
     if (effect.type === "body.lock") {
       document.body.style.userSelect = "none"
       document.body.style.cursor = effect.cursor
-
       return
     }
-
     if (effect.type === "body.cursor") {
       document.body.style.cursor = effect.cursor
-
       return
     }
-
     if (effect.type === "click-suppression.arm") {
       clearSuppression?.()
       window.addEventListener("click", swallow, true)
@@ -190,22 +195,32 @@ export function createPaneDrag(input: {
         window.removeEventListener("click", swallow, true)
         clearSuppression = undefined
       }
-
       return
     }
-
     if (effect.type === "click-suppression.clear") {
       clearSuppression?.()
-
       return
     }
-
     input.drop(effect.key, effect.target)
   }
-
-  createEffect(on(input.identity, () => void dispatch({ type: "session.changed" }), { defer: true }))
-  onCleanup(() => void dispatch({ type: "disposed" }))
-
+  useEffect(
+    on(
+      input.identity,
+      () =>
+        void dispatch({
+          type: "session.changed",
+        }),
+      {
+        defer: true,
+      },
+    ),
+  )
+  useEffect(() => {
+    return () =>
+      void dispatch({
+        type: "disposed",
+      })
+  }, [])
   return {
     /** The dragged tab's key while a drag runs. */
     dragging,
@@ -219,47 +234,43 @@ export function createPaneDrag(input: {
         key,
         title,
       }),
-    Layer: () => (
-      <Show when={layer()}>
-        {(current) => (
-          <Portal>
-            <div class="fixed inset-0 z-[100] pointer-events-none" data-component="pane-drag-layer">
-              <Show when={current().target}>
-                {(target) => (
-                  <div
-                    data-slot={target().strip ? "pane-drop-indicator" : "pane-drop-zone"}
-                    data-pane={target().pane}
-                    class="absolute"
-                    classList={{
-                      "bg-v2-icon-icon-accent rounded-full": target().strip,
-                      "rounded-[10px] border border-v2-icon-icon-accent bg-[color-mix(in_srgb,var(--v2-icon-icon-accent)_12%,transparent)]":
-                        !target().strip,
-                    }}
-                    style={{
-                      left: `${target().rect.left}px`,
-                      top: `${target().rect.top}px`,
-                      width: `${target().rect.width}px`,
-                      height: `${target().rect.height}px`,
-                    }}
-                  />
-                )}
-              </Show>
-              <div
-                class="absolute max-w-60 h-7 px-2.5 flex items-center rounded-md bg-v2-background-bg-base text-13-regular text-v2-text-text-base truncate shadow-[var(--v2-elevation-raised)] opacity-90"
-                style={{ left: `${current().x + 12}px`, top: `${current().y + 12}px` }}
-              >
-                {current().title}
-              </div>
-            </div>
-          </Portal>
-        )}
-      </Show>
-    ),
+    Layer: () =>
+      layer &&
+      createPortal(
+        <div className="fixed inset-0 z-[100] pointer-events-none" data-component="pane-drag-layer">
+          {layer.target && (
+            <div
+              data-slot={layer.target.strip ? "pane-drop-indicator" : "pane-drop-zone"}
+              data-pane={layer.target.pane}
+              className="absolute"
+              className={clsx({
+                "bg-v2-icon-icon-accent rounded-full": layer.target.strip,
+                "rounded-[10px] border border-v2-icon-icon-accent bg-[color-mix(in_srgb,var(--v2-icon-icon-accent)_12%,transparent)]":
+                  !layer.target.strip,
+              })}
+              style={{
+                left: `${layer.target.rect.left}px`,
+                top: `${layer.target.rect.top}px`,
+                width: `${layer.target.rect.width}px`,
+                height: `${layer.target.rect.height}px`,
+              }}
+            />
+          )}
+          <div
+            className="absolute max-w-60 h-7 px-2.5 flex items-center rounded-md bg-v2-background-bg-base text-13-regular text-v2-text-text-base truncate shadow-[var(--v2-elevation-raised)] opacity-90"
+            style={{
+              left: `${layer.x + 12}px`,
+              top: `${layer.y + 12}px`,
+            }}
+          >
+            {layer.title}
+          </div>
+        </div>,
+        document.body,
+      ),
   }
 }
-
 export type PaneDrag = ReturnType<typeof createPaneDrag>
-
 function paneOf(value: string | undefined) {
   return SESSION_PANES.find((pane) => pane === value)
 }
@@ -267,11 +278,14 @@ function paneOf(value: string | undefined) {
 /** The element's on-screen rect: its bounding rect clipped by every ancestor that clips overflow. */
 function visibleRect(element: HTMLElement) {
   const rect = element.getBoundingClientRect()
-  const bounds = { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom }
-
+  const bounds = {
+    left: rect.left,
+    top: rect.top,
+    right: rect.right,
+    bottom: rect.bottom,
+  }
   for (let parent = element.parentElement; parent; parent = parent.parentElement) {
     const style = getComputedStyle(parent)
-
     if (style.overflowX === "visible" && style.overflowY === "visible") continue
     const clip = parent.getBoundingClientRect()
     bounds.left = Math.max(bounds.left, clip.left)
@@ -279,10 +293,13 @@ function visibleRect(element: HTMLElement) {
     bounds.right = Math.min(bounds.right, clip.right)
     bounds.bottom = Math.min(bounds.bottom, clip.bottom)
   }
-
   return new DOMRect(bounds.left, bounds.top, bounds.right - bounds.left, bounds.bottom - bounds.top)
 }
-
 function toRect(rect: DOMRect): Rect {
-  return { left: rect.left, top: rect.top, width: rect.width, height: rect.height }
+  return {
+    left: rect.left,
+    top: rect.top,
+    width: rect.width,
+    height: rect.height,
+  }
 }

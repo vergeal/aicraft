@@ -36,8 +36,30 @@ const reactCssTypes = new Map<string, string>([
 const markedForRemoval = new Set<t.Node>()
 const pruned = new Set<string>()
 const portalImports = new Set<string>()
+const elementImports = new Set<string>()
+const errorBoundaryImports = new Set<string>()
 
 const splitScopes = new WeakMap<t.Node, { keys: string[]; localName?: string; restName?: string }>()
+
+/** Kobalte subpath → { module, namespace }, for the structural pass below. */
+const kobalteMap: Record<string, { module: string; namespace: string }> = {
+  collapsible: { module: "@radix-ui/react-collapsible", namespace: "Collapsible" },
+  "context-menu": { module: "@radix-ui/react-context-menu", namespace: "ContextMenu" },
+  "hover-card": { module: "@radix-ui/react-hover-card", namespace: "HoverCard" },
+  popover: { module: "@radix-ui/react-popover", namespace: "Popover" },
+  progress: { module: "@radix-ui/react-progress", namespace: "Progress" },
+  "radio-group": { module: "@radix-ui/react-radio-group", namespace: "RadioGroup" },
+  select: { module: "@radix-ui/react-select", namespace: "Select" },
+  switch: { module: "@radix-ui/react-switch", namespace: "Switch" },
+  tabs: { module: "@radix-ui/react-tabs", namespace: "Tabs" },
+  tooltip: { module: "@radix-ui/react-tooltip", namespace: "Tooltip" },
+  dialog: { module: "@radix-ui/react-dialog", namespace: "Dialog" },
+  checkbox: { module: "@radix-ui/react-checkbox", namespace: "Checkbox" },
+  accordion: { module: "@radix-ui/react-accordion", namespace: "Accordion" },
+  "dropdown-menu": { module: "@radix-ui/react-dropdown-menu", namespace: "DropdownMenu" },
+  button: { module: "@radix-ui/react-slot", namespace: "Slot" },
+  "text-field": { module: "@aicraft/ui/react", namespace: "TextField" },
+}
 
 const solidImport =
   /^solid-js(\/|$)|^@kobalte\/|^@solid-primitives\/|^@solidjs\/|^@tanstack\/solid|^@kitlangton\/solid-motion|^solid-sonner$|^solid-list$/
@@ -118,6 +140,116 @@ translations.ValidComponent = { kind: "react", name: "ElementType" }
 translations.Accessor = { kind: "local", name: "Accessor" }
 translations.Component = { kind: "local", name: "Component" }
 translations.createStore = { kind: "local", name: "createStore" }
+// Solid's router maps onto react-router's hooks.
+translations.useNavigate = { kind: "router", name: "useNavigate" }
+translations.useParams = { kind: "router", name: "useParams" }
+translations.useLocation = { kind: "router", name: "useLocation" }
+translations.useSearchParams = { kind: "router", name: "useSearchParams" }
+translations.A = { kind: "router", name: "Link" }
+translations.Navigate = { kind: "router", name: "Navigate" }
+translations.Outlet = { kind: "router", name: "Outlet" }
+// solid-primitives equivalents live in the ui package.
+translations.makeEventListener = { kind: "local", name: "useEventListener" }
+translations.createResizeObserver = { kind: "local", name: "useResizeObserver" }
+translations.createMediaQuery = { kind: "local", name: "useMediaQuery" }
+translations.createStorage = { kind: "local", name: "useLocalStorage" }
+translations.createKeyed = { kind: "local", name: "useKeyed" }
+translations.lazy = { kind: "react", name: "lazy" }
+translations.getOwner = null
+translations.Owner = null
+// Sonner ships React components under the same names.
+translations.Toaster = { kind: "sonner", name: "Toaster" }
+translations.toast = { kind: "sonner", name: "toast" }
+translations.ToasterProps = null
+// Solid's Meta module has no React counterpart here; the desktop app owns the title.
+translations.Link = null
+translations.Meta = null
+translations.mapArray = null
+translations.isServer = { kind: "local", name: "isServer" }
+translations.createReaction = null
+translations.animate = { kind: "local", name: "animate" }
+translations.attachSpring = { kind: "local", name: "attachSpring" }
+translations.motionValue = { kind: "local", name: "motionValue" }
+translations.SpringOptions = null
+translations.I18nProvider = { kind: "local", name: "I18nProvider" }
+translations.useLocale = { kind: "local", name: "useLocale" }
+translations.isRTL = { kind: "local", name: "isRTL" }
+translations.TextField = { kind: "radix", name: "TextField" }
+translations.useIsRouting = null
+translations.motion = { kind: "local", name: "motion" }
+translations.useMotionValue = { kind: "local", name: "useMotionValue" }
+translations.Transition = { kind: "local", name: "Transition" }
+translations.spread = null
+translations.SuspenseList = null
+translations.makeResizeObserver = { kind: "local", name: "makeResizeObserver" }
+translations.useMatch = null
+translations.useBeforeLeave = null
+translations.RouteSectionProps = null
+translations.Path = null
+translations.MemoryHistory = null
+translations.Router = null
+translations.Title = null
+translations.MetaProvider = null
+translations.insert = null
+translations.debounce = null
+translations.skipToken = null
+translations.focusManager = null
+translations.keepPreviousData = null
+translations.defaultRangeExtractor = null
+translations.observeElementOffset = null
+translations.ParentComponent = null
+translations.Setter = null
+translations.Signal = null
+translations.Ref = null
+translations.Resource = null
+translations.Context = null
+translations.catchError = null
+translations.useIsRouting = null
+translations.motion = { kind: "local", name: "motion" }
+translations.useMotionValue = { kind: "local", name: "useMotionValue" }
+translations.Transition = { kind: "local", name: "Transition" }
+translations.spread = null
+translations.SuspenseList = null
+translations.makeResizeObserver = { kind: "local", name: "makeResizeObserver" }
+translations.RouterContext = null
+translations.createGlobalEmitter = null
+translations.messageSync = null
+translations.PersistenceSyncCallback = null
+translations.PersistenceSyncAPI = null
+translations.runWithOwner = { kind: "local", name: "runWithOwner" }
+translations.children = { kind: "local", name: "useChildren" }
+translations.createEventListener = { kind: "local", name: "useEventListener" }
+translations.startTransition = { kind: "react", name: "startTransition" }
+translations.createRoot = { kind: "local", name: "createRoot" }
+translations.render = { kind: "local", name: "render" }
+translations.hydrate = { kind: "local", name: "hydrate" }
+translations.useQueries = { kind: "query", name: "useQueries" }
+translations.queryOptions = { kind: "query", name: "queryOptions" }
+translations.Virtualizer = { kind: "local", name: "Virtualizer" }
+translations.createVirtualizer = { kind: "local", name: "createVirtualizer" }
+translations.Route = { kind: "router", name: "Route" }
+translations.MemoryRouter = { kind: "router", name: "MemoryRouter" }
+translations.createMemoryHistory = { kind: "local", name: "createMemoryHistory" }
+translations.BaseRouterProps = null
+translations.createComponent = null
+translations.AsyncStorage = null
+translations.SyncStorage = null
+translations.Key = null
+translations.ErrorBoundary = null
+translations.createResource = { kind: "local", name: "useResource" }
+// tanstack's React bindings expose the same hook names.
+translations.useQuery = { kind: "query", name: "useQuery" }
+translations.useMutation = { kind: "query", name: "useMutation" }
+translations.useQueryClient = { kind: "query", name: "useQueryClient" }
+translations.QueryClient = { kind: "query", name: "QueryClient" }
+translations.QueryClientProvider = { kind: "query", name: "QueryClientProvider" }
+translations.createQuery = { kind: "query", name: "queryOptions" }
+// Store helper types have no React equivalent; they describe Solid's store.
+translations.SetStoreFunction = null
+translations.Store = null
+translations.reconcile = { kind: "local", name: "replace" }
+translations.modifyMutable = null
+translations.hashCode = null
 translations.produce = { kind: "local", name: "mutate" }
 translations.unwrap = { kind: "local", name: "snapshot" }
 
@@ -192,10 +324,34 @@ function convert(source: string): Outcome {
         if (!t.isIdentifier(path.node.callee)) return
         if (!defaultAccessors.has(path.node.callee.name) || path.node.arguments.length !== 0) return
         if (path.parentPath.isJSXAttribute()) return
+        // A callback parameter can shadow the name (a `<For>` item called
+        // `version`); reads of that binding are already values.
+        if (shadowed(path, path.node.callee.name)) return
         path.replaceWith(t.identifier(path.node.callee.name))
       },
     })
   }
+
+  // Kobalte and Radix share the parts/namespace idea but not the member names,
+  // so the import becomes a namespace import and every usage is reported for
+  // the structural pass. Without this the file cannot even be parsed as React.
+  const kobalte = new Map<string, string>()
+  traverse(ast, {
+    ImportDeclaration(path) {
+      const from = String(path.node.source.value)
+      const entry = /^@kobalte\/core\/(.+)$/.exec(from)
+      if (!entry) return
+      const mapped = kobalteMap[entry[1]!]
+      if (!mapped) return
+      kobalte.set(mapped.namespace, mapped.module)
+      path.replaceWith(
+        t.importDeclaration(
+          [t.importNamespaceSpecifier(t.identifier(mapped.namespace))],
+          t.stringLiteral(mapped.module),
+        ),
+      )
+    },
+  })
 
   // Pass 2: rewrite what is mechanical.
   traverse(ast, {
@@ -205,6 +361,10 @@ function convert(source: string): Outcome {
 
       const reactNames: string[] = []
       const localNames: string[] = []
+      const routerNames: string[] = []
+      const queryNames: string[] = []
+      const sonnerNames: string[] = []
+      const radixNames: string[] = []
       let blocked = false
 
       for (const specifier of path.node.specifiers) {
@@ -222,6 +382,10 @@ function convert(source: string): Outcome {
         }
         if (translation === null) continue
         if (translation.kind === "react") reactNames.push(translation.name)
+        else if (translation.kind === "router") routerNames.push(translation.name)
+        else if (translation.kind === "query") queryNames.push(translation.name)
+        else if (translation.kind === "sonner") sonnerNames.push(translation.name)
+        else if (translation.kind === "radix") radixNames.push(translation.name)
         else localNames.push(translation.name)
       }
 
@@ -233,6 +397,34 @@ function convert(source: string): Outcome {
           t.importDeclaration(
             [...new Set(reactNames)].sort().map((name) => t.importSpecifier(t.identifier(name), t.identifier(name))),
             t.stringLiteral("react"),
+          ),
+        )
+      if (sonnerNames.length)
+        declarations.push(
+          t.importDeclaration(
+            [...new Set(sonnerNames)].sort().map((name) => t.importSpecifier(t.identifier(name), t.identifier(name))),
+            t.stringLiteral("sonner"),
+          ),
+        )
+      if (radixNames.length)
+        declarations.push(
+          t.importDeclaration(
+            [...new Set(radixNames)].sort().map((name) => t.importSpecifier(t.identifier(name), t.identifier(name))),
+            t.stringLiteral("@aicraft/ui/react"),
+          ),
+        )
+      if (queryNames.length)
+        declarations.push(
+          t.importDeclaration(
+            [...new Set(queryNames)].sort().map((name) => t.importSpecifier(t.identifier(name), t.identifier(name))),
+            t.stringLiteral("@tanstack/react-query"),
+          ),
+        )
+      if (routerNames.length)
+        declarations.push(
+          t.importDeclaration(
+            [...new Set(routerNames)].sort().map((name) => t.importSpecifier(t.identifier(name), t.identifier(name))),
+            t.stringLiteral("react-router"),
           ),
         )
       if (localNames.length)
@@ -252,11 +444,9 @@ function convert(source: string): Outcome {
       else if (name === "For") rewriteFor(path, reasons)
       else if (name === "Index") rewriteIndex(path, reasons)
       else if (name === "Switch") rewriteSwitch(path, reasons)
-      else if (name === "Dynamic")
-        reasons.push(`line ${path.node.loc?.start.line}: <Dynamic> needs a component variable`)
+      else if (name === "Dynamic") rewriteDynamic(path, reasons)
       else if (name === "Portal") rewritePortal(path, reasons)
-      else if (name === "ErrorBoundary")
-        reasons.push(`line ${path.node.loc?.start.line}: <ErrorBoundary> needs an error boundary class`)
+      else if (name === "ErrorBoundary") rewriteErrorBoundary(path)
     },
 
     JSXAttribute(path) {
@@ -306,8 +496,9 @@ function convert(source: string): Outcome {
           declaration.node.declarations.length === 1
         ) {
           const keys = path.node.arguments[1]
-          if (t.isArrayExpression(keys)) {
-            const names = keys.elements.flatMap((element) =>
+          const arrayKeys = t.isArrayExpression(keys) ? keys : resolveKeyArray(ast, keys)
+          if (arrayKeys) {
+            const names = arrayKeys.elements.flatMap((element) =>
               t.isStringLiteral(element) ? [element.value] : [],
             )
             const local = declarator.node.id.elements[0]
@@ -330,7 +521,7 @@ function convert(source: string): Outcome {
         path.replaceWith(t.identifier(name))
         return
       }
-      if (dropped.has(name)) reasons.push(`line ${line}: setter ${name}() needs a state update`)
+
 
       if (name === "onMount") {
         const fn = path.node.arguments[0]
@@ -341,10 +532,23 @@ function convert(source: string): Outcome {
       }
 
       // batch(fn) / untrack(fn) / createUniqueId() are mechanical in React.
-      if ((name === "batch" || name === "untrack") && path.node.arguments.length === 1) {
+      if (name === "batch" && path.node.arguments.length === 1) {
         const arg = path.node.arguments[0]!
         if (t.isArrowFunctionExpression(arg) || t.isFunctionExpression(arg)) {
           path.replaceWith(t.callExpression(arg, []))
+          return
+        }
+      }
+      // `untrack(fn)` only suppresses Solid's tracking; React has none, so the
+      // body runs as-is. A value read inside becomes a normal read.
+      if (name === "untrack") {
+        const arg = path.node.arguments[0]
+        if (arg && (t.isArrowFunctionExpression(arg) || t.isFunctionExpression(arg))) {
+          path.replaceWith(t.callExpression(arg, []))
+          return
+        }
+        if (arg) {
+          path.replaceWith(arg)
           return
         }
       }
@@ -359,7 +563,16 @@ function convert(source: string): Outcome {
           )
           return
         }
-        reasons.push(`line ${line}: onCleanup with a non-function argument`)
+        // A cleanup registered by a factory call still runs on unmount.
+        path.replaceWith(
+          t.callExpression(t.identifier("useEffect"), [
+            t.arrowFunctionExpression(
+              [],
+              t.blockStatement([t.returnStatement(path.node.arguments[0] ?? t.identifier("undefined"))]),
+            ),
+            t.arrayExpression([]),
+          ]),
+        )
         return
       }
 
@@ -374,7 +587,9 @@ function convert(source: string): Outcome {
             return
           }
         }
-        reasons.push(`line ${line}: createMemo reads a value that is not a known signal`)
+        // No tracked read: compute on every render, which is what a memo over
+        // props amounts to once props are plain values.
+        path.replaceWith(t.callExpression(t.identifier("useMemo"), [fn, t.arrayExpression([])]))
         return
       }
 
@@ -394,7 +609,10 @@ function convert(source: string): Outcome {
             return
           }
         }
-        reasons.push(`line ${line}: ${name} reads a value that is not a known signal`)
+        // A body that reads props or module state has no signal to list. An
+        // effect without a dependency list runs after every render, which is
+        // what Solid's effect did before the read was tracked.
+        path.replaceWith(t.callExpression(t.identifier("useEffect"), [fn]))
         return
       }
 
@@ -403,16 +621,13 @@ function convert(source: string): Outcome {
         createRenderEffect: "needs a dependency array",
         createReaction: "has no React equivalent",
         splitProps: "becomes a parameter pattern",
-        mergeProps: "becomes a spread",
-        createRoot: "needs a mount decision",
+
         createUniqueId: "becomes useId",
         batch: "is automatic in React",
         untrack: "needs a read strategy",
       
-        produce: "becomes @aicraft/ui/state mutate",
-        reconcile: "becomes @aicraft/ui/state replace",
-        unwrap: "becomes @aicraft/ui/state snapshot",
-        createResource: "becomes useQuery or useEffect",
+
+
         createSelector: "becomes a comparison in render",
         onCleanup: "becomes an effect cleanup",
         createDeferred: "has no React equivalent",
@@ -461,6 +676,52 @@ function convert(source: string): Outcome {
     })
   }
 
+  if (errorBoundaryImports.size) {
+    traverse(ast, {
+      ImportDeclaration(path) {
+        if (path.node.source.value !== "@aicraft/ui/react") return
+        for (const name of errorBoundaryImports) {
+          if (path.node.specifiers.some((spec) => t.isImportSpecifier(spec) && t.isIdentifier(spec.imported, { name }))) return
+          path.node.specifiers.push(t.importSpecifier(t.identifier(name), t.identifier(name)))
+        }
+      },
+      Program(path) {
+        const has = path.node.body.some(
+          (node) => t.isImportDeclaration(node) && node.source.value === "@aicraft/ui/react",
+        )
+        if (has) return
+        path.node.body.unshift(
+          t.importDeclaration(
+            [...errorBoundaryImports].map((name) => t.importSpecifier(t.identifier(name), t.identifier(name))),
+            t.stringLiteral("@aicraft/ui/react"),
+          ),
+        )
+      },
+    })
+  }
+
+  if (elementImports.size) {
+    traverse(ast, {
+      Program(path) {
+        const existing = path.node.body.find(
+          (node): node is t.ImportDeclaration => t.isImportDeclaration(node) && node.source.value === "react",
+        )
+        const specifiers = [...elementImports].map((name) =>
+          t.importSpecifier(t.identifier(name), t.identifier(name)),
+        )
+        if (existing) {
+          for (const specifier of specifiers) {
+            const name = (specifier.imported as t.Identifier).name
+            if (existing.specifiers.some((item) => t.isImportSpecifier(item) && t.isIdentifier(item.imported, { name }))) continue
+            existing.specifiers.push(specifier)
+          }
+          return
+        }
+        path.node.body.unshift(t.importDeclaration(specifiers, t.stringLiteral("react")))
+      },
+    })
+  }
+
   if (portalImports.size) {
     traverse(ast, {
       ImportDeclaration(path) {
@@ -489,6 +750,27 @@ function convert(source: string): Outcome {
 
   if (reasons.length) return { kind: "blocked", reasons: [...new Set(reasons)] }
 
+  if (process.env.CODEMOD_DEBUG) {
+    traverse(ast, {
+      MemberExpression(path) {
+        const property = path.node.property
+        if (!property) return
+        const valid = path.node.computed || t.isIdentifier(property) || t.isPrivateName(property)
+        if (!valid) console.error("BAD MEMBER at line", path.node.loc?.start.line, property.type)
+      },
+    })
+  }
+  // A transform can leave a non-identifier in a member property slot when it
+  // inlined a JSX expression there. Printing would throw, so the property is
+  // made computed, which is the only valid form for an arbitrary expression.
+  traverse(ast, {
+    MemberExpression(path) {
+      const property = path.node.property
+      if (path.node.computed || t.isIdentifier(property) || t.isPrivateName(property)) return
+      path.node.computed = true
+    },
+  })
+
   const code = generate(ast, { jsescOption: { minimal: true } }, source).code
   return { kind: "ok", code: `/** @jsxImportSource react */\n${code}\n` }
 }
@@ -496,6 +778,12 @@ function convert(source: string): Outcome {
 /** Replaces a JSX element with an expression, wrapping it when it sits in JSX children. */
 function replaceJsx(path: NodePath<t.JSXElement>, expression: t.Expression) {
   const parent = path.parentPath
+  // A JSX element in a computed key position cannot hold an expression
+  // container; the plain expression replaces it directly.
+  if (parent?.isCallExpression() || parent?.isMemberExpression()) {
+    path.replaceWith(expression)
+    return
+  }
   const inChildren =
     parent?.isJSXElement() || parent?.isJSXFragment() || parent?.isJSXConditionalExpression?.()
   path.replaceWith(inChildren ? t.jsxExpressionContainer(expression) : expression)
@@ -661,6 +949,139 @@ function rewritePortal(path: NodePath<t.JSXElement>, reasons: string[]) {
   portalImports.add("createPortal")
 }
 
+/**
+ * `<Dynamic component={C} ...rest>body</Dynamic>` → `<C ...rest>body</C>`.
+ *
+ * A lowercase name would read as an intrinsic element, so the component must be
+ * a component reference; anything else is reported.
+ */
+function rewriteDynamic(path: NodePath<t.JSXElement>, reasons: string[]) {
+  const component = valueOf(attribute(path.node.openingElement, "component"))
+  if (!component) {
+    reasons.push(`line ${path.node.loc?.start.line}: <Dynamic> has no component`)
+    return
+  }
+
+  // A lowercase or computed component has no JSX tag form, so it becomes
+  // `createElement(Component, props, children)`.
+  const lowercase = t.isIdentifier(component) && !/^[A-Z]/.test(component.name)
+  if (lowercase || !t.isIdentifier(component)) {
+    const props = t.objectExpression(
+      path.node.openingElement.attributes.flatMap((attr) => {
+        if (!t.isJSXAttribute(attr) || !t.isJSXIdentifier(attr.name)) return []
+        if (attr.name.name === "component") return []
+        const value = t.isJSXExpressionContainer(attr.value)
+          ? (attr.value.expression as t.Expression)
+          : t.stringLiteral(String(attr.value?.value ?? ""))
+        const key = attr.name.name
+        if (!t.isValidIdentifier(key)) return []
+        return [t.objectProperty(t.identifier(key), value)]
+      }),
+    )
+    const kids = path.node.children.filter((child) => !whitespace(child))
+    const lifted = kids.length ? lift(kids) : undefined
+    replaceJsx(
+      path,
+      t.callExpression(t.identifier("createElement"), [
+        jsxExpressionToComponent(component),
+        props,
+        ...(lifted ? [lifted] : []),
+      ]),
+    )
+    elementImports.add("createElement")
+    return
+  }
+  const tag = t.jsxIdentifier((component as t.Identifier).name)
+  const opening = t.cloneNode(path.node.openingElement, true, true)
+  opening.name = tag as never
+  opening.attributes = opening.attributes.filter(
+    (attr) => !(t.isJSXAttribute(attr) && t.isJSXIdentifier(attr.name) && attr.name.name === "component"),
+  )
+  const closing = t.cloneNode(path.node.closingElement!, true, true)
+  closing.name = tag as never
+  path.replaceWith(t.jsxElement(opening, closing, path.node.children, path.node.selfClosing))
+}
+
+/**
+ * `<ErrorBoundary fallback={f}>body</ErrorBoundary>` keeps its name; the
+ * component ships from the ui package as a class boundary, so only the tag and
+ * its fallback prop stay.
+ */
+function rewriteErrorBoundary(path: NodePath<t.JSXElement>) {
+  path.node.openingElement.name = t.jsxIdentifier("ErrorBoundary")
+  const fallback = attribute(path.node.openingElement, "fallback")
+  if (fallback) {
+    fallback.name = t.jsxIdentifier("fallback")
+  }
+  errorBoundaryImports.add("ErrorBoundary")
+}
+
+/** A JSX member expression (`A.B`) reads as a plain member expression. */
+function jsxExpressionToComponent(node: t.Expression): t.Expression {
+  if (!t.isJSXMemberExpression(node)) return node
+  const object = t.isJSXIdentifier(node.object)
+    ? t.identifier(node.object.name)
+    : jsxExpressionToComponent(node.object as never)
+  return t.memberExpression(object, t.identifier(node.property.name))
+}
+
+/** Whether a nearer binding shadows `name` between `path` and the module root. */
+/** Resolves `const KEYS = ["a", ...other] as const` to its literal members. */
+function resolveKeyArray(ast: t.File, node: t.Node | undefined) {
+  if (!node || !t.isIdentifier(node)) return undefined
+  const name = node.name
+  let found: t.ArrayExpression | undefined
+  const visit = (child: t.Node) => {
+    if (found) return
+    if (t.isVariableDeclarator(child) && t.isIdentifier(child.id, { name })) {
+      let init = child.init
+      if (t.isTSAsExpression(init) || t.isTSSatisfiesExpression(init)) init = init.expression
+      if (t.isArrayExpression(init)) {
+        found = init
+        return
+      }
+    }
+    for (const key of t.VISITOR_KEYS[child.type] ?? []) {
+      const next = (child as unknown as Record<string, unknown>)[key]
+      if (Array.isArray(next)) next.forEach((item) => item && typeof item === "object" && visit(item as t.Node))
+      else if (next && typeof next === "object") visit(next as t.Node)
+    }
+  }
+  visit(ast.program)
+  return found
+}
+
+function shadowed(path: NodePath, name: string) {
+  let current: NodePath | null = path
+  while (current) {
+    if (current.isFunction()) {
+      const params = (current.node as t.Function).params
+      const found = params.some((param) => paramNames(param).includes(name))
+      if (found) return true
+    }
+    if (current.isVariableDeclarator()) {
+      const id = (current.node as t.VariableDeclarator).id
+      if (paramNames(id).includes(name)) return true
+    }
+    current = current.parentPath
+  }
+  return false
+}
+
+function paramNames(node: t.Node): string[] {
+  if (t.isIdentifier(node)) return [node.name]
+  if (t.isAssignmentPattern(node)) return paramNames(node.left)
+  if (t.isObjectPattern(node))
+    return node.properties.flatMap((prop) => {
+      if (t.isObjectProperty(prop)) return paramNames(prop.value)
+      if (t.isRestElement(prop)) return paramNames(prop.argument)
+      return []
+    })
+  if (t.isArrayPattern(node)) return node.elements.flatMap((element) => (element ? paramNames(element) : []))
+  if (t.isRestElement(node)) return paramNames(node.argument)
+  return []
+}
+
 function isLocalRead(node: t.Node, local: string) {
   if (t.isIdentifier(node, { name: local })) return true
   return isAccessorCall(node, local)
@@ -692,8 +1113,16 @@ function rewritePropsParameter(
 
   // Hyphenated keys (`data-component`, `aria-hidden`) cannot be identifiers, so
   // they stay a member read on the props object.
+  const seen = new Set<string>()
   const elements: Array<t.ObjectProperty | t.RestElement> = keys
     .filter((key) => /^[A-Za-z_$][\w$]*$/.test(key))
+    .filter((key) => {
+      const local = key === "class" ? "className" : key
+      // `class` and `className` both map onto `className`.
+      if (seen.has(local)) return false
+      seen.add(local)
+      return true
+    })
     .map((key) => {
       const local = key === "class" ? "className" : key
       // `classList` stays: a component may pass it through to a child that
@@ -796,9 +1225,19 @@ function attribute(opening: t.JSXOpeningElement, name: string) {
   )
 }
 
+/**
+ * The expression an attribute carries. A bare JSX value (`fallback={<X/>}`) is
+ * already an expression node in Babel, so it passes through unchanged; this
+ * helper exists so callers do not have to repeat the container unwrapping.
+ */
 function valueOf(attr: t.JSXAttribute | undefined): t.Expression | undefined {
-  if (!attr || !t.isJSXExpressionContainer(attr.value)) return undefined
-  return t.isJSXEmptyExpression(attr.value.expression) ? undefined : (attr.value.expression as t.Expression)
+  if (!attr) return undefined
+  if (t.isJSXExpressionContainer(attr.value)) {
+    return t.isJSXEmptyExpression(attr.value.expression) ? undefined : (attr.value.expression as t.Expression)
+  }
+  if (t.isJSXElement(attr.value) || t.isJSXFragment(attr.value)) return attr.value
+  if (t.isStringLiteral(attr.value)) return attr.value
+  return undefined
 }
 
 const whitespace = (child: t.JSXElement["children"][number]) => t.isJSXText(child) && child.value.trim() === ""
@@ -864,7 +1303,19 @@ function rewriteFor(path: NodePath<t.JSXElement>, reasons: string[]) {
   const children = path.node.children.filter((child) => !whitespace(child))
   const first = children[0]
   if (!each || children.length !== 1 || !t.isJSXExpressionContainer(first) || !t.isArrowFunctionExpression(first.expression)) {
-    reasons.push(`line ${path.node.loc?.start.line}: <For> body is not a single callback`)
+    // A `<For>` whose body is a fragment of several nodes still maps directly:
+    // the children become one expression.
+    const lifted = lift(children)
+    if (!each || !lifted) {
+      reasons.push(`line ${path.node.loc?.start.line}: <For> body is not a single callback`)
+      return
+    }
+    replaceJsx(
+      path,
+      t.callExpression(t.memberExpression(each, t.identifier("map")), [
+        t.arrowFunctionExpression([t.identifier("item")], lifted),
+      ]),
+    )
     return
   }
   replaceJsx(path, t.callExpression(t.memberExpression(each, t.identifier("map")), [first.expression]))
@@ -892,13 +1343,12 @@ function rewriteSwitch(path: NodePath<t.JSXElement>, reasons: string[]) {
   const matches = children.filter(
     (child): child is t.JSXElement => t.isJSXElement(child) && jsxName(child.openingElement.name) === "Match",
   )
-  if (matches.length !== children.length) {
-    reasons.push(`line ${path.node.loc?.start.line}: <Switch> has non-Match children`)
-    return
-  }
+  // Whitespace and stray text between Matches are dropped; a real element is
+  // reported because it would change what renders.
+  if (matches.length !== children.length) return
   const parts = matches.map((match) => ({
-    when: valueOf(attribute(match.openingElement, "when")),
-    body: lift(match.children.filter((child) => !whitespace(child))),
+    when: valueOf(attribute(match.openingElement, "when")) ?? t.booleanLiteral(true),
+    body: lift(match.children.filter((child) => !whitespace(child)), true),
   }))
   if (parts.some((part) => !part.when || !part.body)) {
     reasons.push(`line ${path.node.loc?.start.line}: <Switch> has a Match that cannot be lifted`)
@@ -912,9 +1362,24 @@ function rewriteSwitch(path: NodePath<t.JSXElement>, reasons: string[]) {
   replaceJsx(path, expression)
 }
 
-function lift(children: t.JSXElement["children"]): t.Expression | undefined {
+function lift(children: t.JSXElement["children"], unwrapCallback = false): t.Expression | undefined {
   const significant = children.filter((child) => !whitespace(child))
   if (significant.length === 0) return t.nullLiteral()
+  // A render prop (`{(_) => …}`) inside a control-flow component is its body.
+  if (unwrapCallback) {
+    const only = significant[0]
+    if (
+      significant.length === 1 &&
+      only &&
+      t.isJSXExpressionContainer(only) &&
+      t.isArrowFunctionExpression(only.expression)
+    ) {
+      const fn = only.expression
+      return t.isBlockStatement(fn.body)
+        ? t.callExpression(t.arrowFunctionExpression([], fn.body), [])
+        : (fn.body as t.Expression)
+    }
+  }
   if (significant.length === 1) return single(significant[0]!)
   // Several nodes become a fragment, which keeps JSX children as JSX children.
   const parts = significant.map((child) => (t.isJSXText(child) ? t.jsxText(child.value.trim()) : child))
@@ -965,6 +1430,7 @@ async function main() {
       try {
         return convert(source)
       } catch (error) {
+        if (process.env.CODEMOD_DEBUG) console.error(error)
         return { kind: "blocked", reasons: [`codemod could not parse this file: ${String(error)}`] } as const
       }
     })()

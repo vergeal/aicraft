@@ -1,17 +1,16 @@
+/** @jsxImportSource react */
 import { describe, expect, test } from "bun:test"
-import { QueryClient } from "@tanstack/solid-query"
+import { QueryClient } from "@tanstack/react-query"
 import type { WorktreeDirectory } from "@aicraft/client/promise"
 import { createWorktreeInventory, withWorktreeInventory, worktreeInventoryKey } from "./inventory"
 import { ServerScope } from "@/runtime/server/scope"
 import { normalizeProjectInfo, updateProjectInfo } from "@/runtime/server/global-sync/utils"
-
 function setup(list: (directory: string) => Promise<WorktreeDirectory[]>) {
   const client = new QueryClient()
   const refreshed = Promise.withResolvers<void>()
   const refreshes: string[] = []
   const calls: string[] = []
   const updates: Array<[string, WorktreeDirectory[]]> = []
-
   const inventory = createWorktreeInventory({
     scope: ServerScope.local,
     queryClient: client,
@@ -19,12 +18,10 @@ function setup(list: (directory: string) => Promise<WorktreeDirectory[]>) {
       list: (input) => {
         const directory = input.projectID
         calls.push(directory)
-
         return list(directory)
       },
       refresh: (input) => {
         refreshes.push(input.projectID)
-
         return refreshed.promise
       },
     }),
@@ -32,20 +29,30 @@ function setup(list: (directory: string) => Promise<WorktreeDirectory[]>) {
       updates.push([directory, items])
     },
   })
-
-  return { client, calls, updates, inventory, refreshed, refreshes }
+  return {
+    client,
+    calls,
+    updates,
+    inventory,
+    refreshed,
+    refreshes,
+  }
 }
-
 describe("createWorktreeInventory", () => {
   test("lists a project, shares in-flight work, and publishes each result", async () => {
     const gate = Promise.withResolvers<void>()
-
     const setupResult = setup(async (directory) => {
       await gate.promise
-
-      return [{ directory }, { directory: `${directory}/feature`, strategy: "git" }]
+      return [
+        {
+          directory,
+        },
+        {
+          directory: `${directory}/feature`,
+          strategy: "git",
+        },
+      ]
     })
-
     const first = setupResult.inventory.list("/repo")
     const second = setupResult.inventory.list("/repo")
     expect(setupResult.calls).toEqual(["/repo"])
@@ -55,39 +62,67 @@ describe("createWorktreeInventory", () => {
     await setupResult.inventory.list("/repo")
     expect(setupResult.calls).toEqual(["/repo", "/repo"])
     expect(setupResult.updates).toEqual([
-      ["/repo", [{ directory: "/repo" }, { directory: "/repo/feature", strategy: "git" }]],
-      ["/repo", [{ directory: "/repo" }, { directory: "/repo/feature", strategy: "git" }]],
+      [
+        "/repo",
+        [
+          {
+            directory: "/repo",
+          },
+          {
+            directory: "/repo/feature",
+            strategy: "git",
+          },
+        ],
+      ],
+      [
+        "/repo",
+        [
+          {
+            directory: "/repo",
+          },
+          {
+            directory: "/repo/feature",
+            strategy: "git",
+          },
+        ],
+      ],
     ])
     expect(setupResult.inventory.cached("/repo")).toHaveLength(2)
     expect(setupResult.refreshes).toEqual([])
     setupResult.client.clear()
   })
-
   test("list reads saved inventory without discovery", async () => {
-    const setupResult = setup(async (directory) => [{ directory }])
+    const setupResult = setup(async (directory) => [
+      {
+        directory,
+      },
+    ])
     await setupResult.inventory.list("/opened")
     expect(setupResult.calls).toEqual(["/opened"])
     expect(setupResult.refreshes).toEqual([])
     setupResult.client.clear()
   })
-
   test("a failed list is not cached and never rejects the caller", async () => {
     let fail = true
-
     const setupResult = setup(async (directory) => {
       if (fail) throw new Error("Location unavailable")
-
-      return [{ directory }]
+      return [
+        {
+          directory,
+        },
+      ]
     })
-
     expect(await setupResult.inventory.list("/repo")).toBeUndefined()
     expect(setupResult.inventory.cached("/repo")).toBeUndefined()
     fail = false
-    expect(await setupResult.inventory.list("/repo")).toEqual([{ directory: "/repo" }])
+    expect(await setupResult.inventory.list("/repo")).toEqual([
+      {
+        directory: "/repo",
+      },
+    ])
     expect(setupResult.calls).toEqual(["/repo", "/repo"])
     setupResult.client.clear()
   })
-
   test("keys are partitioned by server and use opaque project IDs", () => {
     const remote = "https://remote.example" as typeof ServerScope.local
     expect(worktreeInventoryKey(ServerScope.local, "project")).not.toEqual(
@@ -95,14 +130,23 @@ describe("createWorktreeInventory", () => {
     )
     expect(worktreeInventoryKey(ServerScope.local, "/repo")).not.toEqual(worktreeInventoryKey(remote, "/repo"))
   })
-
   test("refresh discovers without changing cached inventory until the next list", async () => {
-    const rows = [{ directory: "/repo" }]
+    const rows = [
+      {
+        directory: "/repo",
+      },
+    ]
     const result = setup(async () => [...rows])
     expect(await result.inventory.list("project")).toEqual(rows)
     const pending = result.inventory.refresh("project")
-    rows.push({ directory: "/external" })
-    expect(result.inventory.cached("project")).toEqual([{ directory: "/repo" }])
+    rows.push({
+      directory: "/external",
+    })
+    expect(result.inventory.cached("project")).toEqual([
+      {
+        directory: "/repo",
+      },
+    ])
     result.refreshed.resolve()
     expect(await pending).toBeUndefined()
     expect(result.calls).toEqual(["project"])
@@ -111,41 +155,66 @@ describe("createWorktreeInventory", () => {
     result.client.clear()
   })
 })
-
 describe("withWorktreeInventory", () => {
   const metadata = {
     id: "project",
     canonical: "/repo",
     name: "Before",
-    time: { created: 1, updated: 1, active: 1 },
+    time: {
+      created: 1,
+      updated: 1,
+      active: 1,
+    },
     sandboxes: [],
   }
-
   test("derives the workspace list from the inventory, excluding the project root", () => {
     const worktrees = [
-      { directory: "/repo/" },
-      { directory: "/repo/feature", strategy: "git" },
-      { directory: "/elsewhere" },
+      {
+        directory: "/repo/",
+      },
+      {
+        directory: "/repo/feature",
+        strategy: "git",
+      },
+      {
+        directory: "/elsewhere",
+      },
     ]
-
     expect(withWorktreeInventory(normalizeProjectInfo(metadata), worktrees)).toMatchObject({
       worktree: "/repo",
       sandboxes: ["/repo/feature", "/elsewhere"],
       worktrees,
     })
   })
-
   test("leaves metadata untouched without an inventory and survives metadata updates", () => {
     const project = normalizeProjectInfo(metadata)
     expect(withWorktreeInventory(project, undefined)).toBe(project)
-    const cached = [{ directory: "/repo" }, { directory: "/repo/feature", strategy: "git" }]
-
+    const cached = [
+      {
+        directory: "/repo",
+      },
+      {
+        directory: "/repo/feature",
+        strategy: "git",
+      },
+    ]
     const updated = updateProjectInfo(
-      { ...withWorktreeInventory(project, cached), worktree: "/old-repo" },
-      { ...metadata, name: "After" },
+      {
+        ...withWorktreeInventory(project, cached),
+        worktree: "/old-repo",
+      },
+      {
+        ...metadata,
+        name: "After",
+      },
     )
-
-    expect(updated).toMatchObject({ worktree: "/repo", worktrees: cached })
-    expect(withWorktreeInventory(updated, cached)).toMatchObject({ name: "After", sandboxes: ["/repo/feature"] })
+    expect(updated).toMatchObject({
+      worktree: "/repo",
+      worktrees: cached,
+    })
+    expect(withWorktreeInventory(updated, cached)).toMatchObject({
+      name: "After",
+      sandboxes: ["/repo/feature"],
+    })
   })
 })

@@ -1,14 +1,16 @@
-import { createEffect, onCleanup } from "solid-js"
+/** @jsxImportSource react */
+import { useEffect } from "react"
 import { frameLoop } from "./loop"
 import { observeReducedMotion, prefersReducedMotion } from "./reduced"
 import { Spring } from "./spring"
 import type { DurationOptions, SpringOptions } from "./spring"
-
 export function springStyle<K extends string>(
   ref: () => HTMLElement | undefined,
   targets: () => Record<K, number>,
   apply: (el: HTMLElement, values: Record<K, number>) => void,
-  options: SpringOptions & { snap?: () => boolean } = {},
+  options: SpringOptions & {
+    snap?: () => boolean
+  } = {},
 ): void {
   const keys: K[] = []
   const springs: Spring[] = []
@@ -17,67 +19,51 @@ export function springStyle<K extends string>(
   let element: HTMLElement | undefined
   let remove: (() => void) | undefined
   let reduced = prefersReducedMotion()
-
   const paint = (dt: number) => {
     if (!element) {
       remove = undefined
-
       return false
     }
-
     let moving = false
     const snap = reduced || Boolean(options.snap?.())
-
     for (let i = 0; i < keys.length; i++) {
       const spring = springs[i]!
       values[keys[i]!] = snap ? spring.snap(spring.target).value : spring.step(dt)
       moving = moving || spring.value !== spring.target || spring.velocity !== 0
     }
-
     apply(element, values)
-
     if (!moving) remove = undefined
-
     return moving
   }
-
   const wake = () => {
     if (!remove && element) remove = frameLoop.add(paint)
   }
-
   const unsubscribe = observeReducedMotion(() => {
     reduced = prefersReducedMotion()
     wake()
   })
-
-  createEffect(() => {
+  useEffect(() => {
     const el = ref()
     const next = targets()
     const snap = options.snap?.() || reduced || el !== element
     element = el
-
     for (let i = keys.length - 1; i >= 0; i--) {
       const key = keys[i]!
-
       if (!(key in next)) {
         keys.splice(i, 1)
         springs.splice(i, 1)
         delete values[key]
         continue
       }
-
       const target = next[key]
       const spring = springs[i]!
       spring.set(target)
-
       if (snap) spring.snap(target)
     }
-
     for (const key in next) {
       if (!Object.hasOwn(next, key) || keys.includes(key)) continue
       const target = next[key]
       const spring = new Spring(target, options)
-
       if (snap) spring.snap(target)
       keys.push(key)
       springs.push(spring)
@@ -86,13 +72,14 @@ export function springStyle<K extends string>(
 
     // The write phase is shared with all measuring primitives, even on first run.
     wake()
-  })
-  onCleanup(() => {
-    remove?.()
-    unsubscribe()
-  })
+  }, [])
+  useEffect(() => {
+    return () => {
+      remove?.()
+      unsubscribe()
+    }
+  }, [])
 }
-
 export function slidingHighlight(options: {
   container: () => HTMLElement | undefined
   highlight: () => HTMLElement | undefined
@@ -105,23 +92,38 @@ export function slidingHighlight(options: {
   /** The curve for a trip of `distance` px (duration and bounce), set as each trip starts. Default ω 30, ζ 0.88. */
   spring?: (distance: number) => DurationOptions
 }): void {
-  const x = new Spring(0, { omega: 30, zeta: 0.88 })
-  const y = new Spring(0, { omega: 30, zeta: 0.88 })
-  const w = new Spring(0, { omega: 30, zeta: 0.88 })
-  const h = new Spring(0, { omega: 30, zeta: 0.88 })
-  const box = { x: 0, y: 0, width: 0, height: 0 }
+  const x = new Spring(0, {
+    omega: 30,
+    zeta: 0.88,
+  })
+  const y = new Spring(0, {
+    omega: 30,
+    zeta: 0.88,
+  })
+  const w = new Spring(0, {
+    omega: 30,
+    zeta: 0.88,
+  })
+  const h = new Spring(0, {
+    omega: 30,
+    zeta: 0.88,
+  })
+  const box = {
+    x: 0,
+    y: 0,
+    width: 0,
+    height: 0,
+  }
   let first = true
-  createEffect(() => {
+  useEffect(() => {
     const container = options.container()
     const highlight = options.highlight()
     const selected = options.selected()
     const axis = options.axis ?? "y"
-
     if (!container || !highlight || !selected) return
     let until = performance.now() + 420
     let remove: (() => void) | undefined
     let reduced = prefersReducedMotion()
-
     const read = () => {
       if (performance.now() > until && !first) return
 
@@ -133,34 +135,27 @@ export function slidingHighlight(options: {
         x.omega = y.omega = w.omega = h.omega = omega
         x.zeta = y.zeta = w.zeta = h.zeta = zeta
       }
-
       x.set(selected.offsetLeft)
       y.set(selected.offsetTop)
       w.set(selected.offsetWidth)
       h.set(selected.offsetHeight)
     }
-
     const write = (dt: number) => {
       const snap = first || reduced || Boolean(options.snap?.())
-
       if (snap) {
         x.snap(x.target)
         y.snap(y.target)
         w.snap(w.target)
         h.snap(h.target)
       }
-
       first = false
       x.step(dt)
       y.step(dt)
       w.step(dt)
       h.step(dt)
       highlight.style.transform = `translate3d(${axis === "y" ? 0 : x.value}px,${axis === "x" ? 0 : y.value}px,0)`
-
       if (axis !== "x") highlight.style.height = `${h.value}px`
-
       if (axis !== "y") highlight.style.width = `${w.value}px`
-
       if (options.paint) {
         box.x = x.value
         box.y = y.value
@@ -168,36 +163,30 @@ export function slidingHighlight(options: {
         box.height = h.value
         options.paint(box)
       }
-
       const moving = !snap && (performance.now() < until || !x.resting || !y.resting || !w.resting || !h.resting)
-
       if (!moving) remove = undefined
-
       return moving
     }
-
     const wake = () => {
       until = performance.now() + 420
-
       if (!remove) remove = frameLoop.addMeasured(read, write)
     }
-
     wake()
     const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(wake)
     observer?.observe(container)
     observer?.observe(selected)
-
     const unsubscribe = observeReducedMotion(() => {
       reduced = prefersReducedMotion()
       wake()
     })
-
-    onCleanup(() => {
-      remove?.()
-      observer?.disconnect()
-      unsubscribe()
-    })
-  })
+    useEffect(() => {
+      return () => {
+        remove?.()
+        observer?.disconnect()
+        unsubscribe()
+      }
+    }, [])
+  }, [])
 }
 
 /** Clone only on target/content changes, measure its max-content box in the shared read phase. */
@@ -208,28 +197,27 @@ export function widthMorph(options: {
   spring?: () => DurationOptions
   inset?: number
 }): void {
-  let spring = Spring.fromDuration(0, { duration: 0.42, bounce: 0.18 })
+  let spring = Spring.fromDuration(0, {
+    duration: 0.42,
+    bounce: 0.18,
+  })
   let first = true
-  createEffect(() => {
+  useEffect(() => {
     options.watch?.()
     const settings = options.spring?.()
     const el = options.ref()
     const content = options.content()
-
     if (!el || !content) return
-
     if (settings) {
       const next = Spring.fromDuration(spring.value, settings)
       next.velocity = spring.velocity
       spring = next
     }
-
     const originalContentWidth = content.style.width
     content.style.width = "100%"
     // SAFETY: a deep clone of an HTMLElement is an HTMLElement.
     const clone = content.cloneNode(true) as HTMLElement
     clone.removeAttribute("id")
-
     for (const node of clone.querySelectorAll("[id]")) node.removeAttribute("id")
     clone.setAttribute("aria-hidden", "true")
     clone.inert = true
@@ -247,42 +235,35 @@ export function widthMorph(options: {
     let measured = false
     let remove: (() => void) | undefined
     let reduced = prefersReducedMotion()
-
     const read = () => {
       if (measured) return
       spring.set(clone.getBoundingClientRect().width + 2 * (options.inset ?? 4))
       measured = true
     }
-
     const write = (dt: number) => {
       if (first || reduced) spring.snap(spring.target)
       first = false
       el.style.width = `${spring.step(dt)}px`
       clone.remove()
       const moving = !spring.resting
-
       if (!moving) remove = undefined
-
       return moving
     }
-
     remove = frameLoop.addMeasured(read, write)
-
     const unsubscribe = observeReducedMotion(() => {
       reduced = prefersReducedMotion()
-
       if (!remove) remove = frameLoop.addMeasured(read, write)
     })
-
-    onCleanup(() => {
-      remove?.()
-      unsubscribe()
-      clone.remove()
-      content.style.width = originalContentWidth
-    })
-  })
+    useEffect(() => {
+      return () => {
+        remove?.()
+        unsubscribe()
+        clone.remove()
+        content.style.width = originalContentWidth
+      }
+    }, [])
+  }, [])
 }
-
 export function numberTween(options: {
   ref: () => HTMLElement | undefined
   value: () => number
@@ -291,17 +272,17 @@ export function numberTween(options: {
   zeta?: number
   snap?: () => boolean
 }): void {
-  const target = { value: 0 }
+  const target = {
+    value: 0,
+  }
   springStyle(
     options.ref,
     () => {
       target.value = options.value()
-
       return target
     },
     (el, numbers) => {
       const text = options.format?.(numbers.value) ?? String(Math.round(numbers.value))
-
       if (el.textContent !== text) el.textContent = text
     },
     options,

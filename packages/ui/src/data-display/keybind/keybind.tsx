@@ -1,31 +1,26 @@
-import { type ComponentProps, For, splitProps } from "solid-js"
-import "./keybind.css"
-
+/** @jsxImportSource react */
+import { clsx } from "clsx"
+import { ComponentProps } from "react"
 export interface KeybindProps extends ComponentProps<"div"> {
   keys: string[]
   variant?: "neutral" | "ghost" | "outline"
 }
-
-export function Keybind(props: KeybindProps) {
-  const [local, rest] = splitProps(props, ["keys", "variant", "class", "classList"])
-
+export function Keybind({ keys, variant, className, classList, ...rest }: KeybindProps) {
   return (
     <div
       {...rest}
       data-component="keybind-v2"
-      data-variant={local.variant || "neutral"}
-      classList={{
-        ...local.classList,
-        [local.class ?? ""]: !!local.class,
-      }}
+      data-variant={variant || "neutral"}
+      className={clsx({
+        ...classList,
+        [className ?? ""]: !!className,
+      })}
     >
-      <For each={local.keys}>
-        {(key) => (
-          <div data-slot="keybind-v2-key">
-            <span data-slot="keybind-v2-label">{key}</span>
-          </div>
-        )}
-      </For>
+      {keys.map((key) => (
+        <div data-slot="keybind-v2-key">
+          <span data-slot="keybind-v2-label">{key}</span>
+        </div>
+      ))}
     </div>
   )
 }

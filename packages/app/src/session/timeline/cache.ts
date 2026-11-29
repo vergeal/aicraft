@@ -1,22 +1,11 @@
-import {
-  createComponent,
-  createComputed,
-  createMemo,
-  createRoot,
-  getOwner,
-  on,
-  onCleanup,
-  untrack,
-  type Accessor,
-  type Context,
-  type JSX,
-} from "solid-js"
+/** @jsxImportSource react */
+import { JSX, useEffect, useMemo } from "react"
+import { Accessor, createRoot } from "@aicraft/ui/react"
 import { DataContext, useData } from "@aicraft/session-ui/context"
 import { MarkdownContext, useMarkdown } from "@aicraft/session-ui/context/markdown"
 import { createScopedCache } from "@/runtime/server/scoped-cache"
 import { useWorkspaceLocation, WorkspaceLocationContext } from "@/workspaces/location"
 import type { TimelineSessionSource } from "./controller"
-
 export function createTimelineCache(
   session: TimelineSessionSource,
   render: (source: TimelineSessionSource, active: Accessor<boolean>) => JSX.Element,
@@ -32,40 +21,46 @@ export function createTimelineCache(
 
   // The key and directory of each session's view. A session moved to another directory gets a new key; its old view
   // goes first, so the old view saves its scroll and disclosures before the new one reads them.
-  const keys = new Map<string, { key: string; directory?: string }>()
-
+  const keys = new Map<
+    string,
+    {
+      key: string
+      directory?: string
+    }
+  >()
   const cache = createScopedCache(
     (key) =>
       createRoot((dispose) => {
-        const id = untrack(session.identity.sessionID)
-        const sessionKey = untrack(session.identity.sessionKey)
-        const active = createMemo(() => visible() && session.identity.sessionKey() === key)
+        const id = session.identity.sessionID
+        const sessionKey = session.identity.sessionKey
+        const active = useMemo(() => visible() && session.identity.sessionKey() === key, [])
 
         // A detached view retains its own inputs until it is selected again, and reads each once on creation.
         const select = <T>(read: Accessor<T>) => {
-          const held = createMemo<{ value: T } | undefined>(
-            (previous) => (active() || !previous ? { value: read() } : previous),
-            undefined,
-            { equals: (previous, next) => previous?.value === next?.value },
+          const held = useMemo(
+            (previous) =>
+              active || !previous
+                ? {
+                    value: read(),
+                  }
+                : previous,
+            [active],
           )
-
-          return () => held()!.value
+          return () => held!.value
         }
 
         // Session retention evicts the transcripts of closed sessions. A detached view would still hold the old
         // transcript and its DOM, so it goes too; reopening the session renders a new view. It goes in the same flush,
         // before its effects run, so none of them reloads what was just evicted, such as a subagent's parent.
-        createComputed(
+        useEffect(
           on(
             () => !!id && transcript(id).length === 0,
             (evicted, previous) => {
-              if (!evicted || previous !== false || untrack(active)) return
-
+              if (!evicted || previous !== false || active) return
               if (cache.peek(key)?.dispose === dispose) cache.delete(key)
             },
           ),
         )
-
         const store = select(() => data.store)
         const directory = select(() => data.directory)
         const sessionID = select(() => data.sessionID)
@@ -79,15 +74,11 @@ export function createTimelineCache(
         // The Location's config is a query: read it in the reader and only while selected, so a pending config
         // suspends that reader as the live provider would rather than this view's owner, the whole screen.
         let compaction = false
-
         const backgroundCompaction = () => {
-          if (!active()) return compaction
-
+          if (!active) return compaction
           compaction = data.backgroundCompaction
-
           return compaction
         }
-
         const view = () =>
           render(
             {
@@ -102,12 +93,15 @@ export function createTimelineCache(
                 parentID: select(session.data.parentID),
                 status: select(session.data.status),
               },
-              history: { messages: select(session.history.messages) },
-              view: { clearedAt: select(session.view.clearedAt) },
+              history: {
+                messages: select(session.history.messages),
+              },
+              view: {
+                clearedAt: select(session.view.clearedAt),
+              },
             },
             active,
           )
-
         return {
           value: provide(WorkspaceLocationContext, select(location), () =>
             provide(
@@ -135,7 +129,7 @@ export function createTimelineCache(
                 shellRunning: data.shellRunning,
                 // A hidden running shell stops polling its output and resumes from its cursor once selected.
                 get shellOutput() {
-                  return active() ? data.shellOutput : undefined
+                  return active ? data.shellOutput : undefined
                 },
                 get turnDiff() {
                   return turnDiff()
@@ -166,26 +160,25 @@ export function createTimelineCache(
       maxEntries: 16,
       dispose: (entry, key) => {
         entry.dispose()
-
         for (const [id, value] of keys) if (value.key === key) keys.delete(id)
       },
     },
   )
-
-  onCleanup(cache.clear)
-
+  useEffect(() => {
+    return cache.clear
+  }, [])
   return () => {
     const key = session.identity.sessionKey()
-    const id = untrack(session.identity.sessionID)
-
+    const id = session.identity.sessionID
     if (id) {
       const previous = keys.get(id)
-      const directory = untrack(session.data.info)?.location.directory
-
+      const directory = session.data.info?.location.directory
       if (previous && previous.key !== key && previous.directory !== directory) cache.delete(previous.key)
-      keys.set(id, { key, directory })
+      keys.set(id, {
+        key,
+        directory,
+      })
     }
-
     return cache.get(key).value
   }
 }
@@ -195,7 +188,7 @@ function provide<T>(context: Context<T>, value: T, children: () => JSX.Element) 
   return createComponent(context.Provider, {
     value,
     get children() {
-      return untrack(children)
+      return children
     },
   })
 }

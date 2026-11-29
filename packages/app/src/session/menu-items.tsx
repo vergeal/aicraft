@@ -1,5 +1,5 @@
-import { Menu } from "@aicraft/ui/menu"
-import type { Component } from "solid-js"
+/** @jsxImportSource react */
+import { Component } from "@aicraft/ui/react"
 import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
 import { showToast } from "@/shell/notifications/toast"
@@ -8,7 +8,6 @@ import { showToast } from "@/shell/notifications/toast"
 export function useCopyText(failed: { title: string; description: string }) {
   const language = useLanguage()
   const platform = usePlatform()
-
   return async (text: string) => {
     try {
       await (platform.writeClipboardText?.(text) ?? navigator.clipboard.writeText(text))
@@ -31,17 +30,16 @@ export function useCopyText(failed: { title: string; description: string }) {
 /** Copies a session ID from a row, tab or inbox menu, the same way the `session.copyID` command does. */
 export function useCopySessionID() {
   const language = useLanguage()
-
   return useCopyText({
     title: language.t("toast.session.copyID.failed.title"),
     description: language.t("toast.session.copyID.failed.description"),
   })
 }
-
-export const SessionMenuCopyID: Component<{ sessionID: string | undefined }> = (props) => {
+export const SessionMenuCopyID: Component<{
+  sessionID: string | undefined
+}> = (props) => {
   const language = useLanguage()
   const copy = useCopySessionID()
-
   return (
     <Menu.Item disabled={!props.sessionID} onSelect={() => props.sessionID && void copy(props.sessionID)}>
       {language.t("command.session.copyID")}

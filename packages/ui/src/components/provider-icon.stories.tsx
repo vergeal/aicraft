@@ -1,9 +1,9 @@
+/** @jsxImportSource react */
 // @ts-nocheck
-import { For } from "solid-js"
+
 import { iconNames } from "./provider-icons/types"
 import * as mod from "./provider-icon"
 import { create } from "../storybook/scaffold"
-
 const docs = `### Overview
 Provider icon sprite renderer for model/provider badges.
 
@@ -26,9 +26,13 @@ Use in model pickers or provider lists.
 - Uses \`data-component="provider-icon"\`.
 
 `
-
-const story = create({ title: "UI/ProviderIcon", mod, args: { id: "openai" } })
-
+const story = create({
+  title: "UI/ProviderIcon",
+  mod,
+  args: {
+    id: "openai",
+  },
+})
 export default {
   title: "UI/ProviderIcon",
   id: "components-provider-icon",
@@ -48,9 +52,7 @@ export default {
     },
   },
 }
-
 export const Basic = story.Basic
-
 export const AllIcons = {
   render: () => (
     <div
@@ -60,14 +62,26 @@ export const AllIcons = {
         "grid-template-columns": "repeat(auto-fill, minmax(80px, 1fr))",
       }}
     >
-      <For each={iconNames}>
-        {(id) => (
-          <div style={{ display: "grid", gap: "6px", "justify-items": "center" }}>
-            <mod.ProviderIcon id={id} width="28" height="28" aria-label={id} />
-            <div style={{ "font-size": "10px", color: "var(--text-weak)", "text-align": "center" }}>{id}</div>
+      {iconNames.map((id) => (
+        <div
+          style={{
+            display: "grid",
+            gap: "6px",
+            "justify-items": "center",
+          }}
+        >
+          <mod.ProviderIcon id={id} width="28" height="28" aria-label={id} />
+          <div
+            style={{
+              "font-size": "10px",
+              color: "var(--text-weak)",
+              "text-align": "center",
+            }}
+          >
+            {id}
           </div>
-        )}
-      </For>
+        </div>
+      ))}
     </div>
   ),
 }

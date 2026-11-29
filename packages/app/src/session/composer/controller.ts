@@ -1,4 +1,6 @@
-import { createEffect, createMemo, on, onCleanup, type Accessor } from "solid-js"
+/** @jsxImportSource react */
+import { useEffect, useMemo } from "react"
+import { Accessor } from "@aicraft/ui/react"
 import { useDialog } from "@aicraft/ui/context/dialog"
 import type { ComposerControls } from "@/composer/adapter"
 import { setCursorPosition } from "@/composer/editor/dom"
@@ -8,7 +10,6 @@ import { useSettings } from "@/settings/model"
 import { createActiveComposerAdapter } from "./adapter"
 import { createSessionQueue } from "./queue"
 import { createSessionComposerRegionController } from "./session-composer-region-controller"
-
 export function createSessionComposerController(input: {
   sessionID: string
   sessionKey: Accessor<string>
@@ -19,9 +20,7 @@ export function createSessionComposerController(input: {
   const dialog = useDialog()
   const region = createSessionComposerRegionController(input.dock)
   let editor: HTMLDivElement | undefined
-
   const background = () => input.dock.state.background.steer(input.sessionID)
-
   const adapter = createActiveComposerAdapter({
     sessionID: input.sessionID,
     sessionKey: input.sessionKey,
@@ -33,7 +32,6 @@ export function createSessionComposerController(input: {
       region.setPromptRef(element)
     },
   })
-
   const queue = createSessionQueue({
     sessionID: input.sessionID,
     draft: adapter.state,
@@ -42,7 +40,6 @@ export function createSessionComposerController(input: {
     background,
     restoreFocus: (cursor) => {
       const target = editor
-
       if (!target) return
       requestAnimationFrame(() => {
         target.focus()
@@ -50,14 +47,15 @@ export function createSessionComposerController(input: {
       })
     },
   })
-
-  const composer = createComposerModel(adapter, { queue, sessionID: input.sessionID })
+  const composer = createComposerModel(adapter, {
+    queue,
+    sessionID: input.sessionID,
+  })
   // This controller is recreated when a session becomes active. Wait for its draft and
   // the editor's DOM commit, without reacting to subsequent cursor or message updates.
-  createEffect(
+  useEffect(
     on(adapter.ready, (ready) => {
       if (!ready) return
-
       const frame = requestAnimationFrame(() => {
         if (!editor?.isConnected || !region.showComposer() || region.child() || dialog.active) return
         const active = document.activeElement
@@ -71,26 +69,27 @@ export function createSessionComposerController(input: {
           (!active.matches("[data-titlebar-tab-link]") || active.closest('[role="dialog"]'))
         )
           return
-        editor.focus({ preventScroll: true })
+        editor.focus({
+          preventScroll: true,
+        })
         setCursorPosition(editor, adapter.state.cursor() ?? promptLength(adapter.state.current()))
       })
-
-      onCleanup(() => cancelAnimationFrame(frame))
+      useEffect(() => {
+        return () => cancelAnimationFrame(frame)
+      }, [])
     }),
   )
-  const editable = createMemo(() => region.showComposer() && !region.child())
+  const editable = useMemo(() => region.showComposer() && !region.child(), [])
   // Requests hide the view without disposing its draft or queue edit.
-  createEffect(on(editable, () => composer.clearDrag()))
-
+  useEffect(on(editable, () => composer.clearDrag()))
   return {
     region,
     queue,
     composer,
     drop: {
-      active: () => editable() && composer.state.drag === "active",
+      active: () => editable && composer.state.drag === "active",
       input: () => composer.model.selection.current()?.capabilities.input,
     },
   }
 }
-
 export type SessionComposerController = ReturnType<typeof createSessionComposerController>

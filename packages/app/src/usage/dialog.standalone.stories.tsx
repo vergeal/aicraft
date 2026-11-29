@@ -1,19 +1,22 @@
+/** @jsxImportSource react */
 import type { UsageLimitsBudget, UsageLimitsInfo } from "@aicraft/client/promise"
 import { Button } from "@aicraft/ui/button"
 import { useDialog } from "@aicraft/ui/context/dialog"
-import { onMount } from "solid-js"
 import { DialogStoryRuntime, STORY_DIRECTORY } from "@/components-lab/dialog-story-runtime"
 import { DialogUsage, UsageDialogContent } from "./dialog"
 import type { CurrentModel } from "./limits"
-
 const resetsAt = Date.UTC(2026, 10, 1)
-
 const hour = 3_600_000
-
-const opus = { providerID: "opencode", modelID: "claude-opus-5", name: "Claude Opus 5" }
-
-const sonnet = { providerID: "opencode", modelID: "claude-sonnet-5", name: "Claude Sonnet 5" }
-
+const opus = {
+  providerID: "opencode",
+  modelID: "claude-opus-5",
+  name: "Claude Opus 5",
+}
+const sonnet = {
+  providerID: "opencode",
+  modelID: "claude-sonnet-5",
+  name: "Claude Sonnet 5",
+}
 const budget = (input: Partial<UsageLimitsBudget> & Pick<UsageLimitsBudget, "id">): UsageLimitsBudget => ({
   limit: 150,
   spent: 0,
@@ -27,63 +30,87 @@ const budget = (input: Partial<UsageLimitsBudget> & Pick<UsageLimitsBudget, "id"
   resetsAt,
   ...input,
 })
-
 const anthropic = (spent: number) =>
-  budget({ id: "anthropic", coverage: "models", vendors: ["Anthropic"], models: [opus, sonnet], spent })
-
-const pool = (spent: number) => budget({ id: "pool", scope: "combined", shared: true, limit: 1_000, spent })
-
+  budget({
+    id: "anthropic",
+    coverage: "models",
+    vendors: ["Anthropic"],
+    models: [opus, sonnet],
+    spent,
+  })
+const pool = (spent: number) =>
+  budget({
+    id: "pool",
+    scope: "combined",
+    shared: true,
+    limit: 1_000,
+    spent,
+  })
 const info = (budgets: UsageLimitsBudget[], go = false): UsageLimitsInfo => ({
-  workspace: { id: "wrk_1", name: "Acme", usageURL: "https://opencode.ai/wrk_1/activity/overview" },
+  workspace: {
+    id: "wrk_1",
+    name: "Acme",
+    usageURL: "https://opencode.ai/wrk_1/activity/overview",
+  },
   go: go
     ? {
-        rolling: { percent: 42, limited: false, resetsAt: Date.now() + 3 * hour },
-        weekly: { percent: 18, limited: false, resetsAt: Date.now() + 100 * hour },
-        monthly: { percent: 7, limited: false, resetsAt: Date.now() + 500 * hour },
+        rolling: {
+          percent: 42,
+          limited: false,
+          resetsAt: Date.now() + 3 * hour,
+        },
+        weekly: {
+          percent: 18,
+          limited: false,
+          resetsAt: Date.now() + 100 * hour,
+        },
+        monthly: {
+          percent: 7,
+          limited: false,
+          resetsAt: Date.now() + 500 * hour,
+        },
       }
     : undefined,
   budgets,
 })
-
 function UsageStory(props: { info: UsageLimitsInfo; model?: CurrentModel; credits?: boolean }) {
   const dialog = useDialog()
-
   const open = () => void dialog.show(() => <UsageDialogContent {...props} onSwitchModel={() => {}} />)
-
   onMount(open)
-
   return (
-    <div class="flex min-h-[560px] items-end justify-center">
+    <div className="flex min-h-[560px] items-end justify-center">
       <Button variant="ghost-muted" onClick={open}>
         Usage
       </Button>
     </div>
   )
 }
-
 function LiveUsageStory() {
   const dialog = useDialog()
-
-  const open = () => void dialog.show(() => <DialogUsage location={{ directory: STORY_DIRECTORY }} />)
-
+  const open = () =>
+    void dialog.show(() => (
+      <DialogUsage
+        location={{
+          directory: STORY_DIRECTORY,
+        }}
+      />
+    ))
   onMount(open)
-
   return (
-    <div class="flex min-h-[320px] items-end justify-center">
+    <div className="flex min-h-[320px] items-end justify-center">
       <Button variant="ghost-muted" onClick={open}>
         Usage
       </Button>
     </div>
   )
 }
-
 export default {
   title: "App/Dialogs/Usage",
   id: "app-dialog-usage",
 }
-
-export const Default = { render: () => <UsageStory info={info([anthropic(123.14), pool(394.57)], true)} /> }
-
+export const Default = {
+  render: () => <UsageStory info={info([anthropic(123.14), pool(394.57)], true)} />,
+}
 export const SignedOut = {
   render: () => (
     <DialogStoryRuntime>
@@ -91,7 +118,6 @@ export const SignedOut = {
     </DialogStoryRuntime>
   ),
 }
-
 export const PerModel = {
   render: () => (
     <UsageStory
@@ -105,21 +131,29 @@ export const PerModel = {
           spent: 20,
           picked: true,
           models: [
-            { ...opus, spent: 20 },
-            { ...sonnet, spent: 4.5 },
+            {
+              ...opus,
+              spent: 20,
+            },
+            {
+              ...sonnet,
+              spent: 4.5,
+            },
           ],
         }),
       ])}
     />
   ),
 }
-
 export const ModelBudgetReached = {
   render: () => <UsageStory model={opus} info={info([anthropic(150.42), pool(394.57)])} />,
 }
-
-export const WorkspaceBudgetReached = { render: () => <UsageStory info={info([anthropic(80), pool(1_000.12)])} /> }
-
-export const OutOfCredits = { render: () => <UsageStory credits info={info([anthropic(80), pool(394.57)])} /> }
-
-export const NoBudgets = { render: () => <UsageStory info={info([])} /> }
+export const WorkspaceBudgetReached = {
+  render: () => <UsageStory info={info([anthropic(80), pool(1_000.12)])} />,
+}
+export const OutOfCredits = {
+  render: () => <UsageStory credits info={info([anthropic(80), pool(394.57)])} />,
+}
+export const NoBudgets = {
+  render: () => <UsageStory info={info([])} />,
+}

@@ -1,7 +1,7 @@
+/** @jsxImportSource react */
 // @ts-nocheck
-import { createSignal } from "solid-js"
-import { RadioGroup, RadioItem } from "./radio"
 
+import { RadioGroup, RadioItem } from "./radio"
 const docs = `### Overview
 Single-select options using Kobalte RadioGroup.
 
@@ -15,7 +15,6 @@ Single-select options using Kobalte RadioGroup.
 ### Theming/tokens
 - Uses \`data-component="radio-v2"\` and slot attributes.
 `
-
 export default {
   title: "UI/Radio",
   id: "ui-radio",
@@ -29,7 +28,6 @@ export default {
     },
   },
 }
-
 export const Basic = {
   render: () => (
     <RadioGroup label="Notification frequency" defaultValue="daily" name="frequency">
@@ -39,29 +37,42 @@ export const Basic = {
     </RadioGroup>
   ),
 }
-
 export const Controlled = {
   render: () => {
-    const [value, setValue] = createSignal("weekly")
-
+    const [value, setValue] = useState("weekly")
     return (
-      <div style={{ display: "grid", gap: "12px" }}>
-        <RadioGroup label="Controlled" value={value()} onChange={(v) => setValue(v)} name="controlled-frequency">
+      <div
+        style={{
+          display: "grid",
+          gap: "12px",
+        }}
+      >
+        <RadioGroup label="Controlled" value={value} onChange={(v) => setValue(v)} name="controlled-frequency">
           <RadioItem value="daily" label="Daily" />
           <RadioItem value="weekly" label="Weekly" />
           <RadioItem value="never" label="Never" />
         </RadioGroup>
-        <div style={{ "font-family": "var(--v2-font-family-sans)", "font-size": "12px", color: "#808080" }}>
-          Selected: {value()}
+        <div
+          style={{
+            "font-family": "var(--v2-font-family-sans)",
+            "font-size": "12px",
+            color: "#808080",
+          }}
+        >
+          Selected: {value}
         </div>
       </div>
     )
   },
 }
-
 export const States = {
   render: () => (
-    <div style={{ display: "grid", gap: "20px" }}>
+    <div
+      style={{
+        display: "grid",
+        gap: "20px",
+      }}
+    >
       <RadioGroup label="Default" defaultValue="a" name="state-default">
         <RadioItem value="a" label="Option A" />
         <RadioItem value="b" label="Option B" description="Has a description." />

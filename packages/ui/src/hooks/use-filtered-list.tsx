@@ -1,8 +1,7 @@
-import { batch, createComputed, createMemo, createReaction, createSignal, on, onCleanup, untrack } from "solid-js"
+/** @jsxImportSource react */
+import { useEffect, useMemo } from "react"
 import { createListState, transitionList, type ListEvent, type ListGroup } from "./list-machine"
-
 export { groupItems } from "./list-machine"
-
 export interface FilteredListProps<T> {
   items: T[] | ((filter: string) => T[] | Promise<T[]>)
   key: (item: T) => string
@@ -19,90 +18,129 @@ export interface FilteredListProps<T> {
   filter?: string
   onFilter?: (value: string) => void
 }
-
 export function useFilteredList<T>(props: FilteredListProps<T>) {
-  const [state, setState] = createSignal(createListState<T>(props.filter))
+  const [state, setState] = useState(createListState<T>(props.filter))
   const lifetime = new AbortController()
-  onCleanup(() => lifetime.abort())
-
+  useEffect(() => {
+    return () => lifetime.abort()
+  }, [])
   const dispatch = (event: ListEvent<T>, keyboard?: KeyboardEvent) => {
-    const result = transitionList(untrack(state), event, props)
-
+    const result = transitionList(state, event, props)
     if (result.handled) keyboard?.preventDefault()
 
     // A synchronous load settles inside the batch, so readers never see its `loading` step.
-    batch(() => {
+    ;(() => {
       setState(() => result.state)
       result.effects.forEach((effect) => {
         if (effect.type === "load") load(effect.attempt, effect.query)
       })
-    })
+    })()
     result.effects.forEach((effect) => {
       if (effect.type === "notify.filter") props.onFilter?.(effect.value)
-
       if (effect.type === "select") props.onSelect?.(effect.item, effect.index)
     })
   }
-
-  // Tracks what the last load read (`props.items`, or the signals `items(query)` reads) and reloads when it changes.
-  const track = createReaction(() => dispatch({ type: "items.reload" }))
-
-  const load = (attempt: number, query: string) =>
-    track(() => {
-      // oxlint-disable-next-line anti-slop/no-runtime-typeof -- `items` is either a list or a loader for one
-      const items = typeof props.items === "function" ? props.items(query) : props.items
-      untrack(() => settle(attempt, items))
-    })
-
+  const load = (attempt: number, query: string) => {
+    // oxlint-disable-next-line anti-slop/no-runtime-typeof -- `items` is either a list or a loader for one
+    const items = typeof props.items === "function" ? props.items(query) : props.items
+    settle(attempt, items)
+  }
   const settle = (attempt: number, items: T[] | Promise<T[]>) => {
-    if (Array.isArray(items)) return dispatch({ type: "load.resolved", attempt, items })
-
+    if (Array.isArray(items))
+      return dispatch({
+        type: "load.resolved",
+        attempt,
+        items,
+      })
     void items.then(
       (items) => {
-        if (!lifetime.signal.aborted) dispatch({ type: "load.resolved", attempt, items: items ?? [] })
+        if (!lifetime.signal.aborted)
+          dispatch({
+            type: "load.resolved",
+            attempt,
+            items: items ?? [],
+          })
       },
       () => {
-        if (!lifetime.signal.aborted) dispatch({ type: "load.failed", attempt })
+        if (!lifetime.signal.aborted)
+          dispatch({
+            type: "load.failed",
+            attempt,
+          })
       },
     )
   }
-
-  createComputed(
+  useEffect(
     on(
       () => props.filter,
-      (value) => dispatch(value === undefined ? { type: "filter.uncontrolled" } : { type: "filter.controlled", value }),
-      { defer: true },
+      (value) =>
+        dispatch(
+          value === undefined
+            ? {
+                type: "filter.uncontrolled",
+              }
+            : {
+                type: "filter.controlled",
+                value,
+              },
+        ),
+      {
+        defer: true,
+      },
     ),
   )
-
-  dispatch({ type: "items.reload" })
-
-  const groups = createMemo(() => state().groups)
-  const loading = createMemo(() => state().status === "loading")
-
+  dispatch({
+    type: "items.reload",
+  })
+  const groups = useMemo(() => state.groups, [state])
+  const loading = useMemo(() => state.status === "loading", [state])
   return {
     state,
     dispatch,
     grouped: {
       get latest() {
-        return groups()
+        return groups
       },
       get loading() {
-        return loading()
+        return loading
       },
       get state(): "ready" | "refreshing" {
-        return loading() ? "refreshing" : "ready"
+        return loading ? "refreshing" : "ready"
       },
     },
-    filter: createMemo(() => state().filter.query),
-    flat: createMemo(() => state().rows),
-    active: createMemo(() => state().highlight.activeKey),
-    reset: () => dispatch({ type: "active.reset" }),
-    refetch: () => dispatch({ type: "items.reload" }),
-    clear: () => dispatch({ type: "query.change", value: "" }),
-    onInput: (value: string) => dispatch({ type: "query.change", value }),
-    setActive: (key: string | null) => dispatch({ type: "active.set", key }),
-    onKeyDown: (event: KeyboardEvent, options?: { search?: boolean; claimed?: boolean }) =>
+    filter: useMemo(() => state.filter.query, [state]),
+    flat: useMemo(() => state.rows, [state]),
+    active: useMemo(() => state.highlight.activeKey, [state]),
+    reset: () =>
+      dispatch({
+        type: "active.reset",
+      }),
+    refetch: () =>
+      dispatch({
+        type: "items.reload",
+      }),
+    clear: () =>
+      dispatch({
+        type: "query.change",
+        value: "",
+      }),
+    onInput: (value: string) =>
+      dispatch({
+        type: "query.change",
+        value,
+      }),
+    setActive: (key: string | null) =>
+      dispatch({
+        type: "active.set",
+        key,
+      }),
+    onKeyDown: (
+      event: KeyboardEvent,
+      options?: {
+        search?: boolean
+        claimed?: boolean
+      },
+    ) =>
       dispatch(
         {
           type: "key.down",

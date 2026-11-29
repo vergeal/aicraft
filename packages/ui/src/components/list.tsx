@@ -1,21 +1,20 @@
+import { useEventListener } from "@aicraft/ui/react"
+/** @jsxImportSource react */
+import { clsx } from "clsx"
 import { type FilteredListProps, useFilteredList } from "@aicraft/ui/hooks"
-import { createEffect, createMemo, createSignal, For, type JSX, on, Show } from "solid-js"
-import { createStore } from "solid-js/store"
-import { makeEventListener } from "@solid-primitives/event-listener"
+import { JSX, useEffect, useMemo } from "react"
+import { createStore, mutate, snapshot } from "@aicraft/ui/state"
 import { useI18n } from "../context/i18n"
 import { listActive, listScrollTarget } from "../hooks/list-machine"
 import { Icon, type IconProps } from "@aicraft/ui/icon"
 import { IconButton } from "@aicraft/ui/icon-button"
 import { TextField } from "./text-field"
-
 function findByKey(container: HTMLElement, key: string) {
   const nodes = container.querySelectorAll<HTMLElement>('[data-slot="list-item"][data-key]')
-
   for (const node of nodes) {
     if (node.getAttribute("data-key") === key) return node
   }
 }
-
 export interface ListSearchProps {
   placeholder?: string
   autofocus?: boolean
@@ -23,12 +22,10 @@ export interface ListSearchProps {
   class?: string
   action?: JSX.Element
 }
-
 export interface ListAddProps {
   class?: string
   render: () => JSX.Element
 }
-
 export interface ListProps<T> extends FilteredListProps<T> {
   class?: string
   children: (item: T) => JSX.Element
@@ -43,19 +40,19 @@ export interface ListProps<T> extends FilteredListProps<T> {
   add?: ListAddProps
   groupHeader?: (group: { category: string; items: T[] }) => JSX.Element
 }
-
 export interface ListRef {
   onKeyDown: (e: KeyboardEvent) => void
   setScrollRef: (el: HTMLDivElement | undefined) => void
   setFilter: (value: string) => void
 }
-
-export function List<T>(props: ListProps<T> & { ref?: (ref: ListRef) => void }) {
+export function List<T>(
+  props: ListProps<T> & {
+    ref?: (ref: ListRef) => void
+  },
+) {
   const i18n = useI18n()
   let inputRef: HTMLInputElement | HTMLTextAreaElement | undefined
-
   const [scrollRef, setScrollRef] = createSignal<HTMLDivElement>()
-
   const scrollIntoView = (container: HTMLDivElement, node: HTMLElement, block: "center" | "nearest") => {
     const containerRect = container.getBoundingClientRect()
     const nodeRect = node.getBoundingClientRect()
@@ -63,7 +60,6 @@ export function List<T>(props: ListProps<T> & { ref?: (ref: ListRef) => void }) 
     const bottom = top + nodeRect.height
     const viewTop = container.scrollTop
     const viewBottom = viewTop + container.clientHeight
-
     const target =
       block === "center"
         ? top - container.clientHeight / 2 + nodeRect.height / 2
@@ -72,122 +68,126 @@ export function List<T>(props: ListProps<T> & { ref?: (ref: ListRef) => void }) 
           : bottom > viewBottom
             ? bottom - container.clientHeight
             : viewTop
-
     const max = Math.max(0, container.scrollHeight - container.clientHeight)
     container.scrollTop = Math.max(0, Math.min(target, max))
   }
-
   const list = useFilteredList<T>(props)
-  const keys = createMemo(() => list.state().keys)
-  const highlight = createMemo(() => list.state().highlight)
-
+  const keys = useMemo(() => list.state().keys, [])
+  const highlight = useMemo(() => list.state().highlight, [])
   const searchProps = () => (props.search && props.search !== true ? props.search : {})
   const searchAction = () => searchProps().action
   const addProps = () => props.add
   const showAdd = () => !!addProps()
-
-  createEffect(on(list.filter, () => scrollRef()?.scrollTo(0, 0), { defer: true }))
-
-  createEffect(() => {
-    const target = listScrollTarget({ keys: keys(), highlight: highlight() })
-    const scroll = scrollRef()
-
+  useEffect(
+    on(list.filter, () => scrollRef?.scrollTo(0, 0), {
+      defer: true,
+    }),
+  )
+  useEffect(() => {
+    const target = listScrollTarget({
+      keys: keys,
+      highlight: highlight,
+    })
+    const scroll = scrollRef
     if (!scroll || target.type === "none") return
-
     if (target.type === "top") return scroll.scrollTo(0, 0)
     const element = findByKey(scroll, target.key)
-
     if (element) scrollIntoView(scroll, element, "center")
-  })
-
-  const activeItem = createMemo(() => listActive(list.state())?.item)
-
-  createEffect(() => props.onMove?.(activeItem()))
-
+  }, [keys, highlight, scrollRef])
+  const activeItem = useMemo(() => listActive(list.state())?.item, [])
+  useEffect(() => props.onMove?.(activeItem), [activeItem])
   const handleKey = (e: KeyboardEvent) => {
-    if (e.key !== "Escape") props.onKeyEvent?.(e, activeItem())
-    list.onKeyDown(e, { search: !!props.search, claimed: e.key === "Escape" || e.defaultPrevented })
+    if (e.key !== "Escape") props.onKeyEvent?.(e, activeItem)
+    list.onKeyDown(e, {
+      search: !!props.search,
+      claimed: e.key === "Escape" || e.defaultPrevented,
+    })
   }
-
   props.ref?.({
     onKeyDown: handleKey,
     setScrollRef,
     // Forces a reload even when the value is unchanged, for programmatic changes like Tab completion.
-    setFilter: (value) => list.dispatch({ type: "query.change", value, force: true }),
+    setFilter: (value) =>
+      list.dispatch({
+        type: "query.change",
+        value,
+        force: true,
+      }),
   })
-
   const renderAdd = () => {
     const add = addProps()
-
     if (!add) return null
-
     return (
-      <div data-slot="list-item-add" classList={{ [add.class ?? ""]: !!add.class }}>
+      <div
+        data-slot="list-item-add"
+        className={clsx({
+          [add.class ?? ""]: !!add.class,
+        })}
+      >
         {add.render()}
       </div>
     )
   }
-
-  function GroupHeader(groupProps: { group: { category: string; items: T[] } }): JSX.Element {
-    const [state, setState] = createStore<{ stuck: boolean; header?: HTMLDivElement }>({ stuck: false })
-
-    createEffect(() => {
-      const scroll = scrollRef()
-      const node = state.header
-
+  function GroupHeader(groupProps: {
+    group: {
+      category: string
+      items: T[]
+    }
+  }): JSX.Element {
+    const store = createStore({
+      stuck: false,
+    })
+    useEffect(() => {
+      const scroll = scrollRef
+      const node = snapshot(store).header
       if (!scroll || !node) return
-
       const handler = () => {
         const rect = node.getBoundingClientRect()
         const scrollRect = scroll.getBoundingClientRect()
-        setState("stuck", rect.top <= scrollRect.top + 1 && scroll.scrollTop > 0)
+        mutate(store, (d) => { d.stuck = rect.top <= scrollRect.top + 1 && scroll.scrollTop > 0 })
       }
-
-      makeEventListener(scroll, "scroll", handler, { passive: true })
+      useEventListener(scroll, "scroll", handler, {
+        passive: true,
+      })
       handler()
-    })
-
+    }, [scrollRef])
     return (
-      <div data-slot="list-header" data-stuck={state.stuck} ref={(el) => setState("header", el)}>
+      <div data-slot="list-header" data-stuck={snapshot(store).stuck} ref={(el) => setState("header", el)}>
         {props.groupHeader?.(groupProps.group) ?? groupProps.group.category}
       </div>
     )
   }
-
   const emptyMessage = () => {
     if (list.grouped.loading) return props.loadingMessage ?? i18n.t("ui.list.loading")
-
     if (props.emptyMessage) return props.emptyMessage
-
     const query = list.filter()
-
     if (!query) return i18n.t("ui.list.empty")
-
     const suffix = i18n.t("ui.list.emptyWithFilter.suffix")
-
     return (
       <>
         <span>{i18n.t("ui.list.emptyWithFilter.prefix")}</span>
         <span data-slot="list-filter">&quot;{query}&quot;</span>
-        <Show when={suffix}>
-          <span>{suffix}</span>
-        </Show>
+        {suffix && <span>{suffix}</span>}
       </>
     )
   }
-
   return (
-    <div data-component="list" classList={{ [props.class ?? ""]: !!props.class }}>
-      <Show when={!!props.search}>
+    <div
+      data-component="list"
+      className={clsx({
+        [props.class ?? ""]: !!props.class,
+      })}
+    >
+      {!!props.search && (
         <div data-slot="list-search-wrapper">
           <div
             data-slot="list-search"
-            classList={{ [searchProps().class ?? ""]: !!searchProps().class }}
+            className={clsx({
+              [searchProps().class ?? ""]: !!searchProps().class,
+            })}
             onPointerDown={(event) => {
               const container = event.currentTarget
-
               if (!(container instanceof HTMLElement)) return
-
               const node = container.querySelector("input, textarea")
               const input = node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement ? node : inputRef
               input?.focus()
@@ -197,11 +197,9 @@ export function List<T>(props: ListProps<T> & { ref?: (ref: ListRef) => void }) 
             }}
           >
             <div data-slot="list-search-container">
-              <Show when={!searchProps().hideIcon}>
-                <Icon name="magnifying-glass" />
-              </Show>
+              {!searchProps().hideIcon && <Icon name="magnifying-glass" />}
               <TextField
-                autofocus={searchProps().autofocus}
+                autoFocus={searchProps().autofocus}
                 variant="ghost"
                 data-slot="list-search-input"
                 type="text"
@@ -212,13 +210,13 @@ export function List<T>(props: ListProps<T> & { ref?: (ref: ListRef) => void }) 
                 onChange={(value) => list.onInput(value)}
                 onKeyDown={handleKey}
                 placeholder={searchProps().placeholder}
-                spellcheck={false}
+                spellCheck={false}
                 autocorrect="off"
-                autocomplete="off"
+                autoComplete="off"
                 autocapitalize="off"
               />
             </div>
-            <Show when={list.filter()}>
+            {list.filter() && (
               <IconButton
                 icon={<Icon name="circle-x" />}
                 variant="ghost"
@@ -228,88 +226,78 @@ export function List<T>(props: ListProps<T> & { ref?: (ref: ListRef) => void }) 
                 }}
                 aria-label={i18n.t("ui.list.clearFilter")}
               />
-            </Show>
+            )}
           </div>
           {searchAction()}
         </div>
-      </Show>
+      )}
       <div ref={setScrollRef} data-slot="list-scroll">
-        <Show
-          when={list.flat().length > 0 || showAdd()}
-          fallback={
-            <div data-slot="list-empty-state">
-              <div data-slot="list-message">{emptyMessage()}</div>
-            </div>
-          }
-        >
-          <For each={list.grouped.latest}>
-            {(group, groupIndex) => {
+        {list.flat().length > 0 || showAdd() ? (
+          <>
+            {list.grouped.latest.map((group, groupIndex) => {
               const isLastGroup = () => groupIndex() === list.grouped.latest.length - 1
-
               return (
                 <div data-slot="list-group">
-                  <Show when={group.category}>
-                    <GroupHeader group={group} />
-                  </Show>
+                  {group.category && <GroupHeader group={group} />}
                   <div data-slot="list-items">
-                    <For each={group.items}>
-                      {(item, i) => {
-                        const node = (
-                          <button
-                            data-slot="list-item"
-                            data-key={props.key(item)}
-                            data-active={props.key(item) === list.active()}
-                            data-selected={item === props.current}
-                            onClick={() => props.onSelect?.(item, i())}
-                            onKeyDown={handleKey}
-                            type="button"
-                            onMouseMove={(event) =>
-                              list.dispatch({
-                                type: "pointer.move",
-                                key: props.key(item),
-                                moved: event.movementX !== 0 || event.movementY !== 0,
-                              })
-                            }
-                            onMouseLeave={() => list.dispatch({ type: "pointer.leave" })}
-                          >
-                            {props.children(item)}
-                            <Show when={item === props.current}>
-                              <span data-slot="list-item-selected-icon">
-                                <Icon name="check-small" />
-                              </span>
-                            </Show>
-                            <Show when={props.activeIcon}>
-                              {(icon) => (
-                                <span data-slot="list-item-active-icon">
-                                  <Icon name={icon()} />
-                                </span>
-                              )}
-                            </Show>
-                            <Show
-                              when={props.divider && (i() !== group.items.length - 1 || (showAdd() && isLastGroup()))}
-                            >
-                              <span data-slot="list-item-divider" />
-                            </Show>
-                          </button>
-                        )
-
-                        if (props.itemWrapper) return props.itemWrapper(item, node)
-
-                        return node
-                      }}
-                    </For>
-                    <Show when={showAdd() && isLastGroup()}>{renderAdd()}</Show>
+                    {group.items.map((item, i) => {
+                      const node = (
+                        <button
+                          data-slot="list-item"
+                          data-key={props.key(item)}
+                          data-active={props.key(item) === list.active()}
+                          data-selected={item === props.current}
+                          onClick={() => props.onSelect?.(item, i())}
+                          onKeyDown={handleKey}
+                          type="button"
+                          onMouseMove={(event) =>
+                            list.dispatch({
+                              type: "pointer.move",
+                              key: props.key(item),
+                              moved: event.movementX !== 0 || event.movementY !== 0,
+                            })
+                          }
+                          onMouseLeave={() =>
+                            list.dispatch({
+                              type: "pointer.leave",
+                            })
+                          }
+                        >
+                          {props.children(item)}
+                          {item === props.current && (
+                            <span data-slot="list-item-selected-icon">
+                              <Icon name="check-small" />
+                            </span>
+                          )}
+                          {props.activeIcon && (
+                            <span data-slot="list-item-active-icon">
+                              <Icon name={props.activeIcon} />
+                            </span>
+                          )}
+                          {props.divider && (i() !== group.items.length - 1 || (showAdd() && isLastGroup())) && (
+                            <span data-slot="list-item-divider" />
+                          )}
+                        </button>
+                      )
+                      if (props.itemWrapper) return props.itemWrapper(item, node)
+                      return node
+                    })}
+                    {showAdd() && isLastGroup() && renderAdd()}
                   </div>
                 </div>
               )
-            }}
-          </For>
-          <Show when={list.grouped.latest.length === 0 && showAdd()}>
-            <div data-slot="list-group">
-              <div data-slot="list-items">{renderAdd()}</div>
-            </div>
-          </Show>
-        </Show>
+            })}
+            {list.grouped.latest.length === 0 && showAdd() && (
+              <div data-slot="list-group">
+                <div data-slot="list-items">{renderAdd()}</div>
+              </div>
+            )}
+          </>
+        ) : (
+          <div data-slot="list-empty-state">
+            <div data-slot="list-message">{emptyMessage()}</div>
+          </div>
+        )}
       </div>
     </div>
   )

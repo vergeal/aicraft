@@ -1,9 +1,9 @@
+/** @jsxImportSource react */
 import type { ShellOutputInput, ShellOutputOutput } from "@aicraft/client/promise"
 import { followShellOutput } from "@aicraft/session-ui/tools/shell-output"
-import { createEffect, createSignal, on, onCleanup } from "solid-js"
-import { createStore } from "solid-js/store"
+import { useEffect } from "react"
+import { createStore } from "@aicraft/ui/react"
 import type { SessionActivityItem } from "./activity-chips"
-
 export type ShellEnd = {
   status: "exited" | "timeout" | "killed"
   exit?: number
@@ -17,7 +17,12 @@ export function createShellPanel(input: {
   shells: () => readonly SessionActivityItem[]
   stop: (item: SessionActivityItem) => Promise<boolean>
   // How a shell that left the running list ended; undefined once the server no longer knows it.
-  ended: (id: string) => Promise<(Omit<ShellEnd, "completed"> & { completed?: number }) | undefined>
+  ended: (id: string) => Promise<
+    | (Omit<ShellEnd, "completed"> & {
+        completed?: number
+      })
+    | undefined
+  >
 }) {
   // `ending` covers the wait for how a shell that left the list ended.
   const [state, setState] = createStore<{
@@ -25,18 +30,18 @@ export function createShellPanel(input: {
     stopping: boolean
     ending: boolean
     end?: ShellEnd
-  }>({ stopping: false, ending: false })
-
+  }>({
+    stopping: false,
+    ending: false,
+  })
   const shown = (key: string) => state.shell?.key === key
-
-  createEffect(
+  useEffect(
     on(
       () => [state.shell, state.end, state.stopping, state.ending, input.shells()] as const,
       ([shell, end, stopping, ending, shells]) => {
         if (!shell || end || stopping || ending || shells.some((item) => item.key === shell.key)) return
         const key = shell.key
         setState("ending", true)
-
         void input.ended(shell.target).then((info) => {
           if (!shown(key) || state.end) return
           // Removing a running shell ends it as killed, and the server forgets it.
@@ -52,14 +57,23 @@ export function createShellPanel(input: {
       },
     ),
   )
-
   return {
     state,
     open(item: SessionActivityItem) {
-      setState({ shell: item, stopping: false, ending: false, end: undefined })
+      setState({
+        shell: item,
+        stopping: false,
+        ending: false,
+        end: undefined,
+      })
     },
     back() {
-      setState({ shell: undefined, stopping: false, ending: false, end: undefined })
+      setState({
+        shell: undefined,
+        stopping: false,
+        ending: false,
+        end: undefined,
+      })
     },
     stop() {
       const item = state.shell
@@ -69,8 +83,11 @@ export function createShellPanel(input: {
       setState("stopping", true)
       void input.stop(item).then((stopped) => {
         if (!shown(item.key)) return
-
-        if (stopped && !state.end) setState("end", { status: "killed", completed: Date.now() })
+        if (stopped && !state.end)
+          setState("end", {
+            status: "killed",
+            completed: Date.now(),
+          })
         setState("stopping", false)
       })
     },
@@ -87,17 +104,14 @@ export function createShellTail(input: {
 }) {
   const [output, setOutput] = createSignal("")
   const retiring = new Set<() => void>()
-
-  createEffect(() => {
+  useEffect(() => {
     const id = input.id()
     let loaded = false
     let retired = false
-
     const dispose = () => {
       retiring.delete(dispose)
       stop()
     }
-
     const stop = followShellOutput({
       id,
       directory: input.directory(),
@@ -105,22 +119,20 @@ export function createShellTail(input: {
       load: input.load,
       onOutput: (text) => {
         loaded = true
-
         if (!retired || input.id() === id) setOutput(text)
-
         if (retired) dispose()
       },
     })
-
-    onCleanup(() => {
-      retired = true
-
-      if (loaded) return dispose()
-      retiring.add(dispose)
-    })
-  })
-
-  onCleanup(() => retiring.forEach((dispose) => dispose()))
-
+    useEffect(() => {
+      return () => {
+        retired = true
+        if (loaded) return dispose()
+        retiring.add(dispose)
+      }
+    }, [])
+  }, [])
+  useEffect(() => {
+    return () => retiring.forEach((dispose) => dispose())
+  }, [])
   return output
 }

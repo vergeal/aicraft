@@ -1,5 +1,6 @@
-import { createSignal, For, onCleanup, onMount, Show } from "solid-js"
-import { createResizeObserver } from "@solid-primitives/resize-observer"
+/** @jsxImportSource react */
+import { clsx } from "clsx"
+import { useEffect } from "react"
 import { Option } from "effect"
 import { Button } from "@aicraft/ui/button"
 import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitleGroup } from "@aicraft/ui/dialog"
@@ -21,16 +22,17 @@ import type definition from "./index"
  */
 export function showBetaNotes(
   ctx: SetupContext<typeof definition>,
-  input: { readonly previous: string; readonly previousCommit: string | undefined; readonly markSeen: () => void },
+  input: {
+    readonly previous: string
+    readonly previousCommit: string | undefined
+    readonly markSeen: () => void
+  },
 ) {
   const notes = Option.flatMap(decodeEmbeddedNotes(import.meta.env.AICRAFT_BETA_NOTES), (embedded) =>
     sliceBetaNotes(embedded, input.previousCommit),
   )
-
   input.markSeen()
-
   if (Option.isNone(notes)) return
-
   ctx.dialogs.open(
     (dialog) => (
       <DialogBetaNotes
@@ -44,7 +46,9 @@ export function showBetaNotes(
         }}
       />
     ),
-    { replace: true },
+    {
+      replace: true,
+    },
   )
 }
 
@@ -57,7 +61,10 @@ export function DialogBetaNotes(props: {
   viewAll: () => void
 }) {
   const ctx = usePlugin<typeof definition>()
-  const [fade, setFade] = createSignal({ top: 0, bottom: 0 })
+  const [fade, setFade] = createSignal({
+    top: 0,
+    bottom: 0,
+  })
   let list!: HTMLDivElement
 
   // The edges feather by as much as there is left to scroll, so they appear and leave without a jump.
@@ -66,28 +73,28 @@ export function DialogBetaNotes(props: {
       top: Math.min(FADE, list.scrollTop),
       bottom: Math.min(FADE, list.scrollHeight - list.clientHeight - list.scrollTop),
     })
-
-  onMount(() => {
+  useEffect(() => {
     measure()
     createResizeObserver(list, measure)
-  })
-
+  }, [])
   return (
     <Dialog fit containerClass="w-[min(calc(100vw-32px),520px)]!">
       <DialogHeader>
         <DialogTitleGroup
           title={ctx.t("beta.title")}
-          description={ctx.plural("beta.since", props.notes.total, { build: betaBuild(props.previous) })}
+          description={ctx.plural("beta.since", props.notes.total, {
+            build: betaBuild(props.previous),
+          })}
         />
       </DialogHeader>
-      <DialogBody class="min-h-0">
+      <DialogBody className="min-h-0">
         <div
           ref={list}
-          class="flex max-h-[min(calc(100vh-220px),440px)] flex-col gap-6 overflow-y-auto px-4 pb-2"
+          className="flex max-h-[min(calc(100vh-220px),440px)] flex-col gap-6 overflow-y-auto px-4 pb-2"
           style={{
             "mask-image":
-              fade().top || fade().bottom
-                ? `linear-gradient(to bottom, transparent, #000 ${fade().top}px, #000 calc(100% - ${fade().bottom}px), transparent)`
+              fade.top || fade.bottom
+                ? `linear-gradient(to bottom, transparent, #000 ${fade.top}px, #000 calc(100% - ${fade.bottom}px), transparent)`
                 : undefined,
           }}
           onScroll={measure}
@@ -97,12 +104,12 @@ export function DialogBetaNotes(props: {
         </div>
       </DialogBody>
       <DialogFooter>
-        <Show when={props.notes.more}>
-          <Button type="button" variant="neutral" class="-ms-2.5 me-auto" onClick={() => props.viewAll()}>
+        {props.notes.more && (
+          <Button type="button" variant="neutral" className="-ms-2.5 me-auto" onClick={() => props.viewAll()}>
             {ctx.t("beta.viewAll")}
           </Button>
-        </Show>
-        <Button type="button" variant="submit" autofocus onClick={() => props.dialog.close()}>
+        )}
+        <Button type="button" variant="submit" autoFocus onClick={() => props.dialog.close()}>
           {ctx.t("beta.done")}
         </Button>
       </DialogFooter>
@@ -117,26 +124,24 @@ const FADE = 24
 // without one.
 function Section(props: { title: string; notes: readonly BetaNote[]; open: (href: string) => void }) {
   return (
-    <Show when={props.notes.length > 0}>
-      <section class="flex flex-col gap-3">
-        <h2 class="m-0 text-12-medium leading-4 text-v2-text-text-muted">{props.title}</h2>
-        <ul class="m-0 flex list-none flex-col gap-4 p-0">
-          <For each={props.notes}>
-            {(note) => (
-              <li class="flex min-w-0 items-center gap-4">
-                <div class="flex min-w-0 flex-1 flex-col gap-1 [overflow-wrap:anywhere]">
-                  <p class="m-0 text-[15px] leading-5 font-[500] tracking-[-0.04px] text-v2-text-text-base">
-                    {note.summary}
-                  </p>
-                  <Meta note={note} open={props.open} />
-                </div>
-                <Show when={note.visual}>{(visual) => <Visual visual={visual()} label={note.description} />}</Show>
-              </li>
-            )}
-          </For>
+    props.notes.length > 0 && (
+      <section className="flex flex-col gap-3">
+        <h2 className="m-0 text-12-medium leading-4 text-v2-text-text-muted">{props.title}</h2>
+        <ul className="m-0 flex list-none flex-col gap-4 p-0">
+          {props.notes.map((note) => (
+            <li className="flex min-w-0 items-center gap-4">
+              <div className="flex min-w-0 flex-1 flex-col gap-1 [overflow-wrap:anywhere]">
+                <p className="m-0 text-[15px] leading-5 font-[500] tracking-[-0.04px] text-v2-text-text-base">
+                  {note.summary}
+                </p>
+                <Meta note={note} open={props.open} />
+              </div>
+              {note.visual && <Visual visual={note.visual} label={note.description} />}
+            </li>
+          ))}
         </ul>
       </section>
-    </Show>
+    )
   )
 }
 
@@ -146,29 +151,32 @@ export function Visual(props: { visual: NonNullable<BetaNote["visual"]>; label?:
   let frame!: HTMLSpanElement
 
   // The theme lives on the root element's attributes; read the colour again when they change.
-  onMount(() => {
+  useEffect(() => {
     const read = () => setColor(getComputedStyle(frame).color)
     const observer = new MutationObserver(read)
-
     read()
-    observer.observe(document.documentElement, { attributes: true })
-    onCleanup(() => observer.disconnect())
-  })
-
+    observer.observe(document.documentElement, {
+      attributes: true,
+    })
+    useEffect(() => {
+      return () => observer.disconnect()
+    }, [])
+  }, [])
   return (
-    <span ref={frame} class="block h-9 w-[120px] shrink-0 rounded-[6px] bg-current/[0.05] text-v2-icon-icon-base">
-      <Show when={color()}>
-        {(value) => (
-          <img
-            src={visualSource(props.visual, { color: value(), still: prefersReducedMotion() })}
-            alt={props.label ?? ""}
-            width="120"
-            height="36"
-            draggable={false}
-            class="block size-full object-contain"
-          />
-        )}
-      </Show>
+    <span ref={frame} className="block h-9 w-[120px] shrink-0 rounded-[6px] bg-current/[0.05] text-v2-icon-icon-base">
+      {color && (
+        <img
+          src={visualSource(props.visual, {
+            color: color,
+            still: prefersReducedMotion(),
+          })}
+          alt={props.label ?? ""}
+          width="120"
+          height="36"
+          draggable={false}
+          className="block size-full object-contain"
+        />
+      )}
     </span>
   )
 }
@@ -176,67 +184,60 @@ export function Visual(props: { visual: NonNullable<BetaNote["visual"]>; label?:
 /** Who made it and its pull request, quietly; `class` sets the type, the dialog's own scale by default. */
 export function Meta(props: { note: BetaNote; open: (href: string) => void; class?: string }) {
   return (
-    <Show when={props.note.author || props.note.pr}>
+    (props.note.author || props.note.pr) && (
       <div
-        class={`flex min-w-0 flex-wrap items-center gap-x-1.5 ${props.class ?? "text-[13px] leading-4 font-[400] text-v2-text-text-faint"}`}
+        className={`flex min-w-0 flex-wrap items-center gap-x-1.5 ${props.class ?? "text-[13px] leading-4 font-[400] text-v2-text-text-faint"}`}
       >
-        <Show when={props.note.author}>
-          {(author) => (
-            <span class="flex min-w-0 items-center gap-1.5">
-              <Avatar name={author().name} src={author().avatar} />
-              {author().name}
-            </span>
-          )}
-        </Show>
-        <Show when={props.note.pr}>
-          {(pr) => (
-            <>
-              <Show when={props.note.author}>
-                <span aria-hidden="true">·</span>
-              </Show>
-              <a
-                href={pr().url}
-                class="rounded-[4px] tabular-nums text-v2-text-text-faint underline-offset-2 hover:text-v2-text-text-base hover:underline focus-visible:underline focus-visible:outline-none"
-                onClick={(event) => {
-                  event.preventDefault()
-                  props.open(pr().url)
-                }}
-              >
-                #{pr().number}
-              </a>
-            </>
-          )}
-        </Show>
+        {props.note.author && (
+          <span className="flex min-w-0 items-center gap-1.5">
+            <Avatar name={props.note.author.name} src={props.note.author.avatar} />
+            {props.note.author.name}
+          </span>
+        )}
+        {props.note.pr && (
+          <>
+            {props.note.author && <span aria-hidden="true">·</span>}
+            <a
+              href={props.note.pr.url}
+              className="rounded-[4px] tabular-nums text-v2-text-text-faint underline-offset-2 hover:text-v2-text-text-base hover:underline focus-visible:underline focus-visible:outline-none"
+              onClick={(event) => {
+                event.preventDefault()
+                props.open(props.note.pr.url)
+              }}
+            >
+              #{props.note.pr.number}
+            </a>
+          </>
+        )}
       </div>
-    </Show>
+    )
   )
 }
 
 /** The author's initial, which the avatar fades in over once it loads; an avatar that fails leaves the initial. */
 function Avatar(props: { name: string; src?: string }) {
   const [loaded, setLoaded] = createSignal(false)
-
   return (
     <span
       aria-hidden="true"
-      class="relative grid size-3.5 shrink-0 place-items-center overflow-hidden rounded-full bg-v2-background-bg-layer-02 text-[8px] leading-none font-[530] text-v2-text-text-muted uppercase after:absolute after:inset-0 after:rounded-full after:shadow-[inset_0_0_0_0.5px_var(--v2-border-border-base)]"
+      className="relative grid size-3.5 shrink-0 place-items-center overflow-hidden rounded-full bg-v2-background-bg-layer-02 text-[8px] leading-none font-[530] text-v2-text-text-muted uppercase after:absolute after:inset-0 after:rounded-full after:shadow-[inset_0_0_0_0.5px_var(--v2-border-border-base)]"
     >
       {Array.from(props.name.trim())[0]}
-      <Show when={props.src}>
-        {(src) => (
-          <img
-            src={src()}
-            alt=""
-            loading="lazy"
-            decoding="async"
-            draggable={false}
-            referrerPolicy="no-referrer"
-            class="absolute inset-0 size-full object-cover opacity-0 transition-opacity duration-200 ease-out"
-            classList={{ "opacity-100": loaded() }}
-            onLoad={() => setLoaded(true)}
-          />
-        )}
-      </Show>
+      {props.src && (
+        <img
+          src={props.src}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          draggable={false}
+          referrerPolicy="no-referrer"
+          className="absolute inset-0 size-full object-cover opacity-0 transition-opacity duration-200 ease-out"
+          className={clsx({
+            "opacity-100": loaded,
+          })}
+          onLoad={() => setLoaded(true)}
+        />
+      )}
     </span>
   )
 }

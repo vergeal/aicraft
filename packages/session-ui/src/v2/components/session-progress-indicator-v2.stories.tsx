@@ -1,6 +1,6 @@
+/** @jsxImportSource react */
 import { SessionProgressIndicatorV2 } from "./session-progress-indicator-v2"
-import { createSignal, onCleanup, onMount } from "solid-js"
-
+import { useEffect } from "react"
 const docs = `### Overview
 Animated glowing orb for in-progress session state.
 
@@ -20,7 +20,6 @@ Ported from uiverse.io/terenceodonoghue/rare-cow-16 (MIT).
 ### Theming
 - Colors come from \`--glow-orb-from\`, \`--glow-orb-mid\`, \`--glow-orb-to\` and \`--glow-orb-core\`, defaulting to the purple, blue and cyan palette.
 `
-
 export default {
   title: "AI Craft/Status/Session progress",
   id: "components-session-progress-indicator-v2",
@@ -34,39 +33,41 @@ export default {
     },
   },
 }
-
 export const Basic = {
   render: () => <SessionProgressIndicatorV2 />,
 }
-
 export const Sizes = {
   render: () => (
-    <div style={{ display: "flex", gap: "16px", "align-items": "center" }}>
+    <div
+      style={{
+        display: "flex",
+        gap: "16px",
+        "align-items": "center",
+      }}
+    >
       <SessionProgressIndicatorV2 width={12} height={12} />
       <SessionProgressIndicatorV2 />
       <SessionProgressIndicatorV2 width={24} height={24} />
     </div>
   ),
 }
-
 export const StressTest = {
   parameters: {
     layout: "fullscreen",
   },
   render: () => <StressGrid />,
 }
-
 function StressGrid() {
   const measure = () => ({
     columns: Math.max(1, Math.floor((window.innerWidth + 4) / 20)),
     rows: Math.max(1, Math.floor((window.innerHeight + 4) / 20)),
   })
-
   const [grid, setGrid] = createSignal(measure())
   const resize = () => setGrid(measure())
-  onMount(() => window.addEventListener("resize", resize))
-  onCleanup(() => window.removeEventListener("resize", resize))
-
+  useEffect(() => window.addEventListener("resize", resize), [])
+  useEffect(() => {
+    return () => window.removeEventListener("resize", resize)
+  }, [])
   return (
     <div
       style={{
@@ -75,19 +76,25 @@ function StressGrid() {
         height: "100vh",
         overflow: "hidden",
         gap: "4px",
-        "grid-template-columns": `repeat(${grid().columns}, 16px)`,
-        "grid-template-rows": `repeat(${grid().rows}, 16px)`,
+        "grid-template-columns": `repeat(${grid.columns}, 16px)`,
+        "grid-template-rows": `repeat(${grid.rows}, 16px)`,
         "place-content": "center",
       }}
     >
-      {Array.from({ length: grid().columns * grid().rows }, () => (
-        <SessionProgressIndicatorV2 />
-      ))}
+      {Array.from(
+        {
+          length: grid.columns * grid.rows,
+        },
+        () => (
+          <SessionProgressIndicatorV2 />
+        ),
+      )}
     </div>
   )
 }
-
 export const OnDark = {
-  globals: { theme: "dark" },
+  globals: {
+    theme: "dark",
+  },
   render: () => <SessionProgressIndicatorV2 />,
 }

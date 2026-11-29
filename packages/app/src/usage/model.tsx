@@ -1,4 +1,5 @@
-import { onMount } from "solid-js"
+/** @jsxImportSource react */
+import { useEffect } from "react"
 import { isFreeModel } from "@/providers/models/models"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useData } from "@/runtime/server/current"
@@ -19,15 +20,19 @@ export type ModelUsageLabel = {
  * Labels models with what the member's Console budgets leave for them, loading the budgets once. Spend moves with every
  * request, so `refresh` reloads them on mount, showing the ones already loaded meanwhile.
  */
-export function createModelUsage(options: { refresh?: boolean } = {}) {
+export function createModelUsage(
+  options: {
+    refresh?: boolean
+  } = {},
+) {
   const data = useData()
   const location = useWorkspaceLocation()
   const language = useLanguage()
   const format = useUsageFormat()
-  onMount(() => {
+  useEffect(() => {
     if (options.refresh) data.location.usage.invalidate(location().ref)
     void data.location.usage.sync(location().ref).catch(() => undefined)
-  })
+  }, [])
   return (model: Parameters<typeof modelUsage>[1] & Parameters<typeof isFreeModel>[0]): ModelUsageLabel | undefined => {
     const info = data.location.usage.limits(location().ref)
     const usage = info && !isFreeModel(model) ? modelUsage(info, model) : undefined
@@ -35,7 +40,9 @@ export function createModelUsage(options: { refresh?: boolean } = {}) {
     return {
       label: usage.reached
         ? language.t("usage.budget.reached")
-        : language.t("usage.budget.left", { amount: format.money(usage.left) }),
+        : language.t("usage.budget.left", {
+            amount: format.money(usage.left),
+          }),
       reached: usage.reached,
       left: format.money(usage.left),
       resets: format.shortTime(usage.resetsAt),
@@ -47,7 +54,7 @@ export function createModelUsage(options: { refresh?: boolean } = {}) {
 export function ModelUsageTag(props: { usage: ModelUsageLabel }) {
   return (
     <span
-      class={`shrink-0 tabular-nums ${props.usage.reached ? "text-v2-state-fg-danger" : "text-v2-text-text-faint"}`}
+      className={`shrink-0 tabular-nums ${props.usage.reached ? "text-v2-state-fg-danger" : "text-v2-text-text-faint"}`}
     >
       {props.usage.label}
     </span>

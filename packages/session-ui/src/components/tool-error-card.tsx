@@ -1,5 +1,6 @@
-import { type ComponentProps, createMemo, onMount, Show, splitProps } from "solid-js"
-import { createStore } from "solid-js/store"
+/** @jsxImportSource react */
+import { ComponentProps, useEffect, useMemo } from "react"
+import { createStore } from "@aicraft/ui/react"
 import { Card, CardDescription } from "@aicraft/ui/card"
 import { Collapsible } from "@aicraft/ui/collapsible"
 import { Icon } from "@aicraft/ui/icon"
@@ -7,7 +8,6 @@ import { IconButton } from "@aicraft/ui/icon-button"
 import { Tooltip } from "@aicraft/ui/tooltip"
 import { useI18n } from "@aicraft/ui/context/i18n"
 import { createDisclosure } from "./disclosure"
-
 export interface ToolErrorCardProps extends Omit<ComponentProps<typeof Card>, "children" | "variant"> {
   tool: string
   error: string
@@ -19,18 +19,28 @@ export interface ToolErrorCardProps extends Omit<ComponentProps<typeof Card>, "c
   href?: string
   onSubtitleClick?: (event: MouseEvent) => void
 }
-
-export function ToolErrorCard(props: ToolErrorCardProps) {
+export function ToolErrorCard({
+  tool,
+  error,
+  title,
+  defaultOpen,
+  open,
+  onOpenChange,
+  subtitle,
+  href,
+  onSubtitleClick,
+  ...rest
+}: ToolErrorCardProps) {
   const i18n = useI18n()
-
-  const [state, setState] = createStore({ copied: false, clipped: false })
-
+  const [state, setState] = createStore({
+    copied: false,
+    clipped: false,
+  })
   const disclosure = createDisclosure({
     open: () => props.open,
     defaultOpen: () => props.defaultOpen ?? false,
     onOpenChange: (open) => props.onOpenChange?.(open),
   })
-
   const open = disclosure.open
   const copied = () => state.copied
   let subtitle: HTMLSpanElement | undefined
@@ -40,31 +50,15 @@ export function ToolErrorCard(props: ToolErrorCardProps) {
     if (!subtitle) return
     setState("clipped", subtitle.textContent!.includes("\n") || subtitle.scrollWidth > subtitle.clientWidth)
   }
-
-  onMount(() => {
+  useEffect(() => {
     if (open()) measure()
-  })
-
-  const [split, rest] = splitProps(props, [
-    "tool",
-    "error",
-    "title",
-    "defaultOpen",
-    "open",
-    "onOpenChange",
-    "subtitle",
-    "href",
-    "onSubtitleClick",
-  ])
-
+  }, [])
   const setOpen = (value: boolean) => {
     if (value) measure()
     disclosure.setOpen(value)
   }
-
-  const name = createMemo(() => {
-    if (split.title) return split.title
-
+  const name = useMemo(() => {
+    if (title) return title
     const map = new Map([
       ["read", "ui.tool.read"],
       ["list", "ui.tool.list"],
@@ -81,44 +75,30 @@ export function ToolErrorCard(props: ToolErrorCardProps) {
       ["patch", "ui.tool.patch"],
       ["question", "ui.tool.questions"],
     ])
-
-    const key = map.get(split.tool)
-
-    if (!key) return split.tool
-
+    const key = map.get(tool)
+    if (!key) return tool
     if (!key.includes(".")) return key
-
     return i18n.t(key)
-  })
-
-  const cleaned = createMemo(() => split.error.replace(/^Error:\s*/, "").trim())
-
-  const tail = createMemo(() => {
-    const value = cleaned()
-    const prefix = `${split.tool} `
-
+  }, [])
+  const cleaned = useMemo(() => error.replace(/^Error:\s*/, "").trim(), [])
+  const tail = useMemo(() => {
+    const value = cleaned
+    const prefix = `${tool} `
     if (value.startsWith(prefix)) return value.slice(prefix.length)
-
     return value
-  })
-
-  const summary = createMemo(() => {
-    const head = (tail().split(": ")[0] ?? "").trim()
-
+  }, [cleaned])
+  const summary = useMemo(() => {
+    const head = (tail.split(": ")[0] ?? "").trim()
     if (!head) return i18n.t("ui.toolErrorCard.failed")
-
     return head[0].toUpperCase() + head.slice(1)
-  })
-
+  }, [tail])
   const copy = async () => {
-    const text = cleaned()
-
+    const text = cleaned
     if (!text) return
     await navigator.clipboard.writeText(text)
     setState("copied", true)
     setTimeout(() => setState("copied", false), 2000)
   }
-
   const copyButton = () => (
     <Tooltip
       appearance="compact"
@@ -139,16 +119,14 @@ export function ToolErrorCard(props: ToolErrorCardProps) {
       />
     </Tooltip>
   )
-
   return (
-    <Card
-      {...rest}
-      data-kind="tool-error-card"
-      data-tool={split.tool}
-      data-open={open() ? "true" : "false"}
-      variant="error"
-    >
-      <Collapsible class="tool-collapsible" data-open={open() ? "true" : "false"} open={open()} onOpenChange={setOpen}>
+    <Card {...rest} data-kind="tool-error-card" data-tool={tool} data-open={open() ? "true" : "false"} variant="error">
+      <Collapsible
+        className="tool-collapsible"
+        data-open={open() ? "true" : "false"}
+        open={open()}
+        onOpenChange={setOpen}
+      >
         <Collapsible.Trigger>
           <div data-component="tool-trigger">
             <div data-slot="basic-tool-tool-trigger-content">
@@ -158,32 +136,27 @@ export function ToolErrorCard(props: ToolErrorCardProps) {
               <div data-slot="basic-tool-tool-info">
                 <div data-slot="basic-tool-tool-info-structured">
                   <div data-slot="basic-tool-tool-info-main">
-                    <span data-slot="basic-tool-tool-title">{name()}</span>
-                    <Show when={split.subtitle && (split.href || !(open() && state.clipped))}>
-                      <Show
-                        when={split.href}
-                        fallback={
-                          <span ref={subtitle} data-slot="basic-tool-tool-subtitle">
-                            {split.subtitle}
-                          </span>
-                        }
-                      >
+                    <span data-slot="basic-tool-tool-title">{name}</span>
+                    {subtitle &&
+                      (href || !(open() && state.clipped)) &&
+                      (href ? (
                         <a
                           data-slot="basic-tool-tool-subtitle"
-                          class="clickable subagent-link"
-                          href={split.href!}
+                          className="clickable subagent-link"
+                          href={href!}
                           onClick={(event) => {
                             event.stopPropagation()
-                            split.onSubtitleClick?.(event)
+                            onSubtitleClick?.(event)
                           }}
                         >
-                          {split.subtitle}
+                          {subtitle}
                         </a>
-                      </Show>
-                    </Show>
-                    <Show when={!open()}>
-                      <span data-slot="tool-error-card-summary">{summary()}</span>
-                    </Show>
+                      ) : (
+                        <span ref={subtitle} data-slot="basic-tool-tool-subtitle">
+                          {subtitle}
+                        </span>
+                      ))}
+                    {!open() && <span data-slot="tool-error-card-summary">{summary}</span>}
                   </div>
                 </div>
               </div>
@@ -193,13 +166,9 @@ export function ToolErrorCard(props: ToolErrorCardProps) {
         </Collapsible.Trigger>
         <Collapsible.Content>
           <div data-slot="tool-error-card-content">
-            <Show when={open()}>
-              <div data-slot="tool-error-card-copy">{copyButton()}</div>
-            </Show>
-            <Show when={state.clipped && split.subtitle}>
-              {(text) => <p data-slot="tool-error-card-subtitle">{text()}</p>}
-            </Show>
-            <CardDescription>{cleaned()}</CardDescription>
+            {open() && <div data-slot="tool-error-card-copy">{copyButton()}</div>}
+            {state.clipped && subtitle && <p data-slot="tool-error-card-subtitle">{state.clipped && subtitle}</p>}
+            <CardDescription>{cleaned}</CardDescription>
           </div>
         </Collapsible.Content>
       </Collapsible>

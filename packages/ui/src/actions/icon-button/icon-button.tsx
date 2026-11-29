@@ -1,8 +1,8 @@
-import type { Root } from "@kobalte/core/button"
-import { type ComponentProps, splitProps } from "solid-js"
-import { JSX } from "solid-js"
-import "./icon-button.css"
-
+/** @jsxImportSource react */
+import { clsx } from "clsx"
+import * as Slot from "@radix-ui/react-slot"
+import { ComponentProps } from "react"
+import { JSX } from "react"
 export interface IconButtonProps
   extends ComponentProps<typeof Root>,
     Pick<ComponentProps<"button">, "class" | "classList"> {
@@ -13,34 +13,33 @@ export interface IconButtonProps
 }
 
 // A native button with the attributes Kobalte's Button sets on one, without its per-instance computations.
-export function IconButton(props: ComponentProps<"button"> & IconButtonProps) {
-  const [local, rest] = splitProps(props, [
-    "variant",
-    "size",
-    "icon",
-    "class",
-    "classList",
-    "state",
-    "type",
-    "disabled",
-  ])
-
+export function IconButton({
+  variant,
+  size,
+  icon,
+  className,
+  classList,
+  state,
+  type,
+  disabled,
+  ...rest
+}: ComponentProps<"button"> & IconButtonProps) {
   return (
     <button
-      type={local.type ?? "button"}
-      disabled={local.disabled}
-      data-disabled={local.disabled ? "" : undefined}
+      type={type ?? "button"}
+      disabled={disabled}
+      data-disabled={disabled ? "" : undefined}
       {...rest}
       data-component="icon-button-v2"
-      data-size={local.size || "normal"}
-      data-variant={local.variant || "neutral"}
-      data-state={local.state}
-      classList={{
-        ...local.classList,
-        [local.class ?? ""]: !!local.class,
-      }}
+      data-size={size || "normal"}
+      data-variant={variant || "neutral"}
+      data-state={state}
+      className={clsx({
+        ...classList,
+        [className ?? ""]: !!className,
+      })}
     >
-      {local.icon}
+      {icon}
     </button>
   )
 }

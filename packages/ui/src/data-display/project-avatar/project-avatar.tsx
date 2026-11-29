@@ -1,22 +1,10 @@
-import {
-  type ComponentProps,
-  createContext,
-  createEffect,
-  createMemo,
-  onCleanup,
-  createSignal,
-  onMount,
-  splitProps,
-  Show,
-  useContext,
-} from "solid-js"
+/** @jsxImportSource react */
+import { clsx } from "clsx"
+import { ComponentProps, createContext, useContext, useEffect, useMemo } from "react"
 import { motionTuning } from "../../motion-tuning"
 import { attachGeneratedAvatar } from "./animation"
 import { generateProjectIcon, GENERATED_PROJECT_ICON_STYLE, type GeneratedProjectIcon } from "./generated"
-import "./project-avatar.css"
-
 export { generateProjectIcon, GENERATED_PROJECT_ICON_STYLE, type GeneratedProjectIcon } from "./generated"
-
 const avatarChoice = motionTuning.choice("projectAvatar.style", {
   label: "Style",
   group: "Projects",
@@ -25,32 +13,30 @@ const avatarChoice = motionTuning.choice("projectAvatar.style", {
   target: '[data-component="project-avatar-v2"]',
   experiment: true,
   value: "letters",
-  labels: { letters: "Letters", generated: "Generated" },
+  labels: {
+    letters: "Letters",
+    generated: "Generated",
+  },
 })
-
-const [avatarStyle, setAvatarStyle] = createSignal(avatarChoice())
+const [avatarStyle, setAvatarStyle] = useState(avatarChoice())
 
 // A live switch crossfades the avatars through a view transition; nothing else on the page changes.
 motionTuning.subscribe(() => {
-  if (avatarChoice() === avatarStyle()) return
-
+  if (avatarChoice() === avatarStyle) return
   if (typeof document === "undefined" || !document.startViewTransition) return setAvatarStyle(avatarChoice())
   document.startViewTransition(() => setAvatarStyle(avatarChoice()))
 })
-
 const segmenter =
   typeof Intl !== "undefined" && "Segmenter" in Intl
-    ? new Intl.Segmenter(undefined, { granularity: "grapheme" })
+    ? new Intl.Segmenter(undefined, {
+        granularity: "grapheme",
+      })
     : undefined
-
 function first(value: string) {
   if (!value) return ""
-
   if (!segmenter) return Array.from(value)[0] ?? ""
-
   return segmenter.segment(value)[Symbol.iterator]().next().value?.segment ?? Array.from(value)[0] ?? ""
 }
-
 export const PROJECT_AVATAR_VARIANTS = [
   "orange",
   "yellow",
@@ -62,7 +48,6 @@ export const PROJECT_AVATAR_VARIANTS = [
   "purple",
   "gray",
 ] as const
-
 export type ProjectAvatarVariant = (typeof PROJECT_AVATAR_VARIANTS)[number]
 
 // "outline" is a neutral, muted style (e.g. recently closed projects) and is not part of the color rotation.
@@ -74,22 +59,22 @@ const AICRAFT_PROJECT_IDS = new Set([
   "476fbfe6befa9e63ddd7f9ae71655999a0104256",
   "4b0ea68d7af9a6031a7ffda7ad66e0cb83315750",
 ])
-
-export function getProjectAvatarSource(id?: string, icon?: { color?: string; url?: string; override?: string }) {
+export function getProjectAvatarSource(
+  id?: string,
+  icon?: {
+    color?: string
+    url?: string
+    override?: string
+  },
+) {
   if (icon?.override) return icon.override
-
   if (icon?.color) return undefined
-
   if (id && AICRAFT_PROJECT_IDS.has(id)) return "/favicon.svg"
-
   return icon?.url
 }
-
 export function getProjectAvatarVariant(key?: string): ProjectAvatarVariant {
   if (key === "mint") return "cyan"
-
   if (key === "lime") return "green"
-
   if (
     key === "orange" ||
     key === "yellow" ||
@@ -102,7 +87,6 @@ export function getProjectAvatarVariant(key?: string): ProjectAvatarVariant {
     key === "gray"
   )
     return key
-
   return "gray"
 }
 
@@ -114,9 +98,7 @@ export type ProjectIconStore = {
   get: (key: string) => GeneratedProjectIcon | undefined
   remember: (key: string, icon: GeneratedProjectIcon) => void
 }
-
 const ProjectIconStoreContext = createContext<ProjectIconStore>()
-
 export const ProjectIconStoreProvider = ProjectIconStoreContext.Provider
 
 /**
@@ -126,20 +108,20 @@ export const ProjectIconStoreProvider = ProjectIconStoreContext.Provider
 export function getProjectAvatarGenerated(project?: {
   id?: string
   worktree?: string
-  icon?: { color?: string; url?: string; override?: string }
+  icon?: {
+    color?: string
+    url?: string
+    override?: string
+  }
 }) {
   if (!project || getProjectAvatarSource(project.id, project.icon) || project.icon?.color) return
-
   return project.id && project.id !== "global" ? project.id : project.worktree || undefined
 }
-
 export const displayName = (project: { name?: string; worktree: string }) => {
   const trimmed = project.worktree.replace(/[/\\]+$/, "")
   const filename = trimmed.slice(Math.max(trimmed.lastIndexOf("/"), trimmed.lastIndexOf("\\")) + 1)
-
   return project.name || filename || project.worktree
 }
-
 export interface ProjectAvatarProps extends ComponentProps<"div"> {
   fallback: string
   src?: string
@@ -148,82 +130,69 @@ export interface ProjectAvatarProps extends ComponentProps<"div"> {
   /** Seeds the generated default avatar shown when there is no image; see getProjectAvatarGenerated. */
   generated?: string
 }
-
-export function ProjectAvatar(props: ProjectAvatarProps) {
-  const [split, rest] = splitProps(props, [
-    "fallback",
-    "src",
-    "variant",
-    "unread",
-    "generated",
-    "class",
-    "classList",
-    "style",
-  ])
-
-  const generated = () =>
-    split.src || split.variant === "outline" || avatarStyle() === "letters" ? undefined : split.generated
-
+export function ProjectAvatar({
+  fallback,
+  src,
+  variant,
+  unread,
+  generated,
+  className,
+  classList,
+  style,
+  ...rest
+}: ProjectAvatarProps) {
+  const generated = () => (src || variant === "outline" || avatarStyle === "letters" ? undefined : generated)
   return (
     <div
       {...rest}
       data-component="project-avatar-v2"
-      data-unread={split.unread ? "" : undefined}
-      classList={{
-        ...split.classList,
-        [split.class ?? ""]: !!split.class,
-      }}
-      style={split.style}
+      data-unread={unread ? "" : undefined}
+      className={clsx({
+        ...classList,
+        [className ?? ""]: !!className,
+      })}
+      style={style}
     >
       <div
         data-slot="project-avatar-surface"
-        data-variant={split.variant ?? "gray"}
-        data-has-image={split.src ? "" : undefined}
+        data-variant={variant ?? "gray"}
+        data-has-image={src ? "" : undefined}
         data-generated={generated() ? "" : undefined}
       >
-        <Show
-          when={split.src}
-          fallback={
-            <Show when={generated()} fallback={first(split.fallback)}>
-              {(key) => <GeneratedAvatar seed={key()} />}
-            </Show>
-          }
-        >
-          {(value) => <img src={value()} draggable={false} data-slot="project-avatar-image" />}
-        </Show>
+        {src ? (
+          <img src={src} draggable={false} data-slot="project-avatar-image" />
+        ) : generated() ? (
+          <GeneratedAvatar seed={generated()} />
+        ) : (
+          first(fallback)
+        )}
       </div>
-      <Show when={split.unread}>
-        <span data-slot="project-avatar-unread-dot" aria-hidden="true" />
-      </Show>
+      {unread && <span data-slot="project-avatar-unread-dot" aria-hidden="true" />}
     </div>
   )
 }
-
 function GeneratedAvatar(props: { seed: string }) {
   const store = useContext(ProjectIconStoreContext)
-
   const stored = () => {
     const icon = store?.get(props.seed)
 
     // An icon from another generator style is replaced, so every project shows the current style.
     return icon?.style === GENERATED_PROJECT_ICON_STYLE ? icon : undefined
   }
-
-  const icon = createMemo(() => stored() ?? generateProjectIcon(props.seed))
+  const icon = useMemo(() => stored() ?? generateProjectIcon(props.seed), [])
   let canvas!: HTMLCanvasElement
-
-  onMount(() => {
+  useEffect(() => {
     const avatar = attachGeneratedAvatar(canvas, icon)
-
-    onCleanup(avatar.dispose)
-    createEffect(() => {
-      icon()
+    useEffect(() => {
+      return avatar.dispose
+    }, [])
+    useEffect(() => {
+      icon
       avatar.refresh()
-    })
-    createEffect(() => {
-      if (store && !stored()) store.remember(props.seed, icon())
-    })
-  })
-
+    }, [icon])
+    useEffect(() => {
+      if (store && !stored()) store.remember(props.seed, icon)
+    }, [icon])
+  }, [])
   return <canvas ref={canvas} data-slot="project-avatar-generated" aria-hidden="true" />
 }

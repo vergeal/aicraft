@@ -1,3 +1,5 @@
+/** @jsxImportSource react */
+import { clsx } from "clsx"
 import type {
   SessionMessageAssistant,
   SessionMessageInfo,
@@ -7,31 +9,17 @@ import type {
 import { useI18n } from "@aicraft/ui/context/i18n"
 import { SessionTurn } from "@aicraft/util/session-turn"
 import { Predicate } from "effect"
-import {
-  For,
-  Index,
-  Match,
-  Show,
-  Switch,
-  createEffect,
-  createMemo,
-  createSignal,
-  onCleanup,
-  untrack,
-  type Accessor,
-  type JSX,
-} from "solid-js"
+import { JSX, useEffect, useMemo, createElement } from "react"
+import { Accessor } from "@aicraft/ui/react"
 import { DiffChanges } from "@aicraft/ui/diff-changes"
 import { Icon } from "@aicraft/ui/icon"
 import { TextShimmer } from "@aicraft/ui/text-shimmer"
 import { enter, Spring, frameLoop, prefersReducedMotion } from "@aicraft/ui/motion"
 import { springStyle } from "@aicraft/ui/motion/solid"
-import { Dynamic } from "solid-js/web"
 import type { SessionUserActions, SessionUserAttachmentReference, SessionUserComment } from "../actions"
 import { useData } from "../context"
 import { useSources } from "../context/sources"
 import { turnSources } from "../sources/sources"
-import "./timeline-row.css"
 import { TimelineSeparator } from "../components/timeline-separator"
 import {
   SessionAssistantContent,
@@ -54,7 +42,6 @@ import {
 import { ConsoleOutput, taskAgentName, ToolDisplay, ToolRegistry, type ContextGroupPart } from "../tools/tool-renderer"
 import { BasicTool, GenericTool } from "../components/basic-tool"
 import { SessionRetry } from "../components/session-retry"
-import { SessionError } from "../components/session-error"
 import { timelineCategory, type TimelineDetail } from "./detail"
 import { userMessageRuns, userRunSpring } from "./user-runs"
 import { attached } from "../components/message-file"
@@ -68,18 +55,13 @@ import {
   type ReasoningMode,
 } from "./projection"
 import { IDLE_TURN_PHASE, sameRef, viewTurnPhase } from "./turn-phase-machine"
-
 const emptyAssistantMessages: SessionMessageAssistant[] = []
 
 // Past this many files, the rest of a turn's changes wait behind "Show all".
 const turnDiffFileLimit = 5
-
 type Projection = ReturnType<typeof createReactiveTimelineProjection>
-
 type FramedTimelineRow = Exclude<TimelineRow.TimelineRow, TimelineRow.TurnGap>
-
 type Outcome = "completed" | "error" | "cancelled"
-
 export type SessionUserPresentation = {
   displayText?: string
   comments?: SessionUserComment[]
@@ -87,7 +69,6 @@ export type SessionUserPresentation = {
   /** A voice call's agent sent it on the user's behalf. */
   voice?: boolean
 }
-
 export function createSessionTimelineRowRenderer(input: {
   sessionID: Accessor<string>
   status: Accessor<SessionStatus>
@@ -116,18 +97,15 @@ export function createSessionTimelineRowRenderer(input: {
   // Cached timelines retain file-change subgroup identities alongside their disclosure choices.
   const patchGroupKeys = input.disclosure.patchGroupKeys ?? new Map<string, string>()
   const patchPartKeys = new WeakMap<SessionMessageAssistant["content"][number], string>()
-
-  const turns = createMemo(() => {
+  const turns = useMemo(() => {
     const messages = [...input.projection.messageByID().values()]
-
     return {
       messages,
       legacy: SessionTurn.legacy(messages),
       indexes: new Map(messages.map((message, index) => [message.id, index])),
     }
-  })
-
-  const patchOwners = createMemo(() => {
+  }, [])
+  const patchOwners = useMemo(() => {
     const owners = new Map<string, string>()
     const rows = input.projection.rows()
     // Track status changes before a group is first opened: a failed file change can
@@ -136,7 +114,6 @@ export function createSessionTimelineRowRenderer(input: {
       if (!Predicate.isTagged(row, "AssistantPart") || row.group.type !== "context") return
       row.group.refs.forEach((ref) => {
         const content = Timeline.resolveContent(input.projection.messageByID().get(ref.messageID), ref.partID)
-
         if (
           content?.type !== "tool" ||
           !["edit", "write", "patch"].includes(content.name) ||
@@ -145,26 +122,20 @@ export function createSessionTimelineRowRenderer(input: {
           return
         const part = `${ref.messageID}:${ref.partID}`
         const key = patchGroupKeys.get(part)
-
         if (key && !owners.has(key)) owners.set(key, part)
       })
     })
-
     return owners
-  })
-
-  const runs = createMemo(() => {
+  }, [])
+  const runs = useMemo(() => {
     const messages = input.projection.messageByID()
     const context = input.projection.userContextByID()
-
     return userMessageRuns(input.projection.rows(), [...messages.values()], (id) => {
       const message = messages.get(id)
       const user = context.get(id)
-
       if (message?.type !== "user" || !user) return undefined
       const status = input.actions?.pending?.status(id)
       const presentation = input.presentation(message)
-
       return {
         kind: status === "steering" || status === "stranded" ? "pending" : "sent",
         agent: user.agent,
@@ -173,13 +144,16 @@ export function createSessionTimelineRowRenderer(input: {
         attachments: (message.files ?? []).some(attached) || !!presentation?.references?.length,
       }
     })
-  })
+  }, [])
 
   // A steer sent while the timeline is open grows in. Messages already there when a session loads, and rows the
   // virtualizer remounts, appear as they are.
-  const seen = { sessionID: "", ids: new Set<string>(), count: 0 }
-
-  const arrivals = createMemo(() => {
+  const seen = {
+    sessionID: "",
+    ids: new Set<string>(),
+    count: 0,
+  }
+  const arrivals = useMemo(() => {
     const sessionID = input.sessionID()
     const rows = input.projection.rows()
     const loaded = seen.sessionID === sessionID && seen.ids.size > 0
@@ -187,128 +161,117 @@ export function createSessionTimelineRowRenderer(input: {
     // history prepends rows instead, and those must not animate in.
     const appended = seen.sessionID === sessionID && rows.length > seen.count
     const arrived = new Set<string>()
-
     if (seen.sessionID !== sessionID) seen.ids.clear()
     seen.sessionID = sessionID
     seen.count = rows.length
     rows.forEach((row, index) => {
       if (!Predicate.isTagged(row, "UserMessage") || seen.ids.has(row.userMessageID)) return
       seen.ids.add(row.userMessageID)
-
       if (loaded && appended && index >= rows.length - 4) arrived.add(row.userMessageID)
     })
-
     return arrived
-  })
-
-  const arriving = (messageID: string) => untrack(() => arrivals().delete(messageID))
-
-  const run = (messageID: string) =>
-    createMemo(() => runs().get(messageID), undefined, {
-      equals: (a, b) => a?.above === b?.above && a?.below === b?.below,
-    })
-
+  }, [])
+  const arriving = (messageID: string) => (() => arrivals.delete(messageID))()
+  const run = (messageID: string) => useMemo(() => runs.get(messageID), [runs])
   const phase = (messageID: string) => viewTurnPhase(input.projection.turnPhaseByID().get(messageID) ?? IDLE_TURN_PHASE)
-
   const duration = (messageID: string) => {
     const user = input.projection.messageByID().get(messageID)
-
     if (user?.type !== "user") return null
-
     const message = input.projection
       .assistantMessagesByParent()
       .get(messageID)
       ?.findLast((message) => message.time.completed !== undefined)
-
     if (message?.time.completed === undefined || message.time.completed < user.time.created) return undefined
-
-    return SessionTurn.duration(turns().messages, message, {
-      index: turns().indexes.get(message.id),
-      legacy: turns().legacy,
+    return SessionTurn.duration(turns.messages, message, {
+      index: turns.indexes.get(message.id),
+      legacy: turns.legacy,
     })
   }
-
   const copyContentID = (messageID: string) => {
     if (phase(messageID).hideCopy) return null
-
     const message = input.projection
       .assistantMessagesByParent()
       .get(messageID)
       ?.findLast((message) => message.content.some((content) => content.type === "text" && !!content.text.trim()))
-
     return message
       ? Timeline.contentEntries(message).findLast(
           (entry) => entry.content.type === "text" && !!entry.content.text.trim(),
         )?.id
       : undefined
   }
-
   const padding = () => input.padding?.() ?? "px-4 md:px-6"
-
   const indexGroupContents = (refs: PartRef[]) => {
     const result = new Map<string, Map<string, SessionMessageAssistant["content"][number]>>()
     refs.forEach((ref) => {
       if (result.has(ref.messageID)) return
       const contents = new Map<string, SessionMessageAssistant["content"][number]>()
       const message = input.projection.messageByID().get(ref.messageID)
-
       if (message?.type === "assistant") {
         Timeline.contentEntries(message).forEach((entry) => {
           // Match resolveContent's first entry when content IDs repeat.
           if (!contents.has(entry.id)) contents.set(entry.id, entry.content)
         })
       }
-
       result.set(ref.messageID, contents)
     })
-
     return result
   }
-
-  const renderCommands = (group: Extract<PartGroup, { type: "commands" }>, onSizeChange?: () => void) => {
-    const contents = createMemo(() => indexGroupContents(group.refs))
+  const renderCommands = (
+    group: Extract<
+      PartGroup,
+      {
+        type: "commands"
+      }
+    >,
+    onSizeChange?: () => void,
+  ) => {
+    const contents = useMemo(() => indexGroupContents(group.refs), [])
 
     // Every item is the tool's own renderer, so a command keeps its output, an edit its diff and a read its file.
-    const items = createMemo(() =>
-      group.refs.flatMap((ref) => {
-        const content = contents().get(ref.messageID)?.get(ref.partID)
-
-        return content?.type === "tool" ? [{ ref, content }] : []
-      }),
+    const items = useMemo(
+      () =>
+        group.refs.flatMap((ref) => {
+          const content = contents.get(ref.messageID)?.get(ref.partID)
+          return content?.type === "tool"
+            ? [
+                {
+                  ref,
+                  content,
+                },
+              ]
+            : []
+        }),
+      [contents],
     )
 
     // A background shell reports `completed` while its metadata still says it is running.
     const running = (tool: SessionMessageAssistant["content"][number]) => {
       if (tool.type !== "tool") return false
-
       return (
         tool.state.status === "streaming" ||
         tool.state.status === "running" ||
         ("metadata" in tool.state && tool.state.metadata?.status === "running")
       )
     }
-
-    const live = createMemo(() => items().some((item) => running(item.content)))
+    const live = useMemo(() => items.some((item) => running(item.content)), [items])
 
     // The entry opens itself while something runs, and stays open once it settles so the output stays in place.
     const [openedLive, setOpenedLive] = createSignal(false)
-    createEffect(() => {
-      if (live()) setOpenedLive(true)
-    })
-
+    useEffect(() => {
+      if (live) setOpenedLive(true)
+    }, [live])
     const disclosureKey = `commands:${group.key}`
-    const open = () => input.disclosure.value(disclosureKey) ?? (live() || openedLive())
-
+    const open = () => input.disclosure.value(disclosureKey) ?? (live || openedLive)
     return (
       <div
         data-component="commands-group"
         data-timeline-part-ids={group.refs.map((ref) => ref.partID).join(",")}
-        class="w-full min-w-0"
+        className="w-full min-w-0"
       >
         <button
           type="button"
           data-slot="commands-group-trigger"
-          class="group flex items-center gap-1.5 text-13-regular leading-text-compact text-v2-text-text-faint hover:text-v2-text-text-base"
+          className="group flex items-center gap-1.5 text-13-regular leading-text-compact text-v2-text-text-faint hover:text-v2-text-text-base"
           aria-expanded={open()}
           onClick={() => {
             input.disclosure.set(disclosureKey, !open())
@@ -317,18 +280,18 @@ export function createSessionTimelineRowRenderer(input: {
         >
           <Icon name="terminal" size="small" />
           <span>
-            <TextShimmer text={i18n.t("ui.messagePart.commands.label")} active={live()} />
+            <TextShimmer text={i18n.t("ui.messagePart.commands.label")} active={live} />
           </span>
           {/* The disclosure arrow keeps its slot so revealing it never shifts the label. */}
           <span
             data-slot="commands-group-disclosure"
             data-open={open() ? "" : undefined}
-            class="flex w-3 shrink-0 items-center justify-center opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 data-[open]:opacity-100"
+            className="flex w-3 shrink-0 items-center justify-center opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 data-[open]:opacity-100"
           >
             <Icon
               name="chevron-right"
               size="small"
-              class={open() ? "rotate-90 transition-transform" : "transition-transform"}
+              className={open() ? "rotate-90 transition-transform" : "transition-transform"}
             />
           </span>
         </button>
@@ -336,76 +299,69 @@ export function createSessionTimelineRowRenderer(input: {
           data-slot="commands-group-content"
           data-open={open() ? "" : undefined}
           aria-hidden={!open()}
-          class="grid transition-[grid-template-rows] duration-[160ms] ease-[cubic-bezier(0.2,0,0,1)] motion-reduce:transition-none"
-          classList={{ "[grid-template-rows:1fr]": open(), "[grid-template-rows:0fr]": !open() }}
+          className="grid transition-[grid-template-rows] duration-[160ms] ease-[cubic-bezier(0.2,0,0,1)] motion-reduce:transition-none"
+          className={clsx({
+            "[grid-template-rows:1fr]": open(),
+            "[grid-template-rows:0fr]": !open(),
+          })}
         >
-          <div class="min-h-0 overflow-hidden">
-            <div data-slot="commands-group-list" class="mt-1 flex w-full min-w-0 flex-col gap-1 pl-5">
+          <div className="min-h-0 overflow-hidden">
+            <div data-slot="commands-group-list" className="mt-1 flex w-full min-w-0 flex-col gap-1 pl-5">
               {/* Positional identity keeps each tool's DOM while its output streams, and part IDs key the disclosure. */}
-              <Index each={items()}>
-                {(item) => {
-                  const tool = () => item().content
-                  const itemKey = () => `${disclosureKey}:tool:${item().ref.partID}`
-                  const itemRunning = () => running(tool())
-                  // A command opens itself while it runs and keeps its output in place once it settles.
-                  const [ranLive, setRanLive] = createSignal(false)
-                  createEffect(() => {
-                    if (itemRunning()) setRanLive(true)
-                  })
-
-                  return (
-                    <div data-slot="commands-group-item" data-timeline-part-id={item().ref.partID} class="min-w-0">
-                      <ToolDisplay
-                        id={item().ref.partID}
-                        tool={tool().name}
-                        input={currentToolInput(tool())}
-                        metadata={currentToolMetadata(tool())}
-                        output={currentToolOutput(tool())}
-                        error={currentToolError(tool())}
-                        status={tool().state.status}
-                        defaultOpen={contentDefaultOpen(tool()) || ranLive()}
-                        open={input.disclosure.value(itemKey())}
-                        onOpenChange={(open) => input.disclosure.set(itemKey(), open)}
-                        deferContent
-                        virtualizeDiff={false}
-                        onContentRendered={onSizeChange}
-                      />
-                    </div>
-                  )
-                }}
-              </Index>
+              {items.map((_) => {
+                const tool = () => item().content
+                const itemKey = () => `${disclosureKey}:tool:${item().ref.partID}`
+                const itemRunning = () => running(tool())
+                // A command opens itself while it runs and keeps its output in place once it settles.
+                const [ranLive, setRanLive] = createSignal(false)
+                useEffect(() => {
+                  if (itemRunning()) setRanLive(true)
+                }, [])
+                return (
+                  <div data-slot="commands-group-item" data-timeline-part-id={item().ref.partID} className="min-w-0">
+                    <ToolDisplay
+                      id={item().ref.partID}
+                      tool={tool().name}
+                      input={currentToolInput(tool())}
+                      metadata={currentToolMetadata(tool())}
+                      output={currentToolOutput(tool())}
+                      error={currentToolError(tool())}
+                      status={tool().state.status}
+                      defaultOpen={contentDefaultOpen(tool()) || ranLive}
+                      open={input.disclosure.value(itemKey())}
+                      onOpenChange={(open) => input.disclosure.set(itemKey(), open)}
+                      deferContent
+                      virtualizeDiff={false}
+                      onContentRendered={onSizeChange}
+                    />
+                  </div>
+                )
+              })}
             </div>
           </div>
         </div>
       </div>
     )
   }
-
   const renderAssistant = (row: Accessor<TimelineRow.AssistantPart>, onSizeChange?: () => void) => {
     // A hidden shell placement removes the command and its output from the transcript, failures included.
     const hideShell = (item: SessionMessageAssistant["content"][number]) =>
       item.type === "tool" &&
       timelineCategory(item) === "shell" &&
       input.timelineDetail?.().shell.placement === "hidden"
-
     if (row().group.type === "context") {
-      const parts = createMemo(() => {
+      const parts = useMemo(() => {
         const group = row().group
-
         if (group.type !== "context") return []
         const contents = indexGroupContents(group.refs)
         const streaming = phase(row().userMessageID).streamingReasoningRef
-
         return group.refs.flatMap<ContextGroupPart>((ref) => {
           const content = contents.get(ref.messageID)?.get(ref.partID)
-
           if (content?.type === "tool") {
             if (hideShell(content)) return []
             patchPartKeys.set(content, `${ref.messageID}:${ref.partID}`)
-
             return [content]
           }
-
           if (content?.type === "reasoning")
             return [
               {
@@ -415,7 +371,6 @@ export function createSessionTimelineRowRenderer(input: {
               },
             ]
           const message = input.projection.messageByID().get(ref.messageID)
-
           if (content?.type === "text" && message?.type === "assistant")
             return [
               {
@@ -424,9 +379,7 @@ export function createSessionTimelineRowRenderer(input: {
                 render: () => <SessionAssistantContent message={message} content={content} contentID={ref.partID} />,
               },
             ]
-
           if (ref.messageID !== ref.partID || !message) return []
-
           if (message.type === "shell")
             return [
               {
@@ -435,20 +388,22 @@ export function createSessionTimelineRowRenderer(input: {
                 render: () => <Shell messageID={ref.messageID} grouped onSizeChange={onSizeChange} />,
               },
             ]
-
           if (message.type !== "assistant" && message.type !== "user")
-            return [{ type: "notice", id: ref.partID, render: () => <Notice messageID={ref.messageID} grouped /> }]
-
+            return [
+              {
+                type: "notice",
+                id: ref.partID,
+                render: () => <Notice messageID={ref.messageID} grouped />,
+              },
+            ]
           return []
         })
-      })
-
+      }, [])
       const key = () => `context:${row().group.key}`
-
       return (
-        <div class="contents" data-notices-only={parts().every((part) => part.type === "notice") ? "" : undefined}>
+        <div className="contents" data-notices-only={parts.every((part) => part.type === "notice") ? "" : undefined}>
           <SessionContextToolGroup
-            parts={parts()}
+            parts={parts}
             patchGroupKey={(tools) => {
               const parts = tools.map((tool) => patchPartKeys.get(tool)!)
 
@@ -456,10 +411,8 @@ export function createSessionTimelineRowRenderer(input: {
               const key =
                 parts
                   .map((part) => patchGroupKeys.get(part))
-                  .find((key) => key !== undefined && parts.includes(patchOwners().get(key)!)) ?? parts[0]!
-
+                  .find((key) => key !== undefined && parts.includes(patchOwners.get(key)!)) ?? parts[0]!
               parts.forEach((part) => patchGroupKeys.set(part, key))
-
               return key
             }}
             reasoningDefaultOpen={
@@ -489,118 +442,86 @@ export function createSessionTimelineRowRenderer(input: {
         </div>
       )
     }
-
     const group = row().group
-
     if (group.type === "commands") return renderCommands(group, onSizeChange)
-
-    const ref = createMemo(() => {
+    const ref = useMemo(() => {
       const group = row().group
-
       return group.type === "part" ? group.ref : undefined
-    })
-
-    const message = createMemo(() => {
-      const current = ref()
+    }, [])
+    const message = useMemo(() => {
+      const current = ref
       const message = current ? input.projection.messageByID().get(current.messageID) : undefined
-
       return message?.type === "assistant" ? message : undefined
-    })
-
-    const content = createMemo(() => {
-      const current = ref()
-
-      return current ? Timeline.resolveContent(message(), current.partID) : undefined
-    })
-
-    const defaultOpen = createMemo(() => {
-      const item = content()
-
+    }, [ref])
+    const content = useMemo(() => {
+      const current = ref
+      return current ? Timeline.resolveContent(message, current.partID) : undefined
+    }, [ref, message])
+    const defaultOpen = useMemo(() => {
+      const item = content
       return item ? contentDefaultOpen(item) : undefined
-    })
+    }, [content])
 
     // Only the finished turn's footer part derives them, and only while the host shows sources.
-    const turnSourcesValue = createMemo(() => {
-      const current = ref()
-
+    const turnSourcesValue = useMemo(() => {
+      const current = ref
       if (!sourcesHost?.enabled || !current || copyContentID(row().userMessageID) !== current.partID) return undefined
-
       const value = turnSources(
         input.projection.assistantMessagesByParent().get(row().userMessageID) ?? emptyAssistantMessages,
       )
-
       return value.steps.length > 0 ? value : undefined
-    })
-
-    const turnTokensPerSecond = createMemo(() => {
-      const current = ref()
-
+    }, [ref])
+    const turnTokensPerSecond = useMemo(() => {
+      const current = ref
       if (!current || copyContentID(row().userMessageID) !== current.partID) return undefined
-
       const messages = input.projection.assistantMessagesByParent().get(row().userMessageID) ?? emptyAssistantMessages
-
       const last = messages.at(-1)
-
       if (!last) return undefined
-
-      return SessionTurn.tokensPerSecond(turns().messages, last, {
-        index: turns().indexes.get(last.id),
-        legacy: turns().legacy,
+      return SessionTurn.tokensPerSecond(turns.messages, last, {
+        index: turns.indexes.get(last.id),
+        legacy: turns.legacy,
       })
-    })
-
-    const disclosureKey = () => (content()?.type === "reasoning" ? ref()!.partID : row().group.key)
-
+    }, [ref, turns])
+    const disclosureKey = () => (content?.type === "reasoning" ? ref!.partID : row().group.key)
     return (
-      <Show when={message()}>
-        {(message) => (
-          <Show when={content() && !hideShell(content()!) ? content() : undefined}>
-            {(content) => (
-              <SessionAssistantContent
-                message={message()}
-                content={content()}
-                contentID={ref()!.partID}
-                showAssistantCopyPartID={copyContentID(row().userMessageID)}
-                onFork={
-                  input.actions?.forkAfter
-                    ? () =>
-                        input.actions?.forkAfter?.({
-                          sessionID: input.sessionID(),
-                          messageID: message().id,
-                        })
-                    : undefined
-                }
-                turnDurationMs={duration(row().userMessageID)}
-                turnTokensPerSecond={turnTokensPerSecond()}
-                sources={turnSourcesValue()}
-                onOpenSources={() => sourcesHost?.open(row().userMessageID)}
-                defaultOpen={defaultOpen()}
-                toolOpen={input.disclosure.value(disclosureKey()) ?? defaultOpen()}
-                onToolOpenChange={(open) => input.disclosure.set(disclosureKey(), open)}
-                onContentRendered={onSizeChange}
-              />
-            )}
-          </Show>
-        )}
-      </Show>
+      message &&
+      (content && !hideShell(content!) ? content : undefined) && (
+        <SessionAssistantContent
+          message={message}
+          content={content && !hideShell(content!) ? content : undefined}
+          contentID={ref!.partID}
+          showAssistantCopyPartID={copyContentID(row().userMessageID)}
+          onFork={
+            input.actions?.forkAfter
+              ? () =>
+                  input.actions?.forkAfter?.({
+                    sessionID: input.sessionID(),
+                    messageID: message.id,
+                  })
+              : undefined
+          }
+          turnDurationMs={duration(row().userMessageID)}
+          turnTokensPerSecond={turnTokensPerSecond}
+          sources={turnSourcesValue}
+          onOpenSources={() => sourcesHost?.open(row().userMessageID)}
+          defaultOpen={defaultOpen}
+          toolOpen={input.disclosure.value(disclosureKey()) ?? defaultOpen}
+          onToolOpenChange={(open) => input.disclosure.set(disclosureKey(), open)}
+          onContentRendered={onSizeChange}
+        />
+      )
     )
   }
-
   function contentDefaultOpen(item: SessionMessageAssistant["content"][number]) {
     if (item.type === "tool" && item.name === "execute") return true
-
     if (input.timelineDetail) {
       const category = timelineCategory(item)
-
       if (category === "shell" || category === "edit" || category === "thinking")
         return input.timelineDetail()[category].details === "expanded"
     }
-
     if (item.type === "reasoning") return input.reasoningMode() === "full"
-
     return currentContentDefaultOpen(item, input.shellToolDefaultOpen(), input.editToolDefaultOpen())
   }
-
   const notice = (message: SessionMessageInfo) => {
     // Instruction keys are stable identifiers; show the ones that name a known source instead of the raw key.
     const sourceLabel = (key: string) =>
@@ -610,10 +531,11 @@ export function createSessionTimelineRowRenderer(input: {
     const reminderFirstLine = (value: string | undefined) => {
       const text = value?.trim()
       const body = text ? /^<system-reminder>([\s\S]*?)<\/system-reminder>$/.exec(text)?.[1]?.trim() : undefined
-
-      return body?.split("\n").find((line) => line.trim())?.trim()
+      return body
+        ?.split("\n")
+        .find((line) => line.trim())
+        ?.trim()
     }
-
     if (message.type === "agent-switched")
       return {
         label: i18n.t("ui.sessionTimeline.notice.agentChanged"),
@@ -621,78 +543,81 @@ export function createSessionTimelineRowRenderer(input: {
           ? `${capitalizeAgent(message.previous)} → ${capitalizeAgent(message.agent)}`
           : capitalizeAgent(message.agent),
       }
-
     if (message.type === "model-switched") return undefined
-
-    if (message.type === "skill") return { label: i18n.t("ui.tool.skill"), data: message.name }
-
+    if (message.type === "skill")
+      return {
+        label: i18n.t("ui.tool.skill"),
+        data: message.name,
+      }
     if (message.type === "system") {
       const sources = Array.isArray(message.metadata?.instructionSources)
         ? message.metadata.instructionSources.filter(Predicate.isString)
         : undefined
-
       if (message.metadata?.notice === "instructions" && sources?.length)
         return {
           label: i18n.t("ui.sessionTimeline.notice.instructionsUpdated"),
           items: sources.map(sourceLabel),
         }
       const prefix = "Instructions updated: "
-
       if (message.description?.startsWith(prefix)) {
         const keys = message.description
           .slice(prefix.length)
           .split(",")
           .map((s) => s.trim())
           .filter(Boolean)
-
         return {
           label: i18n.t("ui.sessionTimeline.notice.instructionsUpdated"),
           items: keys.map(sourceLabel),
         }
       }
-
       const reminder = reminderFirstLine(message.description ?? message.text)
-
-      if (reminder) return { label: i18n.t("ui.sessionTimeline.notice.systemReminder"), data: reminder }
-
-      return { label: message.description ?? message.text }
+      if (reminder)
+        return {
+          label: i18n.t("ui.sessionTimeline.notice.systemReminder"),
+          data: reminder,
+        }
+      return {
+        label: message.description ?? message.text,
+      }
     }
-
     if (message.type !== "synthetic") return undefined
-
-    if (message.metadata?.notice === "restart") return { label: i18n.t("ui.sessionTimeline.notice.restart") }
-
+    if (message.metadata?.notice === "restart")
+      return {
+        label: i18n.t("ui.sessionTimeline.notice.restart"),
+      }
     if (message.description === "Continuing after restart")
-      return { label: i18n.t("ui.sessionTimeline.notice.restart") }
+      return {
+        label: i18n.t("ui.sessionTimeline.notice.restart"),
+      }
     const source = message.metadata?.source
-
     if (source === "subagent" || source === "shell") {
       const agent = message.metadata?.agent
-
       const actor =
         source === "shell"
           ? i18n.t("ui.tool.shell")
           : ((Predicate.isString(agent) ? taskAgentName(agent, data.store.agent) : undefined) ??
             i18n.t("ui.tool.agent.default"))
-
       const state = message.metadata?.state
       const outcome: Outcome = state === "error" || state === "cancelled" ? state : "completed"
-
       return {
-        label: i18n.t(outcomeNoticeKey(outcome), { actor }),
+        label: i18n.t(outcomeNoticeKey(outcome), {
+          actor,
+        }),
         data: message.description,
         outcome,
         icon: outcomeNoticeIcon(outcome),
       }
     }
-
     const reminder = reminderFirstLine(message.description ?? message.text)
-
-    if (reminder) return { label: i18n.t("ui.sessionTimeline.notice.systemReminder"), data: reminder }
-
-    return { label: message.description ?? message.text }
+    if (reminder)
+      return {
+        label: i18n.t("ui.sessionTimeline.notice.systemReminder"),
+        data: reminder,
+      }
+    return {
+      label: message.description ?? message.text,
+    }
   }
-
   const Frame = (props: { row: FramedTimelineRow; grow?: boolean; children: JSX.Element }) => (
     <div
       ref={(el) => {
@@ -702,80 +627,74 @@ export function createSessionTimelineRowRenderer(input: {
       data-message-id={props.row.userMessageID}
       data-timeline-row={props.row._tag}
       data-timeline-spacing={Predicate.isTagged(props.row, "AssistantPart") ? props.row.spacing : undefined}
-      classList={{
+      className={clsx({
         "min-w-0 w-full max-w-full": true,
         "md:max-w-session md:mx-auto": input.centered?.(),
         "pt-2": Predicate.isTagged(props.row, "AssistantPart") && props.row.spacing === "tool",
         "pt-4": Predicate.isTagged(props.row, "AssistantPart") && props.row.spacing === "content",
         "pt-6": Predicate.isTagged(props.row, "Error"),
-      }}
+      })}
     >
-      <div data-component="session-turn" class="min-w-0 w-full relative" style={{ height: "auto" }}>
+      <div
+        data-component="session-turn"
+        className="min-w-0 w-full relative"
+        style={{
+          height: "auto",
+        }}
+      >
         {props.children}
       </div>
     </div>
   )
-
   function Notice(props: { messageID: string; grouped?: boolean; wake?: boolean }) {
     const inset = () => (props.grouped ? "" : padding())
-    const message = createMemo(() => input.projection.messageByID().get(props.messageID))
-
-    const compaction = createMemo(() => {
-      const value = message()
-
+    const message = useMemo(() => input.projection.messageByID().get(props.messageID), [])
+    const compaction = useMemo(() => {
+      const value = message
       return value?.type === "compaction" ? value : undefined
-    })
-
-    const compactionError = createMemo(() => {
-      const value = compaction()
-
+    }, [message])
+    const compactionError = useMemo(() => {
+      const value = compaction
       if (value?.status !== "failed") return ""
-
       return unwrapErrorMessage(value.error.message)
-    })
-
-    const moved = createMemo(() => {
-      const value = message()
-
+    }, [compaction])
+    const moved = useMemo(() => {
+      const value = message
       return value?.type === "location-switched" ? value : undefined
-    })
-
-    const model = createMemo(() => {
-      const value = message()
-
+    }, [message])
+    const model = useMemo(() => {
+      const value = message
       if (value?.type !== "model-switched") return undefined
       const match = data.store.provider?.all?.get(value.model.providerID)
       const variantOnly = value.previous?.providerID === value.model.providerID && value.previous.id === value.model.id
       const variant = value.model.variant ?? "default"
-
       return {
         providerID: value.model.providerID,
         variant: variantOnly ? undefined : value.model.variant,
         label: variantOnly
           ? variant === "default"
             ? i18n.t("ui.sessionTimeline.notice.variantDefault")
-            : i18n.t("ui.sessionTimeline.notice.variantSwitched", { variant })
+            : i18n.t("ui.sessionTimeline.notice.variantSwitched", {
+                variant,
+              })
           : i18n.t("ui.sessionTimeline.notice.modelSwitched", {
               model: match?.models?.[value.model.id]?.name ?? value.model.id,
             }),
       }
-    })
+    }, [message])
 
     // A background wake that opened its own turn carries its report: the call it interrupts sits far
     // above (often folded), so the notice reads as an expandable completion block with the command
     // and the captured output, matching the tool row that started the job.
-    const report = createMemo(() => {
+    const report = useMemo(() => {
       if (!props.wake) return
-      const value = message()
-
+      const value = message
       if (value?.type !== "synthetic") return
       const source = value.metadata?.source
-
       if (source !== "shell" && source !== "subagent") return
       const summary = notice(value)
       const state = value.metadata?.state
       const outcome: Outcome = state === "error" || state === "cancelled" ? state : "completed"
-
       return {
         title: summary?.label ?? "",
         subtitle: summary?.data,
@@ -784,241 +703,206 @@ export function createSessionTimelineRowRenderer(input: {
         icon: source === "shell" ? ("console" as const) : ("task" as const),
         outcome,
       }
-    })
-
-    const content = createMemo(() => {
-      const value = message()
-
-      if (!value || report()) return undefined
-
+    }, [message])
+    const content = useMemo(() => {
+      const value = message
+      if (!value || report) return undefined
       return notice(value)
-    })
-
-    const childID = createMemo(() => {
-      const value = message()
-
+    }, [message, report])
+    const childID = useMemo(() => {
+      const value = message
       if (value?.type !== "synthetic" || value.metadata?.source !== "subagent") return
       const id = value.metadata.childID
-
       if (Predicate.isString(id) && id) return id
-    })
-
-    const href = createMemo(() => {
-      const id = childID()
-
+    }, [message])
+    const href = useMemo(() => {
+      const id = childID
       if (id) return data.sessionHref?.(id)
-    })
+    }, [childID])
 
     // A finished background shell jumps to its call, as its activity pill does.
-    const shellID = createMemo(() => {
-      const value = message()
-
+    const shellID = useMemo(() => {
+      const value = message
       if (!input.revealPart || value?.type !== "synthetic" || value.metadata?.source !== "shell") return
       const id = value.metadata.shellID
-
       if (Predicate.isString(id) && id) return id
-    })
-
-    const clickable = createMemo(() => !!shellID() || !!(childID() && (data.navigateToSession || href())))
-
+    }, [message])
+    const clickable = useMemo(
+      () => !!shellID || !!(childID && (data.navigateToSession || href)),
+      [shellID, childID, href],
+    )
     const open = () => {
-      const shell = shellID()
-
+      const shell = shellID
       if (shell) return void input.revealPart?.(shell)
-      const id = childID()
-
+      const id = childID
       if (id) data.navigateToSession?.(id)
     }
-
     const navigate = (event: MouseEvent) => {
-      if (!shellID() && (!childID() || !data.navigateToSession)) return
-
+      if (!shellID && (!childID || !data.navigateToSession)) return
       if (event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
       event.preventDefault()
       open()
     }
-
     const navigateKey = (event: KeyboardEvent) => {
-      if (!clickable() || href()) return
-
+      if (!clickable || href) return
       if (event.key !== "Enter" && event.key !== " ") return
       event.preventDefault()
       open()
     }
-
     return (
       <>
-        <Show when={report()}>
-          {(report) => (
-            <div
-              data-slot="session-timeline-notice"
-              data-wake="true"
-              data-outcome={report().outcome}
-              class={`w-full ${props.grouped ? "" : padding()}`}
+        {report && (
+          <div
+            data-slot="session-timeline-notice"
+            data-wake="true"
+            data-outcome={report.outcome}
+            className={`w-full ${props.grouped ? "" : padding()}`}
+          >
+            <BasicTool
+              icon={report.icon}
+              hasContent
+              compact
+              rail={false}
+              defaultOpen={false}
+              open={input.disclosure.value(props.messageID)}
+              onOpenChange={(open) => input.disclosure.set(props.messageID, open)}
+              trigger={{
+                title: report.title,
+                titleClass: outcomeNoticeColor(report.outcome),
+                subtitle: report.subtitle,
+              }}
+              onSubtitleClick={clickable ? open : undefined}
             >
-              <BasicTool
-                icon={report().icon}
-                hasContent
-                compact
-                rail={false}
-                defaultOpen={false}
-                open={input.disclosure.value(props.messageID)}
-                onOpenChange={(open) => input.disclosure.set(props.messageID, open)}
-                trigger={{
-                  title: report().title,
-                  titleClass: outcomeNoticeColor(report().outcome),
-                  subtitle: report().subtitle,
-                }}
-                onSubtitleClick={clickable() ? open : undefined}
-              >
-                <ConsoleOutput command={report().command} output={report().output} />
-              </BasicTool>
+              <ConsoleOutput command={report.command} output={report.output} />
+            </BasicTool>
+          </div>
+        )}
+        {compaction && (
+          <div data-slot="session-turn-message-container" className={`w-full ${inset()}`}>
+            <div data-slot="session-turn-compaction">
+              <SessionCompactionMessage message={compaction} error={compactionError} />
             </div>
-          )}
-        </Show>
-        <Show when={compaction()}>
-          {(message) => (
-            <div data-slot="session-turn-message-container" class={`w-full ${inset()}`}>
-              <div data-slot="session-turn-compaction">
-                <SessionCompactionMessage message={message()} error={compactionError()} />
+          </div>
+        )}
+        {moved ? (
+          <div data-slot="session-timeline-notice" data-type="location-switched" className={`w-full py-2 ${inset()}`}>
+            <TimelineSeparator
+              label={i18n.t("ui.sessionTimeline.notice.movedTo")}
+              value={moved.location.directory}
+              tooltip={i18n.t("ui.sessionTimeline.notice.movedTooltip")}
+            />
+          </div>
+        ) : model ? (
+          <div data-slot="session-timeline-notice" data-type="model-switched" className={`w-full py-2 ${inset()}`}>
+            <TimelineSeparator label={model.label} providerID={model.providerID} variant={model.variant} />
+          </div>
+        ) : (
+          content &&
+          (content.items?.length ? (
+            <div data-slot="session-timeline-notice" className={`w-full py-1 ${inset()}`}>
+              <div className="flex min-h-5 min-w-0 items-center gap-2 overflow-hidden">
+                <bdi
+                  dir="auto"
+                  className="shrink-0 text-[15px] font-[530] leading-text-compact tracking-[-0.04px] text-v2-text-text-faint"
+                >
+                  {content.label}
+                </bdi>
+                {content.items.map((item) => (
+                  <bdi
+                    dir="auto"
+                    className="min-w-0 truncate text-[15px] font-[400] leading-text-compact tracking-[-0.04px] text-v2-text-text-faint"
+                  >
+                    {item}
+                  </bdi>
+                ))}
               </div>
             </div>
-          )}
-        </Show>
-        <Show
-          when={moved()}
-          fallback={
-            <Show
-              when={model()}
-              fallback={
-                <Show when={content()}>
-                  {(content) => (
-                    <Show
-                      when={content().items?.length}
-                      fallback={
-                        <Dynamic
-                          component={href() ? "a" : "div"}
-                          data-slot="session-timeline-notice"
-                          data-outcome={content().outcome}
-                          class={`block w-full truncate ${props.grouped ? "py-1" : "pt-3 pb-1"} text-13-regular leading-text-compact text-v2-text-text-faint ${inset()}`}
-                          classList={{ "cursor-pointer hover:text-v2-text-text-base": clickable() }}
-                          href={href()}
-                          role={clickable() && !href() ? (shellID() ? "button" : "link") : undefined}
-                          tabIndex={clickable() && !href() ? 0 : undefined}
-                          onClick={navigate}
-                          onKeyDown={navigateKey}
-                        >
-                          <Show when={content().icon}>
-                            {(icon) => (
-                              <Icon
-                                name={icon()}
-                                size="normal"
-                                class={`inline-block align-top me-1.5 ${outcomeNoticeColor(content().outcome)}`}
-                              />
-                            )}
-                          </Show>
-                          <bdi
-                            dir="auto"
-                            class={`font-[530] ${outcomeNoticeColor(content().outcome)}`}
-                            classList={{ "text-v2-text-text-faint": message()?.type === "agent-switched" }}
-                          >
-                            {content().label}
-                          </bdi>
-                          <Show when={content().data}>
-                            {(data) => (
-                              <span classList={{ "ms-2": message()?.type === "agent-switched" }}>
-                                <Show when={message()?.type !== "agent-switched"}>{" · "}</Show>
-                                <bdi dir="auto">{data()}</bdi>
-                              </span>
-                            )}
-                          </Show>
-                        </Dynamic>
-                      }
-                    >
-                      <div data-slot="session-timeline-notice" class={`w-full py-1 ${inset()}`}>
-                        <div class="flex min-h-5 min-w-0 items-center gap-2 overflow-hidden">
-                          <bdi
-                            dir="auto"
-                            class="shrink-0 text-[15px] font-[530] leading-text-compact tracking-[-0.04px] text-v2-text-text-faint"
-                          >
-                            {content().label}
-                          </bdi>
-                          <For each={content().items}>
-                            {(item) => (
-                              <bdi
-                                dir="auto"
-                                class="min-w-0 truncate text-[15px] font-[400] leading-text-compact tracking-[-0.04px] text-v2-text-text-faint"
-                              >
-                                {item}
-                              </bdi>
-                            )}
-                          </For>
-                        </div>
-                      </div>
-                    </Show>
-                  )}
-                </Show>
-              }
-            >
-              {(model) => (
-                <div data-slot="session-timeline-notice" data-type="model-switched" class={`w-full py-2 ${inset()}`}>
-                  <TimelineSeparator label={model().label} providerID={model().providerID} variant={model().variant} />
-                </div>
-              )}
-            </Show>
-          }
-        >
-          {(message) => (
-            <div data-slot="session-timeline-notice" data-type="location-switched" class={`w-full py-2 ${inset()}`}>
-              <TimelineSeparator
-                label={i18n.t("ui.sessionTimeline.notice.movedTo")}
-                value={message().location.directory}
-                tooltip={i18n.t("ui.sessionTimeline.notice.movedTooltip")}
-              />
-            </div>
-          )}
-        </Show>
+          ) : (
+            createElement(
+              href ? "a" : "div",
+              {
+                "data-slot": "session-timeline-notice",
+                "data-outcome": content.outcome,
+                class: `block w-full truncate ${props.grouped ? "py-1" : "pt-3 pb-1"} text-13-regular leading-text-compact text-v2-text-text-faint ${inset()}`,
+                classList: {
+                  "cursor-pointer hover:text-v2-text-text-base": clickable,
+                },
+                href: href,
+                role: clickable && !href ? (shellID ? "button" : "link") : undefined,
+                tabIndex: clickable && !href ? 0 : undefined,
+                onClick: navigate,
+                onKeyDown: navigateKey,
+              },
+              <>
+                {content.icon && (
+                  <Icon
+                    name={content.icon}
+                    size="normal"
+                    className={`inline-block align-top me-1.5 ${outcomeNoticeColor(content.outcome)}`}
+                  />
+                )}
+                <bdi
+                  dir="auto"
+                  className={`font-[530] ${outcomeNoticeColor(content.outcome)}`}
+                  className={clsx({
+                    "text-v2-text-text-faint": message?.type === "agent-switched",
+                  })}
+                >
+                  {content.label}
+                </bdi>
+                {content.data && (
+                  <span
+                    className={clsx({
+                      "ms-2": message?.type === "agent-switched",
+                    })}
+                  >
+                    {message?.type !== "agent-switched" && " · "}
+                    <bdi dir="auto">{content.data}</bdi>
+                  </span>
+                )}
+              </>,
+            )
+          ))
+        )}
       </>
     )
   }
-
   function Shell(props: { messageID: string; grouped?: boolean; onSizeChange?: () => void }) {
-    const message = createMemo(() => {
+    const message = useMemo(() => {
       const value = input.projection.messageByID().get(props.messageID)
-
       return value?.type === "shell" ? value : undefined
-    })
-
-    const defaultOpen = createMemo(() => {
+    }, [])
+    const defaultOpen = useMemo(() => {
       if (!input.timelineDetail) return input.shellToolDefaultOpen()
-
       return input.timelineDetail().shell.details === "expanded"
-    })
+    }, [])
 
     // A hidden shell placement removes the row outright; a failed command must not resurface its own text.
-    const hidden = createMemo(() => input.timelineDetail?.().shell.placement === "hidden")
-
+    const hidden = useMemo(() => input.timelineDetail?.().shell.placement === "hidden", [])
     return (
-      <Show when={hidden() ? undefined : message()}>
-        {(message) => (
-          <div data-slot="session-turn-message-container" class={`w-full ${props.grouped ? "" : padding()}`}>
-            <SessionShellMessage
-              message={message()}
-              defaultOpen={defaultOpen()}
-              open={input.disclosure.value(message().id) ?? (input.timelineDetail ? defaultOpen() : undefined)}
-              onOpenChange={(open) => input.disclosure.set(message().id, open)}
-              onContentRendered={props.onSizeChange}
-            />
-          </div>
-        )}
-      </Show>
+      (hidden ? undefined : message) && (
+        <div data-slot="session-turn-message-container" className={`w-full ${props.grouped ? "" : padding()}`}>
+          <SessionShellMessage
+            message={hidden ? undefined : message}
+            defaultOpen={defaultOpen}
+            open={
+              input.disclosure.value((hidden ? undefined : message).id) ??
+              (input.timelineDetail ? defaultOpen : undefined)
+            }
+            onOpenChange={(open) => input.disclosure.set((hidden ? undefined : message).id, open)}
+            onContentRendered={props.onSizeChange}
+          />
+        </div>
+      )
     )
   }
-
   function TurnDiff(props: { row: TimelineRow.TurnDiff; onSizeChange?: () => void }) {
     const render = ToolRegistry.render("patch") ?? GenericTool
     // Until the diff loads, list the paths the turn's steps recorded, without change counts.
-    const turn = () => ({ sessionID: input.sessionID(), from: props.row.from })
+    const turn = () => ({
+      sessionID: input.sessionID(),
+      from: props.row.from,
+    })
     const diffs = () => data.turnDiff?.get(turn())
     const paths = () => diffs()?.map((diff) => diff.file) ?? props.row.files
     const showAllKey = () => `turn-diff:${props.row.messageID}`
@@ -1026,42 +910,42 @@ export function createSessionTimelineRowRenderer(input: {
     const limit = <T,>(items: readonly T[]) => (showAll() ? items : items.slice(0, turnDiffFileLimit))
     const overflow = () => paths().length > turnDiffFileLimit
     const fileKey = (path: string) => `turn-diff:${props.row.messageID}:file:${path}`
-
-    createEffect(() => data.turnDiff?.load(turn()))
-
+    useEffect(() => data.turnDiff?.load(turn()), [])
     return (
-      <Show when={data.turnDiff && paths().length > 0}>
-        <div data-slot="session-turn-diffs" class="flex flex-col gap-2 pt-4">
-          <div class="flex h-6 min-w-0 items-center gap-2">
-            <span class="text-14-medium text-v2-text-text-base tabular-nums">
+      data.turnDiff &&
+      paths().length > 0 && (
+        <div data-slot="session-turn-diffs" className="flex flex-col gap-2 pt-4">
+          <div className="flex h-6 min-w-0 items-center gap-2">
+            <span className="text-14-medium text-v2-text-text-base tabular-nums">
               {i18n.plural("ui.sessionTurn.diffs.changed", paths().length)}
             </span>
             <DiffChanges changes={[...(diffs() ?? props.row.stats)]} />
-            <Show when={overflow()}>
+            {overflow() && (
               <button
                 type="button"
-                class="ml-auto text-14-regular text-v2-text-text-accent"
+                className="ml-auto text-14-regular text-v2-text-text-accent"
                 onClick={() => input.disclosure.set(showAllKey(), !showAll())}
               >
                 {showAll() ? i18n.t("ui.sessionTurn.diffs.showLess") : i18n.t("ui.sessionTurn.diffs.showAll")}
               </button>
-            </Show>
+            )}
           </div>
-          <Dynamic
-            component={render}
-            tool="patch"
-            input={{}}
-            metadata={{ files: limit(diffs() ?? []) }}
-            pendingFiles={diffs() ? undefined : limit(props.row.files)}
-            status="completed"
-            fileOpen={(path: string) => input.disclosure.value(fileKey(path))}
-            onFileOpenChange={(path: string, open: boolean) => input.disclosure.set(fileKey(path), open)}
-            deferContent
-            virtualizeDiff={false}
-            onContentRendered={props.onSizeChange}
-          />
+          {createElement(render, {
+            tool: "patch",
+            input: {},
+            metadata: {
+              files: limit(diffs() ?? []),
+            },
+            pendingFiles: diffs() ? undefined : limit(props.row.files),
+            status: "completed",
+            fileOpen: (path: string) => input.disclosure.value(fileKey(path)),
+            onFileOpenChange: (path: string, open: boolean) => input.disclosure.set(fileKey(path), open),
+            deferContent: "",
+            virtualizeDiff: false,
+            onContentRendered: props.onSizeChange,
+          })}
         </div>
-      </Show>
+      )
     )
   }
 
@@ -1071,130 +955,119 @@ export function createSessionTimelineRowRenderer(input: {
     const joined = run(props.messageID)
     springStyle(
       () => element,
-      () => ({ height: joined()?.above ? 4 : 16 }),
+      () => ({
+        height: joined()?.above ? 4 : 16,
+      }),
       (el, value) => {
         el.style.height = `${value.height}px`
       },
       // Closing up as a message joins is instant; the joining message grows in instead.
-      { ...userRunSpring, snap: () => !!joined()?.above },
+      {
+        ...userRunSpring,
+        snap: () => !!joined()?.above,
+      },
     )
-
     return (
       <div
         ref={element}
         data-timeline-row="TurnGap"
         aria-hidden="true"
-        style={{ height: untrack(joined)?.above ? "4px" : "16px" }}
+        style={{
+          height: joined?.above ? "4px" : "16px",
+        }}
       />
     )
   }
-
   const render = (row: Accessor<TimelineRow.TimelineRow>, onSizeChange?: () => void) => {
     if (Predicate.isTagged(row(), "TurnGap")) return <TurnGap messageID={row().userMessageID} />
 
     // The host owns live status and renders this slot itself.
     if (Predicate.isTagged(row(), "Activity")) return null
-
     if (Predicate.isTagged(row(), "UserMessage")) {
       const current = () => {
         const value = row()
-
         if (!Predicate.isTagged(value, "UserMessage")) throw new Error("Expected a user-message timeline row")
-
         return value
       }
-
-      const message = createMemo(() => {
+      const message = useMemo(() => {
         const value = input.projection.messageByID().get(current().userMessageID)
-
         return value?.type === "user" ? value : undefined
-      })
-
-      const context = createMemo(() => input.projection.userContextByID().get(current().userMessageID))
-      const previous = createMemo(() => input.projection.previousSelectionByID().get(current().userMessageID))
+      }, [])
+      const context = useMemo(() => input.projection.userContextByID().get(current().userMessageID), [])
+      const previous = useMemo(() => input.projection.previousSelectionByID().get(current().userMessageID), [])
       const joined = run(current().userMessageID)
       const grow = arriving(current().userMessageID)
-
       return (
         <Frame row={current()} grow={grow}>
-          <Show when={message()}>
-            {(message) => {
-              const presentation = () => input.presentation(message())
-
+          {message &&
+            (() => {
+              const presentation = () => input.presentation(message)
               return (
-                <div data-slot="session-turn-message-container" class={`w-full ${padding()}`}>
+                <div data-slot="session-turn-message-container" className={`w-full ${padding()}`}>
                   <div data-slot="session-turn-message-content" aria-live="off">
                     <SessionUserMessage
                       sessionID={input.sessionID()}
-                      message={message()}
+                      message={message}
                       displayText={presentation()?.displayText}
                       comments={presentation()?.comments}
                       references={presentation()?.references}
                       voice={presentation()?.voice}
-                      historicalAgent={context()?.agent ?? ""}
-                      historicalModel={context()?.model ?? { id: "", providerID: "" }}
-                      previousSelection={previous()}
+                      historicalAgent={context?.agent ?? ""}
+                      historicalModel={
+                        context?.model ?? {
+                          id: "",
+                          providerID: "",
+                        }
+                      }
+                      previousSelection={previous}
                       actions={input.actions}
                       run={joined()}
                       fold={input.foldUserMessages?.()}
-                      expanded={input.disclosure.value(`user-expanded:${message().id}`)}
-                      onExpandedChange={(open) => input.disclosure.set(`user-expanded:${message().id}`, open)}
+                      expanded={input.disclosure.value(`user-expanded:${message.id}`)}
+                      onExpandedChange={(open) => input.disclosure.set(`user-expanded:${message.id}`, open)}
                     />
                   </div>
                 </div>
               )
-            }}
-          </Show>
+            })()}
         </Frame>
       )
     }
-
     if (Predicate.isTagged(row(), "Shell")) {
       const current = () => {
         const value = row()
-
         if (!Predicate.isTagged(value, "Shell")) throw new Error("Expected a shell timeline row")
-
         return value
       }
-
       return (
         <Frame row={current()}>
           <Shell messageID={current().messageID} />
         </Frame>
       )
     }
-
     if (Predicate.isTagged(row(), "Notice")) {
       const current = () => {
         const value = row()
-
         if (!Predicate.isTagged(value, "Notice")) throw new Error("Expected a notice timeline row")
-
         return value
       }
-
       return (
         <Frame row={current()}>
           <Notice messageID={current().messageID} wake={current().userMessageID === current().messageID} />
         </Frame>
       )
     }
-
     if (Predicate.isTagged(row(), "TurnDivider")) {
       const current = () => {
         const value = row()
-
         if (!Predicate.isTagged(value, "TurnDivider")) throw new Error("Expected a turn-divider timeline row")
-
         return value
       }
-
       return (
         <Frame row={current()}>
-          <div data-slot="session-turn-message-container" class={`w-full ${padding()}`}>
+          <div data-slot="session-turn-message-container" className={`w-full ${padding()}`}>
             <div data-slot="session-turn-compaction">
-              <div class="py-2">
+              <div className="py-2">
                 <TimelineSeparator label={i18n.t("ui.message.interrupted")} />
               </div>
             </div>
@@ -1202,19 +1075,15 @@ export function createSessionTimelineRowRenderer(input: {
         </Frame>
       )
     }
-
     if (Predicate.isTagged(row(), "CompactionQueued")) {
       const current = () => {
         const value = row()
-
         if (!Predicate.isTagged(value, "CompactionQueued")) throw new Error("Expected a queued-compaction timeline row")
-
         return value
       }
-
       return (
         <Frame row={current()}>
-          <div data-slot="session-turn-message-container" class={`w-full ${padding()}`}>
+          <div data-slot="session-turn-message-container" className={`w-full ${padding()}`}>
             <div data-slot="session-turn-compaction">
               <SessionCompactionQueued />
             </div>
@@ -1222,22 +1091,18 @@ export function createSessionTimelineRowRenderer(input: {
         </Frame>
       )
     }
-
     if (Predicate.isTagged(row(), "AssistantPart")) {
       const current = () => {
         const value = row()
-
         if (!Predicate.isTagged(value, "AssistantPart")) throw new Error("Expected an assistant-part timeline row")
-
         return value
       }
 
       // Construct once per row key, not inside JSX that reruns when group refs change.
       const content = renderAssistant(current, onSizeChange)
-
       return (
         <Frame row={current()}>
-          <div data-slot="session-turn-message-container" class={`w-full ${padding()}`}>
+          <div data-slot="session-turn-message-container" className={`w-full ${padding()}`}>
             <div data-slot="session-turn-assistant-content" aria-hidden={phase(current().userMessageID).live}>
               {content}
             </div>
@@ -1245,132 +1110,123 @@ export function createSessionTimelineRowRenderer(input: {
         </Frame>
       )
     }
-
     if (Predicate.isTagged(row(), "Thinking")) {
       const current = () => {
         const value = row()
-
         if (!Predicate.isTagged(value, "Thinking")) throw new Error("Expected a thinking timeline row")
-
         return value
       }
-
-      const content = createMemo(() => {
+      const content = useMemo(() => {
         const ref = current().ref
         const content = Timeline.resolveContent(input.projection.messageByID().get(ref.messageID), ref.partID)
-
         return content?.type === "reasoning" ? content : undefined
-      })
-
+      }, [])
       return (
         <Frame row={current()}>
-          <div data-slot="session-turn-message-container" class={`w-full ${padding()}`}>
+          <div data-slot="session-turn-message-container" className={`w-full ${padding()}`}>
             <div data-slot="session-turn-thinking-row">
-              <Show when={content()}>
-                {(content) => (
-                  <AssistantReasoningContent
-                    id={current().ref.partID}
-                    content={content()}
-                    streaming
-                    defaultOpen={
-                      input.timelineDetail
-                        ? input.timelineDetail().thinking.details === "expanded"
-                        : input.reasoningMode() === "full"
-                    }
-                    open={
-                      input.disclosure.value(current().ref.partID) ??
-                      (input.timelineDetail ? input.timelineDetail().thinking.details === "expanded" : undefined)
-                    }
-                    onOpenChange={(open) => input.disclosure.set(current().ref.partID, open)}
-                    onContentRendered={onSizeChange}
-                  />
-                )}
-              </Show>
+              {content && (
+                <AssistantReasoningContent
+                  id={current().ref.partID}
+                  content={content}
+                  streaming
+                  defaultOpen={
+                    input.timelineDetail
+                      ? input.timelineDetail().thinking.details === "expanded"
+                      : input.reasoningMode() === "full"
+                  }
+                  open={
+                    input.disclosure.value(current().ref.partID) ??
+                    (input.timelineDetail ? input.timelineDetail().thinking.details === "expanded" : undefined)
+                  }
+                  onOpenChange={(open) => input.disclosure.set(current().ref.partID, open)}
+                  onContentRendered={onSizeChange}
+                />
+              )}
             </div>
           </div>
         </Frame>
       )
     }
-
     if (Predicate.isTagged(row(), "TurnDiff")) {
       const current = () => {
         const value = row()
-
         if (!Predicate.isTagged(value, "TurnDiff")) throw new Error("Expected a turn-diff timeline row")
-
         return value
       }
-
       return (
         <Frame row={current()}>
-          <div data-slot="session-turn-message-container" class={`w-full ${padding()}`}>
+          <div data-slot="session-turn-message-container" className={`w-full ${padding()}`}>
             <TurnDiff row={current()} onSizeChange={onSizeChange} />
           </div>
         </Frame>
       )
     }
-
     if (Predicate.isTagged(row(), "Retry")) {
       const current = () => {
         const value = row()
-
         if (!Predicate.isTagged(value, "Retry")) throw new Error("Expected a retry timeline row")
-
         return value
       }
-
       return (
         <Frame row={current()}>
-          <div data-slot="session-turn-message-container" class={`w-full ${padding()}`}>
+          <div data-slot="session-turn-message-container" className={`w-full ${padding()}`}>
             <SessionRetry
-              status={{ type: "retry", attempt: current().attempt, message: current().message, next: current().next }}
+              status={{
+                type: "retry",
+                attempt: current().attempt,
+                message: current().message,
+                next: current().next,
+              }}
               show={input.projection.activeMessageID() === current().userMessageID}
             />
           </div>
         </Frame>
       )
     }
-
     const current = () => {
       const value = row()
-
       if (!Predicate.isTagged(value, "Error")) throw new Error("Expected an error timeline row")
-
       return value
     }
-
-    const usageLimit = createMemo(() => {
+    const usageLimit = useMemo(() => {
       const kind = current().kind
-
       if (kind !== "free-limit" && kind !== "go-limit") return
-
       const keys =
         kind === "go-limit"
-          ? ({ title: "ui.sessionTurn.goLimit.title", lineReset: "ui.sessionTurn.goLimit.lineReset" } as const)
-          : ({ title: "ui.sessionTurn.freeLimit.title", lineReset: "ui.sessionTurn.freeLimit.lineReset" } as const)
-
+          ? ({
+              title: "ui.sessionTurn.goLimit.title",
+              lineReset: "ui.sessionTurn.goLimit.lineReset",
+            } as const)
+          : ({
+              title: "ui.sessionTurn.freeLimit.title",
+              lineReset: "ui.sessionTurn.freeLimit.lineReset",
+            } as const)
       const at = current().resetAt
-
       if (at === undefined || !Number.isFinite(at) || Number.isNaN(new Date(at).getTime())) return i18n.t(keys.title)
-
       const now = Date.now()
       const sameDay = new Date(at).toDateString() === new Date(now).toDateString() && at - now < 86_400_000
-
       const time = new Intl.DateTimeFormat(
         i18n.locale(),
-        sameDay ? { timeStyle: "short" } : { dateStyle: "medium", timeStyle: "short" },
+        sameDay
+          ? {
+              timeStyle: "short",
+            }
+          : {
+              dateStyle: "medium",
+              timeStyle: "short",
+            },
       ).format(at)
-
-      return i18n.t(keys.lineReset, { time })
-    })
+      return i18n.t(keys.lineReset, {
+        time,
+      })
+    }, [])
 
     // A budget pauses paid models, or only the ones it covers, until it resets at the start of a month.
-    const budgetLimit = createMemo(() => {
+    const budgetLimit = useMemo(() => {
       const kind = current().kind
-
       if (kind !== "budget-limit" && kind !== "model-budget-limit") return
       const at = current().resetAt
-
       const time =
         at === undefined
           ? undefined
@@ -1381,104 +1237,86 @@ export function createSessionTimelineRowRenderer(input: {
               minute: "2-digit",
               timeZoneName: "shortOffset",
             }).format(at)
-
       if (kind === "budget-limit")
         return {
           text: time
-            ? i18n.t("ui.sessionTurn.budgetLimit.all", { time })
+            ? i18n.t("ui.sessionTurn.budgetLimit.all", {
+                time,
+              })
             : i18n.t("ui.sessionTurn.budgetLimit.allUntilReset"),
           action: i18n.t("ui.sessionTurn.budgetLimit.useFreeModel"),
         }
-
       return {
         text: time
-          ? i18n.t("ui.sessionTurn.budgetLimit.models", { time })
+          ? i18n.t("ui.sessionTurn.budgetLimit.models", {
+              time,
+            })
           : i18n.t("ui.sessionTurn.budgetLimit.modelsUntilReset"),
         action: i18n.t("ui.sessionTurn.budgetLimit.switchModel"),
       }
-    })
-
+    }, [])
     return (
       <Frame row={current()}>
-        <div data-slot="session-turn-message-container" class={`w-full ${padding()}`}>
-          <Switch fallback={<SessionError message={current().text} />}>
-            <Match when={budgetLimit()}>
-              {(notice) => (
+        <div data-slot="session-turn-message-container" className={`w-full ${padding()}`}>
+          {budgetLimit
+            ? (notice) => (
                 <div
                   role="status"
-                  class="text-[15px] font-[400] leading-text-compact tracking-[-0.04px] text-v2-text-text-muted"
+                  className="text-[15px] font-[400] leading-text-compact tracking-[-0.04px] text-v2-text-text-muted"
                 >
                   {notice().text}
-                  <Show when={input.actions?.chooseModel}>
-                    {(choose) => (
-                      <>
-                        <span aria-hidden="true">{" · "}</span>
-                        <button
-                          type="button"
-                          class="font-[530] text-v2-text-text-base hover:underline focus-visible:underline focus-visible:outline-none"
-                          onClick={() => choose()()}
-                        >
-                          {notice().action}
-                        </button>
-                      </>
-                    )}
-                  </Show>
+                  {input.actions?.chooseModel && (
+                    <>
+                      <span aria-hidden="true">{" · "}</span>
+                      <button
+                        type="button"
+                        className="font-[530] text-v2-text-text-base hover:underline focus-visible:underline focus-visible:outline-none"
+                        onClick={() => (input.actions?.chooseModel)()}
+                      >
+                        {notice().action}
+                      </button>
+                    </>
+                  )}
                 </div>
-              )}
-            </Match>
-            <Match when={usageLimit()}>
-              {(text) => (
-                <div
-                  role="status"
-                  class="text-[15px] font-[400] leading-text-compact tracking-[-0.04px] text-v2-text-text-muted"
-                >
-                  {text()}
-                </div>
-              )}
-            </Match>
-          </Switch>
+              )
+            : usageLimit
+              ? (text) => (
+                  <div
+                    role="status"
+                    className="text-[15px] font-[400] leading-text-compact tracking-[-0.04px] text-v2-text-text-muted"
+                  >
+                    {text()}
+                  </div>
+                )
+              : null}
         </div>
       </Frame>
     )
   }
-
   function Row(props: { row: Accessor<TimelineRow.TimelineRow>; onSizeChange?: () => void }) {
-    return (
-      <Show when={TimelineRow.key(props.row())} keyed>
-        {(_key) => render(props.row, props.onSizeChange)}
-      </Show>
-    )
+    return TimelineRow.key(props.row()) && render(props.row, props.onSizeChange)
   }
-
-  return { Row }
+  return {
+    Row,
+  }
 }
-
 function capitalizeAgent(agent: string) {
   return agent.slice(0, 1).toUpperCase() + agent.slice(1)
 }
-
 function outcomeNoticeIcon(outcome: Outcome) {
   if (outcome === "error") return "warning"
-
   if (outcome === "cancelled") return "circle-ban-sign"
 }
-
 function outcomeNoticeColor(outcome: Outcome | undefined) {
   if (!outcome) return ""
-
   if (outcome === "error") return "text-v2-state-fg-danger"
-
   if (outcome === "cancelled")
     return "text-[var(--v2-yellow-900)] [[data-color-scheme=dark]_&]:text-v2-state-fg-warning"
-
   return "text-v2-text-text-code-accent"
 }
-
 function outcomeNoticeKey(state: string | undefined) {
   if (state === "error") return "ui.sessionTimeline.notice.failed"
-
   if (state === "cancelled") return "ui.sessionTimeline.notice.cancelled"
-
   return "ui.sessionTimeline.notice.finished"
 }
 
@@ -1488,7 +1326,6 @@ function outcomeNoticeKey(state: string | undefined) {
 function noticeBody(message: { text?: string }) {
   const raw = message.text?.trim() ?? ""
   const match = /^<(shell|subagent)\b(?:\s+[\w-]+="[^"]*")*\s*>([\s\S]*)<\/\1>$/.exec(raw)
-
   return (match?.[2] ?? raw).trim()
 }
 
@@ -1496,7 +1333,10 @@ function noticeBody(message: { text?: string }) {
     place and fades in, so a message joins the timeline instead of appearing. */
 function growIn(el: HTMLElement) {
   if (prefersReducedMotion()) return
-  const spring = Spring.fromDuration(0, { duration: 0.24, bounce: 0 })
+  const spring = Spring.fromDuration(0, {
+    duration: 0.24,
+    bounce: 0,
+  })
   const content = el.firstElementChild
   let natural = 0
   el.style.height = "0px"
@@ -1505,8 +1345,12 @@ function growIn(el: HTMLElement) {
 
   // The slide eases in with the height rather than racing it, so the text lands as the row finishes opening
   // instead of fading up inside a clipped edge.
-  if (content instanceof HTMLElement) enter(content, { y: 6, duration: 260, easing: "cubic-bezier(0.4, 0, 0.2, 1)" })
-
+  if (content instanceof HTMLElement)
+    enter(content, {
+      y: 6,
+      duration: 260,
+      easing: "cubic-bezier(0.4, 0, 0.2, 1)",
+    })
   const remove = frameLoop.addMeasured(
     () => {
       natural = content instanceof HTMLElement ? content.offsetHeight : 0
@@ -1515,20 +1359,17 @@ function growIn(el: HTMLElement) {
       if (!el.isConnected) return true
       spring.set(natural)
       const height = spring.step(dt)
-
       if (!spring.resting) {
         el.style.height = `${height}px`
-
         return true
       }
-
       el.style.height = ""
       el.style.overflow = ""
       el.toggleAttribute("data-timeline-grow", false)
-
       return false
     },
   )
-
-  onCleanup(remove)
+  useEffect(() => {
+    return remove
+  }, [])
 }

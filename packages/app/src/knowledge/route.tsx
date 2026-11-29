@@ -1,4 +1,5 @@
-import { createMemo, Show } from "solid-js"
+/** @jsxImportSource react */
+import { useMemo } from "react"
 import { ServerProvider } from "@/runtime/server/current"
 import { useServers } from "@/runtime/server/registry"
 import { WorkspaceProvider } from "./workspace/context"
@@ -13,17 +14,14 @@ import { WorkspaceScreen } from "./workspace/screen"
  */
 export function KnowledgeScreen() {
   const servers = useServers()
-  const connection = createMemo(() => servers.list[0])
-
-  return (
-    <Show when={connection()} keyed fallback={<div class="min-h-0 flex-1" aria-busy="true" />}>
-      {(conn) => (
-        <ServerProvider conn={conn}>
-          <WorkspaceProvider>
-            <WorkspaceScreen />
-          </WorkspaceProvider>
-        </ServerProvider>
-      )}
-    </Show>
+  const connection = useMemo(() => servers.list[0], [])
+  return connection ? (
+    <ServerProvider conn={connection}>
+      <WorkspaceProvider>
+        <WorkspaceScreen />
+      </WorkspaceProvider>
+    </ServerProvider>
+  ) : (
+    <div className="min-h-0 flex-1" aria-busy="true" />
   )
 }

@@ -1,17 +1,7 @@
-import {
-  batch,
-  createMemo,
-  createSignal,
-  lazy,
-  on,
-  onCleanup,
-  Show,
-  Suspense,
-  untrack,
-  type ParentProps,
-  type Signal,
-} from "solid-js"
-import { createStore, produce, unwrap } from "solid-js/store"
+/** @jsxImportSource react */
+import { Suspense, lazy, useMemo } from "react"
+import { ParentProps } from "@aicraft/ui/react"
+import { createStore } from "@aicraft/ui/react"
 import { Icon } from "@aicraft/ui/icon"
 import { encodeFilePath, getFilename } from "@aicraft/util/path"
 import {
@@ -34,15 +24,9 @@ import {
 import { artifactKind } from "@aicraft/util/artifact"
 import { uuid } from "@aicraft/util/uuid"
 import { resolveArtifactPath } from "./artifact"
-import { FileContext, type FileShared } from "./context"
+import { type FileShared } from "./context"
 import type { OpenApp } from "./apps"
-import {
-  FileTree,
-  OpenInApp,
-  type FileListProps,
-  type FileTreeProps,
-  type OpenInAppProps,
-} from "@aicraft/aix/gui/file"
+import { FileTree, OpenInApp, type FileListProps, type FileTreeProps, type OpenInAppProps } from "@aicraft/aix/gui/file"
 import type File from "./index"
 import { FileVisual } from "./label"
 import {
@@ -73,28 +57,30 @@ import tabStyles from "./tabs.css?inline"
 import { onIdle, BuiltinPanel, BuiltinSlot, type BuiltinPanelTab } from "@aicraft/aix/gui/builtin"
 import { Browser } from "@aicraft/aix/gui/browser"
 import { Changes } from "@aicraft/aix/gui/review"
-
 const OPEN = "open"
-
 const isLauncher = (id: string) => id === OPEN || id.startsWith(`${OPEN}:`)
-
 const GROUP = "browser"
-
 const TABPANEL = "session-side-panel-file-browser-tabpanel"
-
 const HANDOFF_SESSIONS = 40
-
 const DEFAULT_LINE_HEIGHT = 24
-
-type Handoff = { sessions: Record<string, Record<string, LineRange | null>> }
-
-type StyleLoad = { loaded?: Promise<void> }
+type Handoff = {
+  sessions: Record<string, Record<string, LineRange | null>>
+}
+type StyleLoad = {
+  loaded?: Promise<void>
+}
 
 /** The pending "Open file" focus request's timeout. */
-type FocusTimer = { handle?: ReturnType<typeof setTimeout> }
+type FocusTimer = {
+  handle?: ReturnType<typeof setTimeout>
+}
 
 /** A link click's work in flight: its controller and timeout, and the screen it was clicked on. */
-type LinkAttempt = { controller: AbortController; timer: ReturnType<typeof setTimeout>; screen: SessionScreen }
+type LinkAttempt = {
+  controller: AbortController
+  timer: ReturnType<typeof setTimeout>
+  screen: SessionScreen
+}
 
 /** One link existence check in flight; `settle` answers the renders waiting on `result`. */
 type LinkCheck = {
@@ -105,19 +91,28 @@ type LinkCheck = {
 }
 
 /** The link existence cache of one screen and server connection, and its checks in flight. */
-type LinkChecks = { state: LinkExistsState; inFlight: Map<number, LinkCheck> }
-
+type LinkChecks = {
+  state: LinkExistsState
+  inFlight: Map<number, LinkCheck>
+}
 const setup: Plugin.Setup<typeof File> = (ctx) => {
   const sessions = ctx.sessions
   const layout = ctx.layout
   const storage = ctx.storage
   const desktop = ctx.desktop
-  const [handoff, setHandoff] = storage.memory<Handoff>("handoff", { initial: { sessions: {} } })
+  const [handoff, setHandoff] = storage.memory<Handoff>("handoff", {
+    initial: {
+      sessions: {},
+    },
+  })
   const preference = desktop ? ctx.stores.app : undefined
-  const [request, setRequest] = createStore<{ app?: OpenApp }>({})
-
-  const [machines, setMachines] = createStore({ linkOpen: createLinkOpenState(), picker: createPickerState() })
-
+  const [request, setRequest] = createStore<{
+    app?: OpenApp
+  }>({})
+  const [machines, setMachines] = createStore({
+    linkOpen: createLinkOpenState(),
+    picker: createPickerState(),
+  })
   const revealListeners = new Map<string, Set<() => void>>()
   const linkAttempts = new Map<number, LinkAttempt>()
   const focusTimer: FocusTimer = {}
@@ -125,42 +120,38 @@ const setup: Plugin.Setup<typeof File> = (ctx) => {
   // Tab objects per session screen, which stays while it routes another session, reused so neither strip updates nor a
   // session switch rebuild a trigger. `close` prunes them.
   const tabs = new WeakMap<SessionScreen, Map<string, BuiltinPanelTab>>()
-
   const tabsOf = (screen: SessionScreen) => {
     const existing = tabs.get(screen)
-
     if (existing) return existing
-
     const created = new Map<string, BuiltinPanelTab>()
-
     tabs.set(screen, created)
-
     return created
   }
 
   // The file tab each session screen last selected, for reloads the side panel does not see.
   const focused = new WeakMap<SessionScreen, string>()
-
   const key = (files: Files, path: string) => `file:${fileTabId(files, path)}`
-
   const active = (session: MountedSession, id: string) => {
     const state = layout.state(`file:${id}`, session)
-
     return state === "active" || state === "visible"
   }
-
   const dispatchPicker = (event: PickerEvent) => {
     // Renders read the filters; a dispatch from one must not subscribe it to every change.
-    const previous = untrack(() => unwrap(machines.picker))
+    const previous = (() => unwrap(machines.picker))()
     const next = transitionPicker(previous, event)
-
     if (next.state !== previous) setMachines(produce((draft) => void (draft.picker = next.state)))
-
     next.effects.forEach((effect) => {
       clearTimeout(focusTimer.handle)
       focusTimer.handle =
         effect.type === "start-focus-timer"
-          ? setTimeout(() => dispatchPicker({ type: "focus.ended", request: effect.request }), effect.timeoutMs)
+          ? setTimeout(
+              () =>
+                dispatchPicker({
+                  type: "focus.ended",
+                  request: effect.request,
+                }),
+              effect.timeoutMs,
+            )
           : undefined
     })
   }
@@ -168,22 +159,21 @@ const setup: Plugin.Setup<typeof File> = (ctx) => {
   // Opens on the session screen, whose file model serves the routed session `session` is.
   const open = (session: MountedSession, path: string, options?: OpenOptions) => {
     const screen = ctx.screen.current()
-
     if (!screen) return
 
     // Not batched: the mobile tab strip must register the new tab before it leaves the browser, or Kobalte falls back
     // to the first tab and reselects it.
     layout.open(key(screen.file, path), session, options)
-    dispatchPicker({ type: "file.opened", sessionKey: session.key })
+    dispatchPicker({
+      type: "file.opened",
+      sessionKey: session.key,
+    })
     void screen.file.sync(path)
   }
-
   const applySelection = (session: MountedSession, files: Files, path: string, selection: LineRange | undefined) => {
     if (!selection || artifactKind(path) !== "text") return
-
     const tabKey = key(files, path)
     const existing = layout.scroll.get(session, tabKey)
-
     files.selection.set(path, selection)
     layout.scroll.set(session, tabKey, {
       x: existing?.x ?? 0,
@@ -194,41 +184,70 @@ const setup: Plugin.Setup<typeof File> = (ctx) => {
 
   // Reuses the selected launcher; otherwise wide screens add another one beside the open tabs, so several can stay
   // open. Narrow screens never store a launcher, so they keep the one.
-  const openPicker = (session: MountedSession, query: string, options?: OpenOptions & { another?: boolean }) => {
+  const openPicker = (
+    session: MountedSession,
+    query: string,
+    options?: OpenOptions & {
+      another?: boolean
+    },
+  ) => {
     const selected = options?.another
       ? undefined
       : layout.stored(session).find((id) => isLauncher(id) && active(session, id))
-
     const narrow = layout.narrow()
     const tab = selected ?? (narrow ? OPEN : `${OPEN}:${uuid()}`)
-
-    batch(() => {
+    ;(() => {
       // Before the tab opens, so selecting the launcher keeps the focus request for its filter input.
       dispatchPicker({
         type: "picker.opened",
         sessionKey: session.key,
         query,
-        target: narrow ? { kind: "mobile" } : { kind: "launcher", tabId: tab },
+        target: narrow
+          ? {
+              kind: "mobile",
+            }
+          : {
+              kind: "launcher",
+              tabId: tab,
+            },
         background: Boolean(options?.background),
       })
-
-      if (selected || narrow) layout.open(`file:${tab}`, session, { tab: "preview", background: options?.background })
-      else layout.open(`file:${tab}`, session, { tab: "select" })
-
+      if (selected || narrow)
+        layout.open(`file:${tab}`, session, {
+          tab: "preview",
+          background: options?.background,
+        })
+      else
+        layout.open(`file:${tab}`, session, {
+          tab: "select",
+        })
       if (!options?.background && narrow && !layout.side.opened(session)) layout.side.toggle(session)
-    })
+    })()
   }
-
   const shared: FileShared = {
     changes: ctx.use(Changes),
     browser: ctx.use(Browser),
     filter: {
       get: (session) => pickerFilterText(machines.picker, session),
-      set: (session, value) => dispatchPicker({ type: "filter.changed", sessionKey: session, text: value }),
+      set: (session, value) =>
+        dispatchPicker({
+          type: "filter.changed",
+          sessionKey: session,
+          text: value,
+        }),
       browsing: (session) => pickerBrowsing(machines.picker, session),
-      setBrowsing: (session, value) => dispatchPicker({ type: "browsing.set", sessionKey: session, browsing: value }),
+      setBrowsing: (session, value) =>
+        dispatchPicker({
+          type: "browsing.set",
+          sessionKey: session,
+          browsing: value,
+        }),
       focusRequest: (view) => pickerFocusRequest(machines.picker, view),
-      focused: (request) => dispatchPicker({ type: "focus.ended", request }),
+      focused: (request) =>
+        dispatchPicker({
+          type: "focus.ended",
+          request,
+        }),
     },
     installed: new Map(),
     app: preference && {
@@ -249,7 +268,6 @@ const setup: Plugin.Setup<typeof File> = (ctx) => {
           delete draft.sessions[session]
           draft.sessions[session] = files
           const keys = Object.keys(draft.sessions)
-
           keys.slice(0, Math.max(0, keys.length - HANDOFF_SESSIONS)).forEach((item) => delete draft.sessions[item])
         }),
     },
@@ -259,10 +277,8 @@ const setup: Plugin.Setup<typeof File> = (ctx) => {
         const set = revealListeners.get(targetKey) ?? new Set()
         set.add(run)
         revealListeners.set(targetKey, set)
-
         return () => {
           set.delete(run)
-
           if (set.size === 0) revealListeners.delete(targetKey)
         }
       },
@@ -273,46 +289,38 @@ const setup: Plugin.Setup<typeof File> = (ctx) => {
     active,
     open,
   }
-
   const FileProvider = (props: ParentProps) => (
     <FileContext.Provider value={shared}>{props.children}</FileContext.Provider>
   )
 
   // Tab trigger styles render with the strip, before any panel chunk loads.
   ctx.add(Style, tabStyles)
-
   const style: StyleLoad = {}
-
   const styled = <T,>(module: Promise<T>) => {
     style.loaded ??= import("./styles").then((css) => void ctx.add(Style, css.default))
-
     return Promise.all([module, style.loaded]).then(([value]) => value)
   }
-
   const FileBrowser = lazy(() => styled(import("./browser")))
   const MobileFiles = lazy(() => styled(import("./mobile")))
   const Tree = lazy(() => styled(import("./pierre-tree")))
   const List = lazy(() => styled(import("./list")))
-
-  onCleanup(
-    onIdle(() => {
+  useEffect(() => {
+    return onIdle(() => {
       void import("./pierre-tree")
       void FileBrowser.preload()
       void Tree.preload()
       void List.preload()
       void import("./resolve-link")
-
       if (layout.narrow()) void MobileFiles.preload()
-    }),
-  )
-
+    })
+  }, [])
   const launcher = (id: string): BuiltinPanelTab => ({
     id,
     get title() {
       return ctx.t("command.open")
     },
     label: () => (
-      <div class="flex items-center gap-1.5">
+      <div className="flex items-center gap-1.5">
         <Icon name="file-tree" size="small" />
         <span>{ctx.t("command.open")}</span>
       </div>
@@ -320,19 +328,22 @@ const setup: Plugin.Setup<typeof File> = (ctx) => {
     draggable: false,
     transient: true,
     group: GROUP,
-    dom: { panel: TABPANEL },
+    dom: {
+      panel: TABPANEL,
+    },
   })
-
   const fileTab = (files: Files, id: string): BuiltinPanelTab => {
     const path = () => fileTabPath(files, id)
     const missing = () => files.missing(path())
-
     return {
       id,
       get title() {
         const name = getFilename(path())
-
-        return missing() ? ctx.t("tab.notFound", { name }) : name
+        return missing()
+          ? ctx.t("tab.notFound", {
+              name,
+            })
+          : name
       },
       label: (state) => <FileVisual path={path()} temporary={state.preview} notFound={missing()} />,
       get missing() {
@@ -344,14 +355,17 @@ const setup: Plugin.Setup<typeof File> = (ctx) => {
       group: GROUP,
       // A gone selection falls back to the first file tab.
       fallback: true,
-      dom: { panel: TABPANEL },
+      dom: {
+        panel: TABPANEL,
+      },
     }
   }
-
   ctx.add(BuiltinPanel, {
     id: "main",
     region: "side",
-    legacy: { "open-file": OPEN },
+    legacy: {
+      "open-file": OPEN,
+    },
     // Older builds stored some files as absolute paths; one file is one tab once the workspace root is known.
     // Resolves the stored URL once and encodes the result, so an encoded name such as a%23b.txt stays one file.
     normalize: (input) =>
@@ -369,39 +383,34 @@ const setup: Plugin.Setup<typeof File> = (ctx) => {
     list(input) {
       return input.open.flatMap((id) => {
         if (!isLauncher(id) && !isFileTab(id)) return []
-
         const cache = tabsOf(input.screen)
         const existing = cache.get(id)
-
         if (existing) return [existing]
-
         const created = isLauncher(id) ? launcher(id) : fileTab(input.screen.file, id)
-
         cache.set(id, created)
-
         return [created]
       })
     },
     close(input) {
       tabs.get(input.screen)?.delete(input.tab.id)
-
       if (isLauncher(input.tab.id))
-        dispatchPicker({ type: "launcher.closed", sessionKey: input.session.key, tabId: input.tab.id })
-
+        dispatchPicker({
+          type: "launcher.closed",
+          sessionKey: input.session.key,
+          tabId: input.tab.id,
+        })
       if (isFileTab(input.tab.id)) input.screen.file.unwatch(fileTabPath(input.screen.file, input.tab.id))
     },
     render: (props) => {
       const panel = usePanel()
-
       return (
         <FileProvider>
           <Suspense>
-            <Show
-              when={panel.placement() === "mobile"}
-              fallback={<FileBrowser tab={() => props.tab} session={props.session} screen={props.screen} />}
-            >
+            {panel.placement() === "mobile" ? (
               <MobileFiles session={props.session} screen={props.screen} />
-            </Show>
+            ) : (
+              <FileBrowser tab={() => props.tab} session={props.session} screen={props.screen} />
+            )}
           </Suspense>
         </FileProvider>
       )
@@ -411,21 +420,22 @@ const setup: Plugin.Setup<typeof File> = (ctx) => {
 
       // A file the user selects on a wide screen is what the narrow-screen view shows too, not the browser. Narrow
       // screens skip this: their side region falls back to a file tab while the launcher opens.
-      if (!input.restored && !layout.narrow()) dispatchPicker({ type: "file.opened", sessionKey: input.session.key })
-
+      if (!input.restored && !layout.narrow())
+        dispatchPicker({
+          type: "file.opened",
+          sessionKey: input.session.key,
+        })
       focused.set(input.screen, input.tab.id)
-      void input.screen.file.sync(fileTabPath(input.screen.file, input.tab.id), { silent: true })
+      void input.screen.file.sync(fileTabPath(input.screen.file, input.tab.id), {
+        silent: true,
+      })
     },
   })
-
   const browse = () => {
     const session = sessions.current()
-
     if (session) openPicker(session, shared.filter.get(session.key))
   }
-
   const mac = /(Mac|iPhone|iPad)/.test(navigator.platform)
-
   ctx.add(
     Command,
     (): Command => ({
@@ -451,40 +461,36 @@ const setup: Plugin.Setup<typeof File> = (ctx) => {
       order: 30,
       run: () => {
         const session = sessions.current()
-
-        if (session) openPicker(session, "", { another: true })
+        if (session)
+          openPicker(session, "", {
+            another: true,
+          })
       },
     }),
   )
-
   const OpenInAppButton = lazy(() => import("./open-in-app"))
-
   const OpenInAppMenuItem = lazy(() =>
-    import("./open-in-app").then((module) => ({ default: module.OpenInAppMenuItem })),
+    import("./open-in-app").then((module) => ({
+      default: module.OpenInAppMenuItem,
+    })),
   )
 
   // How many "Open in" buttons each screen's panel headers show; the tab strip shows its own only while none do.
   const headers = new WeakMap<SessionScreen, Signal<number>>()
-
   const headerButtons = (screen: SessionScreen) => {
     const existing = headers.get(screen)
-
     if (existing) return existing
-
     const created = createSignal(0)
-
     headers.set(screen, created)
-
     return created
   }
-
   if (desktop) {
-    onCleanup(
-      onIdle(() => {
+    useEffect(() => {
+      return onIdle(() => {
         void OpenInAppButton.preload()
         void OpenInAppMenuItem.preload()
-      }),
-    )
+      })
+    }, [])
     ctx.add(BuiltinSlot, {
       at: "session.location.path.menu",
       render: (input) => (
@@ -496,22 +502,21 @@ const setup: Plugin.Setup<typeof File> = (ctx) => {
       ),
     })
   }
-
   ctx.provide(OpenInApp, {
     Button: bindPlugin((props: OpenInAppProps) => {
       const count = headerButtons(props.screen)
-
       count[1]((value) => value + 1)
-      onCleanup(() => count[1]((value) => value - 1))
-
+      useEffect(() => {
+        return () => count[1]((value) => value - 1)
+      }, [])
       return (
-        <Show when={desktop}>
+        desktop && (
           <FileProvider>
             <Suspense>
               <OpenInAppButton session={props.session} screen={props.screen} />
             </Suspense>
           </FileProvider>
-        </Show>
+        )
       )
     }),
   })
@@ -559,16 +564,12 @@ const setup: Plugin.Setup<typeof File> = (ctx) => {
    */
   const resolve = (files: Files, value: string, base?: string) => {
     const root = files.root.replaceAll("\\", "/").replace(/\/+$/, "")
-
     if (/^skill:\/\//i.test(value) || /^[a-z]:\//i.test(value) || value.startsWith("/")) return files.resolve(value)
-
     const relative = resolveArtifactPath(base ?? "", value)
-
     if (relative !== undefined) return files.resolve(relative)
 
     // Climbing past the workspace root: resolve from the referencing folder's absolute location.
     const dir = base ? `${root}/${base.replace(/\/+$/, "")}` : root
-
     return files.resolve(resolveArtifactPath(dir, value) ?? value)
   }
 
@@ -582,28 +583,26 @@ const setup: Plugin.Setup<typeof File> = (ctx) => {
     const session = sessions.current()
     const screen = ctx.screen.current()
     const files = screen?.file
-
     if (ctx.signal.aborted || !session || !screen || !files || (link.session && link.session.key !== session.key))
       return false
-
     const clients = linkChecks.get(screen) ?? new WeakMap<ServerRef["client"], LinkChecks>()
     linkChecks.set(screen, clients)
     const client = session.server.client
-    const checks = clients.get(client) ?? { state: createLinkExistsState(), inFlight: new Map<number, LinkCheck>() }
+    const checks = clients.get(client) ?? {
+      state: createLinkExistsState(),
+      inFlight: new Map<number, LinkCheck>(),
+    }
     clients.set(client, checks)
     const root = files.root
     const cacheKey = JSON.stringify([session.key, root, link.base ?? null, link.href])
-
     const current = () =>
       !ctx.signal.aborted &&
       sessions.current()?.key === session.key &&
       files.root === root &&
       session.server.client === client
-
     const dispatch = (event: LinkExistsEvent) => {
       const next = transitionLinkExists(checks.state, event)
       checks.state = next.state
-
       next.effects.forEach((effect) => {
         if (effect.type === "abort-check") {
           const check = checks.inFlight.get(effect.attempt)
@@ -611,20 +610,23 @@ const setup: Plugin.Setup<typeof File> = (ctx) => {
           clearTimeout(check?.timer)
           check?.controller.abort()
           check?.settle(false)
-
           return
         }
-
         const attempt = effect.attempt
         const controller = new AbortController()
         const signal = AbortSignal.any([ctx.signal, controller.signal])
-        const drop = () => dispatch({ type: "check.dropped", key: effect.key, attempt })
-        const answer: Pick<LinkCheck, "settle"> = { settle: () => undefined }
-
+        const drop = () =>
+          dispatch({
+            type: "check.dropped",
+            key: effect.key,
+            attempt,
+          })
+        const answer: Pick<LinkCheck, "settle"> = {
+          settle: () => undefined,
+        }
         const result = new Promise<boolean>((resolve) => {
           answer.settle = resolve
         })
-
         checks.inFlight.set(attempt, {
           controller,
           timer: setTimeout(drop, effect.timeoutMs),
@@ -632,38 +634,48 @@ const setup: Plugin.Setup<typeof File> = (ctx) => {
           settle: answer.settle,
         })
         // A reload ends the check; the listener goes with the check's controller.
-        ctx.signal.addEventListener("abort", drop, { once: true, signal: controller.signal })
-
+        ctx.signal.addEventListener("abort", drop, {
+          once: true,
+          signal: controller.signal,
+        })
         void import("./resolve-link")
           .then(async ({ checkFileLinkExists, parseFileLink }) => {
             if (!current()) return false
 
             // A link in a previewed document opens relative to it, so only that path counts.
             const path = parseFileLink(link.href).path
-
             const direct =
               link.base === undefined || path.startsWith("//") || path.startsWith("~")
                 ? undefined
                 : resolve(files, path, link.base)
-
-            if (link.base === undefined) return checkFileLinkExists({ files, href: link.href, signal })
-
+            if (link.base === undefined)
+              return checkFileLinkExists({
+                files,
+                href: link.href,
+                signal,
+              })
             return direct ? files.exists(direct) : false
           })
           .then((exists) => {
             // Aborted, failed or no-longer-current checks are retryable, not cached negatives.
             if (!current()) return drop()
-
             checks.inFlight.get(attempt)?.settle(exists)
-            dispatch({ type: "check.settled", key: effect.key, attempt, exists, now: Date.now() })
+            dispatch({
+              type: "check.settled",
+              key: effect.key,
+              attempt,
+              exists,
+              now: Date.now(),
+            })
           }, drop)
       })
     }
-
-    dispatch({ type: "check.requested", key: cacheKey, now: Date.now() })
-
+    dispatch({
+      type: "check.requested",
+      key: cacheKey,
+      now: Date.now(),
+    })
     const answer = linkExistsAnswer(checks.state, cacheKey)
-
     return answer.kind === "value" ? answer.value : (checks.inFlight.get(answer.attempt)?.result ?? false)
   }
 
@@ -675,34 +687,47 @@ const setup: Plugin.Setup<typeof File> = (ctx) => {
   })
 
   // The name each platform's launcher takes for Google Chrome; `Desktop.launch` resolves it to a program.
-  const browserApp = { macos: "Google Chrome", windows: "chrome", linux: "google-chrome" } as const
-
+  const browserApp = {
+    macos: "Google Chrome",
+    windows: "chrome",
+    linux: "google-chrome",
+  } as const
   const dispatchLink = (event: LinkOpenEvent) => {
-    const previous = untrack(() => unwrap(machines.linkOpen))
+    const previous = (() => unwrap(machines.linkOpen))()
     const next = transitionLinkOpen(previous, event)
-
     if (next.state !== previous) setMachines(produce((draft) => void (draft.linkOpen = next.state)))
-
     next.effects.forEach(runLink)
   }
-
   const runLink = (effect: LinkOpenEffect) => {
     if (effect.type === "resolve") {
       const screen = ctx.screen.current()
       const attempt = effect.attempt
-
-      if (!screen) return dispatchLink({ type: "link.cancelled", attempt })
-
+      if (!screen)
+        return dispatchLink({
+          type: "link.cancelled",
+          attempt,
+        })
       const controller = new AbortController()
-
       linkAttempts.set(attempt, {
         controller,
         screen,
-        timer: setTimeout(() => dispatchLink({ type: "link.timed-out", attempt }), effect.timeoutMs),
+        timer: setTimeout(
+          () =>
+            dispatchLink({
+              type: "link.timed-out",
+              attempt,
+            }),
+          effect.timeoutMs,
+        ),
       })
-
       void resolveLink(screen, effect, AbortSignal.any([ctx.signal, controller.signal])).then(
-        (resolution) => dispatchLink({ type: "link.resolved", attempt, route: linkRoute(screen), resolution }),
+        (resolution) =>
+          dispatchLink({
+            type: "link.resolved",
+            attempt,
+            route: linkRoute(screen),
+            resolution,
+          }),
         (cause) =>
           dispatchLink({
             type: "link.failed",
@@ -711,94 +736,88 @@ const setup: Plugin.Setup<typeof File> = (ctx) => {
             error: cause instanceof Error ? cause.message : String(cause),
           }),
       )
-
       return
     }
-
     if (effect.type === "sync") {
       const handle = linkAttempts.get(effect.attempt)
-
       if (!handle) return
-
       const files = handle.screen.file
       const attempt = effect.attempt
 
       // Confirm the file exists before a tab appears for it, and always reread: a cached copy can be stale. Silent,
       // because this click reports its own outcome, and a superseded click none.
-      void files.sync(effect.path, { force: true, silent: true }).then(
-        () => {
-          const state = files.get(effect.path)
-          const routed = sessions.current()
-
-          dispatchLink({
-            type: "file.synced",
-            attempt,
-            route: linkRoute(handle.screen),
-            loaded: Boolean(state?.loaded),
-            notFound: Boolean(state?.notFound),
-            opened: !!routed && layout.stored(routed).includes(fileTabId(files, effect.path)),
-            error: state?.error,
-          })
-        },
-        (cause) =>
-          dispatchLink({
-            type: "link.failed",
-            attempt,
-            route: linkRoute(handle.screen),
-            error: cause instanceof Error ? cause.message : String(cause),
-          }),
-      )
-
+      void files
+        .sync(effect.path, {
+          force: true,
+          silent: true,
+        })
+        .then(
+          () => {
+            const state = files.get(effect.path)
+            const routed = sessions.current()
+            dispatchLink({
+              type: "file.synced",
+              attempt,
+              route: linkRoute(handle.screen),
+              loaded: Boolean(state?.loaded),
+              notFound: Boolean(state?.notFound),
+              opened: !!routed && layout.stored(routed).includes(fileTabId(files, effect.path)),
+              error: state?.error,
+            })
+          },
+          (cause) =>
+            dispatchLink({
+              type: "link.failed",
+              attempt,
+              route: linkRoute(handle.screen),
+              error: cause instanceof Error ? cause.message : String(cause),
+            }),
+        )
       return
     }
-
     if (effect.type === "abort") {
       const handle = linkAttempts.get(effect.attempt)
       linkAttempts.delete(effect.attempt)
       clearTimeout(handle?.timer)
       handle?.controller.abort()
-
       return
     }
-
     if (effect.type === "toast-failed") {
       ctx.toast.show({
         variant: "error",
         title: ctx.t("load.failed"),
-        description: effect.error ?? ctx.t("tab.notFound", { name: getFilename(effect.path) || effect.path }),
+        description:
+          effect.error ??
+          ctx.t("tab.notFound", {
+            name: getFilename(effect.path) || effect.path,
+          }),
       })
-
       return
     }
-
     if (effect.type === "toast-timeout") {
       ctx.toast.show({
         variant: "error",
         title: ctx.t("load.failed"),
-        description: ctx.t("load.timeout", { name: getFilename(effect.path) || effect.path }),
+        description: ctx.t("load.timeout", {
+          name: getFilename(effect.path) || effect.path,
+        }),
       })
-
       return
     }
-
     const routed = sessions.current()
     const screen = ctx.screen.current()
-
     if (!routed || !screen) return
-
-    if (effect.type === "open-exact") return open(routed, effect.path, { background: effect.background })
-
+    if (effect.type === "open-exact")
+      return open(routed, effect.path, {
+        background: effect.background,
+      })
     if (effect.type === "open-browser") {
       const pane = shared.browser()
-
       if (pane.status === "active") pane.value.open(routed, effect.url)
-
       return
     }
-
     if (effect.type === "open-external") {
       const launch = ctx.desktop?.launch(effect.path, browserApp[ctx.desktop?.os ?? "linux"])
-
       void launch?.catch(() => {
         ctx.toast.show({
           variant: "error",
@@ -806,37 +825,49 @@ const setup: Plugin.Setup<typeof File> = (ctx) => {
           description: getFilename(effect.path) || effect.path,
         })
       })
-
       return
     }
-
-    batch(() => {
+    ;(() => {
       applySelection(routed, screen.file, effect.path, effect.selection)
-      layout.open(key(screen.file, effect.path), routed, { background: effect.background })
+      layout.open(key(screen.file, effect.path), routed, {
+        background: effect.background,
+      })
 
       // A tapped link switches the narrow-screen view; the side region still opens for when the window is wide.
       if (layout.narrow() && !layout.side.opened(routed)) layout.side.toggle(routed)
-    })
+    })()
     // After the batch, as in `open`: the mobile tab strip registers the tab before it leaves the browser.
-    dispatchPicker({ type: "file.opened", sessionKey: routed.key })
+    dispatchPicker({
+      type: "file.opened",
+      sessionKey: routed.key,
+    })
   }
-
   const resolveLink = async (
     screen: SessionScreen,
-    link: { href: string; base?: string; background: boolean; alternate: boolean },
+    link: {
+      href: string
+      base?: string
+      background: boolean
+      alternate: boolean
+    },
     signal: AbortSignal,
   ): Promise<LinkResolution> => {
     const { findFileLink, isAbsoluteLink, parseFileLink } = await import("./resolve-link")
     const parsed = parseFileLink(link.href)
     const direct = resolve(screen.file, parsed.path, link.base)
-
-    if (!direct) return { kind: "missing" }
+    if (!direct)
+      return {
+        kind: "missing",
+      }
 
     // Absolute paths, links written relative to a document, and agent previews name one exact file.
     if (isAbsoluteLink(parsed.path) || link.base !== undefined || link.background)
       return fileOrPage(screen, direct, parsed.selection, link.alternate)
-
-    const target = await findFileLink({ files: screen.file, path: parsed.path, signal })
+    const target = await findFileLink({
+      files: screen.file,
+      path: parsed.path,
+      signal,
+    })
 
     // With no match, the literal path still covers files the search index skips, such as an ignored `.env`.
     return fileOrPage(screen, target ?? direct, parsed.selection, link.alternate)
@@ -850,23 +881,40 @@ const setup: Plugin.Setup<typeof File> = (ctx) => {
     selection: LineRange | undefined,
     alternate: boolean,
   ): LinkResolution => {
-    if (artifactKind(path) !== "html") return { kind: "file", path, selection }
-
-    if (alternate) return { kind: "external", path: resolveOpenInAppPath(screen.file.root, path) }
-
+    if (artifactKind(path) !== "html")
+      return {
+        kind: "file",
+        path,
+        selection,
+      }
+    if (alternate)
+      return {
+        kind: "external",
+        path: resolveOpenInAppPath(screen.file.root, path),
+      }
     const pane = shared.browser()
     const routed = sessions.current()
-
     if (routed && pane.status === "active" && pane.value.canOpen(routed, path))
-      return { kind: "browser", url: workspaceFileUrl(screen.file.root, path) }
-
-    return { kind: "file", path, selection }
+      return {
+        kind: "browser",
+        url: workspaceFileUrl(screen.file.root, path),
+      }
+    return {
+      kind: "file",
+      path,
+      selection,
+    }
   }
-
-  onCleanup(() => {
-    dispatchLink({ type: "disposed" })
-    dispatchPicker({ type: "disposed" })
-  })
+  useEffect(() => {
+    return () => {
+      dispatchLink({
+        type: "disposed",
+      })
+      dispatchPicker({
+        type: "disposed",
+      })
+    }
+  }, [])
 
   // Opens files the agent references as side panel tabs, inside or outside the workspace, or as
   // a browser tab for HTML when the desktop can load the file directly.
@@ -877,7 +925,6 @@ const setup: Plugin.Setup<typeof File> = (ctx) => {
       const session = sessions.current()
       const screen = ctx.screen.current()
       const files = screen?.file
-
       if (!session || !screen || !files || (link.session && link.session.key !== session.key)) return
 
       // A known workspace file (the palette, a file comment) opens at once with every file listed.
@@ -888,7 +935,6 @@ const setup: Plugin.Setup<typeof File> = (ctx) => {
           path: files.resolve(link.href),
           background: Boolean(link.background),
         })
-
       dispatchLink({
         type: "link.clicked",
         sessionKey: session.key,
@@ -902,20 +948,23 @@ const setup: Plugin.Setup<typeof File> = (ctx) => {
   })
 
   // A new workspace directory drops loaded files; reload the selected file tab.
-  const root = createMemo<string | undefined>((previous) => ctx.screen.current()?.file.root ?? previous)
-
-  const moved = createMemo(on(root, () => ({}), { defer: true }))
-
+  const root = useMemo((previous) => ctx.screen.current()?.file.root ?? previous, [])
+  const moved = useMemo(
+    on(root, () => ({}), {
+      defer: true,
+    }),
+    [],
+  )
   createKeyed(moved, () => {
     const session = sessions.current()
     const screen = ctx.screen.current()
-
     if (!session || !screen) return
-
     const id = focused.get(screen)
-
-    if (id && active(session, id)) void screen.file.sync(fileTabPath(screen.file, id), { force: true, silent: true })
+    if (id && active(session, id))
+      void screen.file.sync(fileTabPath(screen.file, id), {
+        force: true,
+        silent: true,
+      })
   })
 }
-
 export default setup

@@ -1,9 +1,10 @@
-import { createStore, produce, reconcile } from "solid-js/store"
+/** @jsxImportSource react */
+import { createStore } from "@aicraft/ui/react"
 import { Predicate, Schema, SchemaGetter } from "effect"
-import { batch, createEffect, createMemo, onCleanup, onMount, untrack, type Accessor } from "solid-js"
-import { useLocation } from "@solidjs/router"
+import { useEffect, useMemo } from "react"
+import { Accessor } from "@aicraft/ui/react"
+import { useLocation } from "react-router"
 import { createSimpleContext } from "@aicraft/ui/context"
-import { makeEventListener } from "@solid-primitives/event-listener"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
 import { usePlatform } from "@/runtime/platform/platform"
 import type { Project } from "@/runtime/server/types"
@@ -25,21 +26,15 @@ import {
   type SessionTabs,
   type SessionTabState,
 } from "./session-tabs"
-
 const DEFAULT_SIDEBAR_WIDTH = 344
-
 const DEFAULT_FILE_TREE_WIDTH = 200
-
 const DEFAULT_SESSION_WIDTH = 600
-
 const DEFAULT_DOCK_HEIGHT = 280
-
 const PANE_TARGET_TTL_MS = 10_000
-
-export type LocalProject = Partial<Project> & { worktree: string }
-
+export type LocalProject = Partial<Project> & {
+  worktree: string
+}
 export type HomeProjectSelection = typeof layoutSchema.Type.home.selection
-
 export type TabRegions = {
   sideOpened: Accessor<boolean>
   setSideOpened(opened: boolean): void
@@ -52,64 +47,106 @@ export type TabRegions = {
   splitRatio: Accessor<number | undefined>
   setSplitRatio(ratio: number): void
 }
-
 export type LayoutRoute =
-  | { type: "home" }
-  | { type: "settings" }
-  | { type: "connect" }
-  | { type: "components" }
-  | { type: "explore" }
-  | { type: "knowledge" }
-  | { type: "scheduled" }
-  | { type: "inbox" }
-  | { type: "plugin"; plugin: string; surface: string }
-  | { type: "draft"; draftID: string }
-  | { type: "session"; sessionId: string; server: ServerConnection.Key }
+  | {
+      type: "home"
+    }
+  | {
+      type: "settings"
+    }
+  | {
+      type: "connect"
+    }
+  | {
+      type: "components"
+    }
+  | {
+      type: "explore"
+    }
+  | {
+      type: "knowledge"
+    }
+  | {
+      type: "scheduled"
+    }
+  | {
+      type: "inbox"
+    }
+  | {
+      type: "plugin"
+      plugin: string
+      surface: string
+    }
+  | {
+      type: "draft"
+      draftID: string
+    }
+  | {
+      type: "session"
+      sessionId: string
+      server: ServerConnection.Key
+    }
 
 /** The destination navigation keeps its filter and selection while the user moves between destinations. */
 export const INBOX_FILTERS = ["all", "pending", "failed", "done"] as const
-
 export const SCHEDULED_FILTERS = ["all", "active", "paused", "failed"] as const
-
 export const EXPLORE_SECTIONS = ["plugins", "skills"] as const
-
 export type InboxFilter = (typeof INBOX_FILTERS)[number]
-
 export type ScheduledFilter = (typeof SCHEDULED_FILTERS)[number]
-
 export type ExploreSection = (typeof EXPLORE_SECTIONS)[number]
-
 export const currentRoute = (pathname: string, search: string): LayoutRoute => {
   const parts = pathname.split("/").filter(Boolean)
 
   // The desktop dev server loads `/index.html`; treat it as the home route instead of throwing.
-  if (parts.length === 0 || (parts.length === 1 && parts[0] === "index.html")) return { type: "home" }
-
-  if (parts[0] === "settings") return { type: "settings" }
-
-  if (parts[0] === "connect") return { type: "connect" }
-
-  if (parts[0] === "components") return { type: "components" }
-
-  if (parts[0] === "explore") return { type: "explore" }
-
-  if (parts[0] === "knowledge") return { type: "knowledge" }
-
-  if (parts[0] === "scheduled") return { type: "scheduled" }
-
-  if (parts[0] === "inbox") return { type: "inbox" }
-
+  if (parts.length === 0 || (parts.length === 1 && parts[0] === "index.html"))
+    return {
+      type: "home",
+    }
+  if (parts[0] === "settings")
+    return {
+      type: "settings",
+    }
+  if (parts[0] === "connect")
+    return {
+      type: "connect",
+    }
+  if (parts[0] === "components")
+    return {
+      type: "components",
+    }
+  if (parts[0] === "explore")
+    return {
+      type: "explore",
+    }
+  if (parts[0] === "knowledge")
+    return {
+      type: "knowledge",
+    }
+  if (parts[0] === "scheduled")
+    return {
+      type: "scheduled",
+    }
+  if (parts[0] === "inbox")
+    return {
+      type: "inbox",
+    }
   if (parts[0] === "plugins" && parts.length === 3 && parts[1] && parts[2])
-    return { type: "plugin", plugin: decodeURIComponent(parts[1]), surface: decodeURIComponent(parts[2]) }
-
+    return {
+      type: "plugin",
+      plugin: decodeURIComponent(parts[1]),
+      surface: decodeURIComponent(parts[2]),
+    }
   if (parts[0] === "new-session") {
     const draftID = new URLSearchParams(search).get("draftId")
-
-    if (!draftID) return { type: "home" }
-
-    return { type: "draft", draftID }
+    if (!draftID)
+      return {
+        type: "home",
+      }
+    return {
+      type: "draft",
+      draftID,
+    }
   }
-
   if (parts[0] === "server" && parts[2] === "session" && parts[3]) {
     return {
       type: "session",
@@ -117,16 +154,12 @@ export const currentRoute = (pathname: string, search: string): LayoutRoute => {
       server: requireServerKey(parts[1]),
     }
   }
-
   throw new Error("Unrecognised route!")
 }
-
 export const useCurrentRoute = () => {
   const location = useLocation()
-
-  return createMemo(() => currentRoute(location.pathname, location.search))
+  return useMemo(() => currentRoute(location.pathname, location.search), [])
 }
-
 const sessionTabsSchema = Persistence.struct({
   all: Persistence.array(Schema.String),
   active: Persistence.optional(Schema.String),
@@ -139,7 +172,6 @@ const sessionTabsSchema = Persistence.struct({
     }),
   ),
 })
-
 const closedTabSchema = Schema.Struct({
   key: Schema.String,
   title: Schema.String,
@@ -149,9 +181,13 @@ const closedTabSchema = Schema.Struct({
   data: Schema.optional(Schema.String),
   closed: Schema.Finite,
 })
-
 const sessionViewSchema = Persistence.struct({
-  scroll: Persistence.record(Schema.Struct({ x: Schema.Finite, y: Schema.Finite })),
+  scroll: Persistence.record(
+    Schema.Struct({
+      x: Schema.Finite,
+      y: Schema.Finite,
+    }),
+  ),
   // Side tabs the user closed, newest first, for the new tab view's "Recently closed".
   closed: Persistence.optional(Persistence.array(closedTabSchema)),
   // Review state from before plugins. A plugin copies each session's entry out once; nothing writes these
@@ -160,7 +196,6 @@ const sessionViewSchema = Persistence.struct({
   reviewMode: Schema.optional(Schema.Literals(["git", "branch", "turn"])),
   reviewFile: Schema.optional(Schema.String),
 })
-
 export const layoutSchema = Persistence.struct({
   sidebar: Persistence.struct({
     opened: Schema.Boolean,
@@ -169,7 +204,10 @@ export const layoutSchema = Persistence.struct({
     workspacesDefault: Schema.Boolean,
   }),
   // The dock and side region state moved to per-tab regions; these fields stay so stored layouts keep decoding.
-  terminal: Persistence.struct({ height: Schema.Finite, opened: Schema.Boolean }),
+  terminal: Persistence.struct({
+    height: Schema.Finite,
+    opened: Schema.Boolean,
+  }),
   review: Persistence.struct({
     panelOpened: Schema.Boolean,
     // Owned by the review plugin, which copies it out once; kept so layout rewrites cannot drop it first.
@@ -182,14 +220,26 @@ export const layoutSchema = Persistence.struct({
     // keeps telling current layouts from ones saved before the tab existed.
     tab: Schema.Literals(["changes", "all"]),
   }),
-  session: Persistence.struct({ width: Schema.Finite }),
+  session: Persistence.struct({
+    width: Schema.Finite,
+  }),
   // The side region's width per panel (`${plugin}:${panel id}`) that sizes itself, app-wide.
   panelWidths: Schema.optional(Persistence.record(Schema.Finite)),
-  mobileSidebar: Persistence.struct({ opened: Schema.Boolean }),
+  mobileSidebar: Persistence.struct({
+    opened: Schema.Boolean,
+  }),
   /** Shows the development FPS/diagnostics meter in the titlebar. */
   perfMonitor: Schema.Boolean,
-  sessionTabs: Persistence.record(Persistence.fallback(sessionTabsSchema, () => ({ all: [] }))),
-  sessionView: Persistence.record(Persistence.fallback(sessionViewSchema, () => ({ scroll: {} }))),
+  sessionTabs: Persistence.record(
+    Persistence.fallback(sessionTabsSchema, () => ({
+      all: [],
+    })),
+  ),
+  sessionView: Persistence.record(
+    Persistence.fallback(sessionViewSchema, () => ({
+      scroll: {},
+    })),
+  ),
   home: Persistence.struct({
     selection: Persistence.struct({
       server: Schema.optional(TabStorage.ServerKey),
@@ -197,7 +247,6 @@ export const layoutSchema = Persistence.struct({
     }),
   }),
 })
-
 export const layoutPersistence = Persistence.migrate(
   layoutSchema,
   Persistence.legacy({
@@ -207,7 +256,11 @@ export const layoutPersistence = Persistence.migrate(
         workspacesDefault: Persistence.optional(Schema.Boolean),
       }),
     ),
-    review: Persistence.optional(Persistence.legacy({ panelOpened: Persistence.optional(Schema.Boolean) })),
+    review: Persistence.optional(
+      Persistence.legacy({
+        panelOpened: Persistence.optional(Schema.Boolean),
+      }),
+    ),
     fileTree: Persistence.optional(
       Persistence.legacy({
         opened: Persistence.optional(Schema.Boolean),
@@ -222,11 +275,18 @@ export const layoutPersistence = Persistence.migrate(
       decode: SchemaGetter.transform((value) => ({
         ...value,
         sidebar: Predicate.isBoolean(value.sidebar?.workspaces)
-          ? { ...value.sidebar, workspaces: {}, workspacesDefault: value.sidebar.workspaces }
+          ? {
+              ...value.sidebar,
+              workspaces: {},
+              workspacesDefault: value.sidebar.workspaces,
+            }
           : value.sidebar,
         // Only an existing review section inherits the old file-tree panel flag.
         review: value.review
-          ? { ...value.review, panelOpened: value.review.panelOpened ?? value.fileTree?.opened }
+          ? {
+              ...value.review,
+              panelOpened: value.review.panelOpened ?? value.fileTree?.opened,
+            }
           : value.review,
         fileTree:
           value.fileTree && !value.fileTree.tab
@@ -240,7 +300,13 @@ export const layoutPersistence = Persistence.migrate(
         sessionTabs: Object.fromEntries(
           Object.entries(value.sessionTabs)
             .filter(([key]) => SessionStateKey.is(key))
-            .map(([key, tabs]) => [key, { ...tabs, all: [...new Set(tabs.all)] }]),
+            .map(([key, tabs]) => [
+              key,
+              {
+                ...tabs,
+                all: [...new Set(tabs.all)],
+              },
+            ]),
         ),
         sessionView: Object.fromEntries(Object.entries(value.sessionView).filter(([key]) => SessionStateKey.is(key))),
       })),
@@ -250,40 +316,74 @@ export const layoutPersistence = Persistence.migrate(
 )
 
 /** The session key the user is on, whether pruning ran, and when each session key was last used. */
-type SessionKeyUsage = { active: string | undefined; pruned: boolean; used: Map<string, number> }
-
+type SessionKeyUsage = {
+  active: string | undefined
+  pruned: boolean
+  used: Map<string, number>
+}
 export function initialLayout(server?: ServerConnection.Key): typeof layoutSchema.Type {
   return {
-    sidebar: { opened: false, width: DEFAULT_SIDEBAR_WIDTH, workspaces: {}, workspacesDefault: false },
-    terminal: { height: DEFAULT_DOCK_HEIGHT, opened: false },
-    review: { panelOpened: false },
-    fileTree: { opened: false, width: DEFAULT_FILE_TREE_WIDTH, tab: "changes" },
-    session: { width: DEFAULT_SESSION_WIDTH },
-    mobileSidebar: { opened: false },
+    sidebar: {
+      opened: false,
+      width: DEFAULT_SIDEBAR_WIDTH,
+      workspaces: {},
+      workspacesDefault: false,
+    },
+    terminal: {
+      height: DEFAULT_DOCK_HEIGHT,
+      opened: false,
+    },
+    review: {
+      panelOpened: false,
+    },
+    fileTree: {
+      opened: false,
+      width: DEFAULT_FILE_TREE_WIDTH,
+      tab: "changes",
+    },
+    session: {
+      width: DEFAULT_SESSION_WIDTH,
+    },
+    mobileSidebar: {
+      opened: false,
+    },
     perfMonitor: Boolean(import.meta.env.DEV),
     sessionTabs: {},
     sessionView: {},
-    home: { selection: server ? { server } : {} },
+    home: {
+      selection: server
+        ? {
+            server,
+          }
+        : {},
+    },
   }
 }
-
 export const { use: useLayout, provider: LayoutProvider } = createSimpleContext({
   name: "Layout",
   gate: false,
   init: () => {
     const servers = useServers()
     const platform = usePlatform()
-
     const [store, setStore, _, ready] = persisted(
-      { ...Persist.global("layout"), previousKey: "layout.v6" },
+      {
+        ...Persist.global("layout"),
+        previousKey: "layout.v6",
+      },
       layoutPersistence,
       initialLayout(servers.list[0] ? ServerConnection.key(servers.list[0]) : undefined),
     )
-
     const [ephemeral, setEphemeral] = createStore<{
       sessionTabPreview: Record<string, string | undefined>
       // The pane a pane's "+" menu asked the next new tab to open in.
-      sessionTabTarget: Record<string, { pane: SessionPane; at: number } | undefined>
+      sessionTabTarget: Record<
+        string,
+        | {
+            pane: SessionPane
+            at: number
+          }
+        | undefined
+      >
     }>({
       sessionTabPreview: {},
       sessionTabTarget: {},
@@ -292,38 +392,67 @@ export const { use: useLayout, provider: LayoutProvider } = createSimpleContext(
     // Destination navigation state: which destination filter is active and which row is open. It is not persisted,
     // so a reload starts each destination at its default while moving between destinations keeps the context.
     const [destination, setDestination] = createStore<{
-      inbox: { filter: InboxFilter; selected: string | undefined }
-      scheduled: { filter: ScheduledFilter; selected: string | undefined }
-      knowledge: { library: string | undefined }
-      explore: { section: ExploreSection; selected: string | undefined; catalog: string | undefined }
+      inbox: {
+        filter: InboxFilter
+        selected: string | undefined
+      }
+      scheduled: {
+        filter: ScheduledFilter
+        selected: string | undefined
+      }
+      knowledge: {
+        library: string | undefined
+      }
+      explore: {
+        section: ExploreSection
+        selected: string | undefined
+        catalog: string | undefined
+      }
     }>({
-      inbox: { filter: "all", selected: undefined },
-      scheduled: { filter: "all", selected: undefined },
-      knowledge: { library: undefined },
-      explore: { section: "plugins", selected: undefined, catalog: undefined },
+      inbox: {
+        filter: "all",
+        selected: undefined,
+      },
+      scheduled: {
+        filter: "all",
+        selected: undefined,
+      },
+      knowledge: {
+        library: undefined,
+      },
+      explore: {
+        section: "plugins",
+        selected: undefined,
+        catalog: undefined,
+      },
     })
 
     /** Writes a session's strip and selection, carrying pane placement over from the stored strip. */
-    const writeTabs = (session: string, next: SessionTabs, preview?: { value: string | undefined }) =>
-      untrack(() => {
-        const previous = store.sessionTabs[session] ?? { all: [] }
+    const writeTabs = (
+      session: string,
+      next: SessionTabs,
+      preview?: {
+        value: string | undefined
+      },
+    ) =>
+      (() => {
+        const previous = store.sessionTabs[session] ?? {
+          all: [],
+        }
         const target = ephemeral.sessionTabTarget[session]
         const pending = target && Date.now() - target.at < PANE_TARGET_TTL_MS ? target.pane : undefined
         const placed = placeSessionTabs(previous, next, pending)
-
-        batch(() => {
+        ;(() => {
           setStore("sessionTabs", session, {
             all: placed.all,
             active: placed.active,
             panes: placed.panes,
             selected: placed.selected,
           })
-
           if (preview) setEphemeral("sessionTabPreview", session, preview.value)
 
           // A tab that opens again leaves "Recently closed".
           const closed = store.sessionView[session]?.closed
-
           if (closed?.some((entry) => placed.all.includes(entry.key)))
             setStore(
               "sessionView",
@@ -331,18 +460,20 @@ export const { use: useLayout, provider: LayoutProvider } = createSimpleContext(
               "closed",
               closed.filter((entry) => !placed.all.includes(entry.key)),
             )
-
           if (target && placed.all.some((tab) => !previous.all.includes(tab)))
             setEphemeral("sessionTabTarget", session, undefined)
-        })
-      })
-
+        })()
+      })()
     const tabState = (session: string): SessionTabState => ({
-      tabs: store.sessionTabs[session] ?? { all: [] },
+      tabs: store.sessionTabs[session] ?? {
+        all: [],
+      },
       preview: ephemeral.sessionTabPreview[session],
     })
-
-    const applyTabs = (session: string, next: SessionTabState) => writeTabs(session, next.tabs, { value: next.preview })
+    const applyTabs = (session: string, next: SessionTabState) =>
+      writeTabs(session, next.tabs, {
+        value: next.preview,
+      })
 
     // Opening Home with its shortcut focuses session search, so typing filters immediately.
     let homeSearchFocus = false
@@ -356,39 +487,30 @@ export const { use: useLayout, provider: LayoutProvider } = createSimpleContext(
       Persistence.array(Schema.String),
       [],
     )
-
     const MAX_SESSION_KEYS = 50
-
     const usage: SessionKeyUsage = {
       active: undefined,
       pruned: false,
       used: new Map<string, number>(),
     }
-
     const dropSessionState = (keys: string[]) => {
       const names = ["prompt", "file-view", ...scoped]
-
       for (const key of keys) {
         const scope = SessionStateKey.scope(key)
         const parts = SessionStateKey.route(key).split("/")
         const dir = parts[0]
         const session = parts[1]
-
         if (!dir) continue
-
         for (const entry of names) {
           const target = session
             ? Persist.serverSession(scope, dir, session, entry)
             : Persist.serverWorkspace(scope, dir, entry)
-
           void removePersisted(target, platform)
         }
       }
     }
-
     function prune(keep?: string) {
       if (!scopedReady()) return
-
       const drop = pruneSessionKeys({
         keep,
         max: MAX_SESSION_KEYS,
@@ -396,9 +518,7 @@ export const { use: useLayout, provider: LayoutProvider } = createSimpleContext(
         view: Object.keys(store.sessionView),
         tabs: Object.keys(store.sessionTabs),
       })
-
       if (drop.length === 0) return
-
       setStore(
         produce((draft) => {
           for (const key of drop) {
@@ -407,7 +527,6 @@ export const { use: useLayout, provider: LayoutProvider } = createSimpleContext(
           }
         }),
       )
-
       scroll.drop(drop)
       dropSessionState(drop)
       setEphemeral(
@@ -416,105 +535,94 @@ export const { use: useLayout, provider: LayoutProvider } = createSimpleContext(
           for (const key of drop) delete draft[key]
         }),
       )
-
       for (const key of drop) {
         usage.used.delete(key)
       }
     }
-
     function touch(sessionKey: string) {
       usage.active = sessionKey
       usage.used.set(sessionKey, Date.now())
-
       if (!ready() || !scopedReady()) return
-
       if (usage.pruned) return
-
       usage.pruned = true
       prune(sessionKey)
     }
-
     const scroll = createScrollPersistence({
       debounceMs: 250,
       getSnapshot: (sessionKey) => store.sessionView[sessionKey]?.scroll,
       onFlush: (sessionKey, next) => {
         const current = store.sessionView[sessionKey]
         const keep = usage.active ?? sessionKey
-
         if (!current) {
-          setStore("sessionView", sessionKey, { scroll: next })
+          setStore("sessionView", sessionKey, {
+            scroll: next,
+          })
           prune(keep)
-
           return
         }
-
-        setStore("sessionView", sessionKey, "scroll", (prev) => ({ ...prev, ...next }))
+        setStore("sessionView", sessionKey, "scroll", (prev) => ({
+          ...prev,
+          ...next,
+        }))
         prune(keep)
       },
     })
-
     const ensureKey = (key: string) => ensureSessionKey(key, touch, (sessionKey) => scroll.seed(sessionKey))
-
-    createEffect(() => {
+    useEffect(() => {
       if (!ready() || !scopedReady()) return
-
       if (usage.pruned) return
       const active = usage.active
-
       if (!active) return
       usage.pruned = true
       prune(active)
-    })
-
-    onMount(() => {
-      const flush = () => batch(() => scroll.flushAll())
-
+    }, [])
+    useEffect(() => {
+      const flush = () => (() => scroll.flushAll())()
       const handleVisibility = () => {
         if (document.visibilityState !== "hidden") return
         flush()
       }
-
       makeEventListener(window, "pagehide", flush)
       makeEventListener(document, "visibilitychange", handleVisibility)
-
-      onCleanup(() => {
-        scroll.dispose()
-      })
-    })
-
+      useEffect(() => {
+        return () => {
+          scroll.dispose()
+        }
+      }, [])
+    }, [])
     return {
       route: useCurrentRoute(),
       ready,
       /** Per-destination navigation state, shared by the sidebar and the destination page. */
       destination: {
         inbox: {
-          filter: createMemo(() => destination.inbox.filter),
+          filter: useMemo(() => destination.inbox.filter, []),
           setFilter(filter: InboxFilter) {
             setDestination("inbox", "filter", filter)
           },
-          selected: createMemo(() => destination.inbox.selected),
+          selected: useMemo(() => destination.inbox.selected, []),
           setSelected(key: string | undefined) {
             setDestination("inbox", "selected", key)
           },
         },
         scheduled: {
-          filter: createMemo(() => destination.scheduled.filter),
+          filter: useMemo(() => destination.scheduled.filter, []),
           setFilter(filter: ScheduledFilter) {
             setDestination("scheduled", "filter", filter)
           },
-          selected: createMemo(() => destination.scheduled.selected),
+          selected: useMemo(() => destination.scheduled.selected, []),
           setSelected(id: string | undefined) {
             setDestination("scheduled", "selected", id)
           },
         },
         knowledge: {
-          library: createMemo(() => destination.knowledge.library),
+          library: useMemo(() => destination.knowledge.library, []),
           setLibrary(id: string | undefined) {
             setDestination("knowledge", "library", id)
           },
         },
         explore: {
-          section: createMemo(() => destination.explore.section),
+          section: useMemo(() => destination.explore.section, []),
           setSection(section: ExploreSection) {
             setDestination("explore", "section", section)
             // A row from the other shelf is not in this list, so keep the pane from showing a stale detail.
@@ -522,7 +630,7 @@ export const { use: useLayout, provider: LayoutProvider } = createSimpleContext(
             setDestination("explore", "catalog", undefined)
           },
           /** The installed entry the navigation column opened. */
-          selected: createMemo(() => destination.explore.selected),
+          selected: useMemo(() => destination.explore.selected, []),
           setSelected(id: string | undefined) {
             setDestination("explore", "selected", id)
             // A catalog page and an installed entry are two different details, never one showing through the other.
@@ -530,16 +638,15 @@ export const { use: useLayout, provider: LayoutProvider } = createSimpleContext(
             if (id) setDestination("explore", "catalog", undefined)
           },
           /** The catalog entry the plugin list opened. */
-          catalog: createMemo(() => destination.explore.catalog),
+          catalog: useMemo(() => destination.explore.catalog, []),
           setCatalog(id: string | undefined) {
             setDestination("explore", "catalog", id)
-
             if (id) setDestination("explore", "selected", undefined)
           },
         },
       },
       home: {
-        selection: createMemo(() => store.home.selection),
+        selection: useMemo(() => store.home.selection, []),
         setSelection(selection: HomeProjectSelection) {
           setStore("home", "selection", reconcile(selection))
         },
@@ -550,7 +657,6 @@ export const { use: useLayout, provider: LayoutProvider } = createSimpleContext(
           take() {
             const requested = homeSearchFocus
             homeSearchFocus = false
-
             return requested
           },
         },
@@ -563,7 +669,6 @@ export const { use: useLayout, provider: LayoutProvider } = createSimpleContext(
           take() {
             const requested = draftProjectSearch
             draftProjectSearch = false
-
             return requested
           },
         },
@@ -571,23 +676,22 @@ export const { use: useLayout, provider: LayoutProvider } = createSimpleContext(
       sessionState: {
         /** Records a session-scoped store, so pruning a session's layout state drops it too. */
         track(name: string) {
-          untrack(() => {
+          ;(() => {
             const add = () => setScoped((names) => (names.includes(name) ? names : [...names, name]))
-
             if (scopedReady()) return add()
             void scopedReady.promise?.then(add)
-          })
+          })()
         },
       },
       session: {
-        width: createMemo(() => store.session?.width ?? DEFAULT_SESSION_WIDTH),
+        width: useMemo(() => store.session?.width ?? DEFAULT_SESSION_WIDTH, []),
         resize(width: number) {
           if (!store.session) {
-            setStore("session", { width })
-
+            setStore("session", {
+              width,
+            })
             return
           }
-
           setStore("session", "width", width)
         },
       },
@@ -597,18 +701,17 @@ export const { use: useLayout, provider: LayoutProvider } = createSimpleContext(
         set(panel: string, width: number) {
           // A plugin passes this width; a non-finite one would fail the stored layout's decode.
           if (!Number.isFinite(width)) return
-
           if (!store.panelWidths) {
-            setStore("panelWidths", { [panel]: width })
-
+            setStore("panelWidths", {
+              [panel]: width,
+            })
             return
           }
-
           setStore("panelWidths", panel, width)
         },
       },
       mobileSidebar: {
-        opened: createMemo(() => store.mobileSidebar?.opened ?? false),
+        opened: useMemo(() => store.mobileSidebar?.opened ?? false, []),
         hide() {
           setStore("mobileSidebar", "opened", false)
         },
@@ -617,7 +720,7 @@ export const { use: useLayout, provider: LayoutProvider } = createSimpleContext(
         },
       },
       perfMonitor: {
-        enabled: createMemo(() => store.perfMonitor),
+        enabled: useMemo(() => store.perfMonitor, []),
         setEnabled(enabled: boolean) {
           setStore("perfMonitor", enabled)
         },
@@ -625,7 +728,6 @@ export const { use: useLayout, provider: LayoutProvider } = createSimpleContext(
       /** The side region of a shell tab, and the session panel width beside it. */
       view(sessionKey: string | Accessor<string>, regions: TabRegions) {
         const key = createSessionKeyReader(sessionKey, ensureKey)
-
         return {
           scroll(tab: string) {
             return scroll.scroll(key(), tab)
@@ -643,18 +745,18 @@ export const { use: useLayout, provider: LayoutProvider } = createSimpleContext(
           bottom: {
             opened: regions.bottomOpened,
             setOpened: regions.setBottomOpened,
-            height: createMemo(() => regions.bottomHeight() ?? DEFAULT_DOCK_HEIGHT),
+            height: useMemo(() => regions.bottomHeight() ?? DEFAULT_DOCK_HEIGHT, []),
             resize: regions.setBottomHeight,
           },
           /** The share of the side region's height the side pane takes while a pane is split below it. */
           split: {
-            ratio: createMemo(() => regions.splitRatio() ?? 0.5),
+            ratio: useMemo(() => regions.splitRatio() ?? 0.5, []),
             resize: regions.setSplitRatio,
           },
           session: {
-            width: createMemo(() => regions.sessionWidth() ?? DEFAULT_SESSION_WIDTH),
+            width: useMemo(() => regions.sessionWidth() ?? DEFAULT_SESSION_WIDTH, []),
             /** The user has dragged the divider, so the width is theirs rather than the default. */
-            resized: createMemo(() => regions.sessionWidth() !== undefined),
+            resized: useMemo(() => regions.sessionWidth() !== undefined, []),
             resize: regions.setSessionWidth,
           },
         }
@@ -662,7 +764,11 @@ export const { use: useLayout, provider: LayoutProvider } = createSimpleContext(
       /** Side panel tabs for any session key, mounted or not. Reads are reactive. */
       panel: {
         state(session: string) {
-          return store.sessionTabs[session] ?? { all: [] }
+          return (
+            store.sessionTabs[session] ?? {
+              all: [],
+            }
+          )
         },
         open(session: string, tab: string, launchers?: ReadonlySet<string>, first?: boolean) {
           applyTabs(session, openSessionTab(tabState(session), tab, launchers, first))
@@ -672,17 +778,25 @@ export const { use: useLayout, provider: LayoutProvider } = createSimpleContext(
         },
         /** Adds a tab at the end of the strip without selecting it or touching the preview. */
         append(session: string, tab: string) {
-          const current = store.sessionTabs[session] ?? { all: [] }
-
+          const current = store.sessionTabs[session] ?? {
+            all: [],
+          }
           if (current.all.includes(tab)) return
-          writeTabs(session, { ...current, all: [...current.all, tab] })
+          writeTabs(session, {
+            ...current,
+            all: [...current.all, tab],
+          })
         },
         focus(session: string, tab: string) {
-          writeTabs(session, { ...(store.sessionTabs[session] ?? { all: [] }), active: tab })
+          writeTabs(session, {
+            ...(store.sessionTabs[session] ?? {
+              all: [],
+            }),
+            active: tab,
+          })
         },
         close(session: string, tab: string) {
           const current = store.sessionTabs[session]
-
           if (!current) return
           applyTabs(session, closeSessionTab(tabState(session), tab))
         },
@@ -694,27 +808,40 @@ export const { use: useLayout, provider: LayoutProvider } = createSimpleContext(
         copy(from: string, to: string) {
           const current = store.sessionTabs[from]
           usage.used.set(to, Date.now())
-          batch(() => {
+          ;(() => {
             scroll.flush(from)
             setStore("sessionTabs", to, {
               all: [...(current?.all ?? [])],
               active: current?.active,
-              panes: current?.panes ? { ...current.panes } : undefined,
-              selected: current?.selected ? { ...current.selected } : undefined,
+              panes: current?.panes
+                ? {
+                    ...current.panes,
+                  }
+                : undefined,
+              selected: current?.selected
+                ? {
+                    ...current.selected,
+                  }
+                : undefined,
             })
             setEphemeral("sessionTabPreview", to, ephemeral.sessionTabPreview[from])
             scroll.drop([to])
             setStore("sessionView", to, {
-              closed: store.sessionView[from]?.closed?.map((entry) => ({ ...entry })),
+              closed: store.sessionView[from]?.closed?.map((entry) => ({
+                ...entry,
+              })),
               scroll: Object.fromEntries(
                 Object.entries(store.sessionView[from]?.scroll ?? {}).map(([key, value]) => [
                   key,
-                  { x: value.x, y: value.y },
+                  {
+                    x: value.x,
+                    y: value.y,
+                  },
                 ]),
               ),
             })
             prune(usage.active ?? to)
-          })
+          })()
         },
         /** The side tabs closed in a session, newest first. Reactive. */
         closed(session: string): readonly ClosedSideTab[] {
@@ -722,9 +849,11 @@ export const { use: useLayout, provider: LayoutProvider } = createSimpleContext(
         },
         setClosed(session: string, entries: readonly ClosedSideTab[]) {
           usage.used.set(session, Date.now())
-
           if (store.sessionView[session]) return setStore("sessionView", session, "closed", [...entries])
-          setStore("sessionView", session, { scroll: {}, closed: [...entries] })
+          setStore("sessionView", session, {
+            scroll: {},
+            closed: [...entries],
+          })
           prune(usage.active ?? session)
         },
         scroll(session: string, tab: string) {
@@ -736,31 +865,49 @@ export const { use: useLayout, provider: LayoutProvider } = createSimpleContext(
       },
       tabs(sessionKey: string | Accessor<string>) {
         const key = createSessionKeyReader(sessionKey, ensureKey)
-        const tabs = createMemo(() => store.sessionTabs[key()] ?? { all: [] })
-
+        const tabs = useMemo(
+          () =>
+            store.sessionTabs[key()] ?? {
+              all: [],
+            },
+          [],
+        )
         return {
           tabs,
-          active: createMemo(() => tabs().active),
-          all: createMemo(() => tabs().all),
-          preview: createMemo(() => ephemeral.sessionTabPreview[key()]),
+          active: useMemo(() => tabs.active, [tabs]),
+          all: useMemo(() => tabs.all, [tabs]),
+          preview: useMemo(() => ephemeral.sessionTabPreview[key()], []),
           setActive(tab: string | undefined) {
             const session = key()
-            writeTabs(session, { ...(store.sessionTabs[session] ?? { all: [] }), active: tab })
+            writeTabs(session, {
+              ...(store.sessionTabs[session] ?? {
+                all: [],
+              }),
+              active: tab,
+            })
           },
           setAll(all: string[]) {
             const session = key()
-            const preview = untrack(() => ephemeral.sessionTabPreview[session])
+            const preview = (() => ephemeral.sessionTabPreview[session])()
             writeTabs(
               session,
-              { ...(store.sessionTabs[session] ?? { all: [] }), all },
-              preview && !all.includes(preview) ? { value: undefined } : undefined,
+              {
+                ...(store.sessionTabs[session] ?? {
+                  all: [],
+                }),
+                all,
+              },
+              preview && !all.includes(preview)
+                ? {
+                    value: undefined,
+                  }
+                : undefined,
             )
           },
           /** Rewrites every stored key, the selected tab and the preview together; keys that collapse into one dedupe. */
           remap(rewrite: (tab: string) => string) {
             const session = key()
             const current = store.sessionTabs[session]
-
             if (!current) return
             const all = Array.from(new Set(current.all.map(rewrite)))
             const active = current.active === undefined ? undefined : rewrite(current.active)
@@ -770,23 +917,24 @@ export const { use: useLayout, provider: LayoutProvider } = createSimpleContext(
             const renamed = preview === undefined ? undefined : rewrite(preview)
             const nextPreview = renamed !== undefined && kept.has(renamed) ? undefined : renamed
             const changed = all.length !== current.all.length || all.some((tab, index) => tab !== current.all[index])
-
             if (!changed && active === current.active && nextPreview === preview) return
-
             const panes = current.panes
               ? Object.fromEntries(Object.entries(current.panes).map(([tab, pane]) => [rewrite(tab), pane]))
               : undefined
-
             const selected = current.selected
               ? Object.fromEntries(
                   Object.entries(current.selected).flatMap(([pane, tab]) => (tab ? [[pane, rewrite(tab)]] : [])),
                 )
               : undefined
-
-            batch(() => {
-              setStore("sessionTabs", session, { all, active, panes, selected })
+            ;(() => {
+              setStore("sessionTabs", session, {
+                all,
+                active,
+                panes,
+                selected,
+              })
               setEphemeral("sessionTabPreview", session, nextPreview)
-            })
+            })()
           },
           async open(tab: string) {
             const session = key()
@@ -798,7 +946,6 @@ export const { use: useLayout, provider: LayoutProvider } = createSimpleContext(
           },
           close(tab: string) {
             const session = key()
-
             if (!store.sessionTabs[session]) return
             applyTabs(session, closeSessionTab(tabState(session), tab))
           },
@@ -806,13 +953,15 @@ export const { use: useLayout, provider: LayoutProvider } = createSimpleContext(
           move(tab: string, pane: SessionPane, before?: string) {
             const session = key()
             const current = store.sessionTabs[session]
-
             if (!current?.all.includes(tab)) return
             writeTabs(session, moveSessionTab(current, tab, pane, before))
           },
           /** Opens the next new tab, e.g. one a pane's "+" menu creates, in `pane`. */
           target(pane: SessionPane) {
-            setEphemeral("sessionTabTarget", key(), { pane, at: Date.now() })
+            setEphemeral("sessionTabTarget", key(), {
+              pane,
+              at: Date.now(),
+            })
           },
         }
       },

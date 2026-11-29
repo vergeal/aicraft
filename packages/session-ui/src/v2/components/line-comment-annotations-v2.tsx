@@ -1,5 +1,7 @@
+/** @jsxImportSource react */
 import { type SelectedLineRange } from "@pierre/diffs"
-import { Show, type Accessor, type JSX } from "solid-js"
+import { JSX } from "react"
+import { Accessor } from "@aicraft/ui/react"
 import {
   createLineCommentAnnotations,
   createLineCommentGutterRenderer,
@@ -11,7 +13,6 @@ import {
 import { useI18n } from "@aicraft/ui/context/i18n"
 import { cloneSelectedLineRange } from "../../pierre/selection-bridge"
 import { LineCommentEditor, LineComment, type LineCommentEditorMention } from "@aicraft/ui/line-comment"
-
 type LineCommentControllerV2Props<T extends SavedLineComment> = {
   comments: Accessor<T[]>
   draftKey: Accessor<string>
@@ -21,11 +22,16 @@ type LineCommentControllerV2Props<T extends SavedLineComment> = {
   onSubmit: (input: { comment: string; selection: SelectedLineRange }) => void
   onUpdate?: (input: { id: string; comment: string; selection: SelectedLineRange }) => void
   onDelete?: (comment: T) => void
-  renderCommentActions?: (comment: T, controls: { edit: VoidFunction; remove: VoidFunction }) => JSX.Element
+  renderCommentActions?: (
+    comment: T,
+    controls: {
+      edit: VoidFunction
+      remove: VoidFunction
+    },
+  ) => JSX.Element
   editSubmitLabel?: string
   mention?: LineCommentEditorMention
 }
-
 type CommentProps = {
   id?: string
   comment: JSX.Element
@@ -35,7 +41,6 @@ type CommentProps = {
   onClick?: JSX.EventHandlerUnion<HTMLDivElement, MouseEvent>
   onMouseEnter?: JSX.EventHandlerUnion<HTMLDivElement, MouseEvent>
 }
-
 type DraftProps = {
   value: string
   onInput: (value: string) => void
@@ -45,38 +50,31 @@ type DraftProps = {
   submitLabel?: string
   mention?: LineCommentEditorMention
 }
-
 function lineCommentElementV2(view: Accessor<CommentProps>) {
-  return (
-    <Show
-      when={view().editor}
-      fallback={
-        <div
-          data-prevent-autofocus=""
-          data-comment-id={view().id}
-          onMouseDown={(event) => event.stopPropagation()}
-          onClick={view().onClick}
-          onMouseEnter={view().onMouseEnter}
-        >
-          <LineComment comment={view().comment} actions={view().actions} onOpen={view().onOpen} />
-        </div>
-      }
+  return view().editor ? (
+    <div data-prevent-autofocus="" data-comment-id={view().id} onMouseDown={(event) => event.stopPropagation()}>
+      <LineCommentEditor
+        value={view().editor!.value}
+        onInput={view().editor!.onInput}
+        onCancel={view().editor!.onCancel}
+        onSubmit={view().editor!.onSubmit}
+        cancelLabel={view().editor!.cancelLabel}
+        submitLabel={view().editor!.submitLabel}
+        mention={view().editor!.mention}
+      />
+    </div>
+  ) : (
+    <div
+      data-prevent-autofocus=""
+      data-comment-id={view().id}
+      onMouseDown={(event) => event.stopPropagation()}
+      onClick={view().onClick}
+      onMouseEnter={view().onMouseEnter}
     >
-      <div data-prevent-autofocus="" data-comment-id={view().id} onMouseDown={(event) => event.stopPropagation()}>
-        <LineCommentEditor
-          value={view().editor!.value}
-          onInput={view().editor!.onInput}
-          onCancel={view().editor!.onCancel}
-          onSubmit={view().editor!.onSubmit}
-          cancelLabel={view().editor!.cancelLabel}
-          submitLabel={view().editor!.submitLabel}
-          mention={view().editor!.mention}
-        />
-      </div>
-    </Show>
+      <LineComment comment={view().comment} actions={view().actions} onOpen={view().onOpen} />
+    </div>
   )
 }
-
 function lineCommentDraftElementV2(view: Accessor<DraftProps>) {
   return (
     <div data-prevent-autofocus="" onMouseDown={(event) => event.stopPropagation()}>
@@ -92,11 +90,9 @@ function lineCommentDraftElementV2(view: Accessor<DraftProps>) {
     </div>
   )
 }
-
 export function createLineCommentControllerV2<T extends SavedLineComment>(props: LineCommentControllerV2Props<T>) {
   const i18n = useI18n()
   const note = createLineCommentState<string>(props.state)
-
   const annotations = createLineCommentAnnotations({
     comments: props.comments,
     getCommentId: (comment) => comment.id,
@@ -105,26 +101,26 @@ export function createLineCommentControllerV2<T extends SavedLineComment>(props:
     draftKey: props.draftKey,
     getSide: props.getSide,
   })
-
   const { renderAnnotation } = createManagedLineCommentAnnotationRenderer<T, CommentProps, DraftProps>({
     annotations,
     commentElement: lineCommentElementV2,
     draftElement: lineCommentDraftElementV2,
     renderComment: (comment) => {
       const edit = () => note.openEditor(comment.id, comment.selection, comment.comment)
-
       const remove = () => {
         note.reset()
         props.onDelete?.(comment)
       }
-
       return {
         id: comment.id,
         comment: comment.comment,
         // A comment with actions (its menu offers Edit) also opens its editor from a click on the card.
         onOpen: props.renderCommentActions ? edit : undefined,
         get actions() {
-          return props.renderCommentActions?.(comment, { edit, remove })
+          return props.renderCommentActions?.(comment, {
+            edit,
+            remove,
+          })
         },
         get editor() {
           return note.isEditing(comment.id)
@@ -168,7 +164,10 @@ export function createLineCommentControllerV2<T extends SavedLineComment>(props:
         note.select(null)
       },
       onSubmit: (comment) => {
-        props.onSubmit({ comment, selection: cloneSelectedLineRange(range) })
+        props.onSubmit({
+          comment,
+          selection: cloneSelectedLineRange(range),
+        })
         note.cancelDraft()
         note.select(null)
       },
@@ -177,43 +176,33 @@ export function createLineCommentControllerV2<T extends SavedLineComment>(props:
       mention: props.mention,
     }),
   })
-
   const renderGutterUtility = createLineCommentGutterRenderer({
     label: props.label,
     getSelectedRange: () => {
       if (note.opened()) return null
-
       return note.selected()
     },
     onOpenDraft: note.openDraft,
   })
-
   const onLineSelected = (range: SelectedLineRange | null) => {
     if (!range) {
       note.select(null)
       note.cancelDraft()
-
       return
     }
-
     note.select(range)
   }
-
   const onLineSelectionEnd = (range: SelectedLineRange | null) => {
     if (!range) {
       note.cancelDraft()
-
       return
     }
-
     note.openDraft(range)
   }
-
   const onLineNumberSelectionEnd = (range: SelectedLineRange | null) => {
     if (!range) return
     note.openDraft(range)
   }
-
   return {
     note,
     annotations,

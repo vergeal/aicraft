@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs"
 import { createRequire } from "node:module"
-import solidPlugin from "vite-plugin-solid"
+import reactPlugin from "@vitejs/plugin-react"
 import tailwindcss from "@tailwindcss/vite"
 import { fileURLToPath } from "url"
 
@@ -134,7 +134,7 @@ export default [
   // `dev: false` keeps the dev server on the production Solid runtime: the DEV build wraps every props object and
   // memo in debug tracking, which multiplied mount cost in the session timeline (a measured 60ms of the ~100ms
   // activation task). Fast refresh comes from the compiler and the hmr flag, not from this option.
-  solidPlugin({ dev: false }),
+  reactPlugin(),
 ]
 
 export function inlineThemePreload(html) {

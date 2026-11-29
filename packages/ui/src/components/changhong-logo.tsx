@@ -1,6 +1,4 @@
-import { Show } from "solid-js"
-import "./changhong-logo.css"
-
+/** @jsxImportSource react */
 /**
  * The ChangHong mark: the brand wordmark and its star, extracted from the shared changhong.svg artwork so
  * loading, error and empty surfaces show the product identity without shipping a second copy of the file.
@@ -9,21 +7,21 @@ import "./changhong-logo.css"
  */
 export function ChanghongLogo(props: { class?: string; sweep?: boolean }) {
   return (
-    <span data-component="changhong-logo" class={props.class}>
-      <svg class="changhong-logo-art" viewBox="0 0 264.58333 42.29704" role="img" aria-label="ChangHong">
+    <span data-component="changhong-logo" className={props.class}>
+      <svg className="changhong-logo-art" viewBox="0 0 264.58333 42.29704" role="img" aria-label="ChangHong">
         <g fill="currentColor">
           <Artwork />
         </g>
       </svg>
-      <Show when={props.sweep}>
-        <span class="changhong-logo-sweep" aria-hidden="true">
-          <span class="changhong-logo-sweep-window">
-            <svg class="changhong-logo-sweep-art" viewBox="0 0 264.58333 42.29704">
+      {props.sweep && (
+        <span className="changhong-logo-sweep" aria-hidden="true">
+          <span className="changhong-logo-sweep-window">
+            <svg className="changhong-logo-sweep-art" viewBox="0 0 264.58333 42.29704">
               <Artwork />
             </svg>
           </span>
         </span>
-      </Show>
+      )}
     </span>
   )
 }
@@ -124,16 +122,14 @@ const LETTERS = [
     ],
   },
 ]
-
 const STAR =
   "m 0,0 -1.062,-2.545 -0.087,0.217 -0.971,2.234 -2.553,1.006 2.547,0.884 0.962,2.125 0.101,0.249 0.999,-2.324 2.402,-0.929 z m -1.139,4.84 h -0.029 c -2.199,-0.015 -3.962,-1.811 -3.958,-4 0.007,-2.183 1.782,-3.965 3.98,-3.972 h 0.029 C 1.074,-3.13 2.871,-1.321 2.864,0.861 2.858,3.063 1.057,4.848 -1.139,4.84"
-
 function Artwork() {
   return (
     <g transform="translate(262.10299 255.69761)">
       <g transform="matrix(4.2814887,0,0,-4.2814887,-9.4821358,-231.95241)">
         {LETTERS.map((letter) => (
-          <g class="changhong-logo-glyph" style={`--i: ${letter.index}`}>
+          <g className="changhong-logo-glyph" style={`--i: ${letter.index}`}>
             {letter.parts.map((part) => (
               <g transform={`translate(${part.x} ${part.y})`}>
                 <path d={part.d} />
@@ -143,7 +139,7 @@ function Artwork() {
         ))}
       </g>
       <g transform="matrix(4.2814887,0,0,-4.2814887,-64.85287,-228.08924)">
-        <g class="changhong-logo-glyph" style="--i: 6">
+        <g className="changhong-logo-glyph" style="--i: 6">
           <path d={STAR} />
         </g>
       </g>

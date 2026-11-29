@@ -1,4 +1,6 @@
-import { createComponent, useContext, type Accessor, type Component } from "solid-js"
+/** @jsxImportSource react */
+import { useContext } from "react"
+import { Accessor, Component } from "@aicraft/ui/react"
 import type { Context, SetupContext } from "./context.js"
 import type { Declarations } from "./declarations.js"
 import { DrawerContext, PanelContext, PluginContext } from "./internal.js"
@@ -18,7 +20,6 @@ import { DrawerContext, PanelContext, PluginContext } from "./internal.js"
  */
 export function usePlugin<D extends Declarations = never>() {
   const context = useContext(PluginContext)
-
   if (!context) throw new Error("usePlugin must run inside a plugin contribution")
 
   // SAFETY: the host's context for a plugin also implements `SetupContext` of that plugin's definition.
@@ -40,7 +41,6 @@ export function usePlugin<D extends Declarations = never>() {
  */
 export function bindPlugin<P extends object>(component: Component<P>): Component<P> {
   const context = usePlugin()
-
   return (props) =>
     createComponent(PluginContext.Provider, {
       value: context,
@@ -101,9 +101,7 @@ export interface PanelFrame {
  */
 export function usePanel() {
   const frame = useContext(PanelContext)
-
   if (!frame) throw new Error("usePanel must run inside a panel render")
-
   return frame
 }
 

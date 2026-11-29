@@ -1,5 +1,7 @@
-import { Route, useParams } from "@solidjs/router"
-import { createMemo, lazy, Show, Suspense, type ParentProps } from "solid-js"
+/** @jsxImportSource react */
+import { Route, useParams } from "react-router"
+import { Suspense, lazy, useMemo } from "react"
+import { ParentProps } from "@aicraft/ui/react"
 import { Home } from "@/home/route"
 import { ServerProvider } from "@/runtime/server/current"
 import { useGlobal } from "@/runtime/server/runtime"
@@ -22,9 +24,10 @@ import {
   SettingsScreen,
   TargetSessionRouteContent,
 } from "./preload"
-
 const ConnectServerScreen = lazy(() =>
-  import("@/servers/connect/screen").then((module) => ({ default: module.ConnectServerScreen })),
+  import("@/servers/connect/screen").then((module) => ({
+    default: module.ConnectServerScreen,
+  })),
 )
 
 // The dev server and Beta only. Both are fixed at build time, so other builds, prod included, drop the import and never
@@ -33,7 +36,6 @@ const ComponentsLab =
   import.meta.env.DEV || import.meta.env.VITE_AICRAFT_CHANNEL === "beta"
     ? lazy(() => import("@/components-lab/lab"))
     : undefined
-
 export function AppRoutes() {
   return (
     <Route component={AppLayout}>
@@ -52,9 +54,7 @@ export function AppRoutes() {
           <SessionRouteFrame>
             <Suspense
               fallback={
-                <div
-                  class="flex min-h-0 flex-1 ps-0 pe-[var(--shell-inline-inset,8px)] pb-[var(--shell-bottom-inset,8px)] pt-[var(--shell-top-inset,8px)]"
-                >
+                <div className="flex min-h-0 flex-1 ps-0 pe-[var(--shell-inline-inset,8px)] pb-[var(--shell-bottom-inset,8px)] pt-[var(--shell-top-inset,8px)]">
                   <SessionPanelFrame raised />
                 </div>
               }
@@ -71,48 +71,37 @@ export function AppRoutes() {
     </Route>
   )
 }
-
 function TargetServerRoute(props: ParentProps) {
-  const params = useParams<{ serverKey: string }>()
+  const params = useParams<{
+    serverKey: string
+  }>()
   const global = useGlobal()
 
   // The registry merges stored and provided connections into fresh objects whenever any of its inputs are written,
   // including writes that leave this server's connection unchanged (a session switch touches the store). The keyed
   // Show below remounts the whole routed subtree on an identity change, which would throw away the cached timelines,
   // so the memo only moves on a content change.
-  const connection = createMemo(
+  const connection = useMemo(
     () => global.servers.list().find((item) => ServerConnection.key(item) === routeServerKey(params.serverKey)),
-    undefined,
-    {
-      equals: (previous, next) =>
-        previous === next ||
-        (!!previous &&
-          !!next &&
-          ServerConnection.key(previous) === ServerConnection.key(next) &&
-          JSON.stringify(previous) === JSON.stringify(next)),
-    },
+    [],
   )
-
   return (
-    <Show when={connection()} keyed>
-      {(connection) => (
-        <ServerProvider
-          conn={connection}
-          signedOut={
-            <div class="flex min-h-0 flex-1 ps-0 pe-[var(--shell-inline-inset,8px)] pb-[var(--shell-bottom-inset,8px)] pt-[var(--shell-top-inset,8px)]">
-              <SessionPanelFrame raised>
-                <ServerSignedOutPanel conn={connection} />
-              </SessionPanelFrame>
-            </div>
-          }
-        >
-          {props.children}
-        </ServerProvider>
-      )}
-    </Show>
+    connection && (
+      <ServerProvider
+        conn={connection}
+        signedOut={
+          <div className="flex min-h-0 flex-1 ps-0 pe-[var(--shell-inline-inset,8px)] pb-[var(--shell-bottom-inset,8px)] pt-[var(--shell-top-inset,8px)]">
+            <SessionPanelFrame raised>
+              <ServerSignedOutPanel conn={connection} />
+            </SessionPanelFrame>
+          </div>
+        }
+      >
+        {props.children}
+      </ServerProvider>
+    )
   )
 }
-
 function AppLayout(props: ParentProps) {
   const servers = useServers()
   const global = useGlobal()
@@ -120,21 +109,18 @@ function AppLayout(props: ParentProps) {
   // A lone server that rejects our credentials (e.g. the web app before pairing) has nothing else to show.
   const signedOut = () => {
     const only = servers.list.length === 1 ? servers.list[0] : undefined
-
     if (only?.type !== "http") return
-
     return isServerUnauthorized(global.servers.health[ServerConnection.key(only)]) ? only : undefined
   }
-
-  return (
-    <Show when={servers.list.length > 0 && !signedOut()} fallback={<ConnectServerScreen url={signedOut()?.http.url} />}>
-      <LayoutProvider>
-        <SettingsSurfaceProvider>
-          <PluginAttachment>
-            <Shell>{props.children}</Shell>
-          </PluginAttachment>
-        </SettingsSurfaceProvider>
-      </LayoutProvider>
-    </Show>
+  return servers.list.length > 0 && !signedOut() ? (
+    <LayoutProvider>
+      <SettingsSurfaceProvider>
+        <PluginAttachment>
+          <Shell>{props.children}</Shell>
+        </PluginAttachment>
+      </SettingsSurfaceProvider>
+    </LayoutProvider>
+  ) : (
+    <ConnectServerScreen url={signedOut()?.http.url} />
   )
 }

@@ -1,25 +1,25 @@
-import { For, Show, createEffect, createMemo, createSignal, type Component } from "solid-js"
-import { createStore } from "solid-js/store"
-import { Portal } from "solid-js/web"
+/** @jsxImportSource react */
+import { createPortal } from "react-dom"
+import { useEffect, useMemo } from "react"
+import { Component } from "@aicraft/ui/react"
+import { createStore } from "@aicraft/ui/react"
 import { SelectionIndicator } from "@aicraft/ui/selection-indicator"
 import { MenuScroll } from "@aicraft/ui/menu-scroll"
 import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
 import { isMonospace, quoteFamily, systemFontFamilies, type FontOption } from "@/runtime/platform/fonts"
-import "./font-picker.css"
-
 let pickers = 0
 
 /** One shared query: three pickers open in the same settings page, and the API answers once per permission. */
 let families: Promise<string[]> | undefined
-
 const loadFamilies = (listSystemFonts?: () => Promise<readonly string[]>) =>
   (families ??= systemFontFamilies(listSystemFonts))
 
 /** The first row: no family chosen, which resolves to the role's built-in stack. */
 const DEFAULT_FAMILY = ""
-
-type PickerOption = FontOption & { label?: string }
+type PickerOption = FontOption & {
+  label?: string
+}
 
 /** A searchable list of font families: the trigger shows the current face and the panel previews each option. */
 export const FontPicker: Component<{
@@ -46,7 +46,6 @@ export const FontPicker: Component<{
     width: 0,
     maxHeight: 320,
   })
-
   const [installed, setInstalled] = createSignal<string[]>()
   const listID = `font-picker-${++pickers}`
   let trigger: HTMLButtonElement | undefined
@@ -59,53 +58,46 @@ export const FontPicker: Component<{
   // `system-ui` was the old picker's sentinel: the same "no family chosen" as an empty store.
   const currentFamily = () => {
     const value = props.value.trim()
-
     return value === "" || value === "system-ui" ? DEFAULT_FAMILY : value
   }
-
   const currentLabel = () =>
     currentFamily() === DEFAULT_FAMILY ? language.t("settings.appearance.font.default") : currentFamily()
-
-  const available = createMemo<PickerOption[]>(() => {
+  const available = useMemo(() => {
     const selected = currentFamily()
-    const options: PickerOption[] = (installed() ?? []).map((family) => ({ family, monospace: isMonospace(family) }))
+    const options: PickerOption[] = (installed ?? []).map((family) => ({
+      family,
+      monospace: isMonospace(family),
+    }))
 
     // A family chosen on another machine may not be installed here: keep it listed so it can be replaced.
     if (selected !== DEFAULT_FAMILY && !options.some((option) => option.family === selected)) {
-      options.unshift({ family: selected, monospace: isMonospace(selected) })
+      options.unshift({
+        family: selected,
+        monospace: isMonospace(selected),
+      })
     }
-
     const ordered = props.monospaceFirst
       ? [...options.filter((option) => option.monospace), ...options.filter((option) => !option.monospace)]
       : options
-
     const system: PickerOption = {
       family: DEFAULT_FAMILY,
       monospace: false,
       label: language.t("settings.appearance.font.default"),
     }
-
     return [system, ...ordered]
-  })
-
-  createEffect(() => {
-    if (!state.open || installed() || requested) return
-
+  }, [installed])
+  useEffect(() => {
+    if (!state.open || installed || requested) return
     requested = true
     loadFamilies(platform.listSystemFonts).then(setInstalled)
-  })
-
-  const options = createMemo(() => {
+  }, [installed])
+  const options = useMemo(() => {
     const term = state.query.trim().toLowerCase()
-
-    if (!term) return available()
-
-    return available().filter((option) => `${option.label ?? ""} ${option.family}`.toLowerCase().includes(term))
-  })
-
+    if (!term) return available
+    return available.filter((option) => `${option.label ?? ""} ${option.family}`.toLowerCase().includes(term))
+  }, [available])
   const place = () => {
     if (!trigger) return
-
     const box = trigger.getBoundingClientRect()
     const margin = 8
     // The panel follows the trigger, but a short face name ("System") would leave a panel too narrow for the longer
@@ -118,7 +110,6 @@ export const FontPicker: Component<{
     const left = Math.max(margin, Math.min(anchor, window.innerWidth - width - margin))
     const below = window.innerHeight - box.bottom - margin
     const above = box.top - margin
-
     if (below < 180 && above > below) {
       setState({
         top: undefined,
@@ -127,10 +118,8 @@ export const FontPicker: Component<{
         width,
         maxHeight: Math.min(320, above),
       })
-
       return
     }
-
     setState({
       top: box.bottom + 6,
       bottom: undefined,
@@ -139,123 +128,94 @@ export const FontPicker: Component<{
       maxHeight: Math.min(320, below),
     })
   }
-
   const openPanel = () => {
     const family = currentFamily()
-    const index = available().findIndex((option) => option.family === family)
+    const index = available.findIndex((option) => option.family === family)
     setState({
       query: "",
       active: index === -1 ? 0 : index,
       open: true,
     })
   }
-
   const close = (focus = true) => {
-    setState({ open: false, query: "" })
-
+    setState({
+      open: false,
+      query: "",
+    })
     if (focus) trigger?.focus()
   }
-
   const choose = (option: FontOption) => {
     props.onSelect(option.family)
     close()
   }
-
-  createEffect(() => {
+  useEffect(() => {
     if (!state.open) return
-
     const index = state.active
     // Arrow keys can move the cursor past the visible rows, so keep the active row inside the viewport.
     queueMicrotask(() => {
       if (state.active !== index) return
-
       const option = list?.querySelector<HTMLElement>('[data-slot="font-picker-option"][data-active]')
-
       if (!option || !scroller) return
-
       const row = option.getBoundingClientRect()
       const viewport = scroller.getBoundingClientRect()
-
       if (row.top < viewport.top) scroller.scrollTop -= viewport.top - row.top
       else if (row.bottom > viewport.bottom) scroller.scrollTop += row.bottom - viewport.bottom
     })
-  })
-
-  createEffect(() => {
+  }, [])
+  useEffect(() => {
     if (!state.open) return
-
     place()
     const reposition = () => place()
     window.addEventListener("resize", reposition)
     window.addEventListener("scroll", reposition, true)
     queueMicrotask(() => search?.focus())
-
     const dismiss = (event: PointerEvent) => {
       const target = event.target
-
       if (!(target instanceof Node) || trigger?.contains(target) || panel?.contains(target)) return
       close(false)
     }
-
     document.addEventListener("pointerdown", dismiss, true)
-
     return () => {
       window.removeEventListener("resize", reposition)
       window.removeEventListener("scroll", reposition, true)
       document.removeEventListener("pointerdown", dismiss, true)
     }
-  })
-
+  }, [])
   const keydown = (event: KeyboardEvent) => {
-    const items = options()
-
+    const items = options
     if (event.key === "ArrowDown") {
       event.preventDefault()
       setState("active", (index) => (items.length ? (index + 1) % items.length : 0))
-
       return
     }
-
     if (event.key === "ArrowUp") {
       event.preventDefault()
       setState("active", (index) => (items.length ? (index - 1 + items.length) % items.length : 0))
-
       return
     }
-
     if (event.key === "Home") {
       event.preventDefault()
       setState("active", 0)
-
       return
     }
-
     if (event.key === "End") {
       event.preventDefault()
       setState("active", Math.max(0, items.length - 1))
-
       return
     }
-
     if (event.key === "Enter") {
       event.preventDefault()
       const option = items[state.active]
-
       if (option) choose(option)
-
       return
     }
-
     if (event.key === "Escape") {
       event.preventDefault()
       close()
-
       return
     }
-
     if (event.key === "Tab") close(false)
   }
-
   return (
     <>
       <button
@@ -274,22 +234,27 @@ export const FontPicker: Component<{
           openPanel()
         }}
       >
-        <span data-slot="font-picker-value" style={{ "font-family": props.family }}>
+        <span
+          data-slot="font-picker-value"
+          style={{
+            "font-family": props.family,
+          }}
+        >
           {currentLabel()}
         </span>
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
           <path
             d="M11 9.5L8 6.5L5 9.5"
             stroke="currentColor"
-            stroke-width="1"
-            stroke-linecap="round"
-            stroke-linejoin="round"
+            strokeWidth="1"
+            strokeLinecap="round"
+            strokeLinejoin="round"
           />
         </svg>
       </button>
 
-      <Show when={state.open}>
-        <Portal>
+      {state.open &&
+        createPortal(
           <div
             ref={panel}
             data-slot="font-picker-panel"
@@ -308,15 +273,20 @@ export const FontPicker: Component<{
               aria-label={props.label}
               aria-expanded="true"
               aria-controls={listID}
-              aria-activedescendant={options()[state.active] ? `${listID}-${state.active}` : undefined}
+              aria-activedescendant={options[state.active] ? `${listID}-${state.active}` : undefined}
               aria-autocomplete="list"
               value={state.query}
               placeholder={language.t("common.search.placeholder")}
-              spellcheck={false}
+              spellCheck={false}
               autocorrect="off"
-              autocomplete="off"
+              autoComplete="off"
               autocapitalize="off"
-              onInput={(event) => setState({ query: event.currentTarget.value, active: 0 })}
+              onInput={(event) =>
+                setState({
+                  query: event.currentTarget.value,
+                  active: 0,
+                })
+              }
               onKeyDown={keydown}
             />
 
@@ -327,58 +297,54 @@ export const FontPicker: Component<{
                   selector={'[data-slot="font-picker-option"][data-active]'}
                   attribute="data-active"
                 />
-                <For each={options()}>
-                  {(option, index) => (
-                    <div
-                      id={`${listID}-${index()}`}
-                      role="option"
-                      aria-selected={option.family === currentFamily()}
-                      data-slot="font-picker-option"
-                      data-active={state.active === index() ? "" : undefined}
-                      data-current={option.family === currentFamily() ? "" : undefined}
-                      data-monospace={option.monospace ? "" : undefined}
-                      style={{
-                        "font-family": option.family === DEFAULT_FAMILY ? props.family : quoteFamily(option.family),
-                      }}
-                      onPointerDown={(event) => {
-                        event.preventDefault()
-                        choose(option)
-                      }}
-                      onPointerEnter={() => setState("active", index())}
-                    >
-                      <span data-slot="font-picker-option-name">{option.label ?? option.family}</span>
-                      <Show when={option.monospace}>
-                        <span data-slot="font-picker-badge">{language.t("settings.appearance.font.monospace")}</span>
-                      </Show>
-                      <Show when={option.family === currentFamily()}>
-                        <svg
-                          data-slot="font-picker-check"
-                          width="14"
-                          height="14"
-                          viewBox="0 0 16 16"
-                          fill="none"
-                          aria-hidden="true"
-                        >
-                          <path
-                            d="M3.53564 8.17857L6.39279 11.75L12.4642 4.25"
-                            stroke="currentColor"
-                            stroke-width="1"
-                            stroke-linecap="round"
-                            stroke-linejoin="round"
-                          />
-                        </svg>
-                      </Show>
-                    </div>
-                  )}
-                </For>
-                <Show when={options().length === 0}>
-                  <div data-slot="font-picker-empty">{language.t("palette.empty")}</div>
-                </Show>
+                {options.map((option, index) => (
+                  <div
+                    id={`${listID}-${index()}`}
+                    role="option"
+                    aria-selected={option.family === currentFamily()}
+                    data-slot="font-picker-option"
+                    data-active={state.active === index() ? "" : undefined}
+                    data-current={option.family === currentFamily() ? "" : undefined}
+                    data-monospace={option.monospace ? "" : undefined}
+                    style={{
+                      "font-family": option.family === DEFAULT_FAMILY ? props.family : quoteFamily(option.family),
+                    }}
+                    onPointerDown={(event) => {
+                      event.preventDefault()
+                      choose(option)
+                    }}
+                    onPointerEnter={() => setState("active", index())}
+                  >
+                    <span data-slot="font-picker-option-name">{option.label ?? option.family}</span>
+                    {option.monospace && (
+                      <span data-slot="font-picker-badge">{language.t("settings.appearance.font.monospace")}</span>
+                    )}
+                    {option.family === currentFamily() && (
+                      <svg
+                        data-slot="font-picker-check"
+                        width="14"
+                        height="14"
+                        viewBox="0 0 16 16"
+                        fill="none"
+                        aria-hidden="true"
+                      >
+                        <path
+                          d="M3.53564 8.17857L6.39279 11.75L12.4642 4.25"
+                          stroke="currentColor"
+                          strokeWidth="1"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
+                    )}
+                  </div>
+                ))}
+                {options.length === 0 && <div data-slot="font-picker-empty">{language.t("palette.empty")}</div>}
               </div>
             </MenuScroll>
-          </div>
-        </Portal>
-      </Show>
+          </div>,
+          document.body,
+        )}
     </>
   )
 }

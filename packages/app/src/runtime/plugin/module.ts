@@ -20,10 +20,10 @@ const modules = {
   "@aicraft/schema/rpc": () => import("@aicraft/schema/rpc"),
   "@aicraft/client": () => import("@aicraft/client"),
   "@aicraft/client/effect": () => import("@aicraft/client/effect"),
-  "@aicraft/client/solid": () => import("@aicraft/client/solid"),
-  "solid-js": () => import("solid-js"),
-  "solid-js/web": () => import("solid-js/web"),
-  "solid-js/store": () => import("solid-js/store"),
+  "@aicraft/client/react": () => import("@aicraft/client/react"),
+  "react": () => import("react"),
+  "react-dom": () => import("react-dom"),
+  "react/jsx-runtime": () => import("react/jsx-runtime"),
 } satisfies Record<PluginModule, () => Promise<object>>
 
 /**

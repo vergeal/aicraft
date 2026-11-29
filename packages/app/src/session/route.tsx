@@ -1,21 +1,9 @@
-import {
-  ErrorBoundary,
-  createEffect,
-  createMemo,
-  createSignal,
-  Match,
-  on,
-  onCleanup,
-  onMount,
-  Show,
-  Switch,
-  untrack,
-  type ParentProps,
-} from "solid-js"
-import { Title } from "@solidjs/meta"
-import { useParams } from "@solidjs/router"
-import { createStore } from "solid-js/store"
-import { makeEventListener } from "@solid-primitives/event-listener"
+/** @jsxImportSource react */
+import { useEffect, useMemo } from "react"
+import { ParentProps, ErrorBoundary } from "@aicraft/ui/react"
+import { useParams } from "react-router"
+import { createStore, ErrorBoundary } from "@aicraft/ui/react"
+import { ErrorBoundary } from "@aicraft/ui/react"
 import { DataProvider } from "@aicraft/session-ui/context"
 import { SessionUserMessage } from "@aicraft/session-ui/message"
 import { TextShimmer } from "@aicraft/ui/text-shimmer"
@@ -48,39 +36,38 @@ import { useSessionKey } from "./session-layout"
 import { CachedSessionRouteView, setSelectedSessionKey } from "./route-view-cache"
 import { SessionScreenView } from "./screen"
 import { PreparingComposer } from "./preparing-composer"
-import "./session-pending.css"
-
 // Design 17: a resolution faster than this shows the session directly, without flashing the skeleton.
 const PENDING_SKELETON_DELAY_MS = 400
-
 export function TargetSessionRouteContent() {
-  const params = useParams<{ serverKey: string; id: string }>()
+  const params = useParams<{
+    serverKey: string
+    id: string
+  }>()
   const data = useData()
   const server = useServer()
   const tabs = useTabs()
-  const directory = createMemo(() => data.session.get(params.id)?.location.directory)
-
+  const directory = useMemo(() => data.session.get(params.id)?.location.directory, [])
   return (
     <>
       <MarkSessionViewed sessionID={() => params.id} />
       <SessionDocumentTitle sessionID={() => params.id} />
-      <ModelsProvider directory={directory()}>
+      <ModelsProvider directory={directory}>
         <TargetSessionSettingsCommand />
         <SessionRouteErrorBoundary sessionID={params.id} serverKey={requireServerKey(params.serverKey)}>
-          <Show when={tabs.pendingSession(server.key, params.id)} fallback={<ResolvedTargetSessionRoute />}>
-            {(pending) => <PreparingSession sessionID={params.id} pending={pending()} />}
-          </Show>
+          {tabs.pendingSession(server.key, params.id) ? (
+            <PreparingSession sessionID={params.id} pending={tabs.pendingSession(server.key, params.id)} />
+          ) : (
+            <ResolvedTargetSessionRoute />
+          )}
         </SessionRouteErrorBoundary>
       </ModelsProvider>
     </>
   )
 }
-
 function PreparingSession(props: { sessionID: string; pending: PendingSession }) {
   const language = useLanguage()
   const providers = useProviders(() => props.pending.draft.directory)
   const settings = useSettings()
-
   return (
     <SessionStatePanel>
       <DataProvider
@@ -90,12 +77,16 @@ function PreparingSession(props: { sessionID: string; pending: PendingSession })
           session: [],
           session_status: {},
           session_diff: {},
-          provider: { all: providers.all(), default: providers.default(), connected: [] },
+          provider: {
+            all: providers.all(),
+            default: providers.default(),
+            connected: [],
+          },
         }}
       >
-        <div data-component="session-preparing" data-scrollable class="min-h-0 flex-1 overflow-y-auto">
+        <div data-component="session-preparing" data-scrollable className="min-h-0 flex-1 overflow-y-auto">
           <SessionIdentityHeader sessionID={props.sessionID} />
-          <div class="mx-auto w-full min-w-0 px-4 pb-5 md:max-w-session md:px-6">
+          <div className="mx-auto w-full min-w-0 px-4 pb-5 md:max-w-session md:px-6">
             <SessionUserMessage
               sessionID={props.sessionID}
               message={props.pending.message}
@@ -109,14 +100,12 @@ function PreparingSession(props: { sessionID: string; pending: PendingSession })
             />
             <div
               role="status"
-              class="mt-3 flex flex-col gap-1 text-[15px] font-medium leading-[var(--line-height-compact)] text-v2-text-text-muted"
+              className="mt-3 flex flex-col gap-1 text-[15px] font-medium leading-[var(--line-height-compact)] text-v2-text-text-muted"
             >
               <TextShimmer text={language.t(props.pending.view().status)} active />
-              <span class="text-[13px] font-[400] text-v2-text-text-faint">
+              <span className="text-[13px] font-[400] text-v2-text-text-faint">
                 {language.t(
-                  props.pending.view().preparingMcp
-                    ? "session.new.preparing.mcp"
-                    : "session.new.preparing.description",
+                  props.pending.view().preparingMcp ? "session.new.preparing.mcp" : "session.new.preparing.description",
                 )}
               </span>
             </div>
@@ -127,21 +116,27 @@ function PreparingSession(props: { sessionID: string; pending: PendingSession })
     </SessionStatePanel>
   )
 }
-
 function TargetSessionSettingsCommand() {
   useSettingsCommand()
-
   return null
 }
 
 // Session resolution never throws; this only catches render crashes. Every session tab on a server
 // shares the route, so a crash belongs to one target and clears when the tab changes.
-function SessionRouteErrorBoundary(props: ParentProps<{ sessionID?: string; serverKey?: ServerConnection.Key }>) {
+function SessionRouteErrorBoundary(
+  props: ParentProps<{
+    sessionID?: string
+    serverKey?: ServerConnection.Key
+  }>,
+) {
   return (
     <ErrorBoundary
       fallback={(error, reset) => {
-        createEffect(on([() => props.serverKey, () => props.sessionID], reset, { defer: true }))
-
+        useEffect(
+          on([() => props.serverKey, () => props.sessionID], reset, {
+            defer: true,
+          }),
+        )
         return (
           <SessionStatePanel>
             <SessionErrorFallback error={error} sessionID={props.sessionID} serverKey={props.serverKey} />
@@ -153,69 +148,73 @@ function SessionRouteErrorBoundary(props: ParentProps<{ sessionID?: string; serv
     </ErrorBoundary>
   )
 }
-
 function ResolvedTargetSessionRoute() {
-  const params = useParams<{ id: string }>()
+  const params = useParams<{
+    id: string
+  }>()
   const server = useServer()
   const tabs = useTabs()
   const data = useData()
-
   const resolution = createSessionResolution(
     () => params.id,
     () => data.session,
-    { children: true, connected: () => server.ctx.sdk.connection.status() === "connected" },
+    {
+      children: true,
+      connected: () => server.ctx.sdk.connection.status() === "connected",
+    },
   )
-
-  const view = createMemo(() => sessionRouteView(resolution.state(), server.health))
+  const view = useMemo(() => sessionRouteView(resolution.state(), server.health), [])
 
   // Kept once the session leaves `ready`: the session providers can still read it while the route
   // swaps them out, where a narrowed <Match> value would throw a stale read.
-  const directory = createMemo((previous: string) => {
-    const current = view()
-
-    return current.type === "ready" ? current.session.location.directory : previous
-  }, "")
-
-  const failure = createMemo(() => {
-    const current = view()
-
+  const directory = useMemo(
+    (previous: string) => {
+      const current = view
+      return current.type === "ready" ? current.session.location.directory : previous
+    },
+    [view],
+  )
+  const failure = useMemo(() => {
+    const current = view
     return current.type === "error" ? current : undefined
-  })
-
-  const closeTab = () => tabs.removeSessionTab({ server: server.key, sessionId: params.id })
-
+  }, [view])
+  const closeTab = () =>
+    tabs.removeSessionTab({
+      server: server.key,
+      sessionId: params.id,
+    })
   return (
     <Switch>
-      <Match when={view().type === "incompatible"}>
+      <Match when={view.type === "incompatible"}>
         <SessionStatePanel>
           <ServerUnavailablePanel reason="incompatible" onClose={closeTab} />
         </SessionStatePanel>
       </Match>
       {/* Not keyed inside the cached view: the screen and its providers survive tab switches through the
           route view cache below, which reads each session through retained inputs instead of remounting. */}
-      <Match when={view().type === "ready"}>
-        <LocationProvider directory={directory()}>
-          <ReadySessionRouteView directory={directory()} serverKey={server.key} />
+      <Match when={view.type === "ready"}>
+        <LocationProvider directory={directory}>
+          <ReadySessionRouteView directory={directory} serverKey={server.key} />
         </LocationProvider>
       </Match>
-      <Match when={view().type === "not-found"}>
+      <Match when={view.type === "not-found"}>
         <SessionStatePanel>
           <SessionNotFoundPanel sessionID={params.id} serverKey={server.key} onRetry={resolution.retry} />
         </SessionStatePanel>
       </Match>
-      <Match when={failure()} keyed>
+      <Match when={failure} keyed>
         {(value) => (
           <SessionStatePanel>
             <ErrorPage error={value.error} />
           </SessionStatePanel>
         )}
       </Match>
-      <Match when={view().type === "unreachable"}>
+      <Match when={view.type === "unreachable"}>
         <SessionStatePanel>
           <ServerUnavailablePanel reason="unreachable" onClose={closeTab} />
         </SessionStatePanel>
       </Match>
-      <Match when={view().type === "resolving"}>
+      <Match when={view.type === "resolving"}>
         <PendingSessionState sessionID={params.id} />
       </Match>
     </Switch>
@@ -231,13 +230,13 @@ function ReadySessionRouteView(props: { directory: string; serverKey: ServerConn
   // Announce the activation from `onMount`, once the cached DOM sits in the document: landing that starts
   // before insertion reads zero scroll heights from the detached tree, which placed the view wrong and
   // jumped it after the move. Clearing on cleanup makes a return to the same session re-arm its restore.
-  onMount(() => {
-    const key = untrack(sessionKey)
-
+  useEffect(() => {
+    const key = sessionKey
     setSelectedSessionKey(key)
-    onCleanup(() => setSelectedSessionKey(undefined))
-  })
-
+    useEffect(() => {
+      return () => setSelectedSessionKey(undefined)
+    }, [])
+  }, [])
   return (
     <CachedSessionRouteView
       key={sessionKey()}
@@ -249,11 +248,10 @@ function ReadySessionRouteView(props: { directory: string; serverKey: ServerConn
     />
   )
 }
-
 function PendingSessionState(props: { sessionID: string }) {
   return (
     <SessionStatePanel>
-      <div data-component="session-pending" data-scrollable class="min-h-0 flex-1 overflow-y-auto">
+      <div data-component="session-pending" data-scrollable className="min-h-0 flex-1 overflow-y-auto">
         <SessionIdentityHeader sessionID={props.sessionID} />
         <SessionPendingSkeleton />
       </div>
@@ -266,33 +264,32 @@ function PendingSessionState(props: { sessionID: string }) {
 function SessionPendingSkeleton() {
   const [revealed, setRevealed] = createSignal(false)
   const timer = setTimeout(() => setRevealed(true), PENDING_SKELETON_DELAY_MS)
-  onCleanup(() => clearTimeout(timer))
-
+  useEffect(() => {
+    return () => clearTimeout(timer)
+  }, [])
   return (
     <div
       aria-hidden="true"
       data-component="session-pending-skeleton"
-      data-visible={revealed() || undefined}
-      class="mx-auto w-full min-w-0 px-4 pb-5 pt-3 md:max-w-session md:px-6"
+      data-visible={revealed || undefined}
+      className="mx-auto w-full min-w-0 px-4 pb-5 pt-3 md:max-w-session md:px-6"
     >
-      <div class="flex flex-col gap-3">
-        <span class="h-16 w-full rounded-[8px] bg-v2-background-bg-layer-02" />
-        <span class="h-3 w-full rounded-[4px] bg-v2-background-bg-layer-02" />
-        <span class="h-3 w-11/12 rounded-[4px] bg-v2-background-bg-layer-02" />
-        <span class="h-3 w-2/3 rounded-[4px] bg-v2-background-bg-layer-02" />
+      <div className="flex flex-col gap-3">
+        <span className="h-16 w-full rounded-[8px] bg-v2-background-bg-layer-02" />
+        <span className="h-3 w-full rounded-[4px] bg-v2-background-bg-layer-02" />
+        <span className="h-3 w-11/12 rounded-[4px] bg-v2-background-bg-layer-02" />
+        <span className="h-3 w-2/3 rounded-[4px] bg-v2-background-bg-layer-02" />
       </div>
     </div>
   )
 }
-
 function SessionStatePanel(props: ParentProps) {
   return (
-    <div class="flex min-h-0 flex-1 ps-0 pe-[var(--shell-inline-inset,8px)] pb-[var(--shell-bottom-inset,8px)] pt-[var(--shell-top-inset,8px)]">
+    <div className="flex min-h-0 flex-1 ps-0 pe-[var(--shell-inline-inset,8px)] pb-[var(--shell-bottom-inset,8px)] pt-[var(--shell-top-inset,8px)]">
       <SessionPanelFrame raised>{props.children}</SessionPanelFrame>
     </div>
   )
 }
-
 function TargetSessionPage() {
   return (
     // These providers select their scoped state reactively and retain bounded caches,
@@ -306,16 +303,15 @@ function TargetSessionPage() {
     </FileProvider>
   )
 }
-
 function SessionPage() {
   const session = useSessionModel()
-
   return <SessionScreenView session={session} />
 }
-
 function MarkSessionViewed(props: { sessionID: () => string | undefined }) {
   const notification = useNotification()
-  const [focus, setFocus] = createStore({ window: document.hasFocus() })
+  const [focus, setFocus] = createStore({
+    window: document.hasFocus(),
+  })
   const update = () => setFocus("window", document.hasFocus())
   makeEventListener(window, "focus", update)
   makeEventListener(window, "blur", update)
@@ -323,30 +319,22 @@ function MarkSessionViewed(props: { sessionID: () => string | undefined }) {
 
   // Viewed state is shared by every client, so only a focused window reports what its user has seen.
   // markViewed reads the session's idle watermark, so a turn finishing while it stays open re-runs this.
-  createEffect(() => {
+  useEffect(() => {
     const sessionID = props.sessionID()
-
     if (!sessionID || !focus.window) return
     notification.session.markViewed(sessionID)
-  })
-
+  }, [])
   return null
 }
 
 // Browser tabs and desktop windows are otherwise indistinguishable, so name them after the open session.
 function SessionDocumentTitle(props: { sessionID: () => string }) {
   const data = useData()
-
-  const title = createMemo(() => {
+  const title = useMemo(() => {
     const value = data.session.get(props.sessionID())?.title
-
     return isFallbackTitle(value) ? undefined : value
-  })
+  }, [])
 
   // Keyed: <Title> reads its text inside a meta effect, which would hit a stale Show accessor once the session is deleted.
-  return (
-    <Show when={title()} keyed>
-      {(value) => <Title>{`${value} · AI Craft`}</Title>}
-    </Show>
-  )
+  return title && <Title>{`${title} · AI Craft`}</Title>
 }

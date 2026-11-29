@@ -1,19 +1,6 @@
-import {
-  createEffect,
-  createMemo,
-  createSignal,
-  For,
-  Index,
-  on,
-  onCleanup,
-  onMount,
-  Show,
-  untrack,
-  type ComponentProps,
-  type JSX,
-} from "solid-js"
-import { createStore } from "solid-js/store"
-import { createMediaQuery } from "@solid-primitives/media"
+/** @jsxImportSource react */
+import { ComponentProps, JSX, useEffect, useMemo } from "react"
+import { createStore } from "@aicraft/ui/react"
 import { useData } from "../context"
 import { useDialog } from "@aicraft/ui/context/dialog"
 import { useI18n } from "@aicraft/ui/context/i18n"
@@ -53,47 +40,52 @@ import { isInterruptedError } from "../timeline/turn-phase-machine"
 import { attached, typeLabel } from "../components/message-file"
 import { UserMessageActions } from "./user-message-actions"
 import { writeClipboard } from "../components/markdown-clipboard"
-
 export { writeClipboard }
-
-type MetaItem = { label: string; variant?: boolean }
+type MetaItem = {
+  label: string
+  variant?: boolean
+}
 
 // The variant follows the model name without a separator, so the model leads.
 function modelItems(data: ReturnType<typeof useData>, model: SessionMessageAssistant["model"]): MetaItem[] {
   const name = data.store.provider?.all?.get(model.providerID)?.models?.[model.id]?.name ?? model.id
-
-  if (!model.variant || model.variant === "default") return [{ label: name }]
-
-  return [{ label: name }, { label: model.variant[0]?.toUpperCase() + model.variant.slice(1), variant: true }]
+  if (!model.variant || model.variant === "default")
+    return [
+      {
+        label: name,
+      },
+    ]
+  return [
+    {
+      label: name,
+    },
+    {
+      label: model.variant[0]?.toUpperCase() + model.variant.slice(1),
+      variant: true,
+    },
+  ]
 }
-
 function sameModel(a: SessionMessageAssistant["model"], b: SessionMessageAssistant["model"]) {
   return a.providerID === b.providerID && a.id === b.id && (a.variant ?? "default") === (b.variant ?? "default")
 }
-
 function MetaItems(props: { items: MetaItem[]; slot: "user-message" | "text-part" }) {
-  return (
-    <For each={props.items}>
-      {(item, index) => (
-        <>
-          <Show when={index() > 0 && !item.variant}>
-            <span data-slot={`${props.slot}-meta-separator`} aria-hidden="true">
-              {"\u00B7"}
-            </span>
-          </Show>
-          <span
-            data-slot={`${props.slot}-meta-item`}
-            data-variant={item.variant ? "" : undefined}
-            dir={props.slot === "text-part" ? "auto" : undefined}
-          >
-            {item.label}
-          </span>
-        </>
+  return props.items.map((item, index) => (
+    <>
+      {index() > 0 && !item.variant && (
+        <span data-slot={`${props.slot}-meta-separator`} aria-hidden="true">
+          {"\u00B7"}
+        </span>
       )}
-    </For>
-  )
+      <span
+        data-slot={`${props.slot}-meta-item`}
+        data-variant={item.variant ? "" : undefined}
+        dir={props.slot === "text-part" ? "auto" : undefined}
+      >
+        {item.label}
+      </span>
+    </>
+  ))
 }
-
 function MessageActionButton(
   props: Pick<ComponentProps<"button">, "disabled" | "onMouseDown" | "onClick" | "aria-label"> & {
     icon: "check" | "copy" | "reset" | "fork" | "arrow-down-to-line" | "outline-trash"
@@ -102,7 +94,6 @@ function MessageActionButton(
   },
 ) {
   const icon = () => (props.icon === "copy" ? "outline-copy" : props.icon)
-
   return (
     <Tooltip appearance="compact" value={props.label} placement="top" gutter={4}>
       <IconButton
@@ -117,7 +108,6 @@ function MessageActionButton(
     </Tooltip>
   )
 }
-
 function UserMessageTransition(props: { active: boolean; children: JSX.Element }) {
   return (
     <span
@@ -130,153 +120,114 @@ function UserMessageTransition(props: { active: boolean; children: JSX.Element }
     </span>
   )
 }
-
 const TEXT_RENDER_PACE_MS = 24
-
 const TEXT_RENDER_IMMEDIATE = 512
-
 const TEXT_RENDER_SNAP = /[\s.,!?;:)\]]/
-
 function step(size: number) {
   if (size <= 12) return 2
-
   if (size <= 48) return 4
-
   if (size <= 96) return 8
-
   return Math.min(256, Math.ceil(size / 4))
 }
-
 function next(text: string, start: number) {
   const end = Math.min(text.length, start + step(text.length - start))
   const max = Math.min(text.length, end + 8)
-
   for (let i = end; i < max; i++) {
     if (TEXT_RENDER_SNAP.test(text[i] ?? "")) return i + 1
   }
-
   return end
 }
-
 function createPacedValue(getValue: () => string, live?: () => boolean) {
   const [value, setValue] = createSignal(getValue())
   let shown = getValue()
   let timeout: ReturnType<typeof setTimeout> | undefined
-
   const clear = () => {
     if (!timeout) return
     clearTimeout(timeout)
     timeout = undefined
   }
-
   const sync = (text: string) => {
     shown = text
     setValue(text)
   }
-
   const run = () => {
     timeout = undefined
     const text = getValue()
-
     if (!live?.()) {
       sync(text)
-
       return
     }
-
     if (!text.startsWith(shown) || text.length <= shown.length) {
       sync(text)
-
       return
     }
-
     if (text.length - shown.length <= TEXT_RENDER_IMMEDIATE) {
       sync(text)
-
       return
     }
-
     const end = next(text, shown.length)
     sync(text.slice(0, end))
-
     if (end < text.length) timeout = setTimeout(run, TEXT_RENDER_PACE_MS)
   }
-
-  createEffect(() => {
+  useEffect(() => {
     const text = getValue()
-
     if (!live?.()) {
       clear()
       sync(text)
-
       return
     }
-
     if (!text.startsWith(shown) || text.length < shown.length) {
       clear()
       sync(text)
-
       return
     }
-
     if (text.length - shown.length <= TEXT_RENDER_IMMEDIATE) {
       clear()
       sync(text)
-
       return
     }
-
     if (text.length === shown.length || timeout) return
     timeout = setTimeout(run, TEXT_RENDER_PACE_MS)
-  })
-
-  onCleanup(() => {
-    clear()
-  })
-
+  }, [])
+  useEffect(() => {
+    return () => {
+      clear()
+    }
+  }, [])
   return value
 }
-
 function PacedMarkdown(props: { text: string; cacheKey: string; streaming: boolean }) {
   const value = createPacedValue(
     () => props.text,
     () => props.streaming,
   )
-
-  return (
-    <Show when={value()}>
-      <Markdown text={value()} cacheKey={props.cacheKey} streaming={props.streaming} deferUntilReady />
-    </Show>
-  )
+  return value && <Markdown text={value} cacheKey={props.cacheKey} streaming={props.streaming} deferUntilReady />
 }
-
 function UserMessageComments(props: { comments: SessionUserComment[]; bounded: boolean }) {
   const i18n = useI18n()
-  const [state, setState] = createStore({ expanded: false })
-  const comments = createMemo(() => (props.bounded && !state.expanded ? props.comments.slice(0, 5) : props.comments))
-
+  const [state, setState] = createStore({
+    expanded: false,
+  })
+  const comments = useMemo(() => (props.bounded && !state.expanded ? props.comments.slice(0, 5) : props.comments), [])
   return (
     <div data-slot="user-message-comments" data-bounded={props.bounded ? "true" : undefined}>
-      <For each={comments()}>
-        {(comment) => (
-          <CommentCard
-            comment={comment.comment ?? ""}
-            target={commentCardTarget(comment)}
-            title={comment.type === "quote" ? quoteTooltip(comment) : comment.comment || undefined}
-            tooltip
-            wide
-          />
-        )}
-      </For>
-      <Show when={props.bounded && props.comments.length > 5 && !state.expanded}>
+      {comments.map((comment) => (
+        <CommentCard
+          comment={comment.comment ?? ""}
+          target={commentCardTarget(comment)}
+          title={comment.type === "quote" ? quoteTooltip(comment) : comment.comment || undefined}
+          tooltip
+          wide
+        />
+      ))}
+      {props.bounded && props.comments.length > 5 && !state.expanded && (
         <Button size="small" variant="ghost-muted" onClick={() => setState("expanded", true)}>
           {i18n.t("ui.common.showMore")}
         </Button>
-      </Show>
+      )}
     </div>
   )
 }
-
 export function CurrentUserMessageDisplay(props: {
   sessionID: string
   message: SessionMessageUser
@@ -284,7 +235,10 @@ export function CurrentUserMessageDisplay(props: {
   agent: string
   model: SessionMessageAssistant["model"]
   /** The agent and model the previous prompt chose; a waiting steer names only what it changes. */
-  previousSelection?: { agent: string; model: SessionMessageAssistant["model"] }
+  previousSelection?: {
+    agent: string
+    model: SessionMessageAssistant["model"]
+  }
   actions?: SessionUserActions
   comments?: SessionUserComment[]
   references?: SessionUserAttachmentReference[]
@@ -299,74 +253,68 @@ export function CurrentUserMessageDisplay(props: {
   const data = useData()
   const dialog = useDialog()
   const i18n = useI18n()
-
   const fold = createDisclosure({
     open: () => props.expanded,
     onOpenChange: (expanded) => props.onExpandedChange?.(expanded),
   })
-
   const expanded = fold.open
   const setExpanded = fold.setOpen
-
-  const status = createMemo(() => props.actions?.pending?.status(props.message.id))
-  const pending = createMemo(() => status() !== undefined && status() !== "queued")
-  const waiting = createMemo(() => status() === "steering" || status() === "stranded")
+  const status = useMemo(() => props.actions?.pending?.status(props.message.id), [])
+  const pending = useMemo(() => status !== undefined && status !== "queued", [status])
+  const waiting = useMemo(() => status === "steering" || status === "stranded", [status])
   // SAFETY: opted-in reads leave stored files as `media:` refs, a PromptAttachment variant the generated message type does not list.
-  const files = createMemo(() => (props.message.files ?? []) as PromptAttachment[])
-  const attachments = createMemo(() => files().filter(attached))
-  const references = createMemo(() => props.references ?? [])
-  const pictures = createMemo(() => attachments().filter((file) => file.mime.startsWith("image/")).length)
-  const inlineFiles = createMemo(() => files().filter((file) => !!file.mention))
-  const agents = createMemo(() => props.message.agents ?? [])
-  const skills = createMemo(() => props.message.skills ?? [])
-  const comments = createMemo(() => props.comments ?? [])
+  const files = useMemo(() => (props.message.files ?? []) as PromptAttachment[], [])
+  const attachments = useMemo(() => files.filter(attached), [files])
+  const references = useMemo(() => props.references ?? [], [])
+  const pictures = useMemo(() => attachments.filter((file) => file.mime.startsWith("image/")).length, [attachments])
+  const inlineFiles = useMemo(() => files.filter((file) => !!file.mention), [files])
+  const agents = useMemo(() => props.message.agents ?? [], [])
+  const skills = useMemo(() => props.message.skills ?? [], [])
+  const comments = useMemo(() => props.comments ?? [], [])
 
   // Mobile shows the current agent and model in the composer and switch notices, so repeating them per message is noise.
   const mobile = createMediaQuery("(max-width: 767px)")
-
-  const agentItems = createMemo<MetaItem[]>(() => {
+  const agentItems = useMemo(() => {
     const agent = agentLabel(props.agent, data.agents)
-
-    return agent ? [{ label: agent }] : []
-  })
+    return agent
+      ? [
+          {
+            label: agent,
+          },
+        ]
+      : []
+  }, [])
 
   // A waiting steer joins the running turn, so its agent and model only say something when it changes them.
-  const changedLabels = createMemo<MetaItem[]>(() => {
+  const changedLabels = useMemo(() => {
     const previous = props.previousSelection
-
-    if (!previous) return [...agentItems(), ...modelItems(data, props.model)]
-
+    if (!previous) return [...agentItems, ...modelItems(data, props.model)]
     return [
-      ...(previous.agent === props.agent ? [] : agentItems()),
+      ...(previous.agent === props.agent ? [] : agentItems),
       ...(sameModel(previous.model, props.model) ? [] : modelItems(data, props.model)),
     ]
-  })
-
-  const metaLabels = createMemo(() => {
+  }, [agentItems])
+  const metaLabels = useMemo(() => {
     if (mobile()) return []
-
-    if (waiting()) return changedLabels()
-
-    return [...agentItems(), ...modelItems(data, props.model)]
-  })
+    if (waiting) return changedLabels
+    return [...agentItems, ...modelItems(data, props.model)]
+  }, [waiting, changedLabels, agentItems])
   // In a run, only the last message keeps the meta line; the others offer their actions beside the bubble.
   // Bubble corners tighten where two bubbles meet, as in the iOS app's grouped corners.
 
-  const folded = createMemo(() => !!props.run?.below && !!props.text)
-
-  const meetsAbove = createMemo(
-    () => !!props.run?.above && !!props.text && attachments().length === 0 && references().length === 0,
+  const folded = useMemo(() => !!props.run?.below && !!props.text, [])
+  const meetsAbove = useMemo(
+    () => !!props.run?.above && !!props.text && attachments.length === 0 && references.length === 0,
+    [attachments, references],
   )
-
   const runPose = () => ({
-    meta: folded() ? 0 : 1,
-    top: meetsAbove() ? 1 : 0,
-    bottom: folded() ? 1 : 0,
+    meta: folded ? 0 : 1,
+    top: meetsAbove ? 1 : 0,
+    bottom: folded ? 1 : 0,
   })
 
   // The first paint is the resting pose; the spring's first write lands a frame later.
-  const restingPose = untrack(runPose)
-
+  const restingPose = runPose
   let root: HTMLDivElement | undefined
   springStyle(
     () => root,
@@ -378,11 +326,14 @@ export function CurrentUserMessageDisplay(props: {
       el.toggleAttribute("data-run-meta-hidden", value.meta === 0)
     },
     // Folding a meta line away is instant; the next message's line takes its place as that message grows in.
-    { ...userRunSpring, snap: folded },
+    {
+      ...userRunSpring,
+      snap: folded,
+    },
   )
 
   // Delivery drops the Pending footer at once rather than fading it like the hover reveal.
-  createEffect(
+  useEffect(
     on(
       waiting,
       (now, before) => {
@@ -391,130 +342,103 @@ export function CurrentUserMessageDisplay(props: {
         element.toggleAttribute("data-delivering", true)
         requestAnimationFrame(() => element.toggleAttribute("data-delivering", false))
       },
-      { defer: true },
+      {
+        defer: true,
+      },
     ),
   )
-
   const renderActions = () => (
     <UserMessageActions
       sessionID={props.sessionID}
       messageID={props.message.id}
       createdAt={props.message.time.created}
-      pending={pending()}
+      pending={pending}
       actions={props.actions}
       text={props.text}
       fullText={props.voice ? props.message.text : undefined}
       fork={false}
     />
   )
-
-  const renderAttachments = () => (
-    <Show when={attachments().length > 0 || references().length > 0}>
-      <div data-slot="user-message-attachments" data-pictures={pictures()}>
-        <For each={references()}>
-          {(file) => (
-            <AttachmentCard title={file.name} hover={file.path}>
-              {typeLabel(file.name, file.mime, i18n.t("ui.common.file"))}
-            </AttachmentCard>
-          )}
-        </For>
-        <Index each={attachments()}>
-          {(file) => {
-            const directUrl = () => {
-              const current = file()
-              const source = current.source
-
-              if (source?.type === "uri") return source.uri
-
-              if ("data" in current && current.data !== undefined) {
-                return `data:${current.mime};base64,${current.data}`
-              }
-
-              if ("uri" in current && current.uri) return data.peekMedia?.(current.uri, current.mime)
-
-              return undefined
+  const renderAttachments = () =>
+    (attachments.length > 0 || references.length > 0) && (
+      <div data-slot="user-message-attachments" data-pictures={pictures}>
+        {references.map((file) => (
+          <AttachmentCard title={file.name} hover={file.path}>
+            {typeLabel(file.name, file.mime, i18n.t("ui.common.file"))}
+          </AttachmentCard>
+        ))}
+        {attachments.map((_) => {
+          const directUrl = () => {
+            const current = file()
+            const source = current.source
+            if (source?.type === "uri") return source.uri
+            if ("data" in current && current.data !== undefined) {
+              return `data:${current.mime};base64,${current.data}`
             }
-
-            const [resolvedUrl, setResolvedUrl] = createSignal<string | undefined>(directUrl())
-
-            createEffect(() => {
-              const current = file()
-              const direct = directUrl()
-
-              if (direct !== undefined) {
-                setResolvedUrl(direct)
-
-                return
-              }
-
-              const uri = "uri" in current ? current.uri : undefined
-
-              if (!uri || !data.readMedia) {
-                setResolvedUrl(uri)
-
-                return
-              }
-
-              const controller = new AbortController()
-              onCleanup(() => controller.abort())
-              void data
-                .readMedia(uri, current.mime, controller.signal)
-                .then((loaded) => {
-                  if (!controller.signal.aborted) setResolvedUrl(loaded)
-                })
-                .catch(() => {
-                  if (!controller.signal.aborted) setResolvedUrl(undefined)
-                })
-            })
-
-            const url = () => directUrl() ?? resolvedUrl()
-            const name = () => file().name ?? i18n.t("ui.message.attachment.alt")
-            const image = () => file().mime.startsWith("image/")
-
-            return (
-              <Show
-                when={!image()}
-                fallback={
-                  <div
-                    data-slot="user-message-attachment"
-                    data-type="image"
-                    data-clickable={url() ? "true" : undefined}
-                    data-placeholder={url() ? undefined : "true"}
-                    onClick={(event) => {
-                      const src = url()
-                      const origin = event.currentTarget
-
-                      if (src) dialog.show(() => <ImagePreview src={src} alt={name()} origin={origin} />)
-                    }}
-                  >
-                    <Show when={url()}>
-                      {(src) => <img data-slot="user-message-attachment-image" src={src()} alt={name()} />}
-                    </Show>
-                  </div>
-                }
-              >
-                <AttachmentCard
-                  title={getFilename(name())}
-                  hover={name()}
-                  clickable={!!props.actions?.openAttachment}
-                  onClick={() => props.actions?.openAttachment?.(file())}
-                >
-                  {typeLabel(name(), file().mime, i18n.t("ui.common.file"))}
-                </AttachmentCard>
-              </Show>
-            )
-          }}
-        </Index>
+            if ("uri" in current && current.uri) return data.peekMedia?.(current.uri, current.mime)
+            return undefined
+          }
+          const [resolvedUrl, setResolvedUrl] = createSignal<string | undefined>(directUrl())
+          useEffect(() => {
+            const current = file()
+            const direct = directUrl()
+            if (direct !== undefined) {
+              setResolvedUrl(direct)
+              return
+            }
+            const uri = "uri" in current ? current.uri : undefined
+            if (!uri || !data.readMedia) {
+              setResolvedUrl(uri)
+              return
+            }
+            const controller = new AbortController()
+            useEffect(() => {
+              return () => controller.abort()
+            }, [])
+            void data
+              .readMedia(uri, current.mime, controller.signal)
+              .then((loaded) => {
+                if (!controller.signal.aborted) setResolvedUrl(loaded)
+              })
+              .catch(() => {
+                if (!controller.signal.aborted) setResolvedUrl(undefined)
+              })
+          }, [])
+          const url = () => directUrl() ?? resolvedUrl
+          const image = () => file().mime.startsWith("image/")
+          return !image() ? (
+            <AttachmentCard
+              title={getFilename(name)}
+              hover={name}
+              clickable={!!props.actions?.openAttachment}
+              onClick={() => props.actions?.openAttachment?.(file())}
+            >
+              {typeLabel(name, file().mime, i18n.t("ui.common.file"))}
+            </AttachmentCard>
+          ) : (
+            <div
+              data-slot="user-message-attachment"
+              data-type="image"
+              data-clickable={url() ? "true" : undefined}
+              data-placeholder={url() ? undefined : "true"}
+              onClick={(event) => {
+                const src = url()
+                const origin = event.currentTarget
+                if (src) dialog.show(() => <ImagePreview src={src} alt={name} origin={origin} />)
+              }}
+            >
+              {url() && <img data-slot="user-message-attachment-image" src={url()} alt={name} />}
+            </div>
+          )
+        })}
       </div>
-    </Show>
-  )
-
+    )
   return (
     <div
       ref={root}
       data-component="user-message"
-      data-pending={waiting() ? "true" : undefined}
-      data-run-folded={folded() ? "" : undefined}
+      data-pending={waiting ? "true" : undefined}
+      data-run-folded={folded ? "" : undefined}
       data-run-meta-hidden={restingPose.meta === 0 ? "" : undefined}
       style={{
         "--user-run-meta": `${restingPose.meta}`,
@@ -524,104 +448,74 @@ export function CurrentUserMessageDisplay(props: {
       data-timeline-part-id={props.text ? `${props.message.id}:text:0` : undefined}
     >
       {renderAttachments()}
-      <Show
-        when={props.text}
-        fallback={
-          <Show when={comments().length > 0}>
-            <UserMessageComments comments={comments()} bounded={false} />
-          </Show>
-        }
-      >
+      {props.text ? (
         <div data-slot="user-message-body" data-voice={props.voice ? "true" : undefined}>
-          <Show when={props.voice}>
+          {props.voice && (
             <div data-slot="user-message-voice" role="img" aria-label={i18n.t("ui.message.voice")}>
               <Tooltip appearance="compact" value={i18n.t("ui.message.voice")} placement="top" gutter={4}>
                 <Icon name="outline-wave-audio" size="small" />
               </Tooltip>
             </div>
-          </Show>
-          <div data-slot="user-message-text" dir="auto" data-comments={comments().length > 0 ? "true" : undefined}>
-            <Show
-              when={props.fold}
-              fallback={
-                <Show
-                  when={hasMarkdownSyntax(props.text)}
-                  fallback={
-                    <HighlightedText
-                      text={props.text}
-                      files={inlineFiles()}
-                      agents={agents()}
-                      skills={skills()}
-                    />
-                  }
-                >
-                  <Markdown text={props.text} cacheKey={`${props.message.id}:user`} />
-                </Show>
-              }
-            >
+          )}
+          <div data-slot="user-message-text" dir="auto" data-comments={comments.length > 0 ? "true" : undefined}>
+            {props.fold ? (
               <UserMessageFold
                 id={`${props.message.id}-text`}
                 text={props.text}
                 expanded={expanded()}
                 onExpandedChange={setExpanded}
               >
-                <Show
-                  when={hasMarkdownSyntax(props.text)}
-                  fallback={
-                    <HighlightedText
-                      text={props.text}
-                      files={inlineFiles()}
-                      agents={agents()}
-                      skills={skills()}
-                    />
-                  }
-                >
+                {hasMarkdownSyntax(props.text) ? (
                   <Markdown text={props.text} cacheKey={`${props.message.id}:user`} />
-                </Show>
+                ) : (
+                  <HighlightedText text={props.text} files={inlineFiles} agents={agents} skills={skills} />
+                )}
               </UserMessageFold>
-            </Show>
-            <Show when={comments().length > 0}>
-              <UserMessageComments comments={comments()} bounded />
-            </Show>
+            ) : hasMarkdownSyntax(props.text) ? (
+              <Markdown text={props.text} cacheKey={`${props.message.id}:user`} />
+            ) : (
+              <HighlightedText text={props.text} files={inlineFiles} agents={agents} skills={skills} />
+            )}
+            {comments.length > 0 && <UserMessageComments comments={comments} bounded />}
           </div>
-          <Show when={folded()}>
-            <div data-slot="user-message-run-actions">{renderActions()}</div>
-          </Show>
+          {folded && <div data-slot="user-message-run-actions">{renderActions()}</div>}
         </div>
-      </Show>
+      ) : (
+        comments.length > 0 && <UserMessageComments comments={comments} bounded={false} />
+      )}
       {/* Like the TUI, a pending steer of only attachments still offers its actions. */}
-      <Show
-        when={props.text || attachments().length > 0 || references().length > 0 || comments().length > 0 || pending()}
-      >
+      {(props.text || attachments.length > 0 || references.length > 0 || comments.length > 0 || pending) && (
         <div data-slot="user-message-copy-wrapper">
           <span data-slot="user-message-meta-wrap">
             <span data-slot="user-message-meta">
-              <UserMessageTransition active={waiting()}>
+              <UserMessageTransition active={waiting}>
                 <span data-slot="user-message-pending">{i18n.t("ui.message.pending")}</span>
-                <Show when={metaLabels().length > 0}>
+                {metaLabels.length > 0 && (
                   <span data-slot="user-message-meta-separator" aria-hidden="true">
                     {"\u00B7"}
                   </span>
-                </Show>
+                )}
               </UserMessageTransition>
-              <Show when={metaLabels().length > 0}>
+              {metaLabels.length > 0 && (
                 <span data-slot="user-message-meta-label">
-                  <MetaItems items={metaLabels()} slot="user-message" />
+                  <MetaItems items={metaLabels} slot="user-message" />
                 </span>
-              </Show>
+              )}
             </span>
           </span>
           {renderActions()}
         </div>
-      </Show>
+      )}
     </div>
   )
 }
 
 // The AI Craft iOS app's fold (UserBubbleFold): a message past 12 lines shows its first 8, so a fold always hides at
 // least 5 lines and a message just past the limit never folds away a line or two.
-const USER_MESSAGE_FOLD = { over: 12, show: 8 }
-
+const USER_MESSAGE_FOLD = {
+  over: 12,
+  show: 8,
+}
 function UserMessageFold(props: {
   id: string
   text: string
@@ -632,9 +526,8 @@ function UserMessageFold(props: {
   const i18n = useI18n()
   // Hard line breaks are a floor on the laid-out lines, so most long messages fold before the row is first measured.
   const [lines, setLines] = createSignal(props.text.trimEnd().split("\n").length)
-  const long = () => lines() > USER_MESSAGE_FOLD.over
+  const long = () => lines > USER_MESSAGE_FOLD.over
   const folded = () => long() && !props.expanded
-
   let content: HTMLDivElement | undefined
   let toggle: HTMLButtonElement | undefined
 
@@ -645,13 +538,14 @@ function UserMessageFold(props: {
     const lineHeight = parseFloat(getComputedStyle(content).lineHeight) || 20
     setLines(Math.round(content.offsetHeight / lineHeight))
   }
-
-  onMount(() => {
+  useEffect(() => {
     measure()
     const observer = new ResizeObserver(measure)
     observer.observe(content!)
-    onCleanup(() => observer.disconnect())
-  })
+    useEffect(() => {
+      return () => observer.disconnect()
+    }, [])
+  }, [])
 
   // Opening grows the row downward, so its top stays put. Closing a message whose top is scrolled above the screen
   // would leave the reader past its end, so then the toggle stays where it was pressed.
@@ -661,24 +555,23 @@ function UserMessageFold(props: {
     const above = !!content && !!scroller && content.getBoundingClientRect().top < viewportTop(scroller)
     const before = toggle?.getBoundingClientRect().top
     props.onExpandedChange(opening)
-
     if (opening || !above || before === undefined || !toggle || !scroller) return
     const moved = before - toggle.getBoundingClientRect().top
-
     if (moved > 1) scroller.scrollTop -= moved
   }
-
   return (
     <>
       <div
         id={props.id}
         data-slot="user-message-fold"
-        data-folded={folded() ? "" : undefined}
-        style={{ "max-height": folded() ? `${USER_MESSAGE_FOLD.show}lh` : undefined }}
+        data-folded={folded ? "" : undefined}
+        style={{
+          "max-height": folded ? `${USER_MESSAGE_FOLD.show}lh` : undefined,
+        }}
       >
         <div ref={content}>{props.children}</div>
       </div>
-      <Show when={long()}>
+      {long() && (
         <button
           ref={toggle}
           type="button"
@@ -690,59 +583,53 @@ function UserMessageFold(props: {
           <span>{props.expanded ? i18n.t("ui.message.showLess") : i18n.t("ui.message.readMore")}</span>
           <Icon name="chevron-down" size="small" />
         </button>
-      </Show>
+      )}
     </>
   )
 }
-
 function viewportTop(scroller: Element) {
   return scroller === document.scrollingElement ? 0 : scroller.getBoundingClientRect().top
 }
-
 function scrollParent(element: HTMLElement) {
   for (let node = element.parentElement; node; node = node.parentElement) {
     const overflow = getComputedStyle(node).overflowY
-
     if ((overflow === "auto" || overflow === "scroll") && node.scrollHeight > node.clientHeight) return node
   }
-
   return document.scrollingElement
 }
 
 /** A compaction the server admitted but has not started, drawn as the divider a started one opens with. */
 export function SessionCompactionQueued() {
   const i18n = useI18n()
-
   return (
     <div data-component="session-compaction-message">
       <CompactionDivider label={i18n.t("ui.messagePart.compaction.queued")} />
     </div>
   )
 }
-
 function CompactionDivider(props: { label: string }) {
   return (
-    <div class="py-2">
+    <div className="py-2">
       <TimelineSeparator label={props.label} />
     </div>
   )
 }
-
 export function SessionCompactionMessage(props: { message: SessionMessageCompaction; error: string }) {
   const i18n = useI18n()
   const data = useData()
   const summary = () => (props.message.status === "failed" ? "" : props.message.summary)
-
   const error = () => {
     if (props.message.status !== "failed") return ""
-
     if (props.message.error.type === "aborted" || props.message.error.type === "compaction.interrupted") return ""
-
     return props.error
   }
-
-  const compact = createMemo(
-    () => new Intl.NumberFormat(i18n.locale(), { notation: "compact", maximumFractionDigits: 1 }),
+  const compact = useMemo(
+    () =>
+      new Intl.NumberFormat(i18n.locale(), {
+        notation: "compact",
+        maximumFractionDigits: 1,
+      }),
+    [],
   )
 
   // Usage of the compaction request itself; the resulting context size only shows on the next assistant step.
@@ -751,79 +638,68 @@ export function SessionCompactionMessage(props: { message: SessionMessageCompact
     const tokens = props.message.tokens
     const input = tokens.input + tokens.cache.read + tokens.cache.write
     const output = tokens.output + tokens.reasoning
-
     if (input + output <= 0) return ""
-
     return i18n.t("ui.messagePart.compaction.usage", {
-      input: compact().format(input),
-      output: compact().format(output),
+      input: compact.format(input),
+      output: compact.format(output),
     })
   }
-
   const outcome = () => {
     if (props.message.status !== "failed")
       return props.message.status === "completed" && props.message.native?.messages
         ? "ui.messagePart.providerCompaction"
         : "ui.messagePart.compaction"
-
     if (props.message.error.type === "aborted") return "ui.messagePart.compaction.cancelled"
-
     if (props.message.error.type === "compaction.interrupted") return "ui.messagePart.compaction.interrupted"
-
     return "ui.messagePart.compaction.failed"
   }
-
-  const label = createMemo(() => [i18n.t(outcome()), usage()].filter(Boolean).join(" · "))
-
-  return (
-    <Show
-      when={!data.backgroundCompaction || props.message.reason === "manual" || props.message.status === "failed"}
-      fallback={
-        <QuietCompaction
-          id={props.message.id}
-          created={props.message.time.created}
-          running={props.message.status === "running"}
-          summary={summary()}
-          usage={usage()}
-        />
-      }
-    >
-      <div data-component="session-compaction-message">
-        <CompactionDivider label={i18n.t("ui.messagePart.compaction.started")} />
-        <Show when={summary().trim()}>
-          <div data-component="text-part" data-timeline-part-id={props.message.id}>
-            <div data-slot="text-part-body">
-              <PacedMarkdown
-                text={summary()}
-                cacheKey={props.message.id}
-                streaming={props.message.status === "running"}
-              />
-            </div>
-          </div>
-        </Show>
-        <Show when={props.message.status === "running"}>
-          <div role="status" class="py-2">
-            <BasicTool
-              icon="archive"
-              trigger={{ title: i18n.t("ui.messagePart.compaction.running") }}
-              status="running"
-              locked
-              hideDetails
+  const label = useMemo(() => [i18n.t(outcome()), usage()].filter(Boolean).join(" · "), [])
+  return !data.backgroundCompaction || props.message.reason === "manual" || props.message.status === "failed" ? (
+    <div data-component="session-compaction-message">
+      <CompactionDivider label={i18n.t("ui.messagePart.compaction.started")} />
+      {summary().trim() && (
+        <div data-component="text-part" data-timeline-part-id={props.message.id}>
+          <div data-slot="text-part-body">
+            <PacedMarkdown
+              text={summary()}
+              cacheKey={props.message.id}
+              streaming={props.message.status === "running"}
             />
           </div>
-        </Show>
-        <Show when={props.message.status !== "running"}>
-          <div class="py-2">
-            <TimelineSeparator label={label()} />
-          </div>
-        </Show>
-        <Show when={error()}>
-          <Card variant="error" class="error-card">
-            <LinkedText text={error()} />
-          </Card>
-        </Show>
-      </div>
-    </Show>
+        </div>
+      )}
+      {props.message.status === "running" && (
+        <div role="status" className="py-2">
+          <BasicTool
+            icon="archive"
+            trigger={{
+              title: i18n.t("ui.messagePart.compaction.running"),
+            }}
+            status="running"
+            locked
+            hideDetails
+          />
+        </div>
+      )}
+      {props.message.status !== "running" && (
+        <div className="py-2">
+          <TimelineSeparator label={label} />
+        </div>
+      )}
+      {error() && (
+        <Card variant="error" className="error-card">
+          <LinkedText text={error()} />
+        </Card>
+      )}
+    </div>
+  ) : (
+    <QuietCompaction
+      id={props.message.id}
+      created={props.message.time.created}
+      running={props.message.status === "running"}
+      summary={summary()}
+      usage={usage()}
+    />
   )
 }
 
@@ -839,70 +715,68 @@ function QuietCompaction(props: { id: string; created: number; running: boolean;
   // the history loads shows without an entrance.
   const mounted = performance.now()
   const age = Date.now() - props.created
-
   const [enter, setEnter] = createSignal(
     props.running ? (age < 400 ? "grace" : undefined) : age < 1_000 ? "now" : undefined,
   )
-
   const expandable = () => !props.running && !!props.summary.trim()
-
-  const label = createMemo(() =>
-    splitEnding(i18n.t("ui.messagePart.compaction.running"), i18n.t("ui.messagePart.compaction.done")),
+  const label = useMemo(
+    () => splitEnding(i18n.t("ui.messagePart.compaction.running"), i18n.t("ui.messagePart.compaction.done")),
+    [],
   )
-
-  createEffect(() => {
-    if (!props.running && enter() === "grace" && performance.now() - mounted < 400) setEnter("now")
-  })
-
+  useEffect(() => {
+    if (!props.running && enter === "grace" && performance.now() - mounted < 400) setEnter("now")
+  }, [enter])
   return (
-    <div data-component="session-compaction-message" data-quiet="" data-enter={enter()}>
-      <div class="py-2">
+    <div data-component="session-compaction-message" data-quiet="" data-enter={enter}>
+      <div className="py-2">
         <button
           type="button"
           data-slot="session-compaction-divider"
           data-state={props.running ? "running" : "done"}
-          class="flex h-8 w-full items-center gap-3 text-v2-text-text-faint"
+          className="flex h-8 w-full items-center gap-3 text-v2-text-text-faint"
           disabled={!expandable()}
           aria-busy={props.running}
-          aria-expanded={expandable() ? open() : undefined}
-          aria-controls={expandable() && open() ? `${props.id}-summary` : undefined}
-          aria-label={props.running ? label().running : label().done}
+          aria-expanded={expandable() ? open : undefined}
+          aria-controls={expandable() && open ? `${props.id}-summary` : undefined}
+          aria-label={props.running ? label.running : label.done}
           onClick={() => setOpen((value) => !value)}
         >
-          <span data-slot="session-compaction-line" data-side="start" class="h-px min-w-0 flex-1">
+          <span data-slot="session-compaction-line" data-side="start" className="h-px min-w-0 flex-1">
             <span data-slot="session-compaction-light" />
           </span>
           <span
             data-slot="session-compaction-label"
-            class="relative flex shrink-0 whitespace-nowrap text-[15px] font-[400] leading-text-compact tracking-[-0.04px]"
+            className="relative flex shrink-0 whitespace-nowrap text-[15px] font-[400] leading-text-compact tracking-[-0.04px]"
           >
-            <span>{label().stem}</span>
-            <span data-slot="session-compaction-ending" class="grid justify-items-start">
-              <span data-slot="session-compaction-running">{label().ending.running}</span>
-              <span data-slot="session-compaction-done">{label().ending.done}</span>
+            <span>{label.stem}</span>
+            <span data-slot="session-compaction-ending" className="grid justify-items-start">
+              <span data-slot="session-compaction-running">{label.ending.running}</span>
+              <span data-slot="session-compaction-done">{label.ending.done}</span>
             </span>
             <span data-slot="session-compaction-glint" aria-hidden="true">
-              <span data-slot="session-compaction-glint-stem">{label().stem}</span>
-              <span data-slot="session-compaction-glint-ending">{label().ending.running}</span>
+              <span data-slot="session-compaction-glint-stem">{label.stem}</span>
+              <span data-slot="session-compaction-glint-ending">{label.ending.running}</span>
             </span>
           </span>
-          <span data-slot="session-compaction-line" data-side="end" class="h-px min-w-0 flex-1">
+          <span data-slot="session-compaction-line" data-side="end" className="h-px min-w-0 flex-1">
             <span data-slot="session-compaction-light" />
           </span>
         </button>
       </div>
-      <Show when={expandable() && open()}>
+      {expandable() && open && (
         <div id={`${props.id}-summary`} data-slot="session-compaction-summary">
           <div data-component="text-part" data-timeline-part-id={props.id}>
             <div data-slot="text-part-body">
               <PacedMarkdown text={props.summary} cacheKey={props.id} streaming={false} />
             </div>
           </div>
-          <Show when={props.usage}>
-            <div class="mt-2 text-[15px] leading-text-compact text-v2-text-text-faint tabular-nums">{props.usage}</div>
-          </Show>
+          {props.usage && (
+            <div className="mt-2 text-[15px] leading-text-compact text-v2-text-text-faint tabular-nums">
+              {props.usage}
+            </div>
+          )}
         </div>
-      </Show>
+      )}
     </div>
   )
 }
@@ -913,10 +787,16 @@ function splitEnding(running: string, done: string) {
   const others = [...done]
   const at = chars.findIndex((char, index) => char !== others[index])
   const stem = chars.slice(0, at === -1 ? chars.length : at).join("")
-
-  return { running, done, stem, ending: { running: running.slice(stem.length), done: done.slice(stem.length) } }
+  return {
+    running,
+    done,
+    stem,
+    ending: {
+      running: running.slice(stem.length),
+      done: done.slice(stem.length),
+    },
+  }
 }
-
 export function AssistantTextContent(props: {
   id: string
   text: string
@@ -933,23 +813,27 @@ export function AssistantTextContent(props: {
   const data = useData()
   const i18n = useI18n()
   const sourcesHost = useSources()
-  const numfmt = createMemo(() => new Intl.NumberFormat(i18n.locale()))
+  const numfmt = useMemo(() => new Intl.NumberFormat(i18n.locale()), [])
   // A footer that arrives after the reply rendered belongs to a turn that just finished, so its chip fades in.
   let rendered = false
-  onMount(() => (rendered = true))
+  useEffect(() => (rendered = true), [])
   const sources = () => (props.showCopy && sourcesHost?.enabled ? props.sources : undefined)
-
   const interrupted = () => isInterruptedError(props.message.error)
-
-  const labels = createMemo<MetaItem[]>(() => {
+  const labels = useMemo(() => {
     const agent = agentLabel(props.message.agent, data.agents)
-
-    return [...(agent ? [{ label: agent }] : []), ...modelItems(data, props.message.model)]
-  })
-
-  const duration = createMemo(() => {
+    return [
+      ...(agent
+        ? [
+            {
+              label: agent,
+            },
+          ]
+        : []),
+      ...modelItems(data, props.message.model),
+    ]
+  }, [])
+  const duration = useMemo(() => {
     const completed = props.message.time.completed
-
     const ms =
       props.turnDurationMs === null
         ? -1
@@ -958,107 +842,105 @@ export function AssistantTextContent(props: {
           : completed !== undefined
             ? completed - props.message.time.created
             : -1
-
     if (!(ms >= 0)) return ""
     const total = Math.round(ms / 1000)
-
-    if (total < 60) return i18n.t("ui.message.duration.seconds", { count: numfmt().format(total) })
-
+    if (total < 60)
+      return i18n.t("ui.message.duration.seconds", {
+        count: numfmt.format(total),
+      })
     return i18n.t("ui.message.duration.minutesSeconds", {
-      minutes: numfmt().format(Math.floor(total / 60)),
-      seconds: numfmt().format(total % 60),
+      minutes: numfmt.format(Math.floor(total / 60)),
+      seconds: numfmt.format(total % 60),
     })
-  })
+  }, [numfmt])
 
   // Mobile omits the per-response agent and model; see CurrentUserMessageDisplay.
   const mobile = createMediaQuery("(max-width: 767px)")
-
-  const meta = createMemo<MetaItem[]>(() => [
-    ...(mobile() ? [] : labels()),
-    ...[duration(), interrupted() ? i18n.t("ui.message.interrupted") : ""].flatMap((label) =>
-      label ? [{ label }] : [],
-    ),
-  ])
-
-  const speed = createMemo(() => {
+  const meta = useMemo(
+    () => [
+      ...(mobile() ? [] : labels),
+      ...[duration, interrupted() ? i18n.t("ui.message.interrupted") : ""].flatMap((label) =>
+        label
+          ? [
+              {
+                label,
+              },
+            ]
+          : [],
+      ),
+    ],
+    [labels, duration],
+  )
+  const speed = useMemo(() => {
     if (props.turnTokensPerSecond === undefined) return undefined
-
     return i18n.t("ui.message.tokensPerSecond", {
       value: new Intl.NumberFormat(i18n.locale(), {
         minimumFractionDigits: 1,
         maximumFractionDigits: 1,
       }).format(props.turnTokensPerSecond),
     })
-  })
-
+  }, [])
   const [copied, setCopied] = createSignal(false)
-
   const copy = async () => {
     if (!(await writeClipboard(props.text))) return
     setCopied(true)
     setTimeout(() => setCopied(false), 2000)
   }
-
   return (
-    <Show when={props.text}>
+    props.text && (
       <div data-component="text-part" data-timeline-part-id={props.id}>
         <div data-slot="text-part-body">
           <PacedMarkdown text={props.text} cacheKey={props.id} streaming={props.message.time.completed === undefined} />
         </div>
-        <Show when={sources()} fallback={<Show when={props.showCopy}>{copyFooter()}</Show>}>
-          {(value) => (
-            <div data-slot="text-part-footer">
-              <SourcesChip
-                sources={value()}
-                icons={sourcesHost?.icons ?? "letters"}
-                appear={rendered}
-                onOpen={() => props.onOpenSources?.()}
-              />
-              {copyFooter()}
-            </div>
-          )}
-        </Show>
+        {sources() ? (
+          <div data-slot="text-part-footer">
+            <SourcesChip
+              sources={sources()}
+              icons={sourcesHost?.icons ?? "letters"}
+              appear={rendered}
+              onOpen={() => props.onOpenSources?.()}
+            />
+            {copyFooter()}
+          </div>
+        ) : (
+          props.showCopy && copyFooter()
+        )}
       </div>
-    </Show>
+    )
   )
-
   function copyFooter() {
     return (
       <div data-slot="text-part-copy-wrapper" data-interrupted={interrupted() ? "" : undefined}>
         <MessageActionButton
-          icon={copied() ? "check" : "copy"}
+          icon={copied ? "check" : "copy"}
           size="small"
-          label={copied() ? i18n.t("ui.message.copied") : i18n.t("ui.message.copyResponse")}
+          label={copied ? i18n.t("ui.message.copied") : i18n.t("ui.message.copyResponse")}
           onMouseDown={(event) => event.preventDefault()}
           onClick={copy}
-          aria-label={copied() ? i18n.t("ui.message.copied") : i18n.t("ui.message.copyResponse")}
+          aria-label={copied ? i18n.t("ui.message.copied") : i18n.t("ui.message.copyResponse")}
         />
-        <Show when={props.onFork}>
-          {(onFork) => (
-            <MessageActionButton
-              icon="fork"
-              size="small"
-              label={i18n.t("ui.message.forkResponse")}
-              disabled={props.message.time.completed === undefined}
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => onFork()()}
-              aria-label={i18n.t("ui.message.forkResponse")}
-            />
-          )}
-        </Show>
-        <Show when={meta().length > 0}>
+        {props.onFork && (
+          <MessageActionButton
+            icon="fork"
+            size="small"
+            label={i18n.t("ui.message.forkResponse")}
+            disabled={props.message.time.completed === undefined}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => props.onFork()}
+            aria-label={i18n.t("ui.message.forkResponse")}
+          />
+        )}
+        {meta.length > 0 && (
           <span data-slot="text-part-meta">
-            <MetaItems items={meta()} slot="text-part" />
-            <Show when={speed()}>
-              {(label) => (
-                <span data-slot="text-part-meta-speed">
-                  <span aria-hidden="true">{"\u00B7"}</span>
-                  <span dir="auto">{label()}</span>
-                </span>
-              )}
-            </Show>
+            <MetaItems items={meta} slot="text-part" />
+            {speed && (
+              <span data-slot="text-part-meta-speed">
+                <span aria-hidden="true">{"\u00B7"}</span>
+                <span dir="auto">{speed}</span>
+              </span>
+            )}
           </span>
-        </Show>
+        )}
       </div>
     )
   }
@@ -1067,7 +949,6 @@ export function AssistantTextContent(props: {
 // The reasoning body is a fixed-height frame, so streaming text stays pinned to its newest line unless the
 // reader scrolled up inside it.
 const REASONING_FOLLOW_DISTANCE = 24
-
 export function AssistantReasoningContent(props: {
   id: string
   content: SessionMessageAssistantReasoning
@@ -1078,23 +959,19 @@ export function AssistantReasoningContent(props: {
   onContentRendered?: () => void
 }) {
   const i18n = useI18n()
-  const heading = createMemo(() => (props.streaming ? reasoningHeading(props.content.text) : ""))
-
+  const heading = useMemo(() => (props.streaming ? reasoningHeading(props.content.text) : ""), [])
   let body: HTMLDivElement | undefined
   let detach: (() => void) | undefined
   let follow = props.streaming
   let frame: number | undefined
-
   const stick = () => {
     if (frame !== undefined) return
     frame = requestAnimationFrame(() => {
       frame = undefined
-
       if (follow && body) body.scrollTop = body.scrollHeight
     })
   }
-
-  createEffect(
+  useEffect(
     on(
       () => props.content.text,
       () => {
@@ -1102,47 +979,42 @@ export function AssistantReasoningContent(props: {
       },
     ),
   )
-
   const attach = (element: HTMLDivElement | undefined) => {
     detach?.()
     detach = undefined
     body = element
-
     if (!element) return
-
     const track = () => {
       follow = element.scrollHeight - element.scrollTop - element.clientHeight <= REASONING_FOLLOW_DISTANCE
     }
-
-    element.addEventListener("scroll", track, { passive: true })
+    element.addEventListener("scroll", track, {
+      passive: true,
+    })
     detach = () => element.removeEventListener("scroll", track)
-
     if (props.streaming) element.scrollTop = element.scrollHeight
   }
-
-  onCleanup(() => {
-    detach?.()
-    detach = undefined
-
-    if (frame !== undefined) cancelAnimationFrame(frame)
-    frame = undefined
-  })
-
-  const duration = createMemo(() => {
+  useEffect(() => {
+    return () => {
+      detach?.()
+      detach = undefined
+      if (frame !== undefined) cancelAnimationFrame(frame)
+      frame = undefined
+    }
+  }, [])
+  const duration = useMemo(() => {
     const time = props.content.time
-
     if (time?.completed === undefined) return undefined
     const total = Math.max(0, Math.round((time.completed - time.created) / 1000))
     const numfmt = new Intl.NumberFormat(i18n.locale())
-
-    if (total < 60) return i18n.t("ui.message.duration.seconds", { count: numfmt.format(total) })
-
+    if (total < 60)
+      return i18n.t("ui.message.duration.seconds", {
+        count: numfmt.format(total),
+      })
     return i18n.t("ui.message.duration.minutesSeconds", {
       minutes: numfmt.format(Math.floor(total / 60)),
       seconds: numfmt.format(total % 60),
     })
-  })
-
+  }, [])
   return (
     <div data-component="reasoning-part" data-timeline-part-id={props.id}>
       <BasicTool
@@ -1167,18 +1039,14 @@ export function AssistantReasoningContent(props: {
                   active={props.streaming}
                 />
               </span>
-              <Show
-                when={props.streaming && !open()}
-                fallback={
-                  <Show when={!props.streaming && duration()}>
-                    {(value) => <span data-slot="basic-tool-tool-subtitle">{value()}</span>}
-                  </Show>
-                }
-              >
+              {props.streaming && !open ? (
                 <span data-slot="basic-tool-tool-subtitle">
-                  <TextReveal text={heading()} />
+                  <TextReveal text={heading} />
                 </span>
-              </Show>
+              ) : (
+                !props.streaming &&
+                duration && <span data-slot="basic-tool-tool-subtitle">{!props.streaming && duration}</span>
+              )}
             </div>
           </div>
         )}

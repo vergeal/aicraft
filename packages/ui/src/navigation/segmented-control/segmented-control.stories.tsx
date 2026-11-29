@@ -1,6 +1,5 @@
-import { createSignal } from "solid-js"
+/** @jsxImportSource react */
 import { SegmentedControlItem, SegmentedControl } from "./segmented-control"
-
 const docs = `### Overview
 Single-select segmented control with **custom state** and native \`<button type="button">\` segments.
 
@@ -20,7 +19,6 @@ Single-select segmented control with **custom state** and native \`<button type=
 ### Theming
 - \`data-slot="segmented-control-v2"\` on the track; items use \`data-slot="segmented-control-v2-item"\` and \`data-pressed\` when selected.
 `
-
 export default {
   title: "UI/SegmentedControl",
   id: "ui-segmented-control",
@@ -34,7 +32,6 @@ export default {
     },
   },
 }
-
 export const Basic = {
   render: () => (
     <SegmentedControl defaultValue="a" aria-label="Demo segment control">
@@ -45,45 +42,64 @@ export const Basic = {
     </SegmentedControl>
   ),
 }
-
 export const Controlled = {
   render: () => {
-    const [value, setValue] = createSignal("b")
-
+    const [value, setValue] = useState("b")
     return (
-      <div style={{ display: "grid", gap: "12px", "justify-items": "start" }}>
-        <SegmentedControl value={value()} onChange={setValue} aria-label="View mode">
+      <div
+        style={{
+          display: "grid",
+          gap: "12px",
+          "justify-items": "start",
+        }}
+      >
+        <SegmentedControl value={value} onChange={setValue} aria-label="View mode">
           <SegmentedControlItem value="a">List</SegmentedControlItem>
           <SegmentedControlItem value="b">Grid</SegmentedControlItem>
           <SegmentedControlItem value="c">Board</SegmentedControlItem>
         </SegmentedControl>
-        <div style={{ "font-family": "var(--v2-font-family-sans)", "font-size": "12px", color: "#808080" }}>
-          Value: {value()}
+        <div
+          style={{
+            "font-family": "var(--v2-font-family-sans)",
+            "font-size": "12px",
+            color: "#808080",
+          }}
+        >
+          Value: {value}
         </div>
       </div>
     )
   },
 }
-
 export const AllowDeselect = {
   render: () => {
     const [value, setValue] = createSignal<string | null>("a")
-
     return (
-      <div style={{ display: "grid", gap: "12px", "justify-items": "start" }}>
-        <SegmentedControl value={value()} allowDeselect onChange={setValue} aria-label="Optional selection">
+      <div
+        style={{
+          display: "grid",
+          gap: "12px",
+          "justify-items": "start",
+        }}
+      >
+        <SegmentedControl value={value} allowDeselect onChange={setValue} aria-label="Optional selection">
           <SegmentedControlItem value="a">A</SegmentedControlItem>
           <SegmentedControlItem value="b">B</SegmentedControlItem>
           <SegmentedControlItem value="c">C</SegmentedControlItem>
         </SegmentedControl>
-        <div style={{ "font-family": "var(--v2-font-family-sans)", "font-size": "12px", color: "#808080" }}>
-          Value: {value() === null ? "none" : value()}
+        <div
+          style={{
+            "font-family": "var(--v2-font-family-sans)",
+            "font-size": "12px",
+            color: "#808080",
+          }}
+        >
+          Value: {value === null ? "none" : value}
         </div>
       </div>
     )
   },
 }
-
 export const WithDisabledItem = {
   render: () => (
     <SegmentedControl defaultValue="a" aria-label="Segments with one disabled">
@@ -95,11 +111,14 @@ export const WithDisabledItem = {
     </SegmentedControl>
   ),
 }
-
 export const FullWidth = {
   render: () => (
-    <div style={{ width: "320px" }}>
-      <SegmentedControl defaultValue="x" class="segmented-control-v2--full-width" aria-label="Full width">
+    <div
+      style={{
+        width: "320px",
+      }}
+    >
+      <SegmentedControl defaultValue="x" className="segmented-control-v2--full-width" aria-label="Full width">
         <SegmentedControlItem value="x">A</SegmentedControlItem>
         <SegmentedControlItem value="y">B</SegmentedControlItem>
         <SegmentedControlItem value="z">C</SegmentedControlItem>

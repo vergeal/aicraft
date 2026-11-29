@@ -1,3 +1,4 @@
+/** @jsxImportSource react */
 import {
   DiffLineAnnotation,
   FileContents,
@@ -6,7 +7,7 @@ import {
   type SelectedLineRange,
 } from "@pierre/diffs"
 import { AicraftTheme } from "@aicraft/ui/context/highlight-theme"
-import { ComponentProps } from "solid-js"
+import { ComponentProps } from "react"
 import { lineCommentStyles } from "../components/line-comment-styles"
 import quoteHighlightStyles from "../components/quote-highlight.css?inline"
 
@@ -14,8 +15,10 @@ import quoteHighlightStyles from "../components/quote-highlight.css?inline"
 registerCustomTheme(AicraftTheme.name, () => Promise.resolve(AicraftTheme), "zed")
 
 // Viewers and worker pools must agree: the pool's options win whenever it renders.
-export const highlightOptions = { theme: AicraftTheme.name, preferredHighlighter: "highlights" } as const
-
+export const highlightOptions = {
+  theme: AicraftTheme.name,
+  preferredHighlighter: "highlights",
+} as const
 export type DiffProps<T = {}> = FileDiffOptions<T, undefined> & {
   before: FileContents
   after: FileContents
@@ -27,7 +30,6 @@ export type DiffProps<T = {}> = FileDiffOptions<T, undefined> & {
   class?: string
   classList?: ComponentProps<"div">["classList"]
 }
-
 const unsafeCSS = `
 :host {
   --diffs-bg: var(--aicraft-diffs-bg, var(--color-background-stronger));
@@ -298,7 +300,6 @@ ${lineCommentStyles}
 ${quoteHighlightStyles}
 
 `
-
 export function createDefaultOptions<T>(style: FileDiffOptions<T, undefined>["diffStyle"]) {
   return {
     ...highlightOptions,
@@ -318,7 +319,6 @@ export function createDefaultOptions<T>(style: FileDiffOptions<T, undefined>["di
     unsafeCSS,
   } as const
 }
-
 export const styleVariables = {
   "--diffs-font-family": "var(--font-family-mono)",
   // A host may scope the code ramps it embeds; the review panel keeps the app's small size by default.

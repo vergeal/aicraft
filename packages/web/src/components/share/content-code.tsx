@@ -1,7 +1,7 @@
+/** @jsxImportSource react */
 import { codeToHtml, bundledLanguages } from "shiki"
-import { createResource, Suspense } from "solid-js"
+import { Suspense } from "react"
 import style from "./content-code.module.css"
-
 interface Props {
   code: string
   lang?: string
@@ -24,7 +24,7 @@ export function ContentCode(props: Props) {
   )
   return (
     <Suspense>
-      <div innerHTML={html()} class={style.root} data-flush={props.flush === true ? true : undefined} />
+      <div innerHTML={html()} className={style.root} data-flush={props.flush === true ? true : undefined} />
     </Suspense>
   )
 }

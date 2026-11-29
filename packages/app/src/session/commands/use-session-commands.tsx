@@ -1,5 +1,5 @@
-import { createEffect, createSignal, on } from "solid-js"
-import { createEventListener } from "@solid-primitives/event-listener"
+/** @jsxImportSource react */
+import { useEffect } from "react"
 import { useCommand, type CommandOption } from "@/shell/commands/command"
 import { adjacentTabKey } from "@/shell/titlebar/tab-order"
 import { useDialog } from "@aicraft/ui/context/dialog"
@@ -19,7 +19,6 @@ import type { SessionRevert } from "@/session/revert"
 import { usePluginClaims, usePluginScoped } from "@/runtime/plugin/commands"
 import type { Region } from "@/runtime/plugin/panels"
 import { sideTabShortcuts } from "@/runtime/plugin/closed-tabs"
-
 type SessionCommandSource = {
   identity: SessionModel["identity"]
   data: Pick<SessionModel["data"], "info" | "revertMessageID">
@@ -28,7 +27,6 @@ type SessionCommandSource = {
   view: Pick<SessionModel["view"], "clear">
   ownership: SessionModel["ownership"]
 }
-
 export type SessionCommandContext = {
   session: SessionCommandSource
   region: Region
@@ -42,16 +40,20 @@ export type SessionCommandContext = {
   resend: () => void
   focusInput: () => void
   // The composer's model, which a compaction runs with.
-  model: () => { id: string; providerID: string; variant?: string } | undefined
+  model: () =>
+    | {
+        id: string
+        providerID: string
+        variant?: string
+      }
+    | undefined
 }
-
 const withCategory = (category: string) => {
   return (option: Omit<CommandOption, "category">): CommandOption => ({
     ...option,
     category,
   })
 }
-
 export const useSessionCommands = (actions: SessionCommandContext) => {
   const command = useCommand()
   const dialog = useDialog()
@@ -64,7 +66,6 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
   const platform = usePlatform()
   const pluginScoped = usePluginScoped()
   const pluginClaims = usePluginClaims()
-
   const openDialog = async <T,>(load: () => Promise<T>, show: (value: T) => void) => {
     const owner = actions.session.ownership.capture()
     const value = await load()
@@ -77,12 +78,9 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
   // Pinned tabs stay open, and hidden side-panel tabs do not claim Close Tab while the region is collapsed.
   const closableTab = () => {
     if (!actions.session.layout.view().side.opened()) return
-
     const entry = actions.region.selected()
-
     return entry && !entry.tab.pinned ? entry.key : undefined
   }
-
   const inSide = actions.region.focus
   // ⌘T and ⌘W inside the side region open and close its tabs, unless the focused panel binds the key itself there.
   const sideKey = (event: KeyboardEvent) => inSide(event) && !pluginClaims(event)
@@ -92,58 +90,58 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
   // The close moves focus synchronously, before this is set, so its own focusin does not clear it.
   const [emptied, setEmptied] = createSignal(false)
   const resetEmptied = () => setEmptied(false)
-  createEventListener(document, ["pointerdown", "focusin"], resetEmptied, { capture: true })
+  createEventListener(document, ["pointerdown", "focusin"], resetEmptied, {
+    capture: true,
+  })
   createEventListener(window, "blur", resetEmptied)
   createEventListener(
     document,
     "keydown",
     (event) => {
       if (["Meta", "Control", "Shift", "Alt"].includes(event.key)) return
-
       if (!command.matches("file.close", event)) resetEmptied()
     },
-    { capture: true },
+    {
+      capture: true,
+    },
   )
-  createEffect(
+  useEffect(
     on(() => [actions.session.layout.tabKey(), actions.session.layout.view().side.opened()], resetEmptied, {
       defer: true,
     }),
   )
   const cycleSideTabs = () => actions.session.layout.view().side.opened() && actions.region.keys().length > 1
-
   const sideFocused = (target: EventTarget | null) => {
     const element =
       target instanceof Element && target !== document.body && target !== document.documentElement
         ? target
         : document.activeElement
-
     return element instanceof Element && !!element.closest("#review-panel") && !pluginScoped(element)
   }
-
   const selectionPreview = (path: string, selection: FileSelection) => {
     const content = file.get(path)?.content?.content
-
     if (!content) return undefined
-
-    return previewSelectedLines(content, { start: selection.startLine, end: selection.endLine })
+    return previewSelectedLines(content, {
+      start: selection.startLine,
+      end: selection.endLine,
+    })
   }
-
   const addSelectionToContext = (path: string, selection: FileSelection) => {
     const preview = selectionPreview(path, selection)
-    prompt.context.add({ type: "file", path, selection, preview })
+    prompt.context.add({
+      type: "file",
+      path,
+      selection,
+      preview,
+    })
   }
-
   const canAddSelectionContext = () => {
     const path = activeFile()
-
     if (!path) return false
-
     return file.selectedLines(path) != null
   }
-
   const navigateMessageByOffset = actions.navigateMessageByOffset
   const focusInput = actions.focusInput
-
   const sessionCommand = withCategory(language.t("command.category.session"))
   const projectCommand = withCategory(language.t("command.category.project"))
   const fileCommand = withCategory(language.t("command.category.file"))
@@ -151,26 +149,23 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
   const viewCommand = withCategory(language.t("command.category.view"))
   const mcpCommand = withCategory(language.t("command.category.mcp"))
   const permissionsCommand = withCategory(language.t("command.category.permissions"))
-
   const exportSession = async () => {
     const sessionID = actions.session.identity.params.id
-
     if (!sessionID) return
-
     try {
       const data = await fetchSessionExport({
         sessionID,
         api: serverSDK.api,
       })
-
       const filename = sessionExportFilename(data.info)
-
       if (!(await saveSessionExport(filename, data, platform))) return
       showToast({
         variant: "success",
         icon: "circle-check",
         title: language.t("toast.session.export.success.title"),
-        description: language.t("toast.session.export.success.description", { filename }),
+        description: language.t("toast.session.export.success.description", {
+          filename,
+        }),
       })
     } catch (err) {
       showToast({
@@ -180,12 +175,9 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
       })
     }
   }
-
   const copySessionID = async () => {
     const sessionID = actions.session.identity.params.id
-
     if (!sessionID) return
-
     try {
       await (platform.writeClipboardText?.(sessionID) ?? navigator.clipboard.writeText(sessionID))
       showToast({
@@ -202,12 +194,9 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
       })
     }
   }
-
   const copyProjectID = async () => {
     const projectID = actions.session.data.info()?.projectID
-
     if (!projectID) return
-
     try {
       await (platform.writeClipboardText?.(projectID) ?? navigator.clipboard.writeText(projectID))
       showToast({
@@ -224,7 +213,6 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
       })
     }
   }
-
   const openFile = () => {
     void openDialog(
       () => import("@/shell/commands/dialog"),
@@ -235,7 +223,6 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
   // In the pane holding focus; the region itself, or a key a native page handed over, means the selected tab's pane.
   const focusedPane = () => {
     const pane = document.activeElement?.closest("[data-pane-content]")?.getAttribute("data-pane-content")
-
     return pane === "side" || pane === "split" ? pane : undefined
   }
 
@@ -247,94 +234,75 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
       // A launcher row that held focus is gone; focus stays in the panel so closing it next returns focus. Closing the
       // strip's last New tab closes the panel too, which already gave focus back.
       if (panel && actions.session.layout.view().side.opened() && !panel.contains(document.activeElement))
-        panel.focus({ preventScroll: true, focusVisible: false })
-
+        panel.focus({
+          preventScroll: true,
+          focusVisible: false,
+        })
       return
     }
-
     const tab = closableTab()
-
     if (tab) return actions.region.close(tab)
     actions.region.toggle()
   }
-
   const openSideTab = () => actions.region.openNewTab(focusedPane())
-
   const selectAdjacentSideTab = (offset: -1 | 1) => {
     const key = adjacentTabKey(actions.region.keys(), actions.region.active(), offset)
-
     if (key) selectSideTab(key)
   }
-
   const selectSideTab = (key: string) => {
     actions.region.select(key)
-
     const panel = document.getElementById("review-panel")
-
     if (!panel) return
-
     const active = document.activeElement
-
     if (
       active instanceof HTMLElement &&
       panel.contains(active) &&
       !active.closest('[role="tab"][aria-selected="false"], [inert], .hidden')
     )
       return
-    ;(panel.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]') ?? panel).focus({ preventScroll: true })
+    ;(panel.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]') ?? panel).focus({
+      preventScroll: true,
+    })
   }
-
   const addSelection = () => {
     const path = activeFile()
-
     if (!path) return
-
     const range = file.selectedLines(path)
-
     if (!range) {
       showToast({
         title: language.t("toast.context.noLineSelection.title"),
         description: language.t("toast.context.noLineSelection.description"),
       })
-
       return
     }
-
     addSelectionToContext(path, selectionFromLines(range))
   }
-
   const chooseMcp = () => {
     void openDialog(
       () => import("@/providers/connect/mcp-dialog"),
       (x) => dialog.show(() => <x.DialogSelectMcp />),
     )
   }
-
   const sessionProject = () => projectSettingsKey(serverSDK.scope, actions.session.data.info()?.projectID)
-
   const autoAccepting = () => settings.permissions.autoApproves(sessionProject())
 
   // From a session the toggle sets this project's choice, falling back to the default when they match.
   const toggleAutoAccept = () => {
     const project = sessionProject()
     const active = !autoAccepting()
-
     if (!project) settings.permissions.setAutoApproveDefault(active)
     else
       settings.permissions.setAutoApproveOverride(
         project,
         active === settings.permissions.autoApproveDefault() ? undefined : active,
       )
-
     if (!active) {
       showToast({
         title: language.t("toast.permissions.autoaccept.off.title"),
         description: language.t("toast.permissions.autoaccept.off.description"),
       })
-
       return
     }
-
     showToast({
       title: project
         ? language.t("toast.permissions.autoaccept.project.title")
@@ -344,32 +312,31 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
         : language.t("toast.permissions.autoaccept.on.description"),
     })
   }
-
   const undo = actions.revert.undo
   const redo = actions.revert.redo
-
   const compact = async () => {
     const sessionID = actions.session.identity.params.id
-
     if (!sessionID) return
-
-    await data.session.compact({ sessionID, model: actions.model() }).catch((cause: unknown) => {
-      showToast({ title: formatServerError(cause, language.t, language.t("common.requestFailed")) })
-    })
+    await data.session
+      .compact({
+        sessionID,
+        model: actions.model(),
+      })
+      .catch((cause: unknown) => {
+        showToast({
+          title: formatServerError(cause, language.t, language.t("common.requestFailed")),
+        })
+      })
   }
-
   const clear = () => actions.session.view.clear()
-
   const fork = () => {
     const sessionID = actions.session.identity.params.id
-
     if (!sessionID) return
     void openDialog(
       () => import("@/session/commands/fork-dialog"),
       (x) => dialog.show(() => <x.DialogFork />),
     )
   }
-
   const sessionCmds = () => [
     sessionCommand({
       id: "session.new",
@@ -447,12 +414,10 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
       onSelect: copySessionID,
     }),
   ]
-
   const fileCmds = () => {
     const tab = closableTab()
     const cycle = cycleSideTabs()
     const side = actions.session.layout.view().side.opened()
-
     return [
       fileCommand({
         id: "file.open",
@@ -468,7 +433,7 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
         keybind: "mod+w",
         follows: "tab.close",
         hidden: !tab,
-        when: (event) => (side ? sideKey(event) : emptied()),
+        when: (event) => (side ? sideKey(event) : emptied),
         onSelect: (source) => {
           if (!side) return
           closeTab()
@@ -521,7 +486,6 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
         : []),
     ].filter((v) => !!v)
   }
-
   const projectCmds = () => [
     projectCommand({
       id: "project.copyID",
@@ -530,7 +494,6 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
       onSelect: copyProjectID,
     }),
   ]
-
   const contextCmds = () => [
     contextCommand({
       id: "context.addSelection",
@@ -541,7 +504,6 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
       onSelect: addSelection,
     }),
   ]
-
   const viewCmds = () => [
     viewCommand({
       id: "review.toggle",
@@ -569,7 +531,6 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
       onSelect: focusInput,
     }),
   ]
-
   const messageCmds = () => [
     sessionCommand({
       id: "message.previous",
@@ -588,7 +549,6 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
       onSelect: () => navigateMessageByOffset(1),
     }),
   ]
-
   const mcpCmds = () => [
     mcpCommand({
       id: "mcp.toggle",
@@ -599,7 +559,6 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
       onSelect: chooseMcp,
     }),
   ]
-
   const permissionsCmds = () => [
     permissionsCommand({
       id: "permissions.autoaccept",
@@ -613,7 +572,6 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
       onSelect: toggleAutoAccept,
     }),
   ]
-
   command.register("session", () => [
     ...sessionCmds(),
     ...projectCmds(),

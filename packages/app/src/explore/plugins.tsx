@@ -1,3 +1,4 @@
+/** @jsxImportSource react */
 import type { PluginInfo } from "@aicraft/client"
 import type { SkillInfo } from "@aicraft/client/promise"
 import type { Catalog } from "@aicraft/schema/catalog"
@@ -6,27 +7,21 @@ import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitleGroup } from
 import { Progress } from "@aicraft/ui/progress"
 import { useDialog } from "@aicraft/ui/context/dialog"
 import { Icon } from "@aicraft/ui/icon"
-import { For, Show } from "solid-js"
-import { createStore } from "solid-js/store"
+import { createStore } from "@aicraft/ui/react"
 import { pluginLabel } from "@/providers/catalog/plugin"
 import { useServerSDK } from "@/runtime/server/client"
 import { useLanguage } from "@/runtime/i18n/language"
 import { showToast } from "@/shell/notifications/toast"
 import { ExternalLink } from "@/runtime/platform/external-link"
 import { usePlatform } from "@/runtime/platform/platform"
-import "@/settings/settings.css"
-import "./explore.css"
 import type { CatalogPlugin } from "./catalog"
-
 const featureLabels = {
   server: "explore.plugins.feature.server",
   tui: "explore.plugins.feature.tui",
   rpc: "explore.plugins.feature.rpc",
   gui: "explore.plugins.feature.gui",
 } as const
-
 const featureKeys: Array<keyof typeof featureLabels> = ["server", "tui", "rpc", "gui"]
-
 const featuresOf = (plugin: PluginInfo) => featureKeys.filter((key) => plugin.features[key])
 
 /** The interpreter environment a plugin's manifest declares, as the host reports it. */
@@ -41,7 +36,6 @@ const phaseLabels = {
   runtime: "explore.plugins.runtime.phase.runtime",
   dependencies: "explore.plugins.runtime.phase.dependencies",
 } as const
-
 export const categoryLabels = {
   automation: "explore.plugins.category.automation",
   productivity: "explore.plugins.category.productivity",
@@ -49,12 +43,9 @@ export const categoryLabels = {
   "developer-tools": "explore.plugins.category.developer-tools",
   data: "explore.plugins.category.data",
 } as const satisfies Record<Catalog.Category, string>
-
 const sourceDetail = (plugin: PluginInfo) => {
   if (plugin.source.type === "package") return plugin.source.target
-
   if (plugin.source.type === "local") return plugin.source.path
-
   return undefined
 }
 
@@ -68,156 +59,138 @@ export function InstalledPluginDetail(props: {
   onRuntimeRetry?: () => Promise<void>
 }) {
   const language = useLanguage()
-
   const failed = () => (props.plugin.state.status === "failed" ? props.plugin.state : undefined)
 
   // The runtime list is the source of truth (a plugin may register skills its manifest never declares); the
   // manifest's own skills stand in while the plugin has not registered any, such as after a failed load.
-  const contributedSkills = (): ReadonlyArray<{ id: string; name: string; description?: string }> => {
+  const contributedSkills = (): ReadonlyArray<{
+    id: string
+    name: string
+    description?: string
+  }> => {
     const runtime = props.plugin.id ? (props.skills ?? []).filter((skill) => skill.plugin === props.plugin.id) : []
-
     if (runtime.length > 0) return runtime
-
     return props.plugin.display?.skills ?? []
   }
-
   return (
-    <div class="explore-detail">
-      <dl class="explore-catalog-facts">
-        <Show when={props.plugin.id && !props.plugin.display}>
-          {(id) => (
-            <div>
-              <dt>{language.t("explore.plugins.detail.id")}</dt>
-              <dd>
-                <code dir="ltr">{id()}</code>
-              </dd>
-            </div>
-          )}
-        </Show>
-        <Show when={sourceDetail(props.plugin)}>
-          {(target) => (
-            <div>
-              <dt>{language.t("explore.plugins.discover.repository")}</dt>
-              <dd>
-                <span dir="ltr" title={target()}>
-                  {target()}
-                </span>
-              </dd>
-            </div>
-          )}
-        </Show>
-        <Show when={!props.plugin.display && featuresOf(props.plugin).length > 0}>
+    <div className="explore-detail">
+      <dl className="explore-catalog-facts">
+        {props.plugin.id && !props.plugin.display && (
+          <div>
+            <dt>{language.t("explore.plugins.detail.id")}</dt>
+            <dd>
+              <code dir="ltr">{props.plugin.id && !props.plugin.display}</code>
+            </dd>
+          </div>
+        )}
+        {sourceDetail(props.plugin) && (
+          <div>
+            <dt>{language.t("explore.plugins.discover.repository")}</dt>
+            <dd>
+              <span dir="ltr" title={sourceDetail(props.plugin)}>
+                {sourceDetail(props.plugin)}
+              </span>
+            </dd>
+          </div>
+        )}
+        {!props.plugin.display && featuresOf(props.plugin).length > 0 && (
           <div>
             <dt>{language.t("explore.plugins.detail.features")}</dt>
             <dd>
               {featuresOf(props.plugin).map((feature) => (
-                <span class="explore-catalog-feature">{language.t(featureLabels[feature])}</span>
+                <span className="explore-catalog-feature">{language.t(featureLabels[feature])}</span>
               ))}
             </dd>
           </div>
-        </Show>
-        <Show when={props.plugin.runtime}>
-          {(runtime) => (
-            <div>
-              <dt>{language.t("explore.plugins.detail.runtime")}</dt>
-              <dd>
-                <Show
-                  when={runtime().status === "preparing" && runtime().phase}
-                  fallback={language.t(runtimeLabels[runtime().status])}
-                >
-                  {(phase) => language.t(phaseLabels[phase()])}
-                </Show>
-              </dd>
-            </div>
-          )}
-        </Show>
+        )}
+        {props.plugin.runtime && (
+          <div>
+            <dt>{language.t("explore.plugins.detail.runtime")}</dt>
+            <dd>
+              {props.plugin.runtime.status === "preparing" && props.plugin.runtime.phase
+                ? language.t(phaseLabels[props.plugin.runtime.status === "preparing" && props.plugin.runtime.phase])
+                : language.t(runtimeLabels[props.plugin.runtime.status])}
+            </dd>
+          </div>
+        )}
       </dl>
 
-      <Show when={props.plugin.display?.description}>
-        {(description) => <p class="explore-catalog-about">{description()}</p>}
-      </Show>
+      {props.plugin.display?.description && (
+        <p className="explore-catalog-about">{props.plugin.display?.description}</p>
+      )}
 
-      <Show when={contributedSkills().length}>
-        {(count) => (
-          <section class="explore-catalog-section">
-            <h2 class="explore-catalog-section-title">
-              {language.t("explore.plugins.detail.skills")}
-              <span class="explore-catalog-section-count">{count()}</span>
-            </h2>
-            <ul class="explore-catalog-list">
-              <For each={contributedSkills()}>
-                {(skill) => (
-                  <li class="explore-catalog-list-row explore-catalog-skill">
-                    <span class="explore-catalog-list-icon">
-                      <Icon name="post-skill" />
-                    </span>
-                    <span class="explore-catalog-skill-copy">
-                      <span class="explore-catalog-list-name">{skill.name}</span>
-                      <span class="explore-catalog-skill-description">{skill.description}</span>
-                    </span>
-                  </li>
-                )}
-              </For>
-            </ul>
-          </section>
-        )}
-      </Show>
+      {contributedSkills().length && (
+        <section className="explore-catalog-section">
+          <h2 className="explore-catalog-section-title">
+            {language.t("explore.plugins.detail.skills")}
+            <span className="explore-catalog-section-count">{contributedSkills().length}</span>
+          </h2>
+          <ul className="explore-catalog-list">
+            {contributedSkills().map((skill) => (
+              <li className="explore-catalog-list-row explore-catalog-skill">
+                <span className="explore-catalog-list-icon">
+                  <Icon name="post-skill" />
+                </span>
+                <span className="explore-catalog-skill-copy">
+                  <span className="explore-catalog-list-name">{skill.name}</span>
+                  <span className="explore-catalog-skill-description">{skill.description}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
-      <Show when={props.plugin.display?.tools?.length}>
-        {(count) => (
-          <section class="explore-catalog-section">
-            <h2 class="explore-catalog-section-title">
-              {language.t("explore.plugins.detail.tools")}
-              <span class="explore-catalog-section-count">{count()}</span>
-            </h2>
-            <ul class="explore-catalog-list">
-              <For each={props.plugin.display?.tools}>
-                {(tool) => (
-                  <li class="explore-catalog-list-row">
-                    <span class="explore-catalog-list-icon">
-                      <Icon name="outline-pair" />
-                    </span>
-                    <code class="explore-catalog-list-name" dir="ltr">
-                      {tool}
-                    </code>
-                  </li>
-                )}
-              </For>
-            </ul>
-          </section>
-        )}
-      </Show>
+      {props.plugin.display?.tools?.length && (
+        <section className="explore-catalog-section">
+          <h2 className="explore-catalog-section-title">
+            {language.t("explore.plugins.detail.tools")}
+            <span className="explore-catalog-section-count">{props.plugin.display?.tools?.length}</span>
+          </h2>
+          <ul className="explore-catalog-list">
+            {(props.plugin.display?.tools).map((tool) => (
+              <li className="explore-catalog-list-row">
+                <span className="explore-catalog-list-icon">
+                  <Icon name="outline-pair" />
+                </span>
+                <code className="explore-catalog-list-name" dir="ltr">
+                  {tool}
+                </code>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
-      <Show when={failed()}>
-        {(failure) => <PluginFailure error={failure().error} reference={failure().ref} reason={failure().reason} />}
-      </Show>
+      {failed() && <PluginFailure error={failed().error} reference={failed().ref} reason={failed().reason} />}
 
-      <Show when={props.plugin.runtime?.status === "failed" ? props.plugin.runtime : undefined}>
-        {(runtime) => (
-          <>
-            <p class="explore-catalog-about">{language.t("explore.plugins.runtime.failedHint")}</p>
-            <PluginFailure
-              error={runtime().error ?? language.t("explore.plugins.runtime.retryFailed")}
-              reference={runtime().ref}
-            />
-          </>
-        )}
-      </Show>
+      {(props.plugin.runtime?.status === "failed" ? props.plugin.runtime : undefined) && (
+        <>
+          <p className="explore-catalog-about">{language.t("explore.plugins.runtime.failedHint")}</p>
+          <PluginFailure
+            error={
+              (props.plugin.runtime?.status === "failed" ? props.plugin.runtime : undefined).error ??
+              language.t("explore.plugins.runtime.retryFailed")
+            }
+            reference={(props.plugin.runtime?.status === "failed" ? props.plugin.runtime : undefined).ref}
+          />
+        </>
+      )}
 
-      <Show when={props.plugin.runtime?.status === "failed" ? props.plugin.id : undefined}>
-        {(id) => <PluginRuntimeRetry retry={() => props.onRuntimeRetry?.() ?? Promise.resolve()} />}
-      </Show>
+      {(props.plugin.runtime?.status === "failed" ? props.plugin.id : undefined) && (
+        <PluginRuntimeRetry retry={() => props.onRuntimeRetry?.() ?? Promise.resolve()} />
+      )}
 
-      <Show when={!!failed() && props.plugin.source.type !== "builtin" && !!props.plugin.id}>
+      {!!failed() && props.plugin.source.type !== "builtin" && !!props.plugin.id && (
         <PluginRetry retry={() => props.onRetry?.() ?? Promise.resolve()} />
-      </Show>
+      )}
 
-      <div class="module-card-foot">
-        <Show when={props.plugin.source.type !== "builtin"}>
+      <div className="module-card-foot">
+        {props.plugin.source.type !== "builtin" && (
           <Button size="small" variant="ghost-danger" icon="trash" onClick={() => props.onUninstall?.()}>
             {language.t("explore.plugins.uninstall")}
           </Button>
-        </Show>
+        )}
       </div>
     </div>
   )
@@ -226,28 +199,27 @@ export function InstalledPluginDetail(props: {
 /** A published plugin's own page: what it is and the install action. */
 export function CatalogPluginDetail(props: { entry: CatalogPlugin; onInstall?: () => void }) {
   const language = useLanguage()
-
   return (
-    <div class="explore-detail">
-      <p class="explore-catalog-about">{props.entry.details ?? props.entry.description}</p>
+    <div className="explore-detail">
+      <p className="explore-catalog-about">{props.entry.details ?? props.entry.description}</p>
 
-      <dl class="explore-catalog-facts">
-        <Show when={props.entry.versions?.length ? props.entry.versions : undefined}>
-          {(versions) => (
-            <div>
-              <dt>{language.t("explore.plugins.facts.version")}</dt>
-              <dd>
-                <span dir="ltr">v{versions()[0]!.version}</span>
-                <Show when={versions().length > 1}>
-                  <span class="explore-catalog-version-count">
-                    {" · "}
-                    {language.t("explore.plugins.discover.version.count", { count: versions().length })}
-                  </span>
-                </Show>
-              </dd>
-            </div>
-          )}
-        </Show>
+      <dl className="explore-catalog-facts">
+        {(props.entry.versions?.length ? props.entry.versions : undefined) && (
+          <div>
+            <dt>{language.t("explore.plugins.facts.version")}</dt>
+            <dd>
+              <span dir="ltr">v{(props.entry.versions?.length ? props.entry.versions : undefined)[0]!.version}</span>
+              {(props.entry.versions?.length ? props.entry.versions : undefined).length > 1 && (
+                <span className="explore-catalog-version-count">
+                  {" · "}
+                  {language.t("explore.plugins.discover.version.count", {
+                    count: (props.entry.versions?.length ? props.entry.versions : undefined).length,
+                  })}
+                </span>
+              )}
+            </dd>
+          </div>
+        )}
         <div>
           <dt>
             {language.t(
@@ -268,17 +240,17 @@ export function CatalogPluginDetail(props: { entry: CatalogPlugin; onInstall?: (
             )}
           </dd>
         </div>
-        <Show when={props.entry.repository}>
+        {props.entry.repository && (
           <div>
             <dt>{language.t("explore.plugins.discover.repository")}</dt>
             <dd>
               <ExternalLink href={props.entry.repository}>{props.entry.repository}</ExternalLink>
             </dd>
           </div>
-        </Show>
+        )}
       </dl>
 
-      <p class="explore-note">
+      <p className="explore-note">
         {language.t(
           props.entry.integrated
             ? "explore.plugins.install.integrated.note"
@@ -288,7 +260,7 @@ export function CatalogPluginDetail(props: { entry: CatalogPlugin; onInstall?: (
         )}
       </p>
 
-      <div class="module-card-foot">
+      <div className="module-card-foot">
         <Button variant="contrast" size="small" icon="plus" onClick={() => props.onInstall?.()}>
           {language.t("explore.plugins.install")}
         </Button>
@@ -305,24 +277,34 @@ export function CatalogPluginDetail(props: { entry: CatalogPlugin; onInstall?: (
 function PluginFailure(props: {
   error: string
   reference?: string
-  reason?: Extract<PluginInfo["state"], { status: "failed" }>["reason"]
+  reason?: Extract<
+    PluginInfo["state"],
+    {
+      status: "failed"
+    }
+  >["reason"]
 }) {
   const language = useLanguage()
   const platform = usePlatform()
-  const [state, setState] = createStore<{ exportError: string }>({ exportError: "" })
-
+  const [state, setState] = createStore<{
+    exportError: string
+  }>({
+    exportError: "",
+  })
   const summary = () => {
     const reason = props.reason
-
     if (reason?.kind === "transform-failed")
-      return language.t("explore.plugins.error.reason.transformFailed", { state: reason.state })
-
+      return language.t("explore.plugins.error.reason.transformFailed", {
+        state: reason.state,
+      })
     if (reason?.kind === "activation-timeout")
-      return language.t("explore.plugins.error.reason.activationTimeout", { seconds: reason.seconds })
-
+      return language.t("explore.plugins.error.reason.activationTimeout", {
+        seconds: reason.seconds,
+      })
     if (reason?.kind === "load-timeout")
-      return language.t("explore.plugins.error.reason.loadTimeout", { seconds: reason.seconds })
-
+      return language.t("explore.plugins.error.reason.loadTimeout", {
+        seconds: reason.seconds,
+      })
     if (reason?.kind === "load-failed") return language.t("explore.plugins.error.reason.loadFailed")
 
     // A stack starts with the message; an untranslated server error is a single fixed sentence.
@@ -333,26 +315,30 @@ function PluginFailure(props: {
         ?.trim() || props.error
     )
   }
-
   const copyReference = async () => {
     if (!props.reference) return
-
     try {
       await (platform.writeClipboardText?.(props.reference) ?? navigator.clipboard.writeText(props.reference))
-      showToast({ variant: "success", title: language.t("explore.plugins.error.copied") })
+      showToast({
+        variant: "success",
+        title: language.t("explore.plugins.error.copied"),
+      })
     } catch {
-      showToast({ variant: "error", title: language.t("settings.skills.copyFailed") })
+      showToast({
+        variant: "error",
+        title: language.t("settings.skills.copyFailed"),
+      })
     }
   }
-
   const exportLogs = async () => {
     if (!platform.exportDebugLogs) return
-
     setState("exportError", "")
-
     try {
       const exported = await platform.exportDebugLogs()
-      showToast({ variant: "success", title: language.t("explore.plugins.error.exportLogs.success") })
+      showToast({
+        variant: "success",
+        title: language.t("explore.plugins.error.exportLogs.success"),
+      })
       await platform.revealPath?.(exported)
     } catch (error) {
       console.error("plugin log export failed", error)
@@ -360,49 +346,46 @@ function PluginFailure(props: {
       setState("exportError", message || language.t("explore.plugins.error.exportLogs.failed"))
     }
   }
-
   return (
-    <div class="explore-plugin-error">
-      <p class="explore-plugin-error-summary" role="alert">
+    <div className="explore-plugin-error">
+      <p className="explore-plugin-error-summary" role="alert">
         {summary()}
       </p>
 
-      <Show when={props.error.trim() !== summary()}>
-        <details class="explore-plugin-error-details">
+      {props.error.trim() !== summary() && (
+        <details className="explore-plugin-error-details">
           <summary>{language.t("explore.plugins.error.details")}</summary>
-          <pre class="explore-plugin-error-pre" dir="ltr">
+          <pre className="explore-plugin-error-pre" dir="ltr">
             {props.error}
           </pre>
         </details>
-      </Show>
+      )}
 
-      <Show when={props.reference}>
-        {(reference) => (
-          <div class="explore-plugin-error-row">
-            <code class="explore-plugin-error-ref" dir="ltr">
-              {reference()}
-            </code>
-            <Button size="small" variant="ghost-muted" onClick={() => void copyReference()}>
-              {language.t("explore.plugins.error.copyRef")}
-            </Button>
-          </div>
-        )}
-      </Show>
-
-      <Show when={platform.exportDebugLogs}>
-        <div>
-          <Button size="small" variant="ghost-muted" onClick={() => void exportLogs()}>
-            {language.t("explore.plugins.error.exportLogs")}
+      {props.reference && (
+        <div className="explore-plugin-error-row">
+          <code className="explore-plugin-error-ref" dir="ltr">
+            {props.reference}
+          </code>
+          <Button size="small" variant="ghost-muted" onClick={() => void copyReference()}>
+            {language.t("explore.plugins.error.copyRef")}
           </Button>
         </div>
-        <Show when={state.exportError}>
-          {(message) => (
-            <p class="explore-plugin-error-export" role="alert">
-              {message()}
+      )}
+
+      {platform.exportDebugLogs && (
+        <>
+          <div>
+            <Button size="small" variant="ghost-muted" onClick={() => void exportLogs()}>
+              {language.t("explore.plugins.error.exportLogs")}
+            </Button>
+          </div>
+          {state.exportError && (
+            <p className="explore-plugin-error-export" role="alert">
+              {state.exportError}
             </p>
           )}
-        </Show>
-      </Show>
+        </>
+      )}
     </div>
   )
 }
@@ -413,25 +396,36 @@ function PluginFailure(props: {
  */
 function PluginRetry(props: { retry: () => Promise<void> }) {
   const language = useLanguage()
-  const [state, setState] = createStore<{ busy: boolean; error: string }>({ busy: false, error: "" })
-
+  const [state, setState] = createStore<{
+    busy: boolean
+    error: string
+  }>({
+    busy: false,
+    error: "",
+  })
   const retry = async () => {
     if (state.busy) return
-
-    setState({ busy: true, error: "" })
-
+    setState({
+      busy: true,
+      error: "",
+    })
     try {
       await props.retry()
-      setState({ busy: false, error: "" })
+      setState({
+        busy: false,
+        error: "",
+      })
     } catch (error) {
       console.error("plugin reload failed", error)
       const message = error instanceof Error ? error.message : String(error)
-      setState({ busy: false, error: message || language.t("explore.plugins.error.retryFailed") })
+      setState({
+        busy: false,
+        error: message || language.t("explore.plugins.error.retryFailed"),
+      })
     }
   }
-
   return (
-    <div class="explore-plugin-retry">
+    <div className="explore-plugin-retry">
       <Button
         size="small"
         variant={state.busy ? "loading" : "neutral"}
@@ -440,13 +434,11 @@ function PluginRetry(props: { retry: () => Promise<void> }) {
       >
         {language.t(state.busy ? "explore.plugins.error.retrying" : "explore.plugins.error.retry")}
       </Button>
-      <Show when={state.error}>
-        {(message) => (
-          <p class="explore-plugin-error-export" role="alert">
-            {message()}
-          </p>
-        )}
-      </Show>
+      {state.error && (
+        <p className="explore-plugin-error-export" role="alert">
+          {state.error}
+        </p>
+      )}
     </div>
   )
 }
@@ -457,25 +449,36 @@ function PluginRetry(props: { retry: () => Promise<void> }) {
  */
 function PluginRuntimeRetry(props: { retry: () => Promise<void> }) {
   const language = useLanguage()
-  const [state, setState] = createStore<{ busy: boolean; error: string }>({ busy: false, error: "" })
-
+  const [state, setState] = createStore<{
+    busy: boolean
+    error: string
+  }>({
+    busy: false,
+    error: "",
+  })
   const retry = async () => {
     if (state.busy) return
-
-    setState({ busy: true, error: "" })
-
+    setState({
+      busy: true,
+      error: "",
+    })
     try {
       await props.retry()
-      setState({ busy: false, error: "" })
+      setState({
+        busy: false,
+        error: "",
+      })
     } catch (error) {
       console.error("plugin runtime retry failed", error)
       const message = error instanceof Error ? error.message : String(error)
-      setState({ busy: false, error: message || language.t("explore.plugins.runtime.retryFailed") })
+      setState({
+        busy: false,
+        error: message || language.t("explore.plugins.runtime.retryFailed"),
+      })
     }
   }
-
   return (
-    <div class="explore-plugin-retry">
+    <div className="explore-plugin-retry">
       <Button
         size="small"
         variant={state.busy ? "loading" : "neutral"}
@@ -484,44 +487,52 @@ function PluginRuntimeRetry(props: { retry: () => Promise<void> }) {
       >
         {language.t(state.busy ? "explore.plugins.runtime.retrying" : "explore.plugins.runtime.retry")}
       </Button>
-      <Show when={state.error}>
-        {(message) => (
-          <p class="explore-plugin-error-export" role="alert">
-            {message()}
-          </p>
-        )}
-      </Show>
+      {state.error && (
+        <p className="explore-plugin-error-export" role="alert">
+          {state.error}
+        </p>
+      )}
     </div>
   )
 }
 
-/** Confirms before removing an installed plugin, because its tools and skills disappear with it. */ export function UninstallPluginDialog(props: {
-  plugin: PluginInfo
-  onUninstalled?: () => void
-}) {
+/** Confirms before removing an installed plugin, because its tools and skills disappear with it. */
+export function UninstallPluginDialog(props: { plugin: PluginInfo; onUninstalled?: () => void }) {
   const language = useLanguage()
   const dialog = useDialog()
   const server = useServerSDK()
-  const [state, setState] = createStore({ busy: false, error: "" })
+  const [state, setState] = createStore({
+    busy: false,
+    error: "",
+  })
   const name = () => pluginLabel(props.plugin)
-
   const submit = async () => {
     if (state.busy) return
 
     // A plugin that never loaded may have reported no id. Fail visibly instead of leaving the button inert.
     if (!props.plugin.id) {
-      setState({ busy: false, error: language.t("explore.plugins.uninstall.unknownId") })
-
+      setState({
+        busy: false,
+        error: language.t("explore.plugins.uninstall.unknownId"),
+      })
       return
     }
-
-    setState({ busy: true, error: "" })
-
+    setState({
+      busy: true,
+      error: "",
+    })
     try {
-      await server.api.experimental.plugin.uninstall({ id: props.plugin.id })
+      await server.api.experimental.plugin.uninstall({
+        id: props.plugin.id,
+      })
       dialog.close()
       props.onUninstalled?.()
-      showToast({ variant: "success", title: language.t("explore.plugins.uninstall.success", { name: name() }) })
+      showToast({
+        variant: "success",
+        title: language.t("explore.plugins.uninstall.success", {
+          name: name(),
+        }),
+      })
     } catch (error) {
       console.error("plugin uninstall failed", error)
       // The server's message names the real cause, so show it instead of a generic retry hint.
@@ -534,28 +545,25 @@ function PluginRuntimeRetry(props: { retry: () => Promise<void> }) {
       })
     }
   }
-
   return (
     <Dialog fit>
       <DialogHeader hideClose>
         <DialogTitleGroup
           title={language.t("explore.plugins.uninstall.title")}
-          description={language.t("explore.plugins.uninstall.description", { name: name() })}
+          description={language.t("explore.plugins.uninstall.description", {
+            name: name(),
+          })}
         />
       </DialogHeader>
 
-      <DialogBody flush class="explore-install-body">
-        <Show when={state.busy}>
-          <Progress indeterminate aria-label={language.t("explore.plugins.uninstall.installing")} />
-        </Show>
+      <DialogBody flush className="explore-install-body">
+        {state.busy && <Progress indeterminate aria-label={language.t("explore.plugins.uninstall.installing")} />}
 
-        <Show when={state.error}>
-          {(message) => (
-            <p class="explore-form-error" role="alert">
-              {message()}
-            </p>
-          )}
-        </Show>
+        {state.error && (
+          <p className="explore-form-error" role="alert">
+            {state.error}
+          </p>
+        )}
       </DialogBody>
 
       <DialogFooter>

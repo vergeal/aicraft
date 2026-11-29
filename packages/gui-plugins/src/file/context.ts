@@ -1,4 +1,6 @@
-import { createContext, useContext, type Accessor } from "solid-js"
+/** @jsxImportSource react */
+import { createContext, useContext } from "react"
+import { Accessor } from "@aicraft/ui/react"
 import type { Browser } from "@aicraft/aix/gui/browser"
 import type { Changes } from "@aicraft/aix/gui/review"
 import type { LineRange, Live, MountedSession, OpenOptions } from "@aicraft/aix/gui"
@@ -29,7 +31,10 @@ export interface FileShared {
   /** Open-in-app availability checks, one per app for the window's lifetime. */
   readonly installed: Map<string, Promise<boolean>>
   /** The open-in-app choice. Desktop only. */
-  readonly app?: { current(): OpenApp; set(app: OpenApp): void }
+  readonly app?: {
+    current(): OpenApp
+    set(app: OpenApp): void
+  }
   /** The "Open in" buttons' request in flight, shared so the tab strip's and a panel header's agree across tab switches. */
   readonly request: OpenRequest
   /** The last selection of each file tab, readable before a session's file view state loads. */
@@ -46,14 +51,10 @@ export interface FileShared {
   active(session: MountedSession, id: string): boolean
   open(session: MountedSession, path: string, options?: OpenOptions): void
 }
-
 export const FileContext = createContext<FileShared>()
-
 export function useShared() {
   const value = useContext(FileContext)
-
   if (!value) throw new Error("File views render inside the file plugin")
-
   return value
 }
 

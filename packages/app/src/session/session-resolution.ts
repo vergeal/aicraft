@@ -1,14 +1,19 @@
-import { createComputed, createMemo, createSignal, on, onCleanup, untrack } from "solid-js"
+/** @jsxImportSource react */
+import { useEffect, useMemo } from "react"
 import {
   createSessionResolutionState,
   transitionSessionResolution,
   type SessionResolutionEffect,
   type SessionResolutionEvent,
 } from "./resolution-machine"
-
 type SessionStore<T> = {
   get: (id: string) => T | undefined
-  sync: (id: string, options?: { children?: boolean }) => Promise<void>
+  sync: (
+    id: string,
+    options?: {
+      children?: boolean
+    },
+  ) => Promise<void>
   message: {
     sync: (id: string) => Promise<void>
   }
@@ -26,77 +31,132 @@ type SessionStore<T> = {
 export function createSessionResolution<T>(
   sessionID: () => string | undefined,
   sessions: () => SessionStore<T>,
-  options?: { children?: boolean; connected?: () => boolean },
+  options?: {
+    children?: boolean
+    connected?: () => boolean
+  },
 ) {
   const [state, setState] = createSignal(createSessionResolutionState<T, SessionStore<T>>())
-  const connected = createMemo(() => options?.connected?.() ?? true)
+  const connected = useMemo(() => options?.connected?.() ?? true, [])
   // Without a live connection or child sessions to load, cached metadata is already complete.
   const refresh = !!options?.children || !!options?.connected
-
   const run = (effect: SessionResolutionEffect<SessionStore<T>>) => {
     const store = effect.target.scope
     const id = effect.target.sessionID
-
     if (effect.type === "sync.transcript") {
       void store.message.sync(id).catch(() => undefined)
       void store.pending.sync(id).catch(() => undefined)
-
       return
     }
-
     store
-      .sync(id, options?.children ? { children: true } : undefined)
-      .then(() =>
-        dispatch({ type: "sync.settled", target: effect.target, attempt: effect.attempt, session: store.get(id) }),
+      .sync(
+        id,
+        options?.children
+          ? {
+              children: true,
+            }
+          : undefined,
       )
-      .catch((error) => dispatch({ type: "sync.failed", target: effect.target, attempt: effect.attempt, error }))
+      .then(() =>
+        dispatch({
+          type: "sync.settled",
+          target: effect.target,
+          attempt: effect.attempt,
+          session: store.get(id),
+        }),
+      )
+      .catch((error) =>
+        dispatch({
+          type: "sync.failed",
+          target: effect.target,
+          attempt: effect.attempt,
+          error,
+        }),
+      )
   }
-
   const dispatch = (event: SessionResolutionEvent<T, SessionStore<T>>) => {
-    const result = transitionSessionResolution(untrack(state), event)
+    const result = transitionSessionResolution(state, event)
     setState(() => result.state)
     result.effects.forEach(run)
   }
-
-  onCleanup(() => dispatch({ type: "disposed" }))
+  useEffect(() => {
+    return () =>
+      dispatch({
+        type: "disposed",
+      })
+  }, [])
 
   // Computations, not render effects, like the memo this machine replaced: a deleted session leaves
   // `ready` in the same pure phase that removed it, before the session subtree's render effects run.
-  createComputed(
+  useEffect(
     on([sessionID, sessions] as const, ([id, store]) => {
       if (!id) {
-        dispatch({ type: "target.changed", target: undefined, cached: undefined, connected: false, refresh })
-
+        dispatch({
+          type: "target.changed",
+          target: undefined,
+          cached: undefined,
+          connected: false,
+          refresh,
+        })
         return
       }
-
-      const target = { scope: store, sessionID: id }
-      const cached = createMemo(() => store.get(id))
-      dispatch({ type: "target.changed", target, cached: cached(), connected: connected(), refresh })
+      const target = {
+        scope: store,
+        sessionID: id,
+      }
+      const cached = useMemo(() => store.get(id), [])
+      dispatch({
+        type: "target.changed",
+        target,
+        cached: cached,
+        connected: connected,
+        refresh,
+      })
 
       // Owned by this target's run, so both are disposed before the next target is dispatched.
-      createComputed(on(cached, (session) => dispatch({ type: "cache.changed", target, session }), { defer: true }))
-      createComputed(
+      useEffect(
+        on(
+          cached,
+          (session) =>
+            dispatch({
+              type: "cache.changed",
+              target,
+              session,
+            }),
+          {
+            defer: true,
+          },
+        ),
+      )
+      useEffect(
         on(
           connected,
           (value) => {
-            if (value) dispatch({ type: "connected", target, refresh })
+            if (value)
+              dispatch({
+                type: "connected",
+                target,
+                refresh,
+              })
           },
-          { defer: true },
+          {
+            defer: true,
+          },
         ),
       )
     }),
   )
-
   return {
     state,
     // The panel's Retry: the machine re-reads a session it had judged not-found with a new attempt, so a
     // verdict from a read that raced the session's creation is not a dead end.
     retry: () => {
-      const current = untrack(state)
-
+      const current = state
       if (current.status === "idle") return
-      dispatch({ type: "retry", target: current.target })
+      dispatch({
+        type: "retry",
+        target: current.target,
+      })
     },
   }
 }

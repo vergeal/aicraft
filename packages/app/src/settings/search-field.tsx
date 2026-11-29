@@ -1,21 +1,22 @@
-import { createEffect, on, onMount } from "solid-js"
-import { createStore } from "solid-js/store"
-import { makeEventListener } from "@solid-primitives/event-listener"
-import { createResizeObserver } from "@solid-primitives/resize-observer"
+/** @jsxImportSource react */
+import { useEffect } from "react"
+import { createStore } from "@aicraft/ui/react"
 import { Icon } from "@aicraft/ui/icon"
 import { TextInput } from "@aicraft/ui/text-input"
-import "@/settings/search.css"
-
 export function SettingsSearchField(props: {
   value: string
   placeholder: string
   active: boolean
   onInput: (value: string) => void
 }) {
-  const [state, setState] = createStore({ overflow: { start: false, end: false } })
+  const [state, setState] = createStore({
+    overflow: {
+      start: false,
+      end: false,
+    },
+  })
   let root: HTMLDivElement | undefined
   let input: HTMLInputElement | undefined
-
   const updateOverflow = () => {
     if (!input) return
     const offset = Math.abs(input.scrollLeft)
@@ -24,16 +25,15 @@ export function SettingsSearchField(props: {
       end: input.scrollWidth - input.clientWidth - offset > 1,
     })
   }
-
   const clear = () => {
     props.onInput("")
-    input?.focus({ preventScroll: true })
+    input?.focus({
+      preventScroll: true,
+    })
   }
-
-  createEffect(on(() => props.value, updateOverflow))
-  onMount(() => {
+  useEffect(on(() => props.value, updateOverflow))
+  useEffect(() => {
     const screen = root?.closest<HTMLElement>(".settings-screen")
-
     if (!screen) return
     makeEventListener(screen, "keydown", (event) => {
       if (
@@ -52,13 +52,14 @@ export function SettingsSearchField(props: {
       event.stopPropagation()
       const value = `${props.value}${event.key}`
       props.onInput(value)
-      input?.focus({ preventScroll: true })
+      input?.focus({
+        preventScroll: true,
+      })
       queueMicrotask(() => input?.setSelectionRange(value.length, value.length))
     })
-  })
-
+  }, [])
   return (
-    <div ref={root} class="settings-tab-search settings-filter-search" data-component="settings-filter-search">
+    <div ref={root} className="settings-tab-search settings-filter-search" data-component="settings-filter-search">
       <TextInput
         ref={(element) => {
           input = element
@@ -76,24 +77,23 @@ export function SettingsSearchField(props: {
           if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return
           event.preventDefault()
           event.stopPropagation()
-
           if (props.value) {
             clear()
-
             return
           }
-
           event.currentTarget.blur()
-          event.currentTarget.closest<HTMLElement>(".settings-screen")?.focus({ preventScroll: true })
+          event.currentTarget.closest<HTMLElement>(".settings-screen")?.focus({
+            preventScroll: true,
+          })
         }}
         placeholder={props.placeholder}
         aria-label={props.placeholder}
         showClearButton={!!props.value}
         clearIcon="circle-xmark"
         onClearClick={clear}
-        spellcheck={false}
+        spellCheck={false}
         autocorrect="off"
-        autocomplete="off"
+        autoComplete="off"
         autocapitalize="off"
       />
     </div>

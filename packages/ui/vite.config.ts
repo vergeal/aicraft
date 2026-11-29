@@ -1,11 +1,11 @@
 import { defineConfig } from "vite"
-import solidPlugin from "vite-plugin-solid"
+import reactPlugin from "@vitejs/plugin-react"
 import { iconsSpritesheet } from "vite-plugin-icons-spritesheet"
 import fs from "fs"
 
 export default defineConfig({
   plugins: [
-    solidPlugin(),
+    reactPlugin(),
     providerIconsPlugin(),
     iconsSpritesheet([
       {

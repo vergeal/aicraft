@@ -1,12 +1,12 @@
-import { getDirectory, getFilename } from "@aicraft/util/path"
-import { FileIcon } from "@aicraft/ui/file-icon"
+/** @jsxImportSource react */
+import { clsx } from "clsx"
 import { Dialog, DialogBody, DialogTitle } from "@aicraft/ui/dialog"
 import { Icon } from "@aicraft/ui/icon"
 import { Keybind } from "@aicraft/ui/keybind"
 import { Loader } from "@aicraft/ui/loader"
 import { SearchHighlight, SearchList, type SearchListRow } from "@aicraft/ui/search-list"
-import { createMemo, type JSX, Match, Show, Switch } from "solid-js"
-import { createStore } from "solid-js/store"
+import { JSX, useMemo } from "react"
+import { createStore } from "@aicraft/ui/react"
 import { formatKeybindParts } from "@/shell/commands/command"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useTabs } from "@/shell/tabs/tabs"
@@ -17,28 +17,20 @@ import type { ServerConnection } from "@/runtime/server/registry"
 import { getRelativeTime } from "@/shell/time"
 import { createCommandPaletteFileEntry, createCommandPaletteModel, type CommandPaletteEntry } from "./palette"
 import { createCommandPaletteSearch, matchesCommandPaletteEntry } from "./search"
-import "./dialog.css"
-import "../palette-menu.css"
-
 export { matchesCommandPaletteEntry }
-
 function groupKey(entry: CommandPaletteEntry) {
   return entry.type === "session" ? "session" : `${entry.type}:${entry.category}`
 }
-
 export function DialogCommandPalette(props: { onOpenFile?: (path: string) => void }) {
   const palette = createCommandPaletteModel(props)
-
   const items = (q: string) => {
     if (!q) return [...palette.preferredCommandEntries(), ...palette.recentFileEntries(), ...palette.sessions.items("")]
-
     return [
       ...palette.commandEntries().filter((entry) => matchesCommandPaletteEntry(entry, q)),
       ...palette.sessions.items(q),
       ...palette.settings.items(q),
     ]
   }
-
   return (
     <CommandPaletteView
       placeholder={palette.language.t("palette.search.placeholder")}
@@ -47,9 +39,10 @@ export function DialogCommandPalette(props: { onOpenFile?: (path: string) => voi
         palette.sessions.search,
         async (query, signal) => {
           if (!query) return palette.recentFileEntries()
-          const files = await palette.file.searchFiles(query, { signal })
+          const files = await palette.file.searchFiles(query, {
+            signal,
+          })
           const category = palette.language.t("palette.group.files")
-
           return files.map((path) => createCommandPaletteFileEntry(path, category))
         },
       ]}
@@ -59,7 +52,6 @@ export function DialogCommandPalette(props: { onOpenFile?: (path: string) => voi
     />
   )
 }
-
 export function CommandPaletteView(props: {
   placeholder: string
   items: (query: string) => CommandPaletteEntry[]
@@ -70,40 +62,41 @@ export function CommandPaletteView(props: {
 }) {
   const language = useLanguage()
   const tabs = useTabs()
-  const [store, setStore] = createStore({ query: "" })
-
-  const openSessions = createMemo(
+  const [store, setStore] = createStore({
+    query: "",
+  })
+  const openSessions = useMemo(
     () => new Set(tabs.store.flatMap((tab) => (tab.type === "session" ? [`${tab.server}\0${tab.sessionId}`] : []))),
+    [],
   )
-
   const sessionOpen = (entry: CommandPaletteEntry) =>
-    !!entry.server && !!entry.sessionID && openSessions().has(`${entry.server}\0${entry.sessionID}`)
-
+    !!entry.server && !!entry.sessionID && openSessions.has(`${entry.server}\0${entry.sessionID}`)
   const search = createCommandPaletteSearch({
     query: () => store.query,
     items: props.items,
     sources: props.sources,
     open: sessionOpen,
   })
-
   const empty = () =>
     search.loading() ? (
-      <CommandPaletteState icon={<Loader class="size-4" />} text={language.t("common.loading")} />
+      <CommandPaletteState icon={<Loader className="size-4" />} text={language.t("common.loading")} />
     ) : search.failed() ? (
       <CommandPaletteState
-        icon={<Icon name="circle-ban-sign" class="size-4 text-v2-state-fg-danger" />}
+        icon={<Icon name="circle-ban-sign" className="size-4 text-v2-state-fg-danger" />}
         text={language.t("common.requestFailed")}
       />
     ) : (
-      <CommandPaletteState icon={<Icon name="magnifying-glass" class="size-4" />} text={language.t("palette.empty")} />
+      <CommandPaletteState
+        icon={<Icon name="magnifying-glass" className="size-4" />}
+        text={language.t("palette.empty")}
+      />
     )
-
   return (
-    <Dialog class="command-palette command-palette-compact" size="normal" fit>
-      <div class="sr-only">
+    <Dialog className="command-palette command-palette-compact" size="normal" fit>
+      <div className="sr-only">
         <DialogTitle>{props.placeholder}</DialogTitle>
       </div>
-      <DialogBody class="command-palette-body" flush>
+      <DialogBody className="command-palette-body" flush>
         <SearchList
           query={store.query}
           onQuery={(query) => setStore("query", query)}
@@ -123,10 +116,9 @@ export function CommandPaletteView(props: {
     </Dialog>
   )
 }
-
 function CommandPaletteState(props: { icon: JSX.Element; text: string }) {
   return (
-    <div class="command-palette-state">
+    <div className="command-palette-state">
       <span data-slot="command-palette-state-icon" aria-hidden="true">
         {props.icon}
       </span>
@@ -134,7 +126,6 @@ function CommandPaletteState(props: { icon: JSX.Element; text: string }) {
     </div>
   )
 }
-
 function PaletteRow(props: {
   row: SearchListRow
   item: CommandPaletteEntry
@@ -143,62 +134,47 @@ function PaletteRow(props: {
 }) {
   const session = () =>
     props.item.server && props.item.directory && props.item.sessionID
-      ? { server: props.item.server, directory: props.item.directory, sessionID: props.item.sessionID }
-      : undefined
-
-  return (
-    <button type="button" class="command-palette-row group" data-size="compact" {...props.row}>
-      <Switch
-        fallback={
-          <div class="command-palette-row-main">
-            <FileIcon node={{ path: props.item.path ?? "", type: "file" }} class="command-palette-row-icon size-4" />
-            <div class="command-palette-file-path" dir="ltr">
-              <span class="command-palette-file-dir">
-                <SearchHighlight text={getDirectory(props.item.path ?? "")} />
-              </span>
-              <span class="command-palette-file-name">
-                <SearchHighlight text={getFilename(props.item.path ?? "")} />
-              </span>
-            </div>
-          </div>
+      ? {
+          server: props.item.server,
+          directory: props.item.directory,
+          sessionID: props.item.sessionID,
         }
-      >
-        <Match when={props.item.type === "command" || props.item.type === "setting"}>
-          <div class="command-palette-row-main">
-            <div class="command-palette-row-text">
-              <span class="command-palette-title palette-menu-title" dir="auto">
+      : undefined
+  return (
+    <button type="button" className="command-palette-row group" data-size="compact" {...props.row}>
+      {props.item.type === "command" || props.item.type === "setting" ? (
+        <>
+          <div className="command-palette-row-main">
+            <div className="command-palette-row-text">
+              <span className="command-palette-title palette-menu-title" dir="auto">
                 <SearchHighlight text={props.item.title} />
               </span>
-              <Show when={props.item.description}>
-                {(description) => (
-                  <span class="command-palette-description" dir="auto">
-                    <SearchHighlight text={description()} />
-                  </span>
-                )}
-              </Show>
+              {props.item.description && (
+                <span className="command-palette-description" dir="auto">
+                  <SearchHighlight text={props.item.description} />
+                </span>
+              )}
             </div>
           </div>
-          <Show when={props.item.keybind}>
+          {props.item.keybind && (
             <Keybind keys={formatKeybindParts(props.item.keybind ?? "", props.language.t)} variant="neutral" />
-          </Show>
-        </Match>
-        <Match when={props.item.type === "session" && session()}>
-          {(session) => (
-            <PaletteSessionRow
-              item={props.item}
-              server={session().server}
-              directory={session().directory}
-              sessionID={session().sessionID}
-              language={props.language}
-              sessionOpen={props.sessionOpen}
-            />
           )}
-        </Match>
-      </Switch>
+        </>
+      ) : props.item.type === "session" && session() ? (
+        (session) => (
+          <PaletteSessionRow
+            item={props.item}
+            server={session().server}
+            directory={session().directory}
+            sessionID={session().sessionID}
+            language={props.language}
+            sessionOpen={props.sessionOpen}
+          />
+        )
+      ) : null}
     </button>
   )
 }
-
 function PaletteSessionRow(props: {
   item: CommandPaletteEntry
   server: ServerConnection.Key
@@ -212,18 +188,19 @@ function PaletteSessionRow(props: {
     () => props.sessionID,
     () => true,
   )
-
   return (
     <>
-      <div class="command-palette-row-main">
-        <div class="relative shrink-0">
-          <Show when={props.sessionOpen}>
+      <div className="command-palette-row-main">
+        <div className="relative shrink-0">
+          {props.sessionOpen && (
             <span
               aria-hidden="true"
-              class="pointer-events-none absolute top-1/2 h-3 w-0.5 -translate-y-1/2 rounded-[2px] bg-v2-background-bg-layer-04"
-              style={{ "inset-inline-start": "-6px" }}
+              className="pointer-events-none absolute top-1/2 h-3 w-0.5 -translate-y-1/2 rounded-[2px] bg-v2-background-bg-layer-04"
+              style={{
+                "inset-inline-start": "-6px",
+              }}
             />
-          </Show>
+          )}
           {/* A busy session shows its activity ring instead of the unread dot, as session tabs do. */}
           <SessionTabAvatarView
             project={props.item.project}
@@ -231,41 +208,42 @@ function PaletteSessionRow(props: {
             unread={status.unread() && !status.loading()}
           />
         </div>
-        <div class="command-palette-row-text">
+        <div className="command-palette-row-text">
           <span
-            class="command-palette-title palette-menu-title"
+            className="command-palette-title palette-menu-title"
             dir="auto"
-            classList={{ "opacity-70": !!props.item.archived }}
+            className={clsx({
+              "opacity-70": !!props.item.archived,
+            })}
           >
             <SearchHighlight text={props.item.title} />
           </span>
-          <Show when={props.item.description}>
-            {(description) => (
-              <span class="command-palette-description" dir="auto" classList={{ "opacity-70": !!props.item.archived }}>
-                <SearchHighlight text={description()} />
-              </span>
-            )}
-          </Show>
+          {props.item.description && (
+            <span
+              className="command-palette-description"
+              dir="auto"
+              className={clsx({
+                "opacity-70": !!props.item.archived,
+              })}
+            >
+              <SearchHighlight text={props.item.description} />
+            </span>
+          )}
         </div>
       </div>
       {/* The project avatar stays put; a working session shows its activity ring where its age would be. */}
-      <Show
-        when={status.loading()}
-        fallback={
-          <Show when={props.item.updated}>
-            {(updated) => (
-              <span class="command-palette-meta">
-                {getRelativeTime(new Date(updated()).toISOString(), props.language.t)}
-              </span>
-            )}
-          </Show>
-        }
-      >
-        <span class="command-palette-meta">
-          <span class="sr-only">{props.language.t("session.timeline.working")}</span>
+      {status.loading() ? (
+        <span className="command-palette-meta">
+          <span className="sr-only">{props.language.t("session.timeline.working")}</span>
           <ActivityRing />
         </span>
-      </Show>
+      ) : (
+        props.item.updated && (
+          <span className="command-palette-meta">
+            {getRelativeTime(new Date(props.item.updated).toISOString(), props.language.t)}
+          </span>
+        )
+      )}
     </>
   )
 }

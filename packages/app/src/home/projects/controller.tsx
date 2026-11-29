@@ -1,3 +1,4 @@
+/** @jsxImportSource react */
 import { useDirectoryPicker } from "@/workspaces/selection/picker"
 import { useServerActionsController } from "@/servers/registry/controller"
 import { useSettingsCommand } from "@/settings/command"
@@ -7,37 +8,30 @@ import { ServerConnection } from "@/runtime/server/registry"
 import { isServerFailed } from "@/runtime/server/health-machine"
 import { homeProjectDirectories } from "@/shell/layout/helpers"
 import { Persist, persisted } from "@/runtime/persistence/storage"
-import { createResource } from "solid-js"
 import { Schema } from "effect"
 import { Persistence } from "@/runtime/persistence/schema"
 import type { HomeController } from "../model"
 import { createProjectActions } from "./actions"
-
 export const HomeServersSchema = Schema.Struct({
   collapsed: Persistence.record(Persistence.fallback(Schema.Boolean, () => false)),
 })
-
 export function createHomeProjectsController(home: HomeController) {
   const platform = usePlatform()
-
   const pickDirectory = useDirectoryPicker()
-
   const language = useLanguage()
-
   const openSettings = useSettingsCommand()
-
   const serverManagement = useServerActionsController()
-
   const actions = createProjectActions()
-
-  const [_state, setState, _, ready] = persisted(Persist.global("home.servers"), HomeServersSchema, { collapsed: {} })
-
+  const [_state, setState, _, ready] = persisted(Persist.global("home.servers"), HomeServersSchema, {
+    collapsed: {},
+  })
   const [state] = createResource(
     () => ready.promise ?? Promise.resolve(),
     (promise) => promise.then(() => _state),
-    { initialValue: _state },
+    {
+      initialValue: _state,
+    },
   )
-
   function choose(conn: ServerConnection.Any) {
     pickDirectory({
       server: conn,
@@ -46,7 +40,6 @@ export function createHomeProjectsController(home: HomeController) {
       onSelect: (result) => void home.project.add(conn, homeProjectDirectories(result)),
     })
   }
-
   return {
     copy: {
       language,
@@ -90,7 +83,6 @@ export function createHomeProjectsController(home: HomeController) {
       clearNotifications: actions.clearNotifications,
       choose: (conn: ServerConnection.Any) => {
         if (actions.authenticate(conn, (next) => choose(next))) return
-
         if (isServerFailed(home.server.health(conn))) return
         choose(conn)
       },
@@ -105,5 +97,4 @@ export function createHomeProjectsController(home: HomeController) {
     },
   }
 }
-
 export type HomeProjectsController = ReturnType<typeof createHomeProjectsController>

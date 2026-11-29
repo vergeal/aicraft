@@ -1,325 +1,272 @@
-import { ContextMenu as Kobalte } from "@kobalte/core/context-menu"
-import { splitProps } from "solid-js"
-import type { ComponentProps, ParentProps } from "solid-js"
-
-export interface ContextMenuProps extends ComponentProps<typeof Kobalte> {}
-
-export interface ContextMenuTriggerProps extends ComponentProps<typeof Kobalte.Trigger> {}
-
-export interface ContextMenuIconProps extends ComponentProps<typeof Kobalte.Icon> {}
-
-export interface ContextMenuPortalProps extends ComponentProps<typeof Kobalte.Portal> {}
-
-export interface ContextMenuContentProps extends ComponentProps<typeof Kobalte.Content> {}
-
-export interface ContextMenuArrowProps extends ComponentProps<typeof Kobalte.Arrow> {}
-
-export interface ContextMenuSeparatorProps extends ComponentProps<typeof Kobalte.Separator> {}
-
-export interface ContextMenuGroupProps extends ComponentProps<typeof Kobalte.Group> {}
-
-export interface ContextMenuGroupLabelProps extends ComponentProps<typeof Kobalte.GroupLabel> {}
-
-export interface ContextMenuItemProps extends ComponentProps<typeof Kobalte.Item> {}
-
-export interface ContextMenuItemLabelProps extends ComponentProps<typeof Kobalte.ItemLabel> {}
-
-export interface ContextMenuItemDescriptionProps extends ComponentProps<typeof Kobalte.ItemDescription> {}
-
-export interface ContextMenuItemIndicatorProps extends ComponentProps<typeof Kobalte.ItemIndicator> {}
-
-export interface ContextMenuRadioGroupProps extends ComponentProps<typeof Kobalte.RadioGroup> {}
-
-export interface ContextMenuRadioItemProps extends ComponentProps<typeof Kobalte.RadioItem> {}
-
-export interface ContextMenuCheckboxItemProps extends ComponentProps<typeof Kobalte.CheckboxItem> {}
-
-export interface ContextMenuSubProps extends ComponentProps<typeof Kobalte.Sub> {}
-
-export interface ContextMenuSubTriggerProps extends ComponentProps<typeof Kobalte.SubTrigger> {}
-
-export interface ContextMenuSubContentProps extends ComponentProps<typeof Kobalte.SubContent> {}
-
+/** @jsxImportSource react */
+import { createPortal } from "react-dom"
+import { clsx } from "clsx"
+import * as ContextMenu from "@radix-ui/react-context-menu"
+import { ComponentProps } from "react"
+import { ParentProps } from "@aicraft/ui/react"
+export interface ContextMenuProps extends ComponentProps<typeof ContextMenu.Root> {}
+export interface ContextMenuTriggerProps extends ComponentProps<typeof ContextMenu.Trigger> {}
+export interface ContextMenuIconProps extends ComponentProps<typeof ContextMenu.Item> {}
+export interface ContextMenuPortalProps extends ComponentProps<typeof ContextMenu.Portal> {}
+export interface ContextMenuContentProps extends ComponentProps<typeof ContextMenu.Content> {}
+export interface ContextMenuArrowProps extends ComponentProps<typeof ContextMenu.Arrow> {}
+export interface ContextMenuSeparatorProps extends ComponentProps<typeof ContextMenu.Separator> {}
+export interface ContextMenuGroupProps extends ComponentProps<typeof ContextMenu.Group> {}
+export interface ContextMenuGroupLabelProps extends ComponentProps<typeof ContextMenu.Label> {}
+export interface ContextMenuItemProps extends ComponentProps<typeof ContextMenu.Item> {}
+export interface ContextMenuItemLabelProps extends ComponentProps<typeof ContextMenu.ItemText> {}
+export interface ContextMenuItemDescriptionProps extends ComponentProps<typeof ContextMenu.ItemDescription> {}
+export interface ContextMenuItemIndicatorProps extends ComponentProps<typeof ContextMenu.ItemIndicator> {}
+export interface ContextMenuRadioGroupProps extends ComponentProps<typeof ContextMenu.RadioGroup> {}
+export interface ContextMenuRadioItemProps extends ComponentProps<typeof ContextMenu.RadioItem> {}
+export interface ContextMenuCheckboxItemProps extends ComponentProps<typeof ContextMenu.CheckboxItem> {}
+export interface ContextMenuSubProps extends ComponentProps<typeof ContextMenu.Sub> {}
+export interface ContextMenuSubTriggerProps extends ComponentProps<typeof ContextMenu.SubTrigger> {}
+export interface ContextMenuSubContentProps extends ComponentProps<typeof ContextMenu.SubContent> {}
 function ContextMenuRoot(props: ContextMenuProps) {
-  return <Kobalte {...props} data-component="context-menu" />
+  return <ContextMenu.Root {...props} data-component="context-menu" />
 }
-
-function ContextMenuTrigger(props: ParentProps<ContextMenuTriggerProps>) {
-  const [local, rest] = splitProps(props, ["class", "classList", "children"])
-
+function ContextMenuTrigger({ className, classList, children, ...rest }: ParentProps<ContextMenuTriggerProps>) {
   return (
-    <Kobalte.Trigger
+    <ContextMenu.Trigger
       {...rest}
       data-slot="context-menu-trigger"
-      classList={{
-        ...local.classList,
-        [local.class ?? ""]: !!local.class,
-      }}
+      className={clsx({
+        ...classList,
+        [className ?? ""]: !!className,
+      })}
     >
-      {local.children}
-    </Kobalte.Trigger>
+      {children}
+    </ContextMenu.Trigger>
   )
 }
-
-function ContextMenuIcon(props: ParentProps<ContextMenuIconProps>) {
-  const [local, rest] = splitProps(props, ["class", "classList", "children"])
-
+function ContextMenuIcon({ className, classList, children, ...rest }: ParentProps<ContextMenuIconProps>) {
   return (
-    <Kobalte.Icon
+    <ContextMenu.Icon
       {...rest}
       data-slot="context-menu-icon"
-      classList={{
-        ...local.classList,
-        [local.class ?? ""]: !!local.class,
-      }}
+      className={clsx({
+        ...classList,
+        [className ?? ""]: !!className,
+      })}
     >
-      {local.children}
-    </Kobalte.Icon>
+      {children}
+    </ContextMenu.Icon>
   )
 }
-
 function ContextMenuPortal(props: ContextMenuPortalProps) {
-  return <Kobalte.Portal {...props} />
+  return createPortal(null, document.body)
 }
-
-function ContextMenuContent(props: ParentProps<ContextMenuContentProps>) {
-  const [local, rest] = splitProps(props, ["class", "classList", "children"])
-
+function ContextMenuContent({ className, classList, children, ...rest }: ParentProps<ContextMenuContentProps>) {
   return (
-    <Kobalte.Content
+    <ContextMenu.Content
       {...rest}
       data-component="context-menu-content"
-      classList={{
-        ...local.classList,
-        [local.class ?? ""]: !!local.class,
-      }}
+      className={clsx({
+        ...classList,
+        [className ?? ""]: !!className,
+      })}
     >
-      {local.children}
-    </Kobalte.Content>
+      {children}
+    </ContextMenu.Content>
   )
 }
-
-function ContextMenuArrow(props: ContextMenuArrowProps) {
-  const [local, rest] = splitProps(props, ["class", "classList"])
-
+function ContextMenuArrow({ className, classList, ...rest }: ContextMenuArrowProps) {
   return (
-    <Kobalte.Arrow
+    <ContextMenu.Arrow
       {...rest}
       data-slot="context-menu-arrow"
-      classList={{
-        ...local.classList,
-        [local.class ?? ""]: !!local.class,
-      }}
+      className={clsx({
+        ...classList,
+        [className ?? ""]: !!className,
+      })}
     />
   )
 }
-
-function ContextMenuSeparator(props: ContextMenuSeparatorProps) {
-  const [local, rest] = splitProps(props, ["class", "classList"])
-
+function ContextMenuSeparator({ className, classList, ...rest }: ContextMenuSeparatorProps) {
   return (
-    <Kobalte.Separator
+    <ContextMenu.Separator
       {...rest}
       data-slot="context-menu-separator"
-      classList={{
-        ...local.classList,
-        [local.class ?? ""]: !!local.class,
-      }}
+      className={clsx({
+        ...classList,
+        [className ?? ""]: !!className,
+      })}
     />
   )
 }
-
-function ContextMenuGroup(props: ParentProps<ContextMenuGroupProps>) {
-  const [local, rest] = splitProps(props, ["class", "classList", "children"])
-
+function ContextMenuGroup({ className, classList, children, ...rest }: ParentProps<ContextMenuGroupProps>) {
   return (
-    <Kobalte.Group
+    <ContextMenu.Group
       {...rest}
       data-slot="context-menu-group"
-      classList={{
-        ...local.classList,
-        [local.class ?? ""]: !!local.class,
-      }}
+      className={clsx({
+        ...classList,
+        [className ?? ""]: !!className,
+      })}
     >
-      {local.children}
-    </Kobalte.Group>
+      {children}
+    </ContextMenu.Group>
   )
 }
-
-function ContextMenuGroupLabel(props: ParentProps<ContextMenuGroupLabelProps>) {
-  const [local, rest] = splitProps(props, ["class", "classList", "children"])
-
+function ContextMenuGroupLabel({ className, classList, children, ...rest }: ParentProps<ContextMenuGroupLabelProps>) {
   return (
-    <Kobalte.GroupLabel
+    <ContextMenu.GroupLabel
       {...rest}
       data-slot="context-menu-group-label"
-      classList={{
-        ...local.classList,
-        [local.class ?? ""]: !!local.class,
-      }}
+      className={clsx({
+        ...classList,
+        [className ?? ""]: !!className,
+      })}
     >
-      {local.children}
-    </Kobalte.GroupLabel>
+      {children}
+    </ContextMenu.GroupLabel>
   )
 }
-
-function ContextMenuItem(props: ParentProps<ContextMenuItemProps>) {
-  const [local, rest] = splitProps(props, ["class", "classList", "children"])
-
+function ContextMenuItem({ className, classList, children, ...rest }: ParentProps<ContextMenuItemProps>) {
   return (
-    <Kobalte.Item
+    <ContextMenu.Item
       {...rest}
       data-slot="context-menu-item"
-      classList={{
-        ...local.classList,
-        [local.class ?? ""]: !!local.class,
-      }}
+      className={clsx({
+        ...classList,
+        [className ?? ""]: !!className,
+      })}
     >
-      {local.children}
-    </Kobalte.Item>
+      {children}
+    </ContextMenu.Item>
   )
 }
-
-function ContextMenuItemLabel(props: ParentProps<ContextMenuItemLabelProps>) {
-  const [local, rest] = splitProps(props, ["class", "classList", "children"])
-
+function ContextMenuItemLabel({ className, classList, children, ...rest }: ParentProps<ContextMenuItemLabelProps>) {
   return (
-    <Kobalte.ItemLabel
+    <ContextMenu.ItemText
       {...rest}
       data-slot="context-menu-item-label"
-      classList={{
-        ...local.classList,
-        [local.class ?? ""]: !!local.class,
-      }}
+      className={clsx({
+        ...classList,
+        [className ?? ""]: !!className,
+      })}
     >
-      {local.children}
-    </Kobalte.ItemLabel>
+      {children}
+    </ContextMenu.ItemText>
   )
 }
-
-function ContextMenuItemDescription(props: ParentProps<ContextMenuItemDescriptionProps>) {
-  const [local, rest] = splitProps(props, ["class", "classList", "children"])
-
+function ContextMenuItemDescription({
+  className,
+  classList,
+  children,
+  ...rest
+}: ParentProps<ContextMenuItemDescriptionProps>) {
   return (
-    <Kobalte.ItemDescription
+    <ContextMenu.ItemDescription
       {...rest}
       data-slot="context-menu-item-description"
-      classList={{
-        ...local.classList,
-        [local.class ?? ""]: !!local.class,
-      }}
+      className={clsx({
+        ...classList,
+        [className ?? ""]: !!className,
+      })}
     >
-      {local.children}
-    </Kobalte.ItemDescription>
+      {children}
+    </ContextMenu.ItemDescription>
   )
 }
-
-function ContextMenuItemIndicator(props: ParentProps<ContextMenuItemIndicatorProps>) {
-  const [local, rest] = splitProps(props, ["class", "classList", "children"])
-
+function ContextMenuItemIndicator({
+  className,
+  classList,
+  children,
+  ...rest
+}: ParentProps<ContextMenuItemIndicatorProps>) {
   return (
-    <Kobalte.ItemIndicator
+    <ContextMenu.ItemIndicator
       {...rest}
       data-slot="context-menu-item-indicator"
-      classList={{
-        ...local.classList,
-        [local.class ?? ""]: !!local.class,
-      }}
+      className={clsx({
+        ...classList,
+        [className ?? ""]: !!className,
+      })}
     >
-      {local.children}
-    </Kobalte.ItemIndicator>
+      {children}
+    </ContextMenu.ItemIndicator>
   )
 }
-
-function ContextMenuRadioGroup(props: ParentProps<ContextMenuRadioGroupProps>) {
-  const [local, rest] = splitProps(props, ["class", "classList", "children"])
-
+function ContextMenuRadioGroup({ className, classList, children, ...rest }: ParentProps<ContextMenuRadioGroupProps>) {
   return (
-    <Kobalte.RadioGroup
+    <ContextMenu.RadioGroup
       {...rest}
       data-slot="context-menu-radio-group"
-      classList={{
-        ...local.classList,
-        [local.class ?? ""]: !!local.class,
-      }}
+      className={clsx({
+        ...classList,
+        [className ?? ""]: !!className,
+      })}
     >
-      {local.children}
-    </Kobalte.RadioGroup>
+      {children}
+    </ContextMenu.RadioGroup>
   )
 }
-
-function ContextMenuRadioItem(props: ParentProps<ContextMenuRadioItemProps>) {
-  const [local, rest] = splitProps(props, ["class", "classList", "children"])
-
+function ContextMenuRadioItem({ className, classList, children, ...rest }: ParentProps<ContextMenuRadioItemProps>) {
   return (
-    <Kobalte.RadioItem
+    <ContextMenu.RadioItem
       {...rest}
       data-slot="context-menu-radio-item"
-      classList={{
-        ...local.classList,
-        [local.class ?? ""]: !!local.class,
-      }}
+      className={clsx({
+        ...classList,
+        [className ?? ""]: !!className,
+      })}
     >
-      {local.children}
-    </Kobalte.RadioItem>
+      {children}
+    </ContextMenu.RadioItem>
   )
 }
-
-function ContextMenuCheckboxItem(props: ParentProps<ContextMenuCheckboxItemProps>) {
-  const [local, rest] = splitProps(props, ["class", "classList", "children"])
-
+function ContextMenuCheckboxItem({
+  className,
+  classList,
+  children,
+  ...rest
+}: ParentProps<ContextMenuCheckboxItemProps>) {
   return (
-    <Kobalte.CheckboxItem
+    <ContextMenu.CheckboxItem
       {...rest}
       data-slot="context-menu-checkbox-item"
-      classList={{
-        ...local.classList,
-        [local.class ?? ""]: !!local.class,
-      }}
+      className={clsx({
+        ...classList,
+        [className ?? ""]: !!className,
+      })}
     >
-      {local.children}
-    </Kobalte.CheckboxItem>
+      {children}
+    </ContextMenu.CheckboxItem>
   )
 }
-
 function ContextMenuSub(props: ContextMenuSubProps) {
-  return <Kobalte.Sub {...props} />
+  return <ContextMenu.Sub {...props} />
 }
-
-function ContextMenuSubTrigger(props: ParentProps<ContextMenuSubTriggerProps>) {
-  const [local, rest] = splitProps(props, ["class", "classList", "children"])
-
+function ContextMenuSubTrigger({ className, classList, children, ...rest }: ParentProps<ContextMenuSubTriggerProps>) {
   return (
-    <Kobalte.SubTrigger
+    <ContextMenu.SubTrigger
       {...rest}
       data-slot="context-menu-sub-trigger"
-      classList={{
-        ...local.classList,
-        [local.class ?? ""]: !!local.class,
-      }}
+      className={clsx({
+        ...classList,
+        [className ?? ""]: !!className,
+      })}
     >
-      {local.children}
-    </Kobalte.SubTrigger>
+      {children}
+    </ContextMenu.SubTrigger>
   )
 }
-
-function ContextMenuSubContent(props: ParentProps<ContextMenuSubContentProps>) {
-  const [local, rest] = splitProps(props, ["class", "classList", "children"])
-
+function ContextMenuSubContent({ className, classList, children, ...rest }: ParentProps<ContextMenuSubContentProps>) {
   return (
-    <Kobalte.SubContent
+    <ContextMenu.SubContent
       {...rest}
       data-component="context-menu-sub-content"
-      classList={{
-        ...local.classList,
-        [local.class ?? ""]: !!local.class,
-      }}
+      className={clsx({
+        ...classList,
+        [className ?? ""]: !!className,
+      })}
     >
-      {local.children}
-    </Kobalte.SubContent>
+      {children}
+    </ContextMenu.SubContent>
   )
 }
-
 export const ContextMenu = Object.assign(ContextMenuRoot, {
   Trigger: ContextMenuTrigger,
   Icon: ContextMenuIcon,

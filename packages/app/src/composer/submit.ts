@@ -1,6 +1,8 @@
+/** @jsxImportSource react */
 import { SessionMessage } from "@aicraft/schema/session-message"
 import type { SessionMessageUser } from "@aicraft/client/promise"
-import { createEffect, createSignal, onCleanup, untrack, type Accessor } from "solid-js"
+import { useEffect } from "react"
+import { Accessor } from "@aicraft/ui/react"
 import type { PromptComment } from "./comment-note"
 import type { PromptHistoryComment } from "./history/entry"
 import { isCommentItem, type ContextItem, type Prompt } from "./state"
@@ -30,11 +32,15 @@ import {
 
 // The model each session was last switched to from this client, by session ID.
 const switched = new Map<string, string>()
-
 type ComposerSubmitInput = {
   adapter: ComposerAdapter
   mode: Accessor<"normal" | "shell">
-  commands: Accessor<readonly { name: string }[] | undefined>
+  commands: Accessor<
+    | readonly {
+        name: string
+      }[]
+    | undefined
+  >
   editor: () => HTMLDivElement | undefined
   queueScroll: () => void
   addToHistory: (prompt: Prompt, mode: "normal" | "shell") => void
@@ -60,70 +66,73 @@ type ComposerSubmitInput = {
 // The submit lifecycle is `transitionComposerSubmit`; this runs its effects and turns their results into events.
 export function createComposerSubmit(input: ComposerSubmitInput) {
   const [state, setState] = createSignal(createComposerSubmitState())
-
   const dispatch = (event: ComposerSubmitEvent) => {
-    const result = transitionComposerSubmit(state(), event)
+    const result = transitionComposerSubmit(state, event)
     setState(result.state)
     result.effects.forEach(run)
   }
-
   const run = (effect: ComposerSubmitEffect) => {
     if (effect.type === "done") return effect.done(effect.sent)
-
     if (effect.type === "notify.missing-selection") return input.notify.missingSelection()
-
     if (effect.type === "notify.unqueueable") return input.notify.unqueueable()
-
     if (effect.type === "interrupt") {
       if (input.adapter.kind === "active-session") void input.adapter.interrupt()
-
       return
     }
-
     if (effect.type === "submit.retry")
-      return dispatch({ type: "submit", snapshot: snapshot(input, effect.alternate), done: effect.done })
-
+      return dispatch({
+        type: "submit",
+        snapshot: snapshot(input, effect.alternate),
+        done: effect.done,
+      })
     if (effect.type === "command.run") {
       input.adapter.beforeSubmit?.()
       void runClientCommand(input, effect.prompt, effect.run).then(
-        () => dispatch({ type: "run.settled", attempt: effect.attempt, sent: true }),
+        () =>
+          dispatch({
+            type: "run.settled",
+            attempt: effect.attempt,
+            sent: true,
+          }),
         (error) => {
           input.notify.failed("command", error)
-          dispatch({ type: "run.settled", attempt: effect.attempt, sent: false })
+          dispatch({
+            type: "run.settled",
+            attempt: effect.attempt,
+            sent: false,
+          })
         },
       )
-
       return
     }
-
     if (effect.type === "quote.send") {
       input.adapter.beforeSubmit?.()
       const target = input.adapter.state
-
       void dispatchPrompt(input, effect.session, effect.value)
         .settled(() => {
-          target.context.updateComment(effect.quote.commentID, { comment: effect.comment })
-
+          target.context.updateComment(effect.quote.commentID, {
+            comment: effect.comment,
+          })
           return true
         })
         .then((sent) => {
           if (sent) {
             target.context.remove(effect.key)
-
             if (target.quoteComment.key() === effect.key) target.quoteComment.set()
             input.adapter.submitted()
           }
-
-          dispatch({ type: "run.settled", attempt: effect.attempt, sent })
+          dispatch({
+            type: "run.settled",
+            attempt: effect.attempt,
+            sent,
+          })
         })
-
       return
     }
-
     if (effect.type === "session.start") {
       input.adapter.beforeSubmit?.()
       void startSession(input, effect.value, {
-        target: () => composerSubmitTarget(state(), effect.attempt) ?? effect.target,
+        target: () => composerSubmitTarget(state, effect.attempt) ?? effect.target,
         retarget: (target, options) =>
           dispatch({
             type: "session.retargeted",
@@ -143,70 +152,88 @@ export function createComposerSubmit(input: ComposerSubmitInput) {
                   ready: started.cleanupReady,
                   complete: started.complete,
                 }
-              : { type: "submit.aborted", attempt: effect.attempt },
+              : {
+                  type: "submit.aborted",
+                  attempt: effect.attempt,
+                },
           ),
         (error) => {
-          dispatch({ type: "submit.aborted", attempt: effect.attempt })
+          dispatch({
+            type: "submit.aborted",
+            attempt: effect.attempt,
+          })
           throw error
         },
       )
-
       return
     }
-
     if (effect.type === "draft.retarget") {
       effect.context.forEach((item) => effect.target.context.add(item))
       effect.sources.forEach((item) => effect.target.quoteSource.add(item.key, item.source))
-
       return
     }
-
     if (effect.type === "history.record") {
       input.addToHistory(effect.prompt, effect.mode)
       input.resetHistory()
-
       return
     }
-
     if (effect.type === "handoff") {
       const prompt = effect.sendFirst ? dispatchPrompt(input, effect.session, effect.value) : undefined
-
       void effect.ready
         .then(() => effect.complete?.())
         .then(
-          () => dispatch({ type: "handoff.ready", attempt: effect.attempt, prompt }),
+          () =>
+            dispatch({
+              type: "handoff.ready",
+              attempt: effect.attempt,
+              prompt,
+            }),
           (error) => {
-            dispatch({ type: "submit.aborted", attempt: effect.attempt })
+            dispatch({
+              type: "submit.aborted",
+              attempt: effect.attempt,
+            })
             throw error
           },
         )
-
       return
     }
-
     clearSubmission(input, effect)
   }
 
   // A held send goes through once the Location's agents and models load, and ends if the draft changes first.
-  createEffect(() => {
-    const current = state()
-
+  useEffect(() => {
+    const current = state
     if (current.type !== "held") return
-
     if (JSON.stringify(input.adapter.state.current()) !== current.draft)
-      return untrack(() => dispatch({ type: "hold.changed", attempt: current.attempt }))
-
+      return (() =>
+        dispatch({
+          type: "hold.changed",
+          attempt: current.attempt,
+        }))()
     if (!input.adapter.controls().model.loading)
-      untrack(() => dispatch({ type: "hold.loaded", attempt: current.attempt }))
-  })
-
-  onCleanup(() => dispatch({ type: "unmounted" }))
-
+      (() =>
+        dispatch({
+          type: "hold.loaded",
+          attempt: current.attempt,
+        }))()
+  }, [state])
+  useEffect(() => {
+    return () =>
+      dispatch({
+        type: "unmounted",
+      })
+  }, [])
   return {
     state,
-    submit(event: globalThis.Event, options?: { alternate?: boolean; delivery?: ComposerDelivery }) {
+    submit(
+      event: globalThis.Event,
+      options?: {
+        alternate?: boolean
+        delivery?: ComposerDelivery
+      },
+    ) {
       event.preventDefault()
-
       return new Promise<void>((resolve) =>
         dispatch({
           type: "submit",
@@ -217,10 +244,8 @@ export function createComposerSubmit(input: ComposerSubmitInput) {
     },
     submitQuote(key: string, comment: string) {
       const adapter = input.adapter
-
       if (adapter.kind !== "active-session") return Promise.resolve(false)
       const quote = adapter.state.context.items().find((item) => item.key === key)
-
       return new Promise<boolean>((resolve) =>
         dispatch({
           type: "quote",
@@ -238,31 +263,46 @@ export function createComposerSubmit(input: ComposerSubmitInput) {
       )
     },
     stop() {
-      dispatch({ type: "stop" })
-
+      dispatch({
+        type: "stop",
+      })
       return Promise.resolve()
     },
   }
 }
-
-function snapshot(
-  input: ComposerSubmitInput,
-  alternate: boolean,
-  delivery?: ComposerDelivery,
-): SubmitSnapshot {
+function snapshot(input: ComposerSubmitInput, alternate: boolean, delivery?: ComposerDelivery): SubmitSnapshot {
   const target = input.adapter.state
   const prompt = clonePrompt(target.current())
   const text = submissionText(prompt)
   const mode = input.mode()
-
   const context = target.context.items().map((item) => {
-    if (item.type === "note") return { ...item, live: item.live ? { ...item.live } : undefined }
-
-    if (item.type === "quote") return { ...item, source: item.source ? { ...item.source } : undefined }
-
-    return { ...item, selection: item.selection ? { ...item.selection } : undefined }
+    if (item.type === "note")
+      return {
+        ...item,
+        live: item.live
+          ? {
+              ...item.live,
+            }
+          : undefined,
+      }
+    if (item.type === "quote")
+      return {
+        ...item,
+        source: item.source
+          ? {
+              ...item.source,
+            }
+          : undefined,
+      }
+    return {
+      ...item,
+      selection: item.selection
+        ? {
+            ...item.selection,
+          }
+        : undefined,
+    }
   })
-
   return {
     draft: {
       initial: target,
@@ -272,8 +312,14 @@ function snapshot(
       context,
       sources: context.flatMap((item) => {
         const source = target.quoteSource.state.sources[item.key]
-
-        return source ? [{ key: item.key, source }] : []
+        return source
+          ? [
+              {
+                key: item.key,
+                source,
+              },
+            ]
+          : []
       }),
     },
     serialized: JSON.stringify(target.current()),
@@ -290,12 +336,10 @@ function snapshot(
     comments: input.comments.capture(),
   }
 }
-
 async function runClientCommand(input: ComposerSubmitInput, prompt: Prompt, run: () => void | Promise<void>) {
   // Client commands such as /btw answer with the session's model, so apply the composer's selection first,
   // following the same steer rule as server commands.
   const selection = currentSelection(input)
-
   if (input.adapter.kind === "active-session" && selection && (input.delivery?.(false) ?? "steer") === "steer")
     await applySelection(
       input.adapter.session(),
@@ -305,7 +349,6 @@ async function runClientCommand(input: ComposerSubmitInput, prompt: Prompt, run:
   clearClientCommand(input, prompt)
   await run()
 }
-
 async function startSession(
   input: ComposerSubmitInput,
   submission: ComposerSubmission,
@@ -315,31 +358,52 @@ async function startSession(
   const images = await Promise.all(
     submission.images.map(async (image) => ({
       ...image,
-      blob: { ...image.blob, url: (await resolveBlobUrl(image.blob).catch(() => undefined)) ?? image.blob.url },
+      blob: {
+        ...image.blob,
+        url: (await resolveBlobUrl(image.blob).catch(() => undefined)) ?? image.blob.url,
+      },
     })),
   )
-
   if (input.adapter.kind === "active-session")
-    return { images, session: input.adapter.session(), cleanupReady: Promise.resolve(), complete: undefined }
-  const started = await input.adapter.start(submission.selection, handle, handoffMessage({ ...submission, images }))
-
-  return started && { ...started, images }
+    return {
+      images,
+      session: input.adapter.session(),
+      cleanupReady: Promise.resolve(),
+      complete: undefined,
+    }
+  const started = await input.adapter.start(
+    submission.selection,
+    handle,
+    handoffMessage({
+      ...submission,
+      images,
+    }),
+  )
+  return (
+    started && {
+      ...started,
+      images,
+    }
+  )
 }
 
 // The composer clears its captured draft once the Session's composer is ready; then the send settles.
 function clearSubmission(
   input: ComposerSubmitInput,
-  effect: Extract<ComposerSubmitEffect, { type: "composer.clear" }>,
+  effect: Extract<
+    ComposerSubmitEffect,
+    {
+      type: "composer.clear"
+    }
+  >,
 ) {
   const target = effect.draft.target
   input.adapter.submitted()
-
   if (effect.kind.type === "prompt") {
     // Like the TUI, sent context goes with the prompt rather than riding along on the next one.
     effect.draft.context.forEach((item) => target.context.remove(item.key))
     input.comments.clear()
   }
-
   if (effect.draft.initial !== target) effect.draft.initial.reset()
 
   // A preparing session may already have an unsent follow-up in its promoted composer.
@@ -349,23 +413,18 @@ function clearSubmission(
     target.current().some((part) => isAttachment(part) || part.content.length > 0)
       ? clonePrompt(target.current())
       : undefined
-
   if (!following) target.reset()
   const cleared = target.current()
   target.mode.set("normal")
   input.setMode("normal")
   input.closePopover()
-
   if (window.matchMedia("(max-width: 767px)").matches) input.editor()?.blur()
   const restore = () => restoreSubmission(input, effect, cleared, following)
-
   if (effect.prompt) return void effect.prompt.settled(restore)
-
   if (effect.kind.type === "shell")
     return void sendShell(effect.session, effect.value).catch((error) =>
       failSubmission(input, effect.session, "shell", error, restore),
     )
-
   if (effect.kind.type === "command")
     void sendCommand(
       effect.session,
@@ -374,29 +433,37 @@ function clearSubmission(
       input.adapter.controls().model.selection.trackSessionCommit,
     ).catch((error) => failSubmission(input, effect.session, "command", error, restore, effect.value.id))
 }
-
 function clearClientCommand(input: ComposerSubmitInput, prompt: Prompt) {
-  input.adapter.state.set([{ type: "text", content: "", start: 0, end: 0 }, ...prompt.filter(isAttachment)], 0)
+  input.adapter.state.set(
+    [
+      {
+        type: "text",
+        content: "",
+        start: 0,
+        end: 0,
+      },
+      ...prompt.filter(isAttachment),
+    ],
+    0,
+  )
   input.adapter.state.mode.set("normal")
   input.setMode("normal")
   input.closePopover()
 }
-
 function selectionModel(selection: ComposerSelection) {
-  const model: ComposerSelection["model"] & { variant?: string } = { ...selection.model }
-
+  const model: ComposerSelection["model"] & {
+    variant?: string
+  } = {
+    ...selection.model,
+  }
   if (selection.variant) model.variant = selection.variant
-
   return model
 }
-
 function submissionText(prompt: Prompt) {
   return prompt.map((part) => ("content" in part ? part.content : "")).join("")
 }
-
 function handoffMessage(value: ComposerSubmission): SessionMessageUser {
   const text = submissionText(serializePrompt(value.prompt))
-
   return {
     id: value.id,
     type: "user",
@@ -404,27 +471,37 @@ function handoffMessage(value: ComposerSubmission): SessionMessageUser {
     files: value.images.map((image) => ({
       data: "",
       mime: image.mime,
-      source: { type: "uri", uri: image.blob.url },
+      source: {
+        type: "uri",
+        uri: image.blob.url,
+      },
       name: image.sourcePath ?? image.filename,
     })),
     metadata: {
       displayText: text,
       attachments: value.prompt.flatMap((part) =>
-        part.type === "path" ? [{ name: part.filename, mime: part.mime, path: part.path }] : [],
+        part.type === "path"
+          ? [
+              {
+                name: part.filename,
+                mime: part.mime,
+                path: part.path,
+              },
+            ]
+          : [],
       ),
       comments: value.context.flatMap((item): PromptComment[] => {
         if (item.type === "quote") return [quoteComment(item)]
-
         if (item.type === "note") return [noteComment(item, item.comment.trim())]
         const comment = item.comment?.trim()
-
         if (!comment) return []
-
         return [
           {
             path: item.path,
             comment,
-            selection: item.selection && { ...item.selection },
+            selection: item.selection && {
+              ...item.selection,
+            },
             preview: item.preview,
             origin: item.commentOrigin,
           },
@@ -433,24 +510,25 @@ function handoffMessage(value: ComposerSubmission): SessionMessageUser {
       agent: value.selection.agent,
       model: selectionModel(value.selection),
     },
-    time: { created: Date.now() },
+    time: {
+      created: Date.now(),
+    },
   }
 }
-
 function currentSelection(input: ComposerSubmitInput): ComposerSelection | undefined {
   const controls = input.adapter.controls()
   const model = controls.model.selection.current()
   const agent = controls.agents.current
-
   if (!model || !agent) return
-
   return {
     agent,
-    model: { modelID: model.id, providerID: model.provider.id },
+    model: {
+      modelID: model.id,
+      providerID: model.provider.id,
+    },
     variant: controls.model.selection.variant.current(),
   }
 }
-
 function dispatchPrompt(input: ComposerSubmitInput, session: ComposerSession, value: ComposerSubmission): PromptSend {
   // A steer appears in the timeline before the composer clears; queued prompts appear in the queue on admission.
   if (value.delivery === "steer")
@@ -466,16 +544,17 @@ function dispatchPrompt(input: ComposerSubmitInput, session: ComposerSession, va
       },
     })
   const optimisticBusy = !input.adapter.working()
-
   const background = value.delivery === "steer" && !optimisticBusy ? session.background?.() : undefined
-
   if (optimisticBusy) session.data.session.setStatus(session.id, "running")
-
   const sending = sendPrompt(session, value, input.adapter.controls().model.selection.trackSessionCommit).then(
-    () => ({ ok: true as const }),
-    (error) => ({ ok: false as const, error }),
+    () => ({
+      ok: true as const,
+    }),
+    (error) => ({
+      ok: false as const,
+      error,
+    }),
   )
-
   return {
     // The composer settles after clearing its captured draft; a quote settles before removing only its context.
     settled: (restore) =>
@@ -485,12 +564,10 @@ function dispatchPrompt(input: ComposerSubmitInput, session: ComposerSession, va
           failSubmission(input, session, "prompt", result.error, restore, value.id, () => {
             if (optimisticBusy) session.data.session.setStatus(session.id, "idle")
           })
-
         if (!admitted) return false
 
         // Move blocking work only once the steer is admitted, so the next step can read it from the inbox.
         void background?.move()
-
         return true
       }),
   }
@@ -499,13 +576,16 @@ function dispatchPrompt(input: ComposerSubmitInput, session: ComposerSession, va
 // Puts a failed submission back, unless the composer changed since it cleared: then the edit is the user's.
 function restoreSubmission(
   input: ComposerSubmitInput,
-  submission: { draft: CapturedDraft; value: ComposerSubmission; comments: PromptHistoryComment[] },
+  submission: {
+    draft: CapturedDraft
+    value: ComposerSubmission
+    comments: PromptHistoryComment[]
+  },
   cleared: Prompt,
   following: Prompt | undefined,
 ) {
   const target = submission.draft.target
   const value = submission.value
-
   if (target.current() !== cleared) return false
   const prompt = following ? appendPrompt(submission.draft.prompt, following) : submission.draft.prompt
   // The prompt is back in the composer; its history entry would only keep attachments referenced.
@@ -519,10 +599,13 @@ function restoreSubmission(
           type: "quote",
           text: item.text,
           comment: item.comment,
-          source: item.source ? { ...item.source } : undefined,
+          source: item.source
+            ? {
+                ...item.source,
+              }
+            : undefined,
           commentID: item.commentID,
         }
-
       if (item.type === "note")
         return {
           type: "note",
@@ -537,7 +620,6 @@ function restoreSubmission(
           comment: item.comment,
           commentID: item.commentID,
         }
-
       return {
         type: "file",
         path: item.path,
@@ -571,32 +653,33 @@ function restoreSubmission(
       variant: value.selection.variant,
     })
   }
-
   if (target !== input.adapter.state) return true
-
   input.comments.restore(submission.comments)
   input.setMode(value.mode)
   input.closePopover()
   requestAnimationFrame(() => {
     const editor = input.editor()
-
     if (!editor) return
     editor.focus()
     setCursorPosition(editor, promptLength(value.prompt))
     input.queueScroll()
   })
-
   return true
 }
-
 async function sendShell(session: ComposerSession, value: ComposerSubmission) {
-  await session.api.shell({ sessionID: session.id, id: value.id, command: value.text })
+  await session.api.shell({
+    sessionID: session.id,
+    id: value.id,
+    command: value.text,
+  })
 }
-
 async function sendCommand(
   session: ComposerSession,
   value: ComposerSubmission,
-  command: { command: string; arguments: string },
+  command: {
+    command: string
+    arguments: string
+  },
   track?: ModelSelection["trackSessionCommit"],
 ) {
   const request = await buildSubmissionRequest(session, value)
@@ -618,7 +701,6 @@ async function sendCommand(
     delivery: value.delivery,
   })
 }
-
 async function applySelection(
   session: ComposerSession,
   selection: ComposerSelection,
@@ -626,21 +708,20 @@ async function applySelection(
   beforeModel?: () => Promise<void>,
 ) {
   const cancel = track?.(session.id, selection)
-
   try {
     const current = session.current()
-
     if (current?.agent !== selection.agent) {
-      await session.api.switchAgent({ sessionID: session.id, agent: selection.agent })
+      await session.api.switchAgent({
+        sessionID: session.id,
+        agent: selection.agent,
+      })
     }
-
     await beforeModel?.()
 
     // Skip an unchanged model so a send never waits on that request. An agent switch or a revert can move the
     // model, and cached SSE state may lag this client's earlier switch, which must also match.
     const model = `${selection.model.providerID}/${selection.model.modelID}/${selection.variant ?? ""}`
     const saved = current?.model && `${current.model.providerID}/${current.model.id}/${current.model.variant ?? ""}`
-
     if (
       current?.agent === selection.agent &&
       !current.revert &&
@@ -650,7 +731,11 @@ async function applySelection(
       return
     await session.api.switchModel({
       sessionID: session.id,
-      model: { id: selection.model.modelID, providerID: selection.model.providerID, variant: selection.variant },
+      model: {
+        id: selection.model.modelID,
+        providerID: selection.model.providerID,
+        variant: selection.variant,
+      },
     })
     switched.set(session.id, model)
   } catch (error) {
@@ -658,7 +743,6 @@ async function applySelection(
     throw error
   }
 }
-
 async function sendPrompt(
   session: ComposerSession,
   value: ComposerSubmission,
@@ -674,20 +758,20 @@ async function sendPrompt(
   // Like the TUI, a staged revert settles after the agent switch and before the model switch and admission. The
   // server would otherwise commit it on admission and delete every row from its boundary on, the model switch too.
   const settle = async () => {
-    if (session.current()?.revert) await session.api.revert.commit({ sessionID: session.id })
+    if (session.current()?.revert)
+      await session.api.revert.commit({
+        sessionID: session.id,
+      })
   }
-
   const commit = () => (value.delivery === "steer" ? applySelection(session, value.selection, track, settle) : settle())
   // The data layer admits the prompt locally before it commits the selection, so a steer shows as pending while the
   // selection commits. A staged revert settles before admission instead: its committed echo removes every local row
   // from its boundary on. Only an idle session stages one, and a prompt into it starts work rather than showing as
   // pending.
   const staged = !!session.current()?.revert
-
   if (staged) await commit()
   // A retried admission reuses the first commit rather than switching again.
   let committed: Promise<void> | undefined
-
   const admission = {
     id: value.id,
     sessionID: session.id,
@@ -710,10 +794,8 @@ async function sendPrompt(
     },
     prepare: staged ? undefined : () => (committed ??= commit()),
   }
-
   await session.data.session.prompt(admission).catch(() => session.data.session.prompt(admission))
 }
-
 async function buildSubmissionRequest(session: ComposerSession, value: ComposerSubmission) {
   const images = await Promise.all(
     value.images.map(async (attachment) => ({
@@ -721,7 +803,6 @@ async function buildSubmissionRequest(session: ComposerSession, value: ComposerS
       dataUrl: await blobDataUrl(attachment.blob, attachment.mime),
     })),
   )
-
   return buildPromptRequest({
     prompt: value.prompt,
     context: value.context,
@@ -730,7 +811,6 @@ async function buildSubmissionRequest(session: ComposerSession, value: ComposerS
     sessionDirectory: session.directory,
   })
 }
-
 function failSubmission(
   input: ComposerSubmitInput,
   session: ComposerSession,
@@ -742,11 +822,9 @@ function failSubmission(
   rollback?: () => void,
 ) {
   if (messageID && session.admitted(messageID)) return true
-
   if (messageID) session.handoff.clear(messageID)
   rollback?.()
   restore()
   input.notify.failed(kind, error)
-
   return false
 }

@@ -3,8 +3,7 @@
   "extends": "@tsconfig/node22/tsconfig.json",
   "compilerOptions": {
     "noUnusedLocals": true,
-    "jsx": "preserve",
-    "jsxImportSource": "solid-js",
+    "jsx": "react-jsx",
     "target": "ESNext",
     "lib": ["es2023", "dom", "dom.iterable"],
     "module": "ESNext",

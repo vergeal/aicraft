@@ -1,5 +1,7 @@
-import { For, Show, createMemo, createUniqueId, type JSX } from "solid-js"
-import { createStore } from "solid-js/store"
+/** @jsxImportSource react */
+import { createPortal } from "react-dom"
+import { JSX, useId, useMemo } from "react"
+import { createStore } from "@aicraft/ui/react"
 import { FileIcon } from "@aicraft/ui/file-icon"
 import { Icon } from "@aicraft/ui/icon"
 import { IconButton } from "@aicraft/ui/icon-button"
@@ -17,42 +19,37 @@ import {
   type ClosedSideTab,
   type ClosedTabsModifier,
 } from "./closed-tabs"
-
 const MENU_LIMIT = 10
-
 const SECTION_LIMIT = 5
 
 /** A closed tab's icon, title and, for a file, its folder. */
 function ClosedTabVisual(props: { entry: ClosedSideTab }): JSX.Element {
   const detail = () => (props.entry.file ? getDirectory(props.entry.file).replace(/\/$/, "") : props.entry.detail)
   const icon = () => (props.entry.icon && isIconName(props.entry.icon) ? props.entry.icon : "file-document")
-
   return (
-    <span class="flex min-w-0 items-center gap-1.5">
-      <Show
-        when={props.entry.file}
-        fallback={<Icon name={icon()} size="small" class="shrink-0 text-v2-icon-icon-muted" />}
-      >
-        {(file) => (
-          <FileIcon
-            node={{ path: file(), type: "file" }}
-            mono
-            class="size-4 shrink-0 text-v2-icon-icon-faint group-hover/closed-tab:text-v2-icon-icon-muted"
-          />
-        )}
-      </Show>
-      <span class="min-w-0 shrink truncate text-v2-text-text-base">
+    <span className="flex min-w-0 items-center gap-1.5">
+      {props.entry.file ? (
+        <FileIcon
+          node={{
+            path: props.entry.file,
+            type: "file",
+          }}
+          mono
+          className="size-4 shrink-0 text-v2-icon-icon-faint group-hover/closed-tab:text-v2-icon-icon-muted"
+        />
+      ) : (
+        <Icon name={icon()} size="small" className="shrink-0 text-v2-icon-icon-muted" />
+      )}
+      <span className="min-w-0 shrink truncate text-v2-text-text-base">
         {props.entry.file ? getFilename(props.entry.file) : props.entry.title}
       </span>
-      <Show when={detail()}>{(value) => <span class="min-w-0 truncate text-v2-text-text-muted">{value()}</span>}</Show>
+      {detail() && <span className="min-w-0 truncate text-v2-text-text-muted">{detail()}</span>}
     </span>
   )
 }
-
 function useReopenKeybind() {
   const command = useCommand()
-
-  return createMemo(() => command.keybindParts("file.tab.reopen"))
+  return useMemo(() => command.keybindParts("file.tab.reopen"), [])
 }
 
 /**
@@ -62,36 +59,33 @@ function useReopenKeybind() {
 export function ClosedTabsSection(props: { entries: readonly ClosedSideTab[]; onReopen: (key: string) => void }) {
   const language = useLanguage()
   const keybind = useReopenKeybind()
-  const [state, setState] = createStore({ expanded: false })
-  const heading = createUniqueId()
+  const [state, setState] = createStore({
+    expanded: false,
+  })
+  const heading = useId()
   const shown = () => (state.expanded ? props.entries : props.entries.slice(0, SECTION_LIMIT))
-
   return (
-    <Show when={props.entries.length > 0}>
-      <section data-slot="side-recently-closed" class="flex flex-col gap-1 pt-6" aria-labelledby={heading}>
-        <h2 id={heading} class="px-2 pb-1 text-[15px] font-[400] text-v2-text-text-muted">
+    props.entries.length > 0 && (
+      <section data-slot="side-recently-closed" className="flex flex-col gap-1 pt-6" aria-labelledby={heading}>
+        <h2 id={heading} className="px-2 pb-1 text-[15px] font-[400] text-v2-text-text-muted">
           {language.t("home.recentlyClosed")}
         </h2>
-        <For each={shown()}>
-          {(entry, index) => (
-            <button
-              type="button"
-              data-slot="side-recently-closed-row"
-              class="group/closed-tab flex h-8 w-full shrink-0 items-center justify-between gap-4 rounded-[6px] px-2 text-start text-[15px] font-[400] hover:bg-v2-background-bg-layer-02"
-              onClick={() => props.onReopen(entry.key)}
-            >
-              <ClosedTabVisual entry={entry} />
-              <Show when={index() === 0 && keybind().length > 0}>
-                <Keybind keys={keybind()} variant="neutral" />
-              </Show>
-            </button>
-          )}
-        </For>
-        <Show when={!state.expanded && props.entries.length > SECTION_LIMIT}>
+        {shown().map((entry, index) => (
+          <button
+            type="button"
+            data-slot="side-recently-closed-row"
+            className="group/closed-tab flex h-8 w-full shrink-0 items-center justify-between gap-4 rounded-[6px] px-2 text-start text-[15px] font-[400] hover:bg-v2-background-bg-layer-02"
+            onClick={() => props.onReopen(entry.key)}
+          >
+            <ClosedTabVisual entry={entry} />
+            {index() === 0 && keybind().length > 0 && <Keybind keys={keybind()} variant="neutral" />}
+          </button>
+        ))}
+        {!state.expanded && props.entries.length > SECTION_LIMIT && (
           <button
             type="button"
             data-slot="side-recently-closed-more"
-            class="flex h-8 w-fit items-center gap-1 rounded-full px-2 text-[15px] font-[400] text-v2-text-text-muted hover:bg-v2-background-bg-layer-02 hover:text-v2-text-text-base"
+            className="flex h-8 w-fit items-center gap-1 rounded-full px-2 text-[15px] font-[400] text-v2-text-text-muted hover:bg-v2-background-bg-layer-02 hover:text-v2-text-text-base"
             onClick={(event) => {
               const section = event.currentTarget.parentElement
               setState("expanded", true)
@@ -106,46 +100,46 @@ export function ClosedTabsSection(props: { entries: readonly ClosedSideTab[]; on
             {language.t("session.tab.showMore")}
             <Icon name="chevron-down" size="small" />
           </button>
-        </Show>
+        )}
       </section>
-    </Show>
+    )
   )
 }
-
 function ClosedTabsItems(props: { entries: readonly ClosedSideTab[]; onReopen: (key: string) => void }) {
   const language = useLanguage()
   const keybind = useReopenKeybind()
-
   return (
     <Menu.Group>
       <Menu.GroupLabel>{language.t("home.recentlyClosed")}</Menu.GroupLabel>
-      <Show
-        when={props.entries.length > 0}
-        fallback={<div class="px-2 py-1.5 text-[15px] text-v2-text-text-muted">{language.t("palette.empty")}</div>}
-      >
-        <For each={props.entries.slice(0, MENU_LIMIT)}>
-          {(entry, index) => (
-            <Menu.Item
-              class="group/closed-tab !gap-6 max-w-80"
-              onSelect={() => props.onReopen(entry.key)}
-              shortcut={
-                <Show when={index() === 0 && keybind().length > 0}>
-                  <Keybind keys={keybind()} variant="neutral" />
-                </Show>
-              }
-            >
-              <ClosedTabVisual entry={entry} />
-            </Menu.Item>
-          )}
-        </For>
-      </Show>
+      {props.entries.length > 0 ? (
+        props.entries.slice(0, MENU_LIMIT).map((entry, index) => (
+          <Menu.Item
+            className="group/closed-tab !gap-6 max-w-80"
+            onSelect={() => props.onReopen(entry.key)}
+            shortcut={index() === 0 && keybind().length > 0 && <Keybind keys={keybind()} variant="neutral" />}
+          >
+            <ClosedTabVisual entry={entry} />
+          </Menu.Item>
+        ))
+      ) : (
+        <div className="px-2 py-1.5 text-[15px] text-v2-text-text-muted">{language.t("palette.empty")}</div>
+      )}
     </Menu.Group>
   )
 }
-
 const MODIFIER_LABEL = {
-  mac: { alt: "⌥", shift: "⇧", ctrl: "⌃", meta: "⌘" },
-  other: { alt: "Alt", shift: "Shift", ctrl: "Ctrl", meta: "Win" },
+  mac: {
+    alt: "⌥",
+    shift: "⇧",
+    ctrl: "⌃",
+    meta: "⌘",
+  },
+  other: {
+    alt: "Alt",
+    shift: "Shift",
+    ctrl: "Ctrl",
+    meta: "Win",
+  },
 } as const
 
 /**
@@ -163,30 +157,36 @@ export function NewTabButton(props: {
   const global = closedTabsSwap() === "global"
   const held = createModifierHeld(modifier)
   const label = MODIFIER_LABEL[/(Mac|iPhone|iPad)/.test(navigator.platform) ? "mac" : "other"][modifier]
-  const [state, setState] = createStore({ hover: false, open: false })
+  const [state, setState] = createStore({
+    hover: false,
+    open: false,
+  })
   const available = () => props.entries.length > 0
   const swapped = () => state.open || (available() && held() && (global || state.hover))
   // What the press that is opening the menu asked for, read when Kobalte reports the open.
   let intent: "menu" | "new" = "new"
   // A chosen entry reopens once the closing menu has returned focus, as the "+" menu does.
   let chosen: string | undefined
-
   return (
     <Tooltip
       value={
         swapped() ? (
           language.t("home.recentlyClosed")
         ) : (
-          <span class="flex items-center gap-2">
+          <span className="flex items-center gap-2">
             {language.t("session.tab.add")}
-            <Show when={available()}>
-              <span class="opacity-60">{language.t("session.tab.recentHint", { key: label })}</span>
-            </Show>
+            {available() && (
+              <span className="opacity-60">
+                {language.t("session.tab.recentHint", {
+                  key: label,
+                })}
+              </span>
+            )}
           </span>
         )
       }
       placement="bottom"
-      class="flex items-center"
+      className="flex items-center"
     >
       <Menu
         appearance="standard"
@@ -196,7 +196,6 @@ export function NewTabButton(props: {
         open={state.open}
         onOpenChange={(open) => {
           if (!open) return setState("open", false)
-
           if (intent === "menu" && available()) return setState("open", true)
           props.onNewTab()
         }}
@@ -227,12 +226,11 @@ export function NewTabButton(props: {
             setState("open", true)
           }}
         />
-        <Menu.Portal>
+        {createPortal(
           <Menu.Content
-            class="min-w-64"
+            className="min-w-64"
             onCloseAutoFocus={() => {
               const key = chosen
-
               if (!key) return
               chosen = undefined
               setTimeout(() => {
@@ -242,8 +240,9 @@ export function NewTabButton(props: {
             }}
           >
             <ClosedTabsItems entries={props.entries} onReopen={(key) => (chosen = key)} />
-          </Menu.Content>
-        </Menu.Portal>
+          </Menu.Content>,
+          document.body,
+        )}
       </Menu>
     </Tooltip>
   )

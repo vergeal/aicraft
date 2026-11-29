@@ -1,15 +1,14 @@
-import { createContext, createSignal, useContext } from "solid-js"
-import type { JSX } from "solid-js/jsx-runtime"
-import { makeResizeObserver } from "@solid-primitives/resize-observer"
-
-export type ShareMessages = { locale: string } & Record<string, string>
-
+/** @jsxImportSource react */
+import { createContext, useContext } from "react"
+import { JSX } from "react"
+import { makeResizeObserver } from "@aicraft/ui/react"
+export type ShareMessages = {
+  locale: string
+} & Record<string, string>
 const shareContext = createContext<ShareMessages>()
-
 export function ShareI18nProvider(props: { messages: ShareMessages; children: JSX.Element }) {
   return <shareContext.Provider value={props.messages}>{props.children}</shareContext.Provider>
 }
-
 export function useShareMessages() {
   const value = useContext(shareContext)
   if (value) {
@@ -17,15 +16,12 @@ export function useShareMessages() {
   }
   throw new Error("ShareI18nProvider is required")
 }
-
 export function normalizeLocale(locale: string) {
   return locale === "root" ? "en" : locale
 }
-
 export function formatNumber(value: number, locale: string) {
   return new Intl.NumberFormat(normalizeLocale(locale)).format(value)
 }
-
 export function formatCurrency(value: number, locale: string) {
   return new Intl.NumberFormat(normalizeLocale(locale), {
     style: "currency",
@@ -34,36 +30,30 @@ export function formatCurrency(value: number, locale: string) {
     maximumFractionDigits: 2,
   }).format(value)
 }
-
 export function formatCount(value: number, locale: string, singular: string, plural: string) {
   const unit = value === 1 ? singular : plural
   return `${formatNumber(value, locale)} ${unit}`
 }
-
 export function createOverflow() {
   const [overflow, setOverflow] = createSignal(false)
   return {
     get status() {
-      return overflow()
+      return overflow
     },
     ref(el: HTMLElement) {
       const sync = () => {
         setOverflow(el.scrollHeight > el.clientHeight + 1)
       }
-
       const obs = makeResizeObserver(sync)
       obs.observe(el)
-
       sync()
     },
   }
 }
-
 export function formatDuration(ms: number, locale: string): string {
   const normalized = normalizeLocale(locale)
   const ONE_SECOND = 1000
   const ONE_MINUTE = 60 * ONE_SECOND
-
   if (ms >= ONE_MINUTE) {
     return new Intl.NumberFormat(normalized, {
       style: "unit",
@@ -72,7 +62,6 @@ export function formatDuration(ms: number, locale: string): string {
       maximumFractionDigits: 0,
     }).format(Math.floor(ms / ONE_MINUTE))
   }
-
   if (ms >= ONE_SECOND) {
     return new Intl.NumberFormat(normalized, {
       style: "unit",
@@ -81,7 +70,6 @@ export function formatDuration(ms: number, locale: string): string {
       maximumFractionDigits: 0,
     }).format(Math.floor(ms / ONE_SECOND))
   }
-
   return new Intl.NumberFormat(normalized, {
     style: "unit",
     unit: "millisecond",

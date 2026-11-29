@@ -1,5 +1,6 @@
-import { useNavigate, useParams } from "@solidjs/router"
-import { createMemo, createSignal, Show } from "solid-js"
+/** @jsxImportSource react */
+import { useNavigate, useParams } from "react-router"
+import { useMemo } from "react"
 import { Button } from "@aicraft/ui/button"
 import { Icon } from "@aicraft/ui/icon"
 import { Loader } from "@aicraft/ui/loader"
@@ -16,68 +17,56 @@ import { PagePanel } from "@/shell/page"
  * shows the unavailable page while the plugin loads, cannot render it, or is turned off and no longer contributes it.
  */
 export function PluginSurfaceScreen() {
-  const params = useParams<{ plugin: string; surface: string }>()
+  const params = useParams<{
+    plugin: string
+    surface: string
+  }>()
   const host = usePluginHost()
-
   const plugin = () => decodeURIComponent(params.plugin ?? "")
   const id = () => decodeURIComponent(params.surface ?? "")
-
-  const surface = createMemo(() => findMainSurface(host.items(MainSurface), plugin(), id()))
-
-  return (
-    <Show
-      when={surface()}
-      keyed
-      fallback={
-        <Show when={host.status(plugin()) === "loading"} fallback={<Unavailable />}>
-          <Loading />
-        </Show>
-      }
-    >
-      {(entry) => (
-        <ModulePage label={entry.value.title} full>
-          <Surface entry={entry} />
-        </ModulePage>
-      )}
-    </Show>
+  const surface = useMemo(() => findMainSurface(host.items(MainSurface), plugin(), id()), [])
+  return surface ? (
+    <ModulePage label={surface.value.title} full>
+      <Surface entry={surface} />
+    </ModulePage>
+  ) : host.status(plugin()) === "loading" ? (
+    <Loading />
+  ) : (
+    <Unavailable />
   )
 }
 
 /** Renders the contribution once; a throw replaces it with the unavailable page, as `Contribution` records it. */
 function Surface(props: { entry: MainSurfaceEntry }) {
   const [failed, setFailed] = createSignal(false)
-
-  return (
-    <Show when={!failed()} fallback={<Unavailable />}>
-      <Contribution plugin={props.entry.plugin} failed={() => setFailed(true)}>
-        {() => props.entry.value.render()}
-      </Contribution>
-    </Show>
+  return !failed ? (
+    <Contribution plugin={props.entry.plugin} failed={() => setFailed(true)}>
+      {() => props.entry.value.render()}
+    </Contribution>
+  ) : (
+    <Unavailable />
   )
 }
-
 function Loading() {
   return (
     <PagePanel>
-      <div class="flex min-h-0 flex-1 items-center justify-center">
-        <Loader class="text-[var(--color-icon-secondary)]" />
+      <div className="flex min-h-0 flex-1 items-center justify-center">
+        <Loader className="text-[var(--color-icon-secondary)]" />
       </div>
     </PagePanel>
   )
 }
-
 function Unavailable() {
   const language = useLanguage()
   const navigate = useNavigate()
-
   return (
     <PagePanel>
-      <div class="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 px-6 text-center">
-        <span class="flex size-10 items-center justify-center rounded-[var(--radius-card)] bg-v2-background-bg-layer-02 text-v2-text-text-faint">
+      <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 px-6 text-center">
+        <span className="flex size-10 items-center justify-center rounded-[var(--radius-card)] bg-v2-background-bg-layer-02 text-v2-text-text-faint">
           <Icon name="rail-compass" />
         </span>
-        <p class="text-[13px] leading-5 font-medium">{language.t("replica.surface.unavailable.title")}</p>
-        <p class="max-w-80 text-[12px] leading-[var(--line-height-base)] text-v2-text-text-muted">
+        <p className="text-[13px] leading-5 font-medium">{language.t("replica.surface.unavailable.title")}</p>
+        <p className="max-w-80 text-[12px] leading-[var(--line-height-base)] text-v2-text-text-muted">
           {language.t("replica.surface.unavailable.description")}
         </p>
         <Button size="small" variant="neutral" onClick={() => navigate("/")}>

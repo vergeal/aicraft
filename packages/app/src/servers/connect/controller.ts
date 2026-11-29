@@ -1,4 +1,6 @@
-import { type Accessor, createEffect, createMemo, createSignal, on, onCleanup, untrack } from "solid-js"
+/** @jsxImportSource react */
+import { useEffect, useMemo } from "react"
+import { Accessor } from "@aicraft/ui/react"
 import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
 import { useCheckServerHealth } from "@/runtime/server/health"
@@ -15,19 +17,30 @@ import {
   type ServerOriginal,
 } from "./machine"
 import { useRedeemPairing } from "./redeem"
-
 export type ServerConnectControllerOptions =
-  | { readonly surface: "screen"; readonly target: Extract<ServerConnectTarget, { kind: "connect" }> }
+  | {
+      readonly surface: "screen"
+      readonly target: Extract<
+        ServerConnectTarget,
+        {
+          kind: "connect"
+        }
+      >
+    }
   | {
       readonly surface: "dialog"
-      readonly target: Exclude<ServerConnectTarget, { kind: "connect" }>
+      readonly target: Exclude<
+        ServerConnectTarget,
+        {
+          kind: "connect"
+        }
+      >
       /** The edited server as the registry lists it now; undefined once it is removed. */
       readonly original?: Accessor<ServerOriginal | undefined>
       readonly removeTabs: (key: ServerConnection.Key) => void
       /** Closes the dialog. `saved` is the server a successful save stored. */
       readonly onClose: (saved: ServerConnection.Http | undefined) => void
     }
-
 export function createServerConnectController(options: ServerConnectControllerOptions) {
   const language = useLanguage()
   const platform = usePlatform()
@@ -37,130 +50,195 @@ export function createServerConnectController(options: ServerConnectControllerOp
   const redeem = useRedeemPairing()
   const [machine, setMachine] = createSignal(createServerConnectState(options.target))
   let timer: ReturnType<typeof setTimeout> | undefined
-
   const dispatch = (event: ServerConnectEvent) => {
-    const prev = untrack(machine)
+    const prev = machine
     const next = transitionServerConnect(prev, event)
-
     if (next.state !== prev) setMachine(next.state)
     next.effects.forEach(run)
   }
-
   const run = (effect: ServerConnectEffect) => {
     if (effect.type === "timer.start") {
       clearTimeout(timer)
-      timer = setTimeout(() => dispatch({ type: "submit.timed-out", attempt: effect.attempt }), effect.timeoutMs)
-
+      timer = setTimeout(
+        () =>
+          dispatch({
+            type: "submit.timed-out",
+            attempt: effect.attempt,
+          }),
+        effect.timeoutMs,
+      )
       return
     }
-
     if (effect.type === "timer.stop") {
       clearTimeout(timer)
       timer = undefined
-
       return
     }
-
     if (effect.type === "connect.http") {
-      const fail = (error: ServerConnectError) => dispatch({ type: "submit.failed", attempt: effect.attempt, error })
-      const unreachable = () => fail({ type: "connection-failed", url: effect.http.url })
+      const fail = (error: ServerConnectError) =>
+        dispatch({
+          type: "submit.failed",
+          attempt: effect.attempt,
+          error,
+        })
+      const unreachable = () =>
+        fail({
+          type: "connection-failed",
+          url: effect.http.url,
+        })
+      void Promise.try(() => check(effect.http)).then((result) => {
+        if (result.type === "healthy")
+          return dispatch({
+            type: "submit.succeeded",
+            attempt: effect.attempt,
+            http: effect.http,
+          })
 
-      void Promise.try(() => check(effect.http)).then(
-        (result) => {
-          if (result.type === "healthy")
-            return dispatch({ type: "submit.succeeded", attempt: effect.attempt, http: effect.http })
-
-          // The server answered and refused the password, so the password field owns the message.
-          if (result.type === "unauthorized") return fail({ type: "unauthorized" })
-
-          unreachable()
-        },
-        unreachable,
-      )
-
+        // The server answered and refused the password, so the password field owns the message.
+        if (result.type === "unauthorized")
+          return fail({
+            type: "unauthorized",
+          })
+        unreachable()
+      }, unreachable)
       return
     }
-
     if (effect.type === "connect.link") {
       void Promise.try(() => pair(effect)).then(dispatch, () =>
         dispatch({
           type: "submit.failed",
           attempt: effect.attempt,
-          error: { type: "connection-failed", url: effect.fallbackUrl },
+          error: {
+            type: "connection-failed",
+            url: effect.fallbackUrl,
+          },
         }),
       )
-
       return
     }
-
     if (effect.type === "save") {
       const action = effect.action
-
       if (action.type === "connect") {
         // Signing in again keeps the name the user gave this server.
         const existing = servers.list.find(
           (server): server is ServerConnection.Http => server.type === "http" && server.http.url === action.http.url,
         )
-
-        servers.add(existing ? { ...existing, http: action.http } : { type: "http", http: action.http })
-
+        servers.add(
+          existing
+            ? {
+                ...existing,
+                http: action.http,
+              }
+            : {
+                type: "http",
+                http: action.http,
+              },
+        )
         return
       }
-
       if (action.type === "add" || options.surface !== "dialog") return void servers.add(action.connection)
       replaceServerConnection(ServerConnection.Key.make(action.originalUrl), action.connection, {
         removeTabs: options.removeTabs,
         add: (server) => servers.add(server),
         remove: (key) => servers.remove(key),
       })
-
       return
     }
-
     if (options.surface === "dialog") options.onClose(effect.saved)
   }
-
-  const pair = async (effect: Extract<ServerConnectEffect, { type: "connect.link" }>): Promise<ServerConnectEvent> => {
+  const pair = async (
+    effect: Extract<
+      ServerConnectEffect,
+      {
+        type: "connect.link"
+      }
+    >,
+  ): Promise<ServerConnectEvent> => {
     const redeemed = await redeem(effect.link)
-
-    if (!redeemed) return { type: "submit.failed", attempt: effect.attempt, error: { type: "link-invalid" } }
-
+    if (!redeemed)
+      return {
+        type: "submit.failed",
+        attempt: effect.attempt,
+        error: {
+          type: "link-invalid",
+        },
+      }
     if ("error" in redeemed)
-      return { type: "submit.failed", attempt: effect.attempt, error: { type: "redeem", message: redeemed.error } }
+      return {
+        type: "submit.failed",
+        attempt: effect.attempt,
+        error: {
+          type: "redeem",
+          message: redeemed.error,
+        },
+      }
     const password = redeemed.pairing.password
-
     if (effect.preferredUrl && effect.preferredUrl !== redeemed.pairing.url) {
-      const http = { url: effect.preferredUrl, password }
-
-      if ((await check(http)).type === "healthy") return { type: "submit.succeeded", attempt: effect.attempt, http }
+      const http = {
+        url: effect.preferredUrl,
+        password,
+      }
+      if ((await check(http)).type === "healthy")
+        return {
+          type: "submit.succeeded",
+          attempt: effect.attempt,
+          http,
+        }
     }
-
-    const http = { url: redeemed.pairing.url, password }
+    const http = {
+      url: redeemed.pairing.url,
+      password,
+    }
     const paired = await check(http)
-
-    if (paired.type === "healthy") return { type: "submit.succeeded", attempt: effect.attempt, http }
-
+    if (paired.type === "healthy")
+      return {
+        type: "submit.succeeded",
+        attempt: effect.attempt,
+        http,
+      }
     return {
       type: "submit.failed",
       attempt: effect.attempt,
       error:
-        paired.type === "unauthorized" ? { type: "unauthorized" } : { type: "connection-failed", url: http.url },
+        paired.type === "unauthorized"
+          ? {
+              type: "unauthorized",
+            }
+          : {
+              type: "connection-failed",
+              url: http.url,
+            },
     }
   }
 
   // Runs once the dialog is in the stack, so a server removed before then closes this dialog, not the one below.
   if (options.surface === "dialog" && options.original)
-    createEffect(on(options.original, (original) => dispatch({ type: "original.synced", original })))
-
-  onCleanup(() => dispatch({ type: "disposed" }))
-
-  const view = createMemo(() =>
-    selectServerConnectView(machine(), {
-      surface: options.surface,
-      pageHref: platform.platform === "web" ? location.href : undefined,
-      t: (key) => language.t(key),
-    }),
+    useEffect(
+      on(options.original, (original) =>
+        dispatch({
+          type: "original.synced",
+          original,
+        }),
+      ),
+    )
+  useEffect(() => {
+    return () =>
+      dispatch({
+        type: "disposed",
+      })
+  }, [])
+  const view = useMemo(
+    () =>
+      selectServerConnectView(machine, {
+        surface: options.surface,
+        pageHref: platform.platform === "web" ? location.href : undefined,
+        t: (key) => language.t(key),
+      }),
+    [machine],
   )
-
-  return { view, dispatch, redeem }
+  return {
+    view,
+    dispatch,
+    redeem,
+  }
 }

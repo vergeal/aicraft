@@ -1,6 +1,6 @@
-import type { Accessor } from "solid-js"
+/** @jsxImportSource react */
+import { Accessor } from "@aicraft/ui/react"
 import type { SessionUserActions } from "@aicraft/session-ui/actions"
-
 type PendingActions = NonNullable<SessionUserActions["pending"]>
 
 /** The timeline's own session, which a kept timeline holds while another session is routed. */
@@ -24,13 +24,11 @@ export function createTimelineActions(
   const pending: PendingActions = {
     status: (messageID) => {
       const id = view.sessionID()
-
       return id ? actions.pending.status(id, messageID) : undefined
     },
     queue: actions.pending.queue,
     remove: actions.pending.remove,
   }
-
   return {
     get revert() {
       return view.isChild() ? undefined : actions.revert

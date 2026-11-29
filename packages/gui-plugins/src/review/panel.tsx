@@ -1,5 +1,5 @@
-import { createMemo, createResource, createSignal, Match, Show, Switch, type JSX } from "solid-js"
-import { Dynamic } from "solid-js/web"
+/** @jsxImportSource react */
+import { JSX, useMemo, createElement } from "react"
 import type { FileDiffInfo } from "@aicraft/client/promise"
 import {
   SESSION_REVIEW_V2_SIDEBAR_WIDTH_MAX,
@@ -35,7 +35,6 @@ import {
 import type { ReviewDiffView } from "./machine"
 import type { ReviewModel } from "./model"
 import { ReviewPanelEmpty, ReviewTitle } from "./parts"
-
 type ReviewPanelState = {
   sidebar: PanelSidebar
   filter: () => string
@@ -43,7 +42,6 @@ type ReviewPanelState = {
   expandMode: () => SessionReviewExpandMode
   setExpandMode: (mode: SessionReviewExpandMode) => void
 }
-
 type ReviewPanelProps = {
   session: MountedSession
   /** The session screen, whose workspace the panel reads files from. */
@@ -83,7 +81,6 @@ export default function ReviewPanelContent(props: {
   onExpandModeChange: (mode: SessionReviewExpandMode) => void
 }) {
   const panel = usePanel()
-
   return (
     <ReviewPanel
       session={props.session}
@@ -118,86 +115,69 @@ export default function ReviewPanelContent(props: {
     />
   )
 }
-
 function ReviewPanel(props: ReviewPanelProps) {
   const ctx = usePlugin<typeof Review>()
-
   const openIn = () => {
     const live = ctx.use(OpenInApp)()
-
     return live.status === "active" ? live.value : undefined
   }
-
   const diffs = () => props.diffs
-
-  const searching = createMemo(() => props.state.filter().trim().length > 0)
+  const searching = useMemo(() => props.state.filter().trim().length > 0, [])
 
   // A folder row opens in the change tree; searches and the preview list files only.
-  const filteredFiles = createMemo(() => {
+  const filteredFiles = useMemo(() => {
     const files = diffs().map((diff) => diff.file)
-
-    if (!searching()) return files
-
+    if (!searching) return files
     return filterReviewFiles(
       files.filter((file) => !isReviewFolder(file)),
       props.state.filter(),
     )
-  })
-
-  const navigationFiles = createMemo(() =>
-    searching() ? filteredFiles() : sortReviewPaths(filteredFiles().filter((file) => !isReviewFolder(file))),
+  }, [searching])
+  const navigationFiles = useMemo(
+    () => (searching ? filteredFiles : sortReviewPaths(filteredFiles.filter((file) => !isReviewFolder(file)))),
+    [searching, filteredFiles],
   )
-
   const kinds = () => props.kinds
   // Changes-only trees omit "M" — every row is already a change; A/D stay visible.
-  const treeKinds = createMemo(() => new Map([...kinds()].filter(([, kind]) => kind !== "mix")))
-
-  const activeDiff = createMemo(() => {
+  const treeKinds = useMemo(() => new Map([...kinds()].filter(([, kind]) => kind !== "mix")), [])
+  const activeDiff = useMemo(() => {
     // A focused comment takes over the preview until the preview applies it and
     // clears the focus; the owner then persists the file as the active selection.
     const focus = props.focusedComment
-
     if (focus && diffs().some((diff) => diff.file === focus.file)) return focus.file
     const active = props.activeFile
-
-    if (searching()) return active
-    const files = navigationFiles()
-
+    if (searching) return active
+    const files = navigationFiles
     if (active && files.includes(active)) return active
-
     return files[0]
-  })
-
-  const sourceActiveItem = createMemo(() => diffs().find((diff) => diff.file === activeDiff()))
-
-  const detailSource = createMemo(() => {
-    const diff = sourceActiveItem()
+  }, [searching, navigationFiles])
+  const sourceActiveItem = useMemo(() => diffs().find((diff) => diff.file === activeDiff), [activeDiff])
+  const detailSource = useMemo(() => {
+    const diff = sourceActiveItem
     const load = props.loadDiff
-
     if (!diff || !load || !reviewDiffNeedsLoad(diff)) return undefined
-
-    return { diff, load, version: props.diffVersion }
-  })
-
+    return {
+      diff,
+      load,
+      version: props.diffVersion,
+    }
+  }, [sourceActiveItem])
   const [loadedDiff] = createResource(detailSource, async ({ diff, load, version }) => {
     const value = await load(diff.file, version)
-
     if (value?.file !== diff.file) return undefined
-
-    return { source: diff, version, value }
+    return {
+      source: diff,
+      version,
+      value,
+    }
   })
-
-  const activeItem = createMemo(() => {
-    const source = sourceActiveItem()
-
+  const activeItem = useMemo(() => {
+    const source = sourceActiveItem
     if (loadedDiff.state !== "ready") return source
     const loaded = loadedDiff()
-
     if (loaded && loaded.source === source && loaded.version === props.diffVersion) return loaded.value
-
     return source
-  })
-
+  }, [sourceActiveItem])
   return (
     <SessionReviewV2
       title={props.title}
@@ -208,9 +188,11 @@ function ReviewPanel(props: ReviewPanelProps) {
         <SessionReviewV2SidebarToggle opened={props.state.sidebar.opened()} onToggle={props.state.sidebar.toggle} />
       }
       toolbarAction={
-        <Show when={openIn()}>
-          {(openIn) => <Dynamic component={openIn().Button} screen={props.screen} session={props.session} />}
-        </Show>
+        openIn() &&
+        createElement(openIn().Button, {
+          screen: props.screen,
+          session: props.session,
+        })
       }
       sidebar={
         // Always mounted: the sidebar header hosts the changes-mode dropdown,
@@ -223,15 +205,15 @@ function ReviewPanel(props: ReviewPanelProps) {
           status={props.status}
           onSelectFile={props.onSelectFile}
           diffs={diffs()}
-          filteredFiles={filteredFiles()}
-          searching={searching()}
-          kinds={treeKinds()}
+          filteredFiles={filteredFiles}
+          searching={searching}
+          kinds={treeKinds}
           folderLabels={props.folderLabels}
-          activeDiff={activeDiff()}
+          activeDiff={activeDiff}
         />
       }
-      activeFile={activeDiff()}
-      files={navigationFiles()}
+      activeFile={activeDiff}
+      files={navigationFiles}
       onSelectFile={props.onSelectFile}
       diffStyle={props.diffStyle}
       onDiffStyleChange={props.onDiffStyleChange}
@@ -241,33 +223,27 @@ function ReviewPanel(props: ReviewPanelProps) {
       preview={
         // Key on the file path, not the diff object identity, so refreshed diff data
         // updates the mounted preview instead of remounting the whole viewer.
-        <Show when={activeDiff()} keyed>
-          {(file) => (
-            <Show when={activeItem()}>
-              {(diff) => (
-                <SessionReviewFilePreviewV2
-                  file={file}
-                  diff={diff()}
-                  diffStyle={props.diffStyle}
-                  expandMode={props.state.expandMode()}
-                  readFile={props.readFile}
-                  onLineComment={props.onLineComment}
-                  onLineCommentUpdate={props.onLineCommentUpdate}
-                  onLineCommentDelete={props.onLineCommentDelete}
-                  lineCommentActions={props.lineCommentActions}
-                  comments={props.comments}
-                  focusedComment={props.focusedComment}
-                  onFocusedCommentChange={props.onFocusedCommentChange}
-                />
-              )}
-            </Show>
-          )}
-        </Show>
+        activeDiff &&
+        activeItem && (
+          <SessionReviewFilePreviewV2
+            file={activeDiff}
+            diff={activeItem}
+            diffStyle={props.diffStyle}
+            expandMode={props.state.expandMode()}
+            readFile={props.readFile}
+            onLineComment={props.onLineComment}
+            onLineCommentUpdate={props.onLineCommentUpdate}
+            onLineCommentDelete={props.onLineCommentDelete}
+            lineCommentActions={props.lineCommentActions}
+            comments={props.comments}
+            focusedComment={props.focusedComment}
+            onFocusedCommentChange={props.onFocusedCommentChange}
+          />
+        )
       }
     />
   )
 }
-
 function ReviewPanelSidebar(props: {
   screen: SessionScreen
   session: MountedSession
@@ -287,32 +263,28 @@ function ReviewPanelSidebar(props: {
   // The file plugin draws the change tree; while it is unavailable the list stays empty.
   const views = () => {
     const tree = ctx.use(FileTree)()
-
     return tree.status === "active" ? tree.value : undefined
   }
-
   const [explicitHighlight, setExplicitHighlight] = createSignal<string | undefined>()
-
-  const highlightedPath = createMemo(() => {
+  const highlightedPath = useMemo(() => {
     if (!props.searching) return undefined
     const files = props.filteredFiles
-
     if (files.length === 0) return undefined
-    const explicit = explicitHighlight()
-
+    const explicit = explicitHighlight
     if (explicit && files.includes(explicit)) return explicit
-
     return files[0]
-  })
-
-  const onFilterKeyDown = (event: KeyboardEvent & { currentTarget: HTMLInputElement }) => {
+  }, [explicitHighlight])
+  const onFilterKeyDown = (
+    event: KeyboardEvent & {
+      currentTarget: HTMLInputElement
+    },
+  ) => {
     if (!props.searching) return
-    applyFileListKeyDown(event, props.filteredFiles, highlightedPath(), {
+    applyFileListKeyDown(event, props.filteredFiles, highlightedPath, {
       onHighlight: setExplicitHighlight,
       onSelect: props.onSelectFile,
     })
   }
-
   return (
     <SessionReviewV2Sidebar
       open={props.state.sidebar.opened()}
@@ -327,64 +299,45 @@ function ReviewPanelSidebar(props: {
       minWidth={SESSION_REVIEW_V2_SIDEBAR_WIDTH_MIN}
       maxWidth={SESSION_REVIEW_V2_SIDEBAR_WIDTH_MAX}
     >
-      <Switch>
-        <Match when={props.status === "loading"}>
-          <div class="px-2 py-2 text-12-regular text-text-weak">
-            {ctx.t("common.loading")}
-            {ctx.t("common.loading.ellipsis")}
-          </div>
-        </Match>
-        <Match when={props.status === "offline"}>
-          <div class="px-2 py-2 text-12-regular text-text-weak">{ctx.t("offline")}</div>
-        </Match>
-        <Match when={props.status === "error"}>
-          <div class="px-2 py-2 text-12-regular text-text-weak">{ctx.t("load.failed")}</div>
-        </Match>
-        <Match when={true}>
-          <Show
-            when={props.searching}
-            fallback={
-              <Show when={views()}>
-                {(views) => (
-                  <Dynamic
-                    component={views().Tree}
-                    screen={props.screen}
-                    session={props.session}
-                    allowed={props.filteredFiles}
-                    kinds={props.kinds}
-                    labels={props.folderLabels}
-                    active={props.activeDiff}
-                    onFileClick={props.onSelectFile}
-                  />
-                )}
-              </Show>
-            }
-          >
-            <Show
-              when={props.filteredFiles.length > 0}
-              fallback={<div class="px-2 py-2 text-12-regular text-text-weak">{ctx.t("palette.empty")}</div>}
-            >
-              <Show when={views()}>
-                {(views) => (
-                  <Dynamic
-                    component={views().List}
-                    screen={props.screen}
-                    session={props.session}
-                    files={props.filteredFiles}
-                    kinds={props.kinds}
-                    active={props.activeDiff}
-                    highlighted={highlightedPath()}
-                    onFileClick={(path: string) => {
-                      setExplicitHighlight(path)
-                      props.onSelectFile(path)
-                    }}
-                  />
-                )}
-              </Show>
-            </Show>
-          </Show>
-        </Match>
-      </Switch>
+      {props.status === "loading" ? (
+        <div className="px-2 py-2 text-12-regular text-text-weak">
+          {ctx.t("common.loading")}
+          {ctx.t("common.loading.ellipsis")}
+        </div>
+      ) : props.status === "offline" ? (
+        <div className="px-2 py-2 text-12-regular text-text-weak">{ctx.t("offline")}</div>
+      ) : props.status === "error" ? (
+        <div className="px-2 py-2 text-12-regular text-text-weak">{ctx.t("load.failed")}</div>
+      ) : props.searching ? (
+        props.filteredFiles.length > 0 ? (
+          views() &&
+          createElement(views().List, {
+            screen: props.screen,
+            session: props.session,
+            files: props.filteredFiles,
+            kinds: props.kinds,
+            active: props.activeDiff,
+            highlighted: highlightedPath,
+            onFileClick: (path: string) => {
+              setExplicitHighlight(path)
+              props.onSelectFile(path)
+            },
+          })
+        ) : (
+          <div className="px-2 py-2 text-12-regular text-text-weak">{ctx.t("palette.empty")}</div>
+        )
+      ) : (
+        views() &&
+        createElement(views().Tree, {
+          screen: props.screen,
+          session: props.session,
+          allowed: props.filteredFiles,
+          kinds: props.kinds,
+          labels: props.folderLabels,
+          active: props.activeDiff,
+          onFileClick: props.onSelectFile,
+        })
+      )}
     </SessionReviewV2Sidebar>
   )
 }

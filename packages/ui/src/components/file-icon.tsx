@@ -1,36 +1,42 @@
-import type { Component, JSX } from "solid-js"
-import { createEffect, createMemo, createUniqueId, splitProps, Show } from "solid-js"
+/** @jsxImportSource react */
+import { clsx } from "clsx"
+import { SVGAttributes } from "react"
+import { Component } from "@aicraft/ui/react"
+import { useEffect, useId, useMemo, SVGAttributes } from "react"
 import type { IconName } from "./file-icons/types"
-
-export type FileIconProps = JSX.GSVGAttributes<SVGSVGElement> & {
-  node: { path: string; type: "file" | "directory" }
+export type FileIconProps = SVGAttributes<SVGSVGElement> & {
+  node: {
+    path: string
+    type: "file" | "directory"
+  }
   expanded?: boolean
   mono?: boolean
 }
-
-export const FileIcon: Component<FileIconProps> = (props) => {
-  const [local, rest] = splitProps(props, ["node", "class", "classList", "expanded", "mono"])
-  const name = createMemo(() => chooseIconName(local.node.path, local.node.type, local.expanded || false))
-  const id = `file-icon-mono-${createUniqueId()}`
-  createEffect(() => loadSymbol(name()))
-
+export const FileIcon: Component<FileIconProps> = ({ node, className, classList, expanded, mono, ...rest }) => {
+  const name = useMemo(() => chooseIconName(node.path, node.type, expanded || false), [])
+  const id = `file-icon-mono-${useId()}`
+  useEffect(() => loadSymbol(name), [name])
   return (
     <svg
       data-component="file-icon"
       {...rest}
-      classList={{
-        ...local.classList,
-        [local.class ?? ""]: !!local.class,
-      }}
+      className={clsx({
+        ...classList,
+        [className ?? ""]: !!className,
+      })}
     >
-      <Show when={local.mono} fallback={<use href={`#${symbolID(name())}`} />}>
-        <defs>
-          <mask id={id} mask-type="alpha">
-            <use href={`#${symbolID(name())}`} />
-          </mask>
-        </defs>
-        <rect width="100%" height="100%" fill="currentColor" mask={`url(#${id})`} />
-      </Show>
+      {mono ? (
+        <>
+          <defs>
+            <mask id={id} mask-type="alpha">
+              <use href={`#${symbolID(name)}`} />
+            </mask>
+          </defs>
+          <rect width="100%" height="100%" fill="currentColor" mask={`url(#${id})`} />
+        </>
+      ) : (
+        <use href={`#${symbolID(name)}`} />
+      )}
     </svg>
   )
 }
@@ -38,19 +44,18 @@ export const FileIcon: Component<FileIconProps> = (props) => {
 // Chromium parses an external `<use href="sprite.svg#id">` target as a whole isolated SVG document, so the full
 // sprite cost several MB per copy. Each icon is instead a lazy chunk, copied once into a hidden in-document sprite.
 const spriteID = "file-icon-sprite"
-
 const symbolID = (name: IconName) => `file-icon-${name}`
-
 const requested = new Set<IconName>()
-
 let sources: Partial<Record<IconName, () => Promise<string>>> | undefined
-
 function loadSymbol(name: IconName) {
   if (requested.has(name)) return
   requested.add(name)
   sources ??= Object.fromEntries(
     Object.entries(
-      import.meta.glob<string>("../assets/icons/file-types/*.svg", { query: "?raw", import: "default" }),
+      import.meta.glob<string>("../assets/icons/file-types/*.svg", {
+        query: "?raw",
+        import: "default",
+      }),
     ).map(([path, load]) => [toIconName(path), load]),
   )
   sources[name]?.()
@@ -66,7 +71,6 @@ function toIconName(path: string) {
     .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
     .join("")
 }
-
 function insertSymbol(name: IconName, text: string) {
   const id = symbolID(name)
   // Icons share the document now, so scope their internal ids (gradients, clip paths) and drop their unstyled
@@ -87,10 +91,8 @@ function insertSymbol(name: IconName, text: string) {
   document.getElementById(id)?.remove()
   sprite().append(symbol)
 }
-
 function sprite() {
   const existing = document.getElementById(spriteID)
-
   if (existing) return existing
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg")
   svg.id = spriteID
@@ -100,10 +102,8 @@ function sprite() {
   svg.style.position = "absolute"
   svg.style.overflow = "hidden"
   document.body.insertBefore(svg, document.body.firstChild)
-
   return svg
 }
-
 type IconMaps = {
   fileNames: Record<string, IconName>
   fileExtensions: Record<string, IconName>
@@ -114,7 +114,6 @@ type IconMaps = {
     folderOpen: IconName
   }
 }
-
 const ICON_MAPS: IconMaps = {
   fileNames: {
     // Documentation files
@@ -126,7 +125,6 @@ const ICON_MAPS: IconMaps = {
     authors: "Authors",
     credits: "Credits",
     install: "Installation",
-
     // Node.js files
     "package.json": "Nodejs",
     "package-lock.json": "Nodejs",
@@ -137,13 +135,11 @@ const ICON_MAPS: IconMaps = {
     "bunfig.toml": "Bun",
     ".nvmrc": "Nodejs",
     ".node-version": "Nodejs",
-
     // Docker files
     dockerfile: "Docker",
     "docker-compose.yml": "Docker",
     "docker-compose.yaml": "Docker",
     ".dockerignore": "Docker",
-
     // Config files
     "jest.config.js": "Jest",
     "jest.config.ts": "Jest",
@@ -241,7 +237,6 @@ const ICON_MAPS: IconMaps = {
     "test.js": "TestJs",
     "spec.jsx": "TestJsx",
     "test.jsx": "TestJsx",
-
     // JavaScript/TypeScript
     "js.map": "JavascriptMap",
     "d.ts": "TypescriptDef",
@@ -251,7 +246,6 @@ const ICON_MAPS: IconMaps = {
     jsx: "React",
     mjs: "Javascript",
     cjs: "Javascript",
-
     // Web languages
     html: "Html",
     htm: "Html",
@@ -260,7 +254,6 @@ const ICON_MAPS: IconMaps = {
     sass: "Sass",
     less: "Less",
     styl: "Stylus",
-
     // Data formats
     json: "Json",
     xml: "Xml",
@@ -268,12 +261,10 @@ const ICON_MAPS: IconMaps = {
     yaml: "Yaml",
     toml: "Toml",
     hjson: "Hjson",
-
     // Documentation
     md: "Markdown",
     mdx: "Mdx",
     tex: "Tex",
-
     // Programming languages
     py: "Python",
     pyx: "Python",
@@ -317,20 +308,17 @@ const ICON_MAPS: IconMaps = {
     grain: "Grain",
     roc: "Rocket",
     fs: "Fsharp",
-
     // Shell scripts
     sh: "Console",
     bash: "Console",
     zsh: "Console",
     fish: "Console",
     ps1: "Powershell",
-
     // Config/build files
     cfg: "Settings",
     ini: "Settings",
     conf: "Settings",
     properties: "Settings",
-
     // Media files
     svg: "Svg",
     png: "Image",
@@ -347,14 +335,12 @@ const ICON_MAPS: IconMaps = {
     mp3: "Audio",
     wav: "Audio",
     flac: "Audio",
-
     // Archive files
     zip: "Zip",
     tar: "Zip",
     gz: "Zip",
     rar: "Zip",
     "7z": "Zip",
-
     // Document files
     pdf: "Pdf",
     doc: "Word",
@@ -363,12 +349,10 @@ const ICON_MAPS: IconMaps = {
     pptx: "Powerpoint",
     xls: "Document",
     xlsx: "Document",
-
     // Database files
     sql: "Database",
     db: "Database",
     sqlite: "Database",
-
     // Other
     env: "Tune",
     log: "Log",
@@ -388,7 +372,6 @@ const ICON_MAPS: IconMaps = {
     source: "FolderSrc",
     lib: "FolderLib",
     libs: "FolderLib",
-
     // Testing
     test: "FolderTest",
     tests: "FolderTest",
@@ -400,20 +383,17 @@ const ICON_MAPS: IconMaps = {
     integration: "FolderTest",
     unit: "FolderTest",
     cypress: "FolderCypress",
-
     // Dependencies
     node_modules: "FolderNode",
     vendor: "FolderPackages",
     packages: "FolderPackages",
     deps: "FolderPackages",
-
     // Build/dist
     build: "FolderBuildkite",
     dist: "FolderDist",
     out: "FolderDist",
     output: "FolderDist",
     target: "FolderTarget",
-
     // Configuration
     config: "FolderConfig",
     configs: "FolderConfig",
@@ -421,18 +401,15 @@ const ICON_MAPS: IconMaps = {
     settings: "FolderConfig",
     env: "FolderEnvironment",
     environments: "FolderEnvironment",
-
     // Docker
     docker: "FolderDocker",
     dockerfiles: "FolderDocker",
     containers: "FolderDocker",
-
     // Documentation
     docs: "FolderDocs",
     doc: "FolderDocs",
     documentation: "FolderDocs",
     readme: "FolderDocs",
-
     // Public/assets
     public: "FolderPublic",
     static: "FolderPublic",
@@ -448,7 +425,6 @@ const ICON_MAPS: IconMaps = {
     sass: "FolderSass",
     scss: "FolderSass",
     less: "FolderLess",
-
     // Scripts
     scripts: "FolderScripts",
     script: "FolderScripts",
@@ -456,7 +432,6 @@ const ICON_MAPS: IconMaps = {
     utils: "FolderUtils",
     utilities: "FolderUtils",
     helpers: "FolderHelper",
-
     // Framework specific
     components: "FolderComponents",
     component: "FolderComponents",
@@ -492,7 +467,6 @@ const ICON_MAPS: IconMaps = {
     migration: "FolderDatabase",
     seeders: "FolderSeeders",
     seeder: "FolderSeeders",
-
     // TypeScript
     types: "FolderTypescript",
     typing: "FolderTypescript",
@@ -500,13 +474,11 @@ const ICON_MAPS: IconMaps = {
     "@types": "FolderTypescript",
     interfaces: "FolderInterface",
     interface: "FolderInterface",
-
     // Mobile
     android: "FolderAndroid",
     ios: "FolderIos",
     mobile: "FolderMobile",
     flutter: "FolderFlutter",
-
     // Infrastructure
     kubernetes: "FolderKubernetes",
     k8s: "FolderKubernetes",
@@ -517,7 +489,6 @@ const ICON_MAPS: IconMaps = {
     supabase: "FolderSupabase",
     vercel: "FolderVercel",
     netlify: "FolderNetlify",
-
     // CI/CD
     ".github": "FolderGithub",
     ".gitlab": "FolderGitlab",
@@ -525,24 +496,20 @@ const ICON_MAPS: IconMaps = {
     ci: "FolderCi",
     ".ci": "FolderCi",
     workflows: "FolderGhWorkflows",
-
     // Git
     ".git": "FolderGit",
-
     // Development tools
     ".vscode": "FolderVscode",
     ".idea": "FolderIntellij",
     ".cursor": "FolderCursor",
     ".devcontainer": "FolderContainer",
     ".storybook": "FolderStorybook",
-
     // Localization
     i18n: "FolderI18n",
     locales: "FolderI18n",
     locale: "FolderI18n",
     lang: "FolderI18n",
     languages: "FolderI18n",
-
     // Other common patterns
     temp: "FolderTemp",
     tmp: "FolderTemp",
@@ -565,7 +532,6 @@ const ICON_MAPS: IconMaps = {
     sql: "FolderDatabase",
     prisma: "FolderPrisma",
     drizzle: "FolderDrizzle",
-
     // Security
     security: "FolderSecure",
     auth: "FolderSecure",
@@ -574,20 +540,17 @@ const ICON_MAPS: IconMaps = {
     keys: "FolderKeys",
     certs: "FolderKeys",
     certificates: "FolderKeys",
-
     // Content
     content: "FolderContent",
     posts: "FolderContent",
     articles: "FolderContent",
     blog: "FolderContent",
-
     // Functions
     functions: "FolderFunctions",
     function: "FolderFunctions",
     lambda: "FolderFunctions",
     lambdas: "FolderFunctions",
     serverless: "FolderServerless",
-
     // Jobs/tasks
     jobs: "FolderJob",
     job: "FolderJob",
@@ -596,7 +559,6 @@ const ICON_MAPS: IconMaps = {
     cron: "FolderTasks",
     queue: "FolderQueue",
     queues: "FolderQueue",
-
     // Desktop platforms
     desktop: "FolderDesktop",
     windows: "FolderWindows",
@@ -609,61 +571,42 @@ const ICON_MAPS: IconMaps = {
     folderOpen: "FolderOpen",
   },
 }
-
 const toOpenVariant = (icon: IconName): IconName => {
   if (!icon.startsWith("Folder")) return icon
-
   if (icon.endsWith("_light")) return icon.replace("_light", "Open_light") as IconName
-
   if (!icon.endsWith("Open")) return (icon + "Open") as IconName
-
   return icon
 }
-
 const basenameOf = (p: string) => p.split("\\").join("/").split("/").filter(Boolean).pop() ?? ""
-
 const folderNameVariants = (name: string) => {
   const n = name.toLowerCase()
-
   return [n, `.${n}`, `_${n}`, `__${n}__`]
 }
-
 const dottedSuffixesDesc = (name: string) => {
   const n = name.toLowerCase()
   const idxs: number[] = []
-
   for (let i = 0; i < n.length; i++) if (n[i] === ".") idxs.push(i)
   const out = new Set<string>()
   out.add(n) // allow exact whole-name "extensions" like "dockerfile"
 
   for (const i of idxs) if (i + 1 < n.length) out.add(n.slice(i + 1))
-
   return Array.from(out).sort((a, b) => b.length - a.length) // longest first
 }
-
 export function chooseIconName(path: string, type: "directory" | "file", expanded: boolean): IconName {
   const base = basenameOf(path)
   const baseLower = base.toLowerCase()
-
   if (type === "directory") {
     for (const cand of folderNameVariants(baseLower)) {
       const icon = ICON_MAPS.folderNames[cand]
-
       if (icon) return expanded ? toOpenVariant(icon) : icon
     }
-
     return expanded ? ICON_MAPS.defaults.folderOpen : ICON_MAPS.defaults.folder
   }
-
   const byName = ICON_MAPS.fileNames[baseLower]
-
   if (byName) return byName
-
   for (const ext of dottedSuffixesDesc(baseLower)) {
     const icon = ICON_MAPS.fileExtensions[ext]
-
     if (icon) return icon
   }
-
   return ICON_MAPS.defaults.file
 }

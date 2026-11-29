@@ -4,8 +4,7 @@
   "compilerOptions": {
     "noUnusedLocals": true,
     // General
-    "jsx": "preserve",
-    "jsxImportSource": "solid-js",
+    "jsx": "react-jsx",
     "target": "ESNext",
     // Modules
     "allowSyntheticDefaultImports": true,

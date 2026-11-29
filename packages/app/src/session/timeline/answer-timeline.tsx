@@ -1,4 +1,5 @@
-import { Show, createRenderEffect, createSignal, on, onCleanup, onMount, type JSX } from "solid-js"
+/** @jsxImportSource react */
+import { JSX, useEffect } from "react"
 import type { SessionMessageInfo } from "@aicraft/client/promise"
 import { Icon } from "@aicraft/ui/icon"
 import { ScrollView } from "@aicraft/ui/scroll-view"
@@ -12,7 +13,6 @@ import { revealInTimeline } from "./answer-reveal"
 import type { TimelineFollow } from "./follow"
 import { END_EPSILON, MIN_OVERFLOW, ZOOM_SLACK, needsEndProbe } from "./machine"
 import { readPosition, writePosition, type SavedPosition } from "./position"
-
 const SAVE_DELAY = 200
 
 // The remembered row's key carries its message id; the anchor page is fetched by that id.
@@ -117,14 +117,15 @@ export function AnswerTimeline(props: {
   let restorePlaced = false
   let restorePlacedAt = 0
   let lastRowsChange = 0
-
-  createRenderEffect(
+  useEffect(
     on(
       () => props.messages().length,
       () => {
         lastRowsChange = performance.now()
       },
-      { defer: true },
+      {
+        defer: true,
+      },
     ),
   )
   let restoreLocal = false
@@ -133,7 +134,11 @@ export function AnswerTimeline(props: {
   // The placed row's screen position for this activation's landing: the machine's `anchored` state holds the key,
   // this holds the top edge as the placement write left it. Every height change is corrected back to it in the
   // observer frame that measures it, so the reveal shows one position and no later restream visibly moves it.
-  let placedAnchor: { top: number } | undefined
+  let placedAnchor:
+    | {
+        top: number
+      }
+    | undefined
   let restoreGeneration = 0
   let seekController: AbortController | undefined
   let settleTimer: ReturnType<typeof setTimeout> | undefined
@@ -154,7 +159,6 @@ export function AnswerTimeline(props: {
   let pageReveal: ((id: string, partID?: string) => boolean) | undefined
   let contentObserver: ResizeObserver | undefined
   let contentWatcher: MutationObserver | undefined
-
   const following = () => props.follow.following()
 
   // A following view writes `scrollTop` itself on every growth. The browser's own scroll anchoring would add a second
@@ -165,7 +169,7 @@ export function AnswerTimeline(props: {
     // placement writes it cannot see.
     if (viewport)
       viewport.style.overflowAnchor =
-        following() || restorePending() || props.follow.anchor() !== undefined ? "none" : "auto"
+        following() || restorePending || props.follow.anchor() !== undefined ? "none" : "auto"
   }
 
   // Where the reader left the transcript is a fact about the viewport, not the follow intent. The machine can still
@@ -178,19 +182,18 @@ export function AnswerTimeline(props: {
     // true. Recording that would mark a reader who never moved as having left at the bottom, and the next activation
     // would skip the restore and land on the end.
     if (viewport.scrollHeight <= viewport.clientHeight + END_EPSILON) return false
-
     return viewport.scrollTop + viewport.clientHeight >= viewport.scrollHeight - END_EPSILON
   }
-
   const flushPosition = () => {
     if (!lastPosition) return
     writePosition(props.positionKey?.(), lastPosition)
   }
-
   const rememberPosition = (position: { key: string; offset: number }) => {
     if (holdPosition) return
-    lastPosition = { ...position, bottom: atEnd() }
-
+    lastPosition = {
+      ...position,
+      bottom: atEnd(),
+    }
     if (saveTimer !== undefined) clearTimeout(saveTimer)
     saveTimer = setTimeout(() => {
       saveTimer = undefined
@@ -204,15 +207,11 @@ export function AnswerTimeline(props: {
 
     // The page knows which entry owns a row and can mount it; the DOM search only reaches rows already in the document.
     if (pageReveal?.(id, partID)) return true
-
     return revealInTimeline(viewport, id, partID)
   }
-
   const revealTarget = (target: string) => {
     if (!viewport) return false
-
     if (pageReveal?.(target)) return true
-
     return revealInTimeline(viewport, target)
   }
 
@@ -229,8 +228,9 @@ export function AnswerTimeline(props: {
   // A landing write reports back so the machine can stop owing it, and clears the deadline that would otherwise expire
   // an already-satisfied intent three seconds later.
   const settleLanding = () => {
-    props.follow.dispatch({ type: "landed" })
-
+    props.follow.dispatch({
+      type: "landed",
+    })
     if (landingTimer !== undefined) clearTimeout(landingTimer)
     landingTimer = undefined
   }
@@ -240,15 +240,15 @@ export function AnswerTimeline(props: {
   // back once it lands. A reader who left the end is never pulled back.
   const landOnEnd = () => {
     if (!viewport || !following()) return
-
     stickToEnd()
     settleLanding()
   }
-
   const jumpToLatest = () => {
     // A reader who asks for the newest content ends the activation's attempt on the spot, under the same gate.
     settleRestore("end")
-    props.follow.dispatch({ type: "follow" })
+    props.follow.dispatch({
+      type: "follow",
+    })
     stickToEnd()
   }
 
@@ -257,13 +257,9 @@ export function AnswerTimeline(props: {
   // before paint, so no visible position is ever added; the reveal shows the same single place the page wrote.
   const correctPlacedAnchor = (key: string) => {
     if (!placedAnchor || !viewport) return
-
     const row = viewport.querySelector<HTMLElement>(`[data-answer-key="${CSS.escape(key)}"]`)
-
     if (!row) return
-
     const delta = row.getBoundingClientRect().top - viewport.getBoundingClientRect().top - placedAnchor.top
-
     if (Math.abs(delta) > 1) viewport.scrollTop += delta
   }
 
@@ -272,25 +268,28 @@ export function AnswerTimeline(props: {
   // a scrollbar drag (which never reaches the viewport's pointer handlers) from being pulled back forever.
   const startLanding = () => {
     if (landingTimer !== undefined) clearTimeout(landingTimer)
-    props.follow.dispatch({ type: "landing.start", deadline: performance.now() + LAND_WINDOW })
+    props.follow.dispatch({
+      type: "landing.start",
+      deadline: performance.now() + LAND_WINDOW,
+    })
     landingTimer = setTimeout(() => {
       landingTimer = undefined
-      props.follow.dispatch({ type: "landing.expire", now: performance.now() })
+      props.follow.dispatch({
+        type: "landing.expire",
+        now: performance.now(),
+      })
     }, LAND_WINDOW)
     landOnEnd()
   }
-
   const scheduleSettled = () => {
     if (scrollSettleTimer !== undefined) clearTimeout(scrollSettleTimer)
     scrollSettleTimer = setTimeout(() => {
       scrollSettleTimer = undefined
-
       if (!viewport) return
 
       // Under page zoom the furthest offset Chrome reaches can sit a few pixels short of the visual end, so the probe
       // the machine asks for is the only one allowed to accept that slack. A plain rest still needs the tight epsilon.
       const slack = needsEndProbe(props.follow.peek()) ? ZOOM_SLACK : END_EPSILON
-
       props.follow.dispatch({
         type: "scroll.settled",
         atReachableEnd: viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop <= slack,
@@ -305,16 +304,13 @@ export function AnswerTimeline(props: {
   // the view hidden if placement, reveal scheduling or a fetch goes missing.
   const armRestoreDeadline = () => {
     if (restoreTimer !== undefined) clearTimeout(restoreTimer)
-
     restoreTimer = setTimeout(() => {
       restoreTimer = undefined
-      if (!restorePending() || restoreSettled()) return
-
+      if (!restorePending || restoreSettled) return
       if (restorePlaced) finishRestore()
       else settleRestore("end")
     }, RESTORE_HARD_MS)
   }
-
   const beginRestore = (saved: SavedPosition) => {
     activationAnchor = saved
     restorePlaced = false
@@ -328,48 +324,47 @@ export function AnswerTimeline(props: {
     // Whatever the page and the fetch decide downstream, the gate opens by this deadline: a placed attempt reveals,
     // an undecided one lands at the newest content. The view is never left hidden.
     armRestoreDeadline()
-
     const sessionID = props.sessionID?.()
     const messageID = anchorMessageID(saved.key)
-
     if (!sessionID || !messageID) return
     // The anchor row is in the transcript already (a hot session): the page places it without waiting on anything,
     // so skip the fetch and let the reveal take the short settle instead of the quiet window.
     restoreLocal = props.messages().some((item) => item.id === messageID)
-
     if (restoreLocal) {
       // The row is in this window already: nothing pages in, so a placement miss is decided at once. Undo a
       // synchronous seek claim that raced a message write between the claim and here.
       if (!seekController) setRestoreSeeking(false)
-
       return
     }
     const controller = new AbortController()
     const generation = restoreGeneration
     seekController = controller
     setRestoreSeeking(true)
-    void data.session.message.loadAround(sessionID, messageID, { signal: controller.signal }).then(
-      (result) => {
-        if (generation !== restoreGeneration || seekController !== controller) return
-        seekController = undefined
-        setRestoreSeeking(false)
+    void data.session.message
+      .loadAround(sessionID, messageID, {
+        signal: controller.signal,
+      })
+      .then(
+        (result) => {
+          if (generation !== restoreGeneration || seekController !== controller) return
+          seekController = undefined
+          setRestoreSeeking(false)
 
-        // "loaded" means the row is in the transcript now: the page's rows effect places it under the gate.
-        if (result === "head") settleRestore("top")
-        else if (result === "missing") {
-          settleRestore("end")
-          healStaleAnchor(saved, true)
-        }
-      },
-      () => {
-        if (generation !== restoreGeneration || seekController !== controller) return
-        // The fetch failed; clearing `seeking` lets the page's watchdog decide the miss.
-        seekController = undefined
-        setRestoreSeeking(false)
-      },
-    )
+          // "loaded" means the row is in the transcript now: the page's rows effect places it under the gate.
+          if (result === "head") settleRestore("top")
+          else if (result === "missing") {
+            settleRestore("end")
+            healStaleAnchor(saved, true)
+          }
+        },
+        () => {
+          if (generation !== restoreGeneration || seekController !== controller) return
+          // The fetch failed; clearing `seeking` lets the page's watchdog decide the miss.
+          seekController = undefined
+          setRestoreSeeking(false)
+        },
+      )
   }
-
   const abortSeek = () => {
     seekController?.abort()
     seekController = undefined
@@ -384,22 +379,16 @@ export function AnswerTimeline(props: {
     // The frame the reveal waits for is also the last recheck: async rendering (highlighting, images) can grow the
     // transcript inside it, and revealing mid-growth would hand the reader the following stickToEnd writes as jumps.
     const gateHeight = viewport?.scrollHeight ?? 0
-
     const step = () => {
       if (generation !== restoreGeneration) return
-
       if (restoreLanding && viewport && viewport.scrollHeight !== gateHeight) {
         setRestoreSettled(false)
         scheduleReveal()
-
         return
       }
-
       setRestorePending(false)
       setRestoreReveal(true)
-
       if (revealTimer !== undefined) clearTimeout(revealTimer)
-
       revealTimer = setTimeout(() => {
         revealTimer = undefined
         setRestoreReveal(false)
@@ -410,32 +399,30 @@ export function AnswerTimeline(props: {
     // The close runs on its own timer: heights still moving after the settle must not clear this timeout and
     // strand the gate open forever.
     if (gateTimer !== undefined) clearTimeout(gateTimer)
-
     gateTimer = setTimeout(step, RESTORE_GATE_FRAME_MS)
   }
 
   // A landing decided without row placement. Ending the page's attempt first stops its watchdog and page-in retries
   // from writing after this decision, so the gate release shows exactly one position.
   const settleRestore = (mode: "top" | "end") => {
-    if (!restorePending() || restoreSettled()) return
+    if (!restorePending || restoreSettled) return
     abortSeek()
     setRestoreSettled(true)
     restoreLanding = false
-
     if (mode === "top" && viewport) viewport.scrollTop = 0
-
     if (mode === "end" && viewport) {
-      props.follow.dispatch({ type: "follow" })
+      props.follow.dispatch({
+        type: "follow",
+      })
       stickToEnd()
       revealTop = viewport.scrollTop
     }
-
     closeRestoreGate()
   }
 
   // The page placed the remembered row and the heights have stopped moving: reveal the settled transcript.
   const finishRestore = () => {
-    if (!restorePending() || restoreSettled()) return
+    if (!restorePending || restoreSettled) return
     abortSeek()
     setRestoreSettled(true)
     closeRestoreGate()
@@ -451,15 +438,13 @@ export function AnswerTimeline(props: {
   // shows the reader the following page pulls as jumps, so those keep the gate shut.
   const growthClaimed = () => {
     const landingSession = props.sessionID?.()
-
     return (
       (landingSession !== undefined && data.session.message.loading(landingSession)) ||
       performance.now() - lastRowsChange < LEADING_PAGE_GAP
     )
   }
-
   const scheduleReveal = () => {
-    if (restoreSettled() || settleTimer !== undefined) return
+    if (restoreSettled || settleTimer !== undefined) return
     const quiet = restoreLocal
       ? RESTORE_LOCAL_SETTLE_MS
       : restoreLanding && growthClaimed()
@@ -469,32 +454,29 @@ export function AnswerTimeline(props: {
           : RESTORE_SETTLE_MS
     // The tick compares against this snapshot, not against values the ResizeObserver keeps refreshing: growth
     // between the schedule and the tick must re-arm the window instead of looking quiet.
-    const snapshot = viewport ? { height: viewport.scrollHeight, rows: props.messages().length } : undefined
-
+    const snapshot = viewport
+      ? {
+          height: viewport.scrollHeight,
+          rows: props.messages().length,
+        }
+      : undefined
     settleTimer = setTimeout(() => {
       settleTimer = undefined
-
-      if (!viewport || !restorePending()) return
-
+      if (!viewport || !restorePending) return
       if (restoreLanding) {
         // A landing shows the newest content, so it releases once nothing moves anymore: no page in flight (the
         // enrich loop included), no taller transcript, no new rows. The gate hides the chasing; a release
         // mid-climb would show it.
         if (growthClaimed()) {
           scheduleReveal()
-
           return
         }
-
         if (snapshot && (viewport.scrollHeight !== snapshot.height || props.messages().length !== snapshot.rows)) {
           scheduleReveal()
-
           return
         }
-
         if (!atEnd()) landOnEnd()
         finishRestore()
-
         return
       }
 
@@ -502,7 +484,6 @@ export function AnswerTimeline(props: {
       if (Math.abs(viewport.scrollTop - revealTop) > 1) {
         revealTop = viewport.scrollTop
         scheduleReveal()
-
         return
       }
       finishRestore()
@@ -517,20 +498,18 @@ export function AnswerTimeline(props: {
   // a failed fetch keeps the memory, the row may still exist.
   const healStaleAnchor = (saved: SavedPosition | undefined, anchorGone: boolean) => {
     if (!saved || saved.bottom || !viewport) return
-
     const messageID = anchorMessageID(saved.key)
-
     if (!messageID) return
-
     const inWindow = props.messages().some((item) => item.id === messageID)
     const rowMissing = !viewport.querySelector(`[data-answer-key="${CSS.escape(saved.key)}"]`)
-
     if (anchorGone || (inWindow && rowMissing)) {
-      lastPosition = { ...saved, bottom: true }
+      lastPosition = {
+        ...saved,
+        bottom: true,
+      }
       flushPosition()
     }
   }
-
   const restoreMissed = () => {
     holdPosition = true
     settleRestore("end")
@@ -540,7 +519,7 @@ export function AnswerTimeline(props: {
 
   // A session switch moves this cached view out of the document and back. Re-arm the landing here: the rows measure
   // again on the next activation, so the view must not keep the settled state it reached before leaving.
-  createRenderEffect(
+  useEffect(
     on(
       () => props.active?.() !== false,
       (isActive) => {
@@ -549,7 +528,6 @@ export function AnswerTimeline(props: {
         // Open the gate synchronously for a remembered mid-transcript row: the reinsertion must never paint a frame
         // at the clamped offset while the microtask below is still queued.
         const armed = savedPosition()
-
         if (armed && !armed.bottom) {
           setRestorePending(true)
           activationAnchor = armed
@@ -558,7 +536,6 @@ export function AnswerTimeline(props: {
           // observer, ahead of the queued `beginRestore`, and an unclaimed fetch would read as "nobody is fetching",
           // missing an anchor that the page-in is about to deliver.
           const messageID = anchorMessageID(armed.key)
-
           if (messageID && !props.messages().some((item) => item.id === messageID)) setRestoreSeeking(true)
         }
 
@@ -569,11 +546,8 @@ export function AnswerTimeline(props: {
           // A new activation supersedes any attempt still in flight from the last one.
           restoreGeneration += 1
           abortSeek()
-
           if (settleTimer !== undefined) clearTimeout(settleTimer)
-
           if (viewport) lastContentHeight = viewport.scrollHeight
-
           if (!saved || saved.bottom) {
             // The landing is gated too: the reader meets the transcript once, already at the end, instead of
             // watching it climb while the window pages in. The reveal follows the same quiet-height rule.
@@ -588,49 +562,56 @@ export function AnswerTimeline(props: {
             startLanding()
             revealTop = viewport?.scrollTop ?? 0
             scheduleReveal()
-
             return
           }
 
           // A remembered mid-transcript row is the reader's own intent: the host releases follow and restores it, so
           // this activation does not owe a landing. The gate keeps the transcript hidden until one place settles.
-          props.follow.dispatch({ type: "landing.cancel" })
+          props.follow.dispatch({
+            type: "landing.cancel",
+          })
           props.onRestore?.()
           beginRestore(saved)
         })
       },
-      { defer: false },
+      {
+        defer: false,
+      },
     ),
   )
-
-  onMount(() => {
+  useEffect(() => {
     props.setRevealMessage?.(reveal)
     props.setRevealPart?.(revealTarget)
     props.setScrollToEnd?.((_behavior) => {
       // While the gate is up the activation owns the position; a dock resize must not fight it. The observer
       // re-runs this once the inset has settled and the gate is gone.
-      if (restorePending()) return
-      props.follow.dispatch({ type: "follow" })
+      if (restorePending) return
+      props.follow.dispatch({
+        type: "follow",
+      })
       stickToEnd()
     })
     props.setPage?.((direction) => {
       if (!viewport) return
       // A page key is the reader's own move: it ends any landing the activation still owed and detaches before the
       // scroll lands.
-      props.follow.dispatch({ type: "landing.cancel" })
+      props.follow.dispatch({
+        type: "landing.cancel",
+      })
       props.follow.dispatch({
         type: "scroll.intent",
         upward: direction < 0,
         overflow: viewport.scrollHeight - viewport.clientHeight > MIN_OVERFLOW,
       })
-      viewport.scrollBy({ top: direction * viewport.clientHeight * 0.9 })
+      viewport.scrollBy({
+        top: direction * viewport.clientHeight * 0.9,
+      })
     })
 
     // The ScrollView hands over its viewport after this component mounts, so observe from the next
     // frame, once the rows are laid out.
     requestAnimationFrame(() => {
       if (!viewport) return
-
       lastContentHeight = viewport.scrollHeight
       lastScrollTop = viewport.scrollTop
       lastMaxScroll = viewport.scrollHeight - viewport.clientHeight
@@ -643,35 +624,29 @@ export function AnswerTimeline(props: {
       // left the end keeps their position while rows above them change height.
       contentObserver = new ResizeObserver(() => {
         if (!viewport) return
-
         const height = viewport.scrollHeight
         const delta = height - lastContentHeight
         lastContentHeight = height
 
         // Before a placement, height changes are the transcript still settling (async render, a finished turn
         // folding). Hand them to the page as re-measure retries under the same gate that owns the visible offset.
-        if (restorePending() && !restorePlaced && !restoreLanding) setRestoreTick((tick) => tick + 1)
+        if (restorePending && !restorePlaced && !restoreLanding) setRestoreTick((tick) => tick + 1)
 
         // The gate: nothing may pull the rows while the activation is still deciding its landing. A placed row
         // reveals once the height stops moving; growth before placement just keeps the gate shut. A landing is the
         // exception it owns: while hidden it keeps chasing the moving end, so the reveal shows a final position.
-        if (restorePending()) {
+        if (restorePending) {
           if (restoreLanding) {
             if (following()) stickToEnd()
             scheduleReveal()
-
             return
           }
-
           if (restorePlaced) {
             const anchored = props.follow.peek()
-
             if (anchored.type === "anchored") correctPlacedAnchor(anchored.anchor.key)
           }
-
           return
         }
-
         const state = props.follow.peek()
 
         // The landing's anchor outlives the gate: a row that measures a different height later, above the placed
@@ -679,7 +654,6 @@ export function AnswerTimeline(props: {
         // before paint, and the placed row's screen position holds through it.
         if (state.type === "anchored") {
           correctPlacedAnchor(state.anchor.key)
-
           return
         }
 
@@ -713,13 +687,11 @@ export function AnswerTimeline(props: {
       const observed = new Set<Element>()
       const syncObserved = () => {
         const next = new Set(Array.from(root.children))
-
         for (const node of Array.from(observed)) {
           if (next.has(node)) continue
           observed.delete(node)
           contentObserver?.unobserve(node)
         }
-
         for (const node of next) {
           if (observed.has(node)) continue
           observed.add(node)
@@ -736,61 +708,62 @@ export function AnswerTimeline(props: {
         // subtree mutation callback runs in the inserting task's microtask, pre-paint, so holding the anchor row
         // here corrects in the frame that moved it.
         const anchored = props.follow.peek()
-
         if (placedAnchor && anchored.type === "anchored") correctPlacedAnchor(anchored.anchor.key)
       })
-      contentWatcher.observe(root, { childList: true, subtree: true })
+      contentWatcher.observe(root, {
+        childList: true,
+        subtree: true,
+      })
     })
-  })
+  }, [])
 
   // The anchoring follows the follow intent: a landing, a fresh activation and a streamed growth all write the offset,
   // so all of them run with the browser's anchoring off.
-  createRenderEffect(() => {
+  useEffect(() => {
     following()
-    restorePending()
+    restorePending
     props.follow.anchor()
     applyAnchoring()
-  })
+  }, [restorePending])
 
   // The transcript's bottom fade ends where the composer region begins, so it fades out under the composer instead of
   // being cut off by its opaque card. The length lives on the viewport itself: neither the property nor the mask
   // inherits, and the mask's rule reads it there.
-  createRenderEffect(() => {
+  useEffect(() => {
     const inset = props.bottomInset
-
     if (!viewport) return
-
     viewport.style.setProperty("--session-timeline-inset", `${inset}px`)
-  })
-
-  onCleanup(() => contentObserver?.disconnect())
-  onCleanup(() => contentWatcher?.disconnect())
-  onCleanup(() => {
-    if (scrollSettleTimer !== undefined) clearTimeout(scrollSettleTimer)
-
-    if (landingTimer !== undefined) clearTimeout(landingTimer)
-
-    if (settleTimer !== undefined) clearTimeout(settleTimer)
-
-    if (gateTimer !== undefined) clearTimeout(gateTimer)
-
-    if (revealTimer !== undefined) clearTimeout(revealTimer)
-
-    if (restoreTimer !== undefined) clearTimeout(restoreTimer)
-    abortSeek()
-  })
-
-  onCleanup(() => {
-    if (saveTimer !== undefined) clearTimeout(saveTimer)
-    flushPosition()
-  })
-
-  onCleanup(() => {
-    props.setScrollRef(undefined)
-    props.setRevealMessage?.(() => {})
-    props.setRevealPart?.(() => false)
-  })
-
+  }, [])
+  useEffect(() => {
+    return () => contentObserver?.disconnect()
+  }, [])
+  useEffect(() => {
+    return () => contentWatcher?.disconnect()
+  }, [])
+  useEffect(() => {
+    return () => {
+      if (scrollSettleTimer !== undefined) clearTimeout(scrollSettleTimer)
+      if (landingTimer !== undefined) clearTimeout(landingTimer)
+      if (settleTimer !== undefined) clearTimeout(settleTimer)
+      if (gateTimer !== undefined) clearTimeout(gateTimer)
+      if (revealTimer !== undefined) clearTimeout(revealTimer)
+      if (restoreTimer !== undefined) clearTimeout(restoreTimer)
+      abortSeek()
+    }
+  }, [])
+  useEffect(() => {
+    return () => {
+      if (saveTimer !== undefined) clearTimeout(saveTimer)
+      flushPosition()
+    }
+  }, [])
+  useEffect(() => {
+    return () => {
+      props.setScrollRef(undefined)
+      props.setRevealMessage?.(() => {})
+      props.setRevealPart?.(() => false)
+    }
+  }, [])
   return (
     /* The timeline paints its own canvas because the dark replica sets `session-panel` transparent, and it has to
        take the shell's canvas variable rather than a literal: the canvas is `#141414` in dark but `#ffffff` in light,
@@ -799,13 +772,15 @@ export function AnswerTimeline(props: {
        system's canvas stands in. */
     <div
       data-slot="answer-timeline"
-      class="relative h-full w-full min-w-0"
-      style={{ background: "var(--color-main, var(--v2-background-bg-base))" }}
+      className="relative h-full w-full min-w-0"
+      style={{
+        background: "var(--color-main, var(--v2-background-bg-base))",
+      }}
     >
       <ScrollView
         data-slot="session-timeline-scroll"
-        data-restore-pending={restorePending() ? "true" : undefined}
-        data-restore-reveal={restoreReveal() ? "true" : undefined}
+        data-restore-pending={restorePending ? "true" : undefined}
+        data-restore-reveal={restoreReveal ? "true" : undefined}
         viewportRef={(element) => {
           viewport = element
           element.style.setProperty("--session-timeline-inset", `${props.bottomInset}px`)
@@ -813,22 +788,20 @@ export function AnswerTimeline(props: {
           props.setScrollRef(element)
           applyAnchoring()
         }}
-        thumbContainer={visible()}
+        thumbContainer={visible}
         onScroll={(event) => {
           props.onUserScroll(event.target)
-
           if (!viewport) return
           const top = viewport.scrollTop
           const max = viewport.scrollHeight - viewport.clientHeight
 
           // Under the gate the follow machine must not react: the offsets moving are the activation's own writes,
           // not the reader. History paging and row tracking keep running so the placement can reach its row.
-          if (restorePending()) {
+          if (restorePending) {
             lastScrollTop = top
             lastMaxScroll = max
             props.onContentResize()
             props.onHistoryScroll()
-
             return
           }
 
@@ -843,7 +816,6 @@ export function AnswerTimeline(props: {
           })
           lastScrollTop = top
           lastMaxScroll = max
-
           scheduleSettled()
           props.onContentResize()
           props.onHistoryScroll()
@@ -863,7 +835,10 @@ export function AnswerTimeline(props: {
           holdPosition = false
           const target = event.target instanceof Element ? event.target : undefined
           const nested = target?.closest("[data-scrollable]")
-          props.follow.dispatch({ type: "touch.start", nested: !!nested && nested !== viewport })
+          props.follow.dispatch({
+            type: "touch.start",
+            nested: !!nested && nested !== viewport,
+          })
         }}
         onTouchMove={() => {
           if (!viewport) return
@@ -873,19 +848,34 @@ export function AnswerTimeline(props: {
             overflow: viewport.scrollHeight - viewport.clientHeight > MIN_OVERFLOW,
           })
         }}
-        onTouchEnd={() => props.follow.dispatch({ type: "touch.end", scrolling: false })}
+        onTouchEnd={() =>
+          props.follow.dispatch({
+            type: "touch.end",
+            scrolling: false,
+          })
+        }
         onPointerDown={() => {
           holdPosition = false
-          props.follow.dispatch({ type: "pointer.down" })
+          props.follow.dispatch({
+            type: "pointer.down",
+          })
         }}
-        onPointerUp={() => props.follow.dispatch({ type: "pointer.up" })}
-        onPointerCancel={() => props.follow.dispatch({ type: "pointer.up" })}
-        class="relative h-full w-full min-w-0"
-        style={{ "--sticky-accordion-top": props.showHeader ? "var(--session-header-height, 48px)" : "0px" }}
+        onPointerUp={() =>
+          props.follow.dispatch({
+            type: "pointer.up",
+          })
+        }
+        onPointerCancel={() =>
+          props.follow.dispatch({
+            type: "pointer.up",
+          })
+        }
+        className="relative h-full w-full min-w-0"
+        style={{
+          "--sticky-accordion-top": props.showHeader ? "var(--session-header-height, 48px)" : "0px",
+        }}
       >
-        <Show when={props.showHeader} fallback={<div aria-hidden="true" class="h-4 md:hidden" />}>
-          {props.header}
-        </Show>
+        {props.showHeader ? props.header : <div aria-hidden="true" className="h-4 md:hidden" />}
         <AnswerPage
           messages={props.messages}
           pendingInputIDs={props.pendingInputIDs}
@@ -899,7 +889,6 @@ export function AnswerTimeline(props: {
           active={props.active}
           restore={() => {
             const saved = savedPosition()
-
             return saved?.bottom ? undefined : saved
           }}
           restorePending={restorePending}
@@ -914,25 +903,45 @@ export function AnswerTimeline(props: {
             // carry following from before the switch, and the gate hides scroll events that would correct it:
             // anchor now, or the first growth after the reveal would stickToEnd on stale intent. The anchor holds
             // the placed row until the reader's own input lets it go.
-            props.follow.dispatch({ type: "anchor", anchor: { key: target.key } })
+            props.follow.dispatch({
+              type: "anchor",
+              anchor: {
+                key: target.key,
+              },
+            })
             // Record the row's top edge as the placement write left it; the observer frames correct back to it.
             const row = viewport?.querySelector<HTMLElement>(`[data-answer-key="${CSS.escape(target.key)}"]`)
-            placedAnchor = row && viewport
-              ? { top: row.getBoundingClientRect().top - viewport.getBoundingClientRect().top }
-              : undefined
+            placedAnchor =
+              row && viewport
+                ? {
+                    top: row.getBoundingClientRect().top - viewport.getBoundingClientRect().top,
+                  }
+                : undefined
             finishRestore()
           }}
           onRestoreMiss={restoreMissed}
           onPositionChange={rememberPosition}
           setReveal={(next) => (pageReveal = next)}
           onOpenFile={(path) =>
-            links.open({ href: path, exact: true, background: true, session: attachment.current() })
+            links.open({
+              href: path,
+              exact: true,
+              background: true,
+              session: attachment.current(),
+            })
           }
         />
-        <div data-timeline-row="bottom-spacer" class="w-full">
+        <div data-timeline-row="bottom-spacer" className="w-full">
           {props.activity}
         </div>
-        <div aria-hidden="true" data-timeline-inset class="shrink-0" style={{ height: `${props.bottomInset}px` }} />
+        <div
+          aria-hidden="true"
+          data-timeline-inset
+          className="shrink-0"
+          style={{
+            height: `${props.bottomInset}px`,
+          }}
+        />
       </ScrollView>
       <div
         ref={(element) => {
@@ -940,15 +949,17 @@ export function AnswerTimeline(props: {
           props.setVisibleRef?.(element)
         }}
         data-slot="session-timeline-visible"
-        class="pointer-events-none absolute inset-x-0 top-0"
-        style={{ bottom: `${props.bottomInset}px` }}
+        className="pointer-events-none absolute inset-x-0 top-0"
+        style={{
+          bottom: `${props.bottomInset}px`,
+        }}
       />
-      <Show when={!following()}>
+      {!following() && (
         <button
           type="button"
           data-slot="answer-to-bottom"
           aria-label={language.t("session.messages.jumpToLatest")}
-          class="absolute left-1/2 z-[8] flex size-7 -translate-x-1/2 items-center justify-center rounded-full transition-opacity hover:opacity-90 active:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-v2-border-border-focus"
+          className="absolute left-1/2 z-[8] flex size-7 -translate-x-1/2 items-center justify-center rounded-full transition-opacity hover:opacity-90 active:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-v2-border-border-focus"
           style={{
             bottom: `${props.bottomInset + 16}px`,
             "background-color": "#000",
@@ -959,7 +970,7 @@ export function AnswerTimeline(props: {
         >
           <Icon aria-hidden="true" name="arrow-down" size="small" />
         </button>
-      </Show>
+      )}
     </div>
   )
 }

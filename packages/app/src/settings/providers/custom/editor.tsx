@@ -1,3 +1,5 @@
+/** @jsxImportSource react */
+import { clsx } from "clsx"
 import { Button } from "@aicraft/ui/button"
 import { ConfirmDialog } from "@aicraft/ui/confirm-dialog"
 import { useDialog } from "@aicraft/ui/context/dialog"
@@ -6,8 +8,8 @@ import { IconButton } from "@aicraft/ui/icon-button"
 import { Loader } from "@aicraft/ui/loader"
 import { TextInput } from "@aicraft/ui/text-input"
 import { Predicate } from "effect"
-import { createEffect, createSignal, Show, untrack } from "solid-js"
-import { createStore } from "solid-js/store"
+import { useEffect } from "react"
+import { createStore } from "@aicraft/ui/react"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useServerSDK } from "@/runtime/server/client"
 import { formatServerError } from "@/runtime/server/errors"
@@ -37,8 +39,6 @@ import {
 } from "./machine"
 import { ProviderModelPicker } from "./models"
 import type { CustomProvider } from "./record"
-import "./editor.css"
-
 type ProviderPatch = NonNullable<
   NonNullable<import("@aicraft/client/promise").ExperimentalConfigUpdateInput["providers"]>[string]
 >
@@ -68,7 +68,11 @@ export function CustomProviderEditor(props: {
    * The accounts this provider already stores. Accounts belong to the provider, not to the form: they are listed and
    * changed here so the row's menu does not have to hold a second, denser account surface.
    */
-  accounts?: { integrationID: string; activeID?: string; items: readonly ProviderAccount[] }
+  accounts?: {
+    integrationID: string
+    activeID?: string
+    items: readonly ProviderAccount[]
+  }
   /** The stored secret per account, so each row can mask it and reveal it on request. */
   accountSecret?: (account: ProviderAccount) => string | undefined
   /** Adds an account with a name and a key without leaving the page. */
@@ -83,8 +87,9 @@ export function CustomProviderEditor(props: {
   const language = useLanguage()
   const dialog = useDialog()
   const server = useServerSDK()
-
-  const context = { taken: props.taken }
+  const context = {
+    taken: props.taken,
+  }
   const mode = props.provider ? "edit" : "create"
 
   // A signal, not a store: the machine returns a whole new state for each event, and a store write would merge the
@@ -103,29 +108,40 @@ export function CustomProviderEditor(props: {
               models: props.provider.models,
             },
           }
-        : { type: "open.create", attempt: 1 },
+        : {
+            type: "open.create",
+            attempt: 1,
+          },
       context,
     ).state,
   )
-
   const run = (effect: CustomProviderEffect) => {
     if (effect.type === "discover.run") {
       const attempt = effect.attempt
-
       void server.api.experimental.provider
-        .models({ baseURL: effect.baseURL, apiKey: effect.apiKey ?? props.existingApiKey })
-        .then((models) => dispatch({ type: "discover.succeeded", attempt, models }))
-        .catch((cause: unknown) => {
-          dispatch({ type: "discover.failed", attempt, message: discoveryFailure(cause, language) })
+        .models({
+          baseURL: effect.baseURL,
+          apiKey: effect.apiKey ?? props.existingApiKey,
         })
-
+        .then((models) =>
+          dispatch({
+            type: "discover.succeeded",
+            attempt,
+            models,
+          }),
+        )
+        .catch((cause: unknown) => {
+          dispatch({
+            type: "discover.failed",
+            attempt,
+            message: discoveryFailure(cause, language),
+          })
+        })
       return
     }
-
     if (effect.type === "save.run") {
       const attempt = effect.attempt
       const saved = effect.draft
-
       void server.api.experimental.config
         .update({
           providers: {
@@ -136,71 +152,77 @@ export function CustomProviderEditor(props: {
         })
         .then(() => {
           if (!saved.apiKey) return
-
           return connectKey(server, props.directory, saved.id, saved.apiKey)
         })
         .then(
-          () => dispatch({ type: "submit.succeeded", attempt }),
+          () =>
+            dispatch({
+              type: "submit.succeeded",
+              attempt,
+            }),
           (cause: unknown) =>
-            dispatch({ type: "submit.failed", attempt, message: formatServerError(cause, language.t) }),
+            dispatch({
+              type: "submit.failed",
+              attempt,
+              message: formatServerError(cause, language.t),
+            }),
         )
-
       return
     }
 
     // This page cannot produce a delete effect; the delete confirmation owns that lifecycle.
     if (effect.type === "delete.run") return
-
     const name = effect.providerName
-
     if (effect.type === "toast.created")
       showToast({
         variant: "success",
         icon: "circle-check",
-        title: language.t("settings.providers.custom.toast.created.title", { provider: name }),
+        title: language.t("settings.providers.custom.toast.created.title", {
+          provider: name,
+        }),
         description: language.t("settings.providers.custom.toast.created.description"),
       })
-
     if (effect.type === "toast.saved")
       showToast({
         variant: "success",
         icon: "circle-check",
-        title: language.t("settings.providers.custom.toast.saved", { provider: name }),
+        title: language.t("settings.providers.custom.toast.saved", {
+          provider: name,
+        }),
       })
-
     if (effect.type === "toast.deleted")
       showToast({
         variant: "success",
         icon: "circle-check",
-        title: language.t("settings.providers.custom.toast.deleted", { provider: name }),
+        title: language.t("settings.providers.custom.toast.deleted", {
+          provider: name,
+        }),
       })
     props.onClose()
   }
-
   const dispatch = (event: CustomProviderEvent) => {
-    const result = transition(untrack(state), event, context)
+    const result = transition(state, event, context)
     setState(result.state)
     result.effects.forEach(run)
   }
-
   const draft = () => {
-    const current = state()
-
+    const current = state
     return current.type === "editing" || current.type === "saving" ? current.draft : undefined
   }
-
   const error = () => {
-    const current = state()
-
+    const current = state
     return current.type === "editing" ? current.error : undefined
   }
 
   // A save keeps what the read already fetched: the model list stays on screen while the request runs instead of
   // collapsing to the empty state and jumping the page's height.
   const discovery = () => {
-    const current = state()
-
-    return current.type === "editing" || current.type === "saving" ? current.discovery : ({ type: "idle" } as const)
+    const current = state
+    return current.type === "editing" || current.type === "saving"
+      ? current.discovery
+      : ({
+          type: "idle",
+        } as const)
   }
 
   // An edit borrows the stored key for the read, so a request started before that key loads would go out anonymous and
@@ -209,79 +231,94 @@ export function CustomProviderEditor(props: {
   const keyAvailable = () => !!draft()?.apiKey.trim() || !!props.existingApiKey
 
   // A field only complains after the user leaves it: an empty form on open is not an error yet.
-  const [touched, setTouched] = createStore({ id: false, baseURL: false })
+  const [touched, setTouched] = createStore({
+    id: false,
+    baseURL: false,
+  })
 
   // The identity follows the endpoint until the user writes it: an id and a name are the two fields a pasted base URL
   // can fill by itself, and leaving both automatic keeps the form to one decision per step.
-  const [auto, setAuto] = createStore({ id: mode === "create", name: mode === "create" })
-
-  const startDiscovery = () => dispatch({ type: "discover.start" })
+  const [auto, setAuto] = createStore({
+    id: mode === "create",
+    name: mode === "create",
+  })
+  const startDiscovery = () =>
+    dispatch({
+      type: "discover.start",
+    })
 
   // Leaving the address field reads whatever the endpoint offers, so the model section answers "does this work?"
   // without a second action. An address that cannot parse yet, a read already running, or no key at all all skip it.
   const probeOnLeave = () => {
     setTouched("baseURL", true)
-
-    const current = state()
-
+    const current = state
     if (current.type !== "editing" || current.discovery.type !== "idle") return
-
     if (baseURLError(current.draft)) return
-
     if (keyPending() || !keyAvailable()) return
     startDiscovery()
   }
-
   const changeBaseURL = (value: string) => {
-    const patch: Partial<CustomProviderDraft> = { baseURL: value }
-
+    const patch: Partial<CustomProviderDraft> = {
+      baseURL: value,
+    }
     if (mode === "create" && auto.id) {
       const id = suggestProviderID(value)
       patch.id = id
-
       if (auto.name) patch.name = suggestProviderName(id)
     }
-
-    dispatch({ type: "draft.changed", patch })
+    dispatch({
+      type: "draft.changed",
+      patch,
+    })
   }
-
   const changeID = (value: string) => {
     setAuto("id", false)
-    const patch: Partial<CustomProviderDraft> = { id: value }
-
+    const patch: Partial<CustomProviderDraft> = {
+      id: value,
+    }
     if (auto.name) patch.name = suggestProviderName(value)
-
-    dispatch({ type: "draft.changed", patch })
+    dispatch({
+      type: "draft.changed",
+      patch,
+    })
   }
-
   const changeName = (value: string) => {
     setAuto("name", false)
-    dispatch({ type: "draft.changed", patch: { name: value } })
+    dispatch({
+      type: "draft.changed",
+      patch: {
+        name: value,
+      },
+    })
   }
-
   const toggleModel = (id: string, checked: boolean) => {
     const value = draft()
-
     if (!value) return
     dispatch({
       type: "draft.changed",
-      patch: { models: checked ? [...value.models, id] : value.models.filter((item) => item !== id) },
+      patch: {
+        models: checked ? [...value.models, id] : value.models.filter((item) => item !== id),
+      },
     })
   }
-
   const addManual = (id: string) => {
     const value = draft()
-
     if (!value || value.models.includes(id)) return
-    dispatch({ type: "draft.changed", patch: { models: [...value.models, id] } })
+    dispatch({
+      type: "draft.changed",
+      patch: {
+        models: [...value.models, id],
+      },
+    })
   }
-
-  const submit = () => dispatch({ type: "submit.requested" })
+  const submit = () =>
+    dispatch({
+      type: "submit.requested",
+    })
 
   // Leaving with work in the form asks first, so a stray Escape or a Cancel cannot throw it away.
   const requestClose = () => {
-    if (!dirty(state())) return props.onClose()
-
+    if (!dirty(state)) return props.onClose()
     void dialog.show(() => (
       <ConfirmDialog
         title={language.t("settings.providers.custom.discard.title")}
@@ -298,53 +335,53 @@ export function CustomProviderEditor(props: {
   const [accountBusy, setAccountBusy] = createSignal<string>()
   const [closeWhenEmpty, setCloseWhenEmpty] = createSignal(false)
   const providerName = () => props.provider?.name ?? props.provider?.id ?? ""
-
-  createEffect(() => {
-    if (!closeWhenEmpty()) return
+  useEffect(() => {
+    if (!closeWhenEmpty) return
 
     // Removing the last account deletes the provider, so the accounts prop can disappear instead of becoming empty.
     if (!props.accounts || props.accounts.items.length === 0) props.onClose()
-  })
-
+  }, [closeWhenEmpty])
   const switchAccount = async (account: ProviderAccount) => {
     const accounts = props.accounts
-
-    if (!accounts || accounts.activeID === account.id || accountBusy()) return
+    if (!accounts || accounts.activeID === account.id || accountBusy) return
     setAccountBusy(account.id)
-    await accountActions.activate({ integrationID: accounts.integrationID, provider: providerName(), account })
+    await accountActions.activate({
+      integrationID: accounts.integrationID,
+      provider: providerName(),
+      account,
+    })
     props.onAccountChanged?.()
     setAccountBusy(undefined)
   }
-
   const removeAccount = async (account: ProviderAccount) => {
     const accounts = props.accounts
-
     if (!accounts) return
     const final = accounts.items.length === 1
     setAccountBusy(account.id)
-
     if (final) setCloseWhenEmpty(true)
-    await accountActions.remove({ integrationID: accounts.integrationID, provider: providerName(), account, final })
+    await accountActions.remove({
+      integrationID: accounts.integrationID,
+      provider: providerName(),
+      account,
+      final,
+    })
     props.onAccountChanged?.()
     setAccountBusy(undefined)
   }
 
   // The validators return key names, so a field shows the message the specific failure asks for.
   const fieldError = (key: Parameters<typeof language.t>[0] | undefined) => (key ? language.t(key) : undefined)
-
   const title = () =>
     mode === "edit"
       ? language.t("settings.providers.custom.title.edit")
       : language.t("settings.providers.custom.title.create")
-
   const submitLabel = () =>
     mode === "edit"
       ? language.t("settings.providers.custom.save.config")
       : language.t("settings.providers.custom.create")
-
   return (
     <div
-      class="settings-provider-editor"
+      className="settings-provider-editor"
       onKeyDown={(event) => {
         if (event.key !== "Escape" || event.defaultPrevented || dialog.active) return
         // The settings shell closes Settings on Escape; this page owns Escape while a provider is open.
@@ -353,215 +390,207 @@ export function CustomProviderEditor(props: {
         requestClose()
       }}
     >
-      <header class="settings-provider-editor-head">
-        <button type="button" class="settings-back settings-provider-editor-back" onClick={requestClose}>
-          <Icon name="arrow-left" size="small" class="settings-back-icon" />
+      <header className="settings-provider-editor-head">
+        <button type="button" className="settings-back settings-provider-editor-back" onClick={requestClose}>
+          <Icon name="arrow-left" size="small" className="settings-back-icon" />
           <span>{language.t("settings.providers.custom.back")}</span>
         </button>
-        <h2 class="settings-tab-title">{title()}</h2>
-        <p class="settings-tab-description">{language.t("settings.providers.custom.description")}</p>
+        <h2 className="settings-tab-title">{title()}</h2>
+        <p className="settings-tab-description">{language.t("settings.providers.custom.description")}</p>
       </header>
 
-      <div class="settings-provider-editor-body" data-scrollable>
-        <div class="settings-provider-editor-column">
-          <Show when={error()}>
-            {(message) => (
-              <div class="settings-provider-editor-alert" role="alert">
-                <Icon name="circle-exclamation" size="small" />
-                <div class="settings-provider-editor-alert-copy">
-                  <span>{message()}</span>
-                </div>
+      <div className="settings-provider-editor-body" data-scrollable>
+        <div className="settings-provider-editor-column">
+          {error() && (
+            <div className="settings-provider-editor-alert" role="alert">
+              <Icon name="circle-exclamation" size="small" />
+              <div className="settings-provider-editor-alert-copy">
+                <span>{error()}</span>
               </div>
-            )}
-          </Show>
+            </div>
+          )}
 
-          <Show when={draft()}>
-            {(value) => (
-              <>
-                <section class="settings-provider-editor-section">
-                  <h3 class="settings-provider-editor-section-title">
-                    {language.t("settings.providers.custom.section.endpoint")}
-                  </h3>
-                  <EditorField
-                    id="settings-provider-editor-base-url"
-                    label={language.t("settings.providers.custom.baseURL")}
-                    required
-                    mono
-                    hint={language.t("settings.providers.custom.baseURL.hint")}
-                    error={touched.baseURL ? fieldError(baseURLError(value())) : undefined}
-                    value={value().baseURL}
-                    placeholder={language.t("settings.providers.custom.baseURL.placeholder")}
-                    disabled={busy(state())}
-                    onInput={changeBaseURL}
-                    onBlur={probeOnLeave}
-                    onEnter={submit}
-                  />
-                  {/* A saved provider's key belongs to its accounts, which the section below edits directly. Keeping the
+          {draft() && (
+            <>
+              <section className="settings-provider-editor-section">
+                <h3 className="settings-provider-editor-section-title">
+                  {language.t("settings.providers.custom.section.endpoint")}
+                </h3>
+                <EditorField
+                  id="settings-provider-editor-base-url"
+                  label={language.t("settings.providers.custom.baseURL")}
+                  required
+                  mono
+                  hint={language.t("settings.providers.custom.baseURL.hint")}
+                  error={touched.baseURL ? fieldError(baseURLError(draft())) : undefined}
+                  value={draft().baseURL}
+                  placeholder={language.t("settings.providers.custom.baseURL.placeholder")}
+                  disabled={busy(state)}
+                  onInput={changeBaseURL}
+                  onBlur={probeOnLeave}
+                  onEnter={submit}
+                />
+                {/* A saved provider's key belongs to its accounts, which the section below edits directly. Keeping the
                       field here as well would leave two places to change one credential, one of them behind a Cancel
                       button that cannot undo it. */}
-                  <Show when={mode === "create"}>
-                    <EditorField
-                      id="settings-provider-editor-api-key"
-                      label={language.t("settings.providers.custom.apiKey")}
-                      password
-                      hint={language.t("settings.providers.custom.apiKey.hint")}
-                      value={value().apiKey}
-                      placeholder={language.t("settings.providers.custom.apiKey.placeholder")}
-                      disabled={busy(state())}
-                      onInput={(apiKey) => dispatch({ type: "draft.changed", patch: { apiKey } })}
-                      onEnter={submit}
-                    />
-                  </Show>
-                </section>
-
-                <section class="settings-provider-editor-section">
-                  <h3 class="settings-provider-editor-section-title">
-                    {language.t("settings.providers.custom.section.identity")}
-                  </h3>
+                {mode === "create" && (
                   <EditorField
-                    id="settings-provider-editor-name"
-                    label={language.t("settings.providers.custom.name")}
-                    hint={language.t("settings.providers.custom.name.hint")}
-                    value={value().name}
-                    placeholder={language.t("settings.providers.custom.name.placeholder")}
-                    disabled={busy(state())}
-                    onInput={changeName}
-                    onEnter={submit}
-                  />
-                  <EditorField
-                    id="settings-provider-editor-id"
-                    label={language.t("settings.providers.custom.id")}
-                    required
-                    mono
-                    hint={
-                      mode === "edit"
-                        ? language.t("settings.providers.custom.id.locked")
-                        : language.t("settings.providers.custom.id.hint")
+                    id="settings-provider-editor-api-key"
+                    label={language.t("settings.providers.custom.apiKey")}
+                    password
+                    hint={language.t("settings.providers.custom.apiKey.hint")}
+                    value={draft().apiKey}
+                    placeholder={language.t("settings.providers.custom.apiKey.placeholder")}
+                    disabled={busy(state)}
+                    onInput={(apiKey) =>
+                      dispatch({
+                        type: "draft.changed",
+                        patch: {
+                          apiKey,
+                        },
+                      })
                     }
-                    error={touched.id ? fieldError(idError(value(), props.taken, mode)) : undefined}
-                    value={value().id}
-                    placeholder={language.t("settings.providers.custom.id.placeholder")}
-                    readOnly={mode === "edit"}
-                    disabled={busy(state())}
-                    onInput={changeID}
-                    onBlur={() => setTouched("id", true)}
                     onEnter={submit}
                   />
-                </section>
+                )}
+              </section>
 
-                <section class="settings-provider-editor-section">
-                  <div class="settings-provider-editor-section-head">
-                    <h3 class="settings-provider-editor-section-title">
-                      {language.t("settings.providers.custom.models")}
+              <section className="settings-provider-editor-section">
+                <h3 className="settings-provider-editor-section-title">
+                  {language.t("settings.providers.custom.section.identity")}
+                </h3>
+                <EditorField
+                  id="settings-provider-editor-name"
+                  label={language.t("settings.providers.custom.name")}
+                  hint={language.t("settings.providers.custom.name.hint")}
+                  value={draft().name}
+                  placeholder={language.t("settings.providers.custom.name.placeholder")}
+                  disabled={busy(state)}
+                  onInput={changeName}
+                  onEnter={submit}
+                />
+                <EditorField
+                  id="settings-provider-editor-id"
+                  label={language.t("settings.providers.custom.id")}
+                  required
+                  mono
+                  hint={
+                    mode === "edit"
+                      ? language.t("settings.providers.custom.id.locked")
+                      : language.t("settings.providers.custom.id.hint")
+                  }
+                  error={touched.id ? fieldError(idError(draft(), props.taken, mode)) : undefined}
+                  value={draft().id}
+                  placeholder={language.t("settings.providers.custom.id.placeholder")}
+                  readOnly={mode === "edit"}
+                  disabled={busy(state)}
+                  onInput={changeID}
+                  onBlur={() => setTouched("id", true)}
+                  onEnter={submit}
+                />
+              </section>
+
+              <section className="settings-provider-editor-section">
+                <div className="settings-provider-editor-section-head">
+                  <h3 className="settings-provider-editor-section-title">
+                    {language.t("settings.providers.custom.models")}
+                  </h3>
+                  {draft().models.length > 0 && (
+                    <span className="settings-provider-editor-section-aside">
+                      {language.plural("settings.providers.custom.models.selected", draft().models.length)}
+                    </span>
+                  )}
+                </div>
+                <ProviderModelPicker
+                  models={draft().models}
+                  discovery={discovery()}
+                  keyPending={keyPending()}
+                  disabled={busy(state)}
+                  onToggle={toggleModel}
+                  onDiscover={startDiscovery}
+                  onAddManual={addManual}
+                />
+                <p className="settings-provider-editor-hint">
+                  {language.t(
+                    detailsValid(draft(), props.taken, mode) && modelsError(draft())
+                      ? "settings.providers.custom.models.required"
+                      : "settings.providers.custom.models.hint",
+                  )}
+                </p>
+              </section>
+
+              {(props.accounts && props.accounts.items.length > 0 ? props.accounts : undefined) && (
+                <section className="settings-provider-editor-section">
+                  <div className="settings-provider-editor-section-head">
+                    <h3 className="settings-provider-editor-section-title">
+                      {language.t("settings.providers.account.group")}
                     </h3>
-                    <Show when={value().models.length > 0}>
-                      <span class="settings-provider-editor-section-aside">
-                        {language.plural("settings.providers.custom.models.selected", value().models.length)}
-                      </span>
-                    </Show>
+                    <span className="settings-provider-editor-section-aside">
+                      {language.t("settings.providers.account.instant")}
+                    </span>
                   </div>
-                  <ProviderModelPicker
-                    models={value().models}
-                    discovery={discovery()}
-                    keyPending={keyPending()}
-                    disabled={busy(state())}
-                    onToggle={toggleModel}
-                    onDiscover={startDiscovery}
-                    onAddManual={addManual}
+                  <ProviderAccountList
+                    accounts={(props.accounts && props.accounts.items.length > 0 ? props.accounts : undefined).items}
+                    activeID={(props.accounts && props.accounts.items.length > 0 ? props.accounts : undefined).activeID}
+                    size="compact"
+                    disabled={accountBusy !== undefined}
+                    removeConfirm={(account, final) =>
+                      language.t(
+                        final
+                          ? "settings.providers.account.removeLast.confirm"
+                          : "settings.providers.account.remove.confirm",
+                        {
+                          account: account.label,
+                        },
+                      )
+                    }
+                    onActivate={(account) => void switchAccount(account)}
+                    onRename={async (account, label) => {
+                      const renamed = await accountActions.rename(account, label)
+                      if (renamed) props.onAccountChanged?.()
+                      return renamed
+                    }}
+                    onRemove={(account) => void removeAccount(account)}
+                    secret={props.accountSecret}
+                    create={props.onCreateAccount}
                   />
-                  <p class="settings-provider-editor-hint">
-                    {language.t(
-                      detailsValid(value(), props.taken, mode) && modelsError(value())
-                        ? "settings.providers.custom.models.required"
-                        : "settings.providers.custom.models.hint",
-                    )}
-                  </p>
                 </section>
+              )}
 
-                <Show when={props.accounts && props.accounts.items.length > 0 ? props.accounts : undefined}>
-                  {(accounts) => (
-                    <section class="settings-provider-editor-section">
-                      <div class="settings-provider-editor-section-head">
-                        <h3 class="settings-provider-editor-section-title">
-                          {language.t("settings.providers.account.group")}
-                        </h3>
-                        <span class="settings-provider-editor-section-aside">
-                          {language.t("settings.providers.account.instant")}
-                        </span>
-                      </div>
-                      <ProviderAccountList
-                        accounts={accounts().items}
-                        activeID={accounts().activeID}
-                        size="compact"
-                        disabled={accountBusy() !== undefined}
-                        removeConfirm={(account, final) =>
-                          language.t(
-                            final
-                              ? "settings.providers.account.removeLast.confirm"
-                              : "settings.providers.account.remove.confirm",
-                            { account: account.label },
-                          )
-                        }
-                        onActivate={(account) => void switchAccount(account)}
-                        onRename={async (account, label) => {
-                          const renamed = await accountActions.rename(account, label)
-
-                          if (renamed) props.onAccountChanged?.()
-
-                          return renamed
-                        }}
-                        onRemove={(account) => void removeAccount(account)}
-                        secret={props.accountSecret}
-                        create={props.onCreateAccount}
-                      />
-                    </section>
-                  )}
-                </Show>
-
-                <Show when={props.onRequestDelete}>
-                  {(requestDelete) => (
-                    <section class="settings-provider-editor-danger">
-                      <h3 class="settings-provider-editor-section-title">
-                        {language.t("settings.providers.custom.section.danger")}
-                      </h3>
-                      <p class="settings-provider-editor-hint">
-                        {language.t("settings.providers.custom.danger.description")}
-                      </p>
-                      <div>
-                        <Button
-                          variant="danger"
-                          size="large"
-                          disabled={busy(state())}
-                          onClick={() => requestDelete()?.()}
-                        >
-                          {language.t("settings.providers.custom.danger.delete")}
-                        </Button>
-                      </div>
-                    </section>
-                  )}
-                </Show>
-              </>
-            )}
-          </Show>
+              {props.onRequestDelete && (
+                <section className="settings-provider-editor-danger">
+                  <h3 className="settings-provider-editor-section-title">
+                    {language.t("settings.providers.custom.section.danger")}
+                  </h3>
+                  <p className="settings-provider-editor-hint">
+                    {language.t("settings.providers.custom.danger.description")}
+                  </p>
+                  <div>
+                    <Button
+                      variant="danger"
+                      size="large"
+                      disabled={busy(state)}
+                      onClick={() => props.onRequestDelete?.()}
+                    >
+                      {language.t("settings.providers.custom.danger.delete")}
+                    </Button>
+                  </div>
+                </section>
+              )}
+            </>
+          )}
         </div>
       </div>
 
-      <footer class="settings-provider-editor-bar">
-        <div class="settings-provider-editor-actions">
+      <footer className="settings-provider-editor-bar">
+        <div className="settings-provider-editor-actions">
           {/* Cancel never waits on the request: a save that lands afterwards refreshes the list through the server's
               config.updated event. */}
           <Button variant="neutral" size="large" onClick={requestClose}>
             {language.t("common.cancel")}
           </Button>
-          <Button
-            variant="submit"
-            size="large"
-            disabled={busy(state()) || !canSubmit(state(), context)}
-            onClick={submit}
-          >
-            <Show when={busy(state())}>
-              <Loader class="size-4" />
-            </Show>
+          <Button variant="submit" size="large" disabled={busy(state) || !canSubmit(state, context)} onClick={submit}>
+            {busy(state) && <Loader className="size-4" />}
             {submitLabel()}
           </Button>
         </div>
@@ -593,31 +622,32 @@ function EditorField(props: {
   const language = useLanguage()
   const [revealed, setRevealed] = createSignal(false)
   const description = () => props.id + "-description"
-  const type = () => (props.password && !revealed() ? "password" : "text")
-
+  const type = () => (props.password && !revealed ? "password" : "text")
   return (
-    <div class="settings-provider-editor-field">
-      <label for={props.id} class="settings-provider-editor-label">
+    <div className="settings-provider-editor-field">
+      <label htmlFor={props.id} className="settings-provider-editor-label">
         <span>{props.label}</span>
-        <Show when={props.required}>
-          <span class="settings-provider-editor-required" aria-hidden="true">
+        {props.required && (
+          <span className="settings-provider-editor-required" aria-hidden="true">
             *
           </span>
-        </Show>
+        )}
       </label>
       <TextInput
         id={props.id}
         type={type()}
         appearance="large"
-        classList={{ "settings-provider-editor-mono": !!props.mono }}
+        className={clsx({
+          "settings-provider-editor-mono": !!props.mono,
+        })}
         value={props.value}
         placeholder={props.placeholder}
         invalid={!!props.error}
         readOnly={props.readOnly}
         disabled={props.disabled}
-        spellcheck={false}
+        spellCheck={false}
         autocapitalize="off"
-        autocomplete="off"
+        autoComplete="off"
         aria-describedby={props.error || props.hint ? description() : undefined}
         aria-required={props.required ? true : undefined}
         onInput={(event) => props.onInput(event.currentTarget.value)}
@@ -628,36 +658,32 @@ function EditorField(props: {
           props.onEnter?.()
         }}
         trailing={
-          <Show when={props.password}>
+          props.password && (
             <IconButton
               variant="ghost-muted"
               size="small"
-              icon={<Icon name={revealed() ? "outline-eye-slash" : "outline-eye"} />}
+              icon={<Icon name={revealed ? "outline-eye-slash" : "outline-eye"} />}
               aria-label={language.t(
-                revealed() ? "settings.providers.custom.apiKey.hide" : "settings.providers.custom.apiKey.reveal",
+                revealed ? "settings.providers.custom.apiKey.hide" : "settings.providers.custom.apiKey.reveal",
               )}
-              aria-pressed={revealed()}
+              aria-pressed={revealed}
               disabled={props.disabled}
               onClick={() => setRevealed((value) => !value)}
             />
-          </Show>
+          )
         }
       />
-      <Show when={props.error}>
-        {(message) => (
-          <p class="settings-provider-editor-error" id={description()} role="alert">
-            <Icon name="circle-exclamation" size="small" />
-            <span>{message()}</span>
-          </p>
-        )}
-      </Show>
-      <Show when={!props.error && props.hint}>
-        {(hint) => (
-          <p class="settings-provider-editor-hint" id={description()}>
-            {hint()}
-          </p>
-        )}
-      </Show>
+      {props.error && (
+        <p className="settings-provider-editor-error" id={description()} role="alert">
+          <Icon name="circle-exclamation" size="small" />
+          <span>{props.error}</span>
+        </p>
+      )}
+      {!props.error && props.hint && (
+        <p className="settings-provider-editor-hint" id={description()}>
+          {!props.error && props.hint}
+        </p>
+      )}
     </div>
   )
 }
@@ -669,15 +695,11 @@ function EditorField(props: {
 function discoveryFailure(cause: unknown, language: ReturnType<typeof useLanguage>) {
   if (Predicate.hasProperty(cause, "kind") && Predicate.isString(cause.kind)) {
     if (cause.kind === "provider.models.auth") return language.t("settings.providers.custom.models.failed.auth")
-
     if (cause.kind === "provider.models.address") return language.t("settings.providers.custom.models.failed.address")
-
     if (cause.kind === "provider.models.timeout") return language.t("settings.providers.custom.models.failed.timeout")
-
     if (cause.kind === "provider.models.connection")
       return language.t("settings.providers.custom.models.failed.connection")
   }
-
   return formatServerError(cause, language.t, language.t("settings.providers.custom.models.fetchFailed"))
 }
 
@@ -691,20 +713,29 @@ async function connectKey(
   providerID: string,
   key: string,
 ) {
-  const location = directory ? { directory } : undefined
+  const location = directory
+    ? {
+        directory,
+      }
+    : undefined
 
   // 20 attempts with a short pause is long enough for a reload and still bounded, so the page cannot hang.
   for (let attempt = 0; attempt < 20; attempt++) {
-    const integration = await server.api.integration.get({ integrationID: providerID, location }).catch(() => undefined)
-
+    const integration = await server.api.integration
+      .get({
+        integrationID: providerID,
+        location,
+      })
+      .catch(() => undefined)
     if (integration?.data) {
-      await server.api.integration.connect.key({ integrationID: providerID, location, key })
-
+      await server.api.integration.connect.key({
+        integrationID: providerID,
+        location,
+        key,
+      })
       return
     }
-
     await new Promise((resolve) => setTimeout(resolve, 150))
   }
-
   throw new Error("The provider integration did not register: " + providerID)
 }

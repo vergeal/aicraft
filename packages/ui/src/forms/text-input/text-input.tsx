@@ -1,8 +1,8 @@
-import { type ComponentProps, type JSX, Show, splitProps } from "solid-js"
+/** @jsxImportSource react */
+import { clsx } from "clsx"
+import { ComponentProps, JSX } from "react"
 import { Icon } from "@aicraft/ui/icon"
 import { useI18n } from "../../context/i18n"
-import "./text-input.css"
-
 export interface TextInputProps extends Omit<ComponentProps<"input">, "type"> {
   /** Icon or adornment shown before the field value. */
   leadingIcon?: JSX.Element
@@ -30,86 +30,75 @@ export interface TextInputProps extends Omit<ComponentProps<"input">, "type"> {
   surface?: "base" | "layer-1" | "invisible"
   type?: ComponentProps<"input">["type"]
 }
-
-export function TextInput(props: TextInputProps) {
+export function TextInput({
+  className,
+  classList,
+  leadingIcon,
+  trailing,
+  showCopyButton,
+  showClearButton,
+  clearIcon,
+  copyLabel,
+  clearLabel,
+  onCopyClick,
+  onClearClick,
+  numeric,
+  invalid,
+  appearance,
+  surface,
+  disabled,
+  ...inputProps
+}: TextInputProps) {
   const i18n = useI18n()
-
-  const [local, inputProps] = splitProps(props, [
-    "class",
-    "classList",
-    "leadingIcon",
-    "trailing",
-    "showCopyButton",
-    "showClearButton",
-    "clearIcon",
-    "copyLabel",
-    "clearLabel",
-    "onCopyClick",
-    "onClearClick",
-    "numeric",
-    "invalid",
-    "appearance",
-    "surface",
-    "disabled",
-  ])
-
   return (
     <div
       data-component="text-input-v2"
-      data-disabled={local.disabled ? "" : undefined}
-      data-invalid={local.invalid ? "" : undefined}
-      data-numeric={local.numeric ? "" : undefined}
-      data-appearance={local.appearance ?? "base"}
-      data-surface={local.surface ?? "base"}
-      data-leading-icon={local.leadingIcon ? "" : undefined}
-      classList={{
-        ...local.classList,
-        [local.class ?? ""]: !!local.class,
-      }}
+      data-disabled={disabled ? "" : undefined}
+      data-invalid={invalid ? "" : undefined}
+      data-numeric={numeric ? "" : undefined}
+      data-appearance={appearance ?? "base"}
+      data-surface={surface ?? "base"}
+      data-leading-icon={leadingIcon ? "" : undefined}
+      className={clsx({
+        ...classList,
+        [className ?? ""]: !!className,
+      })}
     >
       <div data-slot="text-input-v2-value">
-        <Show when={local.leadingIcon}>
-          <span data-slot="text-input-v2-leading-icon">{local.leadingIcon}</span>
-        </Show>
+        {leadingIcon && <span data-slot="text-input-v2-leading-icon">{leadingIcon}</span>}
         <input
           {...inputProps}
           type={inputProps.type ?? "text"}
-          disabled={local.disabled}
-          aria-invalid={local.invalid ? true : undefined}
+          disabled={disabled}
+          aria-invalid={invalid ? true : undefined}
           data-slot="text-input-v2-input"
         />
       </div>
-      <Show when={local.showClearButton || local.showCopyButton}>
+      {(showClearButton || showCopyButton) && (
         <button
           type="button"
           data-slot="text-input-v2-icon-button"
-          data-variant={local.showClearButton ? "clear" : "copy"}
+          data-variant={showClearButton ? "clear" : "copy"}
           aria-label={
-            local.showClearButton
-              ? (local.clearLabel ?? i18n.t("ui.common.clear"))
-              : (local.copyLabel ?? i18n.t("ui.message.copy"))
+            showClearButton ? (clearLabel ?? i18n.t("ui.common.clear")) : (copyLabel ?? i18n.t("ui.message.copy"))
           }
-          disabled={local.disabled}
+          disabled={disabled}
           onMouseDown={(event) => {
-            if (!local.showClearButton) return
+            if (!showClearButton) return
             event.preventDefault()
           }}
           onClick={(event) => {
-            if (local.showClearButton) {
-              local.onClearClick?.(event)
-
+            if (showClearButton) {
+              onClearClick?.(event)
               return
             }
-
-            local.onCopyClick?.(event)
+            onCopyClick?.(event)
           }}
         >
-          <Icon name={local.showClearButton ? (local.clearIcon ?? "xmark-small") : "copy"} />
+          <Icon name={showClearButton ? (clearIcon ?? "xmark-small") : "copy"} />
         </button>
-      </Show>
-      <Show when={local.trailing}>
-        <div data-slot="text-input-v2-trailing">{local.trailing}</div>
-      </Show>
+      )}
+      {trailing && <div data-slot="text-input-v2-trailing">{trailing}</div>}
     </div>
   )
 }

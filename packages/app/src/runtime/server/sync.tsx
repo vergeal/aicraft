@@ -1,6 +1,6 @@
+/** @jsxImportSource react */
 import type { Config, Project } from "@/runtime/server/types"
-import { getOwner, onCleanup } from "solid-js"
-import { createStore } from "solid-js/store"
+import { createStore } from "@aicraft/ui/react"
 import { useLanguage } from "@/runtime/i18n/language"
 import { type ServerSDK } from "./client"
 import {
@@ -12,47 +12,49 @@ import {
 } from "./global-sync/bootstrap"
 import { createChildStoreManager } from "./global-sync/child-store"
 import type { GlobalStore, ProjectMeta } from "./global-sync/types"
-import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/solid-query"
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query"
 import { normalizeProjectInfo, updateProjectInfo } from "./global-sync/utils"
 import { persisted } from "@/runtime/persistence/storage"
 import { createConnectionSync } from "./server-sync/connection"
 import type { Data } from "@aicraft/client/solid"
 import { createWorktreeInventory, withWorktreeInventory, worktreeInventoryViewKey } from "@/workspaces/inventory"
-
 function createServerSyncContextInner(serverSDK: ServerSDK, data: Data) {
   const language = useLanguage()
   const owner = getOwner()
-
   if (!owner) throw new Error("ServerSync must be created within owner")
-
   const connected = () => serverSDK.connection.status() === "connected"
-
   const [configQuery, pathQuery] = useQueries(() => ({
     queries: [
-      { ...loadGlobalConfigQuery(serverSDK.scope), enabled: connected() },
-      { ...loadPathQuery(serverSDK.scope, null, serverSDK.api.location), enabled: connected() },
+      {
+        ...loadGlobalConfigQuery(serverSDK.scope),
+        enabled: connected(),
+      },
+      {
+        ...loadPathQuery(serverSDK.scope, null, serverSDK.api.location),
+        enabled: connected(),
+      },
     ],
   }))
-
   const [globalStore, setGlobalStore] = createStore<GlobalStore>({
     project: [],
     provider_auth: {},
     get path() {
-      const EMPTY = { state: "", config: "", worktree: "", directory: "", home: "" }
-
+      const EMPTY = {
+        state: "",
+        config: "",
+        worktree: "",
+        directory: "",
+        home: "",
+      }
       if (pathQuery.isPending) return EMPTY
-
       return pathQuery.data ?? EMPTY
     },
     get config() {
       if (configQuery.isPending) return {}
-
       return configQuery.data ?? {}
     },
   })
-
   const queryClient = useQueryClient()
-
   const worktrees = createWorktreeInventory({
     scope: serverSDK.scope,
     queryClient,
@@ -61,7 +63,6 @@ function createServerSyncContextInner(serverSDK: ServerSDK, data: Data) {
       setGlobalStore("project", (projects) =>
         projects.map((project) => (project.id === projectID ? withWorktreeInventory(project, items) : project)),
       )
-
       for (const key of [
         worktreeInventoryViewKey(serverSDK.scope, projectID),
         worktreeInventoryViewKey(serverSDK.scope),
@@ -72,7 +73,6 @@ function createServerSyncContextInner(serverSDK: ServerSDK, data: Data) {
       }
     },
   })
-
   const bootstrap = useQuery(() => ({
     queryKey: [serverSDK.scope, "bootstrap"],
     queryFn: async () => {
@@ -82,12 +82,10 @@ function createServerSyncContextInner(serverSDK: ServerSDK, data: Data) {
         setGlobalStore,
         queryClient,
       })
-
       return Date.now()
     },
     enabled: connected(),
   }))
-
   const children = createChildStoreManager({
     owner,
     scope: serverSDK.scope,
@@ -100,7 +98,6 @@ function createServerSyncContextInner(serverSDK: ServerSDK, data: Data) {
       },
     },
   })
-
   const connection = createConnectionSync({
     status: serverSDK.connection.status,
     invalidate: () => {
@@ -113,7 +110,10 @@ function createServerSyncContextInner(serverSDK: ServerSDK, data: Data) {
     // reported `connected`, a fetch it started may still be running and may have read nothing, so going live replaces
     // it rather than joining it.
     connected: (info) => {
-      if (info.restart) void bootstrap.refetch({ cancelRefetch: true })
+      if (info.restart)
+        void bootstrap.refetch({
+          cancelRefetch: true,
+        })
     },
   })
 
@@ -122,9 +122,7 @@ function createServerSyncContextInner(serverSDK: ServerSDK, data: Data) {
   function applyProjectUpdate(update: Parameters<typeof updateProjectInfo>[1]) {
     setGlobalStore("project", (projects) => {
       const rest = projects.filter((project) => project.id !== update.id)
-
       if (update.time.archived) return rest
-
       const previous = projects.find((project) => project.id === update.id)
 
       // The wire payload carries no worktrees; keep the inventory this project already loaded.
@@ -132,7 +130,6 @@ function createServerSyncContextInner(serverSDK: ServerSDK, data: Data) {
         previous ? updateProjectInfo(previous, update) : normalizeProjectInfo(update),
         worktrees.cached(update.id),
       )
-
       return [...rest, next].toSorted(
         (a, b) => b.time.active - a.time.active || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
       )
@@ -149,29 +146,29 @@ function createServerSyncContextInner(serverSDK: ServerSDK, data: Data) {
     ...loadProjectsQuery(serverSDK.scope, serverSDK.api.project),
     enabled: false,
   }))
-
   const refreshProjects = () =>
-    loadProjects({ scope: serverSDK.scope, project: serverSDK.api.project, setGlobalStore, queryClient })
-
+    loadProjects({
+      scope: serverSDK.scope,
+      project: serverSDK.api.project,
+      setGlobalStore,
+      queryClient,
+    })
   const unsub = serverSDK.event.listen((event) => {
-    connection.handleEvent({ type: event.type })
-
+    connection.handleEvent({
+      type: event.type,
+    })
     if (event.type === "project.updated") applyProjectUpdate(event.data)
-
     if (event.type === "project.deleted") applyProjectDeleted(event.data.projectID)
-
     if (event.type === "worktree.updated") {
       void worktrees.list(event.data.projectID)
       void bootstrap.refetch()
-
       return
     }
-
     if (!event.location && (event.type === "config.updated" || event.type === "agent.updated")) bootstrap.refetch()
   })
-
-  onCleanup(unsub)
-
+  useEffect(() => {
+    return unsub
+  }, [])
   const projectApi = {
     update: applyProjectUpdate,
     ready: () => projectsQuery.isSuccess,
@@ -180,7 +177,6 @@ function createServerSyncContextInner(serverSDK: ServerSDK, data: Data) {
       children.projectMeta(directory, patch)
     },
   }
-
   const updateConfigMutation = useMutation(() => ({
     mutationFn: async (config: Config) => {
       // TODO: Restore config updates when the V2 client exposes a config API.
@@ -194,7 +190,6 @@ function createServerSyncContextInner(serverSDK: ServerSDK, data: Data) {
       void Promise.all([data.location.provider.sync(), data.location.model.sync()])
     },
   }))
-
   return {
     data: globalStore,
     set: setGlobalStore,
@@ -205,9 +200,7 @@ function createServerSyncContextInner(serverSDK: ServerSDK, data: Data) {
     worktrees,
   }
 }
-
 export function createServerSyncContext(serverSDK: ServerSDK, data: Data) {
   return createServerSyncContextInner(serverSDK, data)
 }
-
 export type ServerSync = ReturnType<typeof createServerSyncContext>

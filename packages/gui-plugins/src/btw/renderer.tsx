@@ -1,18 +1,20 @@
-import { createMemo, lazy, onCleanup, Suspense } from "solid-js"
+/** @jsxImportSource react */
+import { Suspense, lazy, useMemo } from "react"
 import { Icon } from "@aicraft/ui/icon"
 import { Command, createKeyed, type PanelTab, type Plugin } from "@aicraft/aix/gui"
 import { BuiltinPanel, onIdle } from "@aicraft/aix/gui/builtin"
 import type Btw from "./index"
 import { createBtw } from "./model"
-
 const setup: Plugin.Setup<typeof Btw> = (ctx) => {
   const SessionBtwPanel = lazy(() => import("./panel"))
-  onCleanup(onIdle(() => void SessionBtwPanel.preload()))
+  useEffect(() => {
+    return onIdle(() => void SessionBtwPanel.preload())
+  }, [])
   const layout = ctx.layout
   const sessions = ctx.sessions
   const btw = createBtw(ctx)
   // Changes when a session mounts or unmounts, not on every switch between sessions.
-  const mounted = createMemo(() => !!sessions.current())
+  const mounted = useMemo(() => !!sessions.current(), [])
 
   // Tab objects per session, reused so strip updates and session switches do not rebuild a trigger.
   const tabs = new Map<string, Map<string, PanelTab>>()
@@ -27,7 +29,6 @@ const setup: Plugin.Setup<typeof Btw> = (ctx) => {
       })
     },
   )
-
   ctx.add(
     Command,
     (): Command => ({
@@ -36,36 +37,35 @@ const setup: Plugin.Setup<typeof Btw> = (ctx) => {
       description: ctx.t("command.description"),
       group: ctx.t("command.category.session"),
       section: "session",
-      slash: { name: "btw", arguments: true },
+      slash: {
+        name: "btw",
+        arguments: true,
+      },
       hidden: true,
       // Offered only while a session is open in a desktop-width window.
-      enabled: !layout.narrow() && mounted(),
+      enabled: !layout.narrow() && mounted,
       run: (input) => btw.ask(input),
     }),
   )
-
   ctx.add(BuiltinPanel, {
     id: "main",
     region: "side",
     transient: true,
     // Layouts saved before plugins store the tab as "btw"; as a panel key it leaves like any unlisted transient tab.
-    legacy: { btw: "main" },
+    legacy: {
+      btw: "main",
+    },
     // One tab per stored question. Until the session's store loads, its tabs stay listed but hidden so restore keeps
     // them; afterwards a tab without a stored question leaves the strip.
     list: (input) => {
       if (input.open.length === 0) return []
-
       const saved = btw.saved(input.session)
       const cache = tabs.get(input.session.key) ?? new Map<string, PanelTab>()
       tabs.set(input.session.key, cache)
-
       return input.open.flatMap((id) => {
         if (saved.ready() && !saved.value?.chats.some((item) => item.id === id)) return []
-
         const existing = cache.get(id)
-
         if (existing) return [existing]
-
         const tab: PanelTab = {
           id,
           get title() {
@@ -75,15 +75,13 @@ const setup: Plugin.Setup<typeof Btw> = (ctx) => {
             return !saved.ready()
           },
           label: (state) => (
-            <div class="flex min-w-0 items-center gap-1.5">
-              <Icon name="comment" class="shrink-0" />
-              <span class="truncate">{btw.question(state.session, id) ?? ctx.t("tab.title")}</span>
+            <div className="flex min-w-0 items-center gap-1.5">
+              <Icon name="comment" className="shrink-0" />
+              <span className="truncate">{btw.question(state.session, id) ?? ctx.t("tab.title")}</span>
             </div>
           ),
         }
-
         cache.set(id, tab)
-
         return [tab]
       })
     },
@@ -98,5 +96,4 @@ const setup: Plugin.Setup<typeof Btw> = (ctx) => {
     },
   })
 }
-
 export default setup

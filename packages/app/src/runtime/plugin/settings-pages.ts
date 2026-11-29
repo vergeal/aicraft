@@ -1,4 +1,5 @@
-import { createMemo } from "solid-js"
+/** @jsxImportSource react */
+import { useMemo } from "react"
 import { SettingsPage } from "@aicraft/aix/gui"
 import { isRootTab } from "@/settings/route"
 import { usePluginHost } from "./host"
@@ -6,13 +7,12 @@ import { usePluginHost } from "./host"
 /** The settings pages plugins contribute. */
 export function createSettingsPages() {
   const host = usePluginHost()
-  const items = createMemo(() => host.items(SettingsPage))
+  const items = useMemo(() => host.items(SettingsPage), [])
 
   // Host tabs win over a plugin page with the same id (see `isPluginTab` in settings/route), so a colliding
   // page is unreachable: it must not list a second navigation row or mount a second panel over the host's.
-  const pages = createMemo(() => items().filter((item) => !item.value.page && !isRootTab(item.value.id)))
-  const tabs = createMemo<ReadonlySet<string>>(() => new Set(pages().map((item) => item.value.id)))
-
+  const pages = useMemo(() => items.filter((item) => !item.value.page && !isRootTab(item.value.id)), [items])
+  const tabs = useMemo(() => new Set(pages.map((item) => item.value.id)), [pages])
   return {
     items,
     /** Settings pages without a host page, in contribution order. */
@@ -21,6 +21,6 @@ export function createSettingsPages() {
     tabs,
     /** Sections on a host page, or with `section`, the rows placed in that host section. */
     sections: (page: "general" | "servers" | "memory", section?: "general") =>
-      items().filter((item) => item.value.page === page && item.value.section === section),
+      items.filter((item) => item.value.page === page && item.value.section === section),
   }
 }

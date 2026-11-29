@@ -1,22 +1,21 @@
+/** @jsxImportSource react */
 import { Icon, type IconProps } from "@aicraft/ui/icon"
-import { Toast, showToast, type ToastOptions } from "@aicraft/ui/toast"
-import { createEffect, type JSX } from "solid-js"
+import { showToast, type ToastOptions } from "@aicraft/ui/toast"
+import { JSX, useEffect } from "react"
 import { Predicate } from "effect"
 import { useLanguage } from "@/runtime/i18n/language"
 import { acknowledgeLocalStorageNotice, localStorageNoticePending } from "@/runtime/persistence/storage"
 
 /** An icon name from the app's catalog, or the plugin's own mark as an element. */
 type AppToastIcon = IconProps["name"] | JSX.Element | (() => JSX.Element)
-
 type AppToastOptions = Omit<ToastOptions, "icon"> & {
   icon?: AppToastIcon
 }
-
 export function ToastRegion() {
   const language = useLanguage()
 
   // A write can fail before this region mounts, so the notice waits in storage state until shown once.
-  createEffect(() => {
+  useEffect(() => {
     if (!localStorageNoticePending()) return
     acknowledgeLocalStorageNotice()
     showAppToast({
@@ -24,14 +23,11 @@ export function ToastRegion() {
       title: language.t("toast.storage.writeFailed.title"),
       description: language.t("toast.storage.writeFailed.description"),
     })
-  })
-
+  }, [])
   return <Toast.Region />
 }
-
 function showAppToast(options: AppToastOptions | string) {
   if (Predicate.isString(options)) return showToast(options)
-
   return showToast({
     ...options,
     icon: resolveIcon(options.icon, options.variant),
@@ -41,15 +37,11 @@ function showAppToast(options: AppToastOptions | string) {
     })),
   })
 }
-
 export { showAppToast as showToast }
-
 function resolveIcon(icon: AppToastIcon | undefined, variant: ToastOptions["variant"]) {
   // A plugin's own mark arrives as an element; only a catalog name needs resolving.
   if (icon !== undefined && !Predicate.isString(icon)) return icon
-
   const name = icon ?? (variant === "success" ? "check" : undefined)
-
   if (!name) return undefined
 
   // SAFETY: Solid resolves a function child as a JSX accessor under the toast's render owner, not this imperative

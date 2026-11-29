@@ -1,15 +1,13 @@
-import { splitProps, type ComponentProps } from "solid-js"
-
-export function TabStateIndicator(props: ComponentProps<"svg">) {
-  const [local, rest] = splitProps(props, ["class", "classList", "width", "height"])
-
+/** @jsxImportSource react */
+import { ComponentProps } from "react"
+export function TabStateIndicator({ className, classList, width, height, ...rest }: ComponentProps<"svg">) {
   return (
     <svg
       {...rest}
-      class={local.class}
-      classList={local.classList}
-      width={local.width ?? 16}
-      height={local.height ?? 16}
+      className={className}
+      classList={classList}
+      width={width ?? 16}
+      height={height ?? 16}
       viewBox="0 0 16 16"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"

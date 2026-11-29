@@ -1,6 +1,7 @@
-import { createContext, useContext, type ParentProps } from "solid-js"
+/** @jsxImportSource react */
+import { createContext, useContext } from "react"
+import { ParentProps } from "@aicraft/ui/react"
 import type { SiteIconMode } from "../sources/experiment"
-
 const context = createContext<{
   readonly enabled: boolean
   readonly icons: SiteIconMode
@@ -12,7 +13,11 @@ const context = createContext<{
  * that opened the turn. Without this provider no chip shows.
  */
 export function SourcesProvider(
-  props: ParentProps<{ enabled: boolean; icons: SiteIconMode; onOpen: (from: string) => void }>,
+  props: ParentProps<{
+    enabled: boolean
+    icons: SiteIconMode
+    onOpen: (from: string) => void
+  }>,
 ) {
   return (
     <context.Provider
@@ -30,5 +35,4 @@ export function SourcesProvider(
     </context.Provider>
   )
 }
-
 export const useSources = () => useContext(context)

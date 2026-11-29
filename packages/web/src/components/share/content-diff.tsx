@@ -1,36 +1,30 @@
+/** @jsxImportSource react */
 import { parsePatch } from "diff"
-import { createMemo, For } from "solid-js"
+import { useMemo } from "react"
 import { ContentCode } from "./content-code"
 import styles from "./content-diff.module.css"
-
 type DiffRow = {
   left: string
   right: string
   type: "added" | "removed" | "unchanged" | "modified"
 }
-
 interface Props {
   diff: string
   lang?: string
 }
-
 export function ContentDiff(props: Props) {
-  const rows = createMemo(() => {
+  const rows = useMemo(() => {
     const diffRows: DiffRow[] = []
-
     try {
       const patches = parsePatch(props.diff)
-
       for (const patch of patches) {
         for (const hunk of patch.hunks) {
           const lines = hunk.lines
           let i = 0
-
           while (i < lines.length) {
             const line = lines[i]
             const content = line.slice(1)
             const prefix = line[0]
-
             if (prefix === "-") {
               // Look ahead for consecutive additions to pair with removals
               const removals: string[] = [content]
@@ -54,7 +48,6 @@ export function ContentDiff(props: Props) {
               for (let k = 0; k < maxLength; k++) {
                 const hasLeft = k < removals.length
                 const hasRight = k < additions.length
-
                 if (hasLeft && hasRight) {
                   // Replacement - left is removed, right is added
                   diffRows.push({
@@ -78,7 +71,6 @@ export function ContentDiff(props: Props) {
                   })
                 }
               }
-
               i = j
             } else if (prefix === "+") {
               // Standalone addition (not paired with removal)
@@ -105,17 +97,14 @@ export function ContentDiff(props: Props) {
       console.error("Failed to parse patch:", error)
       return []
     }
-
     return diffRows
-  })
-
-  const mobileRows = createMemo(() => {
+  }, [])
+  const mobileRows = useMemo(() => {
     const mobileBlocks: {
       type: "removed" | "added" | "unchanged"
       lines: string[]
     }[] = []
-    const currentRows = rows()
-
+    const currentRows = rows
     let i = 0
     while (i < currentRows.length) {
       const removedLines: string[] = []
@@ -138,10 +127,16 @@ export function ContentDiff(props: Props) {
 
       // Add grouped blocks
       if (removedLines.length > 0) {
-        mobileBlocks.push({ type: "removed", lines: removedLines })
+        mobileBlocks.push({
+          type: "removed",
+          lines: removedLines,
+        })
       }
       if (addedLines.length > 0) {
-        mobileBlocks.push({ type: "added", lines: addedLines })
+        mobileBlocks.push({
+          type: "added",
+          lines: addedLines,
+        })
       }
 
       // Add unchanged rows as-is
@@ -153,44 +148,33 @@ export function ContentDiff(props: Props) {
         i++
       }
     }
-
     return mobileBlocks
-  })
-
+  }, [rows])
   return (
-    <div class={styles.root}>
+    <div className={styles.root}>
       <div data-component="desktop">
-        <For each={rows()}>
-          {(row) => (
-            <div data-component="diff-row" data-type={row.type}>
-              <div
-                data-slot="before"
-                data-diff-type={row.type === "removed" || row.type === "modified" ? "removed" : ""}
-              >
-                <ContentCode code={row.left} flush lang={props.lang} />
-              </div>
-              <div data-slot="after" data-diff-type={row.type === "added" || row.type === "modified" ? "added" : ""}>
-                <ContentCode code={row.right} lang={props.lang} flush />
-              </div>
+        {rows.map((row) => (
+          <div data-component="diff-row" data-type={row.type}>
+            <div data-slot="before" data-diff-type={row.type === "removed" || row.type === "modified" ? "removed" : ""}>
+              <ContentCode code={row.left} flush lang={props.lang} />
             </div>
-          )}
-        </For>
+            <div data-slot="after" data-diff-type={row.type === "added" || row.type === "modified" ? "added" : ""}>
+              <ContentCode code={row.right} lang={props.lang} flush />
+            </div>
+          </div>
+        ))}
       </div>
 
       <div data-component="mobile">
-        <For each={mobileRows()}>
-          {(block) => (
-            <div data-component="diff-block" data-type={block.type}>
-              <For each={block.lines}>
-                {(line) => (
-                  <div data-diff-type={block.type === "removed" ? "removed" : block.type === "added" ? "added" : ""}>
-                    <ContentCode code={line} lang={props.lang} flush />
-                  </div>
-                )}
-              </For>
-            </div>
-          )}
-        </For>
+        {mobileRows.map((block) => (
+          <div data-component="diff-block" data-type={block.type}>
+            {block.lines.map((line) => (
+              <div data-diff-type={block.type === "removed" ? "removed" : block.type === "added" ? "added" : ""}>
+                <ContentCode code={line} lang={props.lang} flush />
+              </div>
+            ))}
+          </div>
+        ))}
       </div>
     </div>
   )

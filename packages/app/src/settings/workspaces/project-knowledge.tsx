@@ -1,182 +1,148 @@
-import { Button } from "@aicraft/ui/button"
-import { Icon } from "@aicraft/ui/icon"
-import { Switch } from "@aicraft/ui/switch"
-import { useMutation, useQuery } from "@tanstack/solid-query"
-import { For, Show, createMemo, type Component } from "solid-js"
-import type { KnowledgeInfo } from "@aicraft/client/promise"
-import { useLanguage } from "@/runtime/i18n/language"
-import { usePlatform } from "@/runtime/platform/platform"
-import { useServerSDK } from "@/runtime/server/client"
-import { showToast } from "@/shell/notifications/toast"
-import { SettingsRow } from "@/settings/row"
-import { useKnowledgeLibraries, type KnowledgeLibrary } from "@/knowledge/store"
-import { linkKnowledgeLibrary } from "@/knowledge/link"
-import { syncKnowledgeLibrary } from "@/knowledge/sync"
+/** @jsxImportSource react */
+import { Button } from "@aicraft/ui/button";
+import { Icon } from "@aicraft/ui/icon";
+import { Switch } from "@aicraft/ui/switch";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMemo } from "react";
+import { Component } from "@aicraft/ui/react";
+import type { KnowledgeInfo } from "@aicraft/client/promise";
+import { useLanguage } from "@/runtime/i18n/language";
+import { usePlatform } from "@/runtime/platform/platform";
+import { useServerSDK } from "@/runtime/server/client";
+import { showToast } from "@/shell/notifications/toast";
+import { SettingsRow } from "@/settings/row";
+import { useKnowledgeLibraries, type KnowledgeLibrary } from "@/knowledge/store";
+import { linkKnowledgeLibrary } from "@/knowledge/link";
+import { syncKnowledgeLibrary } from "@/knowledge/sync";
 
 /**
  * Libraries are local to the app, while indexing and retrieval happen on the server, so linking one
  * copies its text first. Only the knowledge agent reads them; the main conversation never does.
  */
-export const ProjectKnowledge: Component<{ projectID: string }> = (props) => {
-  const language = useLanguage()
-  const platform = usePlatform()
-  const sdk = useServerSDK()
-  const libraries = useKnowledgeLibraries()
-  const desktop = () => platform.platform === "desktop"
-
+export const ProjectKnowledge: Component<{
+  projectID: string;
+}> = props => {
+  const language = useLanguage();
+  const platform = usePlatform();
+  const sdk = useServerSDK();
+  const libraries = useKnowledgeLibraries();
+  const desktop = () => platform.platform === "desktop";
   const queried = useQuery(() => ({
     queryKey: [sdk.scope, "settings-project-knowledge", props.projectID],
     enabled: sdk.connection.status() === "connected",
-    queryFn: () => sdk.api.experimental["server.knowledge"].assigned({ projectID: props.projectID }),
+    queryFn: () => sdk.api.experimental["server.knowledge"].assigned({
+      projectID: props.projectID
+    }),
     // Indexing finishes in the background, so poll while a server copy is still being built.
-    refetchInterval: (query) => (query.state.data?.some((row) => row.status === "indexing") ? 3_000 : false),
-  }))
-
-  const assigned = createMemo(() => {
-    const rows = queried.data ?? []
-
-    return new Map(rows.map((row) => [row.id, row]))
-  })
-
-  const formatIndexedAt = (at: number) =>
-    new Intl.DateTimeFormat(language.intl(), { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(
-      at,
-    )
-
-  const describe = (library: KnowledgeLibrary, info: KnowledgeInfo | undefined) => (
-    <div class="project-settings-knowledge-meta">
-      <span>{language.plural("knowledge.files", library.files.length, { count: library.files.length })}</span>
-      <Show when={info}>
-        {(row) => (
-          <>
-            <span>{language.t(`project.settings.knowledge.status.${row().status}`)}</span>
-            <Show when={row().model}>
-              {(model) => (
-                <span>{language.t("project.settings.knowledge.model", { model: model() })}</span>
-              )}
-            </Show>
-            <Show when={row().indexedAt}>
-              {(at) => (
-                <span>
-                  {language.t("project.settings.knowledge.indexedAt", { time: formatIndexedAt(at()) })}
-                </span>
-              )}
-            </Show>
-          </>
-        )}
-      </Show>
-    </div>
-  )
-
-  const failed = (title: string) => (error: Error) =>
-    showToast({
-      variant: "error",
-      title,
-      description: error.message,
-    })
-
+    refetchInterval: query => query.state.data?.some(row => row.status === "indexing") ? 3_000 : false
+  }));
+  const assigned = useMemo(() => {
+    const rows = queried.data ?? [];
+    return new Map(rows.map(row => [row.id, row]));
+  }, []);
+  const formatIndexedAt = (at: number) => new Intl.DateTimeFormat(language.intl(), {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit"
+  }).format(at);
+  const describe = (library: KnowledgeLibrary, info: KnowledgeInfo | undefined) => <div className="project-settings-knowledge-meta">
+      <span>{language.plural("knowledge.files", library.files.length, {
+        count: library.files.length
+      })}</span>
+      {info && <>
+            <span>{language.t(`project.settings.knowledge.status.${info.status}`)}</span>
+            {info.model && <span>{language.t("project.settings.knowledge.model", {
+          info.model: info.model
+        })}</span>}
+            {info.indexedAt && <span>
+                  {language.t("project.settings.knowledge.indexedAt", {
+          time: formatIndexedAt(info.indexedAt)
+        })}
+                </span>}
+          </>}
+    </div>;
+  const failed = (title: string) => (error: Error) => showToast({
+    variant: "error",
+    title,
+    description: error.message
+  });
   const toggle = useMutation(() => ({
-    mutationFn: async (input: { library: KnowledgeLibrary; enabled: boolean }) => {
+    mutationFn: async (input: {
+      library: KnowledgeLibrary;
+      enabled: boolean;
+    }) => {
       if (!input.enabled) {
         await sdk.api.experimental["server.knowledge"].unassign({
           projectID: props.projectID,
-          libraryID: input.library.id,
-        })
-
-        return
+          libraryID: input.library.id
+        });
+        return;
       }
-
-      await linkKnowledgeLibrary({ api: sdk.api, platform, library: input.library, projectID: props.projectID })
+      await linkKnowledgeLibrary({
+        api: sdk.api,
+        platform,
+        library: input.library,
+        projectID: props.projectID
+      });
     },
     onSuccess: () => void queried.refetch(),
-    onError: failed(language.t("project.settings.knowledge.linkFailed")),
-  }))
-
+    onError: failed(language.t("project.settings.knowledge.linkFailed"))
+  }));
   const sync = useMutation(() => ({
-    mutationFn: (library: KnowledgeLibrary) => syncKnowledgeLibrary({ api: sdk.api, platform, library }),
+    mutationFn: (library: KnowledgeLibrary) => syncKnowledgeLibrary({
+      api: sdk.api,
+      platform,
+      library
+    }),
     onSuccess: () => void queried.refetch(),
-    onError: failed(language.t("project.settings.knowledge.syncFailed")),
-  }))
-
-  return (
-    <>
-      <Show
-        when={libraries.libraries().length > 0}
-        fallback={
-          <div class="project-settings-knowledge-empty">
-            <div class="project-settings-knowledge-empty-head">
-              <span class="project-settings-knowledge-empty-icon" aria-hidden="true">
-                <Icon name="file-document" />
-              </span>
-              <div class="project-settings-knowledge-empty-copy">
-                <span class="project-settings-knowledge-empty-title">
-                  {language.t("project.settings.knowledge.empty")}
-                </span>
-                <span class="project-settings-knowledge-description">
-                  {language.t("project.settings.knowledge.empty.hint")}
-                </span>
-              </div>
-            </div>
-          </div>
-        }
-      >
-        <Show
-          when={!(queried.isError && sdk.connection.status() === "connected")}
-          fallback={
-            <div class="project-settings-knowledge-empty" role="status">
-              <span class="project-settings-knowledge-description">
+    onError: failed(language.t("project.settings.knowledge.syncFailed"))
+  }));
+  return <>
+      {libraries.libraries().length > 0 ? !(queried.isError && sdk.connection.status() === "connected") ? libraries.libraries().map(library => {
+      const info = () => assigned.get(library.id);
+      const pending = () => toggle.isPending && toggle.variables?.library.id === library.id;
+      const syncing = () => sync.isPending && sync.variables?.id === library.id;
+      return <SettingsRow title={library.name} description={describe(library, info())} align="start">
+                  <div className="project-settings-knowledge-actions">
+                    {info() && desktop() && <Button variant="ghost-muted" size="small" disabled={sync.isPending} onClick={() => sync.mutate(library)}>
+                        {language.t(syncing() ? "project.settings.knowledge.syncing" : "project.settings.knowledge.sync")}
+                      </Button>}
+                    <Switch checked={Boolean(info())} disabled={pending() || sync.isPending || !info() && (!desktop() || library.files.length === 0)} hideLabel onChange={enabled => toggle.mutate({
+            library,
+            enabled
+          })}>
+                      {library.name}
+                    </Switch>
+                  </div>
+                </SettingsRow>;
+    }) : <div className="project-settings-knowledge-empty" role="status">
+              <span className="project-settings-knowledge-description">
                 {language.t("project.settings.knowledge.loadFailed")}
               </span>
               <Button variant="ghost-muted" onClick={() => void queried.refetch()}>
                 {language.t("common.retry")}
               </Button>
+            </div> : <div className="project-settings-knowledge-empty">
+            <div className="project-settings-knowledge-empty-head">
+              <span className="project-settings-knowledge-empty-icon" aria-hidden="true">
+                <Icon name="file-document" />
+              </span>
+              <div className="project-settings-knowledge-empty-copy">
+                <span className="project-settings-knowledge-empty-title">
+                  {language.t("project.settings.knowledge.empty")}
+                </span>
+                <span className="project-settings-knowledge-description">
+                  {language.t("project.settings.knowledge.empty.hint")}
+                </span>
+              </div>
             </div>
-          }
-        >
-          <For each={libraries.libraries()}>
-            {(library) => {
-              const info = () => assigned().get(library.id)
-              const pending = () => toggle.isPending && toggle.variables?.library.id === library.id
-              const syncing = () => sync.isPending && sync.variables?.id === library.id
+          </div>}
 
-              return (
-                <SettingsRow title={library.name} description={describe(library, info())} align="start">
-                  <div class="project-settings-knowledge-actions">
-                    <Show when={info() && desktop()}>
-                      <Button
-                        variant="ghost-muted"
-                        size="small"
-                        disabled={sync.isPending}
-                        onClick={() => sync.mutate(library)}
-                      >
-                        {language.t(
-                          syncing() ? "project.settings.knowledge.syncing" : "project.settings.knowledge.sync",
-                        )}
-                      </Button>
-                    </Show>
-                    <Switch
-                      checked={Boolean(info())}
-                      disabled={pending() || sync.isPending || (!info() && (!desktop() || library.files.length === 0))}
-                      hideLabel
-                      onChange={(enabled) => toggle.mutate({ library, enabled })}
-                    >
-                      {library.name}
-                    </Switch>
-                  </div>
-                </SettingsRow>
-              )
-            }}
-          </For>
-        </Show>
-      </Show>
-
-      <Show when={!desktop()}>
-        <div class="project-settings-knowledge-empty">
-          <span class="project-settings-knowledge-description">
+      {!desktop() && <div className="project-settings-knowledge-empty">
+          <span className="project-settings-knowledge-description">
             {language.t("project.settings.knowledge.desktopOnly")}
           </span>
-        </div>
-      </Show>
-    </>
-  )
-}
+        </div>}
+    </>;
+};

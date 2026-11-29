@@ -1,8 +1,9 @@
+/** @jsxImportSource react */
 import { ImagePreview } from "@aicraft/ui/image-preview"
 import { useDialog } from "@aicraft/ui/context/dialog"
 import type { ReferenceInfo } from "@aicraft/client/promise"
 import type { Links, MountedSession } from "@aicraft/aix/gui"
-import { createComponent, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js"
+import { useEffect, useMemo } from "react"
 import { Predicate } from "effect"
 import type { ComposerSuggestion } from "./types"
 import { createComposerEditor, createComposerEditorState, type ComposerEditorModel } from "./editor/interaction"
@@ -35,36 +36,31 @@ import { createComposerSubmit } from "./submit"
 import { composerSubmitView } from "./machine"
 import { useAttachmentDestination } from "./attachments/destination"
 import { parseClientSlashCommand } from "./client-slash-command"
-
 export type ComposerModel = ComposerEditorModel & {
   readonly model: ComposerControls["model"]
 }
-
 const sendFailedTitle = {
   shell: "prompt.toast.shellSendFailed.title",
   command: "prompt.toast.commandSendFailed.title",
   prompt: "prompt.toast.promptSendFailed.title",
 } as const
-
 const agentIcon = (name: string) => {
   if (name === "build") return "outline-console"
-
   if (name === "plan") return "outline-text"
-
   return undefined
 }
-
 export function createComposerModel(
   adapter: ComposerAdapter,
-  options?: { queue?: ComposerQueue; sessionID?: string },
+  options?: {
+    queue?: ComposerQueue
+    sessionID?: string
+  },
 ): ComposerModel {
   const sdk = useWorkspaceLocation()
   const data = useData()
   const server = useServer()
-
   const available = () =>
     server.conn.type !== "plugin" || !server.conn.managed || server.ctx.sdk.connection.status() === "connected"
-
   const files = useFile()
   const links = usePluginHost().links
   const plugins = usePluginAttachment()
@@ -77,7 +73,7 @@ export function createComposerModel(
   const tabs = useTabs()
   const prompt = adapter.state
   // Editor actions write the captured store directly, rather than going through the context methods.
-  createEffect(
+  useEffect(
     on(
       () => prompt.context.items(),
       (items) => prompt.quoteSource.retain(items.map((item) => item.key)),
@@ -87,90 +83,101 @@ export function createComposerModel(
   // A path attachment's image is read through the server, which can see both local and uploaded paths.
   const pathImages = new Map<string, Promise<string | undefined>>()
   const pathImageReads = new AbortController()
-  onCleanup(() => {
-    abort(pathImageReads)
-    pathImages.forEach((url) => void url.then((value) => value && URL.revokeObjectURL(value)))
-  })
-
+  useEffect(() => {
+    return () => {
+      abort(pathImageReads)
+      pathImages.forEach((url) => void url.then((value) => value && URL.revokeObjectURL(value)))
+    }
+  }, [])
   const interaction = createComposerEditorState(prompt.mode.current())
-  createEffect(
+  useEffect(
     on(
       () => (adapter.ready() ? prompt.mode.current() : undefined),
       (mode) => {
         if (!mode) return
         // Project external draft changes without another mode write clearing restored retry metadata.
-        interaction[1](mode === "shell" ? { mode, popover: { type: "closed" } } : { mode })
+        interaction[1](
+          mode === "shell"
+            ? {
+                mode,
+                popover: {
+                  type: "closed",
+                },
+              }
+            : {
+                mode,
+              },
+        )
       },
     ),
   )
   const mode = () => interaction[0].mode
-  const history = createComposerHistory({ directory: sdk().directory, sessionID: options?.sessionID })
-
-  const recent = createMemo(() => {
+  const history = createComposerHistory({
+    directory: sdk().directory,
+    sessionID: options?.sessionID,
+  })
+  const recent = useMemo(() => {
     const all = plugins.files.opened()
     const active = plugins.files.active()
-
     return active ? [active, ...all.filter((path) => path !== active)] : all
-  })
-
-  const attachments = createMemo(() => prompt.current().filter(isAttachment))
+  }, [])
+  const attachments = useMemo(() => prompt.current().filter(isAttachment), [])
 
   // The debug replay flag lives on the Session's metadata, so the control reads the same durable state the
   // runner does and a reload keeps it (see `SessionMetadata.REPLAY_REASONING_KEY`).
-  const replayReasoning = createMemo(() => {
+  const replayReasoning = useMemo(() => {
     if (adapter.kind !== "active-session") return false
-
     return Session.replayReasoning(data.session.get(adapter.session().id)?.metadata)
-  })
-
-  const commentCount = createMemo(() => {
+  }, [])
+  const commentCount = useMemo(() => {
     if (mode() === "shell") return 0
-
     return prompt.context.items().filter(isCommentItem).length
-  })
-
-  const blank = createMemo(() => {
+  }, [])
+  const blank = useMemo(() => {
     const text = prompt
       .current()
       .map((part) => ("content" in part ? part.content : ""))
       .join("")
-
-    return text.trim().length === 0 && attachments().length === 0 && commentCount() === 0
-  })
-
-  const stopping = createMemo(() => adapter.working() && blank())
-
+    return text.trim().length === 0 && attachments.length === 0 && commentCount === 0
+  }, [attachments, commentCount])
+  const stopping = useMemo(() => adapter.working() && blank, [blank])
   const placeholder = () => {
-    if (mode() === "shell") return language.t("prompt.placeholder.shell", { example: "git status" })
-
+    if (mode() === "shell")
+      return language.t("prompt.placeholder.shell", {
+        example: "git status",
+      })
     if (adapter.working() || (options?.queue?.count() ?? 0) > 0)
-      return language.t("ui.promptInput.placeholder.followUp", { slash: "/", at: "@" })
-
-    return language.t("ui.promptInput.placeholder.normal", { slash: "/", at: "@" })
+      return language.t("ui.promptInput.placeholder.followUp", {
+        slash: "/",
+        at: "@",
+      })
+    return language.t("ui.promptInput.placeholder.normal", {
+      slash: "/",
+      at: "@",
+    })
   }
-
   const historyComments = () => {
     const byID = new Map(comments.all().map((item) => [`${item.file}\n${item.id}`, item] as const))
-
     return prompt.context.items().flatMap((item) => {
       const comment = item.comment?.trim()
-
       if (!comment || item.type !== "file") return []
       const selection = item.commentID ? byID.get(`${item.path}\n${item.commentID}`)?.selection : undefined
-
       const nextSelection =
         selection ??
         (item.selection
-          ? ({ start: item.selection.startLine, end: item.selection.endLine } satisfies SelectedLineRange)
+          ? ({
+              start: item.selection.startLine,
+              end: item.selection.endLine,
+            } satisfies SelectedLineRange)
           : undefined)
-
       if (!nextSelection) return []
-
       return [
         {
           id: item.commentID ?? item.key,
           path: item.path,
-          selection: { ...nextSelection },
+          selection: {
+            ...nextSelection,
+          },
           comment,
           time: item.commentID ? (byID.get(`${item.path}\n${item.commentID}`)?.time ?? Date.now()) : Date.now(),
           origin: item.commentOrigin,
@@ -179,13 +186,14 @@ export function createComposerModel(
       ]
     })
   }
-
   const restoreHistoryComments = (items: PromptHistoryComment[]) => {
     comments.replace(
       items.map((item) => ({
         id: item.id,
         file: item.path,
-        selection: { ...item.selection },
+        selection: {
+          ...item.selection,
+        },
         comment: item.comment,
         time: item.time,
       })),
@@ -204,50 +212,72 @@ export function createComposerModel(
       })),
     ])
   }
-
   const referenceDescription = (reference: ReferenceInfo) =>
     reference.source.type === "git" ? reference.source.repository : reference.source.path
-
-  const references = createMemo(() =>
-    (data.location.reference.list({ directory: sdk().directory }) ?? [])
-      .filter((reference) => !reference.hidden)
-      .map((reference) => ({
-        id: `reference:${reference.name}`,
-        kind: "reference" as const,
-        label: `@${reference.name}`,
-        path: reference.path,
-        description: reference.description ?? referenceDescription(reference),
-        mention: {
-          type: "file" as const,
+  const references = useMemo(
+    () =>
+      (
+        data.location.reference.list({
+          directory: sdk().directory,
+        }) ?? []
+      )
+        .filter((reference) => !reference.hidden)
+        .map((reference) => ({
+          id: `reference:${reference.name}`,
+          kind: "reference" as const,
+          label: `@${reference.name}`,
           path: reference.path,
-          content: `@${reference.name}`,
-          start: 0,
-          end: 0,
-          mime: "application/x-directory",
-          filename: reference.name,
-        },
-      })),
+          description: reference.description ?? referenceDescription(reference),
+          mention: {
+            type: "file" as const,
+            path: reference.path,
+            content: `@${reference.name}`,
+            start: 0,
+            end: 0,
+            mime: "application/x-directory",
+            filename: reference.name,
+          },
+        })),
+    [],
   )
-
-  const skills = createMemo(() => data.location.skill.list({ directory: sdk().directory }) ?? [])
-
+  const skills = useMemo(
+    () =>
+      data.location.skill.list({
+        directory: sdk().directory,
+      }) ?? [],
+    [],
+  )
   let sessionSearch: string | undefined
   const [sessionSearched, setSessionSearched] = createSignal<string>()
-
   const sessions = createServerSessionEntries({
     server: server.key,
     known: createKnownServerSessions(() => server.ctx),
     projects: server.ctx.projects.list,
     load: async (search, signal) => {
-      const page = await serverSDK.api.session.list({ subagent: false, search, archived: false, limit: 50 }, { signal })
+      const page = await serverSDK.api.session.list(
+        {
+          subagent: false,
+          search,
+          archived: false,
+          limit: 50,
+        },
+        {
+          signal,
+        },
+      )
       page.data.forEach(data.session.remember)
-
       return page
     },
     get: async (sessionID, signal) => {
-      const session = await serverSDK.api.session.get({ sessionID }, { signal })
+      const session = await serverSDK.api.session.get(
+        {
+          sessionID,
+        },
+        {
+          signal,
+        },
+      )
       data.session.remember(session)
-
       return session
     },
     untitled: () => language.t("command.session.new"),
@@ -255,92 +285,124 @@ export function createComposerModel(
     recentCategory: () => language.t("palette.group.recentSessions"),
     recentLimit: Number.POSITIVE_INFINITY,
   })
-
-  const context = createMemo<ComposerSuggestion[]>(() => [
-    ...references(),
-    ...skills().map((skill) => ({
-      id: `skill:${skill.id}`,
-      kind: "skill" as const,
-      label: `@${skill.id}`,
-      description: skill.description,
-      mention: {
-        type: "skill" as const,
-        id: Skill.ID.make(skill.id),
-        name: Skill.Name.make(skill.name),
-        content: `@${skill.id}`,
-        start: 0,
-        end: 0,
-      },
-    })),
-    ...adapter
-      .controls()
-      .agents.available.filter((agent) => !agent.hidden && agent.mode !== "primary")
-      .map((agent) => ({
-        id: `agent:${agent.name}`,
-        kind: "agent" as const,
-        label: `@${agent.name}`,
-        mention: { type: "agent" as const, name: agent.name, content: `@${agent.name}`, start: 0, end: 0 },
+  const context = useMemo(
+    () => [
+      ...references,
+      ...skills.map((skill) => ({
+        id: `skill:${skill.id}`,
+        kind: "skill" as const,
+        label: `@${skill.id}`,
+        description: skill.description,
+        mention: {
+          type: "skill" as const,
+          id: Skill.ID.make(skill.id),
+          name: Skill.Name.make(skill.name),
+          content: `@${skill.id}`,
+          start: 0,
+          end: 0,
+        },
       })),
-    ...recent().map((path) => ({
-      id: `file:${path}`,
-      kind: "file" as const,
-      label: path,
-      path,
-      recent: true,
-      mention: { type: "file" as const, path, content: `@${path}`, start: 0, end: 0 },
-    })),
-  ])
-
-  const slashCommands = createMemo(() => [
-    ...(data.location.command.list({ directory: sdk().directory }) ?? []).map((item) => ({
-      id: `custom.${item.name}`,
-      trigger: item.name,
-      title: item.name,
-      description: item.description,
-      type: "custom" as const,
-    })),
-    ...command.options
-      .filter((item) => !item.disabled && !item.id.startsWith("suggested.") && item.slash)
-      .map((item) => ({
+      ...adapter
+        .controls()
+        .agents.available.filter((agent) => !agent.hidden && agent.mode !== "primary")
+        .map((agent) => ({
+          id: `agent:${agent.name}`,
+          kind: "agent" as const,
+          label: `@${agent.name}`,
+          mention: {
+            type: "agent" as const,
+            name: agent.name,
+            content: `@${agent.name}`,
+            start: 0,
+            end: 0,
+          },
+        })),
+      ...recent.map((path) => ({
+        id: `file:${path}`,
+        kind: "file" as const,
+        label: path,
+        path,
+        recent: true,
+        mention: {
+          type: "file" as const,
+          path,
+          content: `@${path}`,
+          start: 0,
+          end: 0,
+        },
+      })),
+    ],
+    [references, skills, recent],
+  )
+  const slashCommands = useMemo(
+    () => [
+      ...(
+        data.location.command.list({
+          directory: sdk().directory,
+        }) ?? []
+      ).map((item) => ({
+        id: `custom.${item.name}`,
+        trigger: item.name,
+        title: item.name,
+        description: item.description,
+        type: "custom" as const,
+      })),
+      ...command.options
+        .filter((item) => !item.disabled && !item.id.startsWith("suggested.") && item.slash)
+        .map((item) => ({
+          id: item.id,
+          trigger: item.slash!,
+          title: item.title,
+          description: item.description,
+          arguments: item.slashArguments,
+          type: "builtin" as const,
+        })),
+    ],
+    [],
+  )
+  const commands = useMemo(
+    () => [
+      ...slashCommands.map((item) => ({
         id: item.id,
-        trigger: item.slash!,
+        kind: "command" as const,
+        label: `/${item.trigger}`,
+        trigger: item.trigger,
         title: item.title,
         description: item.description,
-        arguments: item.slashArguments,
-        type: "builtin" as const,
+        keybind: command.keybindParts(item.id),
       })),
-  ])
-
-  const commands = createMemo<ComposerSuggestion[]>(() => [
-    ...slashCommands().map((item) => ({
-      id: item.id,
-      kind: "command" as const,
-      label: `/${item.trigger}`,
-      trigger: item.trigger,
-      title: item.title,
-      description: item.description,
-      keybind: command.keybindParts(item.id),
-    })),
-  ])
-
-  const variants = createMemo(() => ["default", ...adapter.controls().model.selection.variant.list()])
-
+    ],
+    [slashCommands],
+  )
+  const variants = useMemo(() => ["default", ...adapter.controls().model.selection.variant.list()], [])
   const submission = createComposerSubmit({
     adapter,
     mode,
-    commands: () => data.location.command.list({ directory: sdk().directory }),
+    commands: () =>
+      data.location.command.list({
+        directory: sdk().directory,
+      }),
     editor: () => editor,
-    queueScroll: () => requestAnimationFrame(() => editor?.scrollIntoView({ block: "nearest" })),
+    queueScroll: () =>
+      requestAnimationFrame(() =>
+        editor?.scrollIntoView({
+          block: "nearest",
+        }),
+      ),
     addToHistory: (value, mode) => controller.addHistory(value, mode),
     removeFromHistory: (value, mode, comments) => history.remove(value, mode, mode === "shell" ? [] : comments),
     resetHistory: () => controller.resetHistory(),
-    setMode: (next) => controller.dispatch({ type: next === "shell" ? "mode.shell" : "mode.normal" }),
-    closePopover: () => controller.dispatch({ type: "popover.close" }),
+    setMode: (next) =>
+      controller.dispatch({
+        type: next === "shell" ? "mode.shell" : "mode.normal",
+      }),
+    closePopover: () =>
+      controller.dispatch({
+        type: "popover.close",
+      }),
     delivery: (alternate) => {
       const queue = options?.queue
-
       if (!queue) return "steer"
-
       return (alternate ? queue.alternate() : queue.delivery()) ?? "steer"
     },
     notify: {
@@ -349,7 +411,10 @@ export function createComposerModel(
           title: language.t("prompt.toast.modelAgentRequired.title"),
           description: language.t("prompt.toast.modelAgentRequired.description"),
         }),
-      unqueueable: () => showToast({ title: language.t("prompt.toast.unqueueable.title") }),
+      unqueueable: () =>
+        showToast({
+          title: language.t("prompt.toast.unqueueable.title"),
+        }),
       failed: (kind, error) =>
         showToast({
           title: language.t(sendFailedTitle[kind]),
@@ -365,8 +430,7 @@ export function createComposerModel(
       restore: restoreHistoryComments,
     },
     clientCommand: (text) => {
-      const selected = parseClientSlashCommand(slashCommands(), text)
-
+      const selected = parseClientSlashCommand(slashCommands, text)
       if (!selected) return
 
       // A command declines only keys, so a slash command's `false` means nothing more.
@@ -375,14 +439,16 @@ export function createComposerModel(
       }
     },
   })
-
-  const submitView = createMemo(() => composerSubmitView(submission.state()))
-
+  const submitView = useMemo(() => composerSubmitView(submission.state()), [])
   const controller = createComposerEditor({
     store: prompt.store,
     state: interaction,
     history: {
-      entries: (mode) => history.entries(mode).map((entry) => ({ prompt: entry.prompt, metadata: entry.comments })),
+      entries: (mode) =>
+        history.entries(mode).map((entry) => ({
+          prompt: entry.prompt,
+          metadata: entry.comments,
+        })),
       add: (value, mode) => history.add(value, mode, mode === "shell" ? [] : historyComments()),
       capture: historyComments,
       // SAFETY: `entries` stores each entry's comments as its metadata, and the editor restores only metadata it read there.
@@ -394,13 +460,11 @@ export function createComposerModel(
       if (interaction[0].popover.type !== "context") {
         // Closing aborts the search, so reopening on the same query must fetch again.
         sessionSearch = undefined
-
         return []
       }
 
       // The server narrows by the first word; the title match then needs the whole query.
       const search = firstWord(query)
-
       if (search !== sessionSearch) {
         sessionSearch = search
         void sessions.search(search).then(
@@ -408,28 +472,22 @@ export function createComposerModel(
           () => sessionSearch === search && setSessionSearched(search),
         )
       }
-
       const project = sdk().current?.project.id
-
       const open = new Set(
         tabs.store.flatMap((tab) => (tab.type === "session" && tab.server === server.key ? [tab.sessionId] : [])),
       )
-
       return sessions
         .items("")
         .flatMap((entry) => {
           if (adapter.kind === "active-session" && entry.sessionID === adapter.session().id) return []
           const mention = entry.sessionID && parseSessionMention(entry.sessionID)
-
           if (!mention) return []
           const local = !project || entry.project?.id === project || entry.directory === sdk().directory
 
           // A bare `@` offers this project's recent sessions; other projects appear once a title is typed.
           if (!query && !local) return []
           const rank = query ? rankSessionTitle(entry.title, query) : 0
-
           if (rank === undefined) return []
-
           const suggestion: ComposerSuggestion = {
             id: `session:${mention.id}`,
             kind: "session",
@@ -443,8 +501,15 @@ export function createComposerModel(
               end: 0,
             },
           }
-
-          return [{ suggestion, local, rank, open: open.has(mention.id), updated: entry.updated ?? 0 }]
+          return [
+            {
+              suggestion,
+              local,
+              rank,
+              open: open.has(mention.id),
+              updated: entry.updated ?? 0,
+            },
+          ]
         })
         .toSorted(
           (a, b) =>
@@ -456,68 +521,81 @@ export function createComposerModel(
         .slice(0, 5)
         .map((item) => item.suggestion)
     },
-    sessionsPending: (query) => sessionSearched() !== firstWord(query),
+    sessionsPending: (query) => sessionSearched !== firstWord(query),
     searchContextFiles: async (query, signal) =>
-      (await files.searchFilesAndDirectories(query, { signal })).map((path) => ({
+      (
+        await files.searchFilesAndDirectories(query, {
+          signal,
+        })
+      ).map((path) => ({
         id: `file:${path}`,
         kind: "file",
         label: path,
         path,
-        mention: { type: "file", path, content: `@${path}`, start: 0, end: 0 },
+        mention: {
+          type: "file",
+          path,
+          content: `@${path}`,
+          start: 0,
+          end: 0,
+        },
       })),
-    onQuoteComment: (item, comment) => prompt.context.updateComment(item.commentID, { comment }),
+    onQuoteComment: (item, comment) =>
+      prompt.context.updateComment(item.commentID, {
+        comment,
+      }),
     quoteComment: prompt.quoteComment,
     onContextRemove(item) {
       if (item.type === "file" && item.commentID) comments.remove(item.path, item.commentID)
     },
     openAttachment(attachment, origin) {
       void controller.previewAttachment(attachment).then((src) => {
-        if (src) dialog.show(() => createComponent(ImagePreview, { src, alt: attachment.filename, origin }))
+        if (src)
+          dialog.show(() =>
+            createComponent(ImagePreview, {
+              src,
+              alt: attachment.filename,
+              origin,
+            }),
+          )
       })
     },
     readImage(path) {
       const existing = pathImages.get(path)
-
       if (existing) return existing
-
       const url = readLocalImage(serverSDK.api, sdk().directory, path, pathImageReads.signal)
         .then((blob) => blob && URL.createObjectURL(blob))
         .catch(() => undefined)
-
       pathImages.set(path, url)
       // A failed read retries the next time the attachment shows.
       void url.then((value) => value || pathImages.delete(path))
-
       return url
     },
     openContext(key) {
       const item = controller.contextItem(key)
-
       if (item?.type === "note") {
         // The plugin that attached the note reveals its subject.
         const href = item.live?.href ?? item.href
-
-        if (href) links.open({ href, origin: item.origin, session: plugins.current() })
-
+        if (href)
+          links.open({
+            href,
+            origin: item.origin,
+            session: plugins.current(),
+          })
         return
       }
-
       if (item?.type === "file") openComment(item, links, plugins.current(), files, comments)
     },
     onEditor(element) {
       // SAFETY: the editor's only `setEditor` call passes its editable root, a `<div>` (`editor/editor.tsx`).
       editor = element as HTMLDivElement
-
       if (adapter.kind === "active-session") adapter.setEditor(editor)
     },
     onSuggestionSelect(item) {
       if (item.kind !== "command") return
-      const selected = slashCommands().find((entry) => entry.id === item.id)
-
+      const selected = slashCommands.find((entry) => entry.id === item.id)
       if (!selected || selected.type === "custom") return
-
       if (selected.arguments) return
-
       return () => command.trigger(selected.id, "slash")
     },
     attachments: {
@@ -525,7 +603,10 @@ export function createComposerModel(
       directory: () => sdk().directory,
       destination: useAttachmentDestination(adapter.controls),
       isDialogActive: () => !!dialog.active,
-      duplicate: () => showToast({ title: language.t("prompt.toast.attachmentDuplicate.title") }),
+      duplicate: () =>
+        showToast({
+          title: language.t("prompt.toast.attachmentDuplicate.title"),
+        }),
       onError: (error) =>
         showToast({
           variant: "error",
@@ -541,7 +622,6 @@ export function createComposerModel(
       placeholder,
       get agent() {
         const agents = adapter.controls().agents
-
         return agents.visible && agents.options.length > 0
           ? {
               options: () =>
@@ -559,8 +639,10 @@ export function createComposerModel(
       variant: {
         options: () => {
           const preview = adapter.controls().model.preview
-
-          return (preview ? ["default", ...preview.variants] : variants()).map((value) => ({ id: value, label: value }))
+          return (preview ? ["default", ...preview.variants] : variants).map((value) => ({
+            id: value,
+            label: value,
+          }))
         },
         current: () =>
           adapter.controls().model.preview?.variant ??
@@ -568,7 +650,6 @@ export function createComposerModel(
           "default",
         onSelect: (value) => {
           if (adapter.controls().model.loading) return
-
           adapter.controls().model.selection.variant.set(value === "default" ? undefined : value)
         },
         keybind: () => command.keybindParts("model.variant.cycle"),
@@ -578,7 +659,7 @@ export function createComposerModel(
       reasoningReplay:
         adapter.kind === "active-session"
           ? {
-              on: () => replayReasoning(),
+              on: () => replayReasoning,
               toggle: () => {
                 void adapter
                   .session()
@@ -586,7 +667,7 @@ export function createComposerModel(
                     sessionID: adapter.session().id,
                     metadata: {
                       ...(data.session.get(adapter.session().id)?.metadata ?? {}),
-                      [Session.REPLAY_REASONING_KEY]: !replayReasoning(),
+                      [Session.REPLAY_REASONING_KEY]: !replayReasoning,
                     },
                   })
                   .catch((error) =>
@@ -601,9 +682,9 @@ export function createComposerModel(
       submit: {
         available,
         stopping,
-        held: () => submitView().held,
-        busy: () => submitView().busy,
-        canSubmit: () => submitView().canSubmit,
+        held: () => submitView.held,
+        busy: () => submitView.busy,
+        canSubmit: () => submitView.canSubmit,
         working: adapter.working,
         queue: options?.queue,
         quote:
@@ -612,7 +693,7 @@ export function createComposerModel(
                 available: () =>
                   available() &&
                   !adapter.controls().model.loading &&
-                  submitView().canSubmit &&
+                  submitView.canSubmit &&
                   !options?.queue?.undoing(),
                 delivery: () => (adapter.working() ? (options?.queue?.alternate() ?? "steer") : undefined),
                 onSubmit: submission.submitQuote,
@@ -621,7 +702,6 @@ export function createComposerModel(
         onSubmit: (submitOptions) => {
           if (!available()) return
           const queue = options?.queue
-
           if (queue?.undoing()) return
 
           // Confirming an edit re-admits the queued prompt instead of sending
@@ -629,19 +709,17 @@ export function createComposerModel(
           // place; the alternate action sends it as a steer.
           if (queue?.editing()) {
             queue.confirmEdit(submitOptions?.alternate ? "steer" : "queue")
-
             return
           }
-
           void submission.submit(new Event("submit"), submitOptions)
         },
         onStop: () => void submission.stop(),
       },
     },
   })
-
-  Object.defineProperty(controller, "model", { get: () => adapter.controls().model })
-
+  Object.defineProperty(controller, "model", {
+    get: () => adapter.controls().model,
+  })
   command.register("composer-editor", () => [
     {
       id: "file.attach",
@@ -658,31 +736,37 @@ export function createComposerModel(
       category: language.t("command.category.session"),
       keybind: "mod+shift+x",
       onSelect: () =>
-        void controller.dispatch({ type: controller.state.mode === "normal" ? "mode.shell" : "mode.normal" }),
+        void controller.dispatch({
+          type: controller.state.mode === "normal" ? "mode.shell" : "mode.normal",
+        }),
     },
     {
       id: "prompt.mode.shell",
       title: language.t("command.prompt.mode.shell"),
       category: language.t("command.category.session"),
       disabled: controller.state.mode === "shell",
-      onSelect: () => void controller.dispatch({ type: "mode.shell" }),
+      onSelect: () =>
+        void controller.dispatch({
+          type: "mode.shell",
+        }),
     },
     {
       id: "prompt.mode.normal",
       title: language.t("command.prompt.mode.normal"),
       category: language.t("command.category.session"),
       disabled: controller.state.mode === "normal",
-      onSelect: () => void controller.dispatch({ type: "mode.normal" }),
+      onSelect: () =>
+        void controller.dispatch({
+          type: "mode.normal",
+        }),
     },
   ])
 
   // SAFETY: the `model` getter defined on the controller above completes `ComposerModel`.
   return controller as ComposerModel
 }
-
 function composerErrorMessage(language: ReturnType<typeof useLanguage>, cause: unknown) {
   if (Predicate.hasProperty(cause, "message") && Predicate.isString(cause.message)) return cause.message
-
   if (
     Predicate.hasProperty(cause, "data") &&
     Predicate.hasProperty(cause.data, "message") &&
@@ -690,41 +774,49 @@ function composerErrorMessage(language: ReturnType<typeof useLanguage>, cause: u
     cause.data.message
   )
     return cause.data.message
-
   return language.t("common.requestFailed")
 }
-
 function openComment(
-  item: { path: string; commentID?: string; commentOrigin?: "review" | "file" },
+  item: {
+    path: string
+    commentID?: string
+    commentOrigin?: "review" | "file"
+  },
   links: Links,
   session: MountedSession | undefined,
   files: ReturnType<typeof useFile>,
   comments: ReturnType<typeof useComments>,
 ) {
   if (!item.commentID) return
-  const focus = { file: item.path, id: item.commentID }
+  const focus = {
+    file: item.path,
+    id: item.commentID,
+  }
   comments.setActive(focus)
-
   const queueFocus = (attempts = 6) => {
     requestAnimationFrame(() => {
-      comments.setFocus({ ...focus })
-
+      comments.setFocus({
+        ...focus,
+      })
       if (attempts <= 0) return
       requestAnimationFrame(() => {
         const current = comments.focus()
-
         if (current?.file === focus.file && current.id === focus.id) queueFocus(attempts - 1)
       })
     })
   }
 
   // The plugin that owns the comment's origin reveals it (the review diff or a file tab), keeping the conversation.
-  links.open({ href: item.path, origin: item.commentOrigin, exact: true, background: true, session })
-
+  links.open({
+    href: item.path,
+    origin: item.commentOrigin,
+    exact: true,
+    background: true,
+    session,
+  })
   if (item.commentOrigin === "review") return queueFocus()
   void Promise.resolve(files.load(item.path)).finally(() => queueFocus())
 }
-
 function firstWord(query: string) {
   return query.toLowerCase().split(" ")[0] ?? ""
 }

@@ -1,3 +1,4 @@
+/** @jsxImportSource react */
 import type {
   ModelRef,
   SessionMessageAssistant,
@@ -8,14 +9,14 @@ import type {
   SessionStatus,
 } from "@aicraft/client/promise"
 import { Effect, Option, Predicate, Schema } from "effect"
-import { createComputed, createMemo, createSignal, mapArray, type Accessor } from "solid-js"
+import { useEffect, useMemo } from "react"
+import { Accessor } from "@aicraft/ui/react"
 import { currentToolFailed } from "../message/current-tool-state"
 import { TimelineRow, type PartGroup, type PartRef, type TimelineRowMap } from "./timeline-row"
 import { timelineCategory, timelineNoticePlacement, timelineNoticeRequired, type TimelineDetail } from "./detail"
 import {
   IDLE_TURN_PHASE,
   isInterruptedError,
-  sameTurnPhase,
   transitionTurnPhase,
   viewTurnPhase,
   type TurnErrorInfo,
@@ -23,44 +24,64 @@ import {
   type TurnPhaseEvent,
   type TurnThinkingPlacement,
 } from "./turn-phase-machine"
-
 export { TimelineRow, type PartGroup, type PartRef, type TimelineRowMap, type TurnPhase }
 
 // Callers that decide how a settled turn reads need the same interruption test the projection uses.
 export { isInterruptedError }
-
 export type ReasoningMode = "hidden" | "compact" | "full"
-
-type Notice = Exclude<SessionMessageInfo, { type: "user" | "assistant" | "shell" | "idle" }>
-
+type Notice = Exclude<
+  SessionMessageInfo,
+  {
+    type: "user" | "assistant" | "shell" | "idle"
+  }
+>
 type FailedIdle = SessionMessageIdle & {
   outcome: "failed"
   error: NonNullable<SessionMessageIdle["error"]>
 }
-
 type Entry =
-  | { type: "assistant"; message: SessionMessageAssistant }
-  | { type: "notice"; message: Notice }
-  | { type: "idle"; message: FailedIdle }
-  | { type: "diff"; message: SessionMessageIdle; from: string; files: string[]; stats: TimelineRow.TurnDiffStat[] }
-
+  | {
+      type: "assistant"
+      message: SessionMessageAssistant
+    }
+  | {
+      type: "notice"
+      message: Notice
+    }
+  | {
+      type: "idle"
+      message: FailedIdle
+    }
+  | {
+      type: "diff"
+      message: SessionMessageIdle
+      from: string
+      files: string[]
+      stats: TimelineRow.TurnDiffStat[]
+    }
 type Content = SessionMessageAssistant["content"][number]
-
-type GroupRow = Extract<TimelineRow.TimelineRow, { _tag: "AssistantPart" }>
-
-type PriorGroup = { index: number; row: GroupRow }
-
+type GroupRow = Extract<
+  TimelineRow.TimelineRow,
+  {
+    _tag: "AssistantPart"
+  }
+>
+type PriorGroup = {
+  index: number
+  row: GroupRow
+}
 const decodeJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown))
-
 const decodeString = Schema.decodeUnknownOption(Schema.String)
 
 // A field of the wrong type decodes as absent, so one bad field does not discard its neighbours.
 function lenient<S extends Schema.Top>(schema: S) {
   return Schema.optionalKey(schema.pipe(Schema.catchDecoding(() => Effect.succeedNone)))
 }
-
-const decodeLocalAgent = Schema.decodeUnknownOption(Schema.Struct({ agent: Schema.String }))
-
+const decodeLocalAgent = Schema.decodeUnknownOption(
+  Schema.Struct({
+    agent: Schema.String,
+  }),
+)
 const decodeLocalModel = Schema.decodeUnknownOption(
   Schema.Struct({
     model: Schema.Struct({
@@ -71,15 +92,19 @@ const decodeLocalModel = Schema.decodeUnknownOption(
     }),
   }),
 )
-
 const decodeErrorEnvelope = Schema.decodeUnknownOption(
-  Schema.Struct({ error: Schema.optionalKey(Schema.Unknown), message: lenient(Schema.String) }),
+  Schema.Struct({
+    error: Schema.optionalKey(Schema.Unknown),
+    message: lenient(Schema.String),
+  }),
 )
-
 const decodeErrorDetails = Schema.decodeUnknownOption(
-  Schema.Struct({ type: lenient(Schema.String), message: lenient(Schema.String), code: lenient(Schema.String) }),
+  Schema.Struct({
+    type: lenient(Schema.String),
+    message: lenient(Schema.String),
+    code: lenient(Schema.String),
+  }),
 )
-
 export type TimelineProjectionInput = {
   sessionMessages: SessionMessageInfo[]
   status: SessionStatus
@@ -92,10 +117,8 @@ export type TimelineProjectionInput = {
   turnDiffs?: boolean
   previousRows?: TimelineRow.TimelineRow[]
 }
-
 export function createTimelineProjection(input: TimelineProjectionInput) {
   const sessionMessageByID = new Map(input.sessionMessages.map((message) => [message.id, message] as const))
-
   const projection = Timeline.constructSessionMessageRows(
     input.sessionMessages,
     input.reasoningMode !== "hidden",
@@ -108,20 +131,16 @@ export function createTimelineProjection(input: TimelineProjectionInput) {
     input.queuedCompactionIDs,
     input.turnDiffs,
   )
-
   const rows = reuseTimelineRows(input.previousRows, projection.rows)
   const rowByKey = new Map(rows.map((row) => [TimelineRow.key(row), row] as const))
   const messageRowIndex = new Map<string, number>()
   const messageLastRowIndex = new Map<string, number>()
   const lastAssistantGroupKey = new Map<string, string>()
-
   rows.forEach((row, index) => {
     if (!messageRowIndex.has(row.userMessageID)) messageRowIndex.set(row.userMessageID, index)
     messageLastRowIndex.set(row.userMessageID, index)
-
     if (Predicate.isTagged(row, "AssistantPart")) lastAssistantGroupKey.set(row.userMessageID, row.group.key)
   })
-
   return {
     activeMessageID: projection.activeMessageID,
     turnPhaseByID: projection.turnPhaseByID,
@@ -137,7 +156,6 @@ export function createTimelineProjection(input: TimelineProjectionInput) {
     previousSelectionByID: indexPreviousSelection(input.sessionMessages),
   }
 }
-
 export function createReactiveTimelineProjection(input: {
   sessionMessages: Accessor<SessionMessageInfo[]>
   status: Accessor<SessionStatus>
@@ -150,13 +168,13 @@ export function createReactiveTimelineProjection(input: {
   /** Summarize each finished turn's changed files after it. */
   turnDiffs?: Accessor<boolean>
 }) {
-  const sessionMessageByID = createMemo(
+  const sessionMessageByID = useMemo(
     () => new Map(input.sessionMessages().map((message) => [message.id, message] as const)),
+    [],
   )
-
-  const userContextByID = createMemo(() => indexUserContext(input.sessionMessages()))
-  const previousSelectionByID = createMemo(() => indexPreviousSelection(input.sessionMessages()))
-  const assistantMessagesByParent = createMemo(() => indexAssistantMessages(input.sessionMessages()))
+  const userContextByID = useMemo(() => indexUserContext(input.sessionMessages()), [])
+  const previousSelectionByID = useMemo(() => indexPreviousSelection(input.sessionMessages()), [])
+  const assistantMessagesByParent = useMemo(() => indexAssistantMessages(input.sessionMessages()), [])
 
   // Row structure depends on the empty/non-empty boundary, not each text delta.
   // Keep the original content objects so row renderers still read live text.
@@ -172,78 +190,60 @@ export function createReactiveTimelineProjection(input: {
       // re-checked each of its thousands of sources to find nothing changed. A signal set from a computation
       // notifies only when visibility actually flips.
       const [visible, setVisible] = createSignal(false)
-      createComputed(() => setVisible(!!content.text.trim()))
-
+      useEffect(() => setVisible(!!content.text.trim()), [])
       return [content, visible] as const
     },
   )
-
-  const textVisible = createMemo(() => new Map<Content, Accessor<boolean>>(textParts()))
-
-  const projection = createMemo(() =>
-    Timeline.constructSessionMessageRows(
-      input.sessionMessages(),
-      input.reasoningMode() !== "hidden",
-      input.status(),
-      input.pendingInputIDs?.(),
-      input.shellToolDefaultOpen?.() ?? false,
-      input.editToolDefaultOpen?.() ?? false,
-      (content, showReasoning, detail) =>
-        content.type === "tool"
-          ? renderable(content, showReasoning, detail)
-          : (content.type === "text" || (detail ? detail.thinking.placement !== "hidden" : showReasoning)) &&
-            textVisible().get(content)!(),
-      input.timelineDetail?.(),
-      input.queuedCompactionIDs?.(),
-      input.turnDiffs?.(),
-    ),
+  const textVisible = useMemo(() => new Map<Content, Accessor<boolean>>(textParts()), [])
+  const projection = useMemo(
+    () =>
+      Timeline.constructSessionMessageRows(
+        input.sessionMessages(),
+        input.reasoningMode() !== "hidden",
+        input.status(),
+        input.pendingInputIDs?.(),
+        input.shellToolDefaultOpen?.() ?? false,
+        input.editToolDefaultOpen?.() ?? false,
+        (content, showReasoning, detail) =>
+          content.type === "tool"
+            ? renderable(content, showReasoning, detail)
+            : (content.type === "text" || (detail ? detail.thinking.placement !== "hidden" : showReasoning)) &&
+              textVisible.get(content)!(),
+        input.timelineDetail?.(),
+        input.queuedCompactionIDs?.(),
+        input.turnDiffs?.(),
+      ),
+    [textVisible],
   )
-
-  const activeMessageID = createMemo(() => projection().activeMessageID)
+  const activeMessageID = useMemo(() => projection.activeMessageID, [projection])
 
   // Rows read their turn's phase, so a recomputed projection that leaves every phase as it was notifies none of them.
-  const turnPhaseByID = createMemo(() => projection().turnPhaseByID, undefined, {
-    equals: (previous, next) =>
-      previous.size === next.size &&
-      [...next].every(([id, phase]) => {
-        const prior = previous.get(id)
-
-        return !!prior && sameTurnPhase(prior, phase)
-      }),
-  })
-
-  const rows = createMemo((previous: TimelineRow.TimelineRow[] | undefined) =>
-    reuseTimelineRows(previous, projection().rows),
+  const turnPhaseByID = useMemo(() => projection.turnPhaseByID, [projection])
+  const rows = useMemo(
+    (previous: TimelineRow.TimelineRow[] | undefined) => reuseTimelineRows(previous, projection.rows),
+    [projection],
   )
-
-  const rowByKey = createMemo(() => new Map(rows().map((row) => [TimelineRow.key(row), row] as const)))
-
-  const messageRowIndex = createMemo(() => {
+  const rowByKey = useMemo(() => new Map(rows.map((row) => [TimelineRow.key(row), row] as const)), [rows])
+  const messageRowIndex = useMemo(() => {
     const result = new Map<string, number>()
-    rows().forEach((row, index) => {
+    rows.forEach((row, index) => {
       if (result.has(row.userMessageID)) return
       result.set(row.userMessageID, index)
     })
-
     return result
-  })
-
-  const messageLastRowIndex = createMemo(() => {
+  }, [rows])
+  const messageLastRowIndex = useMemo(() => {
     const result = new Map<string, number>()
-    rows().forEach((row, index) => result.set(row.userMessageID, index))
-
+    rows.forEach((row, index) => result.set(row.userMessageID, index))
     return result
-  })
-
-  const lastAssistantGroupKey = createMemo(() => {
+  }, [rows])
+  const lastAssistantGroupKey = useMemo(() => {
     const result = new Map<string, string>()
-    rows().forEach((row) => {
+    rows.forEach((row) => {
       if (Predicate.isTagged(row, "AssistantPart")) result.set(row.userMessageID, row.group.key)
     })
-
     return result
-  })
-
+  }, [rows])
   return {
     activeMessageID,
     turnPhaseByID,
@@ -259,7 +259,6 @@ export function createReactiveTimelineProjection(input: {
     previousSelectionByID,
   }
 }
-
 export namespace Timeline {
   export function constructSessionMessageRows(
     messages: SessionMessageInfo[],
@@ -275,12 +274,13 @@ export namespace Timeline {
   ) {
     type Turn = {
       id: string
-      time: { created: number }
+      time: {
+        created: number
+      }
       user?: SessionMessageUser
       shell?: SessionMessageShell
       entries: Entry[]
     }
-
     const turns: Turn[] = []
     const turnByUserID = new Map<string, Turn>()
     const leading: Notice[] = []
@@ -288,37 +288,57 @@ export namespace Timeline {
 
     // Everything since the last idle marker is one turn, including prompts steered in meanwhile.
     let execution:
-      | { opener: string; turn: Turn; files: Set<string>; stats: Map<string, TimelineRow.TurnDiffStat> }
+      | {
+          opener: string
+          turn: Turn
+          files: Set<string>
+          stats: Map<string, TimelineRow.TurnDiffStat>
+        }
       | undefined
-
     messages.forEach((message) => {
       if (isNotice(message)) {
         if (current && backgroundWakeNotice(message, pendingInputIDs) && turnHasWork(current)) {
-          const turn: Turn = { id: message.id, time: message.time, entries: [{ type: "notice", message }] }
+          const turn: Turn = {
+            id: message.id,
+            time: message.time,
+            entries: [
+              {
+                type: "notice",
+                message,
+              },
+            ],
+          }
           turns.push(turn)
           current = turn
-
           return
         }
-
-        if (current) current.entries.push({ type: "notice", message })
-
+        if (current)
+          current.entries.push({
+            type: "notice",
+            message,
+          })
         if (!current) leading.push(message)
-
         return
       }
-
       if (message.type === "shell") {
-        const turn: Turn = { id: message.id, time: message.time, shell: message, entries: [] }
+        const turn: Turn = {
+          id: message.id,
+          time: message.time,
+          shell: message,
+          entries: [],
+        }
         turns.push(turn)
         current = turn
-
         return
       }
-
       if (message.type === "user") {
         if (turnByUserID.has(message.id)) return
-        const turn: Turn = { id: message.id, time: message.time, user: message, entries: [] }
+        const turn: Turn = {
+          id: message.id,
+          time: message.time,
+          user: message,
+          entries: [],
+        }
         turns.push(turn)
         turnByUserID.set(message.id, turn)
         current = turn
@@ -331,10 +351,8 @@ export namespace Timeline {
             files: execution?.files ?? new Set(),
             stats: execution?.stats ?? new Map(),
           }
-
         return
       }
-
       if (message.type === "idle") {
         appendIdle(message)
 
@@ -349,10 +367,8 @@ export namespace Timeline {
             stats: [...execution.stats.values()].sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : 0)),
           })
         execution = undefined
-
         return
       }
-
       if (message.type !== "assistant") return
       message.snapshot?.files?.forEach((file) => execution?.files.add(file))
       // Change counts sum across steps; the last step's status and binary flag describe the settled file.
@@ -366,35 +382,41 @@ export namespace Timeline {
           additions: (prior?.additions ?? 0) + stat.additions,
           deletions: (prior?.deletions ?? 0) + stat.deletions,
         }
-
         if (stat.binary) merged.binary = true
-
         execution.stats.set(stat.file, merged)
       })
       const existing = current?.user ? current : undefined
-
       if (existing?.user) {
-        existing.entries.push({ type: "assistant", message })
+        existing.entries.push({
+          type: "assistant",
+          message,
+        })
         current = existing
-
         return
       }
-
       if (current && !current.user && !current.shell) {
-        current.entries.push({ type: "assistant", message })
-
+        current.entries.push({
+          type: "assistant",
+          message,
+        })
         return
       }
-
-      const turn: Turn = { id: message.id, time: message.time, entries: [{ type: "assistant", message }] }
+      const turn: Turn = {
+        id: message.id,
+        time: message.time,
+        entries: [
+          {
+            type: "assistant",
+            message,
+          },
+        ],
+      }
       turns.push(turn)
       current = turn
     })
-
     function appendIdle(message: SessionMessageIdle) {
       if (!isFailedIdle(message)) return
       const last = current?.entries.at(-1)
-
       if (
         last?.type === "notice" &&
         last.message.type === "compaction" &&
@@ -402,35 +424,37 @@ export namespace Timeline {
         !isInterruptedError(last.message.error)
       )
         return
-
       const lastStep = current?.entries.findLast((entry) => entry.type === "assistant" || entry.type === "idle")
-
       if (lastStep?.type === "assistant" && lastStep.message.error && !isInterruptedError(lastStep.message.error))
         return
-
       if (current && !current.shell) {
-        current.entries.push({ type: "idle", message })
-
+        current.entries.push({
+          type: "idle",
+          message,
+        })
         return
       }
-
-      const turn: Turn = { id: message.id, time: message.time, entries: [{ type: "idle", message }] }
+      const turn: Turn = {
+        id: message.id,
+        time: message.time,
+        entries: [
+          {
+            type: "idle",
+            message,
+          },
+        ],
+      }
       turns.push(turn)
       current = turn
     }
-
     const activeMessageID =
       turns.findLast((turn) => !pendingInputIDs?.has(turn.id) || turn.entries.some((entry) => entry.type === "idle"))
         ?.id ?? turns.at(-1)?.id
-
     const placement = detail ? detail.thinking.placement : showReasoning ? "separate" : "hidden"
-
     const turnPhaseByID = new Map(
       turns.map((turn) => [turn.id, turnPhase(turn.entries, turn.id === activeMessageID, status, placement)] as const),
     )
-
     const phaseOf = (turn: Turn) => turnPhaseByID.get(turn.id) ?? IDLE_TURN_PHASE
-
     const commentary = new Set(
       detail && detail.commentary.placement !== "separate"
         ? turns.flatMap((turn) =>
@@ -440,19 +464,14 @@ export namespace Timeline {
           )
         : [],
     )
-
     const visible = (content: Content, showReasoning: boolean, detail?: TimelineDetail) =>
       !(detail?.commentary.placement === "hidden" && commentary.has(content)) &&
       isRenderable(content, showReasoning, detail)
-
     const visibleNotice = (message: Notice) => !detail || timelineNoticePlacement(message, detail) !== "hidden"
-
     const visibleTurns = detail
       ? turns.filter((turn) => {
           if (turn.user) return true
-
           if (turn.shell && (detail.shell.placement !== "hidden" || shellFailed(turn.shell))) return true
-
           return turn.entries.some((entry) =>
             entry.type === "notice"
               ? visibleNotice(entry.message)
@@ -464,27 +483,46 @@ export namespace Timeline {
           )
         })
       : turns
-
     const rows: TimelineRow.TimelineRow[] = [
       ...leading.flatMap((message) =>
         visibleNotice(message)
-          ? [new TimelineRow.Notice({ userMessageID: turns[0]?.id ?? message.id, messageID: message.id })]
+          ? [
+              new TimelineRow.Notice({
+                userMessageID: turns[0]?.id ?? message.id,
+                messageID: message.id,
+              }),
+            ]
           : [],
       ),
       ...visibleTurns.flatMap((turn, index) => {
         if (turn.shell)
           return [
-            ...(index > 0 ? [new TimelineRow.TurnGap({ userMessageID: turn.id })] : []),
+            ...(index > 0
+              ? [
+                  new TimelineRow.TurnGap({
+                    userMessageID: turn.id,
+                  }),
+                ]
+              : []),
             ...(!detail || detail.shell.placement !== "hidden" || shellFailed(turn.shell)
-              ? [new TimelineRow.Shell({ userMessageID: turn.id, messageID: turn.shell.id })]
+              ? [
+                  new TimelineRow.Shell({
+                    userMessageID: turn.id,
+                    messageID: turn.shell.id,
+                  }),
+                ]
               : []),
             ...turn.entries.flatMap((entry) =>
               entry.type === "notice" && visibleNotice(entry.message)
-                ? [new TimelineRow.Notice({ userMessageID: turn.id, messageID: entry.message.id })]
+                ? [
+                    new TimelineRow.Notice({
+                      userMessageID: turn.id,
+                      messageID: entry.message.id,
+                    }),
+                  ]
                 : [],
             ),
           ]
-
         return constructMessageRows(
           turn.user,
           turn.id,
@@ -509,19 +547,25 @@ export namespace Timeline {
         pendingInputIDs?.has(row.userMessageID) ||
         (Predicate.isTagged(row, "Notice") && pendingInputIDs?.has(row.messageID)),
     )
-
     rows.splice(
       pendingAt < 0 ? rows.length : pendingAt,
       0,
       // Live status ends the work the model has seen, so it stays above everything still waiting for delivery.
       ...(status.type !== "idle" && activeMessageID && (pendingAt >= 0 || queuedCompactionIDs.length > 0)
-        ? [new TimelineRow.Activity({ userMessageID: activeMessageID })]
+        ? [
+            new TimelineRow.Activity({
+              userMessageID: activeMessageID,
+            }),
+          ]
         : []),
       ...queuedCompactionIDs.map(
-        (inboxID) => new TimelineRow.CompactionQueued({ userMessageID: activeMessageID ?? inboxID, inboxID }),
+        (inboxID) =>
+          new TimelineRow.CompactionQueued({
+            userMessageID: activeMessageID ?? inboxID,
+            inboxID,
+          }),
       ),
     )
-
     return {
       activeMessageID,
       turnPhaseByID,
@@ -543,7 +587,6 @@ export namespace Timeline {
         : rows,
     }
   }
-
   export function constructMessageRows(
     userMessage: SessionMessageUser | undefined,
     turnID: string,
@@ -565,11 +608,18 @@ export namespace Timeline {
     const compaction = entries.some((entry) => entry.type === "notice" && entry.message.type === "compaction")
     const view = viewTurnPhase(phase)
     const thinking = view.separateThinkingRef
-
-    if (previousUserMessage) rows.push(new TimelineRow.TurnGap({ userMessageID: turnID }))
-
-    if (userMessage) rows.push(new TimelineRow.UserMessage({ userMessageID: turnID }))
-
+    if (previousUserMessage)
+      rows.push(
+        new TimelineRow.TurnGap({
+          userMessageID: turnID,
+        }),
+      )
+    if (userMessage)
+      rows.push(
+        new TimelineRow.UserMessage({
+          userMessageID: turnID,
+        }),
+      )
     let assistantGroupIndex = 0
     let previousAssistantTool = false
 
@@ -583,20 +633,21 @@ export namespace Timeline {
               isRenderable(entry.content, showReasoning, detail) &&
               !(thinking?.messageID === message.id && thinking.partID === entry.id),
           )
-          .map((entry) => ({ messageID: message.id, messageIndex, partID: entry.id, content: entry.content })),
+          .map((entry) => ({
+            messageID: message.id,
+            messageIndex,
+            partID: entry.id,
+            content: entry.content,
+          })),
       )
-
       const interruptedAt = messages.findIndex((message) => isInterruptedError(message.error))
       const before = interruptedAt < 0 ? refs : refs.filter((ref) => ref.messageIndex <= interruptedAt)
       const after = interruptedAt < 0 ? [] : refs.filter((ref) => ref.messageIndex > interruptedAt)
-
       const appendGroups = (items: typeof refs) => {
         let offset = 0
-        groupContent(items, commentary, detail).forEach(
-          (group) => {
-            const tool = group.type !== "part" || items[offset]?.content.type !== "text"
+        groupContent(items, commentary, detail).forEach((group) => {
+          const tool = group.type !== "part" || items[offset]?.content.type !== "text"
           offset += group.type === "part" ? 1 : group.refs.length
-
           rows.push(
             new TimelineRow.AssistantPart({
               userMessageID: turnID,
@@ -609,22 +660,27 @@ export namespace Timeline {
           previousAssistantTool = tool
         })
       }
-
       appendGroups(before)
-
       if (interruptedAt >= 0) {
         if (!compaction && detail?.notices.placement !== "hidden")
-          rows.push(new TimelineRow.TurnDivider({ userMessageID: turnID }))
+          rows.push(
+            new TimelineRow.TurnDivider({
+              userMessageID: turnID,
+            }),
+          )
         appendGroups(after)
       }
-
       if (messages.at(-1) !== lastAssistant) return
 
       // The live reasoning row closes its own step, so notices that arrive meanwhile follow it.
-      if (thinking) rows.push(new TimelineRow.Thinking({ userMessageID: turnID, ref: thinking }))
-
+      if (thinking)
+        rows.push(
+          new TimelineRow.Thinking({
+            userMessageID: turnID,
+            ref: thinking,
+          }),
+        )
       if (lastStep?.type !== "assistant") return
-
       if (view.retry)
         rows.push(
           new TimelineRow.Retry({
@@ -634,24 +690,30 @@ export namespace Timeline {
             next: view.retry.next,
           }),
         )
-
-      if (view.error) rows.push(new TimelineRow.Error({ userMessageID: turnID, ...view.error }))
+      if (view.error)
+        rows.push(
+          new TimelineRow.Error({
+            userMessageID: turnID,
+            ...view.error,
+          }),
+        )
     }
-
     let assistantSegment: SessionMessageAssistant[] = []
     entries.forEach((entry) => {
       switch (entry.type) {
         case "assistant":
           assistantSegment.push(entry.message)
-
           return
         case "idle":
           appendAssistantSegment(assistantSegment)
           assistantSegment = []
-
           if (entry === lastStep && view.error)
-            rows.push(new TimelineRow.Error({ userMessageID: turnID, ...view.error }))
-
+            rows.push(
+              new TimelineRow.Error({
+                userMessageID: turnID,
+                ...view.error,
+              }),
+            )
           return
         case "diff":
           appendAssistantSegment(assistantSegment)
@@ -665,54 +727,58 @@ export namespace Timeline {
               stats: entry.stats,
             }),
           )
-
           return
         case "notice":
           if (detail && timelineNoticePlacement(entry.message, detail) === "hidden") return
           appendAssistantSegment(assistantSegment)
           assistantSegment = []
-          rows.push(new TimelineRow.Notice({ userMessageID: turnID, messageID: entry.message.id }))
+          rows.push(
+            new TimelineRow.Notice({
+              userMessageID: turnID,
+              messageID: entry.message.id,
+            }),
+          )
       }
     })
     appendAssistantSegment(assistantSegment)
-
     return rows
   }
-
   export function resolveContent(message: SessionMessageInfo | undefined, partID: string): Content | undefined {
     if (message?.type !== "assistant") return undefined
-    const ordinals = { text: 0, reasoning: 0 }
-
+    const ordinals = {
+      text: 0,
+      reasoning: 0,
+    }
     for (const content of message.content) {
       const id = content.type === "tool" ? content.id : `${message.id}:${content.type}:${ordinals[content.type]++}`
-
       if (id === partID) return content
     }
   }
-
   export function contentEntries(message: SessionMessageAssistant) {
-    const ordinals = { text: 0, reasoning: 0 }
-
+    const ordinals = {
+      text: 0,
+      reasoning: 0,
+    }
     return message.content.map((content) => ({
       id: content.type === "tool" ? content.id : `${message.id}:${content.type}:${ordinals[content.type]++}`,
       content,
     }))
   }
 }
-
 const MAX_RETRY_AFTER_MS = 45 * 86_400_000
-
 function usageLimit(
-  message: Pick<SessionMessageAssistant, "error"> & { time: { created: number; completed?: number } },
+  message: Pick<SessionMessageAssistant, "error"> & {
+    time: {
+      created: number
+      completed?: number
+    }
+  },
 ) {
   const type = message.error?.type
-
   if (type !== "provider.free-limit" && type !== "provider.go-limit") return {}
-
   const kind = type === "provider.go-limit" ? ("go-limit" as const) : ("free-limit" as const)
   const delay = message.error?.retryAfterMs
   const base = message.time.completed ?? message.time.created
-
   if (
     delay === undefined ||
     !Number.isFinite(delay) ||
@@ -721,22 +787,29 @@ function usageLimit(
     !Number.isFinite(base) ||
     Number.isNaN(new Date(base + delay).getTime())
   )
-    return { kind }
-
-  return { kind, resetAt: base + delay }
+    return {
+      kind,
+    }
+  return {
+    kind,
+    resetAt: base + delay,
+  }
 }
 
 // AI Craft Console says when the budget resets in its refusal's metadata, which every protocol's envelope names `resetsAt`.
 function budgetLimit(message: Pick<SessionMessageAssistant, "error">) {
   const type = message.error?.type
-
   if (type !== "provider.budget-limit" && type !== "provider.model-budget-limit") return {}
   const kind = type === "provider.budget-limit" ? ("budget-limit" as const) : ("model-budget-limit" as const)
   const at = Date.parse(/"resetsAt"\s*:\s*"([^"]+)"/.exec(message.error?.response?.body ?? "")?.[1] ?? "")
-
-  if (Number.isNaN(at)) return { kind }
-
-  return { kind, resetAt: at }
+  if (Number.isNaN(at))
+    return {
+      kind,
+    }
+  return {
+    kind,
+    resetAt: at,
+  }
 }
 
 // Each step replaces the phase the steps before it left, so the turn ends in the phase of its last step.
@@ -744,16 +817,19 @@ function turnPhase(entries: Entry[], active: boolean, status: SessionStatus, pla
   return entries.reduce(
     (phase, entry) => {
       if (entry.type === "idle")
-        return transitionTurnPhase(phase, { type: "idle.failed", error: errorInfo(entry.message) })
-
+        return transitionTurnPhase(phase, {
+          type: "idle.failed",
+          error: errorInfo(entry.message),
+        })
       if (entry.type !== "assistant") return phase
-
       return transitionTurnPhase(phase, stepEvent(entry.message, active, status, placement))
     },
-    transitionTurnPhase(IDLE_TURN_PHASE, { type: "started", live: active && status.type !== "idle" }),
+    transitionTurnPhase(IDLE_TURN_PHASE, {
+      type: "started",
+      live: active && status.type !== "idle",
+    }),
   )
 }
-
 function stepEvent(
   message: SessionMessageAssistant,
   active: boolean,
@@ -762,7 +838,6 @@ function stepEvent(
 ): TurnPhaseEvent {
   const completed = message.time.completed !== undefined
   const last = !completed && active ? Timeline.contentEntries(message).at(-1) : undefined
-
   return {
     type: "step",
     active,
@@ -770,19 +845,33 @@ function stepEvent(
     completed,
     reasoning:
       last?.content.type === "reasoning" && last.content.time?.completed === undefined
-        ? { ref: { messageID: message.id, partID: last.id }, placement }
+        ? {
+            ref: {
+              messageID: message.id,
+              partID: last.id,
+            },
+            placement,
+          }
         : undefined,
     retry: message.retry
-      ? { attempt: message.retry.attempt, message: message.retry.error.message, next: message.retry.at }
+      ? {
+          attempt: message.retry.attempt,
+          message: message.retry.error.message,
+          next: message.retry.at,
+        }
       : undefined,
     error: !message.error
       ? undefined
       : isInterruptedError(message.error)
-        ? { interrupted: true }
-        : { interrupted: false, info: errorInfo(message) },
+        ? {
+            interrupted: true,
+          }
+        : {
+            interrupted: false,
+            info: errorInfo(message),
+          },
   }
 }
-
 function errorInfo(message: Parameters<typeof usageLimit>[0]): TurnErrorInfo {
   return {
     text: unwrapErrorMessage(message.error?.message ?? ""),
@@ -790,11 +879,9 @@ function errorInfo(message: Parameters<typeof usageLimit>[0]): TurnErrorInfo {
     ...budgetLimit(message),
   }
 }
-
 function isFailedIdle(message: SessionMessageInfo): message is FailedIdle {
   return message.type === "idle" && message.outcome === "failed" && !!message.error
 }
-
 function shellFailed(message: SessionMessageShell) {
   return (
     message.status === "timeout" || (message.status === "exited" && message.exit !== undefined && message.exit !== 0)
@@ -807,26 +894,20 @@ function shellFailed(message: SessionMessageShell) {
 function turnCommentary(entries: Entry[], settled: boolean, visible: (content: Content) => boolean) {
   const contents = entries.flatMap((entry) => (entry.type === "assistant" ? entry.message.content : []))
   const lastTool = contents.findLastIndex((content) => content.type === "tool")
-
   const commentary = contents.filter(
     (content, index) =>
       content.type === "text" &&
       (content.native?.phase === "commentary" || (content.native?.phase !== "final_answer" && index < lastTool)),
   )
-
   const texts = contents.filter((content) => content.type === "text" && visible(content))
-
   if (!settled || texts.some((content) => !commentary.includes(content))) return commentary
-
   return commentary.filter((content) => content !== texts.at(-1))
 }
-
 function groupMessages(rows: TimelineRow.TimelineRow[], detail: TimelineDetail, separate: ReadonlySet<string>) {
   return rows.reduce<TimelineRow.TimelineRow[]>((result, row) => {
     const previous = result.at(-1)
     // Live status renders nothing while other feedback shows, so a group below it spaces from the content above it.
     const above = Predicate.isTagged(previous, "Activity") ? result.at(-2) : previous
-
     const current =
       ((Predicate.isTagged(row, "Notice") && detail.notices.placement === "grouped") ||
         (Predicate.isTagged(row, "Shell") && detail.shell.placement === "grouped")) &&
@@ -839,11 +920,15 @@ function groupMessages(rows: TimelineRow.TimelineRow[], detail: TimelineDetail, 
             group: {
               type: "context",
               key: `message:${row.messageID}`,
-              refs: [{ messageID: row.messageID, partID: row.messageID }],
+              refs: [
+                {
+                  messageID: row.messageID,
+                  partID: row.messageID,
+                },
+              ],
             },
           })
         : row
-
     if (
       Predicate.isTagged(previous, "AssistantPart") &&
       previous.group.type === "context" &&
@@ -853,91 +938,96 @@ function groupMessages(rows: TimelineRow.TimelineRow[], detail: TimelineDetail, 
     ) {
       result[result.length - 1] = new TimelineRow.AssistantPart({
         ...previous,
-        group: { ...previous.group, refs: [...previous.group.refs, ...current.group.refs] },
+        group: {
+          ...previous.group,
+          refs: [...previous.group.refs, ...current.group.refs],
+        },
       })
-
       return result
     }
-
     result.push(current)
-
     return result
   }, [])
 }
-
 export function reuseTimelineRows(previous: TimelineRow.TimelineRow[] | undefined, rows: TimelineRow.TimelineRow[]) {
   if (!previous?.length) return rows
   const byKey = new Map(previous.map((row) => [TimelineRow.key(row), row] as const))
   const groupByPart = new Map<string, PriorGroup>()
   previous.forEach((row, index) => {
     if (!Predicate.isTagged(row, "AssistantPart") || row.group.type === "part") return
-    row.group.refs.forEach((ref) => groupByPart.set(groupPartKey(ref), { index, row }))
+    row.group.refs.forEach((ref) =>
+      groupByPart.set(groupPartKey(ref), {
+        index,
+        row,
+      }),
+    )
   })
   const reserved = new Map<string, number>()
   rows.forEach((row, index) => {
     if (!Predicate.isTagged(row, "AssistantPart") || row.group.type === "part") return
     const key = TimelineRow.key(row)
-
     if (byKey.has(key) && !reserved.has(key)) reserved.set(key, index)
   })
   const claimed = new Set<string>()
-
   const next = rows.map((input, index) => {
     const row = stabilizeGroupKey(groupByPart, reserved, input, index, claimed)
     const existing = byKey.get(TimelineRow.key(row))
-
     if (!existing) return row
-
     return TimelineRow.equals(existing, row) ? existing : row
   })
-
   if (previous.length === next.length && previous.every((row, index) => row === next[index])) return previous
-
   return next
 }
-
-type UserSelection = { agent: string; model: ModelRef }
+type UserSelection = {
+  agent: string
+  model: ModelRef
+}
 
 /** The agent and model a user message's metadata names, when it names them. */
 function localSelection(message: SessionMessageUser): Partial<UserSelection> {
   const localModel = Option.getOrUndefined(decodeLocalModel(message.metadata))?.model
   const localModelID = localModel?.id ?? localModel?.modelID
-
   return {
     agent: Option.getOrUndefined(decodeLocalAgent(message.metadata))?.agent,
     model:
       localModel && localModelID
-        ? { id: localModelID, providerID: localModel.providerID, variant: localModel.variant }
+        ? {
+            id: localModelID,
+            providerID: localModel.providerID,
+            variant: localModel.variant,
+          }
         : undefined,
   }
 }
-
 function indexUserContext(messages: SessionMessageInfo[]) {
   const result = new Map<string, UserSelection>()
   let agent = ""
-  let model: ModelRef = { id: "", providerID: "" }
+  let model: ModelRef = {
+    id: "",
+    providerID: "",
+  }
   let userID: string | undefined
-
   messages.forEach((message) => {
     if (message.type === "agent-switched") agent = message.agent
-
     if (message.type === "model-switched") model = message.model
-
     if (message.type === "user") {
       userID = message.id
       const local = localSelection(message)
-      result.set(message.id, { agent: local.agent ?? agent, model: local.model ?? model })
+      result.set(message.id, {
+        agent: local.agent ?? agent,
+        model: local.model ?? model,
+      })
     }
-
     if (message.type === "shell") userID = undefined
-
     if (message.type !== "assistant") return
     agent = message.agent
     model = message.model
-
-    if (userID) result.set(userID, { agent, model })
+    if (userID)
+      result.set(userID, {
+        agent,
+        model,
+      })
   })
-
   return result
 }
 
@@ -949,63 +1039,60 @@ function indexUserContext(messages: SessionMessageInfo[]) {
 function indexPreviousSelection(messages: SessionMessageInfo[]) {
   const result = new Map<string, UserSelection>()
   let agent = ""
-  let model: ModelRef = { id: "", providerID: "" }
-  let previous: { chosen: Partial<UserSelection>; current: UserSelection } | undefined
-
+  let model: ModelRef = {
+    id: "",
+    providerID: "",
+  }
+  let previous:
+    | {
+        chosen: Partial<UserSelection>
+        current: UserSelection
+      }
+    | undefined
   messages.forEach((message) => {
     if (message.type === "agent-switched") agent = message.agent
-
     if (message.type === "model-switched") model = message.model
-
     if (message.type === "assistant") {
       agent = message.agent
       model = message.model
-
       if (previous) {
         previous.chosen.agent ??= message.agent
         previous.chosen.model ??= message.model
       }
     }
-
     if (message.type !== "user") return
-
     if (previous)
       result.set(message.id, {
         agent: previous.chosen.agent ?? previous.current.agent,
         model: previous.chosen.model ?? previous.current.model,
       })
-    previous = { chosen: localSelection(message), current: { agent, model } }
+    previous = {
+      chosen: localSelection(message),
+      current: {
+        agent,
+        model,
+      },
+    }
   })
-
   return result
 }
-
 function indexAssistantMessages(messages: SessionMessageInfo[]) {
   const result = new Map<string, SessionMessageAssistant[]>()
   let userID: string | undefined
-
   messages.forEach((message) => {
     if (message.type === "user") userID = message.id
-
     if (message.type === "shell") userID = undefined
-
     if (message.type !== "assistant") return
-
     if (!userID) userID = message.id
     const existing = result.get(userID)
-
     if (existing) {
       existing.push(message)
-
       return
     }
-
     result.set(userID, [message])
   })
-
   return result
 }
-
 function stabilizeGroupKey(
   groupByPart: Map<string, PriorGroup>,
   reserved: Map<string, number>,
@@ -1014,32 +1101,27 @@ function stabilizeGroupKey(
   claimed: Set<string>,
 ) {
   if (!Predicate.isTagged(row, "AssistantPart") || row.group.type === "part") return row
-
   const existing = row.group.refs.reduce<PriorGroup | undefined>((result, ref) => {
     const candidate = groupByPart.get(groupPartKey(ref))
-
     if (!candidate) return result
     const key = TimelineRow.key(candidate.row)
-
     if (claimed.has(key)) return result
     const owner = reserved.get(key)
-
     if (owner !== undefined && owner !== rowIndex) return result
-
     return !result || candidate.index < result.index ? candidate : result
   }, undefined)
-
   if (!existing) return row
   const key = TimelineRow.key(existing.row)
   claimed.add(key)
-
   if (row.group.key === existing.row.group.key) return row
-
   return new TimelineRow.AssistantPart({
     userMessageID: row.userMessageID,
     previousAssistantPart: row.previousAssistantPart,
     spacing: row.spacing,
-    group: { ...row.group, key: existing.row.group.key },
+    group: {
+      ...row.group,
+      key: existing.row.group.key,
+    },
   })
 }
 
@@ -1048,10 +1130,8 @@ function stabilizeGroupKey(
 function groupPartKey(ref: PartRef) {
   return `${ref.messageID}:${ref.partID}`
 }
-
 function renderable(content: Content, showReasoning: boolean, detail?: TimelineDetail) {
   if (content.type === "text") return !!content.text.trim()
-
   if (content.type === "reasoning")
     return (detail ? detail.thinking.placement !== "hidden" : showReasoning) && !!content.text.trim()
 
@@ -1060,41 +1140,44 @@ function renderable(content: Content, showReasoning: boolean, detail?: TimelineD
   // projection instead of projecting a row that draws nothing.
   if (detail && content.type === "tool" && timelineCategory(content) === "shell" && detail.shell.placement === "hidden")
     return false
-
   if (detail && currentToolFailed(content)) return true
-
   if (content.name === "todowrite") return false
-
   if (content.name === "question") return content.state.status !== "streaming" && content.state.status !== "running"
-
   if (detail && detail[timelineCategory(content)!].placement === "hidden") return false
-
   return true
 }
-
 function groupContent(
-  items: { messageID: string; partID: string; content: Content }[],
+  items: {
+    messageID: string
+    partID: string
+    content: Content
+  }[],
   commentary: ReadonlySet<Content>,
   detail?: TimelineDetail,
 ): PartGroup[] {
   const groups: PartGroup[] = []
-  let adjacent: { type: "commands" | "context"; refs: PartRef[]; tools: boolean } | undefined
-
+  let adjacent:
+    | {
+        type: "commands" | "context"
+        refs: PartRef[]
+        tools: boolean
+      }
+    | undefined
   const flush = () => {
     const current = adjacent
     const first = current?.refs[0]
-
     if (!first) return
-
     if (!current.tools && !detail) {
       groups.push(
-        ...current.refs.map((ref) => ({ type: "part" as const, key: `part:${ref.messageID}:${ref.partID}`, ref })),
+        ...current.refs.map((ref) => ({
+          type: "part" as const,
+          key: `part:${ref.messageID}:${ref.partID}`,
+          ref,
+        })),
       )
       adjacent = undefined
-
       return
     }
-
     groups.push({
       type: current.type,
       key:
@@ -1105,36 +1188,35 @@ function groupContent(
     })
     adjacent = undefined
   }
-
   items.forEach((item) => {
-    const type = contentGroupType(
-      item.content,
-      adjacent?.type === "context" && adjacent.tools,
-      commentary,
-      detail,
-    )
-
+    const type = contentGroupType(item.content, adjacent?.type === "context" && adjacent.tools, commentary, detail)
     if (type) {
       if (adjacent?.type !== type) flush()
-      adjacent ??= { type, refs: [], tools: false }
+      adjacent ??= {
+        type,
+        refs: [],
+        tools: false,
+      }
       adjacent.tools ||= item.content.type === "tool"
-      adjacent.refs.push({ messageID: item.messageID, partID: item.partID })
-
+      adjacent.refs.push({
+        messageID: item.messageID,
+        partID: item.partID,
+      })
       return
     }
-
     flush()
     groups.push({
       type: "part",
       key: `part:${item.messageID}:${item.partID}`,
-      ref: { messageID: item.messageID, partID: item.partID },
+      ref: {
+        messageID: item.messageID,
+        partID: item.partID,
+      },
     })
   })
   flush()
-
   return groups
 }
-
 function contentGroupType(
   content: Content,
   hasContextGroup: boolean,
@@ -1142,18 +1224,20 @@ function contentGroupType(
   detail?: TimelineDetail,
 ) {
   if (content.type === "tool") return toolGroupType(content, hasContextGroup, detail)
-
   if (content.type === "text") return commentary.has(content) ? "context" : undefined
-
   return detail && detail.thinking.placement !== "grouped" ? undefined : "context"
 }
 
 // Read, editing and search calls share the command entry with shell calls, so a reader has one place for everything
 // that ran. Other tools keep their own grouping.
 const commandFamily = new Set(["read", "list", "glob", "grep", "websearch", "webfetch"])
-
 function toolGroupType(
-  content: Extract<Content, { type: "tool" }>,
+  content: Extract<
+    Content,
+    {
+      type: "tool"
+    }
+  >,
   hasContextGroup: boolean,
   detail?: TimelineDetail,
 ) {
@@ -1165,20 +1249,14 @@ function toolGroupType(
     // A hidden category keeps its calls out of the entry. renderable already excluded everything it would hide,
     // failures included.
     if (detail?.[category!].placement === "hidden") return undefined
-
     if (category === "shell" || !currentToolFailed(content)) return "commands"
   }
-
   if (detail) {
     if (content.name === "question" && !currentToolFailed(content)) return undefined
-
     return detail[category!].placement === "grouped" ? "context" : undefined
   }
-
   if (content.name === "question") return undefined
-
   if (content.state.status === "error") return "context"
-
   if (
     !hasContextGroup &&
     (content.state.status !== "completed" ||
@@ -1186,27 +1264,24 @@ function toolGroupType(
     content.name === "subagent"
   )
     return undefined
-
   return "context"
 }
-
 export function reasoningHeading(text: string): string | undefined {
   const markdown = text.replace(/\r\n?/g, "\n")
   const html = lastHeading(markdown, /<h[1-6][^>]*>([\s\S]*?)<\/h[1-6]>/gi, (value) => value.replace(/<[^>]+>/g, " "))
   const atx = lastHeading(markdown, /^\s{0,3}#{1,6}[ \t]+(.+?)(?:[ \t]+#+[ \t]*)?$/gm)
   const setext = lastHeading(markdown, /^([^\n]+)\n(?:=+|-+)\s*$/gm)
   const strong = lastHeading(markdown, /^\s*(?:\*\*((?:(?!\*\*).)+)\*\*|__((?:(?!__).)+)__)\s*$/gm)
-
   const latest = [html, atx, strong].reduce<HeadingMatch | undefined>(
     (best, current) => (!best || (current && current.index >= best.index) ? current : best),
     undefined,
   )
-
   return (latest ?? setext)?.value
 }
-
-type HeadingMatch = { index: number; value: string }
-
+type HeadingMatch = {
+  index: number
+  value: string
+}
 function lastHeading(
   markdown: string,
   pattern: RegExp,
@@ -1215,11 +1290,14 @@ function lastHeading(
   return Array.from(markdown.matchAll(pattern)).reduce<HeadingMatch | undefined>((best, match) => {
     const raw = match[1] ?? match[2] ?? ""
     const value = cleanHeading(transform ? transform(raw) : raw)
-
-    return value ? { index: match.index, value } : best
+    return value
+      ? {
+          index: match.index,
+          value,
+        }
+      : best
   }, undefined)
 }
-
 function cleanHeading(value: string) {
   return value
     .replace(/`([^`]+)`/g, "$1")
@@ -1227,7 +1305,6 @@ function cleanHeading(value: string) {
     .replace(/[*_~]+/g, "")
     .trim()
 }
-
 export function unwrapErrorMessage(message: string) {
   const text = message.replace(/^Error:\s*/, "").trim()
   const parse = (value: string) => Option.getOrUndefined(decodeJson(value))
@@ -1235,38 +1312,29 @@ export function unwrapErrorMessage(message: string) {
   // A JSON string that itself holds JSON is unwrapped once.
   const read = (value: string) => {
     const first = parse(value)
-
-    return Option.match(decodeString(first), { onNone: () => first, onSome: (inner) => parse(inner.trim()) })
+    return Option.match(decodeString(first), {
+      onNone: () => first,
+      onSome: (inner) => parse(inner.trim()),
+    })
   }
-
   const whole = read(text)
   const start = text.indexOf("{")
   const end = text.lastIndexOf("}")
   const json = whole === undefined && start !== -1 && end > start ? read(text.slice(start, end + 1)) : whole
   const envelope = Option.getOrUndefined(decodeErrorEnvelope(json))
-
   if (!envelope) return message
   const error = Option.getOrUndefined(decodeErrorDetails(envelope.error))
-
   if (error?.type && error.message) return `${error.type}: ${error.message}`
-
   if (error?.message) return error.message
-
   if (error?.type) return error.type
-
   if (error?.code) return error.code
-
   if (envelope.message) return envelope.message
-
   return Option.getOrUndefined(decodeString(envelope.error)) || message
 }
-
 function isNotice(message: SessionMessageInfo): message is Notice {
   if (message.type === "user" || message.type === "assistant" || message.type === "shell" || message.type === "idle")
     return false
-
   if (message.type !== "synthetic") return true
-
   return !!message.description?.trim() || timelineNoticeRequired(message)
 }
 
@@ -1276,12 +1344,15 @@ function isNotice(message: SessionMessageInfo): message is Notice {
 function backgroundWakeNotice(message: Notice, pendingInputIDs?: ReadonlySet<string>) {
   if (message.type !== "synthetic" || pendingInputIDs?.has(message.id)) return false
   const source = message.metadata?.source
-
   return source === "shell" || source === "subagent"
 }
 
 // A wake that arrives before the turn has done anything still belongs to that turn: only a notice
 // interrupting finished work starts a block, so batched wakes delivered together share one.
-function turnHasWork(turn: { entries: readonly { type: string }[] }) {
+function turnHasWork(turn: {
+  entries: readonly {
+    type: string
+  }[]
+}) {
   return turn.entries.some((entry) => entry.type !== "notice")
 }

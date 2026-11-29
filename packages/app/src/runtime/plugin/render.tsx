@@ -1,19 +1,8 @@
-import {
-  createEffect,
-  createMemo,
-  ErrorBoundary,
-  For,
-  getOwner,
-  onCleanup,
-  onMount,
-  runWithOwner,
-  Show,
-  untrack,
-  type Component,
-  type JSX,
-  type ParentProps,
-} from "solid-js"
-import { Portal, render } from "solid-js/web"
+/** @jsxImportSource react */
+import { createPortal } from "react-dom"
+import { JSX, useEffect, useMemo } from "react"
+import { Component, ParentProps, runWithOwner, ErrorBoundary } from "@aicraft/ui/react"
+import { render, ErrorBoundary } from "@aicraft/ui/react"
 import {
   MarkdownProvider,
   useMarkdown,
@@ -25,16 +14,8 @@ import { SourcesProvider } from "@aicraft/session-ui/context/sources"
 import { sourcesExperiment } from "@aicraft/session-ui/sources/experiment"
 import { useTheme } from "@aicraft/ui/theme/context"
 import type { DesktopTheme } from "@aicraft/ui/theme/types"
-import {
-  CodeBlock,
-  CodeBlockAction,
-  Style,
-  Theme,
-  type CodeBlockProps,
-  type MountedSession,
-} from "@aicraft/aix/gui"
+import { CodeBlock, CodeBlockAction, Style, Theme, type CodeBlockProps, type MountedSession } from "@aicraft/aix/gui"
 import { BuiltinSlot, type BuiltinSlotMap } from "@aicraft/aix/gui/builtin"
-import { PluginContext } from "@aicraft/aix/gui/host"
 import { usePluginHost, type Item } from "./host"
 import { createLinkCheck } from "./link-check"
 
@@ -46,63 +27,51 @@ import { createLinkCheck } from "./link-check"
  */
 export function Contribution(props: { plugin: string; failed?: () => void; children: () => JSX.Element }) {
   const host = usePluginHost()
-
   return (
-    <Show when={host.context(props.plugin)} keyed>
-      {(context) => (
-        <ErrorBoundary
-          fallback={(error) => {
-            onMount(() => {
-              host.fail(props.plugin, error)
-              props.failed?.()
-            })
-
-            return null
-          }}
-        >
-          {/* Untracked: a contribution renders once; its own reactivity updates it in place. */}
-          <PluginContext.Provider value={context}>{untrack(props.children)}</PluginContext.Provider>
-        </ErrorBoundary>
-      )}
-    </Show>
+    host.context(props.plugin) && (
+      <ErrorBoundary
+        fallback={(error) => {
+          useEffect(() => {
+            host.fail(props.plugin, error)
+            props.failed?.()
+          }, [])
+          return null
+        }}
+      >
+        {/* Untracked: a contribution renders once; its own reactivity updates it in place. */}
+        <PluginContext.Provider value={host.context(props.plugin)}>{props.children}</PluginContext.Provider>
+      </ErrorBoundary>
+    )
   )
 }
-
 export function PluginSlot<At extends keyof BuiltinSlotMap>(props: {
   at: At
   input: BuiltinSlotMap[At]
   fallback?: JSX.Element
 }) {
   const host = usePluginHost()
-
-  const items = createMemo(() =>
-    host
-      .items(BuiltinSlot)
-      .filter((item) => item.value.at === props.at)
-      .toSorted((a, b) => (a.value.order ?? 0) - (b.value.order ?? 0)),
+  const items = useMemo(
+    () =>
+      host
+        .items(BuiltinSlot)
+        .filter((item) => item.value.at === props.at)
+        .toSorted((a, b) => (a.value.order ?? 0) - (b.value.order ?? 0)),
+    [],
   )
-
-  return (
-    <For each={items()} fallback={props.fallback}>
-      {(item) => (
-        <Contribution plugin={item.plugin}>
-          {() =>
-            // SAFETY: items are filtered to `at === props.at`, and a slot's render takes that slot's input.
-            (item.value.render as (input: BuiltinSlotMap[At]) => JSX.Element)(props.input)
-          }
-        </Contribution>
-      )}
-    </For>
-  )
+  return items.map((item) => (
+    <Contribution plugin={item.plugin}>
+      {() =>
+        // SAFETY: items are filtered to `at === props.at`, and a slot's render takes that slot's input.
+        (item.value.render as (input: BuiltinSlotMap[At]) => JSX.Element)(props.input)
+      }
+    </Contribution>
+  ))
 }
-
 export function PluginStyles() {
   const host = usePluginHost()
-
-  return (
-    <Portal mount={document.head}>
-      <For each={host.items(Style)}>{(item) => <style data-plugin={item.plugin}>{item.value}</style>}</For>
-    </Portal>
+  return createPortal(
+    host.items(Style).map((item) => <style data-plugin={item.plugin}>{item.value}</style>),
+    document.head,
   )
 }
 
@@ -114,36 +83,33 @@ export function PluginStyles() {
 export function PluginThemes(props: { loaded: () => boolean }) {
   const host = usePluginHost()
   const theme = useTheme()
-
-  const settled = createMemo(
+  const settled = useMemo(
     () =>
       props.loaded() &&
       host.ready() &&
       host.definitions().every((definition) => {
         if (!definition.windowEntry) return true
-
         const status = host.status(definition.id)
-
         return status === "active" || status === "failed" || status === "disabled"
       }),
+    [],
   )
 
   // Hands the settled plugin set to the theme provider, outside the plugin host.
-  createEffect(() => {
-    if (settled()) theme.settle()
+  useEffect(() => {
+    if (settled) theme.settle()
+  }, [settled])
+  return host.items(Theme).map((item) => {
+    // SAFETY: an SDK theme has the bundled themes' shape with colors typed as plain strings; the resolver parses
+    // any string without throwing (a malformed color resolves to black), so the narrower color types add nothing.
+    useEffect(() => {
+      return theme.registerTheme({
+        ...item.value,
+        id: `${item.plugin}:${item.value.id}`,
+      } as DesktopTheme)
+    }, [])
+    return null
   })
-
-  return (
-    <For each={host.items(Theme)}>
-      {(item) => {
-        // SAFETY: an SDK theme has the bundled themes' shape with colors typed as plain strings; the resolver parses
-        // any string without throwing (a malformed color resolves to black), so the narrower color types add nothing.
-        onCleanup(theme.registerTheme({ ...item.value, id: `${item.plugin}:${item.value.id}` } as DesktopTheme))
-
-        return null
-      }}
-    </For>
-  )
 }
 
 /**
@@ -151,35 +117,57 @@ export function PluginThemes(props: { loaded: () => boolean }) {
  * fenced code blocks to plugin CodeBlock and CodeBlockAction contributions. A turn's sources chip opens its turn
  * through the Sources plugin's handler.
  */
-export function PluginLinks(props: ParentProps<{ session: MountedSession; active?: boolean }>) {
+export function PluginLinks(
+  props: ParentProps<{
+    session: MountedSession
+    active?: boolean
+  }>,
+) {
   const host = usePluginHost()
   const markdown = useMarkdown()
 
   // Checks untracked: markdown calls this inside its render effect, which must not follow the routed session.
   const localFileExists = createLinkCheck(
     () => props.active !== false,
-    (href) => host.links.exists({ href, session: props.session }),
+    (href) =>
+      host.links.exists({
+        href,
+        session: props.session,
+      }),
   )
-
-  const Links = (inner: ParentProps<{ codeBlocks: MarkdownCodeBlocks | false }>) => (
+  const Links = (
+    inner: ParentProps<{
+      codeBlocks: MarkdownCodeBlocks | false
+    }>,
+  ) => (
     <MarkdownProvider
       readImage={markdown?.readImage}
-      openLocalFile={(href, alternate) => void host.links.open({ href, alternate, session: props.session })}
+      openLocalFile={(href, alternate) =>
+        void host.links.open({
+          href,
+          alternate,
+          session: props.session,
+        })
+      }
       localFileExists={localFileExists}
       codeBlocks={inner.codeBlocks}
     >
       {inner.children}
     </MarkdownProvider>
   )
-
   const codeBlocks = createCodeBlocks(() => props.session, Links)
-
   return (
     <Links codeBlocks={codeBlocks}>
       <SourcesProvider
         enabled={sourcesExperiment.enabled}
         icons={sourcesExperiment.icons}
-        onOpen={(from) => void host.links.open({ href: from, origin: "sources", session: props.session })}
+        onOpen={(from) =>
+          void host.links.open({
+            href: from,
+            origin: "sources",
+            session: props.session,
+          })
+        }
       >
         {props.children}
       </SourcesProvider>
@@ -194,7 +182,11 @@ export function PluginLinks(props: ParentProps<{ session: MountedSession; active
  */
 function createCodeBlocks(
   session: () => MountedSession,
-  Provider: Component<ParentProps<{ codeBlocks: false }>>,
+  Provider: Component<
+    ParentProps<{
+      codeBlocks: false
+    }>
+  >,
 ): MarkdownCodeBlocks {
   const host = usePluginHost()
   const owner = getOwner()
@@ -202,35 +194,22 @@ function createCodeBlocks(
 
   // The renderer each language goes to and the action buttons; a new value only when one of them changes, so markdown
   // decorates its blocks again only then.
-  const current = createMemo(
-    () => {
-      const renderers = new Map<string, Item<CodeBlock>>()
-      host.items(CodeBlock).forEach((item) =>
-        item.value.languages.forEach((language) => {
-          const key = language.toLowerCase()
-
-          if (!renderers.has(key)) renderers.set(key, item)
-        }),
-      )
-      const actions = host.items(CodeBlockAction).toSorted((a, b) => (a.value.order ?? 0) - (b.value.order ?? 0))
-
-      return {
-        renderers,
-        items: actions,
-        render: new Set(renderers.keys()),
-        actions: new Set(actions.flatMap((item) => item.value.languages.map((language) => language.toLowerCase()))),
-      }
-    },
-    undefined,
-    {
-      equals: (a, b) =>
-        a.items.length === b.items.length &&
-        a.items.every((item, index) => item === b.items[index]) &&
-        a.renderers.size === b.renderers.size &&
-        [...a.renderers].every(([language, item]) => b.renderers.get(language) === item),
-    },
-  )
-
+  const current = useMemo(() => {
+    const renderers = new Map<string, Item<CodeBlock>>()
+    host.items(CodeBlock).forEach((item) =>
+      item.value.languages.forEach((language) => {
+        const key = language.toLowerCase()
+        if (!renderers.has(key)) renderers.set(key, item)
+      }),
+    )
+    const actions = host.items(CodeBlockAction).toSorted((a, b) => (a.value.order ?? 0) - (b.value.order ?? 0))
+    return {
+      renderers,
+      items: actions,
+      render: new Set(renderers.keys()),
+      actions: new Set(actions.flatMap((item) => item.value.languages.map((language) => language.toLowerCase()))),
+    }
+  }, [])
   const input = (block: MarkdownCodeBlock): CodeBlockProps => ({
     code: block.code,
     language: block.language,
@@ -238,10 +217,8 @@ function createCodeBlocks(
       return session()
     },
   })
-
   const action = (item: Item<CodeBlockAction>) => {
     const known = wrapped.get(item)
-
     if (known) return known
 
     // Getters, so a title read from the locale follows it.
@@ -257,19 +234,14 @@ function createCodeBlocks(
           console.error(`[plugin] ${item.plugin}`, cause),
         ),
     }
-
     wrapped.set(item, next)
-
     return next
   }
-
   return {
     current,
     render(target, block, fallback) {
-      const item = untrack(current).renderers.get(block.language)
-
+      const item = current.renderers.get(block.language)
       if (!item) return
-
       return runWithOwner(owner, () =>
         render(
           () => (
@@ -280,7 +252,6 @@ function createCodeBlocks(
 
                   // Declined: markdown shows the code again once this render returns.
                   if (view === undefined || view === null) queueMicrotask(fallback)
-
                   return view
                 }}
               </Contribution>
@@ -291,8 +262,6 @@ function createCodeBlocks(
       )
     },
     actions: (language) =>
-      current()
-        .items.filter((item) => item.value.languages.some((name) => name.toLowerCase() === language))
-        .map(action),
+      current.items.filter((item) => item.value.languages.some((name) => name.toLowerCase() === language)).map(action),
   }
 }

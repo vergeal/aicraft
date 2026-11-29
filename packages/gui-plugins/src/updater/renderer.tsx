@@ -1,38 +1,36 @@
+/** @jsxImportSource react */
 import { showToast } from "@aicraft/ui/toast"
-import { lazy, onCleanup, Suspense } from "solid-js"
+import { Suspense, lazy } from "react"
 import { Command, SettingsPage, TitlebarItem, type SetupContext, type Plugin } from "@aicraft/aix/gui"
 import { onIdle } from "@aicraft/aix/gui/builtin"
 import { Updater } from "@aicraft/aix/gui/updater"
 import { updaterAction } from "./action"
 import type definition from "./index"
-
 const setup: Plugin.Setup<typeof definition> = (ctx) => {
   whatsNew(ctx)
   betaNotes(ctx)
-
   if (!ctx.desktop) return
   const updater = ctx.main(Updater)
   // Undefined until main's updater is up and has sent its state, and again while it is gone.
   const state = () => updater.state()
-
   const act = (name: "check" | "install") => {
     if (state()) return void import("./actions").then((module) => module[name](ctx, updater))
 
     // Not loaded yet, or not active (failed, or not on this platform): nothing can check or install.
-    showToast({ title: ctx.t("common.requestFailed") })
+    showToast({
+      title: ctx.t("common.requestFailed"),
+    })
   }
-
   const Section = lazy(() => import("./section"))
   // Settings rows are small; load them while idle so settings opens without a blank row.
-  onCleanup(onIdle(() => void Section.preload()))
-
+  useEffect(() => {
+    return onIdle(() => void Section.preload())
+  }, [])
   ctx.add(TitlebarItem, () => {
     const current = state()
     const installing = current?.status === "installing"
     const ready = current?.status === "ready" || current?.status === "download-required"
-
     if (!ready && !installing) return
-
     return {
       id: "update",
       label: ctx.t("status.label"),
@@ -41,7 +39,6 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
       run: () => act("install"),
     }
   })
-
   ctx.add(SettingsPage, {
     id: "updates",
     page: "general",
@@ -50,8 +47,14 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
     },
     get entries() {
       return [
-        { id: "settings-release-notes", title: ctx.t("releaseNotes.title") },
-        { id: "settings-check-updates", title: ctx.t("check.title") },
+        {
+          id: "settings-release-notes",
+          title: ctx.t("releaseNotes.title"),
+        },
+        {
+          id: "settings-check-updates",
+          title: ctx.t("check.title"),
+        },
       ]
     },
     render: () => (
@@ -60,15 +63,21 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
           state={state}
           run={() => {
             const run = updaterAction(state()).run
-
             if (run) act(run)
           }}
         />
       </Suspense>
     ),
   })
-
-  ctx.add(Command, (): Command => ({ id: "check", title: ctx.t("menu.check"), hidden: true, run: () => act("check") }))
+  ctx.add(
+    Command,
+    (): Command => ({
+      id: "check",
+      title: ctx.t("menu.check"),
+      hidden: true,
+      run: () => act("check"),
+    }),
+  )
 
   // Beta builds answer the app menu's Check for Updates in the focused window instead of a native dialog. The
   // listener follows main's updater across restarts.
@@ -81,9 +90,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
  */
 function betaNotes(ctx: SetupContext<typeof definition>) {
   if (!import.meta.env.AICRAFT_BETA_NOTES) return
-
   const Page = lazy(() => import("./beta-page"))
-
   ctx.add(SettingsPage, {
     id: "whats-new",
     icon: "outline-list-changelog",
@@ -92,7 +99,13 @@ function betaNotes(ctx: SetupContext<typeof definition>) {
       return ctx.t("beta.title")
     },
     get entries() {
-      return [{ id: "whats-new", title: ctx.t("beta.title"), keywords: "changelog release notes beta" }]
+      return [
+        {
+          id: "whats-new",
+          title: ctx.t("beta.title"),
+          keywords: "changelog release notes beta",
+        },
+      ]
     },
     render: () => (
       <Suspense>
@@ -110,12 +123,9 @@ function whatsNew(ctx: SetupContext<typeof definition>) {
   const version = ctx.app.version
   const seen = ctx.stores.seen
   const previous = seen.value.version
-
   if (!version || previous === version) return
-
   const commit = import.meta.env.AICRAFT_COMMIT
   const previousCommit = seen.value.commit
-
   const markSeen = () =>
     seen.update((draft) => {
       draft.version = version
@@ -123,24 +133,25 @@ function whatsNew(ctx: SetupContext<typeof definition>) {
       // Beta remembers the build's commit even when nothing shows, so the next update lists what came after it.
       if (commit) draft.commit = commit
     })
-
   if (!previous || !ctx.stores.releaseNotes.value.enabled) return markSeen()
-
   if (ctx.app.channel === "beta") {
     void import("./beta-dialog").then((module) => {
       if (ctx.signal.aborted) return
-
-      module.showBetaNotes(ctx, { previous, previousCommit, markSeen })
+      module.showBetaNotes(ctx, {
+        previous,
+        previousCommit,
+        markSeen,
+      })
     })
-
     return
   }
-
   void import("./whats-new").then((module) => {
     if (ctx.signal.aborted) return
-
-    module.showWhatsNew(ctx, { previous, current: version, markSeen })
+    module.showWhatsNew(ctx, {
+      previous,
+      current: version,
+      markSeen,
+    })
   })
 }
-
 export default setup

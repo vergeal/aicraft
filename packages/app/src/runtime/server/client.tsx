@@ -1,7 +1,8 @@
+/** @jsxImportSource react */
 import type { AicraftEvent } from "@aicraft/client/promise"
 import { createClientConnection, type ClientConnectionStatus } from "@aicraft/client/solid"
-import { createGlobalEmitter } from "@solid-primitives/event-bus"
-import { type Accessor, createEffect, on, onCleanup } from "solid-js"
+import { useEffect } from "react"
+import { Accessor } from "@aicraft/ui/react"
 import { createApiForServer, type ServerApi } from "@/runtime/server/api"
 import { createMediaCache, type MediaCache } from "@/runtime/server/media"
 import { setMediaBlobLoader } from "@/runtime/persistence/drafts"
@@ -12,21 +13,23 @@ import { createRequestQueue } from "@/runtime/server/request-queue"
 import { ServerScope } from "@/runtime/server/scope"
 import { useServer } from "./current"
 import { createEndpointSyncState, transitionEndpointSync, type EndpointSyncEvent } from "./server-sync/endpoint-machine"
-
-type AicraftEventMap = { [Type in AicraftEvent["type"]]: Extract<AicraftEvent, { type: Type }> }
-
+type AicraftEventMap = {
+  [Type in AicraftEvent["type"]]: Extract<
+    AicraftEvent,
+    {
+      type: Type
+    }
+  >
+}
 export type AicraftEventStream = {
   on<Type extends AicraftEvent["type"]>(type: Type, handler: (event: AicraftEventMap[Type]) => void): VoidFunction
   listen(handler: (event: AicraftEvent) => void): VoidFunction
 }
-
 type AicraftEventSource = AicraftEventStream & {
   location(directory: string): AicraftEventStream
 }
-
 export function createAicraftEventSource() {
   const emitter = createGlobalEmitter<AicraftEventMap>()
-
   function stream(directory?: string): AicraftEventStream {
     return {
       on(type, handler) {
@@ -43,14 +46,13 @@ export function createAicraftEventSource() {
       },
     }
   }
-
   const event: AicraftEventSource = {
     ...stream(),
     location: (directory) => stream(directory),
   }
-
-  onCleanup(() => emitter.clear())
-
+  useEffect(() => {
+    return () => emitter.clear()
+  }, [])
   return {
     event,
     publish(event: AicraftEvent) {
@@ -58,9 +60,7 @@ export function createAicraftEventSource() {
     },
   }
 }
-
 export type ServerConnectionStatus = ClientConnectionStatus
-
 type ServerSDKBase = {
   server: ServerConnection.Any
   scope: ServerScope
@@ -79,24 +79,28 @@ type ServerSDKBase = {
 
 // Where a plugin server's transport points until the plugin reports the server ready; it never answers. The server has
 // a controller, and so a transport, from the moment it is listed.
-const unready = { url: "http://127.0.0.1:0" }
-
+const unready = {
+  url: "http://127.0.0.1:0",
+}
 function createServerSdkContextBase(server: ServerConnection.Any, scope: ServerScope): ServerSDKBase {
   const platform = usePlatform()
-  const transport = createServerTransport({ http: ServerConnection.http(server) ?? unready, fetch: platform.fetch })
+  const transport = createServerTransport({
+    http: ServerConnection.http(server) ?? unready,
+    fetch: platform.fetch,
+  })
   const media = createMediaCache(() => transport.api)
   const serverKey = ServerConnection.key(server)
   setMediaBlobLoader(serverKey, (uri) => media.load(uri))
-  onCleanup(() => {
-    setMediaBlobLoader(serverKey, undefined)
-    media.dispose()
-  })
-
+  useEffect(() => {
+    return () => {
+      setMediaBlobLoader(serverKey, undefined)
+      media.dispose()
+    }
+  }, [])
   const events = createAicraftEventSource()
   const reconnect = resolveEndpoint(server)
   // Read only by `dispatchEndpoint`, the transport's only writer.
   let endpoint = createEndpointSyncState(transport.http)
-
   function dispatchEndpoint(event: EndpointSyncEvent) {
     const result = transitionEndpointSync(endpoint, event)
     endpoint = result.state
@@ -105,23 +109,29 @@ function createServerSdkContextBase(server: ServerConnection.Any, scope: ServerS
       connection.internal.resync("Server endpoint changed")
     })
   }
-
   const connection = createClientConnection(transport.api, {
     // Returns the transport's client rather than the resolved one: when the plugin reported a newer endpoint while
     // this resolution ran, the stream connects to that one.
     reconnect: reconnect
       ? async (signal) => {
-          dispatchEndpoint({ type: "resolve.started" })
-
+          dispatchEndpoint({
+            type: "resolve.started",
+          })
           if (endpoint.type !== "resolving") return transport.api
           const attempt = endpoint.attempt
           const resolution = reconnect(signal)
-
-          void resolution.catch(() => dispatchEndpoint({ type: "resolve.failed", attempt }))
-
+          void resolution.catch(() =>
+            dispatchEndpoint({
+              type: "resolve.failed",
+              attempt,
+            }),
+          )
           return resolution.then((http) => {
-            dispatchEndpoint({ type: "resolve.succeeded", attempt, http })
-
+            dispatchEndpoint({
+              type: "resolve.succeeded",
+              attempt,
+              http,
+            })
             return transport.api
           })
         }
@@ -135,7 +145,11 @@ function createServerSdkContextBase(server: ServerConnection.Any, scope: ServerS
       info(message, data) {
         if (message !== "event stream disconnected") return
         const managed = server.type === "plugin" ? server.managed : !!reconnect
-        console.info("[global-sdk] event stream disconnected", { url: transport.url, managed, ...data })
+        console.info("[global-sdk] event stream disconnected", {
+          url: transport.url,
+          managed,
+          ...data,
+        })
       },
     },
   })
@@ -143,26 +157,34 @@ function createServerSdkContextBase(server: ServerConnection.Any, scope: ServerS
   // The plugin, or the desktop after another window's reconnect, reports a new endpoint: requests use it at once, and
   // a connected stream moves to it now. An endpoint the stream's own reconnect already moved to needs neither.
   if (server.type === "plugin" || server.type === "sidecar") {
-    createEffect(
+    useEffect(
       on(
         () => {
           const http = ServerConnection.http(server)
-
           return http && `${http.url}\0${http.password ?? ""}`
         },
         () => {
           const http = ServerConnection.http(server)
 
           // A plugin server that stops being ready keeps its last endpoint until the plugin reports it ready again.
-          if (http) dispatchEndpoint({ type: "endpoint.reported", http })
+          if (http)
+            dispatchEndpoint({
+              type: "endpoint.reported",
+              http,
+            })
         },
-        { defer: true },
+        {
+          defer: true,
+        },
       ),
     )
   }
-
-  onCleanup(() => dispatchEndpoint({ type: "disposed" }))
-
+  useEffect(() => {
+    return () =>
+      dispatchEndpoint({
+        type: "disposed",
+      })
+  }, [])
   return {
     server,
     scope,
@@ -193,17 +215,13 @@ function resolveEndpoint(
   if (server.type === "plugin")
     return (signal) => {
       const http = ServerConnection.http(server)
-
       return (
         server.reconnect?.(signal) ?? (http ? Promise.resolve(http) : Promise.reject(new Error("Server is not ready")))
       )
     }
-
   if (server.type === "sidecar") return server.reconnect
-
   return undefined
 }
-
 function sameEndpoint(a: ServerConnection.HttpBase, b: ServerConnection.HttpBase) {
   return a.url === b.url && a.password === b.password
 }
@@ -219,28 +237,36 @@ export interface ServerTransport {
   /** The current API client. */
   readonly api: ServerApi
 }
-
 export function createServerTransport(input: {
   http: ServerConnection.HttpBase
   fetch?: typeof globalThis.fetch
 }): ServerTransport {
-  const queue = createRequestQueue({ fetch: input.fetch ?? globalThis.fetch })
+  const queue = createRequestQueue({
+    fetch: input.fetch ?? globalThis.fetch,
+  })
 
   // Keeps the endpoint as plain values: a plugin's endpoint can be a store proxy that already reads the next password,
   // and the client built here keeps the one it started with.
   const build = (input: ServerConnection.HttpBase) => {
-    const http = { url: input.url, password: input.password }
-
-    return { http, api: createApiForServer({ server: http, fetch: queue.fetch }) }
+    const http = {
+      url: input.url,
+      password: input.password,
+    }
+    return {
+      http,
+      api: createApiForServer({
+        server: http,
+        fetch: queue.fetch,
+      }),
+    }
   }
-
-  const state = { current: build(input.http) }
-
+  const state = {
+    current: build(input.http),
+  }
   return {
     update(http: ServerConnection.HttpBase) {
       if (sameEndpoint(http, state.current.http)) return state.current.api
       state.current = build(http)
-
       return state.current.api
     },
     get url() {
@@ -254,30 +280,23 @@ export function createServerTransport(input: {
     },
   }
 }
-
 export type ServerSDK = ServerSDKBase & {
   ensureDirSdkContext: (directory: string) => ReturnType<typeof createDirSdkContext>
 }
-
 export function createServerSdkContext(server: ServerConnection.Any, scope: ServerScope): ServerSDK {
   const sdk = createServerSdkContextBase(server, scope)
-
   return Object.assign(sdk, {
     ensureDirSdkContext: createRefCountMap((dir) => createDirSdkContext(dir, sdk)),
   })
 }
-
 export const useServerSDK = () => {
   const server = useServer()
-
   return server.ctx.sdk
 }
-
 export type LocationContext = {
   directory: string
   event: AicraftEventStream
 }
-
 function createDirSdkContext(directory: string, serverSDK: ServerSDKBase): LocationContext {
   return {
     directory,

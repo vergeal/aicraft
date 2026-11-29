@@ -1,7 +1,7 @@
+/** @jsxImportSource react */
 // @ts-nocheck
-import { createEffect, createSignal } from "solid-js"
+import { useEffect } from "react"
 import { Accordion } from "./accordion"
-
 const docs = `### Overview
 Accordion for collapsible content sections with optional multi-open behavior.
 
@@ -24,41 +24,69 @@ Use one trigger per item; keep content concise.
 ### Theming/tokens
 - Uses \`data-component="accordion"\` and slot data attributes.
 `
-
 export default {
   title: "UI/Accordion",
   id: "ui-accordion",
   component: Accordion,
   tags: ["autodocs"],
-  parameters: { docs: { description: { component: docs } } },
+  parameters: {
+    docs: {
+      description: {
+        component: docs,
+      },
+    },
+  },
 }
-
 export const Basic = {
-  args: { collapsible: true, multiple: false, value: "first" },
+  args: {
+    collapsible: true,
+    multiple: false,
+    value: "first",
+  },
   argTypes: {
-    collapsible: { control: "boolean" },
-    multiple: { control: "boolean" },
-    value: { control: "select", options: ["first", "second", "none"], mapping: { none: undefined } },
+    collapsible: {
+      control: "boolean",
+    },
+    multiple: {
+      control: "boolean",
+    },
+    value: {
+      control: "select",
+      options: ["first", "second", "none"],
+      mapping: {
+        none: undefined,
+      },
+    },
   },
   render: (props) => {
-    const [value, setValue] = createSignal(props.value)
-    createEffect(() => setValue(props.value))
-
+    const [value, setValue] = useState(props.value)
+    useEffect(() => setValue(props.value), [])
     const current = () => {
-      if (props.multiple) return Array.isArray(value()) ? value() : value() ? [value()] : []
-
-      return Array.isArray(value()) ? value()[0] : value()
+      if (props.multiple) return Array.isArray(value) ? value : value ? [value] : []
+      return Array.isArray(value) ? value[0] : value
     }
-
     return (
-      <div style={{ display: "grid", gap: "8px", width: "420px" }}>
+      <div
+        style={{
+          display: "grid",
+          gap: "8px",
+          width: "420px",
+        }}
+      >
         <Accordion collapsible={props.collapsible} multiple={props.multiple} value={current()} onChange={setValue}>
           <Accordion.Item value="first">
             <Accordion.Header>
               <Accordion.Trigger>First</Accordion.Trigger>
             </Accordion.Header>
             <Accordion.Content>
-              <div style={{ color: "var(--text-weak)", padding: "8px 0" }}>Accordion content.</div>
+              <div
+                style={{
+                  color: "var(--text-weak)",
+                  padding: "8px 0",
+                }}
+              >
+                Accordion content.
+              </div>
             </Accordion.Content>
           </Accordion.Item>
           <Accordion.Item value="second">
@@ -66,7 +94,14 @@ export const Basic = {
               <Accordion.Trigger>Second</Accordion.Trigger>
             </Accordion.Header>
             <Accordion.Content>
-              <div style={{ color: "var(--text-weak)", padding: "8px 0" }}>More content.</div>
+              <div
+                style={{
+                  color: "var(--text-weak)",
+                  padding: "8px 0",
+                }}
+              >
+                More content.
+              </div>
             </Accordion.Content>
           </Accordion.Item>
         </Accordion>
@@ -74,7 +109,6 @@ export const Basic = {
     )
   },
 }
-
 export const Multiple = {
   render: () => (
     <Accordion multiple value={["first", "second"]}>
@@ -93,7 +127,6 @@ export const Multiple = {
     </Accordion>
   ),
 }
-
 export const NonCollapsible = {
   render: () => (
     <Accordion value="first">

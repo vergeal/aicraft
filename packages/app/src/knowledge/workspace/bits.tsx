@@ -1,5 +1,6 @@
+/** @jsxImportSource react */
 import { Icon } from "@aicraft/ui/icon"
-import { Show, type ComponentProps, type JSX } from "solid-js"
+import { ComponentProps, JSX } from "react"
 import { useLanguage } from "@/runtime/i18n/language"
 import type { KnowledgeFile } from "../store"
 import { useWorkspace } from "./context"
@@ -12,9 +13,8 @@ export type IconName = ComponentProps<typeof Icon>["name"]
 /** One view of the workspace: the section the prototype draws inside its single page column. */
 export function View(props: { name: WorkspaceView; children: JSX.Element }) {
   const ws = useWorkspace()
-
   return (
-    <section class="kb-view" data-view={props.name} data-active={ws.ui.store.view === props.name ? "" : undefined}>
+    <section className="kb-view" data-view={props.name} data-active={ws.ui.store.view === props.name ? "" : undefined}>
       {props.children}
     </section>
   )
@@ -25,51 +25,41 @@ export function FileStatus(props: { file: KnowledgeFile }) {
   const language = useLanguage()
   const status = () => fileStatus(props.file)
   const progress = () => fileProgress(props.file)
-
   return (
-    <span class="kb-status" data-state={statusTone(status())}>
-      <span class="kb-dot" aria-hidden="true" />
+    <span className="kb-status" data-state={statusTone(status())}>
+      <span className="kb-dot" aria-hidden="true" />
       {language.t(statusLabelKey(status()))}
-      <Show when={status() === "parsing" || status() === "indexing"}>
-        <span> {progress()}%</span>
-      </Show>
+      {(status() === "parsing" || status() === "indexing") && <span> {progress()}%</span>}
     </span>
   )
 }
 
 /** Every document keeps one glyph; the format lives in its type column, not in a per-format icon. */
 export function FileGlyph() {
-  return <Icon name="file-document" class="ico" />
+  return <Icon name="file-document" className="ico" />
 }
 
 /** Tab stays inside an open modal; Escape and the scrim own dismissal. */
 export function trapModalTab(event: KeyboardEvent, node: HTMLElement | undefined) {
   if (event.key !== "Tab" || !node) return
-
   const focusable = [
     ...node.querySelectorAll<HTMLElement>(
       'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
     ),
   ]
-
   const first = focusable[0]
   const last = focusable[focusable.length - 1]
-
   if (!first || !last) return
-
   if (event.shiftKey && document.activeElement === first) {
     event.preventDefault()
     last.focus()
-
     return
   }
-
   if (!event.shiftKey && document.activeElement === last) {
     event.preventDefault()
     first.focus()
   }
 }
-
 export function LibraryGlyph() {
-  return <Icon name="library" class="ico" />
+  return <Icon name="library" className="ico" />
 }

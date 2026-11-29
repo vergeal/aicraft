@@ -1,9 +1,9 @@
-import { lazy, onCleanup, Suspense } from "solid-js"
+/** @jsxImportSource react */
+import { Suspense, lazy } from "react"
 import { Command, SettingsPage, type Plugin } from "@aicraft/aix/gui"
 import { onIdle } from "@aicraft/aix/gui/builtin"
 import { Pairing } from "./contract"
 import type definition from "./index"
-
 const setup: Plugin.Setup<typeof definition> = (ctx) => {
   if (!ctx.desktop) return
   const layout = ctx.layout
@@ -11,7 +11,9 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
   const pairing = ctx.use(Pairing)
   const Page = lazy(() => import("./page"))
   // Settings rows are small; load them while idle so settings opens without a blank row.
-  onCleanup(onIdle(() => void Page.preload()))
+  useEffect(() => {
+    return onIdle(() => void Page.preload())
+  }, [])
 
   // The desktop's own server. Its ref is already authenticated in this window, so codes need no main process.
   const local = () =>
@@ -19,7 +21,6 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
       .list()
       .map((id) => servers.get(id))
       .find((server) => server?.builtin)
-
   ctx.add(SettingsPage, {
     id: "pairing",
     icon: "outline-pair",
@@ -27,11 +28,14 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
       return ctx.t("title")
     },
     get entries() {
-      const pairingEntry = { id: "pairing", title: ctx.t("title"), keywords: "pair device qr phone remote" }
+      const pairingEntry = {
+        id: "pairing",
+        title: ctx.t("title"),
+        keywords: "pair device qr phone remote",
+      }
 
       // Remote access and the display setting exist only while pairing's main side answers.
       if (pairing().status !== "active") return [pairingEntry]
-
       return [
         pairingEntry,
         {
@@ -54,7 +58,6 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
       </Suspense>
     ),
   })
-
   ctx.add(Command, () => ({
     id: "open",
     title: ctx.t("command.title"),
@@ -62,5 +65,4 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
     run: () => layout.settings("pairing"),
   }))
 }
-
 export default setup

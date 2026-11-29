@@ -1,3 +1,4 @@
+/** @jsxImportSource react */
 // Client data layer: apply server events and cache API reads into a Solid store.
 // Prefer straightforward projection. Invalidated reads revalidate serially so an older
 // response cannot commit after its replacement. Reconnect invalidates cached reads;
@@ -52,10 +53,9 @@ import {
   isSessionNotFoundError,
   type SessionPromptInput,
 } from "../promise"
-import { createStore, produce, reconcile } from "solid-js/store"
+import { createStore } from "@aicraft/ui/react"
 import type { SessionInbox } from "@aicraft/schema/session-inbox"
-import { batch, createEffect, createMemo, createSignal, onCleanup } from "solid-js"
-
+import { useEffect, useMemo } from "react"
 export type DataSessionStatus = "idle" | "running"
 /**
  * Where a pending user prompt stands relative to the runner: `starting` is promoted at the next idle boundary,
@@ -63,8 +63,14 @@ export type DataSessionStatus = "idle" | "running"
  * execution that ended without delivering it, and `queued` waits for every steer to drain.
  */
 export type DataPendingStatus = "starting" | "steering" | "stranded" | "queued"
-type AicraftEventMap = { [Type in AicraftEvent["type"]]: Extract<AicraftEvent, { type: Type }> }
-
+type AicraftEventMap = {
+  [Type in AicraftEvent["type"]]: Extract<
+    AicraftEvent,
+    {
+      type: Type
+    }
+  >
+}
 export type CreateDataInput = {
   readonly api: () => AicraftClient
   readonly directory: string
@@ -88,13 +94,18 @@ export type CreateDataInput = {
    */
   readonly omitToolFileData?: boolean
 }
-
 const messagePageLimit = 20
 
 // The server's list cursor is a base64url JSON boundary ({ id, order, direction }, see the server message
 // handler's cursor.encode): "previous" fetches the page before the id, always excluding the anchor itself.
 function encodeListCursor(messageID: string, order: "asc" | "desc", direction: "previous" | "next") {
-  const bytes = new TextEncoder().encode(JSON.stringify({ id: messageID, order, direction }))
+  const bytes = new TextEncoder().encode(
+    JSON.stringify({
+      id: messageID,
+      order,
+      direction,
+    }),
+  )
   let binary = ""
   for (const byte of bytes) binary += String.fromCharCode(byte)
   return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")
@@ -114,9 +125,12 @@ export const settleMs = 150
 // Global MCP elicitations temporarily use "global" instead of a real session ID, so the
 // server cannot recover their Location when settling them. Preserve the event Location
 // until MCP elicitations carry session ownership.
-export type FormWithLocation = FormInfo & { readonly location?: LocationRef }
-type ShellWithLocation = ShellInfo & { readonly location: LocationRef }
-
+export type FormWithLocation = FormInfo & {
+  readonly location?: LocationRef
+}
+type ShellWithLocation = ShellInfo & {
+  readonly location: LocationRef
+}
 type LocationData = {
   info?: LocationGetOutput
   vcs?: VcsInfo
@@ -138,7 +152,6 @@ type LocationData = {
   shell?: Record<string, ShellWithLocation>
   skill?: SkillInfo[]
 }
-
 type Store = {
   session: {
     info: Record<string, SessionInfo>
@@ -162,15 +175,14 @@ type Store = {
   }
   location: Record<string, LocationData>
 }
-
 export function locationKey(location: LocationRef) {
   return JSON.stringify([location.directory, location.workspaceID])
 }
-
 function locationQuery(ref: LocationRef) {
-  return { directory: ref.directory }
+  return {
+    directory: ref.directory,
+  }
 }
-
 function optimisticFiles(files: SessionPromptInput["files"]) {
   const items = files?.flatMap((file) => {
     if (!file.uri.startsWith("data:")) return []
@@ -179,14 +191,26 @@ function optimisticFiles(files: SessionPromptInput["files"]) {
     const header = file.uri.slice(5, comma)
     const parts = header.split(";")
     if (!parts.slice(1).some((part) => part.toLowerCase() === "base64")) return []
-    const item: NonNullable<Extract<SessionInboxInfo, { type: "user" }>["payload"]["files"]>[number] = {
+    const item: NonNullable<
+      Extract<
+        SessionInboxInfo,
+        {
+          type: "user"
+        }
+      >["payload"]["files"]
+    >[number] = {
       data: file.uri.slice(comma + 1),
       mime: parts[0] || "application/octet-stream",
-      source: { type: "inline" },
+      source: {
+        type: "inline",
+      },
     }
     if (file.name !== undefined) item.name = file.name
     if (file.description !== undefined) item.description = file.description
-    if (file.mention !== undefined) item.mention = { ...file.mention }
+    if (file.mention !== undefined)
+      item.mention = {
+        ...file.mention,
+      }
     return [item]
   })
   return items?.length ? items : undefined
@@ -196,22 +220,31 @@ function optimisticFiles(files: SessionPromptInput["files"]) {
 // slice of the original URI is a V8 sliced string that keeps the whole payload alive.
 function omitFileData(content: [ToolContent, ...ToolContent[]]): [ToolContent, ...ToolContent[]] {
   const omit = (item: ToolContent): ToolContent =>
-    item.type === "file" && item.uri.startsWith("data:") ? { ...item, uri: `data:${item.mime};base64,` } : item
+    item.type === "file" && item.uri.startsWith("data:")
+      ? {
+          ...item,
+          uri: `data:${item.mime};base64,`,
+        }
+      : item
   return [omit(content[0]), ...content.slice(1).map(omit)]
 }
-
 function omitMessageFileData(message: SessionMessageInfo): SessionMessageInfo {
   if (message.type !== "assistant") return message
   return {
     ...message,
     content: message.content.map((part) =>
       part.type === "tool" && "content" in part.state && part.state.content
-        ? { ...part, state: { ...part.state, content: omitFileData(part.state.content) } }
+        ? {
+            ...part,
+            state: {
+              ...part.state,
+              content: omitFileData(part.state.content),
+            },
+          }
         : part,
     ),
   }
 }
-
 function formRequestOptions(sessionID: string, ref?: LocationRef) {
   if (sessionID !== "global" || !ref) return undefined
   return {
@@ -220,14 +253,21 @@ function formRequestOptions(sessionID: string, ref?: LocationRef) {
     },
   }
 }
-
 function createSync() {
   // `started` is false while a reload waits for the load it replaces. Invalidations that land in
   // that window are already covered, since the reload has not read anything yet.
-  type Pending = { promise: Promise<void>; invalidated: boolean; started: boolean }
+  type Pending = {
+    promise: Promise<void>
+    invalidated: boolean
+    started: boolean
+  }
   const state = new Map<string, true | Pending>()
   const start = (key: string, load: () => Promise<void>, wait?: Promise<void>) => {
-    const entry: Pending = { promise: Promise.resolve(), invalidated: false, started: !wait }
+    const entry: Pending = {
+      promise: Promise.resolve(),
+      invalidated: false,
+      started: !wait,
+    }
     state.set(key, entry)
     const run = () => {
       entry.started = true
@@ -275,15 +315,14 @@ function createSync() {
     },
   }
 }
-
 const CHILD_PAGE = 200
 const DELETED_SESSION_LIMIT = 512
-
 export function createData(config: CreateDataInput) {
   const api = config.api
   let disposed = false
-  onCleanup(() => (disposed = true))
-
+  useEffect(() => {
+    return () => (disposed = true)
+  }, [])
   function refresh(load: () => Promise<unknown>) {
     if (disposed || (config.connection && config.connection.status() !== "connected")) return
     void load().catch((error) => {
@@ -300,7 +339,9 @@ export function createData(config: CreateDataInput) {
 
   // Runs `load` once a burst of same-key events goes quiet, so N events cost one refetch.
   const settling = new Map<string, ReturnType<typeof setTimeout>>()
-  onCleanup(() => settling.forEach((timer) => clearTimeout(timer)))
+  useEffect(() => {
+    return () => settling.forEach((timer) => clearTimeout(timer))
+  }, [])
   function settle(key: string, load: () => Promise<unknown>) {
     clearTimeout(settling.get(key))
     settling.set(
@@ -311,7 +352,6 @@ export function createData(config: CreateDataInput) {
       }, settleMs),
     )
   }
-
   const [store, setStore] = createStore<Store>({
     session: {
       info: {},
@@ -331,22 +371,22 @@ export function createData(config: CreateDataInput) {
     },
     location: {},
   })
-
-  const [defaultLocation, setDefaultLocation] = createSignal<LocationRef>({ directory: config.directory })
-  const sessions = createMemo(() =>
-    Object.values(store.session.info).toSorted((a, b) => b.time.updated - a.time.updated),
+  const [defaultLocation, setDefaultLocation] = createSignal<LocationRef>({
+    directory: config.directory,
+  })
+  const sessions = useMemo(
+    () => Object.values(store.session.info).toSorted((a, b) => b.time.updated - a.time.updated),
+    [],
   )
   const messageIndex = new Map<string, Map<string, number>>()
   const stored = (message: SessionMessageInfo) => (config.omitToolFileData ? omitMessageFileData(message) : message)
   const sync = createSync()
   let activeUpdates: Map<string, DataSessionStatus | undefined> | undefined
   const pendingUpdates = new Map<string, Map<string, SessionInboxInfo | SessionInbox.Delivery | undefined>>()
-
   function setSessionActive(sessionID: string, status: DataSessionStatus) {
     activeUpdates?.set(sessionID, status)
     setStore("session", "active", sessionID, status)
   }
-
   function removePending(sessionID: string, inboxID?: string) {
     if (!inboxID) return
     pendingUpdates.get(sessionID)?.set(inboxID, undefined)
@@ -358,7 +398,6 @@ export function createData(config: CreateDataInput) {
         (store.session.pending[sessionID] ?? []).filter((item) => item.id !== inboxID),
       )
   }
-
   function removePermission(sessionID: string, requestID: string) {
     const requests = store.session.permission[sessionID]
     if (!requests?.some((request) => request.id === requestID)) return
@@ -369,7 +408,6 @@ export function createData(config: CreateDataInput) {
       requests.filter((request) => request.id !== requestID),
     )
   }
-
   function removeForm(sessionID: string, formID: string, ref?: LocationRef) {
     const forms = store.session.form[sessionID]
     if (!forms) return false
@@ -383,7 +421,6 @@ export function createData(config: CreateDataInput) {
     setStore("session", "form", sessionID, next)
     return true
   }
-
   function settleForm(input: SessionFormCancelInput, ref: LocationRef | undefined, request: Promise<void>) {
     return request
       .catch((error: unknown) => {
@@ -395,13 +432,23 @@ export function createData(config: CreateDataInput) {
         void result.session.form.sync(input.sessionID, ref).catch(() => undefined)
       })
   }
-
   function updatePending(sessionID: string, inboxID: string, delivery: SessionInbox.Delivery) {
     const index = store.session.pending[sessionID]?.findIndex((item) => item.id === inboxID) ?? -1
     const item = store.session.pending[sessionID]?.[index]
-    pendingUpdates.get(sessionID)?.set(inboxID, item ? { ...item, delivery } : delivery)
+    pendingUpdates.get(sessionID)?.set(
+      inboxID,
+      item
+        ? {
+            ...item,
+            delivery,
+          }
+        : delivery,
+    )
     if (index < 0 || !item || item.delivery === delivery) return
-    setStore("session", "pending", sessionID, index, { ...item, delivery })
+    setStore("session", "pending", sessionID, index, {
+      ...item,
+      delivery,
+    })
   }
 
   // Inbox IDs of optimistic admissions awaiting acknowledgement, so rejection
@@ -427,8 +474,17 @@ export function createData(config: CreateDataInput) {
   // failure does not block the next.
   const sending = new Map<string, Promise<unknown>>()
   const messageLoads = new Map<string, Promise<unknown>>()
-  const compacting = new Map<string, { id: string; observed: Set<string>; request: Promise<SessionInboxCompaction> }>()
-  onCleanup(() => compacting.clear())
+  const compacting = new Map<
+    string,
+    {
+      id: string
+      observed: Set<string>
+      request: Promise<SessionInboxCompaction>
+    }
+  >()
+  useEffect(() => {
+    return () => compacting.clear()
+  }, [])
 
   // Register `promise` under `key` until it settles. A later registration
   // replaces an earlier one; settlement only clears its own entry.
@@ -461,7 +517,7 @@ export function createData(config: CreateDataInput) {
   // the durable echo with an optimistic placeholder — the durable payload and
   // times replace the client's guess.
   function admitLocal(item: SessionInboxInfo) {
-    batch(() => {
+    ;(() => {
       const pending = store.session.pending[item.sessionID] ?? []
       const at = pending.findIndex((entry) => entry.id === item.id)
       setStore(
@@ -472,16 +528,29 @@ export function createData(config: CreateDataInput) {
       )
       if (item.type === "compaction") return
       materializeInboxMessage(item)
-    })
+    })()
   }
-
   function materializeInboxMessage(item: SessionInboxInfo) {
     if (item.type !== "user" && item.type !== "synthetic") return
     message.update(item.sessionID, (draft, index) => {
       const row =
         item.type === "user"
-          ? { id: item.id, type: "user" as const, ...item.payload, time: { created: item.time.created } }
-          : { id: item.id, type: "synthetic" as const, ...item.payload, time: { created: item.time.created } }
+          ? {
+              id: item.id,
+              type: "user" as const,
+              ...item.payload,
+              time: {
+                created: item.time.created,
+              },
+            }
+          : {
+              id: item.id,
+              type: "synthetic" as const,
+              ...item.payload,
+              time: {
+                created: item.time.created,
+              },
+            }
       const position = index.get(item.id)
       if (position === undefined) return message.append(draft, index, row)
       draft[position] = row
@@ -491,7 +560,7 @@ export function createData(config: CreateDataInput) {
   // Remove an inbox item from pending, input, and the visible transcript.
   // Used by the inbox.cancelled handler and by optimistic rollback.
   function retractLocal(sessionID: string, inboxID: string) {
-    batch(() => {
+    ;(() => {
       removePending(sessionID, inboxID)
       if (!messageIndex.get(sessionID)?.has(inboxID)) return
       message.update(sessionID, (draft, index) => {
@@ -501,9 +570,8 @@ export function createData(config: CreateDataInput) {
         index.delete(inboxID)
         message.reindex(draft, index, position)
       })
-    })
+    })()
   }
-
   const message = {
     update(sessionID: string, fn: (messages: SessionMessageInfo[], index: Map<string, number>) => void) {
       setStore(
@@ -573,7 +641,6 @@ export function createData(config: CreateDataInput) {
       }
     },
   }
-
   function index(sessionID: string) {
     const existing = messageIndex.get(sessionID)
     if (existing) return existing
@@ -586,10 +653,14 @@ export function createData(config: CreateDataInput) {
   // counts all of them. Pages stay newest first, the order the family index has always used.
   async function listChildren(input: SessionListInput): Promise<SessionInfo[]> {
     const page = await api().session.list(input)
-
     if (page.data.length < CHILD_PAGE || !page.cursor.next) return page.data
-
-    return [...page.data, ...(await listChildren({ cursor: page.cursor.next, limit: CHILD_PAGE }))]
+    return [
+      ...page.data,
+      ...(await listChildren({
+        cursor: page.cursor.next,
+        limit: CHILD_PAGE,
+      })),
+    ]
   }
 
   // Walk parentID upward through loaded session info to the family root. When a
@@ -635,7 +706,6 @@ export function createData(config: CreateDataInput) {
       }),
     )
   }
-
   function evictSession(sessionID: string) {
     if (sessionOutbox.has(sessionID)) return
     sync.invalidate(`session.pending:${sessionID}`)
@@ -658,18 +728,15 @@ export function createData(config: CreateDataInput) {
       }),
     )
   }
-
   let deletionEpoch = 0
   const deletedAt = new Map<string, number>()
-
   function clearDeleted(sessionID: string) {
     deletedAt.delete(sessionID)
     if (store.session.missing[sessionID]) setStore("session", "missing", sessionID, undefined)
   }
-
   function markDeleted(sessionID: string) {
     if (sessionOutbox.has(sessionID)) return
-    batch(() => {
+    ;(() => {
       deletedAt.delete(sessionID)
       deletedAt.set(sessionID, ++deletionEpoch)
       if (deletedAt.size > DELETED_SESSION_LIMIT) {
@@ -681,14 +748,12 @@ export function createData(config: CreateDataInput) {
       }
       setStore("session", "missing", sessionID, true)
       removeSession(sessionID)
-    })
+    })()
   }
-
   function evictMissing(error: unknown): never {
     if (isSessionNotFoundError(error)) markDeleted(error.sessionID)
     throw error
   }
-
   function removeSession(sessionID: string) {
     activeUpdates?.set(sessionID, undefined)
     store.session.pending[sessionID]?.forEach((item) => outbox.delete(item.id))
@@ -718,7 +783,6 @@ export function createData(config: CreateDataInput) {
       }),
     )
   }
-
   function handleEvent(event: AicraftEvent) {
     switch (event.type) {
       case "server.connected": {
@@ -749,10 +813,14 @@ export function createData(config: CreateDataInput) {
         )
         refresh(() =>
           api()
-            .location.get({ location: locationQuery(defaultLocation()) })
+            .location.get({
+              location: locationQuery(defaultLocation),
+            })
             .then((location) => {
               const key = locationKey(location)
-              setStore("location", key, { info: location })
+              setStore("location", key, {
+                info: location,
+              })
             }),
         )
         refresh(() => result.location.vcs.sync())
@@ -797,7 +865,9 @@ export function createData(config: CreateDataInput) {
           type: "agent-switched",
           agent: event.data.agent,
           previous,
-          time: { created: event.created },
+          time: {
+            created: event.created,
+          },
         })
         return
       }
@@ -811,11 +881,16 @@ export function createData(config: CreateDataInput) {
           type: "model-switched",
           model: event.data.model,
           previous,
-          time: { created: event.created },
+          time: {
+            created: event.created,
+          },
         })
         refresh(() =>
           api()
-            .session.message.get({ sessionID: event.data.sessionID, messageID: SessionMessage.ID.fromEvent(event.id) })
+            .session.message.get({
+              sessionID: event.data.sessionID,
+              messageID: SessionMessage.ID.fromEvent(event.id),
+            })
             .then((item) => {
               message.update(event.data.sessionID, (draft, index) => {
                 const position = index.get(item.id)
@@ -830,7 +905,9 @@ export function createData(config: CreateDataInput) {
         // Preserve the live title when it races the session's initial read.
         refresh(() => {
           const family = sync.pending(`session.family:${event.data.sessionID}`)
-            ? result.session.sync(event.data.sessionID, { children: true })
+            ? result.session.sync(event.data.sessionID, {
+                children: true,
+              })
             : Promise.resolve()
           return Promise.all([result.session.sync(event.data.sessionID), family]).then(() => {
             if (store.session.info[event.data.sessionID])
@@ -860,7 +937,9 @@ export function createData(config: CreateDataInput) {
         const current = store.session.info[event.data.sessionID]
         if (current) {
           const previous = {
-            location: { ...current.location },
+            location: {
+              ...current.location,
+            },
             projectID: current.projectID,
             subpath: current.subpath,
           }
@@ -874,7 +953,9 @@ export function createData(config: CreateDataInput) {
             projectID: event.data.projectID,
             subpath: event.data.subpath,
             previous,
-            time: { created: event.created },
+            time: {
+              created: event.created,
+            },
           })
         }
         return
@@ -930,7 +1011,9 @@ export function createData(config: CreateDataInput) {
         const item = {
           id: event.data.inboxID,
           sessionID: event.data.sessionID,
-          time: { created: event.created },
+          time: {
+            created: event.created,
+          },
           ...event.data.item,
         }
         pendingUpdates.get(item.sessionID)?.set(item.id, item)
@@ -954,7 +1037,9 @@ export function createData(config: CreateDataInput) {
           text: updateText,
           description: `Instructions updated: ${Object.keys(event.data.delta).join(", ")}`,
           metadata: event.metadata,
-          time: { created: event.created },
+          time: {
+            created: event.created,
+          },
         })
         return
       case "session.synthetic":
@@ -964,7 +1049,9 @@ export function createData(config: CreateDataInput) {
           text: event.data.text,
           description: event.data.description,
           metadata: event.data.metadata,
-          time: { created: event.created },
+          time: {
+            created: event.created,
+          },
         })
         return
       case "session.shell.started":
@@ -976,8 +1063,15 @@ export function createData(config: CreateDataInput) {
           status: event.data.shell.status,
           exit: event.data.shell.exit,
           metadata:
-            event.data.shell.metadata.background === true ? { ...event.metadata, background: true } : event.metadata,
-          time: { created: event.created },
+            event.data.shell.metadata.background === true
+              ? {
+                  ...event.metadata,
+                  background: true,
+                }
+              : event.metadata,
+          time: {
+            created: event.created,
+          },
         })
         return
       case "session.shell.ended":
@@ -1009,8 +1103,16 @@ export function createData(config: CreateDataInput) {
             existing.time.created = event.data.started
             existing.time.streamed = undefined
             existing.time.completed = undefined
-            if (event.data.snapshot) existing.snapshot = { ...existing.snapshot, start: event.data.snapshot }
-            if (event.data.context) existing.metadata = { ...existing.metadata, context: event.data.context }
+            if (event.data.snapshot)
+              existing.snapshot = {
+                ...existing.snapshot,
+                start: event.data.snapshot,
+              }
+            if (event.data.context)
+              existing.metadata = {
+                ...existing.metadata,
+                context: event.data.context,
+              }
             return
           }
           const currentAssistant = message.activeAssistant(draft)
@@ -1023,10 +1125,23 @@ export function createData(config: CreateDataInput) {
             type: "assistant",
             agent: event.data.agent,
             model: event.data.model,
-            metadata: { ...event.metadata, ...(event.data.context ? { context: event.data.context } : {}) },
+            metadata: {
+              ...event.metadata,
+              ...(event.data.context
+                ? {
+                    context: event.data.context,
+                  }
+                : {}),
+            },
             content: [],
-            snapshot: event.data.snapshot ? { start: event.data.snapshot } : undefined,
-            time: { created: event.data.started },
+            snapshot: event.data.snapshot
+              ? {
+                  start: event.data.snapshot,
+                }
+              : undefined,
+            time: {
+              created: event.data.started,
+            },
           })
         })
         return
@@ -1045,7 +1160,11 @@ export function createData(config: CreateDataInput) {
           assistant.native = event.data.native
           assistant.cost = event.data.cost
           assistant.tokens = event.data.tokens
-          if (event.data.snapshot) assistant.snapshot = { ...assistant.snapshot, end: event.data.snapshot }
+          if (event.data.snapshot)
+            assistant.snapshot = {
+              ...assistant.snapshot,
+              end: event.data.snapshot,
+            }
         })
         return
       }
@@ -1071,7 +1190,10 @@ export function createData(config: CreateDataInput) {
         return
       case "session.text.started":
         message.editAssistant(event.data.sessionID, event.data.assistantMessageID, (assistant) => {
-          assistant.content.push({ type: "text", text: "" })
+          assistant.content.push({
+            type: "text",
+            text: "",
+          })
         })
         return
       case "session.text.delta":
@@ -1090,8 +1212,13 @@ export function createData(config: CreateDataInput) {
             type: "tool",
             id: event.data.id,
             name: event.data.name,
-            time: { created: event.created },
-            state: { status: "streaming", input: "" },
+            time: {
+              created: event.created,
+            },
+            state: {
+              status: "streaming",
+              input: "",
+            },
           })
         })
         return
@@ -1110,7 +1237,11 @@ export function createData(config: CreateDataInput) {
           tool.time.ran = event.created
           tool.executed = event.data.executed
           tool.native = event.data.native
-          tool.state = { status: "running", input: event.data.input, metadata: {} }
+          tool.state = {
+            status: "running",
+            input: event.data.input,
+            metadata: {},
+          }
         })
         return
       case "session.tool.progress":
@@ -1128,7 +1259,11 @@ export function createData(config: CreateDataInput) {
             content: config.omitToolFileData ? omitFileData(event.data.content) : [...event.data.content],
           }
           tool.executed = event.data.executed || tool.executed === true
-          if (event.data.native) tool.native = { ...tool.native, ...event.data.native }
+          if (event.data.native)
+            tool.native = {
+              ...tool.native,
+              ...event.data.native,
+            }
           tool.time.completed = event.created
         })
         return
@@ -1144,7 +1279,11 @@ export function createData(config: CreateDataInput) {
               config.omitToolFileData && event.data.content ? omitFileData(event.data.content) : event.data.content,
           }
           tool.executed = event.data.executed || tool.executed === true
-          if (event.data.native) tool.native = { ...tool.native, ...event.data.native }
+          if (event.data.native)
+            tool.native = {
+              ...tool.native,
+              ...event.data.native,
+            }
           tool.time.completed = event.created
         })
         return
@@ -1154,7 +1293,9 @@ export function createData(config: CreateDataInput) {
             type: "reasoning",
             text: "",
             native: event.data.native,
-            time: { created: event.created },
+            time: {
+              created: event.created,
+            },
           })
         })
         return
@@ -1166,13 +1307,20 @@ export function createData(config: CreateDataInput) {
       case "session.reasoning.ended":
         message.editReasoning(event.data.sessionID, event.data.assistantMessageID, (reasoning) => {
           reasoning.text = event.data.text
-          reasoning.time = { created: reasoning.time?.created ?? event.created, completed: event.created }
+          reasoning.time = {
+            created: reasoning.time?.created ?? event.created,
+            completed: event.created,
+          }
           if (event.data.native !== undefined) reasoning.native = event.data.native
         })
         return
       case "session.retry.scheduled":
         message.editAssistant(event.data.sessionID, event.data.assistantMessageID, (assistant) => {
-          assistant.retry = { attempt: event.data.attempt, at: event.data.at, error: event.data.error }
+          assistant.retry = {
+            attempt: event.data.attempt,
+            at: event.data.at,
+            error: event.data.error,
+          }
         })
         return
       case "session.execution.started":
@@ -1190,7 +1338,9 @@ export function createData(config: CreateDataInput) {
           status: "running",
           reason: event.data.reason,
           summary: "",
-          time: { created: event.created },
+          time: {
+            created: event.created,
+          },
         })
         if (event.data.inputID) compacting.get(event.data.sessionID)?.observed.add(event.data.inputID)
         return
@@ -1213,8 +1363,14 @@ export function createData(config: CreateDataInput) {
               : event.type === "session.execution.failed"
                 ? "failed"
                 : "interrupted",
-          ...(event.type === "session.execution.failed" ? { error: event.data.error } : {}),
-          time: { created: event.created },
+          ...(event.type === "session.execution.failed"
+            ? {
+                error: event.data.error,
+              }
+            : {}),
+          time: {
+            created: event.created,
+          },
         })
         if (
           store.session.message[event.data.sessionID]?.some(
@@ -1297,7 +1453,9 @@ export function createData(config: CreateDataInput) {
             summary: event.data.text,
             cost: event.data.cost,
             tokens: event.data.tokens,
-            time: { created: event.created },
+            time: {
+              created: event.created,
+            },
           })
         })
         return
@@ -1306,7 +1464,13 @@ export function createData(config: CreateDataInput) {
         message.update(event.data.sessionID, (draft, index) => {
           const position = draft.findLastIndex((item) => item.type === "compaction" && item.status === "running")
           const current = draft[position]
-          const failed: Extract<SessionMessageInfo, { type: "compaction"; status: "failed" }> = {
+          const failed: Extract<
+            SessionMessageInfo,
+            {
+              type: "compaction"
+              status: "failed"
+            }
+          > = {
             id: current?.id ?? event.data.inputID ?? SessionMessage.ID.fromEvent(event.id),
             type: "compaction",
             status: "failed",
@@ -1315,7 +1479,12 @@ export function createData(config: CreateDataInput) {
             metadata: current?.type === "compaction" ? current.metadata : event.metadata,
             cost: event.data.cost,
             tokens: event.data.tokens,
-            time: current?.type === "compaction" ? current.time : { created: event.created },
+            time:
+              current?.type === "compaction"
+                ? current.time
+                : {
+                    created: event.created,
+                  },
           }
           if (current?.type === "compaction") {
             draft[position] = failed
@@ -1340,11 +1509,13 @@ export function createData(config: CreateDataInput) {
         removeForm(event.data.sessionID, event.data.id, event.location)
         return
     }
-
     if (event.type === "credential.updated" || event.type === "credential.switched") {
       Object.keys(store.location).forEach((key) => {
         const ref = JSON.parse(key) as [string, string | null]
-        const location = { directory: ref[0], workspaceID: ref[1] ?? undefined }
+        const location = {
+          directory: ref[0],
+          workspaceID: ref[1] ?? undefined,
+        }
         refreshUsageLimits(location)
         if (event.type === "credential.updated") {
           refreshLocation("integration", result.location.integration, location)
@@ -1373,7 +1544,6 @@ export function createData(config: CreateDataInput) {
       })
       return
     }
-
     if (!event.location) return
     const location = event.location
     switch (event.type) {
@@ -1401,14 +1571,22 @@ export function createData(config: CreateDataInput) {
         if (store.session.form[event.data.form.sessionID]?.some((form) => form.id === event.data.form.id)) break
         setStore("session", "form", event.data.form.sessionID, [
           ...(store.session.form[event.data.form.sessionID] ?? []),
-          event.data.form.sessionID === "global" ? { ...event.data.form, location } : event.data.form,
+          event.data.form.sessionID === "global"
+            ? {
+                ...event.data.form,
+                location,
+              }
+            : event.data.form,
         ])
         break
       case "shell.created":
         setStore("location", locationKey(location), (data) => ({
           shell: {
             ...data?.shell,
-            [event.data.info.id]: { ...event.data.info, location },
+            [event.data.info.id]: {
+              ...event.data.info,
+              location,
+            },
           },
         }))
         break
@@ -1460,15 +1638,16 @@ export function createData(config: CreateDataInput) {
         break
     }
   }
-
   function hasLocation<Field extends keyof LocationData>(field: Field, ref?: LocationRef) {
-    const id = locationKey(ref ?? defaultLocation())
+    const id = locationKey(ref ?? defaultLocation)
     return store.location[id]?.[field] !== undefined || sync.has(`location.${field}:${id}`)
   }
-
   function refreshLocation<Field extends keyof LocationData>(
     field: Field,
-    resource: { invalidate: (ref?: LocationRef) => void; sync: (ref?: LocationRef) => Promise<void> },
+    resource: {
+      invalidate: (ref?: LocationRef) => void
+      sync: (ref?: LocationRef) => Promise<void>
+    },
     location: LocationRef,
   ) {
     const active = hasLocation(field, location)
@@ -1487,17 +1666,24 @@ export function createData(config: CreateDataInput) {
     usageLimits.invalidate(location)
     if (loaded) refresh(() => usageLimits.sync(location))
   }
-
   function locationResource<Field extends keyof LocationData>(
     field: Field,
-    load: (location: ReturnType<typeof locationQuery>) => Promise<{ location: LocationRef; data: LocationData[Field] }>,
-    options?: { alias?: boolean },
+    load: (location: ReturnType<typeof locationQuery>) => Promise<{
+      location: LocationRef
+      data: LocationData[Field]
+    }>,
+    options?: {
+      alias?: boolean
+    },
   ) {
-    const publish = (key: string, value: LocationData[Field]) => setStore("location", key, { [field]: value })
+    const publish = (key: string, value: LocationData[Field]) =>
+      setStore("location", key, {
+        [field]: value,
+      })
     return {
-      list: (ref?: LocationRef) => store.location[locationKey(ref ?? defaultLocation())]?.[field],
+      list: (ref?: LocationRef) => store.location[locationKey(ref ?? defaultLocation)]?.[field],
       sync: (ref?: LocationRef) => {
-        const location = ref ?? defaultLocation()
+        const location = ref ?? defaultLocation
         const id = locationKey(location)
         return sync.run(`location.${field}:${id}`, async () => {
           const response = await load(locationQuery(location))
@@ -1506,27 +1692,45 @@ export function createData(config: CreateDataInput) {
           if (options?.alias && key !== id) publish(id, response.data)
         })
       },
-      invalidate: (ref?: LocationRef) => sync.invalidate(`location.${field}:${locationKey(ref ?? defaultLocation())}`),
+      invalidate: (ref?: LocationRef) => sync.invalidate(`location.${field}:${locationKey(ref ?? defaultLocation)}`),
     }
   }
-
-  const vcs = locationResource("vcs", (location) => api().vcs.get({ location }))
-  const usageLimits = locationResource("usageLimits", (location) => api().experimental.usage.limits({ location }))
+  const vcs = locationResource("vcs", (location) =>
+    api().vcs.get({
+      location,
+    }),
+  )
+  const usageLimits = locationResource("usageLimits", (location) =>
+    api().experimental.usage.limits({
+      location,
+    }),
+  )
   const shells = locationResource("shell", async (location) => {
-    const response = await api().shell.list({ location })
-    const ref = { directory: response.location.directory }
+    const response = await api().shell.list({
+      location,
+    })
+    const ref = {
+      directory: response.location.directory,
+    }
     return {
       location: response.location,
-      data: Object.fromEntries(response.data.map((info) => [info.id, { ...info, location: ref }])),
+      data: Object.fromEntries(
+        response.data.map((info) => [
+          info.id,
+          {
+            ...info,
+            location: ref,
+          },
+        ]),
+      ),
     }
   })
-
   const result = {
     on: config.event.on,
     listen: config.event.listen,
     session: {
       list() {
-        return sessions()
+        return sessions
       },
       get(sessionID: string) {
         return store.session.info[sessionID]
@@ -1541,12 +1745,12 @@ export function createData(config: CreateDataInput) {
         return creating.has(sessionID)
       },
       remember(info: SessionInfo) {
-        batch(() => {
+        ;(() => {
           clearDeleted(info.id)
           setStore("session", "info", info.id, reconcile(info))
           sync.complete(`session:${info.id}`)
           registerSession(info.id)
-        })
+        })()
       },
       setStatus(sessionID: string, status: DataSessionStatus) {
         setSessionActive(sessionID, status)
@@ -1560,9 +1764,9 @@ export function createData(config: CreateDataInput) {
       /** Clear heavy cached data for the root and all known descendants. */
       evict(sessionID: string) {
         const root = resolveRoot(sessionID)
-        batch(() => {
+        ;(() => {
           for (const id of new Set([root, sessionID, ...(store.session.family[root] ?? [])])) evictSession(id)
-        })
+        })()
       },
       cost(sessionID: string) {
         const session = store.session.info[sessionID]
@@ -1621,7 +1825,11 @@ export function createData(config: CreateDataInput) {
             const updates = new Map<string, SessionInboxInfo | SessionInbox.Delivery | undefined>()
             pendingUpdates.set(sessionID, updates)
             try {
-              const snapshot = await api().session.inbox.list({ sessionID }).catch(evictMissing)
+              const snapshot = await api()
+                .session.inbox.list({
+                  sessionID,
+                })
+                .catch(evictMissing)
               if ((deletedAt.get(sessionID) ?? 0) > started) return
               // Events can overtake this HTTP response on a remote connection.
               // Reconcile them before an older snapshot can resurrect delivered input.
@@ -1630,7 +1838,11 @@ export function createData(config: CreateDataInput) {
                 if (item === undefined) current.delete(id)
                 else if (typeof item === "string") {
                   const existing = current.get(id)
-                  if (existing) current.set(id, { ...existing, delivery: item })
+                  if (existing)
+                    current.set(id, {
+                      ...existing,
+                      delivery: item,
+                    })
                 } else current.set(id, item)
               })
               const pending = [...current.values()]
@@ -1646,10 +1858,10 @@ export function createData(config: CreateDataInput) {
               // know about yet.
               const inflight = (store.session.pending[sessionID] ?? []).filter((item) => outbox.has(item.id))
               const merged = inflight.length === 0 ? pending : [...pending, ...inflight]
-              batch(() => {
+              ;(() => {
                 setStore("session", "pending", sessionID, reconcile(merged))
                 merged.forEach(materializeInboxMessage)
-              })
+              })()
             } finally {
               if (pendingUpdates.get(sessionID) === updates) pendingUpdates.delete(sessionID)
             }
@@ -1676,7 +1888,7 @@ export function createData(config: CreateDataInput) {
       }) {
         const { projectID, ...payload } = input
         const id = payload.id ?? SessionID.create()
-        const location = payload.location ?? defaultLocation()
+        const location = payload.location ?? defaultLocation
         const fresh = !store.session.info[id]
         clearDeleted(id)
         if (fresh) {
@@ -1688,8 +1900,19 @@ export function createData(config: CreateDataInput) {
             agent: payload.agent,
             model: payload.model,
             cost: 0,
-            tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
-            time: { created: now, updated: now },
+            tokens: {
+              input: 0,
+              output: 0,
+              reasoning: 0,
+              cache: {
+                read: 0,
+                write: 0,
+              },
+            },
+            time: {
+              created: now,
+              updated: now,
+            },
             title: payload.title,
             location,
           })
@@ -1701,7 +1924,13 @@ export function createData(config: CreateDataInput) {
         }
         // Wrapped so even a synchronous client failure reaches the rollback.
         const request = Promise.resolve()
-          .then(() => api().session.create({ ...payload, id, location }))
+          .then(() =>
+            api().session.create({
+              ...payload,
+              id,
+              location,
+            }),
+          )
           .then((info) => {
             sessionOutbox.delete(id)
             result.session.remember(info)
@@ -1714,7 +1943,10 @@ export function createData(config: CreateDataInput) {
             throw error
           })
         if (fresh) track(creating, id, request)
-        return { id, request }
+        return {
+          id,
+          request,
+        }
       },
       compact(input: { sessionID: string; model?: ModelRef }) {
         const active = compacting.get(input.sessionID)
@@ -1727,7 +1959,9 @@ export function createData(config: CreateDataInput) {
           admitLocal({
             id,
             sessionID: input.sessionID,
-            time: { created: Date.now() },
+            time: {
+              created: Date.now(),
+            },
             type: "compaction",
             delivery: "steer",
             payload: {},
@@ -1738,15 +1972,22 @@ export function createData(config: CreateDataInput) {
         // settles so its older response cannot resurrect a queued row.
         const observed = new Set<string>()
         const request = sendAdmission(input.sessionID, async () => {
-          if (input.model) await api().session.switchModel({ sessionID: input.sessionID, model: input.model })
-          return api().session.compact({ sessionID: input.sessionID, id })
+          if (input.model)
+            await api().session.switchModel({
+              sessionID: input.sessionID,
+              model: input.model,
+            })
+          return api().session.compact({
+            sessionID: input.sessionID,
+            id,
+          })
         })
           .then((item) => {
-            batch(() => {
+            ;(() => {
               outbox.delete(id)
               if (item.id !== id) removePending(input.sessionID, id)
               if (!observed.has(item.id) && !messageIndex.get(input.sessionID)?.has(item.id)) admitLocal(item)
-            })
+            })()
             return item
           })
           .catch((error) => {
@@ -1756,7 +1997,11 @@ export function createData(config: CreateDataInput) {
           .finally(() => {
             if (compacting.get(input.sessionID)?.request === request) compacting.delete(input.sessionID)
           })
-        compacting.set(input.sessionID, { id, observed, request })
+        compacting.set(input.sessionID, {
+          id,
+          observed,
+          request,
+        })
         return request
       },
       // Optimistic prompt admission: render the prompt immediately under a
@@ -1764,7 +2009,12 @@ export function createData(config: CreateDataInput) {
       // upsert that same ID with the server's payload. Server admission is
       // idempotent per ID, so retrying with the identical payload cannot
       // double-admit.
-      prompt(input: SessionPromptInput & { gate?: Promise<unknown>; prepare?: () => Promise<unknown> }) {
+      prompt(
+        input: SessionPromptInput & {
+          gate?: Promise<unknown>
+          prepare?: () => Promise<unknown>
+        },
+      ) {
         const { gate, prepare, ...request } = input
         const id = request.id ?? SessionMessage.ID.create()
         // A retry may reuse an ID that is already rendered — and possibly
@@ -1775,9 +2025,16 @@ export function createData(config: CreateDataInput) {
           !store.session.pending[request.sessionID]?.some((item) => item.id === id)
         if (fresh) {
           const files = optimisticFiles(request.files)
-          const payload: Extract<SessionInboxInfo, { type: "user" }>["payload"] = {
+          const payload: Extract<
+            SessionInboxInfo,
+            {
+              type: "user"
+            }
+          >["payload"] = {
             text: request.text,
-            agents: request.agents?.map((agent) => ({ ...agent })),
+            agents: request.agents?.map((agent) => ({
+              ...agent,
+            })),
             metadata: request.metadata,
           }
           if (files) payload.files = files
@@ -1785,7 +2042,9 @@ export function createData(config: CreateDataInput) {
           admitLocal({
             id,
             sessionID: request.sessionID,
-            time: { created: Date.now() },
+            time: {
+              created: Date.now(),
+            },
             type: "user",
             delivery: request.delivery ?? "steer",
             // File-URI attachments and skills stay off the optimistic row: their durable
@@ -1799,7 +2058,10 @@ export function createData(config: CreateDataInput) {
           request.sessionID,
           async () => {
             await prepare?.()
-            return api().session.prompt({ ...request, id })
+            return api().session.prompt({
+              ...request,
+              id,
+            })
           },
           gate,
         ).catch((error) => {
@@ -1809,15 +2071,30 @@ export function createData(config: CreateDataInput) {
           throw error
         })
       },
-      sync(sessionID: string, options?: { children?: boolean }) {
+      sync(
+        sessionID: string,
+        options?: {
+          children?: boolean
+        },
+      ) {
         return sync.run(options?.children ? `session.family:${sessionID}` : `session:${sessionID}`, async () => {
           const started = deletionEpoch
           const [info, children] = await Promise.all([
-            api().session.get({ sessionID }).catch(evictMissing),
-            options?.children ? listChildren({ parentID: sessionID, order: "desc", limit: CHILD_PAGE }) : [],
+            api()
+              .session.get({
+                sessionID,
+              })
+              .catch(evictMissing),
+            options?.children
+              ? listChildren({
+                  parentID: sessionID,
+                  order: "desc",
+                  limit: CHILD_PAGE,
+                })
+              : [],
           ])
           const sessions = [info, ...children].filter((session) => (deletedAt.get(session.id) ?? 0) <= started)
-          batch(() => {
+          ;(() => {
             setStore(
               "session",
               "info",
@@ -1830,7 +2107,7 @@ export function createData(config: CreateDataInput) {
               sync.complete(`session:${session.id}`)
               registerSession(session.id)
             }
-          })
+          })()
         })
       },
       invalidate(sessionID: string) {
@@ -1872,7 +2149,7 @@ export function createData(config: CreateDataInput) {
             // The transcript only holds delivered input, so a pending row it contains missed its
             // inbox.delivered event (and maybe its enqueued echo) while the event stream was down.
             const delivered = [...admitted].filter((id) => ids.has(id))
-            batch(() => {
+            ;(() => {
               delivered.forEach((id) => {
                 outbox.delete(id)
                 removePending(sessionID, id)
@@ -1880,7 +2157,7 @@ export function createData(config: CreateDataInput) {
               messageIndex.set(sessionID, new Map(messages.map((message, index) => [message.id, index])))
               setStore("session", "message", sessionID, reconcile(messages))
               setStore("session", "messageCursor", sessionID, response.cursor.next ?? undefined)
-            })
+            })()
           })
         },
         more(sessionID: string) {
@@ -1908,7 +2185,9 @@ export function createData(config: CreateDataInput) {
               if (!signal) return pending
               const aborted = Promise.withResolvers<void>()
               const cancel = () => aborted.resolve()
-              signal.addEventListener("abort", cancel, { once: true })
+              signal.addEventListener("abort", cancel, {
+                once: true,
+              })
               return Promise.race([pending, aborted.promise])
                 .catch((error) => {
                   if (!signal.aborted) throw error
@@ -1930,7 +2209,9 @@ export function createData(config: CreateDataInput) {
                   limit: options?.all ? 200 : (options?.limit ?? messagePageLimit),
                   cursor: next,
                 },
-                { signal },
+                {
+                  signal,
+                },
               )
               if (signal?.aborted) return
               fetched.push(...response.data.map(stored))
@@ -1941,12 +2222,12 @@ export function createData(config: CreateDataInput) {
             const existing = store.session.message[sessionID] ?? []
             const ids = new Set(existing.map((item) => item.id))
             const messages = [...fetched.reverse().filter((item) => !ids.has(item.id)), ...existing]
-            batch(() => {
+            ;(() => {
               options?.beforePublish?.()
               messageIndex.set(sessionID, new Map(messages.map((item, position) => [item.id, position])))
               setStore("session", "message", sessionID, reconcile(messages))
               setStore("session", "messageCursor", sessionID, next)
-            })
+            })()
             return true
           })()
             .catch((error) => {
@@ -1964,7 +2245,9 @@ export function createData(config: CreateDataInput) {
         async loadAround(
           sessionID: string,
           messageID: string,
-          options?: { signal?: AbortSignal },
+          options?: {
+            signal?: AbortSignal
+          },
         ): Promise<"loaded" | "head" | "missing" | "aborted"> {
           const signal = options?.signal
           if (signal?.aborted) return "aborted"
@@ -1975,7 +2258,9 @@ export function createData(config: CreateDataInput) {
             else {
               const aborted = Promise.withResolvers<void>()
               const cancel = () => aborted.resolve()
-              signal.addEventListener("abort", cancel, { once: true })
+              signal.addEventListener("abort", cancel, {
+                once: true,
+              })
               await Promise.race([pending, aborted.promise]).catch(() => {})
               signal.removeEventListener("abort", cancel)
             }
@@ -1984,7 +2269,15 @@ export function createData(config: CreateDataInput) {
           setStore("session", "messageLoading", sessionID, true)
           const request = (async (): Promise<"loaded" | "head" | "missing" | "aborted"> => {
             const anchor = await api()
-              .session.message.get({ sessionID, messageID }, { signal })
+              .session.message.get(
+                {
+                  sessionID,
+                  messageID,
+                },
+                {
+                  signal,
+                },
+              )
               .catch((error) => {
                 if (isMessageNotFoundError(error)) return undefined
                 throw error
@@ -1993,16 +2286,25 @@ export function createData(config: CreateDataInput) {
             if (!anchor) return "missing"
             const page = await api()
               .message.list(
-                { sessionID, limit: messagePageLimit, cursor: encodeListCursor(messageID, "asc", "previous") },
-                { signal },
+                {
+                  sessionID,
+                  limit: messagePageLimit,
+                  cursor: encodeListCursor(messageID, "asc", "previous"),
+                },
+                {
+                  signal,
+                },
               )
               .catch(evictMissing)
             if (signal?.aborted) return "aborted"
-            const messages = mergeAround(store.session.message[sessionID] ?? [], [...page.data.map(stored), stored(anchor)])
-            batch(() => {
+            const messages = mergeAround(store.session.message[sessionID] ?? [], [
+              ...page.data.map(stored),
+              stored(anchor),
+            ])
+            ;(() => {
               messageIndex.set(sessionID, new Map(messages.map((item, position) => [item.id, position])))
               setStore("session", "message", sessionID, reconcile(messages))
-            })
+            })()
             // An empty page before an existing anchor means the remembered row opens the transcript.
             return page.data.length === 0 ? "head" : "loaded"
           })().finally(() => setStore("session", "messageLoading", sessionID, false))
@@ -2025,7 +2327,11 @@ export function createData(config: CreateDataInput) {
         sync(sessionID: string) {
           return sync.run(`session.permission:${sessionID}`, async () => {
             const started = deletionEpoch
-            const list = await api().permission.list({ sessionID }).catch(evictMissing)
+            const list = await api()
+              .permission.list({
+                sessionID,
+              })
+              .catch(evictMissing)
             if ((deletedAt.get(sessionID) ?? 0) > started) return
             setStore("session", "permission", sessionID, list)
           })
@@ -2056,11 +2362,11 @@ export function createData(config: CreateDataInput) {
           )
         },
         sync(sessionID: string, ref?: LocationRef) {
-          const key = `session.form:${sessionID}:${sessionID === "global" ? locationKey(ref ?? defaultLocation()) : ""}`
+          const key = `session.form:${sessionID}:${sessionID === "global" ? locationKey(ref ?? defaultLocation) : ""}`
           return sync.run(key, async () => {
             if (sessionID === "global") {
               const response = await api().form.list({
-                location: locationQuery(ref ?? defaultLocation()),
+                location: locationQuery(ref ?? defaultLocation),
               })
               const location = {
                 directory: response.location.directory,
@@ -2070,19 +2376,28 @@ export function createData(config: CreateDataInput) {
                 ...(store.session.form[sessionID] ?? []).filter(
                   (form) => form.location && locationKey(form.location) !== locationID,
                 ),
-                ...response.data.filter((form) => form.sessionID === "global").map((form) => ({ ...form, location })),
+                ...response.data
+                  .filter((form) => form.sessionID === "global")
+                  .map((form) => ({
+                    ...form,
+                    location,
+                  })),
               ])
               return
             }
             const started = deletionEpoch
-            const list = await api().session.form.list({ sessionID }).catch(evictMissing)
+            const list = await api()
+              .session.form.list({
+                sessionID,
+              })
+              .catch(evictMissing)
             if ((deletedAt.get(sessionID) ?? 0) > started) return
             setStore("session", "form", sessionID, list)
           })
         },
         invalidate(sessionID: string, ref?: LocationRef) {
           sync.invalidate(
-            `session.form:${sessionID}:${sessionID === "global" ? locationKey(ref ?? defaultLocation()) : ""}`,
+            `session.form:${sessionID}:${sessionID === "global" ? locationKey(ref ?? defaultLocation) : ""}`,
           )
         },
         reply(input: SessionFormReplyInput, ref?: LocationRef) {
@@ -2117,7 +2432,14 @@ export function createData(config: CreateDataInput) {
         },
         sync(projectID: string) {
           return sync.run(`project.permission:${projectID}`, async () => {
-            setStore("project", "permission", projectID, await api().permission.saved.list({ projectID }))
+            setStore(
+              "project",
+              "permission",
+              projectID,
+              await api().permission.saved.list({
+                projectID,
+              }),
+            )
           })
         },
         invalidate(projectID: string) {
@@ -2144,26 +2466,30 @@ export function createData(config: CreateDataInput) {
     },
     location: {
       info(ref?: LocationRef) {
-        return store.location[locationKey(ref ?? defaultLocation())]?.info
+        return store.location[locationKey(ref ?? defaultLocation)]?.info
       },
       default() {
-        return defaultLocation()
+        return defaultLocation
       },
       syncInfo(ref?: LocationRef) {
-        const current = ref ?? defaultLocation()
+        const current = ref ?? defaultLocation
         return sync.run(`location:${locationKey(current)}`, async () => {
-          const location = await api().location.get({ location: locationQuery(current) })
+          const location = await api().location.get({
+            location: locationQuery(current),
+          })
           const key = locationKey(location)
           if (!store.location[key]) setStore("location", key, {})
           setStore("location", key, "info", location)
           if (!ref) {
-            setDefaultLocation({ directory: location.directory })
+            setDefaultLocation({
+              directory: location.directory,
+            })
           }
         })
       },
       async sync(ref?: LocationRef) {
         await result.location.syncInfo(ref)
-        const location = ref ?? defaultLocation()
+        const location = ref ?? defaultLocation
         await Promise.all([
           result.location.vcs.sync(location),
           result.location.agent.sync(location),
@@ -2180,7 +2506,7 @@ export function createData(config: CreateDataInput) {
         ])
       },
       invalidate(ref?: LocationRef) {
-        const location = ref ?? defaultLocation()
+        const location = ref ?? defaultLocation
         sync.invalidate(`location:${locationKey(location)}`)
         result.location.vcs.invalidate(location)
         result.location.agent.invalidate(location)
@@ -2196,52 +2522,111 @@ export function createData(config: CreateDataInput) {
         result.shell.invalidate(location)
         result.session.form.invalidate("global", location)
       },
-      vcs: { info: vcs.list, sync: vcs.sync, invalidate: vcs.invalidate },
-      usage: { limits: usageLimits.list, sync: usageLimits.sync, invalidate: usageLimits.invalidate },
-      agent: locationResource("agent", (location) => api().agent.list({ location })),
-      command: locationResource("command", (location) => api().command.list({ location })),
+      vcs: {
+        info: vcs.list,
+        sync: vcs.sync,
+        invalidate: vcs.invalidate,
+      },
+      usage: {
+        limits: usageLimits.list,
+        sync: usageLimits.sync,
+        invalidate: usageLimits.invalidate,
+      },
+      agent: locationResource("agent", (location) =>
+        api().agent.list({
+          location,
+        }),
+      ),
+      command: locationResource("command", (location) =>
+        api().command.list({
+          location,
+        }),
+      ),
       config: locationResource("config", async (location) => ({
-        location: { directory: location.directory },
-        data: await api().config.get({ location }),
+        location: {
+          directory: location.directory,
+        },
+        data: await api().config.get({
+          location,
+        }),
       })),
-      integration: locationResource("integration", (location) => api().integration.list({ location })),
+      integration: locationResource("integration", (location) =>
+        api().integration.list({
+          location,
+        }),
+      ),
       mcp: {
-        server: locationResource("mcpServer", (location) => api().mcp.list({ location })),
+        server: locationResource("mcpServer", (location) =>
+          api().mcp.list({
+            location,
+          }),
+        ),
         resource: locationResource("mcpResource", async (location) => {
-          const response = await api().mcp.resource.catalog({ location })
-          return { location: response.location, data: response.data.resources }
+          const response = await api().mcp.resource.catalog({
+            location,
+          })
+          return {
+            location: response.location,
+            data: response.data.resources,
+          }
         }),
       },
-      model: locationResource("model", (location) => api().model.list({ location }), { alias: true }),
-      provider: locationResource("provider", (location) => api().provider.list({ location }), { alias: true }),
-      reference: locationResource("reference", (location) => api().reference.list({ location })),
+      model: locationResource(
+        "model",
+        (location) =>
+          api().model.list({
+            location,
+          }),
+        {
+          alias: true,
+        },
+      ),
+      provider: locationResource(
+        "provider",
+        (location) =>
+          api().provider.list({
+            location,
+          }),
+        {
+          alias: true,
+        },
+      ),
+      reference: locationResource("reference", (location) =>
+        api().reference.list({
+          location,
+        }),
+      ),
       websearch: {
         list(location?: LocationRef) {
-          return store.location[locationKey(location ?? defaultLocation())]?.websearch
+          return store.location[locationKey(location ?? defaultLocation)]?.websearch
         },
         async refresh(ref?: LocationRef) {
-          const input = { location: locationQuery(ref ?? defaultLocation()) }
+          const input = {
+            location: locationQuery(ref ?? defaultLocation),
+          }
           const providers = await api().websearch.providers(input)
           const key = locationKey(providers.location)
-          setStore("location", key, { websearch: providers.data })
+          setStore("location", key, {
+            websearch: providers.data,
+          })
         },
       },
-      skill: locationResource("skill", (location) => api().skill.list({ location })),
+      skill: locationResource("skill", (location) =>
+        api().skill.list({
+          location,
+        }),
+      ),
     },
   }
-
-  createEffect(() => {
+  useEffect(() => {
     if (config.connection?.status() === "connected") return
     sync.invalidate()
-  })
-
-  onCleanup(
-    config.event.listen(({ details }) => {
+  }, [])
+  useEffect(() => {
+    return config.event.listen(({ details }) => {
       handleEvent(details)
-    }),
-  )
-
+    })
+  }, [])
   return result
 }
-
 export type Data = ReturnType<typeof createData>

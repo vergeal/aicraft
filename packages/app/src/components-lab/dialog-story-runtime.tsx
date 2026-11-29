@@ -1,6 +1,7 @@
+/** @jsxImportSource react */
 import type { IntegrationInfo } from "@aicraft/client/promise"
-import { QueryClient, QueryClientProvider } from "@tanstack/solid-query"
-import type { ParentProps } from "solid-js"
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { ParentProps } from "@aicraft/ui/react"
 import { LocalProvider } from "@/providers/models/selection"
 import { ModelsProvider } from "@/providers/models/models"
 import { PlatformProvider, type Platform } from "@/runtime/platform/platform"
@@ -12,75 +13,146 @@ import { SettingsProvider } from "@/settings/model"
 import { CommandProvider } from "@/shell/commands/command"
 import { TabsProvider } from "@/shell/tabs/tabs"
 import { LocationProvider } from "@/workspaces/location"
-
 const STORY_SERVER_URL = "http://localhost:0"
-
 const STORY_UNAUTHORIZED_URL = "http://locked.aicraft.local:4096"
-
 const STORY_HOME = "/Users/alex"
-
 export const STORY_DIRECTORY = "/Users/alex/work/aicraft"
-
 export const STORY_SERVER: ServerConnection.Http = {
   type: "http",
   displayName: "This computer",
-  http: { url: STORY_SERVER_URL },
+  http: {
+    url: STORY_SERVER_URL,
+  },
 }
-
 export const STORY_LOCKED_SERVER: ServerConnection.Http = {
   type: "http",
   displayName: "Staging server",
-  http: { url: STORY_UNAUTHORIZED_URL },
+  http: {
+    url: STORY_UNAUTHORIZED_URL,
+  },
 }
-
 type DirectoryEntry = {
   name: string
   type: "file" | "directory"
 }
-
 const directoryTree = {
-  "/": [{ name: "Users", type: "directory" }],
-  "/Users": [{ name: "alex", type: "directory" }],
+  "/": [
+    {
+      name: "Users",
+      type: "directory",
+    },
+  ],
+  "/Users": [
+    {
+      name: "alex",
+      type: "directory",
+    },
+  ],
   [STORY_HOME]: [
-    { name: "work", type: "directory" },
-    { name: "notes", type: "directory" },
+    {
+      name: "work",
+      type: "directory",
+    },
+    {
+      name: "notes",
+      type: "directory",
+    },
   ],
   "/Users/alex/work": [
-    { name: "opencode", type: "directory" },
-    { name: "docs", type: "directory" },
-    { name: "website", type: "directory" },
+    {
+      name: "opencode",
+      type: "directory",
+    },
+    {
+      name: "docs",
+      type: "directory",
+    },
+    {
+      name: "website",
+      type: "directory",
+    },
   ],
   [STORY_DIRECTORY]: [
-    { name: ".git", type: "directory" },
-    { name: "apps", type: "directory" },
-    { name: "docs", type: "directory" },
-    { name: "packages", type: "directory" },
-    { name: "package.json", type: "file" },
-    { name: "README.md", type: "file" },
+    {
+      name: ".git",
+      type: "directory",
+    },
+    {
+      name: "apps",
+      type: "directory",
+    },
+    {
+      name: "docs",
+      type: "directory",
+    },
+    {
+      name: "packages",
+      type: "directory",
+    },
+    {
+      name: "package.json",
+      type: "file",
+    },
+    {
+      name: "README.md",
+      type: "file",
+    },
   ],
   [`${STORY_DIRECTORY}/apps`]: [
-    { name: "desktop", type: "directory" },
-    { name: "web", type: "directory" },
+    {
+      name: "desktop",
+      type: "directory",
+    },
+    {
+      name: "web",
+      type: "directory",
+    },
   ],
   [`${STORY_DIRECTORY}/docs`]: [
-    { name: "architecture.md", type: "file" },
-    { name: "dialogs.md", type: "file" },
+    {
+      name: "architecture.md",
+      type: "file",
+    },
+    {
+      name: "dialogs.md",
+      type: "file",
+    },
   ],
   [`${STORY_DIRECTORY}/packages`]: [
-    { name: "app", type: "directory" },
-    { name: "core", type: "directory" },
-    { name: "ui", type: "directory" },
+    {
+      name: "app",
+      type: "directory",
+    },
+    {
+      name: "core",
+      type: "directory",
+    },
+    {
+      name: "ui",
+      type: "directory",
+    },
   ],
   "/Users/alex/work/docs": [
-    { name: ".git", type: "directory" },
-    { name: "guides", type: "directory" },
+    {
+      name: ".git",
+      type: "directory",
+    },
+    {
+      name: "guides",
+      type: "directory",
+    },
   ],
   "/Users/alex/work/website": [
-    { name: ".git", type: "directory" },
-    { name: "src", type: "directory" },
+    {
+      name: ".git",
+      type: "directory",
+    },
+    {
+      name: "src",
+      type: "directory",
+    },
   ],
 } satisfies Record<string, DirectoryEntry[]>
-
 export const STORY_PROJECTS = [
   {
     id: "prj_aicraft",
@@ -89,7 +161,11 @@ export const STORY_PROJECTS = [
     name: "opencode",
     vcs: "git" as const,
     sandboxes: ["/Users/alex/work/aicraft-dialogs"],
-    time: { created: Date.UTC(2026, 8, 1), updated: Date.UTC(2026, 9, 28), active: Date.UTC(2026, 9, 28) },
+    time: {
+      created: Date.UTC(2026, 8, 1),
+      updated: Date.UTC(2026, 9, 28),
+      active: Date.UTC(2026, 9, 28),
+    },
   },
   {
     id: "prj_docs",
@@ -98,7 +174,11 @@ export const STORY_PROJECTS = [
     name: "docs",
     vcs: "git" as const,
     sandboxes: [],
-    time: { created: Date.UTC(2026, 8, 5), updated: Date.UTC(2026, 9, 20), active: Date.UTC(2026, 9, 20) },
+    time: {
+      created: Date.UTC(2026, 8, 5),
+      updated: Date.UTC(2026, 9, 20),
+      active: Date.UTC(2026, 9, 20),
+    },
   },
   {
     id: "prj_website",
@@ -107,20 +187,35 @@ export const STORY_PROJECTS = [
     name: "website",
     vcs: "git" as const,
     sandboxes: [],
-    time: { created: Date.UTC(2026, 8, 10), updated: Date.UTC(2026, 9, 15), active: Date.UTC(2026, 9, 15) },
+    time: {
+      created: Date.UTC(2026, 8, 10),
+      updated: Date.UTC(2026, 9, 15),
+      active: Date.UTC(2026, 9, 15),
+    },
   },
 ]
-
 const defaultProviders = [
-  { id: "opencode-go", name: "AI Craft Go", package: "opencode-go", activation: "enabled" },
-  { id: "opencode", name: "AI Craft Zen", package: "opencode", activation: "enabled" },
-  { id: "anthropic", name: "Anthropic", package: "anthropic", activation: "enabled" },
+  {
+    id: "opencode-go",
+    name: "AI Craft Go",
+    package: "opencode-go",
+    activation: "enabled",
+  },
+  {
+    id: "opencode",
+    name: "AI Craft Zen",
+    package: "opencode",
+    activation: "enabled",
+  },
+  {
+    id: "anthropic",
+    name: "Anthropic",
+    package: "anthropic",
+    activation: "enabled",
+  },
 ]
-
 const releasedRecent = Date.UTC(2026, 9, 1)
-
 const releasedOlder = Date.UTC(2025, 1, 1)
-
 function modelRecord(input: {
   id: string
   providerID: string
@@ -135,16 +230,37 @@ function modelRecord(input: {
     modelID: input.id,
     providerID: input.providerID,
     name: input.name,
-    capabilities: { tools: true, reasoning: true, input: ["text", "image"], output: ["text"] },
-    variants: (input.variants ?? []).map((id) => ({ id, settings: {} })),
-    time: { released: input.released ?? releasedRecent },
-    cost: [{ input: input.inputCost, output: input.outputCost, cache: { read: 0, write: 0 } }],
+    capabilities: {
+      tools: true,
+      reasoning: true,
+      input: ["text", "image"],
+      output: ["text"],
+    },
+    variants: (input.variants ?? []).map((id) => ({
+      id,
+      settings: {},
+    })),
+    time: {
+      released: input.released ?? releasedRecent,
+    },
+    cost: [
+      {
+        input: input.inputCost,
+        output: input.outputCost,
+        cache: {
+          read: 0,
+          write: 0,
+        },
+      },
+    ],
     status: "active",
     enabled: true,
-    limit: { context: 200_000, output: 64_000 },
+    limit: {
+      context: 200_000,
+      output: 64_000,
+    },
   }
 }
-
 const defaultModels = [
   modelRecord({
     id: "deepseek-v4-pro",
@@ -202,12 +318,16 @@ const defaultModels = [
     variants: ["thinking"],
   }),
 ]
-
 const integrations = [
   {
     id: "anthropic",
     name: "Anthropic",
-    methods: [{ type: "key", label: "API key" }],
+    methods: [
+      {
+        type: "key",
+        label: "API key",
+      },
+    ],
     connections: [
       {
         type: "credential",
@@ -221,70 +341,111 @@ const integrations = [
     id: "opencode",
     name: "AI Craft Console",
     methods: [
-      { type: "oauth", id: "console", label: "AI Craft Console account" },
-      { type: "key", label: "API key (service account)" },
+      {
+        type: "oauth",
+        id: "console",
+        label: "AI Craft Console account",
+      },
+      {
+        type: "key",
+        label: "API key (service account)",
+      },
     ],
     connections: [],
   },
   {
     id: "opencode-go",
     name: "AI Craft Go",
-    methods: [{ type: "oauth", id: "go", label: "Sign in with AI Craft" }],
+    methods: [
+      {
+        type: "oauth",
+        id: "go",
+        label: "Sign in with AI Craft",
+      },
+    ],
     connections: [],
   },
   {
     id: "openai",
     name: "OpenAI",
     methods: [
-      { type: "oauth", id: "chatgpt", label: "ChatGPT Plus / Pro" },
-      { type: "key", label: "API key" },
+      {
+        type: "oauth",
+        id: "chatgpt",
+        label: "ChatGPT Plus / Pro",
+      },
+      {
+        type: "key",
+        label: "API key",
+      },
     ],
     connections: [],
   },
   {
     id: "github-copilot",
     name: "GitHub Copilot",
-    methods: [{ type: "oauth", id: "copilot", label: "Sign in with GitHub" }],
+    methods: [
+      {
+        type: "oauth",
+        id: "copilot",
+        label: "Sign in with GitHub",
+      },
+    ],
     connections: [],
   },
   {
     id: "google",
     name: "Google",
-    methods: [{ type: "key", label: "API key" }],
+    methods: [
+      {
+        type: "key",
+        label: "API key",
+      },
+    ],
     connections: [],
   },
   {
     id: "openrouter",
     name: "OpenRouter",
-    methods: [{ type: "key", label: "API key" }],
+    methods: [
+      {
+        type: "key",
+        label: "API key",
+      },
+    ],
     connections: [],
   },
 ] satisfies IntegrationInfo[]
-
 function jsonResponse<T>(body: T, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { "content-type": "application/json" },
+    headers: {
+      "content-type": "application/json",
+    },
   })
 }
-
 function errorResponse(tag: string, message: string, status: number) {
   // SAFETY: the server's HTTP wire body for a tagged error, decoded at the AI Craft client boundary.
   // oxlint-disable-next-line anti-slop-effect/no-manual-tagged-construction -- see SAFETY above
-  return jsonResponse({ _tag: tag, message }, status)
+  return jsonResponse(
+    {
+      _tag: tag,
+      message,
+    },
+    status,
+  )
 }
-
 function noContentResponse() {
-  return new Response(null, { status: 204 })
+  return new Response(null, {
+    status: 204,
+  })
 }
-
 function locationEnvelope(directory: string) {
   const project =
     STORY_PROJECTS.find(
       (item) =>
         directory === item.worktree || directory.startsWith(`${item.worktree}/`) || item.sandboxes.includes(directory),
     ) ?? STORY_PROJECTS[0]
-
   return {
     directory,
     project: {
@@ -294,22 +455,15 @@ function locationEnvelope(directory: string) {
     },
   }
 }
-
 const directoryEntries = new Map<string, DirectoryEntry[]>(Object.entries(directoryTree))
-
 function listDirectoryEntries(root: string, path: string) {
   const clean = path === "/" ? "/" : path.replace(/\/+$/, "")
-
   const items = directoryEntries.get(clean)
-
   if (!items) return undefined
   const base = root === "/" ? "" : root.replace(/\/+$/, "")
-
   return items.map((entry) => {
     const absolute = clean === "/" ? `/${entry.name}` : `${clean}/${entry.name}`
-
     const relative = base && absolute.startsWith(`${base}/`) ? absolute.slice(base.length + 1) : absolute
-
     return {
       name: entry.name,
       path: relative,
@@ -319,24 +473,17 @@ function listDirectoryEntries(root: string, path: string) {
     }
   })
 }
-
 function findMatchingPaths(root: string, query: string, type: string | null) {
   const text = query.trim().toLowerCase()
-
   const base = root === "/" ? "" : root.replace(/\/+$/, "")
-
   return [...directoryEntries.entries()].flatMap(([parent, entries]) =>
     entries.flatMap((entry) => {
       if (entry.name === ".git") return []
-
       if (type && entry.type !== type) return []
       const absolute = parent === "/" ? `/${entry.name}` : `${parent}/${entry.name}`
-
       if (base && !absolute.startsWith(`${base}/`)) return []
       const relative = base ? absolute.slice(base.length + 1) : absolute.slice(1)
-
       if (text && !relative.toLowerCase().includes(text) && !entry.name.toLowerCase().includes(text)) return []
-
       return [
         {
           name: entry.name,
@@ -349,129 +496,138 @@ function findMatchingPaths(root: string, query: string, type: string | null) {
     }),
   )
 }
-
 type DialogStoryRuntimeOptions = {
   servers?: ServerConnection.Any[]
   /** System font names a desktop platform would enumerate; omitting them keeps the web fallback list. */
   fonts?: readonly string[]
 }
-
 function createStoryFetch(): typeof fetch {
   const encoder = new TextEncoder()
-
   const handler = async (input: RequestInfo | URL, init?: RequestInit) => {
     const raw = input instanceof Request ? input.url : input
-
     const url = new URL(raw, STORY_SERVER_URL)
-
     if (url.origin === new URL(STORY_UNAUTHORIZED_URL).origin) {
       return errorResponse("UnauthorizedError", "Authentication required", 401)
     }
-
     const directory =
       url.searchParams.get("location[directory]") ?? url.searchParams.get("directory") ?? STORY_DIRECTORY
-
     const location = locationEnvelope(directory)
-
     const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase()
-
     const pathname = url.pathname
-
     if (pathname === "/api/event") {
       const signal = init?.signal ?? (input instanceof Request ? input.signal : undefined)
-
       const stream = new ReadableStream<Uint8Array>({
         start(controller) {
           controller.enqueue(
-            encoder.encode(`data: ${JSON.stringify({ id: "evt_story_1", type: "server.connected", data: {} })}\n\n`),
+            encoder.encode(
+              `data: ${JSON.stringify({
+                id: "evt_story_1",
+                type: "server.connected",
+                data: {},
+              })}\n\n`,
+            ),
           )
-
-          signal?.addEventListener("abort", () => controller.error(signal.reason), { once: true })
+          signal?.addEventListener("abort", () => controller.error(signal.reason), {
+            once: true,
+          })
         },
       })
-
       return new Response(stream, {
         status: 200,
-        headers: { "cache-control": "no-cache", "content-type": "text/event-stream" },
+        headers: {
+          "cache-control": "no-cache",
+          "content-type": "text/event-stream",
+        },
       })
     }
-
     if (pathname === "/api/info") {
       return jsonResponse({
         version: "2.0.0",
         pid: 1,
         hostname: "MacBook-Pro",
         urls: [STORY_SERVER_URL],
-        paths: { tmp: "/tmp/aicraft" },
+        paths: {
+          tmp: "/tmp/aicraft",
+        },
       })
     }
-
     if (pathname === "/api/location") return jsonResponse(location)
-
     if (pathname === "/api/project") return jsonResponse(STORY_PROJECTS)
-
     if (pathname === "/api/worktree") {
       const projectID = url.searchParams.get("projectID")
-
       const project = STORY_PROJECTS.find((item) => item.id === projectID) ?? STORY_PROJECTS[0]
-
       return jsonResponse([
-        { directory: project.worktree },
-        ...project.sandboxes.map((sandbox) => ({ directory: sandbox, strategy: "git" })),
+        {
+          directory: project.worktree,
+        },
+        ...project.sandboxes.map((sandbox) => ({
+          directory: sandbox,
+          strategy: "git",
+        })),
       ])
     }
-
     if (pathname === "/api/worktree/refresh") return noContentResponse()
-
     if (pathname === "/api/fs/list") {
       const path = url.searchParams.get("path") ?? directory
-
       const items = listDirectoryEntries(directory, path)
-
       if (!items) return errorResponse("NotFoundError", `Directory not found: ${path}`, 404)
-
-      return jsonResponse({ location, data: items })
+      return jsonResponse({
+        location,
+        data: items,
+      })
     }
-
     if (pathname === "/api/fs/find") {
       const query = url.searchParams.get("query") ?? ""
-
       const type = url.searchParams.get("type")
-
-      return jsonResponse({ location, data: findMatchingPaths(directory, query, type) })
+      return jsonResponse({
+        location,
+        data: findMatchingPaths(directory, query, type),
+      })
     }
-
-    if (pathname === "/api/provider") return jsonResponse({ location, data: defaultProviders })
-
-    if (pathname === "/api/model") return jsonResponse({ location, data: defaultModels })
-
+    if (pathname === "/api/provider")
+      return jsonResponse({
+        location,
+        data: defaultProviders,
+      })
+    if (pathname === "/api/model")
+      return jsonResponse({
+        location,
+        data: defaultModels,
+      })
     if (pathname === "/api/model/default") {
-      return jsonResponse({ location, data: defaultModels.find((item) => item.id === "claude-opus-5-5") ?? null })
+      return jsonResponse({
+        location,
+        data: defaultModels.find((item) => item.id === "claude-opus-5-5") ?? null,
+      })
     }
-
-    if (pathname === "/api/integration") return jsonResponse({ location, data: integrations })
-
+    if (pathname === "/api/integration")
+      return jsonResponse({
+        location,
+        data: integrations,
+      })
     if (pathname.startsWith("/api/integration/")) {
       const rest = pathname.slice("/api/integration/".length).split("/")
-
       const integrationID = decodeURIComponent(rest[0] ?? "")
-
       if (rest.length === 1 && method === "GET") {
         const found = integrations.find((item) => item.id === integrationID) ?? {
           id: integrationID,
           name: integrationID,
-          methods: [{ type: "key" as const, label: "API key" }],
+          methods: [
+            {
+              type: "key" as const,
+              label: "API key",
+            },
+          ],
           connections: [],
         }
-
-        return jsonResponse({ location, data: found })
+        return jsonResponse({
+          location,
+          data: found,
+        })
       }
-
       if (rest[1] === "connect" && rest[2] === "key" && method === "POST") return noContentResponse()
-
       if (rest[1] === "connect" && rest[2] === "oauth" && rest.length === 3 && method === "POST") {
         const now = Date.now()
-
         return jsonResponse({
           location,
           data: {
@@ -479,29 +635,35 @@ function createStoryFetch(): typeof fetch {
             url: "https://opencode.ai/auth/authorize",
             instructions: "",
             mode: "auto",
-            time: { created: now, expires: now + 600_000 },
+            time: {
+              created: now,
+              expires: now + 600_000,
+            },
           },
         })
       }
-
       if (rest[1] === "connect" && rest[2] === "oauth" && rest[3] && method === "GET") {
         const now = Date.now()
-
         return jsonResponse({
           location,
-          data: { status: "pending", time: { created: now, expires: now + 600_000 } },
+          data: {
+            status: "pending",
+            time: {
+              created: now,
+              expires: now + 600_000,
+            },
+          },
         })
       }
-
       return noContentResponse()
     }
-
     if (pathname.startsWith("/api/credential/")) return noContentResponse()
-
     if (pathname === "/api/experimental/usage/limits") {
-      return jsonResponse({ location, data: null })
+      return jsonResponse({
+        location,
+        data: null,
+      })
     }
-
     if (pathname === "/api/agent") {
       return jsonResponse({
         location,
@@ -511,53 +673,75 @@ function createStoryFetch(): typeof fetch {
             name: "Build",
             mode: "primary",
             hidden: false,
-            request: { settings: {}, headers: {}, body: {} },
+            request: {
+              settings: {},
+              headers: {},
+              body: {},
+            },
             permissions: [],
           },
         ],
       })
     }
-
     if (pathname === "/api/vcs") {
-      return jsonResponse({ location, data: { branch: { current: "main", default: "main" } } })
+      return jsonResponse({
+        location,
+        data: {
+          branch: {
+            current: "main",
+            default: "main",
+          },
+        },
+      })
     }
-
-    if (pathname === "/api/vcs/branch") return jsonResponse({ location, data: ["main"] })
-
+    if (pathname === "/api/vcs/branch")
+      return jsonResponse({
+        location,
+        data: ["main"],
+      })
     if (pathname === "/api/session") {
-      return jsonResponse({ data: [], cursor: {} })
+      return jsonResponse({
+        data: [],
+        cursor: {},
+      })
     }
-
-    if (pathname === "/api/session/active") return jsonResponse({ data: {} })
-
+    if (pathname === "/api/session/active")
+      return jsonResponse({
+        data: {},
+      })
     if (pathname === "/api/config" || pathname === "/api/config/shell") return jsonResponse([])
-
-    if (pathname === "/api/mcp/resource") return jsonResponse({ location, data: { resources: [], templates: [] } })
-
-    if (pathname.startsWith("/api/experimental/media/")) return new Response(null, { status: 404 })
-
-    return jsonResponse({ location, data: [] })
+    if (pathname === "/api/mcp/resource")
+      return jsonResponse({
+        location,
+        data: {
+          resources: [],
+          templates: [],
+        },
+      })
+    if (pathname.startsWith("/api/experimental/media/"))
+      return new Response(null, {
+        status: 404,
+      })
+    return jsonResponse({
+      location,
+      data: [],
+    })
   }
-
-  return Object.assign(handler, { preconnect: globalThis.fetch.preconnect })
+  return Object.assign(handler, {
+    preconnect: globalThis.fetch.preconnect,
+  })
 }
-
 function createMemoryStorage() {
   const namespaces = new Map<string, Map<string, string>>()
-
   const bucket = (name = "default") => {
     const existing = namespaces.get(name)
-
     if (existing) return existing
     const created = new Map<string, string>()
     namespaces.set(name, created)
-
     return created
   }
-
   return (name?: string) => {
     const store = bucket(name)
-
     return {
       getItem: (key: string) => store.get(key) ?? null,
       setItem: (key: string, value: string) => {
@@ -573,10 +757,7 @@ function createMemoryStorage() {
 // Standalone story-server fixtures only: web persistence does not honor the storage override.
 // Callers use *.standalone.stories.tsx so the in-app lab never mounts these providers.
 export function DialogStoryRuntime(props: ParentProps<DialogStoryRuntimeOptions>) {
-  const servers = () => props.servers ?? [STORY_SERVER]
-
   const storage = createMemoryStorage()
-
   const platform: Platform = {
     platform: "web",
     openExternal() {},
@@ -585,9 +766,7 @@ export function DialogStoryRuntime(props: ParentProps<DialogStoryRuntimeOptions>
     storage,
     fetch: createStoryFetch(),
   }
-
   if (props.fonts) platform.listSystemFonts = async () => props.fonts ?? []
-
   const client = new QueryClient({
     defaultOptions: {
       queries: {
@@ -595,20 +774,21 @@ export function DialogStoryRuntime(props: ParentProps<DialogStoryRuntimeOptions>
         refetchOnReconnect: false,
         refetchOnWindowFocus: false,
       },
-      mutations: { retry: false },
+      mutations: {
+        retry: false,
+      },
     },
   })
-
   return (
     <PlatformProvider value={platform}>
       <QueryClientProvider client={client}>
         <PluginRoot>
-          <ServersProvider canonicalLocalServer={ServerConnection.key(STORY_SERVER)} servers={servers()}>
+          <ServersProvider canonicalLocalServer={ServerConnection.key(STORY_SERVER)} servers={servers}>
             <SettingsProvider>
               <TabsProvider>
                 <GlobalProvider>
                   <CommandProvider>
-                    <ServerProvider conn={servers()[0] ?? STORY_SERVER}>
+                    <ServerProvider conn={servers[0] ?? STORY_SERVER}>
                       <ModelsProvider directory={STORY_DIRECTORY}>
                         <LocationProvider directory={STORY_DIRECTORY}>
                           <LocalProvider>{props.children}</LocalProvider>

@@ -1,7 +1,5 @@
-import { createEffect, createMemo, createSignal, onCleanup, type ValidComponent } from "solid-js"
-import { Dynamic } from "solid-js/web"
-import "./text-shimmer.css"
-
+/** @jsxImportSource react */
+import { useEffect, useMemo, createElement } from "react"
 export const TextShimmer = <T extends ValidComponent = "span">(props: {
   text: string
   class?: string
@@ -9,59 +7,54 @@ export const TextShimmer = <T extends ValidComponent = "span">(props: {
   active?: boolean
   offset?: number
 }) => {
-  const text = createMemo(() => props.text ?? "")
-  const active = createMemo(() => props.active ?? true)
-  const offset = createMemo(() => props.offset ?? 0)
-  const [run, setRun] = createSignal(active())
+  const text = useMemo(() => props.text ?? "", [])
+  const active = useMemo(() => props.active ?? true, [])
+  const offset = useMemo(() => props.offset ?? 0, [])
+  const [run, setRun] = useState(active)
   const swap = 220
   let timer: ReturnType<typeof setTimeout> | undefined
-
-  createEffect(() => {
+  useEffect(() => {
     if (timer) {
       clearTimeout(timer)
       timer = undefined
     }
-
-    if (active()) {
+    if (active) {
       setRun(true)
-
       return
     }
-
     timer = setTimeout(() => {
       timer = undefined
       setRun(false)
     }, swap)
-  })
-
-  onCleanup(() => {
-    if (!timer) return
-    clearTimeout(timer)
-  })
-
-  return (
-    <Dynamic
-      component={props.as ?? "span"}
-      data-component="text-shimmer"
-      data-active={active() ? "true" : "false"}
-      class={props.class}
-      aria-label={text()}
-      style={{
+  }, [active])
+  useEffect(() => {
+    return () => {
+      if (!timer) return
+      clearTimeout(timer)
+    }
+  }, [])
+  return createElement(
+    props.as ?? "span",
+    {
+      "data-component": "text-shimmer",
+      "data-active": active ? "true" : "false",
+      class: props.class,
+      "aria-label": text,
+      style: {
         "--text-shimmer-swap": `${swap}ms`,
-        "--text-shimmer-index": `${offset()}`,
-      }}
-    >
-      <span data-slot="text-shimmer-char">
-        <span data-slot="text-shimmer-char-base" aria-hidden="true">
-          {text()}
-        </span>
-        <span data-slot="text-shimmer-char-shimmer" data-run={run() ? "true" : "false"} aria-hidden="true">
-          {text()}
-          <span data-slot="text-shimmer-sweep">
-            <span data-slot="text-shimmer-sweep-text">{text()}</span>
-          </span>
+        "--text-shimmer-index": `${offset}`,
+      },
+    },
+    <span data-slot="text-shimmer-char">
+      <span data-slot="text-shimmer-char-base" aria-hidden="true">
+        {text}
+      </span>
+      <span data-slot="text-shimmer-char-shimmer" data-run={run ? "true" : "false"} aria-hidden="true">
+        {text}
+        <span data-slot="text-shimmer-sweep">
+          <span data-slot="text-shimmer-sweep-text">{text}</span>
         </span>
       </span>
-    </Dynamic>
+    </span>,
   )
 }

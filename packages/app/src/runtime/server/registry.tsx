@@ -1,28 +1,21 @@
+/** @jsxImportSource react */
 import { createSimpleContext } from "@aicraft/ui/context"
 import { useLanguage } from "@/runtime/i18n/language"
-import { batch, createMemo } from "solid-js"
-import { reconcile, type SetStoreFunction, type Store } from "solid-js/store"
+import { useMemo } from "react"
 import { Persist, persisted } from "@/runtime/persistence/storage"
 import { ServerScope } from "@/runtime/server/scope"
 import type { PluginServerStatus } from "./plugin-machine"
 import { ServerHttp, ServerHttpBase, ServerKey, ServerState } from "./persistence"
-
 type StoredState = typeof ServerState.Type
-
 export function normalizeServerUrl(input: string) {
   const trimmed = input.trim()
-
   if (!trimmed) return
   const withProtocol = /^https?:\/\//.test(trimmed) ? trimmed : `http://${trimmed}`
-
   return withProtocol.replace(/\/+$/, "")
 }
-
 export function serverName(conn?: ServerConnection.Any, ignoreDisplayName = false) {
   if (!conn) return ""
-
   if (conn.displayName && !ignoreDisplayName) return conn.displayName
-
   return (ServerConnection.http(conn)?.url ?? "").replace(/^https?:\/\//, "").replace(/\/+$/, "")
 }
 
@@ -30,20 +23,21 @@ export function serverName(conn?: ServerConnection.Any, ignoreDisplayName = fals
  * What switchers and titles call a server: a custom name wins, then, for the server the app runs beside, its
  * hostname or the fallback; other servers show their address.
  */
-export function serverLabel(conn: ServerConnection.Any, current?: { hostname?: string; fallback: string }) {
+export function serverLabel(
+  conn: ServerConnection.Any,
+  current?: {
+    hostname?: string
+    fallback: string
+  },
+) {
   if (conn.displayName) return conn.displayName
-
   if (current) return current.hostname || current.fallback
-
   return serverName(conn)
 }
-
 function loopbackOrigin(url: string) {
   if (!URL.canParse(url)) return
   const parsed = new URL(url)
-
   if (parsed.hostname !== "localhost" && parsed.hostname !== "127.0.0.1" && parsed.hostname !== "[::1]") return
-
   return `${parsed.protocol}//127.0.0.1:${parsed.port || (parsed.protocol === "https:" ? "443" : "80")}`
 }
 
@@ -54,23 +48,20 @@ export function createServerProjects(input: {
   setStore: SetStoreFunction<StoredState>
 }) {
   const used = () => input.store.usedProjectIDs[input.scope()] ?? []
-
   const use = (projectIDs: string[]) => {
     const current = used()
     const next = [...new Set([...current, ...projectIDs])]
-
     if (next.length !== current.length) input.setStore("usedProjectIDs", input.scope(), next)
   }
-
   return {
     last() {
       return input.store.lastProjectID[input.scope()]
     },
     touch(projectID: string) {
-      batch(() => {
+      ;(() => {
         input.setStore("lastProjectID", input.scope(), projectID)
         use([projectID])
-      })
+      })()
     },
     used,
     use,
@@ -87,17 +78,16 @@ export function createServerProjects(input: {
     },
     migrate(projectIDs: string[]) {
       const scope = input.scope()
-      batch(() => {
+      ;(() => {
         use(projectIDs)
         input.setStore(
           "projects",
           reconcile(Object.fromEntries(Object.entries(input.store.projects).filter(([key]) => key !== scope))),
         )
-      })
+      })()
     },
   }
 }
-
 export function resolveServerList(input: {
   props?: Array<ServerConnection.Any>
   stored: ServerConnection.Http[]
@@ -105,31 +95,28 @@ export function resolveServerList(input: {
   const deduped = new Map<ServerConnection.Key, ServerConnection.Any>(
     input.props?.map((v) => [ServerConnection.key(v), v]) ?? [],
   )
-
   for (const conn of input.stored) {
     const key = ServerConnection.key(conn)
-
     const existing = deduped.get(key)
-
     if (existing)
       deduped.set(key, {
         ...existing,
         ...conn,
-        http: { ...ServerConnection.http(existing), ...conn.http },
+        http: {
+          ...ServerConnection.http(existing),
+          ...conn.http,
+        },
       })
     else deduped.set(key, conn)
   }
-
   return [...deduped.values()]
 }
-
 export function canRemoveServer(input: {
   key: ServerConnection.Key
   provided?: Array<ServerConnection.Any>
   stored: ServerConnection.Http[]
 }) {
   if (input.provided?.some((server) => ServerConnection.key(server) === input.key)) return false
-
   return input.stored.some((server) => server.http.url === input.key)
 }
 
@@ -142,15 +129,14 @@ export function resolveVisibleServers(input: {
   hidden: StoredState["hidden"]
 }): Array<ServerConnection.Any> {
   const visible = input.servers.filter((conn) => !input.hidden[ServerConnection.key(conn)])
-
   if (visible.length > 0 || input.servers.length === 0) return visible
-
   return [input.servers.find(ServerConnection.builtin) ?? input.servers[0]]
 }
-
 export namespace ServerConnection {
-  type Base = { displayName?: string; label?: string }
-
+  type Base = {
+    displayName?: string
+    label?: string
+  }
   export type HttpBase = typeof ServerHttpBase.Type
 
   // Regular web connections
@@ -181,12 +167,10 @@ export namespace ServerConnection {
     /** Asks the plugin to connect, e.g. after the server rejected our credentials. Resolves true once it is ready. */
     connect?: () => Promise<boolean>
   } & Base
-
   export type Any =
     | Http
     // All these are desktop-only
     | (Sidecar | Plugin)
-
   export const key = (conn: Any): Key => {
     switch (conn.type) {
       case "http":
@@ -197,10 +181,8 @@ export namespace ServerConnection {
         return Key.make(conn.key)
     }
   }
-
   export const Key = ServerKey
   export type Key = typeof Key.Type
-
   export const builtin = (conn: Any) => conn.type === "sidecar" && conn.variant === "base"
   /** Starts sign-in for a server that asks for it, or joins the one in progress; false when it does not. */
   export const authenticate = (conn: Any, onConnected?: () => void) =>
@@ -209,7 +191,6 @@ export namespace ServerConnection {
   /** The endpoint to probe, show or call; undefined while a contributed server is not ready. */
   export const http = (conn: Any) => {
     if (conn.type !== "plugin") return conn.http
-
     return conn.status.type === "ready" ? conn.status.http : undefined
   }
 
@@ -217,16 +198,12 @@ export namespace ServerConnection {
   // ports may belong to a WSL server, tunnel, or container with a separate filesystem.
   export const local = (conn?: Any, ownUrl?: string) => {
     if (!conn) return false
-
     if (builtin(conn)) return true
-
     if (conn.type !== "http" || !ownUrl) return false
     const origin = loopbackOrigin(conn.http.url)
-
     return !!origin && origin === loopbackOrigin(ownUrl)
   }
 }
-
 export const { use: useServers, provider: ServersProvider } = createSimpleContext({
   name: "Server",
   gate: true,
@@ -238,110 +215,131 @@ export const { use: useServers, provider: ServersProvider } = createSimpleContex
         previousKey: "server.v3",
       },
       ServerState,
-      { list: [], hidden: {}, lastProjectID: {}, usedProjectIDs: {}, hostnames: {}, projects: {} },
+      {
+        list: [],
+        hidden: {},
+        lastProjectID: {},
+        usedProjectIDs: {},
+        hostnames: {},
+        projects: {},
+      },
     )
-
     const language = useLanguage()
-
-    const allServers = createMemo((): Array<ServerConnection.Any> => {
-      return resolveServerList({ stored: store.list, props: props.servers })
-    })
-
-    const visibleServers = createMemo(() => resolveVisibleServers({ servers: allServers(), hidden: store.hidden }))
+    const allServers = useMemo((): Array<ServerConnection.Any> => {
+      return resolveServerList({
+        stored: store.list,
+        props: props.servers,
+      })
+    }, [])
+    const visibleServers = useMemo(
+      () =>
+        resolveVisibleServers({
+          servers: allServers,
+          hidden: store.hidden,
+        }),
+      [allServers],
+    )
 
     // Clears the hidden flag of any server shown despite it, so the stored flags say what Home shows.
     function unhideShown(servers: Array<ServerConnection.Any>) {
-      for (const conn of resolveVisibleServers({ servers, hidden: store.hidden })) {
+      for (const conn of resolveVisibleServers({
+        servers,
+        hidden: store.hidden,
+      })) {
         const key = ServerConnection.key(conn)
-
         if (store.hidden[key]) setStore("hidden", key, false)
       }
     }
-
     function add(input: ServerConnection.Http) {
       const url_ = normalizeServerUrl(input.http.url)
-
       if (!url_) return
-      const conn: ServerConnection.Http = { ...input, authToken: undefined, http: { ...input.http, url: url_ } }
-
-      return batch(() => {
+      const conn: ServerConnection.Http = {
+        ...input,
+        authToken: undefined,
+        http: {
+          ...input.http,
+          url: url_,
+        },
+      }
+      return (() => {
         const existing = store.list.findIndex((x) => x.http.url === url_)
-
         if (existing !== -1) {
           setStore("list", existing, conn)
         } else {
           setStore("list", store.list.length, conn)
         }
-
         return conn
-      })
+      })()
     }
-
     function remove(key: ServerConnection.Key) {
       const list = store.list.filter((x) => x.http.url !== key)
-      batch(() => {
+      ;(() => {
         setStore("list", list)
         // Removing the only shown server must not leave the rest all hidden.
-        unhideShown(resolveServerList({ stored: list, props: props.servers }))
-      })
+        unhideShown(
+          resolveServerList({
+            stored: list,
+            props: props.servers,
+          }),
+        )
+      })()
     }
-
     function setHidden(key: ServerConnection.Key, hidden: boolean) {
       // Home always lists at least one server, so hiding the only shown one does nothing.
-      if (hidden && visibleServers().every((conn) => ServerConnection.key(conn) === key)) return
-
+      if (hidden && visibleServers.every((conn) => ServerConnection.key(conn) === key)) return
       setStore("hidden", key, hidden)
     }
-
     function canRemove(key: ServerConnection.Key) {
-      return canRemoveServer({ key, provided: props.servers, stored: store.list })
+      return canRemoveServer({
+        key,
+        provided: props.servers,
+        stored: store.list,
+      })
     }
-
     const scope = (key: ServerConnection.Key) => ServerScope.fromServerKey(key, props.canonicalLocalServer)
     const projectStores = new Map<ServerConnection.Key, ReturnType<typeof createServerProjects>>()
-
     const projectsForServer = (key: ServerConnection.Key) => {
       const existing = projectStores.get(key)
-
       if (existing) return existing
-      const next = createServerProjects({ scope: () => scope(key), store, setStore })
+      const next = createServerProjects({
+        scope: () => scope(key),
+        store,
+        setStore,
+      })
       projectStores.set(key, next)
-
       return next
     }
 
     // The desktop sidecar, or the server that served the web app.
     const current = (conn: ServerConnection.Any) =>
       ServerConnection.builtin(conn) || ServerConnection.key(conn) === props.canonicalLocalServer
-
     const ownUrl = () => {
       const builtin = props.servers?.find(ServerConnection.builtin)
-
       return (builtin && ServerConnection.http(builtin)?.url) ?? props.canonicalLocalServer
     }
-
     const local = (conn?: ServerConnection.Any) => ServerConnection.local(conn, ownUrl())
-
     const label = (conn: ServerConnection.Any) =>
       serverLabel(
         conn,
         current(conn)
-          ? { hostname: store.hostnames[ServerConnection.key(conn)], fallback: language.t("server.thisComputer") }
+          ? {
+              hostname: store.hostnames[ServerConnection.key(conn)],
+              fallback: language.t("server.thisComputer"),
+            }
           : undefined,
       )
-
     return {
       get list() {
-        return allServers()
+        return allServers
       },
       get visible() {
-        return visibleServers()
+        return visibleServers
       },
       // Named to avoid the context `ready` gate: consumers that derive from persisted project
       // state wait on this, but the provider must not block first render on storage.
       hydrated,
       isHidden(key: ServerConnection.Key) {
-        return !!store.hidden[key] && !visibleServers().some((conn) => ServerConnection.key(conn) === key)
+        return !!store.hidden[key] && !visibleServers.some((conn) => ServerConnection.key(conn) === key)
       },
       setHidden,
       add,
@@ -355,12 +353,11 @@ export const { use: useServers, provider: ServersProvider } = createSimpleContex
       label,
       /** The name a list row shows next to its item: nothing for the current server or when it is the only one. */
       tag(conn: ServerConnection.Any) {
-        return allServers().length < 2 || current(conn) ? undefined : label(conn)
+        return allServers.length < 2 || current(conn) ? undefined : label(conn)
       },
       /** "This computer" beside the current server's name, unless the name already says it. */
       hint(conn: ServerConnection.Any) {
         const text = language.t("server.thisComputer")
-
         return current(conn) && label(conn) !== text ? text : undefined
       },
       setHostname(key: ServerConnection.Key, hostname: string) {

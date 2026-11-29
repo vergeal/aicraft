@@ -1,13 +1,13 @@
-import { TextField as Kobalte } from "@kobalte/core/text-field"
-import { createSignal, Show, splitProps } from "solid-js"
-import type { ComponentProps } from "solid-js"
+/** @jsxImportSource react */
+import { clsx } from "clsx"
+import * as TextField from "@aicraft/ui/react"
+import { ComponentProps } from "react"
 import { useI18n } from "../context/i18n"
 import { IconButton } from "@aicraft/ui/icon-button"
 import { Icon } from "@aicraft/ui/icon"
 import { Tooltip } from "@aicraft/ui/tooltip"
-
 export interface TextFieldProps
-  extends ComponentProps<typeof Kobalte.Input>,
+  extends ComponentProps<"input">,
     Partial<
       Pick<
         ComponentProps<typeof Kobalte>,
@@ -31,94 +31,86 @@ export interface TextFieldProps
   copyKind?: "clipboard" | "link"
   multiline?: boolean
 }
-
-export function TextField(props: TextFieldProps) {
+export function TextField({
+  name,
+  defaultValue,
+  value,
+  onChange,
+  onKeyDown,
+  validationState,
+  required,
+  disabled,
+  readOnly,
+  className,
+  label,
+  hideLabel,
+  description,
+  error,
+  variant,
+  copyable,
+  copyKind,
+  multiline,
+  ...others
+}: TextFieldProps) {
   const i18n = useI18n()
-
-  const [local, others] = splitProps(props, [
-    "name",
-    "defaultValue",
-    "value",
-    "onChange",
-    "onKeyDown",
-    "validationState",
-    "required",
-    "disabled",
-    "readOnly",
-    "class",
-    "label",
-    "hideLabel",
-    "description",
-    "error",
-    "variant",
-    "copyable",
-    "copyKind",
-    "multiline",
-  ])
-
-  const [copied, setCopied] = createSignal(false)
-
+  const [copied, setCopied] = useState(false)
   const label = () => {
-    if (copied()) return i18n.t("ui.textField.copied")
-
-    if (local.copyKind === "link") return i18n.t("ui.textField.copyLink")
-
+    if (copied) return i18n.t("ui.textField.copied")
+    if (copyKind === "link") return i18n.t("ui.textField.copyLink")
     return i18n.t("ui.textField.copyToClipboard")
   }
-
   const icon = () => {
-    if (copied()) return "check"
-
-    if (local.copyKind === "link") return "link"
-
+    if (copied) return "check"
+    if (copyKind === "link") return "link"
     return "copy"
   }
-
   async function handleCopy() {
-    const value = local.value ?? local.defaultValue ?? ""
+    const value = value ?? defaultValue ?? ""
     await navigator.clipboard.writeText(value)
     setCopied(true)
     setTimeout(() => setCopied(false), 2000)
   }
-
   function handleClick() {
-    if (local.copyable) void handleCopy()
+    if (copyable) void handleCopy()
   }
-
   return (
-    <Kobalte
+    <TextField.Root
       data-component="input"
-      data-variant={local.variant || "normal"}
-      name={local.name}
-      defaultValue={local.defaultValue}
-      value={local.value}
-      onChange={local.onChange}
-      onKeyDown={local.onKeyDown}
+      data-variant={variant || "normal"}
+      name={name}
+      defaultValue={defaultValue}
+      value={value}
+      onChange={onChange}
+      onKeyDown={onKeyDown}
       onClick={handleClick}
-      required={local.required}
-      disabled={local.disabled}
-      readOnly={local.readOnly}
-      validationState={local.validationState}
+      required={required}
+      disabled={disabled}
+      readOnly={readOnly}
+      validationState={validationState}
     >
-      <Show when={local.label}>
-        <Kobalte.Label data-slot="input-label" classList={{ "sr-only": local.hideLabel }}>
-          {local.label}
-        </Kobalte.Label>
-      </Show>
-      <div data-slot="input-wrapper">
-        <Show
-          when={local.multiline}
-          fallback={<Kobalte.Input {...others} data-slot="input-input" class={local.class} />}
+      {label && (
+        <TextField.Root.Label
+          data-slot="input-label"
+          className={clsx({
+            "sr-only": hideLabel,
+          })}
         >
-          <Kobalte.TextArea {...others} autoResize data-slot="input-input" class={local.class} />
-        </Show>
-        <Show when={local.copyable}>
+          {label}
+        </TextField.Root.Label>
+      )}
+      <div data-slot="input-wrapper">
+        {multiline ? (
+          <TextField.Root.TextArea {...others} autoResize data-slot="input-input" className={className} />
+        ) : (
+          <TextField.Input {...others} data-slot="input-input" className={className} />
+        )}
+        {copyable && (
           <Tooltip
             appearance="compact"
             value={label()}
             placement="top"
             gutter={4}
-            forceOpen={copied() ? true : undefined}
+            forceOpen={copied ? true : undefined}
             skipDelayDuration={0}
           >
             <IconButton
@@ -131,14 +123,12 @@ export function TextField(props: TextFieldProps) {
               aria-label={label()}
             />
           </Tooltip>
-        </Show>
+        )}
       </div>
-      <Show when={local.description}>
-        <Kobalte.Description data-slot="input-description">{local.description}</Kobalte.Description>
-      </Show>
-      <Kobalte.ErrorMessage data-slot="input-error" forceMount={!!local.error}>
-        {local.error}
-      </Kobalte.ErrorMessage>
-    </Kobalte>
+      {description && <TextField.Description data-slot="input-description">{description}</TextField.Description>}
+      <TextField.ErrorMessage data-slot="input-error" forceMount={!!error}>
+        {error}
+      </TextField.ErrorMessage>
+    </TextField.Root>
   )
 }

@@ -1,15 +1,13 @@
-import "@/index.css"
+/** @jsxImportSource react */
 import { VoiceProvider } from "@/voice/context"
 import { VoiceOverlay } from "@/voice/composer"
 import { DialogProvider } from "@aicraft/ui/context/dialog"
 import { FileComponentProvider } from "@aicraft/ui/context/file"
 import { Font } from "@aicraft/ui/font"
 import { ThemeProvider } from "@aicraft/ui/theme/context"
-import { MetaProvider, Title } from "@solidjs/meta"
-import { type BaseRouterProps, Router } from "@solidjs/router"
-import { QueryClient, QueryClientProvider } from "@tanstack/solid-query"
-import { type Component, createRenderEffect, ErrorBoundary, type JSX, type ParentProps } from "solid-js"
-import { Dynamic } from "solid-js/web"
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { JSX, useEffect, createElement } from "react"
+import { Component, ParentProps, ErrorBoundary } from "@aicraft/ui/react"
 import { CommandProvider } from "@/shell/commands/command"
 import { DesktopCommands } from "@/shell/commands/desktop"
 import { GlobalProvider } from "@/runtime/server/runtime"
@@ -21,9 +19,7 @@ import { ErrorPage } from "@/shell/errors/error"
 import { AppRoutes } from "@/shell/routes/routes"
 import { File, preloadRoute } from "@/shell/routes/preload"
 import { PluginRoot } from "@/runtime/plugin/root"
-
 export { preloadRoute }
-
 function QueryProvider(props: ParentProps) {
   const client = new QueryClient({
     defaultOptions: {
@@ -34,12 +30,10 @@ function QueryProvider(props: ParentProps) {
       },
     },
   })
-
   return <QueryClientProvider client={client}>{props.children}</QueryClientProvider>
 }
-
 function BodyTypography() {
-  createRenderEffect(() => {
+  useEffect(() => {
     if (typeof document === "undefined") return
     document.body.classList.remove("text-12-regular", "text-[15px]")
     document.body.classList.add(
@@ -48,11 +42,9 @@ function BodyTypography() {
       "font-[400]",
       "leading-[var(--line-height-base)]",
     )
-  })
-
+  }, [])
   return null
 }
-
 export function AppBaseProviders(
   props: ParentProps<{
     locale?: Locale
@@ -70,7 +62,6 @@ export function AppBaseProviders(
             <ErrorBoundary
               fallback={(error) => {
                 void import("@sentry/solid").then(({ captureException }) => captureException(error))
-
                 return <ErrorPage error={error} />
               }}
             >
@@ -88,7 +79,6 @@ export function AppBaseProviders(
     </MetaProvider>
   )
 }
-
 export function AppInterface(props: {
   children?: JSX.Element
   canonicalLocalServer?: ServerConnection.Key
@@ -113,13 +103,16 @@ export function AppInterface(props: {
       </GlobalProvider>
     </TabsProvider>
   )
-
   return (
     <ServersProvider canonicalLocalServer={props.canonicalLocalServer} servers={props.servers}>
       <SettingsProvider>
-        <Dynamic component={props.router ?? Router} root={Root}>
-          <AppRoutes />
-        </Dynamic>
+        {createElement(
+          props.router ?? Router,
+          {
+            root: Root,
+          },
+          <AppRoutes />,
+        )}
       </SettingsProvider>
     </ServersProvider>
   )

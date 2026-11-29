@@ -1,6 +1,5 @@
-import type { JSX } from "solid-js"
-import "./attachment-card.css"
-
+/** @jsxImportSource react */
+import { JSX } from "react"
 /** Shared 160px two-line card used by file and comment attachments. */
 export function AttachmentCard(props: {
   title: string

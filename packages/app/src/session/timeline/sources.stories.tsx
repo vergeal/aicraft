@@ -1,3 +1,4 @@
+/** @jsxImportSource react */
 import type { SessionMessageAssistant, SessionMessageAssistantTool, SessionMessageInfo } from "@aicraft/client/promise"
 import { SourcesProvider } from "@aicraft/session-ui/context/sources"
 import type { SessionDocument } from "@aicraft/session-ui/document"
@@ -10,17 +11,19 @@ import { timelinePresets } from "@aicraft/session-ui/timeline/detail"
 import { Icon } from "@aicraft/ui/icon"
 import { IconButton } from "@aicraft/ui/icon-button"
 import { Tabs } from "@aicraft/ui/tabs"
-import { createEffect, createMemo, on, onMount, Show, type ParentProps } from "solid-js"
-import { createStore } from "solid-js/store"
+import { useEffect, useMemo } from "react"
+import { ParentProps } from "@aicraft/ui/react"
+import { createStore } from "@aicraft/ui/react"
 import { useLanguage } from "@/runtime/i18n/language"
 import { SessionPreview } from "@/session/story-model"
-
 const timelineDetail = timelinePresets[2].value
-
 type Turn = "three" | "research" | "fetch" | "empty" | "failed" | "streaming"
-
-type SourcesArgs = { turn: Turn; icons: SiteIconMode; panel: boolean; expand: boolean }
-
+type SourcesArgs = {
+  turn: Turn
+  icons: SiteIconMode
+  panel: boolean
+  expand: boolean
+}
 const user = "msg_sources_user"
 
 // Results as the websearch tool writes them into its text content (packages/core/src/tool/plugin/websearch.ts).
@@ -28,52 +31,80 @@ const searchText = (results: readonly Result[]) =>
   results.length
     ? results.map((result) => `## [${result.title}](${result.url})\n\n${result.title}.`).join("\n\n")
     : "No search results found. Please try a different query."
-
-type Result = { url: string; title: string }
-
+type Result = {
+  url: string
+  title: string
+}
 let clock = 0
-
 const time = () => {
   clock += 1_000
-
-  return { created: STORY_TIME + clock, ran: STORY_TIME + clock + 100, completed: STORY_TIME + clock + 900 }
+  return {
+    created: STORY_TIME + clock,
+    ran: STORY_TIME + clock + 100,
+    completed: STORY_TIME + clock + 900,
+  }
 }
-
 const search = (id: string, query: string, results: readonly Result[]): SessionMessageAssistantTool => ({
   type: "tool",
   id,
   name: "websearch",
   state: {
     status: "completed",
-    input: { query },
-    content: [{ type: "text", text: searchText(results) }],
-    metadata: { provider: "exa" },
+    input: {
+      query,
+    },
+    content: [
+      {
+        type: "text",
+        text: searchText(results),
+      },
+    ],
+    metadata: {
+      provider: "exa",
+    },
   },
   time: time(),
 })
-
 const failedSearch = (id: string, query: string, message: string): SessionMessageAssistantTool => ({
   type: "tool",
   id,
   name: "websearch",
-  state: { status: "error", input: { query }, error: { type: "ToolExecutionError", message } },
+  state: {
+    status: "error",
+    input: {
+      query,
+    },
+    error: {
+      type: "ToolExecutionError",
+      message,
+    },
+  },
   time: time(),
 })
-
 const fetch = (id: string, url: string): SessionMessageAssistantTool => ({
   type: "tool",
   id,
   name: "webfetch",
   state: {
     status: "completed",
-    input: { url, format: "markdown" },
-    content: [{ type: "text", text: "# Page" }],
+    input: {
+      url,
+      format: "markdown",
+    },
+    content: [
+      {
+        type: "text",
+        text: "# Page",
+      },
+    ],
   },
   time: time(),
 })
-
 const three = [
-  { url: "https://eieio.games/blog/one-million-checkboxes", title: "One Million Checkboxes – eieio.games" },
+  {
+    url: "https://eieio.games/blog/one-million-checkboxes",
+    title: "One Million Checkboxes – eieio.games",
+  },
   {
     url: "https://www.theverge.com/2024/7/2/24190811/one-million-checkboxes-website",
     title: "One Million Checkboxes is the internet’s newest shared toy",
@@ -83,7 +114,6 @@ const three = [
     title: "The Website With One Million Checkboxes",
   },
 ]
-
 const sites = [
   "eieio.games",
   "github.com",
@@ -102,7 +132,6 @@ const sites = [
   "polygon.com",
   "techcrunch.com",
 ]
-
 const queries = [
   "10,000 checkboxes massively multiplayer",
   '"10000 checkboxes" OR "10,000 checkboxes" game',
@@ -117,7 +146,6 @@ const queries = [
   "snakes.run multiplayer snake ssh",
   "Faviconic pong browser tabs",
 ]
-
 const topics = [
   "One Million Checkboxes",
   "10,000 Checkboxes",
@@ -132,7 +160,6 @@ const topics = [
   "snakes.run",
   "Faviconic",
 ]
-
 const titles = [
   (topic: string) => topic,
   (topic: string) => `${topic}: the story behind the viral site`,
@@ -149,28 +176,31 @@ const research = queries.map((query, index) =>
   search(
     `call_research_${index}`,
     query,
-    Array.from({ length: index === 0 ? 15 : index % 3 === 0 ? 6 : 8 }, (_, item) => {
-      const site = sites[(index * 5 + item) % sites.length]!
-
-      const slug = query
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, "-")
-        .replace(/^-|-$/g, "")
-
-      return {
-        url: `https://${item % 4 === 0 ? "www." : ""}${site}/${item % 5 === 0 ? "about" : `${slug}-${item}`}`,
-        title: titles[(index + item) % titles.length]!(topics[index]!),
-      }
-    }),
+    Array.from(
+      {
+        length: index === 0 ? 15 : index % 3 === 0 ? 6 : 8,
+      },
+      (_, item) => {
+        const site = sites[(index * 5 + item) % sites.length]!
+        const slug = query
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-|-$/g, "")
+        return {
+          url: `https://${item % 4 === 0 ? "www." : ""}${site}/${item % 5 === 0 ? "about" : `${slug}-${item}`}`,
+          title: titles[(index + item) % titles.length]!(topics[index]!),
+        }
+      },
+    ),
   ),
 )
-
-const answer = (text: string) => ({ type: "text" as const, text })
-
+const answer = (text: string) => ({
+  type: "text" as const,
+  text,
+})
 function document(turn: Turn): SessionDocument {
   clock = 0
   const busy = turn === "streaming"
-
   const content: SessionMessageAssistant["content"] =
     turn === "three" || turn === "streaming"
       ? [
@@ -208,14 +238,18 @@ function document(turn: Turn): SessionDocument {
                 failedSearch("call_failed", "one million checkboxes creator", "Web search rate limited (HTTP 429)"),
                 answer("The search was rate limited, so this comes from what I already know: it was Nolen Royalty."),
               ]
-
   const messages: SessionMessageInfo[] = [
     {
       id: user,
       type: "user",
       text: "Who makes the 10,000 checkboxes thing, and what else have they built?",
-      time: { created: STORY_TIME },
-      metadata: { agent: "build", model: STORY_MODEL },
+      time: {
+        created: STORY_TIME,
+      },
+      metadata: {
+        agent: "build",
+        model: STORY_MODEL,
+      },
     },
     {
       id: "msg_sources_assistant",
@@ -223,39 +257,49 @@ function document(turn: Turn): SessionDocument {
       agent: "build",
       model: STORY_MODEL,
       content,
-      time: { created: STORY_TIME + 500, completed: busy ? undefined : STORY_TIME + 60_000 },
+      time: {
+        created: STORY_TIME + 500,
+        completed: busy ? undefined : STORY_TIME + 60_000,
+      },
     },
   ]
-
-  return { sessionID: CURRENT_SESSION_ID, messages, status: { type: busy ? "busy" : "idle" }, diffs: [] }
+  return {
+    sessionID: CURRENT_SESSION_ID,
+    messages,
+    status: {
+      type: busy ? "busy" : "idle",
+    },
+    diffs: [],
+  }
 }
-
 function Sources(props: SourcesArgs) {
-  const [state, setState] = createStore({ panel: props.panel })
-  const value = createMemo(() => document(props.turn))
-  const sources = createMemo(() => turnSources(turnMessages(value().messages, user)))
-
-  createEffect(
+  const [state, setState] = createStore({
+    panel: props.panel,
+  })
+  const value = useMemo(() => document(props.turn), [])
+  const sources = useMemo(() => turnSources(turnMessages(value.messages, user)), [value])
+  useEffect(
     on(
       () => props.panel,
       (panel) => setState("panel", panel),
-      { defer: true },
+      {
+        defer: true,
+      },
     ),
   )
-
   return (
     <SourcesProvider enabled icons={props.icons} onOpen={() => setState("panel", true)}>
       <SessionPreview
         title="Who makes the 10,000 checkboxes thing?"
         description="aicraft · sources"
-        document={value()}
+        document={value}
         timelineDetail={timelineDetail}
         side={
-          <Show when={state.panel}>
-            <Side expand={props.expand} count={sources().sources.length} onClose={() => setState("panel", false)}>
-              <SourcesPanel sources={sources()} icons={props.icons} onOpen={() => {}} />
+          state.panel && (
+            <Side expand={props.expand} count={sources.sources.length} onClose={() => setState("panel", false)}>
+              <SourcesPanel sources={sources} icons={props.icons} onOpen={() => {}} />
             </Side>
-          </Show>
+          )
         }
       />
     </SourcesProvider>
@@ -264,20 +308,24 @@ function Sources(props: SourcesArgs) {
 
 // The side panel's frame around the real panel: the strip with the real tab title, as the side region draws it.
 // `expand` opens the first search with results once it shows.
-function Side(props: ParentProps<{ expand: boolean; count: number; onClose: () => void }>) {
+function Side(
+  props: ParentProps<{
+    expand: boolean
+    count: number
+    onClose: () => void
+  }>,
+) {
   const language = useLanguage()
   let el: HTMLDivElement | undefined
-
-  onMount(() => {
+  useEffect(() => {
     if (!props.expand) return
     requestAnimationFrame(() =>
       el?.querySelector<HTMLButtonElement>('[data-slot="sources-step-row"][aria-expanded="false"]')?.click(),
     )
-  })
-
+  }, [])
   return (
-    <Tabs value="sources" class="flex h-full min-h-0 flex-col bg-v2-background-bg-base">
-      <div class="session-review-v2-tabs-bar sticky top-0 shrink-0 flex items-center">
+    <Tabs value="sources" className="flex h-full min-h-0 flex-col bg-v2-background-bg-base">
+      <div className="session-review-v2-tabs-bar sticky top-0 shrink-0 flex items-center">
         <Tabs.List>
           <Tabs.Trigger
             value="sources"
@@ -296,44 +344,91 @@ function Side(props: ParentProps<{ expand: boolean; count: number; onClose: () =
           </Tabs.Trigger>
         </Tabs.List>
       </div>
-      <div ref={el} class="flex min-h-0 flex-1 flex-col">
-        <div class="min-h-0 flex-1 overflow-y-auto" data-scrollable>
+      <div ref={el} className="flex min-h-0 flex-1 flex-col">
+        <div className="min-h-0 flex-1 overflow-y-auto" data-scrollable>
           {props.children}
         </div>
       </div>
     </Tabs>
   )
 }
-
 export default {
   title: "AI Craft/Session/Sources",
   id: "session-sources",
   render: (args: SourcesArgs) => <Sources {...args} />,
-  args: { turn: "three", icons: "letters", panel: false, expand: false },
+  args: {
+    turn: "three",
+    icons: "letters",
+    panel: false,
+    expand: false,
+  },
   argTypes: {
-    turn: { options: ["three", "research", "fetch", "empty", "failed", "streaming"] },
-    icons: { options: ["letters", "site"] },
+    turn: {
+      options: ["three", "research", "fetch", "empty", "failed", "streaming"],
+    },
+    icons: {
+      options: ["letters", "site"],
+    },
   },
   parameters: {
     layout: "fullscreen",
     motion: ["Sources"],
   },
 }
-
-export const ThreeSources = { args: { turn: "three", panel: false } }
-
-export const LongResearch = { args: { turn: "research", panel: false } }
-
-export const LongResearchPanel = { args: { turn: "research", panel: true, expand: true } }
-
-export const FetchOnly = { args: { turn: "fetch", panel: true } }
-
-export const NoResults = { args: { turn: "empty", panel: true } }
-
-export const FailedSearch = { args: { turn: "failed", panel: true } }
-
-export const Streaming = { args: { turn: "streaming", panel: false } }
-
-export const LetterIcons = { args: { turn: "research", panel: true, icons: "letters" } }
-
-export const SiteIcons = { args: { turn: "research", panel: true, icons: "site" } }
+export const ThreeSources = {
+  args: {
+    turn: "three",
+    panel: false,
+  },
+}
+export const LongResearch = {
+  args: {
+    turn: "research",
+    panel: false,
+  },
+}
+export const LongResearchPanel = {
+  args: {
+    turn: "research",
+    panel: true,
+    expand: true,
+  },
+}
+export const FetchOnly = {
+  args: {
+    turn: "fetch",
+    panel: true,
+  },
+}
+export const NoResults = {
+  args: {
+    turn: "empty",
+    panel: true,
+  },
+}
+export const FailedSearch = {
+  args: {
+    turn: "failed",
+    panel: true,
+  },
+}
+export const Streaming = {
+  args: {
+    turn: "streaming",
+    panel: false,
+  },
+}
+export const LetterIcons = {
+  args: {
+    turn: "research",
+    panel: true,
+    icons: "letters",
+  },
+}
+export const SiteIcons = {
+  args: {
+    turn: "research",
+    panel: true,
+    icons: "site",
+  },
+}

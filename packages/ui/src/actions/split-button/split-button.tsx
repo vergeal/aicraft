@@ -1,50 +1,43 @@
-import { splitProps, type ComponentProps, type ParentProps } from "solid-js"
-import "./split-button.css"
-
-export function SplitButton(props: ParentProps<ComponentProps<"div">>) {
-  const [split, rest] = splitProps(props, ["class", "classList", "children"])
-
+/** @jsxImportSource react */
+import { clsx } from "clsx"
+import { ComponentProps } from "react"
+import { ParentProps } from "@aicraft/ui/react"
+export function SplitButton({ className, classList, children, ...rest }: ParentProps<ComponentProps<"div">>) {
   return (
     <div
       data-component="split-button-v2"
-      classList={{
-        ...split.classList,
-        [split.class ?? ""]: !!split.class,
-      }}
+      className={clsx({
+        ...classList,
+        [className ?? ""]: !!className,
+      })}
       {...rest}
     >
-      {split.children}
+      {children}
     </div>
   )
 }
-
-export function SplitButtonAction(props: ComponentProps<"button">) {
-  const [split, rest] = splitProps(props, ["class", "classList"])
-
+export function SplitButtonAction({ className, classList, ...rest }: ComponentProps<"button">) {
   return (
     <button
       type="button"
       data-component="split-button-v2-action"
-      classList={{
-        ...split.classList,
-        [split.class ?? ""]: !!split.class,
-      }}
+      className={clsx({
+        ...classList,
+        [className ?? ""]: !!className,
+      })}
       {...rest}
     />
   )
 }
-
-export function SplitButtonMenuTrigger(props: ComponentProps<"button">) {
-  const [split, rest] = splitProps(props, ["class", "classList"])
-
+export function SplitButtonMenuTrigger({ className, classList, ...rest }: ComponentProps<"button">) {
   return (
     <button
       type="button"
       data-component="split-button-v2-menu-trigger"
-      classList={{
-        ...split.classList,
-        [split.class ?? ""]: !!split.class,
-      }}
+      className={clsx({
+        ...classList,
+        [className ?? ""]: !!className,
+      })}
       {...rest}
     />
   )

@@ -1,20 +1,35 @@
+/** @jsxImportSource react */
 // @ts-nocheck
-import { createSignal } from "solid-js"
+
 import { Field } from "@aicraft/ui/field"
 import { Select } from "./select"
-
 const fruits = ["Apple", "Banana", "Cherry", "Date", "Elderberry"]
-
 type Region = "North" | "South" | "East" | "West"
-
-const cities: { city: string; region: Region }[] = [
-  { city: "Boston", region: "North" },
-  { city: "Miami", region: "South" },
-  { city: "Atlanta", region: "South" },
-  { city: "Seattle", region: "West" },
-  { city: "Denver", region: "West" },
+const cities: {
+  city: string
+  region: Region
+}[] = [
+  {
+    city: "Boston",
+    region: "North",
+  },
+  {
+    city: "Miami",
+    region: "South",
+  },
+  {
+    city: "Atlanta",
+    region: "South",
+  },
+  {
+    city: "Seattle",
+    region: "West",
+  },
+  {
+    city: "Denver",
+    region: "West",
+  },
 ]
-
 const docs = `### Overview
 Single-select built on Kobalte with current menu styling. The trigger is inline by default, or an input field that matches the text input.
 
@@ -28,7 +43,6 @@ Single-select built on Kobalte with current menu styling. The trigger is inline 
 - \`placement\`, \`gutter\`, \`sameWidth\`, \`flip\`, \`slide\`, \`fitViewport\`: forwarded to Kobalte popper.
 - \`invalid\`, \`disabled\`, \`numeric\`: match text input conventions.
 `
-
 export default {
   title: "UI/Select",
   id: "ui-select",
@@ -60,35 +74,31 @@ export default {
     },
   },
 }
-
 export const Playground = {
   render: (args) => {
-    const [current, setCurrent] = createSignal(undefined)
-
+    const [current, setCurrent] = useState(undefined)
     return (
       <Select
         placeholder={args.placeholder}
         invalid={args.invalid}
         disabled={args.disabled}
         options={fruits}
-        current={current()}
+        current={current}
         onSelect={(v) => setCurrent(v === null ? undefined : v)}
       />
     )
   },
 }
-
 export const Grouped = {
   render: (args) => {
-    const [current, setCurrent] = createSignal(undefined)
-
+    const [current, setCurrent] = useState(undefined)
     return (
       <Select<(typeof cities)[0]>
         placeholder={args.placeholder}
         invalid={args.invalid}
         disabled={args.disabled}
         options={cities}
-        current={current()}
+        current={current}
         onSelect={(v) => setCurrent(v === null ? undefined : v)}
         value={(x) => x.city}
         label={(x) => x.city}
@@ -97,24 +107,21 @@ export const Grouped = {
     )
   },
 }
-
 export const Invalid = {
   render: (args) => {
-    const [current, setCurrent] = createSignal(undefined)
-
+    const [current, setCurrent] = useState(undefined)
     return (
       <Select
         placeholder={args.placeholder}
         invalid
         disabled={args.disabled}
         options={fruits}
-        current={current()}
+        current={current}
         onSelect={(v) => setCurrent(v === null ? undefined : v)}
       />
     )
   },
 }
-
 export const Disabled = {
   render: (args) => (
     <Select
@@ -127,10 +134,15 @@ export const Disabled = {
     />
   ),
 }
-
 export const Appearances = {
   render: () => (
-    <div style={{ display: "grid", gap: "20px", width: "280px" }}>
+    <div
+      style={{
+        display: "grid",
+        gap: "20px",
+        width: "280px",
+      }}
+    >
       <Select appearance="small" placeholder="Small (24px)" options={fruits} onSelect={() => {}} />
       <Select appearance="base" placeholder="Base (28px)" options={fruits} current="Banana" onSelect={() => {}} />
       <Select appearance="large" placeholder="Large (32px)" options={fruits} current="Cherry" onSelect={() => {}} />
@@ -138,10 +150,15 @@ export const Appearances = {
     </div>
   ),
 }
-
 export const Surfaces = {
   render: () => (
-    <div style={{ display: "grid", gap: "20px", width: "280px" }}>
+    <div
+      style={{
+        display: "grid",
+        gap: "20px",
+        width: "280px",
+      }}
+    >
       <Select appearance="base" placeholder="Base (default)" options={fruits} onSelect={() => {}} />
       <Select appearance="base" surface="layer-1" placeholder="Layer 1" options={fruits} onSelect={() => {}} />
       <Select appearance="base" surface="invisible" placeholder="Invisible" options={fruits} onSelect={() => {}} />
@@ -164,14 +181,18 @@ export const Surfaces = {
     </div>
   ),
 }
-
 export const WithField = {
-  parameters: { frameHeight: "500px" },
+  parameters: {
+    frameHeight: "500px",
+  },
   render: (args) => {
-    const [current, setCurrent] = createSignal(undefined)
-
+    const [current, setCurrent] = useState(undefined)
     return (
-      <div style={{ width: "280px" }}>
+      <div
+        style={{
+          width: "280px",
+        }}
+      >
         <Field>
           <Field.Label tooltip="Choose one of the available options.">Fruit</Field.Label>
           <Field.Prefix>Optional helper</Field.Prefix>
@@ -180,7 +201,7 @@ export const WithField = {
             invalid={args.invalid}
             disabled={args.disabled}
             options={fruits}
-            current={current()}
+            current={current}
             onSelect={(v) => setCurrent(v === null ? undefined : v)}
           />
           <Field.Suffix>After selection</Field.Suffix>

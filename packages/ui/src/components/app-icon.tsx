@@ -1,7 +1,9 @@
-import type { Component, ComponentProps } from "solid-js"
-import { createSignal, onCleanup, onMount, splitProps } from "solid-js"
+/** @jsxImportSource react */
+import { clsx } from "clsx"
+import { ComponentProps } from "react"
+import { Component } from "@aicraft/ui/react"
+import { useEffect, useState } from "react"
 import type { IconName } from "./app-icons/types"
-
 import androidStudio from "../assets/icons/app/android-studio.svg"
 import antigravity from "../assets/icons/app/antigravity.svg"
 import cursor from "../assets/icons/app/cursor.svg"
@@ -18,7 +20,6 @@ import xcode from "../assets/icons/app/xcode.png"
 import zed from "../assets/icons/app/zed.svg"
 import zedDark from "../assets/icons/app/zed-dark.svg"
 import sublimetext from "../assets/icons/app/sublimetext.svg"
-
 const icons = {
   vscode,
   cursor,
@@ -36,31 +37,31 @@ const icons = {
   powershell,
   "sublime-text": sublimetext,
 } satisfies Record<IconName, string>
-
-const themed: Partial<Record<IconName, { light: string; dark: string }>> = {
+const themed: Partial<
+  Record<
+    IconName,
+    {
+      light: string
+      dark: string
+    }
+  >
+> = {
   zed: {
     light: zed,
     dark: zedDark,
   },
 }
-
 const scheme = () => {
   if (typeof document !== "object") return "light" as const
-
   if (document.documentElement.dataset.colorScheme === "dark") return "dark" as const
-
   return "light" as const
 }
-
 export type AppIconProps = Omit<ComponentProps<"img">, "src"> & {
   id: IconName
 }
-
-export const AppIcon: Component<AppIconProps> = (props) => {
-  const [local, rest] = splitProps(props, ["id", "class", "classList", "alt", "draggable"])
-  const [mode, setMode] = createSignal(scheme())
-
-  onMount(() => {
+export const AppIcon: Component<AppIconProps> = ({ id, className, classList, alt, draggable, ...rest }) => {
+  const [mode, setMode] = useState(scheme())
+  useEffect(() => {
     const sync = () => setMode(scheme())
     const observer = new MutationObserver(sync)
     observer.observe(document.documentElement, {
@@ -68,20 +69,21 @@ export const AppIcon: Component<AppIconProps> = (props) => {
       attributeFilter: ["data-color-scheme"],
     })
     sync()
-    onCleanup(() => observer.disconnect())
-  })
-
+    useEffect(() => {
+      return () => observer.disconnect()
+    }, [])
+  }, [])
   return (
     <img
       data-component="app-icon"
       {...rest}
-      src={themed[local.id]?.[mode()] ?? icons[local.id]}
-      alt={local.alt ?? ""}
-      draggable={local.draggable ?? false}
-      classList={{
-        ...local.classList,
-        [local.class ?? ""]: !!local.class,
-      }}
+      src={themed[id]?.[mode] ?? icons[id]}
+      alt={alt ?? ""}
+      draggable={draggable ?? false}
+      className={clsx({
+        ...classList,
+        [className ?? ""]: !!className,
+      })}
     />
   )
 }

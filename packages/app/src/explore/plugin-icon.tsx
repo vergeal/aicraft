@@ -1,5 +1,5 @@
-import { createUniqueId, Show } from "solid-js"
-
+/** @jsxImportSource react */
+import { useId } from "react"
 /**
  * The plugins mark: two rounded modules, one cyan-teal and one blue-indigo, snapped together by a
  * bright connector. The cool gradients keep it legible on both the light and dark layer-02 surface
@@ -10,10 +10,9 @@ import { createUniqueId, Show } from "solid-js"
  * color: the modules fade instead of changing hue and the connector stays the brightest part.
  */
 export function PluginIcon(props: { size?: number | string; class?: string; monochrome?: boolean }) {
-  const left = createUniqueId()
-  const right = createUniqueId()
-  const joint = createUniqueId()
-
+  const left = useId()
+  const right = useId()
+  const joint = useId()
   return (
     <svg
       viewBox="0 0 24 24"
@@ -22,20 +21,20 @@ export function PluginIcon(props: { size?: number | string; class?: string; mono
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
       aria-hidden="true"
-      class={props.class}
+      className={props.class}
     >
       <defs>
         <linearGradient id={left} x1="2.75" y1="4.5" x2="11" y2="17.5" gradientUnits="userSpaceOnUse">
-          <stop stop-color="#22D3EE" />
-          <stop offset="1" stop-color="#0891B2" />
+          <stop stopColor="#22D3EE" />
+          <stop offset="1" stopColor="#0891B2" />
         </linearGradient>
         <linearGradient id={right} x1="13" y1="6.5" x2="21.25" y2="19.5" gradientUnits="userSpaceOnUse">
-          <stop stop-color="#60A5FA" />
-          <stop offset="1" stop-color="#4F46E5" />
+          <stop stopColor="#60A5FA" />
+          <stop offset="1" stopColor="#4F46E5" />
         </linearGradient>
         <linearGradient id={joint} x1="10" y1="10" x2="14" y2="14" gradientUnits="userSpaceOnUse">
-          <stop stop-color="#A5F3FC" />
-          <stop offset="1" stop-color="#38BDF8" />
+          <stop stopColor="#A5F3FC" />
+          <stop offset="1" stopColor="#38BDF8" />
         </linearGradient>
       </defs>
       <rect
@@ -74,17 +73,16 @@ export function PluginIcon(props: { size?: number | string; class?: string; mono
  * A plugin is fully trusted, which is why inserting its SVG as markup needs no extra gate beyond that.
  */
 export function PluginGlyph(props: { icon?: string; size?: number; class?: string }) {
-  const size = () => props.size ?? 16
-
-  return (
-    <Show when={props.icon} fallback={<PluginIcon size={size()} class={props.class} />}>
-      {(icon) => (
-        <span
-          class={props.class ? `plugin-glyph ${props.class}` : "plugin-glyph"}
-          style={{ width: `${size()}px`, height: `${size()}px` }}
-          innerHTML={icon()}
-        />
-      )}
-    </Show>
+  return props.icon ? (
+    <span
+      className={props.class ? `plugin-glyph ${props.class}` : "plugin-glyph"}
+      style={{
+        width: `${size}px`,
+        height: `${size}px`,
+      }}
+      innerHTML={props.icon}
+    />
+  ) : (
+    <PluginIcon size={size} className={props.class} />
   )
 }

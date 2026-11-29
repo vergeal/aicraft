@@ -23,13 +23,9 @@ declare module "*.mp4" {
   export default src
 }
 
-export declare module "solid-js" {
+export declare module "react" {
   namespace JSX {
-    interface Directives {
-      sortable: true
-    }
-
-    // The Element Timing attribute, which Solid's DOM types do not list.
+    // The Element Timing attribute, which React's DOM types do not list.
     interface ImgHTMLAttributes<T> {
       elementtiming?: string
     }

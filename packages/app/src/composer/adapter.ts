@@ -1,15 +1,19 @@
+/** @jsxImportSource react */
 import type { Data } from "@aicraft/client/solid"
 import type { SessionMessageUser } from "@aicraft/client/promise"
-import type { Accessor } from "solid-js"
+import { Accessor } from "@aicraft/ui/react"
 import type { ModelSelection } from "@/providers/models/selection"
 import type { ServerSDK } from "@/runtime/server/client"
 import type { SessionMessageHandoff } from "@/session/handoff"
 import type { ComposerStateTarget } from "./submission-state"
 import type { ComposerModelLabel } from "./model-label"
-
 export type ComposerControls = {
   agents: {
-    available: { name: string; hidden?: boolean; mode: string }[]
+    available: {
+      name: string
+      hidden?: boolean
+      mode: string
+    }[]
     options: string[]
     current: string
     visible: boolean
@@ -22,16 +26,23 @@ export type ComposerControls = {
     paid: boolean
     loading: boolean
     /** While loading, the expected model's names from a catalog already loaded for another Location. */
-    preview?: { provider?: string; model: string; label?: ComposerModelLabel; variant: string; variants: string[] }
+    preview?: {
+      provider?: string
+      model: string
+      label?: ComposerModelLabel
+      variant: string
+      variants: string[]
+    }
   }
 }
-
 export type ComposerSelection = {
   agent: string
-  model: { providerID: string; modelID: string }
+  model: {
+    providerID: string
+    modelID: string
+  }
   variant?: string
 }
-
 export type ComposerDelivery = "steer" | "queue"
 
 // Contract between the composer and the session prompt queue. The session
@@ -52,7 +63,6 @@ export type ComposerQueue = {
   // Loads the first queued prompt into the composer. Returns false when the queue is empty.
   editFirst: () => boolean
 }
-
 export type ComposerSession = {
   id: string
   directory: string
@@ -84,7 +94,9 @@ export type ComposerSession = {
     }
   }
   data: {
-    location: { command: Pick<Data["location"]["command"], "list"> }
+    location: {
+      command: Pick<Data["location"]["command"], "list">
+    }
     session: {
       prompt: (input: Parameters<Data["session"]["prompt"]>[0]) => ReturnType<Data["session"]["prompt"]>
       setStatus: Data["session"]["setStatus"]
@@ -93,16 +105,25 @@ export type ComposerSession = {
   current: Accessor<
     | {
         agent?: string
-        model?: { id: string; providerID: string; variant?: string }
-        revert?: { messageID: string }
+        model?: {
+          id: string
+          providerID: string
+          variant?: string
+        }
+        revert?: {
+          messageID: string
+        }
       }
     | undefined
   >
   admitted: (messageID: string) => boolean
   // Moves the run's blocking work to the background once a steer is admitted; undefined for another session.
-  background?: () => { move: () => Promise<void> } | undefined
+  background?: () =>
+    | {
+        move: () => Promise<void>
+      }
+    | undefined
 }
-
 type ComposerAdapterBase = {
   state: ComposerStateTarget
   ready: Accessor<boolean>
@@ -111,7 +132,6 @@ type ComposerAdapterBase = {
   beforeSubmit?: () => void
   submitted: () => void
 }
-
 export type ActiveComposerAdapter = ComposerAdapterBase & {
   kind: "active-session"
   session: () => ComposerSession
@@ -123,16 +143,26 @@ export type ActiveComposerAdapter = ComposerAdapterBase & {
 // composer; `target` reads the composer that owns it now.
 export type ComposerSubmissionHandle = {
   target: () => ComposerStateTarget
-  retarget: (next: ComposerStateTarget, options?: { preserveDraft?: boolean }) => void
+  retarget: (
+    next: ComposerStateTarget,
+    options?: {
+      preserveDraft?: boolean
+    },
+  ) => void
 }
-
 export type NewSessionComposerAdapter = ComposerAdapterBase & {
   kind: "new-session"
   start: (
     selection: ComposerSelection,
     submission: ComposerSubmissionHandle,
     message: SessionMessageUser,
-  ) => Promise<{ session: ComposerSession; cleanupReady: Promise<void>; complete?: () => Promise<void> } | undefined>
+  ) => Promise<
+    | {
+        session: ComposerSession
+        cleanupReady: Promise<void>
+        complete?: () => Promise<void>
+      }
+    | undefined
+  >
 }
-
 export type ComposerAdapter = ActiveComposerAdapter | NewSessionComposerAdapter

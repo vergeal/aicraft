@@ -1,6 +1,6 @@
+/** @jsxImportSource react */
 import { Button } from "@aicraft/ui/button"
 import { useDialog } from "@aicraft/ui/context/dialog"
-import { onMount } from "solid-js"
 import {
   DialogStoryRuntime,
   STORY_DIRECTORY,
@@ -12,23 +12,21 @@ import { ServerConnection } from "@/runtime/server/registry"
 import { useTabs } from "@/shell/tabs/tabs"
 import { CommandPaletteView, matchesCommandPaletteEntry } from "./dialog"
 import { createCommandPaletteFileEntry, type CommandPaletteEntry } from "./palette"
-
 function CommandPaletteStory(props: { query?: string }) {
   const dialog = useDialog()
-
   const language = useLanguage()
-
   const tabs = useTabs()
-
   const serverKey = ServerConnection.key(STORY_SERVER)
-
   const project = STORY_PROJECTS[0]
-
   const preferredCommands = (): CommandPaletteEntry[] => {
     const category = language.t("palette.group.commands")
-
     return [
-      { id: "command:session.new", type: "command", title: language.t("command.session.new"), category },
+      {
+        id: "command:session.new",
+        type: "command",
+        title: language.t("command.session.new"),
+        category,
+      },
       {
         id: "command:session.previous",
         type: "command",
@@ -59,10 +57,8 @@ function CommandPaletteStory(props: { query?: string }) {
       },
     ]
   }
-
   const allCommands = (): CommandPaletteEntry[] => {
     const category = language.t("palette.group.commands")
-
     return [
       ...preferredCommands(),
       {
@@ -91,10 +87,8 @@ function CommandPaletteStory(props: { query?: string }) {
       },
     ]
   }
-
   const sessions = (): CommandPaletteEntry[] => {
     const category = language.t("palette.group.recentSessions")
-
     return [
       {
         id: "session:ses_story_1",
@@ -122,10 +116,8 @@ function CommandPaletteStory(props: { query?: string }) {
       },
     ]
   }
-
   const settings = (): CommandPaletteEntry[] => {
     const category = language.t("palette.group.settings")
-
     return [
       {
         id: "setting:models",
@@ -152,7 +144,6 @@ function CommandPaletteStory(props: { query?: string }) {
       },
     ]
   }
-
   const files = () => [
     createCommandPaletteFileEntry(
       "packages/app/src/providers/models/select-dialog.tsx",
@@ -160,19 +151,19 @@ function CommandPaletteStory(props: { query?: string }) {
     ),
     createCommandPaletteFileEntry("packages/ui/src/overlays/dialog/dialog.tsx", language.t("palette.group.files")),
   ]
-
   const items = (query: string) => {
     if (!query) return [...preferredCommands(), ...sessions()]
-
     return [
       ...allCommands().filter((entry) => matchesCommandPaletteEntry(entry, query)),
       ...sessions().filter((entry) => matchesCommandPaletteEntry(entry, query)),
       ...settings().filter((entry) => matchesCommandPaletteEntry(entry, query)),
     ]
   }
-
   const open = () => {
-    tabs.addSessionTab({ server: serverKey, sessionId: "ses_story_1" })
+    tabs.addSessionTab({
+      server: serverKey,
+      sessionId: "ses_story_1",
+    })
     void dialog.show(() => (
       <CommandPaletteView
         placeholder={language.t("palette.search.placeholder")}
@@ -183,32 +174,30 @@ function CommandPaletteStory(props: { query?: string }) {
         close={() => dialog.close()}
       />
     ))
-
     if (!props.query) return
     const initial = props.query
     queueMicrotask(() => {
       const input = document.querySelector<HTMLInputElement>(".command-palette input[role='combobox']")
-
       if (!input) return
       input.value = initial
-      input.dispatchEvent(new InputEvent("input", { bubbles: true }))
+      input.dispatchEvent(
+        new InputEvent("input", {
+          bubbles: true,
+        }),
+      )
     })
   }
-
   onMount(open)
-
   return (
     <Button variant="neutral" onClick={open}>
       Open command palette
     </Button>
   )
 }
-
 export default {
   title: "App/Dialogs/Command Palette",
   id: "app-dialog-command-palette",
 }
-
 export const Default = {
   render: () => (
     <DialogStoryRuntime>
@@ -216,7 +205,6 @@ export const Default = {
     </DialogStoryRuntime>
   ),
 }
-
 export const Searching = {
   render: () => (
     <DialogStoryRuntime>

@@ -1,5 +1,6 @@
+/** @jsxImportSource react */
 import { useDialog } from "@aicraft/ui/context/dialog"
-import { createMemo, onCleanup } from "solid-js"
+import { useMemo } from "react"
 import { useLanguage } from "@/runtime/i18n/language"
 import { COMMAND_SEARCH_ID, commandPaletteOptions, useCommand } from "./command"
 import { CommandPaletteView, matchesCommandPaletteEntry } from "./dialog"
@@ -10,21 +11,20 @@ export function DialogCommandSearch() {
   const command = useCommand()
   const dialog = useDialog()
   const language = useLanguage()
-  const state: PaletteHighlight = { cleanup: undefined, committed: false }
-
-  const entries = createMemo(() => {
+  const state: PaletteHighlight = {
+    cleanup: undefined,
+    committed: false,
+  }
+  const entries = useMemo(() => {
     const category = language.t("palette.group.commands")
-
     return commandPaletteOptions(command.options)
       .filter((option) => option.id !== COMMAND_SEARCH_ID)
       .map((option) => createCommandPaletteCommandEntry(option, category))
-  })
-
+  }, [])
   const highlight = (item: CommandPaletteEntry | undefined) => {
     state.cleanup?.()
     state.cleanup = item?.option?.onHighlight?.()
   }
-
   const select = (item: CommandPaletteEntry | undefined) => {
     if (!item) return
     state.committed = true
@@ -32,16 +32,16 @@ export function DialogCommandSearch() {
     dialog.close()
     void item.option?.onSelect?.("palette")
   }
-
-  onCleanup(() => {
-    if (state.committed) return
-    state.cleanup?.()
-  })
-
+  useEffect(() => {
+    return () => {
+      if (state.committed) return
+      state.cleanup?.()
+    }
+  }, [])
   return (
     <CommandPaletteView
       placeholder={language.t("command.commands.search")}
-      items={(query) => entries().filter((entry) => matchesCommandPaletteEntry(entry, query))}
+      items={(query) => entries.filter((entry) => matchesCommandPaletteEntry(entry, query))}
       sources={[]}
       highlight={highlight}
       select={select}

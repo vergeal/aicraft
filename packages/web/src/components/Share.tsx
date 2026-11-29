@@ -1,6 +1,8 @@
-import { For, Show, onMount, Suspense, onCleanup, createMemo, createSignal, SuspenseList } from "solid-js"
+/** @jsxImportSource react */
+import { clsx } from "clsx"
+import { Suspense, useEffect, useMemo } from "react"
 import { DateTime } from "luxon"
-import { createStore, reconcile } from "solid-js/store"
+import { createStore } from "@aicraft/ui/react"
 import { IconArrowDown } from "./icons"
 import { IconAicraft } from "./icons/custom"
 import { ShareI18nProvider, formatCurrency, formatNumber, normalizeLocale } from "./share/common"
@@ -9,18 +11,17 @@ import type { MessageV2 } from "opencode/session/message-v2"
 import type { Message } from "opencode/session/message"
 import type { Session } from "opencode/session/index"
 import { Part, ProviderIcon } from "./share/part"
-
-type MessageWithParts = MessageV2.Info & { parts: MessageV2.Part[] }
-
+type MessageWithParts = MessageV2.Info & {
+  parts: MessageV2.Part[]
+}
 type Status = "disconnected" | "connecting" | "connected" | "error" | "reconnecting"
-
 function scrollToAnchor(id: string) {
   const el = document.getElementById(id)
   if (!el) return
-
-  el.scrollIntoView({ behavior: "smooth" })
+  el.scrollIntoView({
+    behavior: "smooth",
+  })
 }
-
 function getStatusText(status: [Status, string?], messages: Record<string, string>): string {
   switch (status[0]) {
     case "connected":
@@ -37,26 +38,24 @@ function getStatusText(status: [Status, string?], messages: Record<string, strin
       return messages.status_unknown
   }
 }
-
 export default function Share(props: {
   id: string
   api: string
   info: Session.Info
-  messages: { locale: string } & Record<string, string>
+  messages: {
+    locale: string
+  } & Record<string, string>
 }) {
   let lastScrollY = 0
   let hasScrolledToAnchor = false
   let scrollTimeout: number | undefined
   let scrollSentinel: HTMLElement | undefined
   let scrollObserver: IntersectionObserver | undefined
-
   const params = new URLSearchParams(window.location.search)
   const debug = params.get("debug") === "true"
-
   const [showScrollButton, setShowScrollButton] = createSignal(false)
   const [isButtonHovered, setIsButtonHovered] = createSignal(false)
   const [isNearBottom, setIsNearBottom] = createSignal(false)
-
   const [store, setStore] = createStore<{
     info?: Session.Info
     messages: Record<string, MessageWithParts>
@@ -75,25 +74,22 @@ export default function Share(props: {
     },
     messages: {},
   })
-  const messages = createMemo(() =>
-    Object.values(store.messages).toSorted((a, b) => a.time.created - b.time.created || a.id.localeCompare(b.id)),
+  const messages = useMemo(
+    () => Object.values(store.messages).toSorted((a, b) => a.time.created - b.time.created || a.id.localeCompare(b.id)),
+    [],
   )
   const [connectionStatus, setConnectionStatus] = createSignal<[Status, string?]>(["disconnected"])
-
-  onMount(() => {
+  useEffect(() => {
     const apiUrl = props.api
-
     if (!props.id) {
       setConnectionStatus(["error", props.messages.error_id_not_found])
       return
     }
-
     if (!apiUrl) {
       console.error("API URL not found in environment variables")
       setConnectionStatus(["error", props.messages.error_api_url_not_found])
       return
     }
-
     let reconnectTimer: number | undefined
     let socket: WebSocket | null = null
 
@@ -103,7 +99,6 @@ export default function Share(props: {
       if (socket) {
         socket.close()
       }
-
       setConnectionStatus(["connecting"])
 
       // Always use secure WebSocket protocol (wss)
@@ -168,25 +163,25 @@ export default function Share(props: {
     setupWebSocket()
 
     // Clean up on component unmount
-    onCleanup(() => {
-      if (socket) {
-        socket.close()
+    useEffect(() => {
+      return () => {
+        if (socket) {
+          socket.close()
+        }
+        clearTimeout(reconnectTimer)
       }
-      clearTimeout(reconnectTimer)
-    })
-  })
-
+    }, [])
+  }, [])
   function checkScrollNeed() {
     const currentScrollY = window.scrollY
     const isScrollingDown = currentScrollY > lastScrollY
     const scrolled = currentScrollY > 200 // Show after scrolling 200px
 
     // Only show when scrolling down, scrolled enough, and not near bottom
-    const shouldShow = isScrollingDown && scrolled && !isNearBottom()
+    const shouldShow = isScrollingDown && scrolled && !isNearBottom
 
     // Update last scroll position
     lastScrollY = currentScrollY
-
     if (shouldShow) {
       setShowScrollButton(true)
       // Clear existing timeout
@@ -195,11 +190,11 @@ export default function Share(props: {
       }
       // Hide button after 3 seconds of no scrolling (unless hovered)
       scrollTimeout = window.setTimeout(() => {
-        if (!isButtonHovered()) {
+        if (!isButtonHovered) {
           setShowScrollButton(false)
         }
       }, 1500)
-    } else if (!isButtonHovered()) {
+    } else if (!isButtonHovered) {
       // Only hide if not hovered (to prevent disappearing while user is about to click)
       setShowScrollButton(false)
       if (scrollTimeout) {
@@ -207,8 +202,7 @@ export default function Share(props: {
       }
     }
   }
-
-  onMount(() => {
+  useEffect(() => {
     lastScrollY = window.scrollY // Initialize scroll position
 
     // Create sentinel element
@@ -229,30 +223,28 @@ export default function Share(props: {
     // Store references for cleanup
     scrollSentinel = sentinel
     scrollObserver = observer
-
     checkScrollNeed()
     window.addEventListener("scroll", checkScrollNeed)
     window.addEventListener("resize", checkScrollNeed)
-  })
+  }, [])
+  useEffect(() => {
+    return () => {
+      window.removeEventListener("scroll", checkScrollNeed)
+      window.removeEventListener("resize", checkScrollNeed)
 
-  onCleanup(() => {
-    window.removeEventListener("scroll", checkScrollNeed)
-    window.removeEventListener("resize", checkScrollNeed)
-
-    // Clean up observer and sentinel
-    if (scrollObserver) {
-      scrollObserver.disconnect()
+      // Clean up observer and sentinel
+      if (scrollObserver) {
+        scrollObserver.disconnect()
+      }
+      if (scrollSentinel) {
+        document.body.removeChild(scrollSentinel)
+      }
+      if (scrollTimeout) {
+        clearTimeout(scrollTimeout)
+      }
     }
-    if (scrollSentinel) {
-      document.body.removeChild(scrollSentinel)
-    }
-
-    if (scrollTimeout) {
-      clearTimeout(scrollTimeout)
-    }
-  })
-
-  const data = createMemo(() => {
+  }, [])
+  const data = useMemo(() => {
     const result = {
       rootDir: undefined as string | undefined,
       created: undefined as number | undefined,
@@ -266,41 +258,37 @@ export default function Share(props: {
         reasoning: 0,
       },
     }
-
     if (!store.info) return result
-
     result.created = store.info.time.created
-
-    const msgs = messages()
+    const msgs = messages
     for (let i = 0; i < msgs.length; i++) {
       const msg = msgs[i]
-
       result.messages.push(msg)
-
       if (msg.role === "assistant") {
         result.cost += msg.cost
         result.tokens.input += msg.tokens.input
         result.tokens.output += msg.tokens.output
         result.tokens.reasoning += msg.tokens.reasoning
-
         result.models[`${msg.providerID} ${msg.modelID}`] = [msg.providerID, msg.modelID]
-
         if (msg.path.root) {
           result.rootDir = msg.path.root
         }
-
         if (msg.time.completed) {
           result.completed = msg.time.completed
         }
       }
     }
     return result
-  })
-
+  }, [messages])
   return (
-    <Show when={store.info}>
+    store.info && (
       <ShareI18nProvider messages={props.messages}>
-        <main classList={{ [styles.root]: true, "not-content": true }}>
+        <main
+          className={clsx({
+            [styles.root]: true,
+            "not-content": true,
+          })}
+        >
           <div data-component="header">
             <h1 data-component="header-title">{store.info?.title}</h1>
             <div data-component="header-details">
@@ -309,21 +297,17 @@ export default function Share(props: {
                   <div data-slot="icon" title={props.messages.aicraft_name}>
                     <IconAicraft width={16} height={16} />
                   </div>
-                  <Show when={store.info?.version} fallback="v0.0.1">
-                    <span>v{store.info?.version}</span>
-                  </Show>
+                  {store.info?.version && <span>v{store.info?.version}</span>}
                 </li>
-                {Object.values(data().models).length > 0 ? (
-                  <For each={Object.values(data().models)}>
-                    {([provider, model]) => (
-                      <li data-slot="item">
-                        <div data-slot="icon" title={provider}>
-                          <ProviderIcon model={model} />
-                        </div>
-                        <span data-slot="model">{model}</span>
-                      </li>
-                    )}
-                  </For>
+                {Object.values(data.models).length > 0 ? (
+                  Object.values(data.models).map(([provider, model]) => (
+                    <li data-slot="item">
+                      <div data-slot="icon" title={provider}>
+                        <ProviderIcon model={model} />
+                      </div>
+                      <span data-slot="model">{model}</span>
+                    </li>
+                  ))
                 ) : (
                   <li>
                     <span data-element-label>{props.messages.models}</span>
@@ -333,11 +317,11 @@ export default function Share(props: {
               </ul>
               <div
                 data-component="header-time"
-                title={DateTime.fromMillis(data().created || 0)
+                title={DateTime.fromMillis(data.created || 0)
                   .setLocale(normalizeLocale(props.messages.locale))
                   .toLocaleString(DateTime.DATETIME_FULL_WITH_SECONDS)}
               >
-                {DateTime.fromMillis(data().created || 0)
+                {DateTime.fromMillis(data.created || 0)
                   .setLocale(normalizeLocale(props.messages.locale))
                   .toLocaleString(DateTime.DATETIME_MED)}
               </div>
@@ -345,12 +329,12 @@ export default function Share(props: {
           </div>
 
           <div>
-            <Show when={data().messages.length > 0} fallback={<p>{props.messages.waiting_for_messages}</p>}>
-              <div class={styles.parts}>
+            {data.messages.length > 0 ? (
+              <div className={styles.parts}>
                 <SuspenseList revealOrder="forwards">
-                  <For each={data().messages}>
-                    {(msg, msgIndex) => {
-                      const filteredParts = createMemo(() =>
+                  {data.messages.map((msg, msgIndex) => {
+                    const filteredParts = useMemo(
+                      () =>
                         msg.parts.filter((x, index) => {
                           if (x.type === "step-start" && index > 0) return false
                           if (x.type === "snapshot") return false
@@ -362,67 +346,62 @@ export default function Share(props: {
                             return false
                           return true
                         }),
-                      )
-
-                      return (
-                        <Suspense>
-                          <For each={filteredParts()}>
-                            {(part, partIndex) => {
-                              const last = () =>
-                                data().messages.length === msgIndex() + 1 && filteredParts().length === partIndex() + 1
-
-                              onMount(() => {
-                                const hash = window.location.hash.slice(1)
-                                // Wait till all parts are loaded
-                                if (hash !== "" && !hasScrolledToAnchor && last()) {
-                                  hasScrolledToAnchor = true
-                                  scrollToAnchor(hash)
-                                }
-                              })
-
-                              return <Part last={last()} part={part} index={partIndex()} message={msg} />
-                            }}
-                          </For>
-                        </Suspense>
-                      )
-                    }}
-                  </For>
+                      [],
+                    )
+                    return (
+                      <Suspense>
+                        {filteredParts.map((part, partIndex) => {
+                          const last = () =>
+                            data.messages.length === msgIndex() + 1 && filteredParts.length === partIndex() + 1
+                          useEffect(() => {
+                            const hash = window.location.hash.slice(1)
+                            // Wait till all parts are loaded
+                            if (hash !== "" && !hasScrolledToAnchor && last()) {
+                              hasScrolledToAnchor = true
+                              scrollToAnchor(hash)
+                            }
+                          }, [])
+                          return <Part last={last()} part={part} index={partIndex()} message={msg} />
+                        })}
+                      </Suspense>
+                    )
+                  })}
                 </SuspenseList>
                 <div data-section="part" data-part-type="summary">
                   <div data-section="decoration">
-                    <span data-status={connectionStatus()[0]}></span>
+                    <span data-status={connectionStatus[0]}></span>
                   </div>
                   <div data-section="content">
-                    <p data-section="copy">{getStatusText(connectionStatus(), props.messages)}</p>
+                    <p data-section="copy">{getStatusText(connectionStatus, props.messages)}</p>
                     <ul data-section="stats">
                       <li>
                         <span data-element-label>{props.messages.cost}</span>
-                        {data().cost !== undefined ? (
-                          <span>{formatCurrency(data().cost, props.messages.locale)}</span>
+                        {data.cost !== undefined ? (
+                          <span>{formatCurrency(data.cost, props.messages.locale)}</span>
                         ) : (
                           <span data-placeholder>&mdash;</span>
                         )}
                       </li>
                       <li>
                         <span data-element-label>{props.messages.input_tokens}</span>
-                        {data().tokens.input ? (
-                          <span>{formatNumber(data().tokens.input, props.messages.locale)}</span>
+                        {data.tokens.input ? (
+                          <span>{formatNumber(data.tokens.input, props.messages.locale)}</span>
                         ) : (
                           <span data-placeholder>&mdash;</span>
                         )}
                       </li>
                       <li>
                         <span data-element-label>{props.messages.output_tokens}</span>
-                        {data().tokens.output ? (
-                          <span>{formatNumber(data().tokens.output, props.messages.locale)}</span>
+                        {data.tokens.output ? (
+                          <span>{formatNumber(data.tokens.output, props.messages.locale)}</span>
                         ) : (
                           <span data-placeholder>&mdash;</span>
                         )}
                       </li>
                       <li>
                         <span data-element-label>{props.messages.reasoning_tokens}</span>
-                        {data().tokens.reasoning ? (
-                          <span>{formatNumber(data().tokens.reasoning, props.messages.locale)}</span>
+                        {data.tokens.reasoning ? (
+                          <span>{formatNumber(data.tokens.reasoning, props.messages.locale)}</span>
                         ) : (
                           <span data-placeholder>&mdash;</span>
                         )}
@@ -431,11 +410,17 @@ export default function Share(props: {
                   </div>
                 </div>
               </div>
-            </Show>
+            ) : (
+              <p>{props.messages.waiting_for_messages}</p>
+            )}
           </div>
 
-          <Show when={debug}>
-            <div style={{ margin: "2rem 0" }}>
+          {debug && (
+            <div
+              style={{
+                margin: "2rem 0",
+              }}
+            >
               <div
                 style={{
                   border: "1px solid #ccc",
@@ -443,35 +428,45 @@ export default function Share(props: {
                   "overflow-y": "auto",
                 }}
               >
-                <Show when={data().messages.length > 0} fallback={<p>{props.messages.waiting_for_messages}</p>}>
-                  <ul style={{ "list-style-type": "none", padding: 0 }}>
-                    <For each={data().messages}>
-                      {(msg) => (
-                        <li
-                          style={{
-                            padding: "0.75rem",
-                            margin: "0.75rem 0",
-                            "box-shadow": "0 1px 3px rgba(0,0,0,0.1)",
-                          }}
-                        >
-                          <div>
-                            <strong>{props.messages.debug_key}:</strong> {msg.id}
-                          </div>
-                          <pre>{JSON.stringify(msg, null, 2)}</pre>
-                        </li>
-                      )}
-                    </For>
+                {data.messages.length > 0 ? (
+                  <ul
+                    style={{
+                      "list-style-type": "none",
+                      padding: 0,
+                    }}
+                  >
+                    {data.messages.map((msg) => (
+                      <li
+                        style={{
+                          padding: "0.75rem",
+                          margin: "0.75rem 0",
+                          "box-shadow": "0 1px 3px rgba(0,0,0,0.1)",
+                        }}
+                      >
+                        <div>
+                          <strong>{props.messages.debug_key}:</strong> {msg.id}
+                        </div>
+                        <pre>{JSON.stringify(msg, null, 2)}</pre>
+                      </li>
+                    ))}
                   </ul>
-                </Show>
+                ) : (
+                  <p>{props.messages.waiting_for_messages}</p>
+                )}
               </div>
             </div>
-          </Show>
+          )}
 
-          <Show when={showScrollButton()}>
+          {showScrollButton && (
             <button
               type="button"
-              class={styles["scroll-button"]}
-              onClick={() => document.body.scrollIntoView({ behavior: "smooth", block: "end" })}
+              className={styles["scroll-button"]}
+              onClick={() =>
+                document.body.scrollIntoView({
+                  behavior: "smooth",
+                  block: "end",
+                })
+              }
               onMouseEnter={() => {
                 setIsButtonHovered(true)
                 if (scrollTimeout) {
@@ -480,9 +475,9 @@ export default function Share(props: {
               }}
               onMouseLeave={() => {
                 setIsButtonHovered(false)
-                if (showScrollButton()) {
+                if (showScrollButton) {
                   scrollTimeout = window.setTimeout(() => {
-                    if (!isButtonHovered()) {
+                    if (!isButtonHovered) {
                       setShowScrollButton(false)
                     }
                   }, 3000)
@@ -493,13 +488,12 @@ export default function Share(props: {
             >
               <IconArrowDown width={20} height={20} />
             </button>
-          </Show>
+          )}
         </main>
       </ShareI18nProvider>
-    </Show>
+    )
   )
 }
-
 export function fromV1(v1: Message.Info): MessageWithParts {
   if (v1.role === "assistant") {
     return {
@@ -566,7 +560,6 @@ export function fromV1(v1: Message.Info): MessageWithParts {
                     raw: "",
                   }
                 }
-
                 const { title, time, ...metadata } = v1.metadata.tool[part.toolInvocation.toolCallId]
                 if (part.toolInvocation.state === "call") {
                   return {
@@ -577,7 +570,6 @@ export function fromV1(v1: Message.Info): MessageWithParts {
                     },
                   }
                 }
-
                 if (part.toolInvocation.state === "result") {
                   return {
                     status: "completed",
@@ -597,7 +589,6 @@ export function fromV1(v1: Message.Info): MessageWithParts {
       }),
     }
   }
-
   if (v1.role === "user") {
     return {
       id: v1.id,
@@ -641,6 +632,5 @@ export function fromV1(v1: Message.Info): MessageWithParts {
       }),
     }
   }
-
   throw new Error("unknown message type")
 }

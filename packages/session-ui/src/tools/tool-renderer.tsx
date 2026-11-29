@@ -1,26 +1,10 @@
+/** @jsxImportSource react */
 // Current Session tool presentation grouped by visual family.
-import {
-  Component,
-  batch,
-  createEffect,
-  createMemo,
-  createSignal,
-  createUniqueId,
-  For,
-  Match,
-  onCleanup,
-  onMount,
-  Show,
-  Switch,
-  Index,
-  on,
-  type JSX,
-} from "solid-js"
-import { createStore } from "solid-js/store"
-import { createResizeObserver } from "@solid-primitives/resize-observer"
+import { JSX, useEffect, useId, useMemo, createElement } from "react"
+import { Component } from "@aicraft/ui/react"
+import { createStore } from "@aicraft/ui/react"
 import { Effect, Option, Schema } from "effect"
 import { createTwoFilesPatch, diffLines } from "diff"
-import { Dynamic } from "solid-js/web"
 import { type SessionSummary, useData } from "../context"
 import { useFileComponent } from "@aicraft/ui/context/file"
 import { type UiI18n, useI18n } from "@aicraft/ui/context/i18n"
@@ -43,7 +27,7 @@ import { IconButton } from "@aicraft/ui/icon-button"
 import { TextShimmer } from "@aicraft/ui/text-shimmer"
 import { AnimatedNumber } from "@aicraft/ui/animated-number"
 import { changedFileDiff, patchFileGroups } from "../components/apply-patch-file"
-import { animate } from "@kitlangton/solid-motion"
+import { animate } from "@aicraft/ui/react"
 import { SessionProgressIndicatorV2 } from "../v2/components/session-progress-indicator-v2"
 import type {
   FileDiffInfo,
@@ -67,37 +51,62 @@ import { AssistantReasoningContent, writeClipboard } from "../message/message-co
 import { stripAnsi } from "./ansi"
 import { followShellOutput } from "./shell-output"
 import { LinkedText } from "../components/linked-text"
-
 function ShellSubmessage(props: { text: string; animate?: boolean }) {
   let widthRef: HTMLSpanElement | undefined
   let valueRef: HTMLSpanElement | undefined
-
-  onMount(() => {
+  useEffect(() => {
     if (!props.animate) return
     requestAnimationFrame(() => {
       if (widthRef) {
-        animate(widthRef, { width: "auto" }, { type: "spring", visualDuration: 0.25, bounce: 0 })
+        animate(
+          widthRef,
+          {
+            width: "auto",
+          },
+          {
+            type: "spring",
+            visualDuration: 0.25,
+            bounce: 0,
+          },
+        )
       }
-
       if (valueRef) {
         valueRef.animate?.(
-          { opacity: [0, 1], filter: ["blur(2px)", "blur(0px)"] },
-          { duration: 320, easing: "cubic-bezier(0.16, 1, 0.3, 1)" },
+          {
+            opacity: [0, 1],
+            filter: ["blur(2px)", "blur(0px)"],
+          },
+          {
+            duration: 320,
+            easing: "cubic-bezier(0.16, 1, 0.3, 1)",
+          },
         )
         valueRef.style.opacity = "1"
         valueRef.style.filter = "blur(0px)"
       }
     })
-  })
-
+  }, [])
   return (
     <span data-component="shell-submessage" dir="ltr">
-      <span ref={widthRef} data-slot="shell-submessage-width" style={{ width: props.animate ? "0px" : undefined }}>
+      <span
+        ref={widthRef}
+        data-slot="shell-submessage-width"
+        style={{
+          width: props.animate ? "0px" : undefined,
+        }}
+      >
         <span data-slot="basic-tool-tool-subtitle">
           <span
             ref={valueRef}
             data-slot="shell-submessage-value"
-            style={props.animate ? { opacity: 0, filter: "blur(2px)" } : undefined}
+            style={
+              props.animate
+                ? {
+                    opacity: 0,
+                    filter: "blur(2px)",
+                  }
+                : undefined
+            }
           >
             {props.text}
           </span>
@@ -112,10 +121,8 @@ function ShellSubmessage(props: { text: string; animate?: boolean }) {
 // is not an object reads as empty instead of failing the render.
 function optional<S extends Schema.ConstraintCodec<unknown, unknown>>(schema: S) {
   const field = Schema.optional(schema)
-
   return Schema.catchDecoding<typeof field>(() => Effect.succeed(Option.none()))(field)
 }
-
 const toolInput = Schema.decodeUnknownSync(
   Schema.Struct({
     path: optional(Schema.String),
@@ -138,7 +145,6 @@ const toolInput = Schema.decodeUnknownSync(
     questions: optional(Schema.Array(Schema.Unknown)),
   }).pipe(Schema.catchDecoding(() => Effect.succeed(Option.some({})))),
 )
-
 const toolMetadata = Schema.decodeUnknownSync(
   Schema.Struct({
     name: optional(Schema.String),
@@ -156,121 +162,104 @@ const toolMetadata = Schema.decodeUnknownSync(
     diagnostics: optional(Schema.Record(Schema.String, Schema.Array(Schema.Unknown))),
   }).pipe(Schema.catchDecoding(() => Effect.succeed(Option.some({})))),
 )
-
 type ToolInput = ReturnType<typeof toolInput>
-
 type ToolMetadata = ReturnType<typeof toolMetadata>
-
 const decodeString = Schema.decodeUnknownOption(Schema.String)
-
-const decodeQuestion = Schema.decodeUnknownOption(Schema.Struct({ question: Schema.String }))
-
+const decodeQuestion = Schema.decodeUnknownOption(
+  Schema.Struct({
+    question: Schema.String,
+  }),
+)
 const decodeAnswer = Schema.decodeUnknownOption(Schema.Array(Schema.String))
-
 const decodeDiagnostic = Schema.decodeUnknownOption(
   Schema.Struct({
-    range: Schema.Struct({ start: Schema.Struct({ line: Schema.Number, character: Schema.Number }) }),
+    range: Schema.Struct({
+      start: Schema.Struct({
+        line: Schema.Number,
+        character: Schema.Number,
+      }),
+    }),
     message: Schema.String,
     severity: Schema.optional(Schema.Number),
   }),
 )
-
 type Diagnostic = Option.Option.Value<ReturnType<typeof decodeDiagnostic>>
-
 function questions(input: ToolInput) {
   return (input.questions ?? []).flatMap((question) => Option.toArray(decodeQuestion(question)))
 }
-
 function getDiagnostics(diagnosticsByFile: ToolMetadata["diagnostics"], filePath: string | undefined) {
   if (!filePath) return []
-
   return (diagnosticsByFile?.[filePath] ?? [])
     .flatMap((value) => Option.toArray(decodeDiagnostic(value)).filter((diagnostic) => diagnostic.severity === 1))
     .slice(0, 3)
 }
-
 function DiagnosticsDisplay(props: { diagnostics: readonly Diagnostic[] }): JSX.Element {
   const i18n = useI18n()
-
   return (
-    <Show when={props.diagnostics.length > 0}>
+    props.diagnostics.length > 0 && (
       <div data-component="diagnostics">
-        <For each={props.diagnostics}>
-          {(diagnostic) => (
-            <div data-slot="diagnostic">
-              <span data-slot="diagnostic-label">{i18n.t("ui.messagePart.diagnostic.error")}</span>
-              <span data-slot="diagnostic-location">
-                [{diagnostic.range.start.line + 1}:{diagnostic.range.start.character + 1}]
-              </span>
-              <span data-slot="diagnostic-message">{diagnostic.message}</span>
-            </div>
-          )}
-        </For>
+        {props.diagnostics.map((diagnostic) => (
+          <div data-slot="diagnostic">
+            <span data-slot="diagnostic-label">{i18n.t("ui.messagePart.diagnostic.error")}</span>
+            <span data-slot="diagnostic-location">
+              [{diagnostic.range.start.line + 1}:{diagnostic.range.start.character + 1}]
+            </span>
+            <span data-slot="diagnostic-message">{diagnostic.message}</span>
+          </div>
+        ))}
       </div>
-    </Show>
+    )
   )
 }
-
 function relativizeProjectPath(path: string, directory?: string) {
   if (!path) return ""
-
   if (!directory) return path
-
   if (directory === "/") return path
-
   if (directory === "\\") return path
-
   if (path === directory) return ""
-
   const separator = directory.includes("\\") ? "\\" : "/"
   const prefix = directory.endsWith(separator) ? directory : directory + separator
-
   if (!path.startsWith(prefix)) return path
-
   return path.slice(directory.length)
 }
-
 function displayDirectory(path: string | undefined) {
   const data = useData()
-
   return relativizeProjectPath(getDirectory(path), data.directory)
 }
-
 import { resolveFileDiff } from "../components/session-diff"
-
-export function taskAgentName(raw: string | undefined, list?: readonly { name: string }[]) {
+export function taskAgentName(
+  raw: string | undefined,
+  list?: readonly {
+    name: string
+  }[],
+) {
   if (!raw) return undefined
   const key = raw.toLowerCase()
-
   return (
     list?.find((entry) => entry.name === raw || entry.name.toLowerCase() === key)?.name ??
     `${raw[0].toUpperCase()}${raw.slice(1)}`
   )
 }
-
 const webSearchProviderNames = new Map([
   ["tinyfish", "TinyFish"],
   ["opencode", "AI Craft"],
 ])
-
 function webSearchProviderLabel(provider: string | undefined, i18n: ReturnType<typeof useI18n>) {
   if (!provider) return i18n.t("ui.tool.websearch")
   const name = webSearchProviderNames.get(provider) ?? `${provider[0].toUpperCase()}${provider.slice(1)}`
-
-  return i18n.t("ui.tool.websearch.provider", { provider: name })
+  return i18n.t("ui.tool.websearch.provider", {
+    provider: name,
+  })
 }
-
 function readArgs(input: ToolInput) {
   return [
     ...(input.offset === undefined ? [] : [`offset=${input.offset}`]),
     ...(input.limit === undefined ? [] : [`limit=${input.limit}`]),
   ]
 }
-
 function skillToolName(input: ToolInput, metadata: ToolMetadata) {
   return metadata.name ?? input.id ?? input.name
 }
-
 function currentSkillName(tool: SessionMessageAssistantTool) {
   return skillToolName(toolInput(currentToolInput(tool)), toolMetadata(currentToolMetadata(tool)))
 }
@@ -312,50 +301,38 @@ function toolTitle(tool: SessionMessageAssistantTool, i18n: UiI18n) {
       return tool.name
   }
 }
-
 function urls(text: string | undefined) {
   if (!text) return []
-
   return [
     ...new Set(Array.from(text.matchAll(/https?:\/\/[^\s<>"'`)\]]+/g), (item) => item[0].replace(/[),.;:!?]+$/g, ""))),
   ]
 }
-
 function sessionLink(id: string | undefined, href?: (id: string) => string | undefined) {
   if (!id) return undefined
-
   return href?.(id)
 }
-
 function taskSession(
   description: string | undefined,
   parentID: string | undefined,
   sessions: SessionSummary[] | undefined,
 ) {
   if (!parentID) return undefined
-
   return (sessions ?? [])
     .filter((session) => session.parentID === parentID && session.subagent === true && !session.time?.archived)
     .filter((session) => (description ? session.title?.startsWith(description) : true))
     .sort((a, b) => (b.time.created ?? 0) - (a.time.created ?? 0))[0]?.id
 }
-
 function ExaOutput(props: { output?: string }) {
   const i18n = useI18n()
   const [showAll, setShowAll] = createSignal(false)
   let firstRevealedRef: HTMLAnchorElement | undefined
-  const links = createMemo(() => urls(props.output))
-
-  const visibleLinks = createMemo(() => {
-    const all = links()
-
-    if (showAll() || all.length <= 10) return all
-
+  const links = useMemo(() => urls(props.output), [])
+  const visibleLinks = useMemo(() => {
+    const all = links
+    if (showAll || all.length <= 10) return all
     return all.slice(0, 10)
-  })
-
-  const remaining = createMemo(() => Math.max(0, links().length - 10))
-
+  }, [links, showAll])
+  const remaining = useMemo(() => Math.max(0, links.length - 10), [links])
   const expand = (event: MouseEvent) => {
     event.stopPropagation()
     setShowAll(true)
@@ -363,45 +340,47 @@ function ExaOutput(props: { output?: string }) {
       firstRevealedRef?.focus()
     })
   }
-
   return (
-    <Show when={links().length > 0}>
+    links.length > 0 && (
       <div data-component="exa-tool-output">
         <div data-slot="exa-tool-links">
-          <For each={visibleLinks()}>
-            {(url, index) => (
-              <a
-                ref={(el) => {
-                  if (index() === 10) firstRevealedRef = el
-                }}
-                data-slot="exa-tool-link"
-                class="webfetch-link"
-                href={url}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={(event) => event.stopPropagation()}
-              >
-                <span data-slot="webfetch-link-text">{url}</span>
-                <Icon name="outline-square-arrow" class="webfetch-link-icon" />
-              </a>
-            )}
-          </For>
-          <Show when={!showAll() && remaining() > 0}>
+          {visibleLinks.map((url, index) => (
+            <a
+              ref={(el) => {
+                if (index() === 10) firstRevealedRef = el
+              }}
+              data-slot="exa-tool-link"
+              className="webfetch-link"
+              href={url}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <span data-slot="webfetch-link-text">{url}</span>
+              <Icon name="outline-square-arrow" className="webfetch-link-icon" />
+            </a>
+          ))}
+          {!showAll && remaining > 0 && (
             <button type="button" data-slot="exa-tool-more" onClick={expand}>
-              {i18n.plural("ui.common.moreCount", remaining())}
+              {i18n.plural("ui.common.moreCount", remaining)}
             </button>
-          </Show>
+          )}
         </div>
       </div>
-    </Show>
+    )
   )
 }
-
 export type ContextGroupPart =
   | SessionMessageAssistantTool
-  | (SessionMessageAssistantReasoning & { id: string; streaming?: boolean })
-  | { type: "notice" | "shell" | "text"; id: string; render: () => JSX.Element }
-
+  | (SessionMessageAssistantReasoning & {
+      id: string
+      streaming?: boolean
+    })
+  | {
+      type: "notice" | "shell" | "text"
+      id: string
+      render: () => JSX.Element
+    }
 export function CurrentContextToolGroup(props: {
   parts: ContextGroupPart[]
   busy: boolean
@@ -419,84 +398,101 @@ export function CurrentContextToolGroup(props: {
   patchGroupKey?: (tools: SessionMessageAssistantTool[]) => string
 }) {
   const i18n = useI18n()
-  const tools = createMemo(() => props.parts.filter((part) => part.type === "tool"))
-
-  const pending = createMemo(
-    () => props.busy || tools().some((tool) => tool.state.status === "streaming" || tool.state.status === "running"),
+  const tools = useMemo(() => props.parts.filter((part) => part.type === "tool"), [])
+  const pending = useMemo(
+    () => props.busy || tools.some((tool) => tool.state.status === "streaming" || tool.state.status === "running"),
+    [tools],
   )
-
-  const names = createMemo(() =>
-    i18n.list([
-      ...new Set(
-        props.parts.flatMap((part) => {
-          if (part.type !== "tool" && part.type !== "shell") return []
-
-          return [part.type === "tool" ? toolTitle(part, i18n) : i18n.t("ui.tool.shell")]
-        }),
-      ),
-    ]),
+  const names = useMemo(
+    () =>
+      i18n.list([
+        ...new Set(
+          props.parts.flatMap((part) => {
+            if (part.type !== "tool" && part.type !== "shell") return []
+            return [part.type === "tool" ? toolTitle(part, i18n) : i18n.t("ui.tool.shell")]
+          }),
+        ),
+      ]),
+    [],
   )
-
-  const reasoning = createMemo(() => props.parts.flatMap((part) => (part.type === "reasoning" ? [part] : [])))
+  const reasoning = useMemo(() => props.parts.flatMap((part) => (part.type === "reasoning" ? [part] : [])), [])
   // Thoughts alone are not finished work yet, so the live group reads as Thinking, in place of Working, rather than
   // "Used 1 Thought".
-  const thinking = createMemo(() => props.busy && reasoning().length > 0 && reasoning().length === props.parts.length)
+  const thinking = useMemo(
+    () => props.busy && reasoning.length > 0 && reasoning.length === props.parts.length,
+    [reasoning],
+  )
   const [now, setNow] = createSignal(Date.now())
-
-  createEffect(() => {
-    if (!thinking()) return
+  useEffect(() => {
+    if (!thinking) return
     setNow(Date.now())
     const timer = setInterval(() => setNow(Date.now()), 1000)
-    onCleanup(() => clearInterval(timer))
-  })
-
-  const elapsed = createMemo(() => {
-    const started = reasoning()[0]?.time?.created
-
-    if (!thinking() || started === undefined) return ""
-    const total = Math.max(0, Math.floor((now() - started) / 1000))
+    useEffect(() => {
+      return () => clearInterval(timer)
+    }, [])
+  }, [thinking])
+  const elapsed = useMemo(() => {
+    const started = reasoning[0]?.time?.created
+    if (!thinking || started === undefined) return ""
+    const total = Math.max(0, Math.floor((now - started) / 1000))
     const numfmt = new Intl.NumberFormat(i18n.locale())
-
-    if (total < 60) return i18n.t("ui.message.duration.seconds", { count: numfmt.format(total) })
-
+    if (total < 60)
+      return i18n.t("ui.message.duration.seconds", {
+        count: numfmt.format(total),
+      })
     if (total < 3600)
       return i18n.t("ui.message.duration.minutesSeconds", {
         minutes: numfmt.format(Math.floor(total / 60)),
         seconds: numfmt.format(total % 60),
       })
-
     return i18n.t("ui.message.duration.hoursMinutes", {
       hours: numfmt.format(Math.floor(total / 3600)),
       minutes: numfmt.format(Math.floor(total / 60) % 60),
     })
-  })
-
-  const label = createMemo(() => {
-    const thoughts = reasoning().length
-
-    if (thinking()) {
+  }, [reasoning, thinking, now])
+  const label = useMemo(() => {
+    const thoughts = reasoning.length
+    if (thinking) {
       const text = i18n.t("ui.sessionTurn.status.thinking")
-
-      return { text, title: text, before: "", count: undefined, between: "", after: "" }
+      return {
+        text,
+        title: text,
+        before: "",
+        count: undefined,
+        between: "",
+        after: "",
+      }
     }
-
-    if (!names() && !thoughts) {
+    if (!names && !thoughts) {
       const text = i18n.t("ui.messagePart.context.updates")
-
-      return { text, title: "", before: text, count: undefined, between: "", after: "" }
+      return {
+        text,
+        title: "",
+        before: text,
+        count: undefined,
+        between: "",
+        after: "",
+      }
     }
-
-    const title = names() || i18n.plural("ui.messagePart.context.thought", thoughts)
+    const title = names || i18n.plural("ui.messagePart.context.thought", thoughts)
     const count = props.parts.filter((part) => part.type === "tool" || part.type === "shell").length || thoughts
-    const text = i18n.plural("ui.messagePart.tools.used", count, { tools: title })
+    const text = i18n.plural("ui.messagePart.tools.used", count, {
+      tools: title,
+    })
     const index = text.indexOf(title)
     const before = text.slice(0, index).trim()
     const countText = String(count)
     const countIndex = before.indexOf(countText)
     const after = text.slice(index + title.length).trim()
-
-    if (countIndex === -1) return { text, title, before, count: undefined, between: "", after }
-
+    if (countIndex === -1)
+      return {
+        text,
+        title,
+        before,
+        count: undefined,
+        between: "",
+        after,
+      }
     return {
       text,
       title,
@@ -505,81 +501,70 @@ export function CurrentContextToolGroup(props: {
       between: before.slice(countIndex + countText.length).trim(),
       after,
     }
-  })
-
-  const items = createMemo(() =>
-    (props.open ? props.parts : []).reduce<
-      (SessionMessageAssistantTool[] | Exclude<ContextGroupPart, SessionMessageAssistantTool>)[]
-    >((groups, tool) => {
-      if (tool.type !== "tool") {
-        groups.push(tool)
-
+  }, [reasoning, thinking, names])
+  const items = useMemo(
+    () =>
+      (props.open ? props.parts : []).reduce<
+        (SessionMessageAssistantTool[] | Exclude<ContextGroupPart, SessionMessageAssistantTool>)[]
+      >((groups, tool) => {
+        if (tool.type !== "tool") {
+          groups.push(tool)
+          return groups
+        }
+        const previous = groups.at(-1)
+        if (isFileChangeTool(tool) && Array.isArray(previous) && previous[0] && isFileChangeTool(previous[0])) {
+          previous.push(tool)
+          return groups
+        }
+        if (
+          currentToolGroupedRead(tool) &&
+          Array.isArray(previous) &&
+          previous[0] &&
+          currentToolGroupedRead(previous[0])
+        ) {
+          previous.push(tool)
+          return groups
+        }
+        if (
+          tool.name === "skill" &&
+          tool.state.status !== "error" &&
+          currentSkillName(tool) &&
+          Array.isArray(previous) &&
+          previous?.[0]?.name === "skill" &&
+          previous[0].state.status !== "error" &&
+          currentSkillName(previous[0])
+        ) {
+          previous.push(tool)
+          return groups
+        }
+        groups.push([tool])
         return groups
-      }
-
-      const previous = groups.at(-1)
-
-      if (isFileChangeTool(tool) && Array.isArray(previous) && previous[0] && isFileChangeTool(previous[0])) {
-        previous.push(tool)
-
-        return groups
-      }
-
-      if (
-        currentToolGroupedRead(tool) &&
-        Array.isArray(previous) &&
-        previous[0] &&
-        currentToolGroupedRead(previous[0])
-      ) {
-        previous.push(tool)
-
-        return groups
-      }
-
-      if (
-        tool.name === "skill" &&
-        tool.state.status !== "error" &&
-        currentSkillName(tool) &&
-        Array.isArray(previous) &&
-        previous?.[0]?.name === "skill" &&
-        previous[0].state.status !== "error" &&
-        currentSkillName(previous[0])
-      ) {
-        previous.push(tool)
-
-        return groups
-      }
-
-      groups.push([tool])
-
-      return groups
-    }, []),
+      }, []),
+    [],
   )
-
-  const patchKeys = createMemo(() => {
+  const patchKeys = useMemo(() => {
     const keys = new Map<SessionMessageAssistantTool, string>()
-    items().forEach((item) => {
+    items.forEach((item) => {
       if (!Array.isArray(item) || !item[0] || !isFileChangeTool(item[0])) return
       const key = props.patchGroupKey?.(item) ?? item[0].id
       item.forEach((tool) => keys.set(tool, key))
     })
-
     return keys
-  })
-
+  }, [items])
   let root: HTMLDivElement | undefined
-
   const change = (open: boolean) => {
     // Collapsing from the stuck header would leave the viewport far below the group, so keep the header in place.
     // Scroll before collapsing because the shorter content would clamp the scroll position first.
     const trigger = root?.querySelector(':scope > [data-component="collapsible"] > [data-slot="collapsible-trigger"]')
     const stuck = !open && root && trigger ? trigger.getBoundingClientRect().top - root.getBoundingClientRect().top : 0
-
-    if (stuck > 0 && root) scrollParent(root)?.scrollBy({ top: -stuck, behavior: "instant" })
+    if (stuck > 0 && root)
+      scrollParent(root)?.scrollBy({
+        top: -stuck,
+        behavior: "instant",
+      })
     props.onOpenChange(open)
     props.onSizeChange?.()
   }
-
   return (
     <div
       ref={root}
@@ -588,261 +573,195 @@ export function CurrentContextToolGroup(props: {
     >
       <BasicTool
         icon="glasses"
-        status={pending() ? "running" : "completed"}
+        status={pending ? "running" : "completed"}
         compact
         hasContent
         allowOpenWhilePending
         open={props.open}
         onOpenChange={change}
         trigger={
-          <div data-component="context-tool-group-trigger" aria-label={label().text}>
+          <div data-component="context-tool-group-trigger" aria-label={label.text}>
             <span data-slot="context-tool-group-title">
-              <Show when={label().before || label().count || label().between}>
+              {(label.before || label.count || label.between) && (
                 <span data-slot="context-tool-group-usage">
-                  <Show when={label().before}>
-                    {(before) => <span data-slot="context-tool-group-prefix">{before()}</span>}
-                  </Show>
-                  <Show when={label().count}>
-                    {(count) => (
-                      <span data-slot="context-tool-group-count">
-                        <AnimatedNumber value={count()} />
-                      </span>
-                    )}
-                  </Show>
-                  <Show when={label().between}>
-                    {(between) => <span data-slot="context-tool-group-prefix">{between()}</span>}
-                  </Show>
+                  {label.before && <span data-slot="context-tool-group-prefix">{label.before}</span>}
+                  {label.count && (
+                    <span data-slot="context-tool-group-count">
+                      <AnimatedNumber value={label.count} />
+                    </span>
+                  )}
+                  {label.between && <span data-slot="context-tool-group-prefix">{label.between}</span>}
                 </span>
-              </Show>
-              <Show when={label().title}>
-                {(title) => (
-                  <span data-slot="basic-tool-tool-title">
-                    <Show when={thinking()} fallback={title()}>
-                      <TextShimmer text={title()} active />
-                    </Show>
-                  </span>
-                )}
-              </Show>
-              <Show when={elapsed()}>{(value) => <span data-slot="basic-tool-tool-subtitle">{value()}</span>}</Show>
-              <Show when={label().after}>
-                {(after) => <span data-slot="context-tool-group-prefix">{after()}</span>}
-              </Show>
+              )}
+              {label.title && (
+                <span data-slot="basic-tool-tool-title">
+                  {thinking ? <TextShimmer text={label.title} active /> : label.title}
+                </span>
+              )}
+              {elapsed && <span data-slot="basic-tool-tool-subtitle">{elapsed}</span>}
+              {label.after && <span data-slot="context-tool-group-prefix">{label.after}</span>}
             </span>
           </div>
         }
       >
         <div data-component="context-tool-group-list">
-          <Index each={items()}>
-            {(item) => {
-              const group = createMemo(() => {
-                const value = item()
-
-                return Array.isArray(value) ? value : undefined
-              })
-
-              const reasoning = createMemo(() => {
-                const value = item()
-
-                return !Array.isArray(value) && value.type === "reasoning" ? value : undefined
-              })
-
-              const callback = createMemo(() => {
-                const value = item()
-
-                return !Array.isArray(value) &&
-                  (value.type === "notice" || value.type === "shell" || value.type === "text")
-                  ? value
-                  : undefined
-              })
-
-              return (
-                <Show
-                  when={group()}
-                  fallback={
-                    <Show
-                      when={reasoning()}
-                      fallback={
-                        <Show when={callback()}>
-                          {(part) => <div data-slot="context-tool-group-item">{part().render()}</div>}
-                        </Show>
-                      }
-                    >
-                      {(part) => (
-                        <div data-slot="context-tool-group-item">
-                          <AssistantReasoningContent
-                            id={part().id}
-                            content={part()}
-                            streaming={part().streaming ?? false}
-                            // The group already reads as Thinking, so opening it shows the thoughts themselves.
-                            defaultOpen={thinking() || props.reasoningDefaultOpen}
-                            open={props.reasoningOpen?.(part().id)}
-                            onOpenChange={(open) => props.onReasoningOpenChange?.(part().id, open)}
-                            onContentRendered={props.onSizeChange}
-                          />
-                        </div>
-                      )}
-                    </Show>
-                  }
-                >
-                  {(group) => {
-                    const tool = createMemo(() => group()[0]!)
-                    const trigger = createMemo(() => currentContextToolTrigger(tool(), i18n))
-
-                    const skills = createMemo(() =>
-                      group().flatMap((item) => {
-                        const name = currentSkillName(item)
-
-                        return name ? [name] : []
-                      }),
-                    )
-
-                    const marker = "__AICRAFT_LOADED_SKILL__"
-
-                    const loaded = createMemo(() =>
-                      i18n.plural("ui.tool.loadedSkills", skills().length, { name: marker }),
-                    )
-
-                    return (
-                      <div data-slot="context-tool-group-item">
-                        <Show
-                          when={!currentToolGroupedRead(tool())}
-                          fallback={
-                            <CurrentReadToolGroup
-                              tools={group()}
-                              open={props.toolOpen?.(tool().id)}
-                              onOpenChange={(open) => props.onToolOpenChange?.(tool().id, open)}
-                              onSizeChange={props.onSizeChange}
-                            />
-                          }
-                        >
-                          <Show
-                            when={tool().state.status !== "error" && ["glob", "grep", "list"].includes(tool().name)}
-                            fallback={
-                              <Show
-                                when={
-                                  tool().name === "skill" && group().length > 1 && skills().length === group().length
-                                }
-                                fallback={
-                                  <Show
-                                    when={isFileChangeTool(tool())}
-                                    fallback={
-                                      <ToolDisplay
-                                        id={tool().id}
-                                        tool={tool().name}
-                                        input={currentToolInput(tool())}
-                                        metadata={currentToolMetadata(tool())}
-                                        output={currentToolOutput(tool())}
-                                        error={currentToolError(tool())}
-                                        status={tool().state.status}
-                                        defaultOpen={props.toolDefaultOpen?.(tool()) ?? false}
-                                        open={props.toolOpen?.(tool().id) ?? props.toolDefaultOpen?.(tool())}
-                                        onOpenChange={(open) => props.onToolOpenChange?.(tool().id, open)}
-                                        deferContent
-                                        virtualizeDiff={false}
-                                        onContentRendered={props.onSizeChange}
-                                      />
-                                    }
-                                  >
-                                    <CurrentFileToolGroup
-                                      tools={group()}
-                                      fileOpen={
-                                        props.fileOpen &&
-                                        ((path) => props.fileOpen?.(`${patchKeys().get(tool())}:${path}`))
-                                      }
-                                      onFileOpenChange={
-                                        props.onFileOpenChange &&
-                                        ((path, open) =>
-                                          props.onFileOpenChange?.(`${patchKeys().get(tool())}:${path}`, open))
-                                      }
-                                      onSizeChange={props.onSizeChange}
+          {items.map((_) => {
+            const group = useMemo(() => {
+              const value = item()
+              return Array.isArray(value) ? value : undefined
+            }, [])
+            const reasoning = useMemo(() => {
+              const value = item()
+              return !Array.isArray(value) && value.type === "reasoning" ? value : undefined
+            }, [])
+            const callback = useMemo(() => {
+              const value = item()
+              return !Array.isArray(value) &&
+                (value.type === "notice" || value.type === "shell" || value.type === "text")
+                ? value
+                : undefined
+            }, [])
+            return group ? (
+              (() => {
+                const tool = useMemo(() => group[0]!, [group])
+                const trigger = useMemo(() => currentContextToolTrigger(tool, i18n), [tool])
+                const skills = useMemo(
+                  () =>
+                    group.flatMap((item) => {
+                      const name = currentSkillName(item)
+                      return name ? [name] : []
+                    }),
+                  [group],
+                )
+                const marker = "__AICRAFT_LOADED_SKILL__"
+                const loaded = useMemo(
+                  () =>
+                    i18n.plural("ui.tool.loadedSkills", skills.length, {
+                      name: marker,
+                    }),
+                  [skills],
+                )
+                return (
+                  <div data-slot="context-tool-group-item">
+                    {!currentToolGroupedRead(tool) ? (
+                      tool.state.status !== "error" && ["glob", "grep", "list"].includes(tool.name) ? (
+                        <div data-component="tool-trigger">
+                          <div data-slot="basic-tool-tool-trigger-content">
+                            <div data-slot="basic-tool-tool-info">
+                              <div data-slot="basic-tool-tool-info-structured">
+                                <div data-slot="basic-tool-tool-info-main">
+                                  <span data-slot="basic-tool-tool-title">
+                                    <TextShimmer
+                                      text={trigger.title}
+                                      active={tool.state.status === "streaming" || tool.state.status === "running"}
                                     />
-                                  </Show>
-                                }
-                              >
-                                <div
-                                  data-component="tool-loaded-item"
-                                  data-timeline-part-ids={group()
-                                    .map((item) => item.id)
-                                    .join(",")}
-                                  aria-label={i18n.plural("ui.tool.loadedSkills", skills().length, {
-                                    name: skills().join(", "),
-                                  })}
-                                >
-                                  <span data-slot="tool-loaded-label" aria-hidden="true">
-                                    {loaded().split(marker)[0]?.trim()}
                                   </span>
-                                  <span data-slot="tool-loaded-value" aria-hidden="true">
-                                    <For each={skills()}>
-                                      {(name, index) => (
-                                        <>
-                                          <Show when={index() > 0}>, </Show>
-                                          <TextShimmer
-                                            as="span"
-                                            text={name}
-                                            active={["streaming", "running"].includes(group()[index()]!.state.status)}
-                                          />
-                                        </>
-                                      )}
-                                    </For>
-                                  </span>
-                                  <Show when={loaded().split(marker)[1]?.trim()}>
-                                    {(suffix) => (
-                                      <span data-slot="tool-loaded-kind" aria-hidden="true">
-                                        {suffix()}
-                                      </span>
-                                    )}
-                                  </Show>
+                                  {trigger.subtitle && (
+                                    <span data-slot="basic-tool-tool-subtitle">{trigger.subtitle}</span>
+                                  )}
+                                  {trigger.args.map((arg) => (
+                                    <span data-slot="basic-tool-tool-arg">{arg}</span>
+                                  ))}
                                 </div>
-                              </Show>
-                            }
-                          >
-                            <div data-component="tool-trigger">
-                              <div data-slot="basic-tool-tool-trigger-content">
-                                <div data-slot="basic-tool-tool-info">
-                                  <div data-slot="basic-tool-tool-info-structured">
-                                    <div data-slot="basic-tool-tool-info-main">
-                                      <span data-slot="basic-tool-tool-title">
-                                        <TextShimmer
-                                          text={trigger().title}
-                                          active={
-                                            tool().state.status === "streaming" || tool().state.status === "running"
-                                          }
-                                        />
-                                      </span>
-                                      <Show when={trigger().subtitle}>
-                                        {(subtitle) => <span data-slot="basic-tool-tool-subtitle">{subtitle()}</span>}
-                                      </Show>
-                                      <For each={trigger().args}>
-                                        {(arg) => <span data-slot="basic-tool-tool-arg">{arg}</span>}
-                                      </For>
-                                    </div>
-                                    <Show when={trigger().matches}>
-                                      {(matches) => (
-                                        <>
-                                          <span data-slot="context-tool-group-dot" />
-                                          <span data-slot="context-tool-group-matches">{matches()}</span>
-                                        </>
-                                      )}
-                                    </Show>
-                                  </div>
-                                </div>
+                                {trigger.matches && (
+                                  <>
+                                    <span data-slot="context-tool-group-dot" />
+                                    <span data-slot="context-tool-group-matches">{trigger.matches}</span>
+                                  </>
+                                )}
                               </div>
                             </div>
-                          </Show>
-                        </Show>
-                      </div>
-                    )
-                  }}
-                </Show>
-              )
-            }}
-          </Index>
+                          </div>
+                        </div>
+                      ) : tool.name === "skill" && group.length > 1 && skills.length === group.length ? (
+                        <div
+                          data-component="tool-loaded-item"
+                          data-timeline-part-ids={group.map((item) => item.id).join(",")}
+                          aria-label={i18n.plural("ui.tool.loadedSkills", skills.length, {
+                            name: skills.join(", "),
+                          })}
+                        >
+                          <span data-slot="tool-loaded-label" aria-hidden="true">
+                            {loaded.split(marker)[0]?.trim()}
+                          </span>
+                          <span data-slot="tool-loaded-value" aria-hidden="true">
+                            {skills.map((name, index) => (
+                              <>
+                                {index() > 0 && ","}
+                                <TextShimmer
+                                  as="span"
+                                  text={name}
+                                  active={["streaming", "running"].includes(group[index()]!.state.status)}
+                                />
+                              </>
+                            ))}
+                          </span>
+                          {loaded.split(marker)[1]?.trim() && (
+                            <span data-slot="tool-loaded-kind" aria-hidden="true">
+                              {loaded.split(marker)[1]?.trim()}
+                            </span>
+                          )}
+                        </div>
+                      ) : isFileChangeTool(tool) ? (
+                        <CurrentFileToolGroup
+                          tools={group}
+                          fileOpen={props.fileOpen && ((path) => props.fileOpen?.(`${patchKeys.get(tool)}:${path}`))}
+                          onFileOpenChange={
+                            props.onFileOpenChange &&
+                            ((path, open) => props.onFileOpenChange?.(`${patchKeys.get(tool)}:${path}`, open))
+                          }
+                          onSizeChange={props.onSizeChange}
+                        />
+                      ) : (
+                        <ToolDisplay
+                          id={tool.id}
+                          tool={tool.name}
+                          input={currentToolInput(tool)}
+                          metadata={currentToolMetadata(tool)}
+                          output={currentToolOutput(tool)}
+                          error={currentToolError(tool)}
+                          status={tool.state.status}
+                          defaultOpen={props.toolDefaultOpen?.(tool) ?? false}
+                          open={props.toolOpen?.(tool.id) ?? props.toolDefaultOpen?.(tool)}
+                          onOpenChange={(open) => props.onToolOpenChange?.(tool.id, open)}
+                          deferContent
+                          virtualizeDiff={false}
+                          onContentRendered={props.onSizeChange}
+                        />
+                      )
+                    ) : (
+                      <CurrentReadToolGroup
+                        tools={group}
+                        open={props.toolOpen?.(tool.id)}
+                        onOpenChange={(open) => props.onToolOpenChange?.(tool.id, open)}
+                        onSizeChange={props.onSizeChange}
+                      />
+                    )}
+                  </div>
+                )
+              })()
+            ) : reasoning ? (
+              <div data-slot="context-tool-group-item">
+                <AssistantReasoningContent
+                  id={reasoning.id}
+                  content={reasoning}
+                  streaming={reasoning.streaming ?? false}
+                  // The group already reads as Thinking, so opening it shows the thoughts themselves.
+                  defaultOpen={thinking || props.reasoningDefaultOpen}
+                  open={props.reasoningOpen?.(reasoning.id)}
+                  onOpenChange={(open) => props.onReasoningOpenChange?.(reasoning.id, open)}
+                  onContentRendered={props.onSizeChange}
+                />
+              </div>
+            ) : (
+              callback && <div data-slot="context-tool-group-item">{callback.render()}</div>
+            )
+          })}
         </div>
       </BasicTool>
     </div>
   )
 }
-
 export function CurrentReadToolGroup(props: {
   tools: SessionMessageAssistantTool[]
   open?: boolean
@@ -850,49 +769,57 @@ export function CurrentReadToolGroup(props: {
   onSizeChange?: () => void
 }) {
   const i18n = useI18n()
-  const [state, setState] = createStore({ truncated: false })
-  const disclosure = createDisclosure({ open: () => props.open, onOpenChange: (open) => props.onOpenChange?.(open) })
+  const [state, setState] = createStore({
+    truncated: false,
+  })
+  const disclosure = createDisclosure({
+    open: () => props.open,
+    onOpenChange: (open) => props.onOpenChange?.(open),
+  })
   const open = disclosure.open
   // A run of files is a tree node even when the collapsed row fits; truncation alone is not the only reason to open it.
-  const expandable = () => open() || files().length > 1 || state.truncated
-
-  const pending = createMemo(() =>
-    props.tools.some((tool) => tool.state.status === "streaming" || tool.state.status === "running"),
+  const expandable = () => open || files.length > 1 || state.truncated
+  const pending = useMemo(
+    () => props.tools.some((tool) => tool.state.status === "streaming" || tool.state.status === "running"),
+    [],
   )
-
-  const files = createMemo(() =>
-    props.tools.flatMap((tool) => {
-      const input = toolInput(currentToolInput(tool))
-      const name = getFilename(input.path ?? "")
-
-      return name ? [{ id: tool.id, name, args: readArgs(input) }] : []
-    }),
+  const files = useMemo(
+    () =>
+      props.tools.flatMap((tool) => {
+        const input = toolInput(currentToolInput(tool))
+        const name = getFilename(input.path ?? "")
+        return name
+          ? [
+              {
+                id: tool.id,
+                name,
+                args: readArgs(input),
+              },
+            ]
+          : []
+      }),
+    [],
   )
-
   let list: HTMLSpanElement | undefined
-
   const measure = () => {
-    if (!list || open()) return
+    if (!list || open) return
     setState("truncated", list.scrollWidth > list.clientWidth)
   }
-
   createResizeObserver(() => list, measure)
-  createEffect(on(files, measure))
-
+  useEffect(on(files, measure))
   const toggle = () => {
     if (!expandable()) return
     disclosure.toggle()
     props.onSizeChange?.()
   }
-
   return (
     <div
       data-component="read-tool-group"
       data-timeline-part-ids={props.tools.map((tool) => tool.id).join(",")}
-      data-expanded={open() ? "true" : undefined}
+      data-expanded={open ? "true" : undefined}
       role={expandable() ? "button" : undefined}
       tabIndex={expandable() ? 0 : undefined}
-      aria-expanded={expandable() ? open() : undefined}
+      aria-expanded={expandable() ? open : undefined}
       onClick={toggle}
       onKeyDown={(event) => {
         if (event.key !== "Enter" && event.key !== " ") return
@@ -906,201 +833,191 @@ export function CurrentReadToolGroup(props: {
             <div data-slot="basic-tool-tool-info-structured">
               <div data-slot="basic-tool-tool-info-main">
                 <span data-slot="basic-tool-tool-title">
-                  <TextShimmer text={i18n.t("ui.tool.read")} active={pending()} />
+                  <TextShimmer text={i18n.t("ui.tool.read")} active={pending} />
                 </span>
                 <span ref={list} data-slot="basic-tool-tool-subtitle">
-                  <Show
-                    when={open()}
-                    fallback={
-                      <Index each={files()}>
-                        {(file, index) => (
-                          <>
-                            <Show when={index > 0}> </Show>
-                            <span data-slot="read-tool-group-file" data-timeline-part-id={file().id}>
-                              {file().name}
-                              <For each={file().args}>
-                                {(arg) => <span data-slot="basic-tool-tool-arg">{` ${arg}`}</span>}
-                              </For>
-                              <Show when={index < files().length - 1}>,</Show>
-                            </span>
-                          </>
-                        )}
-                      </Index>
-                    }
-                  >
-                    {i18n.plural("ui.tool.readFiles", files().length)}
-                  </Show>
+                  {open
+                    ? i18n.plural("ui.tool.readFiles", files.length)
+                    : files.map((_, index) => (
+                        <>
+                          {index > 0}
+                          <span data-slot="read-tool-group-file" data-timeline-part-id={file().id}>
+                            {file().name}
+                            {file().args.map((arg) => (
+                              <span data-slot="basic-tool-tool-arg">{` ${arg}`}</span>
+                            ))}
+                            {index < files.length - 1 && ","}
+                          </span>
+                        </>
+                      ))}
                 </span>
               </div>
             </div>
           </div>
         </div>
-        <Show when={expandable()}>
+        {expandable() && (
           <span data-slot="read-tool-group-arrow" aria-hidden="true">
             <Icon name="fill-triangle-down" size="small" />
           </span>
-        </Show>
+        )}
       </div>
-      <Show when={open()}>
+      {open && (
         <div data-component="read-tool-group-children">
-          <Index each={files()}>
-            {(file, index) => (
-              <div
-                data-slot="read-tool-group-node"
-                data-timeline-part-id={file().id}
-                data-last={index === files().length - 1 ? "true" : undefined}
-              >
-                <span data-slot="read-tool-group-branch" aria-hidden="true" />
-                <span data-slot="read-tool-group-node-name">{file().name}</span>
-                <For each={file().args}>
-                  {(arg) => <span data-slot="basic-tool-tool-arg">{` ${arg}`}</span>}
-                </For>
-              </div>
-            )}
-          </Index>
+          {files.map((_, index) => (
+            <div
+              data-slot="read-tool-group-node"
+              data-timeline-part-id={file().id}
+              data-last={index === files.length - 1 ? "true" : undefined}
+            >
+              <span data-slot="read-tool-group-branch" aria-hidden="true" />
+              <span data-slot="read-tool-group-node-name">{file().name}</span>
+              {file().args.map((arg) => (
+                <span data-slot="basic-tool-tool-arg">{` ${arg}`}</span>
+              ))}
+            </div>
+          ))}
         </div>
-      </Show>
+      )}
     </div>
   )
 }
-
 export function CurrentFileToolGroup(props: {
   tools: SessionMessageAssistantTool[]
   fileOpen?: (path: string) => boolean | undefined
   onFileOpenChange?: (path: string, open: boolean) => void
   onSizeChange?: () => void
 }) {
-  const files = createMemo((previous: { key: string; toolID: string; value: FileDiffInfo }[]) => {
-    const next = props.tools.flatMap((tool) => {
-      const files = toolMetadata(currentToolMetadata(tool)).files ?? []
+  const files = useMemo(
+    (
+      previous: {
+        key: string
+        toolID: string
+        value: FileDiffInfo
+      }[],
+    ) => {
+      const next = props.tools.flatMap((tool) => {
+        const files = toolMetadata(currentToolMetadata(tool)).files ?? []
 
-      // Invalid entries render nothing, but metadata files still replace the input-derived preview.
-      if (files.length > 0)
-        return files.flatMap((value, index) =>
-          changedFileDiff(value) ? [{ key: `${tool.id}:${index}`, toolID: tool.id, value }] : [],
-        )
-      const input = toolInput(currentToolInput(tool))
-
-      if (input.path === undefined) return []
-
-      if (tool.name === "edit" && input.oldString !== undefined && input.newString !== undefined) {
-        const changes = diffLines(input.oldString, input.newString)
-
-        const additions = changes
-          .filter((change) => change.added)
-          .reduce((total, change) => total + (change.count ?? 0), 0)
-
-        const deletions = changes
-          .filter((change) => change.removed)
-          .reduce((total, change) => total + (change.count ?? 0), 0)
-
-        if (additions === 0 && deletions === 0) return []
-
+        // Invalid entries render nothing, but metadata files still replace the input-derived preview.
+        if (files.length > 0)
+          return files.flatMap((value, index) =>
+            changedFileDiff(value)
+              ? [
+                  {
+                    key: `${tool.id}:${index}`,
+                    toolID: tool.id,
+                    value,
+                  },
+                ]
+              : [],
+          )
+        const input = toolInput(currentToolInput(tool))
+        if (input.path === undefined) return []
+        if (tool.name === "edit" && input.oldString !== undefined && input.newString !== undefined) {
+          const changes = diffLines(input.oldString, input.newString)
+          const additions = changes
+            .filter((change) => change.added)
+            .reduce((total, change) => total + (change.count ?? 0), 0)
+          const deletions = changes
+            .filter((change) => change.removed)
+            .reduce((total, change) => total + (change.count ?? 0), 0)
+          if (additions === 0 && deletions === 0) return []
+          return [
+            {
+              key: `${tool.id}:0`,
+              toolID: tool.id,
+              value: {
+                file: input.path,
+                patch: createTwoFilesPatch(input.path, input.path, input.oldString, input.newString),
+                additions,
+                deletions,
+                status: "modified" as const,
+              },
+            },
+          ]
+        }
+        if (tool.name !== "write" || !input.content) return []
         return [
           {
             key: `${tool.id}:0`,
             toolID: tool.id,
             value: {
               file: input.path,
-              patch: createTwoFilesPatch(input.path, input.path, input.oldString, input.newString),
-              additions,
-              deletions,
+              patch: createTwoFilesPatch(input.path, input.path, "", input.content),
+              additions: input.content.split("\n").length - Number(input.content.endsWith("\n")),
+              deletions: 0,
               status: "modified" as const,
             },
           },
         ]
-      }
-
-      if (tool.name !== "write" || !input.content) return []
-
-      return [
-        {
-          key: `${tool.id}:0`,
-          toolID: tool.id,
-          value: {
-            file: input.path,
-            patch: createTwoFilesPatch(input.path, input.path, "", input.content),
-            additions: input.content.split("\n").length - Number(input.content.endsWith("\n")),
-            deletions: 0,
-            status: "modified" as const,
-          },
-        },
+      })
+      const updates = new Map(next.map((entry) => [entry.key, entry.value]))
+      const existing = new Set(previous.map((entry) => entry.key))
+      const owners = new Set(props.tools.map((tool) => tool.id))
+      const result = [
+        ...previous.flatMap((entry) => {
+          if (!owners.has(entry.toolID)) return []
+          const value = updates.get(entry.key)
+          if (!value || samePatchFile(value, entry.value)) return [entry]
+          return [
+            {
+              ...entry,
+              value,
+            },
+          ]
+        }),
+        ...next.filter((entry) => !existing.has(entry.key)),
       ]
-    })
-
-    const updates = new Map(next.map((entry) => [entry.key, entry.value]))
-    const existing = new Set(previous.map((entry) => entry.key))
-    const owners = new Set(props.tools.map((tool) => tool.id))
-
-    const result = [
-      ...previous.flatMap((entry) => {
-        if (!owners.has(entry.toolID)) return []
-        const value = updates.get(entry.key)
-
-        if (!value || samePatchFile(value, entry.value)) return [entry]
-
-        return [{ ...entry, value }]
-      }),
-      ...next.filter((entry) => !existing.has(entry.key)),
-    ]
-
-    return result.length === previous.length && result.every((entry, index) => entry === previous[index])
-      ? previous
-      : result
-  }, [])
-
-  const metadata = createMemo(() => ({
-    files: files().map((entry) => entry.value),
-  }))
-
-  const pending = createMemo(() =>
-    props.tools.some((tool) => tool.state.status === "streaming" || tool.state.status === "running"),
+      return result.length === previous.length && result.every((entry, index) => entry === previous[index])
+        ? previous
+        : result
+    },
+    [],
   )
-
+  const metadata = useMemo(
+    () => ({
+      files: files.map((entry) => entry.value),
+    }),
+    [files],
+  )
+  const pending = useMemo(
+    () => props.tools.some((tool) => tool.state.status === "streaming" || tool.state.status === "running"),
+    [],
+  )
   const render = ToolRegistry.render("patch") ?? GenericTool
-
-  const tool = createMemo(() => {
+  const tool = useMemo(() => {
     const name = props.tools[0]?.name
-
     return name === "edit" || name === "write" ? name : "patch"
-  })
-
+  }, [])
   return (
     <div
       data-component="tool-part-wrapper"
       data-timeline-part-id={props.tools.length === 1 ? props.tools[0]?.id : undefined}
       data-timeline-part-ids={props.tools.length > 1 ? props.tools.map((tool) => tool.id).join(",") : undefined}
     >
-      <Dynamic
-        component={render}
-        tool={tool()}
-        input={{}}
-        metadata={metadata()}
-        status={pending() ? "running" : "completed"}
-        fileOpen={props.fileOpen}
-        onFileOpenChange={props.onFileOpenChange}
-        deferContent
-        virtualizeDiff={false}
-        onContentRendered={props.onSizeChange}
-      />
+      {createElement(render, {
+        tool: tool,
+        input: {},
+        metadata: metadata,
+        status: pending ? "running" : "completed",
+        fileOpen: props.fileOpen,
+        onFileOpenChange: props.onFileOpenChange,
+        deferContent: "",
+        virtualizeDiff: false,
+        onContentRendered: props.onSizeChange,
+      })}
     </div>
   )
 }
-
 function scrollParent(element: HTMLElement): HTMLElement | undefined {
   const parent = element.parentElement
-
   if (!parent) return
-
   if (/auto|scroll/.test(getComputedStyle(parent).overflowY)) return parent
-
   return scrollParent(parent)
 }
-
 function isFileChangeTool(tool: SessionMessageAssistantTool) {
   return tool.state.status !== "error" && (tool.name === "edit" || tool.name === "write" || tool.name === "patch")
 }
-
 function samePatchFile(a: FileDiffInfo, b: FileDiffInfo) {
   return (
     a === b ||
@@ -1111,17 +1028,19 @@ function samePatchFile(a: FileDiffInfo, b: FileDiffInfo) {
       a.status === b.status)
   )
 }
-
 function currentContextToolTrigger(tool: SessionMessageAssistantTool, i18n: ReturnType<typeof useI18n>) {
   const input = toolInput(currentToolInput(tool))
   const metadata = toolMetadata(currentToolMetadata(tool))
   const subtitle = displayDirectory(input.path ?? "/")
-
   const matches = (count: number | undefined) =>
     count ? i18n.plural("ui.messagePart.context.match", count) : undefined
-
-  if (tool.name === "list") return { title: i18n.t("ui.tool.list"), subtitle, args: [], matches: undefined }
-
+  if (tool.name === "list")
+    return {
+      title: i18n.t("ui.tool.list"),
+      subtitle,
+      args: [],
+      matches: undefined,
+    }
   if (tool.name === "glob")
     return {
       title: i18n.t("ui.tool.glob"),
@@ -1129,7 +1048,6 @@ function currentContextToolTrigger(tool: SessionMessageAssistantTool, i18n: Retu
       args: input.pattern ? [`pattern=${input.pattern}`] : [],
       matches: matches(metadata.count),
     }
-
   return {
     title: i18n.t("ui.tool.grep"),
     subtitle,
@@ -1167,9 +1085,7 @@ export interface ToolProps {
   forceOpen?: boolean
   locked?: boolean
 }
-
 type ToolComponent = Component<ToolProps>
-
 const state: Record<
   string,
   {
@@ -1177,25 +1093,25 @@ const state: Record<
     render?: ToolComponent
   }
 > = {}
-
 function registerTool(input: { name: string; render?: ToolComponent }) {
   state[input.name] = input
-
   return input
 }
-
 function getTool(name: string) {
   return state[name]?.render
 }
-
 export const ToolRegistry = {
   register: registerTool,
   render: getTool,
 }
-
-function FileTool(props: ToolProps & { title: string; count: number; children?: JSX.Element }) {
+function FileTool(
+  props: ToolProps & {
+    title: string
+    count: number
+    children?: JSX.Element
+  },
+) {
   const i18n = useI18n()
-
   return (
     <BasicTool
       {...props}
@@ -1215,7 +1131,6 @@ function FileTool(props: ToolProps & { title: string; count: number; children?: 
     </BasicTool>
   )
 }
-
 function FileAccordionGroup(props: { children: JSX.Element }) {
   return (
     <div
@@ -1223,26 +1138,18 @@ function FileAccordionGroup(props: { children: JSX.Element }) {
       data-scope="apply-patch"
       onKeyDown={(event) => {
         if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
-
         if (!["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) return
-
         if (!(event.target instanceof HTMLButtonElement) || event.target.dataset.slot !== "accordion-trigger") return
-
         if (event.target.closest('[data-component="accordion"]') !== event.currentTarget) return
-
         const triggers = [
           ...event.currentTarget.querySelectorAll<HTMLButtonElement>(
             ':scope > [data-slot="accordion-item"] > [data-slot="accordion-header"] > [data-slot="accordion-trigger"]',
           ),
         ]
-
         const index = triggers.indexOf(event.target)
-
         if (index < 0) return
         event.preventDefault()
-
         if (event.key === "Home") return triggers[0]?.focus()
-
         if (event.key === "End") return triggers.at(-1)?.focus()
         triggers[(index + (event.key === "ArrowDown" ? 1 : -1) + triggers.length) % triggers.length]?.focus()
       }}
@@ -1251,7 +1158,6 @@ function FileAccordionGroup(props: { children: JSX.Element }) {
     </div>
   )
 }
-
 function FileAccordionItem(props: {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -1259,8 +1165,7 @@ function FileAccordionItem(props: {
   header: JSX.Element
   children: JSX.Element
 }) {
-  const id = createUniqueId()
-
+  const id = useId()
   return (
     <div
       data-slot="accordion-item"
@@ -1282,12 +1187,12 @@ function FileAccordionItem(props: {
           data-closed={!props.open ? "" : undefined}
           aria-expanded={props.open}
           aria-controls={props.open ? `${id}-content` : undefined}
-          onClick={() => batch(() => props.onOpenChange(!props.open))}
+          onClick={() => (() => props.onOpenChange(!props.open))()}
         >
           {props.header}
         </button>
       </h3>
-      <Show when={props.open}>
+      {props.open && (
         <div
           id={`${id}-content`}
           role="region"
@@ -1297,11 +1202,10 @@ function FileAccordionItem(props: {
         >
           {props.children}
         </div>
-      </Show>
+      )}
     </div>
   )
 }
-
 function ToolFileAccordion(props: {
   path: string
   actions?: JSX.Element
@@ -1319,7 +1223,6 @@ function ToolFileAccordion(props: {
     defer: () => props.defer ?? false,
     onOpenChange: (open) => props.onOpenChange?.(open),
   })
-
   return (
     <FileAccordionGroup>
       <FileAccordionItem
@@ -1328,11 +1231,16 @@ function ToolFileAccordion(props: {
         header={
           <div data-slot="apply-patch-trigger-content">
             <div data-slot="apply-patch-file-info">
-              <FileIcon node={{ path: props.path, type: "file" }} />
+              <FileIcon
+                node={{
+                  path: props.path,
+                  type: "file",
+                }}
+              />
               <div data-slot="apply-patch-file-name-container">
-                <Show when={props.path.includes("/")}>
+                {props.path.includes("/") && (
                   <span data-slot="apply-patch-directory">{`\u202A${displayDirectory(props.path)}\u202C`}</span>
-                </Show>
+                )}
                 <span data-slot="apply-patch-filename">{getFilename(props.path)}</span>
               </div>
             </div>
@@ -1343,12 +1251,11 @@ function ToolFileAccordion(props: {
           </div>
         }
       >
-        <Show when={!props.defer || disclosure.mounted()}>{props.children}</Show>
+        {(!props.defer || disclosure.mounted()) && props.children}
       </FileAccordionItem>
     </FileAccordionGroup>
   )
 }
-
 export function ToolDisplay(
   props: ToolProps & {
     id: string
@@ -1357,50 +1264,39 @@ export function ToolDisplay(
 ) {
   const data = useData()
   const i18n = useI18n()
-
   if (props.tool === "todowrite") return null
   const hideQuestion = () => props.tool === "question" && (props.status === "streaming" || props.status === "running")
-
-  const taskId = createMemo(() => {
+  const taskId = useMemo(() => {
     if (props.tool !== "subagent") return undefined
-
     return toolMetadata(props.metadata).sessionID || undefined
-  })
-
-  const taskHref = createMemo(() => sessionLink(taskId(), data.sessionHref))
-
-  const taskSubtitle = createMemo(() => {
+  }, [])
+  const taskHref = useMemo(() => sessionLink(taskId, data.sessionHref), [taskId])
+  const taskSubtitle = useMemo(() => {
     if (props.tool !== "subagent") return undefined
-
-    return toolInput(props.input).description || taskId()
-  })
-
-  const errorSubtitle = createMemo(() => toolErrorSubtitle(props, i18n))
-  const error = createMemo(() => toolDisplayError(props))
-  const render = createMemo(() => ToolRegistry.render(props.tool) ?? GenericTool)
-
+    return toolInput(props.input).description || taskId
+  }, [taskId])
+  const errorSubtitle = useMemo(() => toolErrorSubtitle(props, i18n), [])
+  const error = useMemo(() => toolDisplayError(props), [])
+  const render = useMemo(() => ToolRegistry.render(props.tool) ?? GenericTool, [])
   return (
-    <Show when={!hideQuestion()}>
+    !hideQuestion() && (
       <div data-component="tool-part-wrapper" data-timeline-part-id={props.id}>
-        <Switch>
-          <Match when={error()}>
-            {(error) => {
-              const cleaned = error().replace("Error: ", "")
-
+        {error
+          ? (error) => {
+              const cleaned = error.replace("Error: ", "")
               if (props.tool === "question" && cleaned.includes("dismissed this question")) {
                 return (
                   <div style="width: 100%; display: flex; justify-content: flex-end;">
-                    <span class="text-13-regular text-v2-text-text-faint cursor-default">
+                    <span className="text-13-regular text-v2-text-text-faint cursor-default">
                       {i18n.t("ui.messagePart.questions.dismissed")}
                     </span>
                   </div>
                 )
               }
-
               return (
                 <ToolErrorCard
                   tool={props.tool}
-                  error={error()}
+                  error={error}
                   title={
                     props.tool === "websearch"
                       ? webSearchProviderLabel(toolMetadata(props.metadata).provider, i18n)
@@ -1409,28 +1305,22 @@ export function ToolDisplay(
                   defaultOpen={props.defaultOpen}
                   open={props.open}
                   onOpenChange={props.onOpenChange}
-                  subtitle={taskSubtitle() ?? errorSubtitle()}
-                  href={taskHref()}
+                  subtitle={taskSubtitle ?? errorSubtitle}
+                  href={taskHref}
                   onSubtitleClick={(event) => {
                     if (!data.navigateToSession) return
-
                     if (event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
-                    const id = taskId()
-
+                    const id = taskId
                     if (!id) return
                     event.preventDefault()
                     data.navigateToSession(id)
                   }}
                 />
               )
-            }}
-          </Match>
-          <Match when={true}>
-            <Dynamic component={render()} {...props} />
-          </Match>
-        </Switch>
+            }
+          : createElement(render, {})}
       </div>
-    </Show>
+    )
   )
 }
 
@@ -1439,78 +1329,69 @@ export function ToolDisplay(
 function toolErrorSubtitle(props: ToolProps, i18n: UiI18n) {
   const input = toolInput(props.input)
   const metadata = toolMetadata(props.metadata)
-
   if (props.tool === "shell") return input.command || metadata.command || undefined
-
   if (props.tool === "read" || props.tool === "edit" || props.tool === "write") return getFilename(input.path ?? "")
-
   if (props.tool === "list" || props.tool === "glob" || props.tool === "grep")
     return displayDirectory(input.path || "/")
-
   if (props.tool === "webfetch") return input.url || undefined
-
   if (props.tool === "websearch") return input.query || undefined
-
   if (props.tool === "skill") return skillToolName(input, metadata)
-
   if (props.tool === "patch") {
     const count = new Set((metadata.files ?? []).flatMap((file) => (changedFileDiff(file) ? [file.file] : []))).size
-
     if (count === 0) return undefined
-
     return `${count} ${i18n.plural("ui.common.file", count)}`
   }
-
   if (props.tool === "question") {
     const count = questions(input).length
-
     if (count === 0) return undefined
-
     return `${count} ${i18n.plural("ui.common.question", count)}`
   }
-
   return undefined
 }
-
-function toolDisplayError(props: ToolProps & { error?: string }) {
+function toolDisplayError(
+  props: ToolProps & {
+    error?: string
+  },
+) {
   // Code Mode failures render inline in the execution's call list.
   if (props.tool === "execute") return undefined
-
   if (props.status === "error") return props.error
-
   return undefined
 }
-
 ToolRegistry.register({
   name: "read",
   render(props) {
     const data = useData()
     const i18n = useI18n()
-    const image = createMemo(() => (props.status === "completed" ? readImagePath(props.input) : undefined))
-
-    const loaded = createMemo(() => {
+    const image = useMemo(() => (props.status === "completed" ? readImagePath(props.input) : undefined), [])
+    const loaded = useMemo(() => {
       if (props.status !== "completed") return []
-
       return (toolMetadata(props.metadata).loaded ?? []).flatMap((path) => Option.toArray(decodeString(path)))
-    })
-
-    const paths = createMemo(() =>
-      loaded().map((filepath) => {
-        const relative = relativizeProjectPath(filepath, data.directory)
-
-        return relative === filepath ? relative : relative.replace(/^[/\\]/, "")
-      }),
+    }, [])
+    const paths = useMemo(
+      () =>
+        loaded.map((filepath) => {
+          const relative = relativizeProjectPath(filepath, data.directory)
+          return relative === filepath ? relative : relative.replace(/^[/\\]/, "")
+        }),
+      [loaded],
     )
-
     const marker = "__AICRAFT_LOADED_PATH__"
-    const parts = createMemo(() => i18n.t("ui.tool.loadedFile", { path: marker }).split(marker))
-
+    const parts = useMemo(
+      () =>
+        i18n
+          .t("ui.tool.loadedFile", {
+            path: marker,
+          })
+          .split(marker),
+      [],
+    )
     return (
       <>
         <BasicTool
           {...props}
           icon="glasses"
-          hasContent={!!image()}
+          hasContent={!!image}
           defer
           onOpenChange={(open) => {
             props.onOpenChange?.(open)
@@ -1522,49 +1403,46 @@ ToolRegistry.register({
             args: readArgs(toolInput(props.input)),
           }}
         >
-          <Show when={image()} keyed>
-            {(path) => <ReadImage path={path} onContentRendered={props.onContentRendered} />}
-          </Show>
+          {image && <ReadImage path={image} onContentRendered={props.onContentRendered} />}
         </BasicTool>
-        <Show when={paths().length > 0}>
+        {paths.length > 0 && (
           <div
             data-component="tool-loaded-item"
-            aria-label={i18n.t("ui.tool.loadedFile", { path: paths().join(", ") })}
+            aria-label={i18n.t("ui.tool.loadedFile", {
+              path: paths.join(", "),
+            })}
           >
             <span data-slot="tool-loaded-label" aria-hidden="true">
-              {parts()[0]?.trim()}
+              {parts[0]?.trim()}
             </span>
             <span data-slot="tool-loaded-value" aria-hidden="true">
-              {paths().join(", ")}
+              {paths.join(", ")}
             </span>
-            <Show when={parts()[1]?.trim()}>
-              {(suffix) => (
-                <span data-slot="tool-loaded-kind" aria-hidden="true">
-                  {suffix()}
-                </span>
-              )}
-            </Show>
+            {parts[1]?.trim() && (
+              <span data-slot="tool-loaded-kind" aria-hidden="true">
+                {parts[1]?.trim()}
+              </span>
+            )}
           </div>
-        </Show>
+        )}
       </>
     )
   },
 })
-
 function ReadImage(props: { path: string; onContentRendered?: () => void }) {
   const markdown = useMarkdown()
   const previewImages = createImagePreview()
   let root!: HTMLDivElement
-  createEffect(() => {
+  useEffect(() => {
     previewImages(root)
-
     if (!markdown?.readImage) return
     const images = createMarkdownImages(markdown.readImage)
     images.update(root)
-    onCleanup(() => images.dispose())
-  })
-  onMount(() => props.onContentRendered?.())
-
+    useEffect(() => {
+      return () => images.dispose()
+    }, [])
+  }, [])
+  useEffect(() => props.onContentRendered?.(), [])
   return (
     <div ref={root} data-component="read-image">
       <img
@@ -1576,12 +1454,10 @@ function ReadImage(props: { path: string; onContentRendered?: () => void }) {
     </div>
   )
 }
-
 ToolRegistry.register({
   name: "list",
   render(props) {
     const i18n = useI18n()
-
     return (
       <BasicTool
         {...props}
@@ -1592,7 +1468,7 @@ ToolRegistry.register({
           subtitle: displayDirectory(toolInput(props.input).path ?? "/"),
         }}
       >
-        <Show when={props.output}>
+        {props.output && (
           <div
             data-component="tool-output"
             data-scrollable
@@ -1602,18 +1478,16 @@ ToolRegistry.register({
           >
             <Markdown text={props.output!} />
           </div>
-        </Show>
+        )}
       </BasicTool>
     )
   },
 })
-
 ToolRegistry.register({
   name: "glob",
   render(props) {
     const i18n = useI18n()
-    const input = createMemo(() => toolInput(props.input))
-
+    const input = useMemo(() => toolInput(props.input), [])
     return (
       <BasicTool
         {...props}
@@ -1621,11 +1495,11 @@ ToolRegistry.register({
         hasContent={!!props.output}
         trigger={{
           title: i18n.t("ui.tool.glob"),
-          subtitle: displayDirectory(input().path ?? "/"),
-          args: input().pattern === undefined ? [] : ["pattern=" + input().pattern],
+          subtitle: displayDirectory(input.path ?? "/"),
+          args: input.pattern === undefined ? [] : ["pattern=" + input.pattern],
         }}
       >
-        <Show when={props.output}>
+        {props.output && (
           <div
             data-component="tool-output"
             data-scrollable
@@ -1635,23 +1509,20 @@ ToolRegistry.register({
           >
             <Markdown text={props.output!} />
           </div>
-        </Show>
+        )}
       </BasicTool>
     )
   },
 })
-
 ToolRegistry.register({
   name: "grep",
   render(props) {
     const i18n = useI18n()
-    const input = createMemo(() => toolInput(props.input))
-
+    const input = useMemo(() => toolInput(props.input), [])
     const args = () => [
-      ...(input().pattern === undefined ? [] : ["pattern=" + input().pattern]),
-      ...(input().include === undefined ? [] : ["include=" + input().include]),
+      ...(input.pattern === undefined ? [] : ["pattern=" + input.pattern]),
+      ...(input.include === undefined ? [] : ["include=" + input.include]),
     ]
-
     return (
       <BasicTool
         {...props}
@@ -1659,11 +1530,11 @@ ToolRegistry.register({
         hasContent={!!props.output}
         trigger={{
           title: i18n.t("ui.tool.grep"),
-          subtitle: displayDirectory(input().path ?? "/"),
-          args: args(),
+          subtitle: displayDirectory(input.path ?? "/"),
+          args: args,
         }}
       >
-        <Show when={props.output}>
+        {props.output && (
           <div
             data-component="tool-output"
             data-scrollable
@@ -1673,20 +1544,17 @@ ToolRegistry.register({
           >
             <Markdown text={props.output!} />
           </div>
-        </Show>
+        )}
       </BasicTool>
     )
   },
 })
-
 ToolRegistry.register({
   name: "webfetch",
   render(props) {
     const i18n = useI18n()
-    const pending = createMemo(() => props.status === "streaming" || props.status === "running")
-
-    const url = createMemo(() => toolInput(props.input).url ?? "")
-
+    const pending = useMemo(() => props.status === "streaming" || props.status === "running", [])
+    const url = useMemo(() => toolInput(props.input).url ?? "", [])
     return (
       <BasicTool
         {...props}
@@ -1696,21 +1564,21 @@ ToolRegistry.register({
           <div data-slot="basic-tool-tool-info-structured">
             <div data-slot="basic-tool-tool-info-main">
               <span data-slot="basic-tool-tool-title">
-                <TextShimmer text={i18n.t("ui.tool.webfetch")} active={pending()} />
+                <TextShimmer text={i18n.t("ui.tool.webfetch")} active={pending} />
               </span>
-              <Show when={props.status !== "streaming" && url()}>
+              {props.status !== "streaming" && url && (
                 <a
                   data-slot="basic-tool-tool-subtitle"
-                  class="webfetch-link"
-                  href={url()}
+                  className="webfetch-link"
+                  href={url}
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={(event) => event.stopPropagation()}
                 >
-                  <span data-slot="webfetch-link-text">{url()}</span>
-                  <Icon name="outline-square-arrow" class="webfetch-link-icon" />
+                  <span data-slot="webfetch-link-text">{url}</span>
+                  <Icon name="outline-square-arrow" className="webfetch-link-icon" />
                 </a>
-              </Show>
+              )}
             </div>
           </div>
         }
@@ -1718,23 +1586,19 @@ ToolRegistry.register({
     )
   },
 })
-
 ToolRegistry.register({
   name: "websearch",
   render(props) {
     const i18n = useI18n()
-
-    const query = createMemo(() => toolInput(props.input).query ?? "")
-
-    const title = createMemo(() => webSearchProviderLabel(toolMetadata(props.metadata).provider, i18n))
-
+    const query = useMemo(() => toolInput(props.input).query ?? "", [])
+    const title = useMemo(() => webSearchProviderLabel(toolMetadata(props.metadata).provider, i18n), [])
     return (
       <BasicTool
         {...props}
         icon="window-cursor"
         trigger={{
-          title: title(),
-          subtitle: query(),
+          title: title,
+          subtitle: query,
           subtitleClass: "exa-tool-query",
         }}
       >
@@ -1743,127 +1607,99 @@ ToolRegistry.register({
     )
   },
 })
-
 ToolRegistry.register({
   name: "subagent",
   render(props) {
     const data = useData()
     const i18n = useI18n()
     const delegating = () => props.status === "streaming"
-
-    const input = createMemo(() => toolInput(props.input))
-    const metadata = createMemo(() => toolMetadata(props.metadata))
-
-    const childSessionId = createMemo(
-      () => metadata().sessionID || taskSession(input().description, data.sessionID, data.store.session),
+    const input = useMemo(() => toolInput(props.input), [])
+    const metadata = useMemo(() => toolMetadata(props.metadata), [])
+    const childSessionId = useMemo(
+      () => metadata.sessionID || taskSession(input.description, data.sessionID, data.store.session),
+      [metadata, input],
     )
-
-    const title = createMemo(() => taskAgentName(input().agent, data.store.agent) ?? i18n.t("ui.tool.agent.default"))
-
-    const background = createMemo(() => {
-      return metadata().background === true || (props.status === "completed" && metadata().status === "running")
-    })
-
-    const subtitle = createMemo(() => {
-      const value = input().description || childSessionId()
-
+    const title = useMemo(
+      () => taskAgentName(input.agent, data.store.agent) ?? i18n.t("ui.tool.agent.default"),
+      [input],
+    )
+    const background = useMemo(() => {
+      return metadata.background === true || (props.status === "completed" && metadata.status === "running")
+    }, [metadata])
+    const subtitle = useMemo(() => {
+      const value = input.description || childSessionId
       if (!value) return value
-
-      if (background()) return `${value} (background)`
-
+      if (background) return `${value} (background)`
       return value
-    })
-
-    const running = createMemo(() => {
+    }, [input, childSessionId, background])
+    const running = useMemo(() => {
       if (props.status === "streaming" || props.status === "running") return true
-      const id = childSessionId()
-
+      const id = childSessionId
       if (!id) return false
-
       return (data.store.session_status[id]?.type ?? "idle") !== "idle"
-    })
-
-    const href = createMemo(() => sessionLink(childSessionId(), data.sessionHref))
-    const clickable = createMemo(() => !!(childSessionId() && (data.navigateToSession || href())))
-
+    }, [childSessionId])
+    const href = useMemo(() => sessionLink(childSessionId, data.sessionHref), [childSessionId])
+    const clickable = useMemo(() => !!(childSessionId && (data.navigateToSession || href)), [childSessionId, href])
     const open = () => {
-      const id = childSessionId()
-
+      const id = childSessionId
       if (!id) return
       data.navigateToSession?.(id)
     }
-
     const navigate = (event: MouseEvent) => {
       if (!data.navigateToSession) return
-
       if (event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
       event.preventDefault()
-      open()
+      open
     }
-
     const navigateKey = (event: KeyboardEvent) => {
-      if (!clickable() || href()) return
-
+      if (!clickable || href) return
       if (event.key !== "Enter" && event.key !== " ") return
       event.preventDefault()
-      open()
+      open
     }
-
     const trigger = () => (
       <div data-component="task-tool-card">
         <div data-component="task-tool-surface">
           <div data-slot="basic-tool-tool-info-structured">
             <div data-slot="basic-tool-tool-info-main">
-              <Show when={running()}>
-                <SessionProgressIndicatorV2 />
-              </Show>
-              <span data-component="task-tool-title">{title()}</span>
-              <Show when={subtitle()}>
-                <span data-slot="basic-tool-tool-subtitle">{subtitle()}</span>
-              </Show>
+              {running && <SessionProgressIndicatorV2 />}
+              <span data-component="task-tool-title">{title}</span>
+              {subtitle && <span data-slot="basic-tool-tool-subtitle">{subtitle}</span>}
             </div>
-            <Show when={clickable()}>
+            {clickable && (
               <div data-component="task-tool-action">
                 <Icon name="chevron-right" size="normal" />
               </div>
-            </Show>
+            )}
           </div>
         </div>
       </div>
     )
-
-    return (
-      <Show
-        when={delegating()}
-        fallback={
-          <BasicTool
-            icon="task"
-            status={props.status}
-            trigger={trigger()}
-            hideDetails
-            triggerAsLink
-            triggerHref={href()}
-            clickable={clickable()}
-            onTriggerClick={navigate}
-            onTriggerKeyDown={navigateKey}
-          />
-        }
+    return delegating() ? (
+      <div
+        data-component="task-tool-delegating"
+        className="flex h-9 w-fit max-w-full items-center gap-2 rounded-[8px] bg-v2-background-bg-layer-02 px-3 text-[15px] font-[530] leading-text-compact tracking-[-0.04px] text-v2-text-text-base"
       >
-        <div
-          data-component="task-tool-delegating"
-          class="flex h-9 w-fit max-w-full items-center gap-2 rounded-[8px] bg-v2-background-bg-layer-02 px-3 text-[15px] font-[530] leading-text-compact tracking-[-0.04px] text-v2-text-text-base"
-        >
-          <SessionProgressIndicatorV2 />
-          <span class="min-w-0 truncate">{i18n.t("ui.tool.agent.delegating")}</span>
-        </div>
-      </Show>
+        <SessionProgressIndicatorV2 />
+        <span className="min-w-0 truncate">{i18n.t("ui.tool.agent.delegating")}</span>
+      </div>
+    ) : (
+      <BasicTool
+        icon="task"
+        status={props.status}
+        trigger={trigger}
+        hideDetails
+        triggerAsLink
+        triggerHref={href}
+        clickable={clickable}
+        onTriggerClick={navigate}
+        onTriggerKeyDown={navigateKey}
+      />
     )
   },
 })
-
 export function ConsoleOutput(props: { command?: string; output: string }) {
   const i18n = useI18n()
-
   return (
     <div data-component="bash-output" data-variant="shell" dir="ltr">
       <div
@@ -1873,28 +1709,24 @@ export function ConsoleOutput(props: { command?: string; output: string }) {
         role="region"
         aria-label={i18n.t("ui.scrollView.ariaLabel")}
       >
-        <Show when={props.command}>
-          {(command) => (
-            <div data-slot="bash-command">
-              <ConsoleCopy text={command()} label={i18n.t("ui.message.copy")} />
-              <pre data-slot="bash-pre">
-                <code>{command()}</code>
-              </pre>
-            </div>
-          )}
-        </Show>
-        <Show when={props.output}>
-          {(output) => (
-            <div data-slot="bash-result">
-              <ConsoleCopy text={output()} label={i18n.t("ui.message.copyOutput")} />
-              <pre data-slot="bash-pre">
-                <code>
-                  <LinkedText text={output()} />
-                </code>
-              </pre>
-            </div>
-          )}
-        </Show>
+        {props.command && (
+          <div data-slot="bash-command">
+            <ConsoleCopy text={props.command} label={i18n.t("ui.message.copy")} />
+            <pre data-slot="bash-pre">
+              <code>{props.command}</code>
+            </pre>
+          </div>
+        )}
+        {props.output && (
+          <div data-slot="bash-result">
+            <ConsoleCopy text={props.output} label={i18n.t("ui.message.copyOutput")} />
+            <pre data-slot="bash-pre">
+              <code>
+                <LinkedText text={props.output} />
+              </code>
+            </pre>
+          </div>
+        )}
       </div>
     </div>
   )
@@ -1904,89 +1736,80 @@ export function ConsoleOutput(props: { command?: string; output: string }) {
 function ConsoleCopy(props: { text: string; label: string }) {
   const i18n = useI18n()
   const [copied, setCopied] = createSignal(false)
-  const label = () => (copied() ? i18n.t("ui.message.copied") : props.label)
-
+  const label = () => (copied ? i18n.t("ui.message.copied") : props.label)
   const copy = async () => {
     if (!props.text) return
-
     if (!(await writeClipboard(props.text))) return
     setCopied(true)
     setTimeout(() => setCopied(false), 2000)
   }
-
   return (
     <div data-slot="bash-copy">
-      <Tooltip value={label()} placement="top">
+      <Tooltip value={label} placement="top">
         <IconButton
-          icon={<Icon name={copied() ? "check" : "outline-copy"} size="small" />}
+          icon={<Icon name={copied ? "check" : "outline-copy"} size="small" />}
           size="normal"
           variant="ghost-muted"
           onMouseDown={(event) => event.preventDefault()}
           onClick={copy}
-          aria-label={label()}
+          aria-label={label}
         />
       </Tooltip>
     </div>
   )
 }
-
 ToolRegistry.register({
   name: "execute",
   render(props) {
     const i18n = useI18n()
     const dialog = useDialog()
     const pending = () => props.status === "streaming" || props.status === "running"
-    const calls = createMemo(() => executeToolCalls(props.metadata))
-    const subtitle = createMemo(() => executeToolSubtitle(calls()))
-    const code = createMemo(() => (toolInput(props.input).code ?? "").trimEnd())
+    const calls = useMemo(() => executeToolCalls(props.metadata), [])
+    const subtitle = useMemo(() => executeToolSubtitle(calls), [calls])
+    const code = useMemo(() => (toolInput(props.input).code ?? "").trimEnd(), [])
 
     // A runtime failure shows its output on the failing row; a successful script shows its result below the calls.
-    const error = createMemo(() => {
+    const error = useMemo(() => {
       if (props.status !== "error" && props.metadata.error !== true) return undefined
       const fallback = i18n.t("ui.toolErrorCard.failed")
       const text = stripAnsi((props.status === "error" ? props.error : undefined) || props.output || fallback)
-
       return text.replace(/^Error:\s*/, "").trim() || fallback
-    })
-
-    const output = createMemo(() =>
-      error()
-        ? ""
-        : stripAnsi(props.output ?? "")
-            .replace(/\r\n?/g, "\n")
-            .trim(),
+    }, [])
+    const output = useMemo(
+      () =>
+        error
+          ? ""
+          : stripAnsi(props.output ?? "")
+              .replace(/\r\n?/g, "\n")
+              .trim(),
+      [error],
     )
 
     // A runtime failure belongs to the call that raised it; scripts can also fail outside any call.
-    const owner = createMemo(() => calls().findLastIndex((call) => call.status === "error"))
-
-    const sawPending = pending()
+    const owner = useMemo(() => calls.findLastIndex((call) => call.status === "error"), [calls])
+    const sawPending = pending
 
     // The script is complete once the call leaves streaming, so the dialog can show it while it runs.
-    const viewable = () => props.status !== "streaming" && !!code()
-
+    const viewable = () => props.status !== "streaming" && !!code
     const openDetails = () =>
       dialog.show(() => (
-        <ExecuteDetails code={code()} output={output()} error={error()} calls={calls().length} status={props.status} />
+        <ExecuteDetails code={code} output={output} error={error} calls={calls.length} status={props.status} />
       ))
-
     return (
       <BasicTool
         {...props}
         icon="console"
         rail={false}
-        hasContent={calls().length > 0 || !!error() || !!output()}
+        hasContent={calls.length > 0 || !!error || !!output}
         compact
         allowOpenWhilePending
         trigger={(open) => (
           <div data-slot="basic-tool-tool-info-structured">
             <div data-slot="basic-tool-tool-info-main">
               <span data-slot="basic-tool-tool-title">
-                <TextShimmer text={i18n.t("ui.tool.execute")} active={pending()} />
+                <TextShimmer text={i18n.t("ui.tool.execute")} active={pending} />
               </span>
-              <Show when={!open() && subtitle()}>
-                {(text) => <ShellSubmessage text={text()} animate={sawPending} />}
-              </Show>
+              {!open && subtitle && <ShellSubmessage text={!open && subtitle} animate={sawPending} />}
             </div>
           </div>
         )}
@@ -2006,19 +1829,17 @@ ToolRegistry.register({
         }
       >
         <div data-component="execute-tool-calls">
-          <Index each={calls()}>
-            {(call, index) => <ExecuteCallRow call={call()} error={index === owner() ? error() : undefined} />}
-          </Index>
-          <Show when={owner() === -1 && error()}>{(text) => <ExecuteCallRow error={text()} />}</Show>
-          <Show when={output()}>{(value) => <ExecuteOutputRow output={value()} />}</Show>
+          {calls.map((_, index) => (
+            <ExecuteCallRow call={call()} error={index === owner ? error : undefined} />
+          ))}
+          {owner === -1 && error && <ExecuteCallRow error={owner === -1 && error} />}
+          {output && <ExecuteOutputRow output={output} />}
         </div>
       </BasicTool>
     )
   },
 })
-
 const decodeJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown))
-
 function ExecuteDetails(props: { code: string; output: string; error?: string; calls: number; status?: string }) {
   const i18n = useI18n()
   const fileComponent = useFileComponent()
@@ -2028,7 +1849,6 @@ function ExecuteDetails(props: { code: string; output: string; error?: string; c
   // Code and output share one number gutter, sized to the longer block, so their content starts on the same column.
   const numberDigits = () =>
     String(Math.max(lineCount(props.code), props.output && !props.error ? lineCount(props.output) : 0)).length
-
   return (
     <Dialog fit containerClass="!w-[min(calc(100vw_-_32px),720px)] max-h-[calc(100vh_-_92px)]">
       <DialogHeader>
@@ -2044,64 +1864,63 @@ function ExecuteDetails(props: { code: string; output: string; error?: string; c
           <span data-slot="execute-details-meta">{i18n.plural("ui.tool.execute.calls", props.calls)}</span>
         </div>
       </DialogHeader>
-      <DialogBody class="min-h-0 flex-none overflow-y-auto">
-        <div data-component="execute-details" style={{ "--execute-details-number-width": `${numberDigits()}ch` }}>
+      <DialogBody className="min-h-0 flex-none overflow-y-auto">
+        <div
+          data-component="execute-details"
+          style={{
+            "--execute-details-number-width": `${numberDigits()}ch`,
+          }}
+        >
           <ExecuteDetailsSection
             label={i18n.t("ui.tool.execute.code")}
             meta={lines(props.code)}
             copy={props.code}
             copyLabel={i18n.t("ui.tool.execute.copyCode")}
           >
-            <Dynamic
-              component={fileComponent}
-              mode="text"
-              file={{ name: "execute.js", contents: props.code, cacheKey: checksum(props.code) }}
-              overflow="wrap"
-            />
+            {createElement(fileComponent, {
+              mode: "text",
+              file: {
+                name: "execute.js",
+                contents: props.code,
+                cacheKey: checksum(props.code),
+              },
+              overflow: "wrap",
+            })}
           </ExecuteDetailsSection>
-          <Show
-            when={props.error}
-            fallback={
-              <Show when={props.output}>
-                {(output) => (
-                  <ExecuteDetailsSection
-                    label={i18n.t("ui.tool.execute.output")}
-                    meta={lines(output())}
-                    copy={output()}
-                    copyLabel={i18n.t("ui.tool.execute.copyOutput")}
-                  >
-                    <Dynamic
-                      component={fileComponent}
-                      mode="text"
-                      file={{
-                        // Code Mode returns structured results as JSON; highlight those, leave anything else plain.
-                        name: Option.isSome(decodeJson(output())) ? "output.json" : "output.txt",
-                        contents: output(),
-                        cacheKey: checksum(output()),
-                      }}
-                      overflow="wrap"
-                    />
-                  </ExecuteDetailsSection>
-                )}
-              </Show>
-            }
-          >
-            {(error) => (
+          {props.error ? (
+            <ExecuteDetailsSection
+              label={i18n.t("ui.tool.execute.error")}
+              copy={props.error}
+              copyLabel={i18n.t("ui.toolErrorCard.copyError")}
+            >
+              <pre data-slot="execute-details-error">{props.error}</pre>
+            </ExecuteDetailsSection>
+          ) : (
+            props.output && (
               <ExecuteDetailsSection
-                label={i18n.t("ui.tool.execute.error")}
-                copy={error()}
-                copyLabel={i18n.t("ui.toolErrorCard.copyError")}
+                label={i18n.t("ui.tool.execute.output")}
+                meta={lines(props.output)}
+                copy={props.output}
+                copyLabel={i18n.t("ui.tool.execute.copyOutput")}
               >
-                <pre data-slot="execute-details-error">{error()}</pre>
+                {createElement(fileComponent, {
+                  mode: "text",
+                  file: {
+                    // Code Mode returns structured results as JSON; highlight those, leave anything else plain.
+                    name: Option.isSome(decodeJson(props.output)) ? "output.json" : "output.txt",
+                    contents: props.output,
+                    cacheKey: checksum(props.output),
+                  },
+                  overflow: "wrap",
+                })}
               </ExecuteDetailsSection>
-            )}
-          </Show>
+            )
+          )}
         </div>
       </DialogBody>
     </Dialog>
   )
 }
-
 function ExecuteDetailsSection(props: {
   label: string
   meta?: string
@@ -2111,24 +1930,22 @@ function ExecuteDetailsSection(props: {
 }) {
   const i18n = useI18n()
   const [copied, setCopied] = createSignal(false)
-
   const copy = async () => {
     if (!(await writeClipboard(props.copy))) return
     setCopied(true)
     setTimeout(() => setCopied(false), 2000)
   }
-
   return (
     <section data-slot="execute-details-section">
       <header data-slot="execute-details-section-header">
         <span data-slot="execute-details-section-label">{props.label}</span>
-        <Show when={props.meta}>{(meta) => <span data-slot="execute-details-section-meta">{meta()}</span>}</Show>
-        <Tooltip value={copied() ? i18n.t("ui.message.copied") : props.copyLabel} placement="top">
+        {props.meta && <span data-slot="execute-details-section-meta">{props.meta}</span>}
+        <Tooltip value={copied ? i18n.t("ui.message.copied") : props.copyLabel} placement="top">
           <IconButton
-            icon={<Icon name={copied() ? "check" : "outline-copy"} size="small" />}
+            icon={<Icon name={copied ? "check" : "outline-copy"} size="small" />}
             size="normal"
             variant="ghost-muted"
-            aria-label={copied() ? i18n.t("ui.message.copied") : props.copyLabel}
+            aria-label={copied ? i18n.t("ui.message.copied") : props.copyLabel}
             onClick={copy}
           />
         </Tooltip>
@@ -2137,16 +1954,13 @@ function ExecuteDetailsSection(props: {
     </section>
   )
 }
-
 function ExecuteOutputRow(props: { output: string }) {
   const i18n = useI18n()
   const [open, setOpen] = createSignal(false)
-
   const toggle = () => {
     if (window.getSelection()?.toString()) return
     setOpen((value) => !value)
   }
-
   return (
     <div data-slot="execute-tool-call-item">
       <div
@@ -2154,7 +1968,7 @@ function ExecuteOutputRow(props: { output: string }) {
         data-kind="output"
         role="button"
         tabIndex={0}
-        aria-expanded={open()}
+        aria-expanded={open}
         onClick={toggle}
         onKeyDown={(event) => {
           if (event.key !== "Enter" && event.key !== " ") return
@@ -2170,38 +1984,35 @@ function ExecuteOutputRow(props: { output: string }) {
           {i18n.plural("ui.tool.execute.lines", props.output.split("\n").length)}
         </span>
       </div>
-      <Show when={open()}>
+      {open && (
         <div data-slot="execute-tool-output">
           <ConsoleOutput output={props.output} />
         </div>
-      </Show>
+      )}
     </div>
   )
 }
-
 function ExecuteCallRow(props: { call?: ExecuteToolCall; error?: string }) {
   const [open, setOpen] = createSignal(false)
-  const args = createMemo(() => (props.call ? executeToolCallArgs(props.call) : []))
-  const input = createMemo(() => Object.entries(props.call?.input ?? {}))
+  const args = useMemo(() => (props.call ? executeToolCallArgs(props.call) : []), [])
+  const input = useMemo(() => Object.entries(props.call?.input ?? {}), [])
   const failed = () => !props.call || props.call.status === "error"
-  const expandable = () => input().length > 0 || !!props.error
-  const summary = () => (props.call ? args().join(", ") : props.error?.split("\n", 1)[0])
-
+  const expandable = () => input.length > 0 || !!props.error
+  const summary = () => (props.call ? args.join(", ") : props.error?.split("\n", 1)[0])
   const toggle = () => {
     if (!expandable() || window.getSelection()?.toString()) return
     setOpen((value) => !value)
   }
-
   return (
     <div data-slot="execute-tool-call-item">
       <div
         data-slot="execute-tool-call"
         data-status={failed() ? "error" : props.call?.status}
-        data-expanded={open() ? "true" : undefined}
+        data-expanded={open ? "true" : undefined}
         dir="ltr"
         role={expandable() ? "button" : undefined}
         tabIndex={expandable() ? 0 : undefined}
-        aria-expanded={expandable() ? open() : undefined}
+        aria-expanded={expandable() ? open : undefined}
         onClick={toggle}
         onKeyDown={(event) => {
           if (event.key !== "Enter" && event.key !== " ") return
@@ -2209,100 +2020,96 @@ function ExecuteCallRow(props: { call?: ExecuteToolCall; error?: string }) {
           toggle()
         }}
       >
-        <Show when={failed()} fallback={<span data-slot="execute-tool-call-marker">›</span>}>
+        {failed() ? (
           <span data-slot="execute-tool-call-marker">
             <Icon name="outline-hexagonal-warning" size="small" />
           </span>
-        </Show>
-        <Show when={props.call}>
-          {(call) => (
-            <span data-slot="execute-tool-call-name">
-              <TextShimmer text={call().tool} active={call().status === "running"} />
-            </span>
-          )}
-        </Show>
-        <Show when={!open() && summary()}>
-          {(text) => (
-            <span data-slot="execute-tool-call-args" title={text()}>
-              {props.call ? `[${text()}]` : text()}
-            </span>
-          )}
-        </Show>
-        <Show when={props.error}>
-          <span data-slot="execute-tool-call-arrow">›</span>
-        </Show>
+        ) : (
+          <span data-slot="execute-tool-call-marker">›</span>
+        )}
+        {props.call && (
+          <span data-slot="execute-tool-call-name">
+            <TextShimmer text={props.call.tool} active={props.call.status === "running"} />
+          </span>
+        )}
+        {!open && summary() && (
+          <span data-slot="execute-tool-call-args" title={!open && summary()}>
+            {props.call ? `[${!open && summary()}]` : !open && summary()}
+          </span>
+        )}
+        {props.error && <span data-slot="execute-tool-call-arrow">›</span>}
       </div>
-      <Show when={open()}>
-        <Show when={input().length > 0}>
-          <dl data-slot="execute-tool-call-input" dir="ltr">
-            <For each={input()}>
-              {([key, value]) => (
+      {open && (
+        <>
+          {input.length > 0 && (
+            <dl data-slot="execute-tool-call-input" dir="ltr">
+              {input.map(([key, value]) => (
                 <div data-slot="execute-tool-call-input-entry">
                   <dt>{key}:</dt>
                   <dd>{Option.getOrElse(decodeString(value), () => JSON.stringify(value, null, 2))}</dd>
                 </div>
-              )}
-            </For>
-          </dl>
-        </Show>
-        <Show when={props.error}>
-          {(error) => (
+              ))}
+            </dl>
+          )}
+          {props.error && (
             <div data-slot="execute-tool-error" dir="ltr">
-              <LinkedText text={error()} />
+              <LinkedText text={props.error} />
             </div>
           )}
-        </Show>
-      </Show>
+        </>
+      )}
     </div>
   )
 }
-
 ToolRegistry.register({
   name: "shell",
   render(props) {
     const i18n = useI18n()
     const data = useData()
     const streaming = () => props.status === "streaming"
-    const metadata = createMemo(() => toolMetadata(props.metadata))
-
+    const metadata = useMemo(() => toolMetadata(props.metadata), [])
     const pending = () => {
-      const id = metadata().shellID
-
+      const id = metadata.shellID
       return streaming() || props.status === "running" || (id !== undefined && data.shellRunning?.(id) === true)
     }
-
     const sawStreaming = streaming()
-    const command = createMemo(() => toolInput(props.input).command ?? metadata().command ?? "")
-
+    const command = useMemo(() => toolInput(props.input).command ?? metadata.command ?? "", [metadata])
     function Output() {
       const [streamed, setStreamed] = createSignal("")
 
       // Direct-user terminal snapshots are authoritative; agent results can describe background shells.
-      const saved = createMemo(() =>
-        metadata().status === "exited" || metadata().status === "timeout" || metadata().status === "killed"
-          ? props.output
-          : undefined,
+      const saved = useMemo(
+        () =>
+          metadata.status === "exited" || metadata.status === "timeout" || metadata.status === "killed"
+            ? props.output
+            : undefined,
+        [metadata],
       )
-
-      createEffect(() => {
-        if (saved() !== undefined) return
-        const id = metadata().shellID
+      useEffect(() => {
+        if (saved !== undefined) return
+        const id = metadata.shellID
         const load = data.shellOutput
-
         if (id === undefined || !load) return
-        onCleanup(followShellOutput({ id, directory: data.directory, running: pending(), load, onOutput: setStreamed }))
-      })
-
-      const output = createMemo(() =>
-        stripAnsi(saved() ?? ((metadata().shellID !== undefined && streamed()) || props.output || "")).replace(
-          /\r\n?/g,
-          "\n",
-        ),
+        useEffect(() => {
+          return followShellOutput({
+            id,
+            directory: data.directory,
+            running: pending,
+            load,
+            onOutput: setStreamed,
+          })
+        }, [])
+      }, [saved, metadata, pending])
+      const output = useMemo(
+        () =>
+          stripAnsi(saved ?? ((metadata.shellID !== undefined && streamed) || props.output || "")).replace(
+            /\r\n?/g,
+            "\n",
+          ),
+        [saved, metadata, streamed],
       )
-
-      return <ConsoleOutput command={command()} output={output()} />
+      return <ConsoleOutput command={command} output={output} />
     }
-
     return (
       <BasicTool
         {...props}
@@ -2319,20 +2126,16 @@ ToolRegistry.register({
           <div data-slot="basic-tool-tool-info-structured">
             <div data-slot="basic-tool-tool-info-main">
               <span data-slot="basic-tool-tool-title">
-                <TextShimmer text={i18n.t("ui.tool.shell")} active={pending()} />
+                <TextShimmer text={i18n.t("ui.tool.shell")} active={pending} />
               </span>
-              <Show when={!open()}>
-                <Show
-                  when={command()}
-                  fallback={
-                    <Show when={streaming()}>
-                      <span data-slot="basic-tool-tool-subtitle">{i18n.t("ui.tool.shell.writingCommand")}</span>
-                    </Show>
-                  }
-                >
-                  {(command) => <ShellSubmessage text={command()} animate={sawStreaming} />}
-                </Show>
-              </Show>
+              {!open &&
+                (command ? (
+                  <ShellSubmessage text={command} animate={sawStreaming} />
+                ) : (
+                  streaming() && (
+                    <span data-slot="basic-tool-tool-subtitle">{i18n.t("ui.tool.shell.writingCommand")}</span>
+                  )
+                ))}
             </div>
           </div>
         )}
@@ -2342,7 +2145,6 @@ ToolRegistry.register({
     )
   },
 })
-
 export function SessionShellMessage(props: {
   message: SessionMessageShell
   defaultOpen?: boolean
@@ -2352,146 +2154,128 @@ export function SessionShellMessage(props: {
 }) {
   const i18n = useI18n()
   const render = ToolRegistry.render("shell") ?? GenericTool
-
-  const error = createMemo(() => {
+  const error = useMemo(() => {
     const message = props.message
-
     if (message.status === "timeout") return i18n.t("ui.tool.shell.timeout")
-
     if (message.status === "killed") return i18n.t("ui.tool.shell.cancelled")
-
     if (message.status !== "exited" || message.exit === undefined || message.exit === 0) return
-
-    return i18n.t("ui.tool.shell.exit", { code: message.exit })
-  })
-
+    return i18n.t("ui.tool.shell.exit", {
+      code: message.exit,
+    })
+  }, [])
   return (
     <div data-component="session-shell-message" data-timeline-part-id={props.message.id}>
-      <Dynamic
-        component={render}
-        tool="shell"
-        input={{ command: props.message.command }}
-        metadata={{
+      {createElement(render, {
+        tool: "shell",
+        input: {
+          command: props.message.command,
+        },
+        metadata: {
           shellID: props.message.shellID,
           status: props.message.status,
           exit: props.message.exit,
           truncated: props.message.output?.truncated,
-        }}
-        output={props.message.output?.output}
-        status={props.message.status === "running" ? "running" : "completed"}
-        defaultOpen={props.defaultOpen}
-        open={props.open}
-        onOpenChange={(open) => {
+        },
+        output: props.message.output?.output,
+        status: props.message.status === "running" ? "running" : "completed",
+        defaultOpen: props.defaultOpen,
+        open: props.open,
+        onOpenChange: (open) => {
           props.onOpenChange?.(open)
           props.onContentRendered?.()
-        }}
-      />
-      <Show when={error()}>
-        {(error) => <ToolErrorCard tool="shell" error={error()} subtitle={props.message.command} />}
-      </Show>
+        },
+      })}
+      {error && <ToolErrorCard tool="shell" error={error} subtitle={props.message.command} />}
     </div>
   )
 }
-
 ToolRegistry.register({
   name: "edit",
   render(props) {
     const i18n = useI18n()
     const fileComponent = useFileComponent()
-    const input = createMemo(() => toolInput(props.input))
-    const metadata = createMemo(() => toolMetadata(props.metadata))
-    const inputPath = () => input().path ?? ""
-    const diff = createMemo(() => metadata().files?.find(changedFileDiff))
-    const diagnostics = createMemo(() => getDiagnostics(metadata().diagnostics, inputPath()))
-    const path = createMemo(() => diff()?.file ?? inputPath())
-
+    const input = useMemo(() => toolInput(props.input), [])
+    const metadata = useMemo(() => toolMetadata(props.metadata), [])
+    const inputPath = () => input.path ?? ""
+    const diff = useMemo(() => metadata.files?.find(changedFileDiff), [metadata])
+    const diagnostics = useMemo(() => getDiagnostics(metadata.diagnostics, inputPath()), [metadata])
+    const path = useMemo(() => diff?.file ?? inputPath(), [diff])
     const pending = () => props.status === "streaming" || props.status === "running"
-
-    const diffSource = createMemo(
-      () => {
-        const source = diff()
-
-        if (!source) return undefined
-
-        return { file: source.file, patch: source.patch }
-      },
-      undefined,
-      {
-        equals: (a, b) => a?.file === b?.file && a?.patch === b?.patch,
-      },
-    )
-
-    const fileCompProps = createMemo(() => {
+    const diffSource = useMemo(() => {
+      const source = diff
+      if (!source) return undefined
+      return {
+        file: source.file,
+        patch: source.patch,
+      }
+    }, [diff])
+    const fileCompProps = useMemo(() => {
       try {
-        const source = diffSource()
-
+        const source = diffSource
         if (source) {
           const fileDiff = resolveFileDiff(source)
-
-          if (fileDiff) return { fileDiff, hunkSeparators: fileDiff.isPartial ? "simple" : "line-info-basic" }
+          if (fileDiff)
+            return {
+              fileDiff,
+              hunkSeparators: fileDiff.isPartial ? "simple" : "line-info-basic",
+            }
         }
       } catch {}
-
       return {
         before: {
-          name: path(),
-          contents: input().oldString ?? "",
+          name: path,
+          contents: input.oldString ?? "",
         },
         after: {
-          name: path(),
-          contents: input().newString ?? "",
+          name: path,
+          contents: input.newString ?? "",
         },
       }
-    })
-
+    }, [diffSource, path, input])
     return (
       <div data-component="edit-tool">
-        <FileTool {...props} title={i18n.t("ui.messagePart.title.edit")} count={path() ? 1 : 0}>
-          <Show when={path()}>
+        <FileTool {...props} title={i18n.t("ui.messagePart.title.edit")} count={path ? 1 : 0}>
+          {path && (
             <ToolFileAccordion
-              path={path()}
+              path={path}
               defaultOpen={props.defaultOpen}
               open={props.open}
               onOpenChange={props.onOpenChange}
               forceOpen={props.forceOpen}
               defer={props.deferContent !== false}
               actions={
-                <Show when={!pending() ? diff() : undefined}>
-                  {(diff) => <DiffChanges appearance="standard" changes={diff()} />}
-                </Show>
+                (!pending ? diff : undefined) && (
+                  <DiffChanges appearance="standard" changes={!pending ? diff : undefined} />
+                )
               }
             >
               <div data-component="edit-content">
-                <Dynamic
-                  component={fileComponent}
-                  mode="diff"
-                  virtualize={props.virtualizeDiff}
-                  onRendered={props.onContentRendered}
-                  {...fileCompProps()}
-                />
+                {createElement(fileComponent, {
+                  mode: "diff",
+                  virtualize: props.virtualizeDiff,
+                  onRendered: props.onContentRendered,
+                })}
               </div>
             </ToolFileAccordion>
-          </Show>
-          <DiagnosticsDisplay diagnostics={diagnostics()} />
+          )}
+          <DiagnosticsDisplay diagnostics={diagnostics} />
         </FileTool>
       </div>
     )
   },
 })
-
 ToolRegistry.register({
   name: "write",
   render(props) {
     const fileComponent = useFileComponent()
-    const path = createMemo(() => toolInput(props.input).path ?? "")
-    const content = createMemo(() => toolInput(props.input).content ?? "")
-    const diagnostics = createMemo(() => getDiagnostics(toolMetadata(props.metadata).diagnostics, path()))
-
+    const path = useMemo(() => toolInput(props.input).path ?? "", [])
+    const content = useMemo(() => toolInput(props.input).content ?? "", [])
+    const diagnostics = useMemo(() => getDiagnostics(toolMetadata(props.metadata).diagnostics, path), [path])
     return (
       <div data-component="write-tool">
-        <Show when={content() && path()}>
+        {content && path && (
           <ToolFileAccordion
-            path={path()}
+            path={path}
             defaultOpen={props.defaultOpen}
             open={props.open}
             onOpenChange={props.onOpenChange}
@@ -2499,33 +2283,30 @@ ToolRegistry.register({
             defer={props.deferContent !== false}
           >
             <div data-component="write-content">
-              <Dynamic
-                component={fileComponent}
-                mode="text"
-                file={{
-                  name: path(),
-                  contents: content(),
-                  cacheKey: checksum(content()),
-                }}
-                overflow="scroll"
-                onRendered={props.onContentRendered}
-              />
+              {createElement(fileComponent, {
+                mode: "text",
+                file: {
+                  name: path,
+                  contents: content,
+                  cacheKey: checksum(content),
+                },
+                overflow: "scroll",
+                onRendered: props.onContentRendered,
+              })}
             </div>
           </ToolFileAccordion>
-        </Show>
-        <DiagnosticsDisplay diagnostics={diagnostics()} />
+        )}
+        <DiagnosticsDisplay diagnostics={diagnostics} />
       </div>
     )
   },
 })
-
 ToolRegistry.register({
   name: "patch",
   render(props) {
     const i18n = useI18n()
     const fileComponent = useFileComponent()
-
-    const files = createMemo(
+    const files = useMemo(
       () =>
         props.pendingFiles?.map((path) => ({
           path,
@@ -2534,164 +2315,159 @@ ToolRegistry.register({
           deletions: 0,
           views: [],
         })) ?? patchFileGroups(props.metadata.files),
+      [],
     )
-
-    const title = createMemo(() => {
+    const title = useMemo(() => {
       if (props.tool === "edit") return i18n.t("ui.messagePart.title.edit")
-
       if (props.tool === "write") return i18n.t("ui.messagePart.title.write")
-
       return i18n.t("ui.tool.patch")
-    })
-
+    }, [])
     return (
       <div data-component="apply-patch-tool">
-        <Show when={files().length > 0} fallback={<FileTool {...props} title={title()} count={0} />}>
+        {files.length > 0 ? (
           <FileAccordionGroup>
-            <Index each={files()}>
-              {(file) => {
-                // Each file opens on its own: the owner's `fileOpen` controls it, otherwise it keeps its own state.
-                const disclosure = createDisclosure({
-                  open: () => (props.fileOpen ? props.fileOpen(file().path) === true : undefined),
-                  defer: () => props.deferContent !== false,
-                  onOpenChange: (open) => props.onFileOpenChange?.(file().path, open),
-                })
-
-                return (
-                  <FileAccordionItem
-                    open={disclosure.open()}
-                    onOpenChange={disclosure.setOpen}
-                    type={file().type}
-                    header={
-                      <div data-slot="apply-patch-trigger-content">
-                        <div data-slot="apply-patch-file-info">
-                          <FileIcon node={{ path: file().path, type: "file" }} />
-                          <div data-slot="apply-patch-file-name-container">
-                            <Show when={file().path.includes("/")}>
-                              <span data-slot="apply-patch-directory">{`\u202A${displayDirectory(file().path)}\u202C`}</span>
-                            </Show>
-                            <span data-slot="apply-patch-filename">{getFilename(file().path)}</span>
-                          </div>
-                        </div>
-                        <div data-slot="apply-patch-trigger-actions">
-                          <Switch>
-                            <Match when={file().type === "add"}>
-                              <span data-slot="apply-patch-change" data-type="added">
-                                {i18n.t("ui.patch.action.created")}
-                              </span>
-                            </Match>
-                            <Match when={file().type === "delete"}>
-                              <span data-slot="apply-patch-change" data-type="removed">
-                                {i18n.t("ui.patch.action.deleted")}
-                              </span>
-                            </Match>
-                            <Match when={true}>
-                              <DiffChanges
-                                appearance="standard"
-                                changes={{ additions: file().additions, deletions: file().deletions }}
-                              />
-                            </Match>
-                          </Switch>
-                          <Icon name="chevron-grabber-vertical" size="small" />
+            {files.map((_) => {
+              // Each file opens on its own: the owner's `fileOpen` controls it, otherwise it keeps its own state.
+              const disclosure = createDisclosure({
+                open: () => (props.fileOpen ? props.fileOpen(file().path) === true : undefined),
+                defer: () => props.deferContent !== false,
+                onOpenChange: (open) => props.onFileOpenChange?.(file().path, open),
+              })
+              return (
+                <FileAccordionItem
+                  open={disclosure.open()}
+                  onOpenChange={disclosure.setOpen}
+                  type={file().type}
+                  header={
+                    <div data-slot="apply-patch-trigger-content">
+                      <div data-slot="apply-patch-file-info">
+                        <FileIcon
+                          node={{
+                            path: file().path,
+                            type: "file",
+                          }}
+                        />
+                        <div data-slot="apply-patch-file-name-container">
+                          {file().path.includes("/") && (
+                            <span data-slot="apply-patch-directory">{`\u202A${displayDirectory(file().path)}\u202C`}</span>
+                          )}
+                          <span data-slot="apply-patch-filename">{getFilename(file().path)}</span>
                         </div>
                       </div>
-                    }
-                  >
-                    <Show when={disclosure.mounted()}>
-                      <For each={file().views}>
-                        {(view) => (
-                          <div data-component="apply-patch-file-diff">
-                            <Dynamic
-                              component={fileComponent}
-                              mode="diff"
-                              virtualize={props.virtualizeDiff}
-                              fileDiff={view.fileDiff}
-                              hunkSeparators={view.fileDiff.isPartial ? "simple" : "line-info-basic"}
-                              onRendered={props.onContentRendered}
-                            />
-                          </div>
+                      <div data-slot="apply-patch-trigger-actions">
+                        {file().type === "add" ? (
+                          <span data-slot="apply-patch-change" data-type="added">
+                            {i18n.t("ui.patch.action.created")}
+                          </span>
+                        ) : file().type === "delete" ? (
+                          <span data-slot="apply-patch-change" data-type="removed">
+                            {i18n.t("ui.patch.action.deleted")}
+                          </span>
+                        ) : (
+                          <DiffChanges
+                            appearance="standard"
+                            changes={{
+                              additions: file().additions,
+                              deletions: file().deletions,
+                            }}
+                          />
                         )}
-                      </For>
-                    </Show>
-                  </FileAccordionItem>
-                )
-              }}
-            </Index>
+                        <Icon name="chevron-grabber-vertical" size="small" />
+                      </div>
+                    </div>
+                  }
+                >
+                  {disclosure.mounted() &&
+                    file().views.map((view) => (
+                      <div data-component="apply-patch-file-diff">
+                        {createElement(fileComponent, {
+                          mode: "diff",
+                          virtualize: props.virtualizeDiff,
+                          fileDiff: view.fileDiff,
+                          hunkSeparators: view.fileDiff.isPartial ? "simple" : "line-info-basic",
+                          onRendered: props.onContentRendered,
+                        })}
+                      </div>
+                    ))}
+                </FileAccordionItem>
+              )
+            })}
           </FileAccordionGroup>
-        </Show>
+        ) : (
+          <FileTool {...props} title={title} count={0} />
+        )}
       </div>
     )
   },
 })
-
 ToolRegistry.register({
   name: "question",
   render(props) {
     const i18n = useI18n()
-
-    const items = createMemo(() => questions(toolInput(props.input)))
-
-    const answers = createMemo(() =>
-      (toolMetadata(props.metadata).answers ?? []).flatMap((answer) => Option.toArray(decodeAnswer(answer))),
+    const items = useMemo(() => questions(toolInput(props.input)), [])
+    const answers = useMemo(
+      () => (toolMetadata(props.metadata).answers ?? []).flatMap((answer) => Option.toArray(decodeAnswer(answer))),
+      [],
     )
-
-    const completed = createMemo(() => answers().length > 0)
-
-    const subtitle = createMemo(() => {
-      const count = items().length
-
+    const completed = useMemo(() => answers.length > 0, [answers])
+    const subtitle = useMemo(() => {
+      const count = items.length
       if (count === 0) return ""
-
-      if (completed()) return i18n.t("ui.question.subtitle.answered", { count })
-
+      if (completed)
+        return i18n.t("ui.question.subtitle.answered", {
+          count,
+        })
       return `${count} ${i18n.plural("ui.common.question", count)}`
-    })
-
+    }, [items, completed])
     return (
       <BasicTool
         {...props}
-        defaultOpen={completed()}
+        defaultOpen={completed}
         icon="bubble-5"
         trigger={{
           title: i18n.t("ui.tool.questions"),
-          subtitle: subtitle(),
+          subtitle: subtitle,
         }}
       >
-        <Show when={completed()}>
+        {completed && (
           <div data-component="question-answers">
-            <For each={items()}>
-              {(q, i) => {
-                const answer = () => answers()[i()] ?? []
-
-                return (
-                  <div data-slot="question-answer-item">
-                    <div data-slot="question-text">
-                      <LinkedText text={q.question} />
-                    </div>
-                    <div data-slot="answer-text">{answer().join(", ") || i18n.t("ui.question.answer.none")}</div>
+            {items.map((q, i) => {
+              const answer = () => answers[i()] ?? []
+              return (
+                <div data-slot="question-answer-item">
+                  <div data-slot="question-text">
+                    <LinkedText text={q.question} />
                   </div>
-                )
-              }}
-            </For>
+                  <div data-slot="answer-text">{answer().join(", ") || i18n.t("ui.question.answer.none")}</div>
+                </div>
+              )
+            })}
           </div>
-        </Show>
+        )}
       </BasicTool>
     )
   },
 })
 
 /** The memory tools share one row shape: the action verb, what it targeted, and the localized result below. */
-function MemoryTool(props: ToolProps & { title: string; subtitle?: string }) {
+function MemoryTool(
+  props: ToolProps & {
+    title: string
+    subtitle?: string
+  },
+) {
   const i18n = useI18n()
-
   return (
     <BasicTool
       {...props}
       icon="brain"
       hasContent={!!props.output}
-      trigger={{ title: props.title, subtitle: props.subtitle }}
+      trigger={{
+        title: props.title,
+        subtitle: props.subtitle,
+      }}
     >
-      <Show when={props.output}>
+      {props.output && (
         <div
           data-component="tool-output"
           data-scrollable
@@ -2701,86 +2477,83 @@ function MemoryTool(props: ToolProps & { title: string; subtitle?: string }) {
         >
           <Markdown text={props.output!} />
         </div>
-      </Show>
+      )}
     </BasicTool>
   )
 }
-
 ToolRegistry.register({
   name: "memory_search",
   render(props) {
     const i18n = useI18n()
-
     return <MemoryTool {...props} title={i18n.t("ui.tool.memorySearch")} subtitle={toolInput(props.input).query} />
   },
 })
-
 ToolRegistry.register({
   name: "memory_save",
   render(props) {
     const i18n = useI18n()
-
     return <MemoryTool {...props} title={i18n.t("ui.tool.memorySave")} subtitle={toolInput(props.input).text} />
   },
 })
-
 ToolRegistry.register({
   name: "memory_update",
   render(props) {
     const i18n = useI18n()
     const input = toolInput(props.input)
-
     return <MemoryTool {...props} title={i18n.t("ui.tool.memoryUpdate")} subtitle={input.text ?? input.id} />
   },
 })
-
 ToolRegistry.register({
   name: "memory_forget",
   render(props) {
     const i18n = useI18n()
-
     return <MemoryTool {...props} title={i18n.t("ui.tool.memoryForget")} />
   },
 })
-
 ToolRegistry.register({
   name: "memory_list",
   render(props) {
     const i18n = useI18n()
-
     return <MemoryTool {...props} title={i18n.t("ui.tool.memoryList")} />
   },
 })
-
 ToolRegistry.register({
   name: "skill",
   render(props) {
     const i18n = useI18n()
-    const name = createMemo(() => skillToolName(toolInput(props.input), toolMetadata(props.metadata)))
-    const running = createMemo(() => props.status === "streaming" || props.status === "running")
+    const name = useMemo(() => skillToolName(toolInput(props.input), toolMetadata(props.metadata)), [])
+    const running = useMemo(() => props.status === "streaming" || props.status === "running", [])
     const marker = "__AICRAFT_LOADED_SKILL__"
-    const parts = createMemo(() => i18n.t("ui.tool.loadedSkill", { name: marker }).split(marker))
-
-    return (
-      <Show when={name()} fallback={<TextShimmer text={i18n.t("ui.tool.skill")} active={running()} />}>
-        {(name) => (
-          <div data-component="tool-loaded-item" aria-label={i18n.t("ui.tool.loadedSkill", { name: name() })}>
-            <span data-slot="tool-loaded-label" aria-hidden="true">
-              {parts()[0].trim()}
-            </span>
-            <span data-slot="tool-loaded-value" aria-hidden="true">
-              <TextShimmer as="span" text={name()} active={running()} />
-            </span>
-            <Show when={parts()[1]?.trim()}>
-              {(suffix) => (
-                <span data-slot="tool-loaded-kind" aria-hidden="true">
-                  {suffix()}
-                </span>
-              )}
-            </Show>
-          </div>
+    const parts = useMemo(
+      () =>
+        i18n
+          .t("ui.tool.loadedSkill", {
+            name: marker,
+          })
+          .split(marker),
+      [],
+    )
+    return name ? (
+      <div
+        data-component="tool-loaded-item"
+        aria-label={i18n.t("ui.tool.loadedSkill", {
+          name: name,
+        })}
+      >
+        <span data-slot="tool-loaded-label" aria-hidden="true">
+          {parts[0].trim()}
+        </span>
+        <span data-slot="tool-loaded-value" aria-hidden="true">
+          <TextShimmer as="span" text={name} active={running} />
+        </span>
+        {parts[1]?.trim() && (
+          <span data-slot="tool-loaded-kind" aria-hidden="true">
+            {parts[1]?.trim()}
+          </span>
         )}
-      </Show>
+      </div>
+    ) : (
+      <TextShimmer text={i18n.t("ui.tool.skill")} active={running} />
     )
   },
 })

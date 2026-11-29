@@ -1,8 +1,8 @@
+/** @jsxImportSource react */
 // @refresh reload
 
-import "@/runtime/polyfills"
 import { init } from "@sentry/solid"
-import { render } from "solid-js/web"
+import { render } from "@aicraft/ui/react"
 import { AppBaseProviders, AppInterface } from "@/app"
 import { loadInitialLocale } from "@/runtime/i18n/language"
 import { PlatformProvider } from "@/runtime/platform/platform"
@@ -14,47 +14,36 @@ import zh from "@/runtime/i18n/zh"
 import { authFromToken } from "@/runtime/server/api"
 import pkg from "../package.json"
 import { ServerConnection } from "@/runtime/server/registry"
-
 const getLocale = () => {
   if (typeof navigator === "undefined") return "en" as const
   const languages = navigator.languages?.length ? navigator.languages : [navigator.language]
-
   for (const language of languages) {
     if (!language) continue
-
     if (language.toLowerCase().startsWith("zh")) return "zh" as const
   }
-
   return "en" as const
 }
-
 const getRootNotFoundError = () => {
   const key = "error.dev.rootNotFound" as const
   const locale = getLocale()
-
   return locale === "zh" ? (zh[key] ?? en[key]) : en[key]
 }
-
 const root = document.getElementById("root")
-
 if (!(root instanceof HTMLElement) && import.meta.env.DEV) {
   throw new Error(getRootNotFoundError())
 }
-
 const clearAuthToken = () => {
   const params = new URLSearchParams(location.search)
-
   if (!params.has("auth_token")) return
   params.delete("auth_token")
   history.replaceState(null, "", location.pathname + (params.size ? `?${params}` : "") + location.hash)
 }
-
 const web = createWebPlatform(pkg.version)
-
 if (import.meta.env.PROD && "serviceWorker" in navigator) {
-  window.addEventListener("load", () => void navigator.serviceWorker.register("/sw.js"), { once: true })
+  window.addEventListener("load", () => void navigator.serviceWorker.register("/sw.js"), {
+    once: true,
+  })
 }
-
 if (import.meta.env.VITE_SENTRY_DSN) {
   init({
     dsn: import.meta.env.VITE_SENTRY_DSN,
@@ -67,13 +56,11 @@ if (import.meta.env.VITE_SENTRY_DSN) {
     },
     integrations: (integrations) => {
       return integrations.filter(
-        (i) =>
-          i.name !== "Breadcrumbs" && !(import.meta.env.AICRAFT_CHANNEL === "prod" && i.name === "GlobalHandlers"),
+        (i) => i.name !== "Breadcrumbs" && !(import.meta.env.AICRAFT_CHANNEL === "prod" && i.name === "GlobalHandlers"),
       )
     },
   })
 }
-
 if (root instanceof HTMLElement && root.dataset.aicraftMounted === undefined) {
   // Lazy chunks can import the entry chunk back under a distinct URL, so claim the root before async startup.
   root.dataset.aicraftMounted = ""
@@ -82,9 +69,7 @@ if (root instanceof HTMLElement && root.dataset.aicraftMounted === undefined) {
     clearAuthToken()
     const standalone = isStandalone()
     root.dataset.standalone = String(standalone)
-
     if (standalone) restorePwaRoute()
-
     const server: ServerConnection.Http | undefined = web.currentServerUrl
       ? {
           type: "http",
@@ -95,7 +80,6 @@ if (root instanceof HTMLElement && root.dataset.aicraftMounted === undefined) {
           },
         }
       : undefined
-
     render(
       () => (
         <PlatformProvider value={web.platform}>

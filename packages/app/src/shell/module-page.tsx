@@ -1,19 +1,24 @@
-import { createSignal, onCleanup, Show, type JSX, type ParentProps } from "solid-js"
-import { Portal } from "solid-js/web"
-import { makeEventListener } from "@solid-primitives/event-listener"
+/** @jsxImportSource react */
+import { createPortal } from "react-dom"
+import { JSX } from "react"
+import { ParentProps } from "@aicraft/ui/react"
 import { Icon } from "@aicraft/ui/icon"
 import { PagePanel } from "@/shell/page"
-import "./module-page.css"
-
 /**
  * One fused module page: a single scroll surface whose title, groups and cards all live in the content area.
  * The sidebar no longer draws a second list for these destinations.
  */
-export function ModulePage(props: ParentProps<{ label?: string; wide?: boolean; full?: boolean }>) {
+export function ModulePage(
+  props: ParentProps<{
+    label?: string
+    wide?: boolean
+    full?: boolean
+  }>,
+) {
   return (
     <PagePanel>
-      <div class="module-page" data-scrollable data-full={props.full ? "" : undefined} aria-label={props.label}>
-        <div class="module-page-inner" data-wide={props.wide ? "" : undefined}>
+      <div className="module-page" data-scrollable data-full={props.full ? "" : undefined} aria-label={props.label}>
+        <div className="module-page-inner" data-wide={props.wide ? "" : undefined}>
           {props.children}
         </div>
       </div>
@@ -29,21 +34,15 @@ export function ModuleHeader(props: {
   actions?: JSX.Element
 }) {
   return (
-    <header class="module-page-head">
-      <div class="module-page-head-text">
+    <header className="module-page-head">
+      <div className="module-page-head-text">
         <h1>
           {props.title}
-          <Show when={props.count}>
-            <span class="count">{props.count}</span>
-          </Show>
+          {props.count && <span className="count">{props.count}</span>}
         </h1>
-        <Show when={props.description}>
-          <p>{props.description}</p>
-        </Show>
+        {props.description && <p>{props.description}</p>}
       </div>
-      <Show when={props.actions}>
-        <div class="module-page-head-actions">{props.actions}</div>
-      </Show>
+      {props.actions && <div className="module-page-head-actions">{props.actions}</div>}
     </header>
   )
 }
@@ -53,27 +52,31 @@ export function ModuleHeader(props: {
  * collapses its cards; the heading stays one row.
  */
 export function ModuleGroup(
-  props: ParentProps<{ title: string; count?: number; collapsed?: boolean; onToggle?: () => void }>,
+  props: ParentProps<{
+    title: string
+    count?: number
+    collapsed?: boolean
+    onToggle?: () => void
+  }>,
 ) {
   return (
-    <section class="module-group">
-      <header class="module-group-head">
-        <Show when={props.onToggle} fallback={<span>{props.title}</span>}>
+    <section className="module-group">
+      <header className="module-group-head">
+        {props.onToggle ? (
           <button type="button" aria-expanded={!props.collapsed} onClick={() => props.onToggle?.()}>
-            <Icon name="chevron-down" size="small" class="module-group-chevron" />
+            <Icon name="chevron-down" size="small" className="module-group-chevron" />
             {props.title}
           </button>
-        </Show>
-        <Show when={props.count !== undefined}>
-          <span class="count">{props.count}</span>
-        </Show>
-        <span class="rule" aria-hidden="true" />
+        ) : (
+          <span>{props.title}</span>
+        )}
+        {props.count !== undefined && <span className="count">{props.count}</span>}
+        <span className="rule" aria-hidden="true" />
       </header>
-      <Show when={!props.collapsed}>{props.children}</Show>
+      {!props.collapsed && props.children}
     </section>
   )
 }
-
 export type ModuleSearchState = ReturnType<typeof createModuleSearch>
 
 /**
@@ -87,16 +90,20 @@ export function createModuleSearch() {
     setOpen(false)
     setQuery("")
   }
-
-  onCleanup(
-    makeEventListener(document, "keydown", (event) => {
+  useEffect(() => {
+    return makeEventListener(document, "keydown", (event) => {
       if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "f") return
       event.preventDefault()
       setOpen(true)
-    }),
-  )
-
-  return { open, query, setQuery, show: () => setOpen(true), close }
+    })
+  }, [])
+  return {
+    open,
+    query,
+    setQuery,
+    show: () => setOpen(true),
+    close,
+  }
 }
 
 /** The glass command-style overlay that owns a module page's search. */
@@ -108,32 +115,32 @@ export function ModuleSearch(props: {
   children: JSX.Element
 }) {
   return (
-    <Show when={props.state.open()}>
-      <Portal>
-        <div
-          class="module-search-scrim"
-          onClick={(event) => event.target === event.currentTarget && props.state.close()}
-        >
-          <div class="module-search-panel" role="dialog" aria-modal="true" aria-label={props.label}>
-            <label class="module-search-field">
-              <Icon name="magnifying-glass" size="small" class="module-search-icon" />
-              <input
-                ref={(element) => requestAnimationFrame(() => element.focus())}
-                type="search"
-                value={props.state.query()}
-                placeholder={props.placeholder}
-                aria-label={props.label}
-                onInput={(event) => props.state.setQuery(event.currentTarget.value)}
-                onKeyDown={(event) => event.key === "Escape" && props.state.close()}
-              />
-            </label>
-            <div class="module-search-results">
-              <Show when={props.hint}>{(hint) => <span class="module-search-hint">{hint()}</span>}</Show>
-              {props.children}
-            </div>
+    props.state.open() &&
+    createPortal(
+      <div
+        className="module-search-scrim"
+        onClick={(event) => event.target === event.currentTarget && props.state.close()}
+      >
+        <div className="module-search-panel" role="dialog" aria-modal="true" aria-label={props.label}>
+          <label className="module-search-field">
+            <Icon name="magnifying-glass" size="small" className="module-search-icon" />
+            <input
+              ref={(element) => requestAnimationFrame(() => element.focus())}
+              type="search"
+              value={props.state.query()}
+              placeholder={props.placeholder}
+              aria-label={props.label}
+              onInput={(event) => props.state.setQuery(event.currentTarget.value)}
+              onKeyDown={(event) => event.key === "Escape" && props.state.close()}
+            />
+          </label>
+          <div className="module-search-results">
+            {props.hint && <span className="module-search-hint">{props.hint}</span>}
+            {props.children}
           </div>
         </div>
-      </Portal>
-    </Show>
+      </div>,
+      document.body,
+    )
   )
 }

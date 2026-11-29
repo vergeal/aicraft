@@ -1,17 +1,6 @@
-import {
-  createEffect,
-  createMemo,
-  createSignal,
-  lazy,
-  onCleanup,
-  onMount,
-  Show,
-  Suspense,
-  untrack,
-  type JSX,
-  type ParentProps,
-} from "solid-js"
-import { createMediaQuery } from "@solid-primitives/media"
+/** @jsxImportSource react */
+import { JSX, Suspense, lazy, useEffect, useMemo } from "react"
+import { ParentProps } from "@aicraft/ui/react"
 import { useDialog } from "@aicraft/ui/context/dialog"
 import { ToastRegion } from "@/shell/notifications/toast"
 import { UploadToastHost } from "@/composer/attachments/uploads"
@@ -26,7 +15,7 @@ import { useGlobal } from "@/runtime/server/runtime"
 import { ServerConnection } from "@/runtime/server/registry"
 import { useTabs, type DraftTab } from "@/shell/tabs/tabs"
 import { useLayout } from "@/shell/state/layout"
-import { useLocation, useNavigate } from "@solidjs/router"
+import { useLocation, useNavigate } from "react-router"
 import { ResizeHandle } from "@aicraft/ui/resize-handle"
 import { DestinationToggle } from "@/shell/titlebar/destination-toggle"
 import { createSessionInbox } from "@/shell/titlebar/inbox-model"
@@ -36,11 +25,15 @@ import { KnowledgeProvider } from "@/knowledge/context"
 import { ScheduledProvider } from "@/scheduled/context"
 import { ReplicaSidebar } from "./replica/sidebar"
 import { ReplicaTitleBar } from "./replica/titlebar"
-import "./replica/replica.css"
-
-const DraftPage = lazy(() => import("@/new-session/route").then((module) => ({ default: module.DraftPage })))
-
-export const sidebarToggleCommand = { id: "sidebar.toggle", keybind: "mod+shift+b" }
+const DraftPage = lazy(() =>
+  import("@/new-session/route").then((module) => ({
+    default: module.DraftPage,
+  })),
+)
+export const sidebarToggleCommand = {
+  id: "sidebar.toggle",
+  keybind: "mod+shift+b",
+}
 
 /**
  * The replica frame is two full-height columns: the navigation sidebar on the left and the content on the right,
@@ -69,46 +62,41 @@ function HomeNewChat() {
   const tabs = useTabs()
   const global = useGlobal()
   const [draft, setDraft] = createSignal<DraftTab>()
-
-  createEffect(() => {
+  useEffect(() => {
     if (!tabs.ready()) return
-
     const open = tabs.store.findLast((tab): tab is DraftTab => tab.type === "draft")
-
     if (open) {
       setDraft(open)
-
       return
     }
-
     const conn = global.servers.list()[0]
-
     if (!conn) return
-
     const ctx = global.serverCtx(ServerConnection.key(conn))
-
     if (!ctx) return
-
     const directory = ctx.projects.last()?.worktree ?? ctx.projects.list()[0]?.worktree
-
     if (!directory) return
-
     void tabs
-      .newDraft({ server: ServerConnection.key(conn), directory }, undefined, undefined, { navigate: false })
+      .newDraft(
+        {
+          server: ServerConnection.key(conn),
+          directory,
+        },
+        undefined,
+        undefined,
+        {
+          navigate: false,
+        },
+      )
       .then((tab) => setDraft(tab))
-  })
-
+  }, [])
   return (
-    <Show when={draft()}>
-      {(value) => (
-        <Suspense>
-          <DraftPage draft={value()} />
-        </Suspense>
-      )}
-    </Show>
+    draft && (
+      <Suspense>
+        <DraftPage draft={draft} />
+      </Suspense>
+    )
   )
 }
-
 function ReplicaLayer(props: ParentProps) {
   const preferences = useSettings()
   const command = useCommand()
@@ -127,20 +115,25 @@ function ReplicaLayer(props: ParentProps) {
    * mount the new one: a visible blank frame on every switch. Resolving the nodes once and handing `Suspense`
    * a plain reference keeps the page it already has, and the URL key still rebuilds it on real navigation.
    */
-  let pageCache: { key: string; node: JSX.Element } | undefined
-  const page = createMemo(() => {
+  let pageCache:
+    | {
+        key: string
+        node: JSX.Element
+      }
+    | undefined
+  const page = useMemo(() => {
     const key = `${location.pathname}${location.search}${location.hash}`
-
     if (pageCache?.key === key) return pageCache.node
-
-    const content = untrack(() => props.children)
+    const content = (() => props.children)()
     const node = <Suspense>{content}</Suspense>
-    pageCache = { key, node }
+    pageCache = {
+      key,
+      node,
+    }
     return node
-  })
+  }, [])
   const mobile = createMediaQuery("(max-width: 767px)")
   const sessionInbox = createSessionInbox()
-
   const pendingInbox = () =>
     sessionInbox
       .entries()
@@ -151,50 +144,55 @@ function ReplicaLayer(props: ParentProps) {
   // Every desktop window sits on a system material, so the page root drops its opaque theme fill and the translucent
   // frame shows the desktop instead: macOS vibrancy, Windows acrylic, and the compositor's blur on Linux. Web keeps
   // the painted background, because a browser tab has no material behind it.
-  createEffect(() => {
+  useEffect(() => {
     document.documentElement.dataset.replicaWindow = platform.platform === "desktop" ? "translucent" : "opaque"
 
     // The frame height differs per OS, so the stylesheet sizes the window bar from the platform, not the viewport.
     if (platform.platform === "desktop" && platform.os) document.documentElement.dataset.os = platform.os
-  })
+  }, [])
 
   // The traffic lights sit in the window bar's left segment. That segment starts at the window's top edge and is a
   // fixed 44px tall, so the buttons' centre is always 22px down and needs no DOM measurement.
   const mac = () => platform.platform === "desktop" && platform.os === "macos"
-
-  createEffect(() => {
+  useEffect(() => {
     if (!mac()) return
-
     const scale = platform.webviewZoom?.() ?? 1
-
-    void platform.setTrafficLightsPosition?.({ x: 14, y: Math.round(22 * scale - 7) })
-  })
+    void platform.setTrafficLightsPosition?.({
+      x: 14,
+      y: Math.round(22 * scale - 7),
+    })
+  }, [])
 
   // Hand the buttons back at the window's default position when the shell unmounts.
-  onCleanup(() => {
-    if (!mac()) return
-    void platform.setTrafficLightsPosition?.({ x: 14, y: 14 })
-  })
+  useEffect(() => {
+    return () => {
+      if (!mac()) return
+      void platform.setTrafficLightsPosition?.({
+        x: 14,
+        y: 14,
+      })
+    }
+  }, [])
 
   // Settings arrives as one lazy route chunk. Warm it once the shell has settled, so a menu or a keybind opens it
   // without the chunk's first download, while startup keeps the network and the main thread to itself.
   // The home welcome and `/new-session` share one more lazy chunk. Warm that one just after the first frame: the window
   // bar paints before the route resolves, so without it the first new conversation shows the coloured bar and then
   // waits for the download, while every later one opens immediately.
-  onMount(() => {
+  useEffect(() => {
     const draft = setTimeout(() => void import("@/new-session/route"), 200)
     const settings = setTimeout(preloadSettings, 1500)
-    onCleanup(() => {
-      clearTimeout(draft)
-      clearTimeout(settings)
-    })
-  })
-
+    useEffect(() => {
+      return () => {
+        clearTimeout(draft)
+        clearTimeout(settings)
+      }
+    }, [])
+  }, [])
   const sidebarWidth = () => preferences.appearance.sidebarWidth()
   const [resizing, setResizing] = createSignal(false)
   // The handle clamps while dragging; clamp again so an edited store cannot push the column out of range.
   const sidebarSize = () => Math.min(Math.max(sidebarWidth(), 220), 480)
-
   let root: HTMLDivElement | undefined
   let draggingWidth: number | undefined
   let frame = 0
@@ -203,34 +201,25 @@ function ReplicaLayer(props: ParentProps) {
   // changing an inherited custom property invalidates the whole tree's style, which is the cost this avoids.
   const writeSidebarWidth = (width: number) => {
     const next = Math.round(width / 2) * 2
-
     if (next === draggingWidth) return
     draggingWidth = next
-
     if (frame) return
-
     frame = requestAnimationFrame(() => {
       frame = 0
-
       if (draggingWidth === undefined) return
-
       const slot = root?.querySelector<HTMLElement>('[data-slot="replica-sidebar-slot"]')
-
       if (slot) slot.style.flexBasis = showSidebar() ? `${draggingWidth}px` : "0px"
 
       // The window bar's left segment shares the column's width, so it follows the same frame write.
       const bar = root?.querySelector<HTMLElement>('[data-slot="replica-titlebar-side"]')
-
       if (bar) bar.style.flexBasis = draggingWidth ? `${draggingWidth}px` : "0px"
     })
   }
-
   const commitSidebarWidth = () => {
     if (frame) {
       cancelAnimationFrame(frame)
       frame = 0
     }
-
     const width = draggingWidth
     draggingWidth = undefined
 
@@ -244,14 +233,13 @@ function ReplicaLayer(props: ParentProps) {
   // lives inside the content column and follows it for free.
   const onDraggingChange = (value: boolean) => {
     setResizing(value)
-
     if (!value) commitSidebarWidth()
   }
-
-  onCleanup(() => {
-    if (frame) cancelAnimationFrame(frame)
-  })
-
+  useEffect(() => {
+    return () => {
+      if (frame) cancelAnimationFrame(frame)
+    }
+  }, [])
   const sidebarOpen = () => preferences.appearance.sidebarOpen()
   const toggleSidebar = () => preferences.appearance.setSidebarOpen(!sidebarOpen())
   // Settings ships its own category column and search, so the navigation sidebar would duplicate it.
@@ -261,7 +249,6 @@ function ReplicaLayer(props: ParentProps) {
   // welcome, so the empty state starts at the brand mark instead of under a toolbar.
   const empty = () => welcome() || layout.route().type === "draft"
   const settingsOpen = () => layout.route().type === "settings"
-
   command.register("sidebar", () => [
     {
       ...sidebarToggleCommand,
@@ -270,14 +257,32 @@ function ReplicaLayer(props: ParentProps) {
       onSelect: toggleSidebar,
     },
   ])
-
   const destinations = [
-    { id: "destination.home", path: "/", titleKey: "home.title", keybind: "mod+1" },
-    { id: "destination.inbox", path: "/inbox", titleKey: "inbox.title", keybind: "mod+2" },
-    { id: "destination.knowledge", path: "/knowledge", titleKey: "knowledge.title", keybind: "mod+3" },
-    { id: "destination.scheduled", path: "/scheduled", titleKey: "scheduled.title", keybind: "mod+4" },
+    {
+      id: "destination.home",
+      path: "/",
+      titleKey: "home.title",
+      keybind: "mod+1",
+    },
+    {
+      id: "destination.inbox",
+      path: "/inbox",
+      titleKey: "inbox.title",
+      keybind: "mod+2",
+    },
+    {
+      id: "destination.knowledge",
+      path: "/knowledge",
+      titleKey: "knowledge.title",
+      keybind: "mod+3",
+    },
+    {
+      id: "destination.scheduled",
+      path: "/scheduled",
+      titleKey: "scheduled.title",
+      keybind: "mod+4",
+    },
   ] as const
-
   command.register("destinations", () =>
     destinations.map((item) => ({
       id: item.id,
@@ -287,7 +292,6 @@ function ReplicaLayer(props: ParentProps) {
       onSelect: () => navigate(item.path),
     })),
   )
-
   command.register("palette", () => [
     {
       id: "command.palette",
@@ -310,17 +314,16 @@ function ReplicaLayer(props: ParentProps) {
       },
     },
   ])
-
   return (
     <div
       ref={root}
       data-replica
-      class="relative flex min-h-0 min-w-0 flex-1 select-none flex-col [&_input]:select-text [&_textarea]:select-text [&_[contenteditable]]:select-text"
-      data-resizing={resizing() ? "" : undefined}
+      className="relative flex min-h-0 min-w-0 flex-1 select-none flex-col [&_input]:select-text [&_textarea]:select-text [&_[contenteditable]]:select-text"
+      data-resizing={resizing ? "" : undefined}
       style={{
         /* Every desktop window fills the workspace to the window edges and keeps only a rounded top-left corner, the
-           way the reference apps do. The values live on the shell root so the sidebar hairline and the workspace share
-           one origin. Web squares off instead: it has no window frame to align against. */
+       way the reference apps do. The values live on the shell root so the sidebar hairline and the workspace share
+       one origin. Web squares off instead: it has no window frame to align against. */
         "--shell-inline-inset": "0px",
         "--shell-top-inset": "0px",
         "--shell-bottom-inset": "0px",
@@ -329,37 +332,34 @@ function ReplicaLayer(props: ParentProps) {
     >
       {/* DEBUG guide (kept for future alignment checks): a line through the traffic lights' centre. The lights are
           native and sit at y = 16 * zoom - 7 (14pt tall), which puts their centre at CSS 16px. Uncomment to show it.
-      <Show when={mac()}>
+       <Show when={mac()}>
         <div
           data-slot="traffic-light-guide"
           aria-hidden="true"
           class="pointer-events-none absolute inset-x-0 z-[999] h-px bg-[#ff2d92]"
           style={{ top: "16px" }}
         />
-      </Show>
-      */}
+       </Show>
+       */}
 
       {/* Settings is a full-workspace surface: it draws its own page heading, so the window bar would only push
           it down and repeat the title one row above it. */}
-      <Show when={!settingsOpen()}>
-        <ReplicaTitleBar
-          sidebarOpen={showSidebar()}
-          width={showSidebar() ? sidebarSize() : 0}
-          empty={empty()}
-        />
-      </Show>
+      {!settingsOpen() && (
+        <ReplicaTitleBar sidebarOpen={showSidebar()} width={showSidebar() ? sidebarSize() : 0} empty={empty()} />
+      )}
 
       <div data-slot="replica-shell">
         <div
           data-slot="replica-sidebar-slot"
           data-collapsed={showSidebar() ? undefined : ""}
-          class="relative flex min-h-0 min-w-0"
+          className="relative flex min-h-0 min-w-0"
           /* The width stays on the slot itself. An inherited custom property on the shell root invalidated the style of
-             every element in the window on each toggle, so a collapse or expand restyled the whole transcript. */
-          style={{ "flex-basis": showSidebar() ? `${sidebarSize()}px` : "0px" }}
+         every element in the window on each toggle, so a collapse or expand restyled the whole transcript. */ style={{
+            "flex-basis": showSidebar() ? `${sidebarSize()}px` : "0px",
+          }}
         >
           <ReplicaSidebar />
-          <Show when={showSidebar()}>
+          {showSidebar() && (
             <ResizeHandle
               direction="horizontal"
               edge="end"
@@ -369,32 +369,23 @@ function ReplicaLayer(props: ParentProps) {
               onResize={writeSidebarWidth}
               onDraggingChange={onDraggingChange}
             />
-          </Show>
+          )}
         </div>
 
         <main
           data-slot="replica-main"
           data-ui="main-workspace"
           data-empty={empty() ? "" : undefined}
-          class="relative flex min-h-0 min-w-0 flex-col"
+          className="relative flex min-h-0 min-w-0 flex-col"
         >
-          <Show
-            when={welcome()}
-            fallback={
-              <PluginServerCover>
-                {page()}
-              </PluginServerCover>
-            }
-          >
-            <HomeNewChat />
-          </Show>
+          {welcome() ? <HomeNewChat /> : <PluginServerCover>{page}</PluginServerCover>}
         </main>
       </div>
 
-      <Show when={mobile()}>
+      {mobile() && (
         <nav
           data-slot="destination-bar"
-          class="relative z-10 flex shrink-0 items-stretch border-t border-[var(--color-divider)] bg-[var(--color-titlebar)] px-2 pt-1 pb-[env(safe-area-inset-bottom,0px)] [height:calc(52px+env(safe-area-inset-bottom,0px))] [&_[data-slot=destination-toggle]]:h-full [&_button]:h-full"
+          className="relative z-10 flex shrink-0 items-stretch border-t border-[var(--color-divider)] bg-[var(--color-titlebar)] px-2 pt-1 pb-[env(safe-area-inset-bottom,0px)] [height:calc(52px+env(safe-area-inset-bottom,0px))] [&_[data-slot=destination-toggle]]:h-full [&_button]:h-full"
         >
           <DestinationToggle
             pressed={(id) => layout.route().type === id}
@@ -402,9 +393,9 @@ function ReplicaLayer(props: ParentProps) {
             onSelect={(id) => navigate(id === "home" ? "/" : `/${id}`)}
           />
         </nav>
-      </Show>
+      )}
 
-      <div data-slot="composer-touch-bar-mount" class="order-last shrink-0" />
+      <div data-slot="composer-touch-bar-mount" className="order-last shrink-0" />
       <PluginSlot at="window.bottom" input={{}} />
       <ToastRegion />
       <UploadToastHost />

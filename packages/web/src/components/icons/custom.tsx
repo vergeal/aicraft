@@ -1,6 +1,5 @@
-import { type JSX } from "solid-js"
-
-// https://icones.js.org/collection/ri?s=openai&icon=ri:openai-fill
+/** @jsxImportSource react */
+import { JSX } from "react" // https://icones.js.org/collection/ri?s=openai&icon=ri:openai-fill
 export function IconOpenAI(props: JSX.SvgSVGAttributes<SVGSVGElement>) {
   return (
     <svg {...props} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
@@ -35,13 +34,12 @@ export function IconGemini(props: JSX.SvgSVGAttributes<SVGSVGElement>) {
     </svg>
   )
 }
-
 export function IconAicraft(props: JSX.SvgSVGAttributes<SVGSVGElement>) {
   return (
     <svg {...props} viewBox="0 0 70 70" fill="none" xmlns="http://www.w3.org/2000/svg">
       <path
-        fill-rule="evenodd"
-        clip-rule="evenodd"
+        fillRule="evenodd"
+        clipRule="evenodd"
         d="M0 13H35V58H0V13ZM26.25 22.1957H8.75V48.701H26.25V22.1957Z"
         fill="currentColor"
       />

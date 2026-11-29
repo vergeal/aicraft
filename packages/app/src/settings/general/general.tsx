@@ -1,23 +1,28 @@
-import { Component, Show, createMemo, createResource } from "solid-js"
-import { createMediaQuery } from "@solid-primitives/media"
+/** @jsxImportSource react */
+import { useMemo } from "react"
+import { Component } from "@aicraft/ui/react"
 import { Select } from "@aicraft/ui/select"
 import { Switch } from "@aicraft/ui/switch"
 import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
 import { PluginSettingsSections } from "@/runtime/plugin/settings-page-view"
-import { type CollapseTiming, type FollowUpBehavior, type TimelineWidth, type TranscriptViewMode, type WorkspaceDefaultDestination, useSettings } from "@/settings/model"
+import {
+  type CollapseTiming,
+  type FollowUpBehavior,
+  type TimelineWidth,
+  type TranscriptViewMode,
+  type WorkspaceDefaultDestination,
+  useSettings,
+} from "@/settings/model"
 import { formatKeybind } from "@/shell/commands/command"
 import { SettingsList } from "@/settings/list"
 import { SettingsRow } from "@/settings/row"
 import { createShellOptions } from "./behavior"
 import type { ShellSettingsController } from "./controllers"
 import { SettingsPageHeader } from "@/settings/page-header"
-import "@/settings/settings.css"
-
 const AutoApprovePermissionsSetting: Component = () => {
   const language = useLanguage()
   const settings = useSettings()
-
   return (
     <SettingsRow
       title={language.t("command.permissions.autoaccept.enable")}
@@ -32,16 +37,25 @@ const AutoApprovePermissionsSetting: Component = () => {
     </SettingsRow>
   )
 }
-
 const WorkspaceDestinationSetting: Component = () => {
   const language = useLanguage()
   const settings = useSettings()
-
-  const options = createMemo((): { value: WorkspaceDefaultDestination; label: string }[] => [
-    { value: "local", label: language.t("settings.workspaces.default.local") },
-    { value: "new", label: language.t("settings.workspaces.default.new") },
-  ])
-
+  const options = useMemo(
+    (): {
+      value: WorkspaceDefaultDestination
+      label: string
+    }[] => [
+      {
+        value: "local",
+        label: language.t("settings.workspaces.default.local"),
+      },
+      {
+        value: "new",
+        label: language.t("settings.workspaces.default.new"),
+      },
+    ],
+    [],
+  )
   return (
     <SettingsRow
       title={language.t("settings.workspaces.default.title")}
@@ -49,8 +63,8 @@ const WorkspaceDestinationSetting: Component = () => {
     >
       <Select
         data-action="settings-workspace-destination"
-        options={options()}
-        current={options().find((option) => option.value === settings.workspaces.defaultDestination())}
+        options={options}
+        current={options.find((option) => option.value === settings.workspaces.defaultDestination())}
         value={(option) => option.value}
         label={(option) => option.label}
         placement="bottom-end"
@@ -60,21 +74,20 @@ const WorkspaceDestinationSetting: Component = () => {
     </SettingsRow>
   )
 }
-
 export const ShellSetting: Component<{
   controller: ShellSettingsController
   /** Search reveals the row with the default action; the Servers page names the other servers' rows apart. */
   action?: string
 }> = (props) => {
   const language = useLanguage()
-
-  const options = createMemo(() =>
-    createShellOptions({
-      shells: props.controller.shells(),
-      current: props.controller.current(),
-    }),
+  const options = useMemo(
+    () =>
+      createShellOptions({
+        shells: props.controller.shells(),
+        current: props.controller.current(),
+      }),
+    [],
   )
-
   return (
     <SettingsRow
       title={language.t("settings.general.row.shell.title")}
@@ -82,16 +95,14 @@ export const ShellSetting: Component<{
     >
       <Select
         data-action={props.action ?? "settings-shell"}
-        options={options()}
-        current={options().find((option) => option.value === props.controller.current()) ?? options()[0]}
+        options={options}
+        current={options.find((option) => option.value === props.controller.current()) ?? options[0]}
         placement="bottom-end"
         gutter={6}
         value={(option) => option.id}
         label={(option) => {
           if (option.id === "auto") return language.t("settings.general.row.shell.autoDefault")
-
           if (!option.terminalOnly) return option.name
-
           return `${option.name} (${language.t("settings.general.row.shell.terminalOnly")})`
         }}
         onSelect={(option) => option && props.controller.select(option.value)}
@@ -99,16 +110,25 @@ export const ShellSetting: Component<{
     </SettingsRow>
   )
 }
-
 const FollowUpBehaviorSetting: Component = () => {
   const language = useLanguage()
   const settings = useSettings()
-
-  const options = createMemo((): { value: FollowUpBehavior; label: string }[] => [
-    { value: "queue", label: language.t("settings.general.row.followUpBehavior.queue") },
-    { value: "steer", label: language.t("settings.general.row.followUpBehavior.steer") },
-  ])
-
+  const options = useMemo(
+    (): {
+      value: FollowUpBehavior
+      label: string
+    }[] => [
+      {
+        value: "queue",
+        label: language.t("settings.general.row.followUpBehavior.queue"),
+      },
+      {
+        value: "steer",
+        label: language.t("settings.general.row.followUpBehavior.steer"),
+      },
+    ],
+    [],
+  )
   return (
     <SettingsRow
       title={language.t("settings.general.row.followUpBehavior.title")}
@@ -118,8 +138,8 @@ const FollowUpBehaviorSetting: Component = () => {
     >
       <Select
         data-action="settings-follow-up-behavior"
-        options={options()}
-        current={options().find((option) => option.value === settings.general.followUpBehavior())}
+        options={options}
+        current={options.find((option) => option.value === settings.general.followUpBehavior())}
         value={(option) => option.value}
         label={(option) => option.label}
         placement="bottom-end"
@@ -129,18 +149,33 @@ const FollowUpBehaviorSetting: Component = () => {
     </SettingsRow>
   )
 }
-
 const TranscriptViewSetting: Component = () => {
   const language = useLanguage()
   const settings = useSettings()
-
-  const options = createMemo((): { value: TranscriptViewMode; label: string }[] => [
-    { value: "compact", label: language.t("settings.general.row.transcriptView.compact") },
-    { value: "standard", label: language.t("settings.general.row.transcriptView.standard") },
-    { value: "detailed", label: language.t("settings.general.row.transcriptView.detailed") },
-    { value: "verbose", label: language.t("settings.general.row.transcriptView.verbose") },
-  ])
-
+  const options = useMemo(
+    (): {
+      value: TranscriptViewMode
+      label: string
+    }[] => [
+      {
+        value: "compact",
+        label: language.t("settings.general.row.transcriptView.compact"),
+      },
+      {
+        value: "standard",
+        label: language.t("settings.general.row.transcriptView.standard"),
+      },
+      {
+        value: "detailed",
+        label: language.t("settings.general.row.transcriptView.detailed"),
+      },
+      {
+        value: "verbose",
+        label: language.t("settings.general.row.transcriptView.verbose"),
+      },
+    ],
+    [],
+  )
   return (
     <SettingsRow
       title={language.t("settings.general.row.transcriptView.title")}
@@ -148,8 +183,8 @@ const TranscriptViewSetting: Component = () => {
     >
       <Select
         data-action="settings-transcript-view"
-        options={options()}
-        current={options().find((option) => option.value === settings.general.transcriptView())}
+        options={options}
+        current={options.find((option) => option.value === settings.general.transcriptView())}
         value={(option) => option.value}
         label={(option) => option.label}
         placement="bottom-end"
@@ -159,17 +194,29 @@ const TranscriptViewSetting: Component = () => {
     </SettingsRow>
   )
 }
-
 const TimelineWidthSetting: Component = () => {
   const language = useLanguage()
   const settings = useSettings()
-
-  const options = createMemo((): { value: TimelineWidth; label: string }[] => [
-    { value: "focused", label: language.t("settings.timeline.row.width.focused") },
-    { value: "comfortable", label: language.t("settings.timeline.row.width.comfortable") },
-    { value: "wide", label: language.t("settings.timeline.row.width.wide") },
-  ])
-
+  const options = useMemo(
+    (): {
+      value: TimelineWidth
+      label: string
+    }[] => [
+      {
+        value: "focused",
+        label: language.t("settings.timeline.row.width.focused"),
+      },
+      {
+        value: "comfortable",
+        label: language.t("settings.timeline.row.width.comfortable"),
+      },
+      {
+        value: "wide",
+        label: language.t("settings.timeline.row.width.wide"),
+      },
+    ],
+    [],
+  )
   return (
     <SettingsRow
       title={language.t("settings.timeline.row.width.title")}
@@ -177,8 +224,8 @@ const TimelineWidthSetting: Component = () => {
     >
       <Select
         data-action="settings-timeline-width"
-        options={options()}
-        current={options().find((option) => option.value === settings.general.timelineWidth())}
+        options={options}
+        current={options.find((option) => option.value === settings.general.timelineWidth())}
         value={(option) => option.value}
         label={(option) => option.label}
         placement="bottom-end"
@@ -188,16 +235,25 @@ const TimelineWidthSetting: Component = () => {
     </SettingsRow>
   )
 }
-
 const CollapseTimingSetting: Component = () => {
   const language = useLanguage()
   const settings = useSettings()
-
-  const options = createMemo((): { value: CollapseTiming; label: string }[] => [
-    { value: "completion", label: language.t("settings.general.row.collapseTiming.completion") },
-    { value: "next-input", label: language.t("settings.general.row.collapseTiming.nextInput") },
-  ])
-
+  const options = useMemo(
+    (): {
+      value: CollapseTiming
+      label: string
+    }[] => [
+      {
+        value: "completion",
+        label: language.t("settings.general.row.collapseTiming.completion"),
+      },
+      {
+        value: "next-input",
+        label: language.t("settings.general.row.collapseTiming.nextInput"),
+      },
+    ],
+    [],
+  )
   return (
     <SettingsRow
       title={language.t("settings.general.row.collapseTiming.title")}
@@ -205,8 +261,8 @@ const CollapseTimingSetting: Component = () => {
     >
       <Select
         data-action="settings-collapse-timing"
-        options={options()}
-        current={options().find((option) => option.value === settings.general.collapseTiming())}
+        options={options}
+        current={options.find((option) => option.value === settings.general.collapseTiming())}
         value={(option) => option.value}
         label={(option) => option.label}
         placement="bottom-end"
@@ -216,17 +272,16 @@ const CollapseTimingSetting: Component = () => {
     </SettingsRow>
   )
 }
-
 const LanguageSetting = () => {
   const language = useLanguage()
-
-  const options = createMemo(() =>
-    language.locales.map((locale) => ({
-      value: locale,
-      label: language.label(locale),
-    })),
+  const options = useMemo(
+    () =>
+      language.locales.map((locale) => ({
+        value: locale,
+        label: language.label(locale),
+      })),
+    [],
   )
-
   return (
     <SettingsRow
       title={language.t("settings.general.row.language.title")}
@@ -234,10 +289,10 @@ const LanguageSetting = () => {
     >
       <Select
         data-action="settings-language"
-        options={options()}
+        options={options}
         placement="bottom-end"
         gutter={6}
-        current={options().find((option) => option.value === language.locale())}
+        current={options.find((option) => option.value === language.locale())}
         value={(option) => option.value}
         label={(option) => option.label}
         onSelect={(option) => option && language.setLocale(option.value)}
@@ -245,41 +300,38 @@ const LanguageSetting = () => {
     </SettingsRow>
   )
 }
-
 export const SettingsGeneral: Component = () => {
   const language = useLanguage()
   const platform = usePlatform()
   const settings = useSettings()
   const mobile = createMediaQuery("(max-width: 767px)")
-  const desktop = createMemo(() => platform.platform === "desktop")
-
+  const desktop = useMemo(() => platform.platform === "desktop", [])
   const [pinchZoom, { mutate: setPinchZoom }] = createResource(
-    () => desktop() && "getPinchZoomEnabled" in platform,
+    () => desktop && "getPinchZoomEnabled" in platform,
     () => Promise.resolve(platform.getPinchZoomEnabled?.() ?? false).catch(() => false),
-    { initialValue: false },
+    {
+      initialValue: false,
+    },
   )
-
   const onPinchZoomChange = (checked: boolean) => {
     setPinchZoom(checked)
     const update = platform.setPinchZoomEnabled?.(checked)
-
     if (!update) return
     void update.catch(() => setPinchZoom(!checked))
   }
-
   const [spellcheck, { mutate: setSpellcheck }] = createResource(
-    () => desktop() && "getSpellcheckEnabled" in platform,
+    () => desktop && "getSpellcheckEnabled" in platform,
     () => platform.getSpellcheckEnabled?.().catch(() => true) ?? true,
-    { initialValue: true },
+    {
+      initialValue: true,
+    },
   )
-
   const onSpellcheckChange = (checked: boolean) => {
     setSpellcheck(checked)
     void platform.setSpellcheckEnabled?.(checked).catch(() => setSpellcheck(!checked))
   }
-
   const GeneralSection = () => (
-    <div class="settings-section">
+    <div className="settings-section">
       <SettingsList>
         <LanguageSetting />
         <WorkspaceDestinationSetting />
@@ -287,10 +339,9 @@ export const SettingsGeneral: Component = () => {
       </SettingsList>
     </div>
   )
-
   const BehaviorSection = () => (
-    <div class="settings-section">
-      <h3 class="settings-section-title">{language.t("settings.general.group.behavior")}</h3>
+    <div className="settings-section">
+      <h3 className="settings-section-title">{language.t("settings.general.group.behavior")}</h3>
       <SettingsList>
         <AutoApprovePermissionsSetting />
 
@@ -313,10 +364,9 @@ export const SettingsGeneral: Component = () => {
       </SettingsList>
     </div>
   )
-
   const DesktopSection = () => (
-    <div class="settings-section">
-      <h3 class="settings-section-title">{language.t("settings.general.group.desktop")}</h3>
+    <div className="settings-section">
+      <h3 className="settings-section-title">{language.t("settings.general.group.desktop")}</h3>
       <SettingsList>
         <SettingsRow
           title={language.t("settings.general.row.pinchZoom.title")}
@@ -337,23 +387,20 @@ export const SettingsGeneral: Component = () => {
       </SettingsList>
     </div>
   )
-
   return (
     <>
       <SettingsPageHeader
         title={language.t("settings.nav.general")}
         description={language.t("settings.preferences.description")}
       />
-      <div class="settings-tab-body">
+      <div className="settings-tab-body">
         <GeneralSection />
         <BehaviorSection />
 
-        <Show when={desktop()}>
-          <DesktopSection />
-        </Show>
+        {desktop && <DesktopSection />}
 
-        <Show when={mobile()}>
-          <div class="settings-section">
+        {mobile() && (
+          <div className="settings-section">
             <SettingsList>
               <SettingsRow
                 title={language.t("settings.general.row.mobileTitlebarBottom.title")}
@@ -368,7 +415,7 @@ export const SettingsGeneral: Component = () => {
               </SettingsRow>
             </SettingsList>
           </div>
-        </Show>
+        )}
 
         <PluginSettingsSections page="general" />
       </div>

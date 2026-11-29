@@ -120,16 +120,13 @@
   },
   "devDependencies": {
     "@hona/strobe": "catalog:",
-    "@solidjs/meta": "catalog:",
     "@tsconfig/node22": "catalog:",
     "@types/bun": "catalog:",
     "@typescript/native": "catalog:",
-    "solid-js": "catalog:",
     "tailwindcss": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",
     "vite-plugin-icons-spritesheet": "3.0.1",
-    "vite-plugin-solid": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
     "@types/react": "catalog:",
@@ -137,22 +134,19 @@
     "@vitejs/plugin-react": "catalog:"
   },
   "dependencies": {
-    "@kitlangton/solid-motion": "0.2.2",
-    "@kobalte/core": "catalog:",
     "@aicraft/util": "workspace:*",
     "@pierre/diffs": "catalog:",
     "@pierre/highlights": "catalog:",
-    "@solid-primitives/event-listener": "catalog:",
-    "@solid-primitives/resize-observer": "catalog:",
     "fuzzysort": "catalog:",
     "katex": "0.18.11",
     "knobs": "npm:@kitlangton/knobs@0.4.0-next.22",
     "marked": "catalog:",
-    "solid-list": "catalog:",
-    "solid-sonner": "catalog:",
     "zustand": "catalog:",
     "immer": "catalog:",
-    "clsx": "catalog:"
+    "clsx": "catalog:",
+    "sonner": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:"
   },
   "peerDependencies": {
     "react": "catalog:",

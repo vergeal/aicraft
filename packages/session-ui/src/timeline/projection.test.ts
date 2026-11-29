@@ -1,3 +1,4 @@
+/** @jsxImportSource react */
 import { describe, expect, test } from "bun:test"
 import type {
   ModelRef,
@@ -5,7 +6,7 @@ import type {
   SessionMessageAssistantTool,
   SessionMessageInfo,
 } from "@aicraft/client/promise"
-import { createStore } from "solid-js/store"
+import { createStore } from "@aicraft/ui/react"
 import {
   createTimelineProjection,
   reasoningHeading,
@@ -15,101 +16,160 @@ import {
   type PartGroup,
 } from "./projection"
 import { timelinePresets } from "./detail"
-
-const context = (key: string, partIDs: string[], identity: { userMessageID?: string; messageID?: string } = {}) =>
+const context = (
+  key: string,
+  partIDs: string[],
+  identity: {
+    userMessageID?: string
+    messageID?: string
+  } = {},
+) =>
   new TimelineRow.AssistantPart({
     userMessageID: identity.userMessageID ?? "user-1",
     group: {
       key,
       type: "context",
-      refs: partIDs.map((partID) => ({ messageID: identity.messageID ?? "assistant-1", partID })),
+      refs: partIDs.map((partID) => ({
+        messageID: identity.messageID ?? "assistant-1",
+        partID,
+      })),
     } satisfies PartGroup,
     previousAssistantPart: false,
   })
-
 const patch = (key: string, partIDs: string[], userMessageID = "user-1") =>
   new TimelineRow.AssistantPart({
     userMessageID,
     group: {
       key,
       type: "commands",
-      refs: partIDs.map((partID) => ({ messageID: "assistant-1", partID })),
+      refs: partIDs.map((partID) => ({
+        messageID: "assistant-1",
+        partID,
+      })),
     } satisfies PartGroup,
     previousAssistantPart: false,
   })
-
 const part = (key: string, partID: string) =>
   new TimelineRow.AssistantPart({
     userMessageID: "user-1",
     group: {
       key,
       type: "part",
-      ref: { messageID: "assistant-1", partID },
+      ref: {
+        messageID: "assistant-1",
+        partID,
+      },
     } satisfies PartGroup,
     previousAssistantPart: false,
   })
-
-const user = (userMessageID = "user-1") => new TimelineRow.UserMessage({ userMessageID })
-
+const user = (userMessageID = "user-1") =>
+  new TimelineRow.UserMessage({
+    userMessageID,
+  })
 const diff = (files: string[], stats: TimelineRow.TurnDiffStat[] = []) =>
-  new TimelineRow.TurnDiff({ userMessageID: "user-1", messageID: "idle-1", from: "user-1", files, stats })
-
+  new TimelineRow.TurnDiff({
+    userMessageID: "user-1",
+    messageID: "idle-1",
+    from: "user-1",
+    files,
+    stats,
+  })
 const spaced = (spacing?: "tool" | "content") =>
   new TimelineRow.AssistantPart({
     userMessageID: "user-1",
-    group: { key: "part:a", type: "part", ref: { messageID: "assistant-1", partID: "a" } },
+    group: {
+      key: "part:a",
+      type: "part",
+      ref: {
+        messageID: "assistant-1",
+        partID: "a",
+      },
+    },
     previousAssistantPart: true,
     spacing,
   })
-
 const keys = (rows: TimelineRow.TimelineRow[]) => rows.map(TimelineRow.key)
-
 describe("Timeline.resolveContent", () => {
   const assistant = (content: SessionMessageAssistant["content"]): SessionMessageAssistant => ({
     id: "assistant",
     type: "assistant",
     agent: "build",
-    model: { id: "model", providerID: "provider" },
+    model: {
+      id: "model",
+      providerID: "provider",
+    },
     content,
-    time: { created: 0 },
+    time: {
+      created: 0,
+    },
   })
-
   const tool = (id: string): SessionMessageAssistantTool => ({
     id,
     type: "tool",
     name: "read",
-    state: { status: "running", input: {}, metadata: {} },
-    time: { created: 0 },
+    state: {
+      status: "running",
+      input: {},
+      metadata: {},
+    },
+    time: {
+      created: 0,
+    },
   })
-
   test("resolves interleaved ordinals and current store references", () => {
     const [store, setStore] = createStore({
       message: assistant([
-        { type: "text", text: "" },
-        { type: "reasoning", text: "", time: { created: 0 } },
+        {
+          type: "text",
+          text: "",
+        },
+        {
+          type: "reasoning",
+          text: "",
+          time: {
+            created: 0,
+          },
+        },
         tool("read"),
-        { type: "text", text: "answer" },
-        { type: "reasoning", text: "thought", time: { created: 0 } },
+        {
+          type: "text",
+          text: "answer",
+        },
+        {
+          type: "reasoning",
+          text: "thought",
+          time: {
+            created: 0,
+          },
+        },
       ]),
     })
-
     expect(Timeline.resolveContent(store.message, "assistant:text:0")).toBe(store.message.content[0])
     expect(Timeline.resolveContent(store.message, "assistant:reasoning:0")).toBe(store.message.content[1])
     expect(Timeline.resolveContent(store.message, "read")).toBe(store.message.content[2])
     expect(Timeline.resolveContent(store.message, "assistant:text:1")).toBe(store.message.content[3])
     expect(Timeline.resolveContent(store.message, "assistant:reasoning:1")).toBe(store.message.content[4])
     const original = store.message.content[3]
-    setStore("message", "content", 3, { type: "text", text: "updated" })
+    setStore("message", "content", 3, {
+      type: "text",
+      text: "updated",
+    })
     expect(Timeline.resolveContent(store.message, "assistant:text:1")).toBe(original)
-    expect(Timeline.resolveContent(store.message, "assistant:text:1")).toMatchObject({ text: "updated" })
-
-    setStore("message", "content", () => [{ type: "text" as const, text: "replacement" }, tool("replacement-tool")])
+    expect(Timeline.resolveContent(store.message, "assistant:text:1")).toMatchObject({
+      text: "updated",
+    })
+    setStore("message", "content", () => [
+      {
+        type: "text" as const,
+        text: "replacement",
+      },
+      tool("replacement-tool"),
+    ])
     expect(Timeline.resolveContent(store.message, "assistant:text:0")).toBe(store.message.content[0])
     expect(Timeline.resolveContent(store.message, "replacement-tool")).toBe(store.message.content[1])
     expect(Timeline.resolveContent(store.message, "read")).toBeUndefined()
     expect(Timeline.resolveContent(store.message, "assistant:text:1")).toBeUndefined()
   })
-
   test("stops reading as soon as the part is found", () => {
     const message = assistant([tool("first")])
     message.content.push({
@@ -121,7 +181,6 @@ describe("Timeline.resolveContent", () => {
     expect(Timeline.resolveContent(message, "first")).toBe(message.content[0])
   })
 })
-
 describe("reuseTimelineRows", () => {
   test.each([
     {
@@ -191,15 +250,31 @@ describe("reuseTimelineRows", () => {
       // A history prepend can regroup a page-boundary turn under its real user
       // message; the same parts must keep their identity across that move.
       name: "reuses context identity when the same parts move to another user message",
-      previous: [context("context:a", ["a", "b"], { userMessageID: "user-1" })],
-      rows: [context("context:b", ["b"], { userMessageID: "user-2" })],
+      previous: [
+        context("context:a", ["a", "b"], {
+          userMessageID: "user-1",
+        }),
+      ],
+      rows: [
+        context("context:b", ["b"], {
+          userMessageID: "user-2",
+        }),
+      ],
       expected: ["assistant-part:context:context:a"],
       reused: [],
     },
     {
       name: "does not reuse context identity across assistant messages",
-      previous: [context("context:assistant-1:a", ["a"], { messageID: "assistant-1" })],
-      rows: [context("context:assistant-2:a", ["a"], { messageID: "assistant-2" })],
+      previous: [
+        context("context:assistant-1:a", ["a"], {
+          messageID: "assistant-1",
+        }),
+      ],
+      rows: [
+        context("context:assistant-2:a", ["a"], {
+          messageID: "assistant-2",
+        }),
+      ],
       expected: ["assistant-part:context:context:assistant-2:a"],
       reused: [],
     },
@@ -246,30 +321,63 @@ describe("reuseTimelineRows", () => {
     },
   ])("$name", ({ previous, rows, expected, reused, replaced }) => {
     const result = reuseTimelineRows([...previous], [...rows])
-
     expect(keys(result)).toEqual([...expected])
     expect(new Set(keys(result)).size).toBe(result.length)
     reused.forEach(([resultIndex, previousIndex]) => expect(result[resultIndex]).toBe(previous[previousIndex]))
     replaced?.forEach(([resultIndex, previousIndex]) => expect(result[resultIndex]).not.toBe(previous[previousIndex]))
   })
 })
-
 describe("createTimelineProjection", () => {
   test("builds current message, parent, context, and row indexes", () => {
-    const selectedModel = { id: "selected", providerID: "provider" } satisfies ModelRef
-    const assistantModel = { id: "assistant", providerID: "provider", variant: "fast" } satisfies ModelRef
-
+    const selectedModel = {
+      id: "selected",
+      providerID: "provider",
+    } satisfies ModelRef
+    const assistantModel = {
+      id: "assistant",
+      providerID: "provider",
+      variant: "fast",
+    } satisfies ModelRef
     const messages = [
-      { id: "agent", type: "agent-switched", agent: "explore", time: { created: 1 } },
-      { id: "model", type: "model-switched", model: selectedModel, time: { created: 2 } },
-      { id: "user-1", type: "user", text: "first", time: { created: 3 } },
+      {
+        id: "agent",
+        type: "agent-switched",
+        agent: "explore",
+        time: {
+          created: 1,
+        },
+      },
+      {
+        id: "model",
+        type: "model-switched",
+        model: selectedModel,
+        time: {
+          created: 2,
+        },
+      },
+      {
+        id: "user-1",
+        type: "user",
+        text: "first",
+        time: {
+          created: 3,
+        },
+      },
       {
         id: "assistant-1",
         type: "assistant",
         agent: "build",
         model: assistantModel,
-        content: [{ type: "text", text: "answer" }],
-        time: { created: 4, completed: 5 },
+        content: [
+          {
+            type: "text",
+            text: "answer",
+          },
+        ],
+        time: {
+          created: 4,
+          completed: 5,
+        },
       },
       {
         id: "user-2",
@@ -277,112 +385,202 @@ describe("createTimelineProjection", () => {
         text: "second",
         metadata: {
           agent: "review",
-          model: { modelID: "override", providerID: "custom", variant: "precise" },
+          model: {
+            modelID: "override",
+            providerID: "custom",
+            variant: "precise",
+          },
         },
-        time: { created: 6 },
+        time: {
+          created: 6,
+        },
       },
     ] satisfies SessionMessageInfo[]
-
     const result = createTimelineProjection({
       sessionMessages: messages,
-      status: { type: "busy" },
+      status: {
+        type: "busy",
+      },
       reasoningMode: "full",
     })
-
     expect(result.activeMessageID).toBe("user-2")
     expect(result.messageByID).toBe(result.sessionMessageByID)
     expect(result.sessionMessageByID.get("assistant-1")).toBe(messages[3])
     expect(result.assistantMessagesByParent.get("user-1")?.map((message) => message.id)).toEqual(["assistant-1"])
     expect(result.assistantMessagesByParent.has("user-2")).toBe(false)
-    expect(result.userContextByID.get("user-1")).toEqual({ agent: "build", model: assistantModel })
+    expect(result.userContextByID.get("user-1")).toEqual({
+      agent: "build",
+      model: assistantModel,
+    })
     expect(result.userContextByID.get("user-2")).toEqual({
       agent: "review",
-      model: { id: "override", providerID: "custom", variant: "precise" },
+      model: {
+        id: "override",
+        providerID: "custom",
+        variant: "precise",
+      },
     })
     expect(result.messageRowIndex.get("user-1")).toBe(0)
     expect(result.messageLastRowIndex.get("user-1")).toBe(3)
     expect(result.lastAssistantGroupKey.get("user-1")).toBe("part:assistant-1:assistant-1:text:0")
     expect(result.rowByKey.get("user-message:user-1")).toBe(result.rows[2])
   })
-
   test("indexes the agent and model each prompt's predecessor chose, ignoring later switches in its turn", () => {
-    const first = { id: "first", providerID: "provider" } satisfies ModelRef
-    const second = { id: "second", providerID: "provider", variant: "high" } satisfies ModelRef
-
+    const first = {
+      id: "first",
+      providerID: "provider",
+    } satisfies ModelRef
+    const second = {
+      id: "second",
+      providerID: "provider",
+      variant: "high",
+    } satisfies ModelRef
     const messages = [
-      { id: "user-1", type: "user", text: "first", time: { created: 1 } },
+      {
+        id: "user-1",
+        type: "user",
+        text: "first",
+        time: {
+          created: 1,
+        },
+      },
       {
         id: "assistant-1",
         type: "assistant",
         agent: "build",
         model: first,
-        content: [{ type: "text", text: "answer" }],
-        time: { created: 2, completed: 3 },
+        content: [
+          {
+            type: "text",
+            text: "answer",
+          },
+        ],
+        time: {
+          created: 2,
+          completed: 3,
+        },
       },
       // A steer's selection reconfigures the running turn before the steer is delivered.
-      { id: "model", type: "model-switched", model: second, time: { created: 4 } },
+      {
+        id: "model",
+        type: "model-switched",
+        model: second,
+        time: {
+          created: 4,
+        },
+      },
       {
         id: "assistant-2",
         type: "assistant",
         agent: "build",
         model: second,
-        content: [{ type: "text", text: "more" }],
-        time: { created: 5, completed: 6 },
+        content: [
+          {
+            type: "text",
+            text: "more",
+          },
+        ],
+        time: {
+          created: 5,
+          completed: 6,
+        },
       },
       {
         id: "user-2",
         type: "user",
         text: "steer",
-        metadata: { agent: "build", model: { modelID: "second", providerID: "provider", variant: "high" } },
-        time: { created: 7 },
+        metadata: {
+          agent: "build",
+          model: {
+            modelID: "second",
+            providerID: "provider",
+            variant: "high",
+          },
+        },
+        time: {
+          created: 7,
+        },
       },
       {
         id: "user-3",
         type: "user",
         text: "another steer",
-        metadata: { agent: "plan", model: { modelID: "second", providerID: "provider", variant: "high" } },
-        time: { created: 8 },
+        metadata: {
+          agent: "plan",
+          model: {
+            modelID: "second",
+            providerID: "provider",
+            variant: "high",
+          },
+        },
+        time: {
+          created: 8,
+        },
       },
     ] satisfies SessionMessageInfo[]
-
     const result = createTimelineProjection({
       sessionMessages: messages,
-      status: { type: "busy" },
+      status: {
+        type: "busy",
+      },
       reasoningMode: "full",
     })
-
     expect(result.previousSelectionByID.has("user-1")).toBe(false)
     // Without metadata, the first prompt chose what its first reply ran with, not the switch a later steer made.
-    expect(result.previousSelectionByID.get("user-2")).toEqual({ agent: "build", model: first })
-    expect(result.previousSelectionByID.get("user-3")).toEqual({ agent: "build", model: second })
+    expect(result.previousSelectionByID.get("user-2")).toEqual({
+      agent: "build",
+      model: first,
+    })
+    expect(result.previousSelectionByID.get("user-3")).toEqual({
+      agent: "build",
+      model: second,
+    })
   })
-
   test("reuses a stable projected row array", () => {
     const messages = [
-      { id: "user-1", type: "user", text: "first", time: { created: 1 } },
+      {
+        id: "user-1",
+        type: "user",
+        text: "first",
+        time: {
+          created: 1,
+        },
+      },
       {
         id: "assistant-1",
         type: "assistant",
         agent: "build",
-        model: { id: "model", providerID: "provider" },
-        content: [{ type: "text", text: "answer" }],
-        time: { created: 2, completed: 3 },
+        model: {
+          id: "model",
+          providerID: "provider",
+        },
+        content: [
+          {
+            type: "text",
+            text: "answer",
+          },
+        ],
+        time: {
+          created: 2,
+          completed: 3,
+        },
       },
     ] satisfies SessionMessageInfo[]
-
     const first = createTimelineProjection({
       sessionMessages: messages,
-      status: { type: "idle" },
+      status: {
+        type: "idle",
+      },
       reasoningMode: "full",
     })
-
     const second = createTimelineProjection({
       sessionMessages: messages,
-      status: { type: "idle" },
+      status: {
+        type: "idle",
+      },
       reasoningMode: "full",
       previousRows: first.rows,
     })
-
     expect(second.rows).toBe(first.rows)
     expect(second.rows[0]).toBe(first.rows[0])
     expect(second.rows[1]).toBe(first.rows[1])
@@ -392,114 +590,197 @@ describe("createTimelineProjection", () => {
   const hiddenShellRows = (state: SessionMessageAssistantTool["state"]) =>
     createTimelineProjection({
       sessionMessages: [
-        { id: "user-1", type: "user", text: "run it", time: { created: 1 } },
+        {
+          id: "user-1",
+          type: "user",
+          text: "run it",
+          time: {
+            created: 1,
+          },
+        },
         {
           id: "assistant-1",
           type: "assistant",
           agent: "build",
-          model: { id: "model", providerID: "provider" },
-          content: [{ id: "shell-1", type: "tool", name: "shell", state, time: { created: 2 } }],
-          time: { created: 2, completed: 3 },
+          model: {
+            id: "model",
+            providerID: "provider",
+          },
+          content: [
+            {
+              id: "shell-1",
+              type: "tool",
+              name: "shell",
+              state,
+              time: {
+                created: 2,
+              },
+            },
+          ],
+          time: {
+            created: 2,
+            completed: 3,
+          },
         },
       ] satisfies SessionMessageInfo[],
-      status: { type: "idle" },
+      status: {
+        type: "idle",
+      },
       reasoningMode: "full",
       timelineDetail: timelinePresets.find((preset) => preset.id === "quiet")!.value,
     })
-
   test("skips a hidden shell that failed with an error status", () => {
     // The row renderer hides a hidden shell unconditionally, failures included, so the projection must not emit it.
     expect(
       keys(
         hiddenShellRows({
           status: "error",
-          input: { command: "false" },
-          error: { type: "ToolError", message: "exit 1" },
+          input: {
+            command: "false",
+          },
+          error: {
+            type: "ToolError",
+            message: "exit 1",
+          },
         }).rows,
       ),
     ).toEqual(["user-message:user-1"])
   })
-
   test("skips a hidden shell that finished with a non-zero exit", () => {
     expect(
       keys(
         hiddenShellRows({
           status: "completed",
-          input: { command: "false" },
-          content: [{ type: "text", text: "" }],
-          metadata: { exit: 1 },
+          input: {
+            command: "false",
+          },
+          content: [
+            {
+              type: "text",
+              text: "",
+            },
+          ],
+          metadata: {
+            exit: 1,
+          },
         }).rows,
       ),
     ).toEqual(["user-message:user-1"])
   })
-
   test("keeps a failed shell when its placement is visible", () => {
     const messages = [
-      { id: "user-1", type: "user", text: "run it", time: { created: 1 } },
+      {
+        id: "user-1",
+        type: "user",
+        text: "run it",
+        time: {
+          created: 1,
+        },
+      },
       {
         id: "assistant-1",
         type: "assistant",
         agent: "build",
-        model: { id: "model", providerID: "provider" },
+        model: {
+          id: "model",
+          providerID: "provider",
+        },
         content: [
           {
             id: "shell-1",
             type: "tool",
             name: "shell",
-            state: { status: "error", input: { command: "false" }, error: { type: "ToolError", message: "exit 1" } },
-            time: { created: 2 },
+            state: {
+              status: "error",
+              input: {
+                command: "false",
+              },
+              error: {
+                type: "ToolError",
+                message: "exit 1",
+              },
+            },
+            time: {
+              created: 2,
+            },
           },
         ],
-        time: { created: 2, completed: 3 },
+        time: {
+          created: 2,
+          completed: 3,
+        },
       },
     ] satisfies SessionMessageInfo[]
-
     const result = createTimelineProjection({
       sessionMessages: messages,
-      status: { type: "idle" },
+      status: {
+        type: "idle",
+      },
       reasoningMode: "full",
       timelineDetail: timelinePresets.find((preset) => preset.id === "everything")!.value,
     })
-
     const refs = result.rows.flatMap((row) =>
       row._tag === "AssistantPart" ? (row.group.type === "part" ? [row.group.ref] : [...row.group.refs]) : [],
     )
-    expect(refs).toContainEqual({ messageID: "assistant-1", partID: "shell-1" })
+    expect(refs).toContainEqual({
+      messageID: "assistant-1",
+      partID: "shell-1",
+    })
   })
-
   test("indexes a leading partial assistant turn under its projected turn ID", () => {
     const messages = [
       {
         id: "assistant-1",
         type: "assistant",
         agent: "build",
-        model: { id: "model", providerID: "provider" },
-        content: [{ type: "text", text: "partial answer" }],
-        time: { created: 2, completed: 3 },
+        model: {
+          id: "model",
+          providerID: "provider",
+        },
+        content: [
+          {
+            type: "text",
+            text: "partial answer",
+          },
+        ],
+        time: {
+          created: 2,
+          completed: 3,
+        },
       },
       {
         id: "assistant-2",
         type: "assistant",
         agent: "build",
-        model: { id: "model", providerID: "provider" },
-        content: [{ type: "text", text: "final answer" }],
-        time: { created: 4, completed: 5 },
+        model: {
+          id: "model",
+          providerID: "provider",
+        },
+        content: [
+          {
+            type: "text",
+            text: "final answer",
+          },
+        ],
+        time: {
+          created: 4,
+          completed: 5,
+        },
       },
     ] satisfies SessionMessageInfo[]
-
     const result = createTimelineProjection({
       sessionMessages: messages,
-      status: { type: "idle" },
+      status: {
+        type: "idle",
+      },
       reasoningMode: "full",
     })
-
     expect(result.assistantMessagesByParent.get("assistant-1")?.map((message) => message.id)).toEqual([
       "assistant-1",
       "assistant-2",
     ])
   })
 })
-
 describe("reasoningHeading", () => {
   test("returns the most recent thinking summary heading as sections stream in", () => {
     const sections = [
@@ -507,27 +788,23 @@ describe("reasoningHeading", () => {
       "**Analyzing Reading Recommendations**\nI'm currently dissecting whether Luke Parker should read the *Throne of Glass* series.",
       "**Constructing Reader Tools**\nI'm now building out interactive tools.",
     ]
-
     expect(reasoningHeading(sections[0])).toBe("Designing Interactive Experience")
     expect(reasoningHeading(sections.slice(0, 2).join("\n\n"))).toBe("Analyzing Reading Recommendations")
     expect(reasoningHeading(sections.join("\n\n"))).toBe("Constructing Reader Tools")
   })
-
   test("keeps the previous heading while the next bold heading is still streaming", () => {
     const text = [
       "**Designing Interactive Experience**\nI'm focusing on crafting a fun, tactile, and interactive visual toy.",
       "**Analyzing Reading",
     ].join("\n\n")
-
     expect(reasoningHeading(text)).toBe("Designing Interactive Experience")
   })
-
   test("returns the latest heading across markdown heading styles and ignores inline bold spans", () => {
     expect(reasoningHeading("## First step\n\nDetails.\n\n## Second step\n\nMore details.")).toBe("Second step")
     expect(reasoningHeading("<h2>First step</h2>\n<p>Body</p>\n<h3>Second step</h3>")).toBe("Second step")
     expect(reasoningHeading("First step\n===\n\nSecond step\n---")).toBe("Second step")
-    expect(
-      reasoningHeading("**Designing Interactive Experience**\n\n**Note** that this line ends with **bold**"),
-    ).toBe("Designing Interactive Experience")
+    expect(reasoningHeading("**Designing Interactive Experience**\n\n**Note** that this line ends with **bold**")).toBe(
+      "Designing Interactive Experience",
+    )
   })
 })

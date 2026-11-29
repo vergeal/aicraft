@@ -1,9 +1,10 @@
+/** @jsxImportSource react */
 import { createPromptProjectController } from "@/new-session/project/selector"
 import { useNewSessionLocationPicker } from "@/new-session/location/picker"
 import { useTabs, type DraftTab } from "@/shell/tabs/tabs"
 import { useLayout } from "@/shell/state/layout"
-import { useSearchParams } from "@solidjs/router"
-import { createEffect, createMemo, createResource, on, untrack } from "solid-js"
+import { useSearchParams } from "react-router"
+import { useEffect, useMemo } from "react"
 import { createComposerModel } from "@/composer/model"
 import { useComposerCommands } from "@/composer/commands"
 import { createNewSessionComposerAdapter, createNewSessionStartStore } from "./composer-adapter"
@@ -14,34 +15,38 @@ import { createDraftMcpControls } from "./mcp"
 
 /** The draft-only Session page. Submitting promotes the draft into a real Session. */
 export default function NewSessionPage(props: { draftId: string }) {
-  const [search, setSearch] = useSearchParams<{ draftId?: string; prompt?: string }>()
+  const [search, setSearch] = useSearchParams<{
+    draftId?: string
+    prompt?: string
+  }>()
   const tabs = useTabs()
   const layout = useLayout()
-
-  const draftId = () => search.draftId ?? props.draftId
-  const draftTab = createMemo(() =>
-    tabs.store.find((tab): tab is DraftTab => tab.type === "draft" && tab.draftID === draftId()),
+  const draftTab = useMemo(
+    () => tabs.store.find((tab): tab is DraftTab => tab.type === "draft" && tab.draftID === draftId),
+    [],
   )
-
   const workspace = createNewSessionWorkspaceController({
-    selectedWorktree: () => draftTab()?.worktree,
-    selectedBranch: () => draftTab()?.branch,
+    selectedWorktree: () => draftTab?.worktree,
+    selectedBranch: () => draftTab?.branch,
     setSelectedWorktree: (worktree) => {
-      if (draftId()) tabs.updateDraft(draftId(), { worktree })
+      if (draftId)
+        tabs.updateDraft(draftId, {
+          worktree,
+        })
     },
     setSelectedBranch: (branch) => {
-      if (draftId()) tabs.updateDraft(draftId(), { branch })
+      if (draftId)
+        tabs.updateDraft(draftId, {
+          branch,
+        })
     },
   })
-
   const start = tabs.state(tabs.draft(props.draftId), "new-session-start", createNewSessionStartStore)
-
   const mcp = createDraftMcpControls({
     draftID: props.draftId,
     worktree: workspace.selection.value,
     preparing: () => start.view().preparingMcp,
   })
-
   const composer = createNewSessionComposerAdapter({
     draftID: props.draftId,
     worktree: workspace.selection.value,
@@ -50,13 +55,18 @@ export default function NewSessionPage(props: { draftId: string }) {
     mcp,
     start,
   })
-
   const model = createComposerModel(composer.adapter)
-  useComposerCommands({ model: composer.model })
-
-  const project = createPromptProjectController({ controls: composer.project })
-  const location = useNewSessionLocationPicker({ project, workspace, onDone: model.restoreFocus })
-
+  useComposerCommands({
+    model: composer.model,
+  })
+  const project = createPromptProjectController({
+    controls: composer.project,
+  })
+  const location = useNewSessionLocationPicker({
+    project,
+    workspace,
+    onDone: model.restoreFocus,
+  })
   useNewSessionCommands({
     restoreFocus: model.restoreFocus,
     project: {
@@ -70,7 +80,7 @@ export default function NewSessionPage(props: { draftId: string }) {
   })
   // Focus once the draft loads. restoreFocus reads the stored cursor, so tracking it here would reapply
   // a stale cursor a frame after every key-up and yank the caret from a key pressed in that frame.
-  createEffect(
+  useEffect(
     on(composer.ready, (ready) => {
       if (!ready) return
 
@@ -79,27 +89,37 @@ export default function NewSessionPage(props: { draftId: string }) {
       else model.restoreFocus()
     }),
   )
-  createEffect(() => {
+  useEffect(() => {
     if (!composer.ready()) return
-    untrack(() => {
+    ;(() => {
       const text = search.prompt
-
       if (!text) return
-      composer.adapter.state.set([{ type: "text", content: text, start: 0, end: text.length }], text.length)
-      setSearch({ ...search, prompt: undefined })
-    })
-  })
+      composer.adapter.state.set(
+        [
+          {
+            type: "text",
+            content: text,
+            start: 0,
+            end: text.length,
+          },
+        ],
+        text.length,
+      )
+      setSearch({
+        ...search,
+        prompt: undefined,
+      })
+    })()
+  }, [])
   const ready = Promise.resolve()
-
   const [suspendUntilPromptReady] = createResource(
     () => composer.ready.promise ?? ready,
     (promise) => promise.then(() => true),
   )
-
   return (
-    <div class="relative size-full overflow-hidden flex flex-col">
+    <div className="relative size-full overflow-hidden flex flex-col">
       {suspendUntilPromptReady()}
-      <div class="flex-1 min-h-0 flex flex-col gap-2 ps-0 pe-[var(--shell-inline-inset,8px)] pb-[var(--shell-bottom-inset,8px)] pt-[var(--shell-top-inset,8px)]">
+      <div className="flex-1 min-h-0 flex flex-col gap-2 ps-0 pe-[var(--shell-inline-inset,8px)] pb-[var(--shell-bottom-inset,8px)] pt-[var(--shell-top-inset,8px)]">
         <NewSessionView composer={model} project={project} workspace={workspace} location={location} />
       </div>
     </div>

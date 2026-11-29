@@ -1,10 +1,11 @@
+/** @jsxImportSource react */
+import { clsx } from "clsx"
 import { Icon } from "@aicraft/ui/icon"
 import type { IconName } from "@aicraft/ui/icons/catalog"
 import { TextShimmer } from "@aicraft/ui/text-shimmer"
-import { Show, createEffect, createSignal, onCleanup } from "solid-js"
+import { useEffect } from "react"
 import { useLanguage } from "@/runtime/i18n/language"
 import { formatWorkingDuration, type WorkingStep } from "./working-step"
-
 const stepIcons: Record<WorkingStep["kind"], IconName> = {
   thinking: "outline-brain",
   command: "outline-console",
@@ -22,34 +23,32 @@ const stepIcons: Record<WorkingStep["kind"], IconName> = {
 // The activity feed shares one disclosure state, so an expanded step stays expanded while the turn
 // streams and clicking any expandable step opens or closes all of them at once.
 const [activityExpanded, setActivityExpanded] = createSignal(false)
-
 export function SessionWorkingHeader(props: { started: number }) {
   const language = useLanguage()
   const [now, setNow] = createSignal(Date.now())
-
-  createEffect(() => {
+  useEffect(() => {
     setNow(Date.now())
     const timer = window.setInterval(() => setNow(Date.now()), 1000)
-    onCleanup(() => window.clearInterval(timer))
-  })
-
-  const elapsed = () => Math.max(0, now() - props.started)
+    useEffect(() => {
+      return () => window.clearInterval(timer)
+    }, [])
+  }, [])
+  const elapsed = () => Math.max(0, now - props.started)
   const showDuration = () => elapsed() >= 1000
-
   return (
-    <div data-component="session-working" role="status" class="min-w-0 w-full">
-      <div class="flex items-center gap-1.5 whitespace-nowrap text-[15px] leading-text-base text-v2-text-text-faint">
+    <div data-component="session-working" role="status" className="min-w-0 w-full">
+      <div className="flex items-center gap-1.5 whitespace-nowrap text-[15px] leading-text-base text-v2-text-text-faint">
         <TextShimmer
           text={showDuration() ? language.t("session.working.for") : language.t("session.timeline.working")}
           active
         />
-        <Show when={showDuration()}>
-          <span data-slot="session-working-duration" class="tabular-nums">
+        {showDuration() && (
+          <span data-slot="session-working-duration" className="tabular-nums">
             {formatWorkingDuration(elapsed())}
           </span>
-        </Show>
+        )}
       </div>
-      <div data-slot="session-working-divider" class="mt-2 w-full border-t border-v2-border-border-muted" />
+      <div data-slot="session-working-divider" className="mt-2 w-full border-t border-v2-border-border-muted" />
     </div>
   )
 }
@@ -72,7 +71,6 @@ export function SessionWorkedHeader(props: {
 export function SessionInterruptedHeader(props: { started: number; completed: number }) {
   return <SettledHeader state="interrupted" started={props.started} completed={props.completed} />
 }
-
 function SettledHeader(props: {
   state: "worked" | "interrupted"
   started: number
@@ -97,72 +95,73 @@ function SettledHeader(props: {
   const content = () => (
     <>
       <span>{label()}</span>
-      <Show when={showDuration()}>
-        <span data-slot={`session-${props.state}-duration`} class="tabular-nums">
+      {showDuration() && (
+        <span data-slot={`session-${props.state}-duration`} className="tabular-nums">
           {formatWorkingDuration(duration())}
         </span>
-      </Show>
-      <Show when={props.expandable}>
-        <span class="ms-auto shrink-0 text-v2-icon-icon-muted">
+      )}
+      {props.expandable && (
+        <span className="ms-auto shrink-0 text-v2-icon-icon-muted">
           <Icon
             name="chevron-down"
             size="small"
-            class={`transition-transform ${props.expanded ? "" : "-rotate-90 rtl:rotate-90"}`}
+            className={`transition-transform ${props.expanded ? "" : "-rotate-90 rtl:rotate-90"}`}
           />
         </span>
-      </Show>
+      )}
     </>
   )
   const row = () => (
-    <div class="flex min-w-0 w-full items-center gap-1.5 whitespace-nowrap text-[15px] leading-text-base text-v2-text-text-faint">
+    <div className="flex min-w-0 w-full items-center gap-1.5 whitespace-nowrap text-[15px] leading-text-base text-v2-text-text-faint">
       {content()}
     </div>
   )
-
   return (
-    <div data-component={`session-${props.state}`} role="status" class="min-w-0 w-full">
-      <Show when={props.expandable} fallback={row()}>
+    <div data-component={`session-${props.state}`} role="status" className="min-w-0 w-full">
+      {props.expandable ? (
         <button
           type="button"
-          class="flex min-w-0 w-full items-center gap-1.5 text-start focus-visible:outline-none focus-visible:[box-shadow:inset_0_0_0_1px_var(--v2-border-border-focus)]"
+          className="flex min-w-0 w-full items-center gap-1.5 text-start focus-visible:outline-none focus-visible:[box-shadow:inset_0_0_0_1px_var(--v2-border-border-focus)]"
           aria-expanded={props.expanded}
           aria-label={language.t(props.expanded ? "session.worked.collapse" : "session.worked.expand")}
           onClick={() => props.onToggle?.()}
         >
           {row()}
         </button>
-      </Show>
-      <div data-slot={`session-${props.state}-divider`} class="mt-2 w-full border-t border-v2-border-border-muted" />
+      ) : (
+        row()
+      )}
+      <div
+        data-slot={`session-${props.state}-divider`}
+        className="mt-2 w-full border-t border-v2-border-border-muted"
+      />
     </div>
   )
 }
-
 export function SessionAssistantActivity(props: { step?: WorkingStep; onOpenFile: (path: string) => void }) {
-  return <Show when={props.step}>{(step) => <WorkingStepRow step={step()} onOpenFile={props.onOpenFile} />}</Show>
+  return props.step && <WorkingStepRow step={props.step} onOpenFile={props.onOpenFile} />
 }
-
 function WorkingStepRow(props: { step: WorkingStep; onOpenFile: (path: string) => void }) {
   return (
     <div
       data-component="session-assistant-activity"
       data-state={props.step.running ? "running" : "completed"}
-      class="flex min-w-0 items-start gap-2 pb-2 pt-1 ps-0.5 text-[15px] leading-text-base text-v2-text-text-muted"
+      className="flex min-w-0 items-start gap-2 pb-2 pt-1 ps-0.5 text-[15px] leading-text-base text-v2-text-text-muted"
     >
       {/* The icon centers on the label's line box. Its own size changes with the icon set, so a fixed
           margin cannot hold it in place; the line-height box does. */}
-      <span class="flex h-[var(--line-height-base)] shrink-0 items-center">
+      <span className="flex h-[var(--line-height-base)] shrink-0 items-center">
         <Icon
           name={stepIcons[props.step.kind]}
           size="small"
           data-state={props.step.running ? "running" : "completed"}
-          class="text-v2-icon-icon-muted data-[state=running]:text-v2-icon-icon-accent"
+          className="text-v2-icon-icon-muted data-[state=running]:text-v2-icon-icon-accent"
         />
       </span>
       <WorkingStepText step={props.step} onOpenFile={props.onOpenFile} />
     </div>
   )
 }
-
 function WorkingStepText(props: { step: WorkingStep; onOpenFile: (path: string) => void }) {
   const language = useLanguage()
   const label = () => {
@@ -193,83 +192,79 @@ function WorkingStepText(props: { step: WorkingStep; onOpenFile: (path: string) 
         return props.step.label ?? "tool"
     }
   }
-
   const expandable = () => !!props.step.detail && (props.step.kind === "command" || props.step.kind === "thinking")
-
-  const content = () => (
-    <Show when={props.step.running} fallback={<span>{label()}</span>}>
-      <TextShimmer text={label()} active />
-    </Show>
-  )
-
+  const content = () => (props.step.running ? <TextShimmer text={label()} active /> : <span>{label()}</span>)
   return (
-    <span class="flex min-w-0 flex-1 flex-col">
-      <span class="flex min-w-0 items-center gap-1.5">
-        <Show when={expandable()} fallback={content()}>
+    <span className="flex min-w-0 flex-1 flex-col">
+      <span className="flex min-w-0 items-center gap-1.5">
+        {expandable() ? (
           <button
             type="button"
             data-slot="session-working-activity-label"
-            aria-expanded={activityExpanded()}
-            class="min-w-0 rounded text-start hover:text-v2-text-text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-v2-border-border-focus"
+            aria-expanded={activityExpanded}
+            className="min-w-0 rounded text-start hover:text-v2-text-text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-v2-border-border-focus"
             onClick={() => setActivityExpanded((value) => !value)}
           >
             {content()}
           </button>
-        </Show>
-        <Show when={props.step.file && props.step.path}>
-          <a
-            data-slot="session-working-file"
-            href={props.step.path}
-            class="min-w-0 truncate text-v2-text-text-base underline decoration-v2-border-border-strong underline-offset-2 hover:decoration-current focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-v2-border-border-focus"
-            onClick={(event) => {
-              event.preventDefault()
-              if (props.step.path) props.onOpenFile(props.step.path)
-            }}
-          >
-            {props.step.file}
-          </a>
-          <Show when={props.step.extraFiles}>
-            {(count) => <span class="shrink-0 text-v2-text-text-faint">+{count()}</span>}
-          </Show>
-        </Show>
-        <Show when={expandable()}>
+        ) : (
+          content()
+        )}
+        {props.step.file && props.step.path && (
+          <>
+            <a
+              data-slot="session-working-file"
+              href={props.step.path}
+              className="min-w-0 truncate text-v2-text-text-base underline decoration-v2-border-border-strong underline-offset-2 hover:decoration-current focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-v2-border-border-focus"
+              onClick={(event) => {
+                event.preventDefault()
+                if (props.step.path) props.onOpenFile(props.step.path)
+              }}
+            >
+              {props.step.file}
+            </a>
+            {props.step.extraFiles && (
+              <span className="shrink-0 text-v2-text-text-faint">+{props.step.extraFiles}</span>
+            )}
+          </>
+        )}
+        {expandable() && (
           <button
             type="button"
             data-slot="session-working-activity-toggle"
-            aria-expanded={activityExpanded()}
+            aria-expanded={activityExpanded}
             aria-label={props.step.detail}
-            class="shrink-0 rounded p-0.5 text-v2-icon-icon-muted hover:text-v2-text-text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-v2-border-border-focus"
+            className="shrink-0 rounded p-0.5 text-v2-icon-icon-muted hover:text-v2-text-text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-v2-border-border-focus"
             onClick={() => setActivityExpanded((value) => !value)}
           >
             <Icon
               name="chevron-down"
               size="small"
-              class="transition-transform"
-              classList={{ "-rotate-90 rtl:rotate-90": !activityExpanded() }}
+              className="transition-transform"
+              className={clsx({
+                "-rotate-90 rtl:rotate-90": !activityExpanded,
+              })}
             />
           </button>
-        </Show>
+        )}
       </span>
-      <Show when={activityExpanded() && expandable()}>
-        <Show
-          when={props.step.kind === "command"}
-          fallback={
-            <div
-              data-slot="session-working-thinking-detail"
-              class="mt-1 max-w-full whitespace-pre-wrap [overflow-wrap:anywhere] text-[13px] leading-text-base text-v2-text-text-faint"
-            >
-              {props.step.detail}
-            </div>
-          }
-        >
+      {activityExpanded &&
+        expandable() &&
+        (props.step.kind === "command" ? (
           <code
             data-slot="session-working-command-detail"
-            class="mt-1 block max-w-full whitespace-pre-wrap [overflow-wrap:anywhere] font-mono text-[13px] font-[400] leading-text-base tracking-[-0.04px] text-v2-text-text-faint"
+            className="mt-1 block max-w-full whitespace-pre-wrap [overflow-wrap:anywhere] font-mono text-[13px] font-[400] leading-text-base tracking-[-0.04px] text-v2-text-text-faint"
           >
             {props.step.detail}
           </code>
-        </Show>
-      </Show>
+        ) : (
+          <div
+            data-slot="session-working-thinking-detail"
+            className="mt-1 max-w-full whitespace-pre-wrap [overflow-wrap:anywhere] text-[13px] leading-text-base text-v2-text-text-faint"
+          >
+            {props.step.detail}
+          </div>
+        ))}
     </span>
   )
 }

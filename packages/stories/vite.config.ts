@@ -3,7 +3,7 @@ import path from "node:path"
 import { fileURLToPath } from "node:url"
 import tailwindcss from "@tailwindcss/vite"
 import { defineConfig, searchForWorkspaceRoot } from "vite"
-import solid from "vite-plugin-solid"
+import react from "@vitejs/plugin-react"
 import { storyIndex } from "./src/index-plugin"
 
 // Serves one story at a time for the component tests, the way Storybook's iframe did, without Storybook. The app's
@@ -32,7 +32,7 @@ const componentTestModules = readdirSync(packages)
 const entry = (file: string) => path.relative(here, file).replaceAll("\\", "/")
 
 export default defineConfig({
-  plugins: [solid(), tailwindcss(), storyIndex(roots)],
+  plugins: [react(), tailwindcss(), storyIndex(roots)],
   publicDir: path.resolve(packages, "app/public"),
   optimizeDeps: {
     // Vite finds a dependency on its first import and reloads every open page, which would abort a component test
@@ -45,10 +45,9 @@ export default defineConfig({
     ],
   },
   resolve: {
-    dedupe: ["solid-js", "solid-js/web", "@solidjs/meta", "@tanstack/solid-query"],
+    dedupe: ["react", "react-dom", "@tanstack/react-query"],
     // Stories render without a server, router or project: these modules give them fixed data instead.
     alias: [
-      { find: "@solidjs/router", replacement: path.resolve(mocks, "solid-router.tsx") },
       { find: /^@\/providers\/models\/selection$/, replacement: path.resolve(mocks, "app/context/local.ts") },
       { find: /^@\/workspaces\/files\/model$/, replacement: path.resolve(mocks, "app/context/file.ts") },
       { find: /^@\/shell\/state\/layout$/, replacement: path.resolve(mocks, "app/context/layout.ts") },

@@ -1,40 +1,35 @@
-import { type ComponentProps, splitProps } from "solid-js"
-
+/** @jsxImportSource react */
+import { clsx } from "clsx"
+import { ComponentProps } from "react"
 export interface DockTrayProps extends ComponentProps<"div"> {
   attach?: "none" | "top"
 }
-
-export function DockShell(props: ComponentProps<"div">) {
-  const [split, rest] = splitProps(props, ["children", "class", "classList"])
-
+export function DockShell({ children, className, classList, ...rest }: ComponentProps<"div">) {
   return (
     <div
       {...rest}
       data-dock-surface="shell"
-      classList={{
-        ...split.classList,
-        [split.class ?? ""]: !!split.class,
-      }}
+      className={clsx({
+        ...classList,
+        [className ?? ""]: !!className,
+      })}
     >
-      {split.children}
+      {children}
     </div>
   )
 }
-
-export function DockTray(props: DockTrayProps) {
-  const [split, rest] = splitProps(props, ["attach", "children", "class", "classList"])
-
+export function DockTray({ attach, children, className, classList, ...rest }: DockTrayProps) {
   return (
     <div
       {...rest}
       data-dock-surface="tray"
-      data-dock-attach={split.attach || "none"}
-      classList={{
-        ...split.classList,
-        [split.class ?? ""]: !!split.class,
-      }}
+      data-dock-attach={attach || "none"}
+      className={clsx({
+        ...classList,
+        [className ?? ""]: !!className,
+      })}
     >
-      {split.children}
+      {children}
     </div>
   )
 }

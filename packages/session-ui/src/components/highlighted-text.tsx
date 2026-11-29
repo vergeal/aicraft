@@ -1,4 +1,5 @@
-import { For, Show, createEffect, createMemo, onCleanup } from "solid-js"
+/** @jsxImportSource react */
+import { useEffect, useMemo } from "react"
 import type { PromptAgentAttachment, PromptAttachment, PromptSkillAttachment } from "@aicraft/client/promise"
 import { linkSegments } from "./link-segments"
 import { sessionReferenceText, setupSessionLinks } from "./markdown-session-links"
@@ -14,19 +15,42 @@ export function HighlightedText(props: {
   agents: readonly PromptAgentAttachment[]
   skills: readonly PromptSkillAttachment[]
 }) {
-  const segments = createMemo(() => {
+  const segments = useMemo(() => {
     const references = [
       ...props.files.flatMap((file) =>
-        file.mention ? [{ start: file.mention.start, end: file.mention.end, type: "file" as const }] : [],
+        file.mention
+          ? [
+              {
+                start: file.mention.start,
+                end: file.mention.end,
+                type: "file" as const,
+              },
+            ]
+          : [],
       ),
       ...props.agents.flatMap((agent) =>
-        agent.mention ? [{ start: agent.mention.start, end: agent.mention.end, type: "agent" as const }] : [],
+        agent.mention
+          ? [
+              {
+                start: agent.mention.start,
+                end: agent.mention.end,
+                type: "agent" as const,
+              },
+            ]
+          : [],
       ),
       ...props.skills.flatMap((skill) =>
-        skill.mention ? [{ start: skill.mention.start, end: skill.mention.end, type: "skill" as const }] : [],
+        skill.mention
+          ? [
+              {
+                start: skill.mention.start,
+                end: skill.mention.end,
+                type: "skill" as const,
+              },
+            ]
+          : [],
       ),
     ].sort((a, b) => a.start - b.start)
-
     const result: HighlightSegment[] = []
 
     // Plain text between references may contain URLs, which become links.
@@ -39,54 +63,48 @@ export function HighlightedText(props: {
           }),
         ),
       )
-
     let last = 0
     references.forEach((reference) => {
       if (reference.start < last) return
-
       if (reference.start > last) pushText(props.text.slice(last, reference.start))
-      result.push({ text: props.text.slice(reference.start, reference.end), type: reference.type })
+      result.push({
+        text: props.text.slice(reference.start, reference.end),
+        type: reference.type,
+      })
       last = reference.end
     })
-
     if (last < props.text.length) pushText(props.text.slice(last))
-
     return result
-  })
-
-  return (
-    <For each={segments()}>
-      {(segment) => (
-        <Show
-          when={segment.type === "link"}
-          fallback={
-            <span data-highlight={segment.type}>
-              <Show
-                when={segment.type && segment.text.startsWith("@")}
-                fallback={<SessionReferenceText text={segment.text} />}
-              >
-                <span data-slot="user-message-mention-prefix">@</span>
-                {segment.text.slice(1)}
-              </Show>
-            </span>
-          }
-        >
-          <a data-slot="user-message-link" href={segment.text} target="_blank" rel="noopener noreferrer">
-            {segment.text}
-          </a>
-        </Show>
-      )}
-    </For>
+  }, [])
+  return segments.map((segment) =>
+    segment.type === "link" ? (
+      <a data-slot="user-message-link" href={segment.text} target="_blank" rel="noopener noreferrer">
+        {segment.text}
+      </a>
+    ) : (
+      <span data-highlight={segment.type}>
+        {segment.type && segment.text.startsWith("@") ? (
+          <>
+            <span data-slot="user-message-mention-prefix">@</span>
+            {segment.text.slice(1)}
+          </>
+        ) : (
+          <SessionReferenceText text={segment.text} />
+        )}
+      </span>
+    ),
   )
 }
-
-type HighlightSegment = { text: string; type?: "file" | "agent" | "skill" | "link" }
-
+type HighlightSegment = {
+  text: string
+  type?: "file" | "agent" | "skill" | "link"
+}
 function SessionReferenceText(props: { text: string }) {
   const markdown = useMarkdown()
   const root = document.createElement("span")
-  createEffect(() => root.replaceChildren(sessionReferenceText(props.text, (id) => markdown?.sessionTitle?.(id))))
-  onCleanup(setupSessionLinks(root, () => markdown?.openSession))
-
+  useEffect(() => root.replaceChildren(sessionReferenceText(props.text, (id) => markdown?.sessionTitle?.(id))), [])
+  useEffect(() => {
+    return setupSessionLinks(root, () => markdown?.openSession)
+  }, [])
   return root
 }

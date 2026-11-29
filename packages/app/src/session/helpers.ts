@@ -1,39 +1,35 @@
-import { onCleanup, onMount } from "solid-js"
-import { createStore } from "solid-js/store"
-import { makeEventListener } from "@solid-primitives/event-listener"
-
+/** @jsxImportSource react */
+import { useEffect } from "react"
+import { createStore } from "@aicraft/ui/react"
 export const createSizing = () => {
-  const [state, setState] = createStore({ active: false })
+  const [state, setState] = createStore({
+    active: false,
+  })
   let t: number | undefined
-
   const stop = () => {
     if (t !== undefined) {
       clearTimeout(t)
       t = undefined
     }
-
     setState("active", false)
   }
-
   const start = () => {
     if (t !== undefined) {
       clearTimeout(t)
       t = undefined
     }
-
     setState("active", true)
   }
-
-  onMount(() => {
+  useEffect(() => {
     makeEventListener(window, "pointerup", stop)
     makeEventListener(window, "pointercancel", stop)
     makeEventListener(window, "blur", stop)
-  })
-
-  onCleanup(() => {
-    if (t !== undefined) clearTimeout(t)
-  })
-
+  }, [])
+  useEffect(() => {
+    return () => {
+      if (t !== undefined) clearTimeout(t)
+    }
+  }, [])
   return {
     active: () => state.active,
     start,
@@ -43,5 +39,4 @@ export const createSizing = () => {
     },
   }
 }
-
 export type Sizing = ReturnType<typeof createSizing>

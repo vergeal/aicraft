@@ -1,67 +1,118 @@
+/** @jsxImportSource react */
 import { describe, expect, test } from "bun:test"
-import { QueryClient } from "@tanstack/solid-query"
+import { QueryClient } from "@tanstack/react-query"
 import { Aicraft, type LocationGetInput } from "@aicraft/client/promise"
-import { createStore } from "solid-js/store"
+import { createStore } from "@aicraft/ui/react"
 import { bootstrapGlobal, inferHomeDirectory, loadPathQuery, loadProjectsQuery } from "./bootstrap"
 import { ServerScope } from "@/runtime/server/scope"
 import type { ServerApi } from "@/runtime/server/api"
 import { createServerTransport } from "@/runtime/server/client"
 import type { ServerSync } from "@/runtime/server/sync"
 import { worktreeInventoryKey } from "@/workspaces/inventory"
-
 test("bootstraps projects through the native store setter and preserves subsequent updates", async () => {
   const api = Aicraft.make({
     baseUrl: "http://aicraft.local",
     fetch: Object.assign(
       async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = new URL(new Request(input, init).url)
-
         if (url.pathname === "/api/location")
           return Response.json({
             directory: "/repo",
-            project: { id: "project", directory: "/repo", canonical: "/repo" },
+            project: {
+              id: "project",
+              directory: "/repo",
+              canonical: "/repo",
+            },
           })
-
         if (url.pathname === "/api/project")
-          return Response.json([{ id: "project", canonical: "/repo", time: { created: 1, updated: 1 }, sandboxes: [] }])
+          return Response.json([
+            {
+              id: "project",
+              canonical: "/repo",
+              time: {
+                created: 1,
+                updated: 1,
+              },
+              sandboxes: [],
+            },
+          ])
         throw new Error(`Unexpected request: ${url.pathname}`)
       },
-      { preconnect() {} },
+      {
+        preconnect() {},
+      },
     ),
   })
-
   const [store, setStore] = createStore<ServerSync["data"]>({
-    path: { state: "", config: "", worktree: "", directory: "", home: "" },
+    path: {
+      state: "",
+      config: "",
+      worktree: "",
+      directory: "",
+      home: "",
+    },
     project: [],
     provider_auth: {},
     config: {},
   })
-
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-
+  const queryClient = new QueryClient({
+    defaultOptions: {
+      queries: {
+        retry: false,
+      },
+    },
+  })
   try {
-    await bootstrapGlobal({ serverAPI: api, scope: ServerScope.local, setGlobalStore: setStore, queryClient })
+    await bootstrapGlobal({
+      serverAPI: api,
+      scope: ServerScope.local,
+      setGlobalStore: setStore,
+      queryClient,
+    })
     expect(store.project.map((project) => [project.id, project.worktree])).toEqual([["project", "/repo"]])
-
-    setStore("project", (projects) => projects.map((project) => ({ ...project, name: "Renamed" })))
+    setStore("project", (projects) =>
+      projects.map((project) => ({
+        ...project,
+        name: "Renamed",
+      })),
+    )
     expect(store.project[0]?.name).toBe("Renamed")
     setStore("project", [])
     expect(store.project).toEqual([])
-
-    await bootstrapGlobal({ serverAPI: api, scope: ServerScope.local, setGlobalStore: setStore, queryClient })
+    await bootstrapGlobal({
+      serverAPI: api,
+      scope: ServerScope.local,
+      setGlobalStore: setStore,
+      queryClient,
+    })
     expect(store.project.map((project) => [project.id, project.worktree])).toEqual([["project", "/repo"]])
     expect(store.config).toEqual({})
 
     // A refetch keeps the inventory a view already loaded for this project.
     queryClient.setQueryData(worktreeInventoryKey(ServerScope.local, "project"), [
-      { directory: "/repo" },
-      { directory: "/repo/feature", strategy: "git" },
+      {
+        directory: "/repo",
+      },
+      {
+        directory: "/repo/feature",
+        strategy: "git",
+      },
     ])
-    await bootstrapGlobal({ serverAPI: api, scope: ServerScope.local, setGlobalStore: setStore, queryClient })
+    await bootstrapGlobal({
+      serverAPI: api,
+      scope: ServerScope.local,
+      setGlobalStore: setStore,
+      queryClient,
+    })
     expect(store.project[0]?.sandboxes).toEqual(["/repo/feature"])
     expect(store.project[0]?.worktrees).toEqual([
-      { directory: "/repo" },
-      { directory: "/repo/feature", strategy: "git" },
+      {
+        directory: "/repo",
+      },
+      {
+        directory: "/repo/feature",
+        strategy: "git",
+      },
     ])
   } finally {
     queryClient.clear()
@@ -71,10 +122,19 @@ test("bootstraps projects through the native store setter and preserves subseque
 // Chromium aborts in-flight loopback requests with ERR_NETWORK_CHANGED when Windows reconfigures an
 // adapter; the client wraps that as ClientError("Transport"), which the bootstrap retry must see through.
 test("recovers project metadata after the connection to the server is dropped", async () => {
-  const body = JSON.stringify([{ id: "project", canonical: "/repo", time: { created: 1, updated: 1 }, sandboxes: [] }])
+  const body = JSON.stringify([
+    {
+      id: "project",
+      canonical: "/repo",
+      time: {
+        created: 1,
+        updated: 1,
+      },
+      sandboxes: [],
+    },
+  ])
   let dropped = 0
   const requests: string[] = []
-
   const server = Bun.listen({
     hostname: "127.0.0.1",
     port: 0,
@@ -92,23 +152,32 @@ test("recovers project metadata after the connection to the server is dropped", 
       },
     },
   })
-
-  const transport = createServerTransport({ http: { url: `http://127.0.0.1:${server.port}` } })
-
+  const transport = createServerTransport({
+    http: {
+      url: `http://127.0.0.1:${server.port}`,
+    },
+  })
   try {
-    const result = await new QueryClient({ defaultOptions: { queries: { retry: false } } }).fetchQuery(
-      loadProjectsQuery(ServerScope.local, transport.api.project),
-    )
-
+    const result = await new QueryClient({
+      defaultOptions: {
+        queries: {
+          retry: false,
+        },
+      },
+    }).fetchQuery(loadProjectsQuery(ServerScope.local, transport.api.project))
     expect(dropped).toBe(2)
     // happy-dom's fetch adds a CORS preflight; only the GET is the retried API call.
     expect(requests.filter((method) => method === "GET")).toHaveLength(1)
-    expect(result).toMatchObject([{ id: "project", worktree: "/repo" }])
+    expect(result).toMatchObject([
+      {
+        id: "project",
+        worktree: "/repo",
+      },
+    ])
   } finally {
     server.stop(true)
   }
 })
-
 describe("query keys", () => {
   test("partitions identical directories by server scope and loads current location metadata", async () => {
     const calls: unknown[] = []
@@ -117,63 +186,123 @@ describe("query keys", () => {
     const location = {
       get: async (input?: LocationGetInput) => {
         calls.push(input)
-
-        return { directory: "/repo/subpath", project: { id: "project", directory: "/repo" } }
+        return {
+          directory: "/repo/subpath",
+          project: {
+            id: "project",
+            directory: "/repo",
+          },
+        }
       },
     } as ServerApi["location"]
 
     // SAFETY: a remote server's scope is its origin string, which is how the app scopes it.
     const remote = "https://debian.example" as typeof ServerScope.local
-
     expect([...loadPathQuery(ServerScope.local, "/repo", location).queryKey]).toEqual(["local", "/repo", "path"])
     expect([...loadPathQuery(remote, "/repo", location).queryKey]).toEqual(["https://debian.example", "/repo", "path"])
-
     const result = await new QueryClient().fetchQuery(loadPathQuery(ServerScope.local, "/repo/subpath", location))
-
-    expect(calls).toEqual([{ location: { directory: "/repo/subpath" } }])
-    expect(result).toMatchObject({ directory: "/repo/subpath", worktree: "/repo" })
+    expect(calls).toEqual([
+      {
+        location: {
+          directory: "/repo/subpath",
+        },
+      },
+    ])
+    expect(result).toMatchObject({
+      directory: "/repo/subpath",
+      worktree: "/repo",
+    })
     expect(inferHomeDirectory("/Users/kamil/Developer/aicraft")).toBe("/Users/kamil")
     expect(inferHomeDirectory("/home/ubuntu/workspace/repo")).toBe("/home/ubuntu")
     expect(inferHomeDirectory("C:\\Users\\luke\\repo")).toBe("C:\\Users\\luke")
     expect(inferHomeDirectory("/repo/subpath")).toBe("")
   })
-
   test("loads project metadata in server order without enumerating any project's worktrees", async () => {
     const requests: string[] = []
-
     const api = Aicraft.make({
       baseUrl: "http://localhost:3000",
       fetch: Object.assign(
         async (input: RequestInfo | URL, init?: RequestInit) => {
           const url = new URL(new Request(input, init).url)
           requests.push(url.pathname)
-
           if (url.pathname !== "/api/project") throw new Error(`Unexpected request: ${url}`)
-
           return Response.json([
-            ...Array.from({ length: 300 }, (_, index) => ({
-              id: `historical-${index.toString().padStart(3, "0")}`,
-              canonical: `/history/${index}`,
-              time: { created: 1, updated: 1 },
+            ...Array.from(
+              {
+                length: 300,
+              },
+              (_, index) => ({
+                id: `historical-${index.toString().padStart(3, "0")}`,
+                canonical: `/history/${index}`,
+                time: {
+                  created: 1,
+                  updated: 1,
+                },
+                sandboxes: [],
+              }),
+            ),
+            {
+              id: "b",
+              canonical: "/b",
+              time: {
+                created: 1,
+                updated: 1,
+              },
               sandboxes: [],
-            })),
-            { id: "b", canonical: "/b", time: { created: 1, updated: 1 }, sandboxes: [] },
-            { id: "a", canonical: "/a", time: { created: 1, updated: 1 }, sandboxes: ["/a/legacy"] },
-            { id: "test", canonical: "/tmp/aicraft-test-1", time: { created: 1, updated: 1 }, sandboxes: [] },
+            },
+            {
+              id: "a",
+              canonical: "/a",
+              time: {
+                created: 1,
+                updated: 1,
+              },
+              sandboxes: ["/a/legacy"],
+            },
+            {
+              id: "test",
+              canonical: "/tmp/aicraft-test-1",
+              time: {
+                created: 1,
+                updated: 1,
+              },
+              sandboxes: [],
+            },
           ])
         },
-        { preconnect() {} },
+        {
+          preconnect() {},
+        },
       ),
     })
-
     const result = await new QueryClient().fetchQuery(loadProjectsQuery(ServerScope.local, api.project))
-
     expect(requests).toEqual(["/api/project"])
     expect(result).toHaveLength(303)
     expect(result.slice(300)).toMatchObject([
-      { id: "b", worktree: "/b", sandboxes: [], worktrees: [{ directory: "/b" }] },
-      { id: "a", worktree: "/a", sandboxes: ["/a/legacy"], worktrees: [{ directory: "/a" }] },
-      { id: "test", worktree: "/tmp/aicraft-test-1" },
+      {
+        id: "b",
+        worktree: "/b",
+        sandboxes: [],
+        worktrees: [
+          {
+            directory: "/b",
+          },
+        ],
+      },
+      {
+        id: "a",
+        worktree: "/a",
+        sandboxes: ["/a/legacy"],
+        worktrees: [
+          {
+            directory: "/a",
+          },
+        ],
+      },
+      {
+        id: "test",
+        worktree: "/tmp/aicraft-test-1",
+      },
     ])
   })
 })

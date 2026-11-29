@@ -1,34 +1,29 @@
-import { lazy, onCleanup, Show, Suspense } from "solid-js"
+/** @jsxImportSource react */
+import { Suspense, lazy } from "react"
 import { Panel, Slot, Style, usePanel, type Plugin } from "@aicraft/aix/gui"
 import type Details from "./index"
 import { DetailsHeader, type DetailsMenus } from "./popover"
 import { BuiltinSlot, onIdle } from "@aicraft/aix/gui/builtin"
-
 const setup: Plugin.Setup<typeof Details> = (ctx) => {
   const sessions = ctx.sessions
-
   const menus: DetailsMenus = new Set()
-
   const DetailsPanel = lazy(() =>
     Promise.all([import("./panel"), import("./details.css?inline")]).then(([panel, css]) => {
       ctx.add(Style, css.default)
-
       return panel
     }),
   )
-
   const LocationMenu = lazy(() => import("./location-menu"))
   const LocationWorkspace = lazy(() => import("./location-workspace"))
 
   // Compile the panel while the app idles, so the first open renders at once.
-  onCleanup(
-    onIdle(() => {
+  useEffect(() => {
+    return onIdle(() => {
       void DetailsPanel.preload()
       void LocationMenu.preload()
       void LocationWorkspace.preload()
-    }),
-  )
-
+    })
+  }, [])
   ctx.add(Slot, {
     at: "session.header",
     order: 20,
@@ -36,7 +31,6 @@ const setup: Plugin.Setup<typeof Details> = (ctx) => {
       <DetailsHeader menus={menus} session={input.session} active={input.active} panel={DetailsPanel} />
     ),
   })
-
   ctx.add(Slot, {
     at: "session.location.menu",
     render: (input) => (
@@ -45,7 +39,6 @@ const setup: Plugin.Setup<typeof Details> = (ctx) => {
       </Suspense>
     ),
   })
-
   ctx.add(BuiltinSlot, {
     at: "session.location.workspace",
     render: (input) => (
@@ -70,24 +63,19 @@ const setup: Plugin.Setup<typeof Details> = (ctx) => {
     list: () => [],
     render: (props) => {
       const frame = usePanel()
-
       return (
-        <Show when={props.session.project}>
+        props.session.project && (
           <Suspense>
             <DetailsPanel mobile shown={frame.visible()} session={props.session} />
           </Suspense>
-        </Show>
+        )
       )
     },
   }
-
   ctx.add(Panel, () => {
     const session = sessions.current()
-
     if (!session?.project) return
-
     return panel
   })
 }
-
 export default setup

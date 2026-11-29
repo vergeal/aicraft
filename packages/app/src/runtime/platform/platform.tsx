@@ -1,14 +1,14 @@
+/** @jsxImportSource react */
 import { createSimpleContext } from "@aicraft/ui/context"
-import type { AsyncStorage, SyncStorage } from "@solid-primitives/storage"
-import type { Accessor } from "solid-js"
+import { Accessor } from "@aicraft/ui/react"
 import type { DesktopMenuAction, DesktopZoomLevel } from "@/shell/commands/desktop-menu"
 import type { DraftStore } from "@/runtime/persistence/drafts"
 import type { Bridge } from "@aicraft/aix/gui/host"
-
 type PickerPaths = string | string[] | null
-
-type OpenDirectoryPickerOptions = { title?: string; multiple?: boolean }
-
+type OpenDirectoryPickerOptions = {
+  title?: string
+  multiple?: boolean
+}
 type OpenAttachmentPickerOptions = {
   title?: string
   multiple?: boolean
@@ -16,10 +16,15 @@ type OpenAttachmentPickerOptions = {
   extensions?: string[]
   defaultPath?: string
 }
-
-type OpenFilePathPickerOptions = { title?: string; multiple?: boolean; extensions?: string[] }
-
-type SaveFilePickerOptions = { title?: string; defaultPath?: string }
+type OpenFilePathPickerOptions = {
+  title?: string
+  multiple?: boolean
+  extensions?: string[]
+}
+type SaveFilePickerOptions = {
+  title?: string
+  defaultPath?: string
+}
 
 /** One entry of a native context menu; a chosen entry reports its `id`. */
 export type ContextMenuItem = {
@@ -89,12 +94,12 @@ export type KnowledgeImportProgress = {
 }
 
 /** Opening text of one kept document, used to describe the library. */
-export type KnowledgeFileExcerpt = { path: string; excerpt: string }
-
+export type KnowledgeFileExcerpt = {
+  path: string
+  excerpt: string
+}
 type PlatformName = "web" | "desktop"
-
 type DesktopOS = "macos" | "windows" | "linux"
-
 export type FatalRendererErrorLog = {
   error: string
   url: string
@@ -108,9 +113,12 @@ export type FatalRendererErrorLog = {
  * timeline; every other section goes to `diagnostics.section("main", ...)` as captured.
  */
 export type MainDiagnosticsSnapshot = {
-  clock: { wall: number; uptime: number; capturedAt: string }
+  clock: {
+    wall: number
+    uptime: number
+    capturedAt: string
+  }
 }
-
 type PlatformBase = {
   requestMicrophone?(): Promise<boolean>
   setVoiceCallActive?(active: boolean): Promise<void>
@@ -202,9 +210,17 @@ type PlatformBase = {
   runDesktopMenuAction?(action: DesktopMenuAction): Promise<void> | void
 
   /** Show a native context menu at the pointer and resolve the chosen entry's id (desktop only) */
-  showContextMenu?(items: ContextMenuItem[], position?: { x: number; y: number }): Promise<string | undefined>
+  showContextMenu?(
+    items: ContextMenuItem[],
+    position?: {
+      x: number
+      y: number
+    },
+  ): Promise<string | undefined>
   /** Choose folders and files together for a library import (desktop only) */
-  pickKnowledgeSources?(): Promise<{ paths: string[] }>
+  pickKnowledgeSources?(): Promise<{
+    paths: string[]
+  }>
 
   /** Import folders and files into a library; the library keeps its own copy of the text (desktop only) */
   importKnowledgePaths?(input: { libraryID: string; paths: string[] }): Promise<{
@@ -213,10 +229,16 @@ type PlatformBase = {
     excerpts: ReadonlyArray<KnowledgeFileExcerpt>
     discards: ReadonlyArray<KnowledgeDiscard>
   }>
-  readKnowledgeFile?(input: { libraryID: string; path: string }): Promise<{ text: string }>
+  readKnowledgeFile?(input: { libraryID: string; path: string }): Promise<{
+    text: string
+  }>
   deleteKnowledgeFiles?(libraryID: string, paths: string[]): Promise<void>
-  listKnowledgeFiles?(input: { libraryID: string }): Promise<{ files: ReadonlyArray<KnowledgeFileEntry> }>
-  knowledgeImportStatus?(libraryID: string): Promise<{ progress: KnowledgeImportProgress | null }>
+  listKnowledgeFiles?(input: { libraryID: string }): Promise<{
+    files: ReadonlyArray<KnowledgeFileEntry>
+  }>
+  knowledgeImportStatus?(libraryID: string): Promise<{
+    progress: KnowledgeImportProgress | null
+  }>
   onKnowledgeImportProgress?(callback: (progress: KnowledgeImportProgress) => void): () => void
 
   /** Check if an editor app exists (desktop only) */
@@ -246,10 +268,13 @@ type PlatformBase = {
   /** GUI plugin bridge to the main-process plugin host (desktop only). */
   plugins?: Bridge
 }
-
 export type Platform = PlatformBase &
   (
-    | { platform: "web"; os?: never; windowID?: never }
+    | {
+        platform: "web"
+        os?: never
+        windowID?: never
+      }
     | {
         platform: "desktop"
         os?: DesktopOS
@@ -258,7 +283,6 @@ export type Platform = PlatformBase &
         openDirectoryPickerDialog(opts?: OpenDirectoryPickerOptions): Promise<PickerPaths>
       }
   )
-
 export const { use: usePlatform, provider: PlatformProvider } = createSimpleContext({
   name: "Platform",
   init: (props: { value: Platform }) => {

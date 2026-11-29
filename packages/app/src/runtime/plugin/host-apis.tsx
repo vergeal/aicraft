@@ -1,16 +1,7 @@
-import {
-  batch,
-  createComputed,
-  createEffect,
-  createMemo,
-  createSignal,
-  getOwner,
-  on,
-  runWithOwner,
-  untrack,
-  type Accessor,
-} from "solid-js"
-import { createStore, produce, type Store } from "solid-js/store"
+/** @jsxImportSource react */
+import { useEffect, useMemo } from "react"
+import { Accessor, runWithOwner } from "@aicraft/ui/react"
+import { createStore } from "@aicraft/ui/react"
 import type { Schema } from "effect"
 import { useDialog } from "@aicraft/ui/context/dialog"
 import { useTheme } from "@aicraft/ui/theme/context"
@@ -36,9 +27,8 @@ import {
 } from "@aicraft/aix/gui"
 import { BuiltinPanel, type BuiltinStoreFrom, type BuiltinStoreOptions } from "@aicraft/aix/gui/builtin"
 import { usePlatform } from "@/runtime/platform/platform"
-import { same } from "@/runtime/persistence/equality"
 import { Persist, persisted, removePersisted } from "@/runtime/persistence/storage"
-import { useGlobal, type ServerCtx } from "@/runtime/server/runtime"
+import { useGlobal } from "@/runtime/server/runtime"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
 import { isServerIncompatible } from "@/runtime/server/health-machine"
 import { useDirectoryPicker } from "@/workspaces/selection/picker"
@@ -52,8 +42,7 @@ import { sessionPaneTab, sessionTabPane, type SessionPane } from "@/shell/state/
 import { terminalFontFamily, useSettings } from "@/settings/model"
 import { useSettingsSurface } from "@/settings/surface"
 import { formatKeybindParts, useCommand } from "@/shell/commands/command"
-import { createMediaQuery } from "@solid-primitives/media"
-import { useIsRouting, useLocation } from "@solidjs/router"
+import { useLocation } from "react-router"
 import { useLanguage } from "@/runtime/i18n/language"
 import { closedEntry, createClosedTabs } from "./closed-tabs"
 import { panelsMoving } from "@/shell/panel-motion"
@@ -73,7 +62,6 @@ import {
   storeName,
 } from "./stores"
 import { ui } from "./ui"
-
 type Attached = {
   sessions: Accessor<readonly SessionRef[]>
   current: Accessor<MountedSession | undefined>
@@ -92,7 +80,11 @@ type Attached = {
   draft: Layout["draft"]
   command: (id: string) => void
   run: (id: string) => boolean
-  commands: () => readonly { readonly id: string; readonly title: string; readonly enabled: boolean }[]
+  commands: () => readonly {
+    readonly id: string
+    readonly title: string
+    readonly enabled: boolean
+  }[]
   notify: (plugin: string, options: NotifyOptions) => Promise<NotifyResult>
   font: Accessor<string>
   mode: Accessor<"light" | "dark">
@@ -119,7 +111,7 @@ export function createHostApis() {
   const [attached, setAttached] = createSignal<Attached>()
   const removed = new Set<(value: { server: string; directory: string }) => void>()
   const memory = new Map<string, ReturnType<Storage["memory"]>>()
-  const current = () => attached()
+  const current = () => attached
   // Writes made while the app interface is not mounted, in call order.
   const early: ((value: Attached) => void)[] = []
   // Removals of a session's store wait for its location, as layout writes do.
@@ -127,26 +119,22 @@ export function createHostApis() {
 
   // Runs a write now when the interface is mounted and nothing waits before it; otherwise once it mounts.
   const write = (run: (value: Attached) => void) => {
-    const value = untrack(attached)
-
+    const value = attached
     if (value && early.length === 0) return run(value)
     early.push(run)
   }
 
   // Promise.try runs each write synchronously and isolates a throw, such as an unlisted server, from the later ones.
   const flush = () => {
-    const value = untrack(attached)
-
+    const value = attached
     if (!value) return
-    batch(() =>
+    ;(() =>
       early
         .splice(0)
         .forEach(
           (run) => void Promise.try(() => run(value)).catch((cause: unknown) => console.error("[plugin]", cause)),
-        ),
-    )
+        ))()
   }
-
   const embeds = createEmbeds({
     bridge: platform.plugins,
     zoom: () => platform.webviewZoom?.() ?? 1,
@@ -167,10 +155,8 @@ export function createHostApis() {
     const renamed = renamedStoreName(plugin, key)
     // Only a built-in stored values before the rename.
     const older = (at: { readonly storage?: string; readonly key: string }) => (builtin ? [renamedFrom(at)] : [])
-
     if ("session" in scope) {
       const location = scope.session.location
-
       if (!location) throw new Error("Session storage requires a session location")
       // Pruning a session drops its value under both names.
       connected.scoped(name)
@@ -179,74 +165,74 @@ export function createHostApis() {
       const directory = base64Encode(location.directory)
       const session = SessionStateKey.from(server, SessionRouteKey.fromRoute(directory, scope.session.id))
       const at = (store: string) => Persist.serverSession(server, directory, scope.session.id, store)
-
-      return { ...at(name), copyFrom: [...older(at(renamed)), ...storeImports(from, session)] }
+      return {
+        ...at(name),
+        copyFrom: [...older(at(renamed)), ...storeImports(from, session)],
+      }
     }
-
     const server = connected.scope(scope.server)
     const directory = scope.directory
-
     const at = (store: string) =>
       directory === undefined
         ? Persist.serverGlobal(server, store)
         : Persist.serverWorkspace(server, base64Encode(directory), store)
-
-    return { ...at(name), copyFrom: [...older(at(renamed)), ...storeImports(from)] }
+    return {
+      ...at(name),
+      copyFrom: [...older(at(renamed)), ...storeImports(from)],
+    }
   }
-
   const apis: HostApiFactories = {
     storage: (plugin, owner, _context, _register, builtin) => ({
       store<S extends Schema.ConstraintCodec<object, unknown>>(key: string, options: BuiltinStoreOptions<S>) {
         const open = (at: Parameters<typeof persisted>[0]) => {
           const pair = persisted(at, options.schema, options.initial, platform)
-
-          return persistedHandle({ store: pair[0], set: pair[1], init: pair[3].promise })
+          return persistedHandle({
+            store: pair[0],
+            set: pair[1],
+            init: pair[3].promise,
+          })
         }
-
         const scope = options.scope
 
         // Persistence owns effects and resources; code after an await in setup has no owner.
         return runWithOwner(getOwner() ?? owner, () => {
           if (!scope || scope === "global") return open(globalStoreTarget(plugin, key, options.from, builtin))
-
           const scoped = (connected: Attached | undefined) =>
             connected && open(target(plugin, key, scope, options.from, builtin, connected))
 
           // A server store opens once the interface mounts. A session store also waits for the session's location, and
           // opens again in a new directory; the store a run opened disposes with the next run.
-          if (!("session" in scope)) return deferredHandle(createMemo(on(attached, scoped)))
-
-          const directory = createMemo(() => scope.session.location?.directory)
-
+          if (!("session" in scope)) return deferredHandle(useMemo(on(attached, scoped), []))
+          const directory = useMemo(() => scope.session.location?.directory, [])
           return deferredHandle(
-            createMemo(
+            useMemo(
               on([attached, directory], ([connected, value]) => (value === undefined ? undefined : scoped(connected))),
+              [],
             ),
           )
         })!
       },
-      memory<T extends object>(key: string, options: { readonly initial: T }) {
+      memory<T extends object>(
+        key: string,
+        options: {
+          readonly initial: T
+        },
+      ) {
         const name = `${plugin}.${key}`
         const existing = memory.get(name)
-
         if (existing) {
           // SAFETY: a memory key is one plugin's store, which that plugin always opens with the same shape.
           return existing as readonly [Store<T>, (mutation: (draft: T) => void) => void]
         }
-
         const [store, setStore] = createStore(options.initial)
         const value = [store, (mutation: (draft: T) => void) => setStore(produce(mutation))] as const
-
         memory.set(name, value)
-
         return value
       },
       remove(key, options) {
         const scope = options?.scope
-
         if (!scope || scope === "global")
           return removePersisted(globalStoreTarget(plugin, key, options?.from, builtin), platform)
-
         const run = (connected: Attached) =>
           removePersisted(target(plugin, key, scope, options?.from, builtin, connected), platform)
 
@@ -261,14 +247,23 @@ export function createHostApis() {
     system: () => ({
       copy: (text) => platform.writeClipboardText?.(text) ?? navigator.clipboard.writeText(text),
       async save(file) {
-        if (platform.saveFile) return platform.saveFile({ defaultPath: file.name }, file.content)
-        const url = URL.createObjectURL(new Blob([file.content], { type: "application/octet-stream" }))
+        if (platform.saveFile)
+          return platform.saveFile(
+            {
+              defaultPath: file.name,
+            },
+            file.content,
+          )
+        const url = URL.createObjectURL(
+          new Blob([file.content], {
+            type: "application/octet-stream",
+          }),
+        )
         const link = document.createElement("a")
         link.href = url
         link.download = file.name
         link.click()
         URL.revokeObjectURL(url)
-
         return true
       },
       openExternal(url) {
@@ -292,12 +287,9 @@ export function createHostApis() {
                   title: options.title,
                   multiple: options.multiple,
                 })
-
                 return picked === null ? [] : [picked].flat()
               }
-
               if (!platform.openFilePathPickerDialog) throw new Error("The file picker is unavailable")
-
               return (
                 (await platform.openFilePathPickerDialog({
                   title: options?.title,
@@ -323,38 +315,37 @@ export function createHostApis() {
     }),
     // Before the interface mounts, the default mono font and the system's color scheme.
     appearance: () => ({
-      font: () => current()?.font() ?? terminalFontFamily(undefined),
-      mode: () => current()?.mode() ?? (systemDark() ? "dark" : "light"),
+      font: () => current?.font() ?? terminalFontFamily(undefined),
+      mode: () => current?.mode() ?? (systemDark() ? "dark" : "light"),
     }),
     router: () => ({
-      routing: () => current()?.routing() ?? false,
-      path: () => current()?.path() ?? "",
+      routing: () => current?.routing() ?? false,
+      path: () => current?.path() ?? "",
     }),
     keybinds: () => ({
-      keybind: (command) => current()?.keybind(command) ?? [],
+      keybind: (command) => current?.keybind(command) ?? [],
       keys: (bind) => formatKeybindParts(bind, language.t),
-      matches: (command, event) => current()?.matches(command, event) ?? false,
+      matches: (command, event) => current?.matches(command, event) ?? false,
     }),
     servers: () => ({
-      list: () => current()?.servers() ?? [],
-      get: (id) => current()?.server(id),
+      list: () => current?.servers() ?? [],
+      get: (id) => current?.server(id),
     }),
     workspaces: (_plugin, _owner, _context, register) => ({
       on(_event, handler) {
         removed.add(handler)
-
         return register(() => {
           removed.delete(handler)
         })
       },
     }),
     sessions: () => ({
-      list: () => current()?.sessions() ?? [],
-      current: () => current()?.current(),
+      list: () => current?.sessions() ?? [],
+      current: () => current?.current(),
     }),
     // Before the interface mounts, no tabs are listed and writes wait for it.
     tabs: () => ({
-      list: () => current()?.tabs.list() ?? [],
+      list: () => current?.tabs.list() ?? [],
       open: (session, options) => write((value) => value.tabs.open(session, options)),
       focus: (key) => write((value) => value.tabs.focus(key)),
       move: (key, index) => write((value) => value.tabs.move(key, index)),
@@ -376,11 +367,12 @@ export function createHostApis() {
               void Promise.try(() => action.run()).catch((cause: unknown) => console.error("[plugin]", cause)),
           })),
         })
-
         const dismiss = () => void toaster.dismiss(id)
 
         // Under the plugin's root owner, so the toast closes with the plugin, not with the component that showed it.
-        return { dismiss: runWithOwner(owner, () => register(dismiss)) ?? dismiss }
+        return {
+          dismiss: runWithOwner(owner, () => register(dismiss)) ?? dismiss,
+        }
       },
       progress(options) {
         let total = options.total
@@ -425,48 +417,58 @@ export function createHostApis() {
       notify: (options) =>
         new Promise((resolve) =>
           write((value) => {
-            if (context.signal.aborted) return resolve({ notification: false, sound: false })
+            if (context.signal.aborted)
+              return resolve({
+                notification: false,
+                sound: false,
+              })
             void value.notify(plugin, options).then(resolve)
           }),
         ),
     }),
     // No command is registered before the interface mounts.
-    commands: () => ({ run: (id) => untrack(attached)?.run(id) ?? false, list: () => untrack(attached)?.commands() ?? [] }),
+    commands: () => ({
+      run: (id) => attached?.run(id) ?? false,
+      list: () => attached?.commands() ?? [],
+    }),
     // Publishes with the client of the server that runs the plugin, so its message lands where the user reads it.
     inbox: (plugin, _owner, context) => ({
       async publish(message) {
-        const result = await context.client.experimental.plugin.inbox.publish({ plugin, ...inboxMessage(message) })
-
+        const result = await context.client.experimental.plugin.inbox.publish({
+          plugin,
+          ...inboxMessage(message),
+        })
         return result.data.id
       },
     }),
     screen: () => ({
       current: () => {
-        const attached = current()
-
+        const attached = current
         return attached?.current() ? attached.screen() : undefined
       },
     }),
     // Before the interface mounts, reads return what an empty layout holds and writes wait for it.
     layout: (plugin) => ({
       narrow,
-      ready: () => current()?.layout.ready() ?? false,
+      ready: () => current?.layout.ready() ?? false,
       open: (key, session, options) => write((value) => value.layout.open(key, session, options)),
       close: (key, session) => write((value) => value.layout.close(key, session)),
       toggle: (key, session) => write((value) => value.layout.toggle(key, session)),
       hide: (key, session) => write((value) => value.layout.hide(key, session)),
-      state: (key, session) => current()?.layout.state(key, session) ?? "closed",
-      stored: (session) => current()?.layout.stored(plugin, session) ?? [],
+      state: (key, session) => current?.layout.state(key, session) ?? "closed",
+      stored: (session) => current?.layout.stored(plugin, session) ?? [],
       side: {
-        opened: (session) => current()?.layout.side.opened(session) ?? false,
+        opened: (session) => current?.layout.side.opened(session) ?? false,
         toggle: (session) => write((value) => value.layout.side.toggle(session)),
-        menu: () => current()?.layout.side.menu() ?? [],
-        width: (panel) => current()?.layout.side.width(`${plugin}:${panel}`),
+        menu: () => current?.layout.side.menu() ?? [],
+        width: (panel) => current?.layout.side.width(`${plugin}:${panel}`),
         resize: (panel, width) => write((value) => value.layout.side.resize(`${plugin}:${panel}`, width)),
       },
-      sidebar: { opened: () => current()?.layout.sidebar.opened() ?? true },
+      sidebar: {
+        opened: () => current?.layout.sidebar.opened() ?? true,
+      },
       scroll: {
-        get: (session, key) => current()?.layout.scroll.get(session, key),
+        get: (session, key) => current?.layout.scroll.get(session, key),
         set: (session, key, value) => write((connected) => connected.layout.scroll.set(session, key, value)),
       },
       settings: (page) => write((value) => value.settings(page)),
@@ -477,7 +479,6 @@ export function createHostApis() {
     embeds: () => embeds,
     ui: () => ui,
   }
-
   return {
     apis,
     /**
@@ -485,12 +486,12 @@ export function createHostApis() {
      * render, behind the writes made before it. The returned function cancels a run that still waits.
      */
     whenMounted(run: () => void) {
-      const state = { cancelled: false }
-
+      const state = {
+        cancelled: false,
+      }
       write(() => {
         if (!state.cancelled) run()
       })
-
       return () => {
         state.cancelled = true
       }
@@ -499,9 +500,8 @@ export function createHostApis() {
       setAttached(() => value)
       // After the interface's first render, so the waiting writes find its layout, in call order.
       queueMicrotask(flush)
-
       return () => {
-        if (attached() === value) setAttached(undefined)
+        if (attached === value) setAttached(undefined)
       }
     },
     workspaceRemoved(value: { server: string; directory: string }) {
@@ -509,9 +509,7 @@ export function createHostApis() {
     },
   }
 }
-
 export type HostApis = ReturnType<typeof createHostApis>
-
 export { PluginAttachmentProvider, usePluginAttachment } from "./attachment"
 
 /** Builds the session and layout attachment before readiness; its `attach` connects HostApis as the routes render. */
@@ -535,7 +533,6 @@ export function createPluginAttachment(apis: HostApis) {
   const [screen, setScreen] = createSignal<SessionScreen>()
   const [routedView, setRoutedView] = createSignal<Accessor<MountedSession>>()
   const refs = new Map<string, SessionRef>()
-
   const connection = (id: string) => global.servers.list().find((item) => ServerConnection.key(item) === id)
   const servers = useServers()
 
@@ -543,11 +540,9 @@ export function createPluginAttachment(apis: HostApis) {
   // so the ref follows the live controller instead of the one it was created with.
   const owner = getOwner()
   const serverRefs = new Map<string, ServerRef>()
-
   const server = (id: string): ServerRef | undefined => {
     if (!connection(id)) return
     const existing = serverRefs.get(id)
-
     if (existing) return existing
     const key = ServerConnection.Key.make(id)
     const first = global.serverCtx(key)
@@ -557,13 +552,10 @@ export function createPluginAttachment(apis: HostApis) {
 
     // The SDK types `client` and `data` as always present, so while the server signs in again the ref keeps the last
     // controller; `connected` reads the live one.
-    const live = runWithOwner(owner, () =>
-      createMemo<ServerCtx>((previous) => global.serverCtx(key) ?? previous, first),
-    )!
+    const live = runWithOwner(owner, () => useMemo((previous) => global.serverCtx(key) ?? previous, []))!
 
     // What the app's server list already says, without a controller.
     const listed = () => connection(id) ?? live().sdk.server
-
     const ref: ServerRef = {
       id,
       get name() {
@@ -594,13 +586,10 @@ export function createPluginAttachment(apis: HostApis) {
         return global.serverCtx(key)?.sdk.connection.status() === "connected"
       },
     }
-
     serverRefs.set(id, ref)
-
     return ref
   }
-
-  const sessions = createMemo(() => {
+  const sessions = useMemo(() => {
     const owned = new Set(tabs.store.filter((tab) => tab.type === "session").map(tabKey))
     Array.from(refs).forEach(([key, ref]) => {
       if (!owned.has(ref.tab)) refs.delete(key)
@@ -608,11 +597,9 @@ export function createPluginAttachment(apis: HostApis) {
     tabs.store.forEach((tab) => {
       if (tab.type !== "session") return
       const target = server(tab.server)
-
       if (!target) return
       Array.from(new Set([tab.sessionId, tab.routeSessionId ?? tab.sessionId])).forEach((id) => {
         const key = `${tab.server}\n${id}`
-
         if (refs.has(key)) return
         refs.set(key, {
           key,
@@ -628,26 +615,19 @@ export function createPluginAttachment(apis: HostApis) {
         })
       })
     })
-
     return Array.from(refs.values())
-  })
-
-  const routed = createMemo(() => {
+  }, [])
+  const routed = useMemo(() => {
     const value = route()
-
     return value.type === "session" ? `${value.server}\n${value.sessionId}` : undefined
-  })
-
-  const current = createMemo(() => {
-    const key = routed()
-    const view = routedView()?.()
-
+  }, [])
+  const current = useMemo(() => {
+    const key = routed
+    const view = routedView?.()
     return key && view?.key === key ? view : undefined
-  })
-
+  }, [routed, routedView])
   const scope = (id: string) => {
     if (!connection(id)) throw new Error(`Server ${id} is unavailable`)
-
     return servers.scope(ServerConnection.Key.make(id))
   }
 
@@ -655,9 +635,7 @@ export function createPluginAttachment(apis: HostApis) {
   // their key, and no server controller starts for it.
   const stateKey = (session: SessionRef) => {
     const location = session.location
-
     if (!location) return
-
     return SessionStateKey.from(
       servers.scope(ServerConnection.Key.make(session.server.id)),
       SessionRouteKey.fromRoute(base64Encode(location.directory), session.id),
@@ -665,44 +643,39 @@ export function createPluginAttachment(apis: HostApis) {
   }
 
   // Each session's layout key, kept while its location is unknown (e.g. after the server re-authenticates).
-  const stateKeys = createMemo<ReadonlyMap<string, string>>(
+  const stateKeys = useMemo(
     (previous) =>
       new Map(
-        sessions().flatMap((session) => {
+        sessions.flatMap((session) => {
           const value = stateKey(session) ?? previous.get(session.key)
-
           return value ? [[session.key, value] as const] : []
         }),
       ),
-    new Map(),
+    [sessions],
   )
 
   // The strip is stored per directory, so a session that moves copies its strip to its new key: its tabs look the same
   // before and after the move. Synchronous, so no region renders the new key before the copy lands. A layout write
   // before desktop layout storage loads would stop it loading, so `lastKeys` keeps each session's first key until then.
   const lastKeys = new Map<string, string>()
-  createComputed(() => {
-    const next = stateKeys()
+  useEffect(() => {
+    const next = stateKeys
     Array.from(lastKeys.keys()).forEach((key) => {
       if (!next.has(key)) lastKeys.delete(key)
     })
     next.forEach((to, key) => {
       if (!lastKeys.has(key)) lastKeys.set(key, to)
     })
-
     if (!layout.ready()) return
     next.forEach((to, key) => {
       const from = lastKeys.get(key)
-
       if (!from || from === to) return
       layout.panel.copy(from, to)
       lastKeys.set(key, to)
     })
-  })
-
+  }, [stateKeys])
   const shellTab = (session: SessionRef) =>
     findSessionTab(tabs.store, ServerConnection.Key.make(session.server.id), session.id)
-
   const sideOpened = (session: SessionRef) => !!tabs.region(shellTab(session), "side")
 
   // The side and split panes show with the side region; the bottom pane until the user hides it.
@@ -718,14 +691,14 @@ export function createPluginAttachment(apis: HostApis) {
     )
 
   // A token per session whose side region is open, new each time the region opens.
-  const sideVisits = createMemo<ReadonlyMap<string, object>>(
+  const sideVisits = useMemo(
     (previous) =>
       new Map(
-        sessions().flatMap((session) =>
+        sessions.flatMap((session) =>
           sideOpened(session) ? [[session.key, previous.get(session.key) ?? {}] as const] : [],
         ),
       ),
-    new Map(),
+    [sessions],
   )
 
   // The panel whose toggle opened a side region, by the region's token. However the region closes, it reopens with
@@ -735,52 +708,56 @@ export function createPluginAttachment(apis: HostApis) {
   // Keys are `${plugin}:${tab id}`.
   const provider = (key: string) => {
     const plugin = key.slice(0, key.indexOf(":"))
-
     return host.items(BuiltinPanel).find((item) => item.plugin === plugin)
   }
-
   const mountedSession = (session: SessionRef) => {
-    const view = current()
-
+    const view = current
     return view?.key === session.key ? view : undefined
   }
 
   // Counts routing visits: each change of the routed session, including to none (e.g. Home), starts the next one.
-  const visit = createMemo(on(routed, (_key, _previous, count: number = 0) => count + 1))
+  const visit = useMemo(
+    on(routed, (_key, _previous, count: number = 0) => count + 1),
+    [],
+  )
 
   // The narrow-screen view belongs to the routed, mounted session for one visit, and reads as the conversation once
   // another visit starts. A view selected for a session that is not routed (e.g. a file link that opens Files on
   // another session) belongs to the next visit, which the navigation that follows starts.
-  const [mobile, setMobile] = createStore<{ session: string | undefined; view: string; visit: number }>({
+  const [mobile, setMobile] = createStore<{
+    session: string | undefined
+    view: string
+    visit: number
+  }>({
     session: undefined,
     view: "session",
     visit: 0,
   })
-
-  const mobileView = createMemo(() =>
-    mobile.session === current()?.key && mobile.visit === visit() ? mobile.view : "session",
+  const mobileView = useMemo(
+    () => (mobile.session === current?.key && mobile.visit === visit ? mobile.view : "session"),
+    [current, visit],
   )
-
   const selectMobile = (session: SessionRef, view: string) =>
-    setMobile({ session: session.key, view, visit: session.key === routed() ? visit() : visit() + 1 })
+    setMobile({
+      session: session.key,
+      view,
+      visit: session.key === routed ? visit : visit + 1,
+    })
 
   // The side tabs a mounted session lists right now, plus `adding` as if it were stored; unmounted sessions have none.
   const listed = (session: SessionRef, value: string, adding?: string) => {
     const view = mountedSession(session)
-    const currentScreen = screen()
-
+    const currentScreen = screen
     if (!view || !currentScreen) return []
     const all = layout.panel.state(value).all
     const stored = adding && !all.includes(adding) ? [...all, adding] : all
-
-    return untrack(() =>
+    return (() =>
       host
         .items(BuiltinPanel)
         .filter((item) => item.value.region === "side")
         .flatMap((item) => {
           const prefix = `${item.plugin}:`
           const open = stored.flatMap((key) => (key.startsWith(prefix) ? [key.slice(prefix.length)] : []))
-
           return item.value
             .list({
               get session() {
@@ -789,9 +766,11 @@ export function createPluginAttachment(apis: HostApis) {
               screen: currentScreen,
               open,
             })
-            .map((tab) => ({ key: `${prefix}${tab.id}`, tab }))
-        }),
-    )
+            .map((tab) => ({
+              key: `${prefix}${tab.id}`,
+              tab,
+            }))
+        }))()
   }
 
   // Writes made before a session's location is known wait for it rather than being dropped.
@@ -801,21 +780,16 @@ export function createPluginAttachment(apis: HostApis) {
   const closed = createClosedTabs({
     list(session) {
       const value = stateKey(session)
-
       return value ? layout.panel.closed(value) : []
     },
     write(session, entries) {
       const value = stateKey(session)
-
       if (value) layout.panel.setClosed(value, entries)
     },
   })
-
   const open = (key: string, session: SessionRef, options?: OpenOptions) => {
     const item = provider(key)
-
     const value = stateKey(session)
-
     if (!value) return located.hold(session, () => open(key, session, options))
     const placement = options?.tab ?? "open"
 
@@ -824,16 +798,16 @@ export function createPluginAttachment(apis: HostApis) {
 
     // A select keeps the narrow-screen view, as a background open does, and shows the tab's pane too.
     if (placement === "select")
-      return batch(() => {
+      return (() => {
         layout.panel.append(value, key)
         layout.panel.focus(value, key)
         reveal(session, value, key)
-      })
+      })()
     // Lists the opened tab too, so its own fields apply before it is stored. The next preview replaces a transient tab.
     const known = listed(session, value, key)
     const transient = new Set(known.flatMap((entry) => (entry.tab.transient ? [entry.key] : [])))
     const first = known.some((entry) => entry.key === key && entry.tab.first)
-    batch(() => {
+    ;(() => {
       if (narrow() && !options?.background) {
         if (item?.value.mobile) selectMobile(session, `${item.plugin}:${item.value.id}`)
 
@@ -848,135 +822,138 @@ export function createPluginAttachment(apis: HostApis) {
 
       // A background open keeps the narrow-screen view, but its tab still shows once the window is wide.
       if (!narrow() || options?.background) reveal(session, value, key)
-    })
+    })()
   }
-
   const close = (key: string, session: SessionRef) => {
     const item = provider(key)
-
     const value = stateKey(session)
-
     if (!value) return located.hold(session, () => close(key, session))
-
     const tab = listed(session, value).find((entry) => entry.key === key)?.tab
     const all = layout.panel.state(value).all
     const view = mountedSession(session)
-    const currentScreen = screen()
-
+    const currentScreen = screen
     const entry =
       view &&
       tab &&
       currentScreen &&
       item &&
-      closedEntry(key, item.value, { tab, session: view, screen: currentScreen })
-
+      closedEntry(key, item.value, {
+        tab,
+        session: view,
+        screen: currentScreen,
+      })
     if (entry) closed.push(session, entry)
-    batch(() => {
+    ;(() => {
       layout.panel.close(value, key)
 
       // Closing the last tab closes the side region, which opens with a new tab next time.
       if (all.length === 1 && all[0] === key) tabs.setRegion(shellTab(session), "side", false)
-    })
-
-    if (view && tab && currentScreen) item?.value.close?.({ tab, session: view, screen: currentScreen })
+    })()
+    if (view && tab && currentScreen)
+      item?.value.close?.({
+        tab,
+        session: view,
+        screen: currentScreen,
+      })
   }
 
   // The routed session's side region, which knows the fallback selection the stored state lacks.
   const [region, setRegion] = createSignal<Region>()
   // The session screen's inner sidebar preference, which its side panels share.
   const [sidebar, setSidebar] = createSignal<PanelSidebar>()
-
-  const opened = createMemo(
-    () => Array.from(new Set((region()?.entries() ?? []).flatMap((entry) => entry.tab.file ?? []))),
-    [],
-    { equals: same },
+  const opened = useMemo(
+    () => Array.from(new Set((region?.entries() ?? []).flatMap((entry) => entry.tab.file ?? []))),
+    [region],
   )
-
   const state = (key: string, session: SessionRef): PanelState => {
     const value = stateKey(session)
-
     if (!value) return "closed"
     const panel = layout.panel.state(value)
-    const mounted = mountedSession(session) ? region() : undefined
+    const mounted = mountedSession(session) ? region : undefined
     const pane = mounted ? mounted.paneOf(key) : sessionTabPane(panel, key)
     const shown = mounted ? mounted.pane(pane).active() : sessionPaneTab(panel, pane)
-
     if (shown !== key) return panel.all.includes(key) ? "open" : "closed"
-
     return paneOpened(session, pane) ? "visible" : "active"
   }
-
   const hide = (key: string, session: SessionRef) => {
     const value = stateKey(session)
-
     if (!value) return located.hold(session, () => hide(key, session))
-
     if (state(key, session) !== "visible") return
-    const pane = mountedSession(session) ? region()?.paneOf(key) : sessionTabPane(layout.panel.state(value), key)
+    const pane = mountedSession(session) ? region?.paneOf(key) : sessionTabPane(layout.panel.state(value), key)
     tabs.setRegion(shellTab(session), pane === "bottom" ? "bottom" : "side", false)
   }
 
   // Open-project requests wait until their server is listed (e.g. an SSH server that just connected).
   const picker = useDirectoryPicker()
-  const [projects, setProjects] = createSignal<readonly { server: string; title: string }[]>([])
-  createEffect(() => {
-    const pending = projects()
-
+  const [projects, setProjects] = createSignal<
+    readonly {
+      server: string
+      title: string
+    }[]
+  >([])
+  useEffect(() => {
+    const pending = projects
     const ready = pending.flatMap((request) => {
       const server = servers.list.find((conn) => ServerConnection.key(conn) === request.server)
-
-      return server ? [{ request, server }] : []
+      return server
+        ? [
+            {
+              request,
+              server,
+            },
+          ]
+        : []
     })
-
     if (ready.length === 0) return
     setProjects(pending.filter((request) => !ready.some((item) => item.request === request)))
-    untrack(() =>
+    ;(() =>
       ready.forEach(({ request, server }) =>
         picker({
           server,
           title: request.title,
           onSelect: (value) => {
             const directory = Array.isArray(value) ? value[0] : value
-
             if (!directory) return
             const key = ServerConnection.key(server)
             void global.serverCtx(key)?.projects.add(directory)
-            void tabs.newDraft({ server: key, directory })
+            void tabs.newDraft({
+              server: key,
+              directory,
+            })
           },
         }),
-      ),
-    )
-  })
-
+      ))()
+  }, [projects])
   const toggle = (key: string, session: SessionRef) => {
     const value = stateKey(session)
-
     if (!value) return located.hold(session, () => toggle(key, session))
-    const region = sideVisits().get(session.key)
-
+    const region = sideVisits.get(session.key)
     if (state(key, session) === "visible") {
-      batch(() => {
+      ;(() => {
         close(key, session)
 
         // Closing the last panel the region was opened for also closes the region.
         if (region && openedFor.get(region) === key && layout.panel.state(value).all.length === 0)
           tabs.setRegion(shellTab(session), "side", false)
-      })
-
+      })()
       return
     }
 
     // A panel opened into an open region makes the region the user's.
     if (region) openedFor.delete(region)
     open(key, session)
-    const opened = sideVisits().get(session.key)
-
+    const opened = sideVisits.get(session.key)
     if (!region && opened) openedFor.set(opened, key)
   }
-
-  const setScroll = (session: SessionRef, key: string, next: { readonly x: number; readonly y: number }) => {
+  const setScroll = (
+    session: SessionRef,
+    key: string,
+    next: {
+      readonly x: number
+      readonly y: number
+    },
+  ) => {
     const value = stateKey(session)
-
     if (!value) return located.hold(session, () => setScroll(session, key, next))
     layout.panel.setScroll(value, key, next)
   }
@@ -984,31 +961,24 @@ export function createPluginAttachment(apis: HostApis) {
   // The tab the route shows: a session's, a draft's, or none (Home, Settings).
   const routedTab = () => {
     const value = route()
-
     if (value.type === "session") return findSessionTab(tabs.store, value.server, value.sessionId)
-
     if (value.type !== "draft") return
-
     return tabs.store.find((tab) => tab.type === "draft" && tab.draftID === value.draftID)
   }
-
-  const shellTabs = createMemo((): readonly ShellTab[] => {
-    const refs = new Map(sessions().map((ref) => [ref.key, ref]))
+  const shellTabs = useMemo((): readonly ShellTab[] => {
+    const refs = new Map(sessions.map((ref) => [ref.key, ref]))
     const active = routedTab()
-
     return tabs.store.map((tab) => ({
       key: tabKey(tab),
       session: tab.type === "session" ? refs.get(`${tab.server}\n${tab.sessionId}`) : undefined,
       active: tab === active,
     }))
-  })
-
+  }, [sessions])
   const findTab = (key: string) => tabs.store.find((tab) => tabKey(tab) === key)
 
   // Opens a session as the session list and the app's notifications do; an unlisted server opens nothing.
   const openSession: Tabs["open"] = (session, options) => {
     const conn = servers.list.find((item) => ServerConnection.key(item) === session.server)
-
     if (!conn) return
     const key = ServerConnection.key(conn)
     const shown = findSessionTab(tabs.store, key, session.id)
@@ -1016,44 +986,40 @@ export function createPluginAttachment(apis: HostApis) {
     // A tab that already routes the session, e.g. a subagent opened from its parent's tab, keeps its route.
     if (shown?.type === "session" && shown.routeSessionId === session.id) {
       if (options?.focus) tabs.select(shown)
-
       return
     }
-
-    if (!options?.focus) return void tabs.addSessionTab({ server: key, sessionId: session.id })
+    if (!options?.focus)
+      return void tabs.addSessionTab({
+        server: key,
+        sessionId: session.id,
+      })
     openNotificationSession(tabs, key, session.id)
   }
-
   const shell: Tabs = {
     list: shellTabs,
     open: openSession,
     focus(key) {
       const tab = findTab(key)
-
       if (tab) tabs.select(tab)
     },
     move(key, index) {
       const keys = tabs.store.map(tabKey).filter((item) => item !== key)
-
       if (keys.length === tabs.store.length) return
       const at = Math.min(Math.max(0, Math.trunc(index)), keys.length)
       tabs.reorder([...keys.slice(0, at), key, ...keys.slice(at)])
     },
     close(key) {
       const index = tabs.store.findIndex((tab) => tabKey(tab) === key)
-
       if (index !== -1) tabs.closeTab(index)
     },
   }
 
   // Runs a command as the palette does; a listed but disabled command does not run.
   const run = (id: string) => {
-    const option = untrack(() => command.options.find((item) => item.id === id))
-
+    const option = (() => command.options.find((item) => item.id === id))()
     if (!option?.onSelect || option.disabled) return false
     const select = option.onSelect
     void Promise.try(() => select("palette")).catch((cause: unknown) => console.error("[plugin]", cause))
-
     return true
   }
 
@@ -1061,39 +1027,39 @@ export function createPluginAttachment(apis: HostApis) {
   // keyed notification once across windows, and only while none of them has focus.
   const notify = async (plugin: string, options: NotifyOptions): Promise<NotifyResult> => {
     const error = options.variant === "error"
-
-    const allowed = untrack(() => ({
+    const allowed = (() => ({
       notification: error ? settings.notifications.errors() : settings.notifications.agent(),
       sound: options.sound !== false && (error ? settings.sounds.errorsEnabled() : settings.sounds.agentEnabled()),
       id: error ? settings.sounds.errors() : settings.sounds.agent(),
-    }))
-
+    }))()
     const key = `plugin:${plugin}\0${options.id ?? uuid()}`
-    const result = { notification: false, sound: false }
+    const result = {
+      notification: false,
+      sound: false,
+    }
     const session = options.session
-
     await Promise.allSettled([
       allowed.sound &&
         global.notifications.sound(key, () => {
           result.sound = true
-
           return playSoundById(allowed.id)
         }),
       allowed.notification &&
         global.notifications.system(key, () => {
           result.notification = true
-
           return platform.notify(
             options.title,
             options.message,
-            session && (() => openSession(session, { focus: true })),
+            session &&
+              (() =>
+                openSession(session, {
+                  focus: true,
+                })),
           )
         }),
     ])
-
     return result
   }
-
   const mounted: Attached = {
     sessions,
     current,
@@ -1104,17 +1070,34 @@ export function createPluginAttachment(apis: HostApis) {
     screen,
     scope,
     scoped: layout.sessionState.track,
-    project: (server, title) => setProjects((pending) => [...pending, { server, title }]),
+    project: (server, title) =>
+      setProjects((pending) => [
+        ...pending,
+        {
+          server,
+          title,
+        },
+      ]),
     draft: (input) => {
       const server = servers.list.find((conn) => ServerConnection.key(conn) === input.server)
-
-      if (server) void tabs.newDraft({ server: ServerConnection.key(server), directory: input.directory }, input.prompt)
+      if (server)
+        void tabs.newDraft(
+          {
+            server: ServerConnection.key(server),
+            directory: input.directory,
+          },
+          input.prompt,
+        )
     },
     command: (id) => void run(id),
-  commands: () =>
-    untrack(() => command.options)
-      .filter((option) => option.onSelect !== undefined && !option.hidden)
-      .map((option) => ({ id: option.id, title: option.title, enabled: !option.disabled })),
+    commands: () =>
+      (() => command.options)()
+        .filter((option) => option.onSelect !== undefined && !option.hidden)
+        .map((option) => ({
+          id: option.id,
+          title: option.title,
+          enabled: !option.disabled,
+        })),
     font: () => terminalFontFamily(settings.appearance.terminalFont()),
     routing: useIsRouting(),
     path: () => `${location.pathname}${location.search}`,
@@ -1133,10 +1116,8 @@ export function createPluginAttachment(apis: HostApis) {
       state,
       stored(plugin, session) {
         const value = stateKey(session)
-
         if (!value) return []
         const prefix = `${plugin}:`
-
         return layout.panel
           .state(value)
           .all.flatMap((key) => (key.startsWith(prefix) ? [key.slice(prefix.length)] : []))
@@ -1149,18 +1130,18 @@ export function createPluginAttachment(apis: HostApis) {
         resize: layout.panelWidth.set,
       },
       // Open is the stored preference's default, which holds until a session screen shows the preference.
-      sidebar: { opened: () => sidebar()?.opened() ?? true },
+      sidebar: {
+        opened: () => sidebar?.opened() ?? true,
+      },
       scroll: {
         get(session, key) {
           const value = stateKey(session)
-
           return value ? layout.panel.scroll(value, key) : undefined
         },
         set: setScroll,
       },
     },
   }
-
   return {
     /**
      * Mounts the interface for the HostApis; returns its detach. Called as the routes first render, which waits for
@@ -1171,54 +1152,52 @@ export function createPluginAttachment(apis: HostApis) {
     current,
     closed,
     /** Opens and selects a side tab by key, as a reopened closed tab comes back. */
-    openTab: (key: string, session: SessionRef) => open(key, session, { tab: "select" }),
+    openTab: (key: string, session: SessionRef) =>
+      open(key, session, {
+        tab: "select",
+      }),
     region(value: Region) {
       setRegion(() => value)
-
       return () => {
-        if (region() === value) setRegion(undefined)
+        if (region === value) setRegion(undefined)
       }
     },
     /** The session screen's inner sidebar preference, which `Layout.sidebar` reads. */
     sidebar(value: PanelSidebar) {
       setSidebar(() => value)
-
       return () => {
-        if (sidebar() === value) setSidebar(undefined)
+        if (sidebar === value) setSidebar(undefined)
       }
     },
     /** Workspace files the routed session's side tabs show, in strip order, and the selected one. */
     files: {
       opened,
-      active: () => region()?.selected()?.tab.file,
+      active: () => region?.selected()?.tab.file,
     },
     mobile: {
       current: mobileView,
       select(view: string) {
-        const session = current()
-
+        const session = current
         if (session) selectMobile(session, view)
       },
     },
     /** A screen started rendering: `Screen.current` returns it only while its session matches the route. */
     screen(value: SessionScreen) {
       setScreen(() => value)
-
       return () => {
-        if (screen() === value) setScreen(undefined)
+        if (screen === value) setScreen(undefined)
       }
     },
     /** A session screen mounted: `Sessions.current` reads its object for the routed session. */
     mount(view: Accessor<MountedSession>) {
       setRoutedView(() => view)
-
       return () => {
-        if (routedView() === view) setRoutedView(undefined)
+        if (routedView === view) setRoutedView(undefined)
       }
     },
     /** Starts loading every plugin's declared session stores for a session the screen routes. */
     preload(view: MountedSession) {
-      untrack(() => host.preload(view))
+      ;(() => host.preload(view))()
     },
   }
 }

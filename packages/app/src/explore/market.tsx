@@ -1,9 +1,8 @@
+/** @jsxImportSource react */
 import { PluginGlyph } from "@/explore/plugin-icon"
 import { Icon } from "@aicraft/ui/icon"
 import { Loader } from "@aicraft/ui/loader"
-import { For, Show, type JSX } from "solid-js"
-import "./explore.css"
-
+import { JSX } from "react"
 /** Where an entry comes from; the row's accessible label names it. */
 export type MarketSource = {
   kind: "builtin" | "package" | "local" | "sdk" | "project" | "available"
@@ -34,24 +33,35 @@ export type MarketEntry = {
   /** What a screen reader hears on the install button. */
   installLabel?: string
 }
-
-export type MarketSection = { key: string; title: string; entries: MarketEntry[] }
-
-export type MarketGroup = { key: string; title: string; entries: MarketEntry[]; sections?: readonly MarketSection[] }
-
-export type MarketTab = { id: string; label: string; selected: boolean; onSelect: () => void }
+export type MarketSection = {
+  key: string
+  title: string
+  entries: MarketEntry[]
+}
+export type MarketGroup = {
+  key: string
+  title: string
+  entries: MarketEntry[]
+  sections?: readonly MarketSection[]
+}
+export type MarketTab = {
+  id: string
+  label: string
+  selected: boolean
+  onSelect: () => void
+}
 
 /** The shared skill mark: two stacked cards with an instruction bar and a spark, painted in the tile's own colour. */
 function SkillGlyph() {
   return (
     <svg
-      class="explore-market-glyph"
+      className="explore-market-glyph"
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      stroke-width="1.5"
-      stroke-linecap="round"
-      stroke-linejoin="round"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
       aria-hidden="true"
     >
       <rect x="8.5" y="3.25" width="11.25" height="13" rx="2.75" opacity=".5" />
@@ -90,44 +100,41 @@ export function ExploreMarket(props: {
   alert?: JSX.Element
 }) {
   return (
-    <div class="explore-market">
-      <div class="explore-market-tabs" role="tablist" aria-label={props.tabsLabel}>
-        <For each={props.tabs}>
-          {(tab) => (
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab.selected}
-              data-selected={tab.selected ? "" : undefined}
-              onClick={() => tab.onSelect()}
-            >
-              {tab.label}
-            </button>
-          )}
-        </For>
+    <div className="explore-market">
+      <div className="explore-market-tabs" role="tablist" aria-label={props.tabsLabel}>
+        {props.tabs.map((tab) => (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab.selected}
+            data-selected={tab.selected ? "" : undefined}
+            onClick={() => tab.onSelect()}
+          >
+            {tab.label}
+          </button>
+        ))}
       </div>
 
-      <header class="explore-market-head">
+      <header className="explore-market-head">
         <div>
           <h1>{props.title}</h1>
-          <p class="explore-market-sub">{props.description}</p>
+          <p className="explore-market-sub">{props.description}</p>
         </div>
 
-        <div class="explore-market-tools">
-          <label class="explore-market-search">
-            <Icon name="magnifying-glass" size="small" class="explore-market-search-icon" />
+        <div className="explore-market-tools">
+          <label className="explore-market-search">
+            <Icon name="magnifying-glass" size="small" className="explore-market-search-icon" />
             <input
               ref={(element) => props.setField(element)}
               type="search"
               value={props.query}
               placeholder={props.searchPlaceholder}
               aria-label={props.searchLabel}
-              autocomplete="off"
-              spellcheck={false}
+              autoComplete="off"
+              spellCheck={false}
               onInput={(event) => props.onQuery(event.currentTarget.value)}
               onKeyDown={(event) => {
                 if (event.key !== "Escape") return
-
                 props.onQuery("")
                 event.currentTarget.blur()
               }}
@@ -136,7 +143,7 @@ export function ExploreMarket(props: {
 
           <button
             type="button"
-            class="explore-market-icon"
+            className="explore-market-icon"
             aria-label={props.refreshLabel}
             aria-busy={props.refreshing}
             disabled={props.refreshing}
@@ -145,65 +152,55 @@ export function ExploreMarket(props: {
             <Icon name="refresh" size="small" />
           </button>
 
-          <Show when={props.onAdd}>
-            <button type="button" class="explore-market-add" onClick={() => props.onAdd?.()}>
+          {props.onAdd && (
+            <button type="button" className="explore-market-add" onClick={() => props.onAdd?.()}>
               {props.addLabel}
               <Icon name="chevron-down" size="small" />
             </button>
-          </Show>
+          )}
         </div>
       </header>
 
       {props.alert}
 
-      <Show
-        when={!props.loading}
-        fallback={
-          <div class="explore-market-loading" aria-busy="true">
-            <Loader />
-          </div>
-        }
-      >
-        <Show
-          when={props.groups.length > 0}
-          fallback={
-            <div class="explore-market-empty">
-              <strong>{props.emptyTitle}</strong>
-              <span>{props.emptyHint}</span>
-            </div>
-          }
-        >
-          {/* A new shelf rebuilds the list, so its groups replay the entrance instead of swapping in place. */}
-          <Show when={props.sectionKey} keyed={true}>
-            {(sectionKey) => (
-              <div class="explore-market-groups" data-section={sectionKey}>
-                <For each={props.groups}>
-                  {(group) => (
-                    <section class="explore-market-group">
-                      <div class="explore-market-group-head">
-                        <h2 class="explore-market-group-title">{group.title}</h2>
-                        <span class="explore-market-group-rule" aria-hidden="true" />
-                      </div>
-                      <Show when={group.sections} fallback={<MarketRows entries={group.entries} />}>
-                        {(sections) => (
-                          <For each={sections()}>
-                            {(section) => (
-                              <div class="explore-market-section">
-                                <h3 class="explore-market-section-title">{section.title}</h3>
-                                <MarketRows entries={section.entries} />
-                              </div>
-                            )}
-                          </For>
-                        )}
-                      </Show>
-                    </section>
-                  )}
-                </For>
+      {!props.loading ? (
+        props.groups.length > 0 ? (
+          <>
+            {/* A new shelf rebuilds the list, so its groups replay the entrance instead of swapping in place. */}
+            {props.sectionKey && (
+              <div className="explore-market-groups" data-section={props.sectionKey}>
+                {props.groups.map((group) => (
+                  <section className="explore-market-group">
+                    <div className="explore-market-group-head">
+                      <h2 className="explore-market-group-title">{group.title}</h2>
+                      <span className="explore-market-group-rule" aria-hidden="true" />
+                    </div>
+                    {group.sections ? (
+                      group.sections.map((section) => (
+                        <div className="explore-market-section">
+                          <h3 className="explore-market-section-title">{section.title}</h3>
+                          <MarketRows entries={section.entries} />
+                        </div>
+                      ))
+                    ) : (
+                      <MarketRows entries={group.entries} />
+                    )}
+                  </section>
+                ))}
               </div>
             )}
-          </Show>
-        </Show>
-      </Show>
+          </>
+        ) : (
+          <div className="explore-market-empty">
+            <strong>{props.emptyTitle}</strong>
+            <span>{props.emptyHint}</span>
+          </div>
+        )
+      ) : (
+        <div className="explore-market-loading" aria-busy="true">
+          <Loader />
+        </div>
+      )}
     </div>
   )
 }
@@ -211,8 +208,10 @@ export function ExploreMarket(props: {
 /** One grid of rows: two per line, or one when the content column is narrow. */
 function MarketRows(props: { entries: readonly MarketEntry[] }) {
   return (
-    <div class="explore-market-items">
-      <For each={props.entries}>{(entry) => <MarketRow entry={entry} />}</For>
+    <div className="explore-market-items">
+      {props.entries.map((entry) => (
+        <MarketRow entry={entry} />
+      ))}
     </div>
   )
 }
@@ -220,56 +219,43 @@ function MarketRows(props: { entries: readonly MarketEntry[] }) {
 /** One entry: the tile, the name with its origin, one line of description, and the install mark. */
 function MarketRow(props: { entry: MarketEntry }) {
   const entry = () => props.entry
-
   const activate = () => entry().open()
-
   return (
     <div
-      class="explore-market-row"
+      className="explore-market-row"
       role="button"
-      tabindex="0"
+      tabIndex="0"
       data-failed={entry().failed ? "" : undefined}
       aria-label={entry().label}
       onClick={activate}
       onKeyDown={(event) => {
         if (event.key !== "Enter" && event.key !== " ") return
-
         event.preventDefault()
         activate()
       }}
     >
-      <span class="explore-market-tile" data-tone={entry().icon ? undefined : entry().tone} aria-hidden="true">
-        <Show
-          when={entry().icon}
-          fallback={entry().glyph === "skill" ? <SkillGlyph /> : <PluginGlyph size={24} />}
-        >
-          {(mark) => (
-            <span class="explore-market-mark" innerHTML={mark()} />
-          )}
-        </Show>
+      <span className="explore-market-tile" data-tone={entry().icon ? undefined : entry().tone} aria-hidden="true">
+        {entry().icon ? (
+          <span className="explore-market-mark" innerHTML={entry().icon} />
+        ) : entry().glyph === "skill" ? (
+          <SkillGlyph />
+        ) : (
+          <PluginGlyph size={24} />
+        )}
       </span>
 
-      <span class="explore-market-copy">
-        <span class="explore-market-title">
-          <span class="explore-market-name">{entry().name}</span>
-          <Show when={entry().badge}>
-            {(badge) => <span class="explore-market-badge">{badge()}</span>}
-          </Show>
+      <span className="explore-market-copy">
+        <span className="explore-market-title">
+          <span className="explore-market-name">{entry().name}</span>
+          {entry().badge && <span className="explore-market-badge">{entry().badge}</span>}
         </span>
-        <span class="explore-market-desc">{entry().description}</span>
+        <span className="explore-market-desc">{entry().description}</span>
       </span>
 
-      <Show
-        when={entry().install}
-        fallback={
-          <span class="explore-market-act" aria-hidden="true">
-            <Icon name="check" size="small" />
-          </span>
-        }
-      >
+      {entry().install ? (
         <button
           type="button"
-          class="explore-market-act"
+          className="explore-market-act"
           aria-label={entry().installLabel}
           onClick={(event) => {
             event.stopPropagation()
@@ -278,7 +264,11 @@ function MarketRow(props: { entry: MarketEntry }) {
         >
           <Icon name="plus" size="small" />
         </button>
-      </Show>
+      ) : (
+        <span className="explore-market-act" aria-hidden="true">
+          <Icon name="check" size="small" />
+        </span>
+      )}
     </div>
   )
 }

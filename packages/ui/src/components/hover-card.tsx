@@ -1,32 +1,33 @@
-import { HoverCard as Kobalte } from "@kobalte/core/hover-card"
-import { ComponentProps, JSXElement, ParentProps, splitProps } from "solid-js"
-
-export interface HoverCardProps extends ParentProps, Omit<ComponentProps<typeof Kobalte>, "children"> {
+/** @jsxImportSource react */
+import { createPortal } from "react-dom"
+import { clsx } from "clsx"
+import * as HoverCard from "@radix-ui/react-hover-card"
+import { ComponentProps } from "react"
+import { ParentProps } from "@aicraft/ui/react"
+export interface HoverCardProps extends ParentProps, Omit<ComponentProps<typeof HoverCard.Root>, "children"> {
   trigger: JSXElement
   mount?: HTMLElement
   class?: ComponentProps<"div">["class"]
   classList?: ComponentProps<"div">["classList"]
 }
-
-export function HoverCard(props: HoverCardProps) {
-  const [local, rest] = splitProps(props, ["trigger", "mount", "class", "classList", "children"])
-
+export function HoverCard({ trigger, mount, className, classList, children, ...rest }: HoverCardProps) {
   return (
-    <Kobalte gutter={4} {...rest}>
-      <Kobalte.Trigger as="div" data-slot="hover-card-trigger" tabIndex={-1}>
-        {local.trigger}
-      </Kobalte.Trigger>
-      <Kobalte.Portal mount={local.mount}>
-        <Kobalte.Content
+    <HoverCard.Root gutter={4} {...rest}>
+      <HoverCard.Trigger as="div" data-slot="hover-card-trigger" tabIndex={-1}>
+        {trigger}
+      </HoverCard.Trigger>
+      {createPortal(
+        <HoverCard.Content
           data-component="hover-card-content"
-          classList={{
-            ...local.classList,
-            [local.class ?? ""]: !!local.class,
-          }}
+          className={clsx({
+            ...classList,
+            [className ?? ""]: !!className,
+          })}
         >
-          <div data-slot="hover-card-body">{local.children}</div>
-        </Kobalte.Content>
-      </Kobalte.Portal>
-    </Kobalte>
+          <div data-slot="hover-card-body">{children}</div>
+        </HoverCard.Content>,
+        mount,
+      )}
+    </HoverCard.Root>
   )
 }

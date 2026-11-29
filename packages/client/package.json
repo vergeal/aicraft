@@ -40,14 +40,10 @@
     "@aicraft/protocol": "workspace:*"
   },
   "peerDependencies": {
-    "effect": "catalog:",
-    "solid-js": ">=1.9.0"
+    "effect": "catalog:"
   },
   "peerDependenciesMeta": {
     "effect": {
-      "optional": true
-    },
-    "solid-js": {
       "optional": true
     }
   },
@@ -58,7 +54,6 @@
     "@tsconfig/bun": "catalog:",
     "@types/bun": "catalog:",
     "@typescript/native": "catalog:",
-    "effect": "catalog:",
-    "solid-js": "catalog:"
+    "effect": "catalog:"
   }
 }

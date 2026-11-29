@@ -1,3 +1,4 @@
+/** @jsxImportSource react */
 import { Button } from "@aicraft/ui/button"
 import { PluginGlyph } from "@/explore/plugin-icon"
 import type { CatalogPlugin } from "@/explore/catalog"
@@ -5,8 +6,7 @@ import { useDialog } from "@aicraft/ui/context/dialog"
 import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitleGroup } from "@aicraft/ui/dialog"
 import { Progress } from "@aicraft/ui/progress"
 import { TextInput } from "@aicraft/ui/text-input"
-import { For, Show } from "solid-js"
-import { createStore } from "solid-js/store"
+import { createStore } from "@aicraft/ui/react"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useServerSDK } from "@/runtime/server/client"
 import { showToast } from "@/shell/notifications/toast"
@@ -23,34 +23,43 @@ export function PluginInstallDialog(props: {
   name?: string
   integrated?: boolean
   /** A `.aix` bundle: the host unpacks the file itself, so there is no package to write into the config. */
-  bundle?: { file: string; format: "aix" }
+  bundle?: {
+    file: string
+    format: "aix"
+  }
   /** Plugin id a bundle install targets. */
   id?: string
   /** The catalog entry a bundle install renders. */
   entry?: CatalogPlugin
   /** Every version the local discover directory has for this entry, newest first. */
-  versions?: readonly { version: string; file: string }[]
+  versions?: readonly {
+    version: string
+    file: string
+  }[]
   onInstalled?: () => void
 }) {
   const language = useLanguage()
   const dialog = useDialog()
   const server = useServerSDK()
-  const [state, setState] = createStore({ package: "", busy: false, error: "" })
-
+  const [state, setState] = createStore({
+    package: "",
+    busy: false,
+    error: "",
+  })
   if (props.bundle && props.entry)
     return <BundleInstallDialog entry={props.entry} versions={props.versions} onInstalled={props.onInstalled} />
-
   const target = () => (props.package ?? state.package).trim()
-
   const submit = async () => {
     if (state.busy) return
-
     if (!target()) return setState("error", language.t("explore.plugins.install.required"))
-
-    setState({ busy: true, error: "" })
-
+    setState({
+      busy: true,
+      error: "",
+    })
     try {
-      await server.api.experimental.config.update({ plugins: [target()] })
+      await server.api.experimental.config.update({
+        plugins: [target()],
+      })
       dialog.close()
       props.onInstalled?.()
       showToast({
@@ -60,10 +69,12 @@ export function PluginInstallDialog(props: {
         }),
       })
     } catch (error) {
-      setState({ busy: false, error: error instanceof Error ? error.message : String(error) })
+      setState({
+        busy: false,
+        error: error instanceof Error ? error.message : String(error),
+      })
     }
   }
-
   return (
     <Dialog fit>
       <DialogHeader hideClose>
@@ -75,56 +86,46 @@ export function PluginInstallDialog(props: {
         />
       </DialogHeader>
 
-      <DialogBody flush class="explore-install-body">
-        <Show
-          when={props.package}
-          fallback={
-            <label class="explore-field">
-              <span class="explore-field-label">{language.t("explore.plugins.install.package")}</span>
-              <TextInput
-                autofocus
-                appearance="large"
-                value={state.package}
-                placeholder={language.t("explore.plugins.install.package.placeholder")}
-                aria-label={language.t("explore.plugins.install.package")}
-                autocomplete="off"
-                spellcheck={false}
-                onInput={(event) => setState("package", event.currentTarget.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") void submit()
-                }}
-              />
-            </label>
-          }
-        >
-          {(value) => (
-            <div class="explore-install-target">
-              <span class="explore-install-target-name">{props.name ?? value()}</span>
-              <Show
-                when={!props.integrated}
-                fallback={
-                  <span class="explore-install-target-package">{language.t("explore.plugins.install.integrated")}</span>
-                }
-              >
-                <span class="explore-install-target-package" dir="ltr">
-                  {value()}
-                </span>
-              </Show>
-            </div>
-          )}
-        </Show>
+      <DialogBody flush className="explore-install-body">
+        {props.package ? (
+          <div className="explore-install-target">
+            <span className="explore-install-target-name">{props.name ?? props.package}</span>
+            {!props.integrated ? (
+              <span className="explore-install-target-package" dir="ltr">
+                {props.package}
+              </span>
+            ) : (
+              <span className="explore-install-target-package">{language.t("explore.plugins.install.integrated")}</span>
+            )}
+          </div>
+        ) : (
+          <label className="explore-field">
+            <span className="explore-field-label">{language.t("explore.plugins.install.package")}</span>
+            <TextInput
+              autoFocus
+              appearance="large"
+              value={state.package}
+              placeholder={language.t("explore.plugins.install.package.placeholder")}
+              aria-label={language.t("explore.plugins.install.package")}
+              autoComplete="off"
+              spellCheck={false}
+              onInput={(event) => setState("package", event.currentTarget.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") void submit()
+              }}
+            />
+          </label>
+        )}
 
-        <p class="explore-install-text">
+        <p className="explore-install-text">
           {language.t(props.integrated ? "explore.plugins.enable.watching" : "explore.plugins.install.watching")}
         </p>
 
-        <Show when={state.error}>
-          {(message) => (
-            <p class="explore-form-error" role="alert">
-              {message()}
-            </p>
-          )}
-        </Show>
+        {state.error && (
+          <p className="explore-form-error" role="alert">
+            {state.error}
+          </p>
+        )}
       </DialogBody>
 
       <DialogFooter>
@@ -142,30 +143,38 @@ export function PluginInstallDialog(props: {
 /** One button: the server finds the bundle, verifies it and unpacks it. Nothing for the user to configure. */
 function BundleInstallDialog(props: {
   entry: CatalogPlugin
-  versions?: readonly { version: string; file: string }[]
+  versions?: readonly {
+    version: string
+    file: string
+  }[]
   onInstalled?: () => void
 }) {
   const language = useLanguage()
   const dialog = useDialog()
   const server = useServerSDK()
-
   const [state, setState] = createStore({
     version: props.entry.version ?? props.versions?.[0]?.version ?? "",
     busy: false,
     error: "",
   })
-
   const submit = async () => {
     if (state.busy) return
-    setState({ busy: true, error: "" })
-
+    setState({
+      busy: true,
+      error: "",
+    })
     try {
-      await server.api.experimental.plugin.bundle({ id: props.entry.id, version: state.version || undefined })
+      await server.api.experimental.plugin.bundle({
+        id: props.entry.id,
+        version: state.version || undefined,
+      })
       dialog.close()
       props.onInstalled?.()
       showToast({
         variant: "success",
-        title: language.t("explore.plugins.bundle.success", { name: props.entry.name }),
+        title: language.t("explore.plugins.bundle.success", {
+          name: props.entry.name,
+        }),
       })
 
       // The interpreter environment lives in the server, so installing is done before it is ready; say that instead of
@@ -173,7 +182,9 @@ function BundleInstallDialog(props: {
       if (props.entry.runtime)
         showToast({
           variant: "default",
-          title: language.t("explore.plugins.runtime.preparingToast", { name: props.entry.name }),
+          title: language.t("explore.plugins.runtime.preparingToast", {
+            name: props.entry.name,
+          }),
         })
     } catch (error) {
       // The server's message names the real cause; keep the console line for a bug report.
@@ -187,83 +198,73 @@ function BundleInstallDialog(props: {
       })
     }
   }
-
   const skills = () => props.entry.skills?.map((skill) => skill.name).join("、") ?? ""
-
   return (
     <Dialog fit>
       <DialogHeader hideClose>
         <DialogTitleGroup title={language.t("explore.plugins.install.title")} />
       </DialogHeader>
 
-      <DialogBody flush class="explore-install-body">
-        <Show when={state.busy}>
-          <Progress indeterminate aria-label={language.t("explore.plugins.bundle.installing")} />
-        </Show>
+      <DialogBody flush className="explore-install-body">
+        {state.busy && <Progress indeterminate aria-label={language.t("explore.plugins.bundle.installing")} />}
 
-        <div class="explore-install-head">
-          <span class="explore-install-head-icon">
+        <div className="explore-install-head">
+          <span className="explore-install-head-icon">
             <PluginGlyph icon={props.entry.icon} size={24} />
           </span>
-          <div class="explore-install-head-text">
-            <span class="explore-install-target-name">{props.entry.name}</span>
-            <span class="explore-install-target-package">
+          <div className="explore-install-head-text">
+            <span className="explore-install-target-name">{props.entry.name}</span>
+            <span className="explore-install-target-package">
               {props.entry.version ? `v${props.entry.version}` : props.entry.id}
             </span>
           </div>
         </div>
 
-        <p class="explore-install-text">{props.entry.description}</p>
+        <p className="explore-install-text">{props.entry.description}</p>
 
-        <dl class="explore-install-facts">
-          <Show when={state.version}>
-            {(version) => (
-              <div>
-                <dt>{language.t("explore.plugins.facts.version")}</dt>
-                <dd>
-                  <Show when={props.versions && props.versions.length > 1} fallback={<span>v{version()}</span>}>
-                    <span class="explore-version-options">
-                      <For each={props.versions}>
-                        {(item) => (
-                          <button
-                            type="button"
-                            class="explore-version-option"
-                            data-selected={item.version === state.version ? "" : undefined}
-                            onClick={() => setState("version", item.version)}
-                          >
-                            v{item.version}
-                          </button>
-                        )}
-                      </For>
-                    </span>
-                  </Show>
-                </dd>
-              </div>
-            )}
-          </Show>
-          <Show when={props.entry.tools?.length}>
+        <dl className="explore-install-facts">
+          {state.version && (
+            <div>
+              <dt>{language.t("explore.plugins.facts.version")}</dt>
+              <dd>
+                {props.versions && props.versions.length > 1 ? (
+                  <span className="explore-version-options">
+                    {props.versions.map((item) => (
+                      <button
+                        type="button"
+                        className="explore-version-option"
+                        data-selected={item[state.version] === state[state.version] ? "" : undefined}
+                        onClick={() => setState("version", item[state.version])}
+                      >
+                        v{item[state.version]}
+                      </button>
+                    ))}
+                  </span>
+                ) : (
+                  <span>v{state.version}</span>
+                )}
+              </dd>
+            </div>
+          )}
+          {props.entry.tools?.length && (
             <div>
               <dt>{language.t("explore.plugins.facts.tools")}</dt>
               <dd dir="ltr">{props.entry.tools?.join("、")}</dd>
             </div>
-          </Show>
-          <Show when={skills()}>
-            {(names) => (
-              <div>
-                <dt>{language.t("explore.plugins.facts.skills")}</dt>
-                <dd>{names()}</dd>
-              </div>
-            )}
-          </Show>
+          )}
+          {skills() && (
+            <div>
+              <dt>{language.t("explore.plugins.facts.skills")}</dt>
+              <dd>{skills()}</dd>
+            </div>
+          )}
         </dl>
 
-        <Show when={state.error}>
-          {(message) => (
-            <p class="explore-form-error" role="alert">
-              {message()}
-            </p>
-          )}
-        </Show>
+        {state.error && (
+          <p className="explore-form-error" role="alert">
+            {state.error}
+          </p>
+        )}
       </DialogBody>
 
       <DialogFooter>

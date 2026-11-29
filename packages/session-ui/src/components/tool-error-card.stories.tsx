@@ -1,6 +1,5 @@
-import { For } from "solid-js"
+/** @jsxImportSource react */
 import { ToolErrorCard } from "./tool-error-card"
-
 const docs = `### Overview
 Tool call failure summary styled like a tool trigger.
 
@@ -11,8 +10,12 @@ Tool call failure summary styled like a tool trigger.
 ### Behavior
 - Collapsible; click header to expand/collapse.
 `
-
-const samples: { tool: string; error: string; subtitle?: string; defaultOpen?: boolean }[] = [
+const samples: {
+  tool: string
+  error: string
+  subtitle?: string
+  defaultOpen?: boolean
+}[] = [
   {
     tool: "shell",
     subtitle: "sleep 30",
@@ -59,7 +62,6 @@ const samples: { tool: string; error: string; subtitle?: string; defaultOpen?: b
     error: "question Dismissed: user dismissed this question",
   },
 ]
-
 export default {
   title: "AI Craft/Tools/Failure details",
   id: "components-tool-error-card",
@@ -93,21 +95,13 @@ export default {
     return <ToolErrorCard tool={props.tool} error={props.error} subtitle={props.subtitle} />
   },
 }
-
 export const All = {
   render: () => {
     return (
       <div style="display: flex; flex-direction: column; gap: 12px; max-width: 720px;">
-        <For each={samples}>
-          {(item) => (
-            <ToolErrorCard
-              tool={item.tool}
-              error={item.error}
-              subtitle={item.subtitle}
-              defaultOpen={item.defaultOpen}
-            />
-          )}
-        </For>
+        {samples.map((item) => (
+          <ToolErrorCard tool={item.tool} error={item.error} subtitle={item.subtitle} defaultOpen={item.defaultOpen} />
+        ))}
       </div>
     )
   },

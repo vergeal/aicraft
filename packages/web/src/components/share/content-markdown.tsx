@@ -1,11 +1,10 @@
+/** @jsxImportSource react */
 import { marked } from "marked"
 import { codeToHtml } from "shiki"
 import markedShiki from "marked-shiki"
 import { createOverflow, useShareMessages } from "./common"
 import { CopyButton } from "./copy-button"
-import { createResource, createSignal } from "solid-js"
 import style from "./content-markdown.module.css"
-
 const markedWithShiki = marked.use(
   {
     renderer: {
@@ -27,7 +26,6 @@ const markedWithShiki = marked.use(
     },
   }),
 )
-
 interface Props {
   text: string
   expand?: boolean
@@ -43,12 +41,11 @@ export function ContentMarkdown(props: Props) {
   const [expanded, setExpanded] = createSignal(false)
   const overflow = createOverflow()
   const messages = useShareMessages()
-
   return (
     <div
-      class={style.root}
+      className={style.root}
       data-highlight={props.highlight === true ? true : undefined}
-      data-expanded={expanded() || props.expand === true ? true : undefined}
+      data-expanded={expanded || props.expand === true ? true : undefined}
     >
       <div data-slot="markdown" ref={overflow.ref} innerHTML={html()} />
 
@@ -59,14 +56,13 @@ export function ContentMarkdown(props: Props) {
           data-slot="expand-button"
           onClick={() => setExpanded((e) => !e)}
         >
-          {expanded() ? messages.show_less : messages.show_more}
+          {expanded ? messages.show_less : messages.show_more}
         </button>
       )}
       <CopyButton text={props.text} />
     </div>
   )
 }
-
 function strip(text: string): string {
   const wrappedRe = /^\s*<([A-Za-z]\w*)>\s*([\s\S]*?)\s*<\/\1>\s*$/
   const match = text.match(wrappedRe)

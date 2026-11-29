@@ -1,6 +1,6 @@
-import "@pierre/trees/web-components"
+/** @jsxImportSource react */
 import { FileTree, type FileTreeDirectoryHandle, type FileTreeItemHandle } from "@pierre/trees"
-import { createMemo, createSignal, onCleanup, onMount } from "solid-js"
+import { useEffect, useMemo } from "react"
 import type { ChangeKind } from "@aicraft/aix/gui/review"
 import { createKeyed, usePlugin, type FileNode, type MountedSession, type SessionScreen } from "@aicraft/aix/gui"
 import { startFileDrag } from "./drag"
@@ -17,7 +17,6 @@ import {
   type AllowedTreeInput,
   type TreeGitStatus,
 } from "./tree-model"
-
 const TREE_UNSAFE_CSS = `
   :host {
     color-scheme: inherit;
@@ -134,23 +133,17 @@ const TREE_UNSAFE_CSS = `
       linear-gradient(to left, transparent, var(--trees-bg) 16px);
   }
 `
-
 function sameStringMap(a: ReadonlyMap<string, string> | undefined, b: ReadonlyMap<string, string> | undefined) {
   if (a === b) return true
   const sizeA = a?.size ?? 0
   const sizeB = b?.size ?? 0
-
   if (sizeA !== sizeB) return false
-
   if (sizeA === 0) return true
-
   for (const [key, value] of a ?? []) {
     if (b?.get(key) !== value) return false
   }
-
   return true
 }
-
 function isDirectoryHandle(handle: FileTreeItemHandle | null | undefined): handle is FileTreeDirectoryHandle {
   return Boolean(handle?.isDirectory())
 }
@@ -158,22 +151,17 @@ function isDirectoryHandle(handle: FileTreeItemHandle | null | undefined): handl
 /** Every directory above a file, shallowest first: "a/b/c.ts" gives ["a", "a/b"]. */
 function parentDirectories(path: string) {
   const segments = path.split("/")
-
   return segments.slice(1).map((_, index) => segments.slice(0, index + 1).join("/"))
 }
-
 function findTreeItemButton(event: Event) {
   for (const target of event.composedPath()) {
     if (target instanceof HTMLElement && target.dataset.type === "item" && target.dataset.itemPath) return target
   }
 }
-
 function findFileButtonPath(event: Event) {
   const button = findTreeItemButton(event)
-
   return button?.dataset.itemType === "file" ? button.dataset.itemPath : undefined
 }
-
 export default function PierreFileTree(props: {
   session: MountedSession
   screen: SessionScreen
@@ -189,34 +177,29 @@ export default function PierreFileTree(props: {
 }) {
   const ctx = usePlugin()
   const file = props.screen.file
-  const openIn = ctx.desktop ? useOpenInApp({ session: props.session, path: () => file.root }) : undefined
+  const openIn = ctx.desktop
+    ? useOpenInApp({
+        session: props.session,
+        path: () => file.root,
+      })
+    : undefined
   const live = () => props.allowed === undefined
-  const draggable = () => props.draggable ?? true
   const active = () => normalizeFileTreeV2Path(props.active ?? "")
   const expanded = (path: string) => file.tree.state(path)?.expanded ?? false
-
-  const allowedPaths = createMemo(() => (live() ? undefined : (props.allowed ?? [])), undefined, {
-    equals: (previous, next) =>
-      previous === next ||
-      (previous !== undefined &&
-        next !== undefined &&
-        previous.length === next.length &&
-        previous.every((item, index) => item === next[index])),
-  })
-
-  const allowedModel = createMemo(() => {
-    const paths = allowedPaths()
-
+  const allowedPaths = useMemo(() => (live() ? undefined : (props.allowed ?? [])), [])
+  const allowedModel = useMemo(() => {
+    const paths = allowedPaths
     return paths ? buildAllowedTreeInput(paths) : undefined
-  })
-
-  const liveModel = createMemo(() =>
-    live() ? buildLiveTreeInput((path) => file.tree.list(path), expanded) : undefined,
+  }, [allowedPaths])
+  const liveModel = useMemo(
+    () => (live() ? buildLiveTreeInput((path) => file.tree.list(path), expanded) : undefined),
+    [],
   )
-
   const [ready, setReady] = createSignal(false)
   const knownPaths = new Set<string>()
-  const scrolled = { active: "" }
+  const scrolled = {
+    active: "",
+  }
   let wrapper: HTMLDivElement | undefined
   let tree: FileTree | undefined
   let syncingSelection = false
@@ -235,79 +218,70 @@ export default function PierreFileTree(props: {
     widest = 0
     widthHost?.style.removeProperty("--file-tree-min-width")
   }
-
   const originalPath = (rawPath: string) => {
     const norm = normalizeFileTreeV2Path(rawPath)
-
-    return (live() ? liveModel()?.nodesByPath.get(norm)?.path : allowedModel()?.originalByPath.get(norm)) ?? norm
+    return (live() ? liveModel?.nodesByPath.get(norm)?.path : allowedModel?.originalByPath.get(norm)) ?? norm
   }
-
   const syncSelection = (target: string) => {
     if (!tree || syncingSelection) return
     const item = target ? tree.getItem(target) : null
     const resolved = item && !item.isDirectory() ? target : ""
     const current = tree.getSelectedPaths()
-
     if (resolved ? current.length === 1 && current[0] === resolved : current.length === 0) return
     syncingSelection = true
-
     for (const existing of current) {
       if (existing !== resolved) tree.getItem(existing)?.deselect()
     }
-
     if (resolved) tree.getItem(resolved)?.select()
     syncingSelection = false
   }
-
   const applyAllowedCollapsed = (model: AllowedTreeInput) => {
     if (!tree) return
     syncingExpansion = true
-
     for (const dir of model.directories) {
       const expand = model.untrackedDirs.has(dir)
         ? file.tree.state(dir)?.expanded === true
         : file.tree.state(dir)?.expanded !== false
-
       if (expand) continue
       const handle = tree.getItem(dir)
-
       if (isDirectoryHandle(handle) && handle.isExpanded()) handle.collapse()
     }
-
     syncingExpansion = false
   }
-
   const toFileNode = (rawPath: string): FileNode => {
     const norm = normalizeFileTreeV2Path(rawPath)
-    const existing = live() ? liveModel()?.nodesByPath.get(norm) : undefined
-
+    const existing = live() ? liveModel?.nodesByPath.get(norm) : undefined
     if (existing) return existing
-    const original = allowedModel()?.originalByPath.get(norm) ?? norm
-
-    return { name: norm.split("/").at(-1) || norm, path: original, absolute: original, type: "file", ignored: false }
+    const original = allowedModel?.originalByPath.get(norm) ?? norm
+    return {
+      name: norm.split("/").at(-1) || norm,
+      path: original,
+      absolute: original,
+      type: "file",
+      ignored: false,
+    }
   }
-
-  onMount(() => {
+  useEffect(() => {
     if (!wrapper) return
     const isLive = live()
-    const initialAllowed = allowedModel()
-    const initialLive = liveModel()
+    const initialAllowed = allowedModel
+    const initialLive = liveModel
     const initialPaths = isLive ? (initialLive?.paths ?? []) : (initialAllowed?.paths ?? [])
     const initialStatus = buildGitStatusMap(props.kinds, initialLive?.ignoredPaths)
-    const initialGitStatus = Array.from(initialStatus, ([path, status]) => ({ path, status }))
+    const initialGitStatus = Array.from(initialStatus, ([path, status]) => ({
+      path,
+      status,
+    }))
     const initialActive = active()
-
     if (isLive) {
       for (const item of initialPaths) knownPaths.add(item)
     }
-
     appliedStatus = initialStatus
     renderedAllowed = initialAllowed
     renderedLabels = props.labels
     renderedKinds = props.kinds
     renderedIgnored = initialLive?.ignoredPaths
     renderedRoot = file.root
-
     tree = new FileTree({
       paths: initialPaths,
       flattenEmptyDirectories: false,
@@ -316,12 +290,8 @@ export default function PierreFileTree(props: {
       initialSelectedPaths: initialActive ? [initialActive] : undefined,
       sort: isLive
         ? (a, b) => {
-            const map = liveModel()?.orderByPath
-
-            return (
-              (map?.get(normalizeFileTreeV2Path(a.path)) ?? 0) -
-              (map?.get(normalizeFileTreeV2Path(b.path)) ?? 0)
-            )
+            const map = liveModel?.orderByPath
+            return (map?.get(normalizeFileTreeV2Path(a.path)) ?? 0) - (map?.get(normalizeFileTreeV2Path(b.path)) ?? 0)
           }
         : "default",
       icons: FILE_TREE_ICONS,
@@ -329,28 +299,43 @@ export default function PierreFileTree(props: {
       middleTruncate: false,
       stickyFolders: false,
       gitStatus: initialGitStatus.length > 0 ? initialGitStatus : undefined,
-      dragAndDrop: draggable() ? { canDrag: () => true, canDrop: () => false } : false,
+      dragAndDrop: draggable
+        ? {
+            canDrag: () => true,
+            canDrop: () => false,
+          }
+        : false,
       unsafeCSS: TREE_UNSAFE_CSS,
       renderRowDecoration: ({ row }) => {
         if (row.kind !== "directory") return null
         const label = props.labels?.get(normalizeFileTreeV2Path(row.path))
-
-        return label ? { text: label } : null
+        return label
+          ? {
+              text: label,
+            }
+          : null
       },
       onExpansionChange(change) {
         resetWidth()
-
         if (syncingExpansion) return
         const original = originalPath(change.path)
-
-        if (change.expanded) file.tree.expand(original, live() ? undefined : { list: false })
+        if (change.expanded)
+          file.tree.expand(
+            original,
+            live()
+              ? undefined
+              : {
+                  list: false,
+                },
+          )
         else file.tree.collapse(original)
       },
       onSelectionChange: () => syncSelection(active()),
     })
-
     if (!isLive && initialAllowed) applyAllowedCollapsed(initialAllowed)
-    tree.render({ containerWrapper: wrapper })
+    tree.render({
+      containerWrapper: wrapper,
+    })
     tree.getFileTreeContainer()?.classList.add("aicraft-pierre-file-tree")
     widthHost = tree.getFileTreeContainer()
     const list = widthHost?.shadowRoot?.querySelector<HTMLElement>("[data-file-tree-virtualized-list]")
@@ -362,37 +347,41 @@ export default function PierreFileTree(props: {
       const widen = new ResizeObserver(() => {
         if (scroller.scrollWidth <= scroller.clientWidth) return
         const width = list.getBoundingClientRect().width
-
         if (width <= widest) return
         widest = width
         widthHost?.style.setProperty("--file-tree-min-width", `${width}px`)
       })
-
       widen.observe(list)
-      onCleanup(() => widen.disconnect())
+      useEffect(() => {
+        return () => widen.disconnect()
+      }, [])
     }
-
     setReady(true)
-    onCleanup(() => {
-      tree?.cleanUp()
-      tree = undefined
-    })
-  })
+    useEffect(() => {
+      return () => {
+        tree?.cleanUp()
+        tree = undefined
+      }
+    }, [])
+  }, [])
 
   // The live tree lists the root whenever it is not loaded, e.g. again after the workspace's tree resets.
   createKeyed(
     () => {
       if (!live()) return
       const root = file.tree.state("")
-
-      return root?.loaded ? undefined : { root }
+      return root?.loaded
+        ? undefined
+        : {
+            root,
+          }
     },
     () => void file.tree.sync(""),
   )
 
   // Replaces the tree paths when `allowed` changes after mount.
   createKeyed(
-    () => (ready() && !live() ? allowedModel() : undefined),
+    () => (ready && !live() ? allowedModel : undefined),
     (model) => {
       if (!tree || model === renderedAllowed) return
       renderedAllowed = model
@@ -406,71 +395,102 @@ export default function PierreFileTree(props: {
 
   // Re-renders visible row decorations when untracked-folder labels change without resetting paths.
   createKeyed(
-    () => (ready() && !live() ? { labels: props.labels } : undefined),
+    () =>
+      ready && !live()
+        ? {
+            labels: props.labels,
+          }
+        : undefined,
     (current) => {
       if (!tree || !wrapper || sameStringMap(renderedLabels, current.labels)) return
       renderedLabels = current.labels
-      tree.render({ containerWrapper: wrapper })
+      tree.render({
+        containerWrapper: wrapper,
+      })
     },
-    { equals: (previous, next) => previous !== undefined && next !== undefined && sameStringMap(previous.labels, next.labels) },
+    {
+      equals: (previous, next) =>
+        previous !== undefined && next !== undefined && sameStringMap(previous.labels, next.labels),
+    },
   )
 
   // Incrementally batches newly loaded or unlinked directory entries into the live tree.
   createKeyed(
-    () => (ready() && live() ? { root: file.root, model: liveModel()! } : undefined),
+    () =>
+      ready && live()
+        ? {
+            root: file.root,
+            model: liveModel!,
+          }
+        : undefined,
     (current) => {
       if (!tree) return
-
       if (current.root !== renderedRoot) {
         renderedRoot = current.root
         knownPaths.clear()
         tree.resetPaths([])
       }
-
       const nextSet = new Set(current.model.paths)
       const expandedSet = new Set(current.model.expandedDirs)
-      const ops: Array<{ type: "add"; path: string } | { type: "remove"; path: string; recursive: boolean }> = []
-
+      const ops: Array<
+        | {
+            type: "add"
+            path: string
+          }
+        | {
+            type: "remove"
+            path: string
+            recursive: boolean
+          }
+      > = []
       for (const existing of knownPaths) {
         if (nextSet.has(existing)) continue
         const trimmed = existing.endsWith("/") ? existing.slice(0, -1) : existing
         const slash = trimmed.lastIndexOf("/")
         const parent = slash === -1 ? "" : `${trimmed.slice(0, slash + 1)}`
-
         if (parent === "" || expandedSet.has(parent)) {
-          ops.push({ type: "remove", path: existing, recursive: existing.endsWith("/") })
+          ops.push({
+            type: "remove",
+            path: existing,
+            recursive: existing.endsWith("/"),
+          })
           knownPaths.delete(existing)
         }
       }
-
       for (const item of current.model.paths) {
         if (knownPaths.has(item)) continue
         knownPaths.add(item)
-        ops.push({ type: "add", path: item })
+        ops.push({
+          type: "add",
+          path: item,
+        })
       }
-
       if (ops.length > 0) {
         resetWidth()
         tree.batch(ops)
       }
-
       syncingExpansion = true
-
       for (const dir of current.model.expandedDirs) {
         const handle = tree.getItem(dir)
-
         if (isDirectoryHandle(handle) && !handle.isExpanded()) handle.expand()
       }
-
       syncingExpansion = false
       syncSelection(active())
     },
-    { equals: (previous, next) => previous?.root === next?.root && previous?.model === next?.model },
+    {
+      equals: (previous, next) => previous?.root === next?.root && previous?.model === next?.model,
+    },
   )
 
   // Incrementally patches git status badges and ignored entries via `applyGitStatusPatch`.
   createKeyed(
-    () => (ready() ? { kinds: props.kinds, ignored: liveModel()?.ignoredPaths } : undefined),
+    () =>
+      ready
+        ? {
+            kinds: props.kinds,
+            ignored: liveModel?.ignoredPaths,
+          }
+        : undefined,
     (current) => {
       if (!tree || (sameStringMap(current.kinds, renderedKinds) && current.ignored === renderedIgnored)) return
       renderedKinds = current.kinds
@@ -478,7 +498,6 @@ export default function PierreFileTree(props: {
       const next = buildGitStatusMap(current.kinds, current.ignored)
       const patch = diffGitStatusPatch(appliedStatus, next)
       appliedStatus = next
-
       if (patch.remove.length > 0 || patch.set.length > 0) tree.applyGitStatusPatch(patch)
     },
     {
@@ -493,44 +512,48 @@ export default function PierreFileTree(props: {
   // Only scroll when the active path changes (or first appears in the tree) and is outside the viewport.
   createKeyed(
     () => {
-      if (!ready()) return { path: "", present: false }
+      if (!ready)
+        return {
+          path: "",
+          present: false,
+        }
       const path = active()
-      void allowedModel()
-      void liveModel()
+      void allowedModel
+      void liveModel
       const item = path ? tree?.getItem(path) : null
-
-      return { path, present: Boolean(item && !item.isDirectory()) }
+      return {
+        path,
+        present: Boolean(item && !item.isDirectory()),
+      }
     },
     (current) => {
       syncSelection(current.path)
-
       if (!current.path) {
         scrolled.active = ""
-
         return
       }
-
       if (!current.present || scrolled.active === current.path) return
       scrolled.active = current.path
       queueMicrotask(() => {
         if (!tree) return
-
         const scroller = tree
           .getFileTreeContainer()
           ?.shadowRoot?.querySelector<HTMLElement>("[data-file-tree-virtualized-scroll]")
-
         const scrollTop = scroller?.scrollTop ?? 0
         const viewportHeight = scroller?.clientHeight || 600
         const startIndex = Math.floor(scrollTop / FILE_TREE_ROW_HEIGHT)
         const endIndex = Math.max(startIndex, Math.floor((scrollTop + viewportHeight - 1) / FILE_TREE_ROW_HEIGHT))
-
         if (tree.getVisibleRows(startIndex, endIndex).some((row) => row.path === current.path)) return
-        tree.scrollToPath(current.path, { focus: false, offset: "nearest" })
+        tree.scrollToPath(current.path, {
+          focus: false,
+          offset: "nearest",
+        })
       })
     },
-    { equals: (previous, next) => previous.path === next.path && previous.present === next.present },
+    {
+      equals: (previous, next) => previous.path === next.path && previous.present === next.present,
+    },
   )
-
   const scrollToRow = (path: string, attempts: number) => {
     if (!tree) return
     const item = tree.getItem(path)
@@ -538,24 +561,21 @@ export default function PierreFileTree(props: {
     // Folders load one level at a time, so the row may appear a few frames after its directory was expanded.
     if (!item || item.isDirectory()) {
       if (attempts > 1) requestAnimationFrame(() => scrollToRow(path, attempts - 1))
-
       return
     }
-
-    tree.scrollToPath(path, { focus: false, offset: "nearest" })
+    tree.scrollToPath(path, {
+      focus: false,
+      offset: "nearest",
+    })
   }
-
   const expandFolders = (path: string, dirs: string[]) => {
     requestAnimationFrame(() => {
       if (!tree) return
       syncingExpansion = true
-
       for (const dir of dirs) {
         const handle = tree.getItem(dir)
-
         if (isDirectoryHandle(handle) && !handle.isExpanded()) handle.expand()
       }
-
       syncingExpansion = false
       requestAnimationFrame(() => scrollToRow(path, 8))
     })
@@ -565,87 +585,74 @@ export default function PierreFileTree(props: {
   const revealPath = (path: string) => {
     if (!tree) return
     const dirs = parentDirectories(path)
-
     if (!live()) return expandFolders(path, dirs)
-
     for (const dir of dirs) file.tree.expand(dir)
     void Promise.all(dirs.map((dir) => file.tree.sync(dir))).then(() => expandFolders(path, dirs))
   }
-
   createKeyed(
     () => {
       const request = props.revealRequest?.() ?? 0
       const path = active()
-
-      return ready() && request > 0 && path ? { request, path } : undefined
+      return ready && request > 0 && path
+        ? {
+            request,
+            path,
+          }
+        : undefined
     },
     (target) => revealPath(target.path),
-    { equals: (previous, next) => previous?.request === next?.request && previous?.path === next?.path },
+    {
+      equals: (previous, next) => previous?.request === next?.request && previous?.path === next?.path,
+    },
   )
-
   const resolveContextPath = (event: MouseEvent) => {
     const rawPath = findFileButtonPath(event)
-
     if (!rawPath) return
     const node = toFileNode(rawPath)
-
     return resolveOpenInAppPath(file.root, node.absolute || node.path)
   }
-
   return (
     <OpenInAppContextMenuV2 state={openIn} resolvePath={resolveContextPath} fit>
       <div
         ref={wrapper}
         data-component="file-tree-v2"
-        data-total-rows={live() ? (liveModel()?.paths.length ?? 0) : (allowedModel()?.total ?? 0)}
-        class="group/file-tree-v2"
+        data-total-rows={live() ? (liveModel?.paths.length ?? 0) : (allowedModel?.total ?? 0)}
+        className="group/file-tree-v2"
         on:keydown={{
           capture: true,
           handleEvent(event: KeyboardEvent) {
             if (!tree || !wrapper?.matches(":dir(rtl)")) return
-
             if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return
-
             if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
             event.preventDefault()
             event.stopPropagation()
             const focused = tree.getFocusedItem()
-
             if (!focused) {
               tree.focusFirstItem()
-
               return
             }
-
             const dir = isDirectoryHandle(focused) ? focused : undefined
-
             if (event.key === "ArrowLeft") {
               if (!dir) return
-
               if (!dir.isExpanded()) dir.expand()
               else tree.focusNextItem()
-
               return
             }
-
             if (dir?.isExpanded()) dir.collapse()
             else tree.focusParentItem()
           },
         }}
         onClick={(event) => {
           const path = findFileButtonPath(event)
-
           if (path) props.onFileClick?.(toFileNode(path))
         }}
         onDblClick={(event) => {
           const path = findFileButtonPath(event)
-
           if (path) props.onFileDoubleClick?.(toFileNode(path))
         }}
         onDragStart={(event) => {
-          if (!draggable()) return
+          if (!draggable) return
           const button = findTreeItemButton(event)
-
           if (button?.dataset.itemPath) startFileDrag(event, originalPath(button.dataset.itemPath))
         }}
       />

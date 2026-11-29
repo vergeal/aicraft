@@ -1,6 +1,5 @@
-import { createSignal } from "solid-js"
-import { createStore } from "solid-js/store"
-import { createEventListener } from "@solid-primitives/event-listener"
+/** @jsxImportSource react */
+import { createStore } from "@aicraft/ui/react"
 import type { Panel, PanelProps, SessionRef } from "@aicraft/aix/gui"
 import { adjacentTabKey } from "@/shell/titlebar/tab-order"
 
@@ -38,38 +37,35 @@ export function createClosedTabs(store: ClosedTabsStore = memoryStore()) {
     push(session: SessionRef, entry: Omit<ClosedSideTab, "closed">) {
       store.write(
         session,
-        [{ ...entry, closed: Date.now() }, ...store.list(session).filter((item) => item.key !== entry.key)].slice(
-          0,
-          CLOSED_TABS_LIMIT,
-        ),
+        [
+          {
+            ...entry,
+            closed: Date.now(),
+          },
+          ...store.list(session).filter((item) => item.key !== entry.key),
+        ].slice(0, CLOSED_TABS_LIMIT),
       )
     },
     /** Removes and returns the entry under `key`, or the newest one. */
     take(session: SessionRef, key?: string) {
       const entries = store.list(session)
       const entry = key === undefined ? entries[0] : entries.find((item) => item.key === key)
-
       if (entry)
         store.write(
           session,
           entries.filter((item) => item !== entry),
         )
-
       return entry
     },
   }
 }
-
 export type ClosedTabs = ReturnType<typeof createClosedTabs>
 
 /** How a closing tab lists, or nothing when its panel says it cannot come back. Transient tabs list only when asked. */
 export function closedEntry(key: string, panel: Panel, input: PanelProps): Omit<ClosedSideTab, "closed"> | undefined {
   const info = panel.closed?.(input)
-
   if (info === false) return
-
   if (!info && (panel.transient || input.tab.transient)) return
-
   return {
     key,
     title: info?.title ?? input.tab.title,
@@ -79,16 +75,13 @@ export function closedEntry(key: string, panel: Panel, input: PanelProps): Omit<
     data: info?.data,
   }
 }
-
 function memoryStore(): ClosedTabsStore {
   const [entries, setEntries] = createStore<Record<string, readonly ClosedSideTab[]>>({})
-
   return {
     list: (session) => entries[session.key] ?? [],
     write: (session, next) => setEntries(session.key, next),
   }
 }
-
 export type ClosedTabsModifier = "alt" | "shift" | "ctrl" | "meta"
 
 /**
@@ -98,7 +91,6 @@ export type ClosedTabsModifier = "alt" | "shift" | "ctrl" | "meta"
 export function closedTabsModifier(): ClosedTabsModifier | undefined {
   if (!import.meta.env.DEV) return
   const value = localStorage.getItem("aicraft.dev.closedTabsModifier")
-
   return value === "alt" || value === "shift" || value === "ctrl" || value === "meta" ? value : undefined
 }
 
@@ -110,11 +102,8 @@ export function closedTabsSwap(): "hover" | "global" {
 /** Whether an input event carries the modifier. */
 export function hasModifier(event: KeyboardEvent | MouseEvent, modifier: ClosedTabsModifier) {
   if (modifier === "shift") return event.shiftKey
-
   if (modifier === "ctrl") return event.ctrlKey
-
   if (modifier === "meta") return event.metaKey
-
   return event.altKey
 }
 
@@ -126,12 +115,15 @@ export function hasModifier(event: KeyboardEvent | MouseEvent, modifier: ClosedT
 export function createModifierHeld(modifier: ClosedTabsModifier) {
   const [held, setHeld] = createSignal(false)
   const update = (event: KeyboardEvent | MouseEvent) => setHeld(hasModifier(event, modifier))
-
-  createEventListener(window, ["keydown", "keyup"], update, { capture: true })
-  createEventListener(window, ["pointermove", "pointerdown"], update, { capture: true, passive: true })
+  createEventListener(window, ["keydown", "keyup"], update, {
+    capture: true,
+  })
+  createEventListener(window, ["pointermove", "pointerdown"], update, {
+    capture: true,
+    passive: true,
+  })
   createEventListener(window, "blur", () => setHeld(false))
   createEventListener(document, "visibilitychange", () => document.hidden && setHeld(false))
-
   return held
 }
 
@@ -141,11 +133,12 @@ export function createModifierHeld(modifier: ClosedTabsModifier) {
  */
 export function createSideFocus() {
   const [last, setLast] = createSignal(false)
-  createEventListener(document, ["focusin", "pointerdown", "keydown"], (event) => setLast(inSide(event, last())), {
+  createEventListener(document, ["focusin", "pointerdown", "keydown"], (event) => setLast(inSide(event, last)), {
     capture: true,
   })
-
-  return Object.assign((event: Event) => inSide(event, last()), { focused: last })
+  return Object.assign((event: Event) => inSide(event, last), {
+    focused: last,
+  })
 }
 
 /** As in a browser: inside the side panel, ⌘1–8 select that side tab, ⌘9 the last one, and ⇧⌘[ and ⇧⌘] the previous and next. */
@@ -163,27 +156,26 @@ export function sideTabShortcuts(input: {
     when: input.when,
     onSelect: () => {
       const key = target()
-
       if (key) input.select(key)
     },
   })
-
   return [
-    ...Array.from({ length: 9 }, (_, index) =>
-      shortcut(`file.tab.${index + 1}`, `mod+${index + 1}`, () =>
-        index === 8 ? input.keys().at(-1) : input.keys()[index],
-      ),
+    ...Array.from(
+      {
+        length: 9,
+      },
+      (_, index) =>
+        shortcut(`file.tab.${index + 1}`, `mod+${index + 1}`, () =>
+          index === 8 ? input.keys().at(-1) : input.keys()[index],
+        ),
     ),
     shortcut("file.tab.left", "mod+shift+[", () => adjacentTabKey([...input.keys()], input.active(), -1)),
     shortcut("file.tab.right", "mod+shift+]", () => adjacentTabKey([...input.keys()], input.active(), 1)),
   ]
 }
-
 function inSide(event: Event, fallback: boolean) {
   const target = event.target
-
   const placed =
     target instanceof Element && target !== document.body && target !== document.documentElement && target.isConnected
-
   return placed ? !!target.closest("#review-panel") : fallback
 }

@@ -1,97 +1,102 @@
+/** @jsxImportSource react */
+import { createPortal } from "react-dom"
 import { Button } from "@aicraft/ui/button"
 import { Icon } from "@aicraft/ui/icon"
 import { IconButton } from "@aicraft/ui/icon-button"
 import { Menu } from "@aicraft/ui/menu"
 import { Loader } from "@aicraft/ui/loader"
-import { Show } from "solid-js"
 import { usePlugin, type ServerRow } from "@aicraft/aix/gui"
 import { sshName } from "./name"
 import type { SshController } from "./state"
-
 export default function SshRow(props: { row: ServerRow; id: string; ssh: SshController }) {
   const plugin = usePlugin()
   const pending = () => props.ssh.pending(props.id)
-
   return (
-    <Show when={props.ssh.item(props.id)}>
-      {(item) => {
-        const indicator = () => {
-          if (item().stage === "ready") return props.row.health() ?? { healthy: true }
-
-          if (item().stage === "incompatible") return { healthy: false, incompatible: true }
-
-          if (item().stage === "failed") return { healthy: false }
-
-          return undefined
-        }
-
-        return (
-          <div class="settings-servers-row">
-            <div class="settings-servers-lead">
-              <props.row.Indicator
-                health={indicator()}
-                connecting={item().stage === "connecting"}
-                auth={item().stage === "authentication"}
-              />
-              <div class="settings-servers-copy">
-                <span class="flex min-w-0 items-center gap-1">
-                  <bdi class="settings-servers-name truncate" dir={item().config.name ? "auto" : "ltr"}>
-                    {sshName(item().config)}
-                  </bdi>
-                  <span class="shrink-0 rounded-[3px] border border-v2-border-border-base px-1 py-0.5 text-[9px] leading-none text-v2-text-text-muted">
-                    {plugin.t("label")}
-                  </span>
+    props.ssh.item(props.id) &&
+    (() => {
+      const indicator = () => {
+        if (props.ssh.item(props.id).stage === "ready")
+          return (
+            props.row.health() ?? {
+              healthy: true,
+            }
+          )
+        if (props.ssh.item(props.id).stage === "incompatible")
+          return {
+            healthy: false,
+            incompatible: true,
+          }
+        if (props.ssh.item(props.id).stage === "failed")
+          return {
+            healthy: false,
+          }
+        return undefined
+      }
+      return (
+        <div className="settings-servers-row">
+          <div className="settings-servers-lead">
+            <props.row.Indicator
+              health={indicator()}
+              connecting={props.ssh.item(props.id).stage === "connecting"}
+              auth={props.ssh.item(props.id).stage === "authentication"}
+            />
+            <div className="settings-servers-copy">
+              <span className="flex min-w-0 items-center gap-1">
+                <bdi
+                  className="settings-servers-name truncate"
+                  dir={props.ssh.item(props.id).config.name ? "auto" : "ltr"}
+                >
+                  {sshName(props.ssh.item(props.id).config)}
+                </bdi>
+                <span className="shrink-0 rounded-[3px] border border-v2-border-border-base px-1 py-0.5 text-[9px] leading-none text-v2-text-text-muted">
+                  {plugin.t("label")}
                 </span>
-                <Show
-                  when={item().stage === "authentication"}
-                  fallback={
-                    <Show when={props.row.health()?.version}>
-                      {(version) => <span class="settings-servers-meta">v{version()}</span>}
-                    </Show>
-                  }
-                >
-                  <span class="settings-servers-meta">{plugin.t("stage.authentication")}</span>
-                </Show>
-              </div>
-            </div>
-            <div class="settings-servers-actions">
-              <Show when={item().stage === "authentication" || pending()}>
-                <Button
-                  size="small"
-                  variant="ghost-muted"
-                  disabled={pending()}
-                  aria-busy={pending()}
-                  onClick={() => props.ssh.connect(item().config)}
-                >
-                  <Show when={pending()}>
-                    <Loader class="size-3.5" />
-                  </Show>
-                  {pending() ? plugin.t("session.connecting") : plugin.t("action.authenticate")}
-                </Button>
-              </Show>
-              <Menu gutter={4} modal={false} placement="bottom-end">
-                <Menu.Trigger
-                  as={IconButton}
-                  variant="ghost-muted"
-                  size="small"
-                  icon={<Icon name="outline-dots" />}
-                  aria-label={plugin.t("common.moreOptions")}
-                />
-                <Menu.Portal>
-                  <Menu.Content>
-                    <Menu.Group>
-                      <Menu.GroupLabel>{plugin.t("server.menu.label")}</Menu.GroupLabel>
-                      <props.row.Items />
-                      <Menu.Separator />
-                      <Menu.Item onSelect={() => void props.row.remove()}>{plugin.t("menu.delete")}</Menu.Item>
-                    </Menu.Group>
-                  </Menu.Content>
-                </Menu.Portal>
-              </Menu>
+              </span>
+              {props.ssh.item(props.id).stage === "authentication" ? (
+                <span className="settings-servers-meta">{plugin.t("stage.authentication")}</span>
+              ) : (
+                props.row.health()?.version && (
+                  <span className="settings-servers-meta">v{props.row.health()?.version}</span>
+                )
+              )}
             </div>
           </div>
-        )
-      }}
-    </Show>
+          <div className="settings-servers-actions">
+            {(props.ssh.item(props.id).stage === "authentication" || pending()) && (
+              <Button
+                size="small"
+                variant="ghost-muted"
+                disabled={pending()}
+                aria-busy={pending()}
+                onClick={() => props.ssh.connect(props.ssh.item(props.id).config)}
+              >
+                {pending() && <Loader className="size-3.5" />}
+                {pending() ? plugin.t("session.connecting") : plugin.t("action.authenticate")}
+              </Button>
+            )}
+            <Menu gutter={4} modal={false} placement="bottom-end">
+              <Menu.Trigger
+                as={IconButton}
+                variant="ghost-muted"
+                size="small"
+                icon={<Icon name="outline-dots" />}
+                aria-label={plugin.t("common.moreOptions")}
+              />
+              {createPortal(
+                <Menu.Content>
+                  <Menu.Group>
+                    <Menu.GroupLabel>{plugin.t("server.menu.label")}</Menu.GroupLabel>
+                    <props.row.Items />
+                    <Menu.Separator />
+                    <Menu.Item onSelect={() => void props.row.remove()}>{plugin.t("menu.delete")}</Menu.Item>
+                  </Menu.Group>
+                </Menu.Content>,
+                document.body,
+              )}
+            </Menu>
+          </div>
+        </div>
+      )
+    })()
   )
 }

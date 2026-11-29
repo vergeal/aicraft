@@ -1,8 +1,8 @@
+/** @jsxImportSource react */
 // @ts-nocheck
-import { createSignal } from "solid-js"
+
 import { Field } from "@aicraft/ui/field"
 import { Textarea } from "./textarea"
-
 const docs = `### Overview
 Multiline text field with the same neutral elevation, states, and tokens as TextInput v2.
 
@@ -20,7 +20,6 @@ Multiline text field with the same neutral elevation, states, and tokens as Text
 ### Field
 Compose with \`Field\` for label, helper prefix/suffix, and tooltip — see the **Field** story.
 `
-
 export default {
   title: "UI/Textarea",
   id: "ui-textarea",
@@ -57,17 +56,27 @@ export default {
       control: "text",
     },
     rows: {
-      control: { type: "number", min: 1, max: 12 },
+      control: {
+        type: "number",
+        min: 1,
+        max: 12,
+      },
     },
   },
 }
-
 export const Playground = {}
-
 export const Surfaces = {
-  parameters: { frameHeight: "700px" },
+  parameters: {
+    frameHeight: "700px",
+  },
   render: () => (
-    <div style={{ display: "grid", gap: "20px", width: "280px" }}>
+    <div
+      style={{
+        display: "grid",
+        gap: "20px",
+        width: "280px",
+      }}
+    >
       <Textarea placeholder="Base (default)" />
       <Textarea surface="layer-1" placeholder="Layer 1" />
       <Textarea surface="layer-1" placeholder="Layer 1, invalid" invalid />
@@ -75,14 +84,18 @@ export const Surfaces = {
     </div>
   ),
 }
-
 export const Controlled = {
   render: () => {
-    const [value, setValue] = createSignal("Controlled value")
-
+    const [value, setValue] = useState("Controlled value")
     return (
-      <div style={{ display: "grid", gap: "12px", width: "280px" }}>
-        <Textarea value={value()} onInput={(e) => setValue(e.currentTarget.value)} placeholder="Type here…" />
+      <div
+        style={{
+          display: "grid",
+          gap: "12px",
+          width: "280px",
+        }}
+      >
+        <Textarea value={value} onInput={(e) => setValue(e.currentTarget.value)} placeholder="Type here…" />
         <div
           style={{
             "font-family": "var(--v2-font-family-sans)",
@@ -90,17 +103,24 @@ export const Controlled = {
             color: "var(--text-text-faint)",
           }}
         >
-          Value: {value()}
+          Value: {value}
         </div>
       </div>
     )
   },
 }
-
 export const WithField = {
-  parameters: { frameHeight: "500px" },
+  parameters: {
+    frameHeight: "500px",
+  },
   render: () => (
-    <div style={{ display: "grid", gap: "24px", width: "280px" }}>
+    <div
+      style={{
+        display: "grid",
+        gap: "24px",
+        width: "280px",
+      }}
+    >
       <Field>
         <Field.Label tooltip="Additional context">Label</Field.Label>
         <Field.Prefix>Prefix</Field.Prefix>
@@ -116,10 +136,15 @@ export const WithField = {
     </div>
   ),
 }
-
 export const States = {
   render: () => (
-    <div style={{ display: "grid", gap: "20px", width: "280px" }}>
+    <div
+      style={{
+        display: "grid",
+        gap: "20px",
+        width: "280px",
+      }}
+    >
       <Textarea placeholder="Default" />
       <Textarea placeholder="With value" defaultValue="Hello world" />
       <Textarea placeholder="Invalid" defaultValue="Invalid value" invalid />

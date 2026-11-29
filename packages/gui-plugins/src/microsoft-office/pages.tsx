@@ -1,6 +1,6 @@
-import { batch, createMemo, createSignal, Index, onCleanup, onMount, Show, type JSX } from "solid-js"
-import { createResizeObserver } from "@solid-primitives/resize-observer"
-import { createStore } from "solid-js/store"
+/** @jsxImportSource react */
+import { JSX, useEffect, useMemo } from "react"
+import { createStore } from "@aicraft/ui/react"
 import { createKeyed } from "@aicraft/aix/gui"
 import { PreviewControls } from "@aicraft/ui/preview-controls"
 import { DocumentSurface } from "@aicraft/ui/document-surface"
@@ -16,19 +16,35 @@ export type PageOverlay = (input: { readonly index: number; readonly scale: numb
 export type ScrollToPage = (index: number, y: number) => void
 
 /** A page's size and paper colour; a new object for a page is a changed page, which paints again. */
-type PageSize = { readonly width: number; readonly height: number; readonly background?: string }
+type PageSize = {
+  readonly width: number
+  readonly height: number
+  readonly background?: string
+}
 
 /** Tells a page whether it is near the viewport. */
 type Watch = (element: Element, change: (near: boolean) => void) => void
 
 /** A scroll to a page whose row is not mounted yet, if one waits. */
-type PendingScroll = { target: { readonly index: number; readonly y: number } | undefined }
+type PendingScroll = {
+  target:
+    | {
+        readonly index: number
+        readonly y: number
+      }
+    | undefined
+}
 
 /** The observer every page shares, made once the first page mounts. */
-type SharedObserver = { value: IntersectionObserver | undefined }
+type SharedObserver = {
+  value: IntersectionObserver | undefined
+}
 
 /** The timer of the next slice of rows, and how many rows it mounts. */
-type Growth = { timer: ReturnType<typeof setTimeout> | undefined; slice: number }
+type Growth = {
+  timer: ReturnType<typeof setTimeout> | undefined
+  slice: number
+}
 
 /** How long a resize has to settle before visible pages paint again at the new scale. */
 const settleDelay = 150
@@ -60,95 +76,100 @@ export function OfficePages(props: {
   /** Receives the column's scroll function once it mounts. */
   onScrollTo?: (scrollTo: ScrollToPage) => void
 }) {
-  const [view, setView] = createStore({ zoom: 1, gutter: 20 })
+  const [view, setView] = createStore({
+    zoom: 1,
+    gutter: 20,
+  })
   const [width, setWidth] = createSignal(0)
   // The width pages paint at: a resize repaints each visible page once it settles, while the CSS size follows at once.
   const [settled, setSettled] = createSignal(0)
   const [ratio, setRatio] = createSignal(window.devicePixelRatio || 1)
   // How many rows are mounted: the first slice at once, the rest a slice per task.
   const [mounted, setMounted] = createSignal(firstSlice)
-  const shown = createMemo(() => props.pages.slice(0, mounted()))
+  const shown = useMemo(() => props.pages.slice(0, mounted), [mounted])
   // A scroll to a page whose row is not mounted yet.
-  const pending: PendingScroll = { target: undefined }
+  const pending: PendingScroll = {
+    target: undefined,
+  }
   const pages: HTMLDivElement[] = []
   const watched = new Map<Element, (near: boolean) => void>()
-  const observer: SharedObserver = { value: undefined }
+  const observer: SharedObserver = {
+    value: undefined,
+  }
   let scroller: HTMLDivElement | undefined
   let column: HTMLDivElement | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
-
   createResizeObserver(
     () => scroller,
     (rect) => {
       if (!column) return
-      batch(() => {
+      ;(() => {
         setView("gutter", Number.parseFloat(getComputedStyle(column).paddingInlineStart))
         setWidth(rect.width)
-      })
+      })()
       clearTimeout(timer)
-
-      if (settled() === 0) return void setSettled(rect.width)
-
+      if (settled === 0) return void setSettled(rect.width)
       timer = setTimeout(() => setSettled(rect.width), settleDelay)
     },
   )
-
-  onCleanup(() => {
-    clearTimeout(timer)
-    observer.value?.disconnect()
-  })
+  useEffect(() => {
+    return () => {
+      clearTimeout(timer)
+      observer.value?.disconnect()
+    }
+  }, [])
 
   // Syncs with the display's pixel ratio, which changes when the window moves to another screen. A media query
   // matches one ratio, so each new ratio arms a new one.
   createKeyed(ratio, (value) => {
     const query = window.matchMedia(`(resolution: ${value}dppx)`)
     const change = () => setRatio(window.devicePixelRatio || 1)
-
     query.addEventListener("change", change)
-    onCleanup(() => query.removeEventListener("change", change))
+    useEffect(() => {
+      return () => query.removeEventListener("change", change)
+    }, [])
   })
 
   // Scrolls to a page once its row is mounted.
   const scrollTo: ScrollToPage = (index, y) => {
     const page = pages[index]
     const target = props.pages[index]
-
     if (!target) return
-
-    if (!scroller || !page || index >= mounted()) return void (pending.target = { index, y })
-
+    if (!scroller || !page || index >= mounted)
+      return void (pending.target = {
+        index,
+        y,
+      })
     pending.target = undefined
-    scroller.scrollTo({ top: page.offsetTop + y * fit(width(), target.width) })
+    scroller.scrollTo({
+      top: page.offsetTop + y * fit(width, target.width),
+    })
   }
-
-  onMount(() => props.onScrollTo?.(scrollTo))
+  useEffect(() => props.onScrollTo?.(scrollTo), [])
 
   // Mounts the rows a slice at a time, each slice sized to take about `sliceBudget`, so no one update builds hundreds
   // of them; rows only ever join below the ones mounted, so nothing on screen moves.
   createKeyed(
     () => props.pages.length,
     (total) => {
-      const state: Growth = { timer: undefined, slice: firstSlice }
-
+      const state: Growth = {
+        timer: undefined,
+        slice: firstSlice,
+      }
       const grow = () => {
-        if (mounted() >= total) return
-
+        if (mounted >= total) return
         const started = performance.now()
-        const before = mounted()
-
+        const before = mounted
         setMounted(Math.min(total, before + state.slice))
-
-        const each = (performance.now() - started) / (mounted() - before)
-
+        const each = (performance.now() - started) / (mounted - before)
         state.slice = Math.min(maxSlice, Math.max(1, Math.floor(sliceBudget / each)))
-
-        if (pending.target && pending.target.index < mounted()) scrollTo(pending.target.index, pending.target.y)
-
+        if (pending.target && pending.target.index < mounted) scrollTo(pending.target.index, pending.target.y)
         state.timer = setTimeout(grow)
       }
-
       state.timer = setTimeout(grow)
-      onCleanup(() => clearTimeout(state.timer))
+      useEffect(() => {
+        return () => clearTimeout(state.timer)
+      }, [])
     },
   )
 
@@ -157,72 +178,73 @@ export function OfficePages(props: {
   const watch: Watch = (element, change) => {
     observer.value ??= new IntersectionObserver(
       (entries) => entries.forEach((entry) => watched.get(entry.target)?.(entry.isIntersecting)),
-      { root: scroller, rootMargin: "100% 0px" },
+      {
+        root: scroller,
+        rootMargin: "100% 0px",
+      },
     )
-
     watched.set(element, change)
     observer.value.observe(element)
-    onCleanup(() => {
-      watched.delete(element)
-      observer.value?.unobserve(element)
-    })
+    useEffect(() => {
+      return () => {
+        watched.delete(element)
+        observer.value?.unobserve(element)
+      }
+    }, [])
   }
-
   const fit = (available: number, page: number) => Math.max(0, (available - view.gutter * 2) / page) * view.zoom
-
   return (
-    <div class="relative flex min-h-0 flex-1 flex-col">
+    <div className="relative flex min-h-0 flex-1 flex-col">
       <div
         ref={scroller}
         data-slot="artifact-stage"
         data-document-surface-scrollport
-        class="relative min-h-0 flex-1 overflow-auto"
+        className="relative min-h-0 flex-1 overflow-auto"
         data-scrollable
       >
         <div
           ref={column}
           data-document-surface-inset
           data-document-surface-column
-          class="flex w-max min-w-full flex-col items-center gap-4 pb-18"
+          className="flex w-max min-w-full flex-col items-center gap-4 pb-18"
         >
           {/* Keyed by position: a replaced page keeps its row and canvas, and paints over its old bitmap. */}
-          <Index each={shown()}>
-            {(page, index) => (
-              <div class="flex shrink-0 flex-col items-center gap-3">
-                <OfficePage
-                  ref={(element) => (pages[index] = element)}
-                  watch={watch}
-                  index={index}
-                  page={page()}
-                  scale={fit(width(), page().width)}
-                  rasterScale={fit(settled(), page().width)}
-                  ratio={ratio()}
-                  paint={props.paint}
-                  overlay={props.overlay}
-                  text={props.text ?? false}
-                  label={props.label(index)}
-                />
-                {props.footer?.(index)}
-              </div>
-            )}
-          </Index>
+          {shown.map((_, index) => (
+            <div className="flex shrink-0 flex-col items-center gap-3">
+              <OfficePage
+                ref={(element) => (pages[index] = element)}
+                watch={watch}
+                index={index}
+                page={page()}
+                scale={fit(width, page().width)}
+                rasterScale={fit(settled, page().width)}
+                ratio={ratio}
+                paint={props.paint}
+                overlay={props.overlay}
+                text={props.text ?? false}
+                label={props.label(index)}
+              />
+              {props.footer?.(index)}
+            </div>
+          ))}
         </div>
       </div>
       <PreviewControls
-        disabled={width() === 0 || props.pages.length === 0}
+        disabled={width === 0 || props.pages.length === 0}
         zoomInDisabled={view.zoom >= 2}
         zoomOutDisabled={view.zoom <= 0.25}
         onZoomIn={() => setView("zoom", Math.min(2, view.zoom * 1.25))}
         onZoomOut={() => setView("zoom", Math.max(0.25, view.zoom / 1.25))}
         onFit={() => {
           setView("zoom", 1)
-          scroller?.scrollTo({ left: 0 })
+          scroller?.scrollTo({
+            left: 0,
+          })
         }}
       />
     </div>
   )
 }
-
 function OfficePage(props: {
   ref: (element: HTMLDivElement) => void
   watch: Watch
@@ -239,11 +261,9 @@ function OfficePage(props: {
   const [visible, setVisible] = createSignal(false)
   let frame: HTMLDivElement | undefined
   let canvas: HTMLCanvasElement | undefined
-
-  onMount(() => {
+  useEffect(() => {
     if (frame) props.watch(frame, setVisible)
-  })
-
+  }, [])
   return (
     <DocumentSurface
       ref={(element) => {
@@ -252,7 +272,7 @@ function OfficePage(props: {
       }}
       role={props.text ? "group" : undefined}
       aria-label={props.text ? props.label : undefined}
-      class="shrink-0 overflow-hidden"
+      className="shrink-0 overflow-hidden"
       style={{
         width: `${props.page.width * props.scale}px`,
         height: `${props.page.height * props.scale}px`,
@@ -265,22 +285,20 @@ function OfficePage(props: {
         role={props.text ? undefined : "img"}
         aria-label={props.text ? undefined : props.label}
         aria-hidden={props.text ? "true" : undefined}
-        class="absolute inset-0 block size-full"
+        className="absolute inset-0 block size-full"
       />
-      <Show when={visible() && canvas}>
-        {(target) => (
-          <PageBitmap
-            canvas={target()}
-            index={props.index}
-            page={props.page}
-            scale={props.scale}
-            rasterScale={props.rasterScale}
-            ratio={props.ratio}
-            paint={props.paint}
-            overlay={props.overlay}
-          />
-        )}
-      </Show>
+      {visible && canvas && (
+        <PageBitmap
+          canvas={visible && canvas}
+          index={props.index}
+          page={props.page}
+          scale={props.scale}
+          rasterScale={props.rasterScale}
+          ratio={props.ratio}
+          paint={props.paint}
+          overlay={props.overlay}
+        />
+      )}
     </DocumentSurface>
   )
 }
@@ -298,25 +316,20 @@ function PageBitmap(props: {
 }) {
   // The bitmap's size in device pixels: a new scale that rounds to the same size keeps the bitmap it has. A changed
   // page paints again, and its old bitmap shows until the new one replaces it.
-  const raster = createMemo(
-    () => (props.rasterScale > 0 ? { scale: props.rasterScale, ratio: props.ratio, page: props.page } : false),
-    undefined,
-    {
-      equals: (previous, next) =>
-        previous === next ||
-        (!!previous &&
-          !!next &&
-          previous.page === next.page &&
-          Math.round(props.page.width * previous.scale * previous.ratio) ===
-            Math.round(props.page.width * next.scale * next.ratio) &&
-          Math.round(props.page.height * previous.scale * previous.ratio) ===
-            Math.round(props.page.height * next.scale * next.ratio)),
-    },
+  const raster = useMemo(
+    () =>
+      props.rasterScale > 0
+        ? {
+            scale: props.rasterScale,
+            ratio: props.ratio,
+            page: props.page,
+          }
+        : false,
+    [],
   )
 
   // The page's one canvas, read once: the cleanup below runs after the `Show` above has let go of it.
   const canvas = props.canvas
-
   const clear = () => {
     canvas.width = 0
     canvas.height = 0
@@ -327,15 +340,25 @@ function PageBitmap(props: {
     raster,
     (value) => {
       const controller = new AbortController()
-
-      onCleanup(() => controller.abort())
+      useEffect(() => {
+        return () => controller.abort()
+      }, [])
       void props.paint(props.index, canvas, value.scale, controller.signal).catch(() => undefined)
     },
-    { otherwise: clear },
+    {
+      otherwise: clear,
+    },
   )
 
   // A page that leaves gives its bitmap back.
-  onCleanup(clear)
-
-  return <Show when={props.overlay}>{(overlay) => overlay()({ index: props.index, scale: props.scale })}</Show>
+  useEffect(() => {
+    return clear
+  }, [])
+  return (
+    props.overlay &&
+    props.overlay({
+      index: props.index,
+      scale: props.scale,
+    })
+  )
 }

@@ -1,15 +1,14 @@
-import { createMemo } from "solid-js"
+/** @jsxImportSource react */
+import { useMemo } from "react"
 import { usePlugin } from "@aicraft/aix/gui"
 import { updaterAction } from "./action"
 import type { UpdaterState } from "@aicraft/aix/gui/updater"
 import type definition from "./index"
-
 export default function UpdatesSection(props: { state: () => UpdaterState | undefined; run: () => void }) {
   const ctx = usePlugin<typeof definition>()
   const ui = ctx.ui
   const releaseNotes = ctx.stores.releaseNotes
-  const action = createMemo(() => updaterAction(props.state()))
-
+  const action = useMemo(() => updaterAction(props.state()), [])
   return (
     <ui.SettingsSection title={ctx.t("section.title")}>
       <ui.SettingsRow
@@ -30,8 +29,8 @@ export default function UpdatesSection(props: { state: () => UpdaterState | unde
       </ui.SettingsRow>
 
       <ui.SettingsRow id="settings-check-updates" title={ctx.t("check.title")} description={ctx.t("check.description")}>
-        <ui.Button disabled={!action().run} onClick={() => props.run()}>
-          {ctx.t(action().label)}
+        <ui.Button disabled={!action.run} onClick={() => props.run()}>
+          {ctx.t(action.label)}
         </ui.Button>
       </ui.SettingsRow>
     </ui.SettingsSection>

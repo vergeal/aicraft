@@ -1,35 +1,31 @@
-import { HoverCard } from "@kobalte/core/hover-card"
+/** @jsxImportSource react */
+import { createPortal } from "react-dom"
+import * as HoverCard from "@radix-ui/react-hover-card"
 import { prefersReducedMotion } from "@aicraft/ui/motion"
-import { createEffect, createSignal, For, on, onCleanup, Show, type JSXElement } from "solid-js"
+import { useEffect } from "react"
 import { useLanguage } from "@/runtime/i18n/language"
-import { createMediaQuery } from "@solid-primitives/media"
-import "./tab-popover.css"
-
 // Initial hover delay before the preview appears, per design.
 const OPEN_DELAY = 750
-
 const CLOSE_DELAY = 0
 
 // After a preview closes, hovering a neighbouring tab within this window skips
 // the open delay — mirrors the tooltip's skipDelayDuration so moving across
 // tabs doesn't re-wait the full delay each time.
 const SKIP_WINDOW = 500
-
 let lastClosedAt = 0
-
 let activePreview: (() => void) | undefined
 
 // In the vertical strip, the card follows the pointer's height over its row, clamped to the tabs, so moving down the
 // tabs reads as one card following the cursor.
-const follow: Follow = { pointerY: 0 }
-
+const follow: Follow = {
+  pointerY: 0,
+}
 export interface TabPreviewData {
   projectName?: string
   title?: string
   path?: string
   serverName?: string
 }
-
 export function TabPreviewPopover(props: {
   trigger: JSXElement
   open: boolean
@@ -44,25 +40,22 @@ export function TabPreviewPopover(props: {
   // disappears instantly (no repeated enter/exit animation) — only the first,
   // "cold" preview animates. Mirrors how browsers reuse one tab tooltip.
   const [instant, setInstant] = createSignal(false)
-
   const warm = () => !!activePreview || Date.now() - lastClosedAt < SKIP_WINDOW
   const open = () => props.open && !mobile()
   const close = () => props.onOpenChange(false)
 
   // Observe accepted, controlled state, including drag/menu suppression in TabNav.
-  createEffect(() => {
+  useEffect(() => {
     if (open()) {
       if (activePreview !== close) activePreview?.()
       activePreview = close
-
       return
     }
-
     if (activePreview !== close) return
     activePreview = undefined
     lastClosedAt = Date.now()
-  })
-  createEffect(
+  }, [])
+  useEffect(
     on(
       open,
       (now, before) => {
@@ -70,23 +63,28 @@ export function TabPreviewPopover(props: {
         unwatch()
         follow.card = undefined
       },
-      { defer: true },
+      {
+        defer: true,
+      },
     ),
   )
-  onCleanup(() => {
-    if (follow.trigger === triggerEl) {
-      unwatch()
-      Object.assign(follow, { trigger: undefined, card: undefined })
+  useEffect(() => {
+    return () => {
+      if (follow.trigger === triggerEl) {
+        unwatch()
+        Object.assign(follow, {
+          trigger: undefined,
+          card: undefined,
+        })
+      }
+      if (activePreview !== close) return
+      activePreview = undefined
+      lastClosedAt = Date.now()
     }
-
-    if (activePreview !== close) return
-    activePreview = undefined
-    lastClosedAt = Date.now()
-  })
+  }, [])
   // Kobalte reads openDelay lazily when the pointer enters the trigger, so this
   // resolves the skip window per-hover.
   const resolveOpenDelay = () => (warm() ? 0 : OPEN_DELAY)
-
   const handleOpenChange = (open: boolean) => {
     if (open) setInstant(warm())
     props.onOpenChange(open)
@@ -96,7 +94,6 @@ export function TabPreviewPopover(props: {
   // placement from a ResizeObserver callback, where that memo has no owner and is never disposed.
   const placement = () =>
     props.orientation === "vertical" ? (language.direction() === "rtl" ? "left-start" : "right-start") : "bottom-start"
-
   return (
     <HoverCard
       open={open()}
@@ -115,66 +112,56 @@ export function TabPreviewPopover(props: {
         tabIndex={-1}
         onPointerMove={(event: PointerEvent) => {
           follow.pointerY = event.clientY
-
           if (props.orientation === "vertical" && triggerEl === follow.trigger) place()
         }}
       >
         {props.trigger}
       </HoverCard.Trigger>
-      <HoverCard.Portal>
+      {createPortal(
         <HoverCard.Content
           ref={(el) => {
             // Portalled content lives outside the themed subtree, so mirror the
             // active theme like the v2 tooltip does.
             const theme = triggerEl?.closest("[data-theme]")?.getAttribute("data-theme")
-
             if (theme) el.setAttribute("data-theme", theme)
-
             if (triggerEl && props.orientation === "vertical") show(el, triggerEl)
           }}
           data-component="session-tab-popover"
-          data-instant={instant() || undefined}
+          data-instant={instant || undefined}
         >
           <div data-slot="header">
-            <Show when={props.data.projectName}>
-              <span data-slot="project">{props.data.projectName}</span>
-            </Show>
-            <Show when={props.data.title}>
-              <span data-slot="title">{props.data.title}</span>
-            </Show>
+            {props.data.projectName && <span data-slot="project">{props.data.projectName}</span>}
+            {props.data.title && <span data-slot="title">{props.data.title}</span>}
           </div>
 
-          <Show when={props.data.path}>
-            {(path) => (
-              <div data-slot="row">
-                {/* Break after separators so long paths wrap between folder names, not mid-name. */}
-                <span data-slot="detail">
-                  <For each={path().split(/(?<=[\\/])/)}>
-                    {(part) => (
-                      <>
-                        {part}
-                        <wbr />
-                      </>
-                    )}
-                  </For>
-                </span>
-              </div>
-            )}
-          </Show>
+          {props.data.path && (
+            <div data-slot="row">
+              {/* Break after separators so long paths wrap between folder names, not mid-name. */}
+              <span data-slot="detail">
+                {props.data.path.split(/(?<=[\\/])/).map((part) => (
+                  <>
+                    {part}
+                    <wbr />
+                  </>
+                ))}
+              </span>
+            </div>
+          )}
 
-          <Show when={props.data.serverName}>
-            <div data-slot="server">{props.data.serverName}</div>
-          </Show>
-        </HoverCard.Content>
-      </HoverCard.Portal>
+          {props.data.serverName && <div data-slot="server">{props.data.serverName}</div>}
+        </HoverCard.Content>,
+        document.body,
+      )}
     </HoverCard>
   )
 }
-
 function show(card: HTMLElement, trigger: HTMLElement) {
-  Object.assign(follow, { card, trigger, rects: undefined })
+  Object.assign(follow, {
+    card,
+    trigger,
+    rects: undefined,
+  })
   unwatch()
-
   if (prefersReducedMotion()) return
   watch(trigger)
   place()
@@ -186,7 +173,6 @@ function show(card: HTMLElement, trigger: HTMLElement) {
 // Moves the card straight to the pointer, with no spring.
 function place() {
   const card = follow.card
-
   if (!card?.isConnected || prefersReducedMotion()) return
   card.style.transform = `translateY(${cursorOffset()}px)`
 }
@@ -195,22 +181,22 @@ function place() {
 // at the row's centre and runs continuously across row boundaries, clamped to the sidebar.
 function cursorOffset() {
   const rects = follow.rects ?? measure()
-
   if (!rects) return 0
 
   // The card has no height until it's attached, so a measurement taken as it mounts isn't kept.
   if (rects.card > 0) follow.rects = rects
   const top = follow.pointerY - rects.row.height / 2
   const clamped = Math.min(Math.max(top, rects.bounds.top), rects.bounds.bottom - rects.card)
-
   return clamped - rects.row.top
 }
-
 function measure() {
   if (!follow.trigger || !follow.card) return
   const bounds = (follow.trigger.closest('[data-slot="vertical-tabs"]') ?? follow.trigger).getBoundingClientRect()
-
-  return { row: follow.trigger.getBoundingClientRect(), bounds, card: follow.card.offsetHeight }
+  return {
+    row: follow.trigger.getBoundingClientRect(),
+    bounds,
+    card: follow.card.offsetHeight,
+  }
 }
 
 // While a card is up, scrolling or resizing the tabs moves the rows under the cached rects, so measure again and
@@ -220,29 +206,37 @@ function watch(trigger: HTMLElement) {
     follow.rects = undefined
     place()
   }
-
   const observer = new ResizeObserver(refresh)
   observer.observe(trigger.closest('[data-slot="vertical-tabs"]') ?? trigger)
-  window.addEventListener("scroll", refresh, { capture: true, passive: true })
-  window.addEventListener("resize", refresh, { passive: true })
+  window.addEventListener("scroll", refresh, {
+    capture: true,
+    passive: true,
+  })
+  window.addEventListener("resize", refresh, {
+    passive: true,
+  })
   follow.unwatch = () => {
     observer.disconnect()
-    window.removeEventListener("scroll", refresh, { capture: true })
+    window.removeEventListener("scroll", refresh, {
+      capture: true,
+    })
     window.removeEventListener("resize", refresh)
   }
 }
-
 function unwatch() {
   follow.unwatch?.()
   follow.unwatch = undefined
 }
-
 type Follow = {
   // The row whose preview is up, or closed last.
   trigger?: HTMLElement
   card?: HTMLElement
   // The last pointer height over a row, and the rects the card clamps against, measured once per card.
   pointerY: number
-  rects?: { row: DOMRect; bounds: DOMRect; card: number }
+  rects?: {
+    row: DOMRect
+    bounds: DOMRect
+    card: number
+  }
   unwatch?: () => void
 }

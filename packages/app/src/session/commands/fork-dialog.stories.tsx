@@ -1,13 +1,13 @@
+/** @jsxImportSource react */
 import { Button } from "@aicraft/ui/button"
 import { useDialog } from "@aicraft/ui/context/dialog"
-import { onMount } from "solid-js"
-import { createStore } from "solid-js/store"
+import { createStore } from "@aicraft/ui/react"
 import { ForkDialog } from "./fork-dialog"
-
 function ForkDialogStory() {
   const dialog = useDialog()
-  const [store, setStore] = createStore({ selected: "No message selected" })
-
+  const [store, setStore] = createStore({
+    selected: "No message selected",
+  })
   const messages = [
     "Investigate how the command palette handles keyboard navigation.",
     "Show me where session titles are stored.",
@@ -21,10 +21,11 @@ function ForkDialogStory() {
     .map((text, index) => ({
       id: `story-message-${index}`,
       text,
-      time: new Date(Date.UTC(2026, 9, 28, 10, index * 5)).toLocaleTimeString(undefined, { timeStyle: "short" }),
+      time: new Date(Date.UTC(2026, 9, 28, 10, index * 5)).toLocaleTimeString(undefined, {
+        timeStyle: "short",
+      }),
     }))
     .reverse()
-
   const open = () =>
     dialog.show(() => (
       <ForkDialog
@@ -35,11 +36,9 @@ function ForkDialogStory() {
         }}
       />
     ))
-
   onMount(open)
-
   return (
-    <div class="flex flex-col items-start gap-3">
+    <div className="flex flex-col items-start gap-3">
       <Button variant="neutral" onClick={open}>
         Open fork session dialog
       </Button>
@@ -47,12 +46,10 @@ function ForkDialogStory() {
     </div>
   )
 }
-
 export default {
   title: "App/Dialogs/Fork Session",
   id: "app-dialog-fork-session",
 }
-
 export const Default = {
   render: () => <ForkDialogStory />,
 }

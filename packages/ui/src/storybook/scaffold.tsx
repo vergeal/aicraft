@@ -1,25 +1,18 @@
-import { ErrorBoundary, type ValidComponent } from "solid-js"
-import { Dynamic } from "solid-js/web"
-
+/** @jsxImportSource react */
+import { ErrorBoundary } from "@aicraft/ui/react"
+import { createElement } from "react"
 function fn(value: unknown): value is (...args: never[]) => unknown {
   return typeof value === "function"
 }
-
 function pick(mod: Record<string, unknown>, name?: string) {
   if (name && fn(mod[name])) return mod[name]
-
   if (fn(mod.default)) return mod.default
-
   const preferred = Object.keys(mod)
     .filter((k) => k[0] && k[0] === k[0].toUpperCase())
     .find((k) => fn(mod[k]))
-
   if (preferred) return mod[preferred]
-
   const first = Object.keys(mod).find((k) => fn(mod[k]))
-
   if (first) return mod[first]
-
   return () => {
     return (
       <div data-component="storybook-missing">
@@ -29,7 +22,6 @@ function pick(mod: Record<string, unknown>, name?: string) {
     )
   }
 }
-
 export function create(input: {
   title: string
   mod: Record<string, unknown>
@@ -37,7 +29,6 @@ export function create(input: {
   args?: Record<string, unknown>
 }) {
   const component = pick(input.mod, input.name) as unknown as ValidComponent
-
   return {
     meta: {
       title: input.title,
@@ -56,7 +47,7 @@ export function create(input: {
               )
             }}
           >
-            <Dynamic component={component} {...args} />
+            {createElement(component, {})}
           </ErrorBoundary>
         )
       },

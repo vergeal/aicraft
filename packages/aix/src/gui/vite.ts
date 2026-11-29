@@ -1,7 +1,7 @@
 import { isBuiltin } from "node:module"
 import path from "node:path"
 import type { Plugin } from "vite"
-import solid from "vite-plugin-solid"
+import react from "@vitejs/plugin-react"
 import { legacyPluginModule, pluginSharedModules, pluginWindowModules } from "./modules.js"
 
 /** Where `gui()` reads a plugin's GUI and writes its CommonJS bundle. */
@@ -16,9 +16,9 @@ export interface GuiOptions {
 const provided = new Set<string>([...pluginSharedModules, ...pluginWindowModules])
 
 /**
- * Builds a plugin's GUI bundle with Vite: compiles Solid JSX, writes one CommonJS file with every dynamic `import()`
+ * Builds a plugin's GUI bundle with Vite: compiles React JSX, writes one CommonJS file with every dynamic `import()`
  * inlined, since the app loads no second chunk, and keeps the modules the app provides external, with Electron and
- * Node built-ins. Another module of Effect, Solid or AI Craft fails the build: the app does not provide it, and a
+ * Node built-ins. Another module of Effect, React or AI Craft fails the build: the app does not provide it, and a
  * bundled copy would not share the app's instance.
  *
  * @param options - The entry and the bundle to write.
@@ -34,7 +34,7 @@ export function gui(options: GuiOptions = {}): Plugin[] {
   const outFile = options.outFile ?? "dist/gui/main.cjs"
 
   return [
-    solid(),
+    react(),
     {
       name: "aicraft-gui",
       enforce: "pre",
@@ -55,7 +55,7 @@ export function gui(options: GuiOptions = {}): Plugin[] {
 
         if (provided.has(moduleName) || source === "electron" || isBuiltin(source)) return { id: moduleName, external: true }
 
-        if (/^(effect|solid-js|@aicraft)\//.test(source))
+        if (/^(effect|react|react-dom|@aicraft)\//.test(source))
           this.error(`${source} is not a module the AI Craft app provides to plugin GUIs: ${[...provided].join(", ")}`)
       },
     },

@@ -1,47 +1,31 @@
-import {
-  Content,
-  Item,
-  ItemIndicator,
-  ItemLabel,
-  Listbox,
-  Portal,
-  Root,
-  Section,
-  Trigger,
-  Value,
-} from "@kobalte/core/select"
-import { Show, createMemo, onCleanup, splitProps, type ComponentProps, type JSX } from "solid-js"
+/** @jsxImportSource react */
+import { clsx } from "clsx"
+import * as Select from "@radix-ui/react-select"
+import { useEffect, useMemo, useRef, type JSX, type ReactNode } from "react"
 import { MenuScroll } from "../../components/menu-scroll"
 import { SelectionIndicator } from "../../components/selection-indicator"
-import "./select.css"
 
-function groupOptions<T>(options: T[], groupBy?: (x: T) => string): { category: string; options: T[] }[] {
-  if (!groupBy) {
-    return [{ category: "", options }]
-  }
-
+function groupOptions<T>(
+  options: T[],
+  groupBy?: (x: T) => string,
+): {
+  category: string
+  options: T[]
+}[] {
+  if (!groupBy) return [{ category: "", options }]
   const map = new Map<string, T[]>()
-
   for (const opt of options) {
     const key = groupBy(opt)
     const arr = map.get(key)
-
     if (arr) arr.push(opt)
     else map.set(key, [opt])
   }
-
   return [...map.entries()].map(([category, opts]) => ({ category, options: opts }))
 }
 
 const ChevronDown = () => (
   <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-    <path
-      d="M11 9.5L8 6.5L5 9.5"
-      stroke="currentColor"
-      stroke-width="1"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-    />
+    <path d="M11 9.5L8 6.5L5 9.5" stroke="currentColor" strokeWidth="1" strokeLinecap="round" strokeLinejoin="round" />
   </svg>
 )
 
@@ -50,17 +34,15 @@ const CheckSmall = () => (
     <path
       d="M3.53564 8.17857L6.39279 11.75L12.4642 4.25"
       stroke="currentColor"
-      stroke-width="1"
-      stroke-linecap="round"
-      stroke-linejoin="round"
+      strokeWidth="1"
+      strokeLinecap="round"
+      strokeLinejoin="round"
     />
   </svg>
 )
 
-export type SelectProps<T> = Omit<
-  ComponentProps<typeof Root<T, { category: string; options: T[] }>>,
-  "value" | "onSelect" | "children" | "options" | "itemComponent" | "sectionComponent" | "defaultValue" | "multiple"
-> & {
+export interface SelectProps<T> {
+  className?: string
   placeholder?: string
   options: T[]
   /** Selected option (single selection). */
@@ -69,6 +51,7 @@ export type SelectProps<T> = Omit<
   label?: (x: T) => string
   groupBy?: (x: T) => string
   onSelect?: (value: T | null) => void
+  onOpenChange?: (open: boolean) => void
   onHighlight?: (value: T | undefined) => void | (() => void)
   invalid?: boolean
   numeric?: boolean
@@ -76,181 +59,147 @@ export type SelectProps<T> = Omit<
   appearance?: "inline" | "small" | "base" | "large"
   /** Background surface of an input field; invisible gains a fill on hover. */
   surface?: "base" | "layer-1" | "invisible"
-  children?: (item: T) => JSX.Element
+  disabled?: boolean
+  children?: (item: T) => ReactNode
   valueClass?: string
   contentClass?: string
+  "aria-label"?: string
+  "aria-labelledby"?: string
 }
 
-type HighlightState = { key?: string; cleanup?: void | (() => void) }
+/**
+ * A single-select list backed by Radix Select.
+ *
+ * Radix owns the popup, the keyboard model and the portalled positioning, so
+ * the Kobalte-era scroll synchronization and portal wiring are gone: the
+ * viewport scrolls itself and reports the highlighted item through
+ * `onHighlight` while the menu is open.
+ */
+export function Select<T>({
+  className,
+  classList,
+  placeholder,
+  options,
+  current,
+  value,
+  label,
+  groupBy,
+  onSelect,
+  onOpenChange,
+  onHighlight,
+  children,
+  invalid,
+  numeric,
+  appearance = "inline",
+  surface = "base",
+  disabled,
+  valueClass,
+  contentClass,
+  "aria-label": ariaLabel,
+  "aria-labelledby": ariaLabelledBy,
+}: SelectProps<T> & { classList?: Record<string, boolean | undefined> }) {
+  const grouped = useMemo(() => groupOptions(options, groupBy), [options, groupBy])
+  const keyFor = (item: T) => (value ? value(item) : String(item))
+  const cleanup = useRef<void | (() => void)>(undefined)
+  const lastKey = useRef<string | undefined>(undefined)
 
-export function Select<T>(props: SelectProps<T>) {
-  const [local, others] = splitProps(props, [
-    "class",
-    "classList",
-    "placeholder",
-    "options",
-    "current",
-    "value",
-    "label",
-    "groupBy",
-    "onSelect",
-    "onHighlight",
-    "onOpenChange",
-    "children",
-    "invalid",
-    "numeric",
-    "appearance",
-    "surface",
-    "disabled",
-    "valueClass",
-    "contentClass",
-    "placement",
-    "gutter",
-    "sameWidth",
-    "flip",
-    "slide",
-    "fitViewport",
-  ])
-
-  const state: HighlightState = {}
-
-  let scroller: HTMLDivElement | undefined
-  let content: HTMLDivElement | undefined
-
-  const stop = () => {
-    state.cleanup?.()
-    state.cleanup = undefined
-    state.key = undefined
-  }
-
-  const keyFor = (item: T) => (local.value ? local.value(item) : String(item))
-
+  // The highlight callback hands back its own cleanup; the value is compared
+  // by key so moving within the same row does not tear the work down.
   const move = (item: T | undefined) => {
-    if (!local.onHighlight) return
-
+    if (!onHighlight) return
     if (!item) {
-      stop()
-
+      cleanup.current?.()
+      cleanup.current = undefined
+      lastKey.current = undefined
       return
     }
-
     const key = keyFor(item)
-
-    if (state.key === key) return
-    state.cleanup?.()
-    state.cleanup = local.onHighlight(item)
-    state.key = key
+    if (lastKey.current === key) return
+    cleanup.current?.()
+    cleanup.current = onHighlight(item)
+    lastKey.current = key
   }
 
-  onCleanup(stop)
+  useEffect(
+    () => () => {
+      cleanup.current?.()
+      cleanup.current = undefined
+    },
+    [],
+  )
 
-  const grouped = createMemo(() => groupOptions(local.options, local.groupBy))
+  const selected = current === undefined ? undefined : keyFor(current)
 
   return (
-    <Root<T, { category: string; options: T[] }>
-      {...others}
-      multiple={false}
-      allowDuplicateSelectionEvents={false}
-      disabled={local.disabled}
-      data-component="select-v2-root"
-      placement={local.placement ?? "bottom-end"}
-      gutter={local.gutter ?? 4}
-      sameWidth={local.sameWidth ?? false}
-      flip={local.flip ?? true}
-      slide={local.slide ?? true}
-      fitViewport={local.fitViewport ?? false}
-      value={local.current}
-      options={grouped()}
-      optionValue={(x) => (local.value ? local.value(x) : String(x))}
-      optionTextValue={(x) => (local.label ? local.label(x) : String(x))}
-      optionGroupChildren="options"
-      placeholder={local.placeholder}
-      sectionComponent={(sectionProps) => (
-        <Section>
-          <Show when={sectionProps.section.rawValue.category}>
-            <div data-slot="menu-v2-group-label">{sectionProps.section.rawValue.category}</div>
-          </Show>
-        </Section>
-      )}
-      itemComponent={(itemProps) => (
-        <Item
-          {...itemProps}
-          data-component="menu-v2-item"
-          onPointerEnter={() => move(itemProps.item.rawValue)}
-          onPointerMove={() => move(itemProps.item.rawValue)}
-          onFocus={() => move(itemProps.item.rawValue)}
-        >
-          <ItemLabel data-slot="menu-v2-item-content" as="span">
-            {local.children
-              ? local.children(itemProps.item.rawValue)
-              : local.label
-                ? local.label(itemProps.item.rawValue)
-                : String(itemProps.item.rawValue)}
-          </ItemLabel>
-          <ItemIndicator data-slot="menu-v2-item-indicator" forceMount>
-            <CheckSmall />
-          </ItemIndicator>
-        </Item>
-      )}
-      onChange={(next) => {
-        const v = next == null ? null : Array.isArray(next) ? (next[0] ?? null) : next
-        local.onSelect?.(v)
-        stop()
-      }}
+    <Select.Root
+      value={selected}
+      disabled={disabled}
       onOpenChange={(open) => {
-        local.onOpenChange?.(open)
-
-        if (!open) stop()
+        onOpenChange?.(open)
+        if (!open) move(undefined)
+      }}
+      onValueChange={(next) => {
+        const item = options.find((option) => keyFor(option) === next)
+        onSelect?.(item ?? null)
       }}
     >
-      <Trigger
-        as="div"
-        aria-label={props["aria-label"]}
-        aria-labelledby={props["aria-labelledby"]}
+      <Select.Trigger
+        aria-label={ariaLabel}
+        aria-labelledby={ariaLabelledBy}
         data-component="select-v2"
-        data-appearance={local.appearance ?? "inline"}
-        data-surface={local.appearance && local.appearance !== "inline" ? (local.surface ?? "base") : undefined}
-        data-invalid={local.invalid ? "" : undefined}
-        data-numeric={local.numeric ? "" : undefined}
-        disabled={local.disabled}
-        data-disabled={local.disabled ? "" : undefined}
-        classList={{
-          ...local.classList,
-          [local.class ?? ""]: !!local.class,
-        }}
+        data-appearance={appearance}
+        data-surface={appearance !== "inline" ? surface : undefined}
+        data-invalid={invalid ? "" : undefined}
+        data-numeric={numeric ? "" : undefined}
+        data-disabled={disabled ? "" : undefined}
+        className={clsx({ ...classList, [className ?? ""]: !!className })}
       >
         <div data-slot="select-v2-value">
-          <Value<T> data-slot="select-v2-value-text" class={local.valueClass}>
-            {(st) => {
-              const selected = st.selectedOption()
-
-              if (local.label && selected != null) return local.label(selected)
-
-              return selected != null ? String(selected) : ""
-            }}
-          </Value>
+          <Select.Value placeholder={placeholder}>
+            {current === undefined
+              ? (placeholder ?? null)
+              : (label?.(current) ?? (current != null ? String(current) : ""))}
+          </Select.Value>
         </div>
         <span data-slot="select-v2-chevron" aria-hidden="true">
           <ChevronDown />
         </span>
-      </Trigger>
-      <Portal>
-        <Content
-          ref={(element) => (content = element)}
-          class={local.contentClass}
-          data-component="menu-v2-content"
-          data-slot="select-v2-content"
-        >
-          <SelectionIndicator
-            container={() => content}
-            selector={'[data-component="menu-v2-item"][data-highlighted]'}
-            attribute="data-highlighted"
-          />
-          <MenuScroll viewportRef={(element) => (scroller = element)}>
-            <Listbox data-slot="select-v2-listbox" scrollRef={() => scroller} />
+      </Select.Trigger>
+      <Select.Portal>
+        <Select.Content className={clsx(contentClass)} data-component="menu-v2" position="popper" sideOffset={4}>
+          <MenuScroll>
+            <Select.Viewport data-slot="select-v2-listbox">
+              {grouped.map((group) => {
+                const items = group.options.map((option) => {
+                  const key = keyFor(option)
+                  return (
+                    <Select.Item
+                      key={key}
+                      value={key}
+                      data-component="menu-v2-item"
+                      className="menu-v2-item"
+                      onPointerMove={() => move(option)}
+                      onFocus={() => move(option)}
+                    >
+                      <SelectionIndicator>{children ? children(option) : String(option)}</SelectionIndicator>
+                      <Select.ItemIndicator>
+                        <CheckSmall />
+                      </Select.ItemIndicator>
+                    </Select.Item>
+                  )
+                })
+                if (!group.category) return items
+                return (
+                  <Select.Group key={group.category}>
+                    <Select.Label className="menu-v2-group-label">{group.category}</Select.Label>
+                    {items}
+                  </Select.Group>
+                )
+              })}
+            </Select.Viewport>
           </MenuScroll>
-        </Content>
-      </Portal>
-    </Root>
+        </Select.Content>
+      </Select.Portal>
+    </Select.Root>
   )
 }

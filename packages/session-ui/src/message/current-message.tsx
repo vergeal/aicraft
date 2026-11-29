@@ -1,5 +1,6 @@
+/** @jsxImportSource react */
 import type { SessionMessageAssistant, SessionMessageAssistantTool, SessionMessageUser } from "@aicraft/client/promise"
-import { Match, Switch, type ComponentProps } from "solid-js"
+import { ComponentProps } from "react"
 import type { SessionUserActions, SessionUserAttachmentReference, SessionUserComment } from "../actions"
 import { AssistantReasoningContent, AssistantTextContent, CurrentUserMessageDisplay } from "./message-content"
 import {
@@ -11,13 +12,9 @@ import {
 import { currentToolError, currentToolInput, currentToolMetadata, currentToolOutput } from "./current-tool-state"
 import type { UserRun } from "../timeline/user-runs"
 import type { TurnSources } from "../sources/sources"
-
 export type { SessionUserActions, SessionUserAttachmentReference, SessionUserComment } from "../actions"
-
 export { SessionShellMessage } from "../tools/tool-renderer"
-
 export { currentContentDefaultOpen } from "./current-tool-state"
-
 export function SessionUserMessage(props: {
   sessionID: string
   message: SessionMessageUser
@@ -28,7 +25,10 @@ export function SessionUserMessage(props: {
   historicalAgent: string
   historicalModel: SessionMessageAssistant["model"]
   /** The agent and model the previous prompt chose; a waiting steer names only what it changes. */
-  previousSelection?: { agent: string; model: SessionMessageAssistant["model"] }
+  previousSelection?: {
+    agent: string
+    model: SessionMessageAssistant["model"]
+  }
   actions?: SessionUserActions
   run?: UserRun
   fold?: boolean
@@ -54,7 +54,6 @@ export function SessionUserMessage(props: {
     />
   )
 }
-
 export function SessionAssistantContent(props: {
   message: SessionMessageAssistant
   content: SessionMessageAssistant["content"][number]
@@ -71,25 +70,22 @@ export function SessionAssistantContent(props: {
   onToolOpenChange?: (open: boolean) => void
   onContentRendered?: () => void
 }) {
-  return (
-    <Switch>
-      <Match when={props.content.type === "text" ? props.content : undefined}>
-        {(content) => (
-          <AssistantTextContent
-            id={props.contentID}
-            text={content().text}
-            message={props.message}
-            showCopy={props.showAssistantCopyPartID === props.contentID}
-            onFork={props.onFork}
-            turnDurationMs={props.turnDurationMs}
-            turnTokensPerSecond={props.turnTokensPerSecond}
-            sources={props.sources}
-            onOpenSources={props.onOpenSources}
-          />
-        )}
-      </Match>
-      <Match when={props.content.type === "reasoning" ? props.content : undefined}>
-        {(content) => (
+  return (props.content.type === "text" ? props.content : undefined)
+    ? (content) => (
+        <AssistantTextContent
+          id={props.contentID}
+          text={content().text}
+          message={props.message}
+          showCopy={props.showAssistantCopyPartID === props.contentID}
+          onFork={props.onFork}
+          turnDurationMs={props.turnDurationMs}
+          turnTokensPerSecond={props.turnTokensPerSecond}
+          sources={props.sources}
+          onOpenSources={props.onOpenSources}
+        />
+      )
+    : (props.content.type === "reasoning" ? props.content : undefined)
+      ? (content) => (
           <AssistantReasoningContent
             id={props.contentID}
             content={content()}
@@ -99,39 +95,33 @@ export function SessionAssistantContent(props: {
             onOpenChange={props.onToolOpenChange}
             onContentRendered={props.onContentRendered}
           />
-        )}
-      </Match>
-      <Match when={props.content.type === "tool" ? props.content : undefined}>
-        {(tool) => (
-          <ToolDisplay
-            id={props.contentID}
-            tool={tool().name}
-            input={currentToolInput(tool())}
-            metadata={currentToolMetadata(tool())}
-            output={currentToolOutput(tool())}
-            status={tool().state.status}
-            error={currentToolError(tool())}
-            defaultOpen={props.defaultOpen}
-            open={props.toolOpen}
-            onOpenChange={props.onToolOpenChange}
-            deferContent
-            virtualizeDiff={false}
-            onContentRendered={props.onContentRendered}
-          />
-        )}
-      </Match>
-    </Switch>
-  )
+        )
+      : (props.content.type === "tool" ? props.content : undefined)
+        ? (tool) => (
+            <ToolDisplay
+              id={props.contentID}
+              tool={tool().name}
+              input={currentToolInput(tool())}
+              metadata={currentToolMetadata(tool())}
+              output={currentToolOutput(tool())}
+              status={tool().state.status}
+              error={currentToolError(tool())}
+              defaultOpen={props.defaultOpen}
+              open={props.toolOpen}
+              onOpenChange={props.onToolOpenChange}
+              deferContent
+              virtualizeDiff={false}
+              onContentRendered={props.onContentRendered}
+            />
+          )
+        : null
 }
-
 export function SessionContextToolGroup(props: ComponentProps<typeof CurrentContextToolGroup>) {
   return <CurrentContextToolGroup {...props} />
 }
-
 export function SessionReadToolGroup(props: ComponentProps<typeof CurrentReadToolGroup>) {
   return <CurrentReadToolGroup {...props} />
 }
-
 export function SessionFileToolGroup(props: {
   tools: SessionMessageAssistantTool[]
   fileOpen: (path: string) => boolean | undefined

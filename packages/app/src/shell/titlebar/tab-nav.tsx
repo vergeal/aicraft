@@ -1,13 +1,13 @@
-import { createEffect, createMemo, createSignal, onCleanup, Show, type Ref } from "solid-js"
-import { createStore } from "solid-js/store"
+/** @jsxImportSource react */
+import { createPortal } from "react-dom"
+import { clsx } from "clsx"
+import { useEffect, useMemo } from "react"
+import { createStore } from "@aicraft/ui/react"
 import { initialTabNavState, transitionTabNav, type TabNavEvent, type TabNavState } from "./tab-nav-machine"
 import { Predicate } from "effect"
-import { makeEventListener } from "@solid-primitives/event-listener"
-import { createResizeObserver } from "@solid-primitives/resize-observer"
 import { ActivityRing } from "@aicraft/ui/activity-ring"
 import { IconButton } from "@aicraft/ui/icon-button"
 import { Icon } from "@aicraft/ui/icon"
-import { Menu } from "@aicraft/ui/menu"
 import { useServerCtx } from "@/runtime/server/runtime"
 import { useLanguage } from "@/runtime/i18n/language"
 import { usePinnedSessions } from "@/session/pins"
@@ -19,20 +19,19 @@ import { SessionTabAvatarView } from "@/shell/layout/session-tab-avatar"
 import type { SessionInfo } from "@aicraft/client/promise"
 import { sessionTabTitle } from "./tab-title"
 import { TabPreviewPopover } from "./tab-popover"
-import "./tab-nav.css"
-
 // MouseEvent.button uses 1 for the middle/wheel button.
 const MIDDLE_MOUSE_BUTTON = 1
-
 export type TabCloseActions = {
   onClose: () => void
   onCloseOthers?: () => void
   onCloseAfter?: () => void
 }
-
-function TabCloseMenuItems(props: TabCloseActions & { orientation?: "horizontal" | "vertical" }) {
+function TabCloseMenuItems(
+  props: TabCloseActions & {
+    orientation?: "horizontal" | "vertical"
+  },
+) {
   const language = useLanguage()
-
   return (
     <>
       <Menu.Item onSelect={props.onClose}>{language.t("common.closeTab")}</Menu.Item>
@@ -51,7 +50,6 @@ function TabCloseMenuItems(props: TabCloseActions & { orientation?: "horizontal"
     </>
   )
 }
-
 export function TabNavItem(
   props: TabCloseActions & {
     ref?: Ref<HTMLDivElement>
@@ -87,101 +85,85 @@ export function TabNavItem(
   let tabRoot!: HTMLDivElement
   let titleEl!: HTMLSpanElement
   let measureFrame: number | undefined
-
   const closeTab = (event: MouseEvent) => {
     event.preventDefault()
     event.stopPropagation()
     props.onClose()
   }
-
   const servers = useServers()
   const serverCtx = useServerCtx(() => servers.list.find((item) => ServerConnection.key(item) === props.server))
 
   // The project icon stays put; status shows where the close button appears on hover.
   const status = () => {
     if (props.preparing || props.loading) return "busy"
-
     if (!props.session || props.active) return
-
     if (props.attention) return "attention"
-
     if (props.unread) return "unread"
   }
-
   const dotted = () => status() === "attention" || status() === "unread"
-
-  const project = createMemo(() => {
+  const project = useMemo(() => {
     const session = props.session
-
     if (session) return serverCtx()?.projects.forSession(session)
-
     if (!props.fallbackDirectory) return
-
-    return serverCtx()?.projects.forDirectory(props.fallbackDirectory) ?? { worktree: props.fallbackDirectory }
-  })
-
-  const title = createMemo(() => {
+    return (
+      serverCtx()?.projects.forDirectory(props.fallbackDirectory) ?? {
+        worktree: props.fallbackDirectory,
+      }
+    )
+  }, [])
+  const title = useMemo(() => {
     const session = props.session
-
     return sessionTabTitle(session ? session.title : props.fallbackTitle, language.t("session.tab.session"))
-  })
-
-  const projectName = createMemo(() => {
+  }, [])
+  const projectName = useMemo(() => {
     const session = props.session
-
     if (!session) return
-
-    return displayName(project() ?? { worktree: session.location.directory })
-  })
-
-  const previewPath = createMemo(() => {
+    return displayName(
+      project ?? {
+        worktree: session.location.directory,
+      },
+    )
+  }, [project])
+  const previewPath = useMemo(() => {
     const session = props.session
-
     if (!session) return
     const home = serverCtx()?.sync.data.path.home
     const directory = session.location.directory
-
     if (!home || !directory.startsWith(home) || !/^([/\\]|$)/.test(directory.slice(home.length))) return directory
-
     return "~" + directory.slice(home.length)
-  })
+  }, [])
 
   // Only label the server when multiple servers are connected, and never the current one.
-  const serverLabel = createMemo(() => {
+  const serverLabel = useMemo(() => {
     if (servers.list.length <= 1) return
     const conn = servers.list.find((item) => ServerConnection.key(item) === props.server)
-
     return conn ? servers.tag(conn) : undefined
-  })
+  }, [])
 
   // Like the TUI, a prompt sent to a background tab's session pulses the tab once.
-  createEffect(() => {
+  useEffect(() => {
     const data = serverCtx()?.data
     const sessionID = props.session?.id
-
     if (!data || !sessionID) return
-    onCleanup(
-      data.on("session.inbox.enqueued", (event) => {
+    useEffect(() => {
+      return data.on("session.inbox.enqueued", (event) => {
         if (props.active || event.data.item.type !== "user" || data.session.root(event.data.sessionID) !== sessionID)
           return
-        dispatch({ type: "pulse" })
-      }),
-    )
-  })
-
+        dispatch({
+          type: "pulse",
+        })
+      })
+    }, [])
+  }, [])
   const previewOpen = () => nav.overlay === "preview"
   const previewBlocked = () => !!props.dragging || editing() || menuOpen() || !!props.pressed || !props.session
-
   const measureTitleOverflow = () => {
     if (!titleEl || editing()) {
       setTitleOverflowing(false)
-
       return
     }
-
     setTitleOverflowing(titleEl.scrollWidth > titleEl.clientWidth)
   }
-
   const scheduleTitleOverflow = () => {
     if (measureFrame !== undefined) return
     measureFrame = requestAnimationFrame(() => {
@@ -189,21 +171,21 @@ export function TabNavItem(
       measureTitleOverflow()
     })
   }
-
-  createEffect(() => {
-    title()
+  useEffect(() => {
+    title
     props.active
     props.orientation
     editing()
     scheduleTitleOverflow()
-  })
+  }, [title])
 
   // The overflow fade changes title padding; observe the stable tab box, not that feedback.
   createResizeObserver(() => tabRoot, scheduleTitleOverflow)
-  onCleanup(() => {
-    if (measureFrame !== undefined) cancelAnimationFrame(measureFrame)
-  })
-
+  useEffect(() => {
+    return () => {
+      if (measureFrame !== undefined) cancelAnimationFrame(measureFrame)
+    }
+  }, [])
   const selectTitle = () => {
     const range = document.createRange()
     range.selectNodeContents(titleEl)
@@ -211,84 +193,75 @@ export function TabNavItem(
     selection?.removeAllRanges()
     selection?.addRange(range)
   }
-
   const closeRename = async (save: boolean) => {
     if (!editing()) return
-
     const original = props.session?.title ?? ""
     const next = (titleEl.textContent ?? "").trim()
-
     titleEl.scrollLeft = 0
-    dispatch({ type: "rename.end" })
-
+    dispatch({
+      type: "rename.end",
+    })
     if (!save || !next || next === original) {
       return
     }
-
     await props.onRename(next)
   }
-
-  createEffect(() => {
+  useEffect(() => {
     if (editing()) return
-
     if (!titleEl) return
-    const value = title()
-
+    const value = title
     if (value === undefined) return
     titleEl.textContent = value
-  })
-
+  }, [title])
   const openRename = (event?: MouseEvent) => {
     event?.preventDefault()
     event?.stopPropagation()
-
     if (props.dragging || editing()) return
     const session = props.session
-
     if (!session) return
     titleEl.textContent = session.title ?? ""
-    dispatch({ type: "rename.begin" })
-
+    dispatch({
+      type: "rename.begin",
+    })
     requestAnimationFrame(() => {
       titleEl.focus()
       selectTitle()
     })
   }
-
-  createEffect(() => {
+  useEffect(() => {
     if (!editing()) return
-
     const cleanup = makeEventListener(
       document,
       "pointerdown",
       (event) => {
         const target = event.target
-
         if (!(target instanceof Node)) return
-
         if (tabRoot.contains(target)) return
         void closeRename(true)
       },
-      { capture: true },
+      {
+        capture: true,
+      },
     )
-
-    onCleanup(cleanup)
-  })
-
+    useEffect(() => {
+      return cleanup
+    }, [])
+  }, [])
   const tab = () => (
     <div
       ref={(el) => {
         tabRoot = el
-
         if (Predicate.isFunction(props.ref)) props.ref(el)
       }}
       data-titlebar-tab
       data-slot="titlebar-tab-item"
       data-orientation={props.orientation ?? "horizontal"}
-      data-title-overflow={titleOverflowing()}
+      data-title-overflow={titleOverflowing}
       data-editing={editing()}
-      class="group relative flex h-7 w-full min-w-0 select-none flex-row items-center gap-1.5 overflow-hidden whitespace-nowrap rounded-full px-1.5 [container-type:inline-size]"
-      classList={{ invisible: props.hidden }}
+      className="group relative flex h-7 w-full min-w-0 select-none flex-row items-center gap-1.5 overflow-hidden whitespace-nowrap rounded-full px-1.5 [container-type:inline-size]"
+      className={clsx({
+        invisible: props.hidden,
+      })}
       data-active={props.active}
       data-status={status()}
       data-dragging={props.dragging}
@@ -303,9 +276,17 @@ export function TabNavItem(
         closeTab(event)
       }}
     >
-      <Show when={nav.pulse} keyed>
-        <span data-slot="tab-prompt-pulse" aria-hidden="true" onAnimationEnd={() => dispatch({ type: "pulse.clear" })} />
-      </Show>
+      {nav.pulse && (
+        <span
+          data-slot="tab-prompt-pulse"
+          aria-hidden="true"
+          onAnimationEnd={() =>
+            dispatch({
+              type: "pulse.clear",
+            })
+          }
+        />
+      )}
       <Menu.Context.Trigger
         as="a"
         disabled={editing() || props.dragging}
@@ -322,9 +303,7 @@ export function TabNavItem(
         onMouseDown={(event) => {
           // Navigate on mousedown to shave the press-release delay off tab switches.
           if (event.button !== 0) return
-
           if (editing()) return
-
           if (props.suppressNavigation) return
           props.onNavigate()
         }}
@@ -333,52 +312,46 @@ export function TabNavItem(
 
           // Mouse navigation already happened on mousedown; detail 0 means keyboard activation.
           if (event.detail > 0) return
-
           if (editing()) return
-
           if (props.suppressNavigation) return
           props.onNavigate()
         }}
-        class="flex h-full min-w-0 flex-1 flex-row items-center gap-2 text-[13px] leading-[var(--line-height-compact)] font-medium text-v2-text-text-faint group-data-[active='true']:text-v2-text-text-base group-data-[editing='true']:text-v2-text-text-base [-webkit-user-drag:none]"
+        className="flex h-full min-w-0 flex-1 flex-row items-center gap-2 text-[13px] leading-[var(--line-height-compact)] font-medium text-v2-text-text-faint group-data-[active='true']:text-v2-text-text-base group-data-[editing='true']:text-v2-text-text-base [-webkit-user-drag:none]"
       >
-        <span data-slot="project-avatar-slot" class="flex size-4 shrink-0 items-center justify-center">
-          <Show
-            when={props.session?.location.directory ?? props.fallbackDirectory}
-            fallback={
-              <span class="block size-4 rounded-[3px] border border-v2-border-border-muted" aria-hidden="true" />
-            }
-          >
-            {(directory) => <SessionTabAvatarView project={project()} directory={directory()} unread={false} />}
-          </Show>
-          <Show when={dotted()}>
-            <span data-slot="tab-avatar-unread-dot" aria-hidden="true" />
-          </Show>
+        <span data-slot="project-avatar-slot" className="flex size-4 shrink-0 items-center justify-center">
+          {(props.session?.location.directory ?? props.fallbackDirectory) ? (
+            <SessionTabAvatarView
+              project={project}
+              directory={props.session?.location.directory ?? props.fallbackDirectory}
+              unread={false}
+            />
+          ) : (
+            <span className="block size-4 rounded-[3px] border border-v2-border-border-muted" aria-hidden="true" />
+          )}
+          {dotted() && <span data-slot="tab-avatar-unread-dot" aria-hidden="true" />}
         </span>
         <span
           ref={(el) => {
             titleEl = el
-            titleEl.textContent = title() ?? ""
+            titleEl.textContent = title ?? ""
           }}
           data-slot="tab-title"
           data-titlebar-tab-title
           dir="auto"
-          class="min-w-0 flex-1 outline-none leading-4"
-          classList={{
+          className="min-w-0 flex-1 outline-none leading-4"
+          className={clsx({
             "overflow-hidden text-clip whitespace-nowrap": !editing(),
             "select-text": editing(),
-          }}
-          contenteditable={editing() ? "plaintext-only" : undefined}
+          })}
+          contentEditable={editing() ? "plaintext-only" : undefined}
           onDblClick={openRename}
           onKeyDown={(event) => {
             event.stopPropagation()
-
             if (event.key === "Enter") {
               event.preventDefault()
               void closeRename(true)
-
               return
             }
-
             if (event.key !== "Escape") return
             event.preventDefault()
             titleEl.textContent = props.session?.title ?? ""
@@ -405,7 +378,7 @@ export function TabNavItem(
         <IconButton
           size="small"
           variant="ghost-muted"
-          class="hover-reveal relative z-10"
+          className="hover-reveal relative z-10"
           onPointerDown={(event) => {
             event.preventDefault()
             event.stopPropagation()
@@ -417,12 +390,13 @@ export function TabNavItem(
       </div>
     </div>
   )
-
   return (
     <Menu.Context
       modal={false}
       onOpenChange={(open) => {
-        dispatch({ type: open ? "menu.open" : "menu.close" })
+        dispatch({
+          type: open ? "menu.open" : "menu.close",
+        })
       }}
     >
       <TabPreviewPopover
@@ -431,16 +405,18 @@ export function TabNavItem(
         open={previewOpen() && !previewBlocked()}
         onOpenChange={(value) => {
           if (value && previewBlocked()) return
-          dispatch({ type: value ? "preview.open" : "preview.close" })
+          dispatch({
+            type: value ? "preview.open" : "preview.close",
+          })
         }}
         data={{
-          projectName: projectName(),
+          projectName: projectName,
           title: props.session?.title,
-          path: previewPath(),
-          serverName: serverLabel(),
+          path: previewPath,
+          serverName: serverLabel,
         }}
       />
-      <Menu.Context.Portal>
+      {createPortal(
         <Menu.Context.Content
           onCloseAutoFocus={(event) => {
             if (!nav.renamePending) return
@@ -453,7 +429,14 @@ export function TabNavItem(
             <Menu.Item disabled={!props.session} onSelect={() => props.session && pins.toggle(props.session.id)}>
               {props.session && pins.isPinned(props.session.id) ? language.t("common.unpin") : language.t("common.pin")}
             </Menu.Item>
-            <Menu.Item disabled={!props.session} onSelect={() => dispatch({ type: "rename.request" })}>
+            <Menu.Item
+              disabled={!props.session}
+              onSelect={() =>
+                dispatch({
+                  type: "rename.request",
+                })
+              }
+            >
               {language.t("common.rename")}
             </Menu.Item>
             <TabCloseMenuItems
@@ -475,11 +458,14 @@ export function TabNavItem(
               {language.t("session.settings.menu")}…
             </Menu.Item>
             <Menu.Item
-              disabled={!props.session || !project()?.worktree}
+              disabled={!props.session || !project?.worktree}
               onSelect={() => {
-                const directory = project()?.worktree
-
-                if (directory) settings.openProject({ server: props.server, project: directory })
+                const directory = project?.worktree
+                if (directory)
+                  settings.openProject({
+                    server: props.server,
+                    project: directory,
+                  })
               }}
             >
               {language.t("project.settings.menu")}…
@@ -492,12 +478,12 @@ export function TabNavItem(
               {language.t("session.delete.title")}…
             </Menu.Item>
           </Menu.Group>
-        </Menu.Context.Content>
-      </Menu.Context.Portal>
+        </Menu.Context.Content>,
+        document.body,
+      )}
     </Menu.Context>
   )
 }
-
 export function DraftTabItem(
   props: TabCloseActions & {
     ref?: Ref<HTMLDivElement>
@@ -513,15 +499,14 @@ export function DraftTabItem(
   },
 ) {
   const language = useLanguage()
-
-  const [menu, setMenu] = createStore({ open: false })
-
+  const [menu, setMenu] = createStore({
+    open: false,
+  })
   const closeTab = (event: MouseEvent) => {
     event.preventDefault()
     event.stopPropagation()
     props.onClose()
   }
-
   return (
     <Menu.Context modal={false} onOpenChange={(open) => setMenu("open", open)}>
       <div
@@ -534,8 +519,10 @@ export function DraftTabItem(
         data-active={props.active}
         data-dragging={props.dragging}
         data-state={props.active || props.pressed ? "pressed" : undefined}
-        class="group relative flex h-7 w-full min-w-0 flex-row items-center gap-1.5 overflow-hidden rounded-full px-1.5 [container-type:inline-size] whitespace-nowrap"
-        classList={{ invisible: props.hidden }}
+        className="group relative flex h-7 w-full min-w-0 flex-row items-center gap-1.5 overflow-hidden rounded-full px-1.5 [container-type:inline-size] whitespace-nowrap"
+        className={clsx({
+          invisible: props.hidden,
+        })}
         onMouseDown={(event) => {
           if (event.button !== MIDDLE_MOUSE_BUTTON) return
           event.preventDefault()
@@ -562,7 +549,6 @@ export function DraftTabItem(
           onMouseDown={(event) => {
             // Navigate on mousedown to shave the press-release delay off tab switches.
             if (event.button !== 0) return
-
             if (props.suppressNavigation) return
             props.onNavigate()
           }}
@@ -571,15 +557,14 @@ export function DraftTabItem(
 
             // Mouse navigation already happened on mousedown; detail 0 means keyboard activation.
             if (event.detail > 0) return
-
             if (props.suppressNavigation) return
             props.onNavigate()
           }}
-          class="flex h-full min-w-0 flex-1 flex-row items-center gap-2 text-[13px] leading-[var(--line-height-compact)] font-medium text-v2-text-text-faint group-data-[active='true']:text-v2-text-text-base [-webkit-user-drag:none]"
+          className="flex h-full min-w-0 flex-1 flex-row items-center gap-2 text-[13px] leading-[var(--line-height-compact)] font-medium text-v2-text-text-faint group-data-[active='true']:text-v2-text-text-base [-webkit-user-drag:none]"
         >
-          <span class="flex size-4 shrink-0 items-center justify-center">
+          <span className="flex size-4 shrink-0 items-center justify-center">
             <svg
-              class="text-v2-icon-icon-muted group-data-[active='true']:text-v2-icon-icon-base"
+              className="text-v2-icon-icon-muted group-data-[active='true']:text-v2-icon-icon-base"
               width="16"
               height="16"
               viewBox="0 0 16 16"
@@ -595,7 +580,7 @@ export function DraftTabItem(
           </span>
           <span
             data-titlebar-tab-title
-            class="min-w-0 flex-1 overflow-hidden text-clip whitespace-nowrap outline-none leading-4"
+            className="min-w-0 flex-1 overflow-hidden text-clip whitespace-nowrap outline-none leading-4"
           >
             {props.title}
           </span>
@@ -612,14 +597,14 @@ export function DraftTabItem(
               event.preventDefault()
               event.stopPropagation()
             }}
-            class="hover-reveal relative z-10"
+            className="hover-reveal relative z-10"
             onClick={closeTab}
             icon={<Icon name="xmark-small" />}
             aria-label={language.t("common.closeTab")}
           />
         </div>
       </div>
-      <Menu.Context.Portal>
+      {createPortal(
         <Menu.Context.Content>
           <TabCloseMenuItems
             orientation={props.orientation}
@@ -627,8 +612,9 @@ export function DraftTabItem(
             onCloseOthers={props.onCloseOthers}
             onCloseAfter={props.onCloseAfter}
           />
-        </Menu.Context.Content>
-      </Menu.Context.Portal>
+        </Menu.Context.Content>,
+        document.body,
+      )}
     </Menu.Context>
   )
 }

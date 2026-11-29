@@ -1,8 +1,15 @@
-import type { FormAnswer, FormInfo, KnowledgeInfo, PermissionRequest, PluginInboxRecord, ScheduleInfo } from "@aicraft/client/promise"
-import { useQueries, useQueryClient } from "@tanstack/solid-query"
+/** @jsxImportSource react */
+import type {
+  FormAnswer,
+  FormInfo,
+  KnowledgeInfo,
+  PermissionRequest,
+  PluginInboxRecord,
+  ScheduleInfo,
+} from "@aicraft/client/promise"
+import { useQueries, useQueryClient } from "@tanstack/react-query"
 import { Schema } from "effect"
-import { createMemo } from "solid-js"
-import { produce } from "solid-js/store"
+import { useMemo } from "react"
 import { canUseServer } from "@/runtime/server/health-machine"
 import { useLanguage } from "@/runtime/i18n/language"
 import { Persistence } from "@/runtime/persistence/schema"
@@ -10,18 +17,37 @@ import { Persist, persisted } from "@/runtime/persistence/storage"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
 import { useGlobal } from "@/runtime/server/runtime"
 import { createSessionInbox } from "@/shell/titlebar/inbox-model"
-
 export type InboxKind = "question" | "approval" | "failure" | "output" | "result"
-
 export type InboxStatus = "pending" | "done" | "failed"
-
 export type InboxAction =
-  | { type: "permission"; sessionID: string; requestID: string }
-  | { type: "form"; sessionID: string; formID: string }
-  | { type: "open-session"; sessionID: string }
-  | { type: "open-schedule"; scheduleID: string }
-  | { type: "open-knowledge"; libraryID: string }
-  | { type: "plugin"; server: string; pluginID: string; inboxID: string }
+  | {
+      type: "permission"
+      sessionID: string
+      requestID: string
+    }
+  | {
+      type: "form"
+      sessionID: string
+      formID: string
+    }
+  | {
+      type: "open-session"
+      sessionID: string
+    }
+  | {
+      type: "open-schedule"
+      scheduleID: string
+    }
+  | {
+      type: "open-knowledge"
+      libraryID: string
+    }
+  | {
+      type: "plugin"
+      server: string
+      pluginID: string
+      inboxID: string
+    }
 
 /**
  * How a person closed an item. History keeps the decision itself, so a Done row says what was decided instead of
@@ -31,9 +57,11 @@ export type InboxResolution = {
   decision: "once" | "always" | "reject" | "answered" | "dismissed"
   at: number
   /** The labels and values a person submitted. Only an answered question carries entries. */
-  answers?: Array<{ label: string; value: string }>
+  answers?: Array<{
+    label: string
+    value: string
+  }>
 }
-
 export type InboxItem = {
   /** Stable across polls: server, kind and the request or record it came from. */
   key: string
@@ -41,7 +69,11 @@ export type InboxItem = {
   status: InboxStatus
   title: string
   summary: string
-  source: { type: "session" | "schedule" | "knowledge" | "plugin"; id: string; name?: string }
+  source: {
+    type: "session" | "schedule" | "knowledge" | "plugin"
+    id: string
+    name?: string
+  }
   projectID?: string
   createdAt: number
   expiresAt?: number
@@ -76,68 +108,106 @@ const OUTPUT_PREVIEW = 280
  */
 export function permissionItem(input: {
   server: string
-  session: { id: string; title?: string; projectID?: string }
+  session: {
+    id: string
+    title?: string
+    projectID?: string
+  }
   request: PermissionRequest
   createdAt: number
   text: InboxText
 }): InboxItem {
   const name = input.session.title || input.text("inbox.item.untitled")
-
   return {
     key: `${input.server}\0approval\0${input.request.id}`,
     kind: "approval",
     status: "pending",
-    title: input.text("inbox.item.approval.title", { action: input.request.action }),
+    title: input.text("inbox.item.approval.title", {
+      action: input.request.action,
+    }),
     summary: name,
-    source: { type: "session", id: input.session.id, name },
+    source: {
+      type: "session",
+      id: input.session.id,
+      name,
+    },
     projectID: input.session.projectID,
     createdAt: input.createdAt,
-    action: { type: "permission", sessionID: input.session.id, requestID: input.request.id },
+    action: {
+      type: "permission",
+      sessionID: input.session.id,
+      requestID: input.request.id,
+    },
   }
 }
 
 /** Maps one unanswered session form. The form's own title says what it asks for. */
 export function questionItem(input: {
   server: string
-  session: { id: string; title?: string; projectID?: string }
+  session: {
+    id: string
+    title?: string
+    projectID?: string
+  }
   form: FormInfo
   createdAt: number
   text: InboxText
 }): InboxItem {
   const name = input.session.title || input.text("inbox.item.untitled")
-
   return {
     key: `${input.server}\0question\0${input.form.id}`,
     kind: "question",
     status: "pending",
-    title: input.text("inbox.item.question.title", { name }),
+    title: input.text("inbox.item.question.title", {
+      name,
+    }),
     summary: input.form.title,
-    source: { type: "session", id: input.session.id, name },
+    source: {
+      type: "session",
+      id: input.session.id,
+      name,
+    },
     projectID: input.session.projectID,
     createdAt: input.createdAt,
-    action: { type: "form", sessionID: input.session.id, formID: input.form.id },
+    action: {
+      type: "form",
+      sessionID: input.session.id,
+      formID: input.form.id,
+    },
   }
 }
 
 /** Maps a session whose last run failed. Another outcome, or a session still working, is not an inbox item. */
 export function sessionFailureItem(input: {
   server: string
-  session: { id: string; title?: string; projectID?: string }
+  session: {
+    id: string
+    title?: string
+    projectID?: string
+  }
   createdAt: number
   text: InboxText
 }): InboxItem {
   const name = input.session.title || input.text("inbox.item.untitled")
-
   return {
     key: `${input.server}\0failure\0session\0${input.session.id}`,
     kind: "failure",
     status: "failed",
-    title: input.text("inbox.item.failure.title", { name }),
+    title: input.text("inbox.item.failure.title", {
+      name,
+    }),
     summary: input.text("inbox.item.session.failure.summary"),
-    source: { type: "session", id: input.session.id, name },
+    source: {
+      type: "session",
+      id: input.session.id,
+      name,
+    },
     projectID: input.session.projectID,
     createdAt: input.createdAt,
-    action: { type: "open-session", sessionID: input.session.id },
+    action: {
+      type: "open-session",
+      sessionID: input.session.id,
+    },
   }
 }
 
@@ -153,33 +223,50 @@ export function scheduleItem(input: {
 }): InboxItem | undefined {
   const schedule = input.schedule
   const name = schedule.name || input.text("inbox.item.untitled")
-
   if (schedule.lastOutcome === "failed" || schedule.lastOutcome === "expired") {
     return {
       key: `${input.server}\0failure\0schedule\0${schedule.id}`,
       kind: "failure",
       status: "failed",
-      title: input.text("inbox.item.failure.title", { name }),
+      title: input.text("inbox.item.failure.title", {
+        name,
+      }),
       summary: input.text(
-        schedule.lastOutcome === "failed" ? "inbox.item.schedule.failed.summary" : "inbox.item.schedule.expired.summary",
+        schedule.lastOutcome === "failed"
+          ? "inbox.item.schedule.failed.summary"
+          : "inbox.item.schedule.expired.summary",
       ),
-      source: { type: "schedule", id: schedule.id, name },
+      source: {
+        type: "schedule",
+        id: schedule.id,
+        name,
+      },
       createdAt: input.createdAt,
-      action: { type: "open-schedule", scheduleID: schedule.id },
+      action: {
+        type: "open-schedule",
+        scheduleID: schedule.id,
+      },
     }
   }
-
   if (schedule.lastOutcome !== "fired" || !schedule.lastOutput?.trim()) return
-
   return {
     key: `${input.server}\0output\0${schedule.id}`,
     kind: "output",
     status: "pending",
-    title: input.text("inbox.item.output.title", { name }),
+    title: input.text("inbox.item.output.title", {
+      name,
+    }),
     summary: preview(schedule.lastOutput),
-    source: { type: "schedule", id: schedule.id, name },
+    source: {
+      type: "schedule",
+      id: schedule.id,
+      name,
+    },
     createdAt: input.createdAt,
-    action: { type: "open-schedule", scheduleID: schedule.id },
+    action: {
+      type: "open-schedule",
+      scheduleID: schedule.id,
+    },
   }
 }
 
@@ -191,37 +278,50 @@ export function knowledgeItem(input: {
   text: InboxText
 }): InboxItem | undefined {
   const library = input.library
-
   if (library.status === "failed") {
     return {
       key: `${input.server}\0failure\0knowledge\0${library.id}`,
       kind: "failure",
       status: "failed",
-      title: input.text("inbox.item.knowledge.failure.title", { name: library.name }),
+      title: input.text("inbox.item.knowledge.failure.title", {
+        name: library.name,
+      }),
       summary: input.text("inbox.item.knowledge.failure.summary"),
-      source: { type: "knowledge", id: library.id, name: library.name },
+      source: {
+        type: "knowledge",
+        id: library.id,
+        name: library.name,
+      },
       createdAt: input.createdAt,
-      action: { type: "open-knowledge", libraryID: library.id },
+      action: {
+        type: "open-knowledge",
+        libraryID: library.id,
+      },
     }
   }
-
   if (library.status !== "ready") return
-
   return {
     key: `${input.server}\0result\0${library.id}`,
     kind: "result",
     status: "done",
     title: input.text("inbox.item.knowledge.title"),
-    summary: input.text("inbox.item.knowledge.summary", { count: library.documentCount }),
-    source: { type: "knowledge", id: library.id, name: library.name },
+    summary: input.text("inbox.item.knowledge.summary", {
+      count: library.documentCount,
+    }),
+    source: {
+      type: "knowledge",
+      id: library.id,
+      name: library.name,
+    },
     createdAt: input.createdAt,
-    action: { type: "open-knowledge", libraryID: library.id },
+    action: {
+      type: "open-knowledge",
+      libraryID: library.id,
+    },
   }
 }
-
 function preview(output: string) {
   const text = output.trim()
-
   return text.length > OUTPUT_PREVIEW ? `${text.slice(0, OUTPUT_PREVIEW - 1)}…` : text
 }
 
@@ -231,17 +331,29 @@ function preview(output: string) {
  */
 export function pluginItem(input: { server: string; record: PluginInboxRecord }): InboxItem {
   const record = input.record
-
   return {
     key: pluginItemKey(input.server, record.plugin, record.id),
     kind: record.status === "failed" ? "failure" : record.status === "done" ? "result" : "output",
     status: record.status,
     title: record.title,
     summary: record.summary,
-    source: { type: "plugin", id: record.plugin, name: record.plugin },
+    source: {
+      type: "plugin",
+      id: record.plugin,
+      name: record.plugin,
+    },
     createdAt: record.createdAt,
-    ...(record.expiresAt === undefined ? {} : { expiresAt: record.expiresAt }),
-    action: { type: "plugin", server: input.server, pluginID: record.plugin, inboxID: record.id },
+    ...(record.expiresAt === undefined
+      ? {}
+      : {
+          expiresAt: record.expiresAt,
+        }),
+    action: {
+      type: "plugin",
+      server: input.server,
+      pluginID: record.plugin,
+      inboxID: record.id,
+    },
   }
 }
 
@@ -249,23 +361,41 @@ export function pluginItem(input: { server: string; record: PluginInboxRecord })
 export function pluginItemKey(server: string, plugin: string, id: string) {
   return `${server}\0plugin\0${plugin}\0${id}`
 }
-
-const Seen = Persistence.struct({ seen: Persistence.record(Schema.Finite) })
-
-const StoredAnswer = Persistence.struct({ label: Schema.String, value: Schema.String })
-
+const Seen = Persistence.struct({
+  seen: Persistence.record(Schema.Finite),
+})
+const StoredAnswer = Persistence.struct({
+  label: Schema.String,
+  value: Schema.String,
+})
 const StoredResolution = Persistence.struct({
   decision: Schema.Literals(["once", "always", "reject", "answered", "dismissed"]),
   at: Schema.Finite,
   answers: Persistence.optional(Persistence.array(StoredAnswer)),
 })
-
 const StoredAction = Schema.Union([
-  Persistence.struct({ type: Schema.Literal("permission"), sessionID: Schema.String, requestID: Schema.String }),
-  Persistence.struct({ type: Schema.Literal("form"), sessionID: Schema.String, formID: Schema.String }),
-  Persistence.struct({ type: Schema.Literal("open-session"), sessionID: Schema.String }),
-  Persistence.struct({ type: Schema.Literal("open-schedule"), scheduleID: Schema.String }),
-  Persistence.struct({ type: Schema.Literal("open-knowledge"), libraryID: Schema.String }),
+  Persistence.struct({
+    type: Schema.Literal("permission"),
+    sessionID: Schema.String,
+    requestID: Schema.String,
+  }),
+  Persistence.struct({
+    type: Schema.Literal("form"),
+    sessionID: Schema.String,
+    formID: Schema.String,
+  }),
+  Persistence.struct({
+    type: Schema.Literal("open-session"),
+    sessionID: Schema.String,
+  }),
+  Persistence.struct({
+    type: Schema.Literal("open-schedule"),
+    scheduleID: Schema.String,
+  }),
+  Persistence.struct({
+    type: Schema.Literal("open-knowledge"),
+    libraryID: Schema.String,
+  }),
   Persistence.struct({
     type: Schema.Literal("plugin"),
     server: Schema.String,
@@ -273,7 +403,6 @@ const StoredAction = Schema.Union([
     inboxID: Schema.String,
   }),
 ])
-
 const StoredItem = Persistence.struct({
   key: Schema.String,
   kind: Schema.Literals(["question", "approval", "failure", "output", "result"]),
@@ -291,7 +420,6 @@ const StoredItem = Persistence.struct({
   action: StoredAction,
   resolution: Persistence.optional(StoredResolution),
 })
-
 const Resolved = Persistence.record(StoredItem)
 
 /**
@@ -305,23 +433,36 @@ export function createInbox() {
   const language = useLanguage()
   const sessionInbox = createSessionInbox()
   const queryClient = useQueryClient()
-
-  const connections = createMemo(() =>
-    servers.visible.flatMap((conn) => {
-      const ctx = global.serverCtx(ServerConnection.key(conn))
-
-      return ctx && canUseServer(global.servers.health[ServerConnection.key(conn)]) ? [{ conn, ctx }] : []
-    }),
+  const connections = useMemo(
+    () =>
+      servers.visible.flatMap((conn) => {
+        const ctx = global.serverCtx(ServerConnection.key(conn))
+        return ctx && canUseServer(global.servers.health[ServerConnection.key(conn)])
+          ? [
+              {
+                conn,
+                ctx,
+              },
+            ]
+          : []
+      }),
+    [],
   )
-
   const schedules = useQueries(() => ({
-    queries: connections().map((item) => ({
+    queries: connections.map((item) => ({
       queryKey: ["inbox-schedules", item.conn],
       enabled: item.ctx.sdk.connection.status() === "connected",
       // An experimental switch that is off answers 403; that source is simply empty.
       queryFn: async ({ signal }: { signal: AbortSignal }) => {
         try {
-          return (await item.ctx.sdk.api.experimental.schedule.list({}, { signal })) ?? []
+          return (
+            (await item.ctx.sdk.api.experimental.schedule.list(
+              {},
+              {
+                signal,
+              },
+            )) ?? []
+          )
         } catch {
           return []
         }
@@ -332,22 +473,28 @@ export function createInbox() {
       refetchOnMount: true,
     })),
   }))
-
   const knowledge = useQueries(() => ({
-    queries: connections().map((item) => ({
+    queries: connections.map((item) => ({
       queryKey: ["inbox-knowledge", item.conn],
       enabled: item.ctx.sdk.connection.status() === "connected",
       queryFn: async ({ signal }: { signal: AbortSignal }) => {
         try {
-          return (await item.ctx.sdk.api.experimental["server.knowledge"].list({ signal })) ?? []
+          return (
+            (await item.ctx.sdk.api.experimental["server.knowledge"].list({
+              signal,
+            })) ?? []
+          )
         } catch {
           return []
         }
       },
       retry: false,
       staleTime: 30_000,
-      refetchInterval: (query: { state: { data?: KnowledgeInfo[] } }) =>
-        query.state.data?.some((library) => library.status === "indexing") ? 3_000 : 30_000,
+      refetchInterval: (query: {
+        state: {
+          data?: KnowledgeInfo[]
+        }
+      }) => (query.state.data?.some((library) => library.status === "indexing") ? 3_000 : 30_000),
       refetchOnMount: true,
     })),
   }))
@@ -355,12 +502,19 @@ export function createInbox() {
   // Plugin-published messages. The server owns the records, so every window and client reads the same list; a plugin
   // only sees its own through `ctx.inbox`. Read state is the record's `seen`, not this client's local store.
   const plugins = useQueries(() => ({
-    queries: connections().map((item) => ({
+    queries: connections.map((item) => ({
       queryKey: ["inbox-plugins", item.conn],
       enabled: item.ctx.sdk.connection.status() === "connected",
       queryFn: async ({ signal }: { signal: AbortSignal }) => {
         try {
-          return (await item.ctx.sdk.api.experimental.plugin.inbox.list({}, { signal })) ?? undefined
+          return (
+            (await item.ctx.sdk.api.experimental.plugin.inbox.list(
+              {},
+              {
+                signal,
+              },
+            )) ?? undefined
+          )
         } catch {
           return undefined
         }
@@ -375,118 +529,148 @@ export function createInbox() {
   // Items this client finished. The source drops a request once it is answered, so the row would otherwise vanish
   // instead of moving to Done. The record keeps the decision and survives restarts; nothing but a person removes it.
   const [resolved, setResolved] = persisted(Persist.global("inbox.resolved"), Resolved, {})
-  const [state, setState] = persisted(Persist.global("inbox.seen"), Seen, { seen: {} })
-
-  const sessionItems = createMemo(() =>
-    sessionInbox.entries().flatMap((entry): InboxItem[] => {
-      const source = { id: entry.session.id, title: entry.session.title, projectID: entry.session.projectID }
-      const createdAt = entry.since ?? entry.session.time.updated
-
-      if (entry.status === "approval") {
-        const request = sessionInbox.permission(entry)
-
-        return request
-          ? [
-              permissionItem({
-                server: entry.server,
-                session: source,
-                request,
-                createdAt,
-                text: language.t,
-              }),
-            ]
-          : []
-      }
-
-      if (entry.status === "input") {
-        const form = sessionInbox.form(entry)
-
-        return form ? [questionItem({ server: entry.server, session: source, form, createdAt, text: language.t })] : []
-      }
-
-      if (entry.status === "failed")
-        return [sessionFailureItem({ server: entry.server, session: source, createdAt, text: language.t })]
-
-      return []
-    }),
-  )
-
-  const scheduleItems = createMemo(() =>
-    connections().flatMap((item, index) =>
-      (schedules[index]?.data ?? []).flatMap((schedule: ScheduleInfo) => {
-        const mapped = scheduleItem({
-          server: ServerConnection.key(item.conn),
-          schedule,
-          createdAt: schedule.lastFiredAt ?? schedule.time.updated,
-          text: language.t,
-        })
-
-        return mapped ? [mapped] : []
+  const [state, setState] = persisted(Persist.global("inbox.seen"), Seen, {
+    seen: {},
+  })
+  const sessionItems = useMemo(
+    () =>
+      sessionInbox.entries().flatMap((entry): InboxItem[] => {
+        const source = {
+          id: entry.session.id,
+          title: entry.session.title,
+          projectID: entry.session.projectID,
+        }
+        const createdAt = entry.since ?? entry.session.time.updated
+        if (entry.status === "approval") {
+          const request = sessionInbox.permission(entry)
+          return request
+            ? [
+                permissionItem({
+                  server: entry.server,
+                  session: source,
+                  request,
+                  createdAt,
+                  text: language.t,
+                }),
+              ]
+            : []
+        }
+        if (entry.status === "input") {
+          const form = sessionInbox.form(entry)
+          return form
+            ? [
+                questionItem({
+                  server: entry.server,
+                  session: source,
+                  form,
+                  createdAt,
+                  text: language.t,
+                }),
+              ]
+            : []
+        }
+        if (entry.status === "failed")
+          return [
+            sessionFailureItem({
+              server: entry.server,
+              session: source,
+              createdAt,
+              text: language.t,
+            }),
+          ]
+        return []
       }),
-    ),
+    [],
   )
-
-  const knowledgeItems = createMemo(() =>
-    connections().flatMap((item, index) =>
-      (knowledge[index]?.data ?? []).flatMap((library: KnowledgeInfo) => {
-        const mapped = knowledgeItem({
-          server: ServerConnection.key(item.conn),
-          library,
-          createdAt: library.indexedAt ?? library.time.updated,
-          text: language.t,
-        })
-
-        return mapped ? [mapped] : []
-      }),
-    ),
-  )
-
-  const pluginItems = createMemo(() =>
-    connections().flatMap((item, index) =>
-      (plugins[index]?.data?.data ?? []).map((record: PluginInboxRecord) =>
-        pluginItem({ server: ServerConnection.key(item.conn), record }),
+  const scheduleItems = useMemo(
+    () =>
+      connections.flatMap((item, index) =>
+        (schedules[index]?.data ?? []).flatMap((schedule: ScheduleInfo) => {
+          const mapped = scheduleItem({
+            server: ServerConnection.key(item.conn),
+            schedule,
+            createdAt: schedule.lastFiredAt ?? schedule.time.updated,
+            text: language.t,
+          })
+          return mapped ? [mapped] : []
+        }),
       ),
-    ),
+    [connections],
+  )
+  const knowledgeItems = useMemo(
+    () =>
+      connections.flatMap((item, index) =>
+        (knowledge[index]?.data ?? []).flatMap((library: KnowledgeInfo) => {
+          const mapped = knowledgeItem({
+            server: ServerConnection.key(item.conn),
+            library,
+            createdAt: library.indexedAt ?? library.time.updated,
+            text: language.t,
+          })
+          return mapped ? [mapped] : []
+        }),
+      ),
+    [connections],
+  )
+  const pluginItems = useMemo(
+    () =>
+      connections.flatMap((item, index) =>
+        (plugins[index]?.data?.data ?? []).map((record: PluginInboxRecord) =>
+          pluginItem({
+            server: ServerConnection.key(item.conn),
+            record,
+          }),
+        ),
+      ),
+    [connections],
   )
 
   /** The server's read state for each plugin message, keyed like the row so `unread` reads the same record. */
-  const pluginRecords = createMemo(() => {
+  const pluginRecords = useMemo(() => {
     const records = new Map<string, PluginInboxRecord>()
-
-    connections().forEach((item, index) => {
+    connections.forEach((item, index) => {
       for (const record of plugins[index]?.data?.data ?? []) {
         records.set(pluginItemKey(ServerConnection.key(item.conn), record.plugin, record.id), record)
       }
     })
-
     return records
-  })
-
-  const items = createMemo<InboxItem[]>((previous) => {
-    const live = [...sessionItems(), ...scheduleItems(), ...knowledgeItems(), ...pluginItems()]
-    const liveKeys = new Set(live.map((item) => item.key))
-    const answered = Object.values(resolved).filter((item) => !liveKeys.has(item.key))
-    // A refresh that says the same thing keeps the row object it already had. The list keys its cards by these
-    // objects, so a session update that rebuilt every row would unmount a card and close a menu opened inside it.
-    const before = new Map(previous?.map((item) => [item.key, item]))
-
-    return [...live, ...answered]
-      .map((item) => {
-        const record = resolved[item.key]
-        const next = record ? { ...item, status: "done" as const, resolution: record.resolution } : item
-        const kept = before.get(next.key)
-
-        return kept && JSON.stringify(kept) === JSON.stringify(next) ? kept : next
-      })
-      .toSorted((a, b) => b.createdAt - a.createdAt)
-  })
+  }, [connections])
+  const items = useMemo(
+    (previous) => {
+      const live = [...sessionItems, ...scheduleItems, ...knowledgeItems, ...pluginItems]
+      const liveKeys = new Set(live.map((item) => item.key))
+      const answered = Object.values(resolved).filter((item) => !liveKeys.has(item.key))
+      // A refresh that says the same thing keeps the row object it already had. The list keys its cards by these
+      // objects, so a session update that rebuilt every row would unmount a card and close a menu opened inside it.
+      const before = new Map(previous?.map((item) => [item.key, item]))
+      return [...live, ...answered]
+        .map((item) => {
+          const record = resolved[item.key]
+          const next = record
+            ? {
+                ...item,
+                status: "done" as const,
+                resolution: record.resolution,
+              }
+            : item
+          const kept = before.get(next.key)
+          return kept && JSON.stringify(kept) === JSON.stringify(next) ? kept : next
+        })
+        .toSorted((a, b) => b.createdAt - a.createdAt)
+    },
+    [sessionItems, scheduleItems, knowledgeItems, pluginItems],
+  )
 
   /** Records the decision with the item, so Done history survives restarts and reads as what was decided. */
   const resolve = (item: InboxItem, decision: InboxResolution["decision"], answers?: InboxResolution["answers"]) =>
     setResolved(item.key, {
       ...item,
       status: "done",
-      resolution: { decision, at: Date.now(), answers },
+      resolution: {
+        decision,
+        at: Date.now(),
+        answers,
+      },
     })
 
   /**
@@ -496,12 +680,19 @@ export function createInbox() {
   const remove = (item: InboxItem) => {
     const action = item.action
     if (action.type === "plugin") {
-      const target = connections().find((candidate) => ServerConnection.key(candidate.conn) === action.server)
+      const target = connections.find((candidate) => ServerConnection.key(candidate.conn) === action.server)
       if (!target) return
       void target.ctx.sdk.api.experimental.plugin.inbox
-        .delete({ id: action.inboxID })
+        .delete({
+          id: action.inboxID,
+        })
         .catch(() => undefined)
-        .finally(() => void queryClient.invalidateQueries({ queryKey: ["inbox-plugins"] }))
+        .finally(
+          () =>
+            void queryClient.invalidateQueries({
+              queryKey: ["inbox-plugins"],
+            }),
+        )
       return
     }
     setResolved(
@@ -519,21 +710,26 @@ export function createInbox() {
 
   /** Whether this item is a retained record, so only history can offer to forget it. */
   const history = (item: InboxItem) => item.source.type !== "plugin" && !!resolved[item.key]
-
   const unread = (item: InboxItem) =>
-    item.source.type === "plugin" ? !pluginRecords().get(item.key)?.seen : !state.seen[item.key]
-
+    item.source.type === "plugin" ? !pluginRecords.get(item.key)?.seen : !state.seen[item.key]
   const markSeen = (item: InboxItem) => {
     const action = item.action
     if (action.type === "plugin") {
       if (!unread(item)) return
-      const target = connections().find((candidate) => ServerConnection.key(candidate.conn) === action.server)
+      const target = connections.find((candidate) => ServerConnection.key(candidate.conn) === action.server)
       if (!target) return
       // The record lives on the server, so the next list read reflects it for every window.
       void target.ctx.sdk.api.experimental.plugin.inbox
-        .mark({ id: action.inboxID })
+        .mark({
+          id: action.inboxID,
+        })
         .catch(() => undefined)
-        .finally(() => void queryClient.invalidateQueries({ queryKey: ["inbox-plugins"] }))
+        .finally(
+          () =>
+            void queryClient.invalidateQueries({
+              queryKey: ["inbox-plugins"],
+            }),
+        )
       return
     }
     if (state.seen[item.key]) return
@@ -544,13 +740,12 @@ export function createInbox() {
   const markAllSeen = (target: InboxItem[]) => {
     target.filter((item) => item.source.type === "plugin").forEach((item) => markSeen(item))
     const unreadItems = target.filter((item) => item.source.type !== "plugin" && !state.seen[item.key])
-
     if (unreadItems.length === 0) return
     setState("seen", (seen) => {
-      const next = { ...seen }
-
+      const next = {
+        ...seen,
+      }
       for (const item of unreadItems) next[item.key] = Date.now()
-
       return next
     })
   }
@@ -558,78 +753,74 @@ export function createInbox() {
   // A request can belong to a child session, so match the root the item was mapped from.
   const entry = (item: InboxItem) => {
     if (item.source.type !== "session") return
-
     return sessionInbox.entries().find((candidate) => candidate.session.id === item.source.id)
   }
-
   const permission = (item: InboxItem) => {
     const target = entry(item)
-
     return target ? sessionInbox.permission(target) : undefined
   }
-
   const form = (item: InboxItem) => {
     const target = entry(item)
-
     return target ? sessionInbox.form(target) : undefined
   }
-
   const decide = async (item: InboxItem, decision: "once" | "always" | "reject") => {
     const target = entry(item)
-
     if (!target) return false
     const request = sessionInbox.permission(target)
-
     if (!request) return false
-
     const accepted = await target.ctx.data.session.permission
-      .reply({ sessionID: request.sessionID, requestID: request.id, decision })
-      .then(() => true, () => false)
-
+      .reply({
+        sessionID: request.sessionID,
+        requestID: request.id,
+        decision,
+      })
+      .then(
+        () => true,
+        () => false,
+      )
     if (accepted) resolve(item, decision)
-
     return accepted
   }
-
   const answerForm = async (item: InboxItem, answer: FormAnswer, answers?: InboxResolution["answers"]) => {
     const target = entry(item)
-
     if (!target) return false
     const request = sessionInbox.form(target)
-
     if (!request) return false
-
     const accepted = await target.ctx.data.session.form
-      .reply({ sessionID: request.sessionID, formID: request.id, answer }, target.session.location)
-      .then(() => true, () => false)
-
+      .reply(
+        {
+          sessionID: request.sessionID,
+          formID: request.id,
+          answer,
+        },
+        target.session.location,
+      )
+      .then(
+        () => true,
+        () => false,
+      )
     if (accepted) resolve(item, "answered", answers)
-
     return accepted
   }
 
   /** A plugin message's full record, once the server list has loaded it. */
-  const pluginRecord = (item: InboxItem) =>
-    item.action.type === "plugin" ? pluginRecords().get(item.key) : undefined
+  const pluginRecord = (item: InboxItem) => (item.action.type === "plugin" ? pluginRecords.get(item.key) : undefined)
 
   /** Opens the record behind an item: its session, or the page that owns a schedule or library. */
   const openSession = (item: InboxItem) => {
     if (item.source.type !== "session") return
     const target = entry(item)
-
     if (target) sessionInbox.open(target)
   }
-
   const loading = () =>
     sessionInbox.loading() ||
     schedules.some((query) => query?.isLoading === true) ||
     knowledge.some((query) => query?.isLoading === true) ||
     plugins.some((query) => query?.isLoading === true)
-
   return {
     items,
     loading,
-    count: (status: InboxStatus) => items().filter((item) => item.status === status).length,
+    count: (status: InboxStatus) => items.filter((item) => item.status === status).length,
     unread,
     markSeen,
     markAllSeen,
@@ -645,5 +836,4 @@ export function createInbox() {
     answerForm,
   }
 }
-
 export type Inbox = ReturnType<typeof createInbox>

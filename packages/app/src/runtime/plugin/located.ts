@@ -1,4 +1,5 @@
-import { batch, createEffect, createSignal, untrack } from "solid-js"
+/** @jsxImportSource react */
+import { useEffect } from "react"
 import type { SessionRef } from "@aicraft/aix/gui"
 
 /**
@@ -7,22 +8,30 @@ import type { SessionRef } from "@aicraft/aix/gui"
  * known, so no write is lost.
  */
 export function createLocatedWrites() {
-  const [pending, setPending] = createSignal<readonly { readonly session: SessionRef; readonly run: () => void }[]>([])
+  const [pending, setPending] = createSignal<
+    readonly {
+      readonly session: SessionRef
+      readonly run: () => void
+    }[]
+  >([])
   // Syncs held writes with the session locations the server reports.
-  createEffect(() => {
-    const held = pending()
-
+  useEffect(() => {
+    const held = pending
     if (held.length === 0) return
     const located = held.filter((item) => item.session.location)
-
     if (located.length === 0) return
     setPending(held.filter((item) => !located.includes(item)))
-    untrack(() => batch(() => located.forEach((item) => item.run())))
-  })
-
+    ;(() => (() => located.forEach((item) => item.run()))())()
+  }, [pending])
   return {
     hold(session: SessionRef, run: () => void) {
-      setPending((held) => [...held, { session, run }])
+      setPending((held) => [
+        ...held,
+        {
+          session,
+          run,
+        },
+      ])
     },
   }
 }

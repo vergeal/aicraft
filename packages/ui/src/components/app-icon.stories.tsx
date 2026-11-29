@@ -1,9 +1,9 @@
+/** @jsxImportSource react */
 // @ts-nocheck
-import { For } from "solid-js"
+
 import { iconNames } from "./app-icons/types"
 import * as mod from "./app-icon"
 import { create } from "../storybook/scaffold"
-
 const docs = `### Overview
 Application icon renderer for known editor/terminal apps.
 
@@ -26,9 +26,13 @@ Use in provider or app selection lists.
 - Uses \`data-component="app-icon"\`.
 
 `
-
-const story = create({ title: "UI/AppIcon", mod, args: { id: "vscode" } })
-
+const story = create({
+  title: "UI/AppIcon",
+  mod,
+  args: {
+    id: "vscode",
+  },
+})
 export default {
   title: "UI/AppIcon",
   id: "components-app-icon",
@@ -48,9 +52,7 @@ export default {
     },
   },
 }
-
 export const Basic = story.Basic
-
 export const AllIcons = {
   render: () => (
     <div
@@ -60,14 +62,26 @@ export const AllIcons = {
         "grid-template-columns": "repeat(auto-fill, minmax(72px, 1fr))",
       }}
     >
-      <For each={iconNames}>
-        {(id) => (
-          <div style={{ display: "grid", gap: "6px", "justify-items": "center" }}>
-            <mod.AppIcon id={id} alt={id} />
-            <div style={{ "font-size": "10px", color: "var(--text-weak)", "text-align": "center" }}>{id}</div>
+      {iconNames.map((id) => (
+        <div
+          style={{
+            display: "grid",
+            gap: "6px",
+            "justify-items": "center",
+          }}
+        >
+          <mod.AppIcon id={id} alt={id} />
+          <div
+            style={{
+              "font-size": "10px",
+              color: "var(--text-weak)",
+              "text-align": "center",
+            }}
+          >
+            {id}
           </div>
-        )}
-      </For>
+        </div>
+      ))}
     </div>
   ),
 }

@@ -1,23 +1,15 @@
-import { CloseButton, Content, Description, Title } from "@kobalte/core/dialog"
-import {
-  type ComponentProps,
-  type JSXElement,
-  type ParentProps,
-  Show,
-  children,
-  createEffect,
-  splitProps,
-} from "solid-js"
+/** @jsxImportSource react */
+import { clsx } from "clsx"
+import * as Dialog from "@radix-ui/react-dialog"
+import { ComponentProps, useEffect } from "react"
+import { ParentProps } from "@aicraft/ui/react"
 import { useDialogLayer } from "../../context/dialog"
 import { useI18n } from "../../context/i18n"
-import "./dialog.css"
-
 const TEXT_FIELD = [
   'input:not([type="hidden"], [type="checkbox"], [type="radio"], [type="button"], [type="submit"], [type="reset"], [type="range"], [type="file"], [type="color"], [type="image"]):not(:disabled, [readonly])',
   "textarea:not(:disabled, [readonly])",
   '[contenteditable="true"]',
 ].join(", ")
-
 export interface DialogProps extends ParentProps {
   size?: "normal" | "large" | "x-large"
   variant?: "default" | "settings"
@@ -28,57 +20,52 @@ export interface DialogProps extends ParentProps {
   onCloseAutoFocus?: ComponentProps<typeof Content>["onCloseAutoFocus"]
   preventBackdropDismiss?: boolean
 }
-
 export interface DialogHeaderProps extends ParentProps {
   closeLabel?: string
   hideClose?: boolean
 }
-
 export interface DialogTitleGroupProps {
   title?: JSXElement
   description?: JSXElement
 }
-
 export function DialogFooter(props: ParentProps) {
   return <div data-slot="dialog-footer">{props.children}</div>
 }
-
-export function DialogBody(props: ParentProps & { class?: ComponentProps<"div">["class"]; flush?: boolean }) {
-  const [local] = splitProps(props, ["class", "children", "flush"])
-
+export function DialogBody({
+  className,
+  children,
+  flush,
+}: ParentProps & {
+  class?: ComponentProps<"div">["class"]
+  flush?: boolean
+}) {
   return (
-    <div data-slot="dialog-body" data-flush={local.flush ? "" : undefined} class={local.class}>
-      {local.children}
+    <div data-slot="dialog-body" data-flush={flush ? "" : undefined} className={className}>
+      {children}
     </div>
   )
 }
-
 export function DialogTitle(props: ParentProps) {
-  return <Title data-slot="dialog-header-title">{props.children}</Title>
+  return <Dialog.Title data-slot="dialog-header-title">{props.children}</Dialog.Title>
 }
-
 export function DialogTitleGroup(props: DialogTitleGroupProps) {
   const title = children(() => props.title)
   const description = children(() => props.description)
-
   return (
     <div data-slot="dialog-title-group">
-      <Show when={title()}>{(t) => <Title data-slot="dialog-title">{t()}</Title>}</Show>
-      <Show when={description()}>{(value) => <Description data-slot="dialog-description">{value()}</Description>}</Show>
+      {title() && <Dialog.Title data-slot="dialog-title">{title()}</Dialog.Title>}
+      {description() && <Dialog.Description data-slot="dialog-description">{description()}</Dialog.Description>}
     </div>
   )
 }
-
-export function DialogHeader(props: DialogHeaderProps) {
+export function DialogHeader({ closeLabel, hideClose, children }: DialogHeaderProps) {
   const i18n = useI18n()
-  const [local] = splitProps(props, ["closeLabel", "hideClose", "children"])
-  const hideClose = () => local.hideClose === true
-
+  const hideClose = () => hideClose === true
   return (
     <div data-slot="dialog-header" data-hide-close={hideClose() ? "" : undefined}>
-      {local.children}
-      <Show when={!hideClose()}>
-        <CloseButton data-slot="dialog-close-button" aria-label={local.closeLabel ?? i18n.t("ui.common.close")}>
+      {children}
+      {!hideClose() && (
+        <Dialog.Close data-slot="dialog-close-button" aria-label={closeLabel ?? i18n.t("ui.common.close")}>
           <svg
             width="16"
             height="16"
@@ -90,57 +77,51 @@ export function DialogHeader(props: DialogHeaderProps) {
             <path
               d="M12.4446 3.55469L3.55566 12.4436M3.55566 3.55469L12.4446 12.4436"
               stroke="currentColor"
-              stroke-linejoin="round"
+              strokeLinejoin="round"
             />
           </svg>
-        </CloseButton>
-      </Show>
+        </Dialog.Close>
+      )}
     </div>
   )
 }
-
-export function Dialog(props: DialogProps) {
-  const [local] = splitProps(props, [
-    "size",
-    "variant",
-    "class",
-    "containerClass",
-    "classList",
-    "fit",
-    "children",
-    "onCloseAutoFocus",
-    "preventBackdropDismiss",
-  ])
-
+export function Dialog({
+  size,
+  variant,
+  className,
+  containerClass,
+  classList,
+  fit,
+  children,
+  onCloseAutoFocus,
+  preventBackdropDismiss,
+}: DialogProps) {
   const layer = useDialogLayer()
-  createEffect(() => layer?.setBackdropDismiss(!local.preventBackdropDismiss))
-
+  useEffect(() => layer?.setBackdropDismiss(!preventBackdropDismiss), [])
   return (
     <div
       data-component="dialog-v2"
-      data-variant={local.variant === "settings" ? "settings" : undefined}
-      data-fit={local.fit ? true : undefined}
-      data-size={local.size || "normal"}
+      data-variant={variant === "settings" ? "settings" : undefined}
+      data-fit={fit ? true : undefined}
+      data-size={size || "normal"}
     >
-      <div data-slot="dialog-container" class={local.containerClass}>
-        <Content
+      <div data-slot="dialog-container" className={containerClass}>
+        <Dialog.Content
           data-slot="dialog-content"
-          onCloseAutoFocus={local.onCloseAutoFocus}
+          onCloseAutoFocus={onCloseAutoFocus}
           onPointerDownOutside={(event) => {
-            if (local.preventBackdropDismiss) event.preventDefault()
+            if (preventBackdropDismiss) event.preventDefault()
           }}
           onInteractOutside={(event) => {
             const target = event.target
-
             if (layer?.container && target instanceof Node && !layer.container.contains(target)) event.preventDefault()
           }}
-          classList={{
-            ...local.classList,
-            [local.class ?? ""]: !!local.class,
-          }}
+          className={clsx({
+            ...classList,
+            [className ?? ""]: !!className,
+          })}
           onOpenAutoFocus={(e) => {
             const content = e.currentTarget
-
             if (!(content instanceof HTMLElement)) return
             // Kobalte would focus the first tabbable element, usually the close button, which Escape already covers.
             e.preventDefault()
@@ -150,7 +131,6 @@ export function Dialog(props: DialogProps) {
             setTimeout(() => {
               const autofocus = content.querySelector<HTMLElement>("[autofocus]")
               const active = document.activeElement
-
               const kept =
                 active instanceof HTMLElement &&
                 active !== content &&
@@ -158,18 +138,18 @@ export function Dialog(props: DialogProps) {
                 !active.closest('[data-slot="dialog-close-button"]')
                   ? active
                   : undefined
-
               const field = Array.from(content.querySelectorAll<HTMLElement>(TEXT_FIELD)).find(
                 (element) => element.getClientRects().length > 0,
               )
-
               const target = autofocus ?? kept ?? field ?? content
-              target.focus({ preventScroll: true })
+              target.focus({
+                preventScroll: true,
+              })
             })
           }}
         >
-          {local.children}
-        </Content>
+          {children}
+        </Dialog.Content>
       </div>
     </div>
   )

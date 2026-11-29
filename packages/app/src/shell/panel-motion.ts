@@ -1,4 +1,6 @@
-import { createEffect, createSignal, on, onCleanup, type Accessor } from "solid-js"
+/** @jsxImportSource react */
+import { useEffect } from "react"
+import { Accessor } from "@aicraft/ui/react"
 import { ease, frameLoop, prefersReducedMotion, Spring, type DurationOptions } from "@aicraft/ui/motion"
 import { motionTimeScale } from "@aicraft/ui/motion-tuning"
 
@@ -8,8 +10,7 @@ const [flights, setFlights] = createSignal(0)
 // A resize handle being dragged. A native view's bounds land on screen frames before the DOM around it, so one kept
 // live through a drag would jump against its panel on every move.
 const [resizing, setResizing] = createSignal(false)
-
-export const panelsMoving = () => flights() > 0 || resizing()
+export const panelsMoving = () => flights > 0 || resizing
 
 /** Pass to a resize handle's `onDraggingChange` when its drag moves a panel that can hold a native view. */
 export const setPanelResizing = (dragging: boolean) => setResizing(dragging)
@@ -17,9 +18,15 @@ export const setPanelResizing = (dragging: boolean) => setResizing(dragging)
 // The left sidebar and the side panel share one spring, so they move as one system. Each panel's flight takes its time
 // scaled by the square root of how far it travels against a 480px panel, between 0.15s and 0.3s, so a narrow sidebar
 // doesn't crawl and a wide panel doesn't snap.
-const spring: DurationOptions = { duration: 0.3, bounce: 0 }
-
-const distance = { min: 0.15, max: 0.3, reference: 480 }
+const spring: DurationOptions = {
+  duration: 0.3,
+  bounce: 0,
+}
+const distance = {
+  min: 0.15,
+  max: 0.3,
+  reference: 480,
+}
 
 /**
  * The shared spring for a panel that travels `width` pixels, stretched by the global speed and slow motion. Without a
@@ -27,11 +34,16 @@ const distance = { min: 0.15, max: 0.3, reference: 480 }
  */
 export function panelSpring(width?: number): DurationOptions {
   const time = motionTimeScale()
-
-  if (!width || width <= 0) return { ...spring, duration: spring.duration * time }
+  if (!width || width <= 0)
+    return {
+      ...spring,
+      duration: spring.duration * time,
+    }
   const duration = spring.duration * time * Math.sqrt(width / distance.reference)
-
-  return { ...spring, duration: Math.min(distance.max * time, Math.max(distance.min * time, duration)) }
+  return {
+    ...spring,
+    duration: Math.min(distance.max * time, Math.max(distance.min * time, duration)),
+  }
 }
 
 /**
@@ -42,7 +54,6 @@ export const panelOpacity = (closed: number) => (closed === 0 ? "" : `${Math.min
 
 /** Where a neighbour's content sits: centred content follows its box's centre, start-pinned content its start edge. */
 export type Anchor = "center" | "start"
-
 type Hold = {
   box: () => HTMLElement | null | undefined
   anchor?: (() => HTMLElement | null | undefined) | "blocks"
@@ -50,8 +61,11 @@ type Hold = {
 }
 
 // `rest` 1 for a box laid out where it is rather than where it lands, so its shift runs from nothing to the whole.
-type Shift = { element: HTMLElement; shift: number; rest: number }
-
+type Shift = {
+  element: HTMLElement
+  shift: number
+  rest: number
+}
 type Landing = {
   /** Paints where the flight lands, then back where it is. */
   land: () => void
@@ -60,16 +74,12 @@ type Landing = {
   begin: () => void
   remaining: () => number
 }
-
 const holds = new Set<Hold>()
 
 // The spring flights in progress, and the one whose travel carries the held boxes' shift.
 const landings = new Set<Landing>()
-
 let driver: Landing | undefined
-
 let held: HTMLElement[] = []
-
 let shifted: Shift[] = []
 
 /**
@@ -86,39 +96,46 @@ let shifted: Shift[] = []
  * with the flight; content at the start moves with the box's start edge.
  */
 export function holdLandingWidth(box: Hold["box"], anchor?: Hold["anchor"], target?: Hold["target"]) {
-  const hold = { box, anchor, target }
+  const hold = {
+    box,
+    anchor,
+    target,
+  }
   holds.add(hold)
-  onCleanup(() => holds.delete(hold))
+  useEffect(() => {
+    return () => holds.delete(hold)
+  }, [])
 }
 
 // Measures every held box with each moving panel painted where it lands. A flight that starts, turns around or lands
 // forces a few layouts here; no frame of a flight reads layout.
 function rehold(next: Landing | undefined) {
   const flights = [...landings]
-
   const boxes = flights.length
     ? [...holds].flatMap((hold) => {
         const box = hold.box()
         const target = hold.target ? hold.target() : box
-
         if (!box?.isConnected || !target) return []
 
         // The width now, which a "blocks" box keeps if it would land narrower.
         const wide = hold.anchor === "blocks" ? box.getBoundingClientRect().width : 0
-
-        return [{ box, target, wide, shifts: measureAnchors(box, hold.anchor) }]
+        return [
+          {
+            box,
+            target,
+            wide,
+            shifts: measureAnchors(box, hold.anchor),
+          },
+        ]
       })
     : []
-
   held.forEach((box) => box.style.removeProperty("--panel-hold-width"))
   shifted.forEach((item) => (item.element.style.translate = ""))
   held = []
   shifted = []
   driver = next
   driver?.begin()
-
   if (boxes.length === 0) return
-
   flights.forEach((flight) => flight.land())
 
   // The target's landing width, not the box's: a panel box can carry its own border or padding, and the target lays
@@ -127,33 +144,31 @@ function rehold(next: Landing | undefined) {
   const widths = boxes.map((item) => {
     const box = item.box.getBoundingClientRect()
     const target = item.target.getBoundingClientRect()
-
     return Math.max(0, box.width - Math.max(0, target.left - box.left))
   })
-
   flights.forEach((flight) => flight.resume())
-
   const kept = boxes
-    .map((item, index) => ({ ...item, width: widths[index]! }))
+    .map((item, index) => ({
+      ...item,
+      width: widths[index]!,
+    }))
     .filter((item) => {
       if (item.width === 0) return false
       item.target.style.setProperty("--panel-hold-width", `${item.width}px`)
-
       return true
     })
-
   held = kept.map((item) => item.target)
   shifted = kept.flatMap((item) => {
     const shifts = item.shifts()
-
     if (item.wide <= item.width) return shifts
     item.target.style.setProperty("--panel-hold-width", `${item.wide}px`)
-
-    return shifts.map((shift) => ({ ...shift, rest: 1 }))
+    return shifts.map((shift) => ({
+      ...shift,
+      rest: 1,
+    }))
   })
   shiftHeld()
 }
-
 function shiftHeld() {
   const remaining = driver?.remaining() ?? 0
   shifted.forEach((item) => (item.element.style.translate = `${item.shift * (remaining - item.rest)}px`))
@@ -164,14 +179,19 @@ function shiftHeld() {
 function measureAnchors(box: HTMLElement, anchor: Hold["anchor"]): () => Shift[] {
   if (anchor === "blocks") return measureBlocks(box)
   const element = anchor?.()
-
   if (!element) return () => []
   const before = anchorX(element, "start")
-
   return () => {
     const shift = before - anchorX(element, "start")
-
-    return shift === 0 ? [] : [{ element: box, shift, rest: 0 }]
+    return shift === 0
+      ? []
+      : [
+          {
+            element: box,
+            shift,
+            rest: 0,
+          },
+        ]
   }
 }
 
@@ -183,44 +203,53 @@ function measureAnchors(box: HTMLElement, anchor: Hold["anchor"]): () => Shift[]
 // so a long document or tree costs no more than a short one; a subtree out of view is skipped whole.
 function measureBlocks(box: HTMLElement) {
   const bounds = box.getBoundingClientRect()
-  const blocks = [{ element: box, parent: -1, left: bounds.left, right: bounds.right, top: bounds.top }]
+  const blocks = [
+    {
+      element: box,
+      parent: -1,
+      left: bounds.left,
+      right: bounds.right,
+      top: bounds.top,
+    },
+  ]
   let visits = 0
-
   const visit = (element: Element, parent: number) => {
     for (let child = element.firstElementChild; child && visits < 400; child = child.nextElementSibling) {
       visits++
-
       if (!(child instanceof HTMLElement)) continue
       const rect = child.getBoundingClientRect()
 
       // A `display: contents` wrapper has no box of its own; its children lay out in its parent's.
       if (rect.width === 0 && rect.height === 0 && getComputedStyle(child).display === "contents") visit(child, parent)
-
       if (rect.width === 0 || rect.bottom <= bounds.top || rect.top >= bounds.bottom) continue
-
       if (getComputedStyle(child).display.startsWith("inline")) continue
-      blocks.push({ element: child, parent, left: rect.left, right: rect.right, top: rect.top })
+      blocks.push({
+        element: child,
+        parent,
+        left: rect.left,
+        right: rect.right,
+        top: rect.top,
+      })
     }
   }
-
   for (let index = 0; index < blocks.length && visits < 400; index++) visit(blocks[index]!.element, index)
-
   return () => {
     const moved = blocks.map((block) => {
       const rect = block.element.getBoundingClientRect()
-
-      return { left: block.left - rect.left, right: block.right - rect.right, top: block.top - rect.top }
+      return {
+        left: block.left - rect.left,
+        right: block.right - rect.right,
+        top: block.top - rect.top,
+      }
     })
 
     // What each block's ancestors shift it by, which its own shift doesn't repeat.
     const carried = blocks.map(() => 0)
-
     return blocks.flatMap((block, index) => {
       if (block.parent < 0) return []
       const own = moved[index]!
       carried[index] = carried[block.parent]!
       const shift = own.left - carried[index]
-
       if (
         Math.abs(own.top) >= 0.5 ||
         Math.abs(own.left - own.right) >= 0.5 ||
@@ -229,8 +258,13 @@ function measureBlocks(box: HTMLElement) {
       )
         return []
       carried[index] += shift
-
-      return [{ element: block.element, shift, rest: 0 }]
+      return [
+        {
+          element: block.element,
+          shift,
+          rest: 0,
+        },
+      ]
     })
   }
 }
@@ -263,18 +297,15 @@ export function createPanelMotion(input: {
   // A state `sync` asked to show at once, for when the change hasn't reached this motion yet, e.g. inside a batch.
   let snapTo: boolean | undefined
   let flying = false
-
   const fly = (next: boolean) => {
     if (flying === next) return
     flying = next
     setFlights((count) => count + (next ? 1 : -1))
   }
-
   const paint = () => input.paint(Math.min(1, Math.max(0, motion.value / 100)))
 
   // Where the flight's current leg started, for how much of it remains.
   let from = 0
-
   const landing: Landing = {
     land: () => input.paint(motion.target / 100),
     resume: paint,
@@ -284,13 +315,11 @@ export function createPanelMotion(input: {
     remaining: () =>
       from === motion.target ? 0 : Math.min(1, Math.max(0, (motion.value - motion.target) / (from - motion.target))),
   }
-
   const unhold = () => {
     if (!landings.delete(landing)) return
     // Another flight still moving carries the shift from here.
     rehold(driver === landing ? landings.values().next().value : driver)
   }
-
   const settle = () => {
     stop?.()
     stop = undefined
@@ -298,21 +327,16 @@ export function createPanelMotion(input: {
     unhold()
     const queued = landed
     landed = []
-
     if (!input.open()) setPresent(false)
-
     if (!input.open()) input.onClosed?.()
-
     queued.forEach((run) => run())
   }
-
   const snap = (open: boolean) => {
     motion.snap(open ? 0 : 100)
     paint()
     settle()
   }
-
-  createEffect(
+  useEffect(
     on(
       () => [input.open(), input.identity?.()] as const,
       ([open, identity], previous) => {
@@ -321,9 +345,7 @@ export function createPanelMotion(input: {
         landed = []
         const now = snapTo === open
         snapTo = undefined
-
         if (open) setPresent(true)
-
         if (previous === undefined || previous[1] !== identity) {
           stop?.()
           stop = undefined
@@ -332,20 +354,14 @@ export function createPanelMotion(input: {
           paint()
           // After the snap, so a flight still moving measures this layout's landing.
           unhold()
-
           if (!open) setPresent(false)
-
           return
         }
-
         if (prefersReducedMotion() && !now) {
           snap(open)
-
           return open ? reveal() : undefined
         }
-
         if (now) return snap(open)
-
         const tuning = panelSpring(input.distance?.())
         motion.omega = (2 * Math.PI) / tuning.duration
         motion.zeta = 1 - tuning.bounce
@@ -359,16 +375,12 @@ export function createPanelMotion(input: {
         const step = (dt: number) => {
           motion.step(dt)
           paint()
-
           if (driver === landing) shiftHeld()
-
           if (!motion.resting) return true
           stop = undefined
           settle()
-
           return false
         }
-
         stop ??= input.measure ? frameLoop.addMeasured(input.measure, step) : frameLoop.add(step)
       },
     ),
@@ -378,18 +390,27 @@ export function createPanelMotion(input: {
   const reveal = () =>
     // Deferred so a panel that mounts with this open exists; microtasks run before the next paint.
     queueMicrotask(() => {
-      if (input.open()) input.element?.()?.animate?.({ opacity: [0, 1] }, { duration: 150, easing: ease.out })
+      if (input.open())
+        input.element?.()?.animate?.(
+          {
+            opacity: [0, 1],
+          },
+          {
+            duration: 150,
+            easing: ease.out,
+          },
+        )
     })
 
   // Repaints at rest when the open size changes, e.g. a resize drag or a window resize.
-  createEffect(paint)
-
-  onCleanup(() => {
-    stop?.()
-    fly(false)
-    unhold()
-  })
-
+  useEffect(paint)
+  useEffect(() => {
+    return () => {
+      stop?.()
+      fly(false)
+      unhold()
+    }
+  }, [])
   return {
     present,
     sync: (open: boolean) => {
@@ -415,29 +436,30 @@ export function guardClosingFocus(input: {
 }) {
   const evict = () => {
     const root = input.root()
-
     if (!input.closing() || !root?.contains(document.activeElement)) return
     const target = input.target()
-
-    if (target) return target.focus({ preventScroll: true })
-
+    if (target)
+      return target.focus({
+        preventScroll: true,
+      })
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
   }
-
-  createEffect(on(input.closing, evict, { defer: true }))
-  createEffect(() => {
+  useEffect(
+    on(input.closing, evict, {
+      defer: true,
+    }),
+  )
+  useEffect(() => {
     const root = input.root()
-
     if (!root) return
     root.addEventListener("focusin", evict)
-    onCleanup(() => root.removeEventListener("focusin", evict))
-  })
+    useEffect(() => {
+      return () => root.removeEventListener("focusin", evict)
+    }, [])
+  }, [])
 }
-
 function anchorX(element: HTMLElement, anchor: Anchor) {
   const box = element.getBoundingClientRect()
-
   if (anchor === "center") return box.left + box.width / 2
-
   return element.matches(":dir(rtl)") ? box.right : box.left
 }

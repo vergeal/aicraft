@@ -1,6 +1,6 @@
-import { Show, type JSX } from "solid-js"
-import "@/settings/settings.css"
-
+/** @jsxImportSource react */
+import { clsx } from "clsx"
+import { JSX } from "react"
 /** The heading of a settings page: one title, one short description, and any page-level actions. */
 export function SettingsPageHeader(props: {
   title: string
@@ -13,22 +13,18 @@ export function SettingsPageHeader(props: {
 }) {
   return (
     <div
-      class="settings-tab-header"
-      classList={{
+      className="settings-tab-header"
+      className={clsx({
         "settings-tab-header--stacked": props.stacked,
         [props.class ?? ""]: !!props.class,
-      }}
+      })}
     >
-      <div class="settings-tab-header-row">
-        <div class="settings-tab-header-copy">
-          <h2 class="settings-tab-title">{props.title}</h2>
-          <Show when={props.description}>
-            {(description) => <p class="settings-tab-description">{description()}</p>}
-          </Show>
+      <div className="settings-tab-header-row">
+        <div className="settings-tab-header-copy">
+          <h2 className="settings-tab-title">{props.title}</h2>
+          {props.description && <p className="settings-tab-description">{props.description}</p>}
         </div>
-        <Show when={props.actions}>
-          <div class="settings-tab-header-actions">{props.actions}</div>
-        </Show>
+        {props.actions && <div className="settings-tab-header-actions">{props.actions}</div>}
       </div>
       {props.children}
     </div>

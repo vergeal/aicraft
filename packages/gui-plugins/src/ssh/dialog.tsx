@@ -1,17 +1,16 @@
+/** @jsxImportSource react */
 import { Button } from "@aicraft/ui/button"
 import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitle } from "@aicraft/ui/dialog"
 import { TextInput } from "@aicraft/ui/text-input"
 import { useDialog } from "@aicraft/ui/context/dialog"
 import { uuid } from "@aicraft/util/uuid"
-import { createMemo, createSignal, on, onCleanup, onMount, Show } from "solid-js"
-import { createStore } from "solid-js/store"
+import { useEffect, useMemo } from "react"
+import { createStore } from "@aicraft/ui/react"
 import { createKeyed, usePlugin } from "@aicraft/aix/gui"
-import type { SshConfig, SshItem } from "./contract"
+import type { SshConfig } from "./contract"
 import { sshName } from "./name"
 import type { SshController } from "./state"
-
 export { default as css } from "./ssh.css?inline"
-
 export function DialogSsh(props: {
   ssh: SshController
   config?: SshConfig
@@ -28,7 +27,6 @@ export function DialogSsh(props: {
   const openProject = props.onOpenProject
   const id = props.config?.id ?? uuid()
   let cancelButton: HTMLButtonElement | undefined
-
   const [state, setState] = createStore({
     target: props.config?.target ?? "",
     name: props.config?.name ?? "",
@@ -37,194 +35,208 @@ export function DialogSsh(props: {
     starts: 0,
     complete: false,
   })
-
-  const item = createMemo(() => ssh.item(id))
-
-  const error = createMemo(() => {
+  const item = useMemo(() => ssh.item(id), [])
+  const error = useMemo(() => {
     if (ssh.error(id)) return plugin.t("common.requestFailed")
-    const error = item()?.error
-
+    const error = item?.error
     return error ? plugin.t(`error.${error}`) : undefined
-  })
-
-  const busy = createMemo(
-    () => ssh.submitting(id) || (state.started && !ssh.error(id) && (item()?.stage ?? "connecting") === "connecting"),
+  }, [item])
+  const busy = useMemo(
+    () => ssh.submitting(id) || (state.started && !ssh.error(id) && (item?.stage ?? "connecting") === "connecting"),
+    [item],
+  )
+  const prompt = useMemo((previous) => item?.prompt ?? (busy ? previous : undefined), [item, busy])
+  // A new object for each challenge shown, and when one goes away.
+  const challenge = useMemo(
+    on([prompt, () => prompt?.id], () => ({})),
+    [],
   )
 
-  const prompt = createMemo<SshItem["prompt"]>((previous) => item()?.prompt ?? (busy() ? previous : undefined))
-  // A new object for each challenge shown, and when one goes away.
-  const challenge = createMemo(on([prompt, () => prompt()?.id], () => ({})))
-
   // A challenge showed since the dialog opened, or since the last start when it was started again.
-  const prompted = createMemo(
+  const prompted = useMemo(
     (previous: { readonly starts: number; readonly value: boolean }) => {
-      const shown = !!prompt()
-
+      const shown = !!prompt
       return previous.starts === state.starts
-        ? { starts: state.starts, value: previous.value || shown }
-        : { starts: state.starts, value: shown }
+        ? {
+            starts: state.starts,
+            value: previous.value || shown,
+          }
+        : {
+            starts: state.starts,
+            value: shown,
+          }
     },
-    { starts: 0, value: !!props.promptOnly },
+    [prompt],
   )
 
   // What the user typed belongs to the challenge it was typed for; the next one starts empty.
-  const [typed, setTyped] = createSignal({ challenge: challenge(), value: "" })
-
+  const [typed, setTyped] = createSignal({
+    challenge: challenge,
+    value: "",
+  })
   const response = () => {
-    const current = typed()
-
-    return current.challenge === challenge() ? current.value : ""
+    const current = typed
+    return current.challenge === challenge ? current.value : ""
   }
-
-  const waiting = () => busy() || ssh.answered(id)
-
+  const waiting = () => busy || ssh.answered(id)
   const start = (replace = false) => {
-    if (busy() || !state.target.trim()) return
-    setState({ started: true, starts: state.starts + 1 })
-    ssh.connect({ id, target: state.target, name: state.name }, { dialog: true, replace })
+    if (busy || !state.target.trim()) return
+    setState({
+      started: true,
+      starts: state.starts + 1,
+    })
+    ssh.connect(
+      {
+        id,
+        target: state.target,
+        name: state.name,
+      },
+      {
+        dialog: true,
+        replace,
+      },
+    )
   }
-
   const respond = () => {
-    const current = item()?.prompt
-
+    const current = item?.prompt
     if (!current || waiting() || (!current.confirm && !response())) return
     ssh.respond(id, current.id, current.confirm ? "yes" : response())
   }
 
   // Never let a focused Continue button become Trust between SSH challenges.
   createKeyed(
-    () => (prompt()?.confirm ? challenge() : undefined),
+    () => (prompt?.confirm ? challenge : undefined),
     () => queueMicrotask(() => cancelButton?.focus()),
   )
 
   // Closes the dialog once the server it started is ready.
   createKeyed(
-    () => state.started && item()?.stage === "ready" && !ssh.submitting(id) && !state.complete,
+    () => state.started && item?.stage === "ready" && !ssh.submitting(id) && !state.complete,
     () => {
       setState("complete", true)
       dialog.close()
-
       if (openProject) queueMicrotask(() => openProject(id))
-
       if (props.onConnected) queueMicrotask(props.onConnected)
     },
   )
-  onMount(() => {
+  useEffect(() => {
     if (props.connect) start()
-  })
-  onCleanup(() => {
-    if (state.started && !state.complete) ssh.cancel(id)
-  })
-
+  }, [])
+  useEffect(() => {
+    return () => {
+      if (state.started && !state.complete) ssh.cancel(id)
+    }
+  }, [])
   const keyDown = (event: KeyboardEvent) => {
     if (event.key !== "Enter" || event.isComposing) return
     event.preventDefault()
-
-    if (prompt()) return
-    start(item()?.stage === "incompatible")
+    if (prompt) return
+    start(item?.stage === "incompatible")
   }
-
   return (
-    <Dialog fit class="settings-server-dialog">
+    <Dialog fit className="settings-server-dialog">
       <DialogHeader hideClose={true}>
         <DialogTitle>
-          {prompted().value || props.config ? plugin.t("connectTo", { host: sshName(state) }) : plugin.t("add")}
+          {prompted.value || props.config
+            ? plugin.t("connectTo", {
+                host: sshName(state),
+              })
+            : plugin.t("add")}
         </DialogTitle>
       </DialogHeader>
-      <DialogBody class="flex w-full min-w-0 flex-1 flex-col px-4 pt-4 pb-2">
-        <div class="flex w-full min-w-0 flex-col gap-6">
-          <Show
-            when={
-              !props.promptOnly && item()?.stage !== "incompatible" && (!prompted().value || (!!error() && !prompt()))
-            }
-          >
-            <div class="flex w-full min-w-0 flex-col gap-2">
-              <label class="settings-server-dialog-label" for="ssh-target">
-                {plugin.t("target")}
-              </label>
-              <TextInput
-                id="ssh-target"
-                type="text"
-                appearance="large"
-                class="!w-full self-stretch"
-                dir="ltr"
-                value={state.target}
-                autofocus
-                placeholder={plugin.t("placeholder")}
-                spellcheck={false}
-                autocomplete="off"
-                disabled={busy() || !!prompt()}
-                invalid={!!error()}
-                onInput={(event) => setState("target", event.currentTarget.value)}
-                onKeyDown={keyDown}
-              />
-            </div>
-            <div class="flex w-full min-w-0 flex-col gap-2">
-              <label class="settings-server-dialog-label" for="ssh-name">
-                {plugin.t("form.name")}
-              </label>
-              <TextInput
-                id="ssh-name"
-                type="text"
-                appearance="large"
-                class="!w-full self-stretch"
-                dir="auto"
-                value={state.name}
-                placeholder={plugin.t("form.namePlaceholder")}
-                disabled={busy() || !!prompt()}
-                onInput={(event) => setState("name", event.currentTarget.value)}
-                onKeyDown={keyDown}
-              />
-            </div>
-          </Show>
-          <Show when={item()?.stage === "incompatible"}>
-            <div class="flex w-full min-w-0 flex-col gap-2" role="status" aria-live="polite">
-              <span class="text-14-medium text-v2-text-text-base">{plugin.t("stage.incompatible")}</span>
-              <span class="text-13-regular text-v2-text-text-muted">{plugin.t("error.version")}</span>
-            </div>
-          </Show>
-          <Show when={prompt()} keyed>
-            {(prompt) => (
-              <div class="flex w-full min-w-0 flex-col gap-2">
-                <pre id="ssh-prompt" class="ssh-prompt" dir="auto">
-                  {prompt.text}
-                </pre>
-                <Show when={!prompt.confirm}>
-                  <TextInput
-                    id="ssh-response"
-                    aria-labelledby="ssh-prompt"
-                    ref={(element) =>
-                      queueMicrotask(() => {
-                        if (element.isConnected) element.focus()
-                      })
-                    }
-                    type="password"
-                    appearance="large"
-                    class="!w-full self-stretch"
-                    autofocus
-                    value={response()}
-                    autocomplete="off"
-                    spellcheck={false}
-                    disabled={waiting()}
-                    onInput={(event) => setTyped({ challenge: challenge(), value: event.currentTarget.value })}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter" && !event.isComposing) {
-                        event.preventDefault()
-                        respond()
-                      }
-                    }}
-                  />
-                </Show>
+      <DialogBody className="flex w-full min-w-0 flex-1 flex-col px-4 pt-4 pb-2">
+        <div className="flex w-full min-w-0 flex-col gap-6">
+          {!props.promptOnly && item?.stage !== "incompatible" && (!prompted.value || (!!error && !prompt)) && (
+            <>
+              <div className="flex w-full min-w-0 flex-col gap-2">
+                <label className="settings-server-dialog-label" htmlFor="ssh-target">
+                  {plugin.t("target")}
+                </label>
+                <TextInput
+                  id="ssh-target"
+                  type="text"
+                  appearance="large"
+                  className="!w-full self-stretch"
+                  dir="ltr"
+                  value={state.target}
+                  autoFocus
+                  placeholder={plugin.t("placeholder")}
+                  spellCheck={false}
+                  autoComplete="off"
+                  disabled={busy || !!prompt}
+                  invalid={!!error}
+                  onInput={(event) => setState("target", event.currentTarget.value)}
+                  onKeyDown={keyDown}
+                />
               </div>
-            )}
-          </Show>
-          <Show when={item()?.stage !== "incompatible" && error()}>
-            {(error) => (
-              <span class="settings-server-dialog-error" role="alert">
-                {error()}
-              </span>
-            )}
-          </Show>
+              <div className="flex w-full min-w-0 flex-col gap-2">
+                <label className="settings-server-dialog-label" htmlFor="ssh-name">
+                  {plugin.t("form.name")}
+                </label>
+                <TextInput
+                  id="ssh-name"
+                  type="text"
+                  appearance="large"
+                  className="!w-full self-stretch"
+                  dir="auto"
+                  value={state.name}
+                  placeholder={plugin.t("form.namePlaceholder")}
+                  disabled={busy || !!prompt}
+                  onInput={(event) => setState("name", event.currentTarget.value)}
+                  onKeyDown={keyDown}
+                />
+              </div>
+            </>
+          )}
+          {item?.stage === "incompatible" && (
+            <div className="flex w-full min-w-0 flex-col gap-2" role="status" aria-live="polite">
+              <span className="text-14-medium text-v2-text-text-base">{plugin.t("stage.incompatible")}</span>
+              <span className="text-13-regular text-v2-text-text-muted">{plugin.t("error.version")}</span>
+            </div>
+          )}
+          {prompt && (
+            <div className="flex w-full min-w-0 flex-col gap-2">
+              <pre id="ssh-prompt" className="ssh-prompt" dir="auto">
+                {prompt.text}
+              </pre>
+              {!prompt.confirm && (
+                <TextInput
+                  id="ssh-response"
+                  aria-labelledby="ssh-prompt"
+                  ref={(element) =>
+                    queueMicrotask(() => {
+                      if (element.isConnected) element.focus()
+                    })
+                  }
+                  type="password"
+                  appearance="large"
+                  className="!w-full self-stretch"
+                  autoFocus
+                  value={response()}
+                  autoComplete="off"
+                  spellCheck={false}
+                  disabled={waiting()}
+                  onInput={(event) =>
+                    setTyped({
+                      challenge: challenge,
+                      value: event.currentTarget.value,
+                    })
+                  }
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" && !event.isComposing) {
+                      event.preventDefault()
+                      respond()
+                    }
+                  }}
+                />
+              )}
+            </div>
+          )}
+          {item?.stage !== "incompatible" && error && (
+            <span className="settings-server-dialog-error" role="alert">
+              {item?.stage !== "incompatible" && error}
+            </span>
+          )}
         </div>
       </DialogBody>
       <DialogFooter>
@@ -237,30 +249,25 @@ export function DialogSsh(props: {
         >
           {plugin.t("common.cancel")}
         </Button>
-        <Show
-          when={prompt()}
-          fallback={
-            <Button
-              variant="submit"
-              disabled={busy() || !state.target.trim()}
-              onClick={() => start(item()?.stage === "incompatible")}
-            >
-              {busy()
-                ? plugin.t("stage.connecting")
-                : item()?.stage === "incompatible"
-                  ? plugin.t("update")
-                  : props.config
-                    ? plugin.t("connect")
-                    : plugin.t("form.add")}
-            </Button>
-          }
-        >
-          {(prompt) => (
-            <Button variant="submit" disabled={waiting() || (!prompt().confirm && !response())} onClick={respond}>
-              {waiting() ? plugin.t("stage.connecting") : plugin.t(prompt().confirm ? "trust" : "continue")}
-            </Button>
-          )}
-        </Show>
+        {prompt ? (
+          <Button variant="submit" disabled={waiting() || (!prompt.confirm && !response())} onClick={respond}>
+            {waiting() ? plugin.t("stage.connecting") : plugin.t(prompt.confirm ? "trust" : "continue")}
+          </Button>
+        ) : (
+          <Button
+            variant="submit"
+            disabled={busy || !state.target.trim()}
+            onClick={() => start(item?.stage === "incompatible")}
+          >
+            {busy
+              ? plugin.t("stage.connecting")
+              : item?.stage === "incompatible"
+                ? plugin.t("update")
+                : props.config
+                  ? plugin.t("connect")
+                  : plugin.t("form.add")}
+          </Button>
+        )}
       </DialogFooter>
     </Dialog>
   )

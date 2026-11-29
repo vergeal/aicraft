@@ -1,6 +1,5 @@
-import type { JSX } from "solid-js"
-import "./document-surface.css"
-
-export function DocumentSurface(props: JSX.HTMLAttributes<HTMLDivElement>) {
+/** @jsxImportSource react */
+import { HTMLAttributes } from "react"
+export function DocumentSurface(props: HTMLAttributes<HTMLDivElement>) {
   return <div {...props} data-component="document-surface" />
 }

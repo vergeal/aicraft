@@ -1,7 +1,8 @@
+/** @jsxImportSource react */
 import { Button } from "@aicraft/ui/button"
 import { useDialog } from "@aicraft/ui/context/dialog"
-import { QueryClient, QueryClientProvider } from "@tanstack/solid-query"
-import { onCleanup, onMount, Show } from "solid-js"
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { useEffect } from "react"
 import {
   DialogSsh,
   HomeProjectsView,
@@ -17,9 +18,12 @@ import {
   type SshPlatform,
   type SshState,
 } from "../../../stories/mocks/gui-plugins/ssh"
-
-type FixtureState = { item?: SshItem; before?: SshItem; step: number; timer?: ReturnType<typeof setTimeout> }
-
+type FixtureState = {
+  item?: SshItem
+  before?: SshItem
+  step: number
+  timer?: ReturnType<typeof setTimeout>
+}
 function Fixture(props: {
   session?: boolean
   settings?: boolean
@@ -34,39 +38,53 @@ function Fixture(props: {
     item:
       props.initial === "required"
         ? {
-            config: { id: "story", target: "ssh linuxbook", name: "" },
+            config: {
+              id: "story",
+              target: "ssh linuxbook",
+              name: "",
+            },
             stage: props.session || props.settings ? "disconnected" : "authentication",
             saved: true,
             detail: "",
           }
         : undefined,
   }
-
-  onCleanup(() => clearTimeout(state.timer))
+  useEffect(() => {
+    return () => clearTimeout(state.timer)
+  }, [])
   const listeners = new Set<(state: SshState) => void>()
-  const snapshot = (): SshState => ({ servers: state.item ? [state.item] : [] })
-
+  const snapshot = (): SshState => ({
+    servers: state.item ? [state.item] : [],
+  })
   const update = (changes: Partial<SshItem>) => {
     if (!state.item) return
-    state.item = { ...state.item, ...changes }
+    state.item = {
+      ...state.item,
+      ...changes,
+    }
     listeners.forEach((listener) => listener(snapshot()))
   }
-
   const prompts = [
     {
       id: "host-key",
       text: "The authenticity of host 'dev.example.com' can't be established.\nED25519 key fingerprint is SHA256:EXAMPLE-FINGERPRINT-FOR-STORY-ONLY.\nAre you sure you want to continue connecting?",
       confirm: true,
     },
-    { id: "password", text: "brendon@dev.example.com's password:", confirm: false },
-    { id: "otp", text: "Verification code:", confirm: false },
+    {
+      id: "password",
+      text: "brendon@dev.example.com's password:",
+      confirm: false,
+    },
+    {
+      id: "otp",
+      text: "Verification code:",
+      confirm: false,
+    },
   ]
-
   const api: SshPlatform = {
     getState: async () => snapshot(),
     subscribe(callback) {
       listeners.add(callback)
-
       return () => {
         listeners.delete(callback)
       }
@@ -83,25 +101,34 @@ function Fixture(props: {
         detail: "",
         destination: "brendon@dev.example.com:22",
       }
-
       if (props.initial === "connecting") return
-
       if (props.incompatible && !input.replace) {
-        update({ stage: "incompatible", error: "version" })
-
+        update({
+          stage: "incompatible",
+          error: "version",
+        })
         return
       }
-
       if (props.connectionDelay) {
-        update({ stage: "connecting" })
+        update({
+          stage: "connecting",
+        })
         state.timer = setTimeout(
-          () => update(props.keyOnly ? { stage: "ready" } : { stage: "authentication", prompt: prompts[state.step] }),
+          () =>
+            update(
+              props.keyOnly
+                ? {
+                    stage: "ready",
+                  }
+                : {
+                    stage: "authentication",
+                    prompt: prompts[state.step],
+                  },
+            ),
           props.connectionDelay,
         )
-
         return
       }
-
       update(
         props.initial === "failure"
           ? {
@@ -109,7 +136,10 @@ function Fixture(props: {
               error: "connection",
               detail: "ssh: connect to host dev.example.com port 22: Connection refused",
             }
-          : { stage: "authentication", prompt: prompts[state.step] },
+          : {
+              stage: "authentication",
+              prompt: prompts[state.step],
+            },
       )
     },
     respond: async () => {
@@ -117,24 +147,39 @@ function Fixture(props: {
         state.step += 1
         update(
           state.step < prompts.length
-            ? { stage: "authentication", prompt: prompts[state.step] }
-            : { stage: "ready", prompt: undefined },
+            ? {
+                stage: "authentication",
+                prompt: prompts[state.step],
+              }
+            : {
+                stage: "ready",
+                prompt: undefined,
+              },
         )
       }
-
       if (!props.responseDelay) return next()
-      update({ stage: "connecting", prompt: undefined })
+      update({
+        stage: "connecting",
+        prompt: undefined,
+      })
       state.timer = setTimeout(next, props.responseDelay)
     },
     resolve: async () => null,
     disconnect: async () => {
       clearTimeout(state.timer)
-      update({ stage: "disconnected", prompt: undefined })
+      update({
+        stage: "disconnected",
+        prompt: undefined,
+      })
     },
     cancel: async () => {
       if (state.item?.stage === "incompatible") return
       clearTimeout(state.timer)
-      update({ ...state.before, stage: state.before?.stage ?? "disconnected", prompt: undefined })
+      update({
+        ...state.before,
+        stage: state.before?.stage ?? "disconnected",
+        prompt: undefined,
+      })
     },
     forget: async () => {
       state.item = undefined
@@ -142,7 +187,6 @@ function Fixture(props: {
     },
     openConfig: async () => {},
   }
-
   return (
     <PlatformProvider
       value={{
@@ -171,15 +215,26 @@ function Fixture(props: {
     </PlatformProvider>
   )
 }
-
 function AuthenticationSettings() {
   return (
-    <div class="settings-servers" style={{ width: "min(100%, 480px)" }}>
+    <div
+      className="settings-servers"
+      style={{
+        width: "min(100%, 480px)",
+      }}
+    >
       <SshServerSettings
         filter=""
         domain={{
-          collection: { items: () => [], health: () => ({}) },
-          defaults: { available: () => false, key: () => null, set: async () => {} },
+          collection: {
+            items: () => [],
+            health: () => ({}),
+          },
+          defaults: {
+            available: () => false,
+            key: () => null,
+            set: async () => {},
+          },
           connection: {
             canRemove: () => false,
             remove: async () => {},
@@ -192,39 +247,40 @@ function AuthenticationSettings() {
     </div>
   )
 }
-
 function AuthenticationSession() {
   const ssh = useSsh()
-
   return (
-    <div style={{ height: "70vh" }}>
-      <Show when={ssh.servers[0]}>
-        {(item) => (
-          <Show when={item().stage !== "ready"} fallback={<div>Session connected</div>}>
-            <SshConnectionPanel
-              item={item()}
-              pending={ssh.pending(item().config.id)}
-              onReconnect={() => ssh.connect(item().config)}
-            />
-          </Show>
-        )}
-      </Show>
+    <div
+      style={{
+        height: "70vh",
+      }}
+    >
+      {ssh.servers[0] &&
+        (ssh.servers[0].stage !== "ready" ? (
+          <SshConnectionPanel
+            item={ssh.servers[0]}
+            pending={ssh.pending(ssh.servers[0].config.id)}
+            onReconnect={() => ssh.connect(ssh.servers[0].config)}
+          />
+        ) : (
+          <div>Session connected</div>
+        ))}
     </div>
   )
 }
-
 function AuthenticationHome() {
   const language = useLanguage()
   const ssh = useSsh()
   const authenticate = useSshAuthenticate()
-
   const server: ServerConnection.Ssh = {
     type: "ssh",
     id: "story",
     host: "linuxbook",
     displayName: "linuxbook",
     label: "SSH",
-    http: { url: "http://127.0.0.1:0" },
+    http: {
+      url: "http://127.0.0.1:0",
+    },
     get authenticationRequired() {
       return ssh.servers[0]?.stage === "authentication"
     },
@@ -232,20 +288,37 @@ function AuthenticationHome() {
       return ssh.servers[0]?.stage === "connecting"
     },
   }
-
-  const projects = [{ worktree: "/home/user/project", expanded: true }]
-
+  const projects = [
+    {
+      worktree: "/home/user/project",
+      expanded: true,
+    },
+  ]
   return (
-    <div style={{ width: "min(100%, 340px)" }}>
+    <div
+      style={{
+        width: "min(100%, 340px)",
+      }}
+    >
       <HomeProjectsView
         dropdown
         language={language}
         servers={[server]}
         projects={projects}
         recentlyClosed={[]}
-        selection={{ server: ServerConnection.key(server) }}
+        selection={{
+          server: ServerConnection.key(server),
+        }}
         homedir="/home/user"
-        serverHealth={() => (ssh.servers[0]?.stage === "ready" ? { type: "healthy" } : { type: "unreachable" })}
+        serverHealth={() =>
+          ssh.servers[0]?.stage === "ready"
+            ? {
+                type: "healthy",
+              }
+            : {
+                type: "unreachable",
+              }
+        }
         serverLabel={(server) => server.displayName ?? server.http.url}
         projectsForServer={() => projects}
         collapsed={() => false}
@@ -283,45 +356,63 @@ function AuthenticationHome() {
     </div>
   )
 }
-
 function Open(props: { initial?: string }) {
   const dialog = useDialog()
-
   const open = () =>
     dialog.show(() => (
       <DialogSsh
-        config={props.initial ? { id: "story", target: "devbox", name: "Development" } : undefined}
+        config={
+          props.initial
+            ? {
+                id: "story",
+                target: "devbox",
+                name: "Development",
+              }
+            : undefined
+        }
         connect={!!props.initial}
       />
     ))
-
   onMount(open)
-
   return <Button onClick={open}>Open SSH connection</Button>
 }
-
-export default { title: "App/Dialogs/SSH", id: "app-dialog-ssh" }
-
-export const Host = { render: () => <Fixture /> }
-
-export const Connecting = { render: () => <Fixture initial="connecting" /> }
-
-export const Password = { render: () => <Fixture initial="password" /> }
-
-export const SlowPassword = { render: () => <Fixture initial="password" responseDelay={5000} /> }
-
-export const Confirmation = { render: () => <Fixture initial="confirmation" /> }
-
-export const Failure = { render: () => <Fixture initial="failure" /> }
-
-export const IncompatibleHost = { render: () => <Fixture incompatible /> }
-
-export const AuthenticationRequired = { render: () => <Fixture initial="required" /> }
-
-export const SettingsReconnect = { render: () => <Fixture initial="required" settings connectionDelay={200} /> }
-
-export const IncompatibleSession = { render: () => <Fixture initial="required" session incompatible /> }
-
-export const InactiveSession = { render: () => <Fixture initial="required" session connectionDelay={3000} /> }
-
-export const KeyReconnect = { render: () => <Fixture initial="required" session keyOnly connectionDelay={3000} /> }
+export default {
+  title: "App/Dialogs/SSH",
+  id: "app-dialog-ssh",
+}
+export const Host = {
+  render: () => <Fixture />,
+}
+export const Connecting = {
+  render: () => <Fixture initial="connecting" />,
+}
+export const Password = {
+  render: () => <Fixture initial="password" />,
+}
+export const SlowPassword = {
+  render: () => <Fixture initial="password" responseDelay={5000} />,
+}
+export const Confirmation = {
+  render: () => <Fixture initial="confirmation" />,
+}
+export const Failure = {
+  render: () => <Fixture initial="failure" />,
+}
+export const IncompatibleHost = {
+  render: () => <Fixture incompatible />,
+}
+export const AuthenticationRequired = {
+  render: () => <Fixture initial="required" />,
+}
+export const SettingsReconnect = {
+  render: () => <Fixture initial="required" settings connectionDelay={200} />,
+}
+export const IncompatibleSession = {
+  render: () => <Fixture initial="required" session incompatible />,
+}
+export const InactiveSession = {
+  render: () => <Fixture initial="required" session connectionDelay={3000} />,
+}
+export const KeyReconnect = {
+  render: () => <Fixture initial="required" session keyOnly connectionDelay={3000} />,
+}

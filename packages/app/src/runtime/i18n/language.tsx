@@ -1,5 +1,6 @@
-import { createEffect, createMemo, createResource, type JSX } from "solid-js"
-import { createStore } from "solid-js/store"
+/** @jsxImportSource react */
+import { JSX, useEffect, useMemo } from "react"
+import { createStore } from "@aicraft/ui/react"
 import { Option, Schema, SchemaGetter } from "effect"
 import { createSimpleContext } from "@aicraft/ui/context"
 import {
@@ -25,66 +26,51 @@ import {
   type DesktopNativeBundle,
   type DesktopNativeLocale,
 } from "@/runtime/i18n/desktop-native"
-
 export type Locale = DesktopNativeLocale
-
 export type Direction = "ltr" | "rtl"
-
 const RTL_LOCALES: ReadonlySet<Locale> = new Set(["ar", "he", "ur", "pa", "fa", "dv"])
-
 function localeDirection(locale: Locale): Direction {
   return RTL_LOCALES.has(locale) ? "rtl" : "ltr"
 }
-
 type RawDictionary = typeof en & typeof dict
-
 type Dictionary = RawDictionary
-
 type AppI18nKey = Extract<keyof typeof en, string>
-
 type AppI18nPluralKey = {
   [Key in AppI18nKey]: Key extends `${infer Base}.other` ? (`${Base}.one` extends AppI18nKey ? Base : never) : never
 }[AppI18nKey]
-
 type PluralKey = AppI18nPluralKey | UiI18nPluralKey
-
 type AppI18nPluralLookupKey = `${AppI18nPluralKey}.${UiPluralCategory}`
-
 type TranslationKey<Key extends Extract<keyof Dictionary, string>> = Key extends
   | AppI18nPluralLookupKey
   | UiI18nPluralLookupKey
   ? never
   : Key
-
-type Source = { dict: Record<string, string> }
-
+type Source = {
+  dict: Record<string, string>
+}
 export function richTemplateParts<Value>(template: string, params: Record<string, Value>) {
   return template
     .split(/({{\s*[^}]+?\s*}})/g)
     .filter(Boolean)
     .map((part) => {
       const match = part.match(/^{{\s*([^}]+?)\s*}}$/)
-
       if (!match) return part
-
       return params[match[1]] ?? ""
     })
 }
-
 export function localizedListParts<Value>(locale: string, items: readonly Value[]) {
-  return new Intl.ListFormat(locale, { style: "long", type: "conjunction" })
+  return new Intl.ListFormat(locale, {
+    style: "long",
+    type: "conjunction",
+  })
     .formatToParts(items.map((_, index) => String(index)))
     .map((part) => (part.type === "element" ? items[Number(part.value)] : part.value))
 }
-
 function cookie(locale: Locale) {
   return `oc_locale=${encodeURIComponent(locale)}; Path=/; Max-Age=31536000; SameSite=Lax`
 }
-
 const LOCALES: readonly Locale[] = DESKTOP_NATIVE_LOCALES
-
 const LocaleSchema = Schema.Literals(DESKTOP_NATIVE_LOCALES)
-
 const StoredLocaleSchema = Schema.Struct({
   locale: Schema.String.pipe(
     Schema.decodeTo(LocaleSchema, {
@@ -93,17 +79,22 @@ const StoredLocaleSchema = Schema.Struct({
     }),
   ),
 })
-
 const INTL = DESKTOP_NATIVE_LOCALE_TAGS
-
-const base: Dictionary = { ...en, ...dict }
-
+const base: Dictionary = {
+  ...en,
+  ...dict,
+}
 const dicts = new Map<Locale, Dictionary>([["en", base]])
-
 const merge = (app: Promise<Source>, ui: Promise<Source>) =>
   // SAFETY: a locale module exports a flat string map for the keys of the English dictionaries (`language.test.ts`).
-  Promise.all([app, ui]).then(([a, b]) => ({ ...base, ...a.dict, ...b.dict }) as Dictionary)
-
+  Promise.all([app, ui]).then(
+    ([a, b]) =>
+      ({
+        ...base,
+        ...a.dict,
+        ...b.dict,
+      }) as Dictionary,
+  )
 const loaders: Record<Exclude<Locale, "en">, () => Promise<Dictionary>> = {
   zh: () => merge(import("@/runtime/i18n/zh"), import("@aicraft/ui/i18n/zh")),
   zht: () => merge(import("@/runtime/i18n/zht"), import("@aicraft/ui/i18n/zht")),
@@ -168,65 +159,47 @@ const loaders: Record<Exclude<Locale, "en">, () => Promise<Dictionary>> = {
   tk: () => merge(import("@/runtime/i18n/tk"), import("@aicraft/ui/i18n/tk")),
   uz: () => merge(import("@/runtime/i18n/uz"), import("@aicraft/ui/i18n/uz")),
 }
-
 function loadDict(locale: Locale) {
   const hit = dicts.get(locale)
-
   if (hit) return Promise.resolve(hit)
-
   if (locale === "en") return Promise.resolve(base)
   const load = loaders[locale]
-
   return load().then((next: Dictionary) => {
     dicts.set(locale, next)
-
     return next
   })
 }
-
 export function loadLocaleDict(locale: Locale) {
   return loadDict(locale).then(() => undefined)
 }
-
 function detectLocale(): Locale {
   // Chinese is the product's first language: with no stored choice the UI starts in Simplified
   // Chinese, and only a system that explicitly asks for Traditional Chinese overrides it.
   // oxlint-disable-next-line anti-slop/no-runtime-typeof -- probing for a browser global
   if (typeof navigator !== "object") return "zh"
-
   const languages = navigator.languages?.length ? navigator.languages : [navigator.language]
-
   return detectDesktopNativeLocale(languages) === "zht" ? "zht" : "zh"
 }
-
 export function normalizeLocale(value: string): Locale {
   return Option.getOrElse(Schema.decodeUnknownOption(LocaleSchema)(value), () => "en")
 }
-
 export const languageSchema = Persistence.struct({
   locale: StoredLocaleSchema.fields.locale,
 })
-
 function readStoredLocale() {
   // oxlint-disable-next-line anti-slop/no-runtime-typeof -- probing for a browser global
   if (typeof localStorage !== "object") return
-
   try {
     const raw = localStorage.getItem("aicraft.global.dat:language")
-
     if (!raw) return
     const next = Schema.decodeUnknownOption(Schema.fromJsonString(StoredLocaleSchema))(raw)
-
     if (Option.isNone(next)) return
-
     return next.value.locale
   } catch {
     return
   }
 }
-
 const warm = readStoredLocale() ?? detectLocale()
-
 const initialLocale =
   warm === "en"
     ? Promise.resolve(warm)
@@ -234,35 +207,33 @@ const initialLocale =
         () => warm,
         () => "en" as const,
       )
-
 export function loadInitialLocale() {
   return initialLocale
 }
-
 export const { use: useLanguage, provider: LanguageProvider } = createSimpleContext({
   name: "Language",
   gate: false,
   init: (props: { locale?: Locale; onNativeTranslations?: (bundle: DesktopNativeBundle) => void }) => {
     const initial = props.locale ?? readStoredLocale() ?? detectLocale()
-    const [store, setStore, _, ready] = persisted(Persist.global("language"), languageSchema, { locale: initial })
-
-    const locale = createMemo(() => store.locale)
-    const intl = createMemo(() => INTL[locale()])
+    const [store, setStore, _, ready] = persisted(Persist.global("language"), languageSchema, {
+      locale: initial,
+    })
+    const locale = useMemo(() => store.locale, [])
+    const intl = useMemo(() => INTL[locale], [locale])
     // SAFETY: widens the initial `undefined` so a direction can be stored later.
-    const [layout, setLayout] = createStore({ direction: undefined as Direction | undefined })
-    const direction = createMemo(() => layout.direction ?? localeDirection(locale()))
-
-    const layoutLocale = createMemo(() => {
-      if (!layout.direction) return intl()
+    const [layout, setLayout] = createStore({
+      direction: undefined as Direction | undefined,
+    })
+    const direction = useMemo(() => layout.direction ?? localeDirection(locale), [locale])
+    const layoutLocale = useMemo(() => {
+      if (!layout.direction) return intl
 
       // Kobalte derives menu direction from locale rather than accepting a direction override.
       return layout.direction === "rtl" ? "ar" : "en"
-    })
-
+    }, [intl])
     const [dictionary] = createResource(locale, loadDict, {
       initialValue: dicts.get(initial) ?? base,
     })
-
     const t = <Key extends Extract<keyof Dictionary, string>>(
       key: TranslationKey<Key>,
       params?: Record<string, string | number | boolean>,
@@ -272,7 +243,6 @@ export const { use: useLanguage, provider: LanguageProvider } = createSimpleCont
       // A key outside the dictionary translates to nothing, as it did with the package translator.
       return template === undefined ? template : resolveTemplate(template, params)
     }
-
     const pluralForm = (
       key: PluralKey,
       category: UiPluralCategory,
@@ -282,74 +252,79 @@ export const { use: useLanguage, provider: LanguageProvider } = createSimpleCont
       const current = (dictionary.loading ? base : (dictionary() ?? base)) as Record<string, string>
       const candidate = `${key}.${category}`
       const fallback = `${key}.other`
-
       return resolveTemplate(current[candidate] ?? current[fallback] ?? fallback, params)
     }
-
     const plural = (key: PluralKey, count: number, params?: Record<string, string | number | boolean>) =>
-      pluralForm(key, pluralCategory(intl(), count), { ...params, count })
+      pluralForm(key, pluralCategory(intl, count), {
+        ...params,
+        count,
+      })
 
     // "2 subagents · 1 shell", or one group alone, as the iOS app's background-work capsule reads.
     const activitySummary = (counts: { subagents: number; shells: number }) => {
       const subagents = counts.subagents ? plural("session.activity.subagents", counts.subagents) : undefined
       const shells = counts.shells ? plural("session.activity.shells", counts.shells) : undefined
-
-      if (subagents && shells) return t("session.activity.summary", { subagents, shells })
-
+      if (subagents && shells)
+        return t("session.activity.summary", {
+          subagents,
+          shells,
+        })
       return subagents ?? shells ?? ""
     }
-
     const tDynamic = <Key extends Extract<keyof Dictionary, string>>(
       key: TranslationKey<Key>,
       source: string,
       params?: Record<string, string | number | boolean>,
-    ) => (intl().toLowerCase().split("-")[0] === "en" ? resolveTemplate(source, params) : t(key, params))
-
+    ) => (intl.toLowerCase().split("-")[0] === "en" ? resolveTemplate(source, params) : t(key, params))
     const rich = <Key extends Extract<keyof Dictionary, string>>(
       key: TranslationKey<Key>,
       params: Record<string, JSX.Element>,
     ) => {
       // SAFETY: every dictionary value is a string (`language.test.ts`).
       const current = (dictionary.loading ? base : (dictionary() ?? base)) as Record<string, string>
-
       return richTemplateParts(current[key] ?? key, params)
     }
-
     const activitySummaryRich = (
-      counts: { subagents: number; shells: number },
+      counts: {
+        subagents: number
+        shells: number
+      },
       render: (label: string) => JSX.Element,
     ) => {
       if (!counts.subagents || !counts.shells) return render(activitySummary(counts))
-
       return rich("session.activity.summary", {
-        subagents: render(activitySummary({ subagents: counts.subagents, shells: 0 })),
-        shells: render(activitySummary({ subagents: 0, shells: counts.shells })),
+        subagents: render(
+          activitySummary({
+            subagents: counts.subagents,
+            shells: 0,
+          }),
+        ),
+        shells: render(
+          activitySummary({
+            subagents: 0,
+            shells: counts.shells,
+          }),
+        ),
       })
     }
-
-    const list = (items: readonly JSX.Element[]) => localizedListParts(intl(), items)
-
+    const list = (items: readonly JSX.Element[]) => localizedListParts(intl, items)
     const label = (value: Locale) => DESKTOP_NATIVE_LABELS[value]
-
-    createEffect(() => {
+    useEffect(() => {
       // oxlint-disable-next-line anti-slop/no-runtime-typeof -- probing for a browser global
       if (typeof document !== "object") return
-      const value = locale()
-      document.documentElement.lang = intl()
-      document.documentElement.dir = direction()
+      const value = locale
+      document.documentElement.lang = intl
+      document.documentElement.dir = direction
       document.cookie = cookie(value)
-    })
-
-    createEffect(() => {
+    }, [locale, intl, direction])
+    useEffect(() => {
       if (!props.onNativeTranslations || dictionary.loading) return
       const current = dictionary()
-
       if (!current) return
       props.onNativeTranslations(
-        createDesktopNativeBundle(locale(), (key) => current[key] ?? DESKTOP_NATIVE_ENGLISH[key]),
+        createDesktopNativeBundle(locale, (key) => current[key] ?? DESKTOP_NATIVE_ENGLISH[key]),
       )
-    })
-
+    }, [locale])
     return {
       ready,
       locale,
@@ -370,15 +345,13 @@ export const { use: useLanguage, provider: LanguageProvider } = createSimpleCont
         setStore("locale", normalizeLocale(next))
       },
       setDirection(next: Direction) {
-        setLayout("direction", next === localeDirection(locale()) ? undefined : next)
+        setLayout("direction", next === localeDirection(locale) ? undefined : next)
       },
     }
   },
 })
-
 export function UiI18nBridge(props: { children?: JSX.Element }) {
   const language = useLanguage()
-
   return (
     <I18nProvider
       value={{

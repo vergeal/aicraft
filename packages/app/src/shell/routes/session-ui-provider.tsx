@@ -1,8 +1,10 @@
+/** @jsxImportSource react */
 import { DataProvider, type TurnDiffInput } from "@aicraft/session-ui/context"
-import { MarkdownProvider, type ReadMarkdownImage } from "@aicraft/session-ui/context/markdown"
-import { useNavigate, useParams } from "@solidjs/router"
-import { useQuery } from "@tanstack/solid-query"
-import { createMemo, onCleanup, untrack, type ParentProps } from "solid-js"
+import { MarkdownProvider } from "@aicraft/session-ui/context/markdown"
+import { useNavigate, useParams } from "react-router"
+import { useQuery } from "@tanstack/react-query"
+import { useMemo } from "react"
+import { ParentProps } from "@aicraft/ui/react"
 import { useProviders } from "@/providers/catalog/providers"
 import { LocalProvider } from "@/providers/models/selection"
 import type { ServerConnection } from "@/runtime/server/registry"
@@ -18,7 +20,6 @@ import { showToast } from "@/shell/notifications/toast"
 import { createTurnDiffCache } from "@/session/timeline/turn-diffs"
 import { useSettings } from "@/settings/model"
 import { useSettingsSurface } from "@/settings/surface"
-
 export function SessionUIProvider(
   props: ParentProps<{
     directory: string
@@ -35,15 +36,11 @@ export function SessionUIProvider(
   const settings = useSettings()
   const settingsSurface = useSettingsSurface()
   const directory = () => props.directory
-
-  const readImage = createMemo<ReadMarkdownImage>(() => {
+  const readImage = useMemo(() => {
     const dir = directory()
-
     return (path, signal) => readLocalImage(serverSDK.api, dir, path, signal)
-  })
-
+  }, [])
   const href = (sessionID: string) => sessionHref(props.server, sessionID)
-
   const navigateToSession = async (sessionID: string) => {
     const tab = tabs.store.find(
       (item) =>
@@ -51,47 +48,53 @@ export function SessionUIProvider(
         item.server === props.server &&
         (item.sessionId === params.id || item.routeSessionId === params.id),
     )
-
     if (tab?.type === "session") tabs.rememberSessionRoute(tab, sessionID, params.id)
     await data.session.sync(sessionID).catch(() => undefined)
     navigate(href(sessionID))
   }
-
   const openReferencedSession = async (sessionID: string) => {
     // The transcript may mention a session from another server (or one that was deleted).
     // Resolve it on this server before touching tabs or the current route.
-    const session = await serverSDK.api.session.get({ sessionID }).catch(() => undefined)
-
+    const session = await serverSDK.api.session
+      .get({
+        sessionID,
+      })
+      .catch(() => undefined)
     if (!session || session.time.archived) {
-      showToast({ title: language.t("session.error.notFound") })
-
+      showToast({
+        title: language.t("session.error.notFound"),
+      })
       return
     }
-
     data.session.remember(session)
-    tabs.select(tabs.addSessionTab({ server: props.server, sessionId: session.id }))
+    tabs.select(
+      tabs.addSessionTab({
+        server: props.server,
+        sessionId: session.id,
+      }),
+    )
   }
-
   const sessionTitle = (id: string) => {
     const session = data.session.get(id)
-
     return session && !session.time.archived ? session.title || language.t("command.session.new") : undefined
   }
-
   const providers = useProviders(directory)
-
   const config = useQuery(() => ({
     queryKey: [serverSDK.scope, "session-ui-config", directory()],
     enabled: serverSDK.connection.status() === "connected",
-    queryFn: () => serverSDK.api.config.get({ location: { directory: directory() } }),
+    queryFn: () =>
+      serverSDK.api.config.get({
+        location: {
+          directory: directory(),
+        },
+      }),
   }))
-
-  onCleanup(
-    serverSDK.event.on("config.updated", (event) => {
+  useEffect(() => {
+    return serverSDK.event.on("config.updated", (event) => {
       if (event.location && event.location.directory !== directory()) return
       void config.refetch()
-    }),
-  )
+    })
+  }, [])
 
   // Matches the server: the highest-priority document that sets `experimental` decides.
   const backgroundCompaction = () =>
@@ -104,42 +107,47 @@ export function SessionUIProvider(
   // the parent. A route without an open tab, such as one whose tab is closing, loads into a loose cache rather than
   // tab state nothing would remove.
   const looseTurnDiffs = createTurnDiffCache()
-
-  const turnDiffCache = createMemo(() => {
+  const turnDiffCache = useMemo(() => {
     const tab = params.id ? findSessionTab(tabs.store, props.server, params.id) : undefined
-
-    return tab ? untrack(() => tabs.state(tab, "turnDiffs", createTurnDiffCache)) : looseTurnDiffs
-  })
-
-  const turnDiff = createMemo(() => {
-    const cache = turnDiffCache()
-
+    return tab ? (() => tabs.state(tab, "turnDiffs", createTurnDiffCache))() : looseTurnDiffs
+  }, [])
+  const turnDiff = useMemo(() => {
+    const cache = turnDiffCache
     return {
       get: cache.get,
       load: (input: TurnDiffInput) => cache.load(input, () => serverSDK.api.session.diff(input)),
     }
-  })
-
-  const sessionUIData = createMemo(() => ({
-    provider: providers.ready()
-      ? { all: providers.all(), default: providers.default(), connected: providers.connected().map((item) => item.id) }
-      : undefined,
-    session: data.session.list(),
-    session_status: Object.fromEntries(
-      data.session
-        .list()
-        .map((session) => [
+  }, [turnDiffCache])
+  const sessionUIData = useMemo(
+    () => ({
+      provider: providers.ready()
+        ? {
+            all: providers.all(),
+            default: providers.default(),
+            connected: providers.connected().map((item) => item.id),
+          }
+        : undefined,
+      session: data.session.list(),
+      session_status: Object.fromEntries(
+        data.session.list().map((session) => [
           session.id,
-          data.session.status(session.id) === "running" ? ({ type: "busy" } as const) : ({ type: "idle" } as const),
+          data.session.status(session.id) === "running"
+            ? ({
+                type: "busy",
+              } as const)
+            : ({
+                type: "idle",
+              } as const),
         ]),
-    ),
-    session_diff: {},
-  }))
-
+      ),
+      session_diff: {},
+    }),
+    [],
+  )
   return (
     <LocalProvider>
       <DataProvider
-        data={sessionUIData()}
+        data={sessionUIData}
         directory={directory()}
         sessionID={params.id}
         agents={settings.visibility.customAgents()}
@@ -147,16 +155,21 @@ export function SessionUIProvider(
         shellOutput={(input) => serverSDK.api.shell.output(input)}
         readMedia={(uri, mime, signal) => serverSDK.media.load(uri, mime, signal)}
         peekMedia={(uri, mime) => serverSDK.media.peek(uri, mime)}
-        turnDiff={turnDiff()}
+        turnDiff={turnDiff}
         onNavigateToSession={navigateToSession}
         onSessionHref={href}
         backgroundCompaction={backgroundCompaction()}
       >
         <MarkdownProvider
-          readImage={readImage()}
+          readImage={readImage}
           openSession={openReferencedSession}
           sessionTitle={sessionTitle}
-          openProject={(directory) => settingsSurface.openProject({ server: props.server, project: directory })}
+          openProject={(directory) =>
+            settingsSurface.openProject({
+              server: props.server,
+              project: directory,
+            })
+          }
           projectExists={(directory) =>
             !!global
               .serverCtx(props.server)

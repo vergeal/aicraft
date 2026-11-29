@@ -1,10 +1,12 @@
+/** @jsxImportSource react */
 import { Select } from "@aicraft/ui/select"
 import { Textarea } from "@aicraft/ui/textarea"
 import { TextInput } from "@aicraft/ui/text-input"
 import { Button } from "@aicraft/ui/button"
 import { Icon } from "@aicraft/ui/icon"
 import { Loader } from "@aicraft/ui/loader"
-import { Show, createMemo, type Component } from "solid-js"
+import { useMemo } from "react"
+import { Component } from "@aicraft/ui/react"
 import { useLanguage } from "@/runtime/i18n/language"
 import type { LocalProject } from "@/shell/state/layout"
 import { type ServerConnection, useServers } from "@/runtime/server/registry"
@@ -17,8 +19,6 @@ import { ProjectKnowledge } from "./project-knowledge"
 import { SettingsList } from "@/settings/list"
 import { SettingsRow } from "@/settings/row"
 import { createEditProjectModel } from "./project-model"
-import "./project.css"
-
 export const SettingsProjectGeneral: Component<{
   project: LocalProject
   server: ServerConnection.Any
@@ -28,58 +28,55 @@ export const SettingsProjectGeneral: Component<{
   const model = createEditProjectModel(props)
   const servers = useSettingsServers()
   const registry = useServers()
-
   return (
     <>
-      <div class="settings-tab-header">
-        <div class="settings-tab-header-row">
-          <div class="settings-project-heading">
-            <span class="settings-project-heading-badge" aria-hidden="true">
-              <ProjectFolder class="settings-project-heading-icon" />
+      <div className="settings-tab-header">
+        <div className="settings-tab-header-row">
+          <div className="settings-project-heading">
+            <span className="settings-project-heading-badge" aria-hidden="true">
+              <ProjectFolder className="settings-project-heading-icon" />
             </span>
-            <div class="settings-tab-header-copy">
-              <h2 class="settings-tab-title truncate">
+            <div className="settings-tab-header-copy">
+              <h2 className="settings-tab-title truncate">
                 <bdi dir="auto">{model.defaultName()}</bdi>
               </h2>
-              <div class="settings-project-subtitle">
-                <bdi dir="ltr" class="settings-project-path">
+              <div className="settings-project-subtitle">
+                <bdi dir="ltr" className="settings-project-path">
                   {props.project.worktree}
                 </bdi>
-                <Show when={servers().length > 1}>
-                  <button type="button" class="project-settings-server-link" onClick={() => props.onOpenServer()}>
+                {servers().length > 1 && (
+                  <button type="button" className="project-settings-server-link" onClick={() => props.onOpenServer()}>
                     <bdi dir="auto">{registry.label(props.server)}</bdi>
                   </button>
-                </Show>
+                )}
               </div>
             </div>
           </div>
-          <div class="settings-tab-header-actions">
+          <div className="settings-tab-header-actions">
             <ProjectSaveActions model={model} />
             <ProjectOptions server={props.server} project={props.project} />
           </div>
         </div>
       </div>
 
-      <div class="settings-tab-body settings-project-page" aria-busy={model.saving()}>
+      <div className="settings-tab-body settings-project-page" aria-busy={model.saving()}>
         <ProjectFolderMissing />
-        <Show when={model.error()}>
-          {(message) => (
-            <div class="settings-project-save-error" role="alert">
-              <Icon name="outline-hexagonal-warning" aria-hidden="true" />
-              <span>{message()}</span>
-            </div>
-          )}
-        </Show>
+        {model.error() && (
+          <div className="settings-project-save-error" role="alert">
+            <Icon name="outline-hexagonal-warning" aria-hidden="true" />
+            <span>{model.error()}</span>
+          </div>
+        )}
         <SettingsList>
           <SettingsRow
             title={language.t("project.settings.name.title")}
             description={language.t("project.settings.name.description")}
-            class="settings-project-field"
+            className="settings-project-field"
           >
-            <div class="settings-project-name">
+            <div className="settings-project-name">
               <TextInput
                 data-action="settings-project-name"
-                class="!w-full"
+                className="!w-full"
                 type="text"
                 appearance="large"
                 value={model.draft().name}
@@ -91,45 +88,45 @@ export const SettingsProjectGeneral: Component<{
             </div>
           </SettingsRow>
 
-          <Show when={props.project.id !== "global"}>
+          {props.project.id !== "global" && (
             <SettingsRow
               title={language.t("project.settings.prompt.title")}
               description={language.t("project.settings.prompt.description")}
-              class="settings-project-field"
+              className="settings-project-field"
             >
               <Textarea
                 data-action="settings-project-prompt"
-                class="!w-full"
+                className="!w-full"
                 rows={6}
                 autoResize
                 autoResizeMax={360}
                 value={model.draft().prompt}
                 placeholder={language.t("project.settings.prompt.placeholder")}
                 aria-label={language.t("project.settings.prompt.title")}
-                spellcheck={false}
+                spellCheck={false}
                 disabled={model.saving()}
                 onInput={(event) => model.setField("prompt", event.currentTarget.value)}
               />
             </SettingsRow>
-          </Show>
+          )}
 
           <SettingsRow
             title={language.t("dialog.project.edit.worktree.startup")}
             description={language.t("project.settings.worktree.startup.description")}
-            class="settings-project-field"
+            className="settings-project-field"
           >
-            <div class="settings-project-field-body">
+            <div className="settings-project-field-body">
               <Textarea
-                class="!w-full [&_[data-slot=textarea-v2-textarea]]:font-mono"
+                className="!w-full [&_[data-slot=textarea-v2-textarea]]:font-mono"
                 rows={5}
                 value={model.draft().startup}
                 placeholder={language.t("dialog.project.edit.worktree.startup.placeholder")}
                 aria-label={language.t("dialog.project.edit.worktree.startup")}
-                spellcheck={false}
+                spellCheck={false}
                 disabled={model.saving()}
                 onInput={(event) => model.setField("startup", event.currentTarget.value)}
               />
-              <div class="settings-project-field-hint flex flex-col">
+              <div className="settings-project-field-hint flex flex-col">
                 <span>{inlineVariables(language.t("project.settings.worktree.startup.hint.base"))}</span>
                 <span>{inlineVariables(language.t("project.settings.worktree.startup.hint.new"))}</span>
               </div>
@@ -139,17 +136,15 @@ export const SettingsProjectGeneral: Component<{
           <AutoAcceptPermissionsSetting model={model} />
         </SettingsList>
 
-        <Show when={props.project.id !== "global" ? props.project.id : undefined}>
-          {(projectID) => (
-            <section class="settings-section">
-              <h3 class="settings-section-title">{language.t("project.settings.knowledge.title")}</h3>
-              <p class="settings-section-description">{language.t("project.settings.knowledge.description")}</p>
-              <SettingsList>
-                <ProjectKnowledge projectID={projectID()} />
-              </SettingsList>
-            </section>
-          )}
-        </Show>
+        {(props.project.id !== "global" ? props.project.id : undefined) && (
+          <section className="settings-section">
+            <h3 className="settings-section-title">{language.t("project.settings.knowledge.title")}</h3>
+            <p className="settings-section-description">{language.t("project.settings.knowledge.description")}</p>
+            <SettingsList>
+              <ProjectKnowledge projectID={props.project.id !== "global" ? props.project.id : undefined} />
+            </SettingsList>
+          </section>
+        )}
       </div>
     </>
   )
@@ -157,32 +152,34 @@ export const SettingsProjectGeneral: Component<{
 
 // The page writes only on request, so the header carries the two controls that decide a draft: discard and save.
 // The check is a short receipt, not a fourth phase, so it replaces the label for a moment instead of adding chrome.
-const ProjectSaveActions: Component<{ model: ReturnType<typeof createEditProjectModel> }> = (props) => {
+const ProjectSaveActions: Component<{
+  model: ReturnType<typeof createEditProjectModel>
+}> = (props) => {
   const language = useLanguage()
-
   return (
     <>
-      <Show when={props.model.dirty() && !props.model.saving()}>
+      {props.model.dirty() && !props.model.saving() && (
         <Button size="small" variant="ghost" onClick={() => props.model.discard()}>
           {language.t("common.cancel")}
         </Button>
-      </Show>
+      )}
       <Button
         size="small"
         variant="contrast"
-        class="settings-project-save"
+        className="settings-project-save"
         data-action="settings-project-save"
         disabled={!props.model.dirty() || props.model.saving()}
         onClick={() => props.model.save()}
       >
-        <Show
-          when={!props.model.saving()}
-          fallback={<Loader class="size-4" aria-hidden="true" />}
-        >
-          <Show when={props.model.status() === "saved"} fallback={language.t("common.save")}>
+        {!props.model.saving() ? (
+          props.model.status() === "saved" ? (
             <Icon name="check" aria-hidden="true" />
-          </Show>
-        </Show>
+          ) : (
+            language.t("common.save")
+          )
+        ) : (
+          <Loader className="size-4" aria-hidden="true" />
+        )}
       </Button>
     </>
   )
@@ -190,21 +187,30 @@ const ProjectSaveActions: Component<{ model: ReturnType<typeof createEditProject
 
 // A project uses the app-wide default unless it is explicitly turned on or off here. The choice is part of the
 // draft, so it commits with the same Save button as the text fields instead of writing the moment it is picked.
-const AutoAcceptPermissionsSetting: Component<{ model: ReturnType<typeof createEditProjectModel> }> = (props) => {
+const AutoAcceptPermissionsSetting: Component<{
+  model: ReturnType<typeof createEditProjectModel>
+}> = (props) => {
   const language = useLanguage()
   const settings = useSettings()
-
-  const options = createMemo(() => [
-    {
-      value: undefined,
-      label: settings.permissions.autoApproveDefault()
-        ? language.t("project.settings.autoAccept.default.on")
-        : language.t("project.settings.autoAccept.default.off"),
-    },
-    { value: true, label: language.t("project.settings.autoAccept.on") },
-    { value: false, label: language.t("project.settings.autoAccept.off") },
-  ])
-
+  const options = useMemo(
+    () => [
+      {
+        value: undefined,
+        label: settings.permissions.autoApproveDefault()
+          ? language.t("project.settings.autoAccept.default.on")
+          : language.t("project.settings.autoAccept.default.off"),
+      },
+      {
+        value: true,
+        label: language.t("project.settings.autoAccept.on"),
+      },
+      {
+        value: false,
+        label: language.t("project.settings.autoAccept.off"),
+      },
+    ],
+    [],
+  )
   return (
     <SettingsRow
       title={language.t("command.permissions.autoaccept.enable")}
@@ -212,8 +218,8 @@ const AutoAcceptPermissionsSetting: Component<{ model: ReturnType<typeof createE
     >
       <Select
         data-action="settings-project-auto-accept-permissions"
-        options={options()}
-        current={options().find((option) => option.value === props.model.draft().autoApprove)}
+        options={options}
+        current={options.find((option) => option.value === props.model.draft().autoApprove)}
         value={(option) => String(option.value)}
         label={(option) => option.label}
         placement="bottom-end"
@@ -224,7 +230,6 @@ const AutoAcceptPermissionsSetting: Component<{ model: ReturnType<typeof createE
     </SettingsRow>
   )
 }
-
 function inlineVariables(text: string) {
   return text
     .split(/(\$[A-Z][A-Z0-9_]*)/g)

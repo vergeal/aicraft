@@ -1,4 +1,6 @@
-import { createMemo, createSignal, getOwner, lazy, onCleanup, runWithOwner, Show, Suspense } from "solid-js"
+/** @jsxImportSource react */
+import { Suspense, lazy, useMemo } from "react"
+import { runWithOwner } from "@aicraft/ui/react"
 import { Command, createKeyed, LinkHandler, MenuItem, Style, type Plugin } from "@aicraft/aix/gui"
 import { BuiltinCommand, BuiltinPanel, onIdle, type BuiltinPanelTab } from "@aicraft/aix/gui/builtin"
 import { Browser } from "@aicraft/aix/gui/browser"
@@ -8,7 +10,6 @@ import { PageIcon } from "./page-icon"
 import barStyles from "./bar.css?inline"
 import commentStyles from "./comment.css?inline"
 import tabStyles from "./tabs.css?inline"
-
 const setup: Plugin.Setup<typeof definition> = (ctx) => {
   const sessions = ctx.sessions
   const [model, setModel] = createSignal<Model>()
@@ -17,10 +18,8 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
   // Review's and Open file's launchers, since the sidebar owns mod+shift+b and mod+t opens a tab inside the pane.
   ctx.add(Command, (): Command | undefined => {
     const view = sessions.current()
-
     if (!view) return undefined
-    const value = model()
-
+    const value = model
     return {
       id: "open",
       title: ctx.t("command.open"),
@@ -40,7 +39,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
   ctx.add(Style, barStyles)
   // Everything here serves a mounted session, so the attachment model and the pane's protocol
   // schemas load when the first session opens instead of at startup.
-  const opened = createMemo((seen: boolean) => seen || !!sessions.current(), false)
+  const opened = useMemo((seen: boolean) => seen || !!sessions.current(), [])
   createKeyed(opened, () => {
     const owner = getOwner()
     void import("./model").then((module) => {
@@ -49,12 +48,11 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
       setModel(() => created)
     })
   })
-
   ctx.provide(Browser, {
-    attached: (session) => model()?.attached(session) ?? false,
-    canOpen: (session, path) => model()?.canOpen(session, path) ?? false,
-    open: (session, url) => model()?.openURL(session, url),
-    openFile: (session, path) => model()?.openFile(session, path),
+    attached: (session) => model?.attached(session) ?? false,
+    canOpen: (session, path) => model?.canOpen(session, path) ?? false,
+    open: (session, url) => model?.openURL(session, url),
+    openFile: (session, path) => model?.openFile(session, path),
   })
 
   // A link in the session opens in the pane, as a link in a browser would. Dialogs keep the system browser, because
@@ -62,12 +60,10 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
   const followLink = (event: MouseEvent) => {
     if (event.defaultPrevented || event.button !== 0) return
     const anchor = event.target instanceof Element ? event.target.closest("a[target=_blank]") : undefined
-
     if (!(anchor instanceof HTMLAnchorElement) || anchor.closest('[data-component="dialog-v2"]')) return
     const url = URL.canParse(anchor.href) ? new URL(anchor.href) : undefined
     const session = sessions.current()
-    const value = model()
-
+    const value = model
     if (
       !url ||
       (url.protocol !== "http:" && url.protocol !== "https:") ||
@@ -76,19 +72,16 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
       !value?.available(session)
     )
       return
-
     event.preventDefault()
     value.openURL(session, url.href)
   }
-
   document.addEventListener("click", followLink, true)
-  onCleanup(() => document.removeEventListener("click", followLink, true))
-
+  useEffect(() => {
+    return () => document.removeEventListener("click", followLink, true)
+  }, [])
   ctx.add(Command, (): Command | undefined => {
-    const pane = model()?.pane()
-
+    const pane = model?.pane()
     if (!pane) return undefined
-
     return {
       id: "reload",
       title: ctx.t("command.reload"),
@@ -103,10 +96,8 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
   // The system browser's reload shortcut. While the page has focus, the page claims it itself; here it covers focus
   // elsewhere in the pane. Everywhere else mod+r keeps the window's Reload.
   ctx.add(Command, (): Command | undefined => {
-    const pane = model()?.pane()
-
+    const pane = model?.pane()
     if (!pane) return undefined
-
     return {
       id: "reloadPage",
       title: ctx.t("command.reload"),
@@ -123,10 +114,8 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
   // The system browser's address shortcut, in the pane and, forwarded like mod+t and mod+w, from a page with focus.
   // Ctrl+L focuses the composer outside the pane on Windows and Linux.
   ctx.add(Command, (): Command | undefined => {
-    const pane = model()?.pane()
-
+    const pane = model?.pane()
     if (!pane) return undefined
-
     return {
       id: "address",
       title: ctx.t("command.address"),
@@ -141,10 +130,8 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
 
   // Blank pages have no focused native view, so the app must claim close inside the pane too.
   ctx.add(BuiltinCommand, (): BuiltinCommand | undefined => {
-    const pane = model()?.pane()
-
+    const pane = model?.pane()
     if (!pane) return undefined
-
     return {
       id: "close",
       title: ctx.t("command.close"),
@@ -162,11 +149,9 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
   // As in a browser, mod+t opens a tab inside the pane; everywhere else it keeps the app's new session.
   ctx.add(Command, (): Command | undefined => {
     const view = sessions.current()
-    const value = model()
+    const value = model
     const pane = value?.pane()
-
     if (!view || !value || !pane) return undefined
-
     return {
       id: "newTab",
       title: ctx.t("command.newTab"),
@@ -183,10 +168,8 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
   // Chromium's element picker chord. While the page has focus, the page claims it itself; here it covers focus elsewhere
   // in the pane. Ctrl+Shift+C copies in the terminal outside the pane.
   ctx.add(Command, (): Command | undefined => {
-    const pane = model()?.pane()
-
+    const pane = model?.pane()
     if (!pane) return undefined
-
     return {
       id: "inspect",
       title: ctx.t("command.inspect"),
@@ -198,10 +181,9 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
       run: pane.inspect,
     }
   })
-
   ctx.add(MenuItem, (): MenuItem | undefined => {
     const view = sessions.current()
-    const value = model()
+    const value = model
 
     // Only once the desktop's pane answers.
     if (!view || !value?.available(view) || !value.attached(view)) return undefined
@@ -224,95 +206,103 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
     priority: 10,
     match: (link) => link.origin === ctx.id && !!link.session,
     open(link) {
-      if (link.session) model()?.reveal(link.session, link.href)
+      if (link.session) model?.reveal(link.session, link.href)
     },
   })
 
   // Stable tab objects with live labels, so title and URL changes never remount a trigger.
   const tabs = new Map<string, Map<string, BuiltinPanelTab>>()
-
   const create = (session: string, id: string): BuiltinPanelTab => {
     const text = () => {
-      const tab = model()?.tab({ key: session }, id)
-
+      const tab = model?.tab(
+        {
+          key: session,
+        },
+        id,
+      )
       return !tab?.url || tab.url === "about:blank" ? ctx.t("tab.new") : tab.title || tab.url
     }
-
-    const icon = () => model()?.page({ key: session }, id)?.icon
-
+    const icon = () =>
+      model?.page(
+        {
+          key: session,
+        },
+        id,
+      )?.icon
     return {
       id,
       get title() {
         return text()
       },
       label: () => (
-        <div class="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5">
           <PageIcon icon={icon()} />
-          <span class="max-w-40 truncate">{text()}</span>
+          <span className="max-w-40 truncate">{text()}</span>
         </div>
       ),
       // Listed only to hold the restored selection until the desktop's first inventory names the tab.
       get hidden() {
-        return !model()?.tab({ key: session }, id)
+        return !model?.tab(
+          {
+            key: session,
+          },
+          id,
+        )
       },
       group: "browser",
-      dom: { tab: `session-side-panel-browser-tab-${id}`, panel: "session-side-panel-browser-tabpanel" },
+      dom: {
+        tab: `session-side-panel-browser-tab-${id}`,
+        panel: "session-side-panel-browser-tabpanel",
+      },
     }
   }
-
   const SessionBrowserPane = lazy(() => import("./panel"))
-  onCleanup(onIdle(() => void SessionBrowserPane.preload()))
+  useEffect(() => {
+    return onIdle(() => void SessionBrowserPane.preload())
+  }, [])
   ctx.add(BuiltinPanel, {
     id: "main",
     region: "side",
     list(input) {
       // While the model loads, the stored tabs hold the strip and its selection, as before the first inventory.
-      const ids = model()?.tabs(input.session, input.open) ?? input.open
-
+      const ids = model?.tabs(input.session, input.open) ?? input.open
       if (ids.length === 0) {
         tabs.delete(input.session.key)
-
         return []
       }
-
       const previous = tabs.get(input.session.key)
       const next = new Map(ids.map((id) => [id, previous?.get(id) ?? create(input.session.key, id)]))
       tabs.set(input.session.key, next)
-
       return [...next.values()]
     },
     // The pane shows nothing until the desktop's first inventory names its tabs.
-    render: (props) => (
-      <Show when={model()}>
-        {(value) => (
-          <Show when={!value().pending(props.session)}>
-            <Suspense>
-              <SessionBrowserPane tab={() => props.tab} session={props.session} screen={props.screen} model={value()} />
-            </Suspense>
-          </Show>
-        )}
-      </Show>
-    ),
-    close: (input) => model()?.closeTab(input.session, input.tab.id),
+    render: (props) =>
+      model &&
+      !model.pending(props.session) && (
+        <Suspense>
+          <SessionBrowserPane tab={() => props.tab} session={props.session} screen={props.screen} model={model} />
+        </Suspense>
+      ),
+    close: (input) => model?.closeTab(input.session, input.tab.id),
     // A blank new tab does not come back; a page comes back as a new tab on its address.
     closed(input) {
-      const url = model()?.tab(input.session, input.tab.id)?.url
-
+      const url = model?.tab(input.session, input.tab.id)?.url
       if (!url || url === "about:blank") return false
-
-      return { icon: "globe", detail: URL.canParse(url) ? new URL(url).host : undefined, data: url }
+      return {
+        icon: "globe",
+        detail: URL.canParse(url) ? new URL(url).host : undefined,
+        data: url,
+      }
     },
     restore: (input) => {
-      if (input.data) model()?.openURL(input.session, input.data)
+      if (input.data) model?.openURL(input.session, input.data)
     },
-    focus: (input) => model()?.focusTab(input.session, input.tab.id),
+    focus: (input) => model?.focusTab(input.session, input.tab.id),
     // A blank tab starts in its address field, like a browser's new tab.
     enter: () => {
-      const pane = model()?.pane()
-
+      const pane = model?.pane()
       if (pane?.visible() && !pane.address()) pane.focusAddress()
     },
   })
 }
-
 export default setup

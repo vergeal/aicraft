@@ -1,39 +1,38 @@
-import { Progress as Kobalte } from "@kobalte/core/progress"
-import { Show, splitProps } from "solid-js"
-import type { ComponentProps, ParentProps } from "solid-js"
-
-export interface ProgressProps extends ParentProps<ComponentProps<typeof Kobalte>> {
+/** @jsxImportSource react */
+import { clsx } from "clsx"
+import * as Progress from "@radix-ui/react-progress"
+import { ComponentProps } from "react"
+import { ParentProps } from "@aicraft/ui/react"
+export interface ProgressProps extends ParentProps<ComponentProps<typeof Progress.Root>> {
   hideLabel?: boolean
   showValueLabel?: boolean
 }
-
-export function Progress(props: ProgressProps) {
-  const [local, others] = splitProps(props, ["children", "class", "classList", "hideLabel", "showValueLabel"])
-
+export function Progress({ children, className, classList, hideLabel, showValueLabel, ...others }: ProgressProps) {
   return (
-    <Kobalte
+    <Progress.Root
       {...others}
       data-component="progress"
-      classList={{
-        ...local.classList,
-        [local.class ?? ""]: !!local.class,
-      }}
+      className={clsx({
+        ...classList,
+        [className ?? ""]: !!className,
+      })}
     >
-      <Show when={local.children || local.showValueLabel}>
+      {(children || showValueLabel) && (
         <div data-slot="progress-header">
-          <Show when={local.children}>
-            <Kobalte.Label data-slot="progress-label" classList={{ "sr-only": local.hideLabel }}>
-              {local.children}
-            </Kobalte.Label>
-          </Show>
-          <Show when={local.showValueLabel}>
-            <Kobalte.ValueLabel data-slot="progress-value-label" />
-          </Show>
+          {children && (
+            <Progress.Label
+              data-slot="progress-label"
+              className={clsx({
+                "sr-only": hideLabel,
+              })}
+            >
+              {children}
+            </Progress.Label>
+          )}
+          {showValueLabel && <Progress.Label data-slot="progress-value-label" />}
         </div>
-      </Show>
-      <Kobalte.Track data-slot="progress-track">
-        <Kobalte.Fill data-slot="progress-fill" />
-      </Kobalte.Track>
-    </Kobalte>
+      )}
+      <Progress.Indicator data-slot="progress-fill" />
+    </Progress.Root>
   )
 }

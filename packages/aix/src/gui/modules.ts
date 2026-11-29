@@ -22,13 +22,14 @@ export const pluginSharedModules = [
  * placeholder.
  */
 export const pluginWindowModules = [
-  "solid-js",
-  "solid-js/web",
-  "solid-js/store",
+  "react",
+  "react-dom",
+  "react-dom/client",
+  "react/jsx-runtime",
   "@aicraft/aix/gui/file",
   "@aicraft/aix/gui/review",
   "@aicraft/aix/gui/browser",
-  "@aicraft/client/solid",
+  "@aicraft/client/react",
 ] as const
 
 /** A module name in `pluginSharedModules` or `pluginWindowModules`. */

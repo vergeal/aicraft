@@ -1,18 +1,15 @@
-import { Component } from "solid-js"
+/** @jsxImportSource react */
+import { Component } from "@aicraft/ui/react"
 import { Switch } from "@aicraft/ui/switch"
 import { useLanguage } from "@/runtime/i18n/language"
 import { SettingsList } from "@/settings/list"
 import { useSettings } from "@/settings/model"
 import { SettingsRow } from "@/settings/row"
 import { SettingsPageHeader } from "@/settings/page-header"
-import "@/settings/settings.css"
-
 export const experimentalSettingsAvailable = true
-
 export const SettingsExperimental: Component = () => {
   const language = useLanguage()
   const settings = useSettings()
-
   return (
     <>
       <SettingsPageHeader
@@ -20,8 +17,8 @@ export const SettingsExperimental: Component = () => {
         description={language.t("settings.experimental.description")}
       />
 
-      <div class="settings-tab-body">
-        <div class="settings-section">
+      <div className="settings-tab-body">
+        <div className="settings-section">
           <SettingsList>
             <SettingsRow
               title={language.t("settings.experimental.row.newIcons.title")}

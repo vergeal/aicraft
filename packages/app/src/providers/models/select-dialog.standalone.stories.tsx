@@ -1,13 +1,11 @@
+/** @jsxImportSource react */
 import { Button } from "@aicraft/ui/button"
 import { useDialog } from "@aicraft/ui/context/dialog"
-import { onMount } from "solid-js"
-import { createStore } from "solid-js/store"
+import { createStore } from "@aicraft/ui/react"
 import { DialogStoryRuntime } from "@/components-lab/dialog-story-runtime"
 import type { ModelSelection } from "./selection"
 import { DialogSelectModel } from "./select-dialog"
-
 type StoryModel = NonNullable<ReturnType<ModelSelection["current"]>>
-
 function makeModel(input: {
   id: string
   name: string
@@ -34,12 +32,34 @@ function makeModel(input: {
       reasoning: true,
       attachment: true,
       toolcall: true,
-      input: { text: true, audio: false, image: true, video: false, pdf: false },
-      output: { text: true, audio: false, image: false, video: false, pdf: false },
+      input: {
+        text: true,
+        audio: false,
+        image: true,
+        video: false,
+        pdf: false,
+      },
+      output: {
+        text: true,
+        audio: false,
+        image: false,
+        video: false,
+        pdf: false,
+      },
       interleaved: true,
     },
-    cost: { input: input.inputCost, output: input.outputCost, cache: { read: 0, write: 0 } },
-    limit: { context: 200_000, output: 64_000 },
+    cost: {
+      input: input.inputCost,
+      output: input.outputCost,
+      cache: {
+        read: 0,
+        write: 0,
+      },
+    },
+    limit: {
+      context: 200_000,
+      output: 64_000,
+    },
     status: "active",
     options: {},
     headers: {},
@@ -56,7 +76,6 @@ function makeModel(input: {
     latest: input.latest ?? false,
   }
 }
-
 const models: StoryModel[] = [
   makeModel({
     id: "kimi-k3",
@@ -66,7 +85,10 @@ const models: StoryModel[] = [
     family: "kimi",
     inputCost: 1,
     outputCost: 3,
-    variants: { fast: {}, thinking: {} },
+    variants: {
+      fast: {},
+      thinking: {},
+    },
   }),
   makeModel({
     id: "big-pickle",
@@ -85,7 +107,10 @@ const models: StoryModel[] = [
     family: "claude-opus",
     inputCost: 5,
     outputCost: 25,
-    variants: { high: {}, max: {} },
+    variants: {
+      high: {},
+      max: {},
+    },
   }),
   makeModel({
     id: "claude-sonnet-5",
@@ -95,28 +120,35 @@ const models: StoryModel[] = [
     family: "claude-sonnet",
     inputCost: 3,
     outputCost: 15,
-    variants: { thinking: {} },
+    variants: {
+      thinking: {},
+    },
   }),
 ]
-
 const keyOf = (model: StoryModel) => `${model.provider.id}:${model.id}`
-
 function SelectorStory(props: { favorite?: boolean }) {
   const dialog = useDialog()
-
-  const [store, setStore] = createStore<{ current: string; favorite: string[]; variant?: string }>({
+  const [store, setStore] = createStore<{
+    current: string
+    favorite: string[]
+    variant?: string
+  }>({
     current: "aicraft:claude-opus-5-5",
     favorite: props.favorite ? ["anthropic:claude-sonnet-5"] : [],
   })
-
   const find = (key: string) => models.find((model) => keyOf(model) === key)
-
   const selection = {
-    ready: Object.assign(() => true, { promise: undefined }),
+    ready: Object.assign(() => true, {
+      promise: undefined,
+    }),
     key: () => {
       const item = find(store.current)
-
-      return item ? { providerID: item.provider.id, modelID: item.id } : undefined
+      return item
+        ? {
+            providerID: item.provider.id,
+            modelID: item.id,
+          }
+        : undefined
     },
     current: () => find(store.current),
     recent: () => (props.favorite ? [find(store.current)].filter((model) => !!model) : []),
@@ -124,13 +156,19 @@ function SelectorStory(props: { favorite?: boolean }) {
       list: () => store.favorite.flatMap((key) => find(key) ?? []),
       toggle: (key: { providerID: string; modelID: string }) => {
         const id = `${key.providerID}:${key.modelID}`
-
         setStore("favorite", (ids) => (ids.includes(id) ? ids.filter((entry) => entry !== id) : [id, ...ids]))
       },
     },
     list: () => models,
     cycle() {},
-    set: (key: { providerID: string; modelID: string } | undefined) => {
+    set: (
+      key:
+        | {
+            providerID: string
+            modelID: string
+          }
+        | undefined,
+    ) => {
       if (key) setStore("current", `${key.providerID}:${key.modelID}`)
     },
     visible: () => true,
@@ -144,25 +182,20 @@ function SelectorStory(props: { favorite?: boolean }) {
       cycle() {},
     },
   } satisfies ModelSelection
-
   const open = () => void dialog.show(() => <DialogSelectModel model={selection} />)
-
   onMount(open)
-
   return (
-    <div class="flex min-h-[280px] items-end justify-center">
+    <div className="flex min-h-[280px] items-end justify-center">
       <Button variant="ghost-muted" onClick={open}>
         {find(store.current)?.name}
       </Button>
     </div>
   )
 }
-
 export default {
   title: "App/Dialogs/Model Selector",
   id: "app-dialog-model-selector",
 }
-
 export const Dialog = {
   render: () => (
     <DialogStoryRuntime>
@@ -170,7 +203,6 @@ export const Dialog = {
     </DialogStoryRuntime>
   ),
 }
-
 export const Favorites = {
   render: () => (
     <DialogStoryRuntime>

@@ -1,4 +1,4 @@
-import { createResource, onCleanup } from "solid-js"
+/** @jsxImportSource react */
 import type { ExperimentalConfigUpdateInput } from "@aicraft/client/promise"
 import { useServerSDK } from "@/runtime/server/client"
 import { useLanguage } from "@/runtime/i18n/language"
@@ -9,7 +9,6 @@ type MemoryPatch = NonNullable<ExperimentalConfigUpdateInput["memory"]>
 
 /** Retrieval channels read back into each request, cheapest first. Mirrors `ConfigMemory.AutoInject`. */
 export type MemoryInjectionMode = "off" | "trigger" | "vector"
-
 export interface MemorySettings {
   readonly auto_inject: MemoryInjectionMode
   readonly max_injected_chars: number
@@ -27,7 +26,6 @@ export const MEMORY_DEFAULTS: MemorySettings = {
   max_injected_chars: 1500,
   max_entries: 200,
 }
-
 export function createMemorySettingsController() {
   const sdk = useServerSDK()
   const language = useLanguage()
@@ -37,7 +35,6 @@ export function createMemorySettingsController() {
     async () => {
       const entries = await sdk.api.config.get().catch(() => [])
       const boundary = entries.findIndex((entry) => entry.type === "directory")
-
       const sections = (boundary === -1 ? entries : entries.slice(0, boundary)).flatMap((entry) =>
         entry.type === "document" && entry.info.memory ? [entry.info.memory] : [],
       )
@@ -48,35 +45,43 @@ export function createMemorySettingsController() {
           .map(pick)
           .filter((value): value is Value => value !== undefined)
           .at(-1) ?? fallback
-
       return {
         auto_inject: latest((memory) => memory.auto_inject, MEMORY_DEFAULTS.auto_inject),
         max_injected_chars: latest((memory) => memory.max_injected_chars, MEMORY_DEFAULTS.max_injected_chars),
         max_entries: latest((memory) => memory.max_entries, MEMORY_DEFAULTS.max_entries),
       }
     },
-    { initialValue: MEMORY_DEFAULTS },
+    {
+      initialValue: MEMORY_DEFAULTS,
+    },
   )
-
-  onCleanup(sdk.event.on("config.updated", () => void actions.refetch()))
-
+  useEffect(() => {
+    return sdk.event.on("config.updated", () => void actions.refetch())
+  }, [])
   const loaded = () => state.state === "ready" || state.state === "refreshing"
-
   return {
     // Guarded read: the first load would otherwise suspend the whole settings panel.
     current: () => (loaded() ? state.latest : MEMORY_DEFAULTS),
     set: (patch: MemoryPatch) => {
-      const previous = { ...state.latest }
-      actions.mutate({ ...previous, ...patch })
-
-      void sdk.api.experimental.config.update({ memory: patch }).catch((error) => {
-        actions.mutate(previous)
-        showToast({
-          variant: "error",
-          title: language.t("common.requestFailed"),
-          description: error instanceof Error ? error.message : language.t("common.requestFailed"),
-        })
+      const previous = {
+        ...state.latest,
+      }
+      actions.mutate({
+        ...previous,
+        ...patch,
       })
+      void sdk.api.experimental.config
+        .update({
+          memory: patch,
+        })
+        .catch((error) => {
+          actions.mutate(previous)
+          showToast({
+            variant: "error",
+            title: language.t("common.requestFailed"),
+            description: error instanceof Error ? error.message : language.t("common.requestFailed"),
+          })
+        })
     },
   }
 }

@@ -1,4 +1,5 @@
-import type { JSX } from "solid-js"
+/** @jsxImportSource react */
+import { JSX } from "react"
 import type { IconName } from "./icon-name.js"
 import { Registry } from "./core.js"
 import type { SessionRef, MountedSession, SessionScreen } from "./host-apis.js"

@@ -1,7 +1,8 @@
+/** @jsxImportSource react */
 import { isSessionNotFoundError, type SessionInfo } from "@aicraft/client/promise"
-import { useQueries, useQueryClient } from "@tanstack/solid-query"
-import { createStore } from "solid-js/store"
-import { createEffect, createMemo, onCleanup, startTransition } from "solid-js"
+import { useQueries, useQueryClient } from "@tanstack/react-query"
+import { createStore } from "@aicraft/ui/react"
+import { startTransition, useEffect, useMemo } from "react"
 import { useGlobal, type ServerCtx } from "@/runtime/server/runtime"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
 import { canUseServer } from "@/runtime/server/health-machine"
@@ -34,9 +35,7 @@ const INDEX_LIMIT = 50
 
 // The index excludes archived sessions, so a view that lists them loads the newest archived ones separately.
 const ARCHIVED_LIMIT = 50
-
 export type InboxStatus = "approval" | "input" | "working" | "failed" | "done" | "ready"
-
 export type InboxEntry = {
   key: string
   conn: ServerConnection.Any
@@ -52,7 +51,11 @@ export type InboxEntry = {
  * finished and unread, or read. Home and the experimental Inbox sidebar list them; only the sidebar loads archived
  * sessions.
  */
-export function createSessionInbox(options: { archived?: boolean } = {}) {
+export function createSessionInbox(
+  options: {
+    archived?: boolean
+  } = {},
+) {
   const global = useGlobal()
   const servers = useServers()
   const settings = useSettings()
@@ -60,20 +63,31 @@ export function createSessionInbox(options: { archived?: boolean } = {}) {
   const tabs = useTabs()
   const language = useLanguage()
   const queryClient = useQueryClient()
-
-  const [clock, setClock] = createStore({ second: Date.now(), minute: Date.now() })
+  const [clock, setClock] = createStore({
+    second: Date.now(),
+    minute: Date.now(),
+  })
   const timer = setInterval(() => setClock("minute", Date.now()), 60_000)
-  onCleanup(() => clearInterval(timer))
-
+  useEffect(() => {
+    return () => clearInterval(timer)
+  }, [])
   const [requestTimes, setRequestTimes] = createStore<Record<string, number | undefined>>({})
 
   // A server that rejects our credentials has no controller, so it lists nothing until it signs in again.
-  const connections = createMemo(() =>
-    servers.visible.flatMap((conn) => {
-      const ctx = global.serverCtx(ServerConnection.key(conn))
-
-      return ctx ? [{ conn, ctx }] : []
-    }),
+  const connections = useMemo(
+    () =>
+      servers.visible.flatMap((conn) => {
+        const ctx = global.serverCtx(ServerConnection.key(conn))
+        return ctx
+          ? [
+              {
+                conn,
+                ctx,
+              },
+            ]
+          : []
+      }),
+    [],
   )
 
   // Sessions loaded past the first page, and where the next page starts, per server.
@@ -81,7 +95,10 @@ export function createSessionInbox(options: { archived?: boolean } = {}) {
   const [paging, setPaging] = createStore<{
     cursor: Record<string, string | undefined>
     loading: Record<string, boolean>
-  }>({ cursor: {}, loading: {} })
+  }>({
+    cursor: {},
+    loading: {},
+  })
 
   // The inbox stays mounted and rarely refetches the index, so drop sessions the server no longer has.
   const forget = (conn: ServerConnection.Any, sessionID: string) => {
@@ -93,47 +110,60 @@ export function createSessionInbox(options: { archived?: boolean } = {}) {
       current?.filter((session) => session.id !== sessionID),
     )
   }
-
-  createEffect(() => {
-    connections().forEach((item) => {
-      onCleanup(item.ctx.data.on("session.deleted", (event) => forget(item.conn, event.data.sessionID)))
+  useEffect(() => {
+    connections.forEach((item) => {
+      useEffect(() => {
+        return item.ctx.data.on("session.deleted", (event) => forget(item.conn, event.data.sessionID))
+      }, [])
       const server = ServerConnection.key(item.conn)
 
       // Request snapshots have no timestamp; live events let newly waiting rows show their actual waiting age.
-      onCleanup(
-        item.ctx.data.on("permission.asked", (event) => setRequestTimes(`${server}\0${event.data.id}`, event.created)),
-      )
-      onCleanup(
-        item.ctx.data.on("form.created", (event) => setRequestTimes(`${server}\0${event.data.form.id}`, event.created)),
-      )
-      onCleanup(
-        item.ctx.data.on("permission.replied", (event) =>
+      useEffect(() => {
+        return item.ctx.data.on("permission.asked", (event) =>
+          setRequestTimes(`${server}\0${event.data.id}`, event.created),
+        )
+      }, [])
+      useEffect(() => {
+        return item.ctx.data.on("form.created", (event) =>
+          setRequestTimes(`${server}\0${event.data.form.id}`, event.created),
+        )
+      }, [])
+      useEffect(() => {
+        return item.ctx.data.on("permission.replied", (event) =>
           setRequestTimes(`${server}\0${event.data.requestID}`, undefined),
-        ),
-      )
-      onCleanup(item.ctx.data.on("form.replied", (event) => setRequestTimes(`${server}\0${event.data.id}`, undefined)))
-      onCleanup(
-        item.ctx.data.on("form.cancelled", (event) => setRequestTimes(`${server}\0${event.data.id}`, undefined)),
-      )
+        )
+      }, [])
+      useEffect(() => {
+        return item.ctx.data.on("form.replied", (event) => setRequestTimes(`${server}\0${event.data.id}`, undefined))
+      }, [])
+      useEffect(() => {
+        return item.ctx.data.on("form.cancelled", (event) => setRequestTimes(`${server}\0${event.data.id}`, undefined))
+      }, [])
     })
-  })
+  }, [connections])
 
   // Keep this cache separate from Home's paginated index so changing interface modes cannot reuse a partial index.
   // One page of the newest root sessions: what needs a person is recent, and paging the whole history first made the
   // first paint wait on every session the server has. `cursor.next` is kept so scrolling can ask for the next page.
   const queries = useQueries(() => ({
-    queries: connections().map((item) => ({
+    queries: connections.map((item) => ({
       queryKey: ["inbox-sessions", item.conn] as const,
       enabled: item.ctx.sdk.connection.status() === "connected",
       queryFn: async ({ signal }: { signal: AbortSignal }) => {
         const response = await item.ctx.sdk.api.session.list(
-          { limit: INDEX_LIMIT, order: "desc", subagent: false, archived: false },
-          { signal },
+          {
+            limit: INDEX_LIMIT,
+            order: "desc",
+            subagent: false,
+            archived: false,
+          },
+          {
+            signal,
+          },
         )
         setPaging("cursor", ServerConnection.key(item.conn), response.cursor?.next ?? undefined)
         // A refetch starts the index over, so the pages loaded past the first one no longer apply.
         setPages(ServerConnection.key(item.conn), () => undefined)
-
         return parseHomeSessionIndex(response.data)
       },
       retry: false,
@@ -143,14 +173,23 @@ export function createSessionInbox(options: { archived?: boolean } = {}) {
       select: selectSessions,
     })),
   }))
-
   const archivedQueries = useQueries(() => ({
-    queries: connections().map((item) => ({
+    queries: connections.map((item) => ({
       queryKey: ["inbox-archived-sessions", item.conn] as const,
       enabled: !!options.archived && item.ctx.sdk.connection.status() === "connected",
       queryFn: ({ signal }: { signal: AbortSignal }) =>
         item.ctx.sdk.api.session
-          .list({ limit: ARCHIVED_LIMIT, order: "desc", subagent: false, archived: true }, { signal })
+          .list(
+            {
+              limit: ARCHIVED_LIMIT,
+              order: "desc",
+              subagent: false,
+              archived: true,
+            },
+            {
+              signal,
+            },
+          )
           .then((response) => response.data),
       retry: false,
       staleTime: 30_000,
@@ -159,91 +198,86 @@ export function createSessionInbox(options: { archived?: boolean } = {}) {
       select: selectSessions,
     })),
   }))
+  const entries = useMemo(
+    () =>
+      connections
+        .flatMap((item, index) => {
+          const data = item.ctx.data
+          const notification = item.ctx.notification.session
+          const server = ServerConnection.key(item.conn)
 
-  const entries = createMemo(() =>
-    connections()
-      .flatMap((item, index) => {
-        const data = item.ctx.data
-        const notification = item.ctx.notification.session
-        const server = ServerConnection.key(item.conn)
+          // A root session counts as working while any session in its family is busy.
+          const busyRoots = new Set(
+            [...data.session.list().map((session) => session.id), ...data.session.active()].flatMap((id) =>
+              sessionBusy(data, id) ? [data.session.root(id)] : [],
+            ),
+          )
+          const status = (session: SessionInfo, requests: SessionRequests): InboxStatus => {
+            if (requests.permission) return "approval"
+            if (requests.form) return "input"
+            if (busyRoots.has(session.id)) return "working"
+            if (!notification.unread(session.id, session)) return "ready"
+            return session.outcome === "failed" ? "failed" : "done"
+          }
 
-        // A root session counts as working while any session in its family is busy.
-        const busyRoots = new Set(
-          [...data.session.list().map((session) => session.id), ...data.session.active()].flatMap((id) =>
-            sessionBusy(data, id) ? [data.session.root(id)] : [],
-          ),
-        )
+          // A waiting session ages from the request it shows, not from one auto-approve still answers.
+          const since = (value: InboxStatus, session: SessionInfo, requests: SessionRequests) => {
+            if (value === "working") return workingSince(session)
+            if (!inboxBusy(value)) return session.time.idle ?? session.time.updated
+            const request = value === "approval" ? requests.permission : requests.form
+            return (
+              (request && requestTimes[`${server}\0${request.id}`]) ?? workingSince(session) ?? session.time.updated
+            )
+          }
 
-        const status = (session: SessionInfo, requests: SessionRequests): InboxStatus => {
-          if (requests.permission) return "approval"
-
-          if (requests.form) return "input"
-
-          if (busyRoots.has(session.id)) return "working"
-
-          if (!notification.unread(session.id, session)) return "ready"
-
-          return session.outcome === "failed" ? "failed" : "done"
-        }
-
-        // A waiting session ages from the request it shows, not from one auto-approve still answers.
-        const since = (value: InboxStatus, session: SessionInfo, requests: SessionRequests) => {
-          if (value === "working") return workingSince(session)
-
-          if (!inboxBusy(value)) return session.time.idle ?? session.time.updated
-
-          const request = value === "approval" ? requests.permission : requests.form
-
-          return (request && requestTimes[`${server}\0${request.id}`]) ?? workingSince(session) ?? session.time.updated
-        }
-
-        // Locally known sessions come last so live archive and unarchive events win over cached indexes.
-        const sessions = new Map(
-          [
-            ...(queries[index]?.data?.() ?? []),
-            ...(pages[server] ?? []),
-            ...(options.archived ? (archivedQueries[index]?.data?.() ?? []) : []),
-            ...data.session.list(),
-          ].map((session) => [session.id, session] as const),
-        )
-
-        return data.session
-          .apply([...sessions.values()].filter((session) => !session.subagent))
-          .map((session): InboxEntry => {
-            const project = projectSettingsKey(item.ctx.sdk.scope, session.projectID)
-            const requests = sessionRequests(item.ctx, session.id, true, settings.permissions.autoApproves(project))
-            const value = status(session, requests)
-
-            return {
-              key: `${server}\0${session.id}`,
-              conn: item.conn,
-              server,
-              ctx: item.ctx,
-              session,
-              status: value,
-              since: since(value, session, requests),
-            }
-          })
-      })
-      .toSorted((a, b) => b.session.time.updated - a.session.time.updated),
+          // Locally known sessions come last so live archive and unarchive events win over cached indexes.
+          const sessions = new Map(
+            [
+              ...(queries[index]?.data?.() ?? []),
+              ...(pages[server] ?? []),
+              ...(options.archived ? (archivedQueries[index]?.data?.() ?? []) : []),
+              ...data.session.list(),
+            ].map((session) => [session.id, session] as const),
+          )
+          return data.session
+            .apply([...sessions.values()].filter((session) => !session.subagent))
+            .map((session): InboxEntry => {
+              const project = projectSettingsKey(item.ctx.sdk.scope, session.projectID)
+              const requests = sessionRequests(item.ctx, session.id, true, settings.permissions.autoApproves(project))
+              const value = status(session, requests)
+              return {
+                key: `${server}\0${session.id}`,
+                conn: item.conn,
+                server,
+                ctx: item.ctx,
+                session,
+                status: value,
+                since: since(value, session, requests),
+              }
+            })
+        })
+        .toSorted((a, b) => b.session.time.updated - a.session.time.updated),
+    [connections],
   )
-
-  const hasWorking = createMemo(() => entries().some((entry) => entry.status === "working"))
-
-  createEffect(() => {
-    if (!hasWorking()) return
+  const hasWorking = useMemo(() => entries.some((entry) => entry.status === "working"), [entries])
+  useEffect(() => {
+    if (!hasWorking) return
     setClock("second", Date.now())
     const interval = setInterval(() => setClock("second", Date.now()), 1_000)
-
-    onCleanup(() => clearInterval(interval))
-  })
+    useEffect(() => {
+      return () => clearInterval(interval)
+    }, [])
+  }, [hasWorking])
 
   // The index can arrive before the active-session snapshot. Check unfinished runs too so pending requests
   // settle before the first paint.
-  const [requests, setRequests] = createStore<{ checked: Record<string, true> }>({ checked: {} })
-
-  createEffect(() => {
-    entries().forEach((entry) => {
+  const [requests, setRequests] = createStore<{
+    checked: Record<string, true>
+  }>({
+    checked: {},
+  })
+  useEffect(() => {
+    entries.forEach((entry) => {
       if ((entry.status !== "working" && workingSince(entry.session) === undefined) || requests.checked[entry.key])
         return
       void Promise.allSettled([
@@ -251,54 +285,53 @@ export function createSessionInbox(options: { archived?: boolean } = {}) {
         entry.ctx.data.session.form.sync(entry.session.id),
       ]).then(() => setRequests("checked", entry.key, true))
     })
-  })
+  }, [entries])
 
   // Settled once every reachable server answered the index and every working root's requests loaded. A server that
   // never connects or fails its health check does not hold the screen.
   // Once settled it stays settled, so a session starting later never blanks the screen again.
-  const settled = createMemo(
+  const settled = useMemo(
     (previous: boolean) =>
       previous ||
       (servers.hydrated() &&
-        connections().every((item, index) => {
+        connections.every((item, index) => {
           if (!canUseServer(global.servers.health[ServerConnection.key(item.conn)])) return true
-
           return !!queries[index]?.isSuccess || !!queries[index]?.isError
         }) &&
-        entries().every(
+        entries.every(
           (entry) =>
             (entry.status !== "working" && workingSince(entry.session) === undefined) || !!requests.checked[entry.key],
         )),
-    false,
+    [connections, entries],
   )
 
   // Rows are keyed by stable strings so live session updates do not remount them.
-  const byKey = createMemo(() => new Map(entries().map((entry) => [entry.key, entry])))
-
+  const byKey = useMemo(() => new Map(entries.map((entry) => [entry.key, entry])), [entries])
   const selected = (entry: InboxEntry) => {
     const route = layout.route()
-
     if (route.type !== "session" || route.server !== entry.server) return false
-
     return route.sessionId === entry.session.id || entry.ctx.data.session.root(route.sessionId) === entry.session.id
   }
 
   // Git info is not stored on the session, so load it for the rows a view shows and mark each location settled once
   // its load ends.
-  const [vcs, setVcs] = createStore<{ settled: Record<string, true> }>({ settled: {} })
+  const [vcs, setVcs] = createStore<{
+    settled: Record<string, true>
+  }>({
+    settled: {},
+  })
   const queued = new Set<string>()
   const queue: InboxEntry[] = []
-  const drain = { running: false }
-
+  const drain = {
+    running: false,
+  }
   const run = async () => {
     if (drain.running) return
     drain.running = true
-
     while (queue.length) {
       await Promise.all(
         queue.splice(0, BRANCH_BATCH).map((entry) => {
           const location = entry.ctx.data.location
-
           return (location.info(entry.session.location) ? Promise.resolve() : location.syncInfo(entry.session.location))
             .then(() => location.vcs.sync(entry.session.location))
             .catch(() => undefined)
@@ -306,34 +339,33 @@ export function createSessionInbox(options: { archived?: boolean } = {}) {
         }),
       )
     }
-
     drain.running = false
   }
-
   const loadBranches = (list: InboxEntry[]) => {
     list.forEach((entry) => {
       const key = locationKey(entry)
-
       if (queued.has(key)) return
-
       queued.add(key)
       queue.push(entry)
     })
     void run()
   }
-
   const open = (entry: InboxEntry) => {
     const directory = entry.ctx.projects.forSession(entry.session)?.worktree ?? entry.session.location.directory
     void entry.ctx.data.session.message.sync(entry.session.id).catch((error) => {
       if (isSessionNotFoundError(error)) forget(entry.conn, entry.session.id)
     })
     void startTransition(() => {
-      tabs.select(tabs.addSessionTab({ server: entry.server, sessionId: entry.session.id }))
+      tabs.select(
+        tabs.addSessionTab({
+          server: entry.server,
+          sessionId: entry.session.id,
+        }),
+      )
       entry.ctx.data.session.remember(entry.session)
       entry.ctx.projects.touch(directory)
     })
   }
-
   const requestFailed = (cause: unknown) =>
     showToast({
       title: language.t("common.requestFailed"),
@@ -342,8 +374,13 @@ export function createSessionInbox(options: { archived?: boolean } = {}) {
 
   // Move the session between the cached indexes so it changes section before either refetches.
   const move = (entry: InboxEntry, archivedAt: number | undefined) => {
-    const session = { ...entry.session, time: { ...entry.session.time, archived: archivedAt } }
-
+    const session = {
+      ...entry.session,
+      time: {
+        ...entry.session.time,
+        archived: archivedAt,
+      },
+    }
     forget(entry.conn, entry.session.id)
     queryClient.setQueryData<SessionInfo[]>(
       [archivedAt === undefined ? "inbox-sessions" : "inbox-archived-sessions", entry.conn],
@@ -351,21 +388,22 @@ export function createSessionInbox(options: { archived?: boolean } = {}) {
     )
     // Home keeps its own index, so archiving from any other list has to prune it and unarchiving has to reload the
     // page that archiving took the session out of.
-    void queryClient.invalidateQueries({ queryKey: ["home-sessions", entry.conn], exact: true })
+    void queryClient.invalidateQueries({
+      queryKey: ["home-sessions", entry.conn],
+      exact: true,
+    })
   }
 
   // The pending request anywhere in the session's family, for views that answer it inline.
   const family = (entry: InboxEntry) =>
     [...new Set([entry.session.id, ...entry.ctx.data.session.family(entry.session.id)])].flatMap((id) => {
       const info = entry.ctx.data.session.get(id)
-
       return info ? [info] : []
     })
 
   // The index loads one page at a time; a list that scrolls past what is loaded asks for the next one.
   const loadMore = (server?: ServerConnection.Key) => {
-    const targets = connections().filter((item) => !server || ServerConnection.key(item.conn) === server)
-
+    const targets = connections.filter((item) => !server || ServerConnection.key(item.conn) === server)
     return Promise.allSettled(
       targets.map(async (item) => {
         const key = ServerConnection.key(item.conn)
@@ -373,28 +411,27 @@ export function createSessionInbox(options: { archived?: boolean } = {}) {
 
         // A failed page keeps its cursor, so the next scroll retries it instead of skipping the rest.
         if (!cursor || paging.loading[key]) return
-
         setPaging("loading", key, true)
-
         const response = await item.ctx.sdk.api.session
-          .list({ limit: INDEX_LIMIT, order: "desc", subagent: false, cursor })
+          .list({
+            limit: INDEX_LIMIT,
+            order: "desc",
+            subagent: false,
+            cursor,
+          })
           .catch(() => undefined)
-
         setPaging("loading", key, false)
-
         if (!response) return
-
         setPages(key, (current) => mergeSessions(current ?? [], parseHomeSessionIndex(response.data)))
         setPaging("cursor", key, response.cursor?.next ?? undefined)
       }),
     )
   }
-
   return {
     now: (status: InboxStatus) => (status === "working" ? clock.second : clock.minute),
     entries,
     /** The first load has not settled: lists would still move or claim nothing needs you. */
-    loading: () => !settled(),
+    loading: () => !settled,
     /** Appends the next page for every visible server, or only the one asked for. */
     loadMore,
     /** Whether any server still has a page after the ones already loaded. */
@@ -413,11 +450,14 @@ export function createSessionInbox(options: { archived?: boolean } = {}) {
     form: (entry: InboxEntry) => sessionFormRequest(family(entry), entry.ctx.data.session.form.list, entry.session.id),
     decide: (entry: InboxEntry, decision: "once" | "always" | "reject") => {
       const request = sessionPermissionRequest(family(entry), entry.ctx.data.session.permission.list, entry.session.id)
-
       if (!request) return
       // The data store's reply drops the request at once, so the row leaves Needs you without waiting for an event.
       void entry.ctx.data.session.permission
-        .reply({ sessionID: request.sessionID, requestID: request.id, decision })
+        .reply({
+          sessionID: request.sessionID,
+          requestID: request.id,
+          decision,
+        })
         .catch(requestFailed)
     },
     // Marking viewed reads the loaded session, and rows from the index usually are not loaded, so load it first.
@@ -427,7 +467,10 @@ export function createSessionInbox(options: { archived?: boolean } = {}) {
     },
     archive: (entry: InboxEntry) =>
       entry.ctx.sdk.api.session
-        .update({ sessionID: entry.session.id, archived: true })
+        .update({
+          sessionID: entry.session.id,
+          archived: true,
+        })
         .then(() => {
           move(entry, Date.now())
           notifySessionTabsRemoved({
@@ -439,25 +482,39 @@ export function createSessionInbox(options: { archived?: boolean } = {}) {
         .catch(requestFailed),
     unarchive: (entry: InboxEntry) =>
       entry.ctx.sdk.api.session
-        .update({ sessionID: entry.session.id, archived: false })
+        .update({
+          sessionID: entry.session.id,
+          archived: false,
+        })
         .then(() => move(entry, undefined))
         .catch(requestFailed),
     // Dragging a row into another project folder moves the session to that project's directory.
-    relocate: (entry: InboxEntry, target: { directory: string; projectID?: string }) =>
+    relocate: (
+      entry: InboxEntry,
+      target: {
+        directory: string
+        projectID?: string
+      },
+    ) =>
       entry.ctx.sdk.api.session
-        .move({ sessionID: entry.session.id, directory: target.directory })
+        .move({
+          sessionID: entry.session.id,
+          directory: target.directory,
+        })
         .then(() => {
           const patch = (sessions?: SessionInfo[]) =>
             sessions?.map((item) =>
               item.id === entry.session.id
                 ? {
                     ...item,
-                    location: { ...item.location, directory: target.directory },
+                    location: {
+                      ...item.location,
+                      directory: target.directory,
+                    },
                     projectID: target.projectID ?? item.projectID,
                   }
                 : item,
             )
-
           queryClient.setQueryData<SessionInfo[]>(["inbox-sessions", entry.conn], patch)
           queryClient.setQueryData<SessionInfo[]>(["inbox-archived-sessions", entry.conn], patch)
         })
@@ -469,7 +526,6 @@ export function createSessionInbox(options: { archived?: boolean } = {}) {
         ),
     remove: (entry: InboxEntry) => {
       const ids = sessionTreeIDs(entry.ctx.data.session.list(), entry.session.id)
-
       return entry.ctx.data.session
         .remove(entry.session.id)
         .then(() => {
@@ -489,23 +545,17 @@ export function createSessionInbox(options: { archived?: boolean } = {}) {
     },
   }
 }
-
 export type SessionInbox = ReturnType<typeof createSessionInbox>
-
 export function inboxArchived(entry: InboxEntry) {
   return entry.session.time.archived !== undefined
 }
-
 export function inboxBusy(status: InboxStatus) {
   return status === "working" || status === "approval" || status === "input"
 }
-
 function locationKey(entry: InboxEntry) {
   return `${entry.server}\0${pathKey(entry.session.location.directory)}`
 }
-
 export function inboxInWorktree(entry: InboxEntry) {
   const root = entry.ctx.projects.forSession(entry.session)?.worktree
-
   return !!root && pathKey(root) !== pathKey(entry.session.location.directory)
 }

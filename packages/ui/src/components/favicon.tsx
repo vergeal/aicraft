@@ -1,5 +1,4 @@
-import { Link, Meta } from "@solidjs/meta"
-
+/** @jsxImportSource react */
 export const Favicon = () => {
   return (
     <>

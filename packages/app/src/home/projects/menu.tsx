@@ -1,12 +1,10 @@
-import { For } from "solid-js"
+/** @jsxImportSource react */
 import { Project } from "@aicraft/schema/project"
-import { Menu } from "@aicraft/ui/menu"
 import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
 import type { ServerConnection } from "@/runtime/server/registry"
 import type { LocalProject } from "@/shell/state/layout"
 import { fileManagerApp } from "./file-manager"
-
 export type HomeProjectMenuItem = {
   id: string
   label: string
@@ -34,7 +32,6 @@ export function projectMenuItems(props: {
 }) {
   const language = useLanguage()
   const platform = usePlatform()
-
   return (): HomeProjectMenuItem[] => [
     {
       id: "new-session",
@@ -89,20 +86,14 @@ export function projectMenuItems(props: {
       : []),
   ]
 }
-
 export function ProjectMenuItems(props: Parameters<typeof projectMenuItems>[0]) {
   const items = projectMenuItems(props)
-
-  return (
-    <For each={items()}>
-      {(item) => (
-        <>
-          {item.separated ? <Menu.Separator /> : null}
-          <Menu.Item disabled={item.disabled} onSelect={item.onSelect}>
-            {item.label}
-          </Menu.Item>
-        </>
-      )}
-    </For>
-  )
+  return items().map((item) => (
+    <>
+      {item.separated ? <Menu.Separator /> : null}
+      <Menu.Item disabled={item.disabled} onSelect={item.onSelect}>
+        {item.label}
+      </Menu.Item>
+    </>
+  ))
 }

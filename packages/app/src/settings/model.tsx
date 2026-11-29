@@ -1,6 +1,5 @@
-import { produce, reconcile } from "solid-js/store"
-import { createEffect, createMemo } from "solid-js"
-import { createMediaQuery } from "@solid-primitives/media"
+/** @jsxImportSource react */
+import { useEffect, useMemo } from "react"
 import { Effect, Option, Predicate, Schema, SchemaGetter } from "effect"
 import { createSimpleContext } from "@aicraft/ui/context"
 import { setNewIcons } from "@aicraft/ui/icon"
@@ -8,29 +7,17 @@ import { timelinePresets, type TimelineCategory } from "@aicraft/session-ui/time
 import { persisted } from "@/runtime/persistence/storage"
 import { Persistence } from "@/runtime/persistence/schema"
 import { ScopedKey, type ServerScope } from "@/runtime/server/scope"
-
 export type Settings = typeof settingsSchema.Type
-
 export type WorkspaceDefaultDestination = Settings["workspaces"]["defaultDestination"]
-
 export type FollowUpBehavior = Settings["general"]["followUpBehavior"]
-
 export type TranscriptViewMode = Settings["general"]["transcriptView"]
-
 export type CollapseTiming = Settings["general"]["collapseTiming"]
-
 export type FoldedReplies = Settings["general"]["foldedReplies"]
-
 export type BackgroundActivity = Settings["general"]["backgroundActivity"]
-
 export type TimelineWidth = Settings["general"]["timelineWidth"]
-
 export type TabLayout = Settings["appearance"]["tabLayout"]
-
 export type ReduceMotion = Settings["appearance"]["reduceMotion"]
-
 export type NotificationSettings = Settings["notifications"]
-
 export type SoundSettings = Settings["sounds"]
 
 // Names a project for per-project settings: project IDs are only unique within one server.
@@ -76,41 +63,41 @@ const genericFamilies = new Set([
 export function normalizeFontFamily(value: string) {
   return value
     .split(",")
-    .map((name) => name.replace(/["'\\<>\u0000-\u001f\u007f]/gu, "").replace(/\s+/gu, " ").trim())
+    .map((name) =>
+      name
+        .replace(/["'\\<>\u0000-\u001f\u007f]/gu, "")
+        .replace(/\s+/gu, " ")
+        .trim(),
+    )
     .filter((name) => name !== "")
     .map((name) => (genericFamilies.has(name.toLowerCase()) ? name : `"${name}"`))
     .join(", ")
 }
-
 function stack(font: string | undefined, base: string) {
   const list = normalizeFontFamily(font ?? "")
 
   // `system-ui` was the picker's "System" sentinel: an empty override, not a requested face.
   if (list === "" || list === "system-ui") return base
-
   return `${list}, ${base}`
 }
-
 export function monoFontFamily(font: string | undefined) {
   return stack(font, codeFamily)
 }
-
 export function sansFontFamily(font: string | undefined) {
   return stack(font, uiFamily)
 }
-
 export function terminalFontFamily(font: string | undefined) {
   return stack(font, terminalFamily)
 }
-
 const placementSchema = Schema.Literals(["separate", "grouped", "hidden"])
-
 const detailsSchema = Schema.Literals(["collapsed", "expanded"])
-
-const activitySchema = Persistence.struct({ placement: placementSchema, details: detailsSchema })
-
-const placementOnlySchema = Persistence.struct({ placement: placementSchema })
-
+const activitySchema = Persistence.struct({
+  placement: placementSchema,
+  details: detailsSchema,
+})
+const placementOnlySchema = Persistence.struct({
+  placement: placementSchema,
+})
 const generalSchema = Persistence.struct({
   // Retired preferences without readers; kept so stored values still decode and round-trip.
   autoSave: Persistence.optional(Schema.Boolean),
@@ -148,7 +135,6 @@ const generalSchema = Persistence.struct({
   collapseTiming: Schema.Literals(["completion", "next-input"]),
   foldedReplies: Schema.Literals(["all", "final"]),
 })
-
 const appearanceSchema = Persistence.struct({
   fontSize: Schema.Number,
   mono: Schema.String,
@@ -162,7 +148,6 @@ const appearanceSchema = Persistence.struct({
   // "always" and "never" replaced the old "on" and "off", which `settingsPersistence` still reads.
   reduceMotion: Schema.Literals(["system", "always", "never"]),
 })
-
 const permissionsSchema = Persistence.struct({
   // The default for every project.
   autoApprove: Schema.Boolean,
@@ -171,18 +156,15 @@ const permissionsSchema = Persistence.struct({
     Schema.Boolean.pipe(Schema.catchDecoding(() => Effect.succeed(Option.none()))),
   ),
 })
-
 const workspacesSchema = Persistence.struct({
   defaultDestination: Schema.Literals(["local", "new"]),
 })
-
 const notificationsSchema = Persistence.struct({
   agent: Schema.Boolean,
   permissions: Schema.Boolean,
   questions: Schema.Boolean,
   errors: Schema.Boolean,
 })
-
 const soundsSchema = Persistence.struct({
   agentEnabled: Schema.Boolean,
   agent: Schema.String,
@@ -193,12 +175,14 @@ const soundsSchema = Persistence.struct({
   errorsEnabled: Schema.Boolean,
   errors: Schema.String,
 })
-
 export const settingsSchema = Persistence.struct({
   general: generalSchema,
   // Owned by the details plugin, which copies it out once; kept so settings rewrites cannot drop it first.
   sessionSummary: Schema.optional(
-    Persistence.struct({ projectExpanded: Schema.Boolean, serverExpanded: Schema.Boolean }),
+    Persistence.struct({
+      projectExpanded: Schema.Boolean,
+      serverExpanded: Schema.Boolean,
+    }),
   ),
   appearance: appearanceSchema,
   keybinds: Persistence.record(Schema.String.pipe(Schema.catchDecoding(() => Effect.succeed(Option.none())))),
@@ -207,7 +191,6 @@ export const settingsSchema = Persistence.struct({
   notifications: notificationsSchema,
   sounds: soundsSchema,
 })
-
 function storedTimelineCategory(category: TimelineCategory) {
   return Persistence.optional(
     Schema.Union([
@@ -220,7 +203,6 @@ function storedTimelineCategory(category: TimelineCategory) {
       Schema.decode({
         decode: SchemaGetter.transform((value) => {
           if (!Predicate.isString(value)) return value
-
           return {
             placement:
               value === "hidden"
@@ -242,11 +224,9 @@ function storedTimelineCategory(category: TimelineCategory) {
     ),
   )
 }
-
 function legacyTimelineActivity(value: boolean | "hidden" | "compact" | "full" | null | undefined) {
   if (value === undefined || value === null) return
   const expanded = value === true || value === "full"
-
   return {
     placement: value === "hidden" ? "hidden" : expanded ? "separate" : "grouped",
     details: expanded ? "expanded" : "collapsed",
@@ -257,12 +237,9 @@ function legacyTimelineActivity(value: boolean | "hidden" | "compact" | "full" |
 // oxlint-disable-next-line anti-slop/no-unknown-parameters -- a migration reads any persisted value; unrecognized ones pass through untouched
 function legacyReduceMotion(value: unknown) {
   if (value === "on") return "always"
-
   if (value === "off") return "never"
-
   return value
 }
-
 export const settingsPersistence = Persistence.migrate(
   settingsSchema,
   Persistence.legacy({
@@ -294,7 +271,6 @@ export const settingsPersistence = Persistence.migrate(
       decode: SchemaGetter.transform((value) => {
         const general = value.general
         const appearance = value.appearance
-
         const mapped = Predicate.isObject(appearance)
           ? {
               ...appearance,
@@ -303,11 +279,11 @@ export const settingsPersistence = Persistence.migrate(
               reduceMotion: legacyReduceMotion(appearance.reduceMotion),
             }
           : appearance
-
-        const base = { ...value, appearance: mapped }
-
+        const base = {
+          ...value,
+          appearance: mapped,
+        }
         if (!general || general.timelineDetail !== undefined) return base
-
         return {
           ...base,
           general: {
@@ -326,11 +302,12 @@ export const settingsPersistence = Persistence.migrate(
     }),
   ),
 )
-
 export const defaultSettings: Settings = {
   general: {
     // The settings page no longer offers timeline detail presets; the timeline ships text only.
-    timelineDetail: { ...timelinePresets.find((preset) => preset.id === "text-only")!.value },
+    timelineDetail: {
+      ...timelinePresets.find((preset) => preset.id === "text-only")!.value,
+    },
     showCustomAgents: false,
     showTurnDiffs: false,
     backgroundActivity: "left",
@@ -344,11 +321,28 @@ export const defaultSettings: Settings = {
     collapseTiming: "completion",
     foldedReplies: "final",
   },
-  appearance: { fontSize: 14, mono: "", sans: "", terminal: "", tabLayout: "horizontal", reduceMotion: "system" },
+  appearance: {
+    fontSize: 14,
+    mono: "",
+    sans: "",
+    terminal: "",
+    tabLayout: "horizontal",
+    reduceMotion: "system",
+  },
   keybinds: {},
-  permissions: { autoApprove: false, autoApproveProjects: {} },
-  workspaces: { defaultDestination: "local" },
-  notifications: { agent: false, permissions: true, questions: true, errors: false },
+  permissions: {
+    autoApprove: false,
+    autoApproveProjects: {},
+  },
+  workspaces: {
+    defaultDestination: "local",
+  },
+  notifications: {
+    agent: false,
+    permissions: true,
+    questions: true,
+    errors: false,
+  },
   sounds: {
     agentEnabled: true,
     agent: "staplebops-01",
@@ -360,30 +354,31 @@ export const defaultSettings: Settings = {
     errors: "nope-03",
   },
 }
-
 function withFallback<T>(read: () => T | undefined, fallback: T) {
-  return createMemo(() => read() ?? fallback)
+  return useMemo(() => read() ?? fallback, [])
 }
 
 /** The desktop renderer exposes `window.electron`; the web build never does. */
 function isDesktopRuntime() {
   return typeof window !== "undefined" && "electron" in window
 }
-
 export const { use: useSettings, provider: SettingsProvider } = createSimpleContext({
   name: "Settings",
   gate: false,
   init: () => {
-    const [store, setStore, , ready] = persisted({ key: "settings.v3" }, settingsPersistence, defaultSettings)
-
+    const [store, setStore, , ready] = persisted(
+      {
+        key: "settings.v3",
+      },
+      settingsPersistence,
+      defaultSettings,
+    )
     const showCustomAgents = withFallback(
       () => store.general?.showCustomAgents,
       defaultSettings.general.showCustomAgents,
     )
-
     const fontSize = withFallback(() => store.appearance?.fontSize, defaultSettings.appearance.fontSize)
-
-    createEffect(() => {
+    useEffect(() => {
       if (typeof document === "undefined") return
       const root = document.documentElement
       root.style.setProperty("--font-family-mono", monoFontFamily(store.appearance?.mono))
@@ -396,29 +391,25 @@ export const { use: useSettings, provider: SettingsProvider } = createSimpleCont
       root.style.setProperty("--font-size-large", "18px")
       root.style.setProperty("--font-size-x-large", "20px")
       root.style.setProperty("--content-font-size", px(14))
-    })
-
+    }, [])
     const newIcons = withFallback(() => store.general?.newIcons, defaultSettings.general.newIcons)
-    createEffect(() => setNewIcons(newIcons()))
-
+    useEffect(() => setNewIcons(newIcons()), [])
     const reduceMotion = withFallback(() => store.appearance?.reduceMotion, defaultSettings.appearance.reduceMotion)
     const systemReducedMotion = createMediaQuery("(prefers-reduced-motion: reduce)")
 
     // Motion styles key off this attribute instead of the media query so the setting can override the system.
-    createEffect(() => {
+    useEffect(() => {
       if (typeof document === "undefined") return
       const reduce = reduceMotion() === "system" ? systemReducedMotion() : reduceMotion() === "always"
       document.documentElement.dataset.motion = reduce ? "reduce" : "full"
-    })
-
+    }, [])
     const timelineWidth = withFallback(() => store.general?.timelineWidth, defaultSettings.general.timelineWidth)
 
     // The session column's width token keys off this attribute, so every surface sharing it follows the setting.
-    createEffect(() => {
+    useEffect(() => {
       if (typeof document === "undefined") return
       document.documentElement.dataset.timelineWidth = timelineWidth()
-    })
-
+    }, [])
     const autoApproveDefault = withFallback(
       () => store.permissions?.autoApprove,
       defaultSettings.permissions.autoApprove,
@@ -427,7 +418,6 @@ export const { use: useSettings, provider: SettingsProvider } = createSimpleCont
     // A project's explicit choice, or undefined when it uses the default.
     const autoApproveOverride = (project: ScopedKey | undefined) =>
       project ? store.permissions?.autoApproveProjects?.[project] : undefined
-
     return {
       ready,
       get current() {
@@ -541,8 +531,9 @@ export const { use: useSettings, provider: SettingsProvider } = createSimpleCont
         autoApproveOverride,
         // Undefined makes the project use the default again.
         setAutoApproveOverride(project: ScopedKey, value: boolean | undefined) {
-          const projects = { ...store.permissions?.autoApproveProjects }
-
+          const projects = {
+            ...store.permissions?.autoApproveProjects,
+          }
           if (value === undefined) delete projects[project]
           else projects[project] = value
           setStore("permissions", "autoApproveProjects", reconcile(projects))
@@ -553,7 +544,6 @@ export const { use: useSettings, provider: SettingsProvider } = createSimpleCont
         autoApprovesOnServer(scope: ServerScope) {
           if (autoApproveDefault()) return true
           const prefix = ScopedKey.prefix(scope)
-
           return Object.entries(store.permissions?.autoApproveProjects ?? {}).some(
             ([key, value]) => value && key.startsWith(prefix),
           )

@@ -1,25 +1,24 @@
+/** @jsxImportSource react */
 import type { Config, Path } from "@/runtime/server/types"
 import type { LocationGetInput, LocationGetOutput, ProjectListOutput } from "@aicraft/client/promise"
 import { retry } from "@aicraft/util/retry"
-import type { SetStoreFunction } from "solid-js/store"
 import type { GlobalStore } from "./types"
 import { normalizeProjectInfo } from "./utils"
-import { QueryClient, queryOptions } from "@tanstack/solid-query"
+import { QueryClient, queryOptions } from "@tanstack/react-query"
 import type { ServerScope } from "@/runtime/server/scope"
 import { withWorktreeInventory, worktreeInventoryKey } from "@/workspaces/inventory"
-
 export const loadGlobalConfigQuery = (scope: ServerScope) =>
   queryOptions({
     queryKey: [scope, "config"],
     // TODO: Restore config loading when the V2 client exposes a config API.
     queryFn: async (): Promise<Config> => ({}),
   })
-
 type ProjectApi = {
   readonly list: () => Promise<ProjectListOutput>
 }
-
-type LocationApi = { readonly get: (input?: LocationGetInput) => Promise<LocationGetOutput> }
+type LocationApi = {
+  readonly get: (input?: LocationGetInput) => Promise<LocationGetOutput>
+}
 
 // Metadata only, in the server's order (most recently active first). Worktree inventories load per project when a
 // view shows it (see workspaces/inventory).
@@ -33,7 +32,6 @@ export const loadProjectsQuery = (scope: ServerScope, projects: ProjectApi) =>
           .then((items) => items.flatMap((project) => (project?.id ? [normalizeProjectInfo(project)] : []))),
       ),
   })
-
 export function loadProjects(input: {
   scope: ServerScope
   project: ProjectApi
@@ -49,7 +47,6 @@ export function loadProjects(input: {
     ),
   )
 }
-
 export async function bootstrapGlobal(input: {
   serverAPI: {
     readonly location: LocationApi
@@ -72,25 +69,31 @@ export async function bootstrapGlobal(input: {
     }),
   ])
 }
-
 export function inferHomeDirectory(path: string) {
   const normalized = path.replaceAll("\\", "/")
   const match = /^(\/Users\/[^/]+|\/home\/[^/]+|\/root|[A-Za-z]:\/Users\/[^/]+)(?=\/|$)/.exec(normalized)
-
   if (!match) return ""
-
   return path.includes("\\") ? match[1]!.replaceAll("/", "\\") : match[1]!
 }
-
 export const loadPathQuery = (scope: ServerScope, directory: string | null, api: LocationApi) =>
   queryOptions<Path>({
     queryKey: [scope, directory, "path"],
     queryFn: () =>
-      api.get(directory ? { location: { directory } } : undefined).then((location) => ({
-        state: "",
-        config: "",
-        worktree: location.project.directory,
-        directory: location.directory,
-        home: inferHomeDirectory(location.directory) || inferHomeDirectory(location.project.directory),
-      })),
+      api
+        .get(
+          directory
+            ? {
+                location: {
+                  directory,
+                },
+              }
+            : undefined,
+        )
+        .then((location) => ({
+          state: "",
+          config: "",
+          worktree: location.project.directory,
+          directory: location.directory,
+          home: inferHomeDirectory(location.directory) || inferHomeDirectory(location.project.directory),
+        })),
   })

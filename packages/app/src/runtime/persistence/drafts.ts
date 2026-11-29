@@ -1,11 +1,13 @@
-import type { AsyncStorage } from "@solid-primitives/storage"
+/** @jsxImportSource react */
 import { Option, Schema } from "effect"
 import { mediaHashFromUri } from "@/runtime/server/media"
 
 /* oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-unknown-returns, anti-slop/no-runtime-typeof, anti-slop/no-unsafe-dictionary-type, anti-slop/require-safety-comment-for-type-assertion, anti-slop/no-known-value-widening -- the store walks opaque persisted JSON in every shape earlier releases wrote, and IndexedDB hands back untyped values */
 
-export type BlobReference = { id: string; url: string }
-
+export type BlobReference = {
+  id: string
+  url: string
+}
 type Driver = {
   get(key: string): Promise<string | null>
   /**
@@ -18,7 +20,6 @@ type Driver = {
   putBlob(blob: Blob): Promise<string>
   getBlob(id: string): Promise<Blob | null>
 }
-
 export type DraftStore = AsyncStorage & {
   putBlob(blob: Blob): Promise<BlobReference>
   /** Persist an already-encoded document without re-parsing its serialized form. */
@@ -28,9 +29,7 @@ export type DraftStore = AsyncStorage & {
 // Strings at least this long leave the document as fixed-size content-addressed chunks. Typing
 // after a large paste changes only the final chunk, so a save uploads one chunk, not the paste.
 export const draftTextThreshold = 16 * 1024
-
 export const draftTextChunk = 64 * 1024
-
 const textCacheLimit = 64
 
 // Decoded image bytes the renderer pins through object URLs. Every consumer of a `blob.url` is a
@@ -39,9 +38,11 @@ const textCacheLimit = 64
 // a discarded duplicate paste) the URL is revoked after this grace, which covers the persist delay
 // between a paste and the save that references it, and the submit → history handoff.
 export const retainedBlobGrace = 30_000
-
-type Retained = { blob: Blob; url: string; release: ReturnType<typeof setTimeout> | undefined }
-
+type Retained = {
+  blob: Blob
+  url: string
+  release: ReturnType<typeof setTimeout> | undefined
+}
 const retained = new Map<string, Retained>()
 
 // Document keys that reference each image id; an id with no keys is released after the grace.
@@ -55,35 +56,25 @@ const aliases = new Map<string, string>()
 // that renders or sends an image resolves its URL through here, so a history full of large
 // attachments costs nothing at startup.
 type MediaBlobLoader = (uri: string) => Promise<string | undefined>
-
 let loader: ((id: string) => Promise<string | undefined>) | undefined
-
 const mediaLoaders = new Map<string, MediaBlobLoader>()
-
 export function setMediaBlobLoader(key: string, next: MediaBlobLoader | undefined) {
   mediaLoaders.delete(key)
-
   if (next) mediaLoaders.set(key, next)
 }
-
 async function loadMediaBlobUrl(uri: string, serverKey?: string) {
   if (serverKey) {
     const keyed = mediaLoaders.get(serverKey)
-
     if (keyed) {
       const url = await keyed(uri).catch(() => undefined)
-
       if (url) return url
     }
   }
-
   for (const [key, candidate] of [...mediaLoaders.entries()].reverse()) {
     if (key === serverKey) continue
     const url = await candidate(uri).catch(() => undefined)
-
     if (url) return url
   }
-
   return undefined
 }
 
@@ -91,9 +82,7 @@ async function loadMediaBlobUrl(uri: string, serverKey?: string) {
 // fetchable itself. Undefined once no server can serve it (swept, offline, or the flag is off).
 async function loadMediaBlob(uri: string, serverKey?: string) {
   const url = await loadMediaBlobUrl(uri, serverKey).catch(() => undefined)
-
   if (!url) return undefined
-
   return fetch(url).then(
     (response) => (response.ok ? response.blob() : undefined),
     () => undefined,
@@ -104,25 +93,22 @@ async function loadMediaBlob(uri: string, serverKey?: string) {
 export function resolveBlobUrl(blob: { id: string; url?: string; server?: string }) {
   if (blob.url && !mediaHashFromUri(blob.url)) return Promise.resolve(blob.url)
   const existing = retained.get(aliases.get(blob.id) ?? blob.id)
-
   if (existing) return Promise.resolve(existing.url)
-
   if (mediaHashFromUri(blob.id)) return loadMediaBlobUrl(blob.id, blob.server)
-
   if (blob.url) return Promise.resolve(blob.url)
-
   return loader?.(blob.id) ?? Promise.resolve(undefined)
 }
-
 function blobUrl(id: string, blob: Blob, grace?: number) {
   const existing = retained.get(id)
-
   if (existing) return existing.url
   const url = URL.createObjectURL(blob)
   // Without a grace the image has no store to reference it from and stays for the page's lifetime.
   const release = grace === undefined || refs.get(id)?.size ? undefined : setTimeout(() => revoke(id), grace)
-  retained.set(id, { blob, url, release })
-
+  retained.set(id, {
+    blob,
+    url,
+    release,
+  })
   return url
 }
 
@@ -133,29 +119,23 @@ function retain(key: string, ids: ReadonlySet<string>, grace: number) {
     if (ids.has(id) || !keys.delete(key) || keys.size) continue
     refs.delete(id)
     const entry = retained.get(id)
-
     if (entry) entry.release = setTimeout(() => revoke(id), grace)
   }
-
   for (const id of ids) {
     const keys = refs.get(id) ?? new Set<string>()
     keys.add(key)
     refs.set(id, keys)
     const entry = retained.get(id)
-
     if (!entry) continue
     clearTimeout(entry.release)
     entry.release = undefined
   }
 }
-
 function revoke(id: string) {
   const entry = retained.get(id)
-
   if (!entry) return
   URL.revokeObjectURL(entry.url)
   retained.delete(id)
-
   for (const [from, to] of aliases) if (to === id) aliases.delete(from)
 }
 
@@ -163,74 +143,63 @@ function revoke(id: string) {
 function imageIDs(value: unknown, into = new Set<string>()): Set<string> {
   if (Array.isArray(value)) {
     value.forEach((entry) => imageIDs(entry, into))
-
     return into
   }
-
   if (!value || typeof value !== "object") return into
   const item = value as Record<string, unknown>
   const blob = item.blob
-
   if (blob && typeof blob === "object" && !("kind" in blob)) {
     const id = (blob as Record<string, unknown>).id
-
     if (typeof id === "string") into.add(id)
-
     return into
   }
-
   Object.values(item).forEach((entry) => imageIDs(entry, into))
-
   return into
 }
-
 async function blobID(blob: Blob) {
   const bytes = crypto.subtle
     ? new Uint8Array(await crypto.subtle.digest("SHA-256", await blob.arrayBuffer()))
     : crypto.getRandomValues(new Uint8Array(16))
-
   const id = Array.from(bytes)
     .map((byte) => byte.toString(16).padStart(2, "0"))
     .join("")
-
   return id
 }
-
 export async function createBlobReference(blob: Blob): Promise<BlobReference> {
   const id = await blobID(blob)
-
-  return { id, url: blobUrl(id, blob) }
+  return {
+    id,
+    url: blobUrl(id, blob),
+  }
 }
-
-export function createDraftStore(driver: Driver, options: { grace?: number } = {}): DraftStore {
+export function createDraftStore(
+  driver: Driver,
+  options: {
+    grace?: number
+  } = {},
+): DraftStore {
   const grace = options.grace ?? retainedBlobGrace
   const versions = new Map<string, number>()
   const loading = new Map<string, Promise<string | undefined>>()
-
   const loadBlobUrl = (id: string) => {
     const existing = retained.get(id)
-
     if (existing) return Promise.resolve(existing.url)
     const pending = loading.get(id)
-
     if (pending) return pending
-
     const next = driver
       .getBlob(id)
       .then((blob) => (blob ? blobUrl(id, blob, grace) : undefined))
       .finally(() => loading.delete(id))
-
     loading.set(id, next)
-
     return next
   }
-
   loader = loadBlobUrl
-
   const putBlob = async (blob: Blob) => {
     const id = await driver.putBlob(blob)
-
-    return { id, url: blobUrl(id, blob, grace) }
+    return {
+      id,
+      url: blobUrl(id, blob, grace),
+    }
   }
 
   // Keyed by chunk content so unchanged chunks are never hashed or sent again while the draft is
@@ -238,20 +207,15 @@ export function createDraftStore(driver: Driver, options: { grace?: number } = {
   // the store has since collected the blob: the write reports it missing and it is uploaded again.
   const chunkIds = new Map<string, Promise<string>>()
   const chunks = new Map<string, string>()
-
   const remember = <V>(cache: Map<string, V>, key: string, value: V) => {
     cache.set(key, value)
-
     if (cache.size > textCacheLimit) cache.delete(cache.keys().next().value!)
-
     return value
   }
-
   const upload = (chunk: string) => {
     const id = driver.putBlob(new Blob([chunk])).then(
       (id) => {
         remember(chunks, id, chunk)
-
         return id
       },
       (error: unknown) => {
@@ -260,15 +224,11 @@ export function createDraftStore(driver: Driver, options: { grace?: number } = {
         throw error
       },
     )
-
     return remember(chunkIds, chunk, id)
   }
-
   const externalize = (text: string) => Promise.all(split(text).map((chunk) => chunkIds.get(chunk) ?? upload(chunk)))
-
   const loadChunk = async (id: string) => {
     const cached = chunks.get(id)
-
     if (cached !== undefined) return cached
     const blob = await driver.getBlob(id)
 
@@ -278,44 +238,62 @@ export function createDraftStore(driver: Driver, options: { grace?: number } = {
 
   // `sources` collects, for every blob id the encoded document references, a way to produce its
   // bytes again: the chunk text itself, or the image Blob (or object URL) the reference carries.
-  type Sources = Map<string, { blob: () => Promise<Blob>; chunk?: string }>
-
+  type Sources = Map<
+    string,
+    {
+      blob: () => Promise<Blob>
+      chunk?: string
+    }
+  >
   const encode = async (value: unknown, sources: Sources): Promise<unknown> => {
     if (typeof value === "string" && value.length >= draftTextThreshold) {
       const pieces = split(value)
       const ids = await externalize(value)
       ids.forEach((id, index) =>
-        sources.set(id, { blob: async () => new Blob([pieces[index]!]), chunk: pieces[index] }),
+        sources.set(id, {
+          blob: async () => new Blob([pieces[index]!]),
+          chunk: pieces[index],
+        }),
       )
-
-      return { blob: { kind: "text", ids } }
+      return {
+        blob: {
+          kind: "text",
+          ids,
+        },
+      }
     }
-
     if (Array.isArray(value)) return Promise.all(value.map((entry) => encode(entry, sources)))
-
     if (!value || typeof value !== "object") return value
     const item = value as Record<string, unknown>
-
     if (item.type === "image" && typeof item.dataUrl === "string") {
       const blob = await fetch(item.dataUrl).then((response) => response.blob())
       const { dataUrl: _, ...rest } = item
       const id = await driver.putBlob(blob)
-      sources.set(id, { blob: async () => blob })
-
-      return { ...rest, blob: { id } }
+      sources.set(id, {
+        blob: async () => blob,
+      })
+      return {
+        ...rest,
+        blob: {
+          id,
+        },
+      }
     }
-
     if ("blob" in item && item.blob && typeof item.blob === "object") {
       const blob = item.blob as Record<string, unknown>
-
       if (blob.kind === "text") return item
-
       if (typeof blob.id === "string" && blob.id.startsWith("data:")) {
         const data = await fetch(blob.id).then((response) => response.blob())
         const id = await driver.putBlob(data)
-        sources.set(id, { blob: async () => data })
-
-        return { ...item, blob: { id } }
+        sources.set(id, {
+          blob: async () => data,
+        })
+        return {
+          ...item,
+          blob: {
+            id,
+          },
+        }
       }
 
       // Drafts own their bytes: the server sweeps a media blob once no message or inbox item references
@@ -324,44 +302,63 @@ export function createDraftStore(driver: Driver, options: { grace?: number } = {
         const data = await loadMediaBlob(blob.id, typeof blob.server === "string" ? blob.server : undefined)
 
         // Nothing serves the bytes anymore; the reference is dropped on read like any blob with no bytes.
-        if (!data) return { ...item, blob: { id: blob.id } }
+        if (!data)
+          return {
+            ...item,
+            blob: {
+              id: blob.id,
+            },
+          }
         const id = await driver.putBlob(data)
         blobUrl(id, data, grace)
         aliases.set(blob.id, id)
-        sources.set(id, { blob: async () => data })
-
-        return { ...item, blob: { id } }
+        sources.set(id, {
+          blob: async () => data,
+        })
+        return {
+          ...item,
+          blob: {
+            id,
+          },
+        }
       }
-
       if (typeof blob.id === "string") {
         // A live reference keeps the id it was created with; publish the id its bytes now live under.
         const id = aliases.get(blob.id) ?? blob.id
         const kept = retained.get(id)?.blob
         const url = typeof blob.url === "string" && !mediaHashFromUri(blob.url) ? blob.url : retained.get(id)?.url
-
-        if (kept) sources.set(id, { blob: async () => kept })
-        else if (url) sources.set(id, { blob: () => fetch(url).then((response) => response.blob()) })
-
-        return { ...item, blob: { id } }
+        if (kept)
+          sources.set(id, {
+            blob: async () => kept,
+          })
+        else if (url)
+          sources.set(id, {
+            blob: () => fetch(url).then((response) => response.blob()),
+          })
+        return {
+          ...item,
+          blob: {
+            id,
+          },
+        }
       }
-
-      return { ...item, blob: { id: blob.id } }
+      return {
+        ...item,
+        blob: {
+          id: blob.id,
+        },
+      }
     }
-
     return Object.fromEntries(
       await Promise.all(Object.entries(item).map(async ([key, entry]) => [key, await encode(entry, sources)])),
     )
   }
-
   const decode = async (value: unknown): Promise<unknown> => {
     if (Array.isArray(value)) return Promise.all(value.map(decode))
-
     if (!value || typeof value !== "object") return value
     const item = value as Record<string, unknown>
-
     if (item.blob && typeof item.blob === "object") {
       const ref = item.blob as Record<string, unknown>
-
       if (ref.kind === "text" && Array.isArray(ref.ids)) {
         return (await Promise.all(ref.ids.map((id) => loadChunk(String(id))))).join("")
       }
@@ -370,11 +367,19 @@ export function createDraftStore(driver: Driver, options: { grace?: number } = {
       // only an image already pinned in this page gets its URL back immediately.
       if (typeof ref.id === "string") {
         const url = retained.get(aliases.get(ref.id) ?? ref.id)?.url
-
-        return { ...item, blob: url ? { id: ref.id, url } : { id: ref.id } }
+        return {
+          ...item,
+          blob: url
+            ? {
+                id: ref.id,
+                url,
+              }
+            : {
+                id: ref.id,
+              },
+        }
       }
     }
-
     return Object.fromEntries(
       await Promise.all(Object.entries(item).map(async ([key, entry]) => [key, await decode(entry)])),
     )
@@ -388,21 +393,16 @@ export function createDraftStore(driver: Driver, options: { grace?: number } = {
     await Promise.all(
       ids.map(async (id) => {
         const source = sources.get(id)
-
         if (!source) return
         const blob = await source.blob()
         const next = await driver.putBlob(blob)
         renamed.set(id, next)
-
         if (source.chunk !== undefined) {
           remember(chunkIds, source.chunk, Promise.resolve(next))
           remember(chunks, next, source.chunk)
-
           return
         }
-
         blobUrl(next, blob, grace)
-
         if (next === id) return
 
         // Later encodes of the still-live reference resolve straight to the new id. Re-point any
@@ -411,51 +411,50 @@ export function createDraftStore(driver: Driver, options: { grace?: number } = {
         aliases.set(id, next)
       }),
     )
-
     return renamed
   }
-
   const rename = (value: unknown, renamed: Map<string, string>): unknown => {
     if (Array.isArray(value)) return value.map((entry) => rename(entry, renamed))
-
     if (!value || typeof value !== "object") return value
     const item = value as Record<string, unknown>
-
     if (item.blob && typeof item.blob === "object") {
       const ref = item.blob as Record<string, unknown>
-
       if (Array.isArray(ref.ids))
-        return { ...item, blob: { ...ref, ids: ref.ids.map((id) => renamed.get(String(id)) ?? id) } }
-
-      if (typeof ref.id === "string") return { ...item, blob: { ...ref, id: renamed.get(ref.id) ?? ref.id } }
+        return {
+          ...item,
+          blob: {
+            ...ref,
+            ids: ref.ids.map((id) => renamed.get(String(id)) ?? id),
+          },
+        }
+      if (typeof ref.id === "string")
+        return {
+          ...item,
+          blob: {
+            ...ref,
+            id: renamed.get(ref.id) ?? ref.id,
+          },
+        }
     }
-
     return Object.fromEntries(Object.entries(item).map(([key, entry]) => [key, rename(entry, renamed)]))
   }
-
   const setDocument = async (key: string, document: unknown) => {
     const version = (versions.get(key) ?? 0) + 1
     versions.set(key, version)
     const sources: Sources = new Map()
     const encoded = await encode(document, sources)
-
     if (versions.get(key) !== version) return
     // The store refuses the write while any referenced blob is missing, so the previous document
     // stays visible until the bytes are back. Covers a blob collected while a cache, another tab,
     // or the composer's history still held its id.
     const missing = await driver.set(key, JSON.stringify(encoded), true)
-
     if (missing.length === 0) {
       retain(key, imageIDs(encoded), grace)
-
       return
     }
-
     const renamed = await restore(missing, sources)
-
     if (versions.get(key) !== version) return
     const unrestored = missing.filter((id) => !renamed.has(id))
-
     if (unrestored.length)
       console.error(`[persistence] draft ${key} references blobs with no bytes to restore`, unrestored)
     // Anything still missing has no bytes anywhere; the owning codec drops such references on read.
@@ -463,11 +462,9 @@ export function createDraftStore(driver: Driver, options: { grace?: number } = {
     await driver.set(key, JSON.stringify(final), false)
     retain(key, imageIDs(final), grace)
   }
-
   return {
     getItem: async (key) => {
       const value = await driver.get(key)
-
       if (value === null) return null
       const parsed = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown))(value)
 
@@ -475,7 +472,6 @@ export function createDraftStore(driver: Driver, options: { grace?: number } = {
       if (Option.isNone(parsed)) return value
       // A loaded document is live in the composer: pin its images before decode mints their URLs.
       retain(key, imageIDs(parsed.value), grace)
-
       return JSON.stringify(await decode(parsed.value))
     },
     setItem: (key, value) => setDocument(key, JSON.parse(value)),
@@ -493,7 +489,6 @@ export function createDraftStore(driver: Driver, options: { grace?: number } = {
 // each piece becomes its own Blob, and an unpaired surrogate would be encoded as U+FFFD.
 function split(text: string) {
   const pieces: string[] = []
-
   for (let start = 0; start < text.length; ) {
     const end = Math.min(start + draftTextChunk, text.length)
     const code = text.charCodeAt(end - 1)
@@ -501,17 +496,14 @@ function split(text: string) {
     pieces.push(text.slice(start, stop))
     start = stop
   }
-
   return pieces
 }
-
 export function createBrowserDraftStore(): DraftStore {
   const request = indexedDB.open("aicraft-drafts", 1)
   request.addEventListener("upgradeneeded", () => {
     request.result.createObjectStore("documents")
     request.result.createObjectStore("blobs")
   })
-
   const db = new Promise<IDBDatabase>((resolve, reject) => {
     request.addEventListener("success", () => {
       const database = request.result
@@ -523,9 +515,7 @@ export function createBrowserDraftStore(): DraftStore {
         const blobs = store.openKeyCursor()
         blobs.addEventListener("success", () => {
           const cursor = blobs.result
-
           if (!cursor) return
-
           if (!used.has(String(cursor.key))) store.delete(cursor.key)
           cursor.continue()
         })
@@ -535,28 +525,22 @@ export function createBrowserDraftStore(): DraftStore {
     })
     request.addEventListener("error", () => reject(request.error))
   })
-
   const get = async (store: string, key: string) => {
     const result = (await db).transaction(store).objectStore(store).get(key)
-
     return new Promise<unknown>((resolve, reject) => {
       result.addEventListener("success", () => resolve(result.result))
       result.addEventListener("error", () => reject(result.error))
     })
   }
-
   const write = async (store: string, key: string, value?: unknown) => {
     const transaction = (await db).transaction(store, "readwrite")
-
     if (value === undefined) transaction.objectStore(store).delete(key)
     else transaction.objectStore(store).put(value, key)
-
     return new Promise<void>((resolve, reject) => {
       transaction.addEventListener("complete", () => resolve())
       transaction.addEventListener("error", () => reject(transaction.error))
     })
   }
-
   return createDraftStore({
     get: async (key) => ((await get("documents", key)) as string | undefined) ?? null,
     set: async (key, value, strict) => {
@@ -567,24 +551,18 @@ export function createBrowserDraftStore(): DraftStore {
       const ids = [...referenced(value)]
       const transaction = (await db).transaction(["blobs", "documents"], "readwrite")
       const missing: string[] = []
-
       const publish = () => {
         if (!strict || missing.length === 0) transaction.objectStore("documents").put(value, key)
       }
-
       let remaining = ids.length
-
       if (remaining === 0) publish()
-
       for (const id of ids) {
         const lookup = transaction.objectStore("blobs").getKey(id)
         lookup.addEventListener("success", () => {
           if (lookup.result === undefined) missing.push(id)
-
           if (--remaining === 0) publish()
         })
       }
-
       return new Promise<string[]>((resolve, reject) => {
         transaction.addEventListener("complete", () => resolve(missing))
         transaction.addEventListener("error", () => reject(transaction.error))
@@ -595,7 +573,6 @@ export function createBrowserDraftStore(): DraftStore {
     putBlob: async (blob) => {
       const id = await blobID(blob)
       await write("blobs", id, blob)
-
       return id
     },
     getBlob: async (id) => ((await get("blobs", id)) as Blob | undefined) ?? null,
@@ -607,12 +584,9 @@ function referenced(json: string) {
   const ids = new Set<string>()
   JSON.parse(json, (_key, item) => {
     if (item?.blob && typeof item.blob.id === "string") ids.add(item.blob.id)
-
     if (item?.blob && Array.isArray(item.blob.ids)) item.blob.ids.forEach((id: unknown) => ids.add(String(id)))
-
     return item
   })
-
   return ids
 }
 
@@ -621,12 +595,9 @@ function referenced(json: string) {
 export async function blobDataUrl(blob: BlobReference, mime: string) {
   const kept = retained.get(aliases.get(blob.id) ?? blob.id)
   const url = kept ? undefined : await resolveBlobUrl(blob)
-
   if (!kept && !url && mediaHashFromUri(blob.id)) return blob.id
-
   if (!kept && !url) throw new Error(`Attachment ${blob.id} has no stored bytes`)
   const data = kept ? kept.blob : await fetch(url!).then((response) => response.blob())
-
   return new Promise<string>((resolve, reject) => {
     const reader = new FileReader()
     reader.addEventListener("error", () => reject(reader.error))
@@ -645,17 +616,17 @@ export async function blobDataUrl(blob: BlobReference, mime: string) {
  */
 export async function pinMediaBlob(blob: BlobReference): Promise<BlobReference> {
   const ref = [blob.id, blob.url].find((uri) => mediaHashFromUri(uri))
-
   if (!ref) return blob
   const data = await loadMediaBlob(ref)
-
   if (!data) throw new Error(`Attachment ${ref} is no longer available`)
-
   return createBlobReference(data)
 }
 
 // A `media:<hash>` ref is no URL a renderer can load, so it keeps the empty URL a draft-store id has and resolves
 // through `resolveBlobUrl`; drafts saved this way stay readable by versions that predate media refs.
 export function createLegacyBlobReference(dataUrl: string): BlobReference {
-  return { id: dataUrl, url: mediaHashFromUri(dataUrl) ? "" : dataUrl }
+  return {
+    id: dataUrl,
+    url: mediaHashFromUri(dataUrl) ? "" : dataUrl,
+  }
 }

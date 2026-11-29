@@ -1,6 +1,8 @@
+/** @jsxImportSource react */
 import { Predicate } from "effect"
-import { batch, createEffect, createMemo, createSignal, on, onCleanup, type Accessor } from "solid-js"
-import { createStore, reconcile } from "solid-js/store"
+import { useEffect, useMemo } from "react"
+import { Accessor } from "@aicraft/ui/react"
+import { createStore } from "@aicraft/ui/react"
 import { useFilteredList } from "@aicraft/ui/hooks"
 import { abort } from "@aicraft/util/abort"
 import { getFilename } from "@aicraft/util/path"
@@ -27,14 +29,12 @@ import { clonePrompt, isAttachment, promptLength } from "../prompt-parts"
 import type { ComposerDelivery, ComposerQueue } from "../adapter"
 import { isCommentItem } from "../state"
 import type { ComposerQuoteAnchor } from "@aicraft/aix/gui"
-
 export type ComposerSelectControl = {
   options: Accessor<ComposerOption[]>
   current: Accessor<string>
   onSelect: (id: string) => void
   keybind?: Accessor<string[]>
 }
-
 export type ComposerEditorView = {
   draftOnly?: boolean
   placeholder?: Accessor<string>
@@ -75,11 +75,12 @@ export type ComposerEditorView = {
     onClose: () => void
   }
 }
-
 export function createComposerEditorState(mode: "normal" | "shell" = "normal") {
-  return createStore({ ...createComposerInteractionState(), mode })
+  return createStore({
+    ...createComposerInteractionState(),
+    mode,
+  })
 }
-
 export function createComposerEditor(input: {
   store: ComposerStateStoreInput
   state?: ReturnType<typeof createComposerEditorState>
@@ -96,7 +97,15 @@ export function createComposerEditor(input: {
   readImage?: (path: string) => Promise<string | undefined>
   openContext?: (key: string) => void
   onContextRemove?: (item: ComposerComment) => void
-  onQuoteComment?: (item: Extract<ComposerComment, { type: "quote" }>, comment: string) => void
+  onQuoteComment?: (
+    item: Extract<
+      ComposerComment,
+      {
+        type: "quote"
+      }
+    >,
+    comment: string,
+  ) => void
   quoteComment?: {
     key: Accessor<string | undefined>
     anchor?: Accessor<ComposerQuoteAnchor | undefined>
@@ -111,51 +120,80 @@ export function createComposerEditor(input: {
   let fileInput: HTMLInputElement | undefined
   let focusFrame: number | undefined
   let focusCursor: number | undefined
-
   const cancelFocus = () => {
     if (focusFrame === undefined) return
     cancelAnimationFrame(focusFrame)
     focusFrame = undefined
     focusCursor = undefined
   }
-
   const flushFocus = () => {
     const cursor = focusCursor
-
     if (cursor === undefined) return
     cancelFocus()
     editor?.focus()
     setEditorCursor(editor, cursor)
   }
-
-  onCleanup(cancelFocus)
+  useEffect(() => {
+    return cancelFocus
+  }, [])
   const draft = createComposerEditorActions(input.store)
   const [localQuoteComment, setLocalQuoteComment] = createSignal<string>()
-  const quoteComment = input.quoteComment ?? { key: localQuoteComment, set: setLocalQuoteComment }
+  const quoteComment = input.quoteComment ?? {
+    key: localQuoteComment,
+    set: setLocalQuoteComment,
+  }
   const [state, setState] = input.state ?? createComposerEditorState(draft.state.mode)
-  const [savedHistory, setSavedHistory] = createStore<{ entry?: ComposerHistoryEntry; cursor?: number }>({})
-  const [cycle, setCycle] = createStore<{ index: number; entry?: ComposerHistoryEntry; cursor?: number }>({ index: -1 })
-  const resetCycle = () => setCycle({ index: -1, entry: undefined, cursor: undefined })
-
-  createEffect(on([() => draft.state, () => state.mode], resetCycle, { defer: true }))
+  const [savedHistory, setSavedHistory] = createStore<{
+    entry?: ComposerHistoryEntry
+    cursor?: number
+  }>({})
+  const [cycle, setCycle] = createStore<{
+    index: number
+    entry?: ComposerHistoryEntry
+    cursor?: number
+  }>({
+    index: -1,
+  })
+  const resetCycle = () =>
+    setCycle({
+      index: -1,
+      entry: undefined,
+      cursor: undefined,
+    })
+  useEffect(
+    on([() => draft.state, () => state.mode], resetCycle, {
+      defer: true,
+    }),
+  )
 
   // A file that carries no comment belongs in the draft as a link instead of a chip above it, so a file the user
   // attaches becomes `@name` at the caret: it reads like a mention, removes as one token, and the strip keeps pictures.
-  createEffect(() => {
+  useEffect(() => {
     const files = draft.state.context.items.filter(
-      (item): item is Extract<ComposerComment, { type: "file" }> => item.type === "file" && !item.comment?.trim(),
+      (
+        item,
+      ): item is Extract<
+        ComposerComment,
+        {
+          type: "file"
+        }
+      > => item.type === "file" && !item.comment?.trim(),
     )
-
     const paths = draft.state.prompt.filter(
-      (part): part is Extract<ComposerPersistedState["prompt"][number], { type: "path" }> => part.type === "path",
+      (
+        part,
+      ): part is Extract<
+        ComposerPersistedState["prompt"][number],
+        {
+          type: "path"
+        }
+      > => part.type === "path",
     )
-
     if (!files.length && !paths.length) return
 
     // Insert at the caret rather than let a mention adopt the `@` the user may still be typing.
     const caret = () => draft.state.cursor ?? promptLength(draft.state.prompt)
-
-    batch(() => {
+    ;(() => {
       paths.forEach((part) => {
         draft.removeAttachment(part.id)
         draft.addMention(
@@ -168,10 +206,12 @@ export function createComposerEditor(input: {
             mime: part.mime,
             filename: part.filename,
           },
-          { start: caret(), end: caret() },
+          {
+            start: caret(),
+            end: caret(),
+          },
         )
       })
-
       files.forEach((item) => {
         draft.removeContext(item.key)
         draft.addMention(
@@ -184,26 +224,23 @@ export function createComposerEditor(input: {
             selection: item.selection,
             description: item.description,
           },
-          { start: caret(), end: caret() },
+          {
+            start: caret(),
+            end: caret(),
+          },
         )
       })
-    })
-  })
-
+    })()
+  }, [])
   function addPart(part: ComposerPersistedState["prompt"][number]) {
     if (isAttachment(part)) return false
-
     if (part.type === "file" || part.type === "agent") {
       draft.addMention(part)
-
       return true
     }
-
     draft.addText(part.content)
-
     return true
   }
-
   const attachments = input.attachments
     ? createComposerAttachments({
         ...input.attachments,
@@ -215,16 +252,16 @@ export function createComposerEditor(input: {
         editor: () => editor,
         focusEditor: () => editor?.focus(),
         addPart,
-        setDraggingType: (type) => dispatch({ type: type ? "drag.enter" : "drag.leave" }),
+        setDraggingType: (type) =>
+          dispatch({
+            type: type ? "drag.enter" : "drag.leave",
+          }),
       })
     : undefined
-
   const attach = () => {
     resetCycle()
-
     if (!attachments) {
       input.view.add?.onAttach()
-
       return
     }
 
@@ -234,11 +271,17 @@ export function createComposerEditor(input: {
       () => restoreFocus(),
     )
   }
-
-  const [found, setFound] = createStore<{ query?: string; files: ComposerSuggestion[] }>({ files: [] })
+  const [found, setFound] = createStore<{
+    query?: string
+    files: ComposerSuggestion[]
+  }>({
+    files: [],
+  })
   let fileQuery: string | undefined
   let fileAbort = new AbortController()
-  onCleanup(() => abort(fileAbort))
+  useEffect(() => {
+    return () => abort(fileAbort)
+  }, [])
 
   // Debounced and abortable: each keystroke or close replaces the pending file search instead of queueing behind it.
   // The last results stay listed until the next ones arrive, so the menu keeps its rows and height while typing.
@@ -248,45 +291,45 @@ export function createComposerEditor(input: {
     const controller = new AbortController()
     fileQuery = query
     fileAbort = controller
-
     if (query === undefined || !query.trim() || /\s/.test(query)) {
-      if (found.files.length) setFound({ query: undefined, files: [] })
-
+      if (found.files.length)
+        setFound({
+          query: undefined,
+          files: [],
+        })
       return
     }
-
     const timer = setTimeout(
       () =>
         void Promise.resolve(input.searchContextFiles(query, controller.signal)).then(
-          (files) => !controller.signal.aborted && setFound({ query, files }),
+          (files) =>
+            !controller.signal.aborted &&
+            setFound({
+              query,
+              files,
+            }),
           () => undefined,
         ),
       150,
     )
-
-    controller.signal.addEventListener("abort", () => clearTimeout(timer), { once: true })
+    controller.signal.addEventListener("abort", () => clearTimeout(timer), {
+      once: true,
+    })
   }
-
   const contextList = useFilteredList<ComposerSuggestion>({
     items: (query) => {
       if (state.popover.type !== "context") {
         findFiles(undefined)
-
         return []
       }
-
       findFiles(query)
-
       const sessions = input.searchSessions?.(query) ?? []
 
       // Only session titles contain spaces; fuzzy matches elsewhere would keep the popover over prose.
       if (/\s/.test(query)) return sessions
-
       const fixed = input.context().filter((item) => item.kind !== "file")
       const recent = input.context().filter((item) => item.kind === "file" && item.recent)
-
       const seen = new Set(recent.map((item) => item.id))
-
       return [...fixed, ...sessions, ...recent, ...found.files.filter((item) => !seen.has(item.id))]
     },
     key: (item) => item.id,
@@ -294,123 +337,100 @@ export function createComposerEditor(input: {
     skipFilter: (item) => item.kind === "session" || (item.kind === "file" && !item.recent),
     groupBy: (item) => {
       if (item.kind === "session") return "session"
-
       if (item.kind === "reference") return "reference"
-
       if (item.kind === "skill") return "skill"
-
       if (item.kind === "agent") return "agent"
-
       if (item.kind === "resource") return "resource"
-
       if (item.recent) return "recent"
-
       return "file"
     },
     sortGroupsBy: (a, b) => {
       const order = ["skill", "agent", "session", "reference", "resource", "recent", "file"]
-
       return order.indexOf(a.category) - order.indexOf(b.category)
     },
     // A typed query shows files only when no skill, agent, session or reference matched it.
     fallbackGroups: ["recent", "file"],
   })
-
   const commandList = useFilteredList<ComposerSuggestion>({
     items: () => input.commands(),
     key: (item) => item.id,
     filterKeys: ["trigger", "title"],
   })
-
   const list = () => (state.popover.type === "context" ? contextList : commandList)
-
-  const history = createMemo<ComposerSuggestion[]>(() =>
-    (input.history?.entries(state.mode) ?? []).map((entry, index) => ({
-      id: `history:${index}`,
-      kind: "history",
-      label: entry.prompt.map((part) => ("content" in part ? part.content : "")).join(""),
-      description: entry.prompt.flatMap((part) => (isAttachment(part) ? [part.filename] : [])).join(", "),
-      history: entry,
-    })),
+  const history = useMemo(
+    () =>
+      (input.history?.entries(state.mode) ?? []).map((entry, index) => ({
+        id: `history:${index}`,
+        kind: "history",
+        label: entry.prompt.map((part) => ("content" in part ? part.content : "")).join(""),
+        description: entry.prompt.flatMap((part) => (isAttachment(part) ? [part.filename] : [])).join(", "),
+        history: entry,
+      })),
+    [],
   )
 
   // Files from the previous query stay listed while the next search runs, but the keyboard can't highlight or pick them.
   const stale = (item: ComposerSuggestion) =>
     state.popover.type === "context" && item.kind === "file" && !item.recent && found.query !== state.popover.query
-
   const selectable = () => suggestions().flatMap((item) => (stale(item) ? [] : [item.id]))
-
   const suggestions = () => {
     if (state.popover.type !== "history") return list().flat()
     const query = state.popover.query.trim().toLowerCase()
-
-    return history().filter((item) => `${item.label} ${item.description}`.toLowerCase().includes(query))
+    return history.filter((item) => `${item.label} ${item.description}`.toLowerCase().includes(query))
   }
-
   const execute = (command: ComposerInteractionCommand) => {
     if (command.type === "history.preview") {
-      const item = history().find((entry) => entry.id === command.id)
-
-      if (item?.history) applyHistory(item.history, { focus: false })
-
+      const item = history.find((entry) => entry.id === command.id)
+      if (item?.history)
+        applyHistory(item.history, {
+          focus: false,
+        })
       return
     }
-
     if (command.type === "history.restore") {
-      if (savedHistory.entry) applyHistory(savedHistory.entry, { cursor: savedHistory.cursor })
-
+      if (savedHistory.entry)
+        applyHistory(savedHistory.entry, {
+          cursor: savedHistory.cursor,
+        })
       return
     }
-
     if (command.type === "draft.setText") {
       draft.setText(command.value)
-
       return
     }
-
     if (command.type === "draft.addText") {
       draft.addText(command.value)
-
       return
     }
-
     if (command.type === "draft.removeTextBefore") {
       draft.removeTextBefore(command.value)
-
       return
     }
-
     if (command.type === "mention.add") {
       if (command.item.mention) draft.addMention(command.item.mention, command.range)
-
       return
     }
-
     if (command.type === "popover.filter") {
       ;(command.popover === "command" ? commandList : contextList).onInput(command.query)
-
       return
     }
-
     if (command.type === "suggestion.select") {
       const item = suggestions().find((entry) => entry.id === command.id)
-
-      if (item) dispatch({ type: "popover.select", item })
-
+      if (item)
+        dispatch({
+          type: "popover.select",
+          item,
+        })
       return
     }
-
     if (command.type === "focus.editor") {
       if (state.popover.type === "history") return restoreFocus()
       requestAnimationFrame(() => editor?.focus())
     }
   }
-
   function dispatch(event: ComposerInteractionEvent) {
     if (event.type === "popover.active" && !selectable().includes(event.id)) return false
-
     if (event.type === "popover.close") cancelFocus()
-
     if (
       event.type === "history.open" ||
       event.type === "commands.open" ||
@@ -418,53 +438,50 @@ export function createComposerEditor(input: {
       event.type === "popover.select"
     )
       resetCycle()
-
     if (event.type === "popover.select" && event.item.kind === "history") {
       if (!event.item.history) return false
-      setState({ popover: { type: "closed" }, focus: "editor" })
+      setState({
+        popover: {
+          type: "closed",
+        },
+        focus: "editor",
+      })
       applyHistory(event.item.history)
-      setSavedHistory({ entry: undefined, cursor: undefined })
-
+      setSavedHistory({
+        entry: undefined,
+        cursor: undefined,
+      })
       return true
     }
-
     const mode = state.mode
     const result = transitionComposer(state, event, draft.state)
     const action = event.type === "popover.select" ? input.onSuggestionSelect?.(event.item) : undefined
-
     if (event.type === "popover.select") {
       if (!action) result.commands.forEach(execute)
-
       if (action && event.item.kind === "command" && state.popover.type !== "command-menu") {
         draft.setPrompt(draft.state.prompt.filter(isAttachment), 0)
       }
     }
-
     setState(reconcile(result.state))
-
     if (mode !== result.state.mode) draft.setMode(result.state.mode)
-
     if (event.type !== "popover.select") result.commands.forEach(execute)
-
-    if (state.popover.type !== "history") setSavedHistory({ entry: undefined, cursor: undefined })
-
+    if (state.popover.type !== "history")
+      setSavedHistory({
+        entry: undefined,
+        cursor: undefined,
+      })
     if (mode !== result.state.mode) {
       if (result.state.mode === "shell") input.view.shell?.onOpen()
-
       if (result.state.mode === "normal") input.view.shell?.onClose()
     }
-
     if (event.type === "popover.select") {
       if (!action) return result.handled
       action()
     }
-
     return result.handled
   }
-
   const onKeyDown = (event: KeyboardEvent) => {
     flushFocus()
-
     if (
       state.mode === "normal" &&
       (event.metaKey || event.ctrlKey) &&
@@ -474,10 +491,8 @@ export function createComposerEditor(input: {
     ) {
       event.preventDefault()
       attach()
-
       return true
     }
-
     const handled = dispatch({
       type: "key.down",
       key: event.key,
@@ -486,16 +501,15 @@ export function createComposerEditor(input: {
       ids: selectable(),
       empty: draft.state.prompt.every((part) => !("content" in part) || part.content.length === 0),
     })
-
     if (handled) event.preventDefault()
-
     if (handled && event.key !== "Enter" && event.key !== "Tab" && state.popover.type !== "closed") {
       const activeID = state.popover.activeID ?? ""
       requestAnimationFrame(() =>
-        document.querySelector(`[data-suggestion-id="${CSS.escape(activeID)}"]`)?.scrollIntoView({ block: "nearest" }),
+        document.querySelector(`[data-suggestion-id="${CSS.escape(activeID)}"]`)?.scrollIntoView({
+          block: "nearest",
+        }),
       )
     }
-
     if (handled) return true
 
     // The suggestion lists don't page, and a page key must not move the caret out of the query or page the timeline.
@@ -509,29 +523,22 @@ export function createComposerEditor(input: {
       !event.isComposing
     ) {
       event.preventDefault()
-
       return true
     }
-
     if (event.key === "Escape" && input.view.submit.queue?.editing()) {
       event.preventDefault()
       input.view.submit.queue.cancelEdit()
-
       return true
     }
-
     const stop =
       (input.view.submit.working?.() || input.view.submit.held?.()) &&
       ((event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "g") ||
         event.key === "Escape")
-
     if (stop) {
       event.preventDefault()
       input.view.submit.onStop()
-
       return true
     }
-
     if (
       !event.altKey &&
       !event.ctrlKey &&
@@ -543,103 +550,102 @@ export function createComposerEditor(input: {
         : navigateHistory(event.key === "ArrowUp" ? "up" : "down"))
     ) {
       event.preventDefault()
-
       return true
     }
-
     return event.defaultPrevented
   }
-
-  createEffect(() => {
+  useEffect(() => {
     if (state.popover.type === "closed") return
     const ids = selectable()
-
     if (state.popover.activeID ? state.popover.chosen && ids.includes(state.popover.activeID) : ids.length === 0) return
-    dispatch({ type: "popover.results", ids })
-  })
+    dispatch({
+      type: "popover.results",
+      ids,
+    })
+  }, [])
 
   // A space ends the mention once nothing matches, so `@` can still start ordinary prose.
-  createEffect(() => {
+  useEffect(() => {
     if (state.popover.type !== "context" || !/\s/.test(state.popover.query)) return
-
     if (input.sessionsPending?.(state.popover.query)) return
-
-    if (contextList.grouped.state === "ready" && contextList.flat().length === 0) dispatch({ type: "popover.close" })
-  })
-
+    if (contextList.grouped.state === "ready" && contextList.flat().length === 0)
+      dispatch({
+        type: "popover.close",
+      })
+  }, [])
   const restoreFocus = (cursor = draft.state.cursor ?? promptLength(draft.state.prompt)) => {
     cancelFocus()
     focusCursor = cursor
     focusFrame = requestAnimationFrame(flushFocus)
   }
-
-  const applyHistory = (entry: ComposerHistoryEntry, options?: { focus?: boolean; cursor?: number }) => {
+  const applyHistory = (
+    entry: ComposerHistoryEntry,
+    options?: {
+      focus?: boolean
+      cursor?: number
+    },
+  ) => {
     input.history?.restore?.(entry.metadata)
     const cursor = options?.cursor ?? promptLength(entry.prompt)
     draft.setPrompt(clonePrompt(entry.prompt), cursor)
-
     if (options?.focus !== false) restoreFocus(cursor)
   }
-
   const openHistory = () => {
-    if (state.popover.type !== "closed" || !editor || !history().length) return false
+    if (state.popover.type !== "closed" || !editor || !history.length) return false
     const selection = window.getSelection()
-
     if (!selection?.isCollapsed || !editor.contains(selection.anchorNode)) return false
-
     if (draft.state.prompt.some((part) => "content" in part && part.content.length > 0)) return false
     setSavedHistory({
-      entry: { prompt: clonePrompt(draft.state.prompt), metadata: input.history?.capture?.() },
+      entry: {
+        prompt: clonePrompt(draft.state.prompt),
+        metadata: input.history?.capture?.(),
+      },
       cursor: draft.state.cursor,
     })
-    dispatch({ type: "history.open", id: history()[0]!.id })
-
+    dispatch({
+      type: "history.open",
+      id: history[0]!.id,
+    })
     return true
   }
-
   const navigateHistory = (direction: "up" | "down") => {
     if (state.popover.type !== "closed" || !input.history || !editor) return false
     const selection = window.getSelection()
-
     if (!selection?.isCollapsed || !editor.contains(selection.anchorNode)) return false
     const text = draft.state.prompt.map((part) => ("content" in part ? part.content : "")).join("")
-
     if (!canNavigateHistory(direction, text, editorCursor(editor), cycle.index >= 0)) return false
     const entries = input.history.entries(state.mode)
-
     if (direction === "up") {
       if (entries.length === 0 || cycle.index >= entries.length - 1) return false
-
       if (cycle.index === -1) {
         setCycle({
-          entry: { prompt: clonePrompt(draft.state.prompt), metadata: input.history.capture?.() },
+          entry: {
+            prompt: clonePrompt(draft.state.prompt),
+            metadata: input.history.capture?.(),
+          },
           cursor: draft.state.cursor,
         })
       }
-
       const index = cycle.index + 1
       setCycle("index", index)
-      applyHistory(entries[index]!, { cursor: 0 })
-
+      applyHistory(entries[index]!, {
+        cursor: 0,
+      })
       return true
     }
-
     if (cycle.index < 0 || !cycle.entry) return false
-
     if (cycle.index > 0) {
       const index = cycle.index - 1
       setCycle("index", index)
       applyHistory(entries[index]!)
-
       return true
     }
-
-    applyHistory(cycle.entry, { cursor: cycle.cursor })
+    applyHistory(cycle.entry, {
+      cursor: cycle.cursor,
+    })
     resetCycle()
-
     return true
   }
-
   return {
     state,
     view: input.view,
@@ -671,7 +677,10 @@ export function createComposerEditor(input: {
       attachments?.cancel(id)
     },
     toggleContext(id: string) {
-      dispatch({ type: "context.active", id })
+      dispatch({
+        type: "context.active",
+        id,
+      })
       input.openContext?.(id)
     },
     editingQuote: () => quoteComment.key(),
@@ -680,7 +689,6 @@ export function createComposerEditor(input: {
     focusQuotePrompt: () => restoreFocus(),
     commentQuote(id: string, comment: string) {
       const item = draft.state.context.items.find((entry) => entry.key === id)
-
       if (item?.type === "quote") input.onQuoteComment?.(item, comment)
     },
     async searchPaths(query: string) {
@@ -689,11 +697,13 @@ export function createComposerEditor(input: {
     removeContext(id: string) {
       resetCycle()
       const item = draft.state.context.items.find((entry) => entry.key === id)
-
       if (item) input.onContextRemove?.(item)
       draft.removeContext(id)
-
-      if (state.activeContextID === id) dispatch({ type: "context.active", id })
+      if (state.activeContextID === id)
+        dispatch({
+          type: "context.active",
+          id,
+        })
     },
     openAttachment(attachment: ComposerAttachment, origin?: HTMLElement) {
       input.openAttachment?.(attachment, origin)
@@ -701,9 +711,7 @@ export function createComposerEditor(input: {
     /** The image an attachment shows, whether its bytes are in the draft store or in a file at its path. */
     previewAttachment(attachment: ComposerAttachment): Promise<string | undefined> {
       if (!attachment.mime.startsWith("image/")) return Promise.resolve(undefined)
-
       if (attachment.type === "image") return resolveBlobUrl(attachment.blob)
-
       return input.readImage?.(attachment.path) ?? Promise.resolve(undefined)
     },
     removeAttachment(id: string) {
@@ -712,22 +720,15 @@ export function createComposerEditor(input: {
     },
     canSubmit() {
       if (input.view.submit.available?.() === false) return false
-
       if (input.view.submit.canSubmit?.() === false) return false
-
       if (input.view.draftOnly) return false
-
       if (attachments?.pending().length) return false
       const persisted = draft.state
-
       if (state.mode === "shell") {
         return persisted.prompt.some((part) => "content" in part && !!part.content.trim())
       }
-
       if (persisted.prompt.some(isAttachment)) return true
-
       if (persisted.context.items.some(isCommentItem)) return true
-
       return persisted.prompt.some((part) => "content" in part && !!part.content.trim())
     },
     setEditor(element: HTMLElement) {
@@ -738,33 +739,41 @@ export function createComposerEditor(input: {
     onInput(value: string, prompt?: ComposerPersistedState["prompt"], cursor?: number) {
       cancelFocus()
       resetCycle()
-
       if (prompt) draft.setPrompt(prompt, cursor)
-
       if (input.view.draftOnly) return
-      dispatch({ type: "input.changed", value, persist: !prompt })
+      dispatch({
+        type: "input.changed",
+        value,
+        persist: !prompt,
+      })
     },
     onCursor(cursor: number) {
       draft.setCursor(cursor)
     },
     openCommands() {
-      dispatch({ type: "commands.open" })
+      dispatch({
+        type: "commands.open",
+      })
     },
     openContext() {
-      dispatch({ type: "context.open" })
+      dispatch({
+        type: "context.open",
+      })
     },
     openShell() {
-      dispatch({ type: "mode.shell" })
+      dispatch({
+        type: "mode.shell",
+      })
     },
     submit(options?: { alternate?: boolean; delivery?: ComposerDelivery }) {
       if (input.view.submit.available?.() === false) return
-
       if (input.view.draftOnly) return
-
       if (attachments?.pending().length) return
       resetCycle()
       input.view.submit.onSubmit(options)
-      dispatch({ type: "popover.close" })
+      dispatch({
+        type: "popover.close",
+      })
     },
     stop() {
       input.view.submit.onStop()
@@ -775,31 +784,28 @@ export function createComposerEditor(input: {
     },
     resetHistory() {
       resetCycle()
-
-      if (state.popover.type === "history") dispatch({ type: "popover.close" })
+      if (state.popover.type === "history")
+        dispatch({
+          type: "popover.close",
+        })
     },
     onPaste(event: ClipboardEvent) {
       const clipboard = event.clipboardData
       const text = clipboard?.getData("text/plain")
-
       if (attachments && shouldHandlePasteAsAttachment(clipboard, !!input.attachments?.readClipboardImage)) {
         resetCycle()
         void attachments.handlePaste(event)
-
         return
       }
-
       if (!text) return
       event.preventDefault()
       // insertText emits input events per line, repeatedly parsing and saving the draft.
       // Escaped HTML inserts multiline text once and preserves native selection and undo.
       const normalized = text.replace(/\r\n?/g, "\n")
       const multiline = normalized.includes("\n")
-
       const value = multiline
         ? normalized.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
         : normalized
-
       if (
         Predicate.isFunction(document.execCommand) &&
         document.execCommand(multiline ? "insertHTML" : "insertText", false, value)
@@ -807,7 +813,6 @@ export function createComposerEditor(input: {
         return
       const target = event.currentTarget
       const selection = window.getSelection()
-
       if (!(target instanceof HTMLElement) || !selection?.rangeCount || !target.contains(selection.anchorNode)) return
       const range = selection.getRangeAt(0)
       range.deleteContents()
@@ -817,7 +822,13 @@ export function createComposerEditor(input: {
       range.collapse(true)
       selection.removeAllRanges()
       selection.addRange(range)
-      target.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertFromPaste", data: normalized }))
+      target.dispatchEvent(
+        new InputEvent("input", {
+          bubbles: true,
+          inputType: "insertFromPaste",
+          data: normalized,
+        }),
+      )
     },
     // The document's dragover owns the drag state. A dragleave fires on every move between the editor's own
     // nodes, so clearing the state here made the dropzone flicker.
@@ -828,16 +839,18 @@ export function createComposerEditor(input: {
       event.preventDefault()
     },
     clearDrag() {
-      dispatch({ type: "drag.leave" })
+      dispatch({
+        type: "drag.leave",
+      })
     },
     onDrop(event: DragEvent) {
       event.preventDefault()
-      dispatch({ type: "drag.leave" })
-
+      dispatch({
+        type: "drag.leave",
+      })
       if (attachments) {
         event.stopPropagation()
         void attachments.handleDrop(event)
-
         return
       }
     },
@@ -852,51 +865,40 @@ export function createComposerEditor(input: {
       restoreFocus()
     },
     setQuery(value: string) {
-      dispatch({ type: "popover.query", value })
+      dispatch({
+        type: "popover.query",
+        value,
+      })
     },
   }
 }
-
 export type ComposerEditorModel = ReturnType<typeof createComposerEditor>
-
 export function shouldHandlePasteAsAttachment(clipboard: DataTransfer | null, readClipboardImage: boolean) {
   if (Array.from(clipboard?.items ?? []).some((item) => item.kind === "file")) return true
-
   if (Array.from(clipboard?.types ?? []).some((type) => type.startsWith("text/"))) return false
-
   return readClipboardImage
 }
-
 function canNavigateHistory(direction: "up" | "down", text: string, cursor: number, inHistory: boolean) {
   const position = Math.max(0, Math.min(cursor, text.length))
-
   if (inHistory) return position === 0 || position === text.length
-
   if (direction === "up") return position === 0 && text.length === 0
-
   return position === text.length
 }
-
 function editorCursor(editor: HTMLElement) {
   const selection = window.getSelection()
-
   if (!selection?.rangeCount || !editor.contains(selection.anchorNode)) return editor.textContent?.length ?? 0
   const range = selection.getRangeAt(0).cloneRange()
   range.selectNodeContents(editor)
   range.setEnd(selection.anchorNode!, selection.anchorOffset)
-
   return range.toString().length
 }
-
 function setEditorCursor(editor: HTMLElement | undefined, cursor: number) {
   if (!editor) return
   const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT)
   let remaining = cursor
   let node = walker.nextNode()
-
   while (node) {
     const length = node.textContent?.length ?? 0
-
     if (remaining <= length) {
       const range = document.createRange()
       range.setStart(node, remaining)
@@ -904,10 +906,8 @@ function setEditorCursor(editor: HTMLElement | undefined, cursor: number) {
       const selection = window.getSelection()
       selection?.removeAllRanges()
       selection?.addRange(range)
-
       return
     }
-
     remaining -= length
     node = walker.nextNode()
   }

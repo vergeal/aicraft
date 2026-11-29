@@ -1,13 +1,14 @@
+/** @jsxImportSource react */
+import { createPortal } from "react-dom"
 import { Menu } from "@aicraft/ui/menu"
 import { Icon } from "@aicraft/ui/icon"
 import { MenuScroll } from "@aicraft/ui/menu-scroll"
 import { showToast } from "@aicraft/ui/toast"
 import { comparablePath, containsDirectory, getFilename, sameDirectory } from "@aicraft/util/path"
-import { createStore } from "solid-js/store"
-import { For, onCleanup, Show, type ComponentProps, type JSX } from "solid-js"
+import { createStore } from "@aicraft/ui/react"
+import { ComponentProps, JSX } from "react"
 import { createKeyed, usePlugin, type Project, type MountedSession } from "@aicraft/aix/gui"
 import { workspaceDirectories } from "./paths"
-
 export function SessionWorkspaceMenu(props: {
   session: MountedSession
   project: Project
@@ -20,71 +21,90 @@ export function SessionWorkspaceMenu(props: {
 }) {
   const ctx = usePlugin()
   const data = () => props.session.server.data
-
-  const [store, setStore] = createStore<{ selected: string | undefined; directories: string[] }>({
+  const [store, setStore] = createStore<{
+    selected: string | undefined
+    directories: string[]
+  }>({
     selected: undefined,
     directories: workspaceDirectories(props.project),
   })
-
   const blocked = () => data().session.status(props.session.id) === "running"
   const currentWorkspace = () => store.directories.find((workspace) => containsDirectory(workspace, props.directory))
-
   const workspaces = () =>
     store.directories.filter(
       (workspace) => comparablePath(workspace) !== comparablePath(currentWorkspace() ?? props.directory),
     )
-
-  const update = (items: readonly { directory: string }[]) =>
+  const update = (
+    items: readonly {
+      directory: string
+    }[],
+  ) =>
     setStore(
       "directories",
       items.flatMap((item) => (sameDirectory(props.project.worktree, item.directory) ? [] : [item.directory])),
     )
-
   createKeyed(data, (current) =>
-    onCleanup(
-      current.on("worktree.updated", (event) => {
+    useEffect(() => {
+      return current.on("worktree.updated", (event) => {
         if (event.data.projectID !== props.project.id) return
         void props.session.server.client.worktree
-          .list({ projectID: props.project.id })
+          .list({
+            projectID: props.project.id,
+          })
           .then(update)
           .catch(() => undefined)
-      }),
-    ),
+      })
+    }, []),
   )
-
   const onOpenChange = (open: boolean) => {
     if (!open) return
     const client = props.session.server.client
     void client.worktree
-      .list({ projectID: props.project.id })
+      .list({
+        projectID: props.project.id,
+      })
       .then(update)
-      .then(() => client.worktree.refresh({ projectID: props.project.id }))
+      .then(() =>
+        client.worktree.refresh({
+          projectID: props.project.id,
+        }),
+      )
       .catch(() => undefined)
   }
-
   const createWorktree = async (client: MountedSession["server"]["client"], directory: string) => {
     const project =
-      data().location.info({ directory })?.project ?? (await client.location.get({ location: { directory } })).project
-
-    const created = await client.worktree.create({ projectID: project.id, from: project.canonical })
+      data().location.info({
+        directory,
+      })?.project ??
+      (
+        await client.location.get({
+          location: {
+            directory,
+          },
+        })
+      ).project
+    const created = await client.worktree.create({
+      projectID: project.id,
+      from: project.canonical,
+    })
     // Populate the client cache before the destination session mounts.
-    await data().location.syncInfo({ directory: created.directory })
-
+    await data().location.syncInfo({
+      directory: created.directory,
+    })
     return created.directory
   }
-
   const move = async (selection: "create" | string) => {
     if (store.selected || blocked()) return
     const client = props.session.server.client
     const sessionID = props.session.id
     setStore("selected", selection)
-
     try {
       const destination = selection === "create" ? await createWorktree(client, props.directory) : selection
-
       if (!destination) return
-
-      await client.session.move({ sessionID, directory: destination })
+      await client.session.move({
+        sessionID,
+        directory: destination,
+      })
     } catch (error) {
       showToast({
         variant: "error",
@@ -95,57 +115,51 @@ export function SessionWorkspaceMenu(props: {
       setStore("selected", undefined)
     }
   }
-
   const items = () => (
     <Menu.Group>
       <Menu.GroupLabel>{ctx.t("move.menu")}</Menu.GroupLabel>
-      <Show when={comparablePath(props.directory) !== comparablePath(props.project.worktree)}>
+      {comparablePath(props.directory) !== comparablePath(props.project.worktree) && (
         <Menu.Item disabled={!!store.selected || blocked()} onSelect={() => void move(props.project.worktree)}>
-          <Icon name="monitor" class="text-v2-icon-icon-muted" />
+          <Icon name="monitor" className="text-v2-icon-icon-muted" />
           {ctx.t("workspace.local")}
         </Menu.Item>
-      </Show>
+      )}
       <Menu.Item disabled={!!store.selected || blocked()} onSelect={() => void move("create")}>
-        <Icon name="plus" class="text-v2-icon-icon-muted" />
+        <Icon name="plus" className="text-v2-icon-icon-muted" />
         {ctx.t("workspace.new")}
       </Menu.Item>
-      <Show when={workspaces().length > 0}>
+      {workspaces().length > 0 && (
         <Menu.Sub gutter={0} overlap overflowPadding={24}>
-          <Menu.SubTrigger class="[&_[data-slot=menu-v2-item-chevron]]:text-v2-icon-icon-muted">
-            <Icon name="outline-worktree" class="text-v2-icon-icon-muted" />
+          <Menu.SubTrigger className="[&_[data-slot=menu-v2-item-chevron]]:text-v2-icon-icon-muted">
+            <Icon name="outline-worktree" className="text-v2-icon-icon-muted" />
             {ctx.t("workspace.existing")}
           </Menu.SubTrigger>
-          <Menu.Portal>
-            <Menu.SubContent class="max-h-[66.667dvh] w-[200px] !p-0 [@media(max-height:600px)]:max-h-[calc(100dvh-48px)]">
+          {createPortal(
+            <Menu.SubContent className="max-h-[66.667dvh] w-[200px] !p-0 [@media(max-height:600px)]:max-h-[calc(100dvh-48px)]">
               <MenuScroll viewportClass="p-0.5">
-                <For each={workspaces()}>
-                  {(workspace) => (
-                    <Menu.Item disabled={!!store.selected || blocked()} onSelect={() => void move(workspace)}>
-                      <Icon name="outline-worktree" class="text-v2-icon-icon-muted" />
-                      <span class="min-w-0 flex-1 truncate">{getFilename(workspace)}</span>
-                    </Menu.Item>
-                  )}
-                </For>
+                {workspaces().map((workspace) => (
+                  <Menu.Item disabled={!!store.selected || blocked()} onSelect={() => void move(workspace)}>
+                    <Icon name="outline-worktree" className="text-v2-icon-icon-muted" />
+                    <span className="min-w-0 flex-1 truncate">{getFilename(workspace)}</span>
+                  </Menu.Item>
+                ))}
               </MenuScroll>
-            </Menu.SubContent>
-          </Menu.Portal>
+            </Menu.SubContent>,
+            document.body,
+          )}
         </Menu.Sub>
-      </Show>
+      )}
     </Menu.Group>
   )
-
   if (props.sub)
     return (
       <Menu.Sub gutter={4} overflowPadding={24} onOpenChange={onOpenChange}>
-        <Menu.SubTrigger class="[&_[data-slot=menu-v2-item-chevron]]:text-v2-icon-icon-muted" disabled={blocked()}>
+        <Menu.SubTrigger className="[&_[data-slot=menu-v2-item-chevron]]:text-v2-icon-icon-muted" disabled={blocked()}>
           {props.children}
         </Menu.SubTrigger>
-        <Menu.Portal>
-          <Menu.SubContent class="w-[200px]">{items()}</Menu.SubContent>
-        </Menu.Portal>
+        {createPortal(<Menu.SubContent className="w-[200px]">{items()}</Menu.SubContent>, document.body)}
       </Menu.Sub>
     )
-
   return (
     <Menu
       placement={props.placement ?? "bottom-end"}
@@ -154,12 +168,10 @@ export function SessionWorkspaceMenu(props: {
       modal={false}
       onOpenChange={onOpenChange}
     >
-      <Menu.Trigger class={props.class} disabled={blocked()}>
+      <Menu.Trigger className={props.class} disabled={blocked()}>
         {props.children}
       </Menu.Trigger>
-      <Menu.Portal>
-        <Menu.Content class="w-[200px]">{items()}</Menu.Content>
-      </Menu.Portal>
+      {createPortal(<Menu.Content className="w-[200px]">{items()}</Menu.Content>, document.body)}
     </Menu>
   )
 }

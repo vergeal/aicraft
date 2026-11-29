@@ -1,37 +1,33 @@
-import { Collapsible as Kobalte, CollapsibleRootProps } from "@kobalte/core/collapsible"
-import { ComponentProps, ParentProps, splitProps } from "solid-js"
+/** @jsxImportSource react */
+import { clsx } from "clsx"
+import * as Collapsible from "@radix-ui/react-collapsible"
+import { ComponentProps } from "react"
+import { ParentProps } from "@aicraft/ui/react"
 import { Icon } from "@aicraft/ui/icon"
-
 export interface CollapsibleProps extends ParentProps<CollapsibleRootProps> {
   class?: string
   classList?: ComponentProps<"div">["classList"]
   variant?: "normal" | "ghost"
 }
-
-function CollapsibleRoot(props: CollapsibleProps) {
-  const [local, others] = splitProps(props, ["class", "classList", "variant"])
-
+function CollapsibleRoot({ className, classList, variant, ...others }: CollapsibleProps) {
   return (
-    <Kobalte
+    <Collapsible.Root
       data-component="collapsible"
-      data-variant={local.variant || "normal"}
-      classList={{
-        ...local.classList,
-        [local.class ?? ""]: !!local.class,
-      }}
+      data-variant={variant || "normal"}
+      className={clsx({
+        ...classList,
+        [className ?? ""]: !!className,
+      })}
       {...others}
     />
   )
 }
-
-function CollapsibleTrigger(props: ComponentProps<typeof Kobalte.Trigger>) {
-  return <Kobalte.Trigger data-slot="collapsible-trigger" {...props} />
+function CollapsibleTrigger(props: ComponentProps<typeof Collapsible.Trigger>) {
+  return <Collapsible.Trigger data-slot="collapsible-trigger" {...props} />
 }
-
-function CollapsibleContent(props: ComponentProps<typeof Kobalte.Content>) {
-  return <Kobalte.Content data-slot="collapsible-content" {...props} />
+function CollapsibleContent(props: ComponentProps<typeof Collapsible.Content>) {
+  return <Collapsible.Content data-slot="collapsible-content" {...props} />
 }
-
 function CollapsibleArrow(props?: ComponentProps<"div">) {
   return (
     <div data-slot="collapsible-arrow" {...(props || {})}>
@@ -41,7 +37,6 @@ function CollapsibleArrow(props?: ComponentProps<"div">) {
     </div>
   )
 }
-
 export const Collapsible = Object.assign(CollapsibleRoot, {
   Arrow: CollapsibleArrow,
   Trigger: CollapsibleTrigger,

@@ -1,7 +1,12 @@
-import { createEffect, createSignal, onCleanup, type Accessor } from "solid-js"
-import "./selection-indicator.css"
-
-type Bounds = { x: number; y: number; width: number; height: number }
+/** @jsxImportSource react */
+import { useEffect } from "react"
+import { Accessor } from "@aicraft/ui/react"
+type Bounds = {
+  x: number
+  y: number
+  width: number
+  height: number
+}
 
 /** Long enough to cover a pointer crossing a separator, short enough that a real dismissal still reads as immediate. */
 const HIDE_DELAY = 160
@@ -26,7 +31,7 @@ export function SelectionIndicator(props: {
 }) {
   const [bounds, setBounds] = createSignal<Bounds>()
   const [target, setTarget] = createSignal<HTMLElement>()
-  const [animated, setAnimated] = createSignal(false)
+  const [animated, setAnimated] = useState(false)
   let hide: ReturnType<typeof setTimeout> | undefined
   let placed = false
 
@@ -40,13 +45,10 @@ export function SelectionIndicator(props: {
       placed = false
     }, HIDE_DELAY)
   }
-
   const measure = () => {
     const host = props.container()
-    const row = target()
-
+    const row = target
     if (!host || !row || !host.contains(row)) return scheduleHide()
-
     clearTimeout(hide)
     const rowBox = row.getBoundingClientRect()
     const hostBox = host.getBoundingClientRect()
@@ -56,7 +58,6 @@ export function SelectionIndicator(props: {
     // animation. The container's own scroll is added back because the layer scrolls with its content.
     const scaleX = host.offsetWidth ? hostBox.width / host.offsetWidth : 1
     const scaleY = host.offsetHeight ? hostBox.height / host.offsetHeight : 1
-
     setBounds({
       x: (rowBox.left - hostBox.left) / scaleX - host.clientLeft + host.scrollLeft,
       y: (rowBox.top - hostBox.top) / scaleY - host.clientTop + host.scrollTop,
@@ -64,77 +65,69 @@ export function SelectionIndicator(props: {
       height: rowBox.height / scaleY,
     })
   }
-
-  createEffect(() => {
+  useEffect(() => {
     const host = props.container()
-
     if (!host) return
-
     const sync = () => setTarget(host.querySelector<HTMLElement>(props.selector) ?? undefined)
     const mutations = new MutationObserver(sync)
     const resizes = new ResizeObserver(measure)
-
     sync()
-    mutations.observe(host, { attributes: true, subtree: true, attributeFilter: [props.attribute], childList: true })
+    mutations.observe(host, {
+      attributes: true,
+      subtree: true,
+      attributeFilter: [props.attribute],
+      childList: true,
+    })
     resizes.observe(host)
     // Scroll events do not bubble. The list may sit inside a viewport that scrolls instead of the list itself, so watch
     // every scrolling ancestor as well as the list; capture covers a viewport nested inside the list.
     const scrollers = scrollAncestors(host)
-
     for (const scroller of scrollers) scroller.addEventListener("scroll", measure, true)
-
-    onCleanup(() => {
-      mutations.disconnect()
-      resizes.disconnect()
-      clearTimeout(hide)
-
-      for (const scroller of scrollers) scroller.removeEventListener("scroll", measure, true)
-    })
-  })
-
-  createEffect(() => {
-    const row = target()
-
+    useEffect(() => {
+      return () => {
+        mutations.disconnect()
+        resizes.disconnect()
+        clearTimeout(hide)
+        for (const scroller of scrollers) scroller.removeEventListener("scroll", measure, true)
+      }
+    }, [])
+  }, [])
+  useEffect(() => {
+    const row = target
     measure()
-
     if (!row) return
     const resizes = new ResizeObserver(measure)
     resizes.observe(row)
-    onCleanup(() => resizes.disconnect())
-  })
+    useEffect(() => {
+      return () => resizes.disconnect()
+    }, [])
+  }, [target])
 
   // The first position snaps into place with the list; only later moves animate.
-  createEffect(() => {
-    if (!bounds()) return
-
+  useEffect(() => {
+    if (!bounds) return
     if (!placed) {
       placed = true
-
       return
     }
-
     setAnimated(true)
-  })
-
+  }, [bounds])
   const style = () => {
-    const value = bounds()
-
+    const value = bounds
     if (!value) return undefined
-
     return {
       transform: `translate3d(${value.x}px, ${value.y}px, 0)`,
       width: `${value.width}px`,
       height: `${value.height}px`,
     }
   }
-
   return (
     <div
       aria-hidden="true"
       data-slot="selection-indicator"
-      data-visible={bounds() ? "" : undefined}
-      data-animated={animated() ? "" : undefined}
-      class={props.class}
+      data-visible={bounds ? "" : undefined}
+      data-animated={animated ? "" : undefined}
+      className={props.class}
       style={style()}
     />
   )
@@ -143,13 +136,10 @@ export function SelectionIndicator(props: {
 /** The list itself plus every ancestor that scrolls, so the layer re-measures wherever the rows move. */
 function scrollAncestors(host: HTMLElement) {
   const found = [host]
-
   for (let element = host.parentElement; element; element = element.parentElement) {
     const style = getComputedStyle(element)
-
     if (style.overflowX === "auto" || style.overflowX === "scroll") found.push(element)
     else if (style.overflowY === "auto" || style.overflowY === "scroll") found.push(element)
   }
-
   return found
 }

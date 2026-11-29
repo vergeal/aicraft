@@ -1,11 +1,13 @@
+/** @jsxImportSource react */
 import { abort } from "@aicraft/util/abort"
 import { getFilename } from "@aicraft/util/path"
 import type { Project } from "@/runtime/server/types"
 import type { SessionInfo } from "@aicraft/client/promise"
 import { useDialog } from "@aicraft/ui/context/dialog"
-import { useQueryClient } from "@tanstack/solid-query"
-import { createMemo, onCleanup, type Accessor } from "solid-js"
-import { createStore } from "solid-js/store"
+import { useQueryClient } from "@tanstack/react-query"
+import { useMemo } from "react"
+import { Accessor } from "@aicraft/ui/react"
+import { createStore } from "@aicraft/ui/react"
 import { commandPaletteOptions, useCommand, type CommandOption } from "@/shell/commands/command"
 import { useFile } from "@/workspaces/files/model"
 import type { ServerCtx } from "@/runtime/server/runtime"
@@ -23,7 +25,6 @@ import { looksLikeSessionID } from "@/session/search"
 import { createSettingsPaletteEntries } from "@/settings/palette"
 import type { SettingsSearchResult } from "@/settings/search-results"
 import { matchesCommandPaletteEntry } from "./search"
-
 export type CommandPaletteEntry = {
   id: string
   type: "command" | "file" | "session" | "setting"
@@ -42,25 +43,19 @@ export type CommandPaletteEntry = {
   updated?: number
   setting?: SettingsSearchResult
 }
-
 const ENTRY_LIMIT = 5
 
 // The palette opens with these host commands. Featured plugin commands list before the view toggles.
 const COMMON_COMMAND_IDS = ["session.new", "workspace.new", "session.previous", "session.next"] as const
-
 const COMMON_VIEW_COMMAND_IDS = ["review.toggle"] as const
-
 export function uniqueCommandPaletteEntries(items: CommandPaletteEntry[]) {
   const seen = new Set<string>()
-
   return items.filter((item) => {
     if (seen.has(item.id)) return false
     seen.add(item.id)
-
     return true
   })
 }
-
 export function createCommandPaletteFileEntry(path: string, category: string): CommandPaletteEntry {
   return {
     id: "file:" + path,
@@ -70,20 +65,25 @@ export function createCommandPaletteFileEntry(path: string, category: string): C
     path,
   }
 }
-
 export function createCommandPaletteFileOpener(onOpenFile?: (path: string) => void) {
   const links = usePluginHost().links
   const attachment = usePluginAttachment()
-
   return (path: string) => {
-    links.open({ href: path, exact: true, background: true, session: attachment.current() })
+    links.open({
+      href: path,
+      exact: true,
+      background: true,
+      session: attachment.current(),
+    })
     onOpenFile?.(path)
   }
 }
 
 /** The highlighted option's preview cleanup, and whether the palette committed a choice. */
-export type PaletteHighlight = { cleanup: (() => void) | void; committed: boolean }
-
+export type PaletteHighlight = {
+  cleanup: (() => void) | void
+  committed: boolean
+}
 export function createCommandPaletteModel(props: { filesOnly?: () => boolean; onOpenFile?: (path: string) => void }) {
   const command = useCommand()
   const language = useLanguage()
@@ -95,51 +95,42 @@ export function createCommandPaletteModel(props: { filesOnly?: () => boolean; on
   const attachment = usePluginAttachment()
   const openFile = createCommandPaletteFileOpener(props.onOpenFile)
   const settings = createSettingsPaletteEntries()
-  const state: PaletteHighlight = { cleanup: undefined, committed: false }
+  const state: PaletteHighlight = {
+    cleanup: undefined,
+    committed: false,
+  }
   const filesOnly = () => props.filesOnly?.() ?? false
-
-  const allowedCommands = createMemo(() => {
+  const allowedCommands = useMemo(() => {
     if (filesOnly()) return []
-
     return commandPaletteOptions(command.options)
-  })
-
-  const commandEntries = createMemo(() => {
+  }, [])
+  const commandEntries = useMemo(() => {
     const category = language.t("palette.group.commands")
-
-    return allowedCommands().map((option) => createCommandPaletteCommandEntry(option, category))
-  })
-
-  const preferredCommandEntries = createMemo(() => {
-    const all = allowedCommands()
-
+    return allowedCommands.map((option) => createCommandPaletteCommandEntry(option, category))
+  }, [allowedCommands])
+  const preferredCommandEntries = useMemo(() => {
+    const all = allowedCommands
     const ids = [
       ...COMMON_COMMAND_IDS,
       ...all.flatMap((option) => (option.featured ? [option.id] : [])),
       ...COMMON_VIEW_COMMAND_IDS,
     ]
-
     const order = new Map<string, number>(ids.map((id, index) => [id, index]))
     const picked = all.filter((option) => order.has(option.id))
     const base = picked.length ? picked : all.slice(0, ENTRY_LIMIT)
     const sorted = picked.length ? [...base].sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0)) : base
     const category = language.t("palette.group.commands")
-
     return sorted.map((option) => createCommandPaletteCommandEntry(option, category))
-  })
-
-  const recentFileEntries = createMemo(() => {
+  }, [allowedCommands])
+  const recentFileEntries = useMemo(() => {
     const all = attachment.files.opened()
     const active = attachment.files.active()
     const order = active ? [active, ...all.filter((path) => path !== active)] : all
     const category = language.t("palette.group.files")
-
     return order.slice(0, ENTRY_LIMIT).map((path) => createCommandPaletteFileEntry(path, category))
-  })
-
-  const rootFileEntries = createMemo(() => {
+  }, [])
+  const rootFileEntries = useMemo(() => {
     const category = language.t("palette.group.files")
-
     return file.tree
       .children("")
       .filter((node) => node.type === "file")
@@ -147,67 +138,72 @@ export function createCommandPaletteModel(props: { filesOnly?: () => boolean; on
       .sort((a, b) => a.localeCompare(b))
       .slice(0, ENTRY_LIMIT)
       .map((path) => createCommandPaletteFileEntry(path, category))
-  })
-
+  }, [])
   const sessions = createServerSessionEntries({
     server: ServerConnection.key(serverSDK.server),
     known: createKnownServerSessions(() => serverCtx),
     projects: serverCtx.projects.list,
     load: (search, signal) =>
-      serverSDK.api.session.list({ subagent: false, search, archived: false, limit: 50 }, { signal }),
-    get: (sessionID, signal) => serverSDK.api.session.get({ sessionID }, { signal }),
+      serverSDK.api.session.list(
+        {
+          subagent: false,
+          search,
+          archived: false,
+          limit: 50,
+        },
+        {
+          signal,
+        },
+      ),
+    get: (sessionID, signal) =>
+      serverSDK.api.session.get(
+        {
+          sessionID,
+        },
+        {
+          signal,
+        },
+      ),
     untitled: () => language.t("command.session.new"),
     category: () => language.t("command.category.session"),
     recentCategory: () => language.t("palette.group.recentSessions"),
   })
-
   const highlight = (item: CommandPaletteEntry | undefined) => {
     state.cleanup?.()
     state.cleanup = undefined
-
     if (item?.type !== "command") return
     state.cleanup = item.option?.onHighlight?.()
   }
-
   const select = (item: CommandPaletteEntry | undefined) => {
     if (!item) return
     state.committed = true
     state.cleanup = undefined
     dialog.close()
-
     if (item.type === "command") {
       void item.option?.onSelect?.("palette")
-
       return
     }
-
     if (item.type === "session") {
       if (!item.sessionID || !item.server) return
       const directory = item.project?.worktree ?? item.directory
-
       if (directory) serverCtx.projects.touch(directory)
-
       const tab = appTabs.addSessionTab({
         server: item.server,
         sessionId: item.sessionID,
       })
-
       appTabs.select(tab)
-
       return
     }
-
     if (item.type === "setting") return settings.select(item)
-
     if (!item.path) return
     openFile(item.path)
   }
-
-  onCleanup(() => {
-    if (state.committed) return
-    state.cleanup?.()
-  })
-
+  useEffect(() => {
+    return () => {
+      if (state.committed) return
+      state.cleanup?.()
+    }
+  }, [])
   return {
     language,
     file,
@@ -222,7 +218,6 @@ export function createCommandPaletteModel(props: { filesOnly?: () => boolean; on
     close: () => dialog.close(),
   }
 }
-
 export function createCommandPaletteCommandEntry(option: CommandOption, category: string): CommandPaletteEntry {
   return {
     id: "command:" + option.id,
@@ -235,11 +230,9 @@ export function createCommandPaletteCommandEntry(option: CommandOption, category
     option,
   }
 }
-
 type SessionSearchState = {
   abort?: AbortController
 }
-
 export function createServerSessionEntries(props: {
   server: ServerConnection.Key
   archived?: boolean
@@ -247,7 +240,12 @@ export function createServerSessionEntries(props: {
   /** Hides sessions deleted since they were loaded. */
   apply?: (sessions: SessionInfo[]) => SessionInfo[]
   projects: () => Project[]
-  load: (search: string, signal: AbortSignal) => Promise<{ data: SessionInfo[] }>
+  load: (
+    search: string,
+    signal: AbortSignal,
+  ) => Promise<{
+    data: SessionInfo[]
+  }>
   get: (sessionID: string, signal: AbortSignal) => Promise<SessionInfo>
   untitled: () => string
   category: () => string
@@ -255,10 +253,14 @@ export function createServerSessionEntries(props: {
   recentLimit?: number
 }) {
   const state: SessionSearchState = {}
-  const [store, setStore] = createStore<{ loaded: SessionInfo[] }>({ loaded: [] })
+  const [store, setStore] = createStore<{
+    loaded: SessionInfo[]
+  }>({
+    loaded: [],
+  })
 
   // Let the newest metadata win duplicates before ranking the merged sessions newest-first.
-  const known = createMemo(() => {
+  const known = useMemo(() => {
     const merged = [
       ...new Map(
         [...(props.known?.() ?? []), ...store.loaded]
@@ -266,21 +268,17 @@ export function createServerSessionEntries(props: {
           .map((session) => [session.id, session] as const),
       ).values(),
     ].toSorted((a, b) => b.time.updated - a.time.updated)
-
     return props.apply?.(merged) ?? merged
-  })
-
-  onCleanup(() => abort(state.abort))
-
+  }, [])
+  useEffect(() => {
+    return () => abort(state.abort)
+  }, [])
   const entries = (sessions: SessionInfo[], search: string): CommandPaletteEntry[] => {
     const projects = props.projects()
     const category = search ? props.category() : props.recentCategory()
-
     return sessions.flatMap((session) => {
       if (!!session.time.archived !== !!props.archived) return []
-
       const project = projectForSession(session, projects)
-
       return [
         {
           id: `session:${props.server}:${session.id}`,
@@ -297,10 +295,8 @@ export function createServerSessionEntries(props: {
       ]
     })
   }
-
   const search = async (text: string): Promise<CommandPaletteEntry[]> => {
     const search = text.trim()
-
     abort(state.abort)
     const current = new AbortController()
     state.abort = current
@@ -314,16 +310,22 @@ export function createServerSessionEntries(props: {
           clearTimeout(timer)
           resolve()
         },
-        { once: true },
+        {
+          once: true,
+        },
       )
     })
-
     if (current.signal.aborted) return []
-
     const [listed, exact] = await Promise.all([
       props.load(search, current.signal).then(
-        (result) => ({ items: result.data, failed: false }),
-        () => ({ items: [], failed: true }),
+        (result) => ({
+          items: result.data,
+          failed: false,
+        }),
+        () => ({
+          items: [],
+          failed: true,
+        }),
       ),
       looksLikeSessionID(search)
         ? props.get(search, current.signal).then(
@@ -332,11 +334,8 @@ export function createServerSessionEntries(props: {
           )
         : Promise.resolve([]),
     ])
-
     if (current.signal.aborted) return []
-
     if (listed.failed && exact.length === 0) throw new Error("Session search failed")
-
     const loaded = [...new Map([...exact, ...listed.items].map((session) => [session.id, session] as const)).values()]
     // Keep names learned while this palette is open available to subsequent keystrokes.
     setStore("loaded", (previous) => [
@@ -346,26 +345,20 @@ export function createServerSessionEntries(props: {
     // The local collection owns the recent rows, including newly loaded ones.
     return search ? entries(loaded, search) : []
   }
-
   return Object.assign(search, {
     search,
     items(text: string) {
       const search = text.trim()
-      const all = entries(known(), search)
-
+      const all = entries(known, search)
       if (!search) return all.slice(0, props.recentLimit ?? ENTRY_LIMIT)
-
       return all.filter((entry) => matchesCommandPaletteEntry(entry, search)).slice(0, 50)
     },
   })
 }
-
 export function createKnownServerSessions(context: Accessor<ServerCtx | undefined>) {
   const queryClient = useQueryClient()
-
   return () => {
     const server = context()
-
     if (!server) return []
 
     // Reuse the Home index already loaded before opening the palette; do not fetch an index for search.
@@ -373,9 +366,7 @@ export function createKnownServerSessions(context: Accessor<ServerCtx | undefine
       queryClient.getQueryData<SessionInfo[]>(["home-sessions", server.sdk.server]) ??
       queryClient.getQueryData<SessionInfo[]>(["home-sessions", ServerConnection.key(server.sdk.server)]) ??
       []
-
     const merged = new Map([...cached, ...server.data.session.list()].map((session) => [session.id, session] as const))
-
     return server.data.session.apply(
       [...merged.values()].filter((session) => !session.subagent && !session.time.archived),
     )

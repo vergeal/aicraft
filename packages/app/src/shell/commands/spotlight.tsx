@@ -1,3 +1,4 @@
+/** @jsxImportSource react */
 import type { ScheduleInfo } from "@aicraft/client/promise"
 import { useDialog } from "@aicraft/ui/context/dialog"
 import { Dialog, DialogBody, DialogTitle } from "@aicraft/ui/dialog"
@@ -9,19 +10,9 @@ import { displayName } from "@aicraft/ui/project-avatar"
 import { SearchProvider } from "@aicraft/aix/gui"
 import { SearchHighlight, SearchList, type SearchListRow } from "@aicraft/ui/search-list"
 import { getDirectory, getFilename } from "@aicraft/util/path"
-import { useNavigate } from "@solidjs/router"
-import {
-  createMemo,
-  createResource,
-  type JSX,
-  Match,
-  onCleanup,
-  type Resource,
-  Show,
-  startTransition,
-  Switch,
-} from "solid-js"
-import { createStore } from "solid-js/store"
+import { useNavigate } from "react-router"
+import { JSX, startTransition, useMemo } from "react"
+import { createStore } from "@aicraft/ui/react"
 import { useInbox } from "@/inbox/context"
 import { useKnowledgeLibraries } from "@/knowledge/store"
 import { useLanguage } from "@/runtime/i18n/language"
@@ -43,8 +34,6 @@ import {
   createServerSessionEntries,
   type CommandPaletteEntry,
 } from "./palette"
-import "./spotlight.css"
-
 const ICONS: Record<Exclude<SpotlightItem["type"], "plugin">, IconName> = {
   session: "workspace",
   message: "bubble-5",
@@ -58,16 +47,12 @@ const ICONS: Record<Exclude<SpotlightItem["type"], "plugin">, IconName> = {
 
 /** Per-group caps: Spotlight answers a query, it does not page through a whole history. */
 const SESSION_LIMIT = 8
-
 const MESSAGE_LIMIT = 8
-
 const KNOWLEDGE_LIMIT = 6
-
 const FILE_LIMIT = 8
 
 /** Every plugin provider answers with at most this many results, so one source cannot push the rest out of view. */
 const PLUGIN_LIMIT = 6
-
 type SessionTarget = {
   server: ServerConnection.Key
   sessionID: string
@@ -75,17 +60,51 @@ type SessionTarget = {
   project?: CommandPaletteEntry["project"]
   archived: boolean
 }
-
-type SpotlightItem = { id: string; category: string; title: string; snippet?: string; meta?: string } & (
-  | ({ type: "session" } & SessionTarget)
-  | ({ type: "message" } & SessionTarget)
-  | { type: "file"; path: string; directory: string; server: ServerConnection.Key }
-  | { type: "knowledge"; libraryID: string }
-  | { type: "library"; libraryID: string }
-  | { type: "inbox"; key: string }
-  | { type: "schedule"; taskID: string }
-  | { type: "project"; server: ServerConnection.Key; directory: string }
-  | { type: "plugin"; icon?: IconName; run: () => void }
+type SpotlightItem = {
+  id: string
+  category: string
+  title: string
+  snippet?: string
+  meta?: string
+} & (
+  | ({
+      type: "session"
+    } & SessionTarget)
+  | ({
+      type: "message"
+    } & SessionTarget)
+  | {
+      type: "file"
+      path: string
+      directory: string
+      server: ServerConnection.Key
+    }
+  | {
+      type: "knowledge"
+      libraryID: string
+    }
+  | {
+      type: "library"
+      libraryID: string
+    }
+  | {
+      type: "inbox"
+      key: string
+    }
+  | {
+      type: "schedule"
+      taskID: string
+    }
+  | {
+      type: "project"
+      server: ServerConnection.Key
+      directory: string
+    }
+  | {
+      type: "plugin"
+      icon?: IconName
+      run: () => void
+    }
 )
 
 /**
@@ -107,23 +126,25 @@ export function Spotlight() {
   const attachment = usePluginAttachment()
   const host = usePluginHost()
   const openFile = createCommandPaletteFileOpener()
-
-  const [store, setStore] = createStore({ query: "" })
-  const query = createMemo(() => store.query.trim())
+  const [store, setStore] = createStore({
+    query: "",
+  })
+  const query = useMemo(() => store.query.trim(), [])
 
   // A tag tells same-named results apart only when there is more than one server to tell apart.
-  const tagOf = (conn: ServerConnection.Any) =>
-    registry.visible.length < 2 ? undefined : registry.tag(conn)
-
+  const tagOf = (conn: ServerConnection.Any) => (registry.visible.length < 2 ? undefined : registry.tag(conn))
   const targets = registry.visible.flatMap((conn) => {
     const key = ServerConnection.key(conn)
     const ctx = global.serverCtx(key)
-
     if (!ctx || isServerFailed(global.servers.health[key])) return []
-
-    return [{ key, ctx, tag: tagOf(conn) }]
+    return [
+      {
+        key,
+        ctx,
+        tag: tagOf(conn),
+      },
+    ]
   })
-
   const sessions = targets.flatMap(({ key, ctx }) =>
     [false, true].map((archived) => ({
       archived,
@@ -135,20 +156,45 @@ export function Spotlight() {
           : createKnownServerSessions(() => ctx),
         projects: ctx.projects.list,
         load: (search, signal) =>
-          ctx.sdk.api.session.list({ subagent: false, search, archived, limit: 50 }, { signal }),
-        get: (sessionID, signal) => ctx.sdk.api.session.get({ sessionID }, { signal }),
+          ctx.sdk.api.session.list(
+            {
+              subagent: false,
+              search,
+              archived,
+              limit: 50,
+            },
+            {
+              signal,
+            },
+          ),
+        get: (sessionID, signal) =>
+          ctx.sdk.api.session.get(
+            {
+              sessionID,
+            },
+            {
+              signal,
+            },
+          ),
         untitled: () => language.t("command.session.new"),
         category: () => language.t("spotlight.group.sessions"),
         recentCategory: () => language.t("spotlight.group.sessions"),
       }),
     })),
   )
-
   const messages = targets.map(({ key, ctx }) =>
-    createQueryResource(
-      query,
-      (text, signal) =>
-        ctx.sdk.api.experimental.search.messages({ query: text, limit: MESSAGE_LIMIT }, { signal }).then((hits) =>
+    createQueryResource(query, (text, signal) =>
+      ctx.sdk.api.experimental.search
+        .messages(
+          {
+            query: text,
+            limit: MESSAGE_LIMIT,
+          },
+          {
+            signal,
+          },
+        )
+        .then((hits) =>
           hits.map(
             (hit): SpotlightItem => ({
               id: `message:${key}:${hit.messageID}`,
@@ -166,50 +212,64 @@ export function Spotlight() {
         ),
     ),
   )
-
   const knowledge = targets.map(({ key, ctx }) =>
-    createQueryResource(
-      query,
-      (text, signal) =>
-        ctx.sdk.api.experimental["server.knowledge"]
-          .search({ query: text, limit: KNOWLEDGE_LIMIT }, { signal })
-          .then((hits) =>
-            hits.map(
-              (hit): SpotlightItem => ({
-                id: `knowledge:${key}:${hit.libraryID}:${hit.path}:${hit.ordinal}`,
-                type: "knowledge",
-                category: language.t("spotlight.group.knowledge"),
-                title: hit.name || hit.path,
-                snippet: hit.text,
-                meta: hit.libraryName,
-                libraryID: hit.libraryID,
-              }),
-            ),
+    createQueryResource(query, (text, signal) =>
+      ctx.sdk.api.experimental["server.knowledge"]
+        .search(
+          {
+            query: text,
+            limit: KNOWLEDGE_LIMIT,
+          },
+          {
+            signal,
+          },
+        )
+        .then((hits) =>
+          hits.map(
+            (hit): SpotlightItem => ({
+              id: `knowledge:${key}:${hit.libraryID}:${hit.path}:${hit.ordinal}`,
+              type: "knowledge",
+              category: language.t("spotlight.group.knowledge"),
+              title: hit.name || hit.path,
+              snippet: hit.text,
+              meta: hit.libraryName,
+              libraryID: hit.libraryID,
+            }),
           ),
+        ),
     ),
   )
 
   // Files open in the side panel of the session on screen, so the group exists only while one is routed.
-  const fileTarget = createMemo(() => {
+  const fileTarget = useMemo(() => {
     const session = attachment.current()
-
     if (!session) return
-
     const key = ServerConnection.Key.make(session.server.id)
     const ctx = global.serverCtx(key)
-
     if (!ctx) return
-
-    return { key, ctx, directory: session.directory }
-  })
-
+    return {
+      key,
+      ctx,
+      directory: session.directory,
+    }
+  }, [])
   const files = createQueryResource(query, (text, signal) => {
-    const target = fileTarget()
-
+    const target = fileTarget
     if (!target) return Promise.resolve([])
-
     return target.ctx.sdk.api.file
-      .find({ location: { directory: target.directory }, query: text, type: "file", limit: FILE_LIMIT }, { signal })
+      .find(
+        {
+          location: {
+            directory: target.directory,
+          },
+          query: text,
+          type: "file",
+          limit: FILE_LIMIT,
+        },
+        {
+          signal,
+        },
+      )
       .then((result) =>
         result.data.map(
           (entry): SpotlightItem => ({
@@ -225,35 +285,44 @@ export function Spotlight() {
         ),
       )
   })
-
-  const fileItems = createMemo(() => {
-    const target = fileTarget()
-
-    if (!target || !query()) return []
+  const fileItems = useMemo(() => {
+    const target = fileTarget
+    if (!target || !query) return []
 
     // A result fetched for another workspace stays out of the list while the next directory loads.
     return latest(files).flatMap((item) =>
       item.type === "file" && item.server === target.key && item.directory === target.directory ? [item] : [],
     )
-  })
+  }, [fileTarget, query])
 
   // Plugin sources answer beside the app's own groups: each one searches its own content and opens its own result.
-  const providers = createMemo(() =>
-    host
-      .items(SearchProvider)
-      .slice()
-      .sort((left, right) => (left.value.order ?? 0) - (right.value.order ?? 0)),
+  const providers = useMemo(
+    () =>
+      host
+        .items(SearchProvider)
+        .slice()
+        .sort((left, right) => (left.value.order ?? 0) - (right.value.order ?? 0)),
+    [],
   )
-
   const pluginSearch = createQueryResource(
-    createMemo(() => ({ text: query(), providers: providers() })),
+    useMemo(
+      () => ({
+        text: query,
+        providers: providers,
+      }),
+      [query, providers],
+    ),
     (input, signal) => {
       if (!input.text) return Promise.resolve([])
-
       return Promise.all(
         input.providers.map((item) =>
           Promise.resolve()
-            .then(() => item.value.search({ query: input.text, signal }))
+            .then(() =>
+              item.value.search({
+                query: input.text,
+                signal,
+              }),
+            )
             .then((results) =>
               results.slice(0, PLUGIN_LIMIT).map(
                 (result): SpotlightItem => ({
@@ -274,12 +343,9 @@ export function Spotlight() {
     },
     (input) => !input.text,
   )
-
-  const libraryItems = createMemo(() => {
-    const text = query()
-
+  const libraryItems = useMemo(() => {
+    const text = query
     if (!text) return []
-
     return libraries
       .libraries()
       .filter((library) => matches([library.name, library.summary, library.description], text))
@@ -293,13 +359,10 @@ export function Spotlight() {
           libraryID: library.id,
         }),
       )
-  })
-
-  const inboxItems = createMemo(() => {
-    const text = query()
-
+  }, [query])
+  const inboxItems = useMemo(() => {
+    const text = query
     if (!text) return []
-
     return inbox
       .items()
       .filter((item) => matches([item.title, item.summary, item.source.name], text))
@@ -313,13 +376,10 @@ export function Spotlight() {
           key: item.key,
         }),
       )
-  })
-
-  const scheduleItems = createMemo(() => {
-    const text = query()
-
+  }, [query])
+  const scheduleItems = useMemo(() => {
+    const text = query
     if (!text) return []
-
     return scheduled
       .tasks()
       .filter((task) => matches([taskName(task, language), promptOf(task)], text))
@@ -333,17 +393,13 @@ export function Spotlight() {
           taskID: task.id,
         }),
       )
-  })
-
-  const projectItems = createMemo(() => {
-    const text = query()
-
+  }, [query])
+  const projectItems = useMemo(() => {
+    const text = query
     if (!text) return []
-
     return targets.flatMap(({ key, ctx, tag }) =>
       ctx.projects.list().flatMap((project): SpotlightItem[] => {
         if (!matches([project.name, project.worktree], text)) return []
-
         return [
           {
             id: `project:${key}:${project.worktree}`,
@@ -358,55 +414,55 @@ export function Spotlight() {
         ]
       }),
     )
-  })
-
-  const items = createMemo<SpotlightItem[]>(() => {
-    const text = query()
-
+  }, [query])
+  const items = useMemo(() => {
+    const text = query
     if (!text) return []
-
     const sessionItems = sessions
       .flatMap(({ loader, archived }) =>
         loader.items(text).flatMap((entry) => toSessionItem(entry, archived, language)),
       )
       .slice(0, SESSION_LIMIT)
-
     return [
       ...sessionItems,
       ...messages.flatMap(latest).slice(0, MESSAGE_LIMIT),
-      ...fileItems().slice(0, FILE_LIMIT),
+      ...fileItems.slice(0, FILE_LIMIT),
       ...knowledge.flatMap(latest).slice(0, KNOWLEDGE_LIMIT),
-      ...libraryItems(),
-      ...inboxItems(),
-      ...scheduleItems(),
-      ...projectItems(),
+      ...libraryItems,
+      ...inboxItems,
+      ...scheduleItems,
+      ...projectItems,
       ...latest(pluginSearch),
     ]
-  })
-
-  const loading = () =>
-    messages.some((resource) => resource.loading) ||
-    knowledge.some((resource) => resource.loading) ||
-    files.loading ||
-    pluginSearch.loading
-
+  }, [query, fileItems, libraryItems, inboxItems, scheduleItems, projectItems])
   const openSession = (target: SessionTarget) => {
     const ctx = global.serverCtx(target.server)
-
     if (!ctx) return
-
     const open = () => {
       ctx.projects.touch(target.project?.worktree ?? target.directory)
-      void startTransition(() => tabs.select(tabs.addSessionTab({ server: target.server, sessionId: target.sessionID })))
+      void startTransition(() =>
+        tabs.select(
+          tabs.addSessionTab({
+            server: target.server,
+            sessionId: target.sessionID,
+          }),
+        ),
+      )
     }
-
     if (!target.archived) return open()
 
     // An archived Session rejoins the sidebar once it is active again.
     void ctx.sdk.api.session
-      .update({ sessionID: target.sessionID, archived: false })
+      .update({
+        sessionID: target.sessionID,
+        archived: false,
+      })
       .then(async () => {
-        ctx.data.session.remember(await ctx.sdk.api.session.get({ sessionID: target.sessionID }))
+        ctx.data.session.remember(
+          await ctx.sdk.api.session.get({
+            sessionID: target.sessionID,
+          }),
+        )
         open()
       })
       .catch((cause) =>
@@ -416,10 +472,8 @@ export function Spotlight() {
         }),
       )
   }
-
   const open = (item: SpotlightItem) => {
     dialog.close()
-
     switch (item.type) {
       case "session":
       case "message":
@@ -429,20 +483,19 @@ export function Spotlight() {
       case "knowledge":
       case "library":
         layout.destination.knowledge.setLibrary(item.libraryID)
-
         return navigate("/knowledge")
       case "inbox":
         layout.destination.inbox.setSelected(item.key)
-
         return navigate("/inbox")
       case "schedule":
         layout.destination.scheduled.setSelected(item.taskID)
-
         return navigate("/scheduled")
       case "project":
         global.serverCtx(item.server)?.projects.touch(item.directory)
-        layout.home.setSelection({ server: item.server, directory: item.directory })
-
+        layout.home.setSelection({
+          server: item.server,
+          directory: item.directory,
+        })
         return navigate("/")
       case "plugin":
         // A provider's own result cannot break the dialog: report it like any other contribution failure.
@@ -451,33 +504,32 @@ export function Spotlight() {
         } catch (cause) {
           console.error("[plugin] search result", cause)
         }
-
         return
     }
   }
-
   const empty = () =>
-    loading() ? (
-      <SpotlightState icon={<Loader class="size-4" />} text={language.t("common.loading")} />
+    loading ? (
+      <SpotlightState icon={<Loader className="size-4" />} text={language.t("common.loading")} />
     ) : (
       <SpotlightState
-        icon={<Icon name="magnifying-glass" class="size-4" />}
-        text={language.t("spotlight.empty", { query: query() })}
+        icon={<Icon name="magnifying-glass" className="size-4" />}
+        text={language.t("spotlight.empty", {
+          query: query,
+        })}
       />
     )
-
   return (
-    <Dialog class="spotlight" size="normal" fit>
-      <div class="sr-only">
+    <Dialog className="spotlight" size="normal" fit>
+      <div className="sr-only">
         <DialogTitle>{language.t("spotlight.search.placeholder")}</DialogTitle>
       </div>
-      <DialogBody class="spotlight-body" flush>
+      <DialogBody className="spotlight-body" flush>
         <SearchList
           query={store.query}
           onQuery={(text) => setStore("query", text)}
           placeholder={language.t("spotlight.search.placeholder")}
-          open={!!query()}
-          items={items()}
+          open={!!query}
+          items={items}
           key={(item) => item.id}
           section={(item) => item.category}
           header={(item) => item.category}
@@ -497,55 +549,37 @@ export function Spotlight() {
     </Dialog>
   )
 }
-
 function SpotlightRow(props: { row: SearchListRow; item: SpotlightItem }) {
   return (
-    <button type="button" class="spotlight-row" {...props.row}>
-      <Switch
-        fallback={
-          <>
-            <span class="spotlight-row-icon" aria-hidden="true">
-              <Icon name={iconOf(props.item)} />
-            </span>
-            <span class="spotlight-row-text">
-              <span class="spotlight-row-title">
-                <SearchHighlight text={props.item.title} />
-              </span>
-              <Show when={props.item.snippet}>
-                {(snippet) => (
-                  <span class="spotlight-row-snippet">
-                    <SearchHighlight text={snippet()} />
-                  </span>
-                )}
-              </Show>
-            </span>
-          </>
-        }
-      >
-        <Match when={props.item.type === "file" ? props.item : undefined}>
-          {(item) => (
+    <button type="button" className="spotlight-row" {...props.row}>
+      {(props.item.type === "file" ? props.item : undefined)
+        ? (item) => (
             <>
-              <FileIcon node={{ path: item().path, type: "file" }} class="spotlight-row-icon size-4" />
-              <span class="spotlight-file-path" dir="ltr">
-                <span class="spotlight-file-dir">
+              <FileIcon
+                node={{
+                  path: item().path,
+                  type: "file",
+                }}
+                className="spotlight-row-icon size-4"
+              />
+              <span className="spotlight-file-path" dir="ltr">
+                <span className="spotlight-file-dir">
                   <SearchHighlight text={getDirectory(item().path)} />
                 </span>
-                <span class="spotlight-file-name">
+                <span className="spotlight-file-name">
                   <SearchHighlight text={getFilename(item().path)} />
                 </span>
               </span>
             </>
-          )}
-        </Match>
-      </Switch>
-      <Show when={props.item.meta}>{(meta) => <span class="spotlight-row-meta">{meta()}</span>}</Show>
+          )
+        : null}
+      {props.item.meta && <span className="spotlight-row-meta">{props.item.meta}</span>}
     </button>
   )
 }
-
 function SpotlightState(props: { icon: JSX.Element; text: string }) {
   return (
-    <div class="spotlight-state">
+    <div className="spotlight-state">
       <span data-slot="spotlight-state-icon" aria-hidden="true">
         {props.icon}
       </span>
@@ -553,14 +587,12 @@ function SpotlightState(props: { icon: JSX.Element; text: string }) {
     </div>
   )
 }
-
 function toSessionItem(
   entry: CommandPaletteEntry,
   archived: boolean,
   language: ReturnType<typeof useLanguage>,
 ): SpotlightItem[] {
   if (!entry.server || !entry.sessionID || !entry.directory) return []
-
   return [
     {
       id: entry.id,
@@ -581,17 +613,13 @@ function toSessionItem(
     },
   ]
 }
-
 function matches(values: Array<string | undefined>, query: string) {
   const needle = query.toLocaleLowerCase()
-
   return values.some((value) => value?.toLocaleLowerCase().includes(needle))
 }
-
 function promptOf(task: ScheduleInfo) {
   return task.action.type === "prompt" ? task.action.prompt : ""
 }
-
 function latest<T>(resource: Resource<T[]>): T[] {
   return resource.state === "ready" || resource.state === "refreshing" ? resource.latest : []
 }
@@ -599,7 +627,6 @@ function latest<T>(resource: Resource<T[]>): T[] {
 /** A plugin result carries its own icon; the app's own groups have one icon each. */
 function iconOf(item: SpotlightItem): IconName {
   if (item.type === "plugin") return item.icon ?? "magnifying-glass"
-
   return ICONS[item.type]
 }
 
@@ -610,9 +637,9 @@ function createQueryResource<S, T>(
   skip: (value: S) => boolean = (value) => !value,
 ) {
   let abort: AbortController | undefined
-
-  onCleanup(() => abort?.abort())
-
+  useEffect(() => {
+    return () => abort?.abort()
+  }, [])
   const [result] = createResource<T[], S>(
     source,
     async (value, info) => {
@@ -620,24 +647,20 @@ function createQueryResource<S, T>(
       const current = new AbortController()
       abort = current
       const previous = info.value ?? []
-
       await pause(current.signal)
-
       if (current.signal.aborted) return previous
-
       if (skip(value)) return []
-
       return load(value, current.signal).then(
         (items) => (current.signal.aborted ? previous : items),
         () => (current.signal.aborted ? previous : []),
       )
     },
-    { initialValue: [] },
+    {
+      initialValue: [],
+    },
   )
-
   return result
 }
-
 function pause(signal: AbortSignal) {
   return new Promise<void>((resolve) => {
     const timer = setTimeout(resolve, 120)
@@ -647,7 +670,9 @@ function pause(signal: AbortSignal) {
         clearTimeout(timer)
         resolve()
       },
-      { once: true },
+      {
+        once: true,
+      },
     )
   })
 }

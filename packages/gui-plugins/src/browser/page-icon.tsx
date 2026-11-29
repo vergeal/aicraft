@@ -1,4 +1,4 @@
-import { createSignal, Show } from "solid-js"
+/** @jsxImportSource react */
 import { Icon } from "@aicraft/ui/icon"
 
 /**
@@ -8,20 +8,14 @@ import { Icon } from "@aicraft/ui/icon"
 export function PageIcon(props: { icon: string | undefined; class?: string }) {
   // The icon that failed; a new icon for the page is tried again.
   const [broken, setBroken] = createSignal<string>()
-
-  return (
-    <Show
-      when={props.icon !== broken() ? props.icon : undefined}
-      fallback={<Icon name="outline-globe" class={`pointer-events-none size-4 shrink-0 ${props.class ?? ""}`} />}
-    >
-      {(icon) => (
-        <img
-          src={icon()}
-          alt=""
-          class="pointer-events-none size-4 shrink-0 object-contain"
-          onError={() => setBroken(icon())}
-        />
-      )}
-    </Show>
+  return (props.icon !== broken ? props.icon : undefined) ? (
+    <img
+      src={props.icon !== broken ? props.icon : undefined}
+      alt=""
+      className="pointer-events-none size-4 shrink-0 object-contain"
+      onError={() => setBroken(props.icon !== broken ? props.icon : undefined)}
+    />
+  ) : (
+    <Icon name="outline-globe" className={`pointer-events-none size-4 shrink-0 ${props.class ?? ""}`} />
   )
 }

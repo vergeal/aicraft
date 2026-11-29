@@ -1,4 +1,6 @@
-import { children, For, Show } from "solid-js"
+/** @jsxImportSource react */
+import { createPortal } from "react-dom"
+import { clsx } from "clsx"
 import type { Ui, UiMenuItem } from "@aicraft/aix/gui"
 import { Markdown } from "@aicraft/session-ui/markdown"
 import { MarkdownProvider } from "@aicraft/session-ui/context/markdown"
@@ -13,15 +15,18 @@ import { Select } from "@aicraft/ui/select"
 import { Switch } from "@aicraft/ui/switch"
 import { TextInput } from "@aicraft/ui/text-input"
 import { Tooltip } from "@aicraft/ui/tooltip"
-
-const loaderSize = { small: 14, normal: 16, large: 20 }
+const loaderSize = {
+  small: 14,
+  normal: 16,
+  large: 20,
+}
 
 /**
  * `Ui`: the app's components behind the SDK's small, stable props. Each maps those props onto the real component, so
  * a plugin renders exactly what the app renders. The components keep no state of their own.
  */
 export const ui: Ui = {
-  Icon: (props) => <Icon name={props.name} size={props.size} class={props.class} />,
+  Icon: (props) => <Icon name={props.name} size={props.size} className={props.class} />,
   Button: (props) => (
     <Button
       type={props.type ?? "button"}
@@ -30,13 +35,11 @@ export const ui: Ui = {
       icon={props.busy ? undefined : props.icon}
       disabled={props.disabled || props.busy}
       aria-busy={props.busy || undefined}
-      autofocus={props.autofocus}
-      class={props.class}
+      autoFocus={props.autofocus}
+      className={props.class}
       onClick={(event: MouseEvent) => props.onClick?.(event)}
     >
-      <Show when={props.busy}>
-        <Loader width={14} height={14} />
-      </Show>
+      {props.busy && <Loader width={14} height={14} />}
       {props.children}
     </Button>
   ),
@@ -50,24 +53,18 @@ export const ui: Ui = {
       aria-label={props.label}
       aria-pressed={props.pressed}
       aria-busy={props.busy || undefined}
-      class={props.class}
+      className={props.class}
       onClick={(event) => props.onClick?.(event)}
-      icon={
-        <Show when={props.busy} fallback={<Icon name={props.icon} />}>
-          <Loader />
-        </Show>
-      }
+      icon={props.busy ? <Loader /> : <Icon name={props.icon} />}
     />
   ),
   Tooltip: (props) => (
     <Tooltip
       placement={props.placement ?? "top"}
       value={
-        <div class="flex items-center gap-2">
+        <div className="flex items-center gap-2">
           <span>{props.value}</span>
-          <Show when={props.keys?.length}>
-            <Keybind keys={[...(props.keys ?? [])]} variant="neutral" />
-          </Show>
+          {props.keys?.length && <Keybind keys={[...(props.keys ?? [])]} variant="neutral" />}
         </div>
       }
     >
@@ -76,41 +73,37 @@ export const ui: Ui = {
   ),
   Menu: (props) => (
     <Menu gutter={4} modal={false} placement={props.placement ?? "bottom-end"}>
-      <Show
-        when={props.trigger === "button"}
-        fallback={
-          <Menu.Trigger
-            as={IconButton}
-            variant="ghost-muted"
-            disabled={props.disabled}
-            icon={<Icon name={props.icon ?? "outline-dots"} />}
-            aria-label={props.label}
-          />
-        }
-      >
+      {props.trigger === "button" ? (
         <Menu.Trigger as={Button} variant="neutral" icon={props.icon} disabled={props.disabled}>
           {props.label}
         </Menu.Trigger>
-      </Show>
-      <Menu.Portal>
+      ) : (
+        <Menu.Trigger
+          as={IconButton}
+          variant="ghost-muted"
+          disabled={props.disabled}
+          icon={<Icon name={props.icon ?? "outline-dots"} />}
+          aria-label={props.label}
+        />
+      )}
+      {createPortal(
         <Menu.Content>
-          <For each={props.items}>
-            {(entry) => {
-              if (entry.type === "separator") return <Menu.Separator />
-
-              if (entry.type === "group")
-                return (
-                  <Menu.Group>
-                    <Menu.GroupLabel>{entry.label}</Menu.GroupLabel>
-                    <For each={entry.items}>{(item) => <MenuItem {...item} />}</For>
-                  </Menu.Group>
-                )
-
-              return <MenuItem {...entry} />
-            }}
-          </For>
-        </Menu.Content>
-      </Menu.Portal>
+          {props.items.map((entry) => {
+            if (entry.type === "separator") return <Menu.Separator />
+            if (entry.type === "group")
+              return (
+                <Menu.Group>
+                  <Menu.GroupLabel>{entry.label}</Menu.GroupLabel>
+                  {entry.items.map((item) => (
+                    <MenuItem {...item} />
+                  ))}
+                </Menu.Group>
+              )
+            return <MenuItem {...entry} />
+          })}
+        </Menu.Content>,
+        document.body,
+      )}
     </Menu>
   ),
   MenuItem,
@@ -123,27 +116,30 @@ export const ui: Ui = {
   ),
   MenuSub: (props) => (
     <Menu.Sub gutter={4} overflowPadding={16} overlap onOpenChange={(open) => props.onOpenChange?.(open)}>
-      <Menu.SubTrigger disabled={props.disabled} class="[&_[data-slot=menu-v2-item-chevron]]:text-v2-icon-icon-muted">
-        <Show when={props.icon}>{(icon) => <Icon name={icon()} class="text-v2-icon-icon-muted" />}</Show>
-        <span class="min-w-0 truncate">{props.label}</span>
+      <Menu.SubTrigger
+        disabled={props.disabled}
+        className="[&_[data-slot=menu-v2-item-chevron]]:text-v2-icon-icon-muted"
+      >
+        {props.icon && <Icon name={props.icon} className="text-v2-icon-icon-muted" />}
+        <span className="min-w-0 truncate">{props.label}</span>
       </Menu.SubTrigger>
-      <Menu.Portal>
-        <Menu.SubContent class="w-max min-w-[172px] max-w-[calc(100vw-32px)]" aria-label={props.label}>
+      {createPortal(
+        <Menu.SubContent className="w-max min-w-[172px] max-w-[calc(100vw-32px)]" aria-label={props.label}>
           {props.children}
-        </Menu.SubContent>
-      </Menu.Portal>
+        </Menu.SubContent>,
+        document.body,
+      )}
     </Menu.Sub>
   ),
   Loader: (props) => (
     <Loader
       width={loaderSize[props.size ?? "normal"]}
       height={loaderSize[props.size ?? "normal"]}
-      class={props.class}
+      className={props.class}
     />
   ),
   Dialog: (props) => {
     const footer = children(() => props.footer)
-
     return (
       <Dialog
         fit={(props.size ?? "fit") === "fit"}
@@ -154,14 +150,18 @@ export const ui: Ui = {
           <DialogTitleGroup title={props.title} description={props.description} />
         </DialogHeader>
         {/* The body is the scroll container, so it owns the inset once instead of nesting a second padded scroller. */}
-        <DialogBody flush class="min-h-0">
-          <div data-scrollable class="min-h-0 flex-1 overflow-y-auto px-4" classList={{ "pb-4": !footer() }}>
+        <DialogBody flush className="min-h-0">
+          <div
+            data-scrollable
+            className="min-h-0 flex-1 overflow-y-auto px-4"
+            className={clsx({
+              "pb-4": !footer(),
+            })}
+          >
             {props.children}
           </div>
         </DialogBody>
-        <Show when={footer()}>
-          <DialogFooter>{footer()}</DialogFooter>
-        </Show>
+        {footer() && <DialogFooter>{footer()}</DialogFooter>}
       </Dialog>
     )
   },
@@ -186,8 +186,8 @@ export const ui: Ui = {
       aria-label={props.label}
       disabled={props.disabled}
       invalid={props.invalid}
-      autofocus={props.autofocus}
-      class={props.class}
+      autoFocus={props.autofocus}
+      className={props.class}
       onInput={(event) => props.onInput(event.currentTarget.value)}
       onKeyDown={(event) => {
         if (event.key !== "Enter" || event.isComposing || !props.onSubmit) return
@@ -208,46 +208,39 @@ export const ui: Ui = {
       invalid={props.invalid}
       placement={props.placement ?? "bottom-end"}
       gutter={6}
-      class={props.class}
+      className={props.class}
       onSelect={(option) => option && props.onChange(option.value)}
     />
   ),
-  Keybind: (props) => (
-    <Show when={props.keys.length > 0}>
-      <Keybind keys={[...props.keys]} variant="neutral" class={props.class} />
-    </Show>
-  ),
-  Markdown: (props) => <Markdown text={props.text} class={props.class} />,
+  Keybind: (props) =>
+    props.keys.length > 0 && <Keybind keys={[...props.keys]} variant="neutral" className={props.class} />,
+  Markdown: (props) => <Markdown text={props.text} className={props.class} />,
   // The timeline's code block: a fenced block in Markdown, highlighted by the same worker. It shows the code as it is,
   // never a plugin's code block content, so a CodeBlock render can show its own source through it.
   Code: (props) => (
     <MarkdownProvider codeBlocks={false}>
-      <Markdown text={fence(props.content, props.language)} class={props.class} />
+      <Markdown text={fence(props.content, props.language)} className={props.class} />
     </MarkdownProvider>
   ),
   // The settings screen's markup. Its stylesheet loads with that screen, where every `SettingsPage` renders, so the
   // startup chunk does not carry it.
   SettingsLayout: (props) => (
     <>
-      <div class="settings-tab-header">
-        <div class="settings-tab-header-row">
-          <div class="flex min-w-0 flex-col gap-1">
-            <h2 class="settings-tab-title">{props.title}</h2>
-            <Show when={props.description}>
-              <span class="text-11-regular text-v2-text-text-muted">{props.description}</span>
-            </Show>
+      <div className="settings-tab-header">
+        <div className="settings-tab-header-row">
+          <div className="flex min-w-0 flex-col gap-1">
+            <h2 className="settings-tab-title">{props.title}</h2>
+            {props.description && <span className="text-11-regular text-v2-text-text-muted">{props.description}</span>}
           </div>
-          <div class="settings-tab-header-actions">{props.actions}</div>
+          <div className="settings-tab-header-actions">{props.actions}</div>
         </div>
       </div>
-      <div class="settings-tab-body settings-tab-body--sectioned">{props.children}</div>
+      <div className="settings-tab-body settings-tab-body--sectioned">{props.children}</div>
     </>
   ),
   SettingsSection: (props) => (
-    <section class="settings-section" aria-label={props.title}>
-      <Show when={props.title}>
-        <h3 class="settings-section-title">{props.title}</h3>
-      </Show>
+    <section className="settings-section" aria-label={props.title}>
+      {props.title && <h3 className="settings-section-title">{props.title}</h3>}
       <div data-component="settings-list">{props.children}</div>
       {props.footer}
     </section>
@@ -260,16 +253,13 @@ export const ui: Ui = {
       <div data-component="settings-row" data-action={props.id}>
         <div data-slot="settings-row-copy">
           <div data-slot="settings-row-title">{props.title}</div>
-          <Show when={description()}>
-            <div data-slot="settings-row-description">{description()}</div>
-          </Show>
+          {description() && <div data-slot="settings-row-description">{description()}</div>}
         </div>
         <div data-slot="settings-row-control">{props.children}</div>
       </div>
     )
   },
 }
-
 function MenuItem(props: UiMenuItem) {
   return (
     <Menu.Item
@@ -277,8 +267,8 @@ function MenuItem(props: UiMenuItem) {
       onSelect={() => props.onSelect()}
       shortcut={props.keys?.length ? <Keybind keys={[...props.keys]} variant="neutral" /> : undefined}
     >
-      <Show when={props.icon}>{(icon) => <Icon name={icon()} class="text-v2-icon-icon-muted" />}</Show>
-      <span class="min-w-0 truncate">{props.label}</span>
+      {props.icon && <Icon name={props.icon} className="text-v2-icon-icon-muted" />}
+      <span className="min-w-0 truncate">{props.label}</span>
     </Menu.Item>
   )
 }
@@ -289,6 +279,5 @@ function fence(content: string, language: string | undefined) {
   const longest = Array.from(content.matchAll(/`+/g)).reduce((most, run) => Math.max(most, run[0].length), 0)
   const ticks = "`".repeat(Math.max(3, longest + 1))
   const info = (language ?? "").replace(/[^\w#+.-]/g, "")
-
   return `${ticks}${info}\n${content.endsWith("\n") ? content : `${content}\n`}${ticks}`
 }

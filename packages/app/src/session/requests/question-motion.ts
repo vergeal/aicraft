@@ -1,4 +1,4 @@
-import { createSignal } from "solid-js"
+/** @jsxImportSource react */
 import { observeReducedMotion, prefersReducedMotion } from "@aicraft/ui/motion"
 import { motionTuning } from "@aicraft/ui/motion-tuning"
 
@@ -13,14 +13,10 @@ const toggle = motionTuning.toggle("question.motion", {
   target: '[data-component="dock-prompt"][data-kind="question"]',
   value: false,
 })
-
 const read = () => toggle() && !prefersReducedMotion()
-
 const [motion, setMotion] = createSignal(read())
-
 motionTuning.subscribe(() => setMotion(read()))
-
 observeReducedMotion(() => setMotion(read()))
 
 /** Whether the question dock animates: only with its knob on, and never under reduced motion. Reactive. */
-export const questionMotion = () => motion()
+export const questionMotion = () => motion

@@ -1,7 +1,6 @@
+/** @jsxImportSource react */
 import { markdown } from "@aicraft/ui/storybook/fixtures"
-import { createSignal, onCleanup } from "solid-js"
 import { Markdown } from "./markdown"
-
 export default {
   title: "AI Craft/Conversation/Markdown response",
   id: "components-markdown",
@@ -15,28 +14,25 @@ export default {
     },
   },
 }
-
 export const CompleteResponse = {
   render: () => (
-    <div class="mx-auto max-w-[760px] rounded-lg border border-border-weak-base bg-background-base px-5 py-4">
+    <div className="mx-auto max-w-[760px] rounded-lg border border-border-weak-base bg-background-base px-5 py-4">
       <Markdown text={markdown} />
     </div>
   ),
 }
-
 export const CompactResult = {
   render: () => (
-    <div class="mx-auto max-w-[560px] rounded-lg border border-border-weak-base bg-background-base px-5 py-4">
+    <div className="mx-auto max-w-[560px] rounded-lg border border-border-weak-base bg-background-base px-5 py-4">
       <Markdown
         text={"Updated the Session status and verified it.\n\n- **12 tests passed**\n- `bun typecheck` passed"}
       />
     </div>
   ),
 }
-
 export const Table = {
   render: () => (
-    <div class="mx-auto max-w-[760px] rounded-lg border border-border-weak-base bg-background-base px-5 py-4">
+    <div className="mx-auto max-w-[760px] rounded-lg border border-border-weak-base bg-background-base px-5 py-4">
       <Markdown
         text={[
           "Crops on the outside, kitchen in the middle, farms at the bottom next to it.",
@@ -52,27 +48,24 @@ export const Table = {
     </div>
   ),
 }
-
 const streamed =
   "Streaming Markdown now keeps existing elements alive while each newly arriving word fades into the response."
-
 function StreamingMarkdown() {
   const words = streamed.match(/\S+\s*/g) ?? []
   const [count, setCount] = createSignal(1)
   const timer = setInterval(() => setCount((value) => Math.min(value + 1, words.length)), 180)
-  onCleanup(() => clearInterval(timer))
-
-  return <Markdown text={words.slice(0, count()).join("")} streaming={count() < words.length} />
+  useEffect(() => {
+    return () => clearInterval(timer)
+  }, [])
+  return <Markdown text={words.slice(0, count).join("")} streaming={count < words.length} />
 }
-
 export const StreamingResponse = {
   render: () => (
-    <div class="mx-auto max-w-[760px] rounded-lg border border-border-weak-base bg-background-base px-5 py-4">
+    <div className="mx-auto max-w-[760px] rounded-lg border border-border-weak-base bg-background-base px-5 py-4">
       <StreamingMarkdown />
     </div>
   ),
 }
-
 function StreamingInlineCodeMarkdown() {
   const chunks = [
     "Updated ",
@@ -92,22 +85,20 @@ function StreamingInlineCodeMarkdown() {
     "`bun te",
     "st`.",
   ]
-
   const [count, setCount] = createSignal(1)
   const timer = setInterval(() => setCount((value) => (value >= chunks.length ? 1 : value + 1)), 220)
-  onCleanup(() => clearInterval(timer))
-
-  return <Markdown text={chunks.slice(0, count()).join("")} streaming />
+  useEffect(() => {
+    return () => clearInterval(timer)
+  }, [])
+  return <Markdown text={chunks.slice(0, count).join("")} streaming />
 }
-
 export const StreamingInlineCode = {
   render: () => (
-    <div class="mx-auto max-w-[760px] rounded-lg border border-border-weak-base bg-background-base px-5 py-4">
+    <div className="mx-auto max-w-[760px] rounded-lg border border-border-weak-base bg-background-base px-5 py-4">
       <StreamingInlineCodeMarkdown />
     </div>
   ),
 }
-
 const externalLinkChunks = [
   "1. ",
   "[#540](https://github.com/anomalyco/opencode/pull/540)",
@@ -121,32 +112,25 @@ const externalLinkChunks = [
   "[Local host](http://localhost:8080/docs)",
   ": No third-party request.",
 ]
-
 function StreamingExternalLinks() {
   const [count, setCount] = createSignal(1)
-
   const timer = setInterval(() => {
     setCount((value) => {
       if (value === externalLinkChunks.length) {
         clearInterval(timer)
-
         return value
       }
-
       return value + 1
     })
   }, 380)
-
-  onCleanup(() => clearInterval(timer))
-
-  return (
-    <Markdown text={externalLinkChunks.slice(0, count()).join("")} streaming={count() < externalLinkChunks.length} />
-  )
+  useEffect(() => {
+    return () => clearInterval(timer)
+  }, [])
+  return <Markdown text={externalLinkChunks.slice(0, count).join("")} streaming={count < externalLinkChunks.length} />
 }
-
 export const ExternalLinksStreaming = {
   render: () => (
-    <div class="mx-auto max-w-[680px] rounded-lg border border-border-weak-base bg-background-base px-5 py-4">
+    <div className="mx-auto max-w-[680px] rounded-lg border border-border-weak-base bg-background-base px-5 py-4">
       <StreamingExternalLinks />
     </div>
   ),

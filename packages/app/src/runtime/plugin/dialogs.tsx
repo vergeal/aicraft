@@ -1,5 +1,6 @@
-import { createMemo, Show } from "solid-js"
-import { createStore } from "solid-js/store"
+/** @jsxImportSource react */
+import { useMemo } from "react"
+import { createStore } from "@aicraft/ui/react"
 import fuzzysort from "fuzzysort"
 import type { AlertOptions, ConfirmOptions, PromptOptions, SelectOptions } from "@aicraft/aix/gui"
 import { Button } from "@aicraft/ui/button"
@@ -8,16 +9,12 @@ import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitle, DialogTitl
 import { SearchHighlight, SearchList } from "@aicraft/ui/search-list"
 import { TextInput } from "@aicraft/ui/text-input"
 import { useLanguage } from "@/runtime/i18n/language"
-import "@/shell/commands/dialog.css"
-import "@/shell/palette-menu.css"
-
 // The dialogs behind `Dialogs.confirm`, `alert`, `prompt` and `select`. Each answers through `done`; the host closes
 // the dialog and settles the plugin's promise.
 
 /** `Dialogs.confirm`: the app's shared confirmation sheet, so it matches every other destructive action. */
 export function PluginConfirmDialog(props: { options: ConfirmOptions; done: (confirmed: boolean) => void }) {
   const language = useLanguage()
-
   return (
     <ConfirmDialog
       title={props.options.title}
@@ -30,17 +27,15 @@ export function PluginConfirmDialog(props: { options: ConfirmOptions; done: (con
     />
   )
 }
-
 export function PluginAlertDialog(props: { options: AlertOptions; done: () => void }) {
   const language = useLanguage()
-
   return (
     <Dialog fit>
       <DialogHeader hideClose>
         <DialogTitleGroup title={props.options.title} description={props.options.description} />
       </DialogHeader>
       <DialogFooter>
-        <Button variant="submit" autofocus onClick={() => props.done()}>
+        <Button variant="submit" autoFocus onClick={() => props.done()}>
           {props.options.ok ?? language.t("common.ok")}
         </Button>
       </DialogFooter>
@@ -51,18 +46,19 @@ export function PluginAlertDialog(props: { options: AlertOptions; done: () => vo
 /** `Dialogs.prompt`: one text field. Submitting needs a value, so the dialog never answers with "". */
 export function PluginPromptDialog(props: { options: PromptOptions; done: (value: string | undefined) => void }) {
   const language = useLanguage()
-  const [store, setStore] = createStore({ value: props.options.value ?? "", selected: false })
-
+  const [store, setStore] = createStore({
+    value: props.options.value ?? "",
+    selected: false,
+  })
   return (
     <Dialog fit>
       <DialogHeader hideClose>
         <DialogTitleGroup title={props.options.title} description={props.options.description} />
       </DialogHeader>
       <form
-        class="contents"
+        className="contents"
         onSubmit={(event) => {
           event.preventDefault()
-
           if (store.value) props.done(store.value)
         }}
       >
@@ -70,13 +66,13 @@ export function PluginPromptDialog(props: { options: PromptOptions; done: (value
           <TextInput
             type={props.options.secret ? "password" : "text"}
             appearance="large"
-            class="!w-full self-stretch"
+            className="!w-full self-stretch"
             value={store.value}
             placeholder={props.options.placeholder}
             aria-label={props.options.title}
-            autofocus
-            autocomplete="off"
-            spellcheck={false}
+            autoFocus
+            autoComplete="off"
+            spellCheck={false}
             // The initial text is selected once, so typing replaces it.
             onFocus={(event) => {
               if (store.selected) return
@@ -102,63 +98,63 @@ export function PluginPromptDialog(props: { options: PromptOptions; done: (value
 /** `Dialogs.select`: a searchable list in the command palette's dialog. Rows are keyed by their index. */
 export function PluginSelectDialog<T>(props: { options: SelectOptions<T>; done: (value: T | undefined) => void }) {
   const language = useLanguage()
-  const [store, setStore] = createStore({ query: "" })
-
-  const rows = createMemo(() =>
-    props.options.options.map((option, index) => ({
-      key: String(index),
-      option,
-      title: option.title,
-      description: option.description ?? "",
-    })),
-  )
-
-  const results = createMemo(() => {
-    const query = store.query.trim()
-
-    if (!query) return rows()
-
-    return fuzzysort.go(query, rows(), { keys: ["title", "description"] }).map((result) => result.obj)
+  const [store, setStore] = createStore({
+    query: "",
   })
-
+  const rows = useMemo(
+    () =>
+      props.options.options.map((option, index) => ({
+        key: String(index),
+        option,
+        title: option.title,
+        description: option.description ?? "",
+      })),
+    [],
+  )
+  const results = useMemo(() => {
+    const query = store.query.trim()
+    if (!query) return rows
+    return fuzzysort
+      .go(query, rows, {
+        keys: ["title", "description"],
+      })
+      .map((result) => result.obj)
+  }, [rows])
   return (
-    <Dialog class="command-palette command-palette-compact" size="large" fit>
-      <div class="sr-only">
+    <Dialog className="command-palette command-palette-compact" size="large" fit>
+      <div className="sr-only">
         <DialogTitle>{props.options.title}</DialogTitle>
       </div>
-      <DialogBody flush class="command-palette-body">
+      <DialogBody flush className="command-palette-body">
         <SearchList
           query={store.query}
           onQuery={(query) => setStore("query", query)}
           placeholder={props.options.placeholder ?? language.t("common.search.placeholder")}
           label={props.options.title}
-          items={results()}
+          items={results}
           key={(row) => row.key}
           section={(row) => row.option.group ?? ""}
           header={(row) => row.option.group || undefined}
           empty={language.t("palette.empty")}
           ref={(handle) => {
-            const current = rows().find((row) => row.option.value === props.options.current)
-
+            const current = rows.find((row) => row.option.value === props.options.current)
             if (current) handle.setActive(current.key)
           }}
           onSelect={(row) => props.done(row.option.value)}
           onClose={() => props.done(undefined)}
         >
           {(row, attrs) => (
-            <button type="button" class="command-palette-row group" data-size="compact" {...attrs}>
-              <div class="command-palette-row-main">
-                <div class="command-palette-row-text">
-                  <span class="command-palette-title palette-menu-title" dir="auto">
+            <button type="button" className="command-palette-row group" data-size="compact" {...attrs}>
+              <div className="command-palette-row-main">
+                <div className="command-palette-row-text">
+                  <span className="command-palette-title palette-menu-title" dir="auto">
                     <SearchHighlight text={row().title} />
                   </span>
-                  <Show when={row().description}>
-                    {(description) => (
-                      <span class="command-palette-description" dir="auto">
-                        <SearchHighlight text={description()} />
-                      </span>
-                    )}
-                  </Show>
+                  {row().description && (
+                    <span className="command-palette-description" dir="auto">
+                      <SearchHighlight text={row().description} />
+                    </span>
+                  )}
                 </div>
               </div>
             </button>

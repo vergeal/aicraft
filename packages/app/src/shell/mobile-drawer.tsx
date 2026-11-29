@@ -1,8 +1,8 @@
+/** @jsxImportSource react */
+import { createPortal } from "react-dom"
 import Drawer from "@corvu/drawer"
-import type { ParentProps } from "solid-js"
+import { ParentProps } from "@aicraft/ui/react"
 import { useLanguage } from "@/runtime/i18n/language"
-import "./mobile-drawer.css"
-
 export function MobileDrawer(
   props: ParentProps<{
     open: boolean
@@ -29,14 +29,11 @@ export function MobileDrawer(
     </Drawer>
   )
 }
-
 export const MobileDrawerTrigger = Drawer.Trigger
-
 export function MobileDrawerContent(props: ParentProps) {
   const language = useLanguage()
-
-  return (
-    <Drawer.Portal forceMount>
+  return createPortal(
+    <>
       <Drawer.Overlay data-slot="mobile-drawer-overlay" />
       <Drawer.Content forceMount data-slot="mobile-drawer-content" dir={language.direction()}>
         <div data-slot="mobile-drawer-handle" aria-hidden="true">
@@ -44,10 +41,9 @@ export function MobileDrawerContent(props: ParentProps) {
         </div>
         {props.children}
       </Drawer.Content>
-    </Drawer.Portal>
+    </>,
+    document.body,
   )
 }
-
 export const MobileDrawerLabel = Drawer.Label
-
 export const MobileDrawerClose = Drawer.Close

@@ -1,4 +1,5 @@
-import { createMemo } from "solid-js"
+/** @jsxImportSource react */
+import { useMemo } from "react"
 import { useGlobal } from "@/runtime/server/runtime"
 import { useLanguage } from "@/runtime/i18n/language"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
@@ -6,29 +7,23 @@ import { useTabs } from "@/shell/tabs/tabs"
 import { selectServerHealthRank, type ServerHealth } from "@/runtime/server/health-machine"
 import { showToast } from "@/shell/notifications/toast"
 import { usePluginServers } from "@/runtime/plugin/servers"
-
 export function sortServerConnections(input: {
   servers: ServerConnection.Any[]
   health: Record<string, ServerHealth | undefined>
 }) {
   const order = new Map(input.servers.map((item, index) => [item, index] as const))
   const rank = (conn: ServerConnection.Any) => selectServerHealthRank(input.health[ServerConnection.key(conn)])
-
   return input.servers.slice().sort((a, b) => {
     const health = rank(a) - rank(b)
-
     if (health !== 0) return health
-
     return (order.get(a) ?? 0) - (order.get(b) ?? 0)
   })
 }
-
 export function useServerActionsController() {
   const server = useServers()
   const plugins = usePluginServers()
   const tabs = useTabs()
   const language = useLanguage()
-
   const remove = async (key: ServerConnection.Key) => {
     try {
       await plugins.entry(key)?.entry.remove?.()
@@ -42,14 +37,12 @@ export function useServerActionsController() {
       })
     }
   }
-
   return {
     connection: {
       canRemove: server.canRemove,
       remove,
       canHide: (key: ServerConnection.Key) => {
         const conn = server.list.find((item) => ServerConnection.key(item) === key)
-
         return server.visible.length > 1 && !!conn && ServerConnection.builtin(conn)
       },
       isHidden: (key: ServerConnection.Key) => server.isHidden(key),
@@ -57,23 +50,20 @@ export function useServerActionsController() {
     },
   }
 }
-
 export type ServerActionsController = ReturnType<typeof useServerActionsController>
-
 export function useServerCollectionController() {
   const server = useServers()
   const global = useGlobal()
   const actions = useServerActionsController()
-
-  const items = createMemo(() => server.list)
-
-  const sorted = createMemo(() =>
-    sortServerConnections({
-      servers: items(),
-      health: global.servers.health,
-    }),
+  const items = useMemo(() => server.list, [])
+  const sorted = useMemo(
+    () =>
+      sortServerConnections({
+        servers: items,
+        health: global.servers.health,
+      }),
+    [items],
   )
-
   return {
     collection: {
       items: sorted,
@@ -82,5 +72,4 @@ export function useServerCollectionController() {
     ...actions,
   }
 }
-
 export type ServerCollectionController = ReturnType<typeof useServerCollectionController>

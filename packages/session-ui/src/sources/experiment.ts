@@ -1,8 +1,7 @@
+/** @jsxImportSource react */
 import { motionTuning } from "@aicraft/ui/motion-tuning"
-import { createStore } from "solid-js/store"
-
+import { createStore } from "@aicraft/ui/react"
 export type SiteIconMode = "letters" | "site"
-
 const enabled = motionTuning.toggle("sources.enabled", {
   label: "Enabled",
   group: "Experiments",
@@ -20,7 +19,10 @@ const icons = motionTuning.choice("sources.icons", {
   subsection: "Sources",
   when: enabled,
   value: "letters",
-  labels: { letters: "Letters", site: "Site icon" },
+  labels: {
+    letters: "Letters",
+    site: "Site icon",
+  },
 })
 
 /** The chip fading in as its turn finishes. */
@@ -31,9 +33,18 @@ export const sourcesFade = motionTuning.spring("sources.fade", {
   when: enabled,
   shipped: "smooth",
   presets: {
-    snappy: { duration: 0.2, bounce: 0 },
-    smooth: { duration: 0.3, bounce: 0 },
-    calm: { duration: 0.45, bounce: 0 },
+    snappy: {
+      duration: 0.2,
+      bounce: 0,
+    },
+    smooth: {
+      duration: 0.3,
+      bounce: 0,
+    },
+    calm: {
+      duration: 0.45,
+      bounce: 0,
+    },
   },
 })
 
@@ -45,15 +56,30 @@ export const sourcesExpand = motionTuning.spring("sources.expand", {
   when: enabled,
   shipped: "smooth",
   presets: {
-    snappy: { duration: 0.25, bounce: 0 },
-    smooth: { duration: 0.35, bounce: 0 },
-    calm: { duration: 0.45, bounce: 0 },
+    snappy: {
+      duration: 0.25,
+      bounce: 0,
+    },
+    smooth: {
+      duration: 0.35,
+      bounce: 0,
+    },
+    calm: {
+      duration: 0.45,
+      bounce: 0,
+    },
   },
 })
-
-const [state, setState] = createStore({ enabled: enabled(), icons: icons() })
-
-motionTuning.subscribe(() => setState({ enabled: enabled(), icons: icons() }))
+const [state, setState] = createStore({
+  enabled: enabled(),
+  icons: icons(),
+})
+motionTuning.subscribe(() =>
+  setState({
+    enabled: enabled(),
+    icons: icons(),
+  }),
+)
 
 /** Experiment: a "N sources" chip under a reply that searched the web, opening the turn's searches in the side panel. */
 export const sourcesExperiment = state

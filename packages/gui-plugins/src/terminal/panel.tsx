@@ -1,4 +1,6 @@
-import { For, Match, Show, Switch, createMemo, createSignal, onCleanup, untrack } from "solid-js"
+/** @jsxImportSource react */
+import { clsx } from "clsx"
+import { useMemo } from "react"
 import { Button } from "@aicraft/ui/button"
 import { Tabs } from "@aicraft/ui/tabs"
 import { IconButton } from "@aicraft/ui/icon-button"
@@ -34,15 +36,13 @@ export default function TerminalPanel(props: {
   const plugin = usePlugin()
   const keybinds = plugin.keybinds
   const frame = usePanel()
-  const terminal = createMemo(() => props.model.load(props.session))
+  const terminal = useMemo(() => props.model.load(props.session), [])
   const opened = frame.visible
   const present = frame.present
   const mobile = () => frame.placement() === "mobile"
-  const active = () => (mobile() ? terminal().active() : terminal().get(props.tab())?.id)
-
+  const active = () => (mobile() ? terminal.active() : terminal.get(props.tab())?.id)
   const failed = () => {
-    const view = terminal().view()
-
+    const view = terminal.view()
     return view.type === "failed" ? view : undefined
   }
 
@@ -52,72 +52,65 @@ export default function TerminalPanel(props: {
     add(text, anchor) {
       const composer = props.screen.composer
       const commentID = uuid()
-
       composer.attach({
         type: "quote",
         commentID,
         text,
-        source: { label: plugin.t("quote.label"), icon: "terminal", subject: "the terminal" },
+        source: {
+          label: plugin.t("quote.label"),
+          icon: "terminal",
+          subject: "the terminal",
+        },
       })
-      composer.focus(anchor ? commentID : undefined, { anchor })
+      composer.focus(anchor ? commentID : undefined, {
+        anchor,
+      })
     },
   }
-
-  onCleanup(() => terminal().cancelFocus())
-
+  useEffect(() => {
+    return () => terminal.cancelFocus()
+  }, [])
   const [surfaceState, setSurfaceState] = createSignal(initialSurfaceState)
-
   const dispatch = (event: SurfaceEvent) => {
-    const previous = untrack(surfaceState)
+    const previous = surfaceState
     const next = transitionSurface(previous, event)
-
     if (next.state !== previous) setSurfaceState(next.state)
-    next.effects.forEach(() => void untrack(terminal).new())
+    next.effects.forEach(() => void terminal.new())
   }
-
-  const newTerminalKeybind = createMemo(() => [...keybinds.keybind("terminal.new")])
+  const newTerminalKeybind = useMemo(() => [...keybinds.keybind("terminal.new")], [])
 
   // Focuses the shown terminal once the panel is visible and a focus request names it.
   createKeyed(
     () => {
       const id = active()
-
-      return opened() && id ? terminal().focusRequest(id) : undefined
+      return opened() && id ? terminal.focusRequest(id) : undefined
     },
     (request) => {
-      const id = untrack(active)
-
+      const id = active
       const focusFrame = requestAnimationFrame(() => {
-        if (!id || !opened() || active() !== id || terminal().focusRequest(id) !== request) return
-
+        if (!id || !opened() || active() !== id || terminal.focusRequest(id) !== request) return
         focusTerminalById(id)
         const input = document.getElementById(`terminal-wrapper-${id}`)?.querySelector("textarea")
-
-        if (input === document.activeElement) terminal().consumeFocus(id)
+        if (input === document.activeElement) terminal.consumeFocus(id)
       })
-
-      onCleanup(() => cancelAnimationFrame(focusFrame))
+      useEffect(() => {
+        return () => cancelAnimationFrame(focusFrame)
+      }, [])
     },
   )
 
   // Terminals whose tabs the user moved to another pane render there, so this pane lets their screens go.
-  const elsewhere = createMemo(
-    () => {
-      if (mobile()) return new Set<string>()
-      const open = frame.open()
-
-      return new Set(plugin.layout.stored(props.session).filter((id) => !open.includes(id)))
-    },
-    new Set<string>(),
-    { equals: (previous, next) => previous.size === next.size && [...next].every((id) => previous.has(id)) },
-  )
+  const elsewhere = useMemo(() => {
+    if (mobile()) return new Set<string>()
+    const open = frame.open()
+    return new Set(plugin.layout.stored(props.session).filter((id) => !open.includes(id)))
+  }, [])
 
   // Mounts the terminals the session shows, and their sockets, through the surface machine. The narrow-screen view also
   // creates the first terminal of a session it finds empty.
   createKeyed(
     () => {
-      const current = terminal()
-
+      const current = terminal
       return {
         session: current.key,
         ready: current.view().type === "ready",
@@ -126,7 +119,7 @@ export default function TerminalPanel(props: {
         mobile: mobile(),
         active: active() ?? null,
         terminals: current.all(),
-        elsewhere: elsewhere(),
+        elsewhere: elsewhere,
       }
     },
     (current) =>
@@ -153,116 +146,106 @@ export default function TerminalPanel(props: {
         previous.elsewhere === next.elsewhere,
     },
   )
-
   const surfaces = () => (
-    <div class="flex-1 min-h-0 relative">
-      <For each={surfaceMounts(surfaceState())}>
-        {(mount) => {
-          // A mount stays in its session, so its server is the one it mounted with.
-          const session = untrack(terminal)
-
-          return (
-            <Show when={surfaceAt(surfaceState(), mount)}>
-              {(surface) => (
-                <div
-                  id={`terminal-wrapper-${surface().id}`}
-                  class="absolute inset-0"
-                  // Mod+W closes the selected terminal, so the one in use is selected when two panes show terminals.
-                  onFocusIn={() => terminal().select(surface().id)}
-                  onPointerDown={() => terminal().select(surface().id)}
-                  classList={{ hidden: !present() || !surfaceShown(surfaceState(), surface()) }}
-                >
-                  <Terminal
-                    ptyID={surface().id}
-                    server={session.server()}
-                    ghostty={props.model.ghostty}
-                    quote={quote}
-                    autoFocus={terminal().focusRequested(surface().id)}
-                    onAutoFocus={() => terminal().consumeFocus(surface().id)}
-                    onFailure={() => dispatch({ type: "surface.failed", mount })}
-                    class="!px-[14px]"
-                  />
-                </div>
-              )}
-            </Show>
+    <div className="flex-1 min-h-0 relative">
+      {surfaceMounts(surfaceState).map((mount) => {
+        // A mount stays in its session, so its server is the one it mounted with.
+        const session = terminal
+        return (
+          surfaceAt(surfaceState, mount) && (
+            <div
+              id={`terminal-wrapper-${surfaceAt(surfaceState, mount).id}`}
+              className="absolute inset-0"
+              // Mod+W closes the selected terminal, so the one in use is selected when two panes show terminals.
+              onFocusIn={() => terminal.select(surfaceAt(surfaceState, mount).id)}
+              onPointerDown={() => terminal.select(surfaceAt(surfaceState, mount).id)}
+              className={clsx({
+                hidden: !present() || !surfaceShown(surfaceState, surfaceAt(surfaceState, mount)),
+              })}
+            >
+              <Terminal
+                ptyID={surfaceAt(surfaceState, mount).id}
+                server={session.server()}
+                ghostty={props.model.ghostty}
+                quote={quote}
+                autoFocus={terminal.focusRequested(surfaceAt(surfaceState, mount).id)}
+                onAutoFocus={() => terminal.consumeFocus(surfaceAt(surfaceState, mount).id)}
+                onFailure={() =>
+                  dispatch({
+                    type: "surface.failed",
+                    mount,
+                  })
+                }
+                className="!px-[14px]"
+              />
+            </div>
           )
-        }}
-      </For>
+        )
+      })}
     </div>
   )
-
   return (
-    <div id="terminal-panel" class="flex flex-col size-full">
-      <Switch
-        fallback={
-          <div class="flex-1 flex items-center justify-center text-text-weak pointer-events-none">
-            {plugin.t("loading")}
-          </div>
-        }
-      >
-        <Match when={failed()}>
-          {(view) => (
-            <div role="alert" class="flex-1 flex flex-col items-center justify-center gap-3 px-4 text-center">
-              <div class="flex flex-col gap-1">
-                <div class="text-13-regular text-text-strong">{plugin.t("list.failed")}</div>
-                <div class="text-12-regular text-text-weak break-words">{view().error}</div>
-              </div>
-              <Button size="small" variant="contrast" onClick={() => void terminal().retry()}>
-                {plugin.t("common.retry")}
-              </Button>
+    <div id="terminal-panel" className="flex flex-col size-full">
+      {failed() ? (
+        (view) => (
+          <div role="alert" className="flex-1 flex flex-col items-center justify-center gap-3 px-4 text-center">
+            <div className="flex flex-col gap-1">
+              <div className="text-13-regular text-text-strong">{plugin.t("list.failed")}</div>
+              <div className="text-12-regular text-text-weak break-words">{view().error}</div>
             </div>
-          )}
-        </Match>
-        <Match when={terminal().view().type === "unsupported"}>
-          <div class="flex-1 flex items-center justify-center px-4 text-center text-text-weak pointer-events-none">
-            {plugin.t("unavailable")}
+            <Button size="small" variant="contrast" onClick={() => void terminal.retry()}>
+              {plugin.t("common.retry")}
+            </Button>
           </div>
-        </Match>
-        <Match when={terminal().view().type === "ready"}>
-          <Show when={mobile()} fallback={surfaces()}>
-            <div class="h-[49px] shrink-0 flex border-b border-v2-border-border-base">
+        )
+      ) : terminal.view().type === "unsupported" ? (
+        <div className="flex-1 flex items-center justify-center px-4 text-center text-text-weak pointer-events-none">
+          {plugin.t("unavailable")}
+        </div>
+      ) : terminal.view().type === "ready" ? (
+        mobile() ? (
+          <>
+            <div className="h-[49px] shrink-0 flex border-b border-v2-border-border-base">
               <Tabs
                 variant="panel"
-                value={terminal().active()}
-                onChange={(id) => terminal().select(id)}
-                class="!h-full min-w-0 !flex-1"
+                value={terminal.active()}
+                onChange={(id) => terminal.select(id)}
+                className="!h-full min-w-0 !flex-1"
               >
                 <Tabs.List
-                  class="!border-b-0"
-                  onPointerDown={(event: PointerEvent & { currentTarget: HTMLDivElement }) => {
+                  className="!border-b-0"
+                  onPointerDown={(
+                    event: PointerEvent & {
+                      currentTarget: HTMLDivElement
+                    },
+                  ) => {
                     const focused = document.activeElement
-
                     if (event.target === focused) return
-
                     if (focused instanceof HTMLInputElement && event.currentTarget.contains(focused)) focused.blur()
                   }}
                 >
-                  <For each={terminal().all()}>
-                    {(info) => (
-                      <TerminalTab
-                        terminal={info}
-                        session={terminal()}
-                        rename={(title) => void terminal().rename(info.id, title)}
-                      />
-                    )}
-                  </For>
-                  <div class="h-full flex items-center justify-center">
+                  {terminal.all().map((info) => (
+                    <TerminalTab
+                      terminal={info}
+                      session={terminal}
+                      rename={(title) => void terminal.rename(info.id, title)}
+                    />
+                  ))}
+                  <div className="h-full flex items-center justify-center">
                     <Tooltip
                       value={
                         <>
                           {plugin.t("command.new")}
-                          <Show when={newTerminalKeybind().length > 0}>
-                            <Keybind keys={newTerminalKeybind()} variant="neutral" />
-                          </Show>
+                          {newTerminalKeybind.length > 0 && <Keybind keys={newTerminalKeybind} variant="neutral" />}
                         </>
                       }
                       placement="bottom"
-                      class="flex items-center"
+                      className="flex items-center"
                     >
                       <IconButton
                         icon={<Icon name="plus-small" size="large" />}
                         variant="ghost"
-                        onClick={() => void terminal().new()}
+                        onClick={() => void terminal.new()}
                         aria-label={plugin.t("command.new")}
                       />
                     </Tooltip>
@@ -271,9 +254,11 @@ export default function TerminalPanel(props: {
               </Tabs>
             </div>
             {surfaces()}
-          </Show>
-        </Match>
-      </Switch>
+          </>
+        ) : (
+          surfaces()
+        )
+      ) : null}
     </div>
   )
 }

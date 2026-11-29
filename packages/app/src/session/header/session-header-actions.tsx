@@ -1,4 +1,4 @@
-import { Show } from "solid-js"
+/** @jsxImportSource react */
 import { Icon } from "@aicraft/ui/icon"
 import { IconButton } from "@aicraft/ui/icon-button"
 import { Keybind } from "@aicraft/ui/keybind"
@@ -9,12 +9,10 @@ import { useSessionLayout } from "@/session/session-layout"
 
 /** The review toggle's pane fill, scaled from the panel's edge to `open` of its width. */
 export const reviewGlyphFill = (open: number) => `matrix(${open} 0 0 1 ${0.835 * (1 - open)} 0)`
-
 export function SessionReviewToggle(props: { onToggle: () => void; glyph?: (fill: SVGPathElement) => void }) {
   const command = useCommand()
   const language = useLanguage()
   const { view } = useSessionLayout()
-
   return (
     <SessionHeaderActions
       state={{
@@ -28,7 +26,6 @@ export function SessionReviewToggle(props: { onToggle: () => void; glyph?: (fill
     />
   )
 }
-
 export type SessionHeaderActionsState = {
   reviewLabel: string
   reviewKeybind: string[]
@@ -38,20 +35,17 @@ export type SessionHeaderActionsState = {
   /** Draws the glyph's pane fill from a ref the caller scales as the panel moves; otherwise it follows the state. */
   reviewGlyph?: (fill: SVGPathElement) => void
 }
-
 export function SessionHeaderActions(props: { state: SessionHeaderActionsState }) {
   return (
-    <div class="flex items-center gap-2">
-      <Show when={props.state.reviewVisible}>
+    <div className="flex items-center gap-2">
+      {props.state.reviewVisible && (
         <Tooltip
-          class="shrink-0"
+          className="shrink-0"
           placement="bottom"
           value={
             <>
               {props.state.reviewLabel}
-              <Show when={props.state.reviewKeybind.length > 0}>
-                <Keybind keys={props.state.reviewKeybind} variant="neutral" />
-              </Show>
+              {props.state.reviewKeybind.length > 0 && <Keybind keys={props.state.reviewKeybind} variant="neutral" />}
             </>
           }
         >
@@ -59,7 +53,7 @@ export function SessionHeaderActions(props: { state: SessionHeaderActionsState }
             type="button"
             variant="ghost-muted"
             size="large"
-            class="shrink-0"
+            className="shrink-0"
             onMouseDown={(event) => event.preventDefault()}
             onClick={props.state.onReviewToggle}
             aria-label={props.state.reviewLabel}
@@ -74,16 +68,8 @@ export function SessionHeaderActions(props: { state: SessionHeaderActionsState }
                       d="M3.5 1.835H6.5V14.165H3.5C2.03 14.165 0.835 12.97 0.835 11.5V4.5C0.835 3.03 2.03 1.835 3.5 1.835Z"
                       fill="currentColor"
                     />
-                    <rect
-                      x="1.5"
-                      y="2.5"
-                      width="13"
-                      height="11"
-                      rx="2"
-                      stroke="currentColor"
-                      stroke-width="1.33"
-                    />
-                    <path d="M6.5 2.5V13.5" stroke="currentColor" stroke-width="1.33" stroke-linecap="round" />
+                    <rect x="1.5" y="2.5" width="13" height="11" rx="2" stroke="currentColor" strokeWidth="1.33" />
+                    <path d="M6.5 2.5V13.5" stroke="currentColor" strokeWidth="1.33" strokeLinecap="round" />
                   </g>
                 </svg>
               ) : (
@@ -92,7 +78,7 @@ export function SessionHeaderActions(props: { state: SessionHeaderActionsState }
             }
           />
         </Tooltip>
-      </Show>
+      )}
     </div>
   )
 }

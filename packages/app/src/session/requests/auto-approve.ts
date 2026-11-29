@@ -1,5 +1,6 @@
-import { createEffect, onCleanup, untrack } from "solid-js"
-import { createStore, produce } from "solid-js/store"
+/** @jsxImportSource react */
+import { useEffect } from "react"
+import { createStore } from "@aicraft/ui/react"
 import type { PermissionRequest } from "@aicraft/client/promise"
 import type { Data } from "@aicraft/client/solid"
 import { abort } from "@aicraft/util/abort"
@@ -15,7 +16,6 @@ import {
   type AutoApproveEvent,
   type AutoApproveState,
 } from "./auto-approve-machine"
-
 const repliedLimit = 1000
 
 // Auto-approves permission requests on one server connection for the projects
@@ -23,7 +23,6 @@ const repliedLimit = 1000
 export function createPermissionAutoApprover(input: { sdk: ServerSDK; data: Data }) {
   const permissions = useSettings().permissions
   const enabled = () => permissions.autoApprovesOnServer(input.sdk.scope)
-
   const covers = (projectID: string | undefined) =>
     permissions.autoApproves(projectSettingsKey(input.sdk.scope, projectID))
 
@@ -31,96 +30,118 @@ export function createPermissionAutoApprover(input: { sdk: ServerSDK; data: Data
   const [requests, setRequests] = createStore<Record<string, AutoApproveState | undefined>>({})
   const timers = new Map<string, ReturnType<typeof setTimeout>>()
   const scope = new AbortController()
-
   const unsubscribe = [
     input.sdk.event.on("permission.asked", (event) => {
       if (enabled()) consider(event.data, scope.signal)
     }),
-    input.sdk.event.on("permission.replied", (event) => dispatch(event.data.requestID, { type: "resolved" })),
+    input.sdk.event.on("permission.replied", (event) =>
+      dispatch(event.data.requestID, {
+        type: "resolved",
+      }),
+    ),
   ]
-
-  onCleanup(() => {
-    abort(scope)
-    unsubscribe.forEach((stop) => stop())
-    // Back to pending, so replies still in flight settle into nothing and no retry is scheduled.
-    untrack(() => Object.keys(requests)).forEach((id) => dispatch(id, { type: "cancel" }))
-  })
+  useEffect(() => {
+    return () => {
+      abort(scope)
+      unsubscribe.forEach((stop) => stop())
+      // Back to pending, so replies still in flight settle into nothing and no retry is scheduled.
+      ;(() => Object.keys(requests))().forEach((id) =>
+        dispatch(id, {
+          type: "cancel",
+        }),
+      )
+    }
+  }, [])
 
   // The event stream does not replay requests asked while this client was
   // disconnected, and requests may already be pending before the setting turns
   // on, so sweep on every connect while the setting is on. A newer connect or
   // a change of the setting aborts the sweep and its scheduled retries.
-  createEffect(() => {
+  useEffect(() => {
     if (!enabled() || input.sdk.connection.status() !== "connected") return
     const controller = new AbortController()
-    onCleanup(() => abort(controller))
+    useEffect(() => {
+      return () => abort(controller)
+    }, [])
     void sweepWithRetry(controller.signal, 0)
-  })
+  }, [])
 
   // Approves pending requests that reach the local store, which is how a
   // previously unknown idle session's requests surface when its view opens
   // and syncs them. Store changes cannot re-trigger the network sweep: it
   // deliberately reads them after an await, outside Solid tracking.
-  createEffect(() => {
+  useEffect(() => {
     if (!enabled()) return
-
     for (const session of input.data.session.list()) {
       for (const request of input.data.session.permission.list(session.id) ?? []) approve(request)
     }
-  })
+  }, [])
 
   // Turning auto-approve off for a request's project stops its cycle, so a
   // scheduled retry never answers for the user and turning it on again starts over.
-  createEffect(() => {
+  useEffect(() => {
     Object.entries(requests).forEach(([id, state]) => {
       if (!state || state.status === "pending" || state.status === "replied") return
-
-      if (!covers(state.projectID)) dispatch(id, { type: "cancel" })
+      if (!covers(state.projectID))
+        dispatch(id, {
+          type: "cancel",
+        })
     })
-  })
-
+  }, [])
   function dispatch(requestID: string, event: AutoApproveEvent) {
-    const state = untrack(() => requests[requestID]) ?? INITIAL_AUTO_APPROVE_STATE
+    const state = (() => requests[requestID])() ?? INITIAL_AUTO_APPROVE_STATE
     const result = transitionAutoApprove(state, event)
-
     if (result.state !== state) {
-      setRequests({ [requestID]: result.state.status === "pending" ? undefined : result.state })
-
+      setRequests({
+        [requestID]: result.state.status === "pending" ? undefined : result.state,
+      })
       if (result.state.status === "replied") pruneReplied()
     }
-
     result.effects.forEach((effect) => execute(requestID, effect))
   }
-
   function execute(requestID: string, effect: AutoApproveEffect) {
     if (effect.type === "reply") {
       // A request another client already answered counts as replied.
-      void input.data.session.permission.reply({ sessionID: effect.sessionID, requestID, decision: "once" }).then(
-        () => dispatch(requestID, { type: "reply.succeeded", runId: effect.runId, attempt: effect.attempt }),
-        () => dispatch(requestID, { type: "reply.failed", runId: effect.runId, attempt: effect.attempt }),
-      )
-
+      void input.data.session.permission
+        .reply({
+          sessionID: effect.sessionID,
+          requestID,
+          decision: "once",
+        })
+        .then(
+          () =>
+            dispatch(requestID, {
+              type: "reply.succeeded",
+              runId: effect.runId,
+              attempt: effect.attempt,
+            }),
+          () =>
+            dispatch(requestID, {
+              type: "reply.failed",
+              runId: effect.runId,
+              attempt: effect.attempt,
+            }),
+        )
       return
     }
-
     clearTimeout(timers.get(requestID))
     timers.delete(requestID)
-
     if (effect.type === "cancel-retry") return
     timers.set(
       requestID,
       setTimeout(() => {
         timers.delete(requestID)
-        dispatch(requestID, { type: "retry.due", runId: effect.runId, attempt: effect.attempt })
+        dispatch(requestID, {
+          type: "retry.due",
+          runId: effect.runId,
+          attempt: effect.attempt,
+        })
       }, effect.delayMs),
     )
   }
-
   function pruneReplied() {
-    const replied = untrack(() =>
-      Object.entries(requests).flatMap(([id, state]) => (state?.status === "replied" ? [id] : [])),
-    )
-
+    const replied = (() =>
+      Object.entries(requests).flatMap(([id, state]) => (state?.status === "replied" ? [id] : [])))()
     if (replied.length <= repliedLimit) return
     setRequests(produce((draft) => replied.slice(0, replied.length - repliedLimit).forEach((id) => delete draft[id])))
   }
@@ -129,33 +150,32 @@ export function createPermissionAutoApprover(input: { sdk: ServerSDK; data: Data
   // to recover them, so retry it a bounded number of times.
   async function sweepWithRetry(signal: AbortSignal, attempt: number) {
     const complete = await sweep(signal)
-
     if (complete || attempt >= AUTO_APPROVE_RETRY_LIMIT || signal.aborted) return
-
     const timer = setTimeout(
       () => void sweepWithRetry(signal, attempt + 1),
       AUTO_APPROVE_RETRY_DELAY_MS * (attempt + 1),
     )
-
-    signal.addEventListener("abort", () => clearTimeout(timer), { once: true })
+    signal.addEventListener("abort", () => clearTimeout(timer), {
+      once: true,
+    })
   }
-
   async function sweep(signal: AbortSignal) {
     const inventory = await sweepLocations()
-
     const listed = await Promise.all(
       inventory.locations.map((location) =>
         input.sdk.api.permission.request
-          .list({ location: { directory: location.directory } })
+          .list({
+            location: {
+              directory: location.directory,
+            },
+          })
           .then((pending) => {
             if (!signal.aborted) pending.data.forEach((request) => consider(request, signal))
-
             return true
           })
           .catch(() => false),
       ),
     )
-
     return inventory.complete && listed.every(Boolean)
   }
 
@@ -177,27 +197,21 @@ export function createPermissionAutoApprover(input: { sdk: ServerSDK; data: Data
     const synced = await Promise.all(
       ids.map((id) => {
         input.data.session.invalidate(id)
-
         return input.data.session.sync(id).then(
           () => true,
           () => false,
         )
       }),
     )
-
     const locations = [
       ...ids.flatMap((id) => {
         const location = input.data.session.get(id)?.location
-
         return location ? [location] : []
       }),
       ...input.data.session.list().map((session) => session.location),
     ]
-
     return {
-      locations: [
-        ...new Map(locations.map((item) => [item.directory, item])).values(),
-      ],
+      locations: [...new Map(locations.map((item) => [item.directory, item])).values()],
       complete: active !== undefined && synced.every(Boolean),
     }
   }
@@ -207,18 +221,23 @@ export function createPermissionAutoApprover(input: { sdk: ServerSDK; data: Data
   function consider(permission: PermissionRequest, signal: AbortSignal) {
     if (covers(undefined) || input.data.session.get(permission.sessionID)) return approve(permission)
     void input.sdk.api.session
-      .get({ sessionID: permission.sessionID })
+      .get({
+        sessionID: permission.sessionID,
+      })
       .then((session) => {
         if (!signal.aborted) approve(permission, session.projectID)
       })
       .catch(() => undefined)
   }
-
   function approve(permission: PermissionRequest, projectID = input.data.session.get(permission.sessionID)?.projectID) {
     if (!covers(projectID)) return
-    dispatch(permission.id, { type: "approve", sessionID: permission.sessionID, projectID, runId: uuid() })
+    dispatch(permission.id, {
+      type: "approve",
+      sessionID: permission.sessionID,
+      projectID,
+      runId: uuid(),
+    })
   }
-
   return {
     /** The auto-approve lifecycle of one permission request. Reactive. */
     state: (requestID: string) => requests[requestID] ?? INITIAL_AUTO_APPROVE_STATE,

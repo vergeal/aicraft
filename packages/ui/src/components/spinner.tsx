@@ -1,4 +1,6 @@
-import { splitProps, type ComponentProps, type JSX } from "solid-js"
+/** @jsxImportSource react */
+import { clsx } from "clsx"
+import { ComponentProps, CSSProperties } from "react"
 import { syncSpinPhase } from "../hooks/spin-phase"
 
 // Every AI activity spinner (busy session tabs, the activity chip, subagents, tool cards) shows this thin ring.
@@ -14,34 +16,36 @@ export function Spinner(
     "data-component"?: string
     width?: number
     height?: number
-    style?: JSX.CSSProperties
+    style?: CSSProperties
   },
 ) {
-  const [local, rest] = splitProps(props, ["class", "classList", "data-component", "width", "height", "style"])
-
+  const { className, classList, width, height, style, ...rest } = props
   return (
     <span
       {...rest}
       ref={syncSpinPhase}
-      data-component={local["data-component"] ?? "spinner"}
+      data-component={props["data-component"] ?? "spinner"}
       data-slot="spinner-dots"
-      classList={{ ...local.classList, [local.class ?? ""]: !!local.class }}
+      className={clsx({
+        ...classList,
+        [className ?? ""]: !!className,
+      })}
       style={{
-        ...local.style,
-        "--spinner-width": local.width === undefined ? undefined : `${local.width}px`,
-        "--spinner-height": local.height === undefined ? undefined : `${local.height}px`,
+        ...style,
+        "--spinner-width": width === undefined ? undefined : `${width}px`,
+        "--spinner-height": height === undefined ? undefined : `${height}px`,
       }}
     >
       <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
-        <circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="1.5" opacity="0.18" />
+        <circle cx="8" cy="8" r="6" stroke="currentColor" strokeWidth="1.5" opacity="0.18" />
         <circle
           cx="8"
           cy="8"
           r="6"
           stroke="currentColor"
-          stroke-width="1.5"
-          stroke-linecap="round"
-          stroke-dasharray="10 27.7"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          strokeDasharray="10 27.7"
         />
       </svg>
     </span>

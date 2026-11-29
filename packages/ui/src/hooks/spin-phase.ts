@@ -1,5 +1,4 @@
-import { onCleanup } from "solid-js"
-
+/** @jsxImportSource react */
 // ResizeObserver delivers after style and layout but before paint, so a spinner that mounts or leaves `display: none`
 // (which restarts its CSS animation) paints its first frame already in phase.
 const resize =
@@ -26,10 +25,12 @@ export function syncSpinPhase(el: Element) {
   visibility?.observe(el)
   // Turning reduced motion back off restarts the animation without resizing anything.
   el.addEventListener("animationstart", () => pinVisible(el))
-  onCleanup(() => {
-    resize?.unobserve(el)
-    visibility?.unobserve(el)
-  })
+  useEffect(() => {
+    return () => {
+      resize?.unobserve(el)
+      visibility?.unobserve(el)
+    }
+  }, [])
 }
 
 // Setting the start time of a paused CSS animation resumes it and makes it ignore `animation-play-state` from then on,
@@ -37,17 +38,21 @@ export function syncSpinPhase(el: Element) {
 // lost `data-offscreen` is running again by the time it is pinned.
 function pinVisible(el: Element) {
   if (el.hasAttribute("data-offscreen")) return
-
   pinSpinPhase(el)
 }
 
 // Starting every infinite loop at the document timeline's origin puts all instances of one animation in phase.
 export function pinSpinPhase(el: {
-  getAnimations(
-    options: GetAnimationsOptions,
-  ): { startTime: CSSNumberish | null; effect: { getTiming(): EffectTiming } | null }[]
+  getAnimations(options: GetAnimationsOptions): {
+    startTime: CSSNumberish | null
+    effect: {
+      getTiming(): EffectTiming
+    } | null
+  }[]
 }) {
-  el.getAnimations({ subtree: true })
+  el.getAnimations({
+    subtree: true,
+  })
     .filter((animation) => animation.effect?.getTiming().iterations === Infinity && animation.startTime !== 0)
     .forEach((animation) => {
       animation.startTime = 0

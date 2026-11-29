@@ -1,7 +1,13 @@
-import { createMemo, type Accessor } from "solid-js"
+/** @jsxImportSource react */
+import { useMemo } from "react"
+import { Accessor } from "@aicraft/ui/react"
 import { createKeyed, type MountedSession } from "@aicraft/aix/gui"
-
-const location = (session: MountedSession) => (session.directory ? { directory: session.directory } : undefined)
+const location = (session: MountedSession) =>
+  session.directory
+    ? {
+        directory: session.directory,
+      }
+    : undefined
 
 /**
  * Loads the provider and model catalogs of the routed session's location. A detached view loads nothing; once
@@ -9,29 +15,28 @@ const location = (session: MountedSession) => (session.directory ? { directory: 
  */
 export function syncCatalog(session: Accessor<MountedSession>, active: Accessor<boolean> = () => true) {
   // The same target while another session of the same directory is routed, so a session switch loads nothing.
-  const live = createMemo(
-    () => {
-      const current = session()
-
-      return current.server.connected ? { data: current.server.data, ref: location(current) } : undefined
-    },
-    undefined,
-    { equals: (a, b) => a?.data === b?.data && a?.ref?.directory === b?.ref?.directory },
-  )
-
-  const changes = createMemo((count: number) => (live(), count + 1), 0)
-
-  const target = createMemo<
-    { data: MountedSession["server"]["data"]; ref?: { directory: string }; change: number } | undefined
-  >(
+  const live = useMemo(() => {
+    const current = session()
+    return current.server.connected
+      ? {
+          data: current.server.data,
+          ref: location(current),
+        }
+      : undefined
+  }, [])
+  const changes = useMemo((count: number) => (live, count + 1), [live])
+  const target = useMemo(
     (previous) => {
       if (!active()) return previous
-      const current = live()
-
-      return current && { ...current, change: changes() }
+      const current = live
+      return (
+        current && {
+          ...current,
+          change: changes,
+        }
+      )
     },
-    undefined,
-    { equals: (a, b) => a?.change === b?.change },
+    [live, changes],
   )
 
   // Loads again when the server reconnects or is replaced, and when another session's directory is routed.
@@ -47,16 +52,19 @@ export function syncCatalog(session: Accessor<MountedSession>, active: Accessor<
 }
 
 /** The catalog entries of a message's model, matching the app's provider catalog: both lists must load, and deprecated models are skipped. */
-export function catalogModel(session: MountedSession, model: { readonly providerID: string; readonly id: string }) {
+export function catalogModel(
+  session: MountedSession,
+  model: {
+    readonly providerID: string
+    readonly id: string
+  },
+) {
   const ref = location(session)
   const providers = session.server.data.location.provider.list(ref)
   const models = session.server.data.location.model.list(ref)
-
   if (!providers || !models) return
   const provider = providers.findLast((item) => item.id === model.providerID)
-
   if (!provider) return
-
   return {
     provider,
     model: models.findLast(

@@ -1,29 +1,24 @@
+/** @jsxImportSource react */
 import { Icon } from "@aicraft/ui/icon"
-import { Show } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useWorkspaceLocation } from "@/workspaces/location"
-import "./project.css"
-
 export function ProjectFolderMissing() {
   const language = useLanguage()
   const location = useWorkspaceLocation()
-
   return (
-    <Show when={location().missing}>
-      {(missing) => (
-        <div role="status" class="project-settings-folder-missing">
-          <Icon name="warning" class="project-settings-folder-missing-icon" />
-          <div class="project-settings-folder-missing-copy">
-            <span class="project-settings-folder-missing-title">
-              {language.t("project.settings.folderMissing.title")}
-            </span>
-            <bdi dir="ltr" class="project-settings-folder-missing-path">
-              {missing().directory}
-            </bdi>
-            <span>{language.t("project.settings.folderMissing.description")}</span>
-          </div>
+    location().missing && (
+      <div role="status" className="project-settings-folder-missing">
+        <Icon name="warning" className="project-settings-folder-missing-icon" />
+        <div className="project-settings-folder-missing-copy">
+          <span className="project-settings-folder-missing-title">
+            {language.t("project.settings.folderMissing.title")}
+          </span>
+          <bdi dir="ltr" className="project-settings-folder-missing-path">
+            {location().missing.directory}
+          </bdi>
+          <span>{language.t("project.settings.folderMissing.description")}</span>
         </div>
-      )}
-    </Show>
+      </div>
+    )
   )
 }

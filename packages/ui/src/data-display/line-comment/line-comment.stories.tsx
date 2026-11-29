@@ -1,8 +1,7 @@
-// @ts-nocheck
-import { createSignal } from "solid-js"
+/** @jsxImportSource react */
+import { createPortal } from "react-dom" // @ts-nocheck
 import { LineCommentEditor, LineComment, LineCommentOverflowIcon } from "./line-comment"
 import { Menu } from "../../navigation/menu/menu"
-
 const docs = `### Overview
 Line comment **display** and **editor** cards aligned with AI Craft line-comment specs (raised \`#FAFAFA\` surface, small \`Button\` ghost + contrast actions).
 
@@ -15,7 +14,6 @@ Line comment **display** and **editor** cards aligned with AI Craft line-comment
 - \`Enter\` submits (Shift+Enter newline); \`Escape\` cancels. Controlled via \`value\` / \`onInput\`.
 - Compact editors show a cancel action when empty, unless \`allowEmpty\` enables submitting an optional comment.
 `
-
 export default {
   title: "UI/LineComment",
   id: "ui-line-comment",
@@ -29,10 +27,13 @@ export default {
     },
   },
 }
-
 export const Display = {
   render: () => (
-    <div style={{ width: "400px" }}>
+    <div
+      style={{
+        width: "400px",
+      }}
+    >
       <LineComment
         comment="Consider guarding against empty arrays."
         actions={
@@ -40,51 +41,68 @@ export const Display = {
             <Menu.Trigger as="button" type="button" data-slot="line-comment-v2-overflow" aria-label="Comment actions">
               <LineCommentOverflowIcon />
             </Menu.Trigger>
-            <Menu.Portal>
+            {createPortal(
               <Menu.Content>
                 <Menu.Item>Edit</Menu.Item>
                 <Menu.Item>Delete</Menu.Item>
-              </Menu.Content>
-            </Menu.Portal>
+              </Menu.Content>,
+              document.body,
+            )}
           </Menu>
         }
       />
     </div>
   ),
 }
-
 export const DisplayWithoutActions = {
   render: () => (
-    <div style={{ width: "400px" }}>
+    <div
+      style={{
+        width: "400px",
+      }}
+    >
       <LineComment comment="Consider guarding against empty arrays." />
     </div>
   ),
 }
-
 export const DisplayMultiline = {
   render: () => (
-    <div style={{ width: "400px" }}>
+    <div
+      style={{
+        width: "400px",
+      }}
+    >
       <LineComment comment={"Consider guarding against empty arrays.\n\nAn early return keeps the happy path flat."} />
     </div>
   ),
 }
-
 export const Editor = {
-  args: { variant: "default", allowEmpty: false },
+  args: {
+    variant: "default",
+    allowEmpty: false,
+  },
   argTypes: {
-    variant: { control: "select", options: ["default", "compact"] },
-    allowEmpty: { control: "boolean" },
+    variant: {
+      control: "select",
+      options: ["default", "compact"],
+    },
+    allowEmpty: {
+      control: "boolean",
+    },
   },
   render: (args) => {
-    const [value, setValue] = createSignal("")
-    const [result, setResult] = createSignal("")
-
+    const [value, setValue] = useState("")
+    const [result, setResult] = useState("")
     return (
-      <div style={{ width: "400px" }}>
+      <div
+        style={{
+          width: "400px",
+        }}
+      >
         <LineCommentEditor
           variant={args.variant}
           allowEmpty={args.allowEmpty}
-          value={value()}
+          value={value}
           onInput={setValue}
           onCancel={() => {
             setValue("")
@@ -95,24 +113,26 @@ export const Editor = {
             setResult(`Submitted: ${comment}`)
           }}
         />
-        <output aria-label="Editor result">{result()}</output>
+        <output aria-label="Editor result">{result}</output>
       </div>
     )
   },
 }
-
 export const EditorFilled = {
   render: () => {
-    const [value, setValue] = createSignal("Use a sentinel or early return when the list is empty.")
-
+    const [value, setValue] = useState("Use a sentinel or early return when the list is empty.")
     return (
-      <div style={{ width: "400px" }}>
+      <div
+        style={{
+          width: "400px",
+        }}
+      >
         <LineCommentEditor
-          value={value()}
+          value={value}
           onInput={setValue}
           onCancel={() => setValue("")}
           onSubmit={() => {}}
-          autofocus={false}
+          autoFocus={false}
         />
       </div>
     )

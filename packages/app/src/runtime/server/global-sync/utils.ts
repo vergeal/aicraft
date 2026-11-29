@@ -1,22 +1,17 @@
+/** @jsxImportSource react */
 import type { AgentListOutput, ModelListOutput, ProviderListOutput } from "@aicraft/client/promise"
 import type { Agent, Project, Provider, ProviderListResponse } from "@/runtime/server/types"
 import type { Project as CurrentProject } from "@aicraft/client/promise"
-import { unwrap } from "solid-js/store"
-
 export { pathKey as directoryKey, type PathKey as DirectoryKey } from "@/workspaces/path-key"
-
 const providerCatalogs = new WeakMap<
   ProviderListOutput["data"],
   WeakMap<ModelListOutput["data"], ProviderListResponse>
 >()
-
 function isLegacyAgentList(input: AgentListOutput["data"] | Agent[]): input is Agent[] {
   return input.every((agent) => !("request" in agent))
 }
-
 export function normalizeAgentList(input: AgentListOutput["data"] | Agent[]): Agent[] {
   if (isLegacyAgentList(input)) return input
-
   return input.map((agent) => ({
     name: agent.id,
     description: agent.description,
@@ -32,14 +27,16 @@ export function normalizeAgentList(input: AgentListOutput["data"] | Agent[]): Ag
       pattern: rule.resource,
       action: rule.effect,
     })),
-    model: agent.model && { providerID: agent.model.providerID, modelID: agent.model.id },
+    model: agent.model && {
+      providerID: agent.model.providerID,
+      modelID: agent.model.id,
+    },
     variant: agent.model?.variant,
     prompt: agent.system,
     options: agent.request.settings,
     steps: agent.steps,
   }))
 }
-
 export function normalizeProviderList(
   input: ProviderListOutput["data"] | ProviderListResponse,
   catalog?: ModelListOutput["data"],
@@ -50,10 +47,8 @@ export function normalizeProviderList(
   const providers = unwrap(input)
   const models = unwrap(catalog)
   const cached = models && providerCatalogs.get(providers)?.get(models)
-
   if (cached) return cached
   const all = new Map<string, Provider>()
-
   for (const provider of providers) {
     all.set(provider.id, {
       id: provider.id,
@@ -66,10 +61,8 @@ export function normalizeProviderList(
       models: {},
     })
   }
-
   for (const model of models ?? []) {
     const provider = all.get(model.providerID)
-
     if (!provider || model.status === "deprecated") continue
     const cost = model.cost.find((item) => item.tier === undefined) ?? model.cost[0]
     provider.models[model.id] = {
@@ -87,8 +80,7 @@ export function normalizeProviderList(
         // Always-on reasoning models may expose no selectable variants yet still stream reasoning via reasoningField;
         // a disabled-only `none` variant does not count as reasoning support.
         reasoning:
-          model.compatibility?.reasoningField !== undefined ||
-          model.variants.some((variant) => variant.id !== "none"),
+          model.compatibility?.reasoningField !== undefined || model.variants.some((variant) => variant.id !== "none"),
         attachment: model.capabilities.input.some((item) => item !== "text"),
         toolcall: model.capabilities.tools,
         input: {
@@ -123,38 +115,38 @@ export function normalizeProviderList(
       variants: Object.fromEntries(model.variants.map((variant) => [variant.id, variant.settings ?? {}])),
     }
   }
-
   const result = {
     all,
     connected: providers.map((provider) => provider.id),
     default: Object.fromEntries(
       providers.flatMap((provider) => {
         const model = models?.find((item) => item.providerID === provider.id && item.status !== "deprecated")
-
         return model ? [[provider.id, model.id]] : []
       }),
     ),
   }
-
   if (models) {
     const cache = providerCatalogs.get(providers) ?? new WeakMap<ModelListOutput["data"], ProviderListResponse>()
     cache.set(models, result)
     providerCatalogs.set(providers, cache)
   }
-
   return result
 }
-
 export function normalizeProjectInfo(project: Project | CurrentProject): Project {
   const worktree = "canonical" in project ? project.canonical : project.worktree
-
   return {
     ...project,
     worktree,
-    worktrees: "worktrees" in project ? project.worktrees : [{ directory: worktree }],
+    worktrees:
+      "worktrees" in project
+        ? project.worktrees
+        : [
+            {
+              directory: worktree,
+            },
+          ],
   }
 }
-
 export function updateProjectInfo(project: Project, update: CurrentProject): Project {
   return {
     ...project,

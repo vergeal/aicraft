@@ -1,6 +1,7 @@
-import { createEffect, untrack } from "solid-js"
-import { createStore, unwrap } from "solid-js/store"
-import { useLocation, useNavigate } from "@solidjs/router"
+/** @jsxImportSource react */
+import { useEffect } from "react"
+import { createStore } from "@aicraft/ui/react"
+import { useLocation, useNavigate } from "react-router"
 import { applyPath, backPath, forwardPath, type HistoryLocation } from "./history"
 
 /**
@@ -19,36 +20,34 @@ export function createTitlebarHistory() {
     index: 0,
     action: undefined,
   })
-
   const path = () => `${location.pathname}${location.search}${location.hash}`
-
-  createEffect(() => {
-    const current = { url: path(), state: location.state }
-
-    untrack(() => {
+  useEffect(() => {
+    const current = {
+      url: path(),
+      state: location.state,
+    }
+    ;(() => {
       const next = applyPath(history, current)
-
       if (next === history) return
       setHistory(next)
-    })
-  })
-
+    })()
+  }, [])
   const back = () => {
     const next = backPath(history)
-
     if (!next) return
     setHistory(next.state)
-    navigate(next.to.url, { state: unwrap(next.to.state) })
+    navigate(next.to.url, {
+      state: unwrap(next.to.state),
+    })
   }
-
   const forward = () => {
     const next = forwardPath(history)
-
     if (!next) return
     setHistory(next.state)
-    navigate(next.to.url, { state: unwrap(next.to.state) })
+    navigate(next.to.url, {
+      state: unwrap(next.to.state),
+    })
   }
-
   return {
     path,
     back,

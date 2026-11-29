@@ -1,27 +1,13 @@
+/** @jsxImportSource react */
+import { createPortal } from "react-dom"
 import { Browser } from "@aicraft/plugin-browser/rpc"
 import { DialogProvider } from "@aicraft/ui/context/dialog"
 import { ResizeHandle } from "@aicraft/ui/resize-handle"
-import {
-  batch,
-  createSignal,
-  For,
-  Show,
-  type Accessor,
-  type Component,
-  type JSX,
-  type ParentComponent,
-  type ParentProps,
-} from "solid-js"
-import { createStore, produce, reconcile } from "solid-js/store"
-import { Portal, render } from "solid-js/web"
-import {
-  liveAccessor,
-  PanelContext,
-  PluginContext,
-  type Bridge,
-  type BridgeLayout,
-  type Entry,
-} from "@aicraft/aix/gui/host"
+import { JSX } from "react"
+import { Accessor, Component, ParentProps } from "@aicraft/ui/react"
+import { createStore, mutate } from "@aicraft/ui/react"
+import { render } from "@aicraft/ui/react"
+import { liveAccessor, type Bridge, type BridgeLayout, type Entry } from "@aicraft/aix/gui/host"
 import {
   type Appearance,
   type App,
@@ -65,12 +51,19 @@ type PaneHost = {
     moving: () => boolean
   }): Embeds
   /** The host's panel motion, whose resize drags hide native views like flights do. */
-  panelMotion: { panelsMoving(): boolean; setPanelResizing(dragging: boolean): void }
-  LanguageProvider: Component<{ locale: string; children: JSX.Element }>
+  panelMotion: {
+    panelsMoving(): boolean
+    setPanelResizing(dragging: boolean): void
+  }
+  LanguageProvider: Component<{
+    locale: string
+    children: JSX.Element
+  }>
   UiI18nBridge: ParentComponent
-  useLanguage(): { t(key: string): string }
+  useLanguage(): {
+    t(key: string): string
+  }
 }
-
 type PaneFixtureState = {
   session: string
   mounted: boolean
@@ -93,7 +86,10 @@ type PaneFixtureState = {
   captures: number
   holdCapture: boolean
   picker: Record<string, boolean | undefined>
-  highlights: { sessionKey: string; ref?: Browser.Ref }[]
+  highlights: {
+    sessionKey: string
+    ref?: Browser.Ref
+  }[]
   comments: ComposerNote[]
   /** The page's zoom as main last reported it. */
   zoom: number
@@ -111,7 +107,6 @@ type PaneFixtureState = {
 // A 16px blue square, as main reports a page icon.
 const icon =
   "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxNiAxNiI+PHJlY3Qgd2lkdGg9IjE2IiBoZWlnaHQ9IjE2IiByeD0iMyIgZmlsbD0iIzNiODJmNiIvPjwvc3ZnPg=="
-
 const visits: History["visits"] = [
   {
     url: "https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements",
@@ -123,8 +118,14 @@ const visits: History["visits"] = [
     title: "Color format converter - CSS | MDN",
     icon,
   },
-  { url: "http://localhost:5173/settings", title: "Settings - Preview" },
-  { url: "https://alpha.example/", title: "Alpha" },
+  {
+    url: "http://localhost:5173/settings",
+    title: "Settings - Preview",
+  },
+  {
+    url: "https://alpha.example/",
+    title: "Alpha",
+  },
 ]
 
 // Component-test fixture: the real pane on the real host embeds, with the desktop faked at its two
@@ -134,11 +135,9 @@ export function mountBrowserPane(input: PaneHost) {
   host.dataset.testid = "browser-pane-fixture"
   host.style.cssText = "position:fixed;inset:0;z-index:1000;background:#181818;color:#eee;padding:24px"
   document.body.appendChild(host)
-
   function Fixture() {
     const language = input.useLanguage()
     const messages = new Map(Object.entries(browserEn))
-
     const [store, setStore] = createStore<PaneFixtureState>({
       session: "Alpha",
       mounted: true,
@@ -161,7 +160,9 @@ export function mountBrowserPane(input: PaneHost) {
       highlights: [],
       comments: [],
       zoom: 1,
-      history: { visits: [] },
+      history: {
+        visits: [],
+      },
       external: [],
       cookies: 3,
       failSite: false,
@@ -172,13 +173,16 @@ export function mountBrowserPane(input: PaneHost) {
     const held: (() => void)[] = []
     const bindings = new Map<string, string>()
     const listeners = new Set<(value: { binding: string; event: PaneEvent }) => void>()
-
     const emit = (key: string, event: PaneEvent) => {
       const binding = bindings.get(key)
-
-      if (binding) listeners.forEach((listener) => listener({ binding, event }))
+      if (binding)
+        listeners.forEach((listener) =>
+          listener({
+            binding,
+            event,
+          }),
+        )
     }
-
     const tabs = ["Alpha", "Beta"].map((name) => ({
       id: Browser.TabID.make(`tab_${name === "Alpha" ? "11111111" : "22222222"}-1111-1111-1111-111111111111`),
       title: name,
@@ -188,32 +192,32 @@ export function mountBrowserPane(input: PaneHost) {
       canGoForward: false,
       generation: 0,
     }))
-
     const current = () => tabs.find((tab) => tab.title === store.session) ?? tabs[0]
 
     // Main's window focus reports, which focus moving into an embed does not end.
     const windowFocus = new Set<Parameters<Bridge["on"]>[0]>()
-
     const bridge: Pick<Bridge, "embed" | "capture" | "on"> = {
       on: (listener) => {
         windowFocus.add(listener)
-
         return () => windowFocus.delete(listener)
       },
       embed: (id, layout) => setStore("layouts", id, layout),
       capture: async () => {
         setStore("captures", (count) => count + 1)
-
         if (store.holdCapture) await new Promise<void>((resolve) => held.push(resolve))
         const canvas = new OffscreenCanvas(4, 4)
         const paint = canvas.getContext("2d")
-
         if (paint) {
           paint.fillStyle = "#3b82f6"
           paint.fillRect(0, 0, 4, 4)
         }
-
-        return new Uint8Array(await (await canvas.convertToBlob({ type: "image/jpeg" })).arrayBuffer())
+        return new Uint8Array(
+          await (
+            await canvas.convertToBlob({
+              type: "image/jpeg",
+            })
+          ).arrayBuffer(),
+        )
       },
     }
 
@@ -224,41 +228,54 @@ export function mountBrowserPane(input: PaneHost) {
       dialog: () => store.dialog,
       moving: () => store.moving || input.panelMotion.panelsMoving(),
     })
-
     const t = (key: string, params?: Readonly<Partial<Record<string, string | number>>>) =>
       (messages.get(key) ?? language.t(key)).replace(/\{\{(\w+)\}\}/g, (_, name: string) =>
         String(params?.[name] ?? ""),
       )
-
     const base = {
       id: "browser",
-      keybinds: { keybind: () => [], keys: (bind: string) => bind.split("+") },
-      desktop: { zoom: () => (store.selection === "zoomed" ? 1.25 : 1) },
+      keybinds: {
+        keybind: () => [],
+        keys: (bind: string) => bind.split("+"),
+      },
+      desktop: {
+        zoom: () => (store.selection === "zoomed" ? 1.25 : 1),
+      },
       embeds,
       t,
       // English plural forms, as the host picks them.
-      plural: (key: string, count: number) => t(`${key}.${count === 1 ? "one" : "other"}`, { count }),
+      plural: (key: string, count: number) =>
+        t(`${key}.${count === 1 ? "one" : "other"}`, {
+          count,
+        }),
     }
-
     const panel: PanelFrame = {
       visible: () => store.visible,
       present: () => store.visible,
       placement: () => "side",
       reserve: () => false,
       animate: () => false,
-      sidebar: { opened: () => false, width: () => 0, transition: () => false, resize() {}, toggle() {} },
+      sidebar: {
+        opened: () => false,
+        width: () => 0,
+        transition: () => false,
+        resize() {},
+        toggle() {},
+      },
       open: () => [],
     }
-
     const server = {
       id: "browser-test",
       name: "Local",
       local: true,
       compatible: true,
-      data: { on: () => () => undefined },
+      data: {
+        on: () => () => undefined,
+      },
     }
-
-    const [reads, setReads] = createStore({ directory: 0 })
+    const [reads, setReads] = createStore({
+      directory: 0,
+    })
 
     // Frozen session refs, as the real host supplies. Only the key belongs in the pane's transient state.
     const views = new Map(
@@ -268,10 +285,11 @@ export function mountBrowserPane(input: PaneHost) {
           id: key,
           server,
           pending: false,
-          location: { directory: "/repo" },
+          location: {
+            directory: "/repo",
+          },
           get directory() {
             setReads("directory", (count) => count + 1)
-
             return "/repo"
           },
         })
@@ -281,20 +299,21 @@ export function mountBrowserPane(input: PaneHost) {
         return [key, value as unknown as MountedSession] as const
       }),
     )
-
     const session = () => views.get(store.session) ?? views.get("Alpha")
 
     // The session screen: one object that follows the route, with the composer the pane attaches comments to.
     // SAFETY: the pane reads only file.search and composer.attach; the model's workspace-link paths are not invoked.
     // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- see SAFETY above
     const screen = {
-      file: { search: async () => [] },
-      composer: { attach: (note: ComposerNote) => setStore("comments", (items) => [...items, note]) },
+      file: {
+        search: async () => [],
+      },
+      composer: {
+        attach: (note: ComposerNote) => setStore("comments", (items) => [...items, note]),
+      },
     } as unknown as SessionScreen
-
     const report = (key = store.session) => {
       const tab = tabs.find((item) => item.title === key)
-
       if (!tab) return
       emit(key, {
         type: "state",
@@ -321,8 +340,12 @@ export function mountBrowserPane(input: PaneHost) {
         queueMicrotask(() => {
           report(value.session)
           const tab = tabs.find((item) => item.title === value.session)
-
-          if (tab) emit(value.session, { type: "embed", tabID: tab.id, embed: `embed-${tab.title}` })
+          if (tab)
+            emit(value.session, {
+              type: "embed",
+              tabID: tab.id,
+              embed: `embed-${tab.title}`,
+            })
         })
       },
       load: async () => undefined,
@@ -330,38 +353,44 @@ export function mountBrowserPane(input: PaneHost) {
         const command = value.command
         // Main refuses what it does not open before anything happens, naming why.
         const reason = command.type === "navigate" ? refusal(command.url) : undefined
-
         if (reason) throw new Error(reason)
         setStore("error", undefined)
-
         if (command.type === "navigate" || command.type === "reload") setStore("loadErrors", store.session, undefined)
-
         if (command.type === "navigate") {
           if (store.delayNavigation) {
             setStore("pendingURL", command.url)
-
             return
           }
-
-          setStore({ url: command.url, loading: false, generation: store.generation + 1 })
+          setStore({
+            url: command.url,
+            loading: false,
+            generation: store.generation + 1,
+          })
         }
-
         if (command.type === "stop") setStore("loading", false)
         report()
       },
       // The desktop confirms each picker change, as the page does once inspect mode is armed.
       inspect: async (value) => {
         const key = Array.from(bindings).find((item) => item[1] === value.binding)?.[0]
-
         if (!key) throw new Error("Unknown picker binding")
         setStore("picker", key, value.enabled)
-        emit(key, { type: "inspect", tabID: value.tabID, active: value.enabled })
+        emit(key, {
+          type: "inspect",
+          tabID: value.tabID,
+          active: value.enabled,
+        })
       },
       highlight: async (value) => {
         const key = Array.from(bindings).find((item) => item[1] === value.binding)?.[0]
-
         if (!key) throw new Error("Unknown highlight binding")
-        setStore("highlights", (items) => [...items, { sessionKey: key, ref: value.ref }])
+        setStore("highlights", (items) => [
+          ...items,
+          {
+            sessionKey: key,
+            ref: value.ref,
+          },
+        ])
       },
       // Main steps through Chromium's presets and reports the page's new zoom.
       zoom: async (value) => {
@@ -369,19 +398,27 @@ export function mountBrowserPane(input: PaneHost) {
         const index = steps.indexOf(store.zoom)
         const next = value.zoom === "reset" ? 1 : (steps[index + (value.zoom === "in" ? 1 : -1)] ?? store.zoom)
         setStore("zoom", next)
-        emit(store.session, { type: "page", tabID: value.tabID, zoom: next })
+        emit(store.session, {
+          type: "page",
+          tabID: value.tabID,
+          zoom: next,
+        })
       },
       site: async () => {
         if (store.failSite) {
           setStore("failSite", false)
           throw new Error("browser.pane.unavailable")
         }
-
-        return { cookies: store.cookies }
+        return {
+          cookies: store.cookies,
+        }
       },
       // Main deletes the site's data and reloads the page.
       clearSite: async () => {
-        setStore({ cookies: 0, generation: store.generation + 1 })
+        setStore({
+          cookies: 0,
+          generation: store.generation + 1,
+        })
         report()
       },
       close: async () => undefined,
@@ -390,27 +427,41 @@ export function mountBrowserPane(input: PaneHost) {
         // SAFETY: the pane's Ipc has one event, whose payload is exactly this binding and PaneEvent.
         const added = listener as (value: { binding: string; event: PaneEvent }) => void
         listeners.add(added)
-
         return () => void listeners.delete(added)
       },
     }
-
-    const live = liveAccessor(() => ({ status: "active", generation: 1, value: pane }))
-
+    const live = liveAccessor(() => ({
+      status: "active",
+      generation: 1,
+      value: pane,
+    }))
     const fake = {
       ...base,
       use: () => live,
-      sessions: { current: session, list: () => Array.from(views.values()).filter((view) => view.key !== "Empty") },
-      screen: { current: () => screen },
+      sessions: {
+        current: session,
+        list: () => Array.from(views.values()).filter((view) => view.key !== "Empty"),
+      },
+      screen: {
+        current: () => screen,
+      },
       layout: {
         narrow: () => false,
         stored: () => [],
         state: () => "visible",
         open() {},
         close() {},
-        side: { opened: () => true, toggle() {}, menu: () => [], width: () => undefined, resize() {} },
+        side: {
+          opened: () => true,
+          toggle() {},
+          menu: () => [],
+          width: () => undefined,
+          resize() {},
+        },
       },
-      links: { open() {} },
+      links: {
+        open() {},
+      },
       stores: {
         history: {
           get value() {
@@ -429,17 +480,13 @@ export function mountBrowserPane(input: PaneHost) {
     // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- see SAFETY above
     const plugin = fake as unknown as Context & SetupContext<typeof definition>
     const model = createModel(plugin)
-
     const pick = () => {
       const selector = () => {
         if (store.selection === "fallback") return ""
-
         if (store.selection === "long")
           return `main > section[data-label="إعدادات"] > ${".nested-selector".repeat(24)} > button.primary`
-
         return "main > button.primary"
       }
-
       setStore("picker", store.session, false)
       emit(store.session, {
         type: "inspect",
@@ -451,26 +498,56 @@ export function mountBrowserPane(input: PaneHost) {
           label: "button.primary",
           role: "button",
           name: "Save changes",
-          rect: { x: 48, y: store.selection === "low" ? 180 : 40, width: 160, height: 36 },
+          rect: {
+            x: 48,
+            y: store.selection === "low" ? 180 : 40,
+            width: 160,
+            height: 36,
+          },
         },
       })
     }
-
     return (
       <PluginContext.Provider value={plugin}>
         <PanelContext.Provider value={panel}>
           {/* The plugin contributes the bar's styles through the host's Style registry, which this fixture skips.
               Menus and suggestions portal into <body>, under this fixture's fixed host unless raised above it. */}
           <style>{`${barStyles}\n[data-popper-positioner] { z-index: 1001 !important; }`}</style>
-          <h1 style={{ "font-size": "24px", "margin-bottom": "16px" }}>Browser pane lifecycle</h1>
-          <nav style={{ display: "flex", "flex-wrap": "wrap", gap: "12px", margin: "16px 0" }}>
-            <For each={["Alpha", "Beta", "Empty"]}>
-              {(name) => <button onClick={() => setStore({ session: name, mounted: name !== "Empty" })}>{name}</button>}
-            </For>
+          <h1
+            style={{
+              "font-size": "24px",
+              "margin-bottom": "16px",
+            }}
+          >
+            Browser pane lifecycle
+          </h1>
+          <nav
+            style={{
+              display: "flex",
+              "flex-wrap": "wrap",
+              gap: "12px",
+              margin: "16px 0",
+            }}
+          >
+            {["Alpha", "Beta", "Empty"].map((name) => (
+              <button
+                onClick={() =>
+                  setStore({
+                    session: name,
+                    mounted: name !== "Empty",
+                  })
+                }
+              >
+                {name}
+              </button>
+            ))}
             <button onClick={() => setStore("mounted", false)}>Unmount pane</button>
             <button
               onClick={() => {
-                setStore({ url: "about:blank", loading: false })
+                setStore({
+                  url: "about:blank",
+                  loading: false,
+                })
                 report()
               }}
             >
@@ -478,7 +555,10 @@ export function mountBrowserPane(input: PaneHost) {
             </button>
             <button
               onClick={() => {
-                setStore({ url: "about:blank", loading: true })
+                setStore({
+                  url: "about:blank",
+                  loading: true,
+                })
                 report()
               }}
             >
@@ -489,7 +569,9 @@ export function mountBrowserPane(input: PaneHost) {
                 setStore({
                   loading: true,
                   generation: store.generation + 1,
-                  loadErrors: { [store.session]: undefined },
+                  loadErrors: {
+                    [store.session]: undefined,
+                  },
                 })
                 report()
               }}
@@ -507,7 +589,10 @@ export function mountBrowserPane(input: PaneHost) {
             <button onClick={() => setStore("delayNavigation", true)}>Delay navigation</button>
             <button
               onClick={() => {
-                setStore({ error: "browser.address.web", pendingURL: undefined })
+                setStore({
+                  error: "browser.address.web",
+                  pendingURL: undefined,
+                })
                 report()
               }}
             >
@@ -531,24 +616,50 @@ export function mountBrowserPane(input: PaneHost) {
             <button onClick={() => held.splice(0).forEach((resolve) => resolve())}>Release capture</button>
             <button onClick={() => setStore("covered", (covered) => !covered)}>Toggle popover</button>
             <button onClick={() => setStore("moving", (moving) => !moving)}>Toggle panel motion</button>
-            <For each={[false, true]}>
-              {(focused) => (
-                <button onClick={() => windowFocus.forEach((listener) => listener({ type: "focus", focused }))}>
-                  {focused ? "Focus window" : "Blur window"}
-                </button>
-              )}
-            </For>
+            {[false, true].map((focused) => (
+              <button
+                onClick={() =>
+                  windowFocus.forEach((listener) =>
+                    listener({
+                      type: "focus",
+                      focused,
+                    }),
+                  )
+                }
+              >
+                {focused ? "Focus window" : "Blur window"}
+              </button>
+            ))}
             <button onClick={() => setStore("dialog", (open) => !open)}>Toggle dialog</button>
             <button onClick={pick}>Pick element</button>
             <select
               aria-label="Picked element scenario"
               onChange={(event) => setStore("selection", event.currentTarget.value)}
             >
-              <For each={["default", "long", "fallback", "low", "zoomed"]}>{(value) => <option>{value}</option>}</For>
+              {["default", "long", "fallback", "low", "zoomed"].map((value) => (
+                <option>{value}</option>
+              ))}
             </select>
-            <button onClick={() => setStore("history", { visits })}>Seed history</button>
+            <button
+              onClick={() =>
+                setStore("history", {
+                  visits,
+                })
+              }
+            >
+              Seed history
+            </button>
             <button onClick={() => setStore("failSite", true)}>Fail next site read</button>
-            <button onClick={() => emit(store.session, { type: "page", tabID: current().id, icon, zoom: store.zoom })}>
+            <button
+              onClick={() =>
+                emit(store.session, {
+                  type: "page",
+                  tabID: current().id,
+                  icon,
+                  zoom: store.zoom,
+                })
+              }
+            >
               Page icon
             </button>
           </nav>
@@ -558,19 +669,29 @@ export function mountBrowserPane(input: PaneHost) {
           <p>External: {store.external.join(" ")}</p>
           <p>Session getter reads: {reads.directory}</p>
           <p>Picker: {store.picker[store.session] ? "on" : "off"}</p>
-          <For each={tabs}>
-            {(tab) => (
-              <p>
-                Picker {tab.title}: {store.picker[tab.title] ? "on" : "off"}
-              </p>
-            )}
-          </For>
+          {tabs.map((tab) => (
+            <p>
+              Picker {tab.title}: {store.picker[tab.title] ? "on" : "off"}
+            </p>
+          ))}
           <p>Highlights: {store.highlights.map((item) => item.ref ?? "clear").join(",")}</p>
           <p>Highlight owners: {store.highlights.map((item) => item.sessionKey).join(",")}</p>
-          <div style={{ position: "relative", width: `${store.width}px`, height: "360px", border: "1px solid #555" }}>
-            <Show when={store.mounted && session()}>
-              {(view) => <SessionBrowserPane tab={() => current()} session={view()} screen={screen} model={model} />}
-            </Show>
+          <div
+            style={{
+              position: "relative",
+              width: `${store.width}px`,
+              height: "360px",
+              border: "1px solid #555",
+            }}
+          >
+            {store.mounted && session() && (
+              <SessionBrowserPane
+                tab={() => current()}
+                session={store.mounted && session()}
+                screen={screen}
+                model={model}
+              />
+            )}
             <ResizeHandle
               data-testid="pane-resize-handle"
               direction="horizontal"
@@ -582,49 +703,51 @@ export function mountBrowserPane(input: PaneHost) {
             />
           </div>
           <ul data-testid="fixture-comments">
-            <For each={store.comments}>
-              {(note) => (
-                <li>
-                  {note.label} {note.live?.href?.includes("#") ? `@${note.live.href.split("#")[1]}` : "(no ref)"}:{" "}
-                  {note.comment}
-                </li>
-              )}
-            </For>
+            {store.comments.map((note) => (
+              <li>
+                {note.label} {note.live?.href?.includes("#") ? `@${note.live.href.split("#")[1]}` : "(no ref)"}:{" "}
+                {note.comment}
+              </li>
+            ))}
           </ul>
           <div data-testid="fixture-comment-metadata">{JSON.stringify(store.comments)}</div>
-          <Show when={store.covered}>
-            {/* Floating content portals into <body> like a menu or hover card over the page. */}
-            <Portal mount={document.body}>
-              <div
-                data-popper-positioner
-                style={{
-                  position: "fixed",
-                  top: "0",
-                  left: "0",
-                  width: "320px",
-                  height: "480px",
-                  "z-index": "1001",
-                  "pointer-events": "none",
-                }}
-              />
-            </Portal>
-          </Show>
-          <For each={tabs}>
-            {(tab) => (
-              <div
-                data-testid={`native-${tab.title}`}
-                data-visible={!!store.layouts[`embed-${tab.title}`]?.visible}
-                style={{ padding: "12px", margin: "8px 0", border: "1px solid #555" }}
-              >
-                {tab.title}: {store.layouts[`embed-${tab.title}`]?.visible ? "visible" : "hidden"}
-              </div>
-            )}
-          </For>
+          {store.covered && (
+            <>
+              {/* Floating content portals into <body> like a menu or hover card over the page. */}
+              {createPortal(
+                <div
+                  data-popper-positioner
+                  style={{
+                    position: "fixed",
+                    top: "0",
+                    left: "0",
+                    width: "320px",
+                    height: "480px",
+                    "z-index": "1001",
+                    "pointer-events": "none",
+                  }}
+                />,
+                document.body,
+              )}
+            </>
+          )}
+          {tabs.map((tab) => (
+            <div
+              data-testid={`native-${tab.title}`}
+              data-visible={!!store.layouts[`embed-${tab.title}`]?.visible}
+              style={{
+                padding: "12px",
+                margin: "8px 0",
+                border: "1px solid #555",
+              }}
+            >
+              {tab.title}: {store.layouts[`embed-${tab.title}`]?.visible ? "visible" : "hidden"}
+            </div>
+          ))}
         </PanelContext.Provider>
       </PluginContext.Provider>
     )
   }
-
   return render(
     () => (
       <input.LanguageProvider locale="en">
@@ -636,10 +759,12 @@ export function mountBrowserPane(input: PaneHost) {
     host,
   )
 }
-
 type StripTabs = {
   /** The stored strip; the fixture keeps every tab in the side pane. */
-  tabs(): { all: string[]; active?: string }
+  tabs(): {
+    all: string[]
+    active?: string
+  }
   all(): string[]
   active(): string | undefined
   setAll(all: string[]): void
@@ -647,11 +772,12 @@ type StripTabs = {
   close(tab: string): void
   remap(rewrite: (tab: string) => string): void
 }
-
 type PaneClient = IpcClient<(typeof BrowserPane)["spec"]>
 
 /** Whether a key event belongs to the side region, and whether the user's focus last was there. */
-type SideFocus = ((event: Event) => boolean) & { focused: () => boolean }
+type SideFocus = ((event: Event) => boolean) & {
+  focused: () => boolean
+}
 
 /** What the side region's shortcuts drive. */
 type SideShortcuts = {
@@ -666,30 +792,46 @@ type SideShortcuts = {
 
 /** The app's plugin host and side region, passed in by `packages/app/component-tests/browser-pane-restore.spec.ts`. */
 type RegionHost = {
-  LanguageProvider: Component<{ locale: string; children: JSX.Element }>
+  LanguageProvider: Component<{
+    locale: string
+    children: JSX.Element
+  }>
   PluginHostProvider: Component<
     ParentProps<{
       definitions: Accessor<readonly Entry[]>
       disabled: Accessor<ReadonlySet<string>>
       /** The HostApis the fixture provides, by context property; the host provides links and dialogs itself. */
-      apis: { readonly [api: string]: (plugin: string) => object | undefined }
+      apis: {
+        readonly [api: string]: (plugin: string) => object | undefined
+      }
       /** Runs once the app interface mounts; the fixture's is always mounted. */
       whenMounted: (run: () => void) => () => void
       ipc: (token: Ipc) => PaneClient | undefined
     }>
   >
-  usePluginHost(): { ready(): boolean }
+  usePluginHost(): {
+    ready(): boolean
+  }
   createRegion(input: {
     region: "side"
     view: Accessor<MountedSession>
     screen: SessionScreen
     tabs: Accessor<StripTabs>
-    side: Accessor<{ opened(): boolean; toggle(): void }>
+    side: Accessor<{
+      opened(): boolean
+      toggle(): void
+    }>
   }): {
     keys(): readonly string[]
     active(): string | undefined
     toggle(): void
-    entry(key: string): { readonly tab: PanelTab; readonly plugin: string; readonly provider: Panel } | undefined
+    entry(key: string):
+      | {
+          readonly tab: PanelTab
+          readonly plugin: string
+          readonly provider: Panel
+        }
+      | undefined
     select(key: string): void
     close(key: string): void
     reopen(): void
@@ -716,14 +858,26 @@ type RegionHost = {
     shortcut: (shortcut: Accessor<string>) => void
   }>
   /** The real host wrapper that renders a plugin in its context. */
-  Contribution: Component<{ plugin: string; children: () => JSX.Element }>
+  Contribution: Component<{
+    plugin: string
+    children: () => JSX.Element
+  }>
 }
-
 type RegionFixtureState = {
   session: string
-  strips: Record<string, { all: string[]; active?: string }>
+  strips: Record<
+    string,
+    {
+      all: string[]
+      active?: string
+    }
+  >
   /** Each registration of a pane binding, with how many tabs it asked main to restore. */
-  registrations: { binding: string; session: string; restore: number }[]
+  registrations: {
+    binding: string
+    session: string
+    restore: number
+  }[]
   /** The pane's Ipc is gone, as while its main plugin reloads or is not active. */
   away: boolean
   /** Whether the fixture's shell session was closed by its fallback shortcut. */
@@ -745,7 +899,10 @@ type RegionFixtureState = {
   /** Native browser tab close requests, by tab id. */
   closes: string[]
   /** Native element picker requests, by tab id and state. */
-  inspects: { tabID: string; enabled: boolean }[]
+  inspects: {
+    tabID: string
+    enabled: boolean
+  }[]
 }
 
 // Component-test fixture: the real side region over the real browser and file plugins, with the host's
@@ -756,17 +913,21 @@ export function mountBrowserRegion(input: RegionHost) {
   host.dataset.testid = "browser-region-fixture"
   host.style.cssText = "position:fixed;inset:0;z-index:1000;background:#181818;color:#eee;padding:24px"
   document.body.appendChild(host)
-
   function Fixture() {
     const alpha = "browser-test\nses_alpha"
     const beta = "browser-test\nses_beta"
     const tabID = Browser.TabID.make("tab_33333333-3333-3333-3333-333333333333")
-
     const [store, setStore] = createStore<RegionFixtureState>({
       session: alpha,
       strips: {
-        [alpha]: { all: ["file://alpha.ts"], active: "file://alpha.ts" },
-        [beta]: { all: ["file://beta.ts", `browser:${tabID}`], active: `browser:${tabID}` },
+        [alpha]: {
+          all: ["file://alpha.ts"],
+          active: "file://alpha.ts",
+        },
+        [beta]: {
+          all: ["file://beta.ts", `browser:${tabID}`],
+          active: `browser:${tabID}`,
+        },
       },
       registrations: [],
       away: false,
@@ -782,39 +943,48 @@ export function mountBrowserRegion(input: RegionHost) {
       closes: [],
       inspects: [],
     })
-
     const [shortcut, setShortcut] = createSignal<Accessor<string>>(() => "")
     const [sideRegion, setSideRegion] = createSignal<ReturnType<RegionHost["createRegion"]>>()
-    const strip = (session: string) => store.strips[session] ?? { all: [] }
+    const strip = (session: string) =>
+      store.strips[session] ?? {
+        all: [],
+      }
     const setAll = (session: string, all: string[]) => setStore("strips", session, "all", all)
-
     const close = (session: string, key: string) =>
-      batch(() => {
+      (() => {
         setAll(
           session,
           strip(session).all.filter((item) => item !== key),
         )
-
         if (strip(session).active === key) setStore("strips", session, "active", undefined)
-      })
-
+      })()
     const server = {
       id: "browser-test",
       name: "Browser test",
       url: "http://127.0.0.1:4096",
-      data: { on: () => () => undefined },
+      data: {
+        on: () => () => undefined,
+      },
       local: true,
       builtin: true,
       compatible: true,
       connected: true,
     }
-
-    const location = { directory: "/repo" }
-
+    const location = {
+      directory: "/repo",
+    }
     const refs = [alpha, beta].map(
       // SAFETY: the plugins read only these fields of a listed session, and of its server the ones `server` has.
       // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- see SAFETY above
-      (key) => ({ key, id: key.split("\n")[1], tab: key, server, pending: false, location }) as unknown as SessionRef,
+      (key) =>
+        ({
+          key,
+          id: key.split("\n")[1],
+          tab: key,
+          server,
+          pending: false,
+          location,
+        }) as unknown as SessionRef,
     )
 
     // The session screen's file model, which follows the route.
@@ -851,50 +1021,58 @@ export function mountBrowserRegion(input: RegionHost) {
         return [key, routed as unknown as MountedSession] as const
       }),
     )
-
     const fallback = views.get(alpha)
-
     if (!fallback) throw new Error("The fixture has no Alpha session")
-
     const view = () => views.get(store.session) ?? fallback
 
     // One screen object while the strip mounts, whichever session it routes.
     // SAFETY: this fixture draws file tab triggers and the browser pane. Its file model implements list,
     // normalize and focus; the browser has a composer attach callback. File-view operations are never invoked here.
     // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- see SAFETY above
-    const screen = { file, composer: { attach() {} } } as unknown as SessionScreen
-
+    const screen = {
+      file,
+      composer: {
+        attach() {},
+      },
+    } as unknown as SessionScreen
     const layout = (plugin: string): BuiltinLayout => ({
       narrow: () => false,
       ready: () => true,
       open(key, session, options) {
         if (!strip(session.key).all.includes(key)) setAll(session.key, [...strip(session.key).all, key])
-
         if (options?.tab !== "append") setStore("strips", session.key, "active", key)
       },
       // As the host does, the routed session's strip closes it.
-      close: (key, session) => (session.key === view().key ? sideRegion()?.close(key) : close(session.key, key)),
+      close: (key, session) => (session.key === view().key ? sideRegion?.close(key) : close(session.key, key)),
       toggle() {},
       hide() {},
       state(key, session) {
         if (strip(session.key).active === key) return "visible"
-
         return strip(session.key).all.includes(key) ? "open" : "closed"
       },
       stored: (session) =>
         strip(session.key).all.flatMap((key) => (key.startsWith(`${plugin}:`) ? [key.slice(plugin.length + 1)] : [])),
-      side: { opened: () => true, toggle() {}, menu: () => [], width: () => undefined, resize() {} },
-      sidebar: { opened: () => true },
-      scroll: { get: () => undefined, set() {} },
+      side: {
+        opened: () => true,
+        toggle() {},
+        menu: () => [],
+        width: () => undefined,
+        resize() {},
+      },
+      sidebar: {
+        opened: () => true,
+      },
+      scroll: {
+        get: () => undefined,
+        set() {},
+      },
       settings() {},
       project() {},
       draft() {},
       command() {},
     })
-
     const keep = <T extends object>(key: string, initial: T) => {
       const [value, set] = createStore<T>(structuredClone(initial))
-
       return {
         memory: [value, (mutation: (draft: T) => void) => set(produce(mutation))] as const,
         store: {
@@ -905,7 +1083,6 @@ export function mountBrowserRegion(input: RegionHost) {
               produce((draft) => {
                 // SAFETY: keep uses Solid's writable produce draft; readonly schema fields apply only to readers.
                 const returned = mutate(draft as Mutable<T>)
-
                 if (returned !== undefined) throw new Error("Use set(next) to replace the value.")
               }),
             ),
@@ -920,15 +1097,37 @@ export function mountBrowserRegion(input: RegionHost) {
       memory: (key, options) => keep(`${plugin}:${key}`, options.initial).memory,
       remove() {},
     })
-
-    const about: App = { name: "opencode", version: "", channel: "dev", platform: "desktop", packaged: false }
-    const locale: Locale = { locale: () => "en", direction: () => "ltr" }
-    const appearance: Appearance = { font: () => "monospace", mode: () => "light" }
-    const router: Router = { routing: () => false, path: () => "/" }
-    const keybinds: Keybinds = { keybind: () => [], keys: (bind) => bind.split("+"), matches: () => false }
-    const servers: Servers = { list: () => [server.id], get: () => undefined }
-    const workspaces: Workspaces = { on: () => () => undefined }
-
+    const about: App = {
+      name: "opencode",
+      version: "",
+      channel: "dev",
+      platform: "desktop",
+      packaged: false,
+    }
+    const locale: Locale = {
+      locale: () => "en",
+      direction: () => "ltr",
+    }
+    const appearance: Appearance = {
+      font: () => "monospace",
+      mode: () => "light",
+    }
+    const router: Router = {
+      routing: () => false,
+      path: () => "/",
+    }
+    const keybinds: Keybinds = {
+      keybind: () => [],
+      keys: (bind) => bind.split("+"),
+      matches: () => false,
+    }
+    const servers: Servers = {
+      list: () => [server.id],
+      get: () => undefined,
+    }
+    const workspaces: Workspaces = {
+      on: () => () => undefined,
+    }
     const listeners = new Set<(value: { binding: string; event: PaneEvent }) => void>()
 
     // The page main reports for a tab.
@@ -941,46 +1140,88 @@ export function mountBrowserRegion(input: RegionHost) {
       canGoForward: false,
       generation: 0,
     })
-
     const pane: PaneClient = {
       register: async (value) => {
         setStore("registrations", (items) => [
           ...items,
-          { binding: value.binding, session: value.session, restore: value.restore?.tabs.length ?? 0 },
+          {
+            binding: value.binding,
+            session: value.session,
+            restore: value.restore?.tabs.length ?? 0,
+          },
         ])
       },
       load: async () => undefined,
       command: async (value) => {
         if (value.command.type === "tabs.open") setStore("opens", (count) => count + 1)
-
         if (value.command.type === "reload") setStore("reloads", (count) => count + 1)
 
         // As main answers a new tab beside a blank page: the new blank tab joins the inventory and is selected.
         if (value.command.type === "tabs.open" && !value.command.url && store.blank) {
           const opened = Browser.TabID.make(`tab_44444444-4444-4444-4444-${String(store.opens).padStart(12, "0")}`)
-          const state = { tabs: [tab(tabID), tab(opened)], focusedTabID: opened }
-          listeners.forEach((listener) => listener({ binding: value.binding, event: { type: "state", state } }))
-          listeners.forEach((listener) => listener({ binding: value.binding, event: { type: "focus", tabID: opened } }))
+          const state = {
+            tabs: [tab(tabID), tab(opened)],
+            focusedTabID: opened,
+          }
+          listeners.forEach((listener) =>
+            listener({
+              binding: value.binding,
+              event: {
+                type: "state",
+                state,
+              },
+            }),
+          )
+          listeners.forEach((listener) =>
+            listener({
+              binding: value.binding,
+              event: {
+                type: "focus",
+                tabID: opened,
+              },
+            }),
+          )
         }
-
         if (value.command.type !== "tabs.close") return
-
         const closed = value.command.tabID
-
         setStore("closes", (items) => [...items, closed])
         listeners.forEach((listener) =>
-          listener({ binding: value.binding, event: { type: "state", state: { tabs: [], focusedTabID: null } } }),
+          listener({
+            binding: value.binding,
+            event: {
+              type: "state",
+              state: {
+                tabs: [],
+                focusedTabID: null,
+              },
+            },
+          }),
         )
       },
       inspect: async (value) => {
-        setStore("inspects", (items) => [...items, { tabID: value.tabID, enabled: value.enabled }])
+        setStore("inspects", (items) => [
+          ...items,
+          {
+            tabID: value.tabID,
+            enabled: value.enabled,
+          },
+        ])
         listeners.forEach((listener) =>
-          listener({ binding: value.binding, event: { type: "inspect", tabID: value.tabID, active: value.enabled } }),
+          listener({
+            binding: value.binding,
+            event: {
+              type: "inspect",
+              tabID: value.tabID,
+              active: value.enabled,
+            },
+          }),
         )
       },
       highlight: async () => undefined,
       zoom: async () => undefined,
-      site: async () => ({ cookies: 0 }),
+      site: async () => ({
+        cookies: 0,
+      }),
       clearSite: async () => undefined,
       close: async () => undefined,
       state: () => undefined,
@@ -988,11 +1229,9 @@ export function mountBrowserRegion(input: RegionHost) {
         // SAFETY: the pane's Ipc has one event, so every listener takes that event's payload.
         const added = listener as (value: { binding: string; event: PaneEvent }) => void
         listeners.add(added)
-
         return () => void listeners.delete(added)
       },
     }
-
     const apis = {
       app: () => about,
       locale: () => locale,
@@ -1001,37 +1240,65 @@ export function mountBrowserRegion(input: RegionHost) {
       keybinds: () => keybinds,
       servers: () => servers,
       workspaces: () => workspaces,
-      desktop: () => ({ zoom: () => 1 }),
-      embeds: () => ({ View: () => null, capture: async () => undefined }),
-      system: () => ({ copy: async () => undefined, openExternal() {}, save: async () => false }),
-      sessions: () => ({ list: () => refs, current: view }),
-      screen: () => ({ current: () => screen }),
-      toast: () => ({ show: () => ({ dismiss() {} }) }),
-      tabs: () => ({ list: () => [], open() {}, focus() {}, move() {}, close() {} }),
+      desktop: () => ({
+        zoom: () => 1,
+      }),
+      embeds: () => ({
+        View: () => null,
+        capture: async () => undefined,
+      }),
+      system: () => ({
+        copy: async () => undefined,
+        openExternal() {},
+        save: async () => false,
+      }),
+      sessions: () => ({
+        list: () => refs,
+        current: view,
+      }),
+      screen: () => ({
+        current: () => screen,
+      }),
+      toast: () => ({
+        show: () => ({
+          dismiss() {},
+        }),
+      }),
+      tabs: () => ({
+        list: () => [],
+        open() {},
+        focus() {},
+        move() {},
+        close() {},
+      }),
       layout,
       storage,
     }
-
     const latest = () => store.registrations.filter((item) => item.session === "ses_beta").at(-1)
 
     // The desktop answers Beta's latest registration with the tab it restored.
     const inventory = () => {
       const binding = latest()?.binding
-
       if (!binding) return
-
       listeners.forEach((listener) =>
-        listener({ binding, event: { type: "state", state: { tabs: [tab(tabID)], focusedTabID: tabID } } }),
+        listener({
+          binding,
+          event: {
+            type: "state",
+            state: {
+              tabs: [tab(tabID)],
+              focusedTabID: tabID,
+            },
+          },
+        }),
       )
     }
 
     // Wires an embedded page with the same before-input-event shortcut interception as chromium.ts.
     const wirePage = (frame: HTMLIFrameElement) => {
       const win = frame.contentWindow
-
       if (!win) return
       const mac = /(Mac|iPod|iPhone|iPad)/.test(navigator.platform)
-
       win.addEventListener(
         "keydown",
         (event) => {
@@ -1046,13 +1313,19 @@ export function mountBrowserRegion(input: RegionHost) {
             },
             mac,
           )
-
           const binding = latest()?.binding
-
           if (!shortcut || !binding) return
           event.preventDefault()
           event.stopImmediatePropagation()
-          listeners.forEach((listener) => listener({ binding, event: { type: "shortcut", ...shortcut } }))
+          listeners.forEach((listener) =>
+            listener({
+              binding,
+              event: {
+                type: "shortcut",
+                ...shortcut,
+              },
+            }),
+          )
         },
         true,
       )
@@ -1060,8 +1333,16 @@ export function mountBrowserRegion(input: RegionHost) {
       win.addEventListener("focus", () =>
         setTimeout(() => {
           const binding = latest()?.binding
-
-          if (binding) listeners.forEach((listener) => listener({ binding, event: { type: "focused", tabID } }))
+          if (binding)
+            listeners.forEach((listener) =>
+              listener({
+                binding,
+                event: {
+                  type: "focused",
+                  tabID,
+                },
+              }),
+            )
         }),
       )
     }
@@ -1082,21 +1363,19 @@ export function mountBrowserRegion(input: RegionHost) {
           remap(rewrite) {
             const all = strip(view().key).all
             const next = Array.from(new Set(all.map(rewrite)))
-
             if (next.length !== all.length || next.some((key, index) => key !== all[index])) setAll(view().key, next)
           },
         }),
-        side: () => ({ opened: () => store.opened, toggle: () => setStore("opened", (opened) => !opened) }),
+        side: () => ({
+          opened: () => store.opened,
+          toggle: () => setStore("opened", (opened) => !opened),
+        }),
       })
-
       setSideRegion(() => region)
-
       const browser = () => {
         const entry = region.entry(region.active() ?? "")
-
         return entry?.plugin === "browser" ? entry : undefined
       }
-
       return (
         <aside
           id="review-panel"
@@ -1105,56 +1384,69 @@ export function mountBrowserRegion(input: RegionHost) {
           data-focused={region.focus.focused() || undefined}
         >
           {/* The host strip draws a trigger for each of these keys. */}
-          <div role="tablist" aria-label="Side panel" style={{ display: "flex", gap: "8px", margin: "16px 0" }}>
-            <For each={region.keys()}>
-              {(key) => (
-                <span role="tab" aria-selected={region.active() === key} style={{ padding: "4px 8px" }}>
-                  {region.entry(key)?.tab.title}
-                </span>
-              )}
-            </For>
+          <div
+            role="tablist"
+            aria-label="Side panel"
+            style={{
+              display: "flex",
+              gap: "8px",
+              margin: "16px 0",
+            }}
+          >
+            {region.keys().map((key) => (
+              <span
+                role="tab"
+                aria-selected={region.active() === key}
+                style={{
+                  padding: "4px 8px",
+                }}
+              >
+                {region.entry(key)?.tab.title}
+              </span>
+            ))}
           </div>
           <p data-testid="selected">{region.active() ?? "none"}</p>
           <p data-testid="side-new-tab">{region.newTab("side") ? "shown" : "none"}</p>
-          <Show when={browser()}>
-            {(entry) => (
-              <PanelContext.Provider
-                value={{
-                  visible: () => true,
-                  present: () => true,
-                  placement: () => "side",
-                  reserve: () => false,
-                  animate: () => false,
-                  sidebar: { opened: () => false, width: () => 0, transition: () => false, resize() {}, toggle() {} },
-                  open: () => [tabID],
-                }}
-              >
-                <input.Contribution plugin={entry().plugin}>
-                  {() =>
-                    entry().provider.render({
-                      get tab() {
-                        return entry().tab
-                      },
-                      get session() {
-                        return view()
-                      },
-                      screen,
-                    })
-                  }
-                </input.Contribution>
-              </PanelContext.Provider>
-            )}
-          </Show>
+          {browser() && (
+            <PanelContext.Provider
+              value={{
+                visible: () => true,
+                present: () => true,
+                placement: () => "side",
+                reserve: () => false,
+                animate: () => false,
+                sidebar: {
+                  opened: () => false,
+                  width: () => 0,
+                  transition: () => false,
+                  resize() {},
+                  toggle() {},
+                },
+                open: () => [tabID],
+              }}
+            >
+              <input.Contribution plugin={browser().plugin}>
+                {() =>
+                  browser().provider.render({
+                    get tab() {
+                      return browser().tab
+                    },
+                    get session() {
+                      return view()
+                    },
+                    screen,
+                  })
+                }
+              </input.Contribution>
+            </PanelContext.Provider>
+          )}
         </aside>
       )
     }
-
     function Ready(props: ParentProps) {
       const plugins = input.usePluginHost()
-
-      return <Show when={plugins.ready()}>{props.children}</Show>
+      return plugins.ready() && props.children
     }
-
     return (
       <DialogProvider>
         <input.Shell>
@@ -1164,7 +1456,6 @@ export function mountBrowserRegion(input: RegionHost) {
             apis={apis}
             whenMounted={(run) => {
               run()
-
               return () => undefined
             }}
             ipc={(token) => (token.id === BrowserPane.id && !store.away ? pane : undefined)}
@@ -1173,18 +1464,40 @@ export function mountBrowserRegion(input: RegionHost) {
               close={() => setStore("closed", true)}
               review={() => {
                 setStore("reviews", (count) => count + 1)
-                sideRegion()?.toggle()
+                sideRegion?.toggle()
               }}
               newSession={() => setStore("sessions", (count) => count + 1)}
               reopenSession={() => setStore("reopens", (count) => count + 1)}
-              reopenSide={() => sideRegion()?.reopen()}
+              reopenSide={() => sideRegion?.reopen()}
               switchSession={() => setStore("switches", (count) => count + 1)}
               side={sideRegion}
               shortcut={(next) => setShortcut(() => next)}
             />
-            <h1 style={{ "font-size": "24px", "margin-bottom": "16px" }}>Restored side strip</h1>
-            <nav style={{ display: "flex", gap: "12px", margin: "16px 0" }}>
-              <button onClick={() => setStore({ session: beta, closed: false })}>Beta</button>
+            <h1
+              style={{
+                "font-size": "24px",
+                "margin-bottom": "16px",
+              }}
+            >
+              Restored side strip
+            </h1>
+            <nav
+              style={{
+                display: "flex",
+                gap: "12px",
+                margin: "16px 0",
+              }}
+            >
+              <button
+                onClick={() =>
+                  setStore({
+                    session: beta,
+                    closed: false,
+                  })
+                }
+              >
+                Beta
+              </button>
               <button
                 onClick={() => {
                   setStore("blank", false)
@@ -1208,7 +1521,9 @@ export function mountBrowserRegion(input: RegionHost) {
               title="Browser page"
               srcdoc='<!doctype html><input aria-label="Editor page input" onkeydown="if ((event.ctrlKey || event.metaKey) &amp;&amp; /^[kw]$/i.test(event.key)) { event.preventDefault(); this.value = &apos;handled:&apos; + event.key.toLowerCase() }" />'
               onLoad={(event) => wirePage(event.currentTarget)}
-              style={{ height: "48px" }}
+              style={{
+                height: "48px",
+              }}
             />
             <p>Registrations: {store.registrations.length}</p>
             <p>Beta restores: {latest()?.restore ?? 0}</p>
@@ -1221,7 +1536,7 @@ export function mountBrowserRegion(input: RegionHost) {
             <p data-testid="browser-reloads">{store.reloads}</p>
             <p data-testid="session-reopens">{store.reopens}</p>
             <p data-testid="session-switches">{store.switches}</p>
-            <p data-testid="add-shortcut">{shortcut()() || "none"}</p>
+            <p data-testid="add-shortcut">{shortcut() || "none"}</p>
             <p data-testid="browser-closes">{JSON.stringify(store.closes)}</p>
             <p data-testid="browser-inspects">{JSON.stringify(store.inspects)}</p>
             <Ready>
@@ -1232,7 +1547,6 @@ export function mountBrowserRegion(input: RegionHost) {
       </DialogProvider>
     )
   }
-
   return render(
     () => (
       <input.LanguageProvider locale="en">

@@ -1,9 +1,8 @@
-import { type ComponentProps, createEffect, onCleanup, onMount, splitProps } from "solid-js"
-import "./textarea.css"
-
+/** @jsxImportSource react */
+import { clsx } from "clsx"
+import { ComponentProps, useEffect } from "react"
 /** Leaves room for roughly a dozen lines before the field starts scrolling instead of growing. */
 const DEFAULT_AUTO_RESIZE_MAX = 320
-
 export interface TextareaProps extends ComponentProps<"textarea"> {
   /** Error styling for the field and value text. */
   invalid?: boolean
@@ -13,33 +12,27 @@ export interface TextareaProps extends ComponentProps<"textarea"> {
   /** Pixel ceiling for `autoResize`. Defaults to 320. */
   autoResizeMax?: number
 }
-
-export function Textarea(props: TextareaProps) {
-  const [local, textareaProps] = splitProps(props, [
-    "class",
-    "classList",
-    "invalid",
-    "disabled",
-    "rows",
-    "surface",
-    "autoResize",
-    "autoResizeMax",
-  ])
-
+export function Textarea({
+  className,
+  classList,
+  invalid,
+  disabled,
+  rows,
+  surface,
+  autoResize,
+  autoResizeMax,
+  ...textareaProps
+}: TextareaProps) {
   let element: HTMLTextAreaElement | undefined
   let frame: number | undefined
   let measuredWidth = 0
 
   // A hidden textarea reports zero height, so only measure while it has layout.
   const resize = () => {
-    if (!local.autoResize || !element) return
-
-    const max = local.autoResizeMax ?? DEFAULT_AUTO_RESIZE_MAX
-
+    if (!autoResize || !element) return
+    const max = autoResizeMax ?? DEFAULT_AUTO_RESIZE_MAX
     element.style.height = "auto"
-
     if (element.scrollHeight === 0) return
-
     element.style.height = `${Math.min(element.scrollHeight, max)}px`
     element.style.overflowY = element.scrollHeight > max ? "auto" : "hidden"
   }
@@ -48,7 +41,6 @@ export function Textarea(props: TextareaProps) {
   // or until its font loads, so measure again on the next frame instead of keeping the `rows` height.
   const schedule = () => {
     if (frame !== undefined) return
-
     frame = requestAnimationFrame(() => {
       frame = undefined
       resize()
@@ -56,48 +48,44 @@ export function Textarea(props: TextareaProps) {
   }
 
   // Follow controlled value changes as well as typing, so a saved prompt keeps the right height.
-  createEffect(() => {
+  useEffect(() => {
     void textareaProps.value
     resize()
-  })
-
-  onMount(() => {
+  }, [])
+  useEffect(() => {
     schedule()
-
     if (typeof document !== "undefined" && document.fonts) void document.fonts.ready.then(schedule)
-
     if (!("ResizeObserver" in globalThis) || !element) return
 
     // Only a width change reflows the text. Our own height writes fire this observer too, and measuring on those would
     // feed the height back into itself.
     const observer = new ResizeObserver(([entry]) => {
       const width = entry?.contentRect.width ?? 0
-
       if (width === measuredWidth) return
-
       measuredWidth = width
       resize()
     })
-
     observer.observe(element)
-    onCleanup(() => observer.disconnect())
-  })
-
-  onCleanup(() => {
-    if (frame !== undefined) cancelAnimationFrame(frame)
-  })
-
+    useEffect(() => {
+      return () => observer.disconnect()
+    }, [])
+  }, [])
+  useEffect(() => {
+    return () => {
+      if (frame !== undefined) cancelAnimationFrame(frame)
+    }
+  }, [])
   return (
     <div
       data-component="textarea-v2"
-      data-surface={local.surface ?? "base"}
-      data-disabled={local.disabled ? "" : undefined}
-      data-invalid={local.invalid ? "" : undefined}
-      data-auto-resize={local.autoResize ? "" : undefined}
-      classList={{
-        ...local.classList,
-        [local.class ?? ""]: !!local.class,
-      }}
+      data-surface={surface ?? "base"}
+      data-disabled={disabled ? "" : undefined}
+      data-invalid={invalid ? "" : undefined}
+      data-auto-resize={autoResize ? "" : undefined}
+      className={clsx({
+        ...classList,
+        [className ?? ""]: !!className,
+      })}
       onInput={resize}
     >
       <textarea
@@ -107,9 +95,9 @@ export function Textarea(props: TextareaProps) {
           resize()
           schedule()
         }}
-        rows={local.rows ?? 3}
-        disabled={local.disabled}
-        aria-invalid={local.invalid ? true : undefined}
+        rows={rows ?? 3}
+        disabled={disabled}
+        aria-invalid={invalid ? true : undefined}
         data-slot="textarea-v2-textarea"
       />
     </div>

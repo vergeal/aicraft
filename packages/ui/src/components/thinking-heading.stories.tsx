@@ -1,9 +1,9 @@
+/** @jsxImportSource react */
 // @ts-nocheck
-import { createEffect, For, on, onMount, onCleanup } from "solid-js"
-import { createStore } from "solid-js/store"
+import { useEffect } from "react"
+import { createStore, mutate, snapshot } from "@aicraft/ui/state"
 import { TextShimmer } from "@aicraft/ui/text-shimmer"
 import { TextReveal } from "./text-reveal"
-
 export default {
   title: "UI/ThinkingHeading",
   id: "components-thinking-heading",
@@ -20,7 +20,6 @@ duration, travel, bounce, and fade controls.`,
     },
   },
 }
-
 const HEADINGS = [
   "Planning key generation details",
   "Analyzing error handling",
@@ -376,56 +375,46 @@ input[type="range"].heading-slider::-webkit-slider-thumb {
 // ---------------------------------------------------------------------------
 
 function AnimatedHeading(props) {
-  const [state, setState] = createStore({
+  const store = createStore({
     current: props.text,
     leaving: undefined,
     width: "auto",
     ready: false,
     swapping: false,
   })
-
-  const current = () => state.current
-  const leaving = () => state.leaving
-  const width = () => state.width
-  const ready = () => state.ready
-  const swapping = () => state.swapping
+  const current = () => snapshot(store).current
+  const leaving = () => snapshot(store).leaving
+  const width = () => snapshot(store).width
+  const ready = () => snapshot(store).ready
+  const swapping = () => snapshot(store).swapping
   let enterRef
   let leaveRef
   let containerRef
   let frame
-
   const measureEnter = () => enterRef?.scrollWidth ?? 0
   const measureLeave = () => leaveRef?.scrollWidth ?? 0
-
   const widen = (px) => {
     if (px <= 0) return
     const w = Number.parseFloat(width())
-
     if (Number.isFinite(w) && px <= w) return
-    setState("width", `${px}px`)
+    mutate(store, (d) => { d.width = `${px}px` })
   }
-
   const measure = () => {
     if (!current()) {
-      setState("width", "0px")
-
+      mutate(store, (d) => { d.width = "0px" })
       return
     }
-
     const px = measureEnter()
-
-    if (px > 0) setState("width", `${px}px`)
+    if (px > 0) mutate(store, (d) => { d.width = `${px}px` })
   }
-
-  createEffect(
+  useEffect(
     on(
       () => props.text,
       (next, prev) => {
         if (next === prev) return
-        setState("swapping", true)
-        setState("leaving", prev)
-        setState("current", next)
-
+        mutate(store, (d) => { d.swapping = true })
+        mutate(store, (d) => { d.leaving = prev })
+        mutate(store, (d) => { d.current = next })
         if (frame) cancelAnimationFrame(frame)
         frame = requestAnimationFrame(() => {
           // For odometer keep width as a grow-only max so heading never shrinks.
@@ -434,31 +423,29 @@ function AnimatedHeading(props) {
             const leaveW = measureLeave()
             widen(Math.max(enterW, leaveW))
             containerRef?.offsetHeight // reflow with max width + swap positions
-            setState("swapping", false)
+            mutate(store, (d) => { d.swapping = false })
           } else {
             containerRef?.offsetHeight
-            setState("swapping", false)
+            mutate(store, (d) => { d.swapping = false })
             measure()
           }
-
           frame = undefined
         })
       },
     ),
   )
-
-  onMount(() => {
+  useEffect(() => {
     measure()
     void document.fonts?.ready.finally(() => {
       measure()
-      requestAnimationFrame(() => setState("ready", true))
+      requestAnimationFrame(() => mutate(store, (d) => { d.ready = true }))
     })
-  })
-
-  onCleanup(() => {
-    if (frame) cancelAnimationFrame(frame)
-  })
-
+  }, [])
+  useEffect(() => {
+    return () => {
+      if (frame) cancelAnimationFrame(frame)
+    }
+  }, [])
   return (
     <span
       ref={containerRef}
@@ -468,7 +455,12 @@ function AnimatedHeading(props) {
       data-debug={props.debug ? "true" : undefined}
       data-odo-blur={props.odoBlur ? "true" : undefined}
     >
-      <span data-slot="track" style={{ width: width() }}>
+      <span
+        data-slot="track"
+        style={{
+          width: width(),
+        }}
+      >
         <span data-slot="entering" ref={enterRef}>
           {current() ?? "\u00A0"}
         </span>
@@ -493,7 +485,6 @@ const btn = (accent) => ({
   cursor: "pointer",
   "font-size": "13px",
 })
-
 const smallBtn = (active) => ({
   padding: "4px 12px",
   "border-radius": "6px",
@@ -503,7 +494,6 @@ const smallBtn = (active) => ({
   cursor: "pointer",
   "font-size": "12px",
 })
-
 const sliderLabel = {
   "font-size": "11px",
   "font-family": "monospace",
@@ -512,20 +502,17 @@ const sliderLabel = {
   "flex-shrink": "0",
   "text-align": "right",
 }
-
 const sliderValue = {
   "font-family": "monospace",
   "font-size": "11px",
   color: "var(--color-text-weak, #aaa)",
   "min-width": "60px",
 }
-
 const cardLabel = {
   "font-size": "11px",
   "font-family": "monospace",
   color: "var(--color-text-weak, #666)",
 }
-
 const thinkingRow = {
   display: "flex",
   "align-items": "center",
@@ -537,7 +524,6 @@ const thinkingRow = {
   "min-height": "20px",
   color: "var(--text-weak, #aaa)",
 }
-
 const headingSlot = {
   "min-width": "0",
   overflow: "visible",
@@ -545,7 +531,6 @@ const headingSlot = {
   color: "var(--text-weaker, #888)",
   "font-weight": "400",
 }
-
 const cardStyle = {
   padding: "16px 20px",
   "border-radius": "10px",
@@ -559,7 +544,10 @@ const cardStyle = {
 // Variants
 // ---------------------------------------------------------------------------
 
-const VARIANTS: { key: string; label: string }[] = []
+const VARIANTS: {
+  key: string
+  label: string
+}[] = []
 
 // ---------------------------------------------------------------------------
 // Story
@@ -582,68 +570,58 @@ export const Playground = {
       debug: false,
       odoBlur: false,
     })
-
-    const heading = () => state.heading
-    const headingIndex = () => state.headingIndex
-    const active = () => state.active
-    const cycling = () => state.cycling
-    const duration = () => state.duration
-    const blur = () => state.blur
-    const travel = () => state.travel
-    const bounce = () => state.bounce
-    const maskSize = () => state.maskSize
-    const maskPad = () => state.maskPad
-    const maskHeight = () => state.maskHeight
-    const debug = () => state.debug
-    const odoBlur = () => state.odoBlur
+    const heading = () => snapshot(store).heading
+    const headingIndex = () => snapshot(store).headingIndex
+    const active = () => snapshot(store).active
+    const cycling = () => snapshot(store).cycling
+    const duration = () => snapshot(store).duration
+    const blur = () => snapshot(store).blur
+    const travel = () => snapshot(store).travel
+    const bounce = () => snapshot(store).bounce
+    const maskSize = () => snapshot(store).maskSize
+    const maskPad = () => snapshot(store).maskPad
+    const maskHeight = () => snapshot(store).maskHeight
+    const debug = () => snapshot(store).debug
+    const odoBlur = () => snapshot(store).odoBlur
     let cycleTimer
-
     const nextHeading = () => {
       const next = (headingIndex() + 1) % HEADINGS.length
-      setState("headingIndex", next)
-      setState("heading", HEADINGS[next])
+      mutate(store, (d) => { d.headingIndex = next })
+      mutate(store, (d) => { d.heading = HEADINGS[next] })
     }
-
     const prevHeading = () => {
       const prev = (headingIndex() - 1 + HEADINGS.length) % HEADINGS.length
-      setState("headingIndex", prev)
-      setState("heading", HEADINGS[prev])
+      mutate(store, (d) => { d.headingIndex = prev })
+      mutate(store, (d) => { d.heading = HEADINGS[prev] })
     }
-
     const toggleCycling = () => {
       if (cycling()) {
         clearTimeout(cycleTimer)
         cycleTimer = undefined
-        setState("cycling", false)
-
+        mutate(store, (d) => { d.cycling = false })
         return
       }
-
-      setState("cycling", true)
-
+      mutate(store, (d) => { d.cycling = true })
       const tick = () => {
         if (!cycling()) return
         nextHeading()
         cycleTimer = setTimeout(tick, 850 + Math.floor(Math.random() * 550))
       }
-
       cycleTimer = setTimeout(tick, 850 + Math.floor(Math.random() * 550))
     }
-
     const clearHeading = () => {
-      setState("heading", undefined)
-
+      mutate(store, (d) => { d.heading = undefined })
       if (cycling()) {
         clearTimeout(cycleTimer)
         cycleTimer = undefined
-        setState("cycling", false)
+        mutate(store, (d) => { d.cycling = false })
       }
     }
-
-    onCleanup(() => {
-      if (cycleTimer) clearTimeout(cycleTimer)
-    })
-
+    useEffect(() => {
+      return () => {
+        if (cycleTimer) clearTimeout(cycleTimer)
+      }
+    }, [])
     const vars = () => ({
       "--h-duration": `${duration()}ms`,
       "--h-duration-raw": `${duration()}`,
@@ -656,13 +634,26 @@ export const Playground = {
       "--h-mask-height": `${maskHeight()}px`,
       "--h-mask-bg": "#1a1a1a",
     })
-
     return (
-      <div style={{ display: "grid", gap: "24px", padding: "20px", "max-width": "820px", ...vars() }}>
+      <div
+        style={{
+          display: "grid",
+          gap: "24px",
+          padding: "20px",
+          "max-width": "820px",
+          ...vars(),
+        }}
+      >
         <style>{STYLES}</style>
 
         {/* ── Variant cards ─────────────────────────────────── */}
-        <div style={{ display: "grid", "grid-template-columns": "1fr", gap: "16px" }}>
+        <div
+          style={{
+            display: "grid",
+            "grid-template-columns": "1fr",
+            gap: "16px",
+          }}
+        >
           <div style={cardStyle}>
             <span style={cardLabel}>TextReveal (production)</span>
             <span style={thinkingRow}>
@@ -680,24 +671,22 @@ export const Playground = {
               </span>
             </span>
           </div>
-          <For each={VARIANTS}>
-            {(v) => (
-              <div style={cardStyle}>
-                <span style={cardLabel}>{v.label}</span>
-                <span style={thinkingRow}>
-                  <TextShimmer text="Thinking" active={active()} />
-                  <span style={headingSlot}>
-                    <AnimatedHeading
-                      text={heading()}
-                      variant={v.key}
-                      debug={v.key === "odometer" && debug()}
-                      odoBlur={v.key === "odometer" && odoBlur()}
-                    />
-                  </span>
+          {VARIANTS.map((v) => (
+            <div style={cardStyle}>
+              <span style={cardLabel}>{v.label}</span>
+              <span style={thinkingRow}>
+                <TextShimmer text="Thinking" active={active()} />
+                <span style={headingSlot}>
+                  <AnimatedHeading
+                    text={heading()}
+                    variant={v.key}
+                    debug={v.key === "odometer" && debug()}
+                    odoBlur={v.key === "odometer" && odoBlur()}
+                  />
                 </span>
-              </div>
-            )}
-          </For>
+              </span>
+            </div>
+          ))}
         </div>
 
         {/* ── Sliders ──────────────────────────────────────── */}
@@ -709,112 +698,165 @@ export const Playground = {
             gap: "10px",
           }}
         >
-          <div style={{ display: "flex", "align-items": "center", gap: "12px" }}>
+          <div
+            style={{
+              display: "flex",
+              "align-items": "center",
+              gap: "12px",
+            }}
+          >
             <span style={sliderLabel}>duration</span>
             <input
               type="range"
-              class="heading-slider"
+              className="heading-slider"
               min={200}
               max={1400}
               step={50}
               value={duration()}
-              onInput={(e) => setState("duration", Number(e.currentTarget.value))}
+              onInput={(e) => mutate(store, (d) => { d.duration = Number(e.currentTarget.value }))}
             />
             <span style={sliderValue}>{duration()}ms</span>
           </div>
 
-          <div style={{ display: "flex", "align-items": "center", gap: "12px" }}>
+          <div
+            style={{
+              display: "flex",
+              "align-items": "center",
+              gap: "12px",
+            }}
+          >
             <span style={sliderLabel}>blur</span>
             <input
               type="range"
-              class="heading-slider"
+              className="heading-slider"
               min={0}
               max={16}
               step={0.5}
               value={blur()}
-              onInput={(e) => setState("blur", Number(e.currentTarget.value))}
+              onInput={(e) => mutate(store, (d) => { d.blur = Number(e.currentTarget.value }))}
             />
             <span style={sliderValue}>{blur()}px</span>
           </div>
 
-          <div style={{ display: "flex", "align-items": "center", gap: "12px" }}>
+          <div
+            style={{
+              display: "flex",
+              "align-items": "center",
+              gap: "12px",
+            }}
+          >
             <span style={sliderLabel}>travel</span>
             <input
               type="range"
-              class="heading-slider"
+              className="heading-slider"
               min={4}
               max={120}
               step={1}
               value={travel()}
-              onInput={(e) => setState("travel", Number(e.currentTarget.value))}
+              onInput={(e) => mutate(store, (d) => { d.travel = Number(e.currentTarget.value }))}
             />
             <span style={sliderValue}>{travel()}px</span>
           </div>
 
-          <div style={{ display: "flex", "align-items": "center", gap: "12px" }}>
+          <div
+            style={{
+              display: "flex",
+              "align-items": "center",
+              gap: "12px",
+            }}
+          >
             <span style={sliderLabel}>bounce</span>
             <input
               type="range"
-              class="heading-slider"
+              className="heading-slider"
               min={1}
               max={2.2}
               step={0.05}
               value={bounce()}
-              onInput={(e) => setState("bounce", Number(e.currentTarget.value))}
+              onInput={(e) => mutate(store, (d) => { d.bounce = Number(e.currentTarget.value }))}
             />
             <span style={sliderValue}>
               {bounce().toFixed(2)} {bounce() <= 1.05 ? "(none)" : bounce() >= 1.9 ? "(heavy)" : ""}
             </span>
           </div>
 
-          <div style={{ display: "flex", "align-items": "center", gap: "12px" }}>
+          <div
+            style={{
+              display: "flex",
+              "align-items": "center",
+              gap: "12px",
+            }}
+          >
             <span style={sliderLabel}>mask</span>
             <input
               type="range"
-              class="heading-slider"
+              className="heading-slider"
               min={0}
               max={50}
               step={1}
               value={maskSize()}
-              onInput={(e) => setState("maskSize", Number(e.currentTarget.value))}
+              onInput={(e) => mutate(store, (d) => { d.maskSize = Number(e.currentTarget.value }))}
             />
             <span style={sliderValue}>
               {maskSize()}px {maskSize() === 0 ? "(hard)" : ""}
             </span>
           </div>
 
-          <div style={{ display: "flex", "align-items": "center", gap: "12px" }}>
+          <div
+            style={{
+              display: "flex",
+              "align-items": "center",
+              gap: "12px",
+            }}
+          >
             <span style={sliderLabel}>mask pad</span>
             <input
               type="range"
-              class="heading-slider"
+              className="heading-slider"
               min={0}
               max={60}
               step={1}
               value={maskPad()}
-              onInput={(e) => setState("maskPad", Number(e.currentTarget.value))}
+              onInput={(e) => mutate(store, (d) => { d.maskPad = Number(e.currentTarget.value }))}
             />
             <span style={sliderValue}>{maskPad()}px</span>
           </div>
 
-          <div style={{ display: "flex", "align-items": "center", gap: "12px" }}>
+          <div
+            style={{
+              display: "flex",
+              "align-items": "center",
+              gap: "12px",
+            }}
+          >
             <span style={sliderLabel}>mask height</span>
             <input
               type="range"
-              class="heading-slider"
+              className="heading-slider"
               min={0}
               max={80}
               step={1}
               value={maskHeight()}
-              onInput={(e) => setState("maskHeight", Number(e.currentTarget.value))}
+              onInput={(e) => mutate(store, (d) => { d.maskHeight = Number(e.currentTarget.value }))}
             />
             <span style={sliderValue}>{maskHeight()}px</span>
           </div>
         </div>
 
         {/* ── Controls ─────────────────────────────────────── */}
-        <div style={{ display: "grid", gap: "12px" }}>
-          <div style={{ display: "flex", gap: "8px", "flex-wrap": "wrap" }}>
+        <div
+          style={{
+            display: "grid",
+            gap: "12px",
+          }}
+        >
+          <div
+            style={{
+              display: "flex",
+              gap: "8px",
+              "flex-wrap": "wrap",
+            }}
+          >
             <button onClick={toggleCycling} style={btn(cycling())}>
               {cycling() ? "Stop sim" : "Simulate jitter"}
             </button>
@@ -827,31 +869,35 @@ export const Playground = {
             <button onClick={clearHeading} style={btn()}>
               Clear
             </button>
-            <button onClick={() => setState("active", (value) => !value)} style={smallBtn(active())}>
+            <button onClick={() => mutate(store, (d) => { d.active = (value }) => !value)} style={smallBtn(active())}>
               {active() ? "Shimmer: on" : "Shimmer: off"}
             </button>
-            <button onClick={() => setState("debug", (value) => !value)} style={smallBtn(debug())}>
+            <button onClick={() => mutate(store, (d) => { d.debug = (value }) => !value)} style={smallBtn(debug())}>
               {debug() ? "Debug mask: on" : "Debug mask"}
             </button>
-            <button onClick={() => setState("odoBlur", (value) => !value)} style={smallBtn(odoBlur())}>
+            <button onClick={() => mutate(store, (d) => { d.odoBlur = (value }) => !value)} style={smallBtn(odoBlur())}>
               {odoBlur() ? "Odo blur: on" : "Odo blur"}
             </button>
           </div>
 
-          <div style={{ display: "flex", gap: "6px", "flex-wrap": "wrap" }}>
-            <For each={HEADINGS}>
-              {(h, i) => (
-                <button
-                  onClick={() => {
-                    setState("headingIndex", i())
-                    setState("heading", h)
-                  }}
-                  style={smallBtn(headingIndex() === i())}
-                >
-                  {h ?? "(no submessage)"}
-                </button>
-              )}
-            </For>
+          <div
+            style={{
+              display: "flex",
+              gap: "6px",
+              "flex-wrap": "wrap",
+            }}
+          >
+            {HEADINGS.map((h, i) => (
+              <button
+                onClick={() => {
+                  mutate(store, (d) => { d.headingIndex = i( }))
+                  mutate(store, (d) => { d.heading = h })
+                }}
+                style={smallBtn(headingIndex() === i())}
+              >
+                {h ?? "(no submessage)"}
+              </button>
+            ))}
           </div>
 
           <div

@@ -1,13 +1,15 @@
-import { createEffect, on, Show, type JSX, type ParentProps } from "solid-js"
-import { createStore } from "solid-js/store"
+/** @jsxImportSource react */
+import { JSX, useEffect } from "react"
+import { ParentProps } from "@aicraft/ui/react"
+import { createStore } from "@aicraft/ui/react"
 import { Button } from "@aicraft/ui/button"
-import { DrawerContext } from "@aicraft/aix/gui/host"
 import { useLanguage } from "@/runtime/i18n/language"
 import { MobileDrawer, MobileDrawerClose, MobileDrawerContent, MobileDrawerLabel } from "./mobile-drawer"
-import "./mobile-panel-drawer.css"
-
-type DrawerView = { title: string; content: JSX.Element; trigger: HTMLElement }
-
+type DrawerView = {
+  title: string
+  content: JSX.Element
+  trigger: HTMLElement
+}
 export function MobilePanelDrawer(
   props: ParentProps<{
     title: string
@@ -21,8 +23,10 @@ export function MobilePanelDrawer(
   }>,
 ) {
   const language = useLanguage()
-  const [store, setStore] = createStore<{ view?: DrawerView }>({})
-  createEffect(
+  const [store, setStore] = createStore<{
+    view?: DrawerView
+  }>({})
+  useEffect(
     on(
       () => props.open,
       (open) => {
@@ -30,7 +34,6 @@ export function MobilePanelDrawer(
       },
     ),
   )
-
   const navigation = {
     close: () => props.onOpenChange(false),
     open: (view: DrawerView) => setStore("view", view),
@@ -40,7 +43,6 @@ export function MobilePanelDrawer(
       trigger?.focus()
     },
   }
-
   return (
     <DrawerContext.Provider value={navigation}>
       <MobileDrawer
@@ -55,10 +57,7 @@ export function MobilePanelDrawer(
       >
         <MobileDrawerContent>
           <div data-slot="mobile-panel" data-corvu-no-drag>
-            <Show
-              when={!props.hideHeader}
-              fallback={<MobileDrawerLabel class="sr-only">{store.view?.title ?? props.title}</MobileDrawerLabel>}
-            >
+            {!props.hideHeader ? (
               <div data-slot="mobile-panel-header">
                 <MobileDrawerLabel>{store.view?.title ?? props.title}</MobileDrawerLabel>
                 <MobileDrawerClose
@@ -70,25 +69,25 @@ export function MobilePanelDrawer(
                   {language.t("common.close")}
                 </MobileDrawerClose>
               </div>
-            </Show>
+            ) : (
+              <MobileDrawerLabel className="sr-only">{store.view?.title ?? props.title}</MobileDrawerLabel>
+            )}
             <div data-slot="mobile-panel-content">
               <div hidden={!!store.view}>{props.children}</div>
-              <Show when={store.view}>
-                {(view) => (
-                  <>
-                    <Button
-                      variant="ghost"
-                      icon="arrow-left"
-                      class="mb-2 !justify-start"
-                      aria-label={language.t("common.goBack")}
-                      onClick={navigation.back}
-                    >
-                      {props.title}
-                    </Button>
-                    {view().content}
-                  </>
-                )}
-              </Show>
+              {store.view && (
+                <>
+                  <Button
+                    variant="ghost"
+                    icon="arrow-left"
+                    className="mb-2 !justify-start"
+                    aria-label={language.t("common.goBack")}
+                    onClick={navigation.back}
+                  >
+                    {props.title}
+                  </Button>
+                  {store.view.content}
+                </>
+              )}
             </div>
           </div>
         </MobileDrawerContent>

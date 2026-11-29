@@ -1,6 +1,7 @@
-import { batch, untrack, type Accessor } from "solid-js"
+/** @jsxImportSource react */
+import { Accessor } from "@aicraft/ui/react"
 import type { ComposerQuoteAnchor } from "@aicraft/aix/gui"
-import { createStore, type SetStoreFunction } from "solid-js/store"
+import { createStore } from "@aicraft/ui/react"
 import { Persist, persisted } from "@/runtime/persistence/storage"
 import { ServerScope } from "@/runtime/server/scope"
 import type { Platform } from "@/runtime/platform/platform"
@@ -14,9 +15,7 @@ import {
   type Prompt,
   type PromptModel,
 } from "./schema"
-
 export { DEFAULT_PROMPT } from "./schema"
-
 export type {
   AgentPart,
   ComposerStore,
@@ -36,34 +35,50 @@ export type {
   SessionPart,
   TextPart,
 } from "./schema"
-
-export type PromptScope = { draftID: string } | { dir: string; id?: string }
-
+export type PromptScope =
+  | {
+      draftID: string
+    }
+  | {
+      dir: string
+      id?: string
+    }
 type InitialPrompt = {
   prompt?: string
   model?: PromptModel
 }
-
-export function isCommentItem(item: ContextItem | (ContextItem & { key: string })) {
+export function isCommentItem(
+  item:
+    | ContextItem
+    | (ContextItem & {
+        key: string
+      }),
+) {
   return item.type === "note" || item.type === "quote" || !!item.comment?.trim()
 }
-
 function createComposerActions(setStore: SetStoreFunction<ComposerStore>) {
   return {
     set(prompt: Prompt, cursorPosition?: number) {
-      batch(() => {
-        setStore({ prompt: clonePrompt(prompt), retry: undefined })
+      ;(() => {
+        setStore({
+          prompt: clonePrompt(prompt),
+          retry: undefined,
+        })
 
         // An omitted cursor keeps the current one.
         if (cursorPosition !== undefined) setStore("cursor", cursorPosition)
-      })
+      })()
     },
     reset() {
-      batch(() => setStore({ prompt: clonePrompt(DEFAULT_PROMPT), cursor: 0, retry: undefined }))
+      ;(() =>
+        setStore({
+          prompt: clonePrompt(DEFAULT_PROMPT),
+          cursor: 0,
+          retry: undefined,
+        }))()
     },
   }
 }
-
 function composerTarget(serverScope: ServerScope, scope: PromptScope) {
   return "draftID" in scope
     ? Persist.prompt(Persist.draft(scope.draftID, "prompt"))
@@ -73,15 +88,26 @@ function composerTarget(serverScope: ServerScope, scope: PromptScope) {
           serverScope === ServerScope.local ? `${scope.dir}/prompt${scope.id ? "/" + scope.id : ""}.v2` : undefined,
       })
 }
-
 function initialComposerStore(initial?: InitialPrompt): ComposerStore {
   const text = initial?.prompt
-
   return {
     prompt:
-      text === undefined ? clonePrompt(DEFAULT_PROMPT) : [{ type: "text", content: text, start: 0, end: text.length }],
+      text === undefined
+        ? clonePrompt(DEFAULT_PROMPT)
+        : [
+            {
+              type: "text",
+              content: text,
+              start: 0,
+              end: text.length,
+            },
+          ],
     cursor: text === undefined ? undefined : text.length,
-    model: initial?.model ? { ...initial.model } : undefined,
+    model: initial?.model
+      ? {
+          ...initial.model,
+        }
+      : undefined,
     context: {
       items: [],
     },
@@ -110,7 +136,13 @@ export interface ComposerStateValue {
     add(item: ContextItem): void
     remove(key: string): void
     removeComment(commentID: string): void
-    updateComment(commentID: string, next: { readonly comment?: string; readonly preview?: string }): void
+    updateComment(
+      commentID: string,
+      next: {
+        readonly comment?: string
+        readonly preview?: string
+      },
+    ): void
     replace(items: ContextItem[]): void
     replaceComments(items: ContextItem[]): void
   }
@@ -124,23 +156,25 @@ export interface ComposerStateValue {
   readonly reset: () => void
   readonly capture: () => ComposerStateValue
 }
-
 function createComposerStateValue(store: ComposerStore, setStore: SetStoreFunction<ComposerStore>): ComposerStateValue {
   const actions = createComposerActions(setStore)
   // The quote whose comment editor is open, by key; a request made before the composer shows waits for it.
-  const [quoteComment, setQuoteComment] = createStore<{ key?: string; anchor?: ComposerQuoteAnchor }>({})
-
+  const [quoteComment, setQuoteComment] = createStore<{
+    key?: string
+    anchor?: ComposerQuoteAnchor
+  }>({})
   const quoteSource = createComposerQuoteSource({
     get: () => store.quoteSources,
-    set: (key, source) => setStore("quoteSources", (sources) => ({ ...sources, [key]: source })),
+    set: (key, source) =>
+      setStore("quoteSources", (sources) => ({
+        ...sources,
+        [key]: source,
+      })),
   })
-
   const retainQuoteSources = () => quoteSource.retain(store.context.items.map((item) => item.key))
-
   const clearRetry = () => {
-    if (untrack(() => store.retry) !== undefined) setStore("retry", undefined)
+    if ((() => store.retry)() !== undefined) setStore("retry", undefined)
   }
-
   const value = {
     store: [() => store, setStore] satisfies [Accessor<ComposerStore>, SetStoreFunction<ComposerStore>],
     current: () => store.prompt,
@@ -155,8 +189,11 @@ function createComposerStateValue(store: ComposerStore, setStore: SetStoreFuncti
     mode: {
       current: () => store.mode ?? "normal",
       set: (mode: "normal" | "shell") => {
-        if (untrack(() => store.mode === mode && store.retry === undefined)) return
-        setStore({ mode, retry: undefined })
+        if ((() => store.mode === mode && store.retry === undefined)()) return
+        setStore({
+          mode,
+          retry: undefined,
+        })
       },
     },
     retry: {
@@ -167,9 +204,14 @@ function createComposerStateValue(store: ComposerStore, setStore: SetStoreFuncti
       items: () => store.context.items,
       add(item: ContextItem) {
         const key = contextItemKey(item)
-
         if (store.context.items.find((x) => x.key === key)) return
-        setStore("context", "items", (items) => [...items, { key, ...item }])
+        setStore("context", "items", (items) => [
+          ...items,
+          {
+            key,
+            ...item,
+          },
+        ])
         clearRetry()
       },
       remove(key: string) {
@@ -184,19 +226,37 @@ function createComposerStateValue(store: ComposerStore, setStore: SetStoreFuncti
         clearRetry()
       },
       /** Edits the file comment, note, or quote with this commentID; only file comments carry a preview. */
-      updateComment(commentID: string, next: { readonly comment?: string; readonly preview?: string }) {
+      updateComment(
+        commentID: string,
+        next: {
+          readonly comment?: string
+          readonly preview?: string
+        },
+      ) {
         setStore(
           "context",
           "items",
           (item) => item.commentID === commentID,
           (item) => {
             // Preserve quote identity so an open comment editor does not remount.
-            if (item.type === "quote") return { comment: next.comment }
-
+            if (item.type === "quote")
+              return {
+                comment: next.comment,
+              }
             const value =
-              item.type === "file" ? { ...item, ...next } : { ...item, comment: next.comment ?? item.comment }
-
-            return { ...value, key: contextItemKey(value) }
+              item.type === "file"
+                ? {
+                    ...item,
+                    ...next,
+                  }
+                : {
+                    ...item,
+                    comment: next.comment ?? item.comment,
+                  }
+            return {
+              ...value,
+              key: contextItemKey(value),
+            }
           },
         )
         clearRetry()
@@ -217,7 +277,10 @@ function createComposerStateValue(store: ComposerStore, setStore: SetStoreFuncti
       replaceComments(items: ContextItem[]) {
         setStore("context", "items", (current) => [
           ...current.filter((item) => !isCommentItem(item)),
-          ...items.map((item) => ({ ...item, key: contextItemKey(item) })),
+          ...items.map((item) => ({
+            ...item,
+            key: contextItemKey(item),
+          })),
         ])
         retainQuoteSources()
         clearRetry()
@@ -227,14 +290,14 @@ function createComposerStateValue(store: ComposerStore, setStore: SetStoreFuncti
       key: () => quoteComment.key,
       anchor: () => quoteComment.anchor,
       set: (key?: string, anchor?: ComposerQuoteAnchor) => {
-        setQuoteComment({ key, anchor: key ? anchor : undefined })
-
+        setQuoteComment({
+          key,
+          anchor: key ? anchor : undefined,
+        })
         if (key && quoteSource.state.sources[key]) {
           quoteSource.pend(key)
-
           return
         }
-
         quoteSource.settle()
       },
     },
@@ -243,20 +306,19 @@ function createComposerStateValue(store: ComposerStore, setStore: SetStoreFuncti
     reset: () => actions.reset(),
     capture: () => value,
   }
-
   return value
 }
-
 function createPersistedComposer(
   target: ReturnType<typeof composerTarget>,
   initial?: InitialPrompt,
   platform?: Platform,
 ) {
   const [store, setStore, _, ready] = persisted(target, ComposerStore, initialComposerStore(initial), platform)
-
-  return { ready, ...createComposerStateValue(store, setStore) }
+  return {
+    ready,
+    ...createComposerStateValue(store, setStore),
+  }
 }
-
 export function createComposerState(
   serverScope: ServerScope,
   scope: PromptScope,
@@ -265,24 +327,23 @@ export function createComposerState(
 ) {
   return createPersistedComposer(composerTarget(serverScope, scope), initial, platform)
 }
-
 export function createDraftComposerState(draftID: string, initial?: InitialPrompt) {
   return createPersistedComposer(Persist.prompt(Persist.draft(draftID, "prompt")), initial)
 }
-
 export type ComposerState = ReturnType<typeof createComposerState>
-
 export function createComposerReady(session: Accessor<ComposerState>) {
   // SAFETY: defineProperty returns the same function, now carrying the promise getter defined here.
   return Object.defineProperty(() => session().ready(), "promise", {
     get: () => session().ready.promise,
-  }) as (() => boolean) & { readonly promise: Promise<unknown> | undefined }
+  }) as (() => boolean) & {
+    readonly promise: Promise<unknown> | undefined
+  }
 }
-
 export function createMemoryComposerState(initial?: InitialPrompt) {
   const [store, setStore] = createStore<ComposerStore>(initialComposerStore(initial))
-  const ready = Object.assign(() => true, { promise: Promise.resolve(true) })
-
+  const ready = Object.assign(() => true, {
+    promise: Promise.resolve(true),
+  })
   return {
     ready,
     ...createComposerStateValue(store, setStore),

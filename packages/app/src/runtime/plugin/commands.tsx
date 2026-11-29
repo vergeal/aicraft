@@ -1,4 +1,5 @@
-import { createMemo } from "solid-js"
+/** @jsxImportSource react */
+import { useMemo } from "react"
 import { BuiltinCommand } from "@aicraft/aix/gui/builtin"
 import { useCommand, type CommandSource } from "@/shell/commands/command"
 import { useSettings } from "@/settings/model"
@@ -11,8 +12,8 @@ export function PluginCommands() {
   const command = useCommand()
   migrateKeybinds(useSettings())
   // Plugins activate in whatever order their entries load; list them in definition order, then registration order.
-  const rank = createMemo(() => new Map(host.definitions().map((definition, index) => [definition.id, index])))
-  const order = (plugin: string) => rank().get(plugin) ?? rank().size
+  const rank = useMemo(() => new Map(host.definitions().map((definition, index) => [definition.id, index])), [])
+  const order = (plugin: string) => rank.get(plugin) ?? rank.size
   command.register("plugins", () =>
     pluginCommandItems(host.items(BuiltinCommand))
       .toSorted((a, b) => order(a.plugin) - order(b.plugin))
@@ -38,7 +39,6 @@ export function PluginCommands() {
         onSelect: (_source?: CommandSource, input?: string) => item.value.run(input),
       })),
   )
-
   return null
 }
 
@@ -58,10 +58,8 @@ const scopedTo = (scope: string) => (event: KeyboardEvent) =>
 export function usePluginClaims() {
   const host = usePluginHost()
   const command = useCommand()
-
   return (event: KeyboardEvent) => pluginClaims(host.items(BuiltinCommand), command.matches, event)
 }
-
 export function pluginClaims(
   commands: readonly Item<BuiltinCommand>[],
   matches: (id: string, event: KeyboardEvent) => boolean,
@@ -79,7 +77,6 @@ export function pluginClaims(
 /** Focus inside a plugin command's scope belongs to that plugin, which binds its own shortcuts there. */
 export function usePluginScoped() {
   const host = usePluginHost()
-
   return (target: EventTarget | null) =>
     target instanceof Element &&
     host.items(BuiltinCommand).some((item) => !!item.value.scope && !!target.closest(item.value.scope))

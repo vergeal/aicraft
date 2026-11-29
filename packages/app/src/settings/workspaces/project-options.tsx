@@ -1,4 +1,6 @@
-import { type Component } from "solid-js"
+/** @jsxImportSource react */
+import { createPortal } from "react-dom"
+import { Component } from "@aicraft/ui/react"
 import { Icon } from "@aicraft/ui/icon"
 import { IconButton } from "@aicraft/ui/icon-button"
 import { Menu } from "@aicraft/ui/menu"
@@ -10,7 +12,6 @@ import type { LocalProject } from "@/shell/state/layout"
 import { fileManagerApp } from "@/home/projects/file-manager"
 import { useRevealProject } from "@/home/projects/reveal"
 import { pathKey } from "@/workspaces/path-key"
-
 export type ProjectMenuItem = {
   id: string
   label: string
@@ -39,24 +40,43 @@ export function projectMenuItems(input: {
   const context = () => global.serverCtx(ServerConnection.key(input.server))
   const directories = () => [input.project.worktree, ...(input.project.sandboxes ?? [])]
   const added = () =>
-    (context()?.projects.used() ?? []).some(
-      (project) => pathKey(project.worktree) === pathKey(input.project.worktree),
-    )
+    (context()?.projects.used() ?? []).some((project) => pathKey(project.worktree) === pathKey(input.project.worktree))
   const hasUnread = () =>
     directories().some((directory) => context()?.notification.project.hasUnread(directory) ?? false)
-
   const clearNotifications = () =>
     directories().forEach((directory) => context()?.notification.project.markViewed(directory))
-
   const addProject = () => {
     input.onAdd?.()
     context()?.projects.touch(input.project.worktree)
   }
-
   return (): ProjectMenuItem[] => [
-    ...(input.onAdd && !added() ? [{ id: "add", label: language.t("home.project.add"), onSelect: addProject }] : []),
-    ...(input.onEdit ? [{ id: "edit", label: language.t("common.edit"), onSelect: input.onEdit }] : []),
-    ...(input.onRename ? [{ id: "rename", label: language.t("common.rename"), onSelect: input.onRename }] : []),
+    ...(input.onAdd && !added()
+      ? [
+          {
+            id: "add",
+            label: language.t("home.project.add"),
+            onSelect: addProject,
+          },
+        ]
+      : []),
+    ...(input.onEdit
+      ? [
+          {
+            id: "edit",
+            label: language.t("common.edit"),
+            onSelect: input.onEdit,
+          },
+        ]
+      : []),
+    ...(input.onRename
+      ? [
+          {
+            id: "rename",
+            label: language.t("common.rename"),
+            onSelect: input.onRename,
+          },
+        ]
+      : []),
     ...(revealProject.available(input.server)
       ? [
           {
@@ -88,7 +108,6 @@ export function projectMenuItems(input: {
       : []),
   ]
 }
-
 export const ProjectOptions: Component<{
   server: ServerConnection.Any
   project: LocalProject
@@ -103,18 +122,17 @@ export const ProjectOptions: Component<{
 }> = (props) => {
   const language = useLanguage()
   const items = projectMenuItems(props)
-
   return (
     <Menu gutter={4} modal={false} placement="bottom-end" open={props.open} onOpenChange={props.onOpenChange}>
       <Menu.Trigger
         as={IconButton}
         variant="ghost-muted"
         size={props.size ?? "small"}
-        class={props.class}
+        className={props.class}
         icon={<Icon name="outline-dots" />}
         aria-label={language.t("common.moreOptions")}
       />
-      <Menu.Portal>
+      {createPortal(
         <Menu.Content>
           {items().map((item) => (
             <>
@@ -124,8 +142,9 @@ export const ProjectOptions: Component<{
               </Menu.Item>
             </>
           ))}
-        </Menu.Content>
-      </Menu.Portal>
+        </Menu.Content>,
+        document.body,
+      )}
     </Menu>
   )
 }

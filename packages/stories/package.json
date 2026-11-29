@@ -11,14 +11,16 @@
     "@aicraft/session-ui": "workspace:*",
     "@aicraft/ui": "workspace:*",
     "@playwright/test": "catalog:",
-    "@solidjs/meta": "catalog:",
     "@tailwindcss/vite": "catalog:",
-    "@tanstack/solid-query": "5.91.4",
     "@tsconfig/node22": "catalog:",
     "@types/node": "catalog:",
-    "solid-js": "catalog:",
     "typescript": "catalog:",
     "vite": "7.3.7",
-    "vite-plugin-solid": "2.11.12"
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:"
+  },
+  "dependencies": {
+    "react": "catalog:",
+    "react-dom": "catalog:"
   }
 }

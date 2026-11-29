@@ -1,11 +1,12 @@
+/** @jsxImportSource react */
+import { createPortal } from "react-dom"
 import { Icon } from "@aicraft/ui/icon"
 import { IconButton } from "@aicraft/ui/icon-button"
 import { Menu } from "@aicraft/ui/menu"
-import { type Component, Show } from "solid-js"
+import { Component } from "@aicraft/ui/react"
 import type { ServerActionsController } from "@/servers/registry/controller"
 import { useLanguage } from "@/runtime/i18n/language"
 import { ServerConnection } from "@/runtime/server/registry"
-
 export const ServerRowMenu: Component<{
   server: ServerConnection.Any
   domain: ServerActionsController
@@ -15,7 +16,6 @@ export const ServerRowMenu: Component<{
 }> = (props) => {
   const language = useLanguage()
   const key = ServerConnection.key(props.server)
-
   return (
     <ServerRowMenuView
       server={props.server}
@@ -32,7 +32,6 @@ export const ServerRowMenu: Component<{
     />
   )
 }
-
 export function serverMenuLabels(language: ReturnType<typeof useLanguage>) {
   return {
     more: language.t("common.moreOptions"),
@@ -43,7 +42,6 @@ export function serverMenuLabels(language: ReturnType<typeof useLanguage>) {
     show: language.t("dialog.server.menu.show"),
   }
 }
-
 export const ServerRowMenuView: Component<{
   server: ServerConnection.Any
   labels: ReturnType<typeof serverMenuLabels>
@@ -59,7 +57,6 @@ export const ServerRowMenuView: Component<{
 }> = (props) => {
   const builtin = () => ServerConnection.builtin(props.server)
   const httpServer = () => (props.server.type === "http" ? props.server : undefined)
-
   return (
     <Menu gutter={6} modal={false} placement="bottom-end" open={props.open} onOpenChange={props.onOpenChange}>
       <Menu.Trigger
@@ -69,7 +66,7 @@ export const ServerRowMenuView: Component<{
         icon={<Icon name="outline-dots" />}
         aria-label={props.labels.more}
       />
-      <Menu.Portal>
+      {createPortal(
         <Menu.Content>
           <Menu.Group>
             <Menu.GroupLabel>{props.labels.server}</Menu.GroupLabel>
@@ -77,25 +74,23 @@ export const ServerRowMenuView: Component<{
               disabled={builtin() || !httpServer()}
               onSelect={() => {
                 const server = httpServer()
-
                 if (server) props.onEdit(server)
               }}
             >
               {props.labels.edit}
             </Menu.Item>
-            <Show when={props.hidden}>
-              <Menu.Item onSelect={props.onShow}>{props.labels.show}</Menu.Item>
-            </Show>
-            <Show when={!props.hidden && props.canHide}>
-              <Menu.Item onSelect={props.onHide}>{props.labels.hide}</Menu.Item>
-            </Show>
-            <Show when={props.canRemove}>
-              <Menu.Separator />
-              <Menu.Item onSelect={props.onRemove}>{props.labels.remove}</Menu.Item>
-            </Show>
+            {props.hidden && <Menu.Item onSelect={props.onShow}>{props.labels.show}</Menu.Item>}
+            {!props.hidden && props.canHide && <Menu.Item onSelect={props.onHide}>{props.labels.hide}</Menu.Item>}
+            {props.canRemove && (
+              <>
+                <Menu.Separator />
+                <Menu.Item onSelect={props.onRemove}>{props.labels.remove}</Menu.Item>
+              </>
+            )}
           </Menu.Group>
-        </Menu.Content>
-      </Menu.Portal>
+        </Menu.Content>,
+        document.body,
+      )}
     </Menu>
   )
 }

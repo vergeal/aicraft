@@ -1,3 +1,4 @@
+/** @jsxImportSource react */
 import type { SessionMessageAssistantTool, SessionMessageInfo } from "@aicraft/client/promise"
 import type { SessionDocument } from "@aicraft/session-ui/document"
 import {
@@ -8,8 +9,8 @@ import {
   largeCompletedDocument,
 } from "@aicraft/session-ui/storybook"
 import { timelinePresets } from "@aicraft/session-ui/timeline/detail"
-import { createEffect, createMemo, on, onCleanup, onMount } from "solid-js"
-import { createStore } from "solid-js/store"
+import { useEffect, useMemo } from "react"
+import { createStore } from "@aicraft/ui/react"
 import { SessionPreview } from "@/session/story-model"
 import type { SessionActivityItem } from "./activity-chips"
 
@@ -18,19 +19,39 @@ const timelineDetail = timelinePresets[2].value
 
 // Ages in milliseconds, so the panel shows seconds, minutes and an hour-long run side by side.
 const subagents = [
-  { id: "ses_child_scroll", agent: "alpha", description: "Investigate Linux scroll jacking", age: 12_000 },
-  { id: "ses_child_audit", agent: "beta", description: "Audit the timeline projection", age: 65_000 },
-  { id: "ses_child_search", agent: "beta", description: "Search for shell metadata", age: 3_000 },
+  {
+    id: "ses_child_scroll",
+    agent: "alpha",
+    description: "Investigate Linux scroll jacking",
+    age: 12_000,
+  },
+  {
+    id: "ses_child_audit",
+    agent: "beta",
+    description: "Audit the timeline projection",
+    age: 65_000,
+  },
+  {
+    id: "ses_child_search",
+    agent: "beta",
+    description: "Search for shell metadata",
+    age: 3_000,
+  },
 ]
-
 const shells = [
-  { id: "shl_dev", command: "bun run dev -- --port 4444", age: 3_720_000 },
-  { id: "shl_test", command: "bun test --watch src/session", age: 341_000 },
+  {
+    id: "shl_dev",
+    command: "bun run dev -- --port 4444",
+    age: 3_720_000,
+  },
+  {
+    id: "shl_test",
+    command: "bun test --watch src/session",
+    age: 341_000,
+  },
 ]
-
 const subagentItem = (index: number): SessionActivityItem => {
   const value = subagents[index % subagents.length]
-
   return {
     key: `${value.id}_${index}`,
     type: "subagent",
@@ -41,7 +62,6 @@ const subagentItem = (index: number): SessionActivityItem => {
     started: Date.now() - value.age,
   }
 }
-
 const shellItem = (index: number): SessionActivityItem => ({
   key: `${shells[index % shells.length].id}_${index}`,
   type: "shell",
@@ -55,54 +75,116 @@ const shellItem = (index: number): SessionActivityItem => ({
 const pin = (behavior: ScrollBehavior) =>
   setTimeout(() => {
     const timeline = document.querySelector('[data-slot="story-timeline"]')
-
-    timeline?.scrollTo({ top: timeline.scrollHeight, behavior })
+    timeline?.scrollTo({
+      top: timeline.scrollHeight,
+      behavior,
+    })
   }, 150)
-
-type PreviewArgs = { stage: number; subagents: number; shells: number }
+type PreviewArgs = {
+  stage: number
+  subagents: number
+  shells: number
+}
 
 // Driven by args, so moving between these stories updates the same capsule and its transitions play.
 function Preview(props: PreviewArgs) {
-  const value = createMemo(() => liveDocument(stages[props.stage] ?? stages[0]))
+  const value = useMemo(() => liveDocument(stages[props.stage] ?? stages[0]), [])
   // Built once per count, so each item keeps the start time it had when it appeared.
 
-  const activity = createMemo(() => ({
-    subagents: Array.from({ length: props.subagents }, (_, index) => subagentItem(index)),
-    shells: Array.from({ length: props.shells }, (_, index) => shellItem(index)),
-  }))
-
-  onMount(() => pin("auto"))
-  createEffect(on(value, () => pin("smooth"), { defer: true }))
-
+  const activity = useMemo(
+    () => ({
+      subagents: Array.from(
+        {
+          length: props.subagents,
+        },
+        (_, index) => subagentItem(index),
+      ),
+      shells: Array.from(
+        {
+          length: props.shells,
+        },
+        (_, index) => shellItem(index),
+      ),
+    }),
+    [],
+  )
+  useEffect(() => pin("auto"), [])
+  useEffect(
+    on(value, () => pin("smooth"), {
+      defer: true,
+    }),
+  )
   return (
     <SessionPreview
       title="Run background work"
       description="aicraft · activity chips"
-      document={value()}
+      document={value}
       timelineDetail={timelineDetail}
-      activity={activity()}
+      activity={activity}
     />
   )
 }
 
 // Each stage lists the work still running; finished work stays in the timeline as completed calls.
 const stages = [
-  { started: 0, finished: 0, shells: 0, finishedShells: 0 },
-  { started: 1, finished: 0, shells: 0, finishedShells: 0 },
-  { started: 2, finished: 0, shells: 0, finishedShells: 0 },
-  { started: 2, finished: 0, shells: 1, finishedShells: 0 },
-  { started: 2, finished: 0, shells: 2, finishedShells: 0 },
-  { started: 2, finished: 1, shells: 2, finishedShells: 0 },
-  { started: 2, finished: 2, shells: 2, finishedShells: 0 },
-  { started: 2, finished: 2, shells: 2, finishedShells: 1 },
-  { started: 2, finished: 2, shells: 2, finishedShells: 2 },
+  {
+    started: 0,
+    finished: 0,
+    shells: 0,
+    finishedShells: 0,
+  },
+  {
+    started: 1,
+    finished: 0,
+    shells: 0,
+    finishedShells: 0,
+  },
+  {
+    started: 2,
+    finished: 0,
+    shells: 0,
+    finishedShells: 0,
+  },
+  {
+    started: 2,
+    finished: 0,
+    shells: 1,
+    finishedShells: 0,
+  },
+  {
+    started: 2,
+    finished: 0,
+    shells: 2,
+    finishedShells: 0,
+  },
+  {
+    started: 2,
+    finished: 1,
+    shells: 2,
+    finishedShells: 0,
+  },
+  {
+    started: 2,
+    finished: 2,
+    shells: 2,
+    finishedShells: 0,
+  },
+  {
+    started: 2,
+    finished: 2,
+    shells: 2,
+    finishedShells: 1,
+  },
+  {
+    started: 2,
+    finished: 2,
+    shells: 2,
+    finishedShells: 2,
+  },
 ]
-
 type Stage = (typeof stages)[number]
-
 function liveDocument(stage: Stage): SessionDocument {
   const done = stage.finished === stage.started && stage.finishedShells === stage.shells && stage.started > 0
-
   const tools = [
     ...subagents.slice(0, stage.started).map(
       (value, index): SessionMessageAssistantTool => ({
@@ -113,16 +195,37 @@ function liveDocument(stage: Stage): SessionDocument {
           index < stage.finished
             ? {
                 status: "completed",
-                input: { agent: value.agent, description: value.description, prompt: value.description },
-                content: [{ type: "text", text: "No issues found." }],
-                metadata: { sessionID: value.id, status: "completed" },
+                input: {
+                  agent: value.agent,
+                  description: value.description,
+                  prompt: value.description,
+                },
+                content: [
+                  {
+                    type: "text",
+                    text: "No issues found.",
+                  },
+                ],
+                metadata: {
+                  sessionID: value.id,
+                  status: "completed",
+                },
               }
             : {
                 status: "running",
-                input: { agent: value.agent, description: value.description, prompt: value.description },
-                metadata: { sessionID: value.id },
+                input: {
+                  agent: value.agent,
+                  description: value.description,
+                  prompt: value.description,
+                },
+                metadata: {
+                  sessionID: value.id,
+                },
               },
-        time: { created: STORY_TIME + 301_000 + index * 1_000, ran: STORY_TIME + 301_100 + index * 1_000 },
+        time: {
+          created: STORY_TIME + 301_000 + index * 1_000,
+          ran: STORY_TIME + 301_100 + index * 1_000,
+        },
       }),
     ),
     ...shells.slice(0, stage.shells).map(
@@ -132,15 +235,28 @@ function liveDocument(stage: Stage): SessionDocument {
         name: "shell",
         state: {
           status: "completed",
-          input: { command: value.command, description: value.command },
-          content: [{ type: "text", text: index === 0 ? "Local: http://localhost:4444/" : "Watching src/session" }],
-          metadata: { shellID: value.id, status: index < stage.finishedShells ? "exited" : "running" },
+          input: {
+            command: value.command,
+            description: value.command,
+          },
+          content: [
+            {
+              type: "text",
+              text: index === 0 ? "Local: http://localhost:4444/" : "Watching src/session",
+            },
+          ],
+          metadata: {
+            shellID: value.id,
+            status: index < stage.finishedShells ? "exited" : "running",
+          },
         },
-        time: { created: STORY_TIME + 304_000 + index * 1_000, ran: STORY_TIME + 304_100 + index * 1_000 },
+        time: {
+          created: STORY_TIME + 304_000 + index * 1_000,
+          ran: STORY_TIME + 304_100 + index * 1_000,
+        },
       }),
     ),
   ]
-
   const messages: SessionMessageInfo[] = [
     ...editThenTestDocument.messages,
     ...largeCompletedDocument.messages.slice(-8),
@@ -148,8 +264,13 @@ function liveDocument(stage: Stage): SessionDocument {
       id: "msg_user_activity",
       type: "user",
       text: "Audit the activity chips and keep the dev server and tests running while you work.",
-      time: { created: STORY_TIME + 300_000 },
-      metadata: { agent: "build", model: STORY_MODEL },
+      time: {
+        created: STORY_TIME + 300_000,
+      },
+      metadata: {
+        agent: "build",
+        model: STORY_MODEL,
+      },
     },
     {
       id: "msg_assistant_activity",
@@ -163,73 +284,118 @@ function liveDocument(stage: Stage): SessionDocument {
         },
         ...tools,
         ...(done
-          ? [{ type: "text" as const, text: "Both audits passed and the background commands have exited." }]
+          ? [
+              {
+                type: "text" as const,
+                text: "Both audits passed and the background commands have exited.",
+              },
+            ]
           : []),
       ],
-      time: { created: STORY_TIME + 300_500, completed: done ? STORY_TIME + 310_000 : undefined },
+      time: {
+        created: STORY_TIME + 300_500,
+        completed: done ? STORY_TIME + 310_000 : undefined,
+      },
     },
   ]
-
-  return { sessionID: CURRENT_SESSION_ID, messages, status: done ? { type: "idle" } : { type: "busy" }, diffs: [] }
+  return {
+    sessionID: CURRENT_SESSION_ID,
+    messages,
+    status: done
+      ? {
+          type: "idle",
+        }
+      : {
+          type: "busy",
+        },
+    diffs: [],
+  }
 }
 
 // Scripted with `activity-story-stage` events on `document` so a recording can step through the work.
 function LiveActivity() {
-  const [story, setStory] = createStore({ stage: 0 })
-  const stage = createMemo(() => stages[story.stage])
-  const value = createMemo(() => liveDocument(stage()))
-
-  onMount(() => {
+  const [story, setStory] = createStore({
+    stage: 0,
+  })
+  const stage = useMemo(() => stages[story.stage], [])
+  const value = useMemo(() => liveDocument(stage), [stage])
+  useEffect(() => {
     const step = (event: Event) => {
       if (!(event instanceof CustomEvent)) return
-
       setStory("stage", Number(event.detail))
       pin("smooth")
     }
-
     document.addEventListener("activity-story-stage", step)
-    onCleanup(() => document.removeEventListener("activity-story-stage", step))
+    useEffect(() => {
+      return () => document.removeEventListener("activity-story-stage", step)
+    }, [])
     pin("auto")
-  })
-
+  }, [])
   return (
     <SessionPreview
       title="Audit the activity chips"
       description="aicraft · activity chips"
-      document={value()}
+      document={value}
       timelineDetail={timelineDetail}
       activity={{
         subagents: subagents
-          .slice(stage().finished, stage().started)
-          .map((_, index) => subagentItem(index + stage().finished)),
+          .slice(stage.finished, stage.started)
+          .map((_, index) => subagentItem(index + stage.finished)),
         shells: shells
-          .slice(stage().finishedShells, stage().shells)
-          .map((_, index) => shellItem(index + stage().finishedShells)),
+          .slice(stage.finishedShells, stage.shells)
+          .map((_, index) => shellItem(index + stage.finishedShells)),
         onOpen: (item) => {
           // The app opens the shell's tool call, or the group holding it, and centers it in the timeline.
           const part = document.querySelector(
             `[data-slot="story-timeline"] [data-timeline-part-ids*="tool_${item.target}"]`,
           )
-
           const trigger = part?.querySelector<HTMLElement>('[data-slot="collapsible-trigger"][aria-expanded="false"]')
-
           trigger?.click()
-          requestAnimationFrame(() => part?.scrollIntoView({ block: "center", behavior: "smooth" }))
+          requestAnimationFrame(() =>
+            part?.scrollIntoView({
+              block: "center",
+              behavior: "smooth",
+            }),
+          )
         },
       }}
     />
   )
 }
-
 export default {
   title: "AI Craft/Session/Activity chips",
   id: "session-activity-chips",
   render: (args: PreviewArgs) => <Preview {...args} />,
-  args: { stage: 0, subagents: 0, shells: 0 },
+  args: {
+    stage: 0,
+    subagents: 0,
+    shells: 0,
+  },
   argTypes: {
-    stage: { control: { type: "range", min: 0, max: 8, step: 1 } },
-    subagents: { control: { type: "range", min: 0, max: 12, step: 1 } },
-    shells: { control: { type: "range", min: 0, max: 4, step: 1 } },
+    stage: {
+      control: {
+        type: "range",
+        min: 0,
+        max: 8,
+        step: 1,
+      },
+    },
+    subagents: {
+      control: {
+        type: "range",
+        min: 0,
+        max: 12,
+        step: 1,
+      },
+    },
+    shells: {
+      control: {
+        type: "range",
+        min: 0,
+        max: 4,
+        step: 1,
+      },
+    },
   },
   parameters: {
     layout: "fullscreen",
@@ -241,17 +407,48 @@ export default {
     },
   },
 }
-
-export const NoActivity = { args: { stage: 0, subagents: 0, shells: 0 } }
-
-export const OneSubagent = { args: { stage: 1, subagents: 1, shells: 0 } }
-
-export const TwoSubagents = { args: { stage: 2, subagents: 2, shells: 0 } }
-
-export const OneShell = { args: { stage: 7, subagents: 0, shells: 1 } }
-
-export const SubagentsAndShells = { args: { stage: 4, subagents: 2, shells: 2 } }
-
-export const ManySubagents = { args: { stage: 4, subagents: 12, shells: 2 } }
-
-export const Live = { render: () => <LiveActivity /> }
+export const NoActivity = {
+  args: {
+    stage: 0,
+    subagents: 0,
+    shells: 0,
+  },
+}
+export const OneSubagent = {
+  args: {
+    stage: 1,
+    subagents: 1,
+    shells: 0,
+  },
+}
+export const TwoSubagents = {
+  args: {
+    stage: 2,
+    subagents: 2,
+    shells: 0,
+  },
+}
+export const OneShell = {
+  args: {
+    stage: 7,
+    subagents: 0,
+    shells: 1,
+  },
+}
+export const SubagentsAndShells = {
+  args: {
+    stage: 4,
+    subagents: 2,
+    shells: 2,
+  },
+}
+export const ManySubagents = {
+  args: {
+    stage: 4,
+    subagents: 12,
+    shells: 2,
+  },
+}
+export const Live = {
+  render: () => <LiveActivity />,
+}

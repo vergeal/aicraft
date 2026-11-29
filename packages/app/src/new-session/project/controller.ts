@@ -1,4 +1,5 @@
-import { createMemo } from "solid-js"
+/** @jsxImportSource react */
+import { useMemo } from "react"
 import { useDirectoryPicker } from "@/workspaces/selection/picker"
 import { type ServerCtx, useGlobal } from "@/runtime/server/runtime"
 import { useServer } from "@/runtime/server/current"
@@ -8,8 +9,7 @@ import { isServerFailed } from "@/runtime/server/health-machine"
 import { useWorkspaceLocation } from "@/workspaces/location"
 import { workspaceSelectionDestination } from "@/workspaces/paths"
 import { useTabs } from "@/shell/tabs/tabs"
-import type { PromptProjectControls, PromptServer } from "./selector"
-
+import type { PromptServer } from "./selector"
 export function createComposerProjectControls(props: { draftId: string; worktree: () => string }) {
   const servers = useServers()
   const serverSDK = useServerSDK()
@@ -24,16 +24,22 @@ export function createComposerProjectControls(props: { draftId: string; worktree
   const listed = (ctx: ServerCtx, server?: PromptServer) => {
     const used = ctx.projects.used()
     const ids = new Set(used.map((project) => project.id))
-
     return [
-      ...used.map((project) => ({ ...project, used: true, server })),
+      ...used.map((project) => ({
+        ...project,
+        used: true,
+        server,
+      })),
       ...ctx.projects
         .unique()
         .filter((project) => !ids.has(project.id))
-        .map((project) => ({ ...project, used: false, server })),
+        .map((project) => ({
+          ...project,
+          used: false,
+          server,
+        })),
     ]
   }
-
   function promptServer(connection: ServerConnection.Any): PromptServer {
     return {
       key: ServerConnection.key(connection),
@@ -45,31 +51,27 @@ export function createComposerProjectControls(props: { draftId: string; worktree
   }
 
   // Servers that are down or still connecting contribute nothing.
-  const ready = createMemo(() =>
-    servers.list.filter(
-      (connection) =>
-        !!ServerConnection.http(connection) &&
-        !isServerFailed(global.servers.health[ServerConnection.key(connection)]),
-    ),
+  const ready = useMemo(
+    () =>
+      servers.list.filter(
+        (connection) =>
+          !!ServerConnection.http(connection) &&
+          !isServerFailed(global.servers.health[ServerConnection.key(connection)]),
+      ),
+    [],
   )
-
-  const projects = createMemo(() => {
+  const projects = useMemo(() => {
     if (servers.list.length <= 1) return listed(projectServerCtx)
-
-    return ready().flatMap((connection) => {
+    return ready.flatMap((connection) => {
       const ctx = global.serverCtx(ServerConnection.key(connection))
-
       return ctx ? listed(ctx, promptServer(connection)) : []
     })
-  })
-
+  }, [ready])
   const selectProject = (directory: string, serverKey?: string, workspace?: string) => {
     const connection = serverKey
       ? servers.list.find((connection) => ServerConnection.key(connection) === serverKey)
       : projectServer()
-
     if (!connection) return
-
     global.serverCtx(ServerConnection.key(connection))?.projects.touch(directory)
     tabs.updateDraft(props.draftId, {
       server: ServerConnection.key(connection),
@@ -78,12 +80,10 @@ export function createComposerProjectControls(props: { draftId: string; worktree
       branch: undefined,
     })
   }
-
   const addProject = (title: string, serverKey?: string) => {
     const connection = serverKey
       ? servers.list.find((connection) => ServerConnection.key(connection) === serverKey)
       : projectServer()
-
     if (!connection) return
     pickDirectory({
       server: connection,
@@ -91,21 +91,22 @@ export function createComposerProjectControls(props: { draftId: string; worktree
       title,
       onSelect: (result) => {
         const directory = Array.isArray(result) ? result[0] : result
-
         if (!directory) return
         void global.serverCtx(ServerConnection.key(connection))?.projects.add(directory)
         selectProject(directory, serverKey)
       },
     })
   }
-
-  return createMemo<PromptProjectControls>(() => ({
-    available: projects(),
-    servers: servers.list.length > 1 ? ready().map(promptServer) : undefined,
-    directory: location().directory,
-    projectID: location().current?.project.id,
-    server: servers.list.length > 1 ? ServerConnection.key(projectServer()) : undefined,
-    select: selectProject,
-    add: addProject,
-  }))
+  return useMemo(
+    () => ({
+      available: projects,
+      servers: servers.list.length > 1 ? ready.map(promptServer) : undefined,
+      directory: location().directory,
+      projectID: location().current?.project.id,
+      server: servers.list.length > 1 ? ServerConnection.key(projectServer()) : undefined,
+      select: selectProject,
+      add: addProject,
+    }),
+    [projects, ready],
+  )
 }

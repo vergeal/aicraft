@@ -1,6 +1,7 @@
-import { createMemo, createSignal, createUniqueId, For, onCleanup, Show, type Accessor } from "solid-js"
-import { createStore } from "solid-js/store"
-import { createQuery, keepPreviousData } from "@tanstack/solid-query"
+/** @jsxImportSource react */
+import { useId, useMemo } from "react"
+import { Accessor } from "@aicraft/ui/react"
+import { createStore } from "@aicraft/ui/react"
 import { Icon } from "@aicraft/ui/icon"
 import { IconButton } from "@aicraft/ui/icon-button"
 import { Tooltip } from "@aicraft/ui/tooltip"
@@ -23,9 +24,7 @@ import SessionFileList, { applyFileListKeyDown } from "./list"
 import { fileTabPath, isFileTab } from "./path"
 import PierreFileTree from "./pierre-tree"
 import { SessionFileView } from "./view"
-
 const emptyFiles: string[] = []
-
 export function SessionFileBrowserTab(props: {
   session: MountedSession
   screen: SessionScreen
@@ -44,52 +43,49 @@ export function SessionFileBrowserTab(props: {
   const ctx = usePlugin()
   const shared = useShared()
   const file = props.screen.file
-  const resultsID = `session-file-browser-results-${createUniqueId()}`
-  const [store, setStore] = createStore<{ explicitHighlight?: string; input?: HTMLInputElement }>({})
+  const resultsID = `session-file-browser-results-${useId()}`
+  const [store, setStore] = createStore<{
+    explicitHighlight?: string
+    input?: HTMLInputElement
+  }>({})
   const filter = () => shared.filter.get(props.session.key)
   const setFilter = (value: string) => shared.filter.set(props.session.key, value)
   const setExplicitHighlight = (value: string) => setStore("explicitHighlight", value)
   const sidebarOpened = () => props.placeholder || props.state.opened()
-  const query = createMemo(() => filter().trim())
+  const query = useMemo(() => filter().trim(), [])
   const [revealRequest, setRevealRequest] = createSignal(0)
-
   const search = createQuery(() => {
-    const value = query()
-
+    const value = query
     return {
       queryKey: [ctx.id, props.session.server.id, "session-open-file", file.root, value] as const,
       enabled: props.session.server.connected && value.length > 0,
-      queryFn: ({ signal }) => file.search(value, { limit: 200, signal }),
+      queryFn: ({ signal }) =>
+        file.search(value, {
+          limit: 200,
+          signal,
+        }),
       placeholderData: keepPreviousData,
     }
   })
-
-  const files = createMemo(() => {
-    if (!query() || search.isPending) return emptyFiles
-
+  const files = useMemo(() => {
+    if (!query || search.isPending) return emptyFiles
     return [...new Set(search.data ?? emptyFiles)]
-  })
-
-  const highlighted = createMemo(() => {
-    const values = files()
-
+  }, [query])
+  const highlighted = useMemo(() => {
+    const values = files
     if (values.length === 0) return undefined
     const explicit = store.explicitHighlight
-
     if (explicit && values.includes(explicit)) return explicit
-
     return values[0]
-  })
-
-  const loading = createMemo(() => query().length > 0 && search.isPending)
-
-  const title = createMemo(() => {
-    const project = props.session.listedProject ?? { worktree: file.root }
-
+  }, [files])
+  const loading = useMemo(() => query.length > 0 && search.isPending, [query])
+  const title = useMemo(() => {
+    const project = props.session.listedProject ?? {
+      worktree: file.root,
+    }
     return project.name || getFilename(project.worktree) || project.worktree
-  })
-
-  const optionID = (path: string) => `${resultsID}-option-${files().indexOf(path)}`
+  }, [])
+  const optionID = (path: string) => `${resultsID}-option-${files.indexOf(path)}`
 
   // Moves keyboard focus to this view's own filter input once "Open file" asks this view for it and the input is
   // mounted; after the current render, so the input is in the document.
@@ -97,27 +93,34 @@ export function SessionFileBrowserTab(props: {
     () => {
       const input = store.input
       const request = props.focusRequest()
-
-      return input && request !== undefined ? { input, request } : undefined
+      return input && request !== undefined
+        ? {
+            input,
+            request,
+          }
+        : undefined
     },
     (target) =>
       queueMicrotask(() => {
         if (target.input.isConnected) target.input.focus()
         shared.filter.focused(target.request)
       }),
-    { equals: (previous, next) => previous.input === next.input && previous.request === next.request },
+    {
+      equals: (previous, next) => previous.input === next.input && previous.request === next.request,
+    },
   )
-
-  const onFilterKeyDown = (event: KeyboardEvent & { currentTarget: HTMLInputElement }) => {
-    if (event.key === "Escape" && query()) {
+  const onFilterKeyDown = (
+    event: KeyboardEvent & {
+      currentTarget: HTMLInputElement
+    },
+  ) => {
+    if (event.key === "Escape" && query) {
       event.preventDefault()
       setFilter("")
-
       return
     }
-
-    if (!query()) return
-    applyFileListKeyDown(event, files(), highlighted(), {
+    if (!query) return
+    applyFileListKeyDown(event, files, highlighted, {
       onHighlight: setExplicitHighlight,
       onSelect: props.onSelectPermanent,
     })
@@ -128,7 +131,7 @@ export function SessionFileBrowserTab(props: {
   return (
     <SessionFilePanelV2
       toolbar={!props.mobile && !props.placeholder && !sidebarOpened()}
-      toolbarStart={<span class="truncate font-[530]">{title()}</span>}
+      toolbarStart={<span className="truncate font-[530]">{title}</span>}
       sidebarCollapsed={!sidebarOpened()}
       sidebarToggleGap={10}
       sidebarToggle={
@@ -144,9 +147,9 @@ export function SessionFileBrowserTab(props: {
         <SessionReviewV2Sidebar
           open={sidebarOpened()}
           transition={props.state.transition()}
-          title={<span class="truncate font-[530]">{title()}</span>}
+          title={<span className="truncate font-[530]">{title}</span>}
           headerActions={
-            <Show when={!props.mobile}>
+            !props.mobile && (
               <Tooltip value={ctx.t("tree.revealActive")}>
                 <IconButton
                   variant="ghost"
@@ -161,69 +164,60 @@ export function SessionFileBrowserTab(props: {
                   icon={<Icon name="locate" />}
                 />
               </Tooltip>
-            </Show>
+            )
           }
           filter={filter()}
           onFilterChange={setFilter}
           onFilterKeyDown={onFilterKeyDown}
           filterRef={(element) => setStore("input", element)}
           filterControls={resultsID}
-          filterActiveDescendant={highlighted() ? optionID(highlighted()!) : undefined}
-          filterExpanded={query().length > 0 && files().length > 0}
+          filterActiveDescendant={highlighted ? optionID(highlighted!) : undefined}
+          filterExpanded={query.length > 0 && files.length > 0}
           width={props.state.width()}
           onWidthChange={props.mobile ? undefined : props.state.resize}
         >
-          <Show
-            when={query()}
-            fallback={
-              <PierreFileTree
-                session={props.session}
-                screen={props.screen}
-                active={props.active}
-                revealRequest={revealRequest}
-                kinds={props.kinds}
-                draggable={!props.mobile}
-                onFileClick={(node) => props.onSelect(node.path)}
-                onFileDoubleClick={(node) => props.onSelectPermanent(node.path)}
-              />
-            }
-          >
-            <Show
-              when={!loading()}
-              fallback={
-                <div role="status" class="px-2 py-2 text-12-regular text-text-weak">
-                  {ctx.t("common.loading")}
-                  {ctx.t("common.loading.ellipsis")}
-                </div>
-              }
-            >
-              <Show
-                when={files().length > 0}
-                fallback={
-                  <div role="status" class="px-2 py-2 text-12-regular text-text-weak">
-                    {ctx.t("palette.empty")}
-                  </div>
-                }
-              >
+          {query ? (
+            !loading ? (
+              files.length > 0 ? (
                 <SessionFileList
                   session={props.session}
                   screen={props.screen}
                   id={resultsID}
                   role="listbox"
                   optionID={optionID}
-                  files={files()}
+                  files={files}
                   kinds={props.kinds}
                   active={props.active}
-                  highlighted={highlighted()}
+                  highlighted={highlighted}
                   onFileClick={(path) => {
                     setExplicitHighlight(path)
                     props.onSelect(path)
                   }}
                   onFileDoubleClick={props.onSelectPermanent}
                 />
-              </Show>
-            </Show>
-          </Show>
+              ) : (
+                <div role="status" className="px-2 py-2 text-12-regular text-text-weak">
+                  {ctx.t("palette.empty")}
+                </div>
+              )
+            ) : (
+              <div role="status" className="px-2 py-2 text-12-regular text-text-weak">
+                {ctx.t("common.loading")}
+                {ctx.t("common.loading.ellipsis")}
+              </div>
+            )
+          ) : (
+            <PierreFileTree
+              session={props.session}
+              screen={props.screen}
+              active={props.active}
+              revealRequest={revealRequest}
+              kinds={props.kinds}
+              draggable={!props.mobile}
+              onFileClick={(node) => props.onSelect(node.path)}
+              onFileDoubleClick={(node) => props.onSelectPermanent(node.path)}
+            />
+          )}
         </SessionReviewV2Sidebar>
       }
     >
@@ -231,7 +225,6 @@ export function SessionFileBrowserTab(props: {
     </SessionFilePanelV2>
   )
 }
-
 function SessionFileViews(props: {
   session: MountedSession
   screen: SessionScreen
@@ -240,76 +233,65 @@ function SessionFileViews(props: {
 }) {
   const ctx = usePlugin()
   const panel = usePanel()
-
-  const scope = createMemo(
-    () => ({ session: props.session.key, root: props.screen.file.root, screen: props.screen }),
-    undefined,
-    {
-      equals: (previous, next) =>
-        previous?.session === next.session && previous.root === next.root && previous.screen === next.screen,
-    },
+  const scope = useMemo(
+    () => ({
+      session: props.session.key,
+      root: props.screen.file.root,
+      screen: props.screen,
+    }),
+    [],
   )
-
   return (
-    <Show when={scope()} keyed>
-      {(scope) => {
-        const offices = createMemo(() =>
+    scope &&
+    (() => {
+      const offices = useMemo(
+        () =>
           panel.open().filter((id) => {
             if (!isFileTab(id)) return false
-
             const kind = artifactKind(fileTabPath(scope.screen.file, id))
-
             return kind === "document" || kind === "spreadsheet" || kind === "presentation"
           }),
-        )
-
-        const selected = () => (props.placeholder ? undefined : props.id)
-
-        const other = () => {
-          const id = selected()
-
-          return id && !offices().includes(id) ? id : undefined
-        }
-
-        return (
-          <div class="relative min-h-0 flex-1">
-            <Show when={props.placeholder}>
-              <SessionFilePanelV2Empty>
-                <div class="flex flex-col items-center gap-2 text-center text-text-weak">
-                  <Icon name="file-tree" size="large" class="mb-2" />
-                  <div class="text-[15px] font-medium leading-[13px] text-text-strong">{ctx.t("command.open")}</div>
-                  <div class="h-5 text-13-regular leading-5">{ctx.t("selectToOpen")}</div>
+        [scope],
+      )
+      const selected = () => (props.placeholder ? undefined : props.id)
+      const other = () => {
+        const id = selected()
+        return id && !offices.includes(id) ? id : undefined
+      }
+      return (
+        <div className="relative min-h-0 flex-1">
+          {props.placeholder && (
+            <SessionFilePanelV2Empty>
+              <div className="flex flex-col items-center gap-2 text-center text-text-weak">
+                <Icon name="file-tree" size="large" className="mb-2" />
+                <div className="text-[15px] font-medium leading-[13px] text-text-strong">{ctx.t("command.open")}</div>
+                <div className="h-5 text-13-regular leading-5">{ctx.t("selectToOpen")}</div>
+              </div>
+            </SessionFilePanelV2Empty>
+          )}
+          {other() && <SessionFileView session={props.session} screen={props.screen} id={other()} />}
+          {offices.map((id) => {
+            // Selection history belongs to this open tab; closing it disposes the viewer and its worker.
+            const visited = useMemo((previous) => previous || selected() === id, [])
+            const active = () => selected() === id
+            return (
+              visited && (
+                <div
+                  className="absolute inset-0" // Unlike display:none, this preserves the viewport geometry and its warm page canvases.
+                  style={{
+                    visibility: active() ? "visible" : "hidden",
+                  }}
+                  inert={!active() || undefined}
+                  aria-hidden={!active() || undefined}
+                >
+                  <SessionFileView session={props.session} screen={props.screen} id={id} />
                 </div>
-              </SessionFilePanelV2Empty>
-            </Show>
-            <Show when={other()} keyed>
-              {(id) => <SessionFileView session={props.session} screen={props.screen} id={id} />}
-            </Show>
-            <For each={offices()}>
-              {(id) => {
-                // Selection history belongs to this open tab; closing it disposes the viewer and its worker.
-                const visited = createMemo((previous) => previous || selected() === id, false)
-                const active = () => selected() === id
-
-                return (
-                  <Show when={visited()}>
-                    <div
-                      class="absolute inset-0"
-                      // Unlike display:none, this preserves the viewport geometry and its warm page canvases.
-                      style={{ visibility: active() ? "visible" : "hidden" }}
-                      inert={!active() || undefined}
-                      aria-hidden={!active() || undefined}
-                    >
-                      <SessionFileView session={props.session} screen={props.screen} id={id} />
-                    </div>
-                  </Show>
-                )
-              }}
-            </For>
-          </div>
-        )
-      }}
-    </Show>
+              )
+            )
+          })}
+        </div>
+      )
+    })()
   )
 }
 
@@ -329,7 +311,10 @@ export default function FileBrowser(props: {
   // Change markers in the tree load while a file tab or the file browser shows.
   createKeyed(
     () => (panel.visible() ? changes() : undefined),
-    (service) => onCleanup(service.watch(props.screen, "files")),
+    (service) =>
+      useEffect(() => {
+        return service.watch(props.screen, "files")
+      }, []),
   )
 
   // Keep each file tab's last selection for the moment before a session's file view state loads. The handoff
@@ -337,9 +322,7 @@ export default function FileBrowser(props: {
   createKeyed(
     () => {
       const file = props.screen.file
-
       if (!file.ready()) return
-
       const files = Object.fromEntries(
         panel
           .open()
@@ -347,16 +330,16 @@ export default function FileBrowser(props: {
           .map((tab) => {
             const path = fileTabPath(file, tab)
             const selected = file.selection.get(path)
-
             return [path, selected && "start" in selected && "end" in selected ? selected : null] as const
           }),
       )
-
-      return { session: props.session.key, files }
+      return {
+        session: props.session.key,
+        files,
+      }
     },
     (handoff) => shared.handoff.set(handoff.session, handoff.files),
   )
-
   return (
     <SessionFileBrowserTab
       session={props.session}
@@ -366,7 +349,11 @@ export default function FileBrowser(props: {
       active={placeholder() ? undefined : fileTabPath(props.screen.file, id())}
       kinds={changes()?.kinds(props.session) ?? empty}
       state={panel.sidebar}
-      onSelect={(path) => shared.open(props.session, path, { tab: "preview" })}
+      onSelect={(path) =>
+        shared.open(props.session, path, {
+          tab: "preview",
+        })
+      }
       onSelectPermanent={(path) => shared.open(props.session, path)}
       focusRequest={() =>
         shared.filter.focusRequest({

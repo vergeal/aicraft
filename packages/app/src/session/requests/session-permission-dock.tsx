@@ -1,39 +1,31 @@
+/** @jsxImportSource react */
 import { Option, Schema } from "effect"
-import { For, Show } from "solid-js"
 import type { PermissionRequest } from "@aicraft/client/promise"
 import { Button } from "@aicraft/ui/button"
 import { DockPrompt } from "@aicraft/session-ui/dock-prompt"
 import { Icon } from "@aicraft/ui/icon"
 import { useLanguage } from "@/runtime/i18n/language"
-
 const decodeToolInput = Schema.decodeUnknownOption(Schema.Record(Schema.String, Schema.Unknown))
-
 const isString = Schema.is(Schema.String)
-
 export function SessionPermissionDock(props: {
   request: PermissionRequest
   responding: boolean
   onDecide: (response: "once" | "always" | "reject") => void
 }) {
   const language = useLanguage()
-
   const toolDescription = () => {
     const key = `settings.permissions.tool.${props.request.action}.description`
     // SAFETY: an action without a curated description returns the key itself, which the check below detects.
     const value = language.t(key as Parameters<typeof language.t>[0])
-
     if (value === key) return ""
-
     return value
   }
-
   const input = () =>
     Option.match(decodeToolInput(props.request.metadata?.input), {
       onNone: () => [],
       onSome: (value) =>
         Object.entries(value).map(([key, item]) => `${key}: ${isString(item) ? item : JSON.stringify(item)}`),
     })
-
   return (
     <DockPrompt
       kind="permission"
@@ -47,20 +39,10 @@ export function SessionPermissionDock(props: {
       }
       footer={
         <div data-slot="permission-footer-actions">
-          <Button
-            variant="danger"
-            size="normal"
-            onClick={() => props.onDecide("reject")}
-            disabled={props.responding}
-          >
+          <Button variant="danger" size="normal" onClick={() => props.onDecide("reject")} disabled={props.responding}>
             {language.t("ui.permission.deny")}
           </Button>
-          <Button
-            variant="neutral"
-            size="normal"
-            onClick={() => props.onDecide("always")}
-            disabled={props.responding}
-          >
+          <Button variant="neutral" size="normal" onClick={() => props.onDecide("always")} disabled={props.responding}>
             {language.t("ui.permission.allowAlways")}
           </Button>
           <Button variant="submit" size="normal" onClick={() => props.onDecide("once")} disabled={props.responding}>
@@ -71,40 +53,42 @@ export function SessionPermissionDock(props: {
     >
       <div data-slot="permission-row">
         <span data-slot="permission-spacer" aria-hidden="true" />
-        <Show when={toolDescription()} fallback={<code data-slot="permission-action">{props.request.action}</code>}>
+        {toolDescription() ? (
           <div data-slot="permission-hint">{toolDescription()}</div>
-        </Show>
+        ) : (
+          <code data-slot="permission-action">{props.request.action}</code>
+        )}
       </div>
 
-      <Show when={props.request.message}>
-        {(message) => (
-          <div data-slot="permission-row">
-            <span data-slot="permission-spacer" aria-hidden="true" />
-            <div data-slot="permission-hint">{message()}</div>
-          </div>
-        )}
-      </Show>
+      {props.request.message && (
+        <div data-slot="permission-row">
+          <span data-slot="permission-spacer" aria-hidden="true" />
+          <div data-slot="permission-hint">{props.request.message}</div>
+        </div>
+      )}
 
-      <Show when={input().length > 0}>
+      {input().length > 0 && (
         <div data-slot="permission-row">
           <span data-slot="permission-spacer" aria-hidden="true" />
           {/* Scrolls rather than truncates: the user approves these arguments, so all of them must be reachable */}
           <div data-slot="permission-input" data-scrollable>
-            <For each={input()}>{(line) => <code class="text-text-weak break-all">{line}</code>}</For>
+            {input().map((line) => (
+              <code className="text-text-weak break-all">{line}</code>
+            ))}
           </div>
         </div>
-      </Show>
+      )}
 
-      <Show when={props.request.resources.length > 0}>
+      {props.request.resources.length > 0 && (
         <div data-slot="permission-row">
           <span data-slot="permission-spacer" aria-hidden="true" />
           <div data-slot="permission-patterns">
-            <For each={props.request.resources}>
-              {(pattern) => <code class="text-text-base break-all">{pattern}</code>}
-            </For>
+            {props.request.resources.map((pattern) => (
+              <code className="text-text-base break-all">{pattern}</code>
+            ))}
           </div>
         </div>
-      </Show>
+      )}
     </DockPrompt>
   )
 }

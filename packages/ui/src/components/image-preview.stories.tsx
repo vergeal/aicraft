@@ -1,9 +1,9 @@
+/** @jsxImportSource react */
 // @ts-nocheck
-import { onMount } from "solid-js"
+import { useEffect } from "react"
 import * as mod from "./image-preview"
 import { Button } from "@aicraft/ui/button"
 import { useDialog } from "../context/dialog"
-
 const docs = `### Overview
 Image preview content intended to render inside the dialog stack.
 
@@ -32,7 +32,6 @@ Use for full-size image inspection; keep images optimized.
 - Uses \`data-component="image-preview"\` and slot attributes.
 
 `
-
 export default {
   title: "UI/ImagePreview",
   id: "components-image-preview",
@@ -46,16 +45,12 @@ export default {
     },
   },
 }
-
 export const Basic = {
   render: () => {
     const dialog = useDialog()
     const src = "https://placehold.co/640x360/png"
-
     const open = () => dialog.show(() => <mod.ImagePreview src={src} alt="Preview" />)
-
     onMount(open)
-
     return (
       <Button variant="neutral" onClick={open}>
         Open image preview
@@ -69,11 +64,8 @@ export const Screenshot = {
   render: () => {
     const dialog = useDialog()
     const src = screenshot()
-
     const open = () => dialog.show(() => <mod.ImagePreview src={src} alt="Editor screenshot" />)
-
     onMount(open)
-
     return (
       <Button variant="neutral" onClick={open}>
         Open screenshot preview
@@ -87,21 +79,42 @@ export const FromMessage = {
   render: () => {
     const dialog = useDialog()
     const src = poster()
-
-    const open = (event: MouseEvent & { currentTarget: HTMLImageElement }) => {
+    const open = (
+      event: MouseEvent & {
+        currentTarget: HTMLImageElement
+      },
+    ) => {
       const origin = event.currentTarget
       dialog.show(() => <mod.ImagePreview src={src} alt={origin.alt} origin={origin} />)
     }
-
     return (
-      <div style={{ width: "640px", margin: "48px auto", display: "flex", "flex-direction": "column", gap: "16px" }}>
-        <div style={{ display: "flex", "justify-content": "flex-end" }}>
+      <div
+        style={{
+          width: "640px",
+          margin: "48px auto",
+          display: "flex",
+          "flex-direction": "column",
+          gap: "16px",
+        }}
+      >
+        <div
+          style={{
+            display: "flex",
+            "justify-content": "flex-end",
+          }}
+        >
           <img
             data-story-image="thumbnail"
             src={src}
             alt="Poster thumbnail"
             onClick={open}
-            style={{ width: "58px", height: "46px", "object-fit": "cover", "border-radius": "6px", cursor: "pointer" }}
+            style={{
+              width: "58px",
+              height: "46px",
+              "object-fit": "cover",
+              "border-radius": "6px",
+              cursor: "pointer",
+            }}
           />
         </div>
         <p>Here is the poster for the garden open day, with the new colours.</p>
@@ -110,7 +123,11 @@ export const FromMessage = {
           src={src}
           alt="Garden open day poster"
           onClick={open}
-          style={{ width: "100%", "border-radius": "8px", cursor: "zoom-in" }}
+          style={{
+            width: "100%",
+            "border-radius": "8px",
+            cursor: "zoom-in",
+          }}
         />
         <p>The hills use the brand greens, and the date sits on the sun.</p>
       </div>
@@ -123,13 +140,11 @@ export const FromVideo = {
   render: () => {
     const dialog = useDialog()
     let video
-
-    onMount(() => {
+    useEffect(() => {
       const canvas = document.createElement("canvas")
       canvas.width = 640
       canvas.height = 400
       const ctx = canvas.getContext("2d")
-
       const draw = (time) => {
         ctx.fillStyle = "#1f2a44"
         ctx.fillRect(0, 0, 640, 400)
@@ -139,17 +154,19 @@ export const FromVideo = {
         ctx.fill()
         requestAnimationFrame(draw)
       }
-
       requestAnimationFrame(draw)
       video.srcObject = canvas.captureStream(30)
-    })
-
+    }, [])
     const open = () => dialog.show(() => <mod.ImagePreview src="" alt="Orchard board tour" video={video} />)
-
     return (
       <div
         data-story-pane
-        style={{ width: "640px", margin: "48px auto", display: "flex", "justify-content": "center" }}
+        style={{
+          width: "640px",
+          margin: "48px auto",
+          display: "flex",
+          "justify-content": "center",
+        }}
       >
         <video
           ref={video}
@@ -159,7 +176,11 @@ export const FromVideo = {
           playsinline
           controls
           onDblClick={open}
-          style={{ width: "100%", "border-radius": "8px", background: "black" }}
+          style={{
+            width: "100%",
+            "border-radius": "8px",
+            background: "black",
+          }}
         />
       </div>
     )
@@ -189,7 +210,6 @@ function poster() {
     ctx.fillStyle = color
     ctx.beginPath()
     ctx.moveTo(0, 1000)
-
     for (let x = 0; x <= 1600; x += 20) ctx.lineTo(x, base - 70 * Math.sin(x / 260 + phase))
     ctx.lineTo(1600, 1000)
     ctx.fill()
@@ -203,17 +223,14 @@ function poster() {
   ctx.font = "800 64px -apple-system, system-ui, sans-serif"
   ctx.textAlign = "center"
   ctx.fillText("12.4", 1120, 382)
-
   return canvas.toDataURL("image/png")
 }
-
 function screenshot() {
   const canvas = document.createElement("canvas")
   canvas.width = 2880
   canvas.height = 1800
   const ctx = canvas.getContext("2d")
   ctx.scale(2, 2)
-
   ctx.fillStyle = "#1d1e22"
   ctx.fillRect(0, 0, 1440, 900)
   ctx.fillStyle = "#2a2b31"
@@ -229,7 +246,6 @@ function screenshot() {
   ctx.textAlign = "center"
   ctx.fillText("orchard.ts — lumen-garden", 720, 24)
   ctx.textAlign = "left"
-
   ctx.fillStyle = "#23242a"
   ctx.fillRect(0, 38, 240, 836)
   ctx.fillStyle = "#7d808a"
@@ -253,12 +269,10 @@ function screenshot() {
       ctx.fillStyle = "#33353d"
       ctx.fillRect(0, 76 + index * 24, 240, 24)
     }
-
     ctx.fillStyle = index === 1 ? "#e6e7eb" : "#a9abb3"
     ctx.font = "12px -apple-system, system-ui, sans-serif"
     ctx.fillText(name.trimStart(), 20 + (name.length - name.trimStart().length) * 6, 92 + index * 24)
   })
-
   const code = [
     [
       ["#c792ea", "import "],
@@ -329,7 +343,6 @@ function screenshot() {
     ],
     [["#e6e7eb", "}"]],
   ]
-
   ctx.font = "13px Menlo, ui-monospace, monospace"
   code.forEach((line, index) => {
     const y = 76 + index * 22
@@ -340,11 +353,9 @@ function screenshot() {
     line.reduce((x, [color, text]) => {
       ctx.fillStyle = color
       ctx.fillText(text, x, y)
-
       return x + ctx.measureText(text).width
     }, 320)
   })
-
   ctx.fillStyle = "#26272d"
   ctx.fillRect(1080, 38, 360, 836)
   ctx.fillStyle = "#e6e7eb"
@@ -370,12 +381,10 @@ function screenshot() {
     "Beds below their threshold are watered on the next tick.",
     "Valve 4 was serviced on 12 March; calibration offset +0.02.",
   ].forEach((text, index) => ctx.fillText(text, 1100, 330 + index * 11))
-
   ctx.fillStyle = "#3b5bdb"
   ctx.fillRect(0, 874, 1440, 26)
   ctx.fillStyle = "#ffffff"
   ctx.font = "11px -apple-system, system-ui, sans-serif"
   ctx.fillText("main  ·  0 problems  ·  Ln 6, Col 42  ·  UTF-8  ·  TypeScript", 12, 891)
-
   return canvas.toDataURL("image/png")
 }

@@ -1,35 +1,51 @@
+/** @jsxImportSource react */
 import { Button } from "@aicraft/ui/button"
-import { createStore } from "solid-js/store"
+import { createStore } from "@aicraft/ui/react"
 import { AnimatedCountList, type CountItem } from "./tool-count-summary"
 import { ToolStatusTitle } from "./tool-status-title"
-
 const text = {
   active: "Exploring",
   done: "Explored",
 } as const
-
 function ContextProgress() {
-  const [state, setState] = createStore({ reads: 2, searches: 1, lists: 0, active: true })
-
+  const [state, setState] = createStore({
+    reads: 2,
+    searches: 1,
+    lists: 0,
+    active: true,
+  })
   const items = (): CountItem[] => [
-    { key: "ui.messagePart.context.read", count: state.reads },
-    { key: "ui.messagePart.context.search", count: state.searches },
-    { key: "ui.messagePart.context.list", count: state.lists },
+    {
+      key: "ui.messagePart.context.read",
+      count: state.reads,
+    },
+    {
+      key: "ui.messagePart.context.search",
+      count: state.searches,
+    },
+    {
+      key: "ui.messagePart.context.list",
+      count: state.lists,
+    },
   ]
-
-  const reset = () => setState({ reads: 2, searches: 1, lists: 0, active: true })
-
+  const reset = () =>
+    setState({
+      reads: 2,
+      searches: 1,
+      lists: 0,
+      active: true,
+    })
   return (
-    <div class="flex max-w-[620px] flex-col gap-5 rounded-lg border border-border-weak-base bg-background-base p-5">
-      <span class="flex min-w-0 items-center gap-2 text-14-medium text-text-strong">
-        <span class="shrink-0">
+    <div className="flex max-w-[620px] flex-col gap-5 rounded-lg border border-border-weak-base bg-background-base p-5">
+      <span className="flex min-w-0 items-center gap-2 text-14-medium text-text-strong">
+        <span className="shrink-0">
           <ToolStatusTitle active={state.active} activeText={text.active} doneText={text.done} split={false} />
         </span>
-        <span class="min-w-0 truncate text-14-regular text-text-base">
+        <span className="min-w-0 truncate text-14-regular text-text-base">
           <AnimatedCountList items={items()} fallback="" />
         </span>
       </span>
-      <div class="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2">
         <Button size="small" variant="neutral" onClick={() => setState("reads", (value) => value + 1)}>
           Read file
         </Button>
@@ -49,7 +65,6 @@ function ContextProgress() {
     </div>
   )
 }
-
 export default {
   title: "AI Craft/Work/Context progress",
   id: "components-animated-count-list",
@@ -63,21 +78,28 @@ export default {
     },
   },
 }
-
 export const Exploring = {
   render: () => <ContextProgress />,
 }
-
 export const Completed = {
   render: () => (
-    <span class="flex items-center gap-2 text-14-medium text-text-strong">
+    <span className="flex items-center gap-2 text-14-medium text-text-strong">
       <ToolStatusTitle active={false} activeText={text.active} doneText={text.done} split={false} />
-      <span class="text-14-regular text-text-base">
+      <span className="text-14-regular text-text-base">
         <AnimatedCountList
           items={[
-            { key: "ui.messagePart.context.read", count: 5 },
-            { key: "ui.messagePart.context.search", count: 3 },
-            { key: "ui.messagePart.context.list", count: 1 },
+            {
+              key: "ui.messagePart.context.read",
+              count: 5,
+            },
+            {
+              key: "ui.messagePart.context.search",
+              count: 3,
+            },
+            {
+              key: "ui.messagePart.context.list",
+              count: 1,
+            },
           ]}
           fallback=""
         />

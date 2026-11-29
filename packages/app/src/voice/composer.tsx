@@ -1,11 +1,13 @@
+/** @jsxImportSource react */
 import { motionTuning } from "@aicraft/ui/motion-tuning"
 import { Button } from "@aicraft/ui/button"
 import { Icon } from "@aicraft/ui/icon"
 import { IconButton } from "@aicraft/ui/icon-button"
 import { Loader } from "@aicraft/ui/loader"
 import { Schema } from "effect"
-import { createEffect, For, onCleanup, onMount, Show, untrack, type ParentProps } from "solid-js"
-import { createStore } from "solid-js/store"
+import { useEffect } from "react"
+import { ParentProps } from "@aicraft/ui/react"
+import { createStore } from "@aicraft/ui/react"
 import type { SessionInfo } from "@aicraft/client/promise"
 import { useServer } from "@/runtime/server/current"
 import { useLanguage } from "@/runtime/i18n/language"
@@ -14,8 +16,6 @@ import { Persist, persisted } from "@/runtime/persistence/storage"
 import { Persistence } from "@/runtime/persistence/schema"
 import en from "@/runtime/i18n/en"
 import { useVoice } from "./context"
-import "./voice.css"
-
 const toggle = motionTuning.toggle("voice.calls", {
   label: en["experiment.voiceCalls"],
   group: "Voice",
@@ -31,42 +31,44 @@ const PanelState = Persistence.struct({
   y: Schema.Number,
   expanded: Schema.Boolean,
 })
-
-export function VoiceComposer(props: ParentProps<{ session: SessionInfo | undefined }>) {
+export function VoiceComposer(
+  props: ParentProps<{
+    session: SessionInfo | undefined
+  }>,
+) {
   const voice = useVoice()
   const server = useServer()
   const language = useLanguage()
   const platform = usePlatform()
-  const [state, setState] = createStore({ enabled: toggle() })
-  onCleanup(motionTuning.subscribe(() => setState("enabled", toggle())))
-
+  const [state, setState] = createStore({
+    enabled: toggle(),
+  })
+  useEffect(() => {
+    return motionTuning.subscribe(() => setState("enabled", toggle()))
+  }, [])
   const enabled = () =>
     platform.platform === "desktop" && import.meta.env.VITE_AICRAFT_CHANNEL !== "prod" && state.enabled
-
-  createEffect(() => {
+  useEffect(() => {
     const session = props.session
-
     if (session) voice.syncSession(server.key, session)
-  })
-
+  }, [])
   return (
     <>
       {props.children}
-      <Show when={enabled() && props.session && voice.view().canStart}>
-        <div class="voice-call-action">
+      {enabled() && props.session && voice.view().canStart && (
+        <div className="voice-call-action">
           <Button
             size="small"
             variant="ghost"
             onClick={() => {
               const session = props.session
-
               if (session) voice.start(server.key, server.ctx, session)
             }}
           >
             {language.t("voice.call")}
           </Button>
         </div>
-      </Show>
+      )}
     </>
   )
 }
@@ -74,19 +76,12 @@ export function VoiceComposer(props: ParentProps<{ session: SessionInfo | undefi
 /** The call's floating panel. It sits beside the composer, never replaces it, and can be dragged anywhere. */
 export function VoiceOverlay() {
   const voice = useVoice()
-
-  return (
-    <Show when={voice.view().panelOpen}>
-      <VoicePanel />
-    </Show>
-  )
+  return voice.view().panelOpen && <VoicePanel />
 }
-
 function VoicePanel() {
   const voice = useVoice()
   const language = useLanguage()
   let panel!: HTMLElement
-
   const [position, setPosition, , ready] = persisted(Persist.global("voice.panel"), PanelState, {
     x: 0,
     y: 0,
@@ -96,13 +91,11 @@ function VoicePanel() {
   // How far the panel can move while staying inside the window, read once per drag rather than every frame.
   const bounds = () => {
     const rect = panel.getBoundingClientRect()
-
     return {
       x: [position.x - rect.left, position.x + window.innerWidth - rect.right],
       y: [position.y - rect.top, position.y + window.innerHeight - rect.bottom],
     }
   }
-
   const clamp = (limits: ReturnType<typeof bounds>, x: number, y: number) => ({
     x: Math.min(Math.max(x, limits.x[0]), Math.max(limits.x[0], limits.x[1])),
     y: Math.min(Math.max(y, limits.y[0]), Math.max(limits.y[0], limits.y[1])),
@@ -112,10 +105,8 @@ function VoicePanel() {
   const settle = () => {
     if (!ready()) return
     const next = clamp(bounds(), position.x, position.y)
-
     if (next.x !== position.x || next.y !== position.y) setPosition(next)
   }
-
   const grab = (event: PointerEvent) => {
     if (
       event.button !== 0 ||
@@ -126,61 +117,68 @@ function VoicePanel() {
       return
     event.preventDefault()
     const limits = bounds()
-    const start = { x: event.clientX - position.x, y: event.clientY - position.y }
+    const start = {
+      x: event.clientX - position.x,
+      y: event.clientY - position.y,
+    }
     panel.setPointerCapture(event.pointerId)
-
     const move = (moved: PointerEvent) => setPosition(clamp(limits, moved.clientX - start.x, moved.clientY - start.y))
-
     const drop = () => {
       panel.removeEventListener("pointermove", move)
       panel.removeEventListener("pointerup", drop)
       panel.removeEventListener("pointercancel", drop)
       panel.removeEventListener("lostpointercapture", drop)
     }
-
     panel.addEventListener("pointermove", move)
     panel.addEventListener("pointerup", drop)
     panel.addEventListener("pointercancel", drop)
     panel.addEventListener("lostpointercapture", drop)
   }
-
-  onMount(() => {
+  useEffect(() => {
     const observer = new ResizeObserver(settle)
     observer.observe(panel)
     window.addEventListener("resize", settle)
-    onCleanup(() => {
-      observer.disconnect()
-      window.removeEventListener("resize", settle)
-    })
-  })
+    useEffect(() => {
+      return () => {
+        observer.disconnect()
+        window.removeEventListener("resize", settle)
+      }
+    }, [])
+  }, [])
 
   // A saved position from a larger window is pulled back on screen once storage has loaded.
-  createEffect(() => {
-    if (ready()) untrack(settle)
-  })
-
+  useEffect(() => {
+    if (ready()) settle
+  }, [])
   const speaker = (value: "user" | "assistant") => language.t(value === "user" ? "voice.you" : "voice.assistant")
-
   return (
     <section
       ref={panel}
-      class="voice-panel"
+      className="voice-panel"
       aria-label={language.t("voice.panel")}
-      style={{ transform: `translate(${position.x}px, ${position.y}px)` }}
+      style={{
+        transform: `translate(${position.x}px, ${position.y}px)`,
+      }}
       onPointerDown={grab}
       // Pointer presses never move focus, so typing in the composer carries on while the call is controlled.
       onMouseDown={(event) => {
         if (!onScrollbar(event)) event.preventDefault()
       }}
     >
-      <div class="voice-controls">
-        <meter class="voice-level" min={0} max={1} value={voice.view().level} aria-label={language.t("voice.level")} />
-        <span class="voice-title">{voice.view().title}</span>
-        <Show when={voice.view().canRejoin}>
+      <div className="voice-controls">
+        <meter
+          className="voice-level"
+          min={0}
+          max={1}
+          value={voice.view().level}
+          aria-label={language.t("voice.level")}
+        />
+        <span className="voice-title">{voice.view().title}</span>
+        {voice.view().canRejoin && (
           <Button size="small" variant="outline" onClick={voice.rejoin}>
             {language.t("voice.rejoin")}
           </Button>
-        </Show>
+        )}
         <Button
           size="small"
           variant="ghost"
@@ -203,41 +201,32 @@ function VoicePanel() {
           onClick={() => setPosition("expanded", !position.expanded)}
         />
       </div>
-      <Show when={voice.view().connecting}>
-        <p class="voice-status" role="status">
-          <Loader class="size-3.5 shrink-0" />
+      {voice.view().connecting && (
+        <p className="voice-status" role="status">
+          <Loader className="size-3.5 shrink-0" />
           {language.t("voice.connecting")}
         </p>
-      </Show>
-      <Show when={voice.view().failure}>
-        {(failure) => (
-          <p class="voice-status" role="alert">
-            {language.t(`voice.failure.${failure()}`)}
-          </p>
-        )}
-      </Show>
-      <Show
-        when={position.expanded}
-        fallback={
-          <Show when={voice.view().latestCaption}>
-            {(latest) => (
-              <p class="voice-caption voice-latest">
-                <span>{speaker(latest().speaker)}</span> {latest().text}
-              </p>
-            )}
-          </Show>
-        }
-      >
-        <div class="voice-captions" data-scrollable>
-          <For each={voice.view().captions}>
-            {(caption) => (
-              <p class="voice-caption">
-                <span>{speaker(caption.speaker)}</span> {caption.text}
-              </p>
-            )}
-          </For>
+      )}
+      {voice.view().failure && (
+        <p className="voice-status" role="alert">
+          {language.t(`voice.failure.${voice.view().failure}`)}
+        </p>
+      )}
+      {position.expanded ? (
+        <div className="voice-captions" data-scrollable>
+          {voice.view().captions.map((caption) => (
+            <p className="voice-caption">
+              <span>{speaker(caption.speaker)}</span> {caption.text}
+            </p>
+          ))}
         </div>
-      </Show>
+      ) : (
+        voice.view().latestCaption && (
+          <p className="voice-caption voice-latest">
+            <span>{speaker(voice.view().latestCaption.speaker)}</span> {voice.view().latestCaption.text}
+          </p>
+        )
+      )}
     </section>
   )
 }
@@ -245,7 +234,6 @@ function VoicePanel() {
 // A press on a scroll container's own scrollbar lands outside its client box; it scrolls rather than drags.
 function onScrollbar(event: MouseEvent) {
   const target = event.target
-
   return (
     target instanceof HTMLElement &&
     target.hasAttribute("data-scrollable") &&

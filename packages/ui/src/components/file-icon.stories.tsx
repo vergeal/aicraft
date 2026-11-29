@@ -1,8 +1,8 @@
+/** @jsxImportSource react */
 // @ts-nocheck
-import { For } from "solid-js"
+
 import * as mod from "./file-icon"
 import { create } from "../storybook/scaffold"
-
 const docs = `### Overview
 File and folder icon renderer based on file name and extension.
 
@@ -25,16 +25,17 @@ Use in file trees and lists.
 - Uses \`data-component="file-icon"\` and sprite-based styling.
 
 `
-
 const story = create({
   title: "UI/FileIcon",
   mod,
   args: {
-    node: { path: "package.json", type: "file" },
+    node: {
+      path: "package.json",
+      type: "file",
+    },
     mono: true,
   },
 })
-
 export default {
   title: "UI/FileIcon",
   id: "components-file-icon",
@@ -48,33 +49,65 @@ export default {
     },
   },
 }
-
 export const Basic = story.Basic
-
 export const Folder = {
   args: {
-    node: { path: "src", type: "directory" },
+    node: {
+      path: "src",
+      type: "directory",
+    },
     expanded: true,
     mono: false,
   },
 }
-
 export const Samples = {
   render: () => {
     const items = [
-      { path: "README.md", type: "file" },
-      { path: "package.json", type: "file" },
-      { path: "tsconfig.json", type: "file" },
-      { path: "index.ts", type: "file" },
-      { path: "styles.css", type: "file" },
-      { path: "logo.svg", type: "file" },
-      { path: "photo.png", type: "file" },
-      { path: "Dockerfile", type: "file" },
-      { path: ".env", type: "file" },
-      { path: "src", type: "directory" },
-      { path: "public", type: "directory" },
+      {
+        path: "README.md",
+        type: "file",
+      },
+      {
+        path: "package.json",
+        type: "file",
+      },
+      {
+        path: "tsconfig.json",
+        type: "file",
+      },
+      {
+        path: "index.ts",
+        type: "file",
+      },
+      {
+        path: "styles.css",
+        type: "file",
+      },
+      {
+        path: "logo.svg",
+        type: "file",
+      },
+      {
+        path: "photo.png",
+        type: "file",
+      },
+      {
+        path: "Dockerfile",
+        type: "file",
+      },
+      {
+        path: ".env",
+        type: "file",
+      },
+      {
+        path: "src",
+        type: "directory",
+      },
+      {
+        path: "public",
+        type: "directory",
+      },
     ] as const
-
     return (
       <div
         style={{
@@ -83,14 +116,31 @@ export const Samples = {
           "grid-template-columns": "repeat(auto-fill, minmax(120px, 1fr))",
         }}
       >
-        <For each={items}>
-          {(node) => (
-            <div style={{ display: "flex", gap: "8px", "align-items": "center" }}>
-              <mod.FileIcon node={{ path: node.path, type: node.type }} mono={false} />
-              <div style={{ "font-size": "12px", color: "var(--text-weak)" }}>{node.path}</div>
+        {items.map((node) => (
+          <div
+            style={{
+              display: "flex",
+              gap: "8px",
+              "align-items": "center",
+            }}
+          >
+            <mod.FileIcon
+              node={{
+                path: node.path,
+                type: node.type,
+              }}
+              mono={false}
+            />
+            <div
+              style={{
+                "font-size": "12px",
+                color: "var(--text-weak)",
+              }}
+            >
+              {node.path}
             </div>
-          )}
-        </For>
+          </div>
+        ))}
       </div>
     )
   },

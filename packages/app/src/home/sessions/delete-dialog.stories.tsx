@@ -1,18 +1,16 @@
+/** @jsxImportSource react */
 import { Button } from "@aicraft/ui/button"
 import { useDialog } from "@aicraft/ui/context/dialog"
 import { Dialog, DialogFooter, DialogHeader, DialogTitleGroup } from "@aicraft/ui/dialog"
-import { onMount } from "solid-js"
-import { createStore } from "solid-js/store"
+import { createStore } from "@aicraft/ui/react"
 import { useLanguage } from "@/runtime/i18n/language"
 import { sessionTitle } from "@/session/title"
-
 function DeleteSessionStory(props: { sessionTitle?: string }) {
   const dialog = useDialog()
-
   const language = useLanguage()
-
-  const [store, setStore] = createStore({ status: "Session active" })
-
+  const [store, setStore] = createStore({
+    status: "Session active",
+  })
   const open = () =>
     void dialog.show(() => (
       <Dialog fit>
@@ -25,7 +23,7 @@ function DeleteSessionStory(props: { sessionTitle?: string }) {
           />
         </DialogHeader>
         <DialogFooter>
-          <Button variant="neutral" autofocus onClick={() => dialog.close()}>
+          <Button variant="neutral" autoFocus onClick={() => dialog.close()}>
             {language.t("common.cancel")}
           </Button>
           <Button
@@ -40,11 +38,9 @@ function DeleteSessionStory(props: { sessionTitle?: string }) {
         </DialogFooter>
       </Dialog>
     ))
-
   onMount(open)
-
   return (
-    <div class="flex flex-col items-start gap-3">
+    <div className="flex flex-col items-start gap-3">
       <Button variant="neutral" onClick={open}>
         Open delete session dialog
       </Button>
@@ -52,16 +48,13 @@ function DeleteSessionStory(props: { sessionTitle?: string }) {
     </div>
   )
 }
-
 export default {
   title: "App/Dialogs/Delete Session",
   id: "app-dialog-delete-session",
 }
-
 export const Default = {
   render: () => <DeleteSessionStory sessionTitle="Refactor the dialog primitives" />,
 }
-
 export const Untitled = {
   render: () => <DeleteSessionStory />,
 }

@@ -1,4 +1,5 @@
-import { createEffect, createMemo, createResource, createSignal, onCleanup } from "solid-js"
+/** @jsxImportSource react */
+import { useEffect, useMemo } from "react"
 import type { PluginOptions } from "@aicraft/aix/gui"
 import type { Bridge, BridgePluginGui, BridgePluginGuis, Entry } from "@aicraft/aix/gui/host"
 import type { AicraftClient } from "@aicraft/client/promise"
@@ -36,68 +37,68 @@ export function PluginGuiLoader(props: {
   onChange: (plugins: readonly PluginGui[], reserved: readonly string[]) => void
 }) {
   const global = useGlobal()
-
-  const controller = createMemo(() => {
+  const controller = useMemo(() => {
     const conn = global.servers.list().find(ServerConnection.builtin)
-
     return conn ? global.serverCtx(ServerConnection.key(conn)) : undefined
-  })
+  }, [])
 
   // One evaluation per plugin revision, so an unchanged plugin keeps its definition and the host does not reload it.
   const cache = new Map<string, Loaded>()
   const [guis, setGuis] = createSignal<BridgePluginGuis>()
-
-  onCleanup(
-    props.bridge.on((message) => {
-      if (message.type === "pluginGuis") setGuis({ plugins: message.plugins, reserved: message.reserved })
-    }),
-  )
+  useEffect(() => {
+    return props.bridge.on((message) => {
+      if (message.type === "pluginGuis")
+        setGuis({
+          plugins: message.plugins,
+          reserved: message.reserved,
+        })
+    })
+  }, [])
   // A change main pushed while this request was in flight is newer than its reply.
   void props.bridge.pluginGuis().then(
     (initial) => setGuis((current) => current ?? initial),
     () => undefined,
   )
-
   const [found] = createResource(guis, async (input) => {
     const plugins = await Promise.all(input.plugins.map((plugin) => load(plugin, cache)))
     const ids = new Set(plugins.map((plugin) => plugin.id))
     cache.forEach((_, id) => {
       if (!ids.has(id)) cache.delete(id)
     })
-
-    return { plugins, reserved: input.reserved }
+    return {
+      plugins,
+      reserved: input.reserved,
+    }
   })
 
   // Syncs the loaded plugins out to the plugin host.
-  createEffect(() => {
+  useEffect(() => {
     const latest = found.latest
-
     if (!latest) return
     // The server that runs the plugin, read each time: it is a new client after that server restarts.
-    const client = () => controller()?.sdk.api
+    const client = () => controller?.sdk.api
     props.onChange(
-      latest.plugins.map((plugin) => ({ definition: plugin.definition, options: plugin.options, client })),
+      latest.plugins.map((plugin) => ({
+        definition: plugin.definition,
+        options: plugin.options,
+        client,
+      })),
       latest.reserved,
     )
-  })
-
+  }, [controller])
   return null
 }
 
 /** Evaluates a plugin's bundle when its revision is new to this window. */
 async function load(plugin: BridgePluginGui, cache: Map<string, Loaded>): Promise<Loaded> {
   const cached = cache.get(plugin.id)
-
   if (cached?.revision === plugin.revision) return cached
-
   const next = {
     id: plugin.id,
     revision: plugin.revision,
     options: plugin.options,
     definition: await pluginDefinition(plugin.id, plugin.code),
   }
-
   cache.set(plugin.id, next)
-
   return next
 }

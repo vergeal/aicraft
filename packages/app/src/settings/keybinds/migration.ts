@@ -1,4 +1,5 @@
-import { batch, createEffect, untrack } from "solid-js"
+/** @jsxImportSource react */
+import { useEffect } from "react"
 import { Predicate } from "effect"
 import type { useSettings } from "@/settings/model"
 
@@ -21,22 +22,19 @@ export const keybindRenames = {
 
 /** Moves renamed overrides once settings load. An override already stored under the new id wins. */
 export function migrateKeybinds(settings: Pick<ReturnType<typeof useSettings>, "ready" | "keybinds">) {
-  const state = { done: false }
-
-  createEffect(() => {
+  const state = {
+    done: false,
+  }
+  useEffect(() => {
     if (state.done || !settings.ready()) return
     state.done = true
-    untrack(() =>
-      batch(() =>
+    ;(() =>
+      (() =>
         Object.entries(keybindRenames).forEach(([from, to]) => {
           const value = settings.keybinds.get(from)
-
           if (!Predicate.isString(value)) return
-
           if (settings.keybinds.get(to) === undefined) settings.keybinds.set(to, value)
           settings.keybinds.reset(from)
-        }),
-      ),
-    )
-  })
+        }))())()
+  }, [])
 }

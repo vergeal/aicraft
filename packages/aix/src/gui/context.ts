@@ -1,4 +1,5 @@
-import type { Accessor } from "solid-js"
+/** @jsxImportSource react */
+import { Accessor } from "@aicraft/ui/react"
 import type {
   BaseContext,
   App,
@@ -309,7 +310,6 @@ export interface Context extends BaseContext {
    */
   readonly workspaces: Workspaces
 }
-
 type Handle<S> =
   S extends StoreDeclaration<infer Schema, infer Scope>
     ? Scope extends "global"

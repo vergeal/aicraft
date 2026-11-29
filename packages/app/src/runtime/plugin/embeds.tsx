@@ -1,14 +1,11 @@
-import { createEffect, on, onCleanup, Show } from "solid-js"
-import { createStore } from "solid-js/store"
-import { createEventListener } from "@solid-primitives/event-listener"
-import { createResizeObserver } from "@solid-primitives/resize-observer"
+/** @jsxImportSource react */
+import { useEffect } from "react"
+import { createStore } from "@aicraft/ui/react"
 import { prefersReducedMotion } from "@aicraft/ui/motion"
 import type { EmbedProps, Embeds } from "@aicraft/aix/gui"
 import type { Bridge } from "@aicraft/aix/gui/host"
-
 const geometry =
   /^(inset|left|right|top|bottom|translate|transform|scale|rotate|margin|padding|flex|grid|gap|row-gap|column-gap)|(^|-)(width|height)$/
-
 type Input = {
   readonly bridge: Bridge | undefined
   readonly zoom: () => number
@@ -36,18 +33,27 @@ export function createEmbeds(input: Input): Embeds {
       const bridge = input.bridge
 
       // Without the desktop bridge there is no embed; the box still renders its children.
-      if (!bridge) return <div class={props.class}>{props.children}</div>
-
+      if (!bridge) return <div className={props.class}>{props.children}</div>
       return <EmbedView {...props} input={input} bridge={bridge} />
     },
     capture: (id) => input.bridge?.capture(id) ?? Promise.resolve(undefined),
   }
 }
-
-function EmbedView(props: EmbedProps & { input: Input; bridge: Bridge }) {
+function EmbedView(
+  props: EmbedProps & {
+    input: Input
+    bridge: Bridge
+  },
+) {
   const [store, setStore] = createStore<{
     visible: boolean
-    snapshot: { id: string; url: string; presented: boolean } | undefined
+    snapshot:
+      | {
+          id: string
+          url: string
+          presented: boolean
+        }
+      | undefined
     still: Still | undefined
     flying: boolean
   }>({
@@ -58,7 +64,6 @@ function EmbedView(props: EmbedProps & { input: Input; bridge: Bridge }) {
     still: undefined,
     flying: false,
   })
-
   let element: HTMLDivElement | undefined
   let frame: number | undefined
   let layout: string | undefined
@@ -79,7 +84,9 @@ function EmbedView(props: EmbedProps & { input: Input; bridge: Bridge }) {
   let focused = document.hasFocus()
   const canvas = document.createElement("canvas")
   canvas.width = canvas.height = 1
-  const paint = canvas.getContext("2d", { willReadFrequently: true })
+  const paint = canvas.getContext("2d", {
+    willReadFrequently: true,
+  })
 
   // Let the browser resolve colors, including custom themes using color formats
   // that Electron's color parser cannot read.
@@ -89,10 +96,8 @@ function EmbedView(props: EmbedProps & { input: Input; bridge: Bridge }) {
     paint.fillStyle = color
     paint.fillRect(0, 0, 1, 1)
     const data = paint.getImageData(0, 0, 1, 1).data
-
     return [data[0], data[1], data[2], data[3]] as const
   }
-
   const hide = () => {
     if (placed) props.bridge.embed(placed)
     placed = undefined
@@ -110,10 +115,11 @@ function EmbedView(props: EmbedProps & { input: Input; bridge: Bridge }) {
       if (onscreen && !props.input.moving() && !prefersReducedMotion() && focused) take()
     }, delay)
   }
-
   const take = () => {
-    const placement = onscreen && { ...onscreen, page: props.page }
-
+    const placement = onscreen && {
+      ...onscreen,
+      page: props.page,
+    }
     if (!placement || stilling === placement.id) return
     stilling = placement.id
     void props.bridge
@@ -124,20 +130,20 @@ function EmbedView(props: EmbedProps & { input: Input; bridge: Bridge }) {
         const unchanged = !!data && store.still?.id === placement.id && data.length === bytes
         bytes = data?.length ?? 0
         pause = unchanged ? Math.min(pause * 2, 60_000) : 3000
-
         if (unchanged) {
           if (stilling === placement.id) stilling = undefined
-
           if (onscreen?.id === placement.id) warm(pause)
-
           return
         }
-
-        const url = data ? URL.createObjectURL(new Blob([new Uint8Array(data)], { type: "image/jpeg" })) : undefined
+        const url = data
+          ? URL.createObjectURL(
+              new Blob([new Uint8Array(data)], {
+                type: "image/jpeg",
+              }),
+            )
+          : undefined
         const image = new Image()
-
         if (url) image.src = url
-
         const ready =
           !!url &&
           (await image
@@ -147,17 +153,12 @@ function EmbedView(props: EmbedProps & { input: Input; bridge: Bridge }) {
 
         // Another embed took the box, or the view was disposed, while this one captured.
         const current = stilling === placement.id
-
         if (current) stilling = undefined
-
         if (!url || !ready || !current || props.id !== placement.id || props.page !== placement.page) {
           if (url) URL.revokeObjectURL(url)
-
           if (current && onscreen?.id === placement.id) warm(pause)
-
           return
         }
-
         const previous = store.still?.url
         image.alt = ""
         image.draggable = false
@@ -168,17 +169,17 @@ function EmbedView(props: EmbedProps & { input: Input; bridge: Bridge }) {
           width: `${placement.width}px`,
           height: `${placement.height}px`,
         })
-        setStore("still", { ...placement, url, image })
-
+        setStore("still", {
+          ...placement,
+          url,
+          image,
+        })
         if (previous) URL.revokeObjectURL(previous)
-
         if (onscreen?.id === placement.id) warm(pause)
       })
   }
-
   const fly = (moving: boolean) => {
     clearTimeout(landing)
-
     if (moving) return setStore("flying", true)
 
     // A panel that landed closed is gone; one that landed open keeps the still under its view until the view paints.
@@ -191,10 +192,8 @@ function EmbedView(props: EmbedProps & { input: Input; bridge: Bridge }) {
   const covered = (rect: DOMRect) =>
     Array.from(document.querySelectorAll('[data-popper-positioner]:not(:has([role="tooltip"]))')).some((el) => {
       const r = el.getBoundingClientRect()
-
       return r.width > 0 && r.left < rect.right && r.right > rect.left && r.top < rect.bottom && r.bottom > rect.top
     })
-
   const replaceSnapshot = (next?: { id: string; url: string; presented: boolean }) => {
     if (store.snapshot?.url) URL.revokeObjectURL(store.snapshot.url)
     setStore("snapshot", next)
@@ -205,35 +204,39 @@ function EmbedView(props: EmbedProps & { input: Input; bridge: Bridge }) {
   const freeze = (id: string) => {
     clearTimeout(release)
     release = undefined
-
     if (store.snapshot?.id === id || capturing === id) return
     capturing = id
     void props.bridge
       .capture(id)
       .catch(() => undefined)
       .then(async (data) => {
-        const url = data ? URL.createObjectURL(new Blob([new Uint8Array(data)], { type: "image/jpeg" })) : ""
+        const url = data
+          ? URL.createObjectURL(
+              new Blob([new Uint8Array(data)], {
+                type: "image/jpeg",
+              }),
+            )
+          : ""
         const image = new Image()
-
         if (url) image.src = url
-
         const decoded =
           !!url &&
           (await image
             .decode()
             .then(() => true)
             .catch(() => false))
-
         if (capturing !== id) {
           if (url) URL.revokeObjectURL(url)
-
           return
         }
-
         capturing = undefined
         // A failed capture still hides the embed; the box shows its background as before. A still that
         // cannot decode never paints, so Element Timing would never report it.
-        replaceSnapshot({ id, url, presented: !decoded })
+        replaceSnapshot({
+          id,
+          url,
+          presented: !decoded,
+        })
         schedule()
       })
   }
@@ -242,20 +245,19 @@ function EmbedView(props: EmbedProps & { input: Input; bridge: Bridge }) {
   // enters the DOM, so wait for Element Timing to report the frame that presents it.
   const presentation = new PerformanceObserver((list) => {
     const snapshot = store.snapshot
-
     if (!snapshot || snapshot.presented) return
-
     if (!list.getEntries().some((entry) => "url" in entry && entry.url === snapshot.url)) return
     setStore("snapshot", "presented", true)
     schedule()
   })
-
-  presentation.observe({ type: "element" })
-  onCleanup(() => presentation.disconnect())
-
+  presentation.observe({
+    type: "element",
+  })
+  useEffect(() => {
+    return () => presentation.disconnect()
+  }, [])
   const thaw = () => {
     capturing = undefined
-
     if (!store.snapshot || release !== undefined) return
     // Keep the still under the native view until the view has painted again.
     release = setTimeout(() => {
@@ -263,11 +265,9 @@ function EmbedView(props: EmbedProps & { input: Input; bridge: Bridge }) {
       replaceSnapshot()
     }, 150)
   }
-
   const measure = () => {
     if (!element) return
     const id = props.id
-
     if (!id) return hide()
     const rect = element.getBoundingClientRect()
     const zoom = props.input.zoom()
@@ -279,9 +279,7 @@ function EmbedView(props: EmbedProps & { input: Input; bridge: Bridge }) {
     // A dialog's scrim covers the box like floating content does, so it dims a still of the page
     // instead of a blank box, and the page does not blink out and back as the dialog opens and closes.
     const cover = !!props.frozen || props.input.dialog() || covered(rect)
-
     if (shown && cover) freeze(id)
-
     if (!cover) thaw()
     const visible = shown && !(cover && store.snapshot?.id === id && store.snapshot.presented)
 
@@ -289,18 +287,16 @@ function EmbedView(props: EmbedProps & { input: Input; bridge: Bridge }) {
     const color =
       props.background ??
       getComputedStyle(element.closest(".bg-v2-background-bg-deep") ?? document.documentElement).backgroundColor
-
     const ring = props.radius ? cardRing(element) : undefined
-    const viewport = { width: Math.round(window.innerWidth * zoom), height: Math.round(window.innerHeight * zoom) }
-
+    const viewport = {
+      width: Math.round(window.innerWidth * zoom),
+      height: Math.round(window.innerHeight * zoom),
+    }
     const next = `${id}:${visible}:${left}:${top}:${right}:${bottom}:${viewport.width}:${viewport.height}:${color}:${ring?.color}:${ring?.width}:${window.devicePixelRatio}`
-
     if (next === layout) return
     layout = next
-
     const background = resolve(color)
     const border = ring && resolve(ring.color)
-
     if (placed !== id) hide()
     placed = id
     // The still lines up with the view's device-pixel-rounded bounds, so swapping one for the other moves nothing.
@@ -313,51 +309,60 @@ function EmbedView(props: EmbedProps & { input: Input; bridge: Bridge }) {
           height: Math.max(0, bottom - top) / zoom,
         }
       : undefined
-
     if (onscreen) warm(600)
     else clearTimeout(warming)
-
     const box = {
       visible,
-      bounds: { x: left, y: top, width: Math.max(0, right - left), height: Math.max(0, bottom - top) },
+      bounds: {
+        x: left,
+        y: top,
+        width: Math.max(0, right - left),
+        height: Math.max(0, bottom - top),
+      },
       viewport,
       radius: Math.round((props.radius ?? 0) * zoom),
     }
-
-    const backed = background ? { ...box, background } : box
-
+    const backed = background
+      ? {
+          ...box,
+          background,
+        }
+      : box
     props.bridge.embed(
       id,
-      ring && border && border[3] > 0 ? { ...backed, border: { color: border, width: ring.width * zoom } } : backed,
+      ring && border && border[3] > 0
+        ? {
+            ...backed,
+            border: {
+              color: border,
+              width: ring.width * zoom,
+            },
+          }
+        : backed,
     )
   }
-
   const tick = () => {
     frame = undefined
     measure()
-
     if (performance.now() < until) frame = requestAnimationFrame(tick)
   }
-
   const schedule = (duration = 0) => {
     until = Math.max(until, performance.now() + duration)
-
     if (frame === undefined) frame = requestAnimationFrame(tick)
   }
 
   // A flight paints the still in the view's place. One that starts with the view on screen, like a close, first asks
   // for a fresh still, before the effect below hides the view; one that opens the pane shows the last still.
-  createEffect(
+  useEffect(
     on([props.input.moving, () => props.visible], ([moving]) => {
       if (!moving) return fly(false)
-
       if (store.flying || (!onscreen && !props.visible)) return
       take()
       fly(true)
     }),
   )
   // A navigation or reload makes the kept still another page's.
-  createEffect(
+  useEffect(
     on(
       () => props.page,
       () => {
@@ -365,13 +370,14 @@ function EmbedView(props: EmbedProps & { input: Input; bridge: Bridge }) {
         setStore("still", undefined)
         bytes = 0
         pause = 3000
-
         if (onscreen) warm(600)
       },
-      { defer: true },
+      {
+        defer: true,
+      },
     ),
   )
-  createEffect(
+  useEffect(
     on(
       [
         props.input.zoom,
@@ -407,55 +413,62 @@ function EmbedView(props: EmbedProps & { input: Input; bridge: Bridge }) {
   // Floating content portals directly into <body>; keep measuring briefly so
   // the positioner has settled before the overlap check runs.
   const portals = new MutationObserver(() => schedule(300))
-  portals.observe(document.body, { childList: true })
-  onCleanup(() => portals.disconnect())
+  portals.observe(document.body, {
+    childList: true,
+  })
+  useEffect(() => {
+    return () => portals.disconnect()
+  }, [])
   const appearance = new MutationObserver(() => schedule(300))
-  appearance.observe(document.documentElement, { attributes: true, attributeFilter: ["style", "data-theme"] })
-  onCleanup(() => appearance.disconnect())
+  appearance.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["style", "data-theme"],
+  })
+  useEffect(() => {
+    return () => appearance.disconnect()
+  }, [])
   createEventListener(window.matchMedia("(prefers-color-scheme: dark)"), "change", () => schedule(300))
   createEventListener(document, "visibilitychange", () => setStore("visible", document.visibilityState === "visible"))
 
   // Stills pause while the window is in the background; the page may have moved on since the last one.
   const refocus = (next: boolean) => {
     focused = next
-
     if (focused) warm(0)
   }
-
   createEventListener(window, "focus", () => refocus(true))
-  onCleanup(
-    props.bridge.on((message) => {
+  useEffect(() => {
+    return props.bridge.on((message) => {
       if (message.type === "focus") refocus(message.focused)
-    }),
-  )
-  onCleanup(() => {
-    if (frame !== undefined) cancelAnimationFrame(frame)
-    clearTimeout(release)
-    clearTimeout(landing)
-    capturing = undefined
-    stilling = undefined
-    replaceSnapshot()
-
-    if (store.still) URL.revokeObjectURL(store.still.url)
-    hide()
-  })
-
+    })
+  }, [])
+  useEffect(() => {
+    return () => {
+      if (frame !== undefined) cancelAnimationFrame(frame)
+      clearTimeout(release)
+      clearTimeout(landing)
+      capturing = undefined
+      stilling = undefined
+      replaceSnapshot()
+      if (store.still) URL.revokeObjectURL(store.still.url)
+      hide()
+    }
+  }, [])
   return (
-    <div ref={element} class={props.class}>
-      <Show when={store.flying && store.still?.id === props.id && store.still?.page === props.page && store.still}>
-        {(still) => <div class="absolute inset-0 overflow-hidden pointer-events-none">{still().image}</div>}
-      </Show>
-      <Show when={store.snapshot?.id === props.id && props.visible && store.snapshot?.url}>
-        {(url) => (
-          <img
-            src={url()}
-            alt=""
-            elementtiming="embed-snapshot"
-            draggable={false}
-            class="absolute inset-0 size-full pointer-events-none select-none"
-          />
-        )}
-      </Show>
+    <div ref={element} className={props.class}>
+      {store.flying && store.still?.id === props.id && store.still?.page === props.page && store.still && (
+        <div className="absolute inset-0 overflow-hidden pointer-events-none">
+          {(store.flying && store.still?.id === props.id && store.still?.page === props.page && store.still).image}
+        </div>
+      )}
+      {store.snapshot?.id === props.id && props.visible && store.snapshot?.url && (
+        <img
+          src={store.snapshot?.id === props.id && props.visible && store.snapshot?.url}
+          alt=""
+          elementtiming="embed-snapshot"
+          draggable={false}
+          className="absolute inset-0 size-full pointer-events-none select-none"
+        />
+      )}
       {props.children}
     </div>
   )
@@ -466,15 +479,18 @@ function EmbedView(props: EmbedProps & { input: Input; bridge: Bridge }) {
 function cardRing(element: HTMLElement) {
   for (let node = element.parentElement; node; node = node.parentElement) {
     const shadow = getComputedStyle(node).boxShadow
-
     if (shadow === "none") continue
-
     return shadow
       .split(/,(?![^(]*\))/)
       .map((layer) => layer.trim().match(/^(.+?)\s+(-?[\d.]+)px\s+(-?[\d.]+)px\s+([\d.]+)px\s+([\d.]+)px$/))
       .flatMap((match) =>
         match && +match[2] === 0 && +match[3] === 0 && +match[4] === 0 && +match[5] > 0
-          ? [{ color: match[1], width: +match[5] }]
+          ? [
+              {
+                color: match[1],
+                width: +match[5],
+              },
+            ]
           : [],
       )
       .at(0)

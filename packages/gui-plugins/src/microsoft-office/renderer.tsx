@@ -1,4 +1,6 @@
-import { lazy, Suspense, type Component } from "solid-js"
+/** @jsxImportSource react */
+import { Suspense, lazy } from "react"
+import { Component } from "@aicraft/ui/react"
 import { Loader } from "@aicraft/ui/loader"
 import type { ArtifactKind } from "@aicraft/util/artifact"
 import { FileViewer, type FileViewerProps } from "@aicraft/aix/gui/file"
@@ -10,7 +12,6 @@ const zip = [0x50, 0x4b, 0x03, 0x04]
 
 /** A Compound File: an encrypted Office file, or one saved in the binary .doc, .xls or .ppt formats. */
 const compound = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]
-
 const setup: Plugin.Setup<typeof MicrosoftOffice> = (ctx) => {
   // Each format loads its engine, several megabytes of wasm, only when a file of that format opens. Nothing preloads:
   // most sessions never open an Office file.
@@ -20,13 +21,12 @@ const setup: Plugin.Setup<typeof MicrosoftOffice> = (ctx) => {
       // Bytes no engine can open fail here, before their viewer and its engine download.
       problem: (bytes) => {
         if (startsWith(bytes, zip)) return undefined
-
         return ctx.t(startsWith(bytes, compound) ? "problem.compound" : "problem.format")
       },
       View: bindPlugin((props: FileViewerProps) => (
         <Suspense
           fallback={
-            <div class="flex min-h-0 flex-1 items-center justify-center">
+            <div className="flex min-h-0 flex-1 items-center justify-center">
               <Loader />
             </div>
           }
@@ -35,7 +35,6 @@ const setup: Plugin.Setup<typeof MicrosoftOffice> = (ctx) => {
         </Suspense>
       )),
     })
-
   viewer(
     "document",
     lazy(() => import("./document")),
@@ -49,9 +48,7 @@ const setup: Plugin.Setup<typeof MicrosoftOffice> = (ctx) => {
     lazy(() => import("./presentation")),
   )
 }
-
 function startsWith(bytes: Uint8Array, signature: readonly number[]) {
   return signature.every((byte, index) => bytes[index] === byte)
 }
-
 export default setup

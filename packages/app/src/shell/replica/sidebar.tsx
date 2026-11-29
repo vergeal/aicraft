@@ -1,8 +1,10 @@
-import { createEffect, createMemo, createSignal, on, onCleanup, Show, type Accessor } from "solid-js"
+/** @jsxImportSource react */
+import { createPortal } from "react-dom"
+import { clsx } from "clsx"
+import { useEffect, useMemo } from "react"
+import { Accessor } from "@aicraft/ui/react"
 import { Schema } from "effect"
-import { makeEventListener } from "@solid-primitives/event-listener"
-import { Key } from "@solid-primitives/keyed"
-import { useNavigate } from "@solidjs/router"
+import { useNavigate } from "react-router"
 import { DragDropProvider, PointerSensor } from "@dnd-kit/solid"
 import { isSortable, useSortable } from "@dnd-kit/solid/sortable"
 import { Accessibility, Feedback, PointerActivationConstraints } from "@dnd-kit/dom"
@@ -13,7 +15,6 @@ import { useDialog } from "@aicraft/ui/context/dialog"
 import { Dialog, DialogFooter, DialogHeader, DialogTitleGroup } from "@aicraft/ui/dialog"
 import { Icon } from "@aicraft/ui/icon"
 import { InlineInput } from "@aicraft/ui/inline-input"
-import { Menu } from "@aicraft/ui/menu"
 import { Tooltip } from "@aicraft/ui/tooltip"
 import { displayName } from "@aicraft/ui/project-avatar"
 import { useLanguage } from "@/runtime/i18n/language"
@@ -48,12 +49,10 @@ import { LIST, ROW, SECTION } from "./sidebar-tokens"
 import { ReplicaPrimaryFooter, ReplicaPrimaryNav, useNewSessionDraft } from "./primary-nav"
 import { createdFrom, creatorName, playBranchGrowth } from "./session-branch"
 import { replicaRow } from "./overlay"
-
 const RECENT_GROUP = "replica-sidebar-recent"
 
 /** Pinned sessions and project rows are their own sortable containers, so each group numbers its own indexes. */
 const PINNED_GROUP = "replica-sidebar-pinned"
-
 const PROJECT_GROUP = "replica-sidebar-projects"
 
 /**
@@ -104,12 +103,10 @@ function pointerLandingIndex(group: string, sourceKey: string, y: number) {
   const rows = [...document.querySelectorAll(`[data-sortable-key][data-sortable-group="${group}"]`)]
     .filter((row) => row.closest('[data-slot="replica-sidebar"]'))
     .filter((row) => row.getAttribute("data-sortable-key") !== sourceKey)
-
   const at = rows.findIndex((row) => {
     const rect = row.getBoundingClientRect()
     return y < rect.top + rect.height / 2
   })
-
   return at === -1 ? rows.length : at
 }
 
@@ -119,7 +116,7 @@ function pointerLandingIndex(group: string, sourceKey: string, y: number) {
  */
 export function ReplicaSidebar() {
   return (
-    <aside data-slot="replica-sidebar" data-ui="navigation-sidebar" class="flex min-h-0 flex-col">
+    <aside data-slot="replica-sidebar" data-ui="navigation-sidebar" className="flex min-h-0 flex-col">
       <ReplicaSidebarBrand />
 
       <ReplicaNewSessionButton />
@@ -136,14 +133,20 @@ export function ReplicaSidebar() {
 /** The product mark, sitting under the window controls where the brand belongs. */
 function ReplicaSidebarBrand() {
   const language = useLanguage()
-
   return (
-    <div data-slot="replica-sidebar-brand" class="mb-3 flex h-8 shrink-0 items-center gap-2 px-4">
-      <img src="/assets/product-mark.png" alt="" aria-hidden="true" width="20" height="20" class="size-5 shrink-0" />
-      <span class="min-w-0 truncate text-[13px] leading-5 font-[500] tracking-[-0.01em] text-[var(--color-text-primary)]">
+    <div data-slot="replica-sidebar-brand" className="mb-3 flex h-8 shrink-0 items-center gap-2 px-4">
+      <img
+        src="/assets/product-mark.png"
+        alt=""
+        aria-hidden="true"
+        width="20"
+        height="20"
+        className="size-5 shrink-0"
+      />
+      <span className="min-w-0 truncate text-[13px] leading-5 font-[500] tracking-[-0.01em] text-[var(--color-text-primary)]">
         {language.t("replica.rail.product")}
       </span>
-      <span class="shrink-0 rounded-full px-1.5 text-[12px] leading-[18px] text-[var(--color-text-tertiary)] shadow-[inset_0_0_0_0.5px_var(--color-border)]">
+      <span className="shrink-0 rounded-full px-1.5 text-[12px] leading-[18px] text-[var(--color-text-tertiary)] shadow-[inset_0_0_0_0.5px_var(--color-border)]">
         {language.t("replica.rail.preview")}
       </span>
     </div>
@@ -157,22 +160,21 @@ function ReplicaSidebarBrand() {
 function ReplicaNewSessionButton() {
   const language = useLanguage()
   const newSession = useNewSessionDraft()
-
   return (
     <button
       type="button"
       data-replica-control
       data-slot="replica-new-session"
       aria-label={language.t("replica.rail.newSession")}
-      class="group relative mx-2 mb-3 flex h-9 shrink-0 items-center justify-center gap-1.5 overflow-hidden rounded-[var(--radius-card)] bg-[var(--v2-background-bg-inverse)] px-2 text-[13px] leading-5 font-[500] text-[var(--v2-text-text-inverse)] focus-visible:outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--v2-border-border-base)]"
+      className="group relative mx-2 mb-3 flex h-9 shrink-0 items-center justify-center gap-1.5 overflow-hidden rounded-[var(--radius-card)] bg-[var(--v2-background-bg-inverse)] px-2 text-[13px] leading-5 font-[500] text-[var(--v2-text-text-inverse)] focus-visible:outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--v2-border-border-base)]"
       onClick={() => newSession()}
     >
       <span
         aria-hidden="true"
-        class="absolute inset-0 bg-[var(--v2-overlay-simple-overlay-contrast-hover)] opacity-0 transition-opacity group-hover:opacity-100 group-active:bg-[var(--v2-overlay-simple-overlay-contrast-pressed)] group-active:opacity-100"
+        className="absolute inset-0 bg-[var(--v2-overlay-simple-overlay-contrast-hover)] opacity-0 transition-opacity group-hover:opacity-100 group-active:bg-[var(--v2-overlay-simple-overlay-contrast-pressed)] group-active:opacity-100"
       />
-      <Icon name="plus" class="relative size-4 shrink-0" />
-      <span class="relative min-w-0 truncate">{language.t("replica.rail.newSession")}</span>
+      <Icon name="plus" className="relative size-4 shrink-0" />
+      <span className="relative min-w-0 truncate">{language.t("replica.rail.newSession")}</span>
     </button>
   )
 }
@@ -198,17 +200,11 @@ function SessionRow(props: {
   dropEdge?: Accessor<"start" | "end" | undefined>
 }) {
   const language = useLanguage()
-
   const pins = usePinnedSessions()
-
   const platform = usePlatform()
-
   const copySessionID = useCopySessionID()
-
   const settings = useSettingsSurface()
-
   const dialog = useDialog()
-
   const navigate = useNavigate()
 
   // The row is the sortable element itself: dnd-kit refuses a drag that starts on a row's own pressed
@@ -224,67 +220,57 @@ function SessionRow(props: {
       return props.group
     },
     get data() {
-      return { group: props.group }
+      return {
+        group: props.group,
+      }
     },
     accept: (source) => {
       const group = String(source.data?.group ?? "")
-
       if (group === props.group) return true
 
       // A project folder takes conversations from its siblings; pinned rows keep their own section.
       return !!props.crossProject && group.startsWith(`${RECENT_GROUP}:`)
     },
   })
-
   const nativeMenu = () => !!platform.showContextMenu
-
   const [renaming, setRenaming] = createSignal(false)
   let label!: HTMLSpanElement
-
   const project = () => props.entry().ctx.projects.forSession(props.entry().session)
 
   /** An archived row is kept visible only so it can be unarchived, so it never reopens the conversation. */
   const archived = () => inboxArchived(props.entry())
-
   const creator = () => createdFrom(props.entry().session.metadata)
 
   // Keeping the origin on the row itself leaves it readable after the chip has faded, even across reloads.
   const createdByTitle = () => {
     const by = creator()
-
     if (!by) return undefined
-
     const name = creatorName(props.entry().ctx.data.session.get(by)?.title, by)
-
     if (!name) return undefined
-
-    return language.t("replica.session.createdBy", { title: name })
+    return language.t("replica.session.createdBy", {
+      title: name,
+    })
   }
-
-  createEffect(() => {
+  useEffect(() => {
     if (props.active()) openedSessions.add(props.entry().session.id)
-  })
-
+  }, [])
   const openProjectSettings = () => {
     const current = project()
-
     if (!current) return
-
-    settings.openProject({ server: props.entry().server, project: current.worktree })
+    settings.openProject({
+      server: props.entry().server,
+      project: current.worktree,
+    })
   }
-
-  createEffect(() => {
+  useEffect(() => {
     const value = sessionLabel(props.entry().session)
-
-    if (!label || renaming()) return
+    if (!label || renaming) return
     label.textContent = value
-  })
-
+  }, [renaming])
   const startRename = () => {
-    if (renaming()) return
+    if (renaming) return
     label.textContent = sessionLabel(props.entry().session)
     setRenaming(true)
-
     requestAnimationFrame(() => {
       label.focus()
       const range = document.createRange()
@@ -294,30 +280,31 @@ function SessionRow(props: {
       selection?.addRange(range)
     })
   }
-
   const beginRename = (event: MouseEvent) => {
     event.preventDefault()
     event.stopPropagation()
     startRename()
   }
-
   const commit = async (save: boolean) => {
-    if (!renaming()) return
-
+    if (!renaming) return
     const entry = props.entry()
     const original = sessionLabel(entry.session)
     const next = (label.textContent ?? "").trim()
     setRenaming(false)
     label.textContent = original
-
     if (!save || !next || next === original) return
     const ctx = entry.ctx
     const id = entry.session.id
-
     await ctx.sdk.api.session
-      .update({ sessionID: id, title: next })
+      .update({
+        sessionID: id,
+        title: next,
+      })
       .then(() => {
-        ctx.data.session.remember({ ...(ctx.data.session.get(id) ?? entry.session), title: next })
+        ctx.data.session.remember({
+          ...(ctx.data.session.get(id) ?? entry.session),
+          title: next,
+        })
         // A rename advances time.updated server-side, so re-read the canonical record.
         ctx.data.session.invalidate(id)
         void ctx.data.session.sync(id).catch(() => undefined)
@@ -330,16 +317,23 @@ function SessionRow(props: {
   const createBranch = async () => {
     const entry = props.entry()
     const directory = entry.session.location.directory
-    const root = entry.ctx.data.location.info({ directory })?.project.canonical ?? directory
-
+    const root =
+      entry.ctx.data.location.info({
+        directory,
+      })?.project.canonical ?? directory
     try {
-      const created = await createWorktree({ api: entry.ctx.sdk.api, data: entry.ctx.data, directory: root })
+      const created = await createWorktree({
+        api: entry.ctx.sdk.api,
+        data: entry.ctx.data,
+        directory: root,
+      })
       const session = entry.ctx.data.session.create({
-        location: { directory: created },
+        location: {
+          directory: created,
+        },
         model: entry.session.model,
         agent: entry.session.agent,
       })
-
       await session.request
       navigate(sessionHref(entry.server, session.id))
     } catch (cause: unknown) {
@@ -353,18 +347,18 @@ function SessionRow(props: {
   // Desktop draws the platform menu; only the web build needs the in-app one.
   const showNativeMenu = async (position: { x: number; y: number }) => {
     const show = platform.showContextMenu
-
     if (!show) return
-
     const entry = props.entry()
-
     const session = entry.session
-
     const pinned = pins.isPinned(session.id)
-
     const chosen = await show(
       [
-        { id: "rename", label: language.t("common.rename"), accelerator: "Alt+CmdOrCtrl+R", icon: "rename" },
+        {
+          id: "rename",
+          label: language.t("common.rename"),
+          accelerator: "Alt+CmdOrCtrl+R",
+          icon: "rename",
+        },
         {
           id: "pin",
           label: pinned ? language.t("common.unpin") : language.t("common.pin"),
@@ -379,33 +373,70 @@ function SessionRow(props: {
           icon: "markUnread",
           enabled: false,
         },
-        { id: "sessionSettings", label: language.t("session.settings.menu"), icon: "settings" },
-        { id: "projectSettings", label: language.t("project.settings.menu"), icon: "project" },
-        { type: "separator" },
+        {
+          id: "sessionSettings",
+          label: language.t("session.settings.menu"),
+          icon: "settings",
+        },
+        {
+          id: "projectSettings",
+          label: language.t("project.settings.menu"),
+          icon: "project",
+        },
+        {
+          type: "separator",
+        },
         // A branch is a new draft on a fresh worktree of the same directory, so the conversation continues there.
-        { id: "createBranch", label: language.t("common.createBranch"), icon: "branch" },
-        { type: "separator" },
+        {
+          id: "createBranch",
+          label: language.t("common.createBranch"),
+          icon: "branch",
+        },
+        {
+          type: "separator",
+        },
         {
           id: "copy",
           label: language.t("common.copy"),
           icon: "copy",
-          submenu: [{ id: "copyID", label: language.t("command.session.copyID") }],
+          submenu: [
+            {
+              id: "copyID",
+              label: language.t("command.session.copyID"),
+            },
+          ],
         },
         // Placeholder until a session can open in a second window.
-        { id: "openInNewWindow", label: language.t("common.openInNewWindow"), icon: "newWindow", enabled: false },
-        { type: "separator" },
+        {
+          id: "openInNewWindow",
+          label: language.t("common.openInNewWindow"),
+          icon: "newWindow",
+          enabled: false,
+        },
+        {
+          type: "separator",
+        },
         {
           id: "archive",
           label: session.time.archived !== undefined ? language.t("common.unarchive") : language.t("common.archive"),
           icon: "archive",
         },
-        { id: "bulkArchive", label: `${language.t("replica.session.bulkArchive")}…`, icon: "archive" },
-        { type: "separator" },
-        { id: "delete", label: `${language.t("common.delete")}…`, icon: "delete" },
+        {
+          id: "bulkArchive",
+          label: `${language.t("replica.session.bulkArchive")}…`,
+          icon: "archive",
+        },
+        {
+          type: "separator",
+        },
+        {
+          id: "delete",
+          label: `${language.t("common.delete")}…`,
+          icon: "delete",
+        },
       ],
       position,
     )
-
     if (chosen === "pin") pins.toggle(session.id)
     else if (chosen === "rename") startRename()
     else if (chosen === "copyID") void copySessionID(session.id)
@@ -417,16 +448,13 @@ function SessionRow(props: {
     else if (chosen === "bulkArchive") props.onBulkArchive()
     else if (chosen === "delete") props.onDelete(props.entry())
   }
-
-  createEffect(() => {
-    if (!renaming()) return
-
+  useEffect(() => {
+    if (!renaming) return
     const cleanup = makeEventListener(
       document,
       "pointerdown",
       (event) => {
         const target = event.target
-
         if (!(target instanceof Node)) return
         if (label.contains(target)) return
         // A pointer that lands before the editor took focus belongs to whatever is still closing, not to
@@ -434,12 +462,14 @@ function SessionRow(props: {
         if (document.activeElement !== label) return
         void commit(true)
       },
-      { capture: true },
+      {
+        capture: true,
+      },
     )
-
-    onCleanup(cleanup)
-  })
-
+    useEffect(() => {
+      return cleanup
+    }, [])
+  }, [renaming])
   return (
     <Menu.Context modal={false}>
       <Menu.Context.Trigger
@@ -454,52 +484,54 @@ function SessionRow(props: {
         data-sortable-group={props.group}
         data-dragging={sortable.isDragging() ? "" : undefined}
         data-drop-target={props.dropEdge?.()}
-        data-renaming={renaming() ? "" : undefined}
+        data-renaming={renaming ? "" : undefined}
         data-archived={archived() ? "" : undefined}
         title={createdByTitle()}
         role="button"
-        tabindex={renaming() ? undefined : 0}
-        class={`${ROW} outline-none focus-visible:[box-shadow:inset_0_0_0_1px_var(--color-icon-secondary)]`}
-        classList={{ "cursor-default": archived() }}
+        tabIndex={renaming ? undefined : 0}
+        className={`${ROW} outline-none focus-visible:[box-shadow:inset_0_0_0_1px_var(--color-icon-secondary)]`}
+        className={clsx({
+          "cursor-default": archived(),
+        })}
         onClick={() => {
-          if (renaming() || archived()) return
+          if (renaming || archived()) return
           props.onOpen(props.entry())
         }}
         onContextMenu={(event) => {
           if (!nativeMenu()) return
           event.preventDefault()
-          void showNativeMenu({ x: event.clientX, y: event.clientY })
+          void showNativeMenu({
+            x: event.clientX,
+            y: event.clientY,
+          })
         }}
         onKeyDown={(event: KeyboardEvent) => {
-          if (renaming() || archived() || event.key !== "Enter") return
+          if (renaming || archived() || event.key !== "Enter") return
           event.preventDefault()
           props.onOpen(props.entry())
         }}
       >
-        <Icon name="bubble-5" class="size-4 shrink-0 text-[var(--color-icon-secondary)]" />
+        <Icon name="bubble-5" className="size-4 shrink-0 text-[var(--color-icon-secondary)]" />
         <span
           ref={label}
           data-slot="replica-row-title"
           dir="auto"
-          class="min-w-0 flex-1 outline-none"
-          classList={{
-            truncate: !renaming(),
-            "cursor-text select-text": renaming(),
+          className="min-w-0 flex-1 outline-none"
+          className={clsx({
+            truncate: !renaming,
+            "cursor-text select-text": renaming,
             "text-[var(--color-text-tertiary)]": archived(),
-          }}
-          contenteditable={renaming() ? "plaintext-only" : undefined}
+          })}
+          contentEditable={renaming ? "plaintext-only" : undefined}
           onDblClick={beginRename}
           onKeyDown={(event) => {
-            if (!renaming()) return
+            if (!renaming) return
             event.stopPropagation()
-
             if (event.key === "Enter") {
               event.preventDefault()
               void commit(true)
-
               return
             }
-
             if (event.key !== "Escape") return
             event.preventDefault()
             void commit(false)
@@ -511,20 +543,20 @@ function SessionRow(props: {
             void commit(true)
           }}
           onPointerDown={(event) => {
-            if (renaming()) event.stopPropagation()
+            if (renaming) event.stopPropagation()
           }}
           onClick={(event) => {
-            if (!renaming()) return
+            if (!renaming) return
             event.preventDefault()
             event.stopPropagation()
           }}
         />
         <StatusMark status={props.entry().status} />
       </Menu.Context.Trigger>
-      <Menu.Context.Portal>
+      {createPortal(
         <Menu.Context.Content
           onCloseAutoFocus={(event) => {
-            if (renaming()) event.preventDefault()
+            if (renaming) event.preventDefault()
           }}
         >
           <Menu.Group>
@@ -552,8 +584,9 @@ function SessionRow(props: {
               {language.t("common.delete")}…
             </Menu.Item>
           </Menu.Group>
-        </Menu.Context.Content>
-      </Menu.Context.Portal>
+        </Menu.Context.Content>,
+        document.body,
+      )}
     </Menu.Context>
   )
 }
@@ -574,18 +607,13 @@ function ProjectRow(props: {
   actions: ReturnType<typeof createProjectActions>
 }) {
   const language = useLanguage()
-
   const platform = usePlatform()
-
   const global = useGlobal()
-
   const renameProject = useRenameProject()
-
   const copyPath = useCopyText({
     title: language.t("toast.project.copyPath.failed.title"),
     description: language.t("toast.project.copyPath.failed.description"),
   })
-
   const sortable = useSortable({
     get id() {
       return `project:${props.project().key}`
@@ -597,13 +625,13 @@ function ProjectRow(props: {
       return PROJECT_GROUP
     },
     get data() {
-      return { group: PROJECT_GROUP }
+      return {
+        group: PROJECT_GROUP,
+      }
     },
     accept: (source) => source.data?.group === PROJECT_GROUP,
   })
-
   const nativeMenu = () => !!platform.showContextMenu
-
   const group = () => props.project()
 
   /** The folder the project's sessions share: every action here runs against it. */
@@ -611,27 +639,21 @@ function ProjectRow(props: {
 
   // A folder on another machine has no place here to open, so that row leaves the menu entirely.
   const canReveal = () => props.actions.canReveal(group().conn)
-
   const revealLabel = () =>
-    language.t(
-      fileManagerApp(platform.platform === "desktop" ? (platform.os ?? "unknown") : "unknown").actionLabel,
-    )
+    language.t(fileManagerApp(platform.platform === "desktop" ? (platform.os ?? "unknown") : "unknown").actionLabel)
 
   // A folder the server has not reported yet still takes a name: the write falls back to the local record of it.
-  const target = (): LocalProject => group().project ?? { worktree: directory() }
-
+  const target = (): LocalProject =>
+    group().project ?? {
+      worktree: directory(),
+    }
   const [renaming, setRenaming] = createSignal(false)
-
   const [draft, setDraft] = createSignal("")
-
   const [saving, setSaving] = createSignal(false)
-
   let row!: HTMLDivElement
-
   let input: HTMLInputElement | undefined
-
   const startRename = () => {
-    if (renaming()) return
+    if (renaming) return
     setDraft(group().name)
     setRenaming(true)
     requestAnimationFrame(() => {
@@ -639,26 +661,21 @@ function ProjectRow(props: {
       input?.select()
     })
   }
-
   const endRename = () => {
     setRenaming(false)
     setSaving(false)
     requestAnimationFrame(() => row.focus())
   }
-
   const commitRename = async () => {
-    if (saving()) return
-
-    const name = draft().trim()
+    if (saving) return
+    const name = draft.trim()
     const ctx = global.serverCtx(group().server)
 
     // Nothing to write, or nothing changed: the label simply goes back to standing still.
     if (!name || name === group().name || !ctx) {
       endRename()
-
       return
     }
-
     setSaving(true)
 
     // A failed write keeps the field open with the name in it, so a retry is a keystroke instead of a menu dive.
@@ -669,31 +686,58 @@ function ProjectRow(props: {
   // Desktop draws the platform menu; only the web build needs the in-app one.
   const showNativeMenu = async (position: { x: number; y: number }) => {
     const show = platform.showContextMenu
-
     if (!show) return
-
     const conn = group().conn
 
     // Every row carries a glyph: a menu where only some items have one reads as a list with holes in it.
     const chosen = await show(
       [
-        { id: "newSession", label: language.t("command.session.new"), icon: "newSession" },
-        { type: "separator" },
-        { id: "rename", label: language.t("common.rename"), icon: "rename" },
+        {
+          id: "newSession",
+          label: language.t("command.session.new"),
+          icon: "newSession",
+        },
+        {
+          type: "separator",
+        },
+        {
+          id: "rename",
+          label: language.t("common.rename"),
+          icon: "rename",
+        },
         {
           id: "fold",
           label: language.t(props.folded() ? "replica.project.unfold" : "replica.project.fold"),
           icon: props.folded() ? "unfold" : "fold",
         },
-        { type: "separator" },
-        { id: "copyPath", label: language.t("session.location.copyPath"), icon: "copy" },
-        ...(canReveal() ? [{ id: "reveal", label: revealLabel(), icon: "reveal" }] : []),
-        { type: "separator" },
-        { id: "settings", label: `${language.t("project.settings.menu")}…`, icon: "project" },
+        {
+          type: "separator",
+        },
+        {
+          id: "copyPath",
+          label: language.t("session.location.copyPath"),
+          icon: "copy",
+        },
+        ...(canReveal()
+          ? [
+              {
+                id: "reveal",
+                label: revealLabel(),
+                icon: "reveal",
+              },
+            ]
+          : []),
+        {
+          type: "separator",
+        },
+        {
+          id: "settings",
+          label: `${language.t("project.settings.menu")}…`,
+          icon: "project",
+        },
       ],
       position,
     )
-
     if (chosen === "newSession") props.actions.openNewSession(conn, directory())
     else if (chosen === "rename") startRename()
     else if (chosen === "fold") props.onToggle()
@@ -701,7 +745,6 @@ function ProjectRow(props: {
     else if (chosen === "reveal") props.actions.reveal(conn, target())
     else if (chosen === "settings") props.actions.edit(conn, target())
   }
-
   return (
     <Menu.Context modal={false}>
       <Menu.Context.Trigger
@@ -719,82 +762,78 @@ function ProjectRow(props: {
         data-drop-target={props.dropEdge()}
         aria-expanded={!props.folded()}
         role="button"
-        tabindex={renaming() ? undefined : 0}
-        class={`${ROW} outline-none focus-visible:[box-shadow:inset_0_0_0_1px_var(--color-icon-secondary)]`}
+        tabIndex={renaming ? undefined : 0}
+        className={`${ROW} outline-none focus-visible:[box-shadow:inset_0_0_0_1px_var(--color-icon-secondary)]`}
         onClick={() => {
-          if (renaming()) return
+          if (renaming) return
           props.onToggle()
         }}
         onContextMenu={(event) => {
           if (!nativeMenu()) return
           event.preventDefault()
-          void showNativeMenu({ x: event.clientX, y: event.clientY })
+          void showNativeMenu({
+            x: event.clientX,
+            y: event.clientY,
+          })
         }}
         onKeyDown={(event: KeyboardEvent) => {
-          if (renaming() || event.key !== "Enter") return
+          if (renaming || event.key !== "Enter") return
           event.preventDefault()
           props.onToggle()
         }}
       >
-        <Icon name={props.folded() ? "folder" : "folder-open"} class="replica-project-icon size-4 shrink-0" />
-        <Show
-          when={!renaming()}
-          fallback={
-            <InlineInput
-              ref={input}
-              data-slot="replica-project-name-input"
-              aria-label={language.t("common.rename")}
-              dir="auto"
-              value={draft()}
-              disabled={saving()}
-              class="min-w-0 flex-1"
-              onInput={(event) => setDraft(event.currentTarget.value)}
-              onKeyDown={(event) => {
-                event.stopPropagation()
-
-                if (event.isComposing || event.keyCode === 229) return
-
-                if (event.key === "Enter") {
-                  event.preventDefault()
-                  void commitRename()
-
-                  return
-                }
-
-                if (event.key !== "Escape") return
-                event.preventDefault()
-                endRename()
-              }}
-              onPointerDown={(event) => {
-                if (renaming()) event.stopPropagation()
-              }}
-              onClick={(event) => {
-                event.preventDefault()
-                event.stopPropagation()
-              }}
-              onBlur={() => {
-                // Escape already closed the field; the blur that follows it is the row taking focus back, not the
-                // user leaving the name to keep. A menu closing takes focus with it, and that is not a leave either.
-                if (!renaming() || !document.hasFocus()) return
-                void commitRename()
-              }}
-            />
-          }
-        >
-          <span data-slot="replica-project-name" class="min-w-0 flex-1 truncate">
+        <Icon name={props.folded() ? "folder" : "folder-open"} className="replica-project-icon size-4 shrink-0" />
+        {!renaming ? (
+          <span data-slot="replica-project-name" className="min-w-0 flex-1 truncate">
             {props.project().name}
           </span>
-        </Show>
+        ) : (
+          <InlineInput
+            ref={input}
+            data-slot="replica-project-name-input"
+            aria-label={language.t("common.rename")}
+            dir="auto"
+            value={draft}
+            disabled={saving}
+            className="min-w-0 flex-1"
+            onInput={(event) => setDraft(event.currentTarget.value)}
+            onKeyDown={(event) => {
+              event.stopPropagation()
+              if (event.isComposing || event.keyCode === 229) return
+              if (event.key === "Enter") {
+                event.preventDefault()
+                void commitRename()
+                return
+              }
+              if (event.key !== "Escape") return
+              event.preventDefault()
+              endRename()
+            }}
+            onPointerDown={(event) => {
+              if (renaming) event.stopPropagation()
+            }}
+            onClick={(event) => {
+              event.preventDefault()
+              event.stopPropagation()
+            }}
+            onBlur={() => {
+              // Escape already closed the field; the blur that follows it is the row taking focus back, not the
+              // user leaving the name to keep. A menu closing takes focus with it, and that is not a leave either.
+              if (!renaming || !document.hasFocus()) return
+              void commitRename()
+            }}
+          />
+        )}
         <Icon
           name="chevron-down"
           size="small"
-          class="replica-project-chevron shrink-0 text-[var(--color-icon-secondary)]"
+          className="replica-project-chevron shrink-0 text-[var(--color-icon-secondary)]"
         />
       </Menu.Context.Trigger>
-      <Menu.Context.Portal>
+      {createPortal(
         <Menu.Context.Content
           onCloseAutoFocus={(event) => {
-            if (renaming()) event.preventDefault()
+            if (renaming) event.preventDefault()
           }}
         >
           <Menu.Group>
@@ -815,11 +854,9 @@ function ProjectRow(props: {
           <Menu.Group>
             <Menu.GroupLabel>{language.t("menu.group.copyExport")}</Menu.GroupLabel>
             <Menu.Item onSelect={() => void copyPath(directory())}>{language.t("session.location.copyPath")}</Menu.Item>
-            <Show when={canReveal()}>
-              <Menu.Item onSelect={() => props.actions.reveal(group().conn, target())}>
-                {revealLabel()}
-              </Menu.Item>
-            </Show>
+            {canReveal() && (
+              <Menu.Item onSelect={() => props.actions.reveal(group().conn, target())}>{revealLabel()}</Menu.Item>
+            )}
           </Menu.Group>
           <Menu.Separator />
           <Menu.Group>
@@ -828,18 +865,20 @@ function ProjectRow(props: {
               {language.t("project.settings.menu")}…
             </Menu.Item>
           </Menu.Group>
-        </Menu.Context.Content>
-      </Menu.Context.Portal>
+        </Menu.Context.Content>,
+        document.body,
+      )}
     </Menu.Context>
   )
 }
-
 function ConversationNav() {
   const language = useLanguage()
   const tabs = useTabs()
   const layout = useLayout()
   const global = useGlobal()
-  const inbox = createSessionInbox({ archived: true })
+  const inbox = createSessionInbox({
+    archived: true,
+  })
   const pins = usePinnedSessions()
   const dialog = useDialog()
   const pickDirectory = useDirectoryPicker()
@@ -847,19 +886,15 @@ function ConversationNav() {
   // The folder menu runs the same actions the home project list does, so the sidebar asks that module for them once
   // and hands the result to every row rather than rebuilding it per row.
   const projectActions = createProjectActions()
-
   const openSearch = () =>
     void import("@/shell/commands/session-search").then(({ DialogSessionSearch }) =>
       dialog.show(() => <DialogSessionSearch />),
     )
-
   const addProject = () => {
     const conn = global.servers.list()[0]
-
     if (!conn) return
     const key = ServerConnection.key(conn)
     const ctx = global.serverCtx(key)
-
     if (!ctx) return
     pickDirectory({
       server: conn,
@@ -871,35 +906,31 @@ function ConversationNav() {
 
   // A cross-session delivery sends a letter from the sender's row to the recipient's. Only `deliver` stamps the
   // envelope into the payload, so a person's own prompt never triggers it.
-  createEffect(() => {
+  useEffect(() => {
     for (const conn of global.servers.list()) {
       const server = ServerConnection.key(conn)
       const ctx = global.serverCtx(server)
-
       if (!ctx) continue
-
-      onCleanup(
-        ctx.data.on("session.inbox.enqueued", (event) => {
+      useEffect(() => {
+        return ctx.data.on("session.inbox.enqueued", (event) => {
           if (event.data.item.type !== "user") return
           const from = deliveryFrom(event.data.item.payload.metadata)
-
           if (!from) return
           // The recipient row arrives with this event, so measure the rows after the list has rendered.
           requestAnimationFrame(() =>
             requestAnimationFrame(() => playDeliveryFlight(server, from, event.data.sessionID)),
           )
-        }),
-      )
+        })
+      }, [])
 
       // A created session grows out of the row that made it. The event arrives before the new row renders, so the
       // two frames below let the list settle and give the branch somewhere to land.
-      onCleanup(
-        ctx.data.on("session.created", (event) => {
+      useEffect(() => {
+        return ctx.data.on("session.created", (event) => {
           const by = createdFrom(event.data.metadata)
 
           // A session the person made themselves has no creator to name, so it simply appears.
           if (!by) return
-
           const target = event.data.sessionID
 
           // A row that is already open carries its own activity; a creation cue would read as stale news.
@@ -911,59 +942,58 @@ function ConversationNav() {
           const draw = () => {
             if (replicaRow(server, target)) {
               playBranchGrowth(server, by, target)
-
               return
             }
-
             if (performance.now() - started > 10000) return
-
             setTimeout(draw, 50)
           }
-
           draw()
-        }),
-      )
+        })
+      }, [])
     }
-  })
+  }, [])
 
   // A withdrawal has no flight. The target row stamps itself and names the sender at its trailing edge. One undo
   // can cancel several items; the count aggregates them so the stamp plays once.
-  const voidBatches = new Map<string, { count: number; timer: ReturnType<typeof setTimeout> }>()
-
-  createEffect(() => {
-    onCleanup(() => {
-      for (const batch of voidBatches.values()) clearTimeout(batch.timer)
-      voidBatches.clear()
-    })
-
+  const voidBatches = new Map<
+    string,
+    {
+      count: number
+      timer: ReturnType<typeof setTimeout>
+    }
+  >()
+  useEffect(() => {
+    useEffect(() => {
+      return () => {
+        for (const batch of voidBatches.values()) clearTimeout(batch.timer)
+        voidBatches.clear()
+      }
+    }, [])
     for (const conn of global.servers.list()) {
       const server = ServerConnection.key(conn)
       const ctx = global.serverCtx(server)
-
       if (!ctx) continue
-
-      onCleanup(
-        ctx.data.on("session.inbox.cancelled", (event) => {
+      useEffect(() => {
+        return ctx.data.on("session.inbox.cancelled", (event) => {
           const by = event.data.by
 
           // A local removal in the target is not a cross-session withdrawal, so nothing is stamped.
           if (!by) return
-
           const target = event.data.sessionID
           const key = `${server}|${target}|${by}`
           const batch = voidBatches.get(key)
           const count = (batch?.count ?? 0) + 1
-
           if (batch) clearTimeout(batch.timer)
           const timer = setTimeout(() => voidBatches.delete(key), 1500)
-          voidBatches.set(key, { count, timer })
-
+          voidBatches.set(key, {
+            count,
+            timer,
+          })
           requestAnimationFrame(() => requestAnimationFrame(() => playUndoDrop(server, target, by, count)))
-        }),
-      )
+        })
+      }, [])
     }
-  })
-
+  }, [])
   const [order, setOrder] = persisted(Persist.global("replica.sidebar.sessions"), SidebarSessionOrder, {
     recent: [],
     projects: [],
@@ -974,13 +1004,18 @@ function ConversationNav() {
 
   // Where the insertion line goes while a row is being dragged. dnd-kit reports the dragged row itself as the
   // operation target, so the slot comes from the pointer: the row stack under it, minus the row being carried.
-  const [dropSlot, setDropSlot] = createSignal<{ key: string; edge: "start" | "end" } | undefined>()
+  const [dropSlot, setDropSlot] = createSignal<
+    | {
+        key: string
+        edge: "start" | "end"
+      }
+    | undefined
+  >()
 
   // The index the visible slot was last computed for: a pointer move that does not resolve another index keeps the
   // frame as it is instead of reading the list's layout again.
   let lastSlotIndex = ""
-
-  const slotEdge = (key: string) => (dropSlot()?.key === key ? dropSlot()?.edge : undefined)
+  const slotEdge = (key: string) => (dropSlot?.key === key ? dropSlot?.edge : undefined)
 
   // Pinned sessions live in their own section above the tree, in pin order, so pinning reads as a promotion instead
   // of a badge. The project tree leaves them out of its rows.
@@ -988,9 +1023,9 @@ function ConversationNav() {
 
   // A dragged order wins for the sessions it lists. A session that arrives afterwards joins the top in creation
   // order, so sending a message never reorders the list under the pointer.
-  const recent = createMemo(() => {
+  const recent = useMemo(() => {
     // Archiving keeps the session in the local store, so the row leaves the list until the archive toggle asks for it.
-    const list = inbox.entries().filter((entry) => showArchived() || !inboxArchived(entry))
+    const list = inbox.entries().filter((entry) => showArchived || !inboxArchived(entry))
     const byID = new Map(list.map((entry) => [entry.session.id, entry]))
     const ranked = new Set(order.recent)
     const fresh = list
@@ -1008,19 +1043,16 @@ function ConversationNav() {
     // The open session stays reachable even when it is older than the fetched index.
     if (currentID && !ordered.some((entry) => entry.session.id === currentID)) {
       const current = byID.get(currentID)
-
       if (current) ordered.push(current)
     }
-
     return ordered
-  })
+  }, [showArchived])
 
   /** Pinned rows in pin order; a pin whose session has not loaded yet simply has no row. */
-  const pinnedEntries = createMemo(() => {
-    const byID = new Map(recent().map((entry) => [entry.session.id, entry]))
-
+  const pinnedEntries = useMemo(() => {
+    const byID = new Map(recent.map((entry) => [entry.session.id, entry]))
     return pins.ids().flatMap((id) => byID.get(id) ?? [])
-  })
+  }, [recent])
 
   /**
    * The recent list read as a project tree: one folder row per project with its sessions underneath. A project the
@@ -1028,24 +1060,23 @@ function ConversationNav() {
    * Pinned sessions are lifted into their own section, and a group left empty by that lift is dropped. A session
    * whose latest run finished waits at the top of its project, so completion reads as "ready to look at".
    */
-  const projectGroups = createMemo(() => {
+  const projectGroups = useMemo(() => {
     const groups = new Map<string, ReplicaProjectGroup>()
-
-    for (const entry of recent()) {
+    for (const entry of recent) {
       const project = entry.ctx.projects.forSession(entry.session)
       const directory = project?.worktree ?? entry.session.location.directory
       const key = project?.id ?? directory
       const name = project
         ? displayName(project)
-        : directory.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || key
+        : directory
+            .replace(/[\\/]+$/, "")
+            .split(/[\\/]/)
+            .pop() || key
       const group = groups.get(key)
-
       if (group) {
         group.entries.push(entry)
-
         continue
       }
-
       groups.set(key, {
         key,
         name,
@@ -1057,15 +1088,12 @@ function ConversationNav() {
         project,
       })
     }
-
     const pinned = pinnedIDs()
     const ranked = order.projects
     const rank = (key: string) => {
       const index = ranked.indexOf(key)
-
       return index === -1 ? ranked.length : index
     }
-
     return [...groups.values()]
       .flatMap((group) => {
         const marked = group.entries.some((entry) => pinned.has(entry.session.id))
@@ -1073,91 +1101,78 @@ function ConversationNav() {
           group.entries.filter((entry) => !pinned.has(entry.session.id)),
           (entry) => entry.session,
         )
-
         if (entries.length === 0) return []
-
-        return [{ ...group, entries, pinned: marked }]
+        return [
+          {
+            ...group,
+            entries,
+            pinned: marked,
+          },
+        ]
       })
       .toSorted((a, b) => rank(a.key) - rank(b.key))
-  })
+  }, [recent])
 
   // Rows leave the list through its top and bottom edges, so fade them there rather than cutting them off. The fade
   // shows only on the edges the list can actually scroll, which the row count and the scroll position decide.
   const [list, setList] = createSignal<HTMLDivElement>()
   const updateFades = (element: HTMLDivElement | undefined) => {
     if (!element) return
-
     element.toggleAttribute("data-fade-top", element.scrollTop > 0)
     element.toggleAttribute("data-fade-bottom", element.scrollHeight - element.scrollTop - element.clientHeight > 1)
   }
-
-  createEffect(
+  useEffect(
     on(
-      () => pinnedEntries().length + projectGroups().length,
-      () => updateFades(list()),
-      { defer: true },
+      () => pinnedEntries.length + projectGroups.length,
+      () => updateFades(list),
+      {
+        defer: true,
+      },
     ),
   )
 
   // A folded project stays folded while the list re-sorts underneath, because the key is the project, not the row.
   const [foldedProjects, setFoldedProjects] = createSignal<ReadonlySet<string>>(new Set())
-
   const toggleProject = (key: string) => {
     setFoldedProjects((current) => {
       const next = new Set(current)
-
       if (next.has(key)) next.delete(key)
       else next.add(key)
-
       return next
     })
   }
-
-  const currentTab = createMemo(() => {
+  const currentTab = useMemo(() => {
     const route = layout.route()
-
     if (route.type === "session") return tabs.sessionTab(route.server, route.sessionId)
-
     if (route.type === "draft")
       return tabs.store.find((item) => item.type === "draft" && item.draftID === route.draftID)
-  })
-
+  }, [])
   const active = (entry: InboxEntry) => {
-    const tab = currentTab()
-
+    const tab = currentTab
     return !!tab && tab.type === "session" && tab.server === entry.server && tab.sessionId === entry.session.id
   }
 
   /** The project that holds the open session, so its folder can brighten without tinting the whole tree. */
-  const activeProjectKeys = createMemo(() => {
+  const activeProjectKeys = useMemo(() => {
     const keys = new Set<string>()
-    const tab = currentTab()
-
+    const tab = currentTab
     if (!tab || tab.type !== "session") return keys
-
-    const entry = recent().find((item) => item.server === tab.server && item.session.id === tab.sessionId)
-
+    const entry = recent.find((item) => item.server === tab.server && item.session.id === tab.sessionId)
     if (!entry) return keys
-
     const project = entry.ctx.projects.forSession(entry.session)
     keys.add(project?.id ?? project?.worktree ?? entry.session.location.directory)
-
     return keys
-  })
-
+  }, [currentTab, recent])
   const open = (entry: InboxEntry) => {
     const directory = entry.ctx.projects.forSession(entry.session)?.worktree ?? entry.session.location.directory
     inbox.open(entry)
     entry.ctx.projects.touch(directory)
   }
-
   const archive = (entry: InboxEntry) => {
     if (inboxArchived(entry)) {
       void inbox.unarchive(entry)
-
       return
     }
-
     void inbox.archive(entry)
   }
 
@@ -1166,7 +1181,6 @@ function ConversationNav() {
   // activity tick and sheds archived rows, which would shuffle the checkboxes under the pointer.
   const bulkArchive = () => {
     const snapshot = [...inbox.entries()]
-
     dialog.show(() => (
       <BulkArchiveDialog
         entries={snapshot}
@@ -1174,20 +1188,20 @@ function ConversationNav() {
       />
     ))
   }
-
   const confirmDelete = (entry: InboxEntry) => {
     const ids = sessionTreeIDs(entry.ctx.data.session.list(), entry.session.id)
-
     void dialog.show(() => (
       <Dialog fit>
         <DialogHeader hideClose>
           <DialogTitleGroup
             title={language.t("session.delete.title")}
-            description={language.t("session.delete.confirm", { name: sessionLabel(entry.session) })}
+            description={language.t("session.delete.confirm", {
+              name: sessionLabel(entry.session),
+            })}
           />
         </DialogHeader>
         <DialogFooter>
-          <Button variant="neutral" autofocus onClick={() => dialog.close()}>
+          <Button variant="neutral" autoFocus onClick={() => dialog.close()}>
             {language.t("common.cancel")}
           </Button>
           <Button
@@ -1204,30 +1218,28 @@ function ConversationNav() {
       </Dialog>
     ))
   }
-
   return (
     <>
       <div
         ref={setList}
         data-slot="replica-sidebar-scroll"
-        class="mt-2 min-h-0 flex-1 overflow-y-auto px-2 pb-3"
+        className="mt-2 min-h-0 flex-1 overflow-y-auto px-2 pb-3"
         onScroll={(event) => {
           const element = event.currentTarget
           updateFades(element)
           // Start the next page before the list runs out, so scrolling never stops at an empty edge.
           if (element.scrollHeight - element.scrollTop - element.clientHeight > 320) return
-
           void inbox.loadMore()
         }}
       >
-        <div data-slot="replica-workspace-head" class="flex h-7 items-center justify-end pe-1">
-          <div class="flex items-center gap-0.5">
+        <div data-slot="replica-workspace-head" className="flex h-7 items-center justify-end pe-1">
+          <div className="flex items-center gap-0.5">
             <Tooltip placement="top" openDelay={400} value={language.t("replica.workspace.search")}>
               <button
                 type="button"
                 data-replica-control
                 aria-label={language.t("replica.workspace.search")}
-                class={HEAD_BUTTON}
+                className={HEAD_BUTTON}
                 onClick={openSearch}
               >
                 <Icon name="magnifying-glass" size="small" />
@@ -1236,19 +1248,17 @@ function ConversationNav() {
             <Tooltip
               placement="top"
               openDelay={400}
-              value={language.t(
-                showArchived() ? "replica.workspace.archive.hide" : "replica.workspace.archive.show",
-              )}
+              value={language.t(showArchived ? "replica.workspace.archive.hide" : "replica.workspace.archive.show")}
             >
               <button
                 type="button"
                 data-replica-control
-                data-state={showArchived() ? "pressed" : undefined}
-                aria-pressed={showArchived()}
+                data-state={showArchived ? "pressed" : undefined}
+                aria-pressed={showArchived}
                 aria-label={language.t(
-                  showArchived() ? "replica.workspace.archive.hide" : "replica.workspace.archive.show",
+                  showArchived ? "replica.workspace.archive.hide" : "replica.workspace.archive.show",
                 )}
-                class={HEAD_BUTTON}
+                className={HEAD_BUTTON}
                 onClick={() => setShowArchived((value) => !value)}
               >
                 <Icon name="archive-box" size="small" />
@@ -1259,7 +1269,7 @@ function ConversationNav() {
                 type="button"
                 data-replica-control
                 aria-label={language.t("replica.workspace.newProject")}
-                class={HEAD_BUTTON}
+                className={HEAD_BUTTON}
                 onClick={addProject}
               >
                 <Icon name="folder-plus" size="small" />
@@ -1271,32 +1281,49 @@ function ConversationNav() {
           sensors={(defaults) => [
             ...defaults.filter((sensor) => sensor !== PointerSensor),
             PointerSensor.configure({
-              activationConstraints: [new PointerActivationConstraints.Distance({ value: 4 })],
+              activationConstraints: [
+                new PointerActivationConstraints.Distance({
+                  value: 4,
+                }),
+              ],
               // A row is a button (a project folder) or holds the session's own click target, and the sensor's
               // default guard refuses a drag that starts on one of those. The whole row is the handle here.
               preventActivation: () => false,
             }),
           ]}
-          modifiers={[RestrictToVerticalAxis, RestrictToElement.configure({ element: () => list() ?? null })]}
+          modifiers={[
+            RestrictToVerticalAxis,
+            RestrictToElement.configure({
+              element: () => list ?? null,
+            }),
+          ]}
           plugins={(defaults) => [
             ...defaults.filter((plugin) => plugin !== Accessibility),
-            Feedback.configure({ dropAnimation: null }),
+            Feedback.configure({
+              dropAnimation: null,
+            }),
           ]}
           onDragMove={(event) => {
             const source = event.operation.source
-
             if (!isSortable(source)) {
               lastSlotIndex = ""
               return setDropSlot(undefined)
             }
-
             const { index, initialIndex } = source
             const sourceGroup = String(source.data?.group ?? "")
             const droppable = event.operation.target
             // The carried row joins the group it hovers, so `source.group` names the list the line belongs to; the
             // target row only fills in while dnd-kit has not moved the row yet.
             const group = String(
-              source.group ?? (droppable?.data as { group?: string } | undefined)?.group ?? sourceGroup,
+              source.group ??
+                (
+                  droppable?.data as
+                    | {
+                        group?: string
+                      }
+                    | undefined
+                )?.group ??
+                sourceGroup,
             )
             const crossGroup = group !== sourceGroup
             const slot = `${group}:${index}`
@@ -1305,11 +1332,8 @@ function ConversationNav() {
             // dnd-kit resolves another index. The group belongs in the key so a pointer crossing into another
             // project's list cannot reuse the slot it left behind.
             if (slot === lastSlotIndex) return
-
             lastSlotIndex = slot
-
             if (!crossGroup && index === initialIndex) return setDropSlot(undefined)
-
             const y = event.operation.position.current.y
 
             // dnd-kit already resolves the slot the row would take, which is the only answer that matches where the
@@ -1322,49 +1346,41 @@ function ConversationNav() {
               .filter((row) => !row.hasAttribute("data-dnd-placeholder"))
               .filter((row) => {
                 const key = row.getAttribute("data-sortable-key")
-
                 if (!key || seen.has(key)) return false
-
                 seen.add(key)
-
                 return true
               })
-
             if (rows.length === 0) return setDropSlot(undefined)
 
             // A pointer carried into another project's list must not light a slot in the one it came from.
             const top = Math.min(...rows.map((row) => row.getBoundingClientRect().top))
             const bottom = Math.max(...rows.map((row) => row.getBoundingClientRect().bottom))
-
             if (y < top - 4 || y > bottom + 4) return setDropSlot(undefined)
 
             // A drop past the last row resolves to the slot after it, which is the last row's end edge.
             const row = rows[Math.min(index, rows.length - 1)]
             const key = row?.getAttribute("data-sortable-key")
-
             if (!key) return setDropSlot(undefined)
 
             // The carried row is not part of the destination list, so its index can sit one past the last row,
             // and only the pointer's side of that row says which edge the line belongs to.
             if (crossGroup) {
               const rect = row.getBoundingClientRect()
-
               return setDropSlot({
                 key,
                 edge: index >= rows.length || y > rect.top + rect.height / 2 ? "end" : "start",
               })
             }
-
-            setDropSlot({ key, edge: index > initialIndex ? "end" : "start" })
+            setDropSlot({
+              key,
+              edge: index > initialIndex ? "end" : "start",
+            })
           }}
           onDragEnd={(event) => {
             const source = event.operation.source
-
             lastSlotIndex = ""
             setDropSlot(undefined)
-
             if (event.canceled || !isSortable(source)) return
-
             const sourceGroup = String(source.data?.group ?? "")
             // dnd-kit moves the carried row into the destination group before the drop settles, so `source.group`
             // names the group it lands in.
@@ -1382,8 +1398,7 @@ function ConversationNav() {
             // session's directory and records the switch, so the agent learns its working directory changed.
             if (group !== sourceGroup) {
               const entry = inbox.byKey().get(String(source.id))
-              const target = projectGroups().find((item) => projectSessionGroup(item.key) === group)
-
+              const target = projectGroups.find((item) => projectSessionGroup(item.key) === group)
               if (!sourceGroup.startsWith(`${RECENT_GROUP}:`) || !entry || !target) return
 
               // Place the arrival where it was dropped so the folder does not reshuffle once the change lands.
@@ -1391,81 +1406,70 @@ function ConversationNav() {
               const ids = target.entries.map((item) => item.session.id)
               const at = Math.max(0, Math.min(landing, ids.length))
               const moved = [...ids.slice(0, at), entry.session.id, ...ids.slice(at)]
-              const current = recent().map((item) => item.session.id)
+              const current = recent.map((item) => item.session.id)
               const slots = current.flatMap((id, index) => (ids.includes(id) ? [index] : []))
               const next = [...current]
-
               slots.forEach((slot, index) => (next[slot] = moved[index]))
               setOrder("recent", next)
-              void inbox.relocate(entry, { directory: target.directory, projectID: target.project?.id })
-
+              void inbox.relocate(entry, {
+                directory: target.directory,
+                projectID: target.project?.id,
+              })
               return
             }
-
             if (source.initialIndex === landing) return
-
             if (group === PROJECT_GROUP) {
               setOrder(
                 "projects",
                 arrayMove(
-                  projectGroups().map((item) => item.key),
+                  projectGroups.map((item) => item.key),
                   source.initialIndex,
                   landing,
                 ),
               )
-
               return
             }
-
             if (group === PINNED_GROUP) {
               pins.reorder(
                 arrayMove(
-                  pinnedEntries().map((entry) => entry.session.id),
+                  pinnedEntries.map((entry) => entry.session.id),
                   source.initialIndex,
                   landing,
                 ),
               )
-
               return
             }
-
             const projectKey = group.startsWith(`${RECENT_GROUP}:`) ? group.slice(RECENT_GROUP.length + 1) : undefined
-
             if (projectKey !== undefined) {
               // A project reorders inside itself. Its slots in the whole list keep their places, so a drag in one
               // project never moves a row in another, and the pinned section keeps its own order.
-              const entries = projectGroups().find((item) => item.key === projectKey)?.entries
-
+              const entries = projectGroups.find((item) => item.key === projectKey)?.entries
               if (!entries) return
-
               const ids = entries.map((entry) => entry.session.id)
               const moved = arrayMove(ids, source.initialIndex, landing)
-              const current = recent().map((entry) => entry.session.id)
+              const current = recent.map((entry) => entry.session.id)
               const slots = current.flatMap((id, index) => (ids.includes(id) ? [index] : []))
               const next = [...current]
-
               slots.forEach((slot, index) => (next[slot] = moved[index]))
               setOrder("recent", next)
-
               return
             }
-
             if (group !== RECENT_GROUP) return
             setOrder(
               "recent",
               arrayMove(
-                recent().map((entry) => entry.session.id),
+                recent.map((entry) => entry.session.id),
                 source.initialIndex,
                 landing,
               ),
             )
           }}
         >
-          <Show when={pinnedEntries().length > 0}>
-            <div class="flex flex-col gap-[2px]">
-              <h3 class={SECTION}>{language.t("replica.workspace.pinned")}</h3>
-              <div class={LIST}>
-                <Key each={pinnedEntries()} by={(entry) => entry.key}>
+          {pinnedEntries.length > 0 && (
+            <div className="flex flex-col gap-[2px]">
+              <h3 className={SECTION}>{language.t("replica.workspace.pinned")}</h3>
+              <div className={LIST}>
+                <Key each={pinnedEntries} by={(entry) => entry.key}>
                   {(entry, index) => (
                     <SessionRow
                       entry={entry}
@@ -1482,25 +1486,30 @@ function ConversationNav() {
                 </Key>
               </div>
             </div>
-          </Show>
-          <Show when={projectGroups().length > 0}>
-            <div class="flex flex-col gap-[2px]" classList={{ "mt-3": pinnedEntries().length > 0 }}>
-              <h3 class={SECTION}>{language.t("replica.workspace.name")}</h3>
-              <Key each={projectGroups()} by={(group) => group.key}>
+          )}
+          {projectGroups.length > 0 && (
+            <div
+              className="flex flex-col gap-[2px]"
+              className={clsx({
+                "mt-3": pinnedEntries.length > 0,
+              })}
+            >
+              <h3 className={SECTION}>{language.t("replica.workspace.name")}</h3>
+              <Key each={projectGroups} by={(group) => group.key}>
                 {(group, index) => (
-                  <div class="flex flex-col">
+                  <div className="flex flex-col">
                     <ProjectRow
                       project={group}
                       index={index()}
-                      active={() => activeProjectKeys().has(group().key)}
-                      folded={() => foldedProjects().has(group().key)}
+                      active={() => activeProjectKeys.has(group().key)}
+                      folded={() => foldedProjects.has(group().key)}
                       onToggle={() => toggleProject(group().key)}
                       dropEdge={() => slotEdge(`project:${group().key}`)}
                       actions={projectActions}
                     />
                     {/* The sessions fold open by grid rows, so the column grows instead of the list appearing at once. */}
-                    <div class="replica-project-sessions" data-collapsed={foldedProjects().has(group().key)}>
-                      <div class={`${LIST} ps-3 min-h-0 overflow-hidden`}>
+                    <div className="replica-project-sessions" data-collapsed={foldedProjects.has(group().key)}>
+                      <div className={`${LIST} ps-3 min-h-0 overflow-hidden`}>
                         <Key each={group().entries} by={(entry) => entry.key}>
                           {(entry, sessionIndex) => (
                             <SessionRow
@@ -1523,14 +1532,12 @@ function ConversationNav() {
                 )}
               </Key>
             </div>
-          </Show>
-          <Show when={pinnedEntries().length === 0 && projectGroups().length === 0}>
-            <p class="px-1 py-2 text-[13px] leading-5 text-[var(--color-text-tertiary)]">
-              {language.t(
-                showArchived() ? "replica.workspace.archive.empty" : "replica.project.empty",
-              )}
+          )}
+          {pinnedEntries.length === 0 && projectGroups.length === 0 && (
+            <p className="px-1 py-2 text-[13px] leading-5 text-[var(--color-text-tertiary)]">
+              {language.t(showArchived ? "replica.workspace.archive.empty" : "replica.project.empty")}
             </p>
-          </Show>
+          )}
         </DragDropProvider>
       </div>
     </>

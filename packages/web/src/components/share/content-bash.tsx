@@ -1,14 +1,12 @@
+/** @jsxImportSource react */
 import style from "./content-bash.module.css"
-import { createResource, createSignal } from "solid-js"
 import { createOverflow, useShareMessages } from "./common"
 import { codeToHtml } from "shiki"
-
 interface Props {
   command: string
   output: string
   expand?: boolean
 }
-
 export function ContentBash(props: Props) {
   const messages = useShareMessages()
   const [commandHtml] = createResource(
@@ -23,7 +21,6 @@ export function ContentBash(props: Props) {
       })
     },
   )
-
   const [outputHtml] = createResource(
     () => props.output,
     async (output) => {
@@ -36,12 +33,10 @@ export function ContentBash(props: Props) {
       })
     },
   )
-
   const [expanded, setExpanded] = createSignal(false)
   const overflow = createOverflow()
-
   return (
-    <div class={style.root} data-expanded={expanded() || props.expand === true ? true : undefined}>
+    <div className={style.root} data-expanded={expanded || props.expand === true ? true : undefined}>
       <div data-slot="body">
         <div data-slot="header">
           <span>Shell</span>
@@ -59,7 +54,7 @@ export function ContentBash(props: Props) {
           data-slot="expand-button"
           onClick={() => setExpanded((e) => !e)}
         >
-          {expanded() ? messages.show_less : messages.show_more}
+          {expanded ? messages.show_less : messages.show_more}
         </button>
       )}
     </div>

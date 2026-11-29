@@ -1,13 +1,12 @@
-import { createEffect, onCleanup } from "solid-js"
+/** @jsxImportSource react */
+import { useEffect } from "react"
 import type { QuoteSource, createComposerQuoteSource } from "@/composer/quote-source"
 import { createQuoteBackground } from "./quote-background"
-
 const BASE = "timeline-quote-source"
 
 /** Capture exact offsets in stable parts, rather than finding the first occurrence of the quoted text. */
 export function captureQuoteSource(ranges: Range[]): QuoteSource {
   const indexes = new Map<Element, Map<Text, number>>()
-
   return ranges.reduce<QuoteSource>((sources, range) => {
     const node = range.startContainer
     const root = node.getRootNode()
@@ -15,19 +14,15 @@ export function captureQuoteSource(ranges: Range[]): QuoteSource {
     const part = (root instanceof ShadowRoot ? root.host : parent)?.closest("[data-timeline-part-id]")
     const partID = part?.getAttribute("data-timeline-part-id")
     const revealID = part?.closest("[data-message-id]")?.getAttribute("data-message-id")
-
     if (!part || !partID || !revealID || !parent || !(node instanceof Text)) return sources
     const body = parent.closest('[data-slot="text-part-body"], [data-slot="user-message-text"]')
     const line = root instanceof ShadowRoot ? parent.closest("[data-line][data-line-type]") : undefined
     const container = root instanceof ShadowRoot ? line : (body ?? part)
-
     if (!container) return sources
     const index = indexes.get(container) ?? new Map(textNodes(container).map((item) => [item.node, item.start]))
     indexes.set(container, index)
     const offset = index.get(node)
-
     if (offset === undefined) return sources
-
     const source = {
       partID,
       revealID,
@@ -43,7 +38,6 @@ export function captureQuoteSource(ranges: Range[]): QuoteSource {
       end: offset + range.endOffset,
       text: range.toString(),
     }
-
     const previous = sources.at(-1)
 
     // Token spans and inline formatting are contiguous text within the same source container.
@@ -57,39 +51,31 @@ export function captureQuoteSource(ranges: Range[]): QuoteSource {
     ) {
       previous.end = source.end
       previous.text += source.text
-
       return sources
     }
-
     sources.push(source)
-
     return sources
   }, [])
 }
-
 export function createTimelineQuoteHighlight(input: {
   root: () => HTMLElement | undefined
   source: () => ReturnType<typeof createComposerQuoteSource>
   enabled: () => boolean
 }) {
-  createEffect(() => {
+  useEffect(() => {
     const root = input.root()
     const source = input.source()
     const key = source.state.pending
     const pieces = key ? source.state.sources[key] : undefined
-
     if (!root || !input.enabled() || !key || !pieces?.length) return
     const base = typeof Highlight !== "undefined" && CSS.highlights ? new Highlight() : undefined
-
     if (base) {
       base.priority = -2
       CSS.highlights.set(BASE, base)
     }
-
     let frame: number | undefined
     const background = createQuoteBackground()
     const observed = new Set<Element>()
-
     const schedule = () => {
       if (frame !== undefined) return
       frame = requestAnimationFrame(() => {
@@ -97,32 +83,39 @@ export function createTimelineQuoteHighlight(input: {
         apply()
       })
     }
-
     const apply = () => {
       base?.clear()
       observer.disconnect()
       const shadows = new Set<ShadowRoot>()
       const containers = new Map<Element, ReturnType<typeof textNodes>>()
       const ranges: Range[] = []
-
       pieces.forEach((piece) => {
         const range = resolveQuoteRange(root, piece, containers, (shadow) => {
           if (shadows.has(shadow)) return
           shadows.add(shadow)
         })
-
         if (!range) return
-
         base?.add(range)
         ranges.push(range)
       })
       background.update(ranges)
-      observer.observe(root, { childList: true, subtree: true, characterData: true })
-      observer.observe(document.documentElement, { attributes: true, attributeFilter: ["style", "class", "dir"] })
-      shadows.forEach((shadow) => observer.observe(shadow, { childList: true, subtree: true, characterData: true }))
-
+      observer.observe(root, {
+        childList: true,
+        subtree: true,
+        characterData: true,
+      })
+      observer.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ["style", "class", "dir"],
+      })
+      shadows.forEach((shadow) =>
+        observer.observe(shadow, {
+          childList: true,
+          subtree: true,
+          characterData: true,
+        }),
+      )
       const targets = new Set<Element>([root, ...containers.keys()])
-
       observed.forEach((element) => {
         if (targets.has(element)) return
         resize.unobserve(element)
@@ -134,27 +127,24 @@ export function createTimelineQuoteHighlight(input: {
         resize.observe(element)
       })
     }
-
     const observer = new MutationObserver(schedule)
     const resize = new ResizeObserver(schedule)
     document.fonts.addEventListener("loadingdone", schedule)
     window.addEventListener("resize", schedule)
-
     apply()
-    onCleanup(() => {
-      observer.disconnect()
-      resize.disconnect()
-      document.fonts.removeEventListener("loadingdone", schedule)
-      window.removeEventListener("resize", schedule)
-
-      if (frame !== undefined) cancelAnimationFrame(frame)
-      background.clear()
-
-      if (base) CSS.highlights.delete(BASE)
-    })
-  })
+    useEffect(() => {
+      return () => {
+        observer.disconnect()
+        resize.disconnect()
+        document.fonts.removeEventListener("loadingdone", schedule)
+        window.removeEventListener("resize", schedule)
+        if (frame !== undefined) cancelAnimationFrame(frame)
+        background.clear()
+        if (base) CSS.highlights.delete(BASE)
+      }
+    }, [])
+  }, [])
 }
-
 function resolveQuoteRange(
   root: HTMLElement,
   piece: QuoteSource[number],
@@ -163,21 +153,17 @@ function resolveQuoteRange(
 ) {
   const part = root.querySelector(`[data-timeline-part-id="${CSS.escape(piece.partID)}"]`)
   const shadow = piece.shadow && part?.querySelectorAll("diffs-container")[piece.shadow.host]?.shadowRoot
-
   if (shadow) observe?.(shadow)
-
   const container = piece.shadow
     ? shadow?.querySelector(piece.shadow.line)
     : piece.body
       ? part?.querySelector(piece.body)
       : part
-
   if (!container) return
   const nodes = containers.get(container) ?? textNodes(container)
   containers.set(container, nodes)
   const start = nodes.find((item) => item.start <= piece.start && item.end > piece.start)
   const end = nodes.find((item) => item.start < piece.end && item.end >= piece.end)
-
   if (!start || !end) return
   const range = document.createRange()
   range.setStart(start.node, piece.start - start.start)
@@ -186,18 +172,23 @@ function resolveQuoteRange(
   // A changed tool result or rerender must never highlight unrelated text at the old offset.
   return range.toString() === piece.text ? range : undefined
 }
-
 function textNodes(root: Element) {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
-  const nodes: { node: Text; start: number; end: number }[] = []
+  const nodes: {
+    node: Text
+    start: number
+    end: number
+  }[] = []
   let offset = 0
-
   while (walker.nextNode()) {
     // SAFETY: SHOW_TEXT restricts this walker to Text nodes.
     const node = walker.currentNode as Text
-    nodes.push({ node, start: offset, end: offset + node.length })
+    nodes.push({
+      node,
+      start: offset,
+      end: offset + node.length,
+    })
     offset += node.length
   }
-
   return nodes
 }

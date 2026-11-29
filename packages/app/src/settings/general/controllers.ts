@@ -1,13 +1,9 @@
-import { createMemo, createResource, onMount, type Accessor } from "solid-js"
+/** @jsxImportSource react */
+import { useEffect, useMemo } from "react"
+import { Accessor } from "@aicraft/ui/react"
 import type { ColorScheme } from "@aicraft/ui/theme/context"
 import { useTheme } from "@aicraft/ui/theme/context"
-import {
-  monoFontFamily,
-  sansFontFamily,
-  terminalFontFamily,
-  type ReduceMotion,
-  useSettings,
-} from "@/settings/model"
+import { monoFontFamily, sansFontFamily, terminalFontFamily, type ReduceMotion, useSettings } from "@/settings/model"
 import { usePlatform } from "@/runtime/platform/platform"
 import { desktopZoomLevels, type DesktopZoomLevel } from "@/shell/commands/desktop-menu"
 import { playSoundById, SOUND_OPTIONS } from "@/shell/notifications/sound"
@@ -16,7 +12,6 @@ import { ServerConnection } from "@/runtime/server/registry"
 import { useServerCtx } from "@/runtime/server/runtime"
 import { useLanguage } from "@/runtime/i18n/language"
 import { showToast } from "@/shell/notifications/toast"
-
 export function createServerShellController(server: Accessor<ServerConnection.Any>) {
   const language = useLanguage()
   const serverCtx = useServerCtx(server)
@@ -29,10 +24,8 @@ export function createServerShellController(server: Accessor<ServerConnection.An
         context.sdk.api.config.get().catch(() => []),
         context.sdk.api.config.shells().catch(() => []),
       ])
-
       const boundary = entries.findIndex((entry) => entry.type === "directory")
       const global = boundary === -1 ? entries : entries.slice(0, boundary)
-
       return {
         shells,
         shell: global
@@ -40,19 +33,28 @@ export function createServerShellController(server: Accessor<ServerConnection.An
           .at(-1),
       }
     },
-    { initialValue: { shells: [], shell: undefined } },
+    {
+      initialValue: {
+        shells: [],
+        shell: undefined,
+      },
+    },
   )
-
   return {
     shells: () => state.latest.shells,
     current: () => state.latest.shell ?? "",
     select: (value: string) => {
       const context = serverCtx()
-
       if (!context || value === (state.latest.shell ?? "")) return
       const previous = state.latest
-      actions.mutate({ ...previous, shell: value || undefined })
-      void context.sdk.api.experimental.config.update({ shell: value || null })
+      actions.mutate({
+        ...previous,
+        shell: value || undefined,
+      })
+      void context.sdk.api.experimental.config
+        .update({
+          shell: value || null,
+        })
         .catch((error) => {
           actions.mutate(previous)
           showToast({
@@ -64,16 +66,20 @@ export function createServerShellController(server: Accessor<ServerConnection.An
     },
   }
 }
-
 export function createAppearanceSettingsController() {
   const settings = useSettings()
   const platform = usePlatform()
   const language = useLanguage()
   const theme = useTheme()
-  const themes = createMemo(() => theme.ids().map((id) => ({ id, name: theme.name(id) })))
-
-  onMount(() => void theme.loadThemes())
-
+  const themes = useMemo(
+    () =>
+      theme.ids().map((id) => ({
+        id,
+        name: theme.name(id),
+      })),
+    [],
+  )
+  useEffect(() => void theme.loadThemes(), [])
   return {
     scheme: {
       current: theme.colorScheme,
@@ -81,15 +87,12 @@ export function createAppearanceSettingsController() {
     },
     theme: {
       options: themes,
-      current: createMemo(() => themes().find((option) => option.id === theme.themeId())),
+      current: useMemo(() => themes.find((option) => option.id === theme.themeId()), [themes]),
       /** Three colours that stand for a theme in the picker; undefined until its definition has loaded. */
       swatches: (id: string) => {
         const variant = theme.themes()[id]?.[theme.mode()] ?? theme.themes()[id]?.light
-
         if (variant?.seeds) return [variant.seeds.neutral, variant.seeds.primary, variant.seeds.interactive]
-
         if (!variant?.palette) return undefined
-
         return [
           variant.palette.neutral,
           variant.palette.primary,
@@ -97,19 +100,27 @@ export function createAppearanceSettingsController() {
         ]
       },
       // The picker reads `themeId`, so a rejected selection snaps back to the theme still on screen.
-      select: async (option: { id: string } | null) => {
+      select: async (
+        option: {
+          id: string
+        } | null,
+      ) => {
         if (!option) return
-
         if (await theme.setTheme(option.id)) return
-
-        showToast({ variant: "error", title: language.t("common.requestFailed") })
+        showToast({
+          variant: "error",
+          title: language.t("common.requestFailed"),
+        })
       },
     },
     zoom: {
       available: () => platform.zoomLevel !== undefined,
       options: [...desktopZoomLevels],
       current: () => platform.zoomLevel?.() ?? 1,
-      label: (level: DesktopZoomLevel) => new Intl.NumberFormat(language.intl(), { style: "percent" }).format(level),
+      label: (level: DesktopZoomLevel) =>
+        new Intl.NumberFormat(language.intl(), {
+          style: "percent",
+        }).format(level),
       select: (level: DesktopZoomLevel) => void platform.setZoomLevel?.(level),
     },
     reduceMotion: {
@@ -123,53 +134,49 @@ export function createAppearanceSettingsController() {
     // One picker per role: the stored family, the stack it resolves to, and its commit.
     fonts: {
       ui: {
-        value: createMemo(() => settings.appearance.uiFont()),
-        family: createMemo(() => sansFontFamily(settings.appearance.uiFont())),
+        value: useMemo(() => settings.appearance.uiFont(), []),
+        family: useMemo(() => sansFontFamily(settings.appearance.uiFont()), []),
         set: (value: string) => settings.appearance.setUIFont(value),
       },
       code: {
-        value: createMemo(() => settings.appearance.font()),
-        family: createMemo(() => monoFontFamily(settings.appearance.font())),
+        value: useMemo(() => settings.appearance.font(), []),
+        family: useMemo(() => monoFontFamily(settings.appearance.font()), []),
         set: (value: string) => settings.appearance.setFont(value),
       },
       terminal: {
-        value: createMemo(() => settings.appearance.terminalFont()),
-        family: createMemo(() => terminalFontFamily(settings.appearance.terminalFont())),
+        value: useMemo(() => settings.appearance.terminalFont(), []),
+        family: useMemo(() => terminalFontFamily(settings.appearance.terminalFont()), []),
         set: (value: string) => settings.appearance.setTerminalFont(value),
       },
     },
   }
 }
-
-const noneSound = { id: "none", label: "sound.option.none" } as const
-
+const noneSound = {
+  id: "none",
+  label: "sound.option.none",
+} as const
 export const soundOptions = [noneSound, ...SOUND_OPTIONS]
-
 export type SoundSelectOption = (typeof soundOptions)[number]
-
 export function createSoundSettingsController() {
   const settings = useSettings()
   const preview = createSoundPreviewController(playSoundById)
-
   const channel = (
     enabled: Accessor<boolean>,
     current: Accessor<string>,
     setEnabled: (value: boolean) => void,
     set: (id: string) => void,
   ) => ({
-    current: createMemo(() =>
-      enabled() ? (soundOptions.find((option) => option.id === current()) ?? noneSound) : noneSound,
+    current: useMemo(
+      () => (enabled() ? (soundOptions.find((option) => option.id === current()) ?? noneSound) : noneSound),
+      [],
     ),
     select: (option: SoundSelectOption | null) => {
       if (!option) return
-
       if (option.id === "none") {
         setEnabled(false)
         preview.stop()
-
         return
       }
-
       setEnabled(true)
       set(option.id)
       preview.play(option.id)
@@ -177,7 +184,6 @@ export function createSoundSettingsController() {
     /** Replays the current sound without touching the stored value. */
     preview: (id: string) => preview.play(id),
   })
-
   return {
     agent: channel(
       settings.sounds.agentEnabled,
@@ -205,9 +211,6 @@ export function createSoundSettingsController() {
     ),
   }
 }
-
 export type ShellSettingsController = ReturnType<typeof createServerShellController>
-
 export type AppearanceSettingsController = ReturnType<typeof createAppearanceSettingsController>
-
 export type SoundSettingsController = ReturnType<typeof createSoundSettingsController>

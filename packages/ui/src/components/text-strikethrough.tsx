@@ -1,9 +1,8 @@
-import type { JSX } from "solid-js"
-import { onMount } from "solid-js"
-import { createResizeObserver } from "@solid-primitives/resize-observer"
-import { createStore } from "solid-js/store"
+/** @jsxImportSource react */
+import { CSSProperties } from "react"
+import { CSSProperties } from "react"
+import { createStore, mutate, snapshot } from "@aicraft/ui/state"
 import { useSpring } from "./motion-spring"
-
 export function TextStrikethrough(props: {
   /** Whether the strikethrough is active (line drawn across). */
   active: boolean
@@ -12,37 +11,33 @@ export function TextStrikethrough(props: {
   /** Spring visual duration in seconds. Default 0.35. */
   visualDuration?: number
   class?: string
-  style?: JSX.CSSProperties
+  style?: CSSProperties
 }) {
   const progress = useSpring(
     () => (props.active ? 1 : 0),
-    () => ({ visualDuration: props.visualDuration ?? 0.35, bounce: 0 }),
+    () => ({
+      visualDuration: props.visualDuration ?? 0.35,
+      bounce: 0,
+    }),
   )
-
   let baseRef: HTMLSpanElement | undefined
   let containerRef: HTMLSpanElement | undefined
-
-  const [state, setState] = createStore({
+  const store = createStore({
     textWidth: 0,
     containerWidth: 0,
   })
-
-  const textWidth = () => state.textWidth
-  const containerWidth = () => state.containerWidth
-
+  const textWidth = () => snapshot(store).textWidth
+  const containerWidth = () => snapshot(store).containerWidth
   const measure = () => {
-    if (baseRef) setState("textWidth", baseRef.scrollWidth)
-
-    if (containerRef) setState("containerWidth", containerRef.offsetWidth)
+    if (baseRef) mutate(store, (d) => { d.textWidth = baseRef.scrollWidth })
+    if (containerRef) mutate(store, (d) => { d.containerWidth = containerRef.offsetWidth })
   }
-
   onMount(measure)
-  createResizeObserver(() => containerRef, measure)
+  useResizeObserver(() => containerRef, measure)
 
   // Revealed pixels from left = progress * textWidth
   const revealedPx = () => {
     const tw = textWidth()
-
     return tw > 0 ? progress() * tw : 0
   }
 
@@ -50,30 +45,34 @@ export function TextStrikethrough(props: {
   const overlayClip = () => {
     const cw = containerWidth()
     const tw = textWidth()
-
     if (cw <= 0 || tw <= 0) return `inset(0 ${(1 - progress()) * 100}% 0 0)`
     const remaining = Math.max(0, cw - revealedPx())
-
     return `inset(0 ${remaining}px 0 0)`
   }
 
   // Base clip: hide everything to the left of revealed area (complementary)
   const baseClip = () => {
     const px = revealedPx()
-
     if (px <= 0.5) return "none"
-
     return `inset(0 0 0 ${px}px)`
   }
-
   return (
     <span
       data-component="text-strikethrough"
-      class={props.class}
-      style={{ display: "grid", ...props.style }}
+      className={props.class}
+      style={{
+        display: "grid",
+        ...props.style,
+      }}
       ref={containerRef}
     >
-      <span ref={baseRef} style={{ "grid-area": "1 / 1", "clip-path": baseClip() }}>
+      <span
+        ref={baseRef}
+        style={{
+          "grid-area": "1 / 1",
+          "clip-path": baseClip(),
+        }}
+      >
         {props.text}
       </span>
       <span

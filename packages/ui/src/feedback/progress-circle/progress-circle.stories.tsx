@@ -1,6 +1,5 @@
-import { For } from "solid-js"
+/** @jsxImportSource react */
 import { ProgressCircle } from "./progress-circle"
-
 export default {
   title: "UI/ProgressCircle",
   id: "ui-progress-circle",
@@ -10,31 +9,51 @@ export default {
     percentage: 60,
   },
   argTypes: {
-    percentage: { control: { type: "range", min: 0, max: 100, step: 1 } },
-    appearance: { control: "select", options: ["compact", "indicator"] },
+    percentage: {
+      control: {
+        type: "range",
+        min: 0,
+        max: 100,
+        step: 1,
+      },
+    },
+    appearance: {
+      control: "select",
+      options: ["compact", "indicator"],
+    },
   },
 }
-
 export const Playground = {}
-
 export const Progress = {
   render: () => (
-    <div style={{ display: "flex", gap: "16px", "align-items": "center" }}>
-      <For each={[0, 25, 50, 75, 100]}>{(percentage) => <ProgressCircle percentage={percentage} />}</For>
+    <div
+      style={{
+        display: "flex",
+        gap: "16px",
+        "align-items": "center",
+      }}
+    >
+      {[0, 25, 50, 75, 100].map((percentage) => (
+        <ProgressCircle percentage={percentage} />
+      ))}
     </div>
   ),
 }
-
 export const Sizes = {
   render: () => (
-    <div style={{ display: "flex", gap: "16px", "align-items": "center" }}>
+    <div
+      style={{
+        display: "flex",
+        gap: "16px",
+        "align-items": "center",
+      }}
+    >
       <ProgressCircle percentage={60} size={12} />
       <ProgressCircle percentage={60} />
       <ProgressCircle percentage={60} size={20} strokeWidth={2} />
     </div>
   ),
 }
-
 export const Indicator = {
   render: () => (
     <ProgressCircle

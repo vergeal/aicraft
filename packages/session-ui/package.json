@@ -66,25 +66,24 @@
     "@types/bun": "catalog:",
     "@typescript/native": "catalog:",
     "vite": "catalog:",
-    "vite-plugin-solid": "catalog:"
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:"
   },
   "dependencies": {
-    "@kitlangton/solid-motion": "0.2.2",
-    "@kobalte/core": "catalog:",
     "@aicraft/client": "workspace:*",
     "@aicraft/patchmark": "workspace:*",
     "@aicraft/ui": "workspace:*",
     "@aicraft/util": "workspace:*",
     "@pierre/diffs": "catalog:",
     "@pierre/highlights": "catalog:",
-    "@solid-primitives/event-listener": "catalog:",
-    "@solid-primitives/media": "catalog:",
-    "@solid-primitives/resize-observer": "catalog:",
     "diff": "catalog:",
     "effect": "catalog:",
     "dompurify": "3.4.17",
     "marked": "catalog:",
     "pele": "1.7.0",
-    "solid-js": "catalog:"
+    "clsx": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "@tanstack/react-query": "catalog:"
   }
 }

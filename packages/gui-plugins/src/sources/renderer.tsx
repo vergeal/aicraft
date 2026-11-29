@@ -1,4 +1,5 @@
-import { createMemo, lazy, onCleanup, Show, Suspense } from "solid-js"
+/** @jsxImportSource react */
+import { Suspense, lazy, useMemo } from "react"
 import { turnMessages, turnSources } from "@aicraft/session-ui/sources"
 import { sourcesExperiment } from "@aicraft/session-ui/sources/experiment"
 import { SourcesTitle } from "@aicraft/session-ui/sources/title"
@@ -13,11 +14,11 @@ import { onIdle } from "@aicraft/aix/gui/builtin"
  */
 const setup: Plugin.Setup<typeof Sources> = (ctx) => {
   const SourcesTab = lazy(() => import("./panel"))
-  onCleanup(
-    onIdle(() => {
+  useEffect(() => {
+    return onIdle(() => {
       if (sourcesExperiment.enabled) void SourcesTab.preload()
-    }),
-  )
+    })
+  }, [])
 
   // Tab objects per session, reused so strip updates and session switches do not rebuild a trigger.
   const tabs = new Map<string, Map<string, PanelTab>>()
@@ -32,17 +33,17 @@ const setup: Plugin.Setup<typeof Sources> = (ctx) => {
       })
     },
   )
-
   const count = (session: MountedSession, id: string) =>
     turnSources(turnMessages(session.server.data.session.message.list(session.id), id)).sources.length
-
   ctx.add(LinkHandler, {
     match: (link) => sourcesExperiment.enabled && link.origin === ctx.id && !!link.session,
     open(link) {
-      if (link.session) ctx.layout.open(`${ctx.id}:${link.href}`, link.session, { tab: "select" })
+      if (link.session)
+        ctx.layout.open(`${ctx.id}:${link.href}`, link.session, {
+          tab: "select",
+        })
     },
   })
-
   ctx.add(Panel, {
     id: "turn",
     region: "side",
@@ -50,46 +51,38 @@ const setup: Plugin.Setup<typeof Sources> = (ctx) => {
     list: (input) => {
       if (!sourcesExperiment.enabled) {
         tabs.delete(input.session.key)
-
         return []
       }
-
       const cache = tabs.get(input.session.key) ?? new Map<string, PanelTab>()
       tabs.set(input.session.key, cache)
-
       return input.open.map((id) => {
         const existing = cache.get(id)
-
         if (existing) return existing
-
         const tab: PanelTab = {
           id,
           get title() {
-            return ctx.t("tab.count", { count: count(input.session, id) })
+            return ctx.t("tab.count", {
+              count: count(input.session, id),
+            })
           },
           label: (state) => {
-            const total = createMemo(() => count(state.session, id))
-
-            return <SourcesTitle count={total()} />
+            const total = useMemo(() => count(state.session, id), [])
+            return <SourcesTitle count={total} />
           },
         }
-
         cache.set(id, tab)
-
         return tab
       })
     },
-    render: (props) => (
-      <Show when={sourcesExperiment.enabled}>
+    render: (props) =>
+      sourcesExperiment.enabled && (
         <Suspense>
           <SourcesTab session={props.session} from={props.tab.id} />
         </Suspense>
-      </Show>
-    ),
+      ),
     close: (input) => {
       tabs.get(input.session.key)?.delete(input.tab.id)
     },
   })
 }
-
 export default setup

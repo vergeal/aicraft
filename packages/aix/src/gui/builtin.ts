@@ -1,3 +1,4 @@
+/** @jsxImportSource react */
 // The parts of the SDK only the app's built-in plugins use, for workspace imports only: `tsconfig.build.json` leaves it
 // out of `dist`, and `script/pack.ts` exports it as `null`. Public SDK modules never import it.
 
@@ -7,8 +8,7 @@ import { Registry, type Catalog, type Messages, type Persisted, type StoreDeclar
 import type { Desktop, Layout, Locale, StorageScope, StoreOptions } from "./host-apis.js"
 import type { MainContext } from "./main.js"
 import type { Command, IconName, Panel, PanelTab, SlotMap } from "./registries.js"
-import { type JSX } from "solid-js"
-
+import { JSX } from "react"
 /**
  * Runs fn when the main thread is idle (a short timeout where requestIdleCallback is missing, e.g. Safari). Load lazy
  * chunks this way from setup, so they are compiled before a session first opens.
@@ -25,12 +25,9 @@ import { type JSX } from "solid-js"
 export function onIdle(fn: () => void) {
   if (typeof requestIdleCallback !== "undefined") {
     const id = requestIdleCallback(fn)
-
     return () => cancelIdleCallback(id)
   }
-
   const id = setTimeout(fn, 200)
-
   return () => clearTimeout(id)
 }
 
@@ -204,7 +201,12 @@ export const BuiltinStore = {
     schema: S,
     initial: NoInfer<S["Type"]>,
     from?: BuiltinStoreFrom | readonly BuiltinStoreFrom[],
-  ): BuiltinStoreDeclaration<S, "global"> => ({ scope: "global", schema, initial, builtinFrom: from }),
+  ): BuiltinStoreDeclaration<S, "global"> => ({
+    scope: "global",
+    schema,
+    initial,
+    builtinFrom: from,
+  }),
   /**
    * One value per session, as `Store.session`.
    *
@@ -217,7 +219,12 @@ export const BuiltinStore = {
     schema: S,
     initial: NoInfer<S["Type"]>,
     from?: BuiltinStoreFrom | readonly BuiltinStoreFrom[],
-  ): BuiltinStoreDeclaration<S, "session"> => ({ scope: "session", schema, initial, builtinFrom: from }),
+  ): BuiltinStoreDeclaration<S, "session"> => ({
+    scope: "session",
+    schema,
+    initial,
+    builtinFrom: from,
+  }),
 }
 
 /** What `BuiltinStorage.store` opens: `StoreOptions` whose older homes may be parts of shared app keys. */
@@ -226,7 +233,6 @@ export interface BuiltinStoreOptions<S extends Schema.ConstraintCodec<object, un
   /** Older homes to import the value from once. See `BuiltinStoreFrom`. */
   readonly from?: BuiltinStoreFrom | readonly BuiltinStoreFrom[]
 }
-
 type WindowStorage = Context["storage"]
 
 /** Window storage whose older homes may be parts of shared app keys. */
@@ -346,7 +352,6 @@ export type MainStoreFrom =
       /** The storage namespace and the key in it, e.g. `["aicraft.settings", "keepScreenActive"]`. */
       readonly state: readonly [namespace: string, key: string]
     }
-
 type MainStorage = MainContext["storage"]
 
 /** Main storage with older homes a built-in's values are imported from once. */

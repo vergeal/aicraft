@@ -1,9 +1,10 @@
-import { createEffect, createRoot, For, on, onCleanup, Show } from "solid-js"
-import { createStore } from "solid-js/store"
+/** @jsxImportSource react */
+import { useEffect } from "react"
+import { createRoot } from "@aicraft/ui/react"
+import { createStore } from "@aicraft/ui/react"
 import { Icon } from "@aicraft/ui/icon"
 import { Toast, toaster } from "@aicraft/ui/toast"
 import { useLanguage } from "@/runtime/i18n/language"
-
 export type Upload = {
   id: string
   filename: string
@@ -17,10 +18,12 @@ export type Upload = {
 
 // Uploads outlive the composer that started them, so one process-wide list feeds every chip
 // and the single progress toast.
-const [state, setState] = createStore<{ items: Upload[] }>({ items: [] })
-
+const [state, setState] = createStore<{
+  items: Upload[]
+}>({
+  items: [],
+})
 const remove = (id: string) => setState("items", (items) => items.filter((item) => item.id !== id))
-
 export const uploads = {
   items: () => state.items,
   dismiss: remove,
@@ -34,24 +37,28 @@ export const uploads = {
     // The work may wait where it cannot observe the signal, such as a request queued behind
     // others, so cancelling settles without it.
     const cancelled = new Promise<undefined>((resolve) =>
-      controller.signal.addEventListener("abort", () => resolve(undefined), { once: true }),
+      controller.signal.addEventListener("abort", () => resolve(undefined), {
+        once: true,
+      }),
     )
-
-    setState("items", (items) => [...items, { ...input, loaded: 0, cancel: () => controller.abort() }])
-
+    setState("items", (items) => [
+      ...items,
+      {
+        ...input,
+        loaded: 0,
+        cancel: () => controller.abort(),
+      },
+    ])
     try {
       const result = await Promise.race([
         work((loaded) => setState("items", (item) => item.id === input.id, "loaded", loaded), controller.signal),
         cancelled,
       ])
-
       remove(input.id)
-
       return result
     } catch (error) {
       if (controller.signal.aborted) {
         remove(input.id)
-
         return undefined
       }
 
@@ -67,104 +74,115 @@ export const uploads = {
 // root of its own so progress stays reactive.
 export function UploadToastHost() {
   const language = useLanguage()
-  let active: { id: number; dispose: () => void } | undefined
-
+  let active:
+    | {
+        id: number
+        dispose: () => void
+      }
+    | undefined
   const dismiss = () => {
     if (!active) return
     toaster.dismiss(active.id)
     active.dispose()
     active = undefined
   }
-
-  createEffect(
+  useEffect(
     on(
       () => state.items.length > 0,
       (uploading) => {
         if (!uploading) return dismiss()
-
         if (active) return
-
         const id = toaster.show(
           (props) =>
             createRoot((dispose) => {
-              active = { id: props.toastId, dispose }
-
+              active = {
+                id: props.toastId,
+                dispose,
+              }
               return <UploadToast toastId={props.toastId} language={language} />
             }),
-          { persistent: true, resize: () => state.items.length },
+          {
+            persistent: true,
+            resize: () => state.items.length,
+          },
         )
-
-        active ??= { id, dispose: () => {} }
+        active ??= {
+          id,
+          dispose: () => {},
+        }
       },
     ),
   )
-  onCleanup(dismiss)
-
+  useEffect(() => {
+    return dismiss
+  }, [])
   return null
 }
-
 function UploadToast(props: { toastId: number; language: ReturnType<typeof useLanguage> }) {
   const percent = (item: Upload) => (item.size === 0 ? 100 : Math.floor((item.loaded / item.size) * 100))
-
   return (
     <Toast toastId={props.toastId}>
       <Toast.Content>
-        <For each={state.items}>
-          {(item) => (
-            <Show
-              when={!item.error}
-              fallback={
-                <div data-component="upload-row" data-error="true" role="alert">
-                  <div data-slot="upload-row-label">
-                    <span data-slot="upload-row-name" title={item.filename}>
-                      {item.filename}
-                    </span>
-                    <button
-                      type="button"
-                      data-slot="upload-row-cancel"
-                      aria-label={props.language.t("common.dismiss")}
-                      onClick={() => uploads.dismiss(item.id)}
-                    >
-                      <Icon name="outline-xmark" />
-                    </button>
-                  </div>
-                  <span data-slot="upload-row-error">{item.error}</span>
-                </div>
-              }
-            >
-              <div data-component="upload-row">
-                <div data-slot="upload-row-label">
-                  <span data-slot="upload-row-name" title={item.filename}>
-                    {item.filename}
-                  </span>
-                  <span data-slot="upload-row-percent">
-                    {props.language.t("prompt.toast.uploading.percent", { percent: percent(item) })}
-                  </span>
-                </div>
-                <div data-slot="upload-row-track">
-                  <div
-                    data-component="upload-progress"
-                    role="progressbar"
-                    aria-label={item.filename}
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                    aria-valuenow={percent(item)}
-                  >
-                    <div data-slot="upload-progress-bar" style={{ width: `${percent(item)}%` }} />
-                  </div>
-                  <button
-                    type="button"
-                    data-slot="upload-row-cancel"
-                    aria-label={props.language.t("prompt.toast.uploading.cancelFile", { filename: item.filename })}
-                    onClick={() => item.cancel()}
-                  >
-                    <Icon name="outline-xmark" />
-                  </button>
-                </div>
+        {state.items.map((item) =>
+          !item.error ? (
+            <div data-component="upload-row">
+              <div data-slot="upload-row-label">
+                <span data-slot="upload-row-name" title={item.filename}>
+                  {item.filename}
+                </span>
+                <span data-slot="upload-row-percent">
+                  {props.language.t("prompt.toast.uploading.percent", {
+                    percent: percent(item),
+                  })}
+                </span>
               </div>
-            </Show>
-          )}
-        </For>
+              <div data-slot="upload-row-track">
+                <div
+                  data-component="upload-progress"
+                  role="progressbar"
+                  aria-label={item.filename}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={percent(item)}
+                >
+                  <div
+                    data-slot="upload-progress-bar"
+                    style={{
+                      width: `${percent(item)}%`,
+                    }}
+                  />
+                </div>
+                <button
+                  type="button"
+                  data-slot="upload-row-cancel"
+                  aria-label={props.language.t("prompt.toast.uploading.cancelFile", {
+                    filename: item.filename,
+                  })}
+                  onClick={() => item.cancel()}
+                >
+                  <Icon name="outline-xmark" />
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div data-component="upload-row" data-error="true" role="alert">
+              <div data-slot="upload-row-label">
+                <span data-slot="upload-row-name" title={item.filename}>
+                  {item.filename}
+                </span>
+                <button
+                  type="button"
+                  data-slot="upload-row-cancel"
+                  aria-label={props.language.t("common.dismiss")}
+                  onClick={() => uploads.dismiss(item.id)}
+                >
+                  <Icon name="outline-xmark" />
+                </button>
+              </div>
+              <span data-slot="upload-row-error">{item.error}</span>
+            </div>
+          ),
+        )}
       </Toast.Content>
     </Toast>
   )

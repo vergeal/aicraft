@@ -1,16 +1,17 @@
+/** @jsxImportSource react */
 import { Icon } from "@aicraft/ui/icon"
-import "@aicraft/ui/text-input.css"
-import { Show } from "solid-js"
 import type { TimelineSearchController } from "./search-controller"
-import "./search-bar.css"
-
 export function TimelineSearchBar(props: { controller: TimelineSearchController }) {
   const c = props.controller
-
   return (
-    <Show when={c.visible()}>
-      <div data-component="timeline-search-bar" class="h-7 w-[200px] max-w-[50vw] shrink-0">
-        <div data-component="text-input-v2" data-appearance="base" data-leading-icon class="!h-7 !w-full max-w-full">
+    c.visible() && (
+      <div data-component="timeline-search-bar" className="h-7 w-[200px] max-w-[50vw] shrink-0">
+        <div
+          data-component="text-input-v2"
+          data-appearance="base"
+          data-leading-icon
+          className="!h-7 !w-full max-w-full"
+        >
           <div data-slot="text-input-v2-value">
             <span data-slot="text-input-v2-leading-icon">
               <Icon name="magnifying-glass" size="small" />
@@ -27,46 +28,38 @@ export function TimelineSearchBar(props: { controller: TimelineSearchController 
                 if (event.key === "Escape") {
                   event.preventDefault()
                   c.query.close()
-
                   return
                 }
-
                 if (event.altKey || event.metaKey || event.ctrlKey) return
-
                 if (event.key === "Enter" && !event.isComposing) {
                   event.preventDefault()
                   c.result.move(event.shiftKey ? -1 : 1)
-
                   return
                 }
-
                 if (event.key === "ArrowDown" && !event.isComposing) {
                   event.preventDefault()
                   c.result.move(1)
-
                   return
                 }
-
                 if (event.key === "ArrowUp" && !event.isComposing) {
                   event.preventDefault()
                   c.result.move(-1)
-
                   return
                 }
               }}
             />
           </div>
-          <Show when={c.result.showCount()}>
+          {c.result.showCount() && (
             <span
               data-slot="timeline-search-count"
-              class="shrink-0 self-center text-[12px] text-v2-text-text-muted [font-weight: 400] tabular-nums"
+              className="shrink-0 self-center text-[12px] text-v2-text-text-muted [font-weight: 400] tabular-nums"
             >
               {c.result.activeDisplay()}/{c.result.count()}
             </span>
-          </Show>
+          )}
           <button
             type="button"
-            class="-me-1 flex size-5 shrink-0 self-center items-center justify-center rounded-full border-0 bg-transparent p-0 text-v2-icon-icon-muted outline outline-1 outline-transparent hover:bg-v2-overlay-simple-overlay-hover active:bg-v2-overlay-simple-overlay-pressed focus-visible:outline-v2-border-border-focus"
+            className="-me-1 flex size-5 shrink-0 self-center items-center justify-center rounded-full border-0 bg-transparent p-0 text-v2-icon-icon-muted outline outline-1 outline-transparent hover:bg-v2-overlay-simple-overlay-hover active:bg-v2-overlay-simple-overlay-pressed focus-visible:outline-v2-border-border-focus"
             aria-label={c.query.placeholder()}
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => c.query.close()}
@@ -75,6 +68,6 @@ export function TimelineSearchBar(props: { controller: TimelineSearchController 
           </button>
         </div>
       </div>
-    </Show>
+    )
   )
 }

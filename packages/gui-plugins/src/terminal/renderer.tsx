@@ -1,6 +1,6 @@
-import { createMemo, lazy, onCleanup, Show, Suspense } from "solid-js"
+/** @jsxImportSource react */
+import { Suspense, lazy, useMemo } from "react"
 import { Icon } from "@aicraft/ui/icon"
-import { Menu } from "@aicraft/ui/menu"
 import {
   Command,
   createKeyed,
@@ -20,39 +20,52 @@ import { terminalTabLabel } from "./title"
 import { TerminalTabLabel } from "./label"
 import quoteStyles from "./quote.css?inline"
 import { onIdle, BuiltinCommand, BuiltinSlot } from "@aicraft/aix/gui/builtin"
-
 const setup: Plugin.Setup<typeof Terminal> = (ctx) => {
   const sessions = ctx.sessions
   const layout = ctx.layout
   const key = (id: string) => `${ctx.id}:${id}`
-  const model = createTerminalModel({ storage: ctx.storage, layout, toast: ctx.toast, t: ctx.t, tab: key })
-
-  onCleanup(model.dispose)
+  const model = createTerminalModel({
+    storage: ctx.storage,
+    layout,
+    toast: ctx.toast,
+    t: ctx.t,
+    tab: key,
+  })
+  useEffect(() => {
+    return model.dispose
+  }, [])
   ctx.add(Style, quoteStyles)
   // The host withdraws the listener with the plugin.
   ctx.workspaces.on("remove", model.remove)
-
   const current = () => {
     const session = sessions.current()
-
     if (!session) return
-
-    return { session, terminal: model.load(session) }
+    return {
+      session,
+      terminal: model.load(session),
+    }
   }
 
   // Servers without persistent terminals get no terminal commands, like the TUI.
-  const enabled = createMemo(() => {
+  const enabled = useMemo(() => {
     const session = sessions.current()
-
     return !!session && model.available(session.server)
-  })
+  }, [])
 
   // Opens a terminal's tab in the session's side panel and focuses it.
   const show = (session: MountedSession, terminal: TerminalSession, id: string) => {
     terminal.select(id)
     terminal.requestFocus(id)
     // A narrow screen shows the terminal view; a wide one adds the tab without replacing the preview tab.
-    layout.open(key(id), session, layout.narrow() ? undefined : { tab: "select" })
+    layout.open(
+      key(id),
+      session,
+      layout.narrow()
+        ? undefined
+        : {
+            tab: "select",
+          },
+    )
   }
 
   // `new` selects the terminal and asks it to take focus, unless the user moved on while it was created. Then opening
@@ -61,24 +74,27 @@ const setup: Plugin.Setup<typeof Terminal> = (ctx) => {
     void terminal.new().then((id) => {
       if (!id || ctx.signal.aborted) return
       const focused = terminal.focusRequested(id)
-
-      layout.open(key(id), session, layout.narrow() ? undefined : { tab: "select" })
-
+      layout.open(
+        key(id),
+        session,
+        layout.narrow()
+          ? undefined
+          : {
+              tab: "select",
+            },
+      )
       if (!focused) terminal.cancelFocus()
     })
-
   ctx.add(BuiltinSlot, {
     at: "session.location.branch.menu",
-    render: (input) => (
-      <Show when={model.available(input.session.server)}>
+    render: (input) =>
+      model.available(input.session.server) && (
         <Menu.Item onSelect={() => create(input.session, model.load(input.session))}>
-          <Icon name="outline-console" class="text-v2-icon-icon-muted" />
+          <Icon name="outline-console" className="text-v2-icon-icon-muted" />
           {ctx.t("location.open")}
         </Menu.Item>
-      </Show>
-    ),
+      ),
   })
-
   ctx.add(
     Command,
     (): Command => ({
@@ -87,31 +103,28 @@ const setup: Plugin.Setup<typeof Terminal> = (ctx) => {
       group: ctx.t("command.category.view"),
       section: "terminal",
       featured: true,
-      slash: { name: "terminal", after: "open" },
+      slash: {
+        name: "terminal",
+        after: "open",
+      },
       editable: true,
-      enabled: enabled(),
+      enabled: enabled,
       run() {
         const target = current()
-
         if (!target) return
-
         const id = target.terminal.active()
-
         if (!id) return create(target.session, target.terminal)
 
         // A visible tab hides with its pane; a narrow screen has no strip, so there the command only shows it.
         if (!layout.narrow() && layout.state(key(id), target.session) === "visible") {
           target.terminal.cancelFocus()
           layout.hide(key(id), target.session)
-
           return
         }
-
         show(target.session, target.terminal, id)
       },
     }),
   )
-
   ctx.add(
     Command,
     (): Command => ({
@@ -122,15 +135,13 @@ const setup: Plugin.Setup<typeof Terminal> = (ctx) => {
       section: "terminal",
       bind: "ctrl+alt+t",
       editable: true,
-      enabled: enabled(),
+      enabled: enabled,
       run() {
         const target = current()
-
         if (target) create(target.session, target.terminal)
       },
     }),
   )
-
   ctx.add(
     BuiltinCommand,
     (): BuiltinCommand => ({
@@ -142,19 +153,16 @@ const setup: Plugin.Setup<typeof Terminal> = (ctx) => {
       follows: "tab.close",
       hidden: true,
       scope: '[data-component="terminal"]',
-      enabled: enabled(),
+      enabled: enabled,
       run() {
         const target = current()
         const id = target?.terminal.active()
-
         if (target && id) void target.terminal.close(id)
       },
     }),
   )
-
   ctx.add(MenuItem, (): MenuItem | undefined => {
-    if (!enabled()) return
-
+    if (!enabled) return
     return {
       menu: "session.panel",
       id: "new",
@@ -164,16 +172,16 @@ const setup: Plugin.Setup<typeof Terminal> = (ctx) => {
       order: 20,
       run() {
         const target = current()
-
         if (target) create(target.session, target.terminal)
       },
     }
   })
-
   const TerminalPanel = lazy(() => import("./panel"))
 
   // Warms the panel chunk so the first terminal tab has no blank frame. ghostty-web still loads on the first terminal.
-  onCleanup(onIdle(() => void TerminalPanel.preload()))
+  useEffect(() => {
+    return onIdle(() => void TerminalPanel.preload())
+  }, [])
   // A terminal tab stored in a strip renders with its session at startup, so its chunk loads with the app.
   createKeyed(
     () => sessions.list().some((session) => layout.stored(session).length > 0),
@@ -193,12 +201,14 @@ const setup: Plugin.Setup<typeof Terminal> = (ctx) => {
       })
     },
   )
-
   const tab = (session: SessionRef, id: string): PanelTab => {
     const terminal = () => model.load(session)
     const info = () => terminal().get(id)
-    const label = () => terminalTabLabel({ title: info()?.title, t: ctx.t })
-
+    const label = () =>
+      terminalTabLabel({
+        title: info()?.title,
+        t: ctx.t,
+      })
     return {
       id,
       get title() {
@@ -221,7 +231,6 @@ const setup: Plugin.Setup<typeof Terminal> = (ctx) => {
       ),
     }
   }
-
   ctx.add(Panel, {
     id: "main",
     region: "side",
@@ -240,27 +249,20 @@ const setup: Plugin.Setup<typeof Terminal> = (ctx) => {
     // loading) so restore keeps them.
     list: (input) => {
       const ids = model.load(input.session).tabs(input.open)
-
       if (ids.length === 0) {
         tabs.delete(input.session.key)
-
         return []
       }
-
       const cache = tabs.get(input.session.key) ?? new Map<string, PanelTab>()
       tabs.set(input.session.key, cache)
       cache.forEach((_tab, id) => {
         if (!ids.includes(id)) cache.delete(id)
       })
-
       return ids.map((id) => {
         const existing = cache.get(id)
-
         if (existing) return existing
-
         const created = tab(input.session, id)
         cache.set(id, created)
-
         return created
       })
     },
@@ -271,28 +273,21 @@ const setup: Plugin.Setup<typeof Terminal> = (ctx) => {
     ),
     close: (input) => {
       const terminal = model.load(input.session)
-
       tabs.get(input.session.key)?.delete(input.tab.id)
-
       if (terminal.get(input.tab.id)) void terminal.close(input.tab.id)
     },
     // Before the server lists the session's terminals, a restored tab is selected on trust; `active` honours the
     // selection once it is listed.
     focus: (input) => {
       const terminal = model.load(input.session)
-
       if (!tabTargetable(terminal.view(), input.tab.id)) return
-
       terminal.select(input.tab.id)
-
       if (!input.restored) terminal.requestFocus(input.tab.id)
     },
     enter: (input) => {
       const terminal = model.load(input.session)
-
       if (tabTargetable(terminal.view(), input.tab.id)) terminal.requestFocus(input.tab.id)
     },
   })
 }
-
 export default setup

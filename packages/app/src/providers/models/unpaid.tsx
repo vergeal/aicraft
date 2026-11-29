@@ -1,3 +1,4 @@
+/** @jsxImportSource react */
 import { Dialog, DialogBody, DialogHeader, DialogTitleGroup } from "@aicraft/ui/dialog"
 import { Button } from "@aicraft/ui/button"
 import { Icon } from "@aicraft/ui/icon"
@@ -5,15 +6,14 @@ import { Loader } from "@aicraft/ui/loader"
 import { SelectionIndicator } from "@aicraft/ui/selection-indicator"
 import { ProviderModelIcon } from "@/providers/models/provider-group"
 import { useDialog } from "@aicraft/ui/context/dialog"
-import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show, type Component } from "solid-js"
+import { useEffect, useMemo } from "react"
+import { Component } from "@aicraft/ui/react"
 import { useLocal, type ModelSelection } from "@/providers/models/selection"
 import { providerRank } from "@/providers/catalog/order"
 import { useIntegrations } from "@/providers/catalog/integrations"
 import { useSettingsDialog } from "@/settings/command"
 import { decode64 } from "@/runtime/persistence/base64"
 import { useLanguage } from "@/runtime/i18n/language"
-import "@/providers/models/unpaid.css"
-
 type ModelState = ModelSelection
 
 /**
@@ -30,7 +30,9 @@ type ModelState = ModelSelection
  *
  * Copy follows design 16 §4: name the next step, never a number or a tier the product cannot back.
  */
-export const DialogSelectModelUnpaid: Component<{ model?: ModelState }> = (props) => {
+export const DialogSelectModelUnpaid: Component<{
+  model?: ModelState
+}> = (props) => {
   const local = useLocal()
   const model = props.model ?? local.model
   const dialog = useDialog()
@@ -43,32 +45,31 @@ export const DialogSelectModelUnpaid: Component<{ model?: ModelState }> = (props
 
   // Pinned providers in their own order, then every remaining provider by name. Nothing is filtered: a provider the
   // server reports is always reachable from here.
-  const providers = createMemo(() =>
-    integrations.list().toSorted((a, b) => {
-      const byRank = providerRank(a.id) - providerRank(b.id)
+  const providers = useMemo(
+    () =>
+      integrations.list().toSorted((a, b) => {
+        const byRank = providerRank(a.id) - providerRank(b.id)
 
-      // Two unpinned providers share `MAX_SAFE_INTEGER`, so the names decide; two pinned ones use their rank.
-      return byRank === 0 ? a.name.localeCompare(b.name) : byRank
-    }),
+        // Two unpinned providers share `MAX_SAFE_INTEGER`, so the names decide; two pinned ones use their rank.
+        return byRank === 0 ? a.name.localeCompare(b.name) : byRank
+      }),
+    [],
   )
 
   // Design 11 §7 shows nothing at all under 150ms, so a catalog that resolves in one frame never flashes an
   // indicator. `pending` is that first band; `loading` is the reserved box the indicator sits in.
   const [late, setLate] = createSignal(false)
-
-  createEffect(() => {
+  useEffect(() => {
     if (integrations.ready()) return
     const timer = setTimeout(() => setLate(true), 150)
-
-    onCleanup(() => clearTimeout(timer))
-  })
-
-  const view = createMemo<"pending" | "loading" | "providers" | "none">(() => {
-    if (!integrations.ready()) return late() ? "loading" : "pending"
-
-    return providers().length > 0 ? "providers" : "none"
-  })
-
+    useEffect(() => {
+      return () => clearTimeout(timer)
+    }, [])
+  }, [])
+  const view = useMemo(() => {
+    if (!integrations.ready()) return late ? "loading" : "pending"
+    return providers.length > 0 ? "providers" : "none"
+  }, [late, providers])
   const openProviders = (provider?: string) => {
     void import("@/providers/connect/dialog").then((x) => {
       const controller = x.useProviderConnectController()
@@ -78,7 +79,6 @@ export const DialogSelectModelUnpaid: Component<{ model?: ModelState }> = (props
       ))
     })
   }
-
   const addProvider = () => {
     dialog.close()
     openSettings()
@@ -92,33 +92,26 @@ export const DialogSelectModelUnpaid: Component<{ model?: ModelState }> = (props
   // the sheet itself, which is why the listener sits on the document while this dialog is mounted. The container is a
   // signal so the sliding block starts measuring the moment the list exists, not one frame earlier.
   const [listEl, setListEl] = createSignal<HTMLDivElement>()
-
-  onMount(() => {
+  useEffect(() => {
     const move = (event: KeyboardEvent) => {
       if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return
-
-      if (view() !== "providers") return
-
+      if (view !== "providers") return
       const rows = Array.from(
-        listEl()?.querySelectorAll<HTMLButtonElement>("[data-slot='provider-row'], [data-slot='provider-add']") ?? [],
+        listEl?.querySelectorAll<HTMLButtonElement>("[data-slot='provider-row'], [data-slot='provider-add']") ?? [],
       )
-
       if (rows.length === 0) return
       const index = rows.findIndex((row) => row === document.activeElement)
-
       const step = event.key === "ArrowDown" ? 1 : -1
       const next = index < 0 ? (step > 0 ? 0 : rows.length - 1) : index + step
-
       rows[(next + rows.length) % rows.length]?.focus()
       event.preventDefault()
     }
-
     document.addEventListener("keydown", move)
-    onCleanup(() => document.removeEventListener("keydown", move))
-  })
-
+    useEffect(() => {
+      return () => document.removeEventListener("keydown", move)
+    }, [])
+  }, [])
   const groupLabelID = "model-picker-accounts-label"
-
   return (
     <Dialog size="normal" fit>
       <DialogHeader>
@@ -127,8 +120,8 @@ export const DialogSelectModelUnpaid: Component<{ model?: ModelState }> = (props
           description={language.t("dialog.model.unpaid.description")}
         />
       </DialogHeader>
-      <DialogBody class="model-picker-empty">
-        <Show when={view() !== "none"}>
+      <DialogBody className="model-picker-empty">
+        {view !== "none" && (
           <section data-slot="provider-group" aria-labelledby={groupLabelID}>
             <div data-slot="provider-group-label" id={groupLabelID}>
               {language.t("dialog.provider.accounts.add")}
@@ -140,44 +133,47 @@ export const DialogSelectModelUnpaid: Component<{ model?: ModelState }> = (props
                 // The block marks the row the keys are on, so it leaves when the keys do. A window blur reports no
                 // Node, which also means focus left the list.
                 const next = event.relatedTarget
-
                 if (!(next instanceof Node) || !event.currentTarget.contains(next)) setActive(undefined)
               }}
             >
-              <SelectionIndicator container={() => listEl()} selector="[data-active]" attribute="data-active" />
-              <For each={providers()}>
-                {(provider) => (
-                  <button
-                    type="button"
-                    data-slot="provider-row"
-                    data-active={active() === `provider:${provider.id}` ? "" : undefined}
-                    onFocus={() => setActive(`provider:${provider.id}`)}
-                    onClick={() => openProviders(provider.id)}
-                  >
-                    <ProviderModelIcon provider={{ id: provider.id, name: provider.name }} class="shrink-0" />
-                    <span data-slot="provider-row-name">{provider.name}</span>
-                    <Icon name="chevron-right" data-slot="provider-row-arrow" aria-hidden="true" />
-                  </button>
-                )}
-              </For>
+              <SelectionIndicator container={() => listEl} selector="[data-active]" attribute="data-active" />
+              {providers.map((provider) => (
+                <button
+                  type="button"
+                  data-slot="provider-row"
+                  data-active={active === `provider:${provider.id}` ? "" : undefined}
+                  onFocus={() => setActive(`provider:${provider.id}`)}
+                  onClick={() => openProviders(provider.id)}
+                >
+                  <ProviderModelIcon
+                    provider={{
+                      id: provider.id,
+                      name: provider.name,
+                    }}
+                    className="shrink-0"
+                  />
+                  <span data-slot="provider-row-name">{provider.name}</span>
+                  <Icon name="chevron-right" data-slot="provider-row-arrow" aria-hidden="true" />
+                </button>
+              ))}
               {/*
                 The indicator stands in for the rows that have not arrived, so it sits where they will, above the
                 action row: a spinner after the last row reads as one more item in the list rather than as its
                 placeholder.
-              */}
-              <Show when={view() === "loading"}>
+               */}
+              {view === "loading" && (
                 <div data-slot="provider-row-placeholder">
                   <Loader width={16} height={16} />
                 </div>
-              </Show>
+              )}
               {/*
                 Design 01 §3.2: this client reaches any other model through a custom provider, so the sheet offers
                 that route rather than the false promise the removed "70+ providers" line made.
-              */}
+               */}
               <button
                 type="button"
                 data-slot="provider-add"
-                data-active={active() === "add" ? "" : undefined}
+                data-active={active === "add" ? "" : undefined}
                 onFocus={() => setActive("add")}
                 onClick={addProvider}
               >
@@ -186,10 +182,10 @@ export const DialogSelectModelUnpaid: Component<{ model?: ModelState }> = (props
               </button>
             </div>
           </section>
-        </Show>
+        )}
 
         {/* Design 11 §6 and 09 §16: a mark, one line of what happened, why, and the single action that leaves it. */}
-        <Show when={view() === "none"}>
+        {view === "none" && (
           <div data-slot="model-picker-none">
             <Icon name="plus" data-slot="model-picker-none-icon" aria-hidden="true" />
             <div data-slot="model-picker-none-title">{language.t("dialog.model.unpaid.empty.title")}</div>
@@ -198,7 +194,7 @@ export const DialogSelectModelUnpaid: Component<{ model?: ModelState }> = (props
               {language.t("settings.providers.custom.add")}
             </Button>
           </div>
-        </Show>
+        )}
       </DialogBody>
     </Dialog>
   )

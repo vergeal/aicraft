@@ -1,5 +1,6 @@
+/** @jsxImportSource react */
 import { getFilename } from "@aicraft/util/path"
-import { createEffect, createMemo, createSignal, onCleanup } from "solid-js"
+import { useEffect, useMemo } from "react"
 import { useServer } from "@/runtime/server/current"
 import { useLanguage } from "@/runtime/i18n/language"
 import type { LocalProject } from "@/shell/state/layout"
@@ -24,111 +25,131 @@ export function createEditProjectModel(props: { project: LocalProject; server: S
   const language = useLanguage()
   const serverCtx = useServer().ctx
   const settings = useSettings()
-  const folderName = createMemo(() => getFilename(props.project.worktree))
-  const defaultName = createMemo(() => props.project.name || folderName())
+  const folderName = useMemo(() => getFilename(props.project.worktree), [])
+  const defaultName = useMemo(() => props.project.name || folderName, [folderName])
   const autoApproveKey = () => projectSettingsKey(serverCtx.sdk.scope, props.project.id)
-
   const saved: ProjectDraft = {
     name: props.project.name?.trim() ?? "",
     prompt: props.project.prompt?.trim() ?? "",
     startup: props.project.commands?.start?.trim() ?? "",
     autoApprove: settings.permissions.autoApproveOverride(autoApproveKey()),
   }
-
   const [state, setState] = createSignal<ProjectSaveState>({
     type: "editing",
-    draft: { ...saved, name: defaultName() },
+    draft: {
+      ...saved,
+      name: defaultName,
+    },
     saved,
     attempt: 0,
   })
-
   let noticeTimer: ReturnType<typeof setTimeout> | undefined
 
   // An empty name means "use the folder name", so comparing the field to the folder name keeps that case clean.
   const normalize = (draft: ProjectDraft): ProjectDraft => ({
-    name: draft.name.trim() === folderName() ? "" : draft.name.trim(),
+    name: draft.name.trim() === folderName ? "" : draft.name.trim(),
     prompt: draft.prompt.trim(),
     startup: draft.startup.trim(),
     autoApprove: draft.autoApprove,
   })
-
   const changes = (draft: ProjectDraft, previous: ProjectDraft): ProjectSavePatch => {
     const next = normalize(draft)
     const patch: ProjectSavePatch = {}
-
     if (next.name !== previous.name) patch.name = next.name
-
     if (next.prompt !== previous.prompt) patch.prompt = next.prompt
-
-    if (next.startup !== previous.startup) patch.commands = { start: next.startup }
-
+    if (next.startup !== previous.startup)
+      patch.commands = {
+        start: next.startup,
+      }
     if (next.autoApprove !== previous.autoApprove) patch.autoApprove = next.autoApprove
-
     return patch
   }
-
   const persist = async (effect: ProjectSaveEffect) => {
     try {
       // The auto-accept override is a local setting; the rest is the server's project record. One Save still writes
       // both, so the page never shows a field that a second, hidden save path would commit later.
       const { autoApprove, ...projectPatch } = effect.patch
-
       if ("autoApprove" in effect.patch) {
         const key = autoApproveKey()
         if (!key) throw new Error(language.t("common.requestFailed"))
         settings.permissions.setAutoApproveOverride(key, autoApprove)
       }
-
       if (Object.keys(projectPatch).length > 0) {
         if (props.project.id && props.project.id !== "global") {
           const project = await serverCtx.sdk.api.project.update({
             projectID: props.project.id,
             ...projectPatch,
           })
-
           serverCtx.sync.project.update(project)
         } else {
           serverCtx.sync.project.meta(props.project.worktree, projectPatch)
         }
       }
-
-      dispatch({ type: "saved", attempt: effect.attempt, saved: normalize(effect.draft) })
+      dispatch({
+        type: "saved",
+        attempt: effect.attempt,
+        saved: normalize(effect.draft),
+      })
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : language.t("common.requestFailed")
-      showToast({ variant: "error", title: language.t("common.requestFailed"), description: message })
-      dispatch({ type: "failed", attempt: effect.attempt, message })
+      showToast({
+        variant: "error",
+        title: language.t("common.requestFailed"),
+        description: message,
+      })
+      dispatch({
+        type: "failed",
+        attempt: effect.attempt,
+        message,
+      })
     }
   }
-
   const dispatch = (event: ProjectSaveEvent) => {
-    const next = projectSaveTransition(state(), event)
+    const next = projectSaveTransition(state, event)
     setState(next.state)
     next.effects.forEach((effect) => void persist(effect))
   }
 
   // The check mark is a short receipt, not a state the page lingers in.
-  createEffect(() => {
-    if (projectSaveStatus(state()) !== "saved") return
+  useEffect(() => {
+    if (projectSaveStatus(state) !== "saved") return
     clearTimeout(noticeTimer)
-    noticeTimer = setTimeout(() => dispatch({ type: "dismiss" }), 1600)
-  })
-  onCleanup(() => clearTimeout(noticeTimer))
-
+    noticeTimer = setTimeout(
+      () =>
+        dispatch({
+          type: "dismiss",
+        }),
+      1600,
+    )
+  }, [state])
+  useEffect(() => {
+    return () => clearTimeout(noticeTimer)
+  }, [])
   return {
     state,
-    draft: () => state().draft,
+    draft: () => state.draft,
     folderName,
     defaultName,
-    dirty: () => Object.keys(changes(state().draft, state().saved)).length > 0,
-    saving: () => projectSaveBusy(state()),
-    status: () => projectSaveStatus(state()),
-    error: () => projectSaveMessage(state()),
+    dirty: () => Object.keys(changes(state.draft, state.saved)).length > 0,
+    saving: () => projectSaveBusy(state),
+    status: () => projectSaveStatus(state),
+    error: () => projectSaveMessage(state),
     setField: <K extends keyof ProjectDraft>(field: K, value: ProjectDraft[K]) =>
-      dispatch({ type: "draft", field, value }),
+      dispatch({
+        type: "draft",
+        field,
+        value,
+      }),
     save: () => {
-      const current = state()
-      dispatch({ type: "save", patch: changes(current.draft, current.saved) })
+      const current = state
+      dispatch({
+        type: "save",
+        patch: changes(current.draft, current.saved),
+      })
     },
-    discard: () => dispatch({ type: "discard" }),
+    discard: () =>
+      dispatch({
+        type: "discard",
+      }),
   }
 }

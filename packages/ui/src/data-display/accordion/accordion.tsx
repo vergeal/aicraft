@@ -1,103 +1,84 @@
-import { Content, Header, Item, Root, Trigger } from "@kobalte/core/accordion"
-import { splitProps } from "solid-js"
-import type { ComponentProps, ParentProps } from "solid-js"
-
+/** @jsxImportSource react */
+import { clsx } from "clsx"
+import * as Accordion from "@radix-ui/react-accordion"
+import { ComponentProps } from "react"
+import { ParentProps } from "@aicraft/ui/react"
 export interface AccordionProps extends Omit<ComponentProps<typeof Root>, "value"> {
   /** Controlled expanded items. Kobalte reads this iterable into its own selection; it never mutates this array. */
   value?: readonly string[]
 }
-
 export interface AccordionItemProps extends ComponentProps<typeof Item> {}
-
 export interface AccordionHeaderProps extends ComponentProps<typeof Header> {}
-
 export interface AccordionTriggerProps extends ComponentProps<typeof Trigger> {}
-
 export interface AccordionContentProps extends ComponentProps<typeof Content> {}
-
-function AccordionRoot(props: AccordionProps) {
-  const [split, rest] = splitProps(props, ["class", "classList", "value"])
-
+function AccordionRoot({ className, classList, value, ...rest }: AccordionProps) {
   // SAFETY: Kobalte's createMultipleSelectionState copies selectedKeys into a Selection before changing it.
   return (
-    <Root
+    <Accordion.Root
       {...rest}
-      value={split.value as string[] | undefined}
+      value={value as string[] | undefined}
       data-component="accordion"
-      classList={{
-        ...split.classList,
-        [split.class ?? ""]: !!split.class,
-      }}
+      className={clsx({
+        ...classList,
+        [className ?? ""]: !!className,
+      })}
     />
   )
 }
-
-function AccordionItem(props: AccordionItemProps) {
-  const [split, rest] = splitProps(props, ["class", "classList"])
-
+function AccordionItem({ className, classList, ...rest }: AccordionItemProps) {
   return (
-    <Item
+    <Accordion.Item
       {...rest}
       data-slot="accordion-item"
-      classList={{
-        ...split.classList,
-        [split.class ?? ""]: !!split.class,
-      }}
+      className={clsx({
+        ...classList,
+        [className ?? ""]: !!className,
+      })}
     />
   )
 }
-
-function AccordionHeader(props: ParentProps<AccordionHeaderProps>) {
-  const [split, rest] = splitProps(props, ["class", "classList", "children"])
-
+function AccordionHeader({ className, classList, children, ...rest }: ParentProps<AccordionHeaderProps>) {
   return (
-    <Header
+    <Accordion.Header
       {...rest}
       data-slot="accordion-header"
-      classList={{
-        ...split.classList,
-        [split.class ?? ""]: !!split.class,
-      }}
+      className={clsx({
+        ...classList,
+        [className ?? ""]: !!className,
+      })}
     >
-      {split.children}
-    </Header>
+      {children}
+    </Accordion.Header>
   )
 }
-
-function AccordionTrigger(props: ParentProps<AccordionTriggerProps>) {
-  const [split, rest] = splitProps(props, ["class", "classList", "children"])
-
+function AccordionTrigger({ className, classList, children, ...rest }: ParentProps<AccordionTriggerProps>) {
   return (
-    <Trigger
+    <Accordion.Trigger
       {...rest}
       data-slot="accordion-trigger"
-      classList={{
-        ...split.classList,
-        [split.class ?? ""]: !!split.class,
-      }}
+      className={clsx({
+        ...classList,
+        [className ?? ""]: !!className,
+      })}
     >
-      {split.children}
-    </Trigger>
+      {children}
+    </Accordion.Trigger>
   )
 }
-
-function AccordionContent(props: ParentProps<AccordionContentProps>) {
-  const [split, rest] = splitProps(props, ["class", "classList", "children"])
-
+function AccordionContent({ className, classList, children, ...rest }: ParentProps<AccordionContentProps>) {
   return (
-    <Content
+    <Accordion.Content
       {...rest}
       data-slot="accordion-content"
-      classList={{
-        ...split.classList,
-        [split.class ?? ""]: !!split.class,
-      }}
+      className={clsx({
+        ...classList,
+        [className ?? ""]: !!className,
+      })}
     >
-      {split.children}
-    </Content>
+      {children}
+    </Accordion.Content>
   )
 }
-
 export const Accordion = Object.assign(AccordionRoot, {
   Item: AccordionItem,
   Header: AccordionHeader,

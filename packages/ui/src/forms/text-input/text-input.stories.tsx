@@ -1,8 +1,8 @@
+/** @jsxImportSource react */
 // @ts-nocheck
-import { createSignal } from "solid-js"
+
 import { Field } from "@aicraft/ui/field"
 import { TextInput } from "./text-input"
-
 const docs = `### Overview
 Compact single-line text field with neutral elevation, optional trailing copy action, and theme tokens.
 
@@ -25,7 +25,6 @@ Compact single-line text field with neutral elevation, optional trailing copy ac
 ### Field
 Compose with \`Field\` for label, helper prefix/suffix, and tooltip — see the **Field** story.
 `
-
 export default {
   title: "UI/TextInput",
   id: "ui-text-input",
@@ -71,12 +70,16 @@ export default {
     },
   },
 }
-
 export const Playground = {}
-
 export const Surfaces = {
   render: () => (
-    <div style={{ display: "grid", gap: "20px", width: "280px" }}>
+    <div
+      style={{
+        display: "grid",
+        gap: "20px",
+        width: "280px",
+      }}
+    >
       <TextInput placeholder="Base (default)" />
       <TextInput surface="layer-1" placeholder="Layer 1" />
       <TextInput surface="invisible" placeholder="Invisible" />
@@ -85,7 +88,6 @@ export const Surfaces = {
     </div>
   ),
 }
-
 export const WithCopyButton = {
   args: {
     placeholder: "api.example.com/v1",
@@ -94,14 +96,17 @@ export const WithCopyButton = {
     copyLabel: "Copy URL",
   },
 }
-
 export const Controlled = {
   render: () => {
-    const [value, setValue] = createSignal("Controlled value")
-
+    const [value, setValue] = useState("Controlled value")
     return (
-      <div style={{ display: "grid", gap: "12px" }}>
-        <TextInput value={value()} onInput={(e) => setValue(e.currentTarget.value)} placeholder="Type here…" />
+      <div
+        style={{
+          display: "grid",
+          gap: "12px",
+        }}
+      >
+        <TextInput value={value} onInput={(e) => setValue(e.currentTarget.value)} placeholder="Type here…" />
         <div
           style={{
             "font-family": "var(--v2-font-family-sans)",
@@ -109,16 +114,21 @@ export const Controlled = {
             color: "var(--text-text-faint)",
           }}
         >
-          Value: {value()}
+          Value: {value}
         </div>
       </div>
     )
   },
 }
-
 export const Appearances = {
   render: () => (
-    <div style={{ display: "grid", gap: "20px", width: "280px" }}>
+    <div
+      style={{
+        display: "grid",
+        gap: "20px",
+        width: "280px",
+      }}
+    >
       <TextInput appearance="small" placeholder="Small (24px)" />
       <TextInput appearance="base" placeholder="Base (28px)" defaultValue="Base" />
       <TextInput appearance="large" placeholder="Large (32px)" defaultValue="Large" />
@@ -129,11 +139,18 @@ export const Appearances = {
     </div>
   ),
 }
-
 export const WithField = {
-  parameters: { frameHeight: "500px" },
+  parameters: {
+    frameHeight: "500px",
+  },
   render: () => (
-    <div style={{ display: "grid", gap: "24px", width: "280px" }}>
+    <div
+      style={{
+        display: "grid",
+        gap: "24px",
+        width: "280px",
+      }}
+    >
       <Field>
         <Field.Label tooltip="Additional context">Label</Field.Label>
         <Field.Prefix>Prefix</Field.Prefix>
@@ -149,10 +166,15 @@ export const WithField = {
     </div>
   ),
 }
-
 export const States = {
   render: () => (
-    <div style={{ display: "grid", gap: "20px", width: "280px" }}>
+    <div
+      style={{
+        display: "grid",
+        gap: "20px",
+        width: "280px",
+      }}
+    >
       <TextInput placeholder="Default" />
       <TextInput placeholder="With value" defaultValue="Hello world" />
       <TextInput placeholder="With copy" defaultValue="copy-me" showCopyButton />

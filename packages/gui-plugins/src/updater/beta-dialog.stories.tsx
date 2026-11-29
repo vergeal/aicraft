@@ -1,26 +1,45 @@
+/** @jsxImportSource react */
 import { Button } from "@aicraft/ui/button"
 import { useDialog } from "@aicraft/ui/context/dialog"
 import { Option } from "effect"
-import { createSignal, onMount, Show } from "solid-js"
 import { SettingsPanel } from "../../../stories/mocks/gui-plugins/settings-page"
 import { DialogBetaNotes } from "./beta-dialog"
 import { BetaNotesView } from "./beta-page"
 import { sliceBetaNotes, type EmbeddedNotes } from "./beta-notes"
-
-type Author = { name: string; login?: string; avatar?: string }
+type Author = {
+  name: string
+  login?: string
+  avatar?: string
+}
 
 // Fictional people with drawn avatars, so the stories show no real names or photos.
 const avatar = (hue: number) =>
-  `data:image/svg+xml,${encodeURIComponent(
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect width="48" height="48" fill="hsl(${hue} 45% 62%)"/><circle cx="24" cy="19" r="9" fill="hsl(${hue} 40% 88%)"/><rect x="9" y="32" width="30" height="20" rx="10" fill="hsl(${hue} 40% 88%)"/></svg>`,
-  )}`
-
+  `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect width="48" height="48" fill="hsl(${hue} 45% 62%)"/><circle cx="24" cy="19" r="9" fill="hsl(${hue} 40% 88%)"/><rect x="9" y="32" width="30" height="20" rx="10" fill="hsl(${hue} 40% 88%)"/></svg>`)}`
 const people = {
-  mira: { name: "Mira Okafor", login: "mira", avatar: avatar(18) },
-  theo: { name: "Theo Lindqvist", login: "theo", avatar: avatar(205) },
-  juno: { name: "Juno Park", login: "juno", avatar: avatar(140) },
-  ravi: { name: "ravi-c", login: "ravi-c" },
-  wren: { name: "Wren Abernathy", login: "wren", avatar: avatar(265) },
+  mira: {
+    name: "Mira Okafor",
+    login: "mira",
+    avatar: avatar(18),
+  },
+  theo: {
+    name: "Theo Lindqvist",
+    login: "theo",
+    avatar: avatar(205),
+  },
+  juno: {
+    name: "Juno Park",
+    login: "juno",
+    avatar: avatar(140),
+  },
+  ravi: {
+    name: "ravi-c",
+    login: "ravi-c",
+  },
+  wren: {
+    name: "Wren Abernathy",
+    login: "wren",
+    avatar: avatar(265),
+  },
 } satisfies Record<string, Author>
 
 // Example visuals as a build embeds them from a pull request's "### Visual": animated, and the still for reduced motion.
@@ -50,14 +69,16 @@ const visuals = {
       '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 72" fill="currentColor"><style>.b{}.m{}</style><defs><clipPath id="w"><rect x="44" y="6" width="152" height="60" rx="6"/></clipPath></defs><rect x="44" y="6" width="152" height="60" rx="6" fill-opacity=".05" stroke="currentColor" stroke-opacity=".35"/><g clip-path="url(#w)"><g class="b"><rect x="44" y="6" width="44" height="60" fill-opacity=".1"/><rect x="52" y="16" width="26" height="4" rx="2" fill-opacity=".5"/><rect x="52" y="26" width="20" height="4" rx="2" fill-opacity=".25"/><rect x="52" y="36" width="24" height="4" rx="2" fill-opacity=".25"/></g><g class="m"><rect x="88" y="6" width="1" height="60" fill-opacity=".25"/><rect x="100" y="16" width="64" height="5" rx="2.5" fill-opacity=".55"/><rect x="100" y="27" width="84" height="4" rx="2" fill-opacity=".25"/><rect x="100" y="36" width="72" height="4" rx="2" fill-opacity=".25"/><rect x="100" y="45" width="80" height="4" rx="2" fill-opacity=".25"/></g></g></svg>',
   },
 }
-
 const commits: [
   type: "feat" | "fix" | "perf",
   summary: string,
   pr: number | undefined,
   author: Author,
   description?: string,
-  visual?: { animated: string; still: string },
+  visual?: {
+    animated: string
+    still: string
+  },
 ][] = [
   [
     "feat",
@@ -106,7 +127,6 @@ const commits: [
   ["fix", "default agent notifications to off", 56990, people.juno],
   ["feat", "add Focus and Pro interface picker to preferences", 56898, people.mira],
 ]
-
 const sha = (n: number) => n.toString(16).padStart(4, "0").padEnd(40, "a")
 
 // A build's embedded history: one commit per entry, newest first, with a chore between the notes.
@@ -128,20 +148,28 @@ const embedded = (picked: typeof commits): EmbeddedNotes => ({
 
 // What a build without GitHub access embeds: commit authors without avatars, and no visuals.
 const offline = (picked: typeof commits): typeof commits =>
-  picked.map(([type, summary, pr, author]) => [type, summary, pr, { name: author.name }])
+  picked.map(([type, summary, pr, author]) => [
+    type,
+    summary,
+    pr,
+    {
+      name: author.name,
+    },
+  ])
 
 // View all opens the What's new page in place of the story, as the app opens it in Settings.
 function Fixture(props: { picked: typeof commits; previous?: string; previousCommit?: string }) {
   const dialog = useDialog()
   const [page, setPage] = createSignal(false)
   const notes = Option.getOrThrow(sliceBetaNotes(embedded(props.picked), props.previousCommit ?? sha(999)))
-
   const open = () =>
     dialog.show(() => (
       <DialogBetaNotes
         notes={notes}
         previous={props.previous ?? "0.0.0-beta-21180"}
-        dialog={{ close: () => dialog.close() }}
+        dialog={{
+          close: () => dialog.close(),
+        }}
         open={(href) => window.open(href, "_blank")}
         viewAll={() => {
           dialog.close()
@@ -149,18 +177,15 @@ function Fixture(props: { picked: typeof commits; previous?: string; previousCom
         }}
       />
     ))
-
   onMount(open)
-
-  return (
-    <Show when={page()} fallback={<Button onClick={open}>Open What's new in beta</Button>}>
-      <SettingsPanel>
-        <BetaNotesView embedded={embedded(props.picked)} open={(href) => window.open(href, "_blank")} />
-      </SettingsPanel>
-    </Show>
+  return page ? (
+    <SettingsPanel>
+      <BetaNotesView embedded={embedded(props.picked)} open={(href) => window.open(href, "_blank")} />
+    </SettingsPanel>
+  ) : (
+    <Button onClick={open}>Open What's new in beta</Button>
   )
 }
-
 export default {
   title: "Plugins/Updater/What's new in beta",
   id: "plugins-updater-beta-notes",
@@ -175,7 +200,9 @@ export default {
 }
 
 /** A typical update: a few features and fixes. */
-export const Typical = { render: () => <Fixture picked={commits.slice(0, 8)} /> }
+export const Typical = {
+  render: () => <Fixture picked={commits.slice(0, 8)} />,
+}
 
 /** More than ten changes: View all opens the What's new page. */
 export const Many = {
@@ -183,7 +210,9 @@ export const Many = {
 }
 
 /** Built without GitHub: commit authors as initials, and kind icons where the visuals would be. */
-export const Offline = { render: () => <Fixture picked={offline(commits.slice(0, 8))} /> }
+export const Offline = {
+  render: () => <Fixture picked={offline(commits.slice(0, 8))} />,
+}
 
 /** Only fixes, so the New section is not shown. */
 export const FixesOnly = {

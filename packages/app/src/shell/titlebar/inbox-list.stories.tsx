@@ -1,12 +1,11 @@
+/** @jsxImportSource react */
 import { Button } from "@aicraft/ui/button"
-import { createEffect, createMemo, For, Show } from "solid-js"
-import { createStore } from "solid-js/store"
+import { useEffect, useMemo } from "react"
+import { createStore } from "@aicraft/ui/react"
 import { InboxSessionCard, InboxSessionList } from "./inbox"
 import type { InboxStatus } from "./inbox-model"
 import { useLanguage } from "@/runtime/i18n/language"
-
 const now = Date.UTC(2026, 10, 3, 12)
-
 const titles = [
   "Tooltip status on latest dev",
   "Cross-platform synchronization",
@@ -15,7 +14,6 @@ const titles = [
   "Investigate synchronization across distributed sessions and remote worktrees",
   "Review keyboard navigation",
 ]
-
 function SessionListStory(props: {
   currentCount: number
   needsCount: number
@@ -31,7 +29,6 @@ function SessionListStory(props: {
   neverRun: boolean
 }) {
   const language = useLanguage()
-
   const [state, setState] = createStore({
     selected: props.selectedSession,
     expanded: props.workingExpanded,
@@ -40,85 +37,73 @@ function SessionListStory(props: {
     action: "",
     recentExpanded: false,
   })
-
-  createEffect(() => setState("selected", props.selectedSession))
-  createEffect(() => setState("expanded", props.workingExpanded))
-  createEffect(() => setState("archived", props.archived))
-
+  useEffect(() => setState("selected", props.selectedSession), [])
+  useEffect(() => setState("expanded", props.workingExpanded), [])
+  useEffect(() => setState("archived", props.archived), [])
   const sessions = (section: "current" | "needs" | "unread" | "recent" | "working", count: number) =>
-    Array.from({ length: count }, (_, index) => {
-      const status = (): InboxStatus => {
-        if (section === "current") return "ready"
-
-        if (section === "working") return "working"
-
-        if (section === "needs") return index % 2 === 0 ? "approval" : "input"
-
-        if (section === "unread") return index % 2 === 0 ? "done" : "failed"
-
-        return "ready"
-      }
-
-      return {
-        id: `${section}-${index}`,
-        index,
-        status: status(),
-        title:
-          props.neverRun && section === "recent" && index === 0
-            ? "New session — never run"
-            : (titles[index % titles.length] ?? ""),
-      }
-    }).filter((session) => !state.removed.includes(session.id))
-
-  const current = createMemo(() => sessions("current", props.currentCount))
-
-  const needs = createMemo(() => sessions("needs", props.needsCount))
-
-  const recent = createMemo(() => sessions("recent", props.recentCount))
-
-  const unread = createMemo(() => sessions("unread", props.unreadCount))
-
-  const visibleRecent = createMemo(() => (state.recentExpanded ? recent() : recent().slice(0, 10)))
-
-  const working = createMemo(() => sessions("working", props.workingCount))
-
+    Array.from(
+      {
+        length: count,
+      },
+      (_, index) => {
+        const status = (): InboxStatus => {
+          if (section === "current") return "ready"
+          if (section === "working") return "working"
+          if (section === "needs") return index % 2 === 0 ? "approval" : "input"
+          if (section === "unread") return index % 2 === 0 ? "done" : "failed"
+          return "ready"
+        }
+        return {
+          id: `${section}-${index}`,
+          index,
+          status: status(),
+          title:
+            props.neverRun && section === "recent" && index === 0
+              ? "New session — never run"
+              : (titles[index % titles.length] ?? ""),
+        }
+      },
+    ).filter((session) => !state.removed.includes(session.id))
+  const current = useMemo(() => sessions("current", props.currentCount), [])
+  const needs = useMemo(() => sessions("needs", props.needsCount), [])
+  const recent = useMemo(() => sessions("recent", props.recentCount), [])
+  const unread = useMemo(() => sessions("unread", props.unreadCount), [])
+  const visibleRecent = useMemo(() => (state.recentExpanded ? recent : recent.slice(0, 10)), [recent])
+  const working = useMemo(() => sessions("working", props.workingCount), [])
   const remove = (id: string, action: string) => {
     setState("removed", (removed) => [...removed, id])
     setState("action", action)
   }
-
-  const rows = (list: typeof recent) => (
-    <For each={list()}>
-      {(session) => (
-        <InboxSessionCard
-          project={{
-            id: session.index % 3 === 2 ? "lab-port-ui" : "lab-aicraft",
-            name: session.index % 3 === 2 ? "port-ui" : "opencode",
-            worktree: "/workspace/aicraft",
-            icon: { color: session.index % 3 === 2 ? "purple" : "blue" },
-          }}
-          directory={session.index % 2 === 0 ? "/workspace/aicraft/worktrees/tooltip-status" : "/workspace/aicraft"}
-          title={session.title}
-          status={session.status}
-          selected={state.selected === session.id}
-          archived={props.currentArchived && session.id.startsWith("current-")}
-          server={session.index % 3 === 2 ? "Build server · build.example.internal" : undefined}
-          branch={session.index % 4 === 3 ? undefined : "dev"}
-          worktree={session.index % 2 === 0}
-          now={now}
-          since={now - (session.index + 1) * 7 * 60_000}
-          onOpen={() => setState("selected", session.id)}
-          onArchive={() => {
-            remove(session.id, `Archived ${session.title}`)
-            setState("archived", true)
-          }}
-          onUnarchive={() => setState("action", `Unarchived ${session.title}`)}
-          onDelete={() => remove(session.id, `Deleted ${session.title}`)}
-        />
-      )}
-    </For>
-  )
-
+  const rows = (list: typeof recent) =>
+    list().map((session) => (
+      <InboxSessionCard
+        project={{
+          id: session.index % 3 === 2 ? "lab-port-ui" : "lab-aicraft",
+          name: session.index % 3 === 2 ? "port-ui" : "opencode",
+          worktree: "/workspace/aicraft",
+          icon: {
+            color: session.index % 3 === 2 ? "purple" : "blue",
+          },
+        }}
+        directory={session.index % 2 === 0 ? "/workspace/aicraft/worktrees/tooltip-status" : "/workspace/aicraft"}
+        title={session.title}
+        status={session.status}
+        selected={state.selected === session.id}
+        archived={props.currentArchived && session.id.startsWith("current-")}
+        server={session.index % 3 === 2 ? "Build server · build.example.internal" : undefined}
+        branch={session.index % 4 === 3 ? undefined : "dev"}
+        worktree={session.index % 2 === 0}
+        now={now}
+        since={now - (session.index + 1) * 7 * 60_000}
+        onOpen={() => setState("selected", session.id)}
+        onArchive={() => {
+          remove(session.id, `Archived ${session.title}`)
+          setState("archived", true)
+        }}
+        onUnarchive={() => setState("action", `Unarchived ${session.title}`)}
+        onDelete={() => remove(session.id, `Deleted ${session.title}`)}
+      />
+    ))
   const sections = [
     {
       id: "needs",
@@ -126,7 +111,7 @@ function SessionListStory(props: {
         return language.t("sidebar.inbox.section.needsAttention")
       },
       get count() {
-        return needs().length
+        return needs.length
       },
       rows: () => rows(needs),
     },
@@ -136,7 +121,7 @@ function SessionListStory(props: {
         return language.t("sidebar.inbox.section.unread")
       },
       get count() {
-        return unread().length
+        return unread.length
       },
       rows: () => rows(unread),
     },
@@ -146,35 +131,36 @@ function SessionListStory(props: {
         return language.t("sidebar.inbox.section.recent")
       },
       get count() {
-        return visibleRecent().length
+        return visibleRecent.length
       },
       rows: () => rows(visibleRecent),
-      more: () => (
-        <Show when={recent().length > 10}>
+      more: () =>
+        recent.length > 10 && (
           <Button
             variant="ghost-muted"
             size="normal"
-            class="w-full justify-start px-2"
+            className="w-full justify-start px-2"
             aria-expanded={state.recentExpanded}
             onClick={() => setState("recentExpanded", !state.recentExpanded)}
           >
             {language.t(state.recentExpanded ? "sidebar.inbox.showLess" : "sidebar.inbox.showMore")}
           </Button>
-        </Show>
-      ),
+        ),
     },
   ]
-
   return (
-    <div class="flex flex-col gap-3">
+    <div className="flex flex-col gap-3">
       <div
-        class="flex min-h-0 flex-col overflow-hidden rounded-[6px] bg-v2-background-bg-deep py-2 ps-[11px] pe-[3px]"
-        style={{ width: `${props.width}px`, height: `${props.height}px` }}
+        className="flex min-h-0 flex-col overflow-hidden rounded-[6px] bg-v2-background-bg-deep py-2 ps-[11px] pe-[3px]"
+        style={{
+          width: `${props.width}px`,
+          height: `${props.height}px`,
+        }}
       >
         <InboxSessionList
           current={{
             get count() {
-              return current().length
+              return current.length
             },
             rows: () => rows(current),
           }}
@@ -182,7 +168,7 @@ function SessionListStory(props: {
           archived={state.archived}
           working={{
             get count() {
-              return working().length
+              return working.length
             },
             rows: () => rows(working),
             get expanded() {
@@ -193,7 +179,7 @@ function SessionListStory(props: {
           onArchived={() => setState("action", "Archived sessions requested (local story only)")}
         />
       </div>
-      <div class="flex items-center gap-3 text-[12px] leading-4 text-v2-text-text-muted">
+      <div className="flex items-center gap-3 text-[12px] leading-4 text-v2-text-text-muted">
         <Button
           variant="ghost-muted"
           size="small"
@@ -212,13 +198,12 @@ function SessionListStory(props: {
         </Button>
         <span aria-live="polite">{state.action}</span>
       </div>
-      <span class="max-w-[360px] text-[12px] leading-4 text-v2-text-text-muted">
+      <span className="max-w-[360px] text-[12px] leading-4 text-v2-text-text-muted">
         Click to select; right-click to archive or delete. Working collapses. All actions stay local to this story.
       </span>
     </div>
   )
 }
-
 export default {
   title: "App/Inbox/Session lists",
   id: "app-inbox-session-lists",
@@ -238,17 +223,66 @@ export default {
     neverRun: false,
   },
   argTypes: {
-    currentCount: { control: { type: "range", min: 0, max: 1, step: 1 } },
-    needsCount: { control: { type: "range", min: 0, max: 12, step: 1 } },
-    unreadCount: { control: { type: "range", min: 0, max: 20, step: 1 } },
-    recentCount: { control: { type: "range", min: 0, max: 20, step: 1 } },
-    workingCount: { control: { type: "range", min: 0, max: 12, step: 1 } },
+    currentCount: {
+      control: {
+        type: "range",
+        min: 0,
+        max: 1,
+        step: 1,
+      },
+    },
+    needsCount: {
+      control: {
+        type: "range",
+        min: 0,
+        max: 12,
+        step: 1,
+      },
+    },
+    unreadCount: {
+      control: {
+        type: "range",
+        min: 0,
+        max: 20,
+        step: 1,
+      },
+    },
+    recentCount: {
+      control: {
+        type: "range",
+        min: 0,
+        max: 20,
+        step: 1,
+      },
+    },
+    workingCount: {
+      control: {
+        type: "range",
+        min: 0,
+        max: 12,
+        step: 1,
+      },
+    },
     selectedSession: {
       control: "select",
       options: ["current-0", "recent-1", "recent-0", "needs-0", "working-0", "none"],
     },
-    width: { control: { type: "range", min: 136, max: 640, step: 8 } },
-    height: { control: { type: "range", min: 240, max: 900, step: 20 } },
+    width: {
+      control: {
+        type: "range",
+        min: 136,
+        max: 640,
+        step: 8,
+      },
+    },
+    height: {
+      control: {
+        type: "range",
+        min: 240,
+        max: 900,
+        step: 20,
+      },
+    },
   },
   parameters: {
     docs: {
@@ -259,11 +293,13 @@ export default {
     },
   },
 }
-
 export const Mixed = {}
-
-export const CurrentSession = { args: { currentCount: 1, selectedSession: "current-0" } }
-
+export const CurrentSession = {
+  args: {
+    currentCount: 1,
+    selectedSession: "current-0",
+  },
+}
 export const CurrentOnly = {
   args: {
     currentCount: 1,
@@ -275,13 +311,22 @@ export const CurrentOnly = {
     archived: false,
   },
 }
-
-export const RecentOnly = { args: { needsCount: 0, unreadCount: 0, workingCount: 0 } }
-
-export const NeedsAttention = {
-  args: { needsCount: 4, unreadCount: 0, recentCount: 0, workingCount: 0, archived: false },
+export const RecentOnly = {
+  args: {
+    needsCount: 0,
+    unreadCount: 0,
+    workingCount: 0,
+  },
 }
-
+export const NeedsAttention = {
+  args: {
+    needsCount: 4,
+    unreadCount: 0,
+    recentCount: 0,
+    workingCount: 0,
+    archived: false,
+  },
+}
 export const WorkingOnly = {
   args: {
     needsCount: 0,
@@ -292,23 +337,64 @@ export const WorkingOnly = {
     archived: false,
   },
 }
-
-export const WorkingCollapsed = { args: { workingExpanded: false, selectedSession: "working-0" } }
-
-export const Empty = { args: { needsCount: 0, unreadCount: 0, recentCount: 0, workingCount: 0, archived: false } }
-
-export const ManyUnread = { args: { unreadCount: 14 } }
-
-export const NeverRun = { args: { neverRun: true } }
-
-export const CurrentPastLimit = { args: { currentCount: 1, recentCount: 10, selectedSession: "current-0" } }
-
-export const ArchivedCurrent = { args: { currentCount: 1, currentArchived: true, selectedSession: "current-0" } }
-
-export const MoreRecent = { args: { recentCount: 16 } }
-
-export const Dense = { args: { needsCount: 4, recentCount: 10, workingCount: 5 } }
-
-export const Narrow = { args: { width: 136 } }
-
-export const ShortSidebar = { args: { height: 360 } }
+export const WorkingCollapsed = {
+  args: {
+    workingExpanded: false,
+    selectedSession: "working-0",
+  },
+}
+export const Empty = {
+  args: {
+    needsCount: 0,
+    unreadCount: 0,
+    recentCount: 0,
+    workingCount: 0,
+    archived: false,
+  },
+}
+export const ManyUnread = {
+  args: {
+    unreadCount: 14,
+  },
+}
+export const NeverRun = {
+  args: {
+    neverRun: true,
+  },
+}
+export const CurrentPastLimit = {
+  args: {
+    currentCount: 1,
+    recentCount: 10,
+    selectedSession: "current-0",
+  },
+}
+export const ArchivedCurrent = {
+  args: {
+    currentCount: 1,
+    currentArchived: true,
+    selectedSession: "current-0",
+  },
+}
+export const MoreRecent = {
+  args: {
+    recentCount: 16,
+  },
+}
+export const Dense = {
+  args: {
+    needsCount: 4,
+    recentCount: 10,
+    workingCount: 5,
+  },
+}
+export const Narrow = {
+  args: {
+    width: 136,
+  },
+}
+export const ShortSidebar = {
+  args: {
+    height: 360,
+  },
+}

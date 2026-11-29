@@ -1,5 +1,7 @@
-import { batch, createMemo, createSignal, lazy, onCleanup, Show, Suspense, type ParentProps } from "solid-js"
-import { runsOn, type Bridge, type Entry } from "@aicraft/aix/gui/host"
+/** @jsxImportSource react */
+import { Suspense, lazy, useMemo } from "react"
+import { ParentProps } from "@aicraft/ui/react"
+import { runsOn, type Bridge } from "@aicraft/aix/gui/host"
 import { builtins } from "./builtins"
 import { PluginGuiLoader, type PluginGui } from "./plugins"
 import { createMenubarItems, MenubarItemsProvider } from "./menubar-items"
@@ -11,8 +13,7 @@ import { PluginCommands } from "./commands"
 import { PluginStyles, PluginThemes } from "./render"
 import { PluginServersProvider } from "./servers"
 import { PluginServerEndpoints } from "./server-shell"
-import { createContext, useContext } from "solid-js"
-
+import { createContext, useContext } from "react"
 const HostApisContext = createContext<HostApis>()
 
 // Desktop only: a window loads the plugin GUIs main sends.
@@ -21,21 +22,16 @@ const PluginsContext = createContext<{
   set: (plugins: readonly PluginGui[], reserved: readonly string[]) => void
   reserved: () => readonly string[]
 }>()
-
 const PluginHotReload = import.meta.env.DEV ? lazy(() => import("./hmr")) : undefined
 
 /** The ids of plugins on the app's own server whose GUI cannot load because a built-in plugin claims the id. */
 export function useReservedPlugins() {
   const plugins = useContext(PluginsContext)
-
   return () => plugins?.reserved() ?? []
 }
-
 export function useHostApis() {
   const value = useContext(HostApisContext)
-
   if (!value) throw new Error("Host APIs are unavailable")
-
   return value
 }
 
@@ -46,10 +42,10 @@ export function PluginRoot(props: ParentProps) {
   const bridge = platform.plugins
   const menubar = createMenubarItems(bridge)
   const ipcs = createIpcClients(bridge)
-  onCleanup(ipcs.dispose)
-
+  useEffect(() => {
+    return ipcs.dispose
+  }, [])
   const os = platform.platform === "desktop" ? platform.os : undefined
-
   const localBuiltins = builtins.filter((definition) => runsOn(definition, os))
 
   // The GUIs of the plugins on the app's own server, as main sends them; undefined until main first sends them. The web
@@ -60,16 +56,11 @@ export function PluginRoot(props: ParentProps) {
   const [reserved, setReserved] = createSignal<readonly string[]>([])
 
   // The same definitions in the same order are no change, so a refetch that found nothing new restarts nothing.
-  const definitions = createMemo<readonly Entry[]>(
-    () => [...localBuiltins, ...(plugins() ?? []).map((plugin) => plugin.definition)],
-    [],
-    {
-      equals: (a, b) => a.length === b.length && a.every((definition, index) => definition === b[index]),
-    },
+  const definitions = useMemo(
+    () => [...localBuiltins, ...(plugins ?? []).map((plugin) => plugin.definition)],
+    [plugins],
   )
-
   const builtinIds = new Set(builtins.map((builtin) => builtin.id))
-
   return (
     <HostApisContext.Provider value={apis}>
       <PluginsContext.Provider
@@ -77,10 +68,10 @@ export function PluginRoot(props: ParentProps) {
           bridge && {
             bridge,
             set: (next, ids) =>
-              batch(() => {
+              (() => {
                 setPlugins(next)
                 setReserved(ids)
-              }),
+              })(),
             reserved,
           }
         }
@@ -93,12 +84,12 @@ export function PluginRoot(props: ParentProps) {
           apis={apis.apis}
           whenMounted={apis.whenMounted}
           ipc={bridge ? (token) => ipcs.client(token) : undefined}
-          plugin={(id) => plugins()?.find((plugin) => plugin.definition.id === id)}
+          plugin={(id) => plugins?.find((plugin) => plugin.definition.id === id)}
           generation={ipcs.generation}
           ipcFailed={ipcs.failed}
         >
           <PluginStyles />
-          <PluginThemes loaded={() => plugins() !== undefined} />
+          <PluginThemes loaded={() => plugins !== undefined} />
           {PluginHotReload && (
             <Suspense>
               <PluginHotReload />
@@ -118,16 +109,17 @@ export function PluginAttachment(props: ParentProps) {
   const host = usePluginHost()
   const attachment = createPluginAttachment(useHostApis())
   const plugins = useContext(PluginsContext)
-
   return (
     <PluginAttachmentProvider value={attachment}>
       <PluginCommands />
       <PluginServerEndpoints />
-      <Show when={plugins}>{(value) => <PluginGuiLoader bridge={value().bridge} onChange={value().set} />}</Show>
-      <Show when={host.ready()}>
-        <MountedInterface attach={attachment.attach} />
-        {props.children}
-      </Show>
+      {plugins && <PluginGuiLoader bridge={plugins.bridge} onChange={plugins.set} />}
+      {host.ready() && (
+        <>
+          <MountedInterface attach={attachment.attach} />
+          {props.children}
+        </>
+      )}
     </PluginAttachmentProvider>
   )
 }
@@ -137,7 +129,8 @@ export function PluginAttachment(props: ParentProps) {
  * while plugins set up wait until then.
  */
 function MountedInterface(props: { attach: () => () => void }) {
-  onCleanup(props.attach())
-
+  useEffect(() => {
+    return props.attach()
+  }, [])
   return null
 }

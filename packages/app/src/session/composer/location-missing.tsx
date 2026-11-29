@@ -1,3 +1,5 @@
+/** @jsxImportSource react */
+import { createPortal } from "react-dom"
 import { Button } from "@aicraft/ui/button"
 import { useDialog } from "@aicraft/ui/context/dialog"
 import { DockShell, DockTray } from "@aicraft/ui/dock-surface"
@@ -6,63 +8,59 @@ import { Loader } from "@aicraft/ui/loader"
 import { Menu } from "@aicraft/ui/menu"
 import { MenuScroll } from "@aicraft/ui/menu-scroll"
 import { getFilename, sameDirectory } from "@aicraft/util/path"
-import { makeEventListener } from "@solid-primitives/event-listener"
-import { useMutation } from "@tanstack/solid-query"
-import { createEffect, createResource, createUniqueId, For, Show } from "solid-js"
-import { createStore } from "solid-js/store"
+import { useMutation } from "@tanstack/react-query"
+import { useEffect, useId } from "react"
+import { createStore } from "@aicraft/ui/react"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useData, useServer } from "@/runtime/server/current"
 import { showToast } from "@/shell/notifications/toast"
 import { createWorktree } from "@/workspaces/create"
 import { useDirectoryPicker } from "@/workspaces/selection/picker"
-import "./location-missing.css"
-
 export function SessionLocationMissing(props: { sessionID: string; projectID: string; directory: string }) {
   const language = useLanguage()
   const server = useServer()
   const data = useData()
   const dialog = useDialog()
   const pickDirectory = useDirectoryPicker()
-  const [state, setState] = createStore({ restoreFocus: false, worktreesOpen: false, search: "" })
+  const [state, setState] = createStore({
+    restoreFocus: false,
+    worktreesOpen: false,
+    search: "",
+  })
   const project = () => data.project.get(props.projectID)
-
   const [worktrees] = createResource(
     () => (state.worktreesOpen ? props.projectID : undefined),
     async (projectID) => {
       await server.ctx.sync.worktrees.refresh(projectID)
       const items = await server.ctx.sync.worktrees.list(projectID)
-
-      if (!items) showToast({ variant: "error", title: language.t("session.location.worktreesFailed") })
-
+      if (!items)
+        showToast({
+          variant: "error",
+          title: language.t("session.location.worktreesFailed"),
+        })
       return items ?? []
     },
     // Seed latest so even the first fetch does not enter Suspense.
-    { initialValue: [] },
+    {
+      initialValue: [],
+    },
   )
-
   const otherWorktrees = () =>
     worktrees.latest.filter((item) => item.strategy && !sameDirectory(item.directory, props.directory))
-
   const searchable = () => otherWorktrees().length >= 10
-
   const visibleWorktrees = () => {
     const query = state.search.trim().toLowerCase()
-
     const matches = query
       ? otherWorktrees().filter((item) => getFilename(item.directory).toLowerCase().includes(query))
       : otherWorktrees()
-
     return matches.slice(0, 10)
   }
-
   let button: HTMLButtonElement | undefined
   let searchInput: HTMLInputElement | undefined
-
   const move = useMutation(() => ({
     mutationFn: async (input: { source: "worktree" | "directory"; directory?: string }) => {
       // The missing worktree cannot resolve its own Location, so create from the project's saved checkout.
       const current = project()
-
       const destination =
         input.directory ??
         (current &&
@@ -70,11 +68,17 @@ export function SessionLocationMissing(props: { sessionID: string; projectID: st
             api: server.ctx.sdk.api,
             data,
             directory: current.canonical,
-            project: { id: current.id, canonical: current.canonical, directory: current.canonical },
+            project: {
+              id: current.id,
+              canonical: current.canonical,
+              directory: current.canonical,
+            },
           })))
-
       if (!destination) return
-      await server.ctx.sdk.api.session.move({ sessionID: props.sessionID, directory: destination })
+      await server.ctx.sdk.api.session.move({
+        sessionID: props.sessionID,
+        directory: destination,
+      })
     },
     onError: (error) => {
       setState("restoreFocus", true)
@@ -85,16 +89,13 @@ export function SessionLocationMissing(props: { sessionID: string; projectID: st
       })
     },
   }))
-
   const pending = (source: "worktree" | "directory") => move.isPending && move.variables?.source === source
-  const id = createUniqueId()
-
-  createEffect(() => {
+  const id = useId()
+  useEffect(() => {
     if (!state.restoreFocus || move.isPending || dialog.active) return
     setState("restoreFocus", false)
     button?.focus()
-  })
-
+  }, [])
   function choose() {
     if (move.isPending) return
     pickDirectory({
@@ -102,14 +103,15 @@ export function SessionLocationMissing(props: { sessionID: string; projectID: st
       title: language.t("session.location.choose"),
       onSelect: (result) => {
         const selected = Array.isArray(result) ? result[0] : result
-
-        if (selected) move.mutate({ source: "directory", directory: selected })
-
+        if (selected)
+          move.mutate({
+            source: "directory",
+            directory: selected,
+          })
         if (!selected) setState("restoreFocus", true)
       },
     })
   }
-
   return (
     <div data-component="session-location-missing">
       <DockShell data-slot="location-body">
@@ -134,23 +136,27 @@ export function SessionLocationMissing(props: { sessionID: string; projectID: st
         </div>
       </DockShell>
       <DockTray data-slot="location-footer">
-        <Show when={project()?.vcs === "git"}>
-          <Menu placement="top-end" onOpenChange={(open) => setState({ worktreesOpen: open, search: "" })}>
+        {project()?.vcs === "git" && (
+          <Menu
+            placement="top-end"
+            onOpenChange={(open) =>
+              setState({
+                worktreesOpen: open,
+                search: "",
+              })
+            }
+          >
             <Menu.Trigger
               as={Button}
               variant={pending("worktree") ? "loading" : "neutral"}
               size="large"
               disabled={move.isPending}
             >
-              <Show when={pending("worktree")}>
-                <Loader />
-              </Show>
+              {pending("worktree") && <Loader />}
               {language.t(pending("worktree") ? "session.location.moving" : "session.location.worktree")}
-              <Show when={!pending("worktree")}>
-                <Icon name="chevron-down" size="small" />
-              </Show>
+              {!pending("worktree") && <Icon name="chevron-down" size="small" />}
             </Menu.Trigger>
-            <Menu.Portal>
+            {createPortal(
               <Menu.Content
                 ref={(element: HTMLElement) =>
                   // Hovering an item moves focus to it, so send typing back to the search field before type-ahead runs.
@@ -159,46 +165,56 @@ export function SessionLocationMissing(props: { sessionID: string; projectID: st
                     "keydown",
                     (event) => {
                       if (!searchInput || event.target === searchInput) return
-
                       if (event.ctrlKey || event.metaKey || event.altKey) return
-
                       if (event.key.length !== 1 && event.key !== "Backspace") return
-
                       if (event.key === " " && !state.search) return
                       event.stopPropagation()
-                      searchInput.focus({ preventScroll: true })
+                      searchInput.focus({
+                        preventScroll: true,
+                      })
                     },
-                    { capture: true },
+                    {
+                      capture: true,
+                    },
                   )
                 }
-                class="max-h-[66.667dvh] w-[200px] !p-0"
+                className="max-h-[66.667dvh] w-[200px] !p-0"
               >
                 <MenuScroll viewportClass="p-0.5">
-                  <Menu.Item onSelect={() => move.mutate({ source: "worktree" })} disabled={move.isPending}>
+                  <Menu.Item
+                    onSelect={() =>
+                      move.mutate({
+                        source: "worktree",
+                      })
+                    }
+                    disabled={move.isPending}
+                  >
                     <Icon name="plus" />
-                    <span class="min-w-0 flex-1 truncate">{language.t("workspace.new")}</span>
+                    <span className="min-w-0 flex-1 truncate">{language.t("workspace.new")}</span>
                   </Menu.Item>
-                  <Show when={worktrees.loading || otherWorktrees().length > 0}>
-                    <Menu.Separator class="h-[0.5px]" />
-                  </Show>
-                  <Show when={worktrees.loading && otherWorktrees().length === 0}>
+                  {(worktrees.loading || otherWorktrees().length > 0) && <Menu.Separator className="h-[0.5px]" />}
+                  {worktrees.loading && otherWorktrees().length === 0 && (
                     <Menu.Item disabled>{language.t("common.loading")}</Menu.Item>
-                  </Show>
-                  <Show when={searchable()}>
-                    <div class="flex h-7 items-center gap-2 rounded-sm ps-3 pe-2 text-v2-icon-icon-muted">
-                      <Icon name="magnifying-glass" size="small" class="shrink-0" />
+                  )}
+                  {searchable() && (
+                    <div className="flex h-7 items-center gap-2 rounded-sm ps-3 pe-2 text-v2-icon-icon-muted">
+                      <Icon name="magnifying-glass" size="small" className="shrink-0" />
                       <input
                         // Worktrees load after the menu opens, so focus the field once it mounts.
                         ref={(element) => {
                           searchInput = element
                           requestAnimationFrame(() =>
-                            requestAnimationFrame(() => element.focus({ preventScroll: true })),
+                            requestAnimationFrame(() =>
+                              element.focus({
+                                preventScroll: true,
+                              }),
+                            ),
                           )
                         }}
                         value={state.search}
                         placeholder={language.t("session.new.workspace.search.placeholder")}
                         aria-label={language.t("session.new.workspace.search.placeholder")}
-                        class="h-7 min-w-0 flex-1 border-0 bg-transparent text-[15px] font-[400] leading-5 tracking-[-0.04px] text-v2-text-text-base outline-none placeholder:text-v2-text-text-faint"
+                        className="h-7 min-w-0 flex-1 border-0 bg-transparent text-[15px] font-[400] leading-5 tracking-[-0.04px] text-v2-text-text-base outline-none placeholder:text-v2-text-text-faint"
                         onInput={(event) => setState("search", event.currentTarget.value)}
                         onKeyDown={(event) => {
                           if (
@@ -212,29 +228,33 @@ export function SessionLocationMissing(props: { sessionID: string; projectID: st
                         }}
                       />
                     </div>
-                  </Show>
-                  <Show when={state.search.trim() && visibleWorktrees().length === 0}>
-                    <div class="px-3 py-4 text-center text-[15px] font-[400] leading-5 text-v2-text-text-muted">
+                  )}
+                  {state.search.trim() && visibleWorktrees().length === 0 && (
+                    <div className="px-3 py-4 text-center text-[15px] font-[400] leading-5 text-v2-text-text-muted">
                       {language.t("session.new.workspace.search.empty")}
                     </div>
-                  </Show>
-                  <For each={visibleWorktrees()}>
-                    {(worktree) => (
-                      <Menu.Item
-                        title={worktree.directory}
-                        onSelect={() => move.mutate({ source: "worktree", directory: worktree.directory })}
-                        disabled={move.isPending}
-                      >
-                        <Icon name="outline-worktree" />
-                        <span class="min-w-0 flex-1 truncate">{getFilename(worktree.directory)}</span>
-                      </Menu.Item>
-                    )}
-                  </For>
+                  )}
+                  {visibleWorktrees().map((worktree) => (
+                    <Menu.Item
+                      title={worktree.directory}
+                      onSelect={() =>
+                        move.mutate({
+                          source: "worktree",
+                          directory: worktree.directory,
+                        })
+                      }
+                      disabled={move.isPending}
+                    >
+                      <Icon name="outline-worktree" />
+                      <span className="min-w-0 flex-1 truncate">{getFilename(worktree.directory)}</span>
+                    </Menu.Item>
+                  ))}
                 </MenuScroll>
-              </Menu.Content>
-            </Menu.Portal>
+              </Menu.Content>,
+              document.body,
+            )}
           </Menu>
-        </Show>
+        )}
         <Button
           ref={button}
           variant={pending("directory") ? "loading" : "submit"}
@@ -242,9 +262,7 @@ export function SessionLocationMissing(props: { sessionID: string; projectID: st
           onClick={choose}
           disabled={move.isPending}
         >
-          <Show when={pending("directory")}>
-            <Loader />
-          </Show>
+          {pending("directory") && <Loader />}
           {language.t(pending("directory") ? "session.location.moving" : "session.location.choose")}
         </Button>
       </DockTray>

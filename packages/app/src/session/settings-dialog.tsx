@@ -1,54 +1,63 @@
+/** @jsxImportSource react */
 import type { SessionInfo } from "@aicraft/client/promise"
 import { useDialog } from "@aicraft/ui/context/dialog"
 import { Button } from "@aicraft/ui/button"
 import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitleGroup } from "@aicraft/ui/dialog"
 import { Textarea } from "@aicraft/ui/textarea"
 import { getFilename } from "@aicraft/util/path"
-import { useQueryClient } from "@tanstack/solid-query"
-import { Show } from "solid-js"
-import { createStore } from "solid-js/store"
+import { useQueryClient } from "@tanstack/react-query"
+import { createStore } from "@aicraft/ui/react"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useGlobal } from "@/runtime/server/runtime"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
 import { sessionTitle } from "@/session/title"
 import { errorMessage } from "@/shell/layout/helpers"
 import { showToast } from "@/shell/notifications/toast"
-import "./settings-dialog.css"
-
 export function SessionSettingsDialog(props: { server: ServerConnection.Key; session: SessionInfo }) {
   const dialog = useDialog()
   const language = useLanguage()
   const global = useGlobal()
   const servers = useServers()
   const queryClient = useQueryClient()
-  const [store, setStore] = createStore({ prompt: props.session.prompt ?? "", saving: false })
+  const [store, setStore] = createStore({
+    prompt: props.session.prompt ?? "",
+    saving: false,
+  })
   const identity = () => sessionTitle(props.session.title) || language.t("session.settings.identity.untitled")
   const project = () => getFilename(props.session.location.directory)
-
   const model = () => {
     const value = props.session.model
-
     return value ? `${value.providerID}/${value.id}` : undefined
   }
-
   const save = () => {
     if (store.saving) return
     const conn = servers.visible.find((item) => ServerConnection.key(item) === props.server)
     const ctx = conn ? global.serverCtx(ServerConnection.key(conn)) : undefined
-
     if (!conn || !ctx) return
     const value = store.prompt.trim()
-
     setStore("saving", true)
     void ctx.sdk.api.session
-      .update({ sessionID: props.session.id, prompt: value })
+      .update({
+        sessionID: props.session.id,
+        prompt: value,
+      })
       .then(() => {
         const current = ctx.data.session.get(props.session.id) ?? props.session
-        ctx.data.session.remember({ ...current, prompt: value || undefined })
+        ctx.data.session.remember({
+          ...current,
+          prompt: value || undefined,
+        })
         ctx.data.session.invalidate(props.session.id)
         void ctx.data.session.sync(props.session.id).catch(() => {})
         queryClient.setQueryData<SessionInfo[]>(["home-sessions", conn], (current) =>
-          current?.map((item) => (item.id === props.session.id ? { ...item, prompt: value || undefined } : item)),
+          current?.map((item) =>
+            item.id === props.session.id
+              ? {
+                  ...item,
+                  prompt: value || undefined,
+                }
+              : item,
+          ),
         )
         dialog.close()
       })
@@ -60,40 +69,33 @@ export function SessionSettingsDialog(props: { server: ServerConnection.Key; ses
       )
       .finally(() => setStore("saving", false))
   }
-
   return (
     <Dialog fit containerClass="session-settings-dialog">
       <DialogHeader>
         <DialogTitleGroup title={language.t("session.settings.title")} />
       </DialogHeader>
-      <DialogBody class="session-settings-body">
+      <DialogBody className="session-settings-body">
         <div data-slot="session-settings-identity">
           <bdi data-slot="session-settings-identity-title" dir="auto">
             {identity()}
           </bdi>
           <div data-slot="session-settings-identity-meta">
-            <Show when={project()}>
-              {(value) => (
-                <bdi data-slot="session-settings-identity-project" dir="auto" title={props.session.location.directory}>
-                  {value()}
-                </bdi>
-              )}
-            </Show>
-            <Show when={project() && model()}>
-              <span data-slot="session-settings-identity-separator" aria-hidden="true" />
-            </Show>
-            <Show when={model()}>
-              {(value) => (
-                <bdi data-slot="session-settings-identity-model" dir="ltr">
-                  {value()}
-                </bdi>
-              )}
-            </Show>
+            {project() && (
+              <bdi data-slot="session-settings-identity-project" dir="auto" title={props.session.location.directory}>
+                {project()}
+              </bdi>
+            )}
+            {project() && model() && <span data-slot="session-settings-identity-separator" aria-hidden="true" />}
+            {model() && (
+              <bdi data-slot="session-settings-identity-model" dir="ltr">
+                {model()}
+              </bdi>
+            )}
           </div>
         </div>
         <div data-slot="session-settings-field">
           <div data-slot="session-settings-field-meta">
-            <label data-slot="session-settings-label" for="session-settings-prompt">
+            <label data-slot="session-settings-label" htmlFor="session-settings-prompt">
               {language.t("session.settings.prompt.title")}
             </label>
           </div>
@@ -102,8 +104,8 @@ export function SessionSettingsDialog(props: { server: ServerConnection.Key; ses
             data-action="session-settings-prompt"
             aria-describedby="session-settings-prompt-note"
             rows={7}
-            autofocus
-            spellcheck={false}
+            autoFocus
+            spellCheck={false}
             value={store.prompt}
             placeholder={language.t("session.settings.prompt.placeholder")}
             onInput={(event) => setStore("prompt", event.currentTarget.value)}

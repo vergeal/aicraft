@@ -1,7 +1,8 @@
+/** @jsxImportSource react */
 import type { SessionMessageAssistant, SessionMessageShell } from "@aicraft/client/promise"
 import { Match } from "effect"
-import { createMemo, createSignal } from "solid-js"
-import { createStore } from "solid-js/store"
+import { useMemo } from "react"
+import { createStore } from "@aicraft/ui/react"
 import { DataProvider } from "../context/data"
 import { SessionShellMessage } from "../tools/tool-renderer"
 import { CurrentSessionProviders, CurrentSessionTimelineStory } from "../storybook/current-session-story"
@@ -18,7 +19,6 @@ import {
 } from "../storybook/current-session-fixtures"
 import { storyDocument, storyTool } from "../storybook/current-session-scenarios"
 import { SessionTimeline } from "./session-timeline"
-
 export default {
   title: "AI Craft/Work/Terminal",
   id: "current-session-terminal-work",
@@ -33,7 +33,6 @@ export default {
     },
   },
 }
-
 export const RunningTests = {
   render: () => (
     <CurrentSessionTimelineStory
@@ -45,7 +44,6 @@ export const RunningTests = {
     />
   ),
 }
-
 export const RunningAUserCommand = {
   render: () => (
     <CurrentSessionTimelineStory
@@ -57,7 +55,6 @@ export const RunningAUserCommand = {
     />
   ),
 }
-
 export const UserCommandCompleted = {
   render: () => (
     <CurrentSessionTimelineStory
@@ -69,26 +66,35 @@ export const UserCommandCompleted = {
     />
   ),
 }
-
 export const LiveUserCommand = {
-  args: { outcome: "exited", output: true, expanded: true },
-  argTypes: { outcome: { control: "select", options: ["exited", "nonzero", "timeout", "killed"] } },
+  args: {
+    outcome: "exited",
+    output: true,
+    expanded: true,
+  },
+  argTypes: {
+    outcome: {
+      control: "select",
+      options: ["exited", "nonzero", "timeout", "killed"],
+    },
+  },
   render: (args: { outcome: "exited" | "nonzero" | "timeout" | "killed"; output: boolean; expanded: boolean }) => {
-    const [stats, setStats] = createStore({ reads: 0 })
-
+    const [stats, setStats] = createStore({
+      reads: 0,
+    })
     const [message, setMessage] = createSignal<SessionMessageShell>({
       id: "msg_shell_live",
       type: "shell",
       shellID: "shell_live",
       command: "printf ready",
       status: "running",
-      time: { created: 1 },
+      time: {
+        created: 1,
+      },
     })
-
     let output = args.output ? "ready\n" : ""
-
     return (
-      <section class="mx-auto flex w-full max-w-[720px] flex-col gap-4 p-6">
+      <section className="mx-auto flex w-full max-w-[720px] flex-col gap-4 p-6">
         <output aria-label="Output requests">{stats.reads}</output>
         <button type="button" onClick={() => (output += "next line\n")}>
           Update output
@@ -105,8 +111,16 @@ export const LiveUserCommand = {
                 Match.when("exited", () => 0),
                 Match.orElse(() => undefined),
               ),
-              output: { output, cursor: output.length, size: output.length, truncated: false },
-              time: { created: 1, completed: 2 },
+              output: {
+                output,
+                cursor: output.length,
+                size: output.length,
+                truncated: false,
+              },
+              time: {
+                created: 1,
+                completed: 2,
+              },
             }))
           }}
         >
@@ -114,20 +128,25 @@ export const LiveUserCommand = {
         </button>
         <DataProvider
           directory="/workspace"
-          data={{ session: [], session_status: {}, session_diff: {} }}
+          data={{
+            session: [],
+            session_status: {},
+            session_diff: {},
+          }}
           shellOutput={async (input) => {
             setStats("reads", (value) => value + 1)
-
-            if (message().status !== "running") throw new Error("Shell output unavailable")
-
+            if (message.status !== "running") throw new Error("Shell output unavailable")
             if (input.id !== "shell_live" || input.location?.directory !== "/workspace") {
               throw new Error("Unexpected shell output request")
             }
-
             return {
               location: {
                 directory: "/workspace",
-                project: { id: "project_shell", directory: "/workspace", canonical: "/workspace" },
+                project: {
+                  id: "project_shell",
+                  directory: "/workspace",
+                  canonical: "/workspace",
+                },
               },
               data: {
                 output: output.slice(input.cursor ?? 0),
@@ -138,13 +157,12 @@ export const LiveUserCommand = {
             }
           }}
         >
-          <SessionShellMessage message={message()} defaultOpen={args.expanded} />
+          <SessionShellMessage message={message} defaultOpen={args.expanded} />
         </DataProvider>
       </section>
     )
   },
 }
-
 const CollapsedShell = {
   render: () => (
     <CurrentSessionTimelineStory
@@ -155,7 +173,6 @@ const CollapsedShell = {
     />
   ),
 }
-
 export const TestsPassed = {
   render: () => (
     <CurrentSessionTimelineStory
@@ -167,7 +184,6 @@ export const TestsPassed = {
     />
   ),
 }
-
 export const ExpandedShell = {
   render: () => (
     <CurrentSessionTimelineStory
@@ -179,7 +195,6 @@ export const ExpandedShell = {
     />
   ),
 }
-
 export const ExecuteCode = {
   render: () => (
     <CurrentSessionTimelineStory
@@ -191,7 +206,6 @@ export const ExecuteCode = {
     />
   ),
 }
-
 export const ExecuteGrouped = {
   render: () => (
     <CurrentSessionTimelineStory
@@ -202,7 +216,6 @@ export const ExecuteGrouped = {
     />
   ),
 }
-
 export const ExecuteFailed = {
   render: () => (
     <CurrentSessionTimelineStory
@@ -213,8 +226,15 @@ export const ExecuteFailed = {
           "tool_execute_search",
           "execute",
           "completed",
-          { code: 'const found = search({ namespace: "browser", offset: 20, limit: 30 });\nreturn found;\n' },
-          { output: "[]", metadata: { toolCalls: [] } },
+          {
+            code: 'const found = search({ namespace: "browser", offset: 20, limit: 30 });\nreturn found;\n',
+          },
+          {
+            output: "[]",
+            metadata: {
+              toolCalls: [],
+            },
+          },
         ),
         storyTool(
           "tool_execute_failed_url",
@@ -232,7 +252,10 @@ export const ExecuteFailed = {
                 {
                   tool: "browser.tabs.open",
                   status: "error",
-                  input: { url: "file:///C:/tmp/aicraft/throne-of-glass-luke.html", focus: true },
+                  input: {
+                    url: "file:///C:/tmp/aicraft/throne-of-glass-luke.html",
+                    focus: true,
+                  },
                 },
               ],
             },
@@ -241,7 +264,10 @@ export const ExecuteFailed = {
         {
           type: "reasoning",
           text: "## Serving the page\n\nThe browser needs an HTTP URL, so I will serve the file locally.",
-          time: { created: STORY_TIME + 150, completed: STORY_TIME + 1_150 },
+          time: {
+            created: STORY_TIME + 150,
+            completed: STORY_TIME + 1_150,
+          },
         },
         storyTool(
           "tool_execute_serve",
@@ -251,7 +277,12 @@ export const ExecuteFailed = {
             command:
               "bun -e \"Bun.serve({ port: 4399, fetch() { return new Response(Bun.file('C:/tmp/aicraft/throne-of-glass-luke.html'), { headers: { 'content-type': 'text/html' } }) } })\"",
           },
-          { output: "", metadata: { exit: 0 } },
+          {
+            output: "",
+            metadata: {
+              exit: 0,
+            },
+          },
         ),
         storyTool(
           "tool_execute_failed_screenshot",
@@ -269,14 +300,28 @@ export const ExecuteFailed = {
                 {
                   tool: "browser.tabs.open",
                   status: "completed",
-                  input: { url: "http://localhost:4399", focus: true },
+                  input: {
+                    url: "http://localhost:4399",
+                    focus: true,
+                  },
                 },
                 {
                   tool: "browser.wait",
                   status: "completed",
-                  input: { tabID: "tab_4f1c", condition: "load", timeoutMs: 5000 },
+                  input: {
+                    tabID: "tab_4f1c",
+                    condition: "load",
+                    timeoutMs: 5000,
+                  },
                 },
-                { tool: "browser.screenshot", status: "error", input: { tabID: "tab_4f1c", fullPage: true } },
+                {
+                  tool: "browser.screenshot",
+                  status: "error",
+                  input: {
+                    tabID: "tab_4f1c",
+                    fullPage: true,
+                  },
+                },
               ],
             },
           },
@@ -285,15 +330,26 @@ export const ExecuteFailed = {
           "tool_execute_list",
           "execute",
           "completed",
-          { code: "const list = await tools.browser.tabs.list();\nreturn list;\n" },
-          { output: "[]", metadata: { toolCalls: [{ tool: "browser.tabs.list", status: "completed" }] } },
+          {
+            code: "const list = await tools.browser.tabs.list();\nreturn list;\n",
+          },
+          {
+            output: "[]",
+            metadata: {
+              toolCalls: [
+                {
+                  tool: "browser.tabs.list",
+                  status: "completed",
+                },
+              ],
+            },
+          },
         ),
       ])}
       width="786px"
     />
   ),
 }
-
 export const TestFailed = {
   render: () => (
     <CurrentSessionTimelineStory
@@ -305,7 +361,6 @@ export const TestFailed = {
     />
   ),
 }
-
 function InteractiveCommandStory(props: {
   expanded?: boolean
   streaming?: boolean
@@ -313,7 +368,6 @@ function InteractiveCommandStory(props: {
   tool?: "shell" | "execute" | "subagent"
 }) {
   const initialPhase: "streaming" | "input" | "running" | "completed" = props.streaming ? "streaming" : "completed"
-
   const [state, setState] = createStore({
     phase: initialPhase,
     started: !props.existingGroup,
@@ -321,22 +375,27 @@ function InteractiveCommandStory(props: {
     sibling: false,
     busy: false,
   })
-
-  const document = createMemo(() => {
+  const document = useMemo(() => {
     const phase = state.phase
-
     const options: NonNullable<Parameters<typeof storyTool>[4]> = {
       output:
         phase === "running"
           ? "still running"
-          : Array.from({ length: state.lines }, (_, index) => `line ${index + 1}`).join("\n"),
+          : Array.from(
+              {
+                length: state.lines,
+              },
+              (_, index) => `line ${index + 1}`,
+            ).join("\n"),
     }
-
     if (phase === "streaming") options.raw = ""
-
     const content: SessionMessageAssistant["content"] = [
       ...(props.existingGroup
-        ? [storyTool("tool_context_lifecycle", "read", "completed", { filePath: "/workspace/README.md" })]
+        ? [
+            storyTool("tool_context_lifecycle", "read", "completed", {
+              filePath: "/workspace/README.md",
+            }),
+          ]
         : []),
       ...(state.started
         ? [
@@ -347,28 +406,51 @@ function InteractiveCommandStory(props: {
               phase === "streaming"
                 ? {}
                 : props.tool === "execute"
-                  ? { code: 'console.log("ready")' }
+                  ? {
+                      code: 'console.log("ready")',
+                    }
                   : props.tool === "subagent"
-                    ? { description: "Inspect lifecycle", agent: "explore", prompt: "Inspect lifecycle" }
-                    : { command: "printf ready" },
+                    ? {
+                        description: "Inspect lifecycle",
+                        agent: "explore",
+                        prompt: "Inspect lifecycle",
+                      }
+                    : {
+                        command: "printf ready",
+                      },
               options,
             ),
           ]
         : []),
-      ...(state.sibling ? [{ type: "text" as const, text: "Sibling content" }] : []),
+      ...(state.sibling
+        ? [
+            {
+              type: "text" as const,
+              text: "Sibling content",
+            },
+          ]
+        : []),
     ]
-
     return {
       ...storyDocument(content, state.started && phase !== "completed"),
-      status: { type: (state.started && phase !== "completed") || state.busy ? ("busy" as const) : ("idle" as const) },
+      status: {
+        type: (state.started && phase !== "completed") || state.busy ? ("busy" as const) : ("idle" as const),
+      },
     }
-  })
-
+  }, [])
   return (
-    <section class="mx-auto flex w-full max-w-[720px] flex-col gap-4 p-6">
-      <div class="flex flex-wrap gap-3">
+    <section className="mx-auto flex w-full max-w-[720px] flex-col gap-4 p-6">
+      <div className="flex flex-wrap gap-3">
         {props.existingGroup && (
-          <button type="button" onClick={() => setState({ started: true, phase: "streaming" })}>
+          <button
+            type="button"
+            onClick={() =>
+              setState({
+                started: true,
+                phase: "streaming",
+              })
+            }
+          >
             Start tool
           </button>
         )}
@@ -394,18 +476,29 @@ function InteractiveCommandStory(props: {
           Mark session idle
         </button>
       </div>
-      <CurrentSessionProviders document={document()}>
-        <SessionTimeline document={document()} shellToolDefaultOpen={props.expanded} />
+      <CurrentSessionProviders document={document}>
+        <SessionTimeline document={document} shellToolDefaultOpen={props.expanded} />
       </CurrentSessionProviders>
     </section>
   )
 }
-
 export const TerminalCommands = {
-  args: { scenario: "command", expanded: false, streaming: false, existingGroup: false, tool: "shell" },
+  args: {
+    scenario: "command",
+    expanded: false,
+    streaming: false,
+    existingGroup: false,
+    tool: "shell",
+  },
   argTypes: {
-    scenario: { control: "select", options: ["command", "collapsed"] },
-    tool: { control: "select", options: ["shell", "execute", "subagent"] },
+    scenario: {
+      control: "select",
+      options: ["command", "collapsed"],
+    },
+    tool: {
+      control: "select",
+      options: ["shell", "execute", "subagent"],
+    },
   },
   render: (args: {
     scenario: string
@@ -415,7 +508,6 @@ export const TerminalCommands = {
     tool: "shell" | "execute" | "subagent"
   }) => (args.scenario === "collapsed" ? CollapsedShell.render() : <InteractiveCommandStory {...args} />),
 }
-
 export const FixedAndPassed = {
   render: () => (
     <CurrentSessionTimelineStory

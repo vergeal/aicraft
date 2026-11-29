@@ -1,15 +1,7 @@
-import {
-  batch,
-  createMemo,
-  createRenderEffect,
-  createRoot,
-  createSignal,
-  on,
-  untrack,
-  type Accessor,
-  type Owner,
-} from "solid-js"
-import { produce, reconcile, type SetStoreFunction } from "solid-js/store"
+/** @jsxImportSource react */
+import { useEffect, useMemo } from "react"
+import { Accessor, createRoot } from "@aicraft/ui/react"
+import { mutate } from "@aicraft/ui/react"
 import { Predicate } from "effect"
 import type { Mutable, Persisted, SessionRef } from "@aicraft/aix/gui"
 import type { BuiltinStoreFrom } from "@aicraft/aix/gui/builtin"
@@ -18,7 +10,6 @@ import type { SessionStateKey } from "@/runtime/server/scope"
 
 /** One older key persistence imports a store's value from. */
 type CopyFrom = NonNullable<Exclude<Parameters<typeof persisted>[0], string>["copyFrom"]>[number]
-
 const loads = new WeakMap<object, Promise<void>>()
 
 /** The storage key of a plugin's store: the plugin id is its namespace. */
@@ -37,7 +28,11 @@ export function renamedStoreName(plugin: string, key: string) {
  * Other plugins never stored values there.
  */
 export function renamedFrom(target: { readonly storage?: string; readonly key: string }): CopyFrom {
-  return { key: target.key, storage: target.storage, pick: (value) => value }
+  return {
+    key: target.key,
+    storage: target.storage,
+    pick: (value) => value,
+  }
 }
 
 /** Where `Storage.store` keeps a plugin's app-wide store, with the older keys it imports. */
@@ -63,22 +58,21 @@ export function storeImports(
 ): CopyFrom[] {
   return [from ?? []].flat().map((item) => (session && sessionCopy(item, session)) || copySpec(item))
 }
-
 function copySpec(from: BuiltinStoreFrom): CopyFrom {
-  return Predicate.isString(from) ? { key: from } : from
+  return Predicate.isString(from)
+    ? {
+        key: from,
+      }
+    : from
 }
-
 function sessionCopy(from: BuiltinStoreFrom, session: SessionStateKey): CopyFrom | undefined {
   if (Predicate.isString(from) || !from.sessions) return
-
   const field = from.sessions
-
   return {
     key: from.key,
     storage: Persist.global(from.key).storage,
     pick: (value) => {
       const sessions = Predicate.isObject(value) ? value[field] : undefined
-
       return from.pick(Predicate.isObject(sessions) ? sessions[session] : undefined)
     },
   }
@@ -96,27 +90,24 @@ export function persistedHandle<T extends object>(input: {
 }) {
   const [loaded, setLoaded] = createSignal(!input.init)
   const queue: (() => void)[] = []
-
   const write = (apply: () => void) => {
-    if (untrack(loaded)) return apply()
-
+    if (loaded) return apply()
     queue.push(apply)
   }
 
   // Registered after the store's own hydration on the same read, so queued changes apply over the stored value.
   const load = input.init?.then(() =>
-    batch(() => {
+    (() => {
       queue.splice(0).forEach((apply) => apply())
       setLoaded(true)
-    }),
+    })(),
   )
 
   // Runtime-key stores have no setup awaiter: a failed queued mutation must still report its contract error.
   void load?.catch((cause: unknown) => console.error("[plugin storage] Load or queued write failed", cause))
-
   const handle: Persisted<T> = {
     get value() {
-      return loaded() ? input.store : undefined
+      return loaded ? input.store : undefined
     },
     ready: loaded,
     update(mutate) {
@@ -125,7 +116,6 @@ export function persistedHandle<T extends object>(input: {
           produce((draft) => {
             // SAFETY: Solid's produce draft is writable recursively; schema readonly fields constrain readers, not drafts.
             const returned = mutate(draft as Mutable<T>)
-
             if (returned !== undefined)
               throw new Error("Persisted.update must not return a value. Use set(next) to replace the value.")
           }),
@@ -136,9 +126,7 @@ export function persistedHandle<T extends object>(input: {
       write(() => input.set(reconcile(next)))
     },
   }
-
   if (load) loads.set(handle, load)
-
   return handle
 }
 
@@ -155,26 +143,22 @@ export function deferredHandle<T>(store: Accessor<Persisted<T> | undefined>): Pe
   const queue: ((current: Persisted<T>) => void)[] = []
 
   // Hands changes made before the store opened to it, which applies them once it has loaded.
-  createRenderEffect(() => {
+  useEffect(() => {
     const current = store()
-
-    if (current && queue.length > 0) untrack(() => queue.splice(0).forEach((apply) => apply(current)))
-  })
-
+    if (current && queue.length > 0) (() => queue.splice(0).forEach((apply) => apply(current)))()
+  }, [])
   return {
     get value() {
       return store()?.value
     },
     ready: () => store()?.ready() ?? false,
     update(mutate) {
-      const current = untrack(store)
-
+      const current = store
       if (current) return current.update(mutate)
       queue.push((opened) => opened.update(mutate))
     },
     set(next) {
-      const current = untrack(store)
-
+      const current = store
       if (current) return current.set(next)
       queue.push((opened) => opened.set(next))
     },
@@ -186,10 +170,15 @@ export function deferredHandle<T>(store: Accessor<Persisted<T> | undefined>): Pe
  * new directory. The session is one session's ref or `MountedSession`, so it never reads another session's location.
  */
 export function locatedHandle<T>(session: SessionRef, open: () => Persisted<T>) {
-  const directory = createMemo(() => session.location?.directory)
+  const directory = useMemo(() => session.location?.directory, [])
 
   // A new directory opens the store again; the store from the old one disposes with the previous run.
-  return deferredHandle(createMemo(on(directory, (value) => (value === undefined ? undefined : open()))))
+  return deferredHandle(
+    useMemo(
+      on(directory, (value) => (value === undefined ? undefined : open())),
+      [],
+    ),
+  )
 }
 
 /**
@@ -204,9 +193,18 @@ export function createSessionStore<T extends object>(input: {
    * store first opens with, such as a screen's `MountedSession`, reads its own screen's controller. `current` is the
    * routed session. Reactive.
    */
-  readonly sessions: { list(): readonly SessionRef[]; current(): SessionRef | undefined }
+  readonly sessions: {
+    list(): readonly SessionRef[]
+    current(): SessionRef | undefined
+  }
 }) {
-  const entries = new Map<string, { readonly handle: Persisted<T>; readonly dispose: () => void }>()
+  const entries = new Map<
+    string,
+    {
+      readonly handle: Persisted<T>
+      readonly dispose: () => void
+    }
+  >()
   // Keys a tab has listed while their store was open; only these can close.
   const listed = new Set<string>()
 
@@ -214,29 +212,23 @@ export function createSessionStore<T extends object>(input: {
   // listed yet: a deep link or a new session routes and preloads before the titlebar adds its tab.
   // The effect lives under the same owner as the stores: without one it outlives every store built with it.
   const prune = createRoot((dispose) => {
-    createRenderEffect(() => {
+    useEffect(() => {
       const keys = new Set(input.sessions.list().map((session) => session.key))
       const routed = input.sessions.current()?.key
-
-      untrack(() =>
+      ;(() =>
         entries.forEach((entry, key) => {
           if (keys.has(key)) return void listed.add(key)
-
           if (key === routed || !listed.has(key)) return
           entry.dispose()
           entries.delete(key)
           listed.delete(key)
-        }),
-      )
-    })
-
+        }))()
+    }, [])
     return dispose
   }, input.owner)
-
   const create = (session: SessionRef) => {
     // The first ref stands in until the host lists the key, and again if its tab closes before the store drops.
     const current = () => input.sessions.list().find((item) => item.key === session.key) ?? session
-
     const ref: SessionRef = {
       key: session.key,
       id: session.id,
@@ -253,21 +245,23 @@ export function createSessionStore<T extends object>(input: {
         return current().location
       },
     }
-
-    return createRoot((dispose) => ({ handle: locatedHandle(ref, () => input.open(ref)), dispose }), input.owner)
+    return createRoot(
+      (dispose) => ({
+        handle: locatedHandle(ref, () => input.open(ref)),
+        dispose,
+      }),
+      input.owner,
+    )
   }
-
   return {
     get(session: SessionRef) {
       const existing = entries.get(session.key)
-
       if (existing) return existing.handle
       const created = create(session)
       entries.set(session.key, created)
 
       // Listed already, it closes with its tab.
-      if (untrack(input.sessions.list).some((item) => item.key === session.key)) listed.add(session.key)
-
+      if (input.sessions.list.some((item) => item.key === session.key)) listed.add(session.key)
       return created.handle
     },
     dispose() {

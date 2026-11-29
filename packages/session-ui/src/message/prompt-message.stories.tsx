@@ -1,21 +1,20 @@
-import { createMemo, For, Show } from "solid-js"
-import { createStore } from "solid-js/store"
-import type { SessionMessageUser } from "@aicraft/client/promise"
+/** @jsxImportSource react */
+import { useMemo } from "react"
+import { createStore } from "@aicraft/ui/react"
 import type { SessionUserActions } from "../actions"
 import { CurrentUserMessageDisplay } from "./message-content"
 import { CurrentSessionProviders } from "../storybook/current-session-story"
 import { CURRENT_SESSION_ID, STORY_MODEL, STORY_TIME } from "../storybook/current-session-fixtures"
-
 export default {
   title: "AI Craft/Conversation/Prompt message",
   id: "current-prompt-message",
-  parameters: { layout: "fullscreen" },
+  parameters: {
+    layout: "fullscreen",
+  },
 }
-
 export const Pending = {
   render: () => {
     const statuses = ["delivered", "starting", "steering", "stranded", "queued"] as const
-
     const [state, setState] = createStore<{
       status: (typeof statuses)[number]
       voice: boolean
@@ -44,26 +43,47 @@ export const Pending = {
     // The prompt before this one; a waiting steer names only the agent and model it changes.
     const previousSelection = () => ({
       agent: "build",
-      model: state.changed ? { ...STORY_MODEL, variant: "precise" } : STORY_MODEL,
+      model: state.changed
+        ? {
+            ...STORY_MODEL,
+            variant: "precise",
+          }
+        : STORY_MODEL,
     })
-
-    const message = createMemo<SessionMessageUser>(() => ({
-      id: "msg_pending_prompt_story",
-      type: "user",
-      text: state.text ? "Keep the prompt styling consistent with the rest of the timeline." : "",
-      time: { created: STORY_TIME },
-      files: state.text
-        ? []
-        : [{ name: "notes.json", mime: "application/json", data: "e30=", source: { type: "inline" } }],
-    }))
-
-    const document = createMemo(() => ({
-      sessionID: CURRENT_SESSION_ID,
-      messages: [message()],
-      status: { type: "idle" as const },
-      diffs: [],
-    }))
-
+    const message = useMemo(
+      () => ({
+        id: "msg_pending_prompt_story",
+        type: "user",
+        text: state.text ? "Keep the prompt styling consistent with the rest of the timeline." : "",
+        time: {
+          created: STORY_TIME,
+        },
+        files: state.text
+          ? []
+          : [
+              {
+                name: "notes.json",
+                mime: "application/json",
+                data: "e30=",
+                source: {
+                  type: "inline",
+                },
+              },
+            ],
+      }),
+      [],
+    )
+    const document = useMemo(
+      () => ({
+        sessionID: CURRENT_SESSION_ID,
+        messages: [message],
+        status: {
+          type: "idle" as const,
+        },
+        diffs: [],
+      }),
+      [message],
+    )
     const actions = {
       revert: () => attempt(() => {}),
       fork: () => attempt(() => {}),
@@ -73,10 +93,9 @@ export const Pending = {
         remove: () => attempt(() => setState("status", "delivered")),
       },
     } satisfies SessionUserActions
-
     return (
-      <section class="mx-auto flex w-full max-w-[840px] flex-col gap-8 p-6">
-        <div class="flex flex-wrap items-center gap-4">
+      <section className="mx-auto flex w-full max-w-[840px] flex-col gap-8 p-6">
+        <div className="flex flex-wrap items-center gap-4">
           <label>
             Delivery state{" "}
             <select
@@ -84,13 +103,12 @@ export const Pending = {
               value={state.status}
               onChange={(event) => {
                 const status = statuses.find((status) => status === event.currentTarget.value)
-
                 if (status) setState("status", status)
               }}
             >
-              <For each={statuses}>
-                {(status) => <option value={status}>{status[0].toUpperCase() + status.slice(1)}</option>}
-              </For>
+              {statuses.map((status) => (
+                <option value={status}>{status[0].toUpperCase() + status.slice(1)}</option>
+              ))}
             </select>
           </label>
           <label>
@@ -135,29 +153,38 @@ export const Pending = {
           </label>
           <output aria-label="Failed actions">{state.failures}</output>
         </div>
-        <CurrentSessionProviders document={document()}>
-          <Show when={state.grouped && state.text}>
+        <CurrentSessionProviders document={document}>
+          {state.grouped && state.text && (
             <CurrentUserMessageDisplay
               sessionID={CURRENT_SESSION_ID}
-              message={{ ...message(), id: "msg_pending_prompt_above" }}
+              message={{
+                ...message,
+                id: "msg_pending_prompt_above",
+              }}
               text="Keep the earlier prompt in the same run."
               agent="build"
               model={STORY_MODEL}
               previousSelection={previousSelection()}
               actions={actions}
-              run={{ above: false, below: true }}
+              run={{
+                above: false,
+                below: true,
+              }}
             />
-          </Show>
+          )}
           <CurrentUserMessageDisplay
             sessionID={CURRENT_SESSION_ID}
-            message={message()}
-            text={message().text}
+            message={message}
+            text={message.text}
             agent="build"
             model={STORY_MODEL}
             previousSelection={previousSelection()}
             voice={state.voice}
             actions={actions}
-            run={{ above: state.grouped && state.text, below: false }}
+            run={{
+              above: state.grouped && state.text,
+              below: false,
+            }}
           />
         </CurrentSessionProviders>
       </section>

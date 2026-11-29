@@ -1,7 +1,8 @@
+/** @jsxImportSource react */
 // The window host's internals that the public SDK's helpers read. `gui/host` re-exports them for the hosts; the
 // public `@aicraft/aix/gui` does not.
-
-import { createContext, type Accessor, type JSX } from "solid-js"
+import { JSX, createContext } from "react"
+import { Accessor } from "@aicraft/ui/react"
 import type { Context } from "./context.js"
 import type { Live } from "./core.js"
 import type { PanelFrame } from "./solid.js"
@@ -35,7 +36,6 @@ export const DrawerContext = createContext<{
     readonly trigger: HTMLElement
   }) => void
 }>()
-
 const live = Symbol.for("aicraft.plugin.live")
 
 /**
@@ -45,7 +45,9 @@ const live = Symbol.for("aicraft.plugin.live")
  * @returns The same function, marked.
  */
 export function liveAccessor<T>(read: () => Live<T>): Accessor<Live<T>> {
-  return Object.assign(read, { [live]: true })
+  return Object.assign(read, {
+    [live]: true,
+  })
 }
 
 /**

@@ -1,6 +1,7 @@
-import { createStore } from "solid-js/store"
-import { onCleanup, onMount, Show, type ComponentProps } from "solid-js"
-import { useNavigate } from "@solidjs/router"
+/** @jsxImportSource react */
+import { createStore } from "@aicraft/ui/react"
+import { ComponentProps, useEffect } from "react"
+import { useNavigate } from "react-router"
 import { Popover } from "@aicraft/ui/popover"
 import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
@@ -33,7 +34,6 @@ const EMPTY: DiagnosticsMetrics = {
   viewport: "",
   trend: [],
 }
-
 export function PerfMonitor() {
   const language = useLanguage()
   const platform = usePlatform()
@@ -41,29 +41,48 @@ export function PerfMonitor() {
   const servers = useServers()
   const layout = useLayout()
   const navigate = useNavigate()
-
-  const [panel, setPanel] = createStore<{ open: boolean; busy: boolean; depth: DiagnosisDepth }>({
+  const [panel, setPanel] = createStore<{
+    open: boolean
+    busy: boolean
+    depth: DiagnosisDepth
+  }>({
     open: false,
     busy: false,
     depth: "hot",
   })
-
-  const [metrics, setMetrics] = createStore({ ...EMPTY })
-  const [capture, setCapture] = createStore({ events: 0, dropped: 0, seconds: 60 })
-
-  onMount(() => {
+  const [metrics, setMetrics] = createStore({
+    ...EMPTY,
+  })
+  const [capture, setCapture] = createStore({
+    events: 0,
+    dropped: 0,
+    seconds: 60,
+  })
+  useEffect(() => {
     diagnostics.start()
-    setMetrics({ ...diagnostics.metrics() })
-    const size = diagnostics.size()
-    setCapture({ events: size.events, dropped: size.dropped, seconds: size.seconds })
-
-    const unsubscribe = diagnostics.subscribe((next) => {
-      setMetrics({ ...next })
-      const size = diagnostics.size()
-      setCapture({ events: size.events, dropped: size.dropped, seconds: size.seconds })
+    setMetrics({
+      ...diagnostics.metrics(),
     })
-
-    onCleanup(unsubscribe)
+    const size = diagnostics.size()
+    setCapture({
+      events: size.events,
+      dropped: size.dropped,
+      seconds: size.seconds,
+    })
+    const unsubscribe = diagnostics.subscribe((next) => {
+      setMetrics({
+        ...next,
+      })
+      const size = diagnostics.size()
+      setCapture({
+        events: size.events,
+        dropped: size.dropped,
+        seconds: size.seconds,
+      })
+    })
+    useEffect(() => {
+      return unsubscribe
+    }, [])
 
     // The state section reads the live route and session through a getter, so installing it once is
     // enough: every dump sees the state at export time, and consecutive dumps can be diffed.
@@ -71,7 +90,6 @@ export function PerfMonitor() {
       const key = server()
       const ctx = key ? global.serverCtx(key) : undefined
       const route = layout.route()
-
       return {
         route,
         server: key,
@@ -79,61 +97,58 @@ export function PerfMonitor() {
         sessions: ctx?.data.session.list().length,
       }
     })
-
-    onCleanup(dispose)
-  })
-
+    useEffect(() => {
+      return dispose
+    }, [])
+  }, [])
   const tone = (value: number, good: number, warn: number) =>
     value <= good
       ? "var(--v2-state-fg-success)"
       : value <= warn
         ? "var(--v2-state-fg-warning)"
         : "var(--v2-state-fg-danger)"
-
   const fpsTone = () =>
     metrics.fps >= 55
       ? "var(--v2-state-fg-success)"
       : metrics.fps >= 40
         ? "var(--v2-state-fg-warning)"
         : "var(--v2-state-fg-danger)"
-
   const server = () => {
     const route = layout.route()
-
     if (route.type === "session") return route.server
     const connection = servers.visible.find((item) => servers.current(item)) ?? servers.visible[0]
-
     return connection ? ServerConnection.key(connection) : undefined
   }
-
   const routeLabel = () => {
     const route = layout.route()
-
     return route.type === "session" ? `session:${route.sessionId}` : route.type
   }
-
   const diagnose = () => {
     if (panel.busy) return
     const key = server()
     const ctx = key ? global.serverCtx(key) : undefined
-
     if (!key || !ctx) {
-      showToast({ title: language.t("perf.monitor.failed"), description: language.t("perf.monitor.noServer") })
-
+      showToast({
+        title: language.t("perf.monitor.failed"),
+        description: language.t("perf.monitor.noServer"),
+      })
       return
     }
-
     const route = layout.route()
-
     const session =
       route.type === "session"
-        ? ((current) => (current ? { id: current.id, location: current.location } : undefined))(
-            ctx.data.session.get(route.sessionId),
-          )
+        ? ((current) =>
+            current
+              ? {
+                  id: current.id,
+                  location: current.location,
+                }
+              : undefined)(ctx.data.session.get(route.sessionId))
         : undefined
-
-    const time = new Date().toLocaleTimeString(language.locale(), { hour: "2-digit", minute: "2-digit" })
-
+    const time = new Date().toLocaleTimeString(language.locale(), {
+      hour: "2-digit",
+      minute: "2-digit",
+    })
     setPanel("busy", true)
     runAgentDiagnosis({
       platform,
@@ -141,7 +156,9 @@ export function PerfMonitor() {
       server: key,
       session,
       route: routeLabel(),
-      title: language.t("perf.monitor.diagnosisTitle", { time }),
+      title: language.t("perf.monitor.diagnosisTitle", {
+        time,
+      }),
       depth: panel.depth,
       navigate: (href) => navigate(href),
     })
@@ -154,7 +171,6 @@ export function PerfMonitor() {
       )
       .finally(() => setPanel("busy", false))
   }
-
   const triggerProps: ComponentProps<"button"> & {
     "data-replica-control": string
     "data-ui": string
@@ -168,7 +184,6 @@ export function PerfMonitor() {
     class:
       "flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[12px] leading-4 text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--color-selected)] hover:text-[var(--color-text-main)] active:bg-[var(--color-selected)] focus-visible:outline-none",
   }
-
   return (
     <Popover
       open={panel.open}
@@ -179,24 +194,33 @@ export function PerfMonitor() {
       triggerProps={triggerProps}
       trigger={
         <>
-          <span class="size-1.5 shrink-0 rounded-full" style={{ "background-color": fpsTone() }} />
-          <span class="shrink-0 tabular-nums">{metrics.fps}</span>
-          <span class="shrink-0 text-[var(--color-text-tertiary)]">FPS</span>
+          <span
+            className="size-1.5 shrink-0 rounded-full"
+            style={{
+              "background-color": fpsTone(),
+            }}
+          />
+          <span className="shrink-0 tabular-nums">{metrics.fps}</span>
+          <span className="shrink-0 text-[var(--color-text-tertiary)]">FPS</span>
         </>
       }
-      class="w-[312px]"
+      className="w-[312px]"
     >
-      <div data-diagnostics-ignore data-scrollable class="flex max-h-[calc(100vh-96px)] flex-col gap-2 overflow-y-auto">
-        <div class="flex items-baseline justify-between gap-2">
-          <span class="text-[12px] leading-4 font-medium text-[var(--v2-text-text-base)]">
+      <div
+        data-diagnostics-ignore
+        data-scrollable
+        className="flex max-h-[calc(100vh-96px)] flex-col gap-2 overflow-y-auto"
+      >
+        <div className="flex items-baseline justify-between gap-2">
+          <span className="text-[12px] leading-4 font-medium text-[var(--v2-text-text-base)]">
             {language.t("perf.monitor.title")}
           </span>
-          <span class="text-[10px] leading-4 tracking-[0.08em] text-[var(--v2-text-text-faint)]">DEV</span>
+          <span className="text-[10px] leading-4 tracking-[0.08em] text-[var(--v2-text-text-faint)]">DEV</span>
         </div>
 
         <Sparkline values={metrics.trend} />
 
-        <div class="flex flex-col gap-1">
+        <div className="flex flex-col gap-1">
           <Row label={language.t("perf.monitor.fps")} value={`${metrics.fps}`} color={fpsTone()} />
           <Row label={language.t("perf.monitor.frame")} value={`${metrics.frame} ms`} />
           <Row label={language.t("perf.monitor.p95")} value={`${metrics.p95} ms`} color={tone(metrics.p95, 20, 40)} />
@@ -239,22 +263,30 @@ export function PerfMonitor() {
           <Row label={language.t("perf.monitor.viewport")} value={metrics.viewport} />
         </div>
 
-        <div class="flex items-baseline justify-between gap-2 text-[10px] leading-4 text-[var(--v2-text-text-faint)]">
-          <span>{language.t("perf.monitor.buffer", { seconds: capture.seconds })}</span>
-          <span class="tabular-nums">
+        <div className="flex items-baseline justify-between gap-2 text-[10px] leading-4 text-[var(--v2-text-text-faint)]">
+          <span>
+            {language.t("perf.monitor.buffer", {
+              seconds: capture.seconds,
+            })}
+          </span>
+          <span className="tabular-nums">
             {capture.events}
-            <Show when={capture.dropped > 0}>
-              {" · "}
-              {language.t("perf.monitor.bufferDropped", { count: capture.dropped })}
-            </Show>
+            {capture.dropped > 0 && (
+              <>
+                {" · "}
+                {language.t("perf.monitor.bufferDropped", {
+                  count: capture.dropped,
+                })}
+              </>
+            )}
           </span>
         </div>
 
-        <div class="h-px shrink-0 bg-[var(--v2-border-border-muted)]" aria-hidden="true" />
+        <div className="h-px shrink-0 bg-[var(--v2-border-border-muted)]" aria-hidden="true" />
 
         <DiagnosticsTimeline open={panel.open} />
 
-        <div class="h-px shrink-0 bg-[var(--v2-border-border-muted)]" aria-hidden="true" />
+        <div className="h-px shrink-0 bg-[var(--v2-border-border-muted)]" aria-hidden="true" />
 
         <DiagnosticsDepth value={panel.depth} onChange={(depth) => setPanel("depth", depth)} />
 
@@ -263,7 +295,7 @@ export function PerfMonitor() {
           data-replica-control
           disabled={panel.busy}
           onClick={diagnose}
-          class="flex h-7 w-full shrink-0 items-center justify-center rounded-[var(--radius-lg)] bg-[var(--v2-background-bg-layer-03)] text-[11px] leading-4 text-[var(--v2-text-text-base)] transition-colors hover:bg-[var(--v2-background-bg-layer-04)] disabled:opacity-50"
+          className="flex h-7 w-full shrink-0 items-center justify-center rounded-[var(--radius-lg)] bg-[var(--v2-background-bg-layer-03)] text-[11px] leading-4 text-[var(--v2-text-text-base)] transition-colors hover:bg-[var(--v2-background-bg-layer-04)] disabled:opacity-50"
         >
           {panel.busy ? language.t("perf.monitor.diagnosing") : language.t("perf.monitor.diagnose")}
         </button>
@@ -271,44 +303,41 @@ export function PerfMonitor() {
     </Popover>
   )
 }
-
 function Row(props: { label: string; value: string; color?: string }) {
   return (
-    <div class="flex items-baseline justify-between gap-3">
-      <span class="shrink-0 text-[11px] leading-4 text-[var(--v2-text-text-muted)]">{props.label}</span>
+    <div className="flex items-baseline justify-between gap-3">
+      <span className="shrink-0 text-[11px] leading-4 text-[var(--v2-text-text-muted)]">{props.label}</span>
       <span
-        class="min-w-0 truncate text-[11px] leading-4 tabular-nums text-[var(--v2-text-text-base)]"
-        style={{ color: props.color }}
+        className="min-w-0 truncate text-[11px] leading-4 tabular-nums text-[var(--v2-text-text-base)]"
+        style={{
+          color: props.color,
+        }}
       >
         {props.value}
       </span>
     </div>
   )
 }
-
 function Sparkline(props: { values: number[] }) {
   const points = () => {
     const values = props.values
-
     if (values.length < 2) return ""
     const max = Math.max(60, ...values)
-
     return values.map((value, index) => `${(index / (values.length - 1)) * 100},${28 - (value / max) * 26}`).join(" ")
   }
-
   return (
     <svg
       viewBox="0 0 100 28"
       preserveAspectRatio="none"
-      class="h-7 w-full text-[var(--v2-text-text-faint)]"
+      className="h-7 w-full text-[var(--v2-text-text-faint)]"
       aria-hidden="true"
     >
       <polyline
         points={points()}
         fill="none"
         stroke="currentColor"
-        stroke-width="1.2"
-        stroke-linejoin="round"
+        strokeWidth="1.2"
+        strokeLinejoin="round"
         vector-effect="non-scaling-stroke"
       />
     </svg>

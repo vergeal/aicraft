@@ -1,15 +1,16 @@
+/** @jsxImportSource react */
 import { Button } from "@aicraft/ui/button"
 import { useDialog } from "@aicraft/ui/context/dialog"
 import { Icon } from "@aicraft/ui/icon"
 import { Loader } from "@aicraft/ui/loader"
-import { Show } from "solid-js"
 import { createKeyed, usePlugin } from "@aicraft/aix/gui"
 import { sshName } from "./name"
 import type { SshController } from "./state"
 
 /** The visit to a routed tab in which authentication was offered. Shared by the window's covers. */
-export type SshOffer = { visit: object | undefined }
-
+export type SshOffer = {
+  visit: object | undefined
+}
 export function SshCover(props: { id: string; visit: object; ssh: SshController; offer: SshOffer }) {
   const plugin = usePlugin()
   const dialog = useDialog()
@@ -21,10 +22,11 @@ export function SshCover(props: { id: string; visit: object; ssh: SshController;
   createKeyed(
     () => {
       const current = item()
-
       if (current?.stage !== "authentication" || current.authenticatingElsewhere || dialog.active) return
-
-      return { config: current.config, visit: props.visit }
+      return {
+        config: current.config,
+        visit: props.visit,
+      }
     },
     (offer) => {
       if (props.offer.visit === offer.visit) return
@@ -32,50 +34,43 @@ export function SshCover(props: { id: string; visit: object; ssh: SshController;
       props.ssh.connect(offer.config)
     },
   )
-
   return (
-    <Show when={item()}>
-      {(item) => {
-        const connecting = () => props.ssh.pending(props.id)
-
-        return (
-          <section
-            data-component="ssh-connection-panel"
-            class="flex h-full min-h-0 flex-col items-center justify-center gap-4 overflow-y-auto bg-v2-background-bg-base px-6 py-8 text-center"
+    item() &&
+    (() => {
+      const connecting = () => props.ssh.pending(props.id)
+      return (
+        <section
+          data-component="ssh-connection-panel"
+          className="flex h-full min-h-0 flex-col items-center justify-center gap-4 overflow-y-auto bg-v2-background-bg-base px-6 py-8 text-center"
+        >
+          <Icon name="lock" size="large" className="text-v2-icon-icon-muted" />
+          <div className="flex max-w-sm flex-col items-center gap-2" role="status" aria-live="polite">
+            <h2 className="text-16-medium text-v2-text-text-base">{plugin.t("session.disconnected")}</h2>
+            <bdi dir="auto" className="max-w-full break-all text-13-regular text-v2-text-text-muted">
+              {sshName(item().config)}
+            </bdi>
+            <p className="text-13-regular text-v2-text-text-muted">{plugin.t("session.reconnectDescription")}</p>
+          </div>
+          {item().error && (
+            <p role="alert" className="max-w-sm text-13-regular text-v2-text-text-muted">
+              {plugin.t(`error.${item().error}`)}
+            </p>
+          )}
+          <Button
+            variant="neutral"
+            disabled={connecting()}
+            aria-busy={connecting()}
+            onClick={() => props.ssh.connect(item().config)}
           >
-            <Icon name="lock" size="large" class="text-v2-icon-icon-muted" />
-            <div class="flex max-w-sm flex-col items-center gap-2" role="status" aria-live="polite">
-              <h2 class="text-16-medium text-v2-text-text-base">{plugin.t("session.disconnected")}</h2>
-              <bdi dir="auto" class="max-w-full break-all text-13-regular text-v2-text-text-muted">
-                {sshName(item().config)}
-              </bdi>
-              <p class="text-13-regular text-v2-text-text-muted">{plugin.t("session.reconnectDescription")}</p>
-            </div>
-            <Show when={item().error}>
-              {(error) => (
-                <p role="alert" class="max-w-sm text-13-regular text-v2-text-text-muted">
-                  {plugin.t(`error.${error()}`)}
-                </p>
-              )}
-            </Show>
-            <Button
-              variant="neutral"
-              disabled={connecting()}
-              aria-busy={connecting()}
-              onClick={() => props.ssh.connect(item().config)}
-            >
-              <Show when={connecting()}>
-                <Loader class="size-3.5" />
-              </Show>
-              {connecting()
-                ? plugin.t("session.connecting")
-                : item().stage === "authentication"
-                  ? plugin.t("action.authenticate")
-                  : plugin.t("session.reconnect")}
-            </Button>
-          </section>
-        )
-      }}
-    </Show>
+            {connecting() && <Loader className="size-3.5" />}
+            {connecting()
+              ? plugin.t("session.connecting")
+              : item().stage === "authentication"
+                ? plugin.t("action.authenticate")
+                : plugin.t("session.reconnect")}
+          </Button>
+        </section>
+      )
+    })()
   )
 }

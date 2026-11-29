@@ -1,8 +1,9 @@
+/** @jsxImportSource react */
 import { useDialog } from "@aicraft/ui/context/dialog"
 import { ConfirmDialog } from "@aicraft/ui/confirm-dialog"
 import { displayName } from "@aicraft/ui/project-avatar"
 import { Project } from "@aicraft/schema/project"
-import { useQueryClient } from "@tanstack/solid-query"
+import { useQueryClient } from "@tanstack/react-query"
 import { useLanguage } from "@/runtime/i18n/language"
 import { ServerConnection } from "@/runtime/server/registry"
 import { useGlobal } from "@/runtime/server/runtime"
@@ -24,7 +25,6 @@ export function useDeleteProject() {
   const tabs = useTabs()
   const pins = usePinnedSessions()
   const queryClient = useQueryClient()
-
   return (conn: ServerConnection.Any, project: LocalProject) => {
     const projectID = project.id
     const server = ServerConnection.key(conn)
@@ -32,19 +32,25 @@ export function useDeleteProject() {
 
     // The global project collects directories that belong to no repository; deleting it would take their sessions too.
     if (!projectID || projectID === Project.ID.global || !ctx) return
-
     const confirm = async () => {
       try {
-        await ctx.sdk.api.project.remove({ projectID })
+        await ctx.sdk.api.project.remove({
+          projectID,
+        })
         const sessionIDs = tabs.store.flatMap((tab) => {
           if (tab.type !== "session" || tab.server !== server) return []
-
           return ctx.data.session.get(tab.sessionId)?.projectID === projectID ? [tab.sessionId] : []
         })
-
         pins.remove(sessionIDs)
-        notifySessionTabsRemoved({ server, directory: project.worktree, sessionIDs })
-        void queryClient.invalidateQueries({ queryKey: ["home-sessions", conn], exact: true })
+        notifySessionTabsRemoved({
+          server,
+          directory: project.worktree,
+          sessionIDs,
+        })
+        void queryClient.invalidateQueries({
+          queryKey: ["home-sessions", conn],
+          exact: true,
+        })
         void queryClient.invalidateQueries({
           queryKey: [ctx.sdk.scope, "settings-workspace-project-metadata"],
           exact: true,
@@ -56,11 +62,12 @@ export function useDeleteProject() {
         })
       }
     }
-
     void dialog.show(() => (
       <ConfirmDialog
         title={language.t("project.delete.title")}
-        description={language.t("project.delete.confirm", { name: displayName(project) })}
+        description={language.t("project.delete.confirm", {
+          name: displayName(project),
+        })}
         confirmLabel={language.t("project.delete.button")}
         cancelLabel={language.t("common.cancel")}
         tone="danger"

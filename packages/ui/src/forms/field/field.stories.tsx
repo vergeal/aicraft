@@ -1,10 +1,10 @@
+/** @jsxImportSource react */
 // @ts-nocheck
-import { createSignal } from "solid-js"
+
 import { Field } from "./field"
 import { InlineInput } from "@aicraft/ui/inline-input"
 import { TextInput } from "@aicraft/ui/text-input"
 import { Textarea } from "@aicraft/ui/textarea"
-
 const docs = `### Overview
 Composable field layout for TextInput, Textarea, and InlineInput.
 
@@ -28,7 +28,6 @@ Omit \`Field.Control\` and place the input directly inside \`Field\` — a11y pr
 - \`Field.Prefix\` / \`Field.Suffix\`: helper copy above / below the control.
 - \`Field.Control\`: optional wrapper (marker only).
 `
-
 export default {
   title: "UI/Field",
   id: "ui-field",
@@ -49,10 +48,13 @@ export default {
     },
   },
 }
-
 export const TextInputExample = {
   render: () => (
-    <div style={{ width: "280px" }}>
+    <div
+      style={{
+        width: "280px",
+      }}
+    >
       <Field>
         <Field.Label tooltip="Additional context">Label</Field.Label>
         <Field.Prefix>Prefix</Field.Prefix>
@@ -64,10 +66,13 @@ export const TextInputExample = {
     </div>
   ),
 }
-
 export const TextInputDirectChild = {
   render: () => (
-    <div style={{ width: "280px" }}>
+    <div
+      style={{
+        width: "280px",
+      }}
+    >
       <Field>
         <Field.Label>Label</Field.Label>
         <Field.Prefix>Prefix</Field.Prefix>
@@ -77,10 +82,13 @@ export const TextInputDirectChild = {
     </div>
   ),
 }
-
 export const TextareaExample = {
   render: () => (
-    <div style={{ width: "280px" }}>
+    <div
+      style={{
+        width: "280px",
+      }}
+    >
       <Field>
         <Field.Label>Label</Field.Label>
         <Field.Prefix>Prefix</Field.Prefix>
@@ -90,10 +98,13 @@ export const TextareaExample = {
     </div>
   ),
 }
-
 export const InlineInputExample = {
   render: () => (
-    <div style={{ width: "280px" }}>
+    <div
+      style={{
+        width: "280px",
+      }}
+    >
       <Field>
         <Field.Label>Label</Field.Label>
         <Field.Prefix>Prefix</Field.Prefix>
@@ -103,10 +114,13 @@ export const InlineInputExample = {
     </div>
   ),
 }
-
 export const Invalid = {
   render: () => (
-    <div style={{ width: "280px" }}>
+    <div
+      style={{
+        width: "280px",
+      }}
+    >
       <Field invalid>
         <Field.Label>Label</Field.Label>
         <Field.Prefix>Prefix</Field.Prefix>
@@ -116,19 +130,21 @@ export const Invalid = {
     </div>
   ),
 }
-
 export const Controlled = {
   render: () => {
-    const [value, setValue] = createSignal("")
-
+    const [value, setValue] = useState("")
     return (
-      <div style={{ width: "280px" }}>
+      <div
+        style={{
+          width: "280px",
+        }}
+      >
         <Field>
           <Field.Label>Amount</Field.Label>
           <Field.Control>
-            <TextInput placeholder="0.00" value={value()} onInput={(e) => setValue(e.currentTarget.value)} numeric />
+            <TextInput placeholder="0.00" value={value} onInput={(e) => setValue(e.currentTarget.value)} numeric />
           </Field.Control>
-          <Field.Suffix>{value() ? `Entered: ${value()}` : "Suffix"}</Field.Suffix>
+          <Field.Suffix>{value ? `Entered: ${value}` : "Suffix"}</Field.Suffix>
         </Field>
       </div>
     )

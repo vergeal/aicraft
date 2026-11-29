@@ -1,17 +1,7 @@
+/** @jsxImportSource react */
 import { createSimpleContext } from "@aicraft/ui/context"
-import {
-  Accessor,
-  batch,
-  createComputed,
-  createEffect,
-  createMemo,
-  createResource,
-  createRoot,
-  createSignal,
-  getOwner,
-  onCleanup,
-  untrack,
-} from "solid-js"
+import { useEffect, useMemo } from "react"
+import { Accessor, createRoot } from "@aicraft/ui/react"
 import { createServerProjects, ServerConnection, useServers } from "./registry"
 import {
   createServerControllersState,
@@ -45,7 +35,6 @@ import type { SessionInfo } from "@aicraft/client/promise"
 import { projectForSession } from "@/shell/layout/helpers"
 import { isProjectDirectory } from "@/workspaces/paths"
 import type { Project } from "@/runtime/server/types"
-
 export const { use: useGlobal, provider: GlobalProvider } = createSimpleContext({
   name: "Global",
   init: () => {
@@ -53,23 +42,20 @@ export const { use: useGlobal, provider: GlobalProvider } = createSimpleContext(
     const models = createGlobalModels()
     const notificationCoordinator = createNotificationCoordinator()
     const owner = getOwner()
-
     if (!owner) throw new Error("Global provider requires a Solid owner")
 
     // Every server's controller, created and disposed only by the machine's effects. Readers derive the live
     // controller from this state and never start one themselves.
     const [controllers, setControllers] = createSignal(createServerControllersState<ServerCtx>())
-
     const dispatch = (event: ServerControllersEvent<ServerCtx>) =>
-      batch(() => {
-        const result = transitionServerControllers(untrack(controllers), event)
+      (() => {
+        const result = transitionServerControllers(controllers, event)
         setControllers(result.state)
 
         // A replaced controller is disposed before its successor starts, so the old one's cleanup cannot undo what the
         // new one registers under the same server key.
         result.effects.forEach((effect) => {
           if (effect.type === "dispose") return effect.dispose()
-
           const created = createRoot(
             (dispose) => ({
               ctx: createServerController(
@@ -83,39 +69,52 @@ export const { use: useGlobal, provider: GlobalProvider } = createSimpleContext(
             }),
             owner,
           )
-
-          dispatch({ type: "controller.created", key: effect.key, attempt: effect.attempt, ...created })
+          dispatch({
+            type: "controller.created",
+            key: effect.key,
+            attempt: effect.attempt,
+            ...created,
+          })
         })
-      })
-
+      })()
     const serverHealth = useServerHealth(
       () => server.list,
-      (probe) => dispatch({ type: "health.reported", key: probe.key, auth: probe.auth, result: probe.result }),
+      (probe) =>
+        dispatch({
+          type: "health.reported",
+          key: probe.key,
+          auth: probe.auth,
+          result: probe.result,
+        }),
     )
 
     // Runs during updates, so listed servers have a controller before anything reads them, including on first render.
     // Reading the credentials here tracks the saved password and a plugin server's endpoint and state.
-    createComputed(() => {
+    useEffect(() => {
       const entries = server.list.map((conn) => ({
         key: ServerConnection.key(conn),
         conn,
         credentials: serverCredentials(conn),
       }))
-
-      untrack(() => dispatch({ type: "servers.synced", entries }))
-    })
-
-    onCleanup(() => dispatch({ type: "disposed" }))
-
-    createEffect(() => {
+      ;(() =>
+        dispatch({
+          type: "servers.synced",
+          entries,
+        }))()
+    }, [])
+    useEffect(() => {
+      return () =>
+        dispatch({
+          type: "disposed",
+        })
+    }, [])
+    useEffect(() => {
       for (const conn of server.list) {
         const key = ServerConnection.key(conn)
         const hostname = selectServerHostname(serverHealth.status[key])
-
         if (hostname) server.setHostname(key, hostname)
       }
-    })
-
+    }, [])
     return {
       servers: {
         list: () => server.list,
@@ -127,16 +126,15 @@ export const { use: useGlobal, provider: GlobalProvider } = createSimpleContext(
       notifications: notificationCoordinator,
       /** The live controller of a server, or undefined while it is unlisted or rejects our credentials. Reactive. */
       serverCtx(key: ServerConnection.Key) {
-        return selectServerCtx(controllers(), key)
+        return selectServerCtx(controllers, key)
       },
       /** The server rejects our credentials and waits for the user to sign in again. Reactive. */
       serverSignedOut(key: ServerConnection.Key) {
-        return selectServerSignedOut(controllers(), key)
+        return selectServerSignedOut(controllers, key)
       },
     }
   },
 })
-
 function createGlobalModels() {
   const [store, setStore, _, ready] = persisted(Persist.global("model"), ModelState, {
     user: [],
@@ -149,36 +147,35 @@ function createGlobalModels() {
   // session route into its Suspense fallback, detaching the screen and resetting the timeline scroll.
   const [loaded] = createResource(async () => {
     await ready.promise
-
     return true
   })
-
   return {
     store,
     set: setStore,
     ready,
     recent: () => {
       loaded()
-
       return store.recent
     },
     favorite: () => {
       loaded()
-
       return store.favorite
     },
     // Marks models visible in the picker regardless of the "latest per family" default.
-    show(models: ReadonlyArray<{ providerID: string; modelID: string }>) {
+    show(
+      models: ReadonlyArray<{
+        providerID: string
+        modelID: string
+      }>,
+    ) {
       const seen = new Map(store.user.map((item, index) => [`${item.providerID}:${item.modelID}`, index]))
-      batch(() => {
+      ;(() => {
         for (const model of models) {
           const index = seen.get(`${model.providerID}:${model.modelID}`)
-
           if (index !== undefined) {
             setStore("user", index, "visibility", "show")
             continue
           }
-
           seen.set(`${model.providerID}:${model.modelID}`, store.user.length)
           setStore("user", store.user.length, {
             providerID: model.providerID,
@@ -186,11 +183,10 @@ function createGlobalModels() {
             visibility: "show",
           })
         }
-      })
+      })()
     },
   }
 }
-
 function createServerController(
   conn: ServerConnection.Any,
   scope: ServerScope,
@@ -204,13 +200,18 @@ function createServerController(
   const currentRoute = useCurrentRoute()
   const connKey = ServerConnection.key(conn)
   const sdk = createServerSdkContext(conn, scope)
-
   const source = createData({
     api: () => sdk.api,
     initialMessageLimit: () => (timelinePreset(settings.general.timelineDetail())?.id === "compact" ? 40 : 20),
     event: {
       on: sdk.event.on,
-      listen: (handler) => sdk.event.listen((event) => handler({ name: event.type, details: event })),
+      listen: (handler) =>
+        sdk.event.listen((event) =>
+          handler({
+            name: event.type,
+            details: event,
+          }),
+        ),
     },
     connection: sdk.connection,
     directory: "",
@@ -224,10 +225,12 @@ function createServerController(
       })
     },
   })
-
   const data = createDesktopData({
     data: source,
-    remove: (sessionID) => sdk.api.session.remove({ sessionID }),
+    remove: (sessionID) =>
+      sdk.api.session.remove({
+        sessionID,
+      }),
   })
 
   // Transcripts otherwise stay loaded for every session this window ever opened. Open tabs and the three most
@@ -236,7 +239,6 @@ function createServerController(
     session: data.session,
     current: () => {
       const route = currentRoute()
-
       return route.type === "session" && route.server === connKey ? route.sessionId : undefined
     },
     // Until the stored tabs load, keep every transcript so startup never evicts a tab's session.
@@ -250,75 +252,79 @@ function createServerController(
         : data.session.list().map((session) => session.id),
     limit: 3,
   })
-
   const sync = createServerSyncContext(sdk, data)
-  const autoApprove = createPermissionAutoApprover({ sdk, data })
-  const notification = createServerNotificationState({ sdk, data, key: connKey, coordinator: notificationCoordinator })
+  const autoApprove = createPermissionAutoApprover({
+    sdk,
+    data,
+  })
+  const notification = createServerNotificationState({
+    sdk,
+    data,
+    key: connKey,
+    coordinator: notificationCoordinator,
+  })
 
   // Projects whose repository has no root commit share the `global` ID; their name and icon stay local to the
   // directory because the server cannot tell them apart.
   function withLocalMeta(project: Project): Project {
     if (project.id !== "global") return project
-
-    return { ...project, ...sync.child(project.worktree)[0].projectMeta }
+    return {
+      ...project,
+      ...sync.child(project.worktree)[0].projectMeta,
+    }
   }
-
-  const list = createMemo(() => sync.data.project.map(withLocalMeta))
+  const list = useMemo(() => sync.data.project.map(withLocalMeta), [])
 
   // One directory can belong to several project IDs, for example a folder resolved before `.git` existed and again
   // after a remote was added. The list is most recent first, so the first project per path is the current one.
-  const unique = createMemo(() => {
+  const unique = useMemo(() => {
     const seen = new Set<string>()
-
-    return list().filter((project) => {
+    return list.filter((project) => {
       const key = pathKey(project.worktree)
-
       if (seen.has(key)) return false
       seen.add(key)
-
       return true
     })
-  })
+  }, [list])
 
   // The projects this client has used, in server order. Using any ID of a path shows that path's current project.
-  const used = createMemo(() => {
+  const used = useMemo(() => {
     const ids = new Set(projects.used())
-    const paths = new Set(list().flatMap((project) => (ids.has(project.id) ? [pathKey(project.worktree)] : [])))
-
-    return unique().filter((project) => paths.has(pathKey(project.worktree)))
-  })
-
+    const paths = new Set(list.flatMap((project) => (ids.has(project.id) ? [pathKey(project.worktree)] : [])))
+    return unique.filter((project) => paths.has(pathKey(project.worktree)))
+  }, [list, unique])
   const forDirectory = (directory: string): Project | undefined => {
     const key = pathKey(directory)
-
     return (
-      list().find(
+      list.find(
         (project) => pathKey(project.worktree) === key || project.sandboxes.some((sandbox) => pathKey(sandbox) === key),
       ) ??
-      list()
+      list
         .filter((project) => isProjectDirectory(project, directory))
         .toSorted((a, b) => b.worktree.length - a.worktree.length)[0]
     )
   }
 
   // Older builds kept opened directories locally; once the server's list loads they become used project IDs.
-  createEffect(() => {
+  useEffect(() => {
     const legacy = projects.legacy()
-
     if (!legacy || !sync.project.ready()) return
-    untrack(() => projects.migrate(legacy.flatMap((directory) => forDirectory(directory)?.id ?? [])))
-  })
+    ;(() => projects.migrate(legacy.flatMap((directory) => forDirectory(directory)?.id ?? [])))()
+  }, [])
 
   // Resolving a directory registers its project on the server; the list then reloads to include it, and the
   // project becomes this client's last used one.
   function add(directory: string) {
     return sdk.api.location
-      .get({ location: { directory } })
+      .get({
+        location: {
+          directory,
+        },
+      })
       .then(async (location) => {
         await sync.project.refresh()
         projects.touch(location.project.id)
-
-        return list().find((project) => project.id === location.project.id)
+        return list.find((project) => project.id === location.project.id)
       })
       .catch((error) => {
         showToast({
@@ -326,11 +332,9 @@ function createServerController(
           title: language.t("common.requestFailed"),
           description: formatServerError(error, language.t),
         })
-
         return undefined
       })
   }
-
   return {
     data,
     sdk,
@@ -344,18 +348,17 @@ function createServerController(
       used,
       add,
       forDirectory,
-      forSession: (session: SessionInfo): Project | undefined => projectForSession(session, list()),
-      last: () => list().find((project) => project.id === projects.last()),
+      forSession: (session: SessionInfo): Project | undefined => projectForSession(session, list),
+      last: () => list.find((project) => project.id === projects.last()),
       // Marks the project of a directory as used from this client, and as the last one.
       touch(directory: string) {
         const id = forDirectory(directory)?.id
-
         if (id) projects.touch(id)
       },
       // Removes a project from this client's used projects until it is used again; the server keeps it.
       hide(project: Pick<Project, "worktree">) {
         const key = pathKey(project.worktree)
-        projects.hide(list().flatMap((item) => (pathKey(item.worktree) === key ? [item.id] : [])))
+        projects.hide(list.flatMap((item) => (pathKey(item.worktree) === key ? [item.id] : [])))
       },
     },
     notification,
@@ -366,12 +369,9 @@ function createServerController(
 /** The live controller of a server, or undefined while it is unlisted or rejects our credentials. Reactive. */
 export function useServerCtx(server: Accessor<ServerConnection.Any | undefined>) {
   const global = useGlobal()
-
   return () => {
     const conn = server()
-
     return conn ? global.serverCtx(ServerConnection.key(conn)) : undefined
   }
 }
-
 export type ServerCtx = ReturnType<typeof createServerController>

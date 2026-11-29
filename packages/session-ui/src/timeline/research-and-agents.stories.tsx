@@ -1,6 +1,7 @@
+/** @jsxImportSource react */
 import type { JsonValue, SessionMessageAssistant, SessionMessageAssistantTool } from "@aicraft/client/promise"
-import { createMemo } from "solid-js"
-import { createStore } from "solid-js/store"
+import { useMemo } from "react"
+import { createStore } from "@aicraft/ui/react"
 import type { SessionDocument } from "../document"
 import { CurrentSessionProviders, CurrentSessionTimelineStory } from "../storybook/current-session-story"
 import {
@@ -16,7 +17,6 @@ import {
 import { storyDocument, storyPatchFile, storyTool } from "../storybook/current-session-scenarios"
 import { timelinePresets } from "./detail"
 import { SessionTimeline } from "./session-timeline"
-
 export default {
   title: "AI Craft/Work/Research and agents",
   id: "current-session-research-agents",
@@ -31,7 +31,6 @@ export default {
     },
   },
 }
-
 export const InspectTheCodebase = {
   render: () => (
     <CurrentSessionTimelineStory
@@ -42,7 +41,6 @@ export const InspectTheCodebase = {
     />
   ),
 }
-
 export const ResearchTheWeb = {
   render: () => (
     <CurrentSessionTimelineStory
@@ -53,7 +51,6 @@ export const ResearchTheWeb = {
     />
   ),
 }
-
 export const LoadedResources = {
   render: () => (
     <CurrentSessionTimelineStory
@@ -64,7 +61,6 @@ export const LoadedResources = {
     />
   ),
 }
-
 export const DelegateFocusedTasks = {
   render: () => (
     <CurrentSessionTimelineStory
@@ -75,74 +71,153 @@ export const DelegateFocusedTasks = {
     />
   ),
 }
-
 const delegationDocument = storyDocument([
-  storyTool("tool_delegation_glob", "glob", "completed", { pattern: "src/timeline/**/*.ts" }),
-  storyTool("tool_delegation_grep", "grep", "completed", { pattern: "timelineDetail" }),
-  storyTool("tool_delegation_read", "read", "completed", { path: "src/timeline/projection.ts" }),
+  storyTool("tool_delegation_glob", "glob", "completed", {
+    pattern: "src/timeline/**/*.ts",
+  }),
+  storyTool("tool_delegation_grep", "grep", "completed", {
+    pattern: "timelineDetail",
+  }),
+  storyTool("tool_delegation_read", "read", "completed", {
+    path: "src/timeline/projection.ts",
+  }),
   storyTool(
     "tool_delegation_explore",
     "subagent",
     "completed",
-    { agent: "explore", description: "Map the timeline grouping rules", prompt: "Find where tool rows are grouped." },
-    { output: "Grouping lives in the timeline projection.", metadata: { sessionID: "session_child_explore" } },
+    {
+      agent: "explore",
+      description: "Map the timeline grouping rules",
+      prompt: "Find where tool rows are grouped.",
+    },
+    {
+      output: "Grouping lives in the timeline projection.",
+      metadata: {
+        sessionID: "session_child_explore",
+      },
+    },
   ),
   storyTool(
     "tool_delegation_review",
     "subagent",
     "completed",
-    { agent: "review", description: "Review the detail presets", prompt: "Check each timeline preset." },
-    { output: "Every preset is consistent.", metadata: { sessionID: "session_child_review" } },
+    {
+      agent: "review",
+      description: "Review the detail presets",
+      prompt: "Check each timeline preset.",
+    },
+    {
+      output: "Every preset is consistent.",
+      metadata: {
+        sessionID: "session_child_review",
+      },
+    },
   ),
-  storyTool("tool_delegation_read_tests", "read", "completed", { path: "src/timeline/rows-current.test.ts" }),
-  storyTool("tool_delegation_grep_tests", "grep", "completed", { pattern: "subagent" }),
+  storyTool("tool_delegation_read_tests", "read", "completed", {
+    path: "src/timeline/rows-current.test.ts",
+  }),
+  storyTool("tool_delegation_grep_tests", "grep", "completed", {
+    pattern: "subagent",
+  }),
   storyTool(
     "tool_delegation_general",
     "subagent",
     "completed",
-    { agent: "general", description: "Run the focused timeline tests", prompt: "Run the timeline tests." },
-    { output: "All timeline tests pass.", metadata: { sessionID: "session_child_general" } },
+    {
+      agent: "general",
+      description: "Run the focused timeline tests",
+      prompt: "Run the timeline tests.",
+    },
+    {
+      output: "All timeline tests pass.",
+      metadata: {
+        sessionID: "session_child_general",
+      },
+    },
   ),
-  { type: "text", text: "Each delegated task keeps its own row while the reads and searches between them stay grouped." },
+  {
+    type: "text",
+    text: "Each delegated task keeps its own row while the reads and searches between them stay grouped.",
+  },
 ])
-
 export const DelegateBetweenTools = {
-  args: { subagents: "separate" },
-  argTypes: { subagents: { control: { type: "inline-radio" }, options: ["separate", "grouped"] } },
+  args: {
+    subagents: "separate",
+  },
+  argTypes: {
+    subagents: {
+      control: {
+        type: "inline-radio",
+      },
+      options: ["separate", "grouped"],
+    },
+  },
   render: (args: { subagents: "separate" | "grouped" }) => (
-    <section class="mx-auto min-h-screen w-full max-w-[720px] bg-v2-background-bg-base p-6">
+    <section className="mx-auto min-h-screen w-full max-w-[720px] bg-v2-background-bg-base p-6">
       <CurrentSessionProviders document={delegationDocument}>
         <SessionTimeline
           document={delegationDocument}
-          timelineDetail={{ ...timelinePresets[2].value, subagents: { placement: args.subagents } }}
+          timelineDetail={{
+            ...timelinePresets[2].value,
+            subagents: {
+              placement: args.subagents,
+            },
+          }}
         />
       </CurrentSessionProviders>
     </section>
   ),
 }
-
 function CodebaseExplorationStory() {
-  const [state, setState] = createStore({ read: false, glob: false })
-
+  const [state, setState] = createStore({
+    read: false,
+    glob: false,
+  })
   const tool = (name: "read" | "glob", completed: boolean) => {
-    const input = name === "read" ? { path: "src/a.ts", offset: 0, limit: 120 } : { path: ".", pattern: "**/*.ts" }
-
+    const input =
+      name === "read"
+        ? {
+            path: "src/a.ts",
+            offset: 0,
+            limit: 120,
+          }
+        : {
+            path: ".",
+            pattern: "**/*.ts",
+          }
     return {
       type: "tool",
       id: `tool_context_${name}`,
       name,
       state: completed
-        ? { status: "completed", input, content: [{ type: "text", text: "Complete" }], metadata: {} }
-        : { status: "running", input, metadata: {} },
+        ? {
+            status: "completed",
+            input,
+            content: [
+              {
+                type: "text",
+                text: "Complete",
+              },
+            ],
+            metadata: {},
+          }
+        : {
+            status: "running",
+            input,
+            metadata: {},
+          },
       time: {
         created: STORY_TIME,
         ran: STORY_TIME + 100,
-        ...(completed ? { completed: STORY_TIME + 200 } : {}),
+        ...(completed
+          ? {
+              completed: STORY_TIME + 200,
+            }
+          : {}),
       },
     } satisfies SessionMessageAssistantTool
   }
-
-  const document = createMemo(
+  const document = useMemo(
     () =>
       ({
         sessionID: CURRENT_SESSION_ID,
@@ -154,17 +229,26 @@ function CodebaseExplorationStory() {
             agent: "build",
             model: STORY_MODEL,
             content: [tool("read", state.read), tool("glob", state.glob)],
-            time: { created: STORY_TIME, ...(state.read && state.glob ? { completed: STORY_TIME + 300 } : {}) },
+            time: {
+              created: STORY_TIME,
+              ...(state.read && state.glob
+                ? {
+                    completed: STORY_TIME + 300,
+                  }
+                : {}),
+            },
           } satisfies SessionMessageAssistant,
         ],
-        status: { type: state.read && state.glob ? "idle" : "busy" },
+        status: {
+          type: state.read && state.glob ? "idle" : "busy",
+        },
         diffs: [],
       }) satisfies SessionDocument,
+    [],
   )
-
   return (
-    <section class="mx-auto flex w-full max-w-[720px] flex-col gap-4 p-6">
-      <div class="flex gap-2">
+    <section className="mx-auto flex w-full max-w-[720px] flex-col gap-4 p-6">
+      <div className="flex gap-2">
         <button type="button" onClick={() => setState("read", true)}>
           Complete read
         </button>
@@ -172,15 +256,15 @@ function CodebaseExplorationStory() {
           Complete glob
         </button>
       </div>
-      <CurrentSessionProviders document={document()}>
-        <SessionTimeline document={document()} />
+      <CurrentSessionProviders document={document}>
+        <SessionTimeline document={document} />
       </CurrentSessionProviders>
     </section>
   )
 }
-
-const ExploreTheCodebase = { render: () => <CodebaseExplorationStory /> }
-
+const ExploreTheCodebase = {
+  render: () => <CodebaseExplorationStory />,
+}
 const CompareSearchProviders = {
   render: () => (
     <CurrentSessionTimelineStory
@@ -191,16 +275,35 @@ const CompareSearchProviders = {
           "tool_search_parallel",
           "websearch",
           "completed",
-          { query: "parallel" },
-          { metadata: { provider: "parallel" } },
+          {
+            query: "parallel",
+          },
+          {
+            metadata: {
+              provider: "parallel",
+            },
+          },
         ),
-        storyTool("tool_search_exa", "websearch", "completed", { query: "exa" }, { metadata: { provider: "exa" } }),
-        storyTool("tool_search_generic", "websearch", "completed", { query: "generic" }),
+        storyTool(
+          "tool_search_exa",
+          "websearch",
+          "completed",
+          {
+            query: "exa",
+          },
+          {
+            metadata: {
+              provider: "exa",
+            },
+          },
+        ),
+        storyTool("tool_search_generic", "websearch", "completed", {
+          query: "generic",
+        }),
       ])}
     />
   ),
 }
-
 const SearchResultsAndFiles = {
   render: () => (
     <CurrentSessionTimelineStory
@@ -211,89 +314,179 @@ const SearchResultsAndFiles = {
           "tool_label_glob",
           "glob",
           "completed",
-          { path: ".", pattern: "**/*.ts" },
-          { metadata: { count: 1 } },
+          {
+            path: ".",
+            pattern: "**/*.ts",
+          },
+          {
+            metadata: {
+              count: 1,
+            },
+          },
         ),
         storyTool(
           "tool_label_grep",
           "grep",
           "completed",
-          { path: ".", pattern: "value" },
-          { metadata: { matches: 12 } },
+          {
+            path: ".",
+            pattern: "value",
+          },
+          {
+            metadata: {
+              matches: 12,
+            },
+          },
         ),
-        storyTool("tool_label_read", "read", "completed", { path: "src/a.ts" }),
+        storyTool("tool_label_read", "read", "completed", {
+          path: "src/a.ts",
+        }),
       ])}
     />
   ),
 }
-
 const ReadOneFile = {
   render: () => (
     <CurrentSessionTimelineStory
       title="Read one source file"
       description="A single read opens its own file label without neighboring tool calls."
-      document={storyDocument([storyTool("prt_read_path", "read", "completed", { path: "src/a.ts" })])}
+      document={storyDocument([
+        storyTool("prt_read_path", "read", "completed", {
+          path: "src/a.ts",
+        }),
+      ])}
     />
   ),
 }
-
 const LoadingSpecializedSkills = {
   render: () => (
     <CurrentSessionTimelineStory
       title="Loading specialized skills"
       description="Active and completed skills display their identifier or resolved name."
       document={storyDocument([
-        storyTool("tool_skill_id", "skill", "running", { id: "frontend-design" }),
-        storyTool("tool_skill_name", "skill", "completed", { id: "opencode" }, { metadata: { name: "AI Craft" } }),
+        storyTool("tool_skill_id", "skill", "running", {
+          id: "frontend-design",
+        }),
+        storyTool(
+          "tool_skill_name",
+          "skill",
+          "completed",
+          {
+            id: "opencode",
+          },
+          {
+            metadata: {
+              name: "AI Craft",
+            },
+          },
+        ),
       ])}
     />
   ),
 }
-
 const ResearchAcrossSteps = {
   render: () => (
     <CurrentSessionTimelineStory
       title="Research across separate steps"
       description="An explanation and command naturally separate independent file-investigation groups."
       document={storyDocument([
-        storyTool("tool_boundary_read", "read", "completed", { path: "src/a.ts" }),
-        { type: "text", text: "Boundary text" },
-        storyTool("tool_boundary_glob", "glob", "completed", { path: ".", pattern: "**/*.ts" }),
-        storyTool("tool_boundary_grep", "grep", "completed", { path: ".", pattern: "stable" }),
-        storyTool("tool_boundary_shell", "shell", "completed", { command: "printf done" }, { output: "done" }),
-        storyTool("tool_boundary_list", "list", "completed", { path: "src" }),
+        storyTool("tool_boundary_read", "read", "completed", {
+          path: "src/a.ts",
+        }),
+        {
+          type: "text",
+          text: "Boundary text",
+        },
+        storyTool("tool_boundary_glob", "glob", "completed", {
+          path: ".",
+          pattern: "**/*.ts",
+        }),
+        storyTool("tool_boundary_grep", "grep", "completed", {
+          path: ".",
+          pattern: "stable",
+        }),
+        storyTool(
+          "tool_boundary_shell",
+          "shell",
+          "completed",
+          {
+            command: "printf done",
+          },
+          {
+            output: "done",
+          },
+        ),
+        storyTool("tool_boundary_list", "list", "completed", {
+          path: "src",
+        }),
       ])}
     />
   ),
 }
-
-const questions = { questions: [{ header: "Stability", question: "Keep it stable?", options: [] }] }
-
+const questions = {
+  questions: [
+    {
+      header: "Stability",
+      question: "Keep it stable?",
+      options: [],
+    },
+  ],
+}
 const CompleteAgentWorkflow = {
   render: () => (
     <CurrentSessionTimelineStory
       title="Complete agent workflow"
       description="A realistic investigation combines file research, web sources, delegation, commands, edits, and specialist guidance."
       document={storyDocument([
-        storyTool("tool_family_read", "read", "completed", { path: "src/a.ts" }),
-        storyTool("tool_family_glob", "glob", "completed", { path: ".", pattern: "**/*.ts" }),
-        storyTool("tool_family_grep", "grep", "completed", { path: ".", pattern: "value" }),
-        storyTool("tool_family_list", "list", "completed", { path: "src" }),
-        storyTool("tool_family_webfetch", "webfetch", "completed", { url: "https://example.com" }),
-        storyTool("tool_family_websearch", "websearch", "completed", { query: "timeline stability" }),
+        storyTool("tool_family_read", "read", "completed", {
+          path: "src/a.ts",
+        }),
+        storyTool("tool_family_glob", "glob", "completed", {
+          path: ".",
+          pattern: "**/*.ts",
+        }),
+        storyTool("tool_family_grep", "grep", "completed", {
+          path: ".",
+          pattern: "value",
+        }),
+        storyTool("tool_family_list", "list", "completed", {
+          path: "src",
+        }),
+        storyTool("tool_family_webfetch", "webfetch", "completed", {
+          url: "https://example.com",
+        }),
+        storyTool("tool_family_websearch", "websearch", "completed", {
+          query: "timeline stability",
+        }),
         storyTool("tool_family_subagent", "subagent", "completed", {
           description: "Inspect timeline",
           agent: "explore",
           prompt: "Inspect the timeline implementation.",
         }),
-        storyTool("tool_family_shell", "shell", "completed", { command: "printf stable" }, { output: "stable" }),
+        storyTool(
+          "tool_family_shell",
+          "shell",
+          "completed",
+          {
+            command: "printf stable",
+          },
+          {
+            output: "stable",
+          },
+        ),
         storyTool(
           "tool_family_edit",
           "edit",
           "completed",
-          { path: "src/a.ts", oldString: "before", newString: "after" },
           {
-            metadata: { files: [storyPatchFile("src/a.ts")] },
+            path: "src/a.ts",
+            oldString: "before",
+            newString: "after",
+          },
+          {
+            metadata: {
+              files: [storyPatchFile("src/a.ts")],
+            },
           },
         ),
         storyTool("tool_family_write", "write", "completed", {
@@ -308,43 +501,78 @@ const CompleteAgentWorkflow = {
           "tool_family_patch",
           "patch",
           "completed",
-          { patchText: "Update the projected files" },
           {
-            metadata: { files: [storyPatchFile("src/a.ts")] },
+            patchText: "Update the projected files",
+          },
+          {
+            metadata: {
+              files: [storyPatchFile("src/a.ts")],
+            },
           },
         ),
-        storyTool("tool_family_todo", "todowrite", "completed", { todos: [{ content: "Hidden", status: "pending" }] }),
-        storyTool("tool_family_question", "question", "completed", questions, { metadata: { answers: [["Yes"]] } }),
-        storyTool("tool_family_skill", "skill", "completed", { name: "stability" }),
-        storyTool("tool_family_custom", "custom_mcp_tool", "completed", { target: "timeline" }),
+        storyTool("tool_family_todo", "todowrite", "completed", {
+          todos: [
+            {
+              content: "Hidden",
+              status: "pending",
+            },
+          ],
+        }),
+        storyTool("tool_family_question", "question", "completed", questions, {
+          metadata: {
+            answers: [["Yes"]],
+          },
+        }),
+        storyTool("tool_family_skill", "skill", "completed", {
+          name: "stability",
+        }),
+        storyTool("tool_family_custom", "custom_mcp_tool", "completed", {
+          target: "timeline",
+        }),
       ])}
       width="860px"
     />
   ),
 }
-
 const RecoverFromToolFailures = {
   render: () => {
     const names = ["shell", "edit", "write", "patch", "webfetch", "websearch", "subagent", "skill", "mcp_probe"]
-
     const input = (name: string): Record<string, JsonValue> => {
-      if (name === "shell") return { command: "exit 1" }
-
-      if (name === "edit" || name === "write") return { path: "src/error.ts", content: "" }
-
-      if (name === "patch") return { patchText: "Update src/error.ts" }
-
-      if (name === "webfetch") return { url: "https://example.com" }
-
-      if (name === "websearch") return { query: "failure" }
-
-      if (name === "subagent") return { description: "Fail subagent", agent: "explore", prompt: "Inspect." }
-
-      if (name === "skill") return { name: "failure" }
-
-      return { target: "failure" }
+      if (name === "shell")
+        return {
+          command: "exit 1",
+        }
+      if (name === "edit" || name === "write")
+        return {
+          path: "src/error.ts",
+          content: "",
+        }
+      if (name === "patch")
+        return {
+          patchText: "Update src/error.ts",
+        }
+      if (name === "webfetch")
+        return {
+          url: "https://example.com",
+        }
+      if (name === "websearch")
+        return {
+          query: "failure",
+        }
+      if (name === "subagent")
+        return {
+          description: "Fail subagent",
+          agent: "explore",
+          prompt: "Inspect.",
+        }
+      if (name === "skill")
+        return {
+          name: "failure",
+        }
+      return {
+        target: "failure",
+      }
     }
-
     return (
       <CurrentSessionTimelineStory
         title="Recover from failed work"
@@ -357,61 +585,86 @@ const RecoverFromToolFailures = {
           storyTool("tool_error_question_transport", "question", "error", questions, {
             error: "Question transport failed",
           }),
-          storyTool("tool_error_todo", "todowrite", "error", { todos: [] }, { error: "Hidden todo failure" }),
+          storyTool(
+            "tool_error_todo",
+            "todowrite",
+            "error",
+            {
+              todos: [],
+            },
+            {
+              error: "Hidden todo failure",
+            },
+          ),
         ])}
         width="860px"
       />
     )
   },
 }
-
 function FailedCommandAndQuestionStory() {
-  const [state, setState] = createStore({ failed: false })
-
-  const document = createMemo(() =>
-    storyDocument(
-      [
-        storyTool(
-          "tool_transition_shell",
-          "shell",
-          state.failed ? "error" : "running",
-          { command: "exit 1" },
-          {
-            error: "Command exited 1",
-          },
-        ),
-        storyTool("tool_transition_question", "question", state.failed ? "error" : "running", questions, {
-          error: "The user dismissed this question",
-        }),
-      ],
-      !state.failed,
-    ),
+  const [state, setState] = createStore({
+    failed: false,
+  })
+  const document = useMemo(
+    () =>
+      storyDocument(
+        [
+          storyTool(
+            "tool_transition_shell",
+            "shell",
+            state.failed ? "error" : "running",
+            {
+              command: "exit 1",
+            },
+            {
+              error: "Command exited 1",
+            },
+          ),
+          storyTool("tool_transition_question", "question", state.failed ? "error" : "running", questions, {
+            error: "The user dismissed this question",
+          }),
+        ],
+        !state.failed,
+      ),
+    [],
   )
-
   return (
-    <section class="mx-auto flex w-full max-w-[720px] flex-col gap-4 p-6">
+    <section className="mx-auto flex w-full max-w-[720px] flex-col gap-4 p-6">
       <button type="button" onClick={() => setState("failed", true)}>
         Fail running tools
       </button>
-      <CurrentSessionProviders document={document()}>
-        <SessionTimeline document={document()} shellToolDefaultOpen />
+      <CurrentSessionProviders document={document}>
+        <SessionTimeline document={document} shellToolDefaultOpen />
       </CurrentSessionProviders>
     </section>
   )
 }
-
-const FailedCommandAndQuestion = { render: () => <FailedCommandAndQuestionStory /> }
-
+const FailedCommandAndQuestion = {
+  render: () => <FailedCommandAndQuestionStory />,
+}
 const DelegatingAnAgent = {
   render: () => (
     <CurrentSessionTimelineStory
       title="Delegating an agent"
       description="The assistant shows its compact delegation status while preparing a focused task."
-      document={storyDocument([storyTool("tool_notice_delegation", "subagent", "streaming", {}, { raw: "" })], true)}
+      document={storyDocument(
+        [
+          storyTool(
+            "tool_notice_delegation",
+            "subagent",
+            "streaming",
+            {},
+            {
+              raw: "",
+            },
+          ),
+        ],
+        true,
+      )}
     />
   ),
 }
-
 const StartingBackgroundWork = {
   render: () => (
     <CurrentSessionTimelineStory
@@ -423,9 +676,14 @@ const StartingBackgroundWork = {
             "tool_notice_background",
             "subagent",
             "running",
-            { description: "Inspect code", background: true },
             {
-              metadata: { status: "running" },
+              description: "Inspect code",
+              background: true,
+            },
+            {
+              metadata: {
+                status: "running",
+              },
             },
           ),
         ],
@@ -434,7 +692,6 @@ const StartingBackgroundWork = {
     />
   ),
 }
-
 const researchScenarios = {
   workflow: CompleteAgentWorkflow,
   exploration: ExploreTheCodebase,
@@ -448,9 +705,15 @@ const researchScenarios = {
   delegation: DelegatingAnAgent,
   background: StartingBackgroundWork,
 }
-
 export const AgentResearch = {
-  args: { scenario: "workflow" },
-  argTypes: { scenario: { control: "select", options: Object.keys(researchScenarios) } },
+  args: {
+    scenario: "workflow",
+  },
+  argTypes: {
+    scenario: {
+      control: "select",
+      options: Object.keys(researchScenarios),
+    },
+  },
   render: (args: { scenario: string }) => researchScenarios[args.scenario as keyof typeof researchScenarios].render(),
 }

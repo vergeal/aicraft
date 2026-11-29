@@ -1,14 +1,13 @@
+/** @jsxImportSource react */
 import type { SessionMessageInfo } from "@aicraft/client/promise"
 import type { SessionDocument } from "@aicraft/session-ui/document"
 import { CURRENT_SESSION_ID, STORY_MODEL, STORY_TIME, editThenTestDocument } from "@aicraft/session-ui/storybook"
 import { timelinePresets } from "@aicraft/session-ui/timeline/detail"
-import { createMemo, onMount } from "solid-js"
+import { useEffect, useMemo } from "react"
 import { SessionPreview } from "@/session/story-model"
 import type { SessionActivityItem } from "./activity-chips"
 import { sessionTodos, type Todo } from "./todos"
-
 const timelineDetail = timelinePresets[2].value
-
 const plan = [
   "Read the activity pill and the composer lane",
   "Derive todos from the latest todowrite call",
@@ -18,7 +17,6 @@ const plan = [
   "Check RTL and the right-aligned lane",
   "Run the app typecheck",
 ]
-
 type Scenario = "plan" | "cancelled" | "parallel"
 
 // `progress` todos are done, the next one is in progress and the rest are pending. `cancelled` drops the last todo,
@@ -35,7 +33,6 @@ const todosAt = (progress: number, scenario: Scenario): Todo[] =>
             ? "cancelled"
             : "pending",
   }))
-
 const activity = {
   subagents: [
     {
@@ -57,8 +54,10 @@ const activity = {
       started: Date.now() - 341_000,
     },
   ],
-} satisfies { subagents: SessionActivityItem[]; shells: SessionActivityItem[] }
-
+} satisfies {
+  subagents: SessionActivityItem[]
+  shells: SessionActivityItem[]
+}
 function document(todos: Todo[]): SessionDocument {
   const messages: SessionMessageInfo[] = [
     ...editThenTestDocument.messages,
@@ -66,8 +65,13 @@ function document(todos: Todo[]): SessionDocument {
       id: "msg_user_todos",
       type: "user",
       text: "Bring the todo list back as a floating pill above the composer.",
-      time: { created: STORY_TIME + 300_000 },
-      metadata: { agent: "build", model: STORY_MODEL },
+      time: {
+        created: STORY_TIME + 300_000,
+      },
+      metadata: {
+        agent: "build",
+        model: STORY_MODEL,
+      },
     },
     {
       id: "msg_assistant_todos",
@@ -75,61 +79,116 @@ function document(todos: Todo[]): SessionDocument {
       agent: "build",
       model: STORY_MODEL,
       content: [
-        { type: "text", text: "I'll plan the work, then build the pill next to the activity capsule." },
+        {
+          type: "text",
+          text: "I'll plan the work, then build the pill next to the activity capsule.",
+        },
         {
           type: "tool",
           id: "tool_todowrite",
           name: "todowrite",
           state: {
             status: "completed",
-            input: { todos },
-            content: [{ type: "text", text: "Todos updated" }],
-            metadata: { todos },
+            input: {
+              todos,
+            },
+            content: [
+              {
+                type: "text",
+                text: "Todos updated",
+              },
+            ],
+            metadata: {
+              todos,
+            },
           },
-          time: { created: STORY_TIME + 301_000, ran: STORY_TIME + 301_100 },
+          time: {
+            created: STORY_TIME + 301_000,
+            ran: STORY_TIME + 301_100,
+          },
         },
       ],
-      time: { created: STORY_TIME + 300_500 },
+      time: {
+        created: STORY_TIME + 300_500,
+      },
     },
   ]
-
-  return { sessionID: CURRENT_SESSION_ID, messages, status: { type: "busy" }, diffs: [] }
+  return {
+    sessionID: CURRENT_SESSION_ID,
+    messages,
+    status: {
+      type: "busy",
+    },
+    diffs: [],
+  }
 }
-
-type PreviewArgs = { progress: number; scenario: Scenario; open: boolean; activity: boolean }
-
+type PreviewArgs = {
+  progress: number
+  scenario: Scenario
+  open: boolean
+  activity: boolean
+}
 function Preview(props: PreviewArgs) {
-  const value = createMemo(() => document(todosAt(props.progress, props.scenario)))
-
-  onMount(() =>
-    setTimeout(() => {
-      const timeline = window.document.querySelector('[data-slot="story-timeline"]')
-      timeline?.scrollTo({ top: timeline.scrollHeight })
-    }, 150),
+  const value = useMemo(() => document(todosAt(props.progress, props.scenario)), [])
+  useEffect(
+    () =>
+      setTimeout(() => {
+        const timeline = window.document.querySelector('[data-slot="story-timeline"]')
+        timeline?.scrollTo({
+          top: timeline.scrollHeight,
+        })
+      }, 150),
+    [],
   )
-
   return (
     <SessionPreview
       title="Bring back the todo dock"
       description="aicraft · todo pill"
-      document={value()}
+      document={value}
       timelineDetail={timelineDetail}
       activity={props.activity ? activity : undefined}
-      todos={{ items: sessionTodos(value().messages), open: props.open }}
+      todos={{
+        items: sessionTodos(value.messages),
+        open: props.open,
+      }}
     />
   )
 }
-
 export default {
   title: "AI Craft/Session/Todo pill",
   id: "session-todo-pill",
   render: (args: PreviewArgs) => <Preview {...args} />,
-  args: { progress: 3, scenario: "plan", open: false, activity: true },
+  args: {
+    progress: 3,
+    scenario: "plan",
+    open: false,
+    activity: true,
+  },
   argTypes: {
-    progress: { control: { type: "range", min: 0, max: 7, step: 1 } },
-    scenario: { control: { type: "select" }, options: ["plan", "cancelled", "parallel"] },
-    open: { control: { type: "boolean" } },
-    activity: { control: { type: "boolean" } },
+    progress: {
+      control: {
+        type: "range",
+        min: 0,
+        max: 7,
+        step: 1,
+      },
+    },
+    scenario: {
+      control: {
+        type: "select",
+      },
+      options: ["plan", "cancelled", "parallel"],
+    },
+    open: {
+      control: {
+        type: "boolean",
+      },
+    },
+    activity: {
+      control: {
+        type: "boolean",
+      },
+    },
   },
   parameters: {
     layout: "fullscreen",
@@ -141,13 +200,26 @@ export default {
     },
   },
 }
-
 export const Collapsed = {}
-
-export const Open = { args: { open: true } }
-
-export const WithoutActivity = { args: { activity: false } }
-
-export const Cancelled = { args: { scenario: "cancelled", open: true } }
-
-export const SeveralInProgress = { args: { scenario: "parallel", open: true } }
+export const Open = {
+  args: {
+    open: true,
+  },
+}
+export const WithoutActivity = {
+  args: {
+    activity: false,
+  },
+}
+export const Cancelled = {
+  args: {
+    scenario: "cancelled",
+    open: true,
+  },
+}
+export const SeveralInProgress = {
+  args: {
+    scenario: "parallel",
+    open: true,
+  },
+}

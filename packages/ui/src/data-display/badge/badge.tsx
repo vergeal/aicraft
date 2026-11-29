@@ -1,26 +1,23 @@
-import { type ComponentProps, splitProps } from "solid-js"
-import "./badge.css"
-
+/** @jsxImportSource react */
+import { clsx } from "clsx"
+import { ComponentProps } from "react"
 export interface BadgeProps extends ComponentProps<"span"> {
   appearance?: "standard" | "compact"
   variant?: "neutral" | "accent" | "subtle"
 }
-
-export function Badge(props: BadgeProps) {
-  const [split, rest] = splitProps(props, ["class", "classList", "children", "appearance", "variant"])
-
+export function Badge({ className, classList, children, appearance, variant, ...rest }: BadgeProps) {
   return (
     <span
       {...rest}
       data-component="tag"
-      data-appearance={split.appearance ?? "compact"}
-      data-variant={split.variant ?? "neutral"}
-      classList={{
-        ...split.classList,
-        [split.class ?? ""]: !!split.class,
-      }}
+      data-appearance={appearance ?? "compact"}
+      data-variant={variant ?? "neutral"}
+      className={clsx({
+        ...classList,
+        [className ?? ""]: !!className,
+      })}
     >
-      {split.children}
+      {children}
     </span>
   )
 }

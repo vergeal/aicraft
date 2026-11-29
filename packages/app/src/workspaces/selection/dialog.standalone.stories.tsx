@@ -1,20 +1,21 @@
+/** @jsxImportSource react */
 import { Button } from "@aicraft/ui/button"
 import { useDialog } from "@aicraft/ui/context/dialog"
-import { onMount } from "solid-js"
-import { createStore } from "solid-js/store"
+import { createStore } from "@aicraft/ui/react"
 import { DialogStoryRuntime, STORY_DIRECTORY, STORY_SERVER } from "@/components-lab/dialog-story-runtime"
 import { DirectoryPickerDialog } from "./dialog"
-
 function DirectoryPickerStory(props: { mode?: "directory" | "file" }) {
   const dialog = useDialog()
-
-  const [store, setStore] = createStore({ selected: "No path selected" })
-
+  const [store, setStore] = createStore({
+    selected: "No path selected",
+  })
   const open = () =>
     void dialog.show(() => (
       <DirectoryPickerDialog
         server={STORY_SERVER}
-        location={{ directory: STORY_DIRECTORY }}
+        location={{
+          directory: STORY_DIRECTORY,
+        }}
         start={STORY_DIRECTORY}
         mode={props.mode}
         onSelect={(result) => {
@@ -23,11 +24,9 @@ function DirectoryPickerStory(props: { mode?: "directory" | "file" }) {
         }}
       />
     ))
-
   onMount(open)
-
   return (
-    <div class="flex flex-col items-start gap-3">
+    <div className="flex flex-col items-start gap-3">
       <Button variant="neutral" onClick={open}>
         Open directory picker
       </Button>
@@ -35,12 +34,10 @@ function DirectoryPickerStory(props: { mode?: "directory" | "file" }) {
     </div>
   )
 }
-
 export default {
   title: "App/Dialogs/Directory Picker",
   id: "app-dialog-directory-picker",
 }
-
 export const OpenProject = {
   render: () => (
     <DialogStoryRuntime>
@@ -48,7 +45,6 @@ export const OpenProject = {
     </DialogStoryRuntime>
   ),
 }
-
 export const SelectFile = {
   render: () => (
     <DialogStoryRuntime>

@@ -1,6 +1,8 @@
-import { createResizeObserver } from "@solid-primitives/resize-observer"
-import { createEffect, createMemo, For, type JSX, on, onCleanup, Show } from "solid-js"
-import { createStore } from "solid-js/store"
+import { useResizeObserver } from "@aicraft/ui/react"
+/** @jsxImportSource react */
+import { clsx } from "clsx"
+import { JSX, useEffect, useMemo } from "react"
+import { createStore, mutate, snapshot } from "@aicraft/ui/state"
 import { Icon } from "@aicraft/ui/icon"
 import { abort } from "@aicraft/util/abort"
 import { useI18n } from "../../context/i18n"
@@ -8,14 +10,16 @@ import { Loader } from "../../feedback/loader/loader"
 import { MenuScroll } from "../../components/menu-scroll"
 import { SelectionIndicator } from "../../components/selection-indicator"
 import { createTypeahead } from "./controller"
-
 export { createTypeahead } from "./controller"
 
 /** A search field over results from `source` that keeps rows on screen while a query is pending. */
 export function Typeahead<T>(props: {
   source: (query: string, signal: AbortSignal) => Promise<T[]>
   /** Preloaded opening results, including a failed request that the user can retry. */
-  initial?: { items: T[]; failed?: boolean }
+  initial?: {
+    items: T[]
+    failed?: boolean
+  }
   /** Narrows earlier results while the request for the current query is pending. */
   match: (item: T, query: string) => boolean
   key: (item: T) => string
@@ -30,98 +34,121 @@ export function Typeahead<T>(props: {
   children: (item: T) => JSX.Element
 }) {
   const i18n = useI18n()
-
-  const [store, setStore] = createStore<{
-    query: string
-    searched: boolean
-    answered?: string
-    failed?: boolean
-    loading?: boolean
-  }>({ query: "", searched: false, answered: props.initial ? "" : undefined })
-
+  const store = createStore({
+    query: "",
+    searched: false,
+    answered: props.initial ? "" : undefined,
+  })
   const cache = new Map<string, T[]>()
   let request: AbortController | undefined
   let input: HTMLInputElement | undefined
   let viewport: HTMLDivElement | undefined
-  onCleanup(() => abort(request))
-
+  useEffect(() => {
+    return () => abort(request)
+  }, [])
   const query = () => store.query.trim()
   // The parent owns the opening list, so a refresh reaches an open panel without remounting the input.
   const opening = () => (query() ? undefined : props.initial)
   const failed = () => (opening() ? opening()?.failed : store.failed)
   const pending = () => store.loading || store.answered !== query()
-
   const search = (query: string) => {
     abort(request)
-
-    if (cache.has(query)) return setStore({ answered: query, failed: false, loading: false })
+    if (cache.has(query))
+      return setStore({
+        answered: query,
+        failed: false,
+        loading: false,
+      })
     const current = (request = new AbortController())
     setStore("loading", true)
     props.source(query, current.signal).then(
       (items) => {
         if (current.signal.aborted) return
         cache.set(query, items)
-        setStore({ answered: query, failed: false, loading: false })
+        setStore({
+          answered: query,
+          failed: false,
+          loading: false,
+        })
       },
-      () => !current.signal.aborted && setStore({ answered: query, failed: true, loading: false }),
+      () =>
+        !current.signal.aborted &&
+        setStore({
+          answered: query,
+          failed: true,
+          loading: false,
+        }),
     )
   }
 
   // A cached or empty query answers at once; a typed one waits, and the request it supersedes is aborted.
-  createEffect(
+  useEffect(
     on(
       query,
       (next) => {
         if (!next || cache.has(next)) return search(next)
         abort(request)
         const timer = setTimeout(() => search(next), props.delay)
-        onCleanup(() => clearTimeout(timer))
+        useEffect(() => {
+          return () => clearTimeout(timer)
+        }, [])
       },
-      { defer: !!props.initial },
+      {
+        defer: !!props.initial,
+      },
     ),
   )
 
   // Narrow visible rows while pending; broadening waits for a cached or server answer, avoiding speculative rows flashing.
-  const results = createMemo<{ items: T[]; stale: boolean }>((previous) => {
+  const results = useMemo((previous) => {
     const next = query()
     const preloaded = opening()
-
-    if (preloaded) return { items: preloaded.failed ? [] : preloaded.items, stale: false }
-
-    if (store.answered === next && store.failed) return { items: [], stale: false }
+    if (preloaded)
+      return {
+        items: preloaded.failed ? [] : preloaded.items,
+        stale: false,
+      }
+    if (store.answered === next && store.failed)
+      return {
+        items: [],
+        stale: false,
+      }
     const cached = cache.get(next) ?? previous?.items.filter((item) => props.match(item, next)) ?? []
-
-    if (cache.has(next) || cached.length > 0) return { items: cached, stale: false }
-
-    return { items: previous?.items ?? [], stale: !!previous?.items.length }
-  })
-
-  const animateHeight = () => store.searched && results().items.length > 0
-
+    if (cache.has(next) || cached.length > 0)
+      return {
+        items: cached,
+        stale: false,
+      }
+    return {
+      items: previous?.items ?? [],
+      stale: !!previous?.items.length,
+    }
+  }, [])
+  const animateHeight = () => store.searched && results.items.length > 0
   const typeahead = createTypeahead<T>({
-    items: () => results().items,
+    items: () => results.items,
     key: (item) => props.key(item),
-    stale: () => results().stale,
+    stale: () => results.stale,
     onSelect: (item) => props.onSelect(item),
   })
-
-  createEffect(() => {
+  useEffect(() => {
     const id = typeahead.activeID()
-
-    if (id) document.getElementById(id)?.scrollIntoView({ block: "nearest" })
-  })
-
+    if (id)
+      document.getElementById(id)?.scrollIntoView({
+        block: "nearest",
+      })
+  }, [])
   return (
-    <div class="flex min-w-0 flex-col text-[15px] font-[400] leading-text-compact tracking-[-0.04px] text-v2-text-text-base">
-      <div class="flex h-8 shrink-0 items-center gap-2 ps-3 pe-2">
+    <div className="flex min-w-0 flex-col text-[15px] font-[400] leading-text-compact tracking-[-0.04px] text-v2-text-text-base">
+      <div className="flex h-8 shrink-0 items-center gap-2 ps-3 pe-2">
         {/* The loader shares the glyph's slot and fades in only for requests slower than 150 ms. */}
         <span
           data-pending={pending() ? "" : undefined}
           aria-hidden="true"
-          class="group grid size-3.5 shrink-0 place-items-center text-v2-icon-icon-muted *:[grid-area:1/1] *:transition-opacity *:duration-150 data-[pending]:*:delay-150"
+          className="group grid size-3.5 shrink-0 place-items-center text-v2-icon-icon-muted *:[grid-area:1/1] *:transition-opacity *:duration-150 data-[pending]:*:delay-150"
         >
-          <Icon name="magnifying-glass" size="small" class="group-data-[pending]:opacity-0" />
-          <Loader class="size-3 opacity-0 group-data-[pending]:opacity-100" />
+          <Icon name="magnifying-glass" size="small" className="group-data-[pending]:opacity-0" />
+          <Loader className="size-3 opacity-0 group-data-[pending]:opacity-100" />
         </span>
         <input
           ref={input}
@@ -134,17 +161,22 @@ export function Typeahead<T>(props: {
           aria-label={props.placeholder}
           placeholder={props.placeholder}
           value={store.query}
-          autocomplete="off"
-          spellcheck={false}
-          class="h-8 min-w-0 flex-1 outline-none placeholder:text-v2-text-text-faint"
-          onInput={(event) => setStore({ query: event.currentTarget.value, searched: true })}
+          autoComplete="off"
+          spellCheck={false}
+          className="h-8 min-w-0 flex-1 outline-none placeholder:text-v2-text-text-faint"
+          onInput={(event) =>
+            setStore({
+              query: event.currentTarget.value,
+              searched: true,
+            })
+          }
           onKeyDown={typeahead.onKeyDown}
         />
-        <Show when={store.query}>
+        {store.query && (
           <button
             type="button"
             aria-label={i18n.t("ui.list.clearFilter")}
-            class="flex size-5 shrink-0 items-center justify-center rounded-sm text-v2-icon-icon-faint outline-none hover:text-v2-icon-icon-base focus-visible:text-v2-icon-icon-base"
+            className="flex size-5 shrink-0 items-center justify-center rounded-sm text-v2-icon-icon-faint outline-none hover:text-v2-icon-icon-base focus-visible:text-v2-icon-icon-base"
             onPointerDown={(event) => event.preventDefault()}
             onClick={() => {
               setStore("query", "")
@@ -153,17 +185,20 @@ export function Typeahead<T>(props: {
           >
             <Icon name="circle-xmark" size="small" />
           </button>
-        </Show>
+        )}
       </div>
-      <div aria-hidden="true" class="h-[0.5px] shrink-0 bg-v2-border-border-base" />
+      <div aria-hidden="true" className="h-[0.5px] shrink-0 bg-v2-border-border-base" />
       {/* Initial results and the empty state snap into place; other search resizing animates. */}
       <div
-        class="overflow-hidden duration-[200ms] ease-[cubic-bezier(0.645,0.045,0.355,1)] motion-reduce:transition-none"
-        classList={{ "transition-[height]": animateHeight(), "transition-none": !animateHeight() }}
+        className="overflow-hidden duration-[200ms] ease-[cubic-bezier(0.645,0.045,0.355,1)] motion-reduce:transition-none"
+        className={clsx({
+          "transition-[height]": animateHeight(),
+          "transition-none": !animateHeight(),
+        })}
       >
         <div
           ref={(element) =>
-            createResizeObserver(element, (rect) =>
+            useResizeObserver(element, (rect) =>
               element.parentElement?.style.setProperty("height", `${rect.height}px`),
             )
           }
@@ -171,59 +206,65 @@ export function Typeahead<T>(props: {
           <MenuScroll
             id={typeahead.listID}
             role="listbox"
-            class="max-h-56"
+            className="max-h-56"
             viewportClass="relative p-1"
             viewportRef={(element) => (viewport = element)}
-            classList={{ hidden: results().items.length === 0 }}
+            className={clsx({
+              hidden: results.items.length === 0,
+            })}
           >
             <SelectionIndicator
-              class="rounded-sm"
+              className="rounded-sm"
               container={() => viewport}
               selector={'[role="option"][aria-selected="true"]'}
               attribute="aria-selected"
             />
-            <For each={results().items}>
-              {(item) => (
-                <div
-                  id={typeahead.optionID(item)}
-                  role="option"
-                  aria-selected={typeahead.activeItem() === item}
-                  aria-current={props.selected === props.key(item) ? "true" : undefined}
-                  class="flex h-7 min-w-0 cursor-default select-none items-center gap-2 rounded-sm px-2 transition-opacity duration-150"
-                  classList={{ "opacity-50": results().stale }}
-                  onMouseMove={(event) => {
-                    // A static cursor must not steal the active row while the keyboard scrolls the list.
-                    if (event.movementX !== 0 || event.movementY !== 0) typeahead.setActive(props.key(item))
-                  }}
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => props.onSelect(item)}
-                >
-                  {props.children(item)}
-                  <Show when={props.selected === props.key(item)}>
-                    <Icon name="check" size="small" class="ms-auto shrink-0 text-v2-icon-icon-muted" />
-                  </Show>
-                </div>
-              )}
-            </For>
+            {results.items.map((item) => (
+              <div
+                id={typeahead.optionID(item)}
+                role="option"
+                aria-selected={typeahead.activeItem() === item}
+                aria-current={props.selected === props.key(item) ? "true" : undefined}
+                className="flex h-7 min-w-0 cursor-default select-none items-center gap-2 rounded-sm px-2 transition-opacity duration-150"
+                className={clsx({
+                  "opacity-50": results.stale,
+                })}
+                onMouseMove={(event) => {
+                  // A static cursor must not steal the active row while the keyboard scrolls the list.
+                  if (event.movementX !== 0 || event.movementY !== 0) typeahead.setActive(props.key(item))
+                }}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => props.onSelect(item)}
+              >
+                {props.children(item)}
+                {props.selected === props.key(item) && (
+                  <Icon name="check" size="small" className="ms-auto shrink-0 text-v2-icon-icon-muted" />
+                )}
+              </div>
+            ))}
           </MenuScroll>
           {/* Stays mounted while a retry or a newer query is pending, so the list never collapses to nothing. */}
-          <Show when={results().items.length === 0}>
+          {results.items.length === 0 && (
             <div
-              class="mx-1 flex h-9 items-center px-2 py-1 text-v2-text-text-faint"
-              classList={{ invisible: store.answered === undefined }}
+              className="mx-1 flex h-9 items-center px-2 py-1 text-v2-text-text-faint"
+              className={clsx({
+                invisible: store.answered === undefined,
+              })}
             >
-              <Show when={failed()} fallback={props.emptyLabel}>
+              {failed() ? (
                 <button
                   type="button"
-                  class="-mx-2 flex h-7 flex-1 items-center rounded-sm px-2 text-start text-v2-text-text-base outline-none hover:bg-v2-overlay-simple-overlay-hover focus-visible:bg-v2-overlay-simple-overlay-hover"
+                  className="-mx-2 flex h-7 flex-1 items-center rounded-sm px-2 text-start text-v2-text-text-base outline-none hover:bg-v2-overlay-simple-overlay-hover focus-visible:bg-v2-overlay-simple-overlay-hover"
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={() => search(query())}
                 >
                   {props.retryLabel}
                 </button>
-              </Show>
+              ) : (
+                props.emptyLabel
+              )}
             </div>
-          </Show>
+          )}
         </div>
       </div>
     </div>

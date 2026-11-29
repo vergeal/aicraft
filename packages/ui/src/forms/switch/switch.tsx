@@ -1,35 +1,33 @@
-import { Control, Description, ErrorMessage, Input, Label, Root, Thumb } from "@kobalte/core/switch"
-import { Show, splitProps } from "solid-js"
-import type { ComponentProps, ParentProps } from "solid-js"
-import "./switch.css"
-
+/** @jsxImportSource react */
+import { clsx } from "clsx"
+import * as Switch from "@radix-ui/react-switch"
+import { ComponentProps } from "react"
+import { ParentProps } from "@aicraft/ui/react"
 export interface SwitchProps extends ParentProps<ComponentProps<typeof Root>> {
   // I think we should consolidate - ask designers.
   appearance?: "standard" | "compact"
   hideLabel?: boolean
   description?: string
 }
-
-export function Switch(props: SwitchProps) {
-  const [local, others] = splitProps(props, ["children", "class", "appearance", "hideLabel", "description"])
-
+export function Switch({ children, className, appearance, hideLabel, description, ...others }: SwitchProps) {
   return (
-    <Root {...others} class={local.class} data-component="switch" data-appearance={local.appearance ?? "compact"}>
-      <Input data-slot="switch-input" />
-      <Show when={local.children}>
-        {(label) => (
-          <Label data-slot="switch-label" classList={{ "sr-only": local.hideLabel }}>
-            {label()}
-          </Label>
-        )}
-      </Show>
-      <Show when={local.description}>
-        <Description data-slot="switch-description">{local.description}</Description>
-      </Show>
-      <Control data-slot="switch-control">
-        <Thumb data-slot="switch-thumb" />
-      </Control>
-      <ErrorMessage data-slot="switch-error" />
-    </Root>
+    <Switch.Root {...others} className={className} data-component="switch" data-appearance={appearance ?? "compact"}>
+      <Switch.Root data-slot="switch-input" />
+      {children && (
+        <Switch.Label
+          data-slot="switch-label"
+          className={clsx({
+            "sr-only": hideLabel,
+          })}
+        >
+          {children}
+        </Switch.Label>
+      )}
+      {description && <Switch.Description data-slot="switch-description">{description}</Switch.Description>}
+      <Switch.Root data-slot="switch-control">
+        <Switch.Thumb data-slot="switch-thumb" />
+      </Switch.Root>
+      <Switch.ErrorMessage data-slot="switch-error" />
+    </Switch.Root>
   )
 }

@@ -1,6 +1,7 @@
+/** @jsxImportSource react */
 import { createTwoFilesPatch } from "diff"
-import { createMemo } from "solid-js"
-import { createStore } from "solid-js/store"
+import { useMemo } from "react"
+import { createStore } from "@aicraft/ui/react"
 import { CurrentSessionProviders, CurrentSessionTimelineStory } from "../storybook/current-session-story"
 import {
   editThenTestDocument,
@@ -13,7 +14,6 @@ import { storyDocument, storyPatchFile, storyTool } from "../storybook/current-s
 import type { SessionDocument } from "../document"
 import { SessionTimeline } from "./session-timeline"
 import { ToolDisplay } from "../tools/tool-renderer"
-
 export default {
   title: "AI Craft/Work/File changes",
   id: "current-session-file-changes",
@@ -28,7 +28,6 @@ export default {
     },
   },
 }
-
 export const PreparingAnEdit = {
   render: () => (
     <CurrentSessionTimelineStory
@@ -39,7 +38,6 @@ export const PreparingAnEdit = {
     />
   ),
 }
-
 export const ApplyingAnEdit = {
   render: () => (
     <CurrentSessionTimelineStory
@@ -50,7 +48,6 @@ export const ApplyingAnEdit = {
     />
   ),
 }
-
 export const EditedAndVerified = {
   render: () => (
     <CurrentSessionTimelineStory
@@ -63,7 +60,6 @@ export const EditedAndVerified = {
     />
   ),
 }
-
 export const PatchedTwoFiles = {
   render: () => (
     <CurrentSessionTimelineStory
@@ -75,7 +71,6 @@ export const PatchedTwoFiles = {
     />
   ),
 }
-
 const RepeatedEdits = {
   render: () => (
     <CurrentSessionTimelineStory
@@ -86,18 +81,30 @@ const RepeatedEdits = {
           "tool_grouped_edit_first",
           "edit",
           "completed",
-          { path: "src/first.ts", oldString: "one", newString: "two" },
           {
-            metadata: { files: [storyPatchFile("src/first.ts")] },
+            path: "src/first.ts",
+            oldString: "one",
+            newString: "two",
+          },
+          {
+            metadata: {
+              files: [storyPatchFile("src/first.ts")],
+            },
           },
         ),
         storyTool(
           "tool_grouped_edit_second",
           "edit",
           "completed",
-          { path: "src/first.ts", oldString: "two", newString: "three" },
           {
-            metadata: { files: [storyPatchFile("src/first.ts")] },
+            path: "src/first.ts",
+            oldString: "two",
+            newString: "three",
+          },
+          {
+            metadata: {
+              files: [storyPatchFile("src/first.ts")],
+            },
           },
         ),
       ])}
@@ -105,52 +112,77 @@ const RepeatedEdits = {
     />
   ),
 }
-
 function EditSiblingUpdateStory() {
-  const [state, setState] = createStore({ sibling: false })
-
-  const document = createMemo(() => ({
-    ...editThenTestDocument,
-    status: { type: "busy" as const },
-    messages: editThenTestDocument.messages
-      .filter((message) => message.id === "msg_user_edit" || message.id === "msg_assistant_edit")
-      .map((message) => {
-        if (message.type !== "assistant") return message
-
-        return {
-          ...message,
-          time: { created: message.time.created },
-          content: [
-            ...message.content,
-            ...(state.sibling ? [{ type: "text" as const, text: "Streaming added a later assistant text part." }] : []),
-          ],
-        }
-      }),
-  }))
-
+  const [state, setState] = createStore({
+    sibling: false,
+  })
+  const document = useMemo(
+    () => ({
+      ...editThenTestDocument,
+      status: {
+        type: "busy" as const,
+      },
+      messages: editThenTestDocument.messages
+        .filter((message) => message.id === "msg_user_edit" || message.id === "msg_assistant_edit")
+        .map((message) => {
+          if (message.type !== "assistant") return message
+          return {
+            ...message,
+            time: {
+              created: message.time.created,
+            },
+            content: [
+              ...message.content,
+              ...(state.sibling
+                ? [
+                    {
+                      type: "text" as const,
+                      text: "Streaming added a later assistant text part.",
+                    },
+                  ]
+                : []),
+            ],
+          }
+        }),
+    }),
+    [],
+  )
   return (
-    <section class="mx-auto flex w-full max-w-[860px] flex-col gap-4 p-6">
+    <section className="mx-auto flex w-full max-w-[860px] flex-col gap-4 p-6">
       <button type="button" onClick={() => setState("sibling", true)}>
         Stream sibling content
       </button>
-      <CurrentSessionProviders document={document()}>
-        <SessionTimeline document={document()} editToolDefaultOpen />
+      <CurrentSessionProviders document={document}>
+        <SessionTimeline document={document} editToolDefaultOpen />
       </CurrentSessionProviders>
     </section>
   )
 }
-
-const EditWithStreamedSibling = { render: () => <EditSiblingUpdateStory /> }
-
+const EditWithStreamedSibling = {
+  render: () => <EditSiblingUpdateStory />,
+}
 const ThreeFilePatch = {
   render: () => {
     const source = (changed: boolean) =>
-      Array.from({ length: 12 }, (_, index) => `export const value${index} = ${changed ? index + 1 : index}\n`).join("")
-
+      Array.from(
+        {
+          length: 12,
+        },
+        (_, index) => `export const value${index} = ${changed ? index + 1 : index}\n`,
+      ).join("")
     const files = [
-      { file: "src/a.ts", status: "modified" },
-      { file: "src/b.ts", status: "added" },
-      { file: "src/old.ts", status: "deleted" },
+      {
+        file: "src/a.ts",
+        status: "modified",
+      },
+      {
+        file: "src/b.ts",
+        status: "added",
+      },
+      {
+        file: "src/old.ts",
+        status: "deleted",
+      },
     ].map(({ file, status }) => ({
       file,
       status,
@@ -163,7 +195,6 @@ const ThreeFilePatch = {
       additions: status === "deleted" ? 0 : 4,
       deletions: status === "added" ? 0 : 3,
     }))
-
     return (
       <CurrentSessionTimelineStory
         title="Update, create, and remove files"
@@ -173,8 +204,14 @@ const ThreeFilePatch = {
             "prt_nested_patch",
             "patch",
             "completed",
-            { patchText: "Update three files" },
-            { metadata: { files } },
+            {
+              patchText: "Update three files",
+            },
+            {
+              metadata: {
+                files,
+              },
+            },
           ),
         ])}
         editToolDefaultOpen
@@ -182,7 +219,6 @@ const ThreeFilePatch = {
     )
   },
 }
-
 const WrittenSource = {
   render: () => (
     <CurrentSessionTimelineStory
@@ -200,26 +236,50 @@ const WrittenSource = {
 }
 
 // A finished turn: the step records which files changed, and the idle marker ends the turn.
-function finishedTurnDocument(files: { file: string; before: string; after: string }[]): SessionDocument {
+function finishedTurnDocument(
+  files: {
+    file: string
+    before: string
+    after: string
+  }[],
+): SessionDocument {
   const document = storyDocument([
-    storyTool("tool_turn_shell", "shell", "completed", { command: "bun run format" }, { output: "Formatted" }),
+    storyTool(
+      "tool_turn_shell",
+      "shell",
+      "completed",
+      {
+        command: "bun run format",
+      },
+      {
+        output: "Formatted",
+      },
+    ),
   ])
-
   const step = document.messages.at(-1)
-
   if (step?.type !== "assistant") throw new Error("Expected the story document to end with a step")
-
   return {
     ...document,
     messages: [
       ...document.messages.slice(0, -1),
-      { ...step, snapshot: { files: files.map((item) => item.file) } },
-      { id: "msg_turn_idle", type: "idle", outcome: "succeeded", time: { created: step.time.created + 400 } },
+      {
+        ...step,
+        snapshot: {
+          files: files.map((item) => item.file),
+        },
+      },
+      {
+        id: "msg_turn_idle",
+        type: "idle",
+        outcome: "succeeded",
+        time: {
+          created: step.time.created + 400,
+        },
+      },
     ],
     diffs: files.map((item) => {
       const lines = (text: string) => (text ? text.split("\n").length - 1 : 0)
       const changes = createTwoFilesPatch(item.file, item.file, item.before, item.after)
-
       return {
         file: item.file,
         patch: changes,
@@ -230,7 +290,6 @@ function finishedTurnDocument(files: { file: string; before: string; after: stri
     }),
   }
 }
-
 export const TurnChangeSummary = {
   render: () => (
     <CurrentSessionTimelineStory
@@ -242,95 +301,133 @@ export const TurnChangeSummary = {
           before: "export const before = true\n",
           after: "export const after = true\n",
         },
-        { file: "packages/app/src/session/turn-summary.ts", before: "", after: "export const summary = []\n" },
-        { file: "packages/app/src/session/legacy-summary.ts", before: "export const legacy = []\n", after: "" },
+        {
+          file: "packages/app/src/session/turn-summary.ts",
+          before: "",
+          after: "export const summary = []\n",
+        },
+        {
+          file: "packages/app/src/session/legacy-summary.ts",
+          before: "export const legacy = []\n",
+          after: "",
+        },
       ])}
       width="860px"
       turnDiffs
     />
   ),
 }
-
 export const TurnChangeSummaryOverflow = {
   render: () => (
     <CurrentSessionTimelineStory
       title="Turn change summary with many files"
       description="Past five files, the rest of the turn's changes wait behind Show all."
       document={finishedTurnDocument(
-        Array.from({ length: 14 }, (_, index) => ({
-          file: `src/modules/module-${index + 1}.ts`,
-          before: `export const value = ${index}\n`,
-          after: `export const value = ${index + 1}\n`,
-        })),
+        Array.from(
+          {
+            length: 14,
+          },
+          (_, index) => ({
+            file: `src/modules/module-${index + 1}.ts`,
+            before: `export const value = ${index}\n`,
+            after: `export const value = ${index + 1}\n`,
+          }),
+        ),
       )}
       width="860px"
       turnDiffs
     />
   ),
 }
-
 const fileScenarios = {
   repeated: RepeatedEdits,
   streaming: EditWithStreamedSibling,
   patch: ThreeFilePatch,
   write: WrittenSource,
 }
-
 export const AppendingToolCalls = {
   render: () => {
-    const [state, setState] = createStore({ calls: 0 })
-
+    const [state, setState] = createStore({
+      calls: 0,
+    })
     const files = ["src/a.ts", "src/b.ts"].map((file) => ({
       ...storyPatchFile(file),
       patch: createTwoFilesPatch(file, file, "export const before = true\n", "export const after = true\n"),
     }))
-
-    const document = createMemo(() =>
-      storyDocument([
-        storyTool("tool_shell_existing", "shell", "completed", { command: "printf checked" }, { output: "checked" }),
-        storyTool(
-          "tool_patch_existing",
-          "patch",
-          "completed",
-          { patchText: "Update two files" },
-          {
-            metadata: { files },
-          },
-        ),
-        ...Array.from({ length: state.calls }, (_, index) =>
+    const document = useMemo(
+      () =>
+        storyDocument([
           storyTool(
-            `tool_patch_next_${index}`,
-            "patch",
+            "tool_shell_existing",
+            "shell",
             "completed",
-            { patchText: "Update src/a.ts again" },
             {
-              metadata: { files: [files[0]] },
+              command: "printf checked",
+            },
+            {
+              output: "checked",
             },
           ),
-        ),
-      ]),
+          storyTool(
+            "tool_patch_existing",
+            "patch",
+            "completed",
+            {
+              patchText: "Update two files",
+            },
+            {
+              metadata: {
+                files,
+              },
+            },
+          ),
+          ...Array.from(
+            {
+              length: state.calls,
+            },
+            (_, index) =>
+              storyTool(
+                `tool_patch_next_${index}`,
+                "patch",
+                "completed",
+                {
+                  patchText: "Update src/a.ts again",
+                },
+                {
+                  metadata: {
+                    files: [files[0]],
+                  },
+                },
+              ),
+          ),
+        ]),
+      [],
     )
-
     return (
-      <section class="mx-auto flex w-full max-w-[860px] flex-col gap-4 p-6">
+      <section className="mx-auto flex w-full max-w-[860px] flex-col gap-4 p-6">
         <button type="button" onClick={() => setState("calls", (count) => count + 1)}>
           Append tool call
         </button>
-        <CurrentSessionProviders document={document()}>
-          <SessionTimeline document={document()} />
+        <CurrentSessionProviders document={document}>
+          <SessionTimeline document={document} />
         </CurrentSessionProviders>
       </section>
     )
   },
 }
-
 export const ChangingFiles = {
-  args: { scenario: "streaming" },
-  argTypes: { scenario: { control: "select", options: Object.keys(fileScenarios) } },
+  args: {
+    scenario: "streaming",
+  },
+  argTypes: {
+    scenario: {
+      control: "select",
+      options: Object.keys(fileScenarios),
+    },
+  },
   // SAFETY: the scenario control only offers fileScenarios keys.
   render: (args: { scenario: string }) => fileScenarios[args.scenario as keyof typeof fileScenarios].render(),
 }
-
 export const CreatedANewFile = {
   render: () => (
     <CurrentSessionTimelineStory
@@ -342,20 +439,35 @@ export const CreatedANewFile = {
     />
   ),
 }
-
 export const FileToolFallbacks = {
-  args: { tool: "edit", empty: false, forceOpen: false, controlled: true },
+  args: {
+    tool: "edit",
+    empty: false,
+    forceOpen: false,
+    controlled: true,
+  },
   argTypes: {
-    tool: { control: "select", options: ["edit", "write"] },
-    empty: { control: "boolean" },
-    forceOpen: { control: "boolean" },
-    controlled: { control: "boolean" },
+    tool: {
+      control: "select",
+      options: ["edit", "write"],
+    },
+    empty: {
+      control: "boolean",
+    },
+    forceOpen: {
+      control: "boolean",
+    },
+    controlled: {
+      control: "boolean",
+    },
   },
   render: (args: { tool: string; empty: boolean; forceOpen: boolean; controlled: boolean }) => {
-    const [state, setState] = createStore({ completed: false, open: false })
-
+    const [state, setState] = createStore({
+      completed: false,
+      open: false,
+    })
     return (
-      <section class="mx-auto flex w-full max-w-[860px] flex-col gap-4 p-6">
+      <section className="mx-auto flex w-full max-w-[860px] flex-col gap-4 p-6">
         <button type="button" onClick={() => setState("completed", true)}>
           Complete file tool
         </button>
@@ -374,7 +486,16 @@ export const FileToolFallbacks = {
               diagnostics: state.completed
                 ? {
                     "src/example.ts": [
-                      { severity: 1, message: "Example diagnostic", range: { start: { line: 0, character: 0 } } },
+                      {
+                        severity: 1,
+                        message: "Example diagnostic",
+                        range: {
+                          start: {
+                            line: 0,
+                            character: 0,
+                          },
+                        },
+                      },
                     ],
                   }
                 : {},

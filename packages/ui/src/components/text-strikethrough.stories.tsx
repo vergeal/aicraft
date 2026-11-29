@@ -1,17 +1,12 @@
+/** @jsxImportSource react */
 // @ts-nocheck
-import { createSignal, onMount } from "solid-js"
-import { createResizeObserver } from "@solid-primitives/resize-observer"
-import { createStore } from "solid-js/store"
+import { createStore, mutate, snapshot } from "@aicraft/ui/state"
 import { useSpring } from "./motion-spring"
 import { TextStrikethrough } from "./text-strikethrough"
-
 const TEXT_SHORT = "Remove inline measure nodes"
-
 const TEXT_MED = "Remove inline measure nodes and keep width morph behavior intact"
-
 const TEXT_LONG =
   "Refactor ToolStatusTitle DOM measurement to offscreen global measurer (unconstrained by timeline layout)"
-
 const btn = (active?: boolean) =>
   ({
     padding: "8px 18px",
@@ -23,7 +18,6 @@ const btn = (active?: boolean) =>
     "font-size": "14px",
     "font-weight": "500",
   }) as const
-
 const heading = {
   "font-size": "11px",
   "font-weight": "600",
@@ -32,7 +26,6 @@ const heading = {
   color: "var(--text-weak, #888)",
   "margin-bottom": "4px",
 }
-
 const card = {
   padding: "16px 20px",
   "border-radius": "10px",
@@ -44,9 +37,11 @@ const card = {
 function VariantA(props: { active: boolean; text: string }) {
   const progress = useSpring(
     () => (props.active ? 1 : 0),
-    () => ({ visualDuration: 0.35, bounce: 0 }),
+    () => ({
+      visualDuration: 0.35,
+      bounce: 0,
+    }),
   )
-
   return (
     <span
       style={{
@@ -78,9 +73,11 @@ function VariantA(props: { active: boolean; text: string }) {
 function VariantD(props: { active: boolean; text: string }) {
   const progress = useSpring(
     () => (props.active ? 1 : 0),
-    () => ({ visualDuration: 0.35, bounce: 0 }),
+    () => ({
+      visualDuration: 0.35,
+      bounce: 0,
+    }),
   )
-
   return (
     <span
       style={{
@@ -102,9 +99,11 @@ function VariantD(props: { active: boolean; text: string }) {
 function VariantE(props: { active: boolean; text: string }) {
   const progress = useSpring(
     () => (props.active ? 1 : 0),
-    () => ({ visualDuration: 0.35, bounce: 0 }),
+    () => ({
+      visualDuration: 0.35,
+      bounce: 0,
+    }),
   )
-
   return (
     <span
       style={{
@@ -113,7 +112,13 @@ function VariantE(props: { active: boolean; text: string }) {
         transition: "color 220ms ease",
       }}
     >
-      <span style={{ "grid-area": "1 / 1" }}>{props.text}</span>
+      <span
+        style={{
+          "grid-area": "1 / 1",
+        }}
+      >
+        {props.text}
+      </span>
       <span
         aria-hidden="true"
         style={{
@@ -133,40 +138,33 @@ function VariantE(props: { active: boolean; text: string }) {
 function VariantF(props: { active: boolean; text: string }) {
   const progress = useSpring(
     () => (props.active ? 1 : 0),
-    () => ({ visualDuration: 0.35, bounce: 0 }),
+    () => ({
+      visualDuration: 0.35,
+      bounce: 0,
+    }),
   )
-
   let baseRef: HTMLSpanElement | undefined
   let containerRef: HTMLSpanElement | undefined
-
-  const [state, setState] = createStore({
+  const store = createStore({
     textWidth: 0,
     containerWidth: 0,
   })
-
-  const textWidth = () => state.textWidth
-  const containerWidth = () => state.containerWidth
-
+  const textWidth = () => snapshot(store).textWidth
+  const containerWidth = () => snapshot(store).containerWidth
   const measure = () => {
-    if (baseRef) setState("textWidth", baseRef.scrollWidth)
-
-    if (containerRef) setState("containerWidth", containerRef.offsetWidth)
+    if (baseRef) mutate(store, (d) => { d.textWidth = baseRef.scrollWidth })
+    if (containerRef) mutate(store, (d) => { d.containerWidth = containerRef.offsetWidth })
   }
-
   onMount(measure)
-  createResizeObserver(() => containerRef, measure)
-
+  useResizeObserver(() => containerRef, measure)
   const clipRight = () => {
     const cw = containerWidth()
     const tw = textWidth()
-
     if (cw <= 0 || tw <= 0) return `${(1 - progress()) * 100}%`
     const revealed = progress() * tw
     const remaining = Math.max(0, cw - revealed)
-
     return `${remaining}px`
   }
-
   return (
     <span
       ref={containerRef}
@@ -176,7 +174,12 @@ function VariantF(props: { active: boolean; text: string }) {
         transition: "color 220ms ease",
       }}
     >
-      <span ref={baseRef} style={{ "grid-area": "1 / 1" }}>
+      <span
+        ref={baseRef}
+        style={{
+          "grid-area": "1 / 1",
+        }}
+      >
         {props.text}
       </span>
       <span
@@ -193,7 +196,6 @@ function VariantF(props: { active: boolean; text: string }) {
     </span>
   )
 }
-
 export default {
   title: "UI/Text Strikethrough",
   id: "components-text-strikethrough",
@@ -211,43 +213,56 @@ export default {
     },
   },
 }
-
 export const Playground = {
   render: () => {
-    const [active, setActive] = createSignal(false)
+    const [active, setActive] = useState(false)
     const toggle = () => setActive((v) => !v)
-
     return (
-      <div style={{ display: "grid", gap: "24px", padding: "24px", "max-width": "700px" }}>
-        <button onClick={toggle} style={btn(active())}>
-          {active() ? "Undo strikethrough" : "Strike through all"}
+      <div
+        style={{
+          display: "grid",
+          gap: "24px",
+          padding: "24px",
+          "max-width": "700px",
+        }}
+      >
+        <button onClick={toggle} style={btn(active)}>
+          {active ? "Undo strikethrough" : "Strike through all"}
         </button>
 
         <div style={card}>
           <div style={heading}>F — grid stacking + clip mapped to text width (THE COMPONENT)</div>
           <TextStrikethrough
-            active={active()}
+            active={active}
             text={TEXT_SHORT}
             style={{
-              color: active() ? "var(--text-weak, #888)" : "var(--text-strong, #eee)",
+              color: active ? "var(--text-weak, #888)" : "var(--text-strong, #eee)",
               transition: "color 220ms ease",
             }}
           />
-          <div style={{ "margin-top": "12px" }} />
+          <div
+            style={{
+              "margin-top": "12px",
+            }}
+          />
           <TextStrikethrough
-            active={active()}
+            active={active}
             text={TEXT_MED}
             style={{
-              color: active() ? "var(--text-weak, #888)" : "var(--text-strong, #eee)",
+              color: active ? "var(--text-weak, #888)" : "var(--text-strong, #eee)",
               transition: "color 220ms ease",
             }}
           />
-          <div style={{ "margin-top": "12px" }} />
+          <div
+            style={{
+              "margin-top": "12px",
+            }}
+          />
           <TextStrikethrough
-            active={active()}
+            active={active}
             text={TEXT_LONG}
             style={{
-              color: active() ? "var(--text-weak, #888)" : "var(--text-strong, #eee)",
+              color: active ? "var(--text-weak, #888)" : "var(--text-strong, #eee)",
               transition: "color 220ms ease",
             }}
           />
@@ -255,34 +270,58 @@ export const Playground = {
 
         <div style={card}>
           <div style={heading}>F (inline) — same but just inline variants</div>
-          <VariantF active={active()} text={TEXT_SHORT} />
-          <div style={{ "margin-top": "12px" }} />
-          <VariantF active={active()} text={TEXT_MED} />
-          <div style={{ "margin-top": "12px" }} />
-          <VariantF active={active()} text={TEXT_LONG} />
+          <VariantF active={active} text={TEXT_SHORT} />
+          <div
+            style={{
+              "margin-top": "12px",
+            }}
+          />
+          <VariantF active={active} text={TEXT_MED} />
+          <div
+            style={{
+              "margin-top": "12px",
+            }}
+          />
+          <VariantF active={active} text={TEXT_LONG} />
         </div>
 
         <div style={card}>
           <div style={heading}>E — grid stacking + clip-path (container %)</div>
-          <VariantE active={active()} text={TEXT_SHORT} />
-          <div style={{ "margin-top": "12px" }} />
-          <VariantE active={active()} text={TEXT_MED} />
-          <div style={{ "margin-top": "12px" }} />
-          <VariantE active={active()} text={TEXT_LONG} />
+          <VariantE active={active} text={TEXT_SHORT} />
+          <div
+            style={{
+              "margin-top": "12px",
+            }}
+          />
+          <VariantE active={active} text={TEXT_MED} />
+          <div
+            style={{
+              "margin-top": "12px",
+            }}
+          />
+          <VariantE active={active} text={TEXT_LONG} />
         </div>
 
         <div style={card}>
           <div style={heading}>A — scaleX line at 50%</div>
-          <VariantA active={active()} text={TEXT_SHORT} />
-          <div style={{ "margin-top": "12px" }} />
-          <VariantA active={active()} text={TEXT_LONG} />
+          <VariantA active={active} text={TEXT_SHORT} />
+          <div
+            style={{
+              "margin-top": "12px",
+            }}
+          />
+          <VariantA active={active} text={TEXT_LONG} />
         </div>
 
         <div style={card}>
           <div style={heading}>D — background-image line</div>
-          <VariantD active={active()} text={TEXT_SHORT} />
-          <div style={{ "margin-top": "12px" }} />
-          <VariantD active={active()} text={TEXT_LONG} />
+          <VariantD active={active} text={TEXT_SHORT} />
+          <div
+            style={{
+              "margin-top": "12px",
+            }}
+          />
+          <VariantD active={active} text={TEXT_LONG} />
         </div>
       </div>
     )

@@ -1,6 +1,7 @@
+/** @jsxImportSource react */
 import type { IconName } from "@aicraft/ui/icons/catalog"
-import { createContext, useContext, type ParentProps } from "solid-js"
-
+import { createContext, useContext } from "react"
+import { ParentProps } from "@aicraft/ui/react"
 export type ReadMarkdownImage = (path: string, signal: AbortSignal) => Promise<Blob | undefined>
 
 /**
@@ -58,7 +59,6 @@ export type MarkdownCodeBlocks = {
   /** The buttons for a language, in order. Reactive. */
   readonly actions: (language: string) => readonly MarkdownCodeAction[]
 }
-
 const context = createContext<{
   readonly readImage?: ReadMarkdownImage
   readonly openLocalFile?: OpenMarkdownLocalFile
@@ -69,7 +69,6 @@ const context = createContext<{
   readonly projectExists?: (directory: string) => boolean
   readonly codeBlocks?: MarkdownCodeBlocks
 }>()
-
 export function MarkdownProvider(
   props: ParentProps<{
     readImage?: ReadMarkdownImage
@@ -84,7 +83,6 @@ export function MarkdownProvider(
   }>,
 ) {
   const parent = useMarkdown()
-
   return (
     <context.Provider
       value={{
@@ -111,7 +109,6 @@ export function MarkdownProvider(
         },
         get codeBlocks() {
           if (props.codeBlocks === false) return undefined
-
           return props.codeBlocks ?? parent?.codeBlocks
         },
       }}
@@ -120,7 +117,6 @@ export function MarkdownProvider(
     </context.Provider>
   )
 }
-
 export const useMarkdown = () => useContext(context)
 
 /** Provides markdown handlers as they are, e.g. the ones a detached view keeps while another Location is selected. */

@@ -1,20 +1,10 @@
-import {
-  createMemo,
-  createRenderEffect,
-  createRoot,
-  createSignal,
-  getOwner,
-  on,
-  onCleanup,
-  runWithOwner,
-  untrack,
-  type Accessor,
-} from "solid-js"
-import { createStore } from "solid-js/store"
+/** @jsxImportSource react */
+import { useEffect, useMemo } from "react"
+import { Accessor, createRoot, runWithOwner } from "@aicraft/ui/react"
+import { createStore } from "@aicraft/ui/react"
 import type { Live } from "./core.js"
 import { isLiveAccessor, LifetimeContext } from "./internal.js"
 import { usePlugin } from "./solid.js"
-
 type Falsy = undefined | null | false
 
 /**
@@ -31,7 +21,12 @@ export type KeyedValue<S> =
   S extends Accessor<Live<infer T>> ? T : S extends Accessor<infer T> ? Exclude<T, Falsy> : never
 
 /** One run of `createKeyed`: the source's value, or none while it is not active. */
-type Run = { readonly value: unknown; readonly generation?: number } | undefined
+type Run =
+  | {
+      readonly value: unknown
+      readonly generation?: number
+    }
+  | undefined
 
 /**
  * Runs `fn` once per key, like `<Show keyed>`: each active generation of a `Live` accessor, or each identity of a plain
@@ -78,54 +73,44 @@ export function createKeyed<S extends KeyedSource>(
 ) {
   const read: KeyedSource = source
   const same = options?.equals
-
   const active = isLiveAccessor(read)
-    ? createMemo<Run>(
-        () => {
-          const value = read()
-
-          return value.status === "active" ? value : undefined
-        },
-        undefined,
-        // A Live source changes generation, not merely object, when its provider restarts.
-        { equals: (previous, next) => previous?.generation === next?.generation },
-      )
-    : createMemo<Run>(
-        () => {
-          const value = read()
-
-          return value === undefined || value === null || value === false ? undefined : { value }
-        },
-        undefined,
-        {
-          equals: (previous, next) => {
-            if (previous === undefined || next === undefined) return previous === next
-
-            // SAFETY: both values come from `source` while it is active, which is what `KeyedValue<S>` describes.
-            return (
-              previous.value === next.value || !!same?.(previous.value as KeyedValue<S>, next.value as KeyedValue<S>)
-            )
-          },
-        },
-      )
-
-  createRenderEffect(
+    ? useMemo(() => {
+        const value = read()
+        return value.status === "active" ? value : undefined
+      }, [])
+    : useMemo(() => {
+        const value = read()
+        return value === undefined || value === null || value === false
+          ? undefined
+          : {
+              value,
+            }
+      }, [])
+  useEffect(
     on(active, (current) => {
       // SAFETY: `current.value` comes from `source`, and `KeyedValue<S>` is what that source gives while active.
       const run = current === undefined ? options?.otherwise : () => fn(current.value as KeyedValue<S>)
-
       if (!run) return
 
       // A root per run, so a registration made through a captured owner after the run ended disposes at once.
-      const lifetime = { ended: false }
-      const scope = createRoot((dispose) => ({ owner: getOwner(), dispose }))
-
-      onCleanup(() => {
-        lifetime.ended = true
-        scope.dispose()
-      })
-
-      if (scope.owner) scope.owner.context = { ...scope.owner.context, [LifetimeContext.id]: lifetime }
+      const lifetime = {
+        ended: false,
+      }
+      const scope = createRoot((dispose) => ({
+        owner: getOwner(),
+        dispose,
+      }))
+      useEffect(() => {
+        return () => {
+          lifetime.ended = true
+          scope.dispose()
+        }
+      }, [])
+      if (scope.owner)
+        scope.owner.context = {
+          ...scope.owner.context,
+          [LifetimeContext.id]: lifetime,
+        }
       runWithOwner(scope.owner, run)
     }),
   )
@@ -160,31 +145,52 @@ export function createLatest<S extends KeyedSource, T>(
    */
   readonly error: unknown
 } {
-  const [state, setState] = createStore<{ latest: T | undefined; loading: boolean; error: unknown }>({
+  const [state, setState] = createStore<{
+    latest: T | undefined
+    loading: boolean
+    error: unknown
+  }>({
     latest: undefined,
     loading: false,
     error: undefined,
   })
-
   createKeyed(
     source,
     (value) => {
       const controller = new AbortController()
-
-      onCleanup(() => controller.abort())
-      setState({ loading: true, error: undefined })
+      useEffect(() => {
+        return () => controller.abort()
+      }, [])
+      setState({
+        loading: true,
+        error: undefined,
+      })
       void Promise.try(() => fetch(value, controller.signal)).then(
         (latest) => {
-          if (!controller.signal.aborted) setState({ latest, loading: false, error: undefined })
+          if (!controller.signal.aborted)
+            setState({
+              latest,
+              loading: false,
+              error: undefined,
+            })
         },
         (cause: unknown) => {
-          if (!controller.signal.aborted) setState({ loading: false, error: cause })
+          if (!controller.signal.aborted)
+            setState({
+              loading: false,
+              error: cause,
+            })
         },
       )
     },
-    { otherwise: () => setState({ loading: false, error: undefined }) },
+    {
+      otherwise: () =>
+        setState({
+          loading: false,
+          error: undefined,
+        }),
+    },
   )
-
   return state
 }
 
@@ -204,19 +210,21 @@ export function createLatest<S extends KeyedSource, T>(
 export function createVisitState<T>(initial: T) {
   const sessions = usePlugin().sessions
   const visit = () => sessions.current()?.visit
-
-  const [state, setState] = createSignal<{ readonly visit: object | undefined; readonly value: T }>({
+  const [state, setState] = createSignal<{
+    readonly visit: object | undefined
+    readonly value: T
+  }>({
     visit: undefined,
     value: initial,
   })
-
   const value = () => {
-    const current = state()
-
+    const current = state
     return current.visit !== undefined && current.visit === visit() ? current.value : initial
   }
-
-  const set = (next: T) => void setState({ visit: untrack(visit), value: next })
-
+  const set = (next: T) =>
+    void setState({
+      visit: visit,
+      value: next,
+    })
   return [value, set] as const
 }

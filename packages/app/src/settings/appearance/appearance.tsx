@@ -1,4 +1,5 @@
-import { Component, For, Show } from "solid-js"
+/** @jsxImportSource react */
+import { Component } from "@aicraft/ui/react"
 import { Select } from "@aicraft/ui/select"
 import { FontPicker } from "./font-picker"
 import { useLanguage } from "@/runtime/i18n/language"
@@ -7,19 +8,22 @@ import { SettingsList } from "@/settings/list"
 import { SettingsRow } from "@/settings/row"
 import { createAppearanceSettingsController, type AppearanceSettingsController } from "@/settings/general/controllers"
 import { SettingsPageHeader } from "@/settings/page-header"
-import "@/settings/settings.css"
-import "./appearance.css"
-
 const schemeOptions: ("system" | "light" | "dark")[] = ["system", "light", "dark"]
-
 const reduceMotionOptions = [
-  { value: "system" as const, label: "settings.appearance.row.reduceMotion.system" as const },
-  { value: "always" as const, label: "settings.appearance.row.reduceMotion.always" as const },
-  { value: "never" as const, label: "settings.appearance.row.reduceMotion.never" as const },
+  {
+    value: "system" as const,
+    label: "settings.appearance.row.reduceMotion.system" as const,
+  },
+  {
+    value: "always" as const,
+    label: "settings.appearance.row.reduceMotion.always" as const,
+  },
+  {
+    value: "never" as const,
+    label: "settings.appearance.row.reduceMotion.never" as const,
+  },
 ]
-
 const fontSizeOptions = [12, 13, 14, 16]
-
 const fontSettings = {
   ui: {
     action: "settings-ui-font",
@@ -37,7 +41,6 @@ const fontSettings = {
     description: "settings.general.row.terminalFont.description",
   },
 } as const
-
 const FontSetting: Component<{
   kind: keyof typeof fontSettings
   fonts: AppearanceSettingsController["fonts"]
@@ -45,10 +48,9 @@ const FontSetting: Component<{
   const language = useLanguage()
   const config = () => fontSettings[props.kind]
   const field = () => props.fonts[props.kind]
-
   return (
     <SettingsRow title={language.t(config().title)} description={language.t(config().description)}>
-      <div class="settings-font-field">
+      <div className="settings-font-field">
         <FontPicker
           action={config().action}
           label={language.t(config().title)}
@@ -61,11 +63,9 @@ const FontSetting: Component<{
     </SettingsRow>
   )
 }
-
 export const SettingsAppearance: Component = () => {
   const language = useLanguage()
   const appearance = createAppearanceSettingsController()
-
   return (
     <>
       <SettingsPageHeader
@@ -73,9 +73,9 @@ export const SettingsAppearance: Component = () => {
         description={language.t("settings.appearance.description")}
       />
 
-      <div class="settings-tab-body">
-        <div class="settings-section">
-          <h3 class="settings-section-title">{language.t("settings.appearance.section.theme")}</h3>
+      <div className="settings-tab-body">
+        <div className="settings-section">
+          <h3 className="settings-section-title">{language.t("settings.appearance.section.theme")}</h3>
           <SettingsList>
             <SettingsRow
               title={language.t("settings.general.row.colorScheme.title")}
@@ -89,9 +89,7 @@ export const SettingsAppearance: Component = () => {
                 gutter={6}
                 label={(option) => {
                   if (option === "system") return language.t("theme.scheme.system")
-
                   if (option === "light") return language.t("theme.scheme.light")
-
                   return language.t("theme.scheme.dark")
                 }}
                 onSelect={(option) => option && appearance.scheme.select(option)}
@@ -103,7 +101,7 @@ export const SettingsAppearance: Component = () => {
               description={
                 <>
                   {language.t("settings.general.row.theme.description")}{" "}
-                  <ExternalLink class="settings-link" href="https://opencode.ai/v2/docs/themes">
+                  <ExternalLink className="settings-link" href="https://opencode.ai/v2/docs/themes">
                     {language.t("common.learnMore")}
                   </ExternalLink>
                 </>
@@ -120,17 +118,20 @@ export const SettingsAppearance: Component = () => {
                 onSelect={appearance.theme.select}
                 // A name list says little; three swatches show what each theme looks like.
                 children={(option) => (
-                  <span class="settings-theme-option">
-                    <span class="settings-theme-option-name">{option.name}</span>
-                    <Show when={appearance.theme.swatches(option.id)}>
-                      {(colors) => (
-                        <span class="settings-theme-swatches" aria-hidden="true">
-                          <For each={colors()}>
-                            {(color) => <span class="settings-theme-swatch" style={{ background: color }} />}
-                          </For>
-                        </span>
-                      )}
-                    </Show>
+                  <span className="settings-theme-option">
+                    <span className="settings-theme-option-name">{option.name}</span>
+                    {appearance.theme.swatches(option.id) && (
+                      <span className="settings-theme-swatches" aria-hidden="true">
+                        {appearance.theme.swatches(option.id).map((color) => (
+                          <span
+                            className="settings-theme-swatch"
+                            style={{
+                              background: color,
+                            }}
+                          />
+                        ))}
+                      </span>
+                    )}
                   </span>
                 )}
               />
@@ -138,8 +139,8 @@ export const SettingsAppearance: Component = () => {
           </SettingsList>
         </div>
 
-        <div class="settings-section">
-          <h3 class="settings-section-title">{language.t("settings.appearance.section.fonts")}</h3>
+        <div className="settings-section">
+          <h3 className="settings-section-title">{language.t("settings.appearance.section.fonts")}</h3>
           <SettingsList>
             <FontSetting kind="ui" fonts={appearance.fonts} />
             <FontSetting kind="code" fonts={appearance.fonts} />
@@ -147,8 +148,8 @@ export const SettingsAppearance: Component = () => {
           </SettingsList>
         </div>
 
-        <div class="settings-section">
-          <h3 class="settings-section-title">{language.t("settings.appearance.section.display")}</h3>
+        <div className="settings-section">
+          <h3 className="settings-section-title">{language.t("settings.appearance.section.display")}</h3>
           <SettingsList>
             <SettingsRow
               title={language.t("settings.appearance.row.fontSize.title")}
@@ -166,7 +167,7 @@ export const SettingsAppearance: Component = () => {
               />
             </SettingsRow>
 
-            <Show when={appearance.zoom.available()}>
+            {appearance.zoom.available() && (
               <SettingsRow
                 title={language.t("settings.appearance.row.zoom.title")}
                 description={language.t("settings.appearance.row.zoom.description")}
@@ -182,7 +183,7 @@ export const SettingsAppearance: Component = () => {
                   onSelect={(level) => level && appearance.zoom.select(level)}
                 />
               </SettingsRow>
-            </Show>
+            )}
 
             <SettingsRow
               title={language.t("settings.appearance.row.reduceMotion.title")}

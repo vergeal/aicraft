@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
-import { createStore, mutate, replace } from "@aicraft/ui/state";
 import { clsx } from "clsx";
-import { JSX, useEffect, useMemo } from "react";
+import { useEffect, useState, type ReactElement } from "react";
+import { useMediaQuery } from "@aicraft/ui/react";
 
 import { Button } from "@aicraft/ui/button";
 import { Popover } from "@aicraft/ui/popover";
@@ -27,7 +27,7 @@ export function Composer(props: {
   readOnly?: boolean;
   suggestionBoundary?: () => HTMLElement | undefined;
   /** Drawn above the editor inside the card: the empty state keeps its project and branch context in the frame. */
-  context?: JSX.Element;
+  context?: ReactElement;
 }) {
   const dialog = useDialog();
   const command = useCommand();
@@ -74,16 +74,23 @@ function ComposerModelControl(props: {
   onUnpaidClick: () => void;
 }) {
   // A preview paints the chip in its resting state, and the loaded names replace it in place.
-  const shouldAnimate = useMemo(previous => previous ?? (props.loading && !props.preview), []);
-  const mobile = createMediaQuery("(max-width: 767px)");
+  const shouldAnimate = props.loading && !props.preview
+  const mobile = useMediaQuery("(max-width: 767px)");
   const language = useLanguage();
-  const store = createStore<{
+  const [store, setStore] = useState<{
     open: boolean;
     page: "main" | "models";
   }>({
     open: false,
-    page: "main"
+    page: "main",
   });
+  // The card's own state: whether it is open, and which of its two pages it shows.
+  const mutate = (recipe: (draft: typeof store) => void) =>
+    setStore((current) => {
+      const draft = { ...current }
+      recipe(draft)
+      return draft
+    });
   const hasVariant = () => !!props.variant && props.variant.options().length > 1;
   // A model without effort options has nothing to show on a first page, so the card opens straight on the list.
   const list = () => !hasVariant() || store.page === "models";
@@ -96,7 +103,7 @@ function ComposerModelControl(props: {
   };
 
   // A previewed chip is visible before the catalog loads, so a click on it opens the card once loading finishes.
-  const [deferred, setDeferred] = createSignal(false);
+  const [deferred, setDeferred] = useState(false);
   useEffect(() => {
     if (props.loading || !deferred) return;
     setDeferred(false);

@@ -4,7 +4,7 @@ import { Icon } from "@aicraft/ui/icon"
 import { Keybind } from "@aicraft/ui/keybind"
 import { Slash } from "@aicraft/ui/slash"
 import { Spinner } from "@aicraft/ui/spinner"
-import { useEffect } from "react"
+import { useEffect, useState } from "react"
 import { useLanguage } from "@/runtime/i18n/language"
 import { formatKeybind } from "@/shell/commands/command"
 import { formatElapsed } from "./activity-chips"
@@ -25,10 +25,10 @@ export function SubagentBar(props: {
   onBack: () => void
 }) {
   const language = useLanguage()
-  const [now, setNow] = createSignal(Date.now())
+  const [now, setNow] = useState(() => Date.now())
 
   // Only what is known shows, with one separator between neighbours.
-  const parts = () => [
+  const parts: readonly ("status" | "elapsed" | "agent" | "model")[] = [
     ...(props.status ? (["status", "elapsed"] as const) : []),
     ...(props.agent ? (["agent"] as const) : []),
     ...(props.model ? (["model"] as const) : []),
@@ -37,10 +37,8 @@ export function SubagentBar(props: {
     if (props.status !== "running") return
     setNow(Date.now())
     const timer = setInterval(() => setNow(Date.now()), 1000)
-    useEffect(() => {
-      return () => clearInterval(timer)
-    }, [])
-  }, [])
+    return () => clearInterval(timer)
+  }, [props.status])
   return (
     // The timeline scrolls on underneath, so the line keeps its surface and fades the text passing into it.
     <div
@@ -61,37 +59,33 @@ export function SubagentBar(props: {
         </span>
       )}
       <div className="flex min-w-0 flex-1 items-center gap-1.5">
-        {parts().map((part, index) => (
+        {parts.map((part, index) => (
           <>
-            {index() > 0 && <span aria-hidden="true">·</span>}
+            {index > 0 && <span aria-hidden="true">·</span>}
             {part === "status" && props.status ? (
-              (status) => <span className="shrink-0">{language.t(`session.child.status.${status()}`)}</span>
+              <span className="shrink-0">{language.t(`session.child.status.${props.status}`)}</span>
             ) : part === "elapsed" ? (
               <span className="shrink-0">{formatElapsed((props.ended ?? now) - props.started, language.t)}</span>
             ) : part === "agent" && props.agent ? (
-              (agent) => <span className="shrink-0 capitalize">{agent()}</span>
+              <span className="shrink-0 capitalize">{props.agent}</span>
             ) : part === "model" && props.model ? (
-              (model) => (
-                <span data-slot="subagent-model" className="flex min-w-0">
-                  {model().provider && (
+              <span data-slot="subagent-model" className="flex min-w-0">
+                  {props.model.provider && (
                     <>
-                      <span className="shrink-0">{model().provider}</span>
+                      <span className="shrink-0">{props.model.provider}</span>
                       <Slash gap={4} />
                       <span className="sr-only">{" / "}</span>
                     </>
                   )}
-                  <span className="truncate">{model().name}</span>
+                  <span className="truncate">{props.model.name}</span>
                   {/* Like the message metadata: the variant follows the name, dimmer, with no separator. */}
-                  {model().variant !== "default" && model().variant && (
+                  {props.model.variant !== "default" && props.model.variant && (
                     <>
                       <span className="sr-only"> </span>
-                      <span className="ms-1 shrink-0 capitalize opacity-[0.66]">
-                        {model().variant !== "default" && model().variant}
-                      </span>
+                      <span className="ms-1 shrink-0 capitalize opacity-[0.66]">{props.model.variant}</span>
                     </>
                   )}
                 </span>
-              )
             ) : null}
           </>
         ))}

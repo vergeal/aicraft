@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useEffect } from "react"
+import { useEffect, useState } from "react"
 import type { Platform } from "@/runtime/platform/platform"
 
 // Narrower gaps leave nothing worth grabbing between the title and the actions.
@@ -12,14 +12,16 @@ export function windowDragEnabled(platform: Platform) {
 
 /** Fills the session header between the title and the actions; the active timeline hands it to the pane's drag area. */
 export function SessionHeaderGap(props: { active: boolean; register?: (gap: HTMLElement) => () => void }) {
-  let gap!: HTMLDivElement
+  const [gap, setGap] = useState<HTMLDivElement | null>(null)
+  const register = props.register
+  // The active timeline hands the pane's drag area this gap; the registration follows the element it got.
   useEffect(() => {
-    if (props.active && props.register)
-      useEffect(() => {
-        return props.register(gap)
-      }, [])
-  }, [])
-  return <div ref={(el) => { if (el) gap = el }} data-slot="session-header-gap" aria-hidden="true" className="flex-1 self-stretch" />
+    if (!props.active || !register || !gap) return
+    return register(gap)
+  }, [props.active, register, gap])
+  return (
+    <div ref={setGap} data-slot="session-header-gap" aria-hidden="true" className="flex-1 self-stretch" />
+  )
 }
 
 /**
@@ -28,12 +30,15 @@ export function SessionHeaderGap(props: { active: boolean; register?: (gap: HTML
  * only recomputes drag regions on layout, so a region inside it would stay behind on scroll.
  */
 export function SessionHeaderDrag(props: { pane?: HTMLElement; gap?: HTMLElement }) {
-  const [rect, setRect] = createSignal<{
-    x: number
-    y: number
-    width: number
-    height: number
-  }>()
+  const [rect, setRect] = useState<
+    | {
+        x: number
+        y: number
+        width: number
+        height: number
+      }
+    | undefined
+  >(undefined)
 
   // Rename, truncation, readout updates and pane resizes all resize the gap; nothing here runs while the timeline scrolls.
   useEffect(() => {
@@ -64,10 +69,8 @@ export function SessionHeaderDrag(props: { pane?: HTMLElement; gap?: HTMLElement
     resize.observe(gap)
     // The row's sections catch moves that keep the gap's size, such as the breadcrumb and the actions trading width.
     for (const section of row.children) resize.observe(section)
-    useEffect(() => {
-      return () => resize.disconnect()
-    }, [])
-  }, [])
+    return () => resize.disconnect()
+  }, [props.pane, props.gap])
   return (
     rect && (
       <div

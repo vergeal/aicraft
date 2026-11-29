@@ -172,26 +172,17 @@ export function SessionLocationMissing(props: { sessionID: string; projectID: st
             </Menu.Trigger>
             {createPortal(
               <Menu.Content
-                ref={(element: HTMLElement) =>
+                onKeyDownCapture={(event) => {
                   // Hovering an item moves focus to it, so send typing back to the search field before type-ahead runs.
-                  makeEventListener(
-                    element,
-                    "keydown",
-                    (event) => {
-                      if (!searchInput || event.target === searchInput) return
-                      if (event.ctrlKey || event.metaKey || event.altKey) return
-                      if (event.key.length !== 1 && event.key !== "Backspace") return
-                      if (event.key === " " && !state.search) return
-                      event.stopPropagation()
-                      searchInput.focus({
-                        preventScroll: true,
-                      })
-                    },
-                    {
-                      capture: true,
-                    },
-                  )
-                }
+                  if (!searchInput || event.target === searchInput) return
+                  if (event.ctrlKey || event.metaKey || event.altKey) return
+                  if (event.key.length !== 1 && event.key !== "Backspace") return
+                  if (event.key === " " && !state.search) return
+                  event.stopPropagation()
+                  searchInput.focus({
+                    preventScroll: true,
+                  })
+                }}
                 className="max-h-[66.667dvh] w-[200px] !p-0"
               >
                 <MenuScroll viewportClass="p-0.5">

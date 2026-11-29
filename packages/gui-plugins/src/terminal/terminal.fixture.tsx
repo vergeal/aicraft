@@ -1,7 +1,8 @@
 import { useState } from "react"
 import { Aicraft } from "@aicraft/client/promise"
 import { ThemeProvider } from "@aicraft/ui/theme/context"
-import { render } from "@aicraft/ui/react"
+import { createRoot } from "react-dom/client"
+import { PluginContext } from "@aicraft/aix/gui/host"
 import type { Context, ServerRef } from "@aicraft/aix/gui"
 import type { TerminalModel } from "./model"
 import { Terminal } from "./terminal"
@@ -55,29 +56,26 @@ export function mountTerminal(input: { url: string; ptyID: string }) {
   // SAFETY: the terminal pane reads only the server's client and url, implemented above.
   // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- see SAFETY above
   const ref = server as unknown as ServerRef
-  return render(
-    () => (
-      <ThemeProvider>
-        <PluginContext.Provider value={plugin}>
-          <div
-            data-failures={failures}
-            style={{
-              position: "relative",
-              width: "100%",
-              height: "100%",
-            }}
-          >
-            <Terminal
-              ptyID={input.ptyID}
-              server={ref}
-              ghostty={ghostty}
-              autoFocus
-              onFailure={() => setFailures((value) => value + 1)}
-            />
-          </div>
-        </PluginContext.Provider>
-      </ThemeProvider>
-    ),
-    host,
+  createRoot(host).render(
+    <ThemeProvider>
+      <PluginContext.Provider value={plugin}>
+        <div
+          data-failures={failures}
+          style={{
+            position: "relative",
+            width: "100%",
+            height: "100%",
+          }}
+        >
+          <Terminal
+            ptyID={input.ptyID}
+            server={ref}
+            ghostty={ghostty}
+            autoFocus
+            onFailure={() => setFailures((value) => value + 1)}
+          />
+        </div>
+      </PluginContext.Provider>
+    </ThemeProvider>,
   )
 }

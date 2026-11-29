@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { Dialog } from "@radix-ui/react-dialog"
+import * as Dialog from "@radix-ui/react-dialog"
 import { createPortal } from "react-dom"
 import { useEffect, useRef, type ReactNode } from "react"
 import { clsx } from "clsx"
@@ -67,7 +67,7 @@ export function MobileDrawerContent({ children, className }: { children?: ReactN
       <Dialog.Content
         forceMount
         data-slot="mobile-drawer-content"
-        dir={language.direction()}
+        dir={language.direction}
         className={clsx(className)}
       >
         <div data-slot="mobile-drawer-handle" aria-hidden="true">

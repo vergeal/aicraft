@@ -1,6 +1,5 @@
 /** @jsxImportSource react */
-import { createStore } from "@aicraft/ui/state";
-import { useMemo } from "react"
+import { useMemo, useState } from "react"
 import { Option, Schema } from "effect"
 
 import { useMutation } from "@tanstack/react-query"
@@ -64,6 +63,9 @@ export function SessionElicitationDock(props: {
 }) {
   const language = useLanguage()
   const platform = usePlatform()
+  const routed = useData()
+  // An inbox item can belong to another server and passes its own data.
+  const data = props.data ?? routed
   // The routed server owns the session timeline; an inbox item can belong to another server and passes its own data.
 
   const fields = useMemo(() => props.request.fields.filter((field) => !("hidden" in field && field.hidden)), [])
@@ -79,7 +81,7 @@ export function SessionElicitationDock(props: {
   )
 
   // Number inputs keep their raw text so a half-typed value such as "-" is not discarded.
-  const [values, setValues] = createStore<{
+  const [values, setStoredValues] = useState<{
     text: Record<string, string>
     number: Record<string, string>
     flag: Record<string, boolean>
@@ -106,6 +108,23 @@ export function SessionElicitationDock(props: {
     ),
     own: {},
   })
+  // The answer fields form one record per kind; a write names the kind and the field inside it.
+  const setValues = <K extends keyof typeof values>(
+    kind: K,
+    key: string,
+    value: (typeof values)[K][string] | ((current: (typeof values)[K][string]) => (typeof values)[K][string]),
+  ) =>
+    setStoredValues((current) => {
+      const group = current[kind]
+      const previous = group[key]
+      return {
+        ...current,
+        [kind]: {
+          ...group,
+          [key]: typeof value === "function" ? (value as (current: typeof previous) => typeof previous)(previous) : value,
+        },
+      }
+    })
   const fail = (error: Error) =>
     showToast({
       title: language.t("common.requestFailed"),
@@ -115,7 +134,7 @@ export function SessionElicitationDock(props: {
     sessionID: props.request.sessionID,
     formID: props.request.id,
   })
-  const reply = useMutation(() => ({
+  const reply = useMutation({
     mutationFn: (answer: FormAnswer) =>
       data.session.form.reply(
         {
@@ -125,8 +144,8 @@ export function SessionElicitationDock(props: {
         props.request.location,
       ),
     onError: fail,
-  }))
-  const cancel = useMutation(() => ({
+  })
+  const cancel = useMutation({
     mutationFn: () => data.session.form.cancel(input(), props.request.location),
     // Dismissing is also how a question leaves the list, so history records it as dismissed rather than answered.
     onMutate: () =>
@@ -134,7 +153,7 @@ export function SessionElicitationDock(props: {
         summary: [],
       }),
     onError: fail,
-  }))
+  })
   const sending = () => reply.isPending || cancel.isPending
   const submit = () => {
     if (sending()) return

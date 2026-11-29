@@ -236,10 +236,11 @@ async function open(client: Client, bytes: Uint8Array): Promise<Opened> {
     })
 
     // The column mounts the new rows a slice at a time.
-    setLayout({
+    setLayout((previous) => ({
+      ...previous,
       pages: sizes,
       loading: false,
-    })
+    }))
     return sizes.length
   }
   const rest: Lazy<Promise<number>> = {

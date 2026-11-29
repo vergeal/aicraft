@@ -53,10 +53,11 @@ export default function OfficePresentation(props: FileViewerProps) {
         return () => {
           controller.abort()
           client.close()
-          setState({
+          setState((previous) => ({
+            ...previous,
             opened: undefined,
             failed: [],
-          })
+          }))
         }
       }, [])
       const fail = () => {
@@ -92,12 +93,13 @@ export default function OfficePresentation(props: FileViewerProps) {
         )
         .then((slides) => {
           if (controller.signal.aborted) return
-          setState({
+          setState((previous) => ({
+            ...previous,
             opened: {
               slides,
               paint: createPaint(client, painted),
             },
-          })
+          }))
           props.onDetails([ctx.plural("slides", slides.length)])
         }, fail)
     },

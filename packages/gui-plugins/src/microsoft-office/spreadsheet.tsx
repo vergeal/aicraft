@@ -1,5 +1,5 @@
-import { createStore } from "@aicraft/ui/state"
-import { useId, useMemo, useEffect, useState } from "react"
+import { useId, useMemo, useEffect, useState, KeyboardEvent, PointerEvent } from "react"
+import { useResizeObserver } from "@aicraft/ui/react"
 import { produce } from "immer"
 import { Loader } from "@aicraft/ui/loader"
 import { showToast } from "@aicraft/ui/toast"
@@ -88,15 +88,15 @@ export default function OfficeSpreadsheet(props: FileViewerProps) {
   const panel = useId()
 
   // `selecting` is the tab the user picked while its sheet opens in the worker.
-  const [state, setState] = createStore<{
+  const [state, setState] = useState<{
     opened: Opened | undefined
     shown: Shown | undefined
     selecting: number | undefined
-  }>({
+  }>(() => ({
     opened: undefined,
     shown: undefined,
     selecting: undefined,
-  })
+  }))
 
   // Syncs one workbook worker with the loaded bytes. Terminating it, when they change or the view closes, is what frees
   // the engine's memory.
@@ -117,11 +117,12 @@ export default function OfficeSpreadsheet(props: FileViewerProps) {
         return () => {
           controller.abort()
           client.close()
-          setState({
+          setState((previous) => ({
+            ...previous,
             opened: undefined,
             shown: undefined,
             selecting: undefined,
-          })
+          }))
         }
       }, [])
 
@@ -141,7 +142,8 @@ export default function OfficeSpreadsheet(props: FileViewerProps) {
         .then((opened) => {
           if (controller.signal.aborted) return
           if (!opened) return props.onError()
-          setState({
+          setState((previous) => ({
+            ...previous,
             opened: {
               client,
               tabs: opened.tabs,
@@ -150,7 +152,7 @@ export default function OfficeSpreadsheet(props: FileViewerProps) {
               layout: opened.layout,
               target: undefined,
             },
-          })
+          }))
           props.onDetails([ctx.plural("sheets", opened.tabs.length)])
         }, crash)
     },
@@ -192,13 +194,14 @@ export default function OfficeSpreadsheet(props: FileViewerProps) {
         (layout) => {
           // Replaced, not merged as a path setter would, so the grid below mounts afresh for the sheet.
           if (state.opened === opened)
-            setState({
+            setState((previous) => ({
+              ...previous,
               shown: {
                 layout,
                 target,
               },
               selecting: undefined,
-            })
+            }))
         },
         (error: Error) => {
           if (state.opened !== opened || error instanceof WorkerClosedError) return
@@ -223,11 +226,7 @@ export default function OfficeSpreadsheet(props: FileViewerProps) {
   }
 
   // The arrow keys move between the sheet tabs and open the one they reach; only the open tab is in the Tab order.
-  const roam = (
-    event: KeyboardEvent & {
-      currentTarget: HTMLDivElement
-    },
-  ) => {
+  const roam = (event: KeyboardEvent<HTMLDivElement>) => {
     const tabs = state.opened?.tabs ?? []
     const current = tabs.findIndex((tab) => tab.index === active())
     const forward = getComputedStyle(event.currentTarget).direction === "rtl" ? "ArrowLeft" : "ArrowRight"
@@ -310,8 +309,8 @@ function SpreadsheetGrid(props: {
   const ctx = usePlugin()
   const id = useId()
   const controller = new AbortController()
-  let scroller: HTMLDivElement | undefined
-  let canvas: HTMLCanvasElement | undefined
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
+  const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null)
   let frame = 0
   // The newest frame from the worker, which stays on screen, following the scroll, until the next one arrives.
   let painted: Painted | undefined
@@ -368,9 +367,7 @@ function SpreadsheetGrid(props: {
         readonly y: number
       }
     | undefined
-  >(undefined, {
-    equals: (previous, next) => previous?.x === next?.x && previous?.y === next?.y,
-  })
+  >(undefined)
 
   // `failed` is set while the cells under the scroll position cannot be drawn and the last frame stays on screen.
   const [state, setState] = useState<{
@@ -439,10 +436,11 @@ function SpreadsheetGrid(props: {
     if (size.width <= 0 || size.height <= 0) return
     if (opening) {
       opening = false
-      setView({
+      setView((previous) => ({
+        ...previous,
         width: size.width,
         height: size.height,
-      })
+      }))
       open()
     }
     const limit = end
@@ -524,11 +522,12 @@ function SpreadsheetGrid(props: {
 
     // Until the first frame arrives the paper shows.
     if (!painted)
-      return setView({
+      return setView((previous) => ({
+        ...previous,
         left,
         top,
         ...size,
-      })
+      }))
 
     // A new backing size reallocates the canvas, so it changes only with the pane or the display; each paint below
     // covers every pixel.
@@ -597,14 +596,15 @@ function SpreadsheetGrid(props: {
         )
       : -1
     const header = rowHeaderWidth(context, grid ? trackIndex(grid.startRow, grid.rowIndices, Math.max(0, last)) + 1 : 1)
-    setView({
+    setView((previous) => ({
+      ...previous,
       left,
       top,
       ...size,
       frozenWidth: panes.width,
       frozenHeight: panes.height,
       header,
-    })
+    }))
 
     // Longer row numbers widen the row headers, which narrows the cells: draw again at the new width.
     if (header !== headers.width) schedule()
@@ -681,21 +681,22 @@ function SpreadsheetGrid(props: {
   useEffect(() => {
     return () => cancelAnimationFrame(frame)
   }, [])
-  createResizeObserver(() => scroller, schedule)
+  useResizeObserver(scroller, schedule)
 
   // Syncs with the display's pixel ratio, which changes at the same CSS size when the window moves to another screen. A
   // media query matches one ratio, so each new ratio arms a new one.
-  useKeyed(ratio, (value) => {
-    const query = window.matchMedia(`(resolution: ${value}dppx)`)
-    const change = () => {
-      setRatio(window.devicePixelRatio || 1)
-      schedule()
-    }
-    query.addEventListener("change", change)
-    useEffect(() => {
+  useKeyed(
+    () => ratio,
+    (value) => {
+      const query = window.matchMedia(`(resolution: ${value}dppx)`)
+      const change = () => {
+        setRatio(window.devicePixelRatio || 1)
+        schedule()
+      }
+      query.addEventListener("change", change)
       return () => query.removeEventListener("change", change)
-    }, [])
-  })
+    },
+  )
 
   // The block of cells around the active cell that the screen reader grid holds, which moves a step at a time.
   const block = useMemo(() => {
@@ -709,22 +710,24 @@ function SpreadsheetGrid(props: {
       right: Math.min(lastCell.col, left + readerBlock.cols * 3 - 1),
     }
   }, [])
-  const reading = useLatest(block, (range, signal) =>
-    props.client
-      .call(
-        "cells",
-        {
-          sheet: sheet(),
+  const reading = useLatest(
+    () => block,
+    (range, signal) =>
+      props.client
+        .call(
+          "cells",
+          {
+            sheet: sheet(),
+            range,
+          },
+          {
+            signal,
+          },
+        )
+        .then((texts) => ({
           range,
-        },
-        {
-          signal,
-        },
-      )
-      .then((texts) => ({
-        range,
-        texts,
-      })),
+          texts,
+        })),
   )
 
   // The block's cells as they show, for screen readers, without the hidden rows and columns.
@@ -783,10 +786,11 @@ function SpreadsheetGrid(props: {
       reveal(target, "start")
       return
     }
-    setView({
+    setView((previous) => ({
+      ...previous,
       reachX: info().initialScrollX + view.width,
       reachY: info().initialScrollY + view.height,
-    })
+    }))
     scroller?.scrollTo({
       left: info().initialScrollX,
       top: info().initialScrollY,
@@ -851,10 +855,11 @@ function SpreadsheetGrid(props: {
               : place(start.y, next.y - start.y, scroller.scrollTop, view.height - view.frozenHeight, align)
 
           // Grow the scroll area first, so the scroll is not cut short at its current edge.
-          setView({
+          setView((previous) => ({
+            ...previous,
             reachX: left + view.width,
             reachY: top + view.height,
-          })
+          }))
           scroller.scrollTo({
             left,
             top,
@@ -927,7 +932,7 @@ function SpreadsheetGrid(props: {
       cell,
     }
   }
-  const press = (event: PointerEvent) => {
+  const press = (event: PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0 || !scroller) return
     const target = hit(event, false)
     if (!target) return
@@ -982,7 +987,7 @@ function SpreadsheetGrid(props: {
     drag = "cells"
     select(shift ? extendTo(state.selection, target.cell) : at(target.cell))
   }
-  const move = (event: PointerEvent) => {
+  const move = (event: PointerEvent<HTMLDivElement>) => {
     if (drag) {
       chase(drag, event)
       extend(drag, hit(event, true)?.cell)
@@ -1035,7 +1040,7 @@ function SpreadsheetGrid(props: {
       kind === "columns" ? 0 : past(event.clientY, rect.top + headerHeight, rect.bottom),
     )
   }
-  const release = (event: PointerEvent) => {
+  const release = (event: PointerEvent<HTMLDivElement>) => {
     const was = drag
     const start = pressed
     drag = undefined
@@ -1087,7 +1092,7 @@ function SpreadsheetGrid(props: {
       rowsPerPage,
     }
   }
-  const key = (event: KeyboardEvent) => {
+  const key = (event: KeyboardEvent<HTMLDivElement>) => {
     const command = event.ctrlKey || event.metaKey
     if (command && !event.altKey && event.key.toLowerCase() === "c") {
       event.preventDefault()
@@ -1096,7 +1101,7 @@ function SpreadsheetGrid(props: {
     }
 
     // Tab leaves the grid for the next control rather than moving the active cell, and Alt keeps its browser meaning.
-    if (event.key === "Tab" || event.altKey || event.isComposing) return
+    if (event.key === "Tab" || event.altKey || event.nativeEvent.isComposing) return
 
     // Enter follows a link on the active cell, as a click does; on any other cell it moves down, as in Excel.
     if (event.key === "Enter" && !event.shiftKey && !command && linkAt(state.selection.anchor)) {
@@ -1188,7 +1193,7 @@ function SpreadsheetGrid(props: {
       {/* The scroller is the grid screen readers hear: its rows are the block around the active cell, which it points
           at as the active descendant, while the canvas shows the cells. */}
       <div
-        ref={scroller}
+        ref={setScroller}
         dir="ltr"
         tabIndex={0}
         role="grid"
@@ -1224,7 +1229,7 @@ function SpreadsheetGrid(props: {
           }}
         />
         <div aria-hidden="true" className="sticky left-0 top-0 h-0 w-0">
-          <canvas ref={canvas} className="absolute left-0 top-0 block" />
+          <canvas ref={setCanvas} className="absolute left-0 top-0 block" />
         </div>
         <div className="sr-only">
           <div role="row" aria-rowindex={1}>

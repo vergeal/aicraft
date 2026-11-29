@@ -70,12 +70,13 @@ export function TerminalQuote(props: {
   let pointer = false
   const close = () => {
     clearTimeout(timer)
-    setState({
+    setState((previous) => ({
+      ...previous,
       text: undefined,
       truncated: false,
       anchor: undefined,
       bounds: undefined,
-    })
+    }))
   }
 
   // The selection is in cells, so its box comes from the canvas and the cell size.
@@ -87,12 +88,14 @@ export function TerminalQuote(props: {
 
     // The selection scrolled out of view, or the terminal is hidden.
     if (!canvas || !metrics || !position || bounds.height === 0)
-      return setState({
+      return setState((previous) => ({
+        ...previous,
         anchor: undefined,
         bounds,
-      })
+      }))
     const origin = canvas.getBoundingClientRect()
-    setState({
+    setState((previous) => ({
+      ...previous,
       bounds,
       anchor: {
         top: origin.top + position.start.y * metrics.height,
@@ -101,7 +104,7 @@ export function TerminalQuote(props: {
         end: origin.left + (position.end.x + 1) * metrics.width,
         single: position.start.y === position.end.y,
       },
-    })
+    }))
   }
   const read = () => {
     if (pointer) return
@@ -109,10 +112,11 @@ export function TerminalQuote(props: {
     // Output keeps trailing blank rows a drag past the last line picks up.
     const text = props.term.hasSelection() ? props.term.getSelection().replace(/^\n+|\s+$/g, "") : ""
     if (!text) return close()
-    setState({
+    setState((previous) => ({
+      ...previous,
       text,
       truncated: text.length > MAX_LENGTH,
-    })
+    }))
     place()
   }
   const schedule = () => {

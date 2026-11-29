@@ -312,16 +312,18 @@ function ImageStage(
   const x = () => bound(view.x, view.imageWidth, view.zoom)
   const y = () => bound(view.y, view.imageHeight, view.zoom)
   const reset = () =>
-    setView({
+    setView((previous) => ({
+      ...previous,
       zoom: 1,
       x: 0,
       y: 0,
-    })
+    }))
   const pan = (left: number, top: number) =>
-    setView({
+    setView((previous) => ({
+      ...previous,
       x: bound(left, view.imageWidth, view.zoom),
       y: bound(top, view.imageHeight, view.zoom),
-    })
+    }))
   let stage: HTMLDivElement | undefined
   let drag:
     | {
@@ -355,11 +357,12 @@ function ImageStage(
       x: clientX - rect.left - rect.width / 2,
       y: clientY - rect.top - rect.height / 2,
     }
-    setView({
+    setView((previous) => ({
+      ...previous,
       zoom: next,
       x: bound(anchor.x - (anchor.x - x()) * ratio, view.imageWidth, next),
       y: bound(anchor.y - (anchor.y - y()) * ratio, view.imageHeight, next),
-    })
+    }))
   }
   const zoomBy = (factor: number) => {
     if (!stage) return
@@ -370,14 +373,16 @@ function ImageStage(
     () => stage,
     () => {
       if (!stage) return
-      setView({
+      setView((previous) => ({
+        ...previous,
         width: stage.clientWidth,
         height: stage.clientHeight,
-      })
-      setView({
+      }))
+      setView((previous) => ({
+        ...previous,
         x: x(),
         y: y(),
-      })
+      }))
     },
   )
   return (
@@ -453,12 +458,13 @@ function ImageStage(
           const image = event.currentTarget
           const width = image.naturalWidth || image.width || image.clientWidth || 300
           const height = image.naturalHeight || image.height || image.clientHeight || 150
-          setView({
+          setView((previous) => ({
+            ...previous,
             imageWidth: width,
             imageHeight: height,
             width: stage?.clientWidth ?? 0,
             height: stage?.clientHeight ?? 0,
-          })
+          }))
           props.onInfo({
             width,
             height,

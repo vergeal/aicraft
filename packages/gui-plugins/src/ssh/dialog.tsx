@@ -78,10 +78,11 @@ export function DialogSsh(props: {
   const waiting = () => busy || ssh.answered(id)
   const start = (replace = false) => {
     if (busy || !state.target.trim()) return
-    setState({
+    setState((previous) => ({
+      ...previous,
       started: true,
       starts: state.starts + 1,
-    })
+    }))
     ssh.connect(
       {
         id,

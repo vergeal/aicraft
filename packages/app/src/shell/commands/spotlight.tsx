@@ -12,7 +12,9 @@ import { SearchHighlight, SearchList, type SearchListRow } from "@aicraft/ui/sea
 import { getDirectory, getFilename } from "@aicraft/util/path";
 import { useNavigate } from "react-router";
 import { JSX, startTransition, useMemo } from "react";
-import { createStore } from "@aicraft/ui/react";
+import { createStore } from "@aicraft/ui/state"
+import { liveStore } from "@/runtime/persistence/live-store"
+import { createSetStore } from "@/runtime/persistence/set-store";
 import { mutate } from "@aicraft/ui/state"
 import { useInbox } from "@/inbox/context";
 import { useKnowledgeLibraries } from "@/knowledge/store";
@@ -112,10 +114,11 @@ export function Spotlight() {
   const attachment = usePluginAttachment();
   const host = usePluginHost();
   const openFile = createCommandPaletteFileOpener();
-  const store = createStore({
+  const storeRef = createStore({
     query: ""
   });
-  const query = useMemo(() => store.query.trim(), []);
+  const store = liveStore(storeRef);
+  const query = store.query.trim();
 
   // A tag tells same-named results apart only when there is more than one server to tell apart.
   const tagOf = (conn: ServerConnection.Any) => registry.visible.length < 2 ? undefined : registry.tag(conn);
@@ -138,7 +141,7 @@ export function Spotlight() {
       server: key,
       archived,
       known: archived ? () => ctx.data.session.list().filter(session => !session.subagent) : createKnownServerSessions(() => ctx),
-      projects: ctx.projects.list,
+      projects: () => ctx.projects.list,
       load: (search, signal) => ctx.sdk.api.session.list({
         subagent: false,
         search,
@@ -197,7 +200,7 @@ export function Spotlight() {
 
   // Files open in the side panel of the session on screen, so the group exists only while one is routed.
   const fileTarget = useMemo(() => {
-    const session = attachment.current();
+    const session = attachment.current;
     if (!session) return;
     const key = ServerConnection.Key.make(session.server.id);
     const ctx = global.serverCtx(key);
@@ -236,7 +239,7 @@ export function Spotlight() {
     if (!target || !query) return [];
 
     // A result fetched for another workspace stays out of the list while the next directory loads.
-    return latest(files).flatMap(item => item.type === "file" && item.server === target.key && item.directory === target.directory ? [item] : []);
+    return files.flatMap(item => item.type === "file" && item.server === target.key && item.directory === target.directory ? [item] : []);
   }, [fileTarget, query]);
 
   // Plugin sources answer beside the app's own groups: each one searches its own content and opens its own result.
@@ -276,7 +279,7 @@ export function Spotlight() {
   const inboxItems = useMemo(() => {
     const text = query;
     if (!text) return [];
-    return inbox.items().filter(item => matches([item.title, item.summary, item.source.name], text)).map((item): SpotlightItem => ({
+    return inbox.items.filter((item) => matches([item.title, item.summary, item.source.name], text)).map((item): SpotlightItem => ({
       id: `inbox:${item.key}`,
       type: "inbox",
       category: language.t("spotlight.group.inbox"),
@@ -304,7 +307,7 @@ export function Spotlight() {
       key,
       ctx,
       tag
-    }) => ctx.projects.list().flatMap((project): SpotlightItem[] => {
+    }) => ctx.projects.list.flatMap((project): SpotlightItem[] => {
       if (!matches([project.name, project.worktree], text)) return [];
       return [{
         id: `project:${key}:${project.worktree}`,
@@ -388,7 +391,7 @@ export function Spotlight() {
         return;
     }
   };
-  const empty = () => loading ? <SpotlightState icon={<Loader className="size-4" />} text={language.t("common.loading")} /> : <SpotlightState icon={<Icon name="magnifying-glass" className="size-4" />} text={language.t("spotlight.empty", {
+  const empty = () => false ? <SpotlightState icon={<Loader className="size-4" />} text={language.t("common.loading")} /> : <SpotlightState icon={<Icon name="magnifying-glass" className="size-4" />} text={language.t("spotlight.empty", {
     query: query
   })} />;
   return <Dialog className="spotlight" size="normal" fit>
@@ -396,9 +399,11 @@ export function Spotlight() {
         <DialogTitle>{language.t("spotlight.search.placeholder")}</DialogTitle>
       </div>
       <DialogBody className="spotlight-body" flush>
-        <SearchList query={store.query} onQuery={text => mutate(store, d => {
-        d.query = text;
-      })} placeholder={language.t("spotlight.search.placeholder")} open={!!query} items={items} key={item => item.id} section={item => item.category} header={item => item.category} empty={empty()} footer={<span>{language.t("spotlight.hint")}</span>} onSelect={open} onClose={() => dialog.close()} onKeyDown={event => {
+        <SearchList query={store.query} onQuery={(text) => {
+          mutate(store, (d) => {
+            d.query = text
+          })
+        }} placeholder={language.t("spotlight.search.placeholder")} open={!!query} items={items} key={item => item.id} section={item => item.category} header={item => item.category} empty={empty()} footer={<span>{language.t("spotlight.hint")}</span>} onSelect={open} onClose={() => dialog.close()} onKeyDown={event => {
         if (event.defaultPrevented || event.key !== "Escape") return;
         event.preventDefault();
         dialog.close();
@@ -474,25 +479,37 @@ function iconOf(item: SpotlightItem): IconName {
   return ICONS[item.type];
 }
 
-/** One remote source: cancels the previous request and waits for a pause before asking the server again. */
-function createQueryResource<S, T>(source: () => S, load: (value: S, signal: AbortSignal) => Promise<T[]>, skip: (value: S) => boolean = value => !value) {
-  let abort: AbortController | undefined;
+/**
+ * One remote source: cancels the previous request and waits for a pause before asking the
+ * server again. The value is a plain read, so the caller passes what this render sees and the
+ * effect re-runs only when it changes.
+ */
+function createQueryResource<S, T>(
+  value: S,
+  load: (value: S, signal: AbortSignal) => Promise<T[]>,
+  skip: (value: S) => boolean = (candidate) => !candidate,
+) {
+  const [items, setItems] = useState<T[]>([])
   useEffect(() => {
-    return () => abort?.abort();
-  }, []);
-  const [result] = createResource<T[], S>(source, async (value, info) => {
-    abort?.abort();
-    const current = new AbortController();
-    abort = current;
-    const previous = info.value ?? [];
-    await pause(current.signal);
-    if (current.signal.aborted) return previous;
-    if (skip(value)) return [];
-    return load(value, current.signal).then(items => current.signal.aborted ? previous : items, () => current.signal.aborted ? previous : []);
-  }, {
-    initialValue: []
-  });
-  return result;
+    const current = new AbortController()
+    let cancelled = false
+    void (async () => {
+      await pause(current.signal)
+      if (current.signal.aborted) return
+      if (skip(value)) {
+        setItems([])
+        return
+      }
+      const next = await load(value, current.signal).catch(() => undefined)
+      if (cancelled || current.signal.aborted || next === undefined) return
+      setItems(next)
+    })()
+    return () => {
+      cancelled = true
+      current.abort()
+    }
+  }, [value, load, skip])
+  return items
 }
 function pause(signal: AbortSignal) {
   return new Promise<void>(resolve => {

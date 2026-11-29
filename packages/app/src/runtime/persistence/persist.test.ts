@@ -1,9 +1,10 @@
 /** @jsxImportSource react */
 import { describe, expect, test } from "bun:test"
-import { createRoot } from "@aicraft/ui/react"
-import { createStore } from "@aicraft/ui/react"
+import { createStore } from "@aicraft/ui/state"
 import { flushPersisted, persistStore } from "./persist"
 import { isPersistReady } from "./persist-machine"
+import { createSetStore } from "./set-store"
+import type { PersistenceSyncAPI, PersistenceSyncCallback, SyncStorage } from "./driver"
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 type State = {
   count: number
@@ -11,11 +12,12 @@ type State = {
 }
 function setup(input: { initial?: string | null; delay?: number; sync?: PersistenceSyncAPI }) {
   const writes: string[] = []
-  return createRoot((dispose) => {
-    const [store, setStore] = createStore<State>({
-      count: 0,
-      label: "",
-    })
+  const store = createStore<State>({
+    count: 0,
+    label: "",
+  })
+  const setStore = createSetStore(store)
+  {
     const persist = persistStore({
       store,
       setStore,
@@ -33,13 +35,13 @@ function setup(input: { initial?: string | null; delay?: number; sync?: Persiste
       delay: input.delay ?? 10,
     })
     return {
-      store,
+      store: store.getState(),
       set: persist.setStore,
       persist,
       writes,
-      dispose,
+      dispose: () => persist.dispose(),
     }
-  })
+  }
 }
 describe("persistStore", () => {
   test("marks the store dirty on set and writes once after the delay", async () => {
@@ -223,11 +225,12 @@ describe("persistStore", () => {
   test("a broadcast during an async load is not overwritten when the older load resolves", async () => {
     const load = Promise.withResolvers<string | null>()
     const listeners: PersistenceSyncCallback[] = []
-    const root = createRoot((dispose) => {
-      const [store, setStore] = createStore<State>({
+    const root = (() => {
+      const store = createStore<State>({
         count: 0,
         label: "",
       })
+      const setStore = createSetStore(store)
       const persist = persistStore({
         store,
         setStore,
@@ -242,11 +245,11 @@ describe("persistStore", () => {
         sync: [(subscriber) => listeners.push(subscriber), () => {}],
       })
       return {
-        store,
+        store: store.getState(),
         persist,
-        dispose,
+        dispose: () => persist.dispose(),
       }
-    })
+    })()
     listeners[0]!({
       key: "state",
       newValue: JSON.stringify({
@@ -255,7 +258,7 @@ describe("persistStore", () => {
       }),
       timeStamp: 0,
     })
-    expect(isPersistReady(root.persist.state())).toBe(true)
+    expect(isPersistReady(root.persist.state)).toBe(true)
     load.resolve(
       JSON.stringify({
         count: 1,
@@ -271,11 +274,12 @@ describe("persistStore", () => {
     root.dispose()
   })
   test("a rejected load settles ready", async () => {
-    const root = createRoot((dispose) => {
-      const [store, setStore] = createStore<State>({
+    const root = (() => {
+      const store = createStore<State>({
         count: 0,
         label: "",
       })
+      const setStore = createSetStore(store)
       const persist = persistStore({
         store,
         setStore,
@@ -290,21 +294,22 @@ describe("persistStore", () => {
       })
       return {
         persist,
-        dispose,
+        dispose: () => persist.dispose(),
       }
-    })
+    })()
     await Promise.resolve(root.persist.init).catch(() => undefined)
-    expect(isPersistReady(root.persist.state())).toBe(true)
+    expect(isPersistReady(root.persist.state)).toBe(true)
     root.dispose()
   })
   test("a write the storage refused is retried by the next save of the same value", () => {
     const results = [false, true]
     const writes: string[] = []
-    const root = createRoot((dispose) => {
-      const [store, setStore] = createStore<State>({
+    const root = (() => {
+      const store = createStore<State>({
         count: 0,
         label: "",
       })
+      const setStore = createSetStore(store)
       const persist = persistStore({
         store,
         setStore,
@@ -324,9 +329,9 @@ describe("persistStore", () => {
       return {
         set: persist.setStore,
         persist,
-        dispose,
+        dispose: () => persist.dispose(),
       }
-    })
+    })()
     root.set("count", 1)
     root.persist.flush()
     root.set("count", 1)

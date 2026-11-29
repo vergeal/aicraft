@@ -81,7 +81,7 @@ export function SideRegion(props: {
   const column = liveStore(columnStore)
   const root = useRef<HTMLElement | null>(null)
   const stack = useRef<HTMLDivElement | null>(null)
-  useResizeObserver(stack.current, () => {
+  useResizeObserver(() => [stack.current], () => {
     setColumn({ height: stack.current?.getBoundingClientRect().height ?? 0 })
   })
 
@@ -90,7 +90,7 @@ export function SideRegion(props: {
   // would restyle the whole window on every frame of a resize. A full panel covers the workspace bar, so it reserves
   // no segment.
   const titlebarPanel = () => document.querySelector<HTMLElement>('[data-slot="replica-titlebar-panel"]')
-  useResizeObserver(root.current, () => {
+  useResizeObserver(() => [root.current], () => {
     const bar = titlebarPanel()
     if (bar) bar.style.flexBasis = `${props.full ? 0 : Math.round(root.current?.getBoundingClientRect().width ?? 0)}px`
   })
@@ -293,7 +293,7 @@ export function PaneTabs(props: {
     <Tabs
       data-pane-content={props.pane.id}
       value={current?.id ?? props.pane.active() ?? "empty"}
-      onChange={(value) => {
+      onValueChange={(value: string) => {
         // Kobalte selects the first tab while triggers register, including while the "+" click is still dispatching.
         // Only input on a tab selects one; the region owns fallback selection.
         if (
@@ -322,7 +322,7 @@ export function PaneTabs(props: {
         <Tabs.List
           data-pane-strip={props.pane.id}
           ref={stripRef}
-          onContextMenu={(event: MouseEvent) => {
+          onContextMenu={(event: React.MouseEvent<HTMLDivElement>) => {
             const key =
               event.target instanceof Element
                 ? event.target.closest<HTMLElement>("[data-pane-tab]")?.dataset.paneTab
@@ -382,16 +382,17 @@ export function PaneTabs(props: {
               }
               hideCloseButton
             >
-              {language.t("session.tab.new")}
+              <span>{language.t("session.tab.new")}</span>
             </Tabs.Trigger>
           ))}
           <div className="h-full shrink-0 sticky end-0 z-10 flex items-center justify-center bg-v2-background-bg-base">
-            {(primary ?? (launchers.length === 0 && menu().length === 1 ? menu()[0]?.item : undefined)) ? (
-              <AddButton
-                item={primary ?? (launchers.length === 0 && menu().length === 1 ? menu()[0]?.item : undefined)}
-                onChoose={target}
-              />
-            ) : launchers.length > 0 ? (
+            {(() => {
+              const only = launchers.length === 0 && menu().length === 1 ? menu()[0]?.item : undefined
+              const chosen = primary ?? only
+              if (!chosen) return null
+              return <AddButton item={chosen} onChoose={target} />
+            })()}
+            {(primary ?? (launchers.length === 0 && menu().length === 1 ? menu()[0]?.item : undefined)) ? null : launchers.length > 0 ? (
               modifier ? (
                 <NewTabButton modifier={modifier} entries={closed.entries} onReopen={closed.onReopen} onNewTab={add} />
               ) : (
@@ -557,7 +558,7 @@ function AddMenu(props: { items: readonly SessionPanelMenuEntry[]; onChoose: () 
           aria-label={language.t("session.tab.add")}
           // The tablist redirects focus entering it to the selected
           // tab, which counts as focus-outside and closes the menu.
-          onPointerDown={(event: PointerEvent) => event.preventDefault()}
+          onPointerDown={(event: React.PointerEvent<HTMLButtonElement>) => event.preventDefault()}
         />
         {createPortal(
           <Menu.Content
@@ -572,28 +573,24 @@ function AddMenu(props: { items: readonly SessionPanelMenuEntry[]; onChoose: () 
               })
             }}
           >
-            {keys.map(
-              (key) =>
-                byKey.get(key) &&
-                (() => {
-                  const keybind = useMemo(() => {
-                    const bind = byKey.get(key).keybind
-                    return bind ? command.keybindParts(bind) : []
-                  }, [byKey])
-                  return (
-                    <Menu.Item
-                      className="!gap-6"
-                      onSelect={() => (chosen = byKey.get(key))}
-                      shortcut={keybind.length > 0 && <Keybind keys={keybind} variant="neutral" />}
-                    >
-                      <div className="flex items-center gap-2">
-                        {byKey.get(key).icon && <Icon name={byKey.get(key).icon} size="small" />}
-                        <span>{byKey.get(key).title}</span>
-                      </div>
-                    </Menu.Item>
-                  )
-                })(),
-            )}
+            {keys.map((key) => {
+              const item = byKey.get(key)
+              if (!item) return null
+              const bind = item.keybind ? command.keybindParts(item.keybind) : []
+              return (
+                <Menu.Item
+                  key={key}
+                  className="!gap-6"
+                  onSelect={() => (chosen = item)}
+                  shortcut={bind.length > 0 ? <Keybind keys={bind} variant="neutral" /> : undefined}
+                >
+                  <div className="flex items-center gap-2">
+                    {item.icon && <Icon name={item.icon} size="small" />}
+                    <span>{item.title}</span>
+                  </div>
+                </Menu.Item>
+              )
+            })}
           </Menu.Content>,
           document.body,
         )}
@@ -616,7 +613,10 @@ function Launchers(props: {
   return (
     <div className="flex-1 min-h-0 overflow-y-auto px-6">
       <div className="mx-auto flex max-w-[560px] flex-col gap-3 pt-12 pb-10">
-        {keys.map((key) => byKey.get(key) && <LauncherRow item={byKey.get(key)} onChoose={props.onChoose} />)}
+        {keys.map((key) => {
+          const item = byKey.get(key)
+          return item ? <LauncherRow key={key} item={item} onChoose={props.onChoose} /> : null
+        })}
         <ClosedTabsSection entries={props.closed.entries} onReopen={props.closed.onReopen} />
       </div>
     </div>

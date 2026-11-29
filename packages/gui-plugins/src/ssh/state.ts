@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { useEffect, useState } from "react"
-import { Accessor, createRoot } from "@aicraft/ui/react"
+import type { Accessor } from "@aicraft/ui/react"
 import { useKeyed, type IpcClient } from "@aicraft/aix/gui"
 import type { Ssh, SshConfig, SshHttp, SshItem } from "./contract"
 import {
@@ -50,7 +50,7 @@ export function createSshController(input: {
     if (effect.type === "toast.error") return input.error()
     if (effect.type === "waiters.notify")
       return queueMicrotask(() => effect.waiters.forEach((waiter) => waiter(effect.ready)))
-    const api = input.api
+    const api = input.api()
 
     // Restores and cancels answer nobody; a main side that went away has nothing left to restore or cancel.
     if (effect.type === "rpc.restore")
@@ -140,43 +140,44 @@ export function createSshController(input: {
       })
   }
 
-  /** Waits until a call to main can answer with the server's endpoint: never while main or the server is paused. */
+  /**
+   * Waits until a call to main can answer with the server's endpoint: never while main or the server is paused.
+   *
+   * There is no owner to subscribe with here: the caller is a promise, so the check re-runs each frame until the
+   * condition holds or the signal aborts.
+   */
   const resolvable = (id: string, seen: readonly SshItem[] | undefined, signal: AbortSignal) =>
-    new Promise<SshApi>((done, fail) =>
-      createRoot((dispose) => {
-        const aborted = () => {
-          dispose()
-          fail(signal.reason)
+    new Promise<SshApi>((done, fail) => {
+      const check = () => {
+        if (signal.aborted) return fail(signal.reason)
+        const items = input.items()
+        const api = input.api()
+        // After a `null`, only a newer state can change the answer.
+        if (
+          items !== seen &&
+          api &&
+          selectSshResolvable(
+            true,
+            items.find((item) => item.config.id === id),
+          )
+        ) {
+          signal.removeEventListener("abort", aborted)
+          return done(api)
         }
-        if (signal.aborted) return aborted()
-        signal.addEventListener("abort", aborted, {
-          once: true,
-        })
-        useKeyed(
-          () => {
-            const items = input.items()
-            const api = input.api()
-
-            // After a `null`, only a newer state can change the answer.
-            if (items === seen || !api) return undefined
-            return selectSshResolvable(
-              true,
-              items.find((item) => item.config.id === id),
-            )
-              ? api
-              : undefined
-          },
-          (api) => {
-            signal.removeEventListener("abort", aborted)
-            dispose()
-            done(api)
-          },
-        )
-      }),
-    )
+        frame = requestAnimationFrame(check)
+      }
+      let frame = requestAnimationFrame(check)
+      const aborted = () => {
+        cancelAnimationFrame(frame)
+        fail(signal.reason)
+      }
+      signal.addEventListener("abort", aborted, {
+        once: true,
+      })
+    })
   const resolve = (id: string, signal: AbortSignal, seen?: readonly SshItem[]): Promise<SshHttp> =>
     resolvable(id, seen, signal).then((api) => {
-      const items = input.items
+      const items = input.items()
       return api
         .resolve(
           {

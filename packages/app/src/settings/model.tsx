@@ -2,6 +2,7 @@
 import { useEffect, useMemo } from "react";
 import { useMediaQuery } from "@/settings/media-query";
 import { mutate } from "@aicraft/ui/state";
+import { produce } from "immer";
 import { Effect, Option, Predicate, Schema, SchemaGetter } from "effect";
 import { createSimpleContext } from "@aicraft/ui/context";
 import { setNewIcons } from "@aicraft/ui/icon";
@@ -304,7 +305,7 @@ export const {
   name: "Settings",
   gate: false,
   init: () => {
-    const [store, setStore,, ready] = persisted({
+    const [store, , , ready] = persisted({
       key: "settings.v3"
     }, settingsPersistence, defaultSettings);
     const showCustomAgents = withFallback(() => store.general?.showCustomAgents, defaultSettings.general.showCustomAgents);
@@ -462,7 +463,7 @@ export const {
         get: (action: string) => store.keybinds?.[action],
         set(action: string, keybind: string) {
           mutate(store, d => {
-            d.keybinds = keybind;
+            d.keybinds[action] = keybind;
           });
         },
         reset(action: string) {
@@ -510,11 +511,11 @@ export const {
         defaultDestination: withFallback(() => store.workspaces?.defaultDestination, defaultSettings.workspaces.defaultDestination),
         setDefaultDestination(value: WorkspaceDefaultDestination) {
           mutate(store, d => {
-            d.workspaces = current => ({
+            d.workspaces = {
               ...defaultSettings.workspaces,
-              ...current,
+              ...d.workspaces,
               defaultDestination: value
-            });
+            };
           });
         }
       },

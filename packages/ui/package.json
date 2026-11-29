@@ -126,7 +126,12 @@
     "typescript": "catalog:",
     "vite": "catalog:",
     "vite-plugin-icons-spritesheet": "3.0.1",
-    "vite-plugin-solid": "catalog:"
+    "vite-plugin-solid": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@vitejs/plugin-react": "catalog:"
   },
   "dependencies": {
     "@kitlangton/solid-motion": "0.2.2",
@@ -143,10 +148,11 @@
     "solid-list": "catalog:",
     "solid-sonner": "catalog:",
     "zustand": "catalog:",
-    "immer": "catalog:"
+    "immer": "catalog:",
+    "clsx": "catalog:"
   },
   "peerDependencies": {
-    "@solidjs/meta": "^0.29.0",
-    "solid-js": "^1.9.8"
+    "react": "catalog:",
+    "react-dom": "catalog:"
   }
 }

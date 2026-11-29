@@ -141,8 +141,8 @@ export const DialogConnectProvider: Component<{
       ...d,
       completed: true
     })) : undefined} onConnected={methodID => {
-      props.onConnected?.(provider);
-      if (provider === "openai" && methodID === "chatgpt-token-sharing") setState(d => ({
+      props.onConnected?.(controller.selected);
+      if (controller.selected === "openai" && methodID === "chatgpt-token-sharing") setState(d => ({
         ...d,
         chatgptWelcome: true
       }));
@@ -318,11 +318,11 @@ function ProviderPicker(props: {
       "-webkit-mask-image": "linear-gradient(to bottom, black calc(100% - 40px), transparent)"
     }}>
         <div className="flex size-full min-h-0 flex-col gap-0.5 overflow-y-auto pb-8 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          {groups().map(group => group.items().length > 0 && <section className="flex flex-col gap-0.5">
+          {groups().map(group => group.items.length > 0 && <section className="flex flex-col gap-0.5">
                   <div className="px-2 pt-2.5 pb-0.5 text-[15px] font-[400] leading-5 tracking-[-0.04px] text-v2-text-text-faint">
                     {group.title}
                   </div>
-                  {group.items().map(provider => {
+                  {group.items.map(provider => {
             const connection = () => provider.connections[0];
 
             // The server lists the active account first.
@@ -476,9 +476,9 @@ function ProviderConnection(props: {
 
   // The footer sits outside this component, so the shell needs to know which step owns a form and how ready it is.
   useEffect(() => props.onForm({
-    active: !state.models && (view().screen === "form" || view().screen === "key" || view().screen === "code"),
+    active: !state.models && (view.screen === "form" || view.screen === "key" || view.screen === "code"),
     ready: formReady,
-    busy: !!view().submitting
+    busy: !!view.submitting
   }), [formReady]);
   function showConnected() {
     // The picker only lists the newest model per family by default, which hides most of
@@ -547,7 +547,7 @@ function ProviderConnection(props: {
   const claudeAgentProblem = () => isClaudeAgent ? serverAccounts()[0]?.status : undefined;
 
   // A healthy connection keeps the usual accounts list; anything else shows the setup and its latest check.
-  const claudeAgentSetup = () => isClaudeAgent && view().status !== "failed" && (!showAccounts() || !!state.claudeAgent || !!claudeAgentProblem() || view().methodIndex !== undefined);
+  const claudeAgentSetup = () => isClaudeAgent && view.status !== "failed" && (!showAccounts() || !!state.claudeAgent || !!claudeAgentProblem() || view.methodIndex !== undefined);
 
   // A check that outlives the timeout can still finish, so a late result replaces the timeout message.
   useEffect(() => {
@@ -627,16 +627,16 @@ function ProviderConnection(props: {
   }) => `${model.providerID}:${model.id}`;
   const selectedModel = () => connectionModels.find(model => modelKey(model) === state.selectedModel);
   const copyLink = async () => {
-    const url = view().authorization?.url;
+    const url = view.authorization?.url;
     if (!url) return;
     const copied = await Promise.resolve().then(() => platform.writeClipboardText ? platform.writeClipboardText(url) : navigator.clipboard.writeText(url)).then(() => true).catch(() => false);
-    if (view().authorization?.url !== url) return;
+    if (view.authorization?.url !== url) return;
     setState({
       copied,
       copyFailed: !copied
     });
   };
-  const attemptID = useMemo(() => view().authorization?.attemptID, []);
+  const attemptID = useMemo(() => view.authorization?.attemptID, []);
   useEffect(() => {
     attemptID;
     setState({
@@ -644,14 +644,14 @@ function ProviderConnection(props: {
       copyFailed: false
     });
   }, [attemptID]);
-  useEffect(() => props.onAuthorization(view().authorizing), []);
+  useEffect(() => props.onAuthorization(view.authorizing), []);
   const provider = useMemo(() => ({
     id: props.provider,
-    name: integrations.list().find(item => item.id === props.provider)?.name ?? providers.all().get(props.provider)?.name ?? view().integration?.name ?? props.provider
+    name: integrations.list().find(item => item.id === props.provider)?.name ?? providers.all().get(props.provider)?.name ?? view.integration?.name ?? props.provider
   }), []);
   const methodLabel = (value: ProviderConnectMethod) => value.type === "key" ? value.label ?? language.t("provider.connect.method.apiKey") : value.label;
   const code = useMemo(() => {
-    const authorization = view().authorization;
+    const authorization = view.authorization;
     if (!authorization) return;
     const userCode = new URL(authorization.url).searchParams.get("user_code");
     if (userCode) return userCode;
@@ -659,12 +659,12 @@ function ProviderConnection(props: {
     if (instructions?.includes(":")) return instructions.split(":").pop()?.trim();
     return instructions;
   }, []);
-  const consoleSignIn = () => isConsole && !state.noModels && view().screen === "browser";
+  const consoleSignIn = () => isConsole && !state.noModels && view.screen === "browser";
   useEffect(() => {
     if (showAccounts() && !claudeAgentSetup()) return props.onTitle(provider.name);
-    if (isConsole && view().status === "failed") return props.onTitle(language.t("provider.connect.aicraft.errorTitle"));
+    if (isConsole && view.status === "failed") return props.onTitle(language.t("provider.connect.aicraft.errorTitle"));
     if (consoleSignIn()) return props.onTitle(language.t(props.provider === "opencode-go" ? "provider.connect.console.titleGo" : "provider.connect.console.title"));
-    if (props.provider === "anthropic" && view().method?.label?.toLowerCase().includes("max")) return props.onTitle(language.t("provider.connect.title.anthropicProMax"));
+    if (props.provider === "anthropic" && view.method?.label?.toLowerCase().includes("max")) return props.onTitle(language.t("provider.connect.title.anthropicProMax"));
     props.onTitle(language.t("provider.connect.title", {
       provider: props.provider === "opencode" ? language.t("provider.connect.aicraft.name") : provider.name
     }));
@@ -672,7 +672,7 @@ function ProviderConnection(props: {
 
   // Asks one visible field at a time, like the TUI, so `when` conditions see every earlier answer.
   function AuthFormView() {
-    const method = view().method;
+    const method = view.method;
     const fields = method && method.type !== "command" ? method.form ?? [] : [];
     const hidden = providerFormDefaults(fields);
     const [formStore, setFormStore] = useState<{
@@ -930,13 +930,13 @@ function ProviderConnection(props: {
           </div>
         </form>;
   }
-  const backToAccounts = () => !!props.accounts && state.adding && accounts().length > 0 && (state.direct || view().methodIndex === undefined);
-  const backToMethods = () => (isConsole || view().methods.length > 1) && view().methodIndex !== undefined;
+  const backToAccounts = () => !!props.accounts && state.adding && accounts().length > 0 && (state.direct || view.methodIndex === undefined);
+  const backToMethods = () => (isConsole || view.methods.length > 1) && view.methodIndex !== undefined;
   useEffect(() => props.onStepBack(backToAccounts() || backToMethods()), []);
   useEffect(() => {
     return () => props.onAccounts(false);
   }, []);
-  useEffect(() => props.onAccounts(showAccounts() && view().methodIndex === undefined && !claudeAgentSetup() && !(state.noModels && view().status !== "failed")), []);
+  useEffect(() => props.onAccounts(showAccounts() && view.methodIndex === undefined && !claudeAgentSetup() && !(state.noModels && view.status !== "failed")), []);
   function goBack() {
     if (backToAccounts()) {
       controller.back();
@@ -955,15 +955,15 @@ function ProviderConnection(props: {
   props.setBack(goBack);
   function MethodSelection() {
     return <div className="flex flex-col">
-        {view().methods.map((item, index) => <button type="button" data-action="provider-connect-method" className="group flex h-9 w-full items-center gap-2 rounded-md px-3 text-left text-[15px] leading-5 tracking-[-0.04px] hover:bg-v2-overlay-simple-overlay-hover focus-visible:bg-v2-overlay-simple-overlay-hover focus-visible:outline-none" onClick={() => controller.select(index())}>
+        {view.methods.map((item, index) => <button type="button" data-action="provider-connect-method" className="group flex h-9 w-full items-center gap-2 rounded-md px-3 text-left text-[15px] leading-5 tracking-[-0.04px] hover:bg-v2-overlay-simple-overlay-hover focus-visible:bg-v2-overlay-simple-overlay-hover focus-visible:outline-none" onClick={() => controller.select(index())}>
             <span className="font-[530] text-v2-text-text-base">{methodLabel(item)}</span>
           </button>)}
       </div>;
   }
   function CommandView() {
     return <div className="flex flex-col gap-4 px-2 text-[15px] font-[400] leading-5 tracking-[-0.04px] text-v2-text-text-muted">
-        {view().commandOutput.trim() && <pre data-component="provider-connect-command-output" className="max-h-60 overflow-auto whitespace-pre-wrap rounded-md bg-v2-background-bg-layer-03 px-3 py-2 font-mono text-[13px] leading-[18px] text-v2-text-text-base">
-            {view().commandOutput.trim()}
+        {view.commandOutput.trim() && <pre data-component="provider-connect-command-output" className="max-h-60 overflow-auto whitespace-pre-wrap rounded-md bg-v2-background-bg-layer-03 px-3 py-2 font-mono text-[13px] leading-[18px] text-v2-text-text-base">
+            {view.commandOutput.trim()}
           </pre>}
         <StatusRow>{language.t("provider.connect.command.waiting")}</StatusRow>
       </div>;
@@ -984,8 +984,8 @@ function ProviderConnection(props: {
         <div className="flex items-start gap-2 text-[15px] font-[400] leading-5 tracking-[-0.04px] text-v2-text-text-base">
           <Icon name="circle-ban-sign" size="small" className="mt-0.5 shrink-0 text-v2-state-fg-danger" />
           <span role="alert">
-            {isConsole ? view().error : language.t("provider.connect.status.failed", {
-            error: view().error ?? ""
+            {isConsole ? view.error : language.t("provider.connect.status.failed", {
+            error: view.error ?? ""
           })}
           </span>
         </div>
@@ -995,10 +995,10 @@ function ProviderConnection(props: {
       </div>;
   }
   const entryError = () => {
-    const error = view().entryError;
+    const error = view.entryError;
     if (error?.type === "rejected") return error.message;
     if (!error) return;
-    return language.t(view().screen === "code" ? "provider.connect.oauth.code.required" : "provider.connect.apiKey.required");
+    return language.t(view.screen === "code" ? "provider.connect.oauth.code.required" : "provider.connect.apiKey.required");
   };
   const submitEntry = (event: SubmitEvent, name: string) => {
     event.preventDefault();
@@ -1027,7 +1027,7 @@ function ProviderConnection(props: {
             {language.t("provider.connect.apiKey.label", {
             provider: state.modelProvider.name
           })}
-            <TextInput ref={apiKey} className="!w-full" name="apiKey" data-input="provider-api-key" placeholder={language.t("provider.connect.apiKey.placeholder")} readOnly={view().submitting} invalid={entryError() !== undefined} aria-describedby={entryError() ? errorID : undefined} autoComplete="off" spellCheck={false} />
+            <TextInput ref={apiKey} className="!w-full" name="apiKey" data-input="provider-api-key" placeholder={language.t("provider.connect.apiKey.placeholder")} readOnly={view.submitting} invalid={entryError() !== undefined} aria-describedby={entryError() ? errorID : undefined} autoComplete="off" spellCheck={false} />
           </label>
           {/* One reserved line for a rejected key, so the footer keeps its place while the step verifies. */}
           <div id={errorID} role="alert" className="-mt-4 min-h-5 text-xs text-v2-state-fg-danger">
@@ -1056,9 +1056,9 @@ function ProviderConnection(props: {
         <form id="provider-connect-form" onSubmit={event => submitEntry(event, "code")} className="flex flex-col items-start gap-5 self-stretch">
           <label className="flex w-full flex-col gap-2 font-[530] leading-4 text-v2-text-text-base">
             {language.t("provider.connect.oauth.code.label", {
-            method: view().method?.label ?? ""
+            method: view.method?.label ?? ""
           })}
-            <TextInput ref={codeInput} className="!w-full" name="code" placeholder={language.t("provider.connect.oauth.code.placeholder")} readOnly={view().submitting} invalid={entryError() !== undefined} aria-describedby={entryError() ? errorID : undefined} autoComplete="off" spellCheck={false} />
+            <TextInput ref={codeInput} className="!w-full" name="code" placeholder={language.t("provider.connect.oauth.code.placeholder")} readOnly={view.submitting} invalid={entryError() !== undefined} aria-describedby={entryError() ? errorID : undefined} autoComplete="off" spellCheck={false} />
           </label>
           {/* One reserved line for a rejected code, so the footer keeps its place while the step verifies. */}
           <div id={errorID} role="alert" className="-mt-4 min-h-5 text-xs text-v2-state-fg-danger">
@@ -1091,7 +1091,7 @@ function ProviderConnection(props: {
     });
 
     // Like the TUI: a lone method starts directly, several show the method list. Claude Agent shows its setup first.
-    if (isClaudeAgent || view().methods.length !== 1) return;
+    if (isClaudeAgent || view.methods.length !== 1) return;
     setState(d => ({
       ...d,
       direct: true
@@ -1146,11 +1146,11 @@ function ProviderConnection(props: {
   function AccountsView() {
     return <ProviderAccountList accounts={accounts()} activeID={activeAccount()} size="comfortable" disabled={state.switching !== undefined} removeConfirm={account => language.t("dialog.provider.accounts.removeConfirm", {
       account: account.label
-    })} onActivate={account => void activateAccount(account)} onReconnect={selectAccount} onRename={(account, label) => accountActions.rename(account, label)} onRemove={account => void removeAccount(account)} onAdd={addAccount} addDisabled={view().methods.length === 0} />;
+    })} onActivate={account => void activateAccount(account)} onReconnect={selectAccount} onRename={(account, label) => accountActions.rename(account, label)} onRemove={account => void removeAccount(account)} onAdd={addAccount} addDisabled={view.methods.length === 0} />;
   }
   function ClaudeAgentSetup() {
     const problem = () => claudeAgentProblem()?.message ?? (state.claudeAgent === "timeout" ? language.t("provider.connect.claudeAgent.timeout") : undefined);
-    const checking = () => state.claudeAgent === "checking" || state.claudeAgent === "confirming" || view().status === "starting" || view().status === "refreshing";
+    const checking = () => state.claudeAgent === "checking" || state.claudeAgent === "confirming" || view.status === "starting" || view.status === "refreshing";
     return <div data-component="claude-agent-setup" className="flex flex-col items-start gap-5 px-2 pb-2 text-[13px] font-[440] leading-5 tracking-[-0.04px] text-v2-text-text-muted">
         <p>{language.t("provider.connect.claudeAgent.description")}</p>
         {problem() && <div className="flex items-start gap-2 text-v2-text-text-base">
@@ -1159,7 +1159,7 @@ function ProviderConnection(props: {
           </div>}
         <TextField label={language.t("provider.connect.claudeAgent.signIn.command")} hideLabel className="font-mono" value="claude auth login" readOnly copyable />
         {!checking() ? <div className="flex flex-wrap items-center gap-2">
-            <Button variant="contrast" data-action="provider-connect-submit" disabled={view().status === "loading"} onClick={checkClaudeAgent}>
+            <Button variant="contrast" data-action="provider-connect-submit" disabled={view.status === "loading"} onClick={checkClaudeAgent}>
               {language.t(serverAccounts().length > 0 ? "provider.connect.claudeAgent.checkAgain" : "provider.connect.claudeAgent.connect")}
             </Button>
             <Button variant="neutral" icon="arrow-up-right" onClick={() => platform.openExternal(claudeAgentProblem()?.url ?? CLAUDE_CODE_SETUP_URL)}>
@@ -1183,7 +1183,7 @@ function ProviderConnection(props: {
           {!state.catalogPending && <Button onClick={() => platform.openExternal("https://opencode.ai/console")}>
               {language.t("provider.connect.console.openAgain")}
             </Button>}
-          <Button disabled={view().status === "refreshing"} aria-busy={view().status === "refreshing"} onClick={() => controller.refresh()}>
+          <Button disabled={view.status === "refreshing"} aria-busy={view.status === "refreshing"} onClick={() => controller.refresh()}>
             {language.t("provider.connect.console.refresh")}
           </Button>
         </div>
@@ -1295,14 +1295,14 @@ function ProviderConnection(props: {
       {remote && <div className="mb-5 px-3">
           <RemoteAuthNotice server={sdk.server} />
         </div>}
-      {state.noModels && view().status !== "failed" ? <ConsoleNoModels /> : consoleSignIn() ? <div className="px-3">
-          <ConsoleAuthorization code={code} browserFailed={view().browserFailed} copied={state.copied} copyFailed={state.copyFailed} onCopy={() => void copyLink()} onOpen={() => controller.openBrowser()} />
-        </div> : claudeAgentSetup() ? <ClaudeAgentSetup /> : showAccounts() && view().methodIndex === undefined ? <AccountsView /> : view().screen === "busy" ? <div className="px-3">
+      {state.noModels && view.status !== "failed" ? <ConsoleNoModels /> : consoleSignIn() ? <div className="px-3">
+          <ConsoleAuthorization code={code} browserFailed={view.browserFailed} copied={state.copied} copyFailed={state.copyFailed} onCopy={() => void copyLink()} onOpen={() => controller.openBrowser()} />
+        </div> : claudeAgentSetup() ? <ClaudeAgentSetup /> : showAccounts() && view.methodIndex === undefined ? <AccountsView /> : view.screen === "busy" ? <div className="px-3">
           <StatusRow>{language.t("provider.connect.status.inProgress")}</StatusRow>
-        </div> : view().screen === "environment-only" ? <div className="px-3 text-[15px] font-[400] leading-5 tracking-[-0.04px] text-v2-text-text-muted">
+        </div> : view.screen === "environment-only" ? <div className="px-3 text-[15px] font-[400] leading-5 tracking-[-0.04px] text-v2-text-text-muted">
           {language.t("dialog.provider.environmentOnly")}
-        </div> : view().screen === "methods" ? <MethodSelection /> : view().screen === "form" ? <AuthFormView /> : view().screen === "failed" ? <div className="px-3">
+        </div> : view.screen === "methods" ? <MethodSelection /> : view.screen === "form" ? <AuthFormView /> : view.screen === "failed" ? <div className="px-3">
           <ErrorRow />
-        </div> : view().screen === "command" ? <CommandView /> : view().screen === "key" ? <ApiAuthView /> : view().screen === "code" ? <OAuthCodeView /> : view().screen === "browser" ? <OAuthAutoView /> : null}
+        </div> : view.screen === "command" ? <CommandView /> : view.screen === "key" ? <ApiAuthView /> : view.screen === "code" ? <OAuthCodeView /> : view.screen === "browser" ? <OAuthAutoView /> : null}
     </div> : <FirstConnectionModels />;
 }

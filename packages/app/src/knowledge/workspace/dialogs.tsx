@@ -77,8 +77,10 @@ function Footer(props: {
 }
 export function WorkspaceDialog() {
   const ws = useWorkspace();
-  return ws.ui.dialog && (() => {
-    const state = () => ws.ui.dialog;
+  const opened = ws.ui.dialog;
+  return opened && (() => {
+    // Every branch below reads the open dialog, which this closure only runs for.
+    const state = () => opened;
     return <>
           {state().type === "new-library" && <NewLibrary />}
           {state().type === "rename-library" && <RenameLibrary libraryID={libraryIDOf(state())} />}

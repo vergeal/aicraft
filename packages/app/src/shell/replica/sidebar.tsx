@@ -1025,7 +1025,7 @@ function ConversationNav() {
       )
     // Every loaded entry is listed; the sidebar scrolls instead of hiding the tail behind a fixed count.
     const ordered = [...fresh, ...order.recent.flatMap((id) => byID.get(id) ?? [])]
-    const route = layout.route()
+    const route = layout.route
     const currentID = route.type === "session" ? route.sessionId : undefined
 
     // The open session stays reachable even when it is older than the fetched index.
@@ -1048,7 +1048,7 @@ function ConversationNav() {
    * Pinned sessions are lifted into their own section, and a group left empty by that lift is dropped. A session
    * whose latest run finished waits at the top of its project, so completion reads as "ready to look at".
    */
-  const projectGroups = useMemo(() => {
+  const projectGroups = (() => {
     const groups = new Map<string, ReplicaProjectGroup>()
     for (const entry of recent) {
       const project = entry.ctx.projects.forSession(entry.session)
@@ -1099,28 +1099,23 @@ function ConversationNav() {
         ]
       })
       .toSorted((a, b) => rank(a.key) - rank(b.key))
-  }, [recent])
+  })()
 
   // Rows leave the list through its top and bottom edges, so fade them there rather than cutting them off. The fade
   // shows only on the edges the list can actually scroll, which the row count and the scroll position decide.
-  const [list, setList] = createSignal<HTMLDivElement>()
+  const [list, setList] = useState<HTMLDivElement | undefined>(undefined)
   const updateFades = (element: HTMLDivElement | undefined) => {
     if (!element) return
     element.toggleAttribute("data-fade-top", element.scrollTop > 0)
     element.toggleAttribute("data-fade-bottom", element.scrollHeight - element.scrollTop - element.clientHeight > 1)
   }
-  useEffect(
-    on(
-      () => pinnedEntries.length + projectGroups.length,
-      () => updateFades(list),
-      {
-        defer: true,
-      },
-    ),
-  )
+  const rowCount = pinnedEntries.length + projectGroups.length
+  useEffect(() => {
+    updateFades(list)
+  }, [rowCount, list])
 
   // A folded project stays folded while the list re-sorts underneath, because the key is the project, not the row.
-  const [foldedProjects, setFoldedProjects] = createSignal<ReadonlySet<string>>(new Set())
+  const [foldedProjects, setFoldedProjects] = useState<ReadonlySet<string>>(new Set())
   const toggleProject = (key: string) => {
     setFoldedProjects((current) => {
       const next = new Set(current)
@@ -1129,19 +1124,20 @@ function ConversationNav() {
       return next
     })
   }
-  const currentTab = useMemo(() => {
-    const route = layout.route()
+  const currentTab = (() => {
+    const route = layout.route
     if (route.type === "session") return tabs.sessionTab(route.server, route.sessionId)
     if (route.type === "draft")
       return tabs.store.find((item) => item.type === "draft" && item.draftID === route.draftID)
-  }, [])
+    return undefined
+  })()
   const active = (entry: InboxEntry) => {
     const tab = currentTab
     return !!tab && tab.type === "session" && tab.server === entry.server && tab.sessionId === entry.session.id
   }
 
   /** The project that holds the open session, so its folder can brighten without tinting the whole tree. */
-  const activeProjectKeys = useMemo(() => {
+  const activeProjectKeys = (() => {
     const keys = new Set<string>()
     const tab = currentTab
     if (!tab || tab.type !== "session") return keys
@@ -1150,7 +1146,7 @@ function ConversationNav() {
     const project = entry.ctx.projects.forSession(entry.session)
     keys.add(project?.id ?? project?.worktree ?? entry.session.location.directory)
     return keys
-  }, [currentTab, recent])
+  })()
   const open = (entry: InboxEntry) => {
     const directory = entry.ctx.projects.forSession(entry.session)?.worktree ?? entry.session.location.directory
     inbox.open(entry)
@@ -1209,7 +1205,7 @@ function ConversationNav() {
   return (
     <>
       <div
-        ref={setList}
+        ref={setList as React.Ref<HTMLDivElement>}
         data-slot="replica-sidebar-scroll"
         className="mt-2 min-h-0 flex-1 overflow-y-auto px-2 pb-3"
         onScroll={(event) => {
@@ -1222,7 +1218,7 @@ function ConversationNav() {
       >
         <div data-slot="replica-workspace-head" className="flex h-7 items-center justify-end pe-1">
           <div className="flex items-center gap-0.5">
-            <Tooltip placement="top" openDelay={400} value={language.t("replica.workspace.search")}>
+            <Tooltip placement="top" value={language.t("replica.workspace.search")}>
               <button
                 type="button"
                 data-replica-control
@@ -1235,7 +1231,6 @@ function ConversationNav() {
             </Tooltip>
             <Tooltip
               placement="top"
-              openDelay={400}
               value={language.t(showArchived ? "replica.workspace.archive.hide" : "replica.workspace.archive.show")}
             >
               <button
@@ -1252,7 +1247,7 @@ function ConversationNav() {
                 <Icon name="archive-box" size="small" />
               </button>
             </Tooltip>
-            <Tooltip placement="top" openDelay={400} value={language.t("replica.workspace.newProject")}>
+            <Tooltip placement="top" value={language.t("replica.workspace.newProject")}>
               <button
                 type="button"
                 data-replica-control
@@ -1457,21 +1452,20 @@ function ConversationNav() {
             <div className="flex flex-col gap-[2px]">
               <h3 className={SECTION}>{language.t("replica.workspace.pinned")}</h3>
               <div className={LIST}>
-                <Key each={pinnedEntries} by={(entry) => entry.key}>
-                  {(entry, index) => (
-                    <SessionRow
-                      entry={entry}
-                      active={() => active(entry())}
+                {pinnedEntries.map((entry, index) => (
+                  <SessionRow
+                      key={entry.key}
+                      entry={() => entry}
+                      active={() => active(entry)}
                       group={PINNED_GROUP}
-                      index={index()}
+                      index={index}
                       onOpen={open}
                       onArchive={archive}
                       onDelete={confirmDelete}
                       onBulkArchive={bulkArchive}
-                      dropEdge={() => slotEdge(entry().key)}
+                      dropEdge={() => slotEdge(entry.key)}
                     />
-                  )}
-                </Key>
+                ))}
               </div>
             </div>
           )}
@@ -1482,42 +1476,39 @@ function ConversationNav() {
               })}
             >
               <h3 className={SECTION}>{language.t("replica.workspace.name")}</h3>
-              <Key each={projectGroups} by={(group) => group.key}>
-                {(group, index) => (
-                  <div className="flex flex-col">
-                    <ProjectRow
-                      project={group}
-                      index={index()}
-                      active={() => activeProjectKeys.has(group().key)}
-                      folded={() => foldedProjects.has(group().key)}
-                      onToggle={() => toggleProject(group().key)}
-                      dropEdge={() => slotEdge(`project:${group().key}`)}
-                      actions={projectActions}
-                    />
-                    {/* The sessions fold open by grid rows, so the column grows instead of the list appearing at once. */}
-                    <div className="replica-project-sessions" data-collapsed={foldedProjects.has(group().key)}>
-                      <div className={`${LIST} ps-3 min-h-0 overflow-hidden`}>
-                        <Key each={group().entries} by={(entry) => entry.key}>
-                          {(entry, sessionIndex) => (
-                            <SessionRow
-                              entry={entry}
-                              active={() => active(entry())}
-                              group={projectSessionGroup(group().key)}
-                              index={sessionIndex()}
-                              crossProject
-                              onOpen={open}
-                              onArchive={archive}
-                              onDelete={confirmDelete}
-                              onBulkArchive={bulkArchive}
-                              dropEdge={() => slotEdge(entry().key)}
-                            />
-                          )}
-                        </Key>
-                      </div>
+              {projectGroups.map((group, index) => (
+                <div className="flex flex-col" key={group.key}>
+                  <ProjectRow
+                    project={() => group}
+                    index={index}
+                    active={() => activeProjectKeys.has(group.key)}
+                    folded={() => foldedProjects.has(group.key)}
+                    onToggle={() => toggleProject(group.key)}
+                    dropEdge={() => slotEdge(`project:${group.key}`)}
+                    actions={projectActions}
+                  />
+                  {/* The sessions fold open by grid rows, so the column grows instead of the list appearing at once. */}
+                  <div className="replica-project-sessions" data-collapsed={foldedProjects.has(group.key)}>
+                    <div className={`${LIST} ps-3 min-h-0 overflow-hidden`}>
+                      {group.entries.map((entry, sessionIndex) => (
+                        <SessionRow
+                          key={entry.key}
+                          entry={() => entry}
+                          active={() => active(entry)}
+                          group={projectSessionGroup(group.key)}
+                          index={sessionIndex}
+                          crossProject
+                          onOpen={open}
+                          onArchive={archive}
+                          onDelete={confirmDelete}
+                          onBulkArchive={bulkArchive}
+                          dropEdge={() => slotEdge(entry.key)}
+                        />
+                      ))}
                     </div>
                   </div>
-                )}
-              </Key>
+                </div>
+              ))}
             </div>
           )}
           {pinnedEntries.length === 0 && projectGroups.length === 0 && (

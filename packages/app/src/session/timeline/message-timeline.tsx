@@ -21,7 +21,7 @@ import { useServer } from "@/runtime/server/current"
 import { useWorkspaceLocation } from "@/workspaces/location"
 import { Timeline } from "@aicraft/session-ui/timeline/projection"
 import { preloadMarkdown } from "@aicraft/session-ui/markdown-cache"
-import { createTimelineController, type TimelineController, type TimelineSessionSource } from "./controller"
+import { useTimelineController, type TimelineController, type TimelineSessionSource } from "./controller"
 import type { TimelineFollow } from "./follow"
 import { AnswerTimeline } from "./answer-timeline"
 import { useSelectedEffect } from "./selected-effect"
@@ -102,9 +102,9 @@ type MessageTimelineProps = {
   search?: JSX.Element
 }
 export function MessageTimeline(props: MessageTimelineProps) {
-  const controller = createTimelineController({
+  const controller = useTimelineController({
     session: props.session,
-    active: () => props.active !== false,
+    active: props.active !== false,
   })
   const tail = props.follow.following() ? controller.data.projection.rows().at(-1) : undefined
   if (tail?._tag === "AssistantPart" && tail.group.type === "part") {

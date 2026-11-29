@@ -1,8 +1,8 @@
 /** @jsxImportSource react */
 import { createStore } from "@aicraft/ui/state";
 import { clsx } from "clsx"
-import { useEffect, useMemo } from "react"
-import { Accessor, ErrorBoundary } from "@aicraft/ui/react";
+import { useEffect, useMemo, useState } from "react"
+import type { Accessor } from "@aicraft/ui/react";
 import { ResizeHandle } from "@aicraft/ui/resize-handle"
 import type { BackgroundTask, MountedSession, SessionScreen } from "@aicraft/aix/gui"
 import { MessageTimeline } from "@/session/timeline/message-timeline"
@@ -18,7 +18,7 @@ import { createMobileViews, MobileViewTabs } from "@/runtime/plugin/mobile"
 import { usePluginAttachment } from "@/runtime/plugin/host-apis"
 import { createMountedSession } from "@/runtime/plugin/mounted-session"
 import { useUsageExceededDialogs } from "./usage-exceeded-dialogs"
-import { SessionErrorFallback } from "./route-error"
+
 import { useSessionScreenLayout } from "./screen-layout"
 import { PaneTabs, SideRegion } from "@/runtime/plugin/side-region"
 import { createPaneDrag } from "@/runtime/plugin/pane-drag"
@@ -37,7 +37,7 @@ import { SessionLocation } from "./session-identity-header"
 import { SessionHeaderDrag, windowDragEnabled } from "./header/drag-area"
 import { usePlatform } from "@/runtime/platform/platform"
 import { useServer } from "@/runtime/server/current"
-import { createTimelineCache } from "./timeline/cache"
+import { useTimelineCache } from "./timeline/cache"
 import { useSelectedSessionKey } from "./route-view-cache"
 import { createPanelMotion, holdLandingWidth, panelOpacity, setPanelResizing } from "@/shell/panel-motion"
 export function SessionScreenView(props: { session: SessionModel }) {
@@ -93,7 +93,7 @@ function SessionScreenContent(props: {
   }, [])
   const mobile = createMobileViews()
   const bottomTabs = useMemo(() => region.pane("bottom").keys().length > 0, [])
-  const bottomOpen = useMemo(() => bottomTabs && session.layout.view().bottom.opened(), [bottomTabs])
+  const bottomOpen = useMemo(() => bottomTabs && session.layout.view().bottom.opened, [bottomTabs])
   const drag = createPaneDrag({
     identity: session.layout.tabKey,
     shown: (pane) => (pane === "bottom" ? bottomOpen : region.pane(pane).keys().length > 0),
@@ -128,7 +128,7 @@ function SessionScreenContent(props: {
     sideMounted: false,
     mobileCached: [],
   })
-  const sideVisible = useMemo(() => isDesktop() && screen.side.open(), [])
+  const sideVisible = useMemo(() => isDesktop && screen.side.open, [])
 
   // A panel that reads as its own screen takes the whole content area instead of sharing the row with the
   // conversation: the chat beside it is hidden and the region drops its card edge.
@@ -181,19 +181,19 @@ function SessionScreenContent(props: {
     setStore("timelineScrollbarHidden", false)
   }
   useEffect(() => {
-    if (screen.side.open()) setStore("sideMounted", true)
+    if (screen.side.open) setStore("sideMounted", true)
   }, [])
   const mobileView = attachment.mobile.current
   const mobileEntry = useMemo(() => {
-    const key = mobileView()
+    const key = mobileView
     return key === "session" ? undefined : mobile.find(key)
   }, [])
-  const conversationVisible = useMemo(() => isDesktop() || mobileView() === "session", [])
+  const conversationVisible = useMemo(() => isDesktop || mobileView === "session", [])
 
   // Narrow-screen views that ask to stay mounted once shown, e.g. a terminal that keeps its shell's screen.
   useEffect(() => {
     const entry = mobileEntry
-    if (isDesktop() || !entry?.mobile.cached || store.mobileCached.includes(entry.key)) return
+    if (isDesktop || !entry?.mobile.cached || store.mobileCached.includes(entry.key)) return
     setStore("mobileCached", (keys) => [...keys, entry.key])
   }, [mobileEntry])
   const cachedViews = useMemo(() => store.mobileCached.flatMap((key) => mobile.find(key) ?? []), [])
@@ -211,36 +211,28 @@ function SessionScreenContent(props: {
     focused: composer.focused,
   })
   useUsageExceededDialogs({
-    selection: () => composer.active()?.composer.model.selection,
-    onDone: () => composer.active()?.composer.restoreFocus(),
+    selection: () => composer.active?.composer.model.selection,
+    onDone: () => composer.active?.composer.restoreFocus(),
   })
   const quote = createTimelineQuote({
     root: timeline.scroller,
     sessionKey: session.identity.sessionKey,
-    enabled: () => conversationVisible && composer.quote.available(),
+    enabled: () => conversationVisible && composer.quote.available,
     add: composer.quote.add,
   })
   createTimelineQuoteHighlight({
     root: timeline.scroller,
     source: composer.quote.source,
-    enabled: () => conversationVisible && composer.quote.available(),
+    enabled: () => conversationVisible && composer.quote.available,
   })
-  const sessionErrorFallback = (cause: unknown, reset: () => void) => {
-    useEffect(
-      on(session.identity.sessionKey, reset, {
-        defer: true,
-      }),
-    )
-    return <SessionErrorFallback error={cause} sessionID={session.identity.params.id} />
-  }
   const platform = usePlatform()
-  const [headerGap, setHeaderGap] = createSignal<HTMLElement>()
+  const [headerGap, setHeaderGap] = useState<HTMLElement | undefined>(undefined)
   const registerHeaderGap = (gap: HTMLElement) => {
     setHeaderGap(gap)
     return () => setHeaderGap((current) => (current === gap ? undefined : current))
   }
   const selectedSessionKey = useSelectedSessionKey()
-  const timelineView = createTimelineCache(
+  const timelineView = useTimelineCache(
     session,
     (source, active) => {
       // A cached timeline keeps its own session's latest object while another session is routed.
@@ -257,7 +249,7 @@ function SessionScreenContent(props: {
         <PluginLinks session={own} active={active()}>
           <MessageTimeline
             active={active()}
-            hideHeader={!isDesktop()}
+            hideHeader={!isDesktop}
             registerHeaderGap={registerHeaderGap}
             session={source}
             view={own}
@@ -268,10 +260,10 @@ function SessionScreenContent(props: {
             follow={timeline.follow}
             onUserScroll={timeline.view.markUserScroll}
             onHistoryScroll={timeline.view.onHistoryScroll}
-            centered={screen.centered()}
+            centered={screen.centered}
             reserveReviewToggle={!sideVisible}
             onContentResize={timeline.view.contentResized}
-            bottomInset={timeline.inset()}
+            bottomInset={timeline.inset}
             setVisibleRef={timeline.view.setVisibleRef}
             anchor={timeline.view.anchor}
             setRevealMessage={timeline.view.setRevealMessage}
@@ -286,17 +278,17 @@ function SessionScreenContent(props: {
     },
     // The route view cache swaps the selected session through this signal: a view that is mounted again has
     // to know it stopped being the one on screen, or its landing never re-arms after the DOM moves back in.
-    () => conversationVisible && messagesReady() && selectedSessionKey() === session.identity.sessionKey,
+    () => conversationVisible && messagesReady && selectedSessionKey === session.identity.sessionKey,
     (sessionID) => server.ctx.data.session.message.list(sessionID),
   )
   const mobileTabs = () =>
-    session.identity.sessionKey() && (
+    session.identity.sessionKey && (
       <MobileViewTabs
-        bottom={bottomMobileTabs()}
+        bottom={bottomMobileTabs}
         screen={props.screen}
         views={mobile}
         region={region}
-        current={mobileView()}
+        current={mobileView}
         session={props.view()}
         sidebar={sidebar}
         onSelect={attachment.mobile.select}
@@ -310,9 +302,9 @@ function SessionScreenContent(props: {
         identity={session.layout.tabKey}
       />
       <TimelineQuote controller={quote} />
-      {!isDesktop() && !!session.identity.params.id && !bottomMobileTabs() && mobileTabs()}
+      {!isDesktop && !!session.identity.params.id && !bottomMobileTabs && mobileTabs()}
       {/* Narrow screens hide the timeline header, so the session's location gets its own bar. */}
-      {!isDesktop() && !!session.identity.params.id && mobileView() === "session" && (
+      {!isDesktop && !!session.identity.params.id && mobileView === "session" && (
         <div
           data-slot="session-location-bar"
           className="flex h-9 shrink-0 items-center border-b border-v2-border-border-base px-2"
@@ -336,28 +328,28 @@ function SessionScreenContent(props: {
           throw timeline.resource.error
         })()}
       <div className="relative isolate flex-1 min-h-0 overflow-hidden">
-        {!isDesktop() &&
+        {!isDesktop &&
           session.identity.params.id &&
           cachedViews.map((entry) => (
             <div
               className={clsx("absolute inset-0", {
-                invisible: mobileView() !== entry.key,
+                invisible: mobileView !== entry.key,
               })}
-              inert={mobileView() !== entry.key || undefined}
+              inert={mobileView !== entry.key || undefined}
             >
               <MobilePanel
                 screen={props.screen}
                 entry={entry}
                 view={props.view()}
                 sidebar={sidebar}
-                visible={mobileView() === entry.key}
+                visible={mobileView === entry.key}
                 open={() => region.openFor(entry.plugin)}
               />
             </div>
           ))}
-        {!isDesktop() && mobileEntry?.mobile.cached ? (
+        {!isDesktop && mobileEntry?.mobile.cached ? (
           <></>
-        ) : (!isDesktop() && session.identity.params.id ? mobileEntry : undefined) ? (
+        ) : (!isDesktop && session.identity.params.id ? mobileEntry : undefined) ? (
           (entry) => (
             <MobilePanel
               screen={props.screen}
@@ -369,7 +361,7 @@ function SessionScreenContent(props: {
             />
           )
         ) : session.identity.params.id ? (
-          messagesReady() ? (
+          messagesReady ? (
             timelineView()
           ) : (
             <SessionHistoryLoading />
@@ -381,18 +373,18 @@ function SessionScreenContent(props: {
           stays shallower than the timeline's observed elements, so their resizes from its inset arrive in the same
           ResizeObserver pass. */}
       <div className="relative z-[70] flex h-0 shrink-0 flex-col justify-end">
-        {composer.active() && (
+        {composer.active && (
           <ActiveSessionComposerRegion
             session={session}
             view={props.view}
             screen={props.screen}
-            model={composer.active()}
+            model={composer.active}
             suggestionBoundary={timeline.visible}
             onReveal={timeline.actions.revealPart}
           />
         )}
       </div>
-      {!isDesktop() && !!session.identity.params.id && bottomMobileTabs() && mobileTabs()}
+      {!isDesktop && !!session.identity.params.id && bottomMobileTabs && mobileTabs()}
     </>
   )
   return (
@@ -435,15 +427,15 @@ function SessionScreenContent(props: {
                 selectors in the transcript then restyle every element in it as the side panel starts to close. */}
             <div
               className={clsx({
-                hidden: !screen.panel.resizable() || fullSide,
+                hidden: !screen.panel.resizable || fullSide,
               })}
               onPointerDown={() => screen.size.start()}
             >
               <ResizeHandle
                 direction="horizontal"
-                size={screen.panel.resizedWidth()}
+                size={screen.panel.resizedWidth}
                 min={SESSION_PANEL_WIDTH_MIN}
-                max={screen.panel.max()}
+                max={screen.panel.max}
                 onResize={(width) => {
                   screen.size.touch()
                   screen.panel.resize(width)
@@ -491,14 +483,14 @@ function SessionScreenContent(props: {
         </div>
 
         {/* Hidden rather than unmounted while the user hides it, so its terminals keep their screens. */}
-        {isDesktop() && !!session.identity.params.id && bottomTabs && (
+        {isDesktop && !!session.identity.params.id && bottomTabs && (
           <div
             data-slot="session-bottom-pane"
             className={clsx("relative shrink-0 min-h-0", {
               hidden: !bottomOpen,
             })}
             style={{
-              height: `${session.layout.view().bottom.height()}px`,
+              height: `${session.layout.view().bottom.height}px`,
             }}
           >
             <div onPointerDown={() => screen.size.start()}>
@@ -506,7 +498,7 @@ function SessionScreenContent(props: {
                 className="-top-1"
                 direction="vertical"
                 edge="start"
-                size={session.layout.view().bottom.height()}
+                size={session.layout.view().bottom.height}
                 min={BOTTOM_PANE_HEIGHT_MIN}
                 max={typeof window === "undefined" ? 600 : Math.round(window.innerHeight * 0.7)}
                 onResize={(height) => {
@@ -530,7 +522,7 @@ function SessionScreenContent(props: {
                 sidebar={sidebar}
                 shown={bottomOpen}
                 present={bottomOpen}
-                animate={() => !screen.size.active()}
+                animate={() => !screen.size.active}
                 drag={drag}
                 end={
                   <Tooltip value={language.t("session.panel.bottom.hide")} placement="bottom">

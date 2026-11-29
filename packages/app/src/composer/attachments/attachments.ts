@@ -1,6 +1,5 @@
 /** @jsxImportSource react */
-import { createStore } from "@aicraft/ui/state";
-import { useEffect } from "react"
+import { useEffect, useState } from "react"
 
 import { createBlobReference } from "@/runtime/persistence/drafts"
 import { uuid } from "@aicraft/util/uuid"
@@ -59,11 +58,7 @@ export function createComposerAttachments(
   }
 
   // Uploads this composer started; they finish (or fail) even if the composer unmounts.
-  const [pending, setPending] = createStore<{
-    ids: string[]
-  }>({
-    ids: [],
-  })
+  const [pending, setPending] = useState<string[]>([])
 
   // Media the model reads natively travels inline with the prompt, so its bytes live in the draft
   // store. Everything else, including text, reaches the model as a path on the server that its
@@ -148,7 +143,7 @@ export function createComposerAttachments(
     destination: AttachmentDestination,
   ) => {
     const id = uuid()
-    setPending("ids", (ids) => [...ids, id])
+    setPending((ids) => [...ids, id])
     const path = await uploads
       .track(
         {
@@ -163,7 +158,7 @@ export function createComposerAttachments(
         // `uploads` keeps the failed row with its reason, so the upload error has its own line.
         return undefined
       })
-      .finally(() => setPending("ids", (ids) => ids.filter((item) => item !== id)))
+      .finally(() => setPending((ids) => ids.filter((item) => item !== id)))
     if (path)
       addPath(target, {
         filename: file.name,
@@ -184,7 +179,7 @@ export function createComposerAttachments(
         input.onError(error)
         return false
       })
-  const handlePaste = async (event: ClipboardEvent) => {
+  const handlePaste = async (event: React.ClipboardEvent<HTMLElement>) => {
     const clipboardData = event.clipboardData
     if (!clipboardData) return
     const target = capture()
@@ -234,7 +229,7 @@ export function createComposerAttachments(
     if (typeof document.execCommand === "function" && document.execCommand("insertText", false, text)) return
     put()
   }
-  const handleDrop = async (event: DragEvent) => {
+  const handleDrop = async (event: React.DragEvent<HTMLElement>) => {
     if (input.isDialogActive()) return
     event.preventDefault()
     clearDrag()
@@ -260,25 +255,38 @@ export function createComposerAttachments(
       useEffect(() => {
         return cancel
       }, [])
-    makeEventListener(document, "dragover", (event) => {
+    const onDragOver = (event: globalThis.DragEvent) => {
       if (input.isDialogActive()) return
       event.preventDefault()
       input.setDraggingType(dragType(event.dataTransfer))
-    })
-    makeEventListener(document, "dragleave", (event) => {
+    }
+    const onDragLeave = (event: globalThis.DragEvent) => {
       if (!input.isDialogActive() && !event.relatedTarget) clearDrag()
-    })
-    makeEventListener(document, "keydown", (event) => {
+    }
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
       if (event.key === "Escape") clearDrag()
-    })
-    makeEventListener(document, "drop", handleDrop)
+    }
+    const onDrop = (event: globalThis.DragEvent) => {
+      if (!input.isDialogActive()) clearDrag()
+    }
+    document.addEventListener("dragover", onDragOver)
+    document.addEventListener("dragleave", onDragLeave)
+    document.addEventListener("keydown", onKeyDown)
+    document.addEventListener("drop", onDrop)
+    return () => {
+      document.removeEventListener("dragover", onDragOver)
+      document.removeEventListener("dragleave", onDragLeave)
+      document.removeEventListener("keydown", onKeyDown)
+      document.removeEventListener("drop", onDrop)
+      cancel?.()
+    }
   }, [])
   return {
     addAttachments,
     handlePaste,
     handleDrop,
     /** Uploads still in flight for this composer; sending waits for them. */
-    pending: () => uploads.items().filter((item) => pending.ids.includes(item.id)),
+    pending: () => uploads.items().filter((item) => pending.includes(item.id)),
     cancel(id: string) {
       uploads
         .items()

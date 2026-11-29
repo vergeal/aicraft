@@ -213,14 +213,14 @@ export const SettingsProviders: Component<{
   const connect = (provider?: string) => {
     // The list stays as it was while the dialog connects, so a new sign-in that briefly drops the
     // Console workspace providers from the catalog can't flash rows behind the dialog.
-    setState(d) => ({ ...d, held: available });
+    setState((d) => ({ ...d, held: available }));
     providerConnect.select(provider);
     void dialog.show(() => <DialogConnectProvider directory={props.directory} defaultLocation={props.directory === undefined} controller={providerConnect} onConnected={providerID => dispatch({
       type: "provider.reconnected",
       providerID
     })} />, () => void accountActions.refresh().catch(() => undefined).finally(() => {
       void credentials.refetch();
-      setState(d) => ({ ...d, held: undefined });
+      setState((d) => ({ ...d, held: undefined }));
     }));
   };
 
@@ -314,15 +314,15 @@ export const SettingsProviders: Component<{
 
   // Adding and editing a custom provider is a page, not a dialog: the form owns more fields than a sheet may hold.
   const openEditor = (provider?: CustomProvider) => {
-    setState(d) => ({ ...d, editor: provider ? {
+    setState((d) => ({ ...d, editor: provider ? {
       mode: "edit",
       id: provider.id
     } : {
       mode: "create"
-    } });
+    } }));
   };
   const closeEditor = () => {
-    setState(d) => ({ ...d, editor: undefined });
+    setState((d) => ({ ...d, editor: undefined }));
     void config.refetch();
   };
   const editingProvider = useMemo(() => {
@@ -332,11 +332,11 @@ export const SettingsProviders: Component<{
 
   // A provider deleted elsewhere — from another window, or by editing the configuration file — takes its page with it.
   useEffect(() => {
-    if (state.editor?.mode === "edit" && editingProvider === undefined) setState(d) => ({ ...d, editor: undefined });
+    if (state.editor?.mode === "edit" && editingProvider === undefined) setState((d) => ({ ...d, editor: undefined }));
   }, [editingProvider]);
   const deleteCustom = (provider: CustomProvider) => {
-    setState(d) => ({ ...d, held: available });
-    void dialog.show(() => <DialogDeleteCustomProvider directory={props.directory} providerID={provider.id} name={provider.name} models={provider.models.length} accounts={providerAccountList(provider)?.items.length ?? 0} onDeleted={() => void config.refetch()} />, () => setState(d) => ({ ...d, held: undefined }));
+    setState((d) => ({ ...d, held: available }));
+    void dialog.show(() => <DialogDeleteCustomProvider directory={props.directory} providerID={provider.id} name={provider.name} models={provider.models.length} accounts={providerAccountList(provider)?.items.length ?? 0} onDeleted={() => void config.refetch()} />, () => setState((d) => ({ ...d, held: undefined })));
   };
 
   // Connection state comes from the integration list like the TUI: credential
@@ -380,19 +380,19 @@ export const SettingsProviders: Component<{
   const requestDisconnect = (item: ProviderItem, name: string) => {
     const group = consoleGroup;
     const providerIDs = group?.root.id === item.id ? group.providers.map(provider => provider.id) : [item.id];
-    setState(d) => ({ ...d, confirming: {
+    setState((d) => ({ ...d, confirming: {
       kind: "disconnect",
       providerID: item.id,
       integrationID: item.integrationID ?? item.id,
       providerIDs,
       providerName: name
-    } });
+    } }));
   };
-  const cancelRemoval = () => setState(d) => ({ ...d, confirming: undefined });
+  const cancelRemoval = () => setState((d) => ({ ...d, confirming: undefined }));
   const confirmRemoval = () => {
     const pending = state.confirming;
     if (!pending) return;
-    setState(d) => ({ ...d, confirming: undefined });
+    setState((d) => ({ ...d, confirming: undefined }));
     dispatch({
       type: "disconnect.requested",
       providerIDs: [...pending.providerIDs],
@@ -418,7 +418,7 @@ export const SettingsProviders: Component<{
                 <span className="settings-provider-name truncate">{language.t("provider.connect.aicraft.name")}</span>
                 <Badge>{managedGroup().workspace}</Badge>
               </div>
-              {managedGroup().providers.length > 1 && <button type="button" className="settings-provider-console-toggle" aria-expanded={state.consoleExpanded} onClick={() => setState(d) => ({ ...d, consoleExpanded: !d.consoleExpanded })}>
+              {managedGroup().providers.length > 1 && <button type="button" className="settings-provider-console-toggle" aria-expanded={state.consoleExpanded} onClick={() => setState((d) => ({ ...d, consoleExpanded: !d.consoleExpanded }))}>
                   <span>
                     {language.plural("settings.providers.console.available", managedGroup().providers.length, {
                   count: managedGroup().providers.length

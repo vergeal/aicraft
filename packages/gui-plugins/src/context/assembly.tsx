@@ -589,9 +589,12 @@ export default function ContextAssembly(props: { session: MountedSession }) {
   // tiles are laid out in pixels, and a stale width would leave gaps or overflow.
   const [map, setMap] = useState<HTMLDivElement | null>(null)
   const [mapWidth, setMapWidth] = useState(0)
-  useResizeObserver(map, () => {
-    if (map) setMapWidth(map.clientWidth)
-  })
+  useResizeObserver(
+    () => [map],
+    () => {
+      if (map) setMapWidth(map.clientWidth)
+    },
+  )
 
   /**
    * The treemap's tiles, laid out in the panel's current width. A layer with no bytes gets no tile: it

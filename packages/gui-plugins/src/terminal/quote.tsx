@@ -1,4 +1,5 @@
 import { useState, useEffect, MouseEvent } from "react"
+import { useResizeObserver } from "@aicraft/ui/react"
 import { produce } from "immer"
 import { createPortal } from "react-dom"
 import { Button } from "@aicraft/ui/button"
@@ -64,7 +65,7 @@ export function TerminalQuote(props: {
       height: 0,
     },
   }))
-  let element: HTMLElement | undefined
+  const [element, setElement] = useState<HTMLDivElement | null>(null)
   let timer: ReturnType<typeof setTimeout> | undefined
   let frame: number | undefined
   let pointer = false
@@ -138,7 +139,22 @@ export function TerminalQuote(props: {
   }
 
   // A cached tab can regain its DOM size after visibility changes without changing the terminal's grid.
-  createResizeObserver(() => props.container, schedulePlace)
+  useResizeObserver(() => [props.container], schedulePlace)
+  // The quote's own box follows the text it carries.
+  useResizeObserver(
+    () => [element],
+    () => {
+      if (!element) return
+      setState((state) =>
+        produce(state, (draft) => {
+          draft.size = {
+            width: element.offsetWidth,
+            height: element.offsetHeight,
+          }
+        }),
+      )
+    },
+  )
   const inside = (target: EventTarget | null) => target instanceof Node && !!element?.contains(target)
 
   // ghostty-web announces a finished selection but clears one without an event, on a press or while typing.
@@ -156,7 +172,7 @@ export function TerminalQuote(props: {
     }),
   ]
   useEffect(() => {
-    const listener = (event) => {
+    const listener = (event: Event) => {
       if (inside(event.target)) return
       pointer = true
       close()
@@ -187,7 +203,8 @@ export function TerminalQuote(props: {
     }
   }, [])
   useEffect(() => {
-    const listener = (event) => {
+    const listener = (event: Event) => {
+      if (!(event instanceof KeyboardEvent)) return
       if (event.metaKey || event.ctrlKey || ["Shift", "Control", "Alt", "Meta"].includes(event.key)) return
       close()
     }
@@ -263,38 +280,22 @@ export function TerminalQuote(props: {
       left: Math.min(Math.max(center, bounds.left + GAP), bounds.right - size.width - GAP),
     }
   }
+  const box = state.text !== undefined && props.target.available() ? position() : false
   return (
     state.text !== undefined &&
     props.target.available() &&
-    position() &&
+    box &&
     createPortal(
       <div
-        ref={(value) => {
-          element = value
-          createResizeObserver(value, () =>
-            setState((state) =>
-              produce(state, (draft) => {
-                draft.size = {
-                  width: value.offsetWidth,
-                  height: value.offsetHeight,
-                }
-              }),
-            ),
-          )
-          useEffect(() => {
-            return () => {
-              element = undefined
-            }
-          }, [])
-        }}
+        ref={setElement}
         data-component="terminal-quote"
         data-prevent-autofocus
         role="toolbar"
         aria-label={plugin.t("quote.actions")}
         className="fixed z-50 flex items-center gap-0.5 rounded-[8px] p-0.5 shadow-[var(--v2-elevation-raised)]"
         style={{
-          top: `${(state.text !== undefined && props.target.available() && position()).top}px`,
-          left: `${(state.text !== undefined && props.target.available() && position()).left}px`,
+          top: `${box.top}px`,
+          left: `${box.left}px`,
           visibility: state.size.height === 0 ? "hidden" : undefined,
         }}
         onMouseDown={(event) => event.preventDefault()}

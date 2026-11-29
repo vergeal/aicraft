@@ -282,9 +282,12 @@ function Sparkline(props: { rates: readonly number[]; baseline: number | undefin
   // The stats tile is a grid cell, so the line follows the cell's real width instead of a fixed 120px.
   const [plot, setPlot] = useState<HTMLDivElement | null>(null)
   const [width, setWidth] = useState(120)
-  useResizeObserver(plot, () => {
-    if (plot) setWidth(plot.clientWidth)
-  })
+  useResizeObserver(
+    () => [plot],
+    () => {
+      if (plot) setWidth(plot.clientWidth)
+    },
+  )
   const geometry = useMemo(() => {
     const rates = props.rates
     if (rates.length < 2) return
@@ -460,9 +463,12 @@ export default function SessionContextTab(props: { session: MountedSession }) {
   // fixed template that clips every token count once the panel narrows.
   const [callTable, setCallTable] = useState<HTMLDivElement | null>(null)
   const [callWidth, setCallWidth] = useState(0)
-  useResizeObserver(callTable, () => {
-    if (callTable) setCallWidth(callTable.clientWidth)
-  })
+  useResizeObserver(
+    () => [callTable],
+    () => {
+      if (callTable) setCallWidth(callTable.clientWidth)
+    },
+  )
   const callLayout = callColumnsAt(callWidth)
   const callAmount = useMemo(() => createCostAmount(i18n.locale()), [])
 

@@ -367,16 +367,19 @@ function ImageStage(
     const rect = stage.getBoundingClientRect()
     zoomAt(view.zoom * factor, rect.left + rect.width / 2, rect.top + rect.height / 2)
   }
-  useResizeObserver(stage, () => {
-    if (!stage) return
-    setView((previous) => ({
-      ...previous,
-      width: stage.clientWidth,
-      height: stage.clientHeight,
-      x: x(),
-      y: y(),
-    }))
-  })
+  useResizeObserver(
+    () => [stage],
+    () => {
+      if (!stage) return
+      setView((previous) => ({
+        ...previous,
+        width: stage.clientWidth,
+        height: stage.clientHeight,
+        x: x(),
+        y: y(),
+      }))
+    },
+  )
   return (
     <div
       ref={setStage}
@@ -533,7 +536,10 @@ function ArtifactVideo(props: MediaProps) {
       ready: true,
     })
   }
-  useResizeObserver([stage, video], () => measure())
+  useResizeObserver(
+    () => [stage, video],
+    () => measure(),
+  )
   const controlsVisible = () => !open && (paused || active)
   return (
     <div
@@ -738,14 +744,17 @@ function ArtifactMermaid(props: { text: string; cacheKey?: string }) {
     width: 0,
   }))
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
-  useResizeObserver(scroller, () => {
-    if (!scroller) return
-    setView((view) =>
-      produce(view, (draft) => {
-        draft.width = scroller.clientWidth
-      }),
-    )
-  })
+  useResizeObserver(
+    () => [scroller],
+    () => {
+      if (!scroller) return
+      setView((view) =>
+        produce(view, (draft) => {
+          draft.width = scroller.clientWidth
+        }),
+      )
+    },
+  )
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <div ref={setScroller} className="min-h-0 flex-1 overflow-auto" data-scrollable>

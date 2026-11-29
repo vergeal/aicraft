@@ -65,18 +65,17 @@ export function DialogBetaNotes(props: {
     top: 0,
     bottom: 0,
   })
-  let list!: HTMLDivElement
+  const [list, setList] = useState<HTMLDivElement | null>(null)
 
   // The edges feather by as much as there is left to scroll, so they appear and leave without a jump.
-  const measure = () =>
+  const measure = () => {
+    if (!list) return
     setFade({
       top: Math.min(FADE, list.scrollTop),
       bottom: Math.min(FADE, list.scrollHeight - list.clientHeight - list.scrollTop),
     })
-  useEffect(() => {
-    measure()
-    createResizeObserver(list, measure)
-  }, [])
+  }
+  useResizeObserver(() => [list], measure)
   return (
     <Dialog fit containerClass="w-[min(calc(100vw-32px),520px)]!">
       <DialogHeader>
@@ -90,7 +89,7 @@ export function DialogBetaNotes(props: {
       <DialogBody className="min-h-0">
         <div
           ref={(el) => {
-            if (el) list = el
+            setList(el)
           }}
           className="flex max-h-[min(calc(100vh-220px),440px)] flex-col gap-6 overflow-y-auto px-4 pb-2"
           style={{

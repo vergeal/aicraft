@@ -210,15 +210,18 @@ export default function SessionBrowserPane(props: {
   const [input, setInput] = useState<HTMLInputElement | null>(null)
   const [editor, setEditor] = useState<HTMLDivElement | null>(null)
   // The comment editor floats above the picked element; its height fixes the room the popover needs.
-  useResizeObserver(editor, () => {
-    if (!editor) return
-    setStore((previous) =>
-      produce(previous, (draft) => {
-        draft.editorHeight = Math.ceil(editor.offsetHeight)
-        draft.editorInitialHeight = previous.editorInitialHeight || Math.ceil(editor.offsetHeight)
-      }),
-    )
-  })
+  useResizeObserver(
+    () => [editor],
+    () => {
+      if (!editor) return
+      setStore((previous) =>
+        produce(previous, (draft) => {
+          draft.editorHeight = Math.ceil(editor.offsetHeight)
+          draft.editorInitialHeight = previous.editorInitialHeight || Math.ceil(editor.offsetHeight)
+        }),
+      )
+    },
+  )
   const error = () => {
     const value = props.model.error(props.session)
     if (value === "browser.pane.replaced") return plugin.t("replaced")
@@ -639,17 +642,20 @@ export default function SessionBrowserPane(props: {
         capture: true,
       })
   }, [store.picking])
-  useResizeObserver(box, () => {
-    if (!box) return
-    setStore((store) =>
-      produce(store, (draft) => {
-        draft.size = {
-          width: box.clientWidth,
-          height: box.clientHeight,
-        }
-      }),
-    )
-  })
+  useResizeObserver(
+    () => [box],
+    () => {
+      if (!box) return
+      setStore((store) =>
+        produce(store, (draft) => {
+          draft.size = {
+            width: box.clientWidth,
+            height: box.clientHeight,
+          }
+        }),
+      )
+    },
+  )
 
   // A restored tab has no page until the pane first shows it.
   useKeyed(

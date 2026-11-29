@@ -41,9 +41,12 @@ export function CompactionChart(props: {
   // scale, which centers and letterboxes the line once the panel is wider or narrower than the fallback.
   const [plot, setPlot] = useState<HTMLDivElement | null>(null)
   const [width, setWidth] = useState(INITIAL_WIDTH)
-  useResizeObserver(plot, () => {
-    if (plot) setWidth(plot.clientWidth)
-  })
+  useResizeObserver(
+    () => [plot],
+    () => {
+      if (plot) setWidth(plot.clientWidth)
+    },
+  )
 
   // The same model resolution as the occupancy bar: the catalog entry of the last reported model.
   const limit = useMemo(() => {

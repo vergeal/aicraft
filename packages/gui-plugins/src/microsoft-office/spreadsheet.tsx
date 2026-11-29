@@ -681,7 +681,7 @@ function SpreadsheetGrid(props: {
   useEffect(() => {
     return () => cancelAnimationFrame(frame)
   }, [])
-  useResizeObserver(scroller, schedule)
+  useResizeObserver(() => [scroller], schedule)
 
   // Syncs with the display's pixel ratio, which changes at the same CSS size when the window moves to another screen. A
   // media query matches one ratio, so each new ratio arms a new one.

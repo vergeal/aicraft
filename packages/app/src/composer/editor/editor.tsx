@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { createPortal } from "react-dom";
 import { clsx } from "clsx";
-import { Suspense, lazy, useEffect, useId, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useId, useMemo, useState, type CSSProperties, type ReactElement } from "react";
 import { useMediaQuery, useResizeObserver } from "@aicraft/ui/react";
 
 import { FileIcon } from "@aicraft/ui/file-icon";
@@ -59,7 +59,7 @@ export type ComposerEditorProps = {
   borderUnderlay?: boolean;
   class?: string;
   /** Rendered with the variant control, so the model chip can show and change the effort too. */
-  modelControl?: (variant: ComposerSelectControl | undefined) => JSX.Element;
+  modelControl?: (variant: ComposerSelectControl | undefined) => ReactElement;
   modelControlsVisible?: boolean;
   attachKeybind?: string[];
   attachShortcut?: string;
@@ -254,12 +254,14 @@ export function ComposerEditor(props: ComposerEditorProps) {
       event.preventDefault();
       if (!props.disabled) props.controller.submit();
     }} onDragEnter={props.controller.onDragEnter} onDragOver={props.controller.onDragOver} onDrop={props.controller.onDrop}>
-        <div ref={content} data-slot="composer-content" data-history-preview={historyHeight !== undefined ? "" : undefined} data-scrollable className={clsx("min-h-0", {
+        <div ref={(element) => {
+          content = element ?? undefined
+        }} data-slot="composer-content" data-history-preview={historyHeight !== undefined ? "" : undefined} data-scrollable className={clsx("min-h-0", {
         "flex-1 overflow-y-auto no-scrollbar": historyHeight !== undefined
       })} style={{
         "--composer-fade-bottom": `${fadeBottom}px`,
-        "--composer-fade-top": `${fadeTop}px`
-      }} onScroll={updateScroll}>
+        "--composer-fade-top": `${fadeTop}px`,
+      } as CSSProperties} onScroll={updateScroll}>
           {/* Nothing is measured or written here: the card is exactly as tall as the draft it holds, so the text
               and the card cannot end up a frame apart. A height written from JS always trails the content it was
               measured from — measured in the layout pass that already moved, then tweened toward a value the
@@ -278,24 +280,28 @@ export function ComposerEditor(props: ComposerEditorProps) {
 
             <div data-component="composer-scroll" data-scrollable className={clsx("relative overflow-y-auto", {
             "max-h-[var(--composer-text-max-height)]": historyHeight === undefined
-          })} onScroll={updateScroll} ref={viewport}>
-              <div ref={element => {
-              editor = element;
-              props.controller.setEditor(element);
-              decoration?.dispose();
-              decoration = createCodeDecoration(element);
-            }} data-component="composer-editor" data-lines="single" role="textbox" aria-multiline="true" aria-label={i18n.t("ui.promptInput.label")} aria-controls={state.popover.type === "history" ? suggestionsID : undefined} dir={state.mode === "normal" ? "auto" : "ltr"} contentEditable={!props.disabled && !props.readOnly} autocapitalize={state.mode === "normal" ? "sentences" : "off"} autocorrect={state.mode === "normal" ? "on" : "off"} enterkeyhint={touch() ? "enter" : undefined} spellCheck={state.mode === "normal"}
-            // @ts-expect-error
+          })} onScroll={updateScroll} ref={(element) => {
+          viewport = element ?? undefined
+        }}>
+              <div
+                ref={(element) => {
+                  editor = element ?? undefined
+                  if (!element) return
+                  props.controller.setEditor(element)
+                  decoration?.dispose()
+                  decoration = createCodeDecoration(element)
+                }}
+                data-component="composer-editor" data-lines="single" role="textbox" aria-multiline="true" aria-label={i18n.t("ui.promptInput.label")} aria-controls={state.popover.type === "history" ? suggestionsID : undefined} dir={state.mode === "normal" ? "auto" : "ltr"} contentEditable={!props.disabled && !props.readOnly} autoCapitalize={state.mode === "normal" ? "sentences" : "off"} autoCorrect={state.mode === "normal" ? "on" : "off"} enterKeyHint={touch ? "enter" : undefined} spellCheck={state.mode === "normal"}
             autoComplete="off" className={clsx("relative z-10 block w-full whitespace-pre-wrap bg-transparent ps-5 pe-[var(--composer-scroll-end)] pt-2.5 pb-1 text-[15px] font-[400] leading-[22px] text-v2-text-text-base focus:outline-none [&_[data-mention=file]]:text-syntax-property [&_[data-mention=agent]]:text-syntax-type [&_[data-mention=reference]]:text-syntax-primitive [&_[data-mention=skill]]:text-syntax-constant", {
               "font-mono! tracking-[-0.04px]": state.mode === "shell",
               "opacity-50": props.disabled
             })} style={{
-              "unicode-bidi": state.mode === "normal" ? "plaintext" : undefined,
-              "text-align": "start"
+              unicodeBidi: state.mode === "normal" ? "plaintext" : undefined,
+              textAlign: "start"
             }} onInput={event => {
               const element = event.currentTarget;
               setEmpty(!element.textContent);
-              if (event instanceof InputEvent && event.isComposing) return;
+              if (event.nativeEvent instanceof InputEvent && event.nativeEvent.isComposing) return;
               sync(element, composerCursor(element));
               keepCaretInView();
             }}
@@ -310,12 +316,12 @@ export function ComposerEditor(props: ComposerEditorProps) {
               // also reports Shift on Return whenever autocapitalization arms it, which used to flip Return
               // between sending and a newline. Only a hardware keyboard (an iPad's) has Cmd or Ctrl, and
               // Cmd+Return sends there.
-              if (touch() && event.key === "Enter" && !event.metaKey && !event.ctrlKey) return;
+              if (touch && event.key === "Enter" && !event.metaKey && !event.ctrlKey) return;
 
               // Capture the opening footprint before the controller applies its first history preview.
               const height = state.popover.type === "closed" && event.shiftKey && event.key === "ArrowUp" ? composer?.getBoundingClientRect().height : undefined;
               if (!view.draftOnly && props.controller.onKeyDown(event)) {
-                if (height !== undefined && state.popover.type === "history") setHistoryLayout("height", height);
+                if (height !== undefined && state.popover.type === "history") setHistoryHeight(height);
                 return;
               }
 
@@ -328,7 +334,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
 
               // Committing a fence line is when a lone opening run becomes a whole block: expanding on the
               // third tick swallowed a language tag and split a longer nested run.
-              if (event.key === "Enter" && event.shiftKey && !event.isComposing && event.keyCode !== 229) {
+              if (event.key === "Enter" && event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) {
                 const completed = completeCodeFence(event.currentTarget);
                 if (completed !== undefined) {
                   event.preventDefault();
@@ -340,11 +346,11 @@ export function ComposerEditor(props: ComposerEditorProps) {
 
               // Safari delivers the Enter that confirms an IME candidate after compositionend, so only its
               // keyCode 229 shows it belongs to the composition.
-              if (event.key === "Enter" && !event.shiftKey && !event.isComposing && event.keyCode !== 229) {
+              if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) {
                 event.preventDefault();
                 if (event.repeat) return;
                 // On touch, Cmd+Return is the touch bar's primary action, since plain Return cannot send.
-                props.controller.submit(mod && !event.altKey && !touch() ? {
+                props.controller.submit(mod && !event.altKey && !touch ? {
                   alternate: true
                 } : undefined);
               }
@@ -387,8 +393,8 @@ export function ComposerEditor(props: ComposerEditorProps) {
               {empty && <div data-slot="composer-placeholder" dir={state.mode === "normal" ? "auto" : "ltr"} className={clsx("pointer-events-none absolute inset-x-0 top-0 ps-5 pe-[var(--composer-scroll-end)] pt-2.5 text-[15px] font-[400] leading-[22px] text-v2-text-text-muted", {
               "font-mono! tracking-[-0.04px]": state.mode === "shell"
             })} style={{
-              "unicode-bidi": state.mode === "normal" ? "plaintext" : undefined,
-              "text-align": "start"
+              unicodeBidi: state.mode === "normal" ? "plaintext" : undefined,
+              textAlign: "start"
             }}>
                   {view.placeholder?.() ?? (state.mode === "shell" ? i18n.t("ui.promptInput.placeholder.shell") : i18n.t("ui.promptInput.placeholder.normal", {
                 slash: "/",
@@ -400,13 +406,13 @@ export function ComposerEditor(props: ComposerEditorProps) {
         </div>
 
         <div data-slot="composer-toolbar" className={clsx("flex h-[44px] shrink-0 items-center px-[13px] pb-0.5", {
-        hidden: touch() && state.mode === "shell"
+        hidden: touch && state.mode === "shell"
       })}>
-          {!touch() && <div className="flex shrink-0 items-center" aria-hidden={state.mode === "shell"} inert={state.mode === "shell" ? true : undefined} style={buttons}>
+          {!touch && <div className="flex shrink-0 items-center" aria-hidden={state.mode === "shell"} inert={state.mode === "shell" ? true : undefined} style={buttons}>
               <ComposerEditorAddMenu disabled={view.draftOnly || state.mode === "shell"} title={i18n.t("ui.promptInput.add")} keybind={props.attachKeybind ?? ["Mod", "U"]} attachLabel={i18n.t("ui.promptInput.attachments")} attachShortcut={props.attachShortcut ?? "Mod+U"} commandsLabel={i18n.t("ui.promptInput.commands")} contextLabel={i18n.t("ui.promptInput.context")} shellLabel={i18n.t("ui.promptInput.shell")} onAttach={props.controller.attach} onCommands={props.controller.openCommands} onContext={props.controller.openContext} onShell={props.controller.openShell} />
             </div>}
           <div ref={(el) => { if (el) controlsViewport = el }} data-slot="composer-controls" data-overflow-start={overflow.start} data-overflow-end={overflow.end} className={clsx("h-full min-w-0 flex-1 overflow-x-auto overscroll-x-contain no-scrollbar", {
-          "ms-1 me-3": !touch()
+          "ms-1 me-3": !touch
         })} onScroll={updateOverflow}
         // Chromium leaves a partly visible control where it is when it takes focus, cut off by the edge.
         onFocusIn={() => document.activeElement?.scrollIntoView({
@@ -416,10 +422,10 @@ export function ComposerEditor(props: ComposerEditorProps) {
             <div ref={(el) => { if (el) controlsContent = el }} className="flex h-full w-max min-w-full items-center gap-0.5">
               {view.agent && <ComposerEditorConfiguredSelect fitMenuToOptions title={i18n.t("ui.promptInput.chooseAgent")} keybind={["Mod", "."]} control={view.agent} />}
               {/* The model chip owns the variant on desktop; touch layouts get the slider here. */}
-              {mobile() && view.variant && view.variant.options().length > 1 && <ComposerEditorConfiguredSelect mobileDrawer title={i18n.t("ui.promptInput.chooseVariant")} keybind={["Shift", "Mod", "D"]} control={view.variant} />}
+              {mobile && view.variant && view.variant.options().length > 1 && <ComposerEditorConfiguredSelect mobileDrawer title={i18n.t("ui.promptInput.chooseVariant")} keybind={["Shift", "Mod", "D"]} control={view.variant} />}
             </div>
           </div>
-          {!touch() && <div data-slot="composer-actions" className="flex shrink-0 items-center">
+          {!touch && <div data-slot="composer-actions" className="flex shrink-0 items-center">
               {(SHOW_REASONING_REPLAY ? view.reasoningReplay : undefined) && <Tooltip value={i18n.t("ui.promptInput.replayReasoning")} placement="top">
                     <IconButton data-action="composer-replay-reasoning" aria-pressed={(SHOW_REASONING_REPLAY ? view.reasoningReplay : undefined).on()} aria-label={i18n.t("ui.promptInput.replayReasoning")} className="me-1" icon={<Icon name="outline-brain" />} onClick={() => (SHOW_REASONING_REPLAY ? view.reasoningReplay : undefined).toggle()} />
                   </Tooltip>}
@@ -439,7 +445,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
             </div>}
         </div>
       </form>
-      {touch() && (dock ? createPortal(<ComposerEditorTouchBar controller={props.controller} docked />, dock) : <ComposerEditorTouchBar controller={props.controller} />)}
+      {touch && (dock ? createPortal(<ComposerEditorTouchBar controller={props.controller} docked />, dock) : <ComposerEditorTouchBar controller={props.controller} />)}
     </div>;
 }
 const mentionParts = new WeakMap<HTMLElement, Exclude<ComposerPrompt[number], ComposerAttachment | {
@@ -927,18 +933,18 @@ function ComposerEditorSelect(props: {
     props.onOpenChange?.(open);
   };
   useEffect(() => {
-    if (!mobile() && store.open) setOpen(false);
+    if (!mobile && store.open) setOpen(false);
   }, []);
   const selected = () => props.options.find(option => option.id === props.current);
   const content = () => <>
       {props.currentIcon ?? (selected()?.icon && <Icon name={selected()?.icon} className="shrink-0 opacity-60" />)}
       <span className="truncate capitalize leading-5">{selected()?.label ?? props.current}</span>
     </>;
-  return <Tooltip inactive={props.mobileDrawer && mobile()} placement="top" value={<>
+  return <Tooltip inactive={props.mobileDrawer && mobile} placement="top" value={<>
           {props.title}
           <Keybind keys={props.keybind ?? []} variant="neutral" />
         </>}>
-      {props.mobileDrawer && mobile() ? <><Button ref={(element: HTMLButtonElement) => {
+      {props.mobileDrawer && mobile ? <><Button ref={(element: HTMLButtonElement) => {
         trigger = element;
       }} variant="ghost-muted" size="normal" className={`max-w-[220px] justify-start ![font-weight: 400] ${props.class ?? ""}`} aria-label={props.title} aria-haspopup="dialog" aria-expanded={store.open} onClick={() => setOpen(true)}>
           {content()}
@@ -1036,7 +1042,9 @@ function ComposerEditorPopover(props: {
   };
   useEffect(() => resize(boundary()?.clientHeight ?? COMPOSER_SUGGESTION_MAX_HEIGHT * 2), []);
   createResizeObserver(boundary, rect => resize(rect.height));
-  return <div ref={container} data-component="composer-suggestions" className={clsx("composer-overlay-surface absolute inset-x-0 -top-2 z-40 flex -translate-y-full scroll-pb-[18px] flex-col p-1 no-scrollbar", {
+  return <div ref={(element) => {
+          container = element ?? undefined
+        }} data-component="composer-suggestions" className={clsx("composer-overlay-surface absolute inset-x-0 -top-2 z-40 flex -translate-y-full scroll-pb-[18px] flex-col p-1 no-scrollbar", {
     "overflow-y-auto": !props.history,
     "overflow-hidden": !!props.history,
     "transition-[height] duration-[200ms] ease-[cubic-bezier(0.645,0.045,0.355,1)] motion-reduce:transition-none": !props.history
@@ -1055,7 +1063,9 @@ function ComposerEditorPopover(props: {
         {props.history && <>{props.search && <div className="flex h-[30px] shrink-0 items-center px-2">
                 <input ref={element => requestAnimationFrame(() => element.isConnected && element.focus())} value={props.search.value} aria-label={props.search.label} placeholder={props.search.placeholder} autoComplete="off" spellCheck={false} className="w-full bg-transparent text-[13px] leading-5 text-v2-text-text-base outline-none placeholder:text-v2-text-text-faint" role="combobox" aria-expanded="true" aria-autocomplete="list" aria-controls={listID} aria-activedescendant={props.activeID ? `${listID}-${props.activeID}` : undefined} onInput={event => props.search.onValueChange(event.currentTarget.value)} onKeyDown={event => props.search.onKeyDown(event)} onMouseDown={event => event.stopPropagation()} />
               </div>}<MenuScroll className="min-h-0 flex-1">
-            <div ref={element => historyList = element} id={listID} role="listbox" aria-label={i18n.t("ui.promptInput.history")} className="palette-menu-list flex flex-col">
+            <div ref={(element) => {
+          historyList = element ?? undefined
+        }} id={listID} role="listbox" aria-label={i18n.t("ui.promptInput.history")} className="palette-menu-list flex flex-col">
               <SelectionIndicator container={() => historyList} selector={'[data-suggestion-id][data-active]'} attribute="data-active" />
               {props.items.length ? props.items.map(item => <button id={`${listID}-${item.id}`} type="button" role="option" aria-selected={props.activeID === item.id} tabIndex={-1} data-suggestion-id={item.id} data-active={props.activeID === item.id ? "" : undefined} className="palette-menu-row" data-size="compact" onPointerMove={event => {
               if (event.movementX || event.movementY) props.onActiveChange(item);
@@ -1074,7 +1084,9 @@ function ComposerEditorPopover(props: {
           </MenuScroll></>}
         {!props.history && <>{props.search && <div className="flex h-[30px] shrink-0 items-center px-2">
                 <input ref={element => requestAnimationFrame(() => element.focus())} value={props.search.value} aria-label={props.search.label} placeholder={props.search.placeholder} className="w-full bg-transparent text-[13px] leading-5 text-v2-text-text-base outline-none placeholder:text-v2-text-text-faint" onInput={event => props.search.onValueChange(event.currentTarget.value)} onKeyDown={event => props.search.onKeyDown(event)} onMouseDown={event => event.stopPropagation()} />
-              </div>}{props.items.length > 0 ? <div ref={element => list = element} className="relative flex flex-col">
+              </div>}{props.items.length > 0 ? <div ref={(element) => {
+          list = element ?? undefined
+        }} className="relative flex flex-col">
               <SelectionIndicator container={() => list} selector={'[data-suggestion-id][data-active]'} attribute="data-active" />
               {props.items.map(item => <button type="button" data-suggestion-id={item.id} data-active={props.activeID === item.id ? "" : undefined} className="flex h-[30px] w-full shrink-0 items-center gap-2 rounded-lg px-2 text-start text-[13px] leading-5" onPointerMove={event => {
             if (event.movementX || event.movementY) props.onActiveChange(item);

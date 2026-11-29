@@ -1,7 +1,6 @@
 /** @jsxImportSource react */
 import { showToast } from "@aicraft/ui/toast"
 import { JSX, Suspense, lazy, useMemo, useEffect } from "react"
-import { createRoot } from "@aicraft/ui/react"
 import { Command, useKeyed, MenuItem, Server, Style, type ServerEntry, type Plugin } from "@aicraft/aix/gui"
 import { onIdle } from "@aicraft/aix/gui/builtin"
 import { Ssh, type SshItem } from "./contract"
@@ -33,24 +32,29 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
     // Resolves once main publishes the revision. Disabling the plugin, the attempt ending, or the main side going away
     // (a restarted main starts its revisions again) resolves it early.
     refresh: (revision, signal) =>
-      new Promise<void>((resolve) =>
-        createRoot((dispose) => {
-          const done = () => {
-            ctx.signal.removeEventListener("abort", done)
-            signal.removeEventListener("abort", done)
-            dispose()
-            resolve()
-          }
+      new Promise<void>((resolve) => {
+        // The caller is a promise, so the condition re-runs each frame until it holds or either signal aborts.
+        let frame = 0
+        const done = () => {
+          ctx.signal.removeEventListener("abort", done)
+          signal.removeEventListener("abort", done)
+          cancelAnimationFrame(frame)
+          resolve()
+        }
+        if (ctx.signal.aborted || signal.aborted) return done()
+        ctx.signal.addEventListener("abort", done, {
+          once: true,
+        })
+        signal.addEventListener("abort", done, {
+          once: true,
+        })
+        const check = () => {
           if (ctx.signal.aborted || signal.aborted) return done()
-          ctx.signal.addEventListener("abort", done, {
-            once: true,
-          })
-          signal.addEventListener("abort", done, {
-            once: true,
-          })
-          useKeyed(() => ipc().status !== "active" || (state()?.revision ?? 0) >= revision, done)
-        }),
-      ),
+          if (ipc().status !== "active" || (state()?.revision ?? 0) >= revision) return done()
+          frame = requestAnimationFrame(check)
+        }
+        frame = requestAnimationFrame(check)
+      }),
     error: () =>
       showToast({
         variant: "error",
@@ -113,7 +117,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
       reconnect: (signal) => ssh.resolve(id, signal),
       connect: () =>
         new Promise((resolve) =>
-          ssh.connect(config, {
+          ssh.connect(item.config, {
             onConnected: resolve,
           }),
         ),

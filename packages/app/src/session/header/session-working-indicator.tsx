@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { createStore } from "@aicraft/ui/state";
+import { useState } from "react"
 import { clsx } from "clsx"
 import { SessionProgressIndicatorV2 } from "@aicraft/session-ui/v2/session-progress-indicator-v2"
 
@@ -9,9 +9,7 @@ import { useServer } from "@/runtime/server/current"
 export function SessionWorkingIndicator(props: { sessionID?: string }) {
   const language = useLanguage()
   const server = useServer()
-  const [elements, setElements] = createStore<{
-    indicator?: HTMLSpanElement
-  }>({})
+  const [indicator, setIndicator] = useState<HTMLSpanElement | null>(null)
   const presence = createAnimatedPresence(
     () => {
       const id = props.sessionID
@@ -19,13 +17,13 @@ export function SessionWorkingIndicator(props: { sessionID?: string }) {
         ? true
         : undefined
     },
-    () => elements.indicator ?? null,
+    () => indicator,
     () => props.sessionID,
   )
   return (
     presence.present() && (
       <span
-        ref={(element) => setElements("indicator", element)}
+        ref={setIndicator}
         role="status"
         aria-label={language.t("session.timeline.working")}
         data-visible={presence.show()}

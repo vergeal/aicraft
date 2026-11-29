@@ -96,7 +96,7 @@ function ComposerModelControl(props: {
   const list = () => !hasVariant() || store.page === "models";
   const reveal = () => {
     if (!props.paid) return props.onUnpaidClick();
-    mutate(store, d => {
+    mutate((d) => {
       d.open = true;
       d.page = hasVariant() ? "main" : "models";
     });
@@ -128,21 +128,22 @@ function ComposerModelControl(props: {
         <Icon name="chevron-down" />
       </span>
     </>;
-  return (!props.loading || props.preview) && <Tooltip inactive={mobile()} placement="top" value={<>
+  return (!props.loading || props.preview) && <Tooltip inactive={mobile} placement="top" value={<>
             {props.title}
             <Keybind keys={props.keybind} variant="neutral" />
           </>}>
         {/* While loading, the drawer would open on a catalog that isn't there yet, so the inert chip stands in. */}
-        {mobile() && !props.loading ? <ModelSelectorDrawer model={props.model} trigger={triggerProps => <Button {...triggerProps} variant="ghost-muted" size="normal" style={{
+        {mobile && !props.loading ? <ModelSelectorDrawer model={props.model} trigger={triggerProps => <Button {...triggerProps} variant="ghost-muted" size="normal" style={{
       height: "28px"
-    }} className="me-1.5 min-w-0 max-w-[calc(100cqw-140px)] justify-start ![font-weight: 400]" className={clsx({
-      "animate-in fade-in": shouldAnimate
+    }} className={clsx("me-1.5 min-w-0 max-w-[calc(100cqw-140px)] justify-start ![font-weight: 400]", {
+      "animate-in fade-in": shouldAnimate,
     })} data-action="composer-model" data-control-type="drawer">
                 {content()}
               </Button>} onClose={props.onClose} /> : <Popover open={store.open} onOpenChange={next => {
-      if (!next) return mutate(store, d => {
-        d.open = false;
-      });
+      if (!next)
+        return mutate((d) => {
+          d.open = false;
+        });
       if (props.loading) return setDeferred(true);
       reveal();
     }} placement="top-start" gutter={6} triggerAs={Button} trigger={content()} triggerProps={{
@@ -155,17 +156,27 @@ function ComposerModelControl(props: {
       "data-action": "composer-model",
       "data-control-type": "popover",
       "aria-label": props.title,
-      onMouseDown: (event: MouseEvent) => event.preventDefault()
+      onMouseDown: (event) => event.preventDefault()
     }}>
             {/* The card resizes with its search; the height transition matches the branch card's list. */}
             <div className="overflow-hidden transition-[height] duration-[200ms] ease-[cubic-bezier(0.645,0.045,0.355,1)] motion-reduce:transition-none">
-              <div ref={element => createResizeObserver(element, rect => element.parentElement?.style.setProperty("height", `${rect.height}px`))}>
-                <div data-slot="composer-model-panel" className="flex w-[264px] flex-col" className={clsx({
-            "gap-3 p-3": !list()
+              <div
+                ref={(element) => {
+                  if (!element) return
+                  // The card follows its content height; the wrapper reserves that height for the transition.
+                  const observer = new ResizeObserver((entries) => {
+                    const height = entries[0]?.borderBoxSize[0]?.blockSize
+                    if (height !== undefined) element.parentElement?.style.setProperty("height", `${height}px`)
+                  })
+                  observer.observe(element)
+                }}
+              >
+                <div data-slot="composer-model-panel" className={clsx("flex w-[264px] flex-col", {
+            "gap-3 p-3": !list(),
           })}>
                   {list() ? <>
                       <div className="flex h-8 shrink-0 items-center gap-1 px-1.5">
-                        {hasVariant() && <IconButton size="small" variant="ghost-muted" className="size-6 shrink-0" icon={<Icon name="chevron-left" />} aria-label={language.t("common.goBack")} onMouseDown={(event: MouseEvent) => event.preventDefault()} onClick={() => mutate(store, d => {
+                        {hasVariant() && <IconButton size="small" variant="ghost-muted" className="size-6 shrink-0" icon={<Icon name="chevron-left" />} aria-label={language.t("common.goBack")} onMouseDown={(event) => event.preventDefault()} onClick={() => mutate((d) => {
                   d.page = "main";
                 })} />}
                         <span className="min-w-0 flex-1 truncate text-[13px] leading-5 text-v2-text-text-muted">
@@ -173,7 +184,7 @@ function ComposerModelControl(props: {
                         </span>
                       </div>
                       <ModelList model={props.model} open={store.open && list()} onSelect={() => {
-                mutate(store, d => {
+                mutate((d) => {
                   d.open = false;
                 });
                 props.onClose();
@@ -182,7 +193,7 @@ function ComposerModelControl(props: {
                       {hasVariant() && <span className="text-center text-[13px] font-[530] capitalize leading-5 text-v2-text-text-accent">
                           {variantLabel()}
                         </span>}
-                      <button type="button" data-slot="composer-model-row" className="flex h-7 w-full items-center gap-2 rounded-full px-1.5 text-[13px] leading-5 transition-colors hover:bg-v2-overlay-simple-overlay-hover focus-visible:outline-none" onClick={() => mutate(store, d => {
+                      <button type="button" data-slot="composer-model-row" className="flex h-7 w-full items-center gap-2 rounded-full px-1.5 text-[13px] leading-5 transition-colors hover:bg-v2-overlay-simple-overlay-hover focus-visible:outline-none" onClick={() => mutate((d) => {
                 d.page = "models";
               })}>
                         {/* Mirrors the chevron's width so the label centers in the button itself, not in the space left of

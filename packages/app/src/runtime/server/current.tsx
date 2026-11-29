@@ -38,13 +38,15 @@ export function ServerProvider(
 ) {
   const global = useGlobal()
   const key = ServerConnection.key(props.conn)
-  return global.serverCtx(key) ? (
-    <context.provider conn={props.conn} ctx={global.serverCtx(key)}>
-      {props.children}
-    </context.provider>
-  ) : (
-    global.serverSignedOut(key) && props.signedOut
-  )
+  const ctx = global.serverCtx(key)
+  if (ctx) {
+    return (
+      <context.provider conn={props.conn} ctx={ctx}>
+        {props.children}
+      </context.provider>
+    )
+  }
+  return <>{global.serverSignedOut(key) && props.signedOut}</>
 }
 export const useData = () => {
   const server = useServer()

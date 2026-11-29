@@ -35,6 +35,7 @@ export function InboxDetail(props: { item: InboxItem; inbox: Inbox; onOpen: () =
     props.item.action.type === "permission" ? props.inbox.permission(props.item)?.resources : undefined
   const form = props.item.action.type === "form" ? props.inbox.form(props.item) : undefined
   const entry = props.inbox.entry(props.item)
+  const answers = props.item.resolution?.answers?.length ? props.item.resolution.answers : undefined
   return (
     <div data-slot="inbox-detail-body" className="flex flex-col gap-3">
       <p className="text-[13px] leading-[22px] text-v2-text-text-muted">{props.item.summary}</p>
@@ -97,9 +98,9 @@ export function InboxDetail(props: { item: InboxItem; inbox: Inbox; onOpen: () =
               {getRelativeTime(new Date(props.item.resolution.at).toISOString(), language.t)}
             </span>
           </div>
-          {(props.item.resolution.answers?.length ? props.item.resolution.answers : undefined) && (
+          {answers && (
             <dl className="flex flex-col gap-1 text-[13px] leading-[var(--line-height-compact)]">
-              {(props.item.resolution.answers?.length ? props.item.resolution.answers : undefined).map((answer) => (
+              {answers.map((answer) => (
                 <div className="flex gap-2">
                   <dt className="w-24 shrink-0 truncate text-v2-text-text-faint">{answer.label}</dt>
                   <dd className="min-w-0 break-words">{answer.value}</dd>

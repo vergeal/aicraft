@@ -487,7 +487,8 @@ function Stage(props: { entry: LabEntry; inspector: HTMLElement; scheme: "dark" 
   }
 
   // The panel is rebuilt where it was whenever the shown motion changes, which is the one thing that changes its
-  // fields; the story's args stay its own state.
+  // fields; the story's args stay its own state. `revision` counts those rebuilds.
+  const [revision, setRevision] = useState(0)
   useEffect(() => {
     const next = inspect()
     store.current = next
@@ -509,7 +510,7 @@ function Stage(props: { entry: LabEntry; inspector: HTMLElement; scheme: "dark" 
     // A rebuild stays on the state it was showing.
     if (rest.length > 0) next.preset(index === 0 ? "default" : (names[index] ?? "default"))
     return unmount
-  }, [index])
+  }, [index, revision, props.scheme])
 
   // Coalesced: a story registers its replay buttons one by one.
   useEffect(() => {
@@ -520,25 +521,12 @@ function Stage(props: { entry: LabEntry; inspector: HTMLElement; scheme: "dark" 
       queueMicrotask(() => {
         queued = false
         const next = storyMotion(entry.motion)
-        if (sameMotion(next, motion.current)) return store.current?.sync(motionValues(motion.current))
+        if (sameMotion(next, motion.current)) {
+          store.current?.sync(motionValues(motion.current))
+          return
+        }
         motion.current = next
-        const rebuilt = inspect()
-        store.current?.mount
-        store.current = rebuilt
-        rebuilt.sync(motionValues(motion.current))
-        store.current.mount(props.inspector, {
-          theme: props.scheme,
-          header: {
-            title: false,
-            buttons: ["undo", "redo", "reset"],
-          },
-          variants: false,
-          session: false,
-          empty: language.t("lab.noControls"),
-          hints: {
-            digits: "always",
-          },
-        })
+        setRevision((count) => count + 1)
       })
     })
   }, [])
@@ -704,7 +692,9 @@ function Grid(props: { entries: LabEntry[]; scheme: "dark" | "light"; onOpen: (f
   useEffect(() => {
     const target = element.current
     if (!target) return
-    const roots: Array<() => void> = []
+    // One React root per card, reused while that card keeps its element: `render` runs again whenever
+    // knobs redraws the items, and a fresh root there would remount the story.
+    const roots = new Map<HTMLElement, ReturnType<typeof createRoot>>()
     const board = canvas(target, {
       theme: props.scheme,
       label: language.t("lab.grid"),
@@ -720,10 +710,14 @@ function Grid(props: { entries: LabEntry[]; scheme: "dark" | "light"; onOpen: (f
             h: size.h,
             // Each card is its own React root: knobs draws the card and hands over an element to fill.
             render: (card: HTMLElement) => {
-              const root = createRoot(card)
-              roots.push(() => root.unmount())
+              const existing = roots.get(card)
+              const root = existing ?? createRoot(card)
+              roots.set(card, root)
               root.render(<Tile entry={entry} />)
-              return () => root.unmount()
+              return () => {
+                root.unmount()
+                roots.delete(card)
+              }
             },
           }
         }),
@@ -758,7 +752,7 @@ function Grid(props: { entries: LabEntry[]; scheme: "dark" | "light"; onOpen: (f
       target.removeEventListener("pointerdown", down, true)
       window.removeEventListener("pointerup", up, true)
       board.dispose()
-      for (const unmount of roots) unmount()
+      for (const root of roots.values()) root.unmount()
     }
   }, [props.entries, props.scheme])
   return <div ref={element} className="size-full" />

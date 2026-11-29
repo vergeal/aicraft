@@ -581,8 +581,8 @@ export function mountBrowserPane(input: PaneHost) {
           <style>{`${barStyles}\n[data-popper-positioner] { z-index: 1001 !important; }`}</style>
           <h1
             style={{
-              "font-size": "24px",
-              "margin-bottom": "16px",
+              fontSize: "24px",
+              marginBottom: "16px",
             }}
           >
             Browser pane lifecycle
@@ -590,7 +590,7 @@ export function mountBrowserPane(input: PaneHost) {
           <nav
             style={{
               display: "flex",
-              "flex-wrap": "wrap",
+              flexWrap: "wrap",
               gap: "12px",
               margin: "16px 0",
             }}
@@ -901,8 +901,8 @@ export function mountBrowserPane(input: PaneHost) {
                     left: "0",
                     width: "320px",
                     height: "480px",
-                    "z-index": "1001",
-                    "pointer-events": "none",
+                    zIndex: "1001",
+                    pointerEvents: "none",
                   }}
                 />,
                 document.body,
@@ -1722,8 +1722,8 @@ export function mountBrowserRegion(input: RegionHost) {
             />
             <h1
               style={{
-                "font-size": "24px",
-                "margin-bottom": "16px",
+                fontSize: "24px",
+                marginBottom: "16px",
               }}
             >
               Restored side strip

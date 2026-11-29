@@ -939,7 +939,7 @@ function ServiceConfigLink(props: { owner: ServiceProps; service: Service }) {
   return (
     <Tooltip
       inactive={local()}
-      value={ctx.t(store.copied ? "ui.message.copied" : "ui.message.copy")}
+      value={<span>{ctx.t(store.copied ? "ui.message.copied" : "ui.message.copy")}</span>}
       placement="top"
       getAnchorRect={(anchor) => anchor?.querySelector("svg")?.getBoundingClientRect()}
       forceOpen={store.copied ? true : undefined}

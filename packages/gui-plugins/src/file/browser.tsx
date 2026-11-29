@@ -155,7 +155,7 @@ export function SessionFileBrowserTab(props: {
           title={<span className="truncate font-[530]">{title}</span>}
           headerActions={
             !props.mobile && (
-              <Tooltip value={ctx.t("tree.revealActive")}>
+              <Tooltip value={<span>{ctx.t("tree.revealActive")}</span>}>
                 <IconButton
                   variant="ghost"
                   size="small"

@@ -146,7 +146,13 @@ export default function SessionBtwPanel(props: { btw: BtwModel; session: Mounted
                 </span>
                 <Tooltip
                   appearance="compact"
-                  value={isQuestionCopied() ? i18n.t("ui.message.copied") : i18n.t("ui.message.copyMessage")}
+                  value={
+                    isQuestionCopied() ? (
+                      <span>{i18n.t("ui.message.copied")}</span>
+                    ) : (
+                      <span>{i18n.t("ui.message.copyMessage")}</span>
+                    )
+                  }
                   placement="top"
                   gutter={4}
                 >
@@ -187,7 +193,7 @@ export default function SessionBtwPanel(props: { btw: BtwModel; session: Mounted
                 <div data-slot="text-part-copy-wrapper">
                   <Tooltip
                     appearance="compact"
-                    value={isAnswerCopied() ? ctx.t("common.copied") : ctx.t("copy")}
+                    value={isAnswerCopied() ? <span>{ctx.t("common.copied")}</span> : <span>{ctx.t("copy")}</span>}
                     placement="top"
                     gutter={4}
                   >

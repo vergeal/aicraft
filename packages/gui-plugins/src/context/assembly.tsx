@@ -833,9 +833,9 @@ export default function ContextAssembly(props: { session: MountedSession }) {
                   className="flex h-full w-full flex-col justify-end overflow-hidden p-1.5"
                   style={{
                     background: layerColor(tile.layer),
-                    "border-radius": "3px",
+                    borderRadius: "3px",
                     // Inset by half a pixel on each side so neighbouring tiles read as separate blocks.
-                    "box-shadow": "inset 0 0 0 0.5px var(--v2-background-bg-layer-02)",
+                    boxShadow: "inset 0 0 0 0.5px var(--v2-background-bg-layer-02)",
                   }}
                   title={`${ctx.t(`assembly.layer.${tile.layer}`)} · ${bytes(tile.bytes)}`}
                 >

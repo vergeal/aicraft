@@ -94,7 +94,7 @@ export function DialogBetaNotes(props: {
           }}
           className="flex max-h-[min(calc(100vh-220px),440px)] flex-col gap-6 overflow-y-auto px-4 pb-2"
           style={{
-            "mask-image":
+            maskImage:
               fade.top || fade.bottom
                 ? `linear-gradient(to bottom, transparent, #000 ${fade.top}px, #000 calc(100% - ${fade.bottom}px), transparent)`
                 : undefined,

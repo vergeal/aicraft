@@ -341,9 +341,13 @@ export default function OpenInAppButton(props: { session: MountedSession; screen
       <SplitButton className="session-review-v2-open-in-app" onPointerDown={(event) => event.stopPropagation()}>
         <Tooltip
           placement="bottom"
-          value={ctx.t("open.ariaLabel", {
-            app: state.current().label,
-          })}
+          value={
+            <span>
+              {ctx.t("open.ariaLabel", {
+                app: state.current().label,
+              })}
+            </span>
+          }
           className="flex items-center"
         >
           <SplitButtonAction

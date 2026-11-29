@@ -11,9 +11,9 @@ import { Menu } from "@aicraft/ui/menu"
 import { MenuScroll } from "@aicraft/ui/menu-scroll"
 import { showToast } from "@aicraft/ui/toast"
 import { Tooltip } from "@aicraft/ui/tooltip"
-import { JSX, useMemo, useEffect, useRef, useState } from "react"
+import { FormEvent, JSX, useMemo, useEffect, useRef, useState } from "react"
 import { produce } from "immer"
-import { Accessor } from "@aicraft/ui/react"
+import { Accessor, useResizeObserver } from "@aicraft/ui/react"
 import type { Browser } from "@aicraft/plugin-browser/rpc"
 import { useKeyed, usePlugin, usePanel, type PanelTab, type MountedSession, type SessionScreen } from "@aicraft/aix/gui"
 import { addressParts, connection, loopback, resolveAddress, searches } from "./address"
@@ -205,10 +205,20 @@ export default function SessionBrowserPane(props: {
     const tab = state()
     return tab ? props.model.external(props.session, tab.id) : false
   }
-  let root: HTMLElement | undefined
-  let box: HTMLDivElement | undefined
-  let input: HTMLInputElement | undefined
-  let anchor: HTMLFormElement | undefined
+  const [root, setRoot] = useState<HTMLElement | null>(null)
+  const [box, setBox] = useState<HTMLDivElement | null>(null)
+  const [input, setInput] = useState<HTMLInputElement | null>(null)
+  const [editor, setEditor] = useState<HTMLDivElement | null>(null)
+  // The comment editor floats above the picked element; its height fixes the room the popover needs.
+  useResizeObserver(editor, () => {
+    if (!editor) return
+    setStore((previous) =>
+      produce(previous, (draft) => {
+        draft.editorHeight = Math.ceil(editor.offsetHeight)
+        draft.editorInitialHeight = previous.editorInitialHeight || Math.ceil(editor.offsetHeight)
+      }),
+    )
+  })
   const error = () => {
     const value = props.model.error(props.session)
     if (value === "browser.pane.replaced") return plugin.t("replaced")
@@ -218,8 +228,14 @@ export default function SessionBrowserPane(props: {
   const inspectable = () => !!address() && !failed() && !suspended() && !external()
   const picking = () => store.picking?.sessionKey === props.session.key && store.picking?.tabID === state()?.id
   // A comment on a picked element freezes the page so its editor can float above it.
-  const commenting = () => store.comment?.sessionKey === props.session.key && store.comment?.tabID === state()?.id
-  const noting = () => store.note?.sessionKey === props.session.key && store.note?.tabID === state()?.id
+  const comment = () => {
+    const value = store.comment
+    return value?.sessionKey === props.session.key && value.tabID === state()?.id ? value : undefined
+  }
+  const note = () => {
+    const value = store.note
+    return value?.sessionKey === props.session.key && value.tabID === state()?.id ? value : undefined
+  }
 
   // The address field always shows the whole URL; at rest it draws the host emphasized.
   const parts = () => addressParts(field())
@@ -302,7 +318,8 @@ export default function SessionBrowserPane(props: {
   const go = (url: string) => {
     const tab = state()
     if (!tab) return
-    setStore({
+    setStore((previous) => ({
+      ...previous,
       editing: false,
       typed: false,
       active: -1,
@@ -312,7 +329,7 @@ export default function SessionBrowserPane(props: {
         followed: followed,
         rejected: rejected,
       },
-    })
+    }))
     command({
       type: "navigate",
       tabID: tab.id,
@@ -323,10 +340,11 @@ export default function SessionBrowserPane(props: {
   const step = (by: number) => {
     const count = suggestions.length
     if (!count) return
-    setStore({
+    setStore((previous) => ({
+      ...previous,
       dismissed: false,
       active: store.active + by < -1 ? count - 1 : ((store.active + by + 1) % (count + 1)) - 1,
-    })
+    }))
   }
   const submitComment = (value: string) => {
     const current = store.comment
@@ -362,7 +380,7 @@ export default function SessionBrowserPane(props: {
     if (!tab || !address()) return
 
     // The editor is already open: the button keeps what the user wrote.
-    if (noting()) return
+    if (note()) return
     if (picking() && store.picking) setPicking(store.picking, false)
     closeComment()
     setStore((store) =>
@@ -527,7 +545,8 @@ export default function SessionBrowserPane(props: {
                   draft.picking = undefined
                 }),
               )
-            if (!event.element) return
+            const element = event.element
+            if (!element) return
             const tab = state()
             if (tab?.id !== event.tabID || !visible()) {
               props.model.highlight(
@@ -538,7 +557,8 @@ export default function SessionBrowserPane(props: {
               )
               return
             }
-            setStore({
+            setStore((previous) => ({
+              ...previous,
               editorHeight: 0,
               editorInitialHeight: 0,
               comment: {
@@ -546,10 +566,10 @@ export default function SessionBrowserPane(props: {
                 tabID: tab.id,
                 url: tab.url,
                 generation: tab.generation,
-                element: event.element,
+                element,
                 draft: "",
               },
-            })
+            }))
           },
         )
       }, []),
@@ -604,31 +624,32 @@ export default function SessionBrowserPane(props: {
     },
   )
   // The page does not have focus while the picker waits for a hover, so Escape reaches the app.
-  createEventListener(
-    window,
-    "keydown",
-    (event) => {
+  useEffect(() => {
+    const listener = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || !store.picking) return
       event.preventDefault()
       event.stopPropagation()
       setPicking(store.picking, false)
-    },
-    {
+    }
+    window.addEventListener("keydown", listener, {
       capture: true,
-    },
-  )
-  createResizeObserver(
-    () => box,
-    (rect) =>
-      setStore((store) =>
-        produce(store, (draft) => {
-          draft.size = {
-            width: rect.width,
-            height: rect.height,
-          }
-        }),
-      ),
-  )
+    })
+    return () =>
+      window.removeEventListener("keydown", listener, {
+        capture: true,
+      })
+  }, [store.picking])
+  useResizeObserver(box, () => {
+    if (!box) return
+    setStore((store) =>
+      produce(store, (draft) => {
+        draft.size = {
+          width: box.clientWidth,
+          height: box.clientHeight,
+        }
+      }),
+    )
+  })
 
   // A restored tab has no page until the pane first shows it.
   useKeyed(
@@ -644,9 +665,12 @@ export default function SessionBrowserPane(props: {
       {keys && keys.length > 0 && <Keybind keys={[...(keys ?? [])]} variant="neutral" />}
     </div>
   )
+  // Measured once per render: the comment editor and its spotlight read the same geometry.
+  const spot = spotlight()
+  const area = placement()
   return (
     <aside
-      ref={root}
+      ref={setRoot}
       id="browser-panel"
       // A click on the pane's own surface, like its loading or error view, keeps focus here, so its shortcuts apply.
       tabIndex={-1}
@@ -658,7 +682,10 @@ export default function SessionBrowserPane(props: {
       >
         <div className="flex shrink-0 items-center">
           {(["back", "forward"] as const).map((direction) => (
-            <Tooltip placement="top" value={plugin.t(direction === "back" ? "common.goBack" : "common.goForward")}>
+            <Tooltip
+              placement="top"
+              value={<span>{plugin.t(direction === "back" ? "common.goBack" : "common.goForward")}</span>}
+            >
               <IconButton
                 variant="ghost-muted"
                 size="large"
@@ -679,9 +706,11 @@ export default function SessionBrowserPane(props: {
           <Tooltip
             placement="top"
             value={
-              state()?.loading
-                ? plugin.t("action.stop")
-                : tip(plugin.t("action.reload"), keybinds.keybind("browser.reload"))
+              state()?.loading ? (
+                <span>{plugin.t("action.stop")}</span>
+              ) : (
+                tip(plugin.t("action.reload"), keybinds.keybind("browser.reload"))
+              )
             }
           >
             <IconButton
@@ -701,213 +730,230 @@ export default function SessionBrowserPane(props: {
             />
           </Tooltip>
         </div>
-        <Popover
+        <Popover.Root
           open={store.editing && listed()}
-          anchorRef={() => anchor}
-          placement="bottom-start"
-          gutter={4}
-          // The list overhangs the field by its 8px padding, so suggestion icons and text line up with the field's.
-          shift={-8}
           modal={false}
+          onOpenChange={(open) => {
+            if (!open)
+              setStore((previous) => ({
+                ...previous,
+                dismissed: true,
+              }))
+          }}
         >
-          <form
-            ref={anchor}
-            dir="ltr"
-            data-component="browser-address"
-            data-editing={store.editing ? "" : undefined}
-            data-site={site() ? "" : undefined}
-            data-address={store.editing && !store.typed && field() ? "" : undefined}
-            onPointerDown={(event) => {
-              // The whole field focuses the input, as the site button and page actions handle their own clicks.
-              if (event.target === event.currentTarget) {
+          <Popover.Anchor asChild>
+            <form
+              dir="ltr"
+              data-component="browser-address"
+              data-editing={store.editing ? "" : undefined}
+              data-site={site() ? "" : undefined}
+              data-address={store.editing && !store.typed && field() ? "" : undefined}
+              onPointerDown={(event) => {
+                // The whole field focuses the input, as the site button and page actions handle their own clicks.
+                if (event.target === event.currentTarget) {
+                  event.preventDefault()
+                  input?.focus()
+                }
+              }}
+              onSubmit={(event) => {
                 event.preventDefault()
-                input?.focus()
-              }
-            }}
-            onSubmit={(event) => {
-              event.preventDefault()
-              const picked = chosen()
-              const text = field().trim()
-              if (picked) return go(picked.url)
-              if (text || failed()) return go(resolveAddress(text))
-              input?.blur()
-            }}
-          >
-            {/* Editing shows the icon of the page Enter would open: the page's own, or the chosen suggestion's. */}
-            {site() ? (
-              <>
-                {/* Site information describes one page: another tab or URL closes it, and opening it reads anew. */}
-                {`${props.session.key}\n${state()?.id}\n${address()}` && (
-                  <SiteInformation
-                    url={address()}
-                    server={props.session.server.local ? undefined : props.session.server.name}
-                    site={() => {
-                      const tab = state()
-                      return tab ? props.model.site(props.session, tab.id) : undefined
-                    }}
-                    clear={() => {
-                      const tab = state()
-                      return tab ? props.model.clearSite(props.session, tab.id) : undefined
-                    }}
-                  />
-                )}
-              </>
-            ) : (
-              <PageIcon
-                icon={store.editing && field() ? (store.typed ? chosen()?.icon : page()?.icon) : undefined}
-                className="text-v2-icon-icon-muted"
-              />
-            )}
-            <div data-slot="browser-address-text">
-              <input
-                ref={input}
-                data-slot="browser-address-input"
-                role="combobox"
-                aria-autocomplete="list"
-                aria-expanded={store.editing && listed()}
-                aria-controls={listed() ? "browser-suggestions" : undefined}
-                aria-activedescendant={chosen() ? `browser-suggestion-${store.active}` : undefined}
-                spellCheck={false}
-                autoComplete="off"
-                value={field()}
-                disabled={!state()}
-                placeholder={plugin.t("address.search")}
-                aria-label={plugin.t("address.label")}
-                onFocus={(event) => {
-                  setStore({
-                    editing: true,
-                    address: field(),
-                    typed: false,
-                    active: -1,
-                    dismissed: false,
-                  })
-                  event.currentTarget.select()
-                }}
-                // Leaving the field without submitting cancels the edit; a submit already ended it. Focus that leaves
-                // for the page or another window keeps the field as the document's focus, so the window's return would
-                // focus it again and start an edit under the returning click, such as one on the site button.
-                onBlur={(event) => {
-                  if (store.editing)
-                    setStore({
-                      editing: false,
+                const picked = chosen()
+                const text = field().trim()
+                if (picked) return go(picked.url)
+                if (text || failed()) return go(resolveAddress(text))
+                input?.blur()
+              }}
+            >
+              {/* Editing shows the icon of the page Enter would open: the page's own, or the chosen suggestion's. */}
+              {site() ? (
+                <>
+                  {/* Site information describes one page: another tab or URL closes it, and opening it reads anew. */}
+                  {`${props.session.key}\n${state()?.id}\n${address()}` && (
+                    <SiteInformation
+                      url={address()}
+                      server={props.session.server.local ? undefined : props.session.server.name}
+                      site={() => {
+                        const tab = state()
+                        return tab ? props.model.site(props.session, tab.id) : undefined
+                      }}
+                      clear={() => {
+                        const tab = state()
+                        return tab ? props.model.clearSite(props.session, tab.id) : undefined
+                      }}
+                    />
+                  )}
+                </>
+              ) : (
+                <PageIcon
+                  icon={store.editing && field() ? (store.typed ? chosen()?.icon : page()?.icon) : undefined}
+                  className="text-v2-icon-icon-muted"
+                />
+              )}
+              <div data-slot="browser-address-text">
+                <input
+                  ref={setInput}
+                  data-slot="browser-address-input"
+                  role="combobox"
+                  aria-autocomplete="list"
+                  aria-expanded={store.editing && listed()}
+                  aria-controls={listed() ? "browser-suggestions" : undefined}
+                  aria-activedescendant={chosen() ? `browser-suggestion-${store.active}` : undefined}
+                  spellCheck={false}
+                  autoComplete="off"
+                  value={field()}
+                  disabled={!state()}
+                  placeholder={plugin.t("address.search")}
+                  aria-label={plugin.t("address.label")}
+                  onFocus={(event) => {
+                    setStore((previous) => ({
+                      ...previous,
+                      editing: true,
+                      address: field(),
                       typed: false,
                       active: -1,
-                      kept: undefined,
-                    })
-                  if (!document.hasFocus()) event.currentTarget.blur()
-                }}
-                onInput={(event) => {
-                  const value = event.currentTarget.value
-                  const first = suggest(props.model.visits(), value, 1)[0]
+                      dismissed: false,
+                    }))
+                    event.currentTarget.select()
+                  }}
+                  // Leaving the field without submitting cancels the edit; a submit already ended it. Focus that leaves
+                  // for the page or another window keeps the field as the document's focus, so the window's return would
+                  // focus it again and start an edit under the returning click, such as one on the site button.
+                  onBlur={(event) => {
+                    if (store.editing)
+                      setStore((previous) => ({
+                        ...previous,
+                        editing: false,
+                        typed: false,
+                        active: -1,
+                        kept: undefined,
+                      }))
+                    if (!document.hasFocus()) event.currentTarget.blur()
+                  }}
+                  onInput={(event: FormEvent<HTMLInputElement>) => {
+                    const value = event.currentTarget.value
+                    const first = suggest(props.model.visits(), value, 1)[0]
 
-                  // Typing completes the first suggestion, as a search would; deleting never does.
-                  const complete =
-                    !!first && !event.inputType.startsWith("delete") && (completes(first, value) || searches(value))
-                  setStore({
-                    address: value,
-                    typed: true,
-                    dismissed: false,
-                    active: complete ? 0 : -1,
-                  })
-                }}
-                onKeyDown={(event) => {
-                  // Keys during IME composition pick and cancel candidates, not suggestions. Safari can report the
-                  // composition-confirming keydown with isComposing false but keyCode 229.
-                  if (event.isComposing || event.keyCode === 229) return
-                  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-                    if (!suggestions.length) return
+                    // Typing completes the first suggestion, as a search would; deleting never does.
+                    const complete =
+                      !!first &&
+                      !("inputType" in event.nativeEvent && String(event.nativeEvent.inputType).startsWith("delete")) &&
+                      (completes(first, value) || searches(value))
+                    setStore((previous) => ({
+                      ...previous,
+                      address: value,
+                      typed: true,
+                      dismissed: false,
+                      active: complete ? 0 : -1,
+                    }))
+                  }}
+                  onKeyDown={(event) => {
+                    // Keys during IME composition pick and cancel candidates, not suggestions. Safari can report the
+                    // composition-confirming keydown with isComposing false but keyCode 229.
+                    if (event.nativeEvent.isComposing || event.keyCode === 229) return
+                    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                      if (!suggestions.length) return
+                      event.preventDefault()
+                      step(event.key === "ArrowDown" ? 1 : -1)
+                      return
+                    }
+                    if (event.key !== "Escape") return
                     event.preventDefault()
-                    step(event.key === "ArrowDown" ? 1 : -1)
-                    return
-                  }
-                  if (event.key !== "Escape") return
-                  event.preventDefault()
-                  if (listed())
-                    return setStore({
-                      dismissed: true,
-                      active: -1,
-                    })
-                  event.currentTarget.blur()
-                }}
-              />
-              {/* At rest, draw the whole URL over the input's hidden text with its host emphasized. While editing, the
+                    if (listed())
+                      return setStore((previous) => ({
+                        ...previous,
+                        dismissed: true,
+                        active: -1,
+                      }))
+                    event.currentTarget.blur()
+                  }}
+                />
+                {/* At rest, draw the whole URL over the input's hidden text with its host emphasized. While editing, the
                   input shows its own text so selection and the caret need no mirror. */}
-              {!store.editing && field() && (
-                <div aria-hidden="true" data-slot="browser-address-display">
-                  <span data-slot="browser-address-url" data-host={parts().host ? "" : undefined}>
-                    <span data-slot="browser-address-muted">{parts().scheme}</span>
-                    <span data-slot="browser-address-host">{parts().host}</span>
-                    {parts().rest}
-                  </span>
-                </div>
-              )}
-              {/* The suggestion Enter opens, after the typed text. Long text scrolls the input, which a mirror cannot
+                {!store.editing && field() && (
+                  <div aria-hidden="true" data-slot="browser-address-display">
+                    <span data-slot="browser-address-url" data-host={parts().host ? "" : undefined}>
+                      <span data-slot="browser-address-muted">{parts().scheme}</span>
+                      <span data-slot="browser-address-host">{parts().host}</span>
+                      {parts().rest}
+                    </span>
+                  </div>
+                )}
+                {/* The suggestion Enter opens, after the typed text. Long text scrolls the input, which a mirror cannot
                   follow, so only a short query shows it. */}
-              {store.editing && store.address.length <= 48 && chosen() && (
-                <div aria-hidden="true" data-slot="browser-address-hint">
-                  <span className="invisible shrink-0">{store.address}</span>
-                  <span className="ms-1.5 min-w-0 truncate">{`- ${bare((store.editing && store.address.length <= 48 && chosen()).url)}`}</span>
+                {store.editing && store.address.length <= 48 && chosen() && (
+                  <div aria-hidden="true" data-slot="browser-address-hint">
+                    <span className="invisible shrink-0">{store.address}</span>
+                    <span className="ms-1.5 min-w-0 truncate">{`- ${bare(chosen()!.url)}`}</span>
+                  </div>
+                )}
+              </div>
+              {/* Any zoom but 100% stays in sight, as the system browser shows it; a click resets it. */}
+              {zoomed() && (
+                <Tooltip placement="top" value={<span>{plugin.t("zoom.reset")}</span>}>
+                  <button
+                    type="button"
+                    data-slot="browser-address-zoom"
+                    onPointerDown={(event) => event.preventDefault()}
+                    onClick={() => zoomPage("reset")}
+                  >
+                    {plugin.t("zoom.percent", {
+                      percent: Math.round((page()?.zoom ?? 1) * 100),
+                    })}
+                  </button>
+                </Tooltip>
+              )}
+              {address() && (
+                <div data-slot="browser-address-actions">
+                  <Tooltip placement="top" value={<span>{plugin.t("page.add")}</span>}>
+                    <IconButton
+                      type="button"
+                      variant="ghost-muted"
+                      size="small"
+                      aria-label={plugin.t("page.add")}
+                      disabled={suspended() || failed()}
+                      onPointerDown={(event) => event.preventDefault()}
+                      onClick={openNote}
+                      icon={<Icon name="outline-globe-plus" />}
+                    />
+                  </Tooltip>
+                  <Tooltip
+                    placement="top"
+                    value={<span>{plugin.t(reachable() ? "external.open" : "external.unavailable")}</span>}
+                  >
+                    <IconButton
+                      type="button"
+                      variant="ghost-muted"
+                      size="small"
+                      aria-label={plugin.t("external.open")}
+                      disabled={!reachable()}
+                      onPointerDown={(event) => event.preventDefault()}
+                      onClick={() => system.openExternal(address())}
+                      icon={<Icon name={newIcons() ? "outline-square-arrow" : "outline-arrow-up-right"} />}
+                    />
+                  </Tooltip>
                 </div>
               )}
-            </div>
-            {/* Any zoom but 100% stays in sight, as the system browser shows it; a click resets it. */}
-            {zoomed() && (
-              <Tooltip placement="top" value={plugin.t("zoom.reset")}>
-                <button
-                  type="button"
-                  data-slot="browser-address-zoom"
-                  onPointerDown={(event) => event.preventDefault()}
-                  onClick={() => zoomPage("reset")}
-                >
-                  {plugin.t("zoom.percent", {
-                    percent: Math.round((page()?.zoom ?? 1) * 100),
-                  })}
-                </button>
-              </Tooltip>
-            )}
-            {address() && (
-              <div data-slot="browser-address-actions">
-                <Tooltip placement="top" value={plugin.t("page.add")}>
-                  <IconButton
-                    type="button"
-                    variant="ghost-muted"
-                    size="small"
-                    aria-label={plugin.t("page.add")}
-                    disabled={suspended() || failed()}
-                    onPointerDown={(event) => event.preventDefault()}
-                    onClick={openNote}
-                    icon={<Icon name="outline-globe-plus" />}
-                  />
-                </Tooltip>
-                <Tooltip placement="top" value={plugin.t(reachable() ? "external.open" : "external.unavailable")}>
-                  <IconButton
-                    type="button"
-                    variant="ghost-muted"
-                    size="small"
-                    aria-label={plugin.t("external.open")}
-                    disabled={!reachable()}
-                    onPointerDown={(event) => event.preventDefault()}
-                    onClick={() => system.openExternal(address())}
-                    icon={<Icon name={newIcons() ? "outline-square-arrow" : "outline-arrow-up-right"} />}
-                  />
-                </Tooltip>
-              </div>
-            )}
-          </form>
+            </form>
+          </Popover.Anchor>
           {createPortal(
             <Popover.Content
               data-component="browser-suggestions"
+              side="bottom"
+              align="start"
+              sideOffset={4}
+              alignOffset={-8}
               onOpenAutoFocus={(event) => event.preventDefault()}
               onCloseAutoFocus={(event) => event.preventDefault()}
             >
               <div id="browser-suggestions" role="listbox" aria-label={plugin.t("address.suggestions")}>
                 {suggestions.map((visit, index) => (
                   <PageRow
+                    key={visit.url}
                     visit={visit}
                     query={store.address}
                     option={{
-                      id: `browser-suggestion-${index()}`,
-                      selected: index() === store.active,
+                      id: `browser-suggestion-${index}`,
+                      selected: index === store.active,
                     }}
                     onClick={() => go(visit.url)}
                   />
@@ -916,7 +962,7 @@ export default function SessionBrowserPane(props: {
             </Popover.Content>,
             document.body,
           )}
-        </Popover>
+        </Popover.Root>
         <div className="flex shrink-0 items-center gap-1">
           <Tooltip placement="top" value={tip(plugin.t("inspect"), keybinds.keybind("browser.inspect"))}>
             {/* The ghost variant sets the button color, so the active accent needs precedence over it. */}
@@ -927,7 +973,7 @@ export default function SessionBrowserPane(props: {
               disabled={!inspectable()}
               state={picking() ? "pressed" : undefined}
               className={clsx({
-                "!text-v2-icon-icon-accent": picking() || commenting(),
+                "!text-v2-icon-icon-accent": picking() || comment(),
               })}
               aria-pressed={picking()}
               aria-label={plugin.t("inspect")}
@@ -935,19 +981,20 @@ export default function SessionBrowserPane(props: {
               icon={<Icon name="outline-browser-annotate" />}
             />
           </Tooltip>
-          <Menu gutter={4} modal={false} placement="bottom-end">
-            <Tooltip placement="top" value={plugin.t("options")}>
-              <Menu.Trigger
-                as={IconButton}
-                variant="ghost-muted"
-                size="large"
-                disabled={!state()}
-                icon={<Icon name="outline-dots" />}
-                aria-label={plugin.t("options")}
-              />
+          <Menu modal={false}>
+            <Tooltip placement="top" value={<span>{plugin.t("options")}</span>}>
+              <Menu.Trigger asChild>
+                <IconButton
+                  variant="ghost-muted"
+                  size="large"
+                  disabled={!state()}
+                  icon={<Icon name="outline-dots" />}
+                  aria-label={plugin.t("options")}
+                />
+              </Menu.Trigger>
             </Tooltip>
             {createPortal(
-              <Menu.Content className="w-[172px]">
+              <Menu.Content align="end" sideOffset={4} className="w-[172px]">
                 {/* Zooming closes the menu: the page stays a still while the menu covers it, so a zoom would show
                     only once it closed. The address field shows any zoom but 100% afterwards. */}
                 <Menu.Group>
@@ -998,13 +1045,13 @@ export default function SessionBrowserPane(props: {
       <embeds.View
         id={embed()}
         visible={shown()}
-        frozen={commenting() || noting()}
+        frozen={!!(comment() || note())}
         // A navigation, in-page or not, or a reload starting is another page.
         page={JSON.stringify([state()?.id, state()?.generation, state()?.url, !!state()?.loading])}
         radius={10}
         className="relative min-h-0 flex-1 bg-v2-background-bg-base flex items-center justify-center"
       >
-        <div ref={box} aria-hidden="true" className="pointer-events-none absolute inset-0" />
+        <div ref={setBox} aria-hidden="true" className="pointer-events-none absolute inset-0" />
         {external() && !failed() && !suspended() && (
           <div
             dir="auto"
@@ -1077,45 +1124,38 @@ export default function SessionBrowserPane(props: {
             {plugin.t("suspended")}
           </p>
         )}
-        {commenting() && store.comment && (
+        {comment() && (
           <div
             data-component="browser-comment"
             className="absolute inset-0 z-10"
             onPointerDown={(event) => {
               // A click beside the editor dismisses it unless it would discard a draft.
-              if (event.target === event.currentTarget && !(commenting() && store.comment).draft.trim()) closeComment()
+              if (event.target === event.currentTarget && !comment()?.draft.trim()) closeComment()
             }}
           >
-            {spotlight() && (
+            {spot && (
               <div
                 data-slot="browser-comment-spotlight"
                 className="pointer-events-none absolute rounded-[2px]"
                 style={{
-                  left: `${spotlight().x}px`,
-                  top: `${spotlight().y}px`,
-                  width: `${spotlight().width}px`,
-                  height: `${spotlight().height}px`,
+                  left: `${spot.x}px`,
+                  top: `${spot.y}px`,
+                  width: `${spot.width}px`,
+                  height: `${spot.height}px`,
                 }}
               />
             )}
-            {placement() && (
+            {area && (
               <div
-                ref={(element) =>
-                  createResizeObserver(element, (rect) =>
-                    setStore({
-                      editorHeight: Math.ceil(rect.height),
-                      editorInitialHeight: store.editorInitialHeight || Math.ceil(rect.height),
-                    }),
-                  )
-                }
+                ref={setEditor}
                 data-slot="browser-comment-editor"
                 data-prevent-autofocus
                 className="absolute flex flex-col overflow-hidden rounded-[8px] shadow-[var(--v2-elevation-floating)]"
                 style={{
-                  left: `${placement().left}px`,
-                  top: `${placement().top}px`,
-                  width: `${placement().width}px`,
-                  "max-height": `${placement().maxHeight}px`,
+                  left: `${area.left}px`,
+                  top: `${area.top}px`,
+                  width: `${area.width}px`,
+                  maxHeight: `${area.maxHeight}px`,
                 }}
               >
                 <MenuScroll className="min-h-0">
@@ -1124,19 +1164,17 @@ export default function SessionBrowserPane(props: {
                     label={plugin.t("comment.label")}
                     placeholder={plugin.t("comment.placeholder")}
                     cancelLabel={plugin.t("comment.cancel")}
-                    submitLabel={plugin.t(
-                      (commenting() && store.comment).draft.trim() ? "comment.submit" : "comment.attach",
-                    )}
+                    submitLabel={plugin.t(comment()?.draft.trim() ? "comment.submit" : "comment.attach")}
                     allowEmpty
                     style={{
-                      "--line-comment-preview-lines": 2,
-                      "--line-comment-max-height": `${placement().maxHeight}px`,
+                      ["--line-comment-preview-lines" as string]: 2,
+                      ["--line-comment-max-height" as string]: `${area.maxHeight}px`,
                     }}
-                    value={(commenting() && store.comment).draft}
+                    value={comment()?.draft ?? ""}
                     onInput={(value) =>
                       setStore((store) =>
                         produce(store, (draft) => {
-                          draft.comment = "draft"
+                          if (draft.comment) draft.comment.draft = value
                         }),
                       )
                     }
@@ -1153,35 +1191,33 @@ export default function SessionBrowserPane(props: {
                         <Tooltip
                           placement="top"
                           contentStyle={{
-                            "pointer-events": "none",
+                            pointerEvents: "none",
                           }}
                           value={
                             <span
                               dir="ltr"
                               style={{
-                                "font-family": "var(--font-family-mono)",
-                                "unicode-bidi": "isolate",
+                                fontFamily: "var(--font-family-mono)",
+                                unicodeBidi: "isolate",
                               }}
                             >
-                              {(commenting() && store.comment).element.selector ||
-                                (commenting() && store.comment).element.label}
+                              {comment()?.element.selector || comment()?.element.label}
                             </span>
                           }
                         >
                           <span
                             dir="ltr"
                             style={{
-                              "font-family": "var(--font-family-mono)",
-                              "unicode-bidi": "isolate",
+                              fontFamily: "var(--font-family-mono)",
+                              unicodeBidi: "isolate",
                               display: "-webkit-box",
-                              "-webkit-box-orient": "vertical",
-                              "-webkit-line-clamp": "var(--line-comment-preview-lines)",
+                              ["-webkit-box-orient" as string]: "vertical",
+                              ["-webkit-line-clamp" as string]: "var(--line-comment-preview-lines)",
                               overflow: "hidden",
-                              "overflow-wrap": "anywhere",
+                              overflowWrap: "anywhere",
                             }}
                           >
-                            {(commenting() && store.comment).element.selector ||
-                              (commenting() && store.comment).element.label}
+                            {comment()?.element.selector || comment()?.element.label}
                           </span>
                         </Tooltip>
                       </span>
@@ -1192,12 +1228,12 @@ export default function SessionBrowserPane(props: {
             )}
           </div>
         )}
-        {noting() && store.note && (
+        {note() && (
           <div
             data-component="browser-comment"
             className="absolute inset-0 z-10"
             onPointerDown={(event) => {
-              if (event.target === event.currentTarget && !(noting() && store.note).draft.trim()) closeNote()
+              if (event.target === event.currentTarget && !note()?.draft.trim()) closeNote()
             }}
           >
             {/* Under the page actions at the address field's end, which opened it. */}
@@ -1207,16 +1243,16 @@ export default function SessionBrowserPane(props: {
               className="absolute end-2 top-2 flex flex-col overflow-hidden rounded-[6px] shadow-[var(--v2-elevation-raised)]"
               style={{
                 width: `${Math.max(0, Math.min(400, store.size.width - 16))}px`,
-                "max-height": `${Math.max(0, store.size.height - 16)}px`,
+                maxHeight: `${Math.max(0, store.size.height - 16)}px`,
               }}
             >
               <MenuScroll className="min-h-0">
                 <LineCommentEditor
-                  value={(noting() && store.note).draft}
+                  value={note()?.draft ?? ""}
                   onInput={(value) =>
                     setStore((store) =>
                       produce(store, (draft) => {
-                        draft.note = "draft"
+                        if (draft.note) draft.note.draft = value
                       }),
                     )
                   }
@@ -1233,9 +1269,7 @@ export default function SessionBrowserPane(props: {
                     <span className="flex min-w-0 items-center gap-1" dir="ltr">
                       <Icon name="outline-globe" size="small" className="shrink-0" />
                       <span className="min-w-0 truncate leading-[var(--line-height-tight)]">
-                        {(noting() && store.note).title ||
-                          addressParts((noting() && store.note).url).host ||
-                          (noting() && store.note).url}
+                        {note()?.title || addressParts(note()?.url ?? "").host || note()?.url}
                       </span>
                     </span>
                   }
@@ -1435,11 +1469,8 @@ function SiteInformation(props: {
     return current.cookies === undefined ? undefined : plugin.plural("site.cookies.count", current.cookies)
   }
   return (
-    <Popover
+    <Popover.Root
       open={view.open}
-      placement="bottom-start"
-      gutter={8}
-      shift={-10}
       modal={false}
       onOpenChange={(open) =>
         dispatch({
@@ -1448,29 +1479,36 @@ function SiteInformation(props: {
         })
       }
     >
-      <Tooltip placement="top" value={plugin.t("site.info")}>
+      <Tooltip placement="top" value={<span>{plugin.t("site.info")}</span>}>
         <Popover.Trigger
+          asChild
           ref={trigger}
-          as={IconButton}
-          type="button"
           onPointerDown={() => setPointer(true)}
           onKeyDown={() => setPointer(false)}
-          variant="ghost-muted"
-          size="small"
-          aria-label={plugin.t("site.info")}
-          icon={<Icon name="outline-sliders" />}
-        />
+        >
+          <IconButton
+            type="button"
+            variant="ghost-muted"
+            size="small"
+            aria-label={plugin.t("site.info")}
+            icon={<Icon name="outline-sliders" />}
+          />
+        </Popover.Trigger>
       </Tooltip>
       {createPortal(
         <Popover.Content
           data-component="browser-site"
+          side="bottom"
+          align="start"
+          sideOffset={8}
+          alignOffset={-10}
           // The panel takes focus itself rather than its close button, so a pointer opening shows no focus ring there.
-          onOpenAutoFocus={(event: Event) => {
+          onOpenAutoFocus={(event) => {
             event.preventDefault()
             if (event.currentTarget instanceof HTMLElement) event.currentTarget.focus()
           }}
           // Focus returns to the trigger on close, which Chromium rings after Escape; a pointer opening keeps it unringed.
-          onCloseAutoFocus={(event: Event) => {
+          onCloseAutoFocus={(event) => {
             if (!pointer) return
             event.preventDefault()
             const active = document.activeElement
@@ -1540,7 +1578,7 @@ function SiteInformation(props: {
         </Popover.Content>,
         document.body,
       )}
-    </Popover>
+    </Popover.Root>
   )
 }
 

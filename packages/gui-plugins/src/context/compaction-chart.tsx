@@ -131,7 +131,7 @@ export function CompactionChart(props: {
                 // `stroke` alone ignores a fully transparent stroke in some engines; `all` hits the
                 // band regardless of paint, which is the point of an invisible target.
                 style={{
-                  "pointer-events": "all",
+                  pointerEvents: "all",
                   cursor: "help",
                 }}
                 onPointerEnter={() => setHovered(index())}
@@ -150,7 +150,7 @@ export function CompactionChart(props: {
               width={120}
               height={22}
               style={{
-                "pointer-events": "none",
+                pointerEvents: "none",
               }}
             >
               <div className="flex h-full items-center justify-center">

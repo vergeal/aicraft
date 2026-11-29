@@ -202,7 +202,7 @@ export default function DebugBar(props: {
         })}
       >
         {props.onClose && (
-          <Tooltip appearance="compact" value={ctx.t("close.tip")} placement="top">
+          <Tooltip appearance="compact" value={<span>{ctx.t("close.tip")}</span>} placement="top">
             <IconButton
               size="small"
               variant="ghost-muted"
@@ -262,7 +262,7 @@ export default function DebugBar(props: {
           <div className="ms-auto flex items-center gap-[9px]">
             {/* The lab's route exists only on the dev server and in Beta. */}
             {(import.meta.env.DEV || import.meta.env.VITE_AICRAFT_CHANNEL === "beta") && (
-              <Tooltip appearance="compact" value={ctx.t("components.tip")} placement="top">
+              <Tooltip appearance="compact" value={<span>{ctx.t("components.tip")}</span>} placement="top">
                 <a
                   href="/components"
                   className={clsx({

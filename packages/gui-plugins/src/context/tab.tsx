@@ -171,7 +171,7 @@ function PriceDetails(props: {
   )
   return (
     <Popover.Root>
-      <Tooltip value={ctx.t("usage.breakdown.open")} placement="top">
+      <Tooltip value={<span>{ctx.t("usage.breakdown.open")}</span>} placement="top">
         <Popover.Trigger asChild>
           <IconButton
             variant="ghost-muted"
@@ -1137,7 +1137,7 @@ export default function SessionContextTab(props: { session: MountedSession }) {
             <div
               className="grid h-7 items-center gap-x-1.5 bg-v2-background-bg-layer-01 px-2.5 text-[11px] text-v2-text-text-faint [&>*:nth-child(n+2)]:text-end"
               style={{
-                "grid-template-columns": callLayout.grid,
+                gridTemplateColumns: callLayout.grid,
               }}
             >
               <span>{ctx.t("calls.time")}</span>
@@ -1168,8 +1168,8 @@ export default function SessionContextTab(props: { session: MountedSession }) {
                         },
                       )}
                       style={{
-                        "grid-template-columns": callLayout.grid,
-                        "box-shadow": call.failed
+                        gridTemplateColumns: callLayout.grid,
+                        boxShadow: call.failed
                           ? "inset 2px 0 0 var(--v2-state-fg-danger)"
                           : call.retried
                             ? "inset 2px 0 0 var(--v2-state-fg-warning)"

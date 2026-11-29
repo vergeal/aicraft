@@ -159,9 +159,9 @@ function WordTextLayer(props: {
       className="absolute inset-0 select-text overflow-hidden whitespace-pre text-transparent [container-type:inline-size] selection:bg-[rgb(0_120_215/0.3)] selection:text-transparent"
       // Separators flow at the layer's corner; at no size they keep words and paragraphs apart in copied text unseen.
       style={{
-        "font-family": layerFont,
-        "font-size": "0",
-        "line-height": lineHeight,
+        fontFamily: layerFont,
+        fontSize: "0",
+        lineHeight: lineHeight,
       }}
     >
       {spans.latest.map((span) => (

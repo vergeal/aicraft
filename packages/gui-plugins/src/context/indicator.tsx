@@ -95,9 +95,9 @@ export function SessionContextUsage(props: {
         strokeWidth={2}
         percentage={context?.usage ?? 0}
         style={{
-          "--progress-circle-background": "var(--v2-background-bg-layer-04)",
-          "--progress-circle-background-overlay": "var(--v2-overlay-simple-overlay-pressed, transparent)",
-          "--progress-circle-progress": "var(--v2-icon-icon-base, var(--icon-base))",
+          ["--progress-circle-background"]: "var(--v2-background-bg-layer-04)",
+          ["--progress-circle-background-overlay"]: "var(--v2-overlay-simple-overlay-pressed, transparent)",
+          ["--progress-circle-progress"]: "var(--v2-icon-icon-base, var(--icon-base))",
         }}
       />
     </div>
@@ -115,7 +115,7 @@ export function SessionContextUsage(props: {
   )
   const usageMenu = () => (
     <Menu placement="bottom-end" gutter={4} modal={false}>
-      <Tooltip value={ctx.t("usage.view")} placement={props.placement ?? "top"}>
+      <Tooltip value={<span>{ctx.t("usage.view")}</span>} placement={props.placement ?? "top"}>
         <Menu.Trigger
           as={Button}
           type="button"
@@ -149,7 +149,7 @@ export function SessionContextUsage(props: {
         circle()
       ) : (
         <div className="flex shrink-0 items-center">
-          <Tooltip value={ctx.t("usage.toggle")} placement={props.placement ?? "top"}>
+          <Tooltip value={<span>{ctx.t("usage.toggle")}</span>} placement={props.placement ?? "top"}>
             <Button
               type="button"
               variant="ghost-muted"

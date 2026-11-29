@@ -413,10 +413,10 @@ function ImageStage(
         style={{
           width: view.imageWidth ? `${view.imageWidth * fit()}px` : undefined,
           height: view.imageHeight ? `${view.imageHeight * fit()}px` : undefined,
-          "max-width": "none",
-          "max-height": "none",
+          maxWidth: "none",
+          maxHeight: "none",
           transform: `translate(-50%, -50%) translate(${x()}px, ${y()}px) scale(${view.zoom})`,
-          "touch-action": view.zoom > 1 ? "none" : "auto",
+          touchAction: view.zoom > 1 ? "none" : "auto",
           cursor: cursor(),
         }}
         onPointerDown={(event) => {
@@ -908,14 +908,14 @@ function ArtifactFont(props: { path: string; content: FileContent }) {
         data-component="document-surface"
         className="flex min-h-full w-full flex-col gap-6 px-8 py-8"
         style={{
-          "font-family": `"${family}"`,
+          fontFamily: `"${family}"`,
         }}
       >
         <div
           className="text-text-strong"
           style={{
-            "font-size": "56px",
-            "line-height": "1.1",
+            fontSize: "56px",
+            lineHeight: "1.1",
           }}
         >
           {getFilename(props.path).replace(/\.[^.]+$/, "")}
@@ -923,8 +923,8 @@ function ArtifactFont(props: { path: string; content: FileContent }) {
         <div
           className="break-all text-text-base"
           style={{
-            "font-size": "22px",
-            "line-height": "1.4",
+            fontSize: "22px",
+            lineHeight: "1.4",
           }}
         >
           ABCDEFGHIJKLMNOPQRSTUVWXYZ
@@ -939,7 +939,7 @@ function ArtifactFont(props: { path: string; content: FileContent }) {
               <span
                 className="w-8 shrink-0 text-12-regular text-text-faint tabular-nums"
                 style={{
-                  "font-family": "var(--font-family-mono)",
+                  fontFamily: "var(--font-family-mono)",
                 }}
               >
                 {size}
@@ -947,8 +947,8 @@ function ArtifactFont(props: { path: string; content: FileContent }) {
               <span
                 className="text-text-base"
                 style={{
-                  "font-size": `${size}px`,
-                  "line-height": "1.25",
+                  fontSize: `${size}px`,
+                  lineHeight: "1.25",
                 }}
               >
                 {ctx.t("view.fontSample")}

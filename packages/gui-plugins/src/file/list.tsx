@@ -160,9 +160,9 @@ export default function SessionFileList(props: {
                 style={{
                   position: "absolute",
                   top: "0",
-                  "inset-inline-start": "0",
+                  insetInlineStart: "0",
                   width: "100%",
-                  "min-width": "max-content",
+                  minWidth: "max-content",
                   height: `${virtualItemByKey.get(key).size}px`,
                   transform: `translateY(${virtualItemByKey.get(key).start}px)`,
                 }}

@@ -92,7 +92,7 @@ export function ArtifactToolbar(props: {
             </Tooltip>
           )}
           {props.text !== undefined && (
-            <Tooltip value={ctx.t("view.copyContent")}>
+            <Tooltip value={<span>{ctx.t("view.copyContent")}</span>}>
               <IconButton
                 variant="ghost-muted"
                 size="large"

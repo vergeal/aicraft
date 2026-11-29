@@ -453,9 +453,9 @@ export const Terminal = (props: TerminalProps) => {
         data-prevent-autofocus
         tabIndex={-1}
         style={{
-          "background-color": terminalColors.background,
-          "caret-color": "transparent",
-          "font-family": appearance.font("mono"),
+          backgroundColor: terminalColors.background,
+          caretColor: "transparent",
+          fontFamily: appearance.font("mono"),
           opacity: 0,
         }}
         className={clsx({
@@ -468,7 +468,7 @@ export const Terminal = (props: TerminalProps) => {
         <div
           className="absolute inset-x-0 top-0 px-6 py-3 text-12-regular text-text-danger-base pointer-events-none"
           style={{
-            "background-color": terminalColors.background,
+            backgroundColor: terminalColors.background,
           }}
         >
           {failureText()}

@@ -1,8 +1,7 @@
-import { createStore } from "@aicraft/ui/state"
 import { clsx } from "clsx"
-import { JSX, useMemo, createElement, useEffect, useState } from "react"
+import { JSX, PointerEvent, useMemo, createElement, useEffect, useState } from "react"
 import { produce } from "immer"
-import { ErrorBoundary } from "@aicraft/ui/react"
+import { ErrorBoundary, useResizeObserver } from "@aicraft/ui/react"
 import { PreviewControls } from "@aicraft/ui/preview-controls"
 import { useDialog } from "@aicraft/ui/context/dialog"
 import { FileIcon } from "@aicraft/ui/file-icon"
@@ -250,15 +249,14 @@ function formatDuration(seconds: number) {
   return `${minutes}:${String(total % 60).padStart(2, "0")}`
 }
 function createMediaUrl(content: () => FileContent) {
-  return useMemo(() => {
-    const streamed = content().url
-    if (streamed) return streamed
-    const value = blobUrlFromContent(content())
-    useEffect(() => {
-      return () => URL.revokeObjectURL(value)
-    }, [])
-    return value
-  }, [])
+  const current = content()
+  // A streamed file carries its own URL; a buffered one is a blob this component owns and revokes.
+  const blob = useMemo(() => (current.url ? undefined : blobUrlFromContent(current)), [current])
+  useEffect(() => {
+    if (!blob) return
+    return () => URL.revokeObjectURL(blob)
+  }, [blob])
+  return current.url ?? blob
 }
 
 /** Holds the pane until the media's first frame, so a file still streaming never shows as blank. */
@@ -278,14 +276,14 @@ function MediaLoading() {
 /** Images and SVG previews: each decoded image owns its viewport. */
 function ArtifactImage(props: MediaProps) {
   const url = createMediaUrl(() => props.content)
-  return url() && <ImageStage {...props} src={url()} />
+  return url && <ImageStage {...props} src={url} />
 }
 function ImageStage(
   props: MediaProps & {
     src: string
   },
 ) {
-  const [view, setView] = createStore({
+  const [view, setView] = useState(() => ({
     width: 0,
     height: 0,
     imageWidth: 0,
@@ -294,7 +292,7 @@ function ImageStage(
     x: 0,
     y: 0,
     dragging: false,
-  })
+  }))
   const fit = () =>
     Math.min(
       artifactKind(props.path) === "svg" ? Infinity : 1,
@@ -324,7 +322,7 @@ function ImageStage(
       x: bound(left, view.imageWidth, view.zoom),
       y: bound(top, view.imageHeight, view.zoom),
     }))
-  let stage: HTMLDivElement | undefined
+  const [stage, setStage] = useState<HTMLDivElement | null>(null)
   let drag:
     | {
         id: number
@@ -369,30 +367,24 @@ function ImageStage(
     const rect = stage.getBoundingClientRect()
     zoomAt(view.zoom * factor, rect.left + rect.width / 2, rect.top + rect.height / 2)
   }
-  createResizeObserver(
-    () => stage,
-    () => {
-      if (!stage) return
-      setView((previous) => ({
-        ...previous,
-        width: stage.clientWidth,
-        height: stage.clientHeight,
-      }))
-      setView((previous) => ({
-        ...previous,
-        x: x(),
-        y: y(),
-      }))
-    },
-  )
+  useResizeObserver(stage, () => {
+    if (!stage) return
+    setView((previous) => ({
+      ...previous,
+      width: stage.clientWidth,
+      height: stage.clientHeight,
+      x: x(),
+      y: y(),
+    }))
+  })
   return (
     <div
-      ref={stage}
+      ref={setStage}
       data-slot="artifact-stage"
       data-zoom={view.zoom === 1 ? "fit" : "actual"}
       data-overflow={fit() < 1 || undefined}
       className="relative min-h-0 flex-1 overflow-hidden"
-      on:wheel={(event) => {
+      onWheel={(event) => {
         if (!view.imageWidth || (!event.ctrlKey && view.zoom <= 1)) return
 
         // Chromium delivers trackpad pinch as Ctrl-wheel. Consume it here before
@@ -504,8 +496,8 @@ function ArtifactVideo(props: MediaProps) {
     top: 0,
     ready: false,
   }))
-  let stage: HTMLDivElement | undefined
-  let video: HTMLVideoElement | undefined
+  const [stage, setStage] = useState<HTMLDivElement | null>(null)
+  const [video, setVideo] = useState<HTMLVideoElement | null>(null)
   let idleTimer: ReturnType<typeof setTimeout> | undefined
   const clearIdle = () => {
     if (idleTimer !== undefined) clearTimeout(idleTimer)
@@ -541,14 +533,11 @@ function ArtifactVideo(props: MediaProps) {
       ready: true,
     })
   }
-  createResizeObserver(
-    () => [stage, video],
-    () => measure(),
-  )
+  useResizeObserver([stage, video], () => measure())
   const controlsVisible = () => !open && (paused || active)
   return (
     <div
-      ref={stage}
+      ref={setStage}
       data-slot="artifact-stage"
       data-zoom="fit"
       className="relative min-h-0 flex-1 overflow-hidden"
@@ -560,14 +549,14 @@ function ArtifactVideo(props: MediaProps) {
     >
       <div className="absolute inset-0 flex items-center justify-center p-6">
         <video
-          ref={video}
+          ref={setVideo}
           data-slot="artifact-media"
           className="w-full bg-black"
           controls
           preload="metadata"
-          playsinline
+          playsInline
           onError={() => props.onError()}
-          src={url()}
+          src={url}
           onClick={(event) => {
             // Chromium's controls answer the second click of a double click with a native fullscreen request, which
             // covers the preview the double click opens. Opting out with controlslist="nofullscreen" would also end
@@ -581,7 +570,7 @@ function ArtifactVideo(props: MediaProps) {
             el.showPopover?.()
             requestAnimationFrame(() => el.removeAttribute("popover"))
           }}
-          onDblClick={expand}
+          onDoubleClick={expand}
           onPlay={() => setPaused(false)}
           onPause={() => setPaused(true)}
           onEnded={() => setPaused(true)}
@@ -595,9 +584,9 @@ function ArtifactVideo(props: MediaProps) {
             })
             measure()
           }}
-          onLoadedData={() => setLoadedUrl(url())}
+          onLoadedData={() => setLoadedUrl(url)}
         />
-        {loadedUrl !== url() && <MediaLoading />}
+        {loadedUrl !== url && <MediaLoading />}
         <button
           type="button"
           data-slot="artifact-video-fullscreen"
@@ -651,7 +640,7 @@ function ArtifactAudio(props: MediaProps) {
             onError={() => props.onError()}
             controls
             preload="metadata"
-            src={url()}
+            src={url}
             onLoadedMetadata={(event) =>
               props.onInfo({
                 duration: event.currentTarget.duration,
@@ -666,7 +655,7 @@ function ArtifactAudio(props: MediaProps) {
 function ArtifactFrame(props: { path: string; content: FileContent; kind: "pdf" | "html" }) {
   const url = createMediaUrl(() => props.content)
   // PDF Open Parameters: start with the thumbnail pane closed and the page fitted to the pane width.
-  const src = () => (props.kind === "pdf" ? `${url()}#navpanes=0&view=FitH` : url())
+  const src = () => (props.kind === "pdf" ? `${url}#navpanes=0&view=FitH` : url)
   return (
     <iframe
       className="block h-full w-full flex-1 border-0 bg-white"
@@ -748,19 +737,18 @@ function ArtifactMermaid(props: { text: string; cacheKey?: string }) {
     zoom: 1,
     width: 0,
   }))
-  let scroller: HTMLDivElement | undefined
-  createResizeObserver(
-    () => scroller,
-    (rect) =>
-      setView((view) =>
-        produce(view, (draft) => {
-          draft.width = rect.width
-        }),
-      ),
-  )
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
+  useResizeObserver(scroller, () => {
+    if (!scroller) return
+    setView((view) =>
+      produce(view, (draft) => {
+        draft.width = scroller.clientWidth
+      }),
+    )
+  })
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
-      <div ref={scroller} className="min-h-0 flex-1 overflow-auto" data-scrollable>
+      <div ref={setScroller} className="min-h-0 flex-1 overflow-auto" data-scrollable>
         <div className="grid min-h-full w-max min-w-full place-items-center">
           <div
             data-slot="artifact-diagram"
@@ -854,11 +842,11 @@ function ArtifactTable(props: { parsed: ReturnType<typeof parseDelimited> }) {
           </tr>
         </thead>
         <tbody>
-          {body().map((row) => (
-            <tr>
+          {body().map((row, index) => (
+            <tr key={index}>
               {header().map((_, column) => (
-                <td>
-                  <span data-slot="artifact-table-cell-text">{row[column()] ?? ""}</span>
+                <td key={column}>
+                  <span data-slot="artifact-table-cell-text">{row[column] ?? ""}</span>
                   <IconButton
                     data-slot="artifact-table-copy"
                     variant="ghost-muted"
@@ -866,7 +854,7 @@ function ArtifactTable(props: { parsed: ReturnType<typeof parseDelimited> }) {
                     icon={<Icon name="outline-copy" size="normal" />}
                     aria-label={ctx.t("view.table.copyCell")}
                     title={ctx.t("view.table.copyCell")}
-                    onClick={() => copy(row[column()] ?? "")}
+                    onClick={() => copy(row[column] ?? "")}
                   />
                 </td>
               ))}
@@ -892,14 +880,15 @@ function ArtifactFont(props: { path: string; content: FileContent }) {
   const family = useMemo(() => `artifact-${Math.random().toString(36).slice(2)}`, [])
 
   // The document's font set holds the face while it shows.
-  useKeyed(url, (source) => {
-    const face = new FontFace(family, `url(${source})`)
-    document.fonts.add(face)
-    void face.load().catch(() => undefined)
-    useEffect(() => {
+  useKeyed(
+    () => url,
+    (source) => {
+      const face = new FontFace(family, `url(${source})`)
+      document.fonts.add(face)
+      void face.load().catch(() => undefined)
       return () => document.fonts.delete(face)
-    }, [])
-  })
+    },
+  )
   return (
     <div
       data-slot="artifact-document-stage"
@@ -990,8 +979,7 @@ function ArtifactViewer(props: {
   }, [])
   return !decoded.problem ? (
     <ErrorBoundary
-      // Taking the error makes Solid call this once per error, untracked, rather than render it as a reactive child.
-      fallback={(_) => {
+      fallback={() => {
         // Fails the file as a rejection does: its details leave the toolbar, and a reloaded file mounts a new viewer.
         props.onError()
         return <ArtifactBinary path={props.path} size={props.size} />

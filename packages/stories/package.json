@@ -4,7 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite --port 6006"
+    "dev": "vite --port 6006",
+    "typecheck": "tsc --noEmit",
+    "typecheck:tsc": "tsc --noEmit"
   },
   "devDependencies": {
     "@aicraft/client": "workspace:*",

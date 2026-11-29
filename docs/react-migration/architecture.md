@@ -80,3 +80,46 @@ wrong in a *pattern* (an accessor call it could not inline, an object literal it
 mangled), fix the codemod and re-run it. Hand-editing the same mistake across
 fifty files is how a codebase ends up with fifty slightly different versions of
 one rule.
+
+## 8. State has exactly one home, chosen by who reads it
+
+The conversion left three shapes for one job (a component's fields), and a
+codebase with three habits is one nobody dares change. The rule:
+
+| The state… | Lives in | Not in |
+|---|---|---|
+| only this component renders it | `useState` | a store |
+| several fields move together, with transitions worth naming | `useReducer` | many `useState`s |
+| is read by components that are not its owner, or by module-level code | an external store, subscribed through `useSyncExternalStore` | `useState` lifted into a context |
+| is data-layer state (sessions, connection, cached reads) | external store, read with `getState()` / `subscribe()` | React state |
+
+Two consequences worth stating plainly:
+
+- **A store in a component body is always wrong.** `useState`-equivalent state
+  created per render cannot be read by anything else, and reading it through
+  `snapshot()` never re-renders. The 104 existing occurrences are this mistake
+  and are being removed.
+- **`snapshot()` is for code that does not render.** A component that reads
+  `data.session.list()` gets the value at that moment; it will not update when
+  the store does. A component that renders store data subscribes instead.
+
+Solid made those two cases look identical (`store.x` was both a value and a
+dependency). React does not, which is why this rule is explicit rather than
+implied by the API.
+
+### Current inventory (this migration)
+
+| Shape | Count | Action |
+|---|---|---|
+| `const [state, setState] = createStore(…)` — Solid's signature, now broken | 141 | rewrite by hand per rule 8 |
+| `const store = createStore(…)` inside a component | 104 | replace with `useState`/`useReducer` |
+| `@aicraft/client` data store (module-level, no React) | 2 | keep; it is the one legitimate external store |
+| `useStore`/`useSyncExternalStore` | 0 | no component subscribes yet — see the open question below |
+
+### Open question: nothing re-renders on data changes
+
+`createData` writes to a zustand store, but no component subscribes to it, so a
+session arriving does not repaint the timeline. In Solid the store's tracking
+did that implicitly. Closing this is part of the migration: the components that
+read the data layer must subscribe, or the data layer must push updates through
+the event stream the app already listens to.

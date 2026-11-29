@@ -1,8 +1,14 @@
 {
   "$schema": "https://raw.githubusercontent.com/nicolo-ribaudo/oxc-project.github.io/refs/heads/json-schema/src/public/.oxlintrc.schema.json",
   "jsPlugins": [
-    { "name": "anti-slop", "specifier": "./script/oxlint/anti-slop/index.ts" },
-    { "name": "anti-slop-effect", "specifier": "./script/oxlint/anti-slop/effect/index.ts" }
+    {
+      "name": "anti-slop",
+      "specifier": "./script/oxlint/anti-slop/index.ts"
+    },
+    {
+      "name": "anti-slop-effect",
+      "specifier": "./script/oxlint/anti-slop/effect/index.ts"
+    }
   ],
   "categories": {
     "correctness": "off",
@@ -19,6 +25,33 @@
       {
         "name": "Reflect",
         "message": "Use typed property access or direct invocation. Suppress this rule only for genuine reflection."
+      }
+    ],
+    "no-restricted-imports": [
+      "error",
+      {
+        "paths": [
+          {
+            "name": "solid-js",
+            "message": "Solid was removed. Use React (useState/useMemo/useEffect) — see docs/react-migration/architecture.md."
+          },
+          {
+            "name": "solid-js/store",
+            "message": "Solid was removed. Solid stores became React state; see docs/react-migration/architecture.md rule 8."
+          },
+          {
+            "name": "solid-js/web",
+            "message": "Solid was removed. Use react-dom (createPortal) instead."
+          },
+          {
+            "name": "@solidjs/router",
+            "message": "Solid was removed. Use react-router."
+          },
+          {
+            "name": "@kobalte/core",
+            "message": "Kobalte was replaced by Radix UI."
+          }
+        ]
       }
     ]
   },
@@ -71,7 +104,10 @@
       }
     },
     {
-      "files": ["packages/gui-plugins/src/*.ts", "packages/gui-plugins/src/*.tsx"],
+      "files": [
+        "packages/gui-plugins/src/*.ts",
+        "packages/gui-plugins/src/*.tsx"
+      ],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -79,7 +115,11 @@
             "paths": [
               {
                 "name": "react",
-                "importNames": ["createEffect", "createRenderEffect", "createComputed"],
+                "importNames": [
+                  "createEffect",
+                  "createRenderEffect",
+                  "createComputed"
+                ],
                 "message": "GUI plugin code runs side effects through the SDK: createKeyed(source, fn, { otherwise }) per provider generation or value, createMemo or a plain function for derived values, createLatest for async data, createVisitState for per-visit state, and the handler for logic a user action causes. An escape hatch needs an oxlint-disable comment with a reason."
               }
             ]
@@ -88,7 +128,9 @@
       }
     },
     {
-      "files": ["packages/gui-plugins/src/*/**"],
+      "files": [
+        "packages/gui-plugins/src/*/**"
+      ],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -96,7 +138,11 @@
             "paths": [
               {
                 "name": "react",
-                "importNames": ["createEffect", "createRenderEffect", "createComputed"],
+                "importNames": [
+                  "createEffect",
+                  "createRenderEffect",
+                  "createComputed"
+                ],
                 "message": "GUI plugin code runs side effects through the SDK: createKeyed(source, fn, { otherwise }) per provider generation or value, createMemo or a plain function for derived values, createLatest for async data, createVisitState for per-visit state, and the handler for logic a user action causes. An escape hatch needs an oxlint-disable comment with a reason."
               }
             ],
@@ -110,7 +156,10 @@
                 "message": "GUI plugins never import app internals. Use the SDK."
               },
               {
-                "group": ["../*/*", "!../*/contract"],
+                "group": [
+                  "../*/*",
+                  "!../*/contract"
+                ],
                 "message": "Import another built-in plugin only through its contract.ts."
               },
               {
@@ -123,7 +172,9 @@
       }
     },
     {
-      "files": ["packages/aix/src/gui/**"],
+      "files": [
+        "packages/aix/src/gui/**"
+      ],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -147,7 +198,10 @@
       }
     },
     {
-      "files": ["packages/codemode/src/interpreter/**", "packages/codemode/src/stdlib/**"],
+      "files": [
+        "packages/codemode/src/interpreter/**",
+        "packages/codemode/src/stdlib/**"
+      ],
       "rules": {
         "no-restricted-imports": [
           "error",

@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { SessionMessage } from "@aicraft/schema/session-message"
 import type { SessionMessageUser } from "@aicraft/client/promise"
-import { useEffect } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Accessor } from "@aicraft/ui/react";
 import type { PromptComment } from "./comment-note"
 import type { PromptHistoryComment } from "./history/entry"
@@ -64,10 +64,15 @@ type ComposerSubmitInput = {
 }
 
 // The submit lifecycle is `transitionComposerSubmit`; this runs its effects and turns their results into events.
-export function createComposerSubmit(input: ComposerSubmitInput) {
-  const [state, setState] = createSignal(createComposerSubmitState())
+export function useComposerSubmit(input: ComposerSubmitInput) {
+  const [state, setState] = useState(createComposerSubmitState)
+  // The machine takes its current state as input and effects dispatch further events, so the newest value is read
+  // from a ref rather than waiting for a render.
+  const current = useRef(state)
+  current.current = state
   const dispatch = (event: ComposerSubmitEvent) => {
-    const result = transitionComposerSubmit(state, event)
+    const result = transitionComposerSubmit(current.current, event)
+    current.current = result.state
     setState(result.state)
     result.effects.forEach(run)
   }
@@ -203,19 +208,19 @@ export function createComposerSubmit(input: ComposerSubmitInput) {
 
   // A held send goes through once the Location's agents and models load, and ends if the draft changes first.
   useEffect(() => {
-    const current = state
-    if (current.type !== "held") return
-    if (JSON.stringify(input.adapter.state.current()) !== current.draft)
+    const latest = current.current
+    if (latest.type !== "held") return
+    if (JSON.stringify(input.adapter.state.current()) !== latest.draft)
       return (() =>
         dispatch({
           type: "hold.changed",
-          attempt: current.attempt,
+          attempt: latest.attempt,
         }))()
     if (!input.adapter.controls().model.loading)
       (() =>
         dispatch({
           type: "hold.loaded",
-          attempt: current.attempt,
+          attempt: latest.attempt,
         }))()
   }, [state])
   useEffect(() => {

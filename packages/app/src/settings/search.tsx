@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 import { useEffect, useMemo, useState } from "react";
-import { useMediaQuery, useResizeObserver } from "@aicraft/ui/react";
+import { useResizeObserver } from "@aicraft/ui/react";
+import { useMediaQuery } from "@/settings/media-query";
 import { Icon } from "@aicraft/ui/icon";
 import { SearchHighlight, SearchList, type SearchListHandle } from "@aicraft/ui/search-list";
 import { Slash } from "@aicraft/ui/slash";

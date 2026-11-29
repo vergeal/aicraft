@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
-import { useEffect } from "react";
-import { createStore } from "@aicraft/ui/state";
+import { useEffect, useState } from "react"
+import { useResource } from "@aicraft/ui/use-resource";
 import { useDialog } from "@aicraft/ui/context/dialog";
 import { Tooltip } from "@aicraft/ui/tooltip";
 import { Icon } from "@aicraft/ui/icon";
@@ -21,18 +21,23 @@ export function SettingsAbout(props: {
   const platform = usePlatform();
   const dialog = useDialog();
   const command = useCommand();
-  const [copy, setCopy] = createStore({
+  const [copy, setCopy] = useState({
     pending: false,
     copied: false,
     forceCopied: false
   });
-  const [otherContributors] = createResource(() => props.active || undefined, () => loadOtherContributorCount(platform.fetch ?? fetch), {
-    initialValue: FALLBACK_OTHER_CONTRIBUTORS
-  });
+  // The build stamps its version in; a dev build has none and names itself instead.
+  const version = platform.version ?? language.t("settings.about.devVersion");
+  // `latest` is undefined until the first answer, so the fallback count stands
+  // in for it: the credit line keeps a real number instead of an empty slot.
+  const [otherContributors] = useResource(props.active ? true : undefined, () =>
+    loadOtherContributorCount(platform.fetch ?? fetch),
+  );
+  const contributorCount = otherContributors.latest ?? FALLBACK_OTHER_CONTRIBUTORS;
   useEffect(() => {
     if (!copy.copied) return;
-    const close = setTimeout(() => setCopy("forceCopied", false), 2000);
-    const reset = setTimeout(() => setCopy("copied", false), 2120);
+    const close = setTimeout(() => setCopy((d) => ({ ...d, forceCopied: false })), 2000);
+    const reset = setTimeout(() => setCopy((d) => ({ ...d, copied: false })), 2120);
     useEffect(() => {
       return () => {
         clearTimeout(close);
@@ -42,11 +47,7 @@ export function SettingsAbout(props: {
   }, []);
   const copyVersion = async () => {
     if (copy.pending) return;
-    setCopy({
-      pending: true,
-      copied: false,
-      forceCopied: false
-    });
+    setCopy({ pending: true, copied: false, forceCopied: false });
 
     // The clipboard copies the raw version, so it can be pasted into an issue as is. On a plain-HTTP LAN
     // origin `navigator.clipboard` is undefined, so the write can be missing rather than failing; report
@@ -55,20 +56,17 @@ export function SettingsAbout(props: {
       const written = platform.writeClipboardText?.(version) ?? navigator.clipboard?.writeText(version);
       if (!written) throw new Error("clipboard unavailable");
       return written;
-    }).then(() => setCopy({
-      copied: true,
-      forceCopied: true
-    })).catch(() => showToast({
+    }).then(() => setCopy((d) => ({ ...d, copied: true, forceCopied: true }))).catch(() => showToast({
       variant: "error",
       title: language.t("settings.about.copyVersionFailed")
-    })).finally(() => setCopy("pending", false));
+    })).finally(() => setCopy((d) => ({ ...d, pending: false })));
   };
   const credit = (name: string) => <bdi dir="ltr">
       <ExternalLink href={profile(name)}>{name}</ExternalLink>
     </bdi>;
   const writerCredits = () => [...writers.map(credit), <ExternalLink href="https://github.com/anomalyco/opencode/graphs/contributors">
-      {language.plural("settings.about.otherContributor", otherContributors.latest, {
-      count: otherContributors.latest
+      {language.plural("settings.about.otherContributor", contributorCount, {
+      count: contributorCount
     })}
     </ExternalLink>];
   const showNotices = async () => {

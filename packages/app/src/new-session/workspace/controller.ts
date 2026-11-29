@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
-import { useEffect, useMemo } from "react";
-import { createStore } from "@aicraft/ui/state";
+import { useEffect, useMemo, useState } from "react"
+import { useResource } from "@aicraft/ui/use-resource";
 import { useWorkspaceLocation } from "@/workspaces/location";
 import { useServerSDK } from "@/runtime/server/client";
 import { useData } from "@/runtime/server/current";
@@ -54,7 +54,7 @@ export function createNewSessionWorkspaceController(input: {
   const data = useData();
   const settings = useSettings();
   const tabs = useTabs();
-  const [state, setState] = createStore<{
+  const [state, setState] = useState<{
     existing?: {
       projectID: string;
       directory: string;
@@ -74,12 +74,17 @@ export function createNewSessionWorkspaceController(input: {
       directory: project.worktree
     } : undefined;
   }, [currentProject]);
-  const [worktrees, worktreeActions] = createResource(worktreeSource, async source => ({
-    projectID: source.projectID,
-    items: await serverSDK.api.worktree.list({
-      projectID: source.projectID
-    }).catch(() => (currentProject?.id === source.projectID ? currentProject?.worktrees : undefined) ?? [])
-  }));
+  const [worktrees, worktreeActions] = useResource(worktreeSource, async (source) => {
+    // The resource skips the request when the source is absent, so this body
+    // only runs for a real project.
+    if (!source) return { projectID: "", items: [] };
+    return {
+      projectID: source.projectID,
+      items: await serverSDK.api.worktree.list({
+        projectID: source.projectID
+      }).catch(() => (currentProject?.id === source.projectID ? currentProject?.worktrees : undefined) ?? [])
+    };
+  });
   useEffect(() => {
     return serverSDK.event.listen(event => {
       if (event.type === "worktree.updated" && event.data.projectID === currentProject?.id) void worktreeActions.refetch();
@@ -155,10 +160,13 @@ export function createNewSessionWorkspaceController(input: {
     const selection = value;
     if (selection === "main" || selection === "create") return;
     const project = currentProject;
-    if (project) setState("existing", {
-      projectID: project.id,
-      directory: selection
-    });
+    if (project) setState((d) => ({
+      ...d,
+      existing: {
+        projectID: project.id,
+        directory: selection
+      }
+    }));
     void data.location.vcs.sync({
       directory: selection
     }).catch(() => undefined);

@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useMediaQuery } from "@aicraft/ui/react"
+import { useMediaQuery } from "@/settings/media-query"
 import { ScrollView } from "@aicraft/ui/scroll-view"
 import { createHomeController } from "./model"
 import { createHomeProjectsController } from "./projects/controller"

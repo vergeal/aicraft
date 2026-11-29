@@ -1,4 +1,6 @@
 /** @jsxImportSource react */
+import { useEffect, useState } from "react"
+import { useResource } from "@aicraft/ui/use-resource"
 import type { ExperimentalConfigUpdateInput } from "@aicraft/client/promise"
 import { useServerSDK } from "@/runtime/server/client"
 import { useLanguage } from "@/runtime/i18n/language"
@@ -31,8 +33,7 @@ export function createMemorySettingsController() {
   const language = useLanguage()
 
   // Only the global documents: `memory` is a global section and this page writes the global config.
-  const [state, actions] = createResource(
-    async () => {
+  const [loaded, actions] = useResource(true, async () => {
       const entries = await sdk.api.config.get().catch(() => [])
       const boundary = entries.findIndex((entry) => entry.type === "directory")
       const sections = (boundary === -1 ? entries : entries.slice(0, boundary)).flatMap((entry) =>
@@ -50,32 +51,23 @@ export function createMemorySettingsController() {
         max_injected_chars: latest((memory) => memory.max_injected_chars, MEMORY_DEFAULTS.max_injected_chars),
         max_entries: latest((memory) => memory.max_entries, MEMORY_DEFAULTS.max_entries),
       }
-    },
-    {
-      initialValue: MEMORY_DEFAULTS,
-    },
-  )
-  useEffect(() => {
-    return sdk.event.on("config.updated", () => void actions.refetch())
-  }, [])
-  const loaded = () => state.state === "ready" || state.state === "refreshing"
+  })
+  // The optimistic value the reader sees between a write and the server's echo.
+  const [overridden, setOverridden] = useState<MemoryPatch | undefined>(undefined)
+  useEffect(() => sdk.event.on("config.updated", () => void actions.refetch()), [actions])
+  const current = overridden ?? loaded.latest ?? MEMORY_DEFAULTS
   return {
     // Guarded read: the first load would otherwise suspend the whole settings panel.
-    current: () => (loaded() ? state.latest : MEMORY_DEFAULTS),
+    current: () => current,
     set: (patch: MemoryPatch) => {
-      const previous = {
-        ...state.latest,
-      }
-      actions.mutate({
-        ...previous,
-        ...patch,
-      })
+      const previous = current
+      setOverridden({ ...previous, ...patch })
       void sdk.api.experimental.config
         .update({
           memory: patch,
         })
         .catch((error) => {
-          actions.mutate(previous)
+          setOverridden(previous)
           showToast({
             variant: "error",
             title: language.t("common.requestFailed"),

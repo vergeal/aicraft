@@ -11,8 +11,9 @@ import { ProjectFolder } from "@aicraft/ui/project-folder";
 import { TextInput } from "@aicraft/ui/text-input";
 import { createTypeahead } from "@aicraft/ui/typeahead";
 import { getFilename } from "@aicraft/util/path";
-import { useEffect, useMemo, useState } from "react";
-import { createStore } from "@aicraft/ui/state";
+import { useEffect, useMemo, useState } from "react"
+import { useResource } from "@aicraft/ui/use-resource";
+import { createStore, mutate } from "@aicraft/ui/state";
 import type { PromptProject, PromptProjectController, PromptServer } from "@/new-session/project/selector";
 import type { NewSessionWorkspaceController } from "@/new-session/workspace/controller";
 import { useLanguage } from "@/runtime/i18n/language";
@@ -48,14 +49,23 @@ export function useNewSessionLocationPicker(input: {
   workspace: NewSessionWorkspaceController;
   onDone: () => void;
 }) {
-  const state = createStore<{
-    open: boolean;
-    /** The project the card opens on, when the worktree chip opened it. */
-    drilled?: PromptProject;
-    onWorkspace?: (value: string) => void;
-  }>({
+  // The card reads this store, so it lives as a subscribable value the reader
+  // selects from rather than a snapshot.
+  const state = createStore<PickerStore>({
     open: false
   });
+  // Solid's store setter, kept as one call: the picker writes one field at a
+  // time, and a partial object merges.
+  const setState = (next: Partial<PickerStore> | "open", value?: unknown) => {
+    mutate(state, (d) => {
+      if (typeof next === "string") {
+        // SAFETY: the one path call sets `open`, a boolean.
+        d.open = value as boolean;
+        return;
+      }
+      Object.assign(d, next);
+    });
+  };
   return {
     state,
     project: input.project,
@@ -90,6 +100,12 @@ export function useNewSessionLocationPicker(input: {
     }
   };
 }
+type PickerStore = {
+  open: boolean;
+  /** The project the card opens on, when the worktree chip opened it. */
+  drilled?: PromptProject;
+  onWorkspace?: (value: string) => void;
+};
 export type NewSessionLocationPicker = ReturnType<typeof useNewSessionLocationPicker>;
 export function NewSessionLocationCard(props: {
   picker: NewSessionLocationPicker;
@@ -120,12 +136,15 @@ export function NewSessionLocationCard(props: {
     const target = connection(project);
     return target ? global.serverCtx(ServerConnection.key(target)) : undefined;
   };
-  const [listed, listedActions] = createResource(() => store.drilled, async project => ({
-    projectID: project.id,
-    items: (await context(project)?.sdk.api.worktree.list({
-      projectID: project.id!
-    }).catch(() => undefined)) ?? project.worktrees ?? []
-  }));
+  const [listed, listedActions] = useResource(store.drilled, async (project) => {
+    if (!project) return { projectID: "", items: [] };
+    return {
+      projectID: project.id,
+      items: (await context(project)?.sdk.api.worktree.list({
+        projectID: project.id!
+      }).catch(() => undefined)) ?? project.worktrees ?? []
+    };
+  });
 
   // `latest` only skips Suspense once the resource has resolved at least once. Before that it behaves like a plain
   // read, which suspends the dialog and makes it flash on the first drill into a project.

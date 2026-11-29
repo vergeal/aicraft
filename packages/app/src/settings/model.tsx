@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { useEffect, useMemo } from "react";
-import { useMediaQuery } from "@aicraft/ui/react";
+import { useMediaQuery } from "@/settings/media-query";
 import { mutate } from "@aicraft/ui/state";
 import { Effect, Option, Predicate, Schema, SchemaGetter } from "effect";
 import { createSimpleContext } from "@aicraft/ui/context";

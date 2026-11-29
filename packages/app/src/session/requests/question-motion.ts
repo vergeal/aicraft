@@ -1,4 +1,5 @@
 /** @jsxImportSource react */
+import { useSyncExternalStore } from "react"
 import { observeReducedMotion, prefersReducedMotion } from "@aicraft/ui/motion"
 import { motionTuning } from "@aicraft/ui/motion-tuning"
 
@@ -14,9 +15,30 @@ const toggle = motionTuning.toggle("question.motion", {
   value: false,
 })
 const read = () => toggle() && !prefersReducedMotion()
-const [motion, setMotion] = createSignal(read())
-motionTuning.subscribe(() => setMotion(read()))
-observeReducedMotion(() => setMotion(read()))
 
-/** Whether the question dock animates: only with its knob on, and never under reduced motion. Reactive. */
+// Two external sources decide this value and non-rendering code reads it, so it lives at module level as a mirrored
+// boolean plus the subscription a component reads it through.
+let motion = read()
+const listeners = new Set<() => void>()
+const publish = () => {
+  const next = read()
+  if (next === motion) return
+  motion = next
+  for (const listener of listeners) listener()
+}
+motionTuning.subscribe(publish)
+observeReducedMotion(publish)
+
+const subscribe = (listener: () => void) => {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
+const snapshot = () => motion
+
+/** Whether the question dock animates: only with its knob on, and never under reduced motion. */
+export function useQuestionMotion() {
+  return useSyncExternalStore(subscribe, snapshot, snapshot)
+}
+
+/** The same value for code that does not render, such as an event handler. */
 export const questionMotion = () => motion

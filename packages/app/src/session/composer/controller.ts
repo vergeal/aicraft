@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useEffect, useMemo } from "react"
+import { useEffect } from "react"
 import { Accessor } from "@aicraft/ui/react";
 import { useDialog } from "@aicraft/ui/context/dialog"
 import type { ComposerControls } from "@/composer/adapter"
@@ -8,7 +8,7 @@ import { promptLength } from "@/composer/prompt-parts"
 import { createComposerModel } from "@/composer/model"
 import { useSettings } from "@/settings/model"
 import { createActiveComposerAdapter } from "./adapter"
-import { createSessionQueue } from "./queue"
+import { useSessionQueue } from "./queue"
 import { createSessionComposerRegionController } from "./session-composer-region-controller"
 export function createSessionComposerController(input: {
   sessionID: string
@@ -32,7 +32,7 @@ export function createSessionComposerController(input: {
       region.setPromptRef(element)
     },
   })
-  const queue = createSessionQueue({
+  const queue = useSessionQueue({
     sessionID: input.sessionID,
     draft: adapter.state,
     working: adapter.working,
@@ -53,10 +53,10 @@ export function createSessionComposerController(input: {
   })
   // This controller is recreated when a session becomes active. Wait for its draft and
   // the editor's DOM commit, without reacting to subsequent cursor or message updates.
-  useEffect(
-    on(adapter.ready, (ready) => {
-      if (!ready) return
-      const frame = requestAnimationFrame(() => {
+  const ready = adapter.ready()
+  useEffect(() => {
+    if (!ready) return
+    const frame = requestAnimationFrame(() => {
         if (!editor?.isConnected || !region.showComposer() || region.child() || dialog.active) return
         const active = document.activeElement
 
@@ -72,16 +72,16 @@ export function createSessionComposerController(input: {
         editor.focus({
           preventScroll: true,
         })
-        setCursorPosition(editor, adapter.state.cursor() ?? promptLength(adapter.state.current()))
-      })
-      useEffect(() => {
-        return () => cancelAnimationFrame(frame)
-      }, [])
-    }),
-  )
-  const editable = useMemo(() => region.showComposer() && !region.child(), [])
+      setCursorPosition(editor, adapter.state.cursor() ?? promptLength(adapter.state.current()))
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [ready])
+  const editable = region.showComposer() && !region.child()
   // Requests hide the view without disposing its draft or queue edit.
-  useEffect(on(editable, () => composer.clearDrag()))
+  useEffect(() => {
+    if (editable) return
+    composer.clearDrag()
+  }, [editable])
   return {
     region,
     queue,

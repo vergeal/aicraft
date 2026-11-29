@@ -165,7 +165,7 @@ export function createSettingsSearchCatalog() {
   }), []);
   return useMemo(() => settingsSearchIndex({
     servers: inventory,
-    selected: surface.server()?.key,
+    selected: surface.server?.key,
     desktop: platform.platform === "desktop",
     browser: platform.platform === "desktop",
     mobile: mobile,

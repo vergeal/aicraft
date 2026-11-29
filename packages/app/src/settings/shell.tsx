@@ -166,7 +166,7 @@ export function SettingsScreen() {
   }, [selectedResult]);
   const connection = (key: string) => servers().find(item => item.key === key);
   const language = useLanguage();
-  const project = (server: ServerConnection.Any, directory: string) => global.serverCtx(ServerConnection.key(server))?.projects.list().find(item => item.worktree === directory);
+  const project = (server: ServerConnection.Any, directory: string) => global.serverCtx(ServerConnection.key(server))?.projects.list.find(item => item.worktree === directory);
   const targetServer = useMemo(() => {
     const view = surface.view();
     if (view.type !== "project") return undefined;
@@ -231,7 +231,7 @@ function RootSettings() {
 
   // The selected server while its pages can load; an unreachable one shows its pages' unavailable state instead.
   const reachable = useMemo(() => {
-    const entry = surface.server();
+    const entry = surface.server;
     return entry && settingsServerReachable(entry, global.servers.health[entry.key]) ? entry.connection : undefined;
   }, []);
   const prefetchWorkspaces = useWorkspacesPrefetch(reachable);
@@ -243,7 +243,7 @@ function RootSettings() {
   }, []);
   const selectServer = (server: ServerConnection.Any) => surface.selectServer(ServerConnection.key(server));
   const addServer = () => void dialog.push(() => <DialogServer mode="add" onSave={selectServer} />);
-  const pluginTabs = (group?: "about") => surface.plugins.pages().filter(item => item.value.group === group).map(item => ({
+  const pluginTabs = (group?: "about") => surface.plugins.pages.filter(item => item.value.group === group).map(item => ({
     value: item.value.id,
     icon: item.value.icon ?? pageIcons.extensions,
     label: item.value.title
@@ -326,11 +326,11 @@ function RootSettings() {
           <Tabs.Content value="workspaces" className="settings-panel" data-scrollable>
             <SettingsWorkspaces activeDirectory={activeDirectory()} resetProjectFilter={() => state.worktreeFilterReset} headerAction={<SettingsServerSwitcher />} />
           </Tabs.Content>
-        </SettingsServerDataScope> : surface.server() && serverTabs.map(item => <Tabs.Content value={item.value} className="settings-panel" data-scrollable>
-            <SettingsServerUnavailable entry={surface.server()} title={language.t(serverPages[item.value].title)} description={language.t(serverPages[item.value].description)} headerAction={<SettingsServerSwitcher />} onManage={() => surface.openServers(surface.server().key)} onServerChange={selectServer} />
+        </SettingsServerDataScope> : surface.server && serverTabs.map(item => <Tabs.Content value={item.value} className="settings-panel" data-scrollable>
+            <SettingsServerUnavailable entry={surface.server} title={language.t(serverPages[item.value].title)} description={language.t(serverPages[item.value].description)} headerAction={<SettingsServerSwitcher />} onManage={() => surface.openServers(surface.server.key)} onServerChange={selectServer} />
           </Tabs.Content>)}
       <Tabs.Content value="servers" className="settings-panel" data-scrollable>
-        {(multiple ? undefined : inventory()[0]) ? <SettingsServerGeneral entry={multiple ? undefined : inventory()[0]} onAddServer={addServer} /> : <SettingsServerList servers={inventory()} selected={surface.server()?.key} onAddServer={addServer} onServerChange={selectServer} />}
+        {(multiple ? undefined : inventory()[0]) ? <SettingsServerGeneral entry={multiple ? undefined : inventory()[0]} onAddServer={addServer} /> : <SettingsServerList servers={inventory()} selected={surface.server?.key} onAddServer={addServer} onServerChange={selectServer} />}
       </Tabs.Content>
     </SettingsNavigation>;
 }

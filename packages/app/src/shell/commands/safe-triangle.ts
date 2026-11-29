@@ -1,4 +1,5 @@
 /** @jsxImportSource react */
+import { useEffect } from "react"
 type Point = {
   x: number
   y: number

@@ -5,7 +5,7 @@ import { Accessor, ParentProps } from "@aicraft/ui/react"
 import { createStore } from "@aicraft/ui/state"
 import { createSetStore as nativeSetStore } from "@/runtime/persistence/set-store"
 import { liveStore } from "@/runtime/persistence/live-store"
-import { ErrorBoundary } from "@/runtime/plugin/error-boundary"
+import { ErrorBoundary } from "@aicraft/ui/react"
 import { LifetimeContext, liveAccessor, PluginContext, type Bridge, type Entry } from "@aicraft/aix/gui/host"
 import type { BuiltinCatalog, BuiltinContext } from "@aicraft/aix/gui/builtin"
 import { Predicate } from "effect"
@@ -947,7 +947,6 @@ function createHost(input: HostInput) {
                   session,
                 },
               }),
-            owner: root,
             sessions: typed.sessions,
           })
           stores[name] = store.get

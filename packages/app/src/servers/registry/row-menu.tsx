@@ -58,7 +58,7 @@ export const ServerRowMenuView: Component<{
   const builtin = ServerConnection.builtin(props.server)
   const httpServer = props.server.type === "http" ? props.server : undefined
   return (
-    <Menu open={props.open} onOpenChange={props.onOpenChange}>
+    <Menu modal={false} open={props.open} onOpenChange={props.onOpenChange}>
       <Menu.Trigger asChild>
         <IconButton
           variant="ghost-muted"
@@ -68,7 +68,7 @@ export const ServerRowMenuView: Component<{
         />
       </Menu.Trigger>
       {createPortal(
-        <Menu.Content side="bottom" align="end" sideOffset={6} modal={false}>
+        <Menu.Content side="bottom" align="end" sideOffset={6}>
           <Menu.Group>
             <Menu.GroupLabel>{props.labels.server}</Menu.GroupLabel>
             <Menu.Item

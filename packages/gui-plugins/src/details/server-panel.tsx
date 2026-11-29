@@ -1,4 +1,5 @@
 import { createStore, mutate } from "@aicraft/ui/state"
+import { useQuery } from "@tanstack/react-query"
 import type { PluginInfo } from "@aicraft/client"
 import { Button } from "@aicraft/ui/button"
 import { Dialog, DialogBody, DialogHeader, DialogTitleGroup } from "@aicraft/ui/dialog"
@@ -12,7 +13,7 @@ import { showToast } from "@aicraft/ui/toast"
 import { Tooltip } from "@aicraft/ui/tooltip"
 import { TruncatedText } from "@aicraft/ui/truncated-text"
 import { useMutation } from "@tanstack/react-query"
-import { JSX, useEffect, useId, useMemo, useState } from "react"
+import { JSX, PointerEvent, KeyboardEvent, useEffect, useId, useMemo, useState } from "react"
 import { produce } from "immer"
 import { Component } from "@aicraft/ui/react"
 import { useKeyed, useDrawer, usePlugin, type MountedSession } from "@aicraft/aix/gui"
@@ -147,8 +148,8 @@ function ServiceMenu(
   const rows: Partial<Record<Service, HTMLButtonElement>> = {}
   const panes: Partial<Record<Service, HTMLElement>> = {}
   const scrollers: Partial<Record<Service, HTMLElement>> = {}
-  let flyout: HTMLDivElement | undefined
-  let surface: HTMLDivElement | undefined
+  const [flyout, setFlyout] = useState<HTMLDivElement | null>(null)
+  const [surface, setSurface] = useState<HTMLDivElement | null>(null)
   // The flyout's containing block in the viewport, measured when a list opens and on scroll or resize, so pointer
   // moves never read layout.
   const bounds = {
@@ -235,7 +236,7 @@ function ServiceMenu(
   }
 
   // Moving between rows switches at once, except while the pointer heads for the open flyout across other rows.
-  const hover = (event: PointerEvent) => {
+  const hover = (event: PointerEvent<HTMLDivElement>) => {
     if (event.pointerType === "touch") return
     if (Math.hypot(event.clientX - trail.x, event.clientY - trail.y) >= 2) {
       trail.px = trail.x
@@ -281,7 +282,7 @@ function ServiceMenu(
       },
     )
   }
-  const keydown = (event: KeyboardEvent) => {
+  const keydown = (event: KeyboardEvent<HTMLElement>) => {
     const target = event.target
     if (!(target instanceof HTMLElement)) return
     const rtl = ctx.locale.direction() === "rtl"
@@ -317,35 +318,32 @@ function ServiceMenu(
 
   // While a list is open: Escape closes only the flyout, before the details popover's own Escape handling sees it,
   // and scrolling or resizing measures the flyout's place again.
-  useKeyed(
-    () => active() !== undefined,
-    () => {
-      const remeasure = () => {
-        const service = active()
-        if (service) measure(service)
-      }
-      const escape = (event: KeyboardEvent) => {
-        const focused = document.activeElement
-        if (event.key !== "Escape" || !focused || !flyout?.offsetParent?.contains(focused)) return
-        event.preventDefault()
-        event.stopPropagation()
-        close(!!flyout?.contains(focused))
-      }
-      document.addEventListener("keydown", escape, true)
-      document.addEventListener("scroll", remeasure, {
-        capture: true,
-        passive: true,
-      })
-      window.addEventListener("resize", remeasure)
-      useEffect(() => {
-        return () => {
-          document.removeEventListener("keydown", escape, true)
-          document.removeEventListener("scroll", remeasure, true)
-          window.removeEventListener("resize", remeasure)
-        }
-      }, [])
-    },
-  )
+  const flyoutOpen = active() !== undefined
+  useEffect(() => {
+    if (!flyoutOpen) return
+    const remeasure = () => {
+      const service = active()
+      if (service) measure(service)
+    }
+    const escape = (event: KeyboardEvent) => {
+      const focused = document.activeElement
+      if (event.key !== "Escape" || !focused || !flyout?.offsetParent?.contains(focused)) return
+      event.preventDefault()
+      event.stopPropagation()
+      close(!!flyout?.contains(focused))
+    }
+    document.addEventListener("keydown", escape, true)
+    document.addEventListener("scroll", remeasure, {
+      capture: true,
+      passive: true,
+    })
+    window.addEventListener("resize", remeasure)
+    return () => {
+      document.removeEventListener("keydown", escape, true)
+      document.removeEventListener("scroll", remeasure, true)
+      window.removeEventListener("resize", remeasure)
+    }
+  }, [flyoutOpen, flyout])
 
   // Measures each list, so the flyout clips to the one on show and knows when it scrolls.
   const observer = new ResizeObserver((entries) =>
@@ -356,12 +354,8 @@ function ServiceMenu(
       if (!service || !pane || !scroller) return
       setMenu((menu) =>
         produce(menu, (draft) => {
-          draft.heights = service
-        }),
-      )
-      setMenu((menu) =>
-        produce(menu, (draft) => {
-          draft.overflow = service
+          draft.heights[service] = pane.offsetHeight
+          draft.overflow[service] = scroller.scrollHeight > scroller.clientHeight + 1
         }),
       )
     }),
@@ -378,14 +372,14 @@ function ServiceMenu(
             const source = sources[service.type]
             // In a narrow-screen drawer the service list replaces the drawer's view.
 
-            const content = children(() => (
+            const content = (
               <div className="session-summary-card session-service-drawer" aria-busy={source.loading}>
                 <ServiceBody source={source}>
                   <source.Body />
                 </ServiceBody>
                 <ServiceFooter source={source} />
               </div>
-            ))
+            )
             return (
               <button
                 type="button"
@@ -394,7 +388,7 @@ function ServiceMenu(
                   if (!source.loading) source.retry()
                   drawer.open({
                     title: ctx.t(service.label),
-                    content: content(),
+                    content,
                     trigger: event.currentTarget,
                   })
                 }}
@@ -421,7 +415,9 @@ function ServiceMenu(
             const source = sources[service.type]
             return (
               <button
-                ref={(element) => (rows[service.type] = element)}
+                ref={(element) => {
+                  if (element) rows[service.type] = element
+                }}
                 type="button"
                 className="session-summary-row session-service-trigger"
                 data-expanded={active() === service.type || undefined}
@@ -454,7 +450,7 @@ function ServiceMenu(
         </div>
       </section>
       <div
-        ref={flyout}
+        ref={setFlyout}
         className="session-service-flyout"
         data-open={active() !== undefined || undefined}
         data-motion={motion() || undefined}
@@ -467,10 +463,10 @@ function ServiceMenu(
       >
         <div className="session-service-flyout-body">
           <div
-            ref={surface}
+            ref={setSurface}
             className="session-service-flyout-surface"
             style={{
-              "--flyout-height": `${height()}px`,
+              ["--flyout-height" as string]: `${height()}px`,
             }}
           >
             {services.map((service) => {
@@ -478,6 +474,7 @@ function ServiceMenu(
               return (
                 <div
                   ref={(element) => {
+                    if (!element) return
                     panes[service.type] = element
                     observer.observe(element)
                   }}
@@ -495,9 +492,16 @@ function ServiceMenu(
                   <MenuScroll
                     className="min-h-0"
                     viewportClass="session-service-scroll"
-                    viewportRef={(element) => (scrollers[service.type] = element)}
+                    viewportRef={(element) => {
+                      if (element) scrollers[service.type] = element
+                    }}
                   >
-                    <div ref={(element) => observer.observe(element)} className="session-service-pane-content">
+                    <div
+                      ref={(element) => {
+                        if (element) observer.observe(element)
+                      }}
+                      className="session-service-pane-content"
+                    >
                       <ServiceBody source={source}>
                         <source.Body />
                       </ServiceBody>
@@ -517,9 +521,12 @@ function useMcp(props: ServiceProps, close: () => void): ServiceSource {
   const ctx = usePlugin()
   const data = () => props.session.server.data
   const toggle = useMcpToggle(props.session, () => props.directory)
-  const [load, { refetch }] = createResource(
-    () => props.shown && data(),
-    async (current) => {
+  const load = useQuery({
+    queryKey: ["mcp", props.session.server.id, props.directory, props.shown],
+    enabled: props.shown && !!data(),
+    queryFn: async (): Promise<void> => {
+      const current = data()
+      if (!current) return
       const directory = props.directory
       current.location.mcp.server.invalidate({
         directory,
@@ -528,7 +535,8 @@ function useMcp(props: ServiceProps, close: () => void): ServiceSource {
         directory,
       })
     },
-  )
+  })
+  const refetch = () => void load.refetch()
   const servers = useMemo(
     () =>
       (
@@ -544,7 +552,7 @@ function useMcp(props: ServiceProps, close: () => void): ServiceSource {
     ))
   return {
     get loading() {
-      return load.loading
+      return load.isFetching
     },
     get ready() {
       return (
@@ -560,24 +568,24 @@ function useMcp(props: ServiceProps, close: () => void): ServiceSource {
       return servers.length
     },
     get failed() {
-      return servers.some((server) => server.status.status === "failed")
+      return servers.some((item) => item.status.status === "failed")
     },
     retry: () => void refetch(),
     Body: () =>
       servers.length ? (
-        servers.map((_) => {
-          const enabled = () => server().status.status !== "disabled"
-          const pending = () => toggle.isPending || server().status.status === "pending"
+        servers.map((current) => {
+          const enabled = () => current.status.status !== "disabled"
+          const pending = () => toggle.isPending || current.status.status === "pending"
           const failure = () => {
-            const status = server().status
+            const status = current.status
             return status.status === "failed" ? status.error : undefined
           }
-          const signIn = () => server().status.status === "needs_auth" && !!server().integrationID
-          const busy = () => toggle.isPending && toggle.variables?.name === server().name
+          const signIn = () => current.status.status === "needs_auth" && !!current.integrationID
+          const busy = () => toggle.isPending && toggle.variables?.name === current.name
 
           // The dot shows the status; the words stay for assistive technology.
           const label = () => {
-            const status = server().status.status
+            const status = current.status.status
             if (status === "pending") return ctx.t("connecting")
             if (status === "needs_auth") return ctx.t("needsAuth")
             if (status === "failed") return ctx.t("failed")
@@ -586,31 +594,31 @@ function useMcp(props: ServiceProps, close: () => void): ServiceSource {
           const change = (value: boolean) => {
             if (pending()) return
             toggle.mutate({
-              name: server().name,
+              name: current.name,
               enabled: value,
             })
           }
           const follow = () => {
-            if (failure()) return showError(server().name)
-            change(server().status.status === "needs_auth" || !enabled())
+            if (failure()) return showError(current.name)
+            change(current.status.status === "needs_auth" || !enabled())
           }
           return (
             <div
               className="session-mcp-row"
-              data-status={server().status.status}
+              data-status={current.status.status}
               data-disabled={pending() || undefined}
               onClick={follow}
             >
               <span className="session-mcp-name">
                 <StatusDot
-                  status={server().status.status}
+                  status={current.status.status}
                   error={failure()}
                   label={ctx.t("mcp.error.actionLabel", {
-                    name: server().name,
+                    name: current.name,
                   })}
-                  onClick={() => showError(server().name)}
+                  onClick={() => showError(current.name)}
                 />
-                <TruncatedText text={server().name} className="session-summary-label" />
+                <TruncatedText text={current.name} className="session-summary-label" />
               </span>
               <span className="session-mcp-trailing" onClick={(event) => event.stopPropagation()}>
                 {signIn() ? (
@@ -621,7 +629,7 @@ function useMcp(props: ServiceProps, close: () => void): ServiceSource {
                     disabled={pending()}
                     aria-busy={busy()}
                     aria-label={ctx.t("mcp.signIn.open", {
-                      name: server().name,
+                      name: current.name,
                     })}
                     onClick={follow}
                   >
@@ -630,14 +638,13 @@ function useMcp(props: ServiceProps, close: () => void): ServiceSource {
                 ) : (
                   <Switch
                     checked={enabled()}
-                    readOnly={pending()}
-                    aria-disabled={pending()}
+                    disabled={pending()}
                     aria-busy={busy()}
                     description={label()}
                     className="[&_[data-slot=switch-description]]:sr-only"
-                    onChange={change}
+                    onCheckedChange={change}
                   >
-                    <span className="sr-only">{server().name}</span>
+                    <span className="sr-only">{current.name}</span>
                   </Switch>
                 )}
               </span>
@@ -672,9 +679,12 @@ function useMcp(props: ServiceProps, close: () => void): ServiceSource {
 function useCatalog(props: ServiceProps, service: "plugins" | "skills"): ServiceSource {
   const ctx = usePlugin()
   const data = () => props.session.server.data
-  const [items, { refetch }] = createResource(
-    () => props.shown && data(),
-    async (current) => {
+  const itemsQuery = useQuery({
+    queryKey: ["catalog", service, props.session.server.id, props.directory, props.shown],
+    enabled: props.shown && !!data(),
+    queryFn: async () => {
+      const current = data()
+      if (!current) return []
       const directory = props.directory
       if (service === "plugins") {
         const result = await props.session.server.client.plugin.list({
@@ -699,13 +709,14 @@ function useCatalog(props: ServiceProps, service: "plugins" | "skills"): Service
       })
       return undefined
     },
-  )
-  const loaded = () => items.state === "ready" || items.state === "refreshing"
+  })
+  const refetch = () => void itemsQuery.refetch()
+  const loaded = () => itemsQuery.data !== undefined
   const list = useMemo(() => {
     const entries =
       service === "plugins"
         ? loaded()
-          ? (items.latest ?? [])
+          ? (itemsQuery.data ?? [])
           : []
         : (
             data().location.skill.list({
@@ -729,7 +740,7 @@ function useCatalog(props: ServiceProps, service: "plugins" | "skills"): Service
   )
   return {
     get loading() {
-      return items.loading
+      return itemsQuery.isFetching
     },
     get ready() {
       return service === "plugins"
@@ -739,7 +750,7 @@ function useCatalog(props: ServiceProps, service: "plugins" | "skills"): Service
           }) !== undefined
     },
     get error() {
-      return !!items.error
+      return !!itemsQuery.error
     },
     get count() {
       return list.length
@@ -803,7 +814,6 @@ function StatusDot(props: { status: string; error?: string; label?: string; onCl
     <Tooltip
       value={<span className="session-service-error">{props.error}</span>}
       placement="top"
-      openDelay={0}
       className="session-service-dot-tip"
     >
       {props.onClick ? (
@@ -1048,7 +1058,7 @@ function useMcpToggle(session: MountedSession, directory: () => string) {
   const ctx = usePlugin()
   const system = ctx.system
   const data = () => session.server.data
-  return useMutation(() => ({
+  return useMutation({
     mutationFn: async (input: { name: string; enabled: boolean }) => {
       const client = session.server.client
       const source = data()
@@ -1127,7 +1137,7 @@ function useMcpToggle(session: MountedSession, directory: () => string) {
         title: ctx.t("common.requestFailed"),
         description: error instanceof Error ? error.message : String(error),
       }),
-  }))
+  })
 }
 
 // The MCPs dialog's error view, for a server the popover lists. It reads the server's own data, so it outlives the

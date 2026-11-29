@@ -22,7 +22,7 @@ export function useWslAddServerProbes(input: {
   onError: (cause: unknown) => void
 }) {
   const gate = createProbeFailureGate()
-  const probe = useMutation(() => ({
+  const probe = useMutation({
     mutationFn: async (command: AddServerProbePlan) => {
       if (command.kind === "addable") {
         await runAddableProbePlan({
@@ -41,7 +41,7 @@ export function useWslAddServerProbes(input: {
     onSettled: (_result, error, command) => {
       if (command) gate.settle(command.key, error === null)
     },
-  }))
+  })
 
   // The probe main should run next for what the dialog shows: one at a time, and not again after it failed until the
   // user asks to check again.

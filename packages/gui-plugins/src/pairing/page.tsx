@@ -48,7 +48,7 @@ export default function PairingPage(props: {
     return live.status === "active" ? live : undefined
   }
   const remoteKey = () => [ctx.id, "remote", main()?.generation]
-  const remote = useQuery(() => ({
+  const remote = useQuery({
     queryKey: remoteKey(),
     queryFn: (input) => {
       const live = main()
@@ -59,18 +59,18 @@ export default function PairingPage(props: {
     },
     enabled: !!main(),
     gcTime: 0,
-  }))
+  })
 
   // Main restarts the background service on every change, so a setting that already matches is left alone unless
   // `restart` asks for it, as a tunnel that never connected needs.
-  const change = useMutation(() => ({
+  const change = useMutation({
     mutationFn: async (input: { enabled: boolean; restart?: boolean }) => {
       const live = main()
       if (!live) throw new Error("Pairing's main side is not active")
       if (input.restart || (await live.value.remote()) !== input.enabled) await live.value.setRemote(input.enabled)
     },
     onSuccess: (_, input) => queryClient.setQueryData(remoteKey(), input.enabled),
-  }))
+  })
   const setup = (): Setup => {
     if (change.isPending) return "pending"
     if (change.isError && change.variables?.enabled) return "failed"
@@ -122,7 +122,7 @@ export default function PairingPage(props: {
       />
     ))
   }
-  const screenActive = useQuery(() => ({
+  const screenActive = useQuery({
     queryKey: [ctx.id, "screen-active", main()?.generation],
     queryFn: (input) => {
       const live = main()
@@ -133,15 +133,15 @@ export default function PairingPage(props: {
     },
     enabled: !!main(),
     gcTime: 0,
-  }))
-  const screenActivity = useMutation(() => ({
+  })
+  const screenActivity = useMutation({
     mutationFn: (enabled: boolean) => {
       const live = main()
       if (!live) throw new Error("Pairing's main side is not active")
       return live.value.setScreenActive(enabled)
     },
     onSuccess: (_, enabled) => queryClient.setQueryData([ctx.id, "screen-active", main()?.generation], enabled),
-  }))
+  })
   return (
     <ui.SettingsLayout title={ctx.t("title")} description={ctx.t("description")}>
       <ui.SettingsSection
@@ -232,7 +232,7 @@ function DialogPairing(props: {
 
   // The service attaches the tunnel in the background after it starts, so ask until the server advertises it, for
   // about three minutes, as `aicraft pair --remote` waits.
-  const tunnel = useQuery(() => ({
+  const tunnel = useQuery({
     queryKey: [ctx.id, "tunnel"],
     queryFn: (input) => props.tunnel(input.signal),
     enabled: props.setup() === "ready",
@@ -240,10 +240,10 @@ function DialogPairing(props: {
     staleTime: Infinity,
     retry: 180,
     retryDelay: 1000,
-  }))
+  })
 
   // Codes are single-use, so replace the link as soon as the server forgets the current code.
-  const code = useQuery(() => ({
+  const code = useQuery({
     queryKey: [ctx.id, "code", tunnel.data],
     queryFn: (input) => props.code(input.signal),
     enabled: tunnel.isSuccess,
@@ -251,7 +251,7 @@ function DialogPairing(props: {
     refetchInterval: (query) => (query.state.data?.expiresIn ?? 60) * 1000,
     // A minimized window must not come back to a code that expired while it was hidden.
     refetchIntervalInBackground: true,
-  }))
+  })
 
   // The countdown is the only clock on the page.
   const [now, setNow] = useState(Date.now)
@@ -278,7 +278,7 @@ function DialogPairing(props: {
   useEffect(() => {
     return () => clearTimeout(copied.timeout)
   }, [])
-  const copy = useMutation(() => ({
+  const copy = useMutation({
     mutationFn: async () => {
       const value = url
       if (!value) return
@@ -288,7 +288,7 @@ function DialogPairing(props: {
     onSuccess: () => {
       copied.timeout = setTimeout(() => copy.reset(), 2000)
     },
-  }))
+  })
   const refresh = () => (
     <Button
       variant="ghost"

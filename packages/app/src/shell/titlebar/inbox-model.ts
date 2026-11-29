@@ -4,7 +4,7 @@ import { useQueries, useQueryClient } from "@tanstack/react-query"
 import { createStore } from "@aicraft/ui/state"
 import { liveStore } from "@/runtime/persistence/live-store"
 import { createSetStore } from "@/runtime/persistence/set-store"
-import { startTransition, useEffect, useMemo } from "react"
+import { startTransition, useEffect, useMemo, useRef } from "react"
 import { useGlobal, type ServerCtx } from "@/runtime/server/runtime"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
 import { canUseServer } from "@/runtime/server/health-machine"
@@ -103,11 +103,13 @@ export function createSessionInbox(
   // The inbox stays mounted and rarely refetches the index, so drop sessions the server no longer has.
   const forget = (conn: ServerConnection.Any, sessionID: string) => {
     queryClient.setQueryData<SessionInfo[]>(["inbox-sessions", conn], (current) =>
+      current?.filter((session: SessionInfo) => session.id !== sessionID),
+    )
+    setPages(ServerConnection.key(conn), (current: SessionInfo[] | undefined) =>
       current?.filter((session) => session.id !== sessionID),
     )
-    setPages(ServerConnection.key(conn), (current) => current?.filter((session) => session.id !== sessionID))
     queryClient.setQueryData<SessionInfo[]>(["inbox-archived-sessions", conn], (current) =>
-      current?.filter((session) => session.id !== sessionID),
+      current?.filter((session: SessionInfo) => session.id !== sessionID),
     )
   }
   useEffect(() => {
@@ -145,7 +147,7 @@ export function createSessionInbox(
   // Keep this cache separate from Home's paginated index so changing interface modes cannot reuse a partial index.
   // One page of the newest root sessions: what needs a person is recent, and paging the whole history first made the
   // first paint wait on every session the server has. `cursor.next` is kept so scrolling can ask for the next page.
-  const queries = useQueries(() => ({
+  const queries = useQueries({
     queries: connections.map((item) => ({
       queryKey: ["inbox-sessions", item.conn] as const,
       enabled: item.ctx.sdk.connection.status() === "connected",
@@ -172,8 +174,8 @@ export function createSessionInbox(
       refetchOnReconnect: true,
       select: selectSessions,
     })),
-  }))
-  const archivedQueries = useQueries(() => ({
+  })
+  const archivedQueries = useQueries({
     queries: connections.map((item) => ({
       queryKey: ["inbox-archived-sessions", item.conn] as const,
       enabled: !!options.archived && item.ctx.sdk.connection.status() === "connected",
@@ -197,7 +199,7 @@ export function createSessionInbox(
       refetchOnReconnect: true,
       select: selectSessions,
     })),
-  }))
+  })
   const entries = useMemo(
     () =>
       connections
@@ -233,9 +235,9 @@ export function createSessionInbox(
           // Locally known sessions come last so live archive and unarchive events win over cached indexes.
           const sessions = new Map(
             [
-              ...(queries[index]?.data?.() ?? []),
+              ...((queries[index]?.data as SessionInfo[] | undefined) ?? []),
               ...(pages[server] ?? []),
-              ...(options.archived ? (archivedQueries[index]?.data?.() ?? []) : []),
+              ...(options.archived ? ((archivedQueries[index]?.data as SessionInfo[] | undefined) ?? []) : []),
               ...data.session.list(),
             ].map((session) => [session.id, session] as const),
           )
@@ -271,11 +273,13 @@ export function createSessionInbox(
 
   // The index can arrive before the active-session snapshot. Check unfinished runs too so pending requests
   // settle before the first paint.
-  const [requests, setRequests] = createStore<{
+  const requestsStore = createStore<{
     checked: Record<string, true>
   }>({
     checked: {},
   })
+  const requests = liveStore(requestsStore)
+  const setRequests = createSetStore(requestsStore)
   useEffect(() => {
     entries.forEach((entry) => {
       if ((entry.status !== "working" && workingSince(entry.session) === undefined) || requests.checked[entry.key])
@@ -290,36 +294,39 @@ export function createSessionInbox(
   // Settled once every reachable server answered the index and every working root's requests loaded. A server that
   // never connects or fails its health check does not hold the screen.
   // Once settled it stays settled, so a session starting later never blanks the screen again.
-  const settled = useMemo(
-    (previous: boolean) =>
-      previous ||
-      (servers.hydrated() &&
-        connections.every((item, index) => {
-          if (!canUseServer(global.servers.health[ServerConnection.key(item.conn)])) return true
-          return !!queries[index]?.isSuccess || !!queries[index]?.isError
-        }) &&
-        entries.every(
-          (entry) =>
-            (entry.status !== "working" && workingSince(entry.session) === undefined) || !!requests.checked[entry.key],
-        )),
-    [connections, entries],
-  )
+  // Derived on every render; once true it stays true, so a session starting later never blanks
+  // the screen again.
+  const settledSeen = useRef(false)
+  const settledNow =
+    servers.hydrated() &&
+    connections.every((item, index) => {
+      if (!canUseServer(global.servers.health[ServerConnection.key(item.conn)])) return true
+      return !!queries[index]?.isSuccess || !!queries[index]?.isError
+    }) &&
+    entries.every(
+      (entry) =>
+        (entry.status !== "working" && workingSince(entry.session) === undefined) || !!requests.checked[entry.key],
+    )
+  if (settledNow) settledSeen.current = true
+  const settled = settledSeen.current
 
   // Rows are keyed by stable strings so live session updates do not remount them.
   const byKey = useMemo(() => new Map(entries.map((entry) => [entry.key, entry])), [entries])
   const selected = (entry: InboxEntry) => {
-    const route = layout.route()
+    const route = layout.route
     if (route.type !== "session" || route.server !== entry.server) return false
     return route.sessionId === entry.session.id || entry.ctx.data.session.root(route.sessionId) === entry.session.id
   }
 
   // Git info is not stored on the session, so load it for the rows a view shows and mark each location settled once
   // its load ends.
-  const [vcs, setVcs] = createStore<{
+  const vcsStore = createStore<{
     settled: Record<string, true>
   }>({
     settled: {},
   })
+  const vcs = liveStore(vcsStore)
+  const setVcs = createSetStore(vcsStore)
   const queued = new Set<string>()
   const queue: InboxEntry[] = []
   const drain = {
@@ -422,7 +429,9 @@ export function createSessionInbox(
           .catch(() => undefined)
         setPaging("loading", key, false)
         if (!response) return
-        setPages(key, (current) => mergeSessions(current ?? [], parseHomeSessionIndex(response.data)))
+        setPages(key, (current: SessionInfo[] | undefined) =>
+          mergeSessions(current ?? [], parseHomeSessionIndex(response.data)),
+        )
         setPaging("cursor", key, response.cursor?.next ?? undefined)
       }),
     )

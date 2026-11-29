@@ -51,7 +51,7 @@ export function useProviderConnectController() {
     d.selected = undefined;
   }));
   return {
-    selected: () => store.selected,
+    selected: store.selected,
     select: (provider?: string) => setStore(__prev => produce(__prev, d => {
       d.selected = provider;
     })),
@@ -196,7 +196,7 @@ export const DialogConnectProvider: Component<{
                 <Icon name="chevron-right" size="small" className="shrink-0 text-v2-icon-icon-muted" />
               </>}
             <DialogTitle>{state.title}</DialogTitle>
-          </div> : controller.selected ? provider => <div className="flex min-w-0 flex-1 items-center gap-2">
+          </div> : controller.selected ? <div className="flex min-w-0 flex-1 items-center gap-2">
               {(!props.standalone || state.stepBack) && <button type="button" className="-my-1 -ms-1 flex size-6 shrink-0 items-center justify-center rounded-md text-v2-icon-icon-muted hover:bg-v2-overlay-simple-overlay-hover focus-visible:bg-v2-overlay-simple-overlay-hover focus-visible:outline-none" onClick={() => back.current()} aria-label={language.t("common.goBack")}>
                   <Icon name="arrow-left" size="small" />
                 </button>}

@@ -370,7 +370,7 @@ export function NewSessionLocationCard(props: {
                   if (event.movementX === 0 && event.movementY === 0) return;
                   typeahead.setActive(entry.id);
                 }} onMouseDown={event => event.preventDefault()} onFocus={() => typeahead.setActive(entry.id)} onClick={() => choose(entry)}>
-                        {entry.type === "project" && entry ? item => <ProjectRow project={item().project} path={item().project.worktree} /> : entry.type === "add" ? <>
+                        {entry.type === "project" ? <ProjectRow project={entry.project} path={entry.project.worktree} /> : entry.type === "add" ? <>
                             <div className="command-palette-row-main">
                               <Icon name="plus" className="command-palette-row-icon" />
                               <div className="command-palette-row-text">
@@ -380,13 +380,13 @@ export function NewSessionLocationCard(props: {
                               </div>
                             </div>
                             {command.keybindParts("project.open").length && <Keybind keys={command.keybindParts("project.open")} variant="neutral" className="shrink-0" />}
-                          </> : entry.type === "server" && entry ? item => <div className="command-palette-row-main">
-                              <Icon name={serverIcon(item().server)} className="command-palette-row-icon" />
+                          </> : entry.type === "server" ? <div className="command-palette-row-main">
+                              <Icon name={serverIcon(entry.server)} className="command-palette-row-icon" />
                               <div className="command-palette-row-text">
-                                <span className="command-palette-title palette-menu-title">{item().server.name}</span>
-                                {item().server.hint && <span className="command-palette-description">{item().server.hint}</span>}
+                                <span className="command-palette-title palette-menu-title">{entry.server.name}</span>
+                                {entry.server.hint && <span className="command-palette-description">{entry.server.hint}</span>}
                               </div>
-                            </div> : entry.type === "workspace" && store.drilled && entry ? item => <WorkspaceRow title={workspaceTitle(item().value)} value={item().value} description={item().value === "create" ? language.t("session.new.workspace.new.tooltip") : item().directory} /> : null}
+                            </div> : entry.type === "workspace" && store.drilled ? <WorkspaceRow title={workspaceTitle(entry.value)} value={entry.value} description={entry.value === "create" ? language.t("session.new.workspace.new.tooltip") : entry.directory} /> : null}
                       </button>
                     </>) :
               // The worktree list may still be loading; hold the row's height without flashing a label.

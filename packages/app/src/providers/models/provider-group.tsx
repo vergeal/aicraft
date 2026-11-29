@@ -39,8 +39,10 @@ export function ProviderModelIcon(props: {
   provider: ModelProvider;
   class?: string;
 }) {
-  const icon = () => [props.provider.canonical, props.provider.canonical?.replace(/-token-plan$/, ""), props.provider.id.replace(/^console-/, "")].find((id): id is IconName => !!id && id !== "synthetic" && iconNames.includes(id as IconName));
-  return props.provider.id === "opencode" ? <AicraftLogo className={`size-4 ${props.class ?? ""}`} /> : icon() ? id => <ProviderIcon id={id} width={16} height={16} className={props.class} /> : <CustomManagedProviderIcon className={`size-4 ${props.class ?? ""}`} />;
+  const icon = [props.provider.canonical, props.provider.canonical?.replace(/-token-plan$/, ""), props.provider.id.replace(/^console-/, "")].find((id): id is IconName => !!id && id !== "synthetic" && iconNames.includes(id as IconName));
+  if (props.provider.id === "opencode") return <AicraftLogo className={`size-4 ${props.class ?? ""}`} />;
+  if (!icon) return <CustomManagedProviderIcon className={`size-4 ${props.class ?? ""}`} />;
+  return <ProviderIcon id={icon} width={16} height={16} className={props.class} />;
 }
 
 /** Detects the Console workspace from every listed model, so a search that hides some providers keeps the group. */

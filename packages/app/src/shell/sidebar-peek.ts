@@ -270,7 +270,8 @@ export function createSidebarPeek(input: {
     if (opening) return
     start("edge", () => !!pointer && !held() && atEdge(pointer))
   }
-  const track = (event: PointerEvent | WheelEvent) => {
+  const track = (event: Event) => {
+    if (!(event instanceof PointerEvent) && !(event instanceof WheelEvent)) return
     if (event instanceof PointerEvent && event.pointerType === "touch") return
     if (event instanceof PointerEvent) pressed = event.buttons !== 0
     pointer = {
@@ -283,15 +284,14 @@ export function createSidebarPeek(input: {
   useEffect(() => {
     // Each listener keeps the event type it handles, so a removal passes the same pair back.
     const listeners: { stop: () => void }[] = []
-    const listen = <E extends Event>(
+    const listen = (
       target: EventTarget,
       type: string,
-      handler: (event: E) => void,
+      handler: (event: Event) => void,
       options?: AddEventListenerOptions,
     ) => {
-      const listener = handler as unknown as EventListener
-      target.addEventListener(type, listener, options)
-      listeners.push({ stop: () => target.removeEventListener(type, listener, options) })
+      target.addEventListener(type, handler, options)
+      listeners.push({ stop: () => target.removeEventListener(type, handler, options) })
     }
     listen(document, "pointerover", (event) => {
         if (!(event instanceof PointerEvent)) return

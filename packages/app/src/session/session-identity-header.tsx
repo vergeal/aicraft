@@ -32,7 +32,7 @@ import { sessionHref } from "@/shell/routes/session";
 import { showToast } from "@/shell/notifications/toast";
 import { sessionTitle } from "./title";
 import { SessionHeaderSeparator } from "./header/separator";
-import { createSessionHeaderFit } from "./header/fit";
+import { useSessionHeaderFit } from "./header/fit";
 import { SessionWorkingIndicator } from "./header/session-working-indicator";
 import { CollapsedSidebarToggleSpace } from "@/shell/sidebar-toggle";
 const SessionHeaderCollapse = createContext<() => number>(() => 0);
@@ -61,7 +61,7 @@ export function SessionHeaderLayout(props: ParentProps<{
     readonly compact: boolean;
   }) => JSX.Element;
 }>) {
-  const fit = createSessionHeaderFit();
+  const fit = useSessionHeaderFit();
   return <SessionHeaderCollapse.Provider value={() => fit.collapse}>
       <div ref={fit.ref} className="session-header-layout" data-location-collapse={fit.collapse}>
         <div className="session-header-location">{props.location}</div>

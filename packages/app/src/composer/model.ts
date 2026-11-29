@@ -3,7 +3,7 @@ import { ImagePreview } from "@aicraft/ui/image-preview"
 import { useDialog } from "@aicraft/ui/context/dialog"
 import type { ReferenceInfo } from "@aicraft/client/promise"
 import type { Links, MountedSession } from "@aicraft/aix/gui"
-import { useEffect, useMemo, useState } from "react"
+import { createElement, useEffect, useMemo, useState } from "react"
 import { Predicate } from "effect"
 import type { ComposerSuggestion } from "./types"
 import { createComposerEditor, createComposerEditorState, type ComposerEditorModel } from "./editor/interaction"
@@ -543,13 +543,7 @@ export function createComposerModel(
     openAttachment(attachment, origin) {
       void controller.previewAttachment(attachment).then((src) => {
         if (src)
-          dialog.show(() =>
-            createComponent(ImagePreview, {
-              src,
-              alt: attachment.filename,
-              origin,
-            }),
-          )
+          dialog.show(() => createElement(ImagePreview, { src, alt: attachment.filename, origin }))
       })
     },
     readImage(path) {

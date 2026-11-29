@@ -64,14 +64,17 @@ function group(comments: LineComment[]) {
     return acc;
   }, {});
 }
-function useCommentSessionState(store: Store<CommentStore>) {
-  const [state, setState] = useState<{
-    focus: CommentFocus | null;
-    active: CommentFocus | null;
-  }>({
-    focus: null,
-    active: null,
-  });
+/** Who the comment UI has focused or selected; a plain holder so non-rendering callers can drive it too. */
+type CommentSelection = {
+  focus: CommentFocus | null
+  active: CommentFocus | null
+}
+
+function createCommentSelection(initial: CommentSelection = { focus: null, active: null }) {
+  return { ...initial }
+}
+
+function commentSessionState(store: Store<CommentStore>, state: CommentSelection, setState: (next: CommentSelection) => void) {
 
   // Reuse the previous array when contents are unchanged so consumers keep a stable
   // identity; a fresh array per call cascaded into diff annotation re-renders.
@@ -85,11 +88,7 @@ function useCommentSessionState(store: Store<CommentStore>) {
   const setRef = (
     key: "focus" | "active",
     value: CommentFocus | null | ((value: CommentFocus | null) => CommentFocus | null),
-  ) =>
-    setState((current) => ({
-      ...current,
-      [key]: typeof value === "function" ? value(current[key]) : value,
-    }));
+  ) => setState({ ...state, [key]: typeof value === "function" ? value(state[key]) : value });
   const setFocus = (value: CommentFocus | null | ((value: CommentFocus | null) => CommentFocus | null)) => setRef("focus", value);
   const setActive = (value: CommentFocus | null | ((value: CommentFocus | null) => CommentFocus | null)) => setRef("active", value);
   const list = (file: string) => snapshot(store).comments[file] ?? [];
@@ -168,7 +167,14 @@ export function createCommentSessionForTest(comments: Record<string, LineComment
   const store = createStore<CommentStore>({
     comments,
   });
-  return useCommentSessionState(store);
+  // Tests drive the session directly; the UI's selection holder is plain state here.
+  const selection = createCommentSelection()
+  return commentSessionState(store, selection, (next) => Object.assign(selection, next))
+}
+
+function useCommentSessionState(store: Store<CommentStore>) {
+  const [state, setState] = useState<CommentSelection>(() => createCommentSelection())
+  return commentSessionState(store, state, setState)
 }
 function useCommentSession(scope: ServerScope, dir: string, id: string | undefined) {
   const [store, , _, ready] = persisted(Persist.serverScoped(scope, dir, id, "comments"), CommentStore, {

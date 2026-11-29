@@ -190,7 +190,7 @@ const setup: Plugin.Setup<typeof Review> = (ctx) => {
   }
   const count = () => {
     const session = sessions.current()
-    return session ? (modelFor(session)?.count() ?? 0) : 0
+    return session ? (modelFor(session)?.count ?? 0) : 0
   }
 
   // One tab object for every session, so a session switch never renders its trigger again.
@@ -395,9 +395,9 @@ const setup: Plugin.Setup<typeof Review> = (ctx) => {
   const noKinds: ReadonlyMap<string, ChangeKind> = new Map()
   ctx.provide(Changes, {
     diffs: (session) => modelFor(session)?.diffs() ?? none,
-    ready: (session) => modelFor(session)?.ready() ?? false,
+    ready: (session) => modelFor(session)?.ready ?? false,
     kinds: (session) => modelFor(session)?.kinds() ?? noKinds,
-    active: (session) => modelFor(session)?.activeFile(),
+    active: (session) => modelFor(session)?.activeFile,
     details: (session) => modelFor(session)?.details(),
     focus: (session, path) => modelFor(session)?.focusFile(path),
     open(session) {

@@ -40,7 +40,6 @@ import {
   REVIEW_DIFF_TIMEOUT_MS,
   reviewDiffReady,
   reviewDiffView,
-  sameReviewDiffTarget,
   transitionReviewDiff,
   type ReviewDiffContext,
   type ReviewDiffEffect,
@@ -48,7 +47,6 @@ import {
   type ReviewDiffRows,
   type ReviewDiffState,
   type ReviewDiffTarget,
-  type ReviewDiffView,
 } from "./machine"
 /** @jsxImportSource react */
 import type Review from "./index"
@@ -489,17 +487,17 @@ export function createReviewModel(input: {
   )
   const renderable = useMemo(() => diffs.filter(filterRenderableDiff), [diffs])
   const kinds = useMemo(() => reviewDiffKinds(renderable), [renderable])
-  const activeFile = () => {
+  const activeFile = (() => {
     const list = diffs
     const selected = selectedFile
     if (selected && list.some((diff) => diff.file === selected)) return selected
     return list.find((diff) => !isReviewFolder(diff.file))?.file
-  }
+  })()
 
   // What `git status` lists: an untracked folder counts once, opened or not.
-  const count = () => rows().length
-  const hasChanges = () => count() > 0
-  const ready = () => reviewDiffReady(diffState)
+  const count = rows().length
+  const hasChanges = count > 0
+  const ready = reviewDiffReady(diffState)
   const alive = () => diffState.status !== "disposed" && !ctx.signal.aborted
 
   // Initializes Git for the routed session. The request keeps that session's object, so its server and location stay
@@ -801,7 +799,7 @@ export function createReviewModel(input: {
       visitID: visitID(view().visit),
       narrow: layout.narrow(),
       scroller: hasScroller,
-      ready: ready(),
+      ready,
     }),
     (context) =>
       dispatchScroll({
@@ -873,7 +871,6 @@ export function createReviewModel(input: {
       update: updateComment,
     },
     count,
-    deferRender,
     details: (): FileDiffInfo[] | undefined => (detailsQuery.isFetched ? (detailsQuery.data ?? []) : undefined),
     /** What the review shows: diffs, or why there are none yet. */
     diff: diffView,

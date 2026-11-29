@@ -1042,17 +1042,19 @@ function ComposerEditorPopover(props: {
   let container: HTMLDivElement | undefined;
   let list: HTMLDivElement | undefined;
   let historyList: HTMLDivElement | undefined;
-  const store = createStore({
+  const [store, setStore] = useState({
     maxHeight: COMPOSER_SUGGESTION_MAX_HEIGHT,
     // A height transition interpolates pixels, not `auto`, so the panel tracks its content and stays capped.
-    contentHeight: 0
+    contentHeight: 0,
   });
+  const resize = (height: number) =>
+    setStore((current) => ({
+      ...current,
+      maxHeight: composerSuggestionMaxHeight(height, props.search !== undefined || !!props.history, !!props.history),
+    }));
 
   // The panel's own padding is inside its border box, so the content height alone would clip the last row.
   const panelHeight = () => Math.min(store.contentHeight + COMPOSER_SUGGESTION_TOP_PADDING * 2, store.maxHeight);
-  const resize = (height: number) => mutate(store, d => {
-    d.maxHeight = composerSuggestionMaxHeight(height, props.search !== undefined || !!props.history, !!props.history);
-  });
   useEffect(() => {
     if (!props.history || !props.activeID) return;
     const frame = requestAnimationFrame(() => container?.querySelector("[data-active]")?.scrollIntoView({
@@ -1070,13 +1072,11 @@ function ComposerEditorPopover(props: {
     };
     document.addEventListener("pointerdown", dismiss);
     document.addEventListener("focusin", dismiss);
-    useEffect(() => {
-      return () => {
-        document.removeEventListener("pointerdown", dismiss);
-        document.removeEventListener("focusin", dismiss);
-      };
-    }, []);
-  }, []);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("focusin", dismiss);
+    };
+  }, [props.history]);
 
   // A detached boundary (e.g. the previous session's timeline while the next one loads) measures 0px.
   const boundary = () => {
@@ -1084,7 +1084,19 @@ function ComposerEditorPopover(props: {
     return element?.isConnected ? element : undefined;
   };
   useEffect(() => resize(boundary()?.clientHeight ?? COMPOSER_SUGGESTION_MAX_HEIGHT * 2), []);
-  createResizeObserver(boundary, rect => resize(rect.height));
+  useResizeObserver(() => [boundary()], () => {
+    const element = boundary()
+    if (element) resize(element.clientHeight)
+  });
+  // The suggestion list reports its own height so the panel can open exactly as tall as its rows.
+  const [content, setContent] = useState<HTMLDivElement | null>(null)
+  useResizeObserver(
+    () => [content],
+    () => {
+      if (!content) return
+      setStore((current) => ({ ...current, contentHeight: Math.min(content.offsetHeight, current.maxHeight) }))
+    },
+  );
   return <div ref={(element) => {
           container = element ?? undefined
         }} data-component="composer-suggestions" className={clsx("composer-overlay-surface absolute inset-x-0 -top-2 z-40 flex -translate-y-full scroll-pb-[18px] flex-col p-1 no-scrollbar", {
@@ -1097,9 +1109,7 @@ function ComposerEditorPopover(props: {
     height: store.contentHeight ? `${panelHeight()}px` : undefined,
     "max-height": `${store.maxHeight}px`
   }} onMouseDown={event => event.preventDefault()}>
-      <div ref={element => createResizeObserver(element, rect => mutate(store, d => {
-      d.contentHeight = Math.min(rect.height, store.maxHeight);
-    }))} className={clsx("flex flex-col", {
+      <div ref={setContent} className={clsx("flex flex-col", {
       "shrink-0": !props.history,
       "min-h-0 flex-1": !!props.history
     })}>

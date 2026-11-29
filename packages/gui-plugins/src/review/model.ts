@@ -5,8 +5,8 @@ import { artifactMime } from "@aicraft/util/artifact"
 import { bytesToBase64 } from "@aicraft/util/base64"
 import { checksum } from "@aicraft/util/encode"
 import { showToast } from "@aicraft/ui/toast"
-import { useQueries, useQueryClient } from "@tanstack/react-query"
-import { useMemo, useEffect, useState } from "react"
+import { focusManager, useQueries, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useMemo, useEffect, useRef, useState } from "react"
 import { produce } from "immer"
 import { Accessor } from "@aicraft/ui/react"
 import {
@@ -310,17 +310,19 @@ export function createReviewModel(input: {
       )
       .then((result) => result.data)
   }
-  useKeyed(diffContext, (context) =>
-    dispatchDiff({
-      type: "context.changed",
-      context:
-        context.kind === "ready"
-          ? {
-              ...context,
-              cached: queryClient.getQueryData<ReviewDiffRows>(diffKey(context.target)),
-            }
-          : context,
-    }),
+  useKeyed(
+    () => diffContext,
+    (context) =>
+      dispatchDiff({
+        type: "context.changed",
+        context:
+          context.kind === "ready"
+            ? {
+                ...context,
+                cached: queryClient.getQueryData<ReviewDiffRows>(diffKey(context.target)),
+              }
+            : context,
+      }),
   )
 
   // A finished turn does not change on focus or filesystem events; the machine refreshes only Git changes then.
@@ -344,7 +346,7 @@ export function createReviewModel(input: {
 
   // The session details' changes row: the session directory's working tree, loaded only while the details show.
   const detailsKey = () => [ctx.id, view().server.id, "session-details", view().directory] as const
-  const detailsQuery = createQuery(() => ({
+  const detailsQuery = useQuery({
     queryKey: detailsKey(),
     enabled: input.demand.details > 0 && view().server.connected && !!view().project?.vcs,
     queryFn: () =>
@@ -362,8 +364,14 @@ export function createReviewModel(input: {
           })
           return []
         }),
-  }))
-  const refresh = debounce(() => {
+  })
+  // Coalesces the bursts a filesystem watch reports into one refresh.
+  const pendingRefresh = { timer: undefined as ReturnType<typeof setTimeout> | undefined }
+  const refresh = () => {
+    clearTimeout(pendingRefresh.timer)
+    pendingRefresh.timer = setTimeout(apply, 100)
+  }
+  const apply = () => {
     dispatchDiff({
       type: "refresh",
       source: "vcs",
@@ -374,7 +382,7 @@ export function createReviewModel(input: {
     void queryClient.invalidateQueries({
       queryKey: detailsKey(),
     })
-  }, 100)
+  }
 
   // The server reports file changes in the directory; its event stream follows a restarted server. Routing another
   // session of the same directory and server keeps the listener.
@@ -424,7 +432,7 @@ export function createReviewModel(input: {
     () => [...vcsKey, mode].join("\0"),
     () => setOpenFolders([]),
   )
-  const folderQueries = useQueries(() => ({
+  const folderQueries = useQueries({
     queries: openFolders.map((folder) => ({
       queryKey: [...vcsKey, mode, "folder", folder] as const,
       enabled: view().server.connected && mode !== "turn",
@@ -439,7 +447,7 @@ export function createReviewModel(input: {
           })
           .then((result) => result.data),
     })),
-  }))
+  })
   const diffs = useMemo(
     () =>
       expandReviewFolders(
@@ -510,7 +518,7 @@ export function createReviewModel(input: {
     const current = () => alive() && view().key === session.key
     setState((state) =>
       produce(state, (draft) => {
-        draft.initializingGit = session.key
+        draft.initializingGit[session.key] = true
       }),
     )
     void session.server.client.vcs
@@ -543,7 +551,7 @@ export function createReviewModel(input: {
         if (alive())
           setState((state) =>
             produce(state, (draft) => {
-              draft.initializingGit = session.key
+              delete draft.initializingGit[session.key]
             }),
           )
       })
@@ -827,8 +835,7 @@ export function createReviewModel(input: {
       queryKey: turnKey(),
     })
   }, [sessionStatus])
-  const deferRender = () => !rendered()
-  const panelRendered = useMemo((previous) => previous || !deferRender(), [])
+  const panelRendered = rendered
   return {
     screen,
     view,
@@ -923,17 +930,3 @@ export function createReviewModel(input: {
   }
 }
 export type ReviewModel = ReturnType<typeof createReviewModel>
-function sameDiffContext(previous: ReviewDiffContext, next: ReviewDiffContext) {
-  if (previous.kind !== "ready" || next.kind !== "ready") return previous.kind === next.kind
-  return (
-    previous.connected === next.connected &&
-    previous.demanded === next.demanded &&
-    sameReviewDiffTarget(previous.target, next.target)
-  )
-}
-function sameDiffView(previous: ReviewDiffView, next: ReviewDiffView) {
-  if (previous.status === "ready" && next.status === "ready")
-    return previous.rows === next.rows && previous.version === next.version
-  if (previous.status === "error" && next.status === "error") return previous.failure === next.failure
-  return previous.status === next.status
-}

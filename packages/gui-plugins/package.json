@@ -33,6 +33,7 @@
     "@pierre/trees": "1.0.0-beta.6",
     "@radix-ui/react-popover": "catalog:",
     "@tanstack/react-query": "catalog:",
+    "@tanstack/react-virtual": "catalog:",
     "clsx": "catalog:",
     "effect": "catalog:",
     "fuzzysort": "catalog:",

@@ -1,5 +1,4 @@
 /** @jsxImportSource react */
-import { useMemo } from "react"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
 import { usePluginServers, type PluginServer } from "@/runtime/plugin/servers"
 import { isServerFailed, type ServerHealth } from "@/runtime/server/health-machine"
@@ -48,10 +47,11 @@ export function useSettingsServersLoaded() {
   const plugins = usePluginServers()
   return () => servers.hydrated() && plugins.ready()
 }
+/** The servers settings can show, as a reader so a late-arriving one repaints the lists. */
 export function useSettingsServers() {
   const servers = useServers()
   const plugins = usePluginServers()
-  return useMemo(() => settingsServers(servers.list, plugins.entries(), servers.label), [])
+  return () => settingsServers(servers.list, plugins.entries(), servers.label)
 }
 
 /** Whether a server's pages can load: it runs and its last health check did not fail. */

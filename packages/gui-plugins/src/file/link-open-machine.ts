@@ -113,7 +113,7 @@ export type LinkOpenEffect =
 
 export type LinkOpenTransition = { readonly state: LinkOpenState; readonly effects: readonly LinkOpenEffect[] }
 
-// A fresh object, never a shared constant: the renderer keeps this state in a Solid store, which writes into the
+// A fresh object, never a shared constant: the renderer keeps this state itself, so a shared constant wouldnto the
 // objects it holds.
 export function createLinkOpenState(): LinkOpenState {
   return { status: "idle", issued: 0 }

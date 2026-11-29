@@ -313,7 +313,6 @@ export function TerminalQuote(props: {
             </>
           }
           placement="top"
-          openDelay={800}
         >
           <Button
             size="small"

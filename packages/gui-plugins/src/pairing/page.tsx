@@ -166,7 +166,10 @@ export default function PairingPage(props: {
           </>
         }
       >
-        <ui.SettingsRow title={ctx.t("pair.title")} description={ctx.t("pair.description")}>
+        <ui.SettingsRow
+          title={<span>{ctx.t("pair.title")}</span>}
+          description={<span>{ctx.t("pair.description")}</span>}
+        >
           <ui.Button
             disabled={!main() || !props.server() || (change.isPending && change.variables?.enabled === false)}
             onClick={pair}
@@ -178,8 +181,8 @@ export default function PairingPage(props: {
           <>
             <ui.SettingsRow
               id="settings-remote-access"
-              title={ctx.t("remote.title")}
-              description={ctx.t("remote.description")}
+              title={<span>{ctx.t("remote.title")}</span>}
+              description={<span>{ctx.t("remote.description")}</span>}
             >
               <ui.Switch
                 label={ctx.t("remote.title")}
@@ -195,8 +198,8 @@ export default function PairingPage(props: {
             </ui.SettingsRow>
             <ui.SettingsRow
               id="settings-keep-screen-active"
-              title={ctx.t("screenActive.title")}
-              description={ctx.t("screenActive.description")}
+              title={<span>{ctx.t("screenActive.title")}</span>}
+              description={<span>{ctx.t("screenActive.description")}</span>}
             >
               <ui.Switch
                 label={ctx.t("screenActive.title")}
@@ -335,7 +338,7 @@ function DialogPairing(props: {
               className={`${frame} bg-v2-background-bg-base p-6 text-v2-text-text-base [&>svg]:size-full`}
               role="img"
               aria-label={ctx.t("qr")}
-              innerHTML={qr}
+              dangerouslySetInnerHTML={{ __html: qr ?? "" }}
             />
             <div className="flex flex-wrap items-center gap-2">
               <span

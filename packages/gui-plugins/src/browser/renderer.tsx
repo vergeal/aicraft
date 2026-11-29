@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { Suspense, lazy, useMemo, useEffect, useState } from "react"
+import { Suspense, lazy, useEffect, useRef, useState } from "react"
 import { Command, useKeyed, LinkHandler, MenuItem, Style, type Plugin } from "@aicraft/aix/gui"
 import { BuiltinCommand, BuiltinPanel, onIdle, type BuiltinPanelTab } from "@aicraft/aix/gui/builtin"
 import { Browser } from "@aicraft/aix/gui/browser"
@@ -38,13 +38,17 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
   ctx.add(Style, barStyles)
   // Everything here serves a mounted session, so the attachment model and the pane's protocol
   // schemas load when the first session opens instead of at startup.
-  const opened = useMemo((seen: boolean) => seen || !!sessions.current(), [])
-  useKeyed(opened, () => {
-    void import("./model").then((module) => {
-      if (ctx.signal.aborted) return
-      setModel(() => module.createModel(ctx))
-    })
-  })
+  const opened = useRef(false)
+  if (sessions.current()) opened.current = true
+  useKeyed(
+    () => opened.current,
+    () => {
+      void import("./model").then((module) => {
+        if (ctx.signal.aborted) return
+        setModel(() => module.createModel(ctx))
+      })
+    },
+  )
   ctx.provide(Browser, {
     attached: (session) => model?.attached(session) ?? false,
     canOpen: (session, path) => model?.canOpen(session, path) ?? false,
@@ -274,11 +278,12 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
     },
     // The pane shows nothing until the desktop's first inventory names its tabs.
     render: (props) =>
-      model &&
-      !model.pending(props.session) && (
+      model && !model.pending(props.session) ? (
         <Suspense>
           <SessionBrowserPane tab={() => props.tab} session={props.session} screen={props.screen} model={model} />
         </Suspense>
+      ) : (
+        <></>
       ),
     close: (input) => model?.closeTab(input.session, input.tab.id),
     // A blank new tab does not come back; a page comes back as a new tab on its address.

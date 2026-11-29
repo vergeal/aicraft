@@ -597,8 +597,8 @@ const setup: Plugin.Setup<typeof File> = (ctx) => {
   // from an old server connection without retaining its controller.
   const linkChecks = new WeakMap<SessionScreen, WeakMap<ServerRef["client"], LinkChecks>>()
 
-  // Messages style a path as a link only when this says the file exists. Markdown renders call it, so the cache is no
-  // Solid state.
+  // Messages style a path as a link only when this says the file exists. Markdown renders call it, so the cache is
+  // module state rather than component state.
   const linkExists = (link: Link): boolean | Promise<boolean> => {
     const session = sessions.current()
     const screen = ctx.screen.current()

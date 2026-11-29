@@ -313,7 +313,7 @@ describe("host jobs", () => {
 })
 
 describe("servers state", () => {
-  // Windows reconcile this state into a Solid store, which writes into the objects it holds: a shared runtime
+  // Windows copy this state into their own, so a shared constant would let one window edit another's runtime
   // object would let starting one server rewrite another's row.
   test("stopped servers never share a runtime object, open or closed", () => {
     const open = createWslMachineState([ubuntu, { id: "wsl:Debian", distro: "Debian" }])

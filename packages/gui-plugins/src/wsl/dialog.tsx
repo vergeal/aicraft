@@ -38,7 +38,8 @@ export function DialogAddWslServer(props: DialogWslServerProps) {
       width,
     }
   }
-  return controller.state() ? (
+  const controllerState = controller.state
+  return controllerState ? (
     model.runtimeState === "ready" ? (
       <Dialog fit className="settings-wsl-dialog">
         <DialogHeader hideClose={true}>
@@ -64,7 +65,7 @@ export function DialogAddWslServer(props: DialogWslServerProps) {
                     className="settings-wsl-distro-group"
                     label={language.t("onboarding.installedDistros")}
                     value={model.selectedDistro ?? undefined}
-                    onChange={controller.setSelectedDistro}
+                    onValueChange={controller.setSelectedDistro}
                     disabled={model.busy}
                   >
                     {model.addableInstalledDistros.map((item) => {
@@ -157,7 +158,7 @@ export function DialogAddWslServer(props: DialogWslServerProps) {
                   className="settings-wsl-distro-group"
                   label={language.t("onboarding.installDistro")}
                   value={model.catalogTarget ?? undefined}
-                  onChange={controller.setCatalogTarget}
+                  onValueChange={controller.setCatalogTarget}
                   disabled={model.busy}
                 >
                   {model.filteredInstallableDistros.map((item) => (
@@ -248,7 +249,7 @@ function useWslAddServerController(props: DialogWslServerProps) {
     })
   const baseModel = useMemo(() => viewModel(false), [])
   const probes = useWslAddServerProbes({
-    state: current,
+    state: () => current,
     api,
     view: () => store.view,
     adding: () => store.adding,

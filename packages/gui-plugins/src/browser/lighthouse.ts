@@ -1,5 +1,3 @@
-import { produce } from "immer"
-import { snapshot } from "@aicraft/ui/state"
 import type { WebContents } from "electron"
 import { EventEmitter } from "node:events"
 import type { BrowserFiles } from "./files"

@@ -1,6 +1,5 @@
 import { useState } from "react"
-import { produce } from "immer"
-import { createStore } from "@aicraft/ui/state"
+import { createStore, mutate } from "@aicraft/ui/state"
 import { describe, expect, test } from "bun:test"
 import { ClientError, type PersistentPtyInfo } from "@aicraft/client"
 import type { Layout, ServerRef, SessionRef, Storage, ToastOptions } from "@aicraft/aix/gui"
@@ -189,8 +188,8 @@ function setup(server: ReturnType<typeof fakeServer>) {
         initial: T
       },
     ) {
-      const [value, set] = createStore(options.initial)
-      return [value, (mutate: (draft: T) => void) => set(produce(mutate))] as const
+      const store = createStore<T>(options.initial)
+      return [store, (mutation: (draft: T) => void) => mutate(store, mutation)] as const
     },
     store<T extends object>(
       _key: string,
@@ -206,12 +205,7 @@ function setup(server: ReturnType<typeof fakeServer>) {
           return value.value
         },
         ready: () => true,
-        set: (next: T) =>
-          set((value) =>
-            produce(value, (draft) => {
-              draft.value = next
-            }),
-          ),
+        set: (next: T) => set({ value: next }),
         update: () => undefined,
       }
     },

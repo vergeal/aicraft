@@ -1,4 +1,3 @@
-import { snapshot, replace } from "@aicraft/ui/state"
 import { app, screen, type BrowserWindow, type Debugger, type WebContents } from "electron"
 import { Option, Schema } from "effect"
 import { mkdir, stat, writeFile } from "node:fs/promises"

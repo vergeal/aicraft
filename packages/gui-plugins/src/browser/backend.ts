@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process"
 import { access } from "node:fs/promises"
 import { join } from "node:path"
-import type { Cdp, createWebSocketCdp } from "./cdp"
+import { createWebSocketCdp, type Cdp } from "./cdp"
 import { chromeCandidates, launchArgs, probeEndpoint, type ProbeResult, type Version } from "./discovery"
 /** Why a browser pane kept its embedded page instead of using a local Chrome. */
 export type EmbeddedReason =

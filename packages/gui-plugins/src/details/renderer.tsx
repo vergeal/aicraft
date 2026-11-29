@@ -63,12 +63,11 @@ const setup: Plugin.Setup<typeof Details> = (ctx) => {
     list: () => [],
     render: (props) => {
       const frame = usePanel()
+      if (!props.session.project) return <></>
       return (
-        props.session.project && (
-          <Suspense>
-            <DetailsPanel mobile shown={frame.visible()} session={props.session} />
-          </Suspense>
-        )
+        <Suspense>
+          <DetailsPanel mobile shown={frame.visible()} session={props.session} />
+        </Suspense>
       )
     },
   }

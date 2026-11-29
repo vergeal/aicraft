@@ -283,8 +283,8 @@ export function useOpenInApp(input: { session: MountedSession; path: string; req
       .then(() => {
         showToast({
           variant: "success",
-          // Solid resolves JSX accessors under the toast's render owner, not this imperative call site.
-          // SAFETY: the toast inserts `icon` as a child, and Solid's insert renders a function child as an accessor.
+          // The toast renders its icon as a child, not at this imperative call site.
+          // SAFETY: the toast inserts `icon` as a child, and its type declares a JSX element there.
           // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- see SAFETY above
           icon: (() => <Icon name="circle-check" />) as unknown as JSX.Element,
           title: ctx.t("common.copied"),
@@ -375,7 +375,7 @@ export default function OpenInAppButton(props: { session: MountedSession; screen
             {state.opening ? <Loader className="size-4" /> : <AppIcon id={state.current.icon} />}
           </SplitButtonAction>
         </Tooltip>
-        <Menu gutter={4} modal={false} placement="bottom-end" open={state.menu.open} onOpenChange={state.setOpen}>
+        <Menu modal={false} open={state.menu.open} onOpenChange={state.setOpen}>
           <Menu.Trigger asChild>
             <SplitButtonMenuTrigger
               disabled={state.opening}

@@ -330,7 +330,7 @@ export function useSessionTimelineInteraction(session: SessionModel) {
     })
   }, [oldestMessage, timeline.ready])
 
-  useResizeObserver(refs.dock, () => {
+  useResizeObserver(() => [refs.dock], () => {
     // The activity pill floats above the region out of flow, so only the docks, queue and composer count here.
     const dpr = window.devicePixelRatio || 1
     const next = Math.round(((refs.dock?.offsetHeight ?? 0) * dpr) / dpr)

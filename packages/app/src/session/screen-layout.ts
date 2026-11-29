@@ -50,7 +50,7 @@ export function useSessionScreenLayout(
     }
   }, [panel, input.widths])
 
-  useResizeObserver(row, () => {
+  useResizeObserver(() => [row], () => {
     if (!row) return
     // The row's real gap, not a constant. The shell folds the side panel against the conversation and clears the
     // row's gap, so assuming 8px left the panel's contents 8px narrower than the box a panel flight measured, and

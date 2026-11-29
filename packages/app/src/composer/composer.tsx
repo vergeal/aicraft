@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx";
 import { useEffect, useState, type ReactElement } from "react";
-import { useMediaQuery } from "@aicraft/ui/react";
+import { useMediaQuery } from "@aicraft/ui/use-media-query";
 
 import { Button } from "@aicraft/ui/button";
 import { Popover } from "@aicraft/ui/popover";

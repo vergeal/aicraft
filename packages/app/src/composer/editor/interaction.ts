@@ -500,7 +500,7 @@ export function createComposerEditor(input: {
       type: "key.down",
       key: event.key,
       ctrl: event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey,
-      composing: event.isComposing,
+      composing: event.nativeEvent.isComposing,
       ids: selectable(),
       empty: draft.state.prompt.every((part) => !("content" in part) || part.content.length === 0),
     })
@@ -523,7 +523,7 @@ export function createComposerEditor(input: {
       !event.altKey &&
       !event.ctrlKey &&
       !event.metaKey &&
-      !event.isComposing
+      !event.nativeEvent.isComposing
     ) {
       event.preventDefault()
       return true
@@ -546,7 +546,7 @@ export function createComposerEditor(input: {
       !event.altKey &&
       !event.ctrlKey &&
       !event.metaKey &&
-      !event.isComposing &&
+      !event.nativeEvent.isComposing &&
       (event.key === "ArrowUp" || event.key === "ArrowDown") &&
       (event.shiftKey
         ? event.key === "ArrowUp" && openHistory()
@@ -689,8 +689,8 @@ export function createComposerEditor(input: {
       })
       input.openContext?.(id)
     },
-    editingQuote: () => quoteComment.key,
-    quoteAnchor: () => ("anchor" in quoteComment ? quoteComment.anchor : undefined),
+    editingQuote: () => quoteComment.key(),
+    quoteAnchor: () => ("anchor" in quoteComment ? quoteComment.anchor?.() : undefined),
     editQuote: (key?: string) => quoteComment.set(key),
     focusQuotePrompt: () => restoreFocus(),
     commentQuote(id: string, comment: string) {
@@ -795,7 +795,7 @@ export function createComposerEditor(input: {
           type: "popover.close",
         })
     },
-    onPaste(event: ClipboardEvent) {
+    onPaste(event: React.ClipboardEvent<HTMLElement>) {
       const clipboard = event.clipboardData
       const text = clipboard?.getData("text/plain")
       if (attachments && shouldHandlePasteAsAttachment(clipboard, !!input.attachments?.readClipboardImage)) {
@@ -838,10 +838,10 @@ export function createComposerEditor(input: {
     },
     // The document's dragover owns the drag state. A dragleave fires on every move between the editor's own
     // nodes, so clearing the state here made the dropzone flicker.
-    onDragEnter(event: DragEvent) {
+    onDragEnter(event: React.DragEvent<HTMLElement>) {
       event.preventDefault()
     },
-    onDragOver(event: DragEvent) {
+    onDragOver(event: React.DragEvent<HTMLElement>) {
       event.preventDefault()
     },
     clearDrag() {
@@ -849,7 +849,7 @@ export function createComposerEditor(input: {
         type: "drag.leave",
       })
     },
-    onDrop(event: DragEvent) {
+    onDrop(event: React.DragEvent<HTMLElement>) {
       event.preventDefault()
       dispatch({
         type: "drag.leave",

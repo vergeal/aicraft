@@ -1,7 +1,8 @@
 /** @jsxImportSource react */
 import { createPortal } from "react-dom"
 import { useEffect, useState } from "react"
-import { useMediaQuery, useResizeObserver } from "@aicraft/ui/react"
+import { useResizeObserver } from "@aicraft/ui/react";
+import { useMediaQuery } from "@aicraft/ui/use-media-query";
 
 import { Button } from "@aicraft/ui/button"
 import { Keybind } from "@aicraft/ui/keybind"
@@ -264,7 +265,7 @@ export function createTimelineQuote(input: {
   }, [])
 
   // A resized timeline, such as when a side panel opens, reflows the selected text.
-  useResizeObserver(input.root(), () => {
+  useResizeObserver(() => [input.root()], () => {
     setState((current) => ({ ...current, layout: current.layout + 1 }))
     if (!selected || reflow !== undefined) return
     reflow = requestAnimationFrame(() => {
@@ -360,7 +361,7 @@ export function TimelineQuote(props: { controller: TimelineQuoteController }) {
     return () => quote.setElement(undefined)
   }, [element])
   // The toolbar sizes itself from its content, so its rendered size is read rather than measured on demand.
-  useResizeObserver(element, () => {
+  useResizeObserver(() => [element], () => {
     if (!element) return
     setSize({
       width: element.offsetWidth,
@@ -406,7 +407,7 @@ export function TimelineQuote(props: { controller: TimelineQuoteController }) {
             </>
           }
           placement="top"
-          openDelay={800}
+          delayDuration={800}
         >
           <Button
             size="small"

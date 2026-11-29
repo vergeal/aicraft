@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useMediaQuery } from "@aicraft/ui/react"
+import { useMediaQuery } from "@aicraft/ui/use-media-query";
 
 export function SessionHeaderSpacer(props: { visible: boolean }) {
   const isDesktop = useMediaQuery("(min-width: 768px)")

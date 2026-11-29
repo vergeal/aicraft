@@ -248,7 +248,7 @@ export const SessionQuestionDockClassic: Component<{
     focus(pickFocus());
   }, []);
   const optionsElement = optionsRef ?? null;
-  useResizeObserver(optionsElement, () => {
+  useResizeObserver(() => [optionsElement], () => {
     if (!optionsElement) return;
     const height = optionsElement.scrollHeight;
     mutate(d => {

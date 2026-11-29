@@ -1,5 +1,4 @@
 /** @jsxImportSource react */
-import { createStore } from "@aicraft/ui/state";
 import { clsx } from "clsx"
 import { useEffect, useMemo, useState } from "react"
 import type { Accessor } from "@aicraft/ui/react";
@@ -119,7 +118,7 @@ function SessionScreenContent(props: {
       }),
   })
   const messagesReady = timeline.ready
-  const [store, setStore] = createStore<{
+  const [store, setStore] = useState<{
     timelineScrollbarHidden: boolean
     sideMounted: boolean
     mobileCached: string[]
@@ -128,6 +127,12 @@ function SessionScreenContent(props: {
     sideMounted: false,
     mobileCached: [],
   })
+  // A field write names its key, as the store setter did.
+  const update = <K extends keyof typeof store>(key: K, value: (typeof store)[K] | ((current: (typeof store)[K]) => (typeof store)[K])) =>
+    setStore((current) => ({
+      ...current,
+      [key]: typeof value === "function" ? (value as (current: (typeof store)[K]) => (typeof store)[K])(current[key]) : value,
+    }))
   const sideVisible = useMemo(() => isDesktop && screen.side.open, [])
 
   // A panel that reads as its own screen takes the whole content area instead of sharing the row with the
@@ -178,10 +183,10 @@ function SessionScreenContent(props: {
   const revealTimelineScrollbar = (event: Event) => {
     if (!store.timelineScrollbarHidden) return
     if (!(event.target instanceof Element) || !event.target.closest('[data-slot="session-timeline-scroll"]')) return
-    setStore("timelineScrollbarHidden", false)
+    update("timelineScrollbarHidden", false)
   }
   useEffect(() => {
-    if (screen.side.open) setStore("sideMounted", true)
+    if (screen.side.open) update("sideMounted", true)
   }, [])
   const mobileView = attachment.mobile.current
   const mobileEntry = useMemo(() => {
@@ -194,7 +199,7 @@ function SessionScreenContent(props: {
   useEffect(() => {
     const entry = mobileEntry
     if (isDesktop || !entry?.mobile.cached || store.mobileCached.includes(entry.key)) return
-    setStore("mobileCached", (keys) => [...keys, entry.key])
+    update("mobileCached", (keys) => [...keys, entry.key])
   }, [mobileEntry])
   const cachedViews = useMemo(() => store.mobileCached.flatMap((key) => mobile.find(key) ?? []), [])
   const composer = createActiveSessionRegion({

@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { useMemo } from "react"
-import { useMediaQuery } from "@aicraft/ui/react"
+import { useMediaQuery } from "@aicraft/ui/use-media-query";
 import { createStore } from "@aicraft/ui/state"
 import type { SessionInfo, SessionMessageInfo, SessionMessageUser } from "@aicraft/client/promise"
 import { useWorkspaceLocation } from "@/workspaces/location"

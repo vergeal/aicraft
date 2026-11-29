@@ -500,7 +500,7 @@ export const SessionQuestionDockExperimental: Component<{
   };
   // The dock's size follows the window, the visual viewport and the timeline scroller it sits over.
   const dockScroller = typeof document === "undefined" ? null : document.querySelector('[data-slot="session-timeline-scroll"] > .scroll-view__viewport');
-  useResizeObserver([root ?? null, dockScroller], requestMeasure);
+  useResizeObserver(() => [root ?? null, dockScroller], requestMeasure);
   useEffect(() => {
     measure();
     window.addEventListener("resize", requestMeasure);

@@ -65,7 +65,7 @@ export function QuoteCommentEditor(props: {
   const [box, setBox] = useState<HTMLDivElement | null>(null)
   let element: HTMLElement | undefined
   // The comment sizes itself from its content, so its rendered height is read after every render that grows it.
-  useResizeObserver(box, () => {
+  useResizeObserver(() => [box], () => {
     if (!box) return
     setState((current) => ({
       ...current,
@@ -95,7 +95,7 @@ export function QuoteCommentEditor(props: {
     }
   }, [])
   // Anything that can move the anchor re-measures it; a press outside the comment closes it while it is untouched.
-  useResizeObserver(props.anchor.parentElement, schedule)
+  useResizeObserver(() => [props.anchor.parentElement], schedule)
   const anchor = props.anchor
   const onClose = props.onClose
   const comment = props.comment

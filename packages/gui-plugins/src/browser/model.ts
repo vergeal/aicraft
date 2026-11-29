@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react"
 import { produce } from "immer"
-import { reconcile, unwrap } from "@aicraft/ui/state"
 import type { Browser } from "@aicraft/plugin-browser/rpc"
 import { useKeyed, type SessionRef, type SetupContext } from "@aicraft/aix/gui"
 import { readHref } from "./comment"
@@ -104,7 +103,7 @@ export function createModel(ctx: SetupContext<typeof definition>) {
   }
   const history = ctx.stores.history
   const [state, setState] = useState<ModelState>(() => ({
-    machine: createInitialState(ipc),
+    machine: createInitialState(ipc()),
     pages: {},
   }))
   const machine = () => state.machine
@@ -137,19 +136,11 @@ export function createModel(ctx: SetupContext<typeof definition>) {
   }
   const dispatch = (event: Event) => {
     // Reads from reactive computations, such as a pane's `opened`, must not subscribe them to every state change.
-    const previous = (() => unwrap(state.machine))()
+    const previous = state.machine
     const next = transition(previous, event)
 
     // The state lands before the effects: closing a strip tab asks this model whether the desktop still has it.
-    // Reconciled field by field, as the pane's memos count changes of a tab's fields; a whole new state would wake
-    // every reader on every event. `reconcile` writes into the store's objects in place, so the store takes a copy
-    // and never holds an object of the machine's.
-    if (next.state !== previous)
-      setState((state) =>
-        produce(state, (draft) => {
-          draft.machine = reconcile(structuredClone(next.state))
-        }),
-      )
+    if (next.state !== previous) setState((state) => ({ ...state, machine: next.state }))
     next.effects.forEach(run)
   }
   const run = (effect: MachineEffect) => {
@@ -422,7 +413,11 @@ export function createModel(ctx: SetupContext<typeof definition>) {
   const page = (sessionKey: string, event: PageEvent) => {
     setState((state) =>
       produce(state, (draft) => {
-        draft.pages = sessionKey
+        const pages = (draft.pages[sessionKey] ??= {})
+        pages[event.tabID] = {
+          icon: event.icon,
+          zoom: event.zoom,
+        }
       }),
     )
     const url = sessionTab(machine(), sessionKey, event.tabID)?.url
@@ -441,7 +436,7 @@ export function createModel(ctx: SetupContext<typeof definition>) {
       .forEach((item) => recorded.delete(item))
     setState((state) =>
       produce(state, (draft) => {
-        draft.pages = sessionKey
+        delete draft.pages[sessionKey]
       }),
     )
   }
@@ -458,7 +453,7 @@ export function createModel(ctx: SetupContext<typeof definition>) {
         }),
       )
     const find = () => sessions.list().find((ref) => ref.server.id === serverID)?.server
-    const marked = find?.data
+    const marked = find()?.data
     if (!marked) return changed()
     useKeyed(
       () => find()?.data,
@@ -491,7 +486,7 @@ export function createModel(ctx: SetupContext<typeof definition>) {
     () => {
       dispatch({
         type: "ipc.changed",
-        ipc: ipc,
+        ipc: ipc(),
       })
       wakeCurrent()
     },
@@ -499,13 +494,13 @@ export function createModel(ctx: SetupContext<typeof definition>) {
       otherwise: () =>
         dispatch({
           type: "ipc.changed",
-          ipc: ipc,
+          ipc: ipc(),
         }),
     },
   )
   const attach = (ref: SessionRef) => {
     const sessionKey = ref.key
-    if (drives.has(sessionKey) || !serverSupported(machine, ref.server.id)) return
+    if (drives.has(sessionKey) || !serverSupported(machine(), ref.server.id)) return
     const drive: Drive = {
       ref,
       previews: [],
@@ -734,7 +729,7 @@ export function createModel(ctx: SetupContext<typeof definition>) {
     },
     /** Whether the user just opened the blank tab this session shows; true once, for the pane that focuses its address. */
     opened(session: Session) {
-      const tabID = addressFocusTab(machine, session.key)
+      const tabID = addressFocusTab(machine(), session.key)
       if (!tabID) return false
       dispatch({
         type: "address.focused",

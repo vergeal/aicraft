@@ -74,7 +74,7 @@ const selectedModel = {
     models: {}
   },
   latest: true
-} satisfies NonNullable<ReturnType<ModelSelection["current"]>>;
+} satisfies NonNullable<ModelSelection["current"]>;
 function ComposerStory(props: {
   prompt?: ComposerPersistedState["prompt"];
   comments?: ComposerPersistedState["context"]["items"];

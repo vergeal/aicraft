@@ -12,7 +12,7 @@ import type {
 import { isAttachment, promptLength } from "../prompt-parts"
 // The setter the persisted composer store exposes: a path form (`set("cursor", n)`), a partial write, and a
 // function that returns the next value.
-type ComposerStateSetter = ((
+export type ComposerStateSetter = ((
   ...args:
     | [key: string, value: unknown]
     | [key: string, key: string, value: unknown]
@@ -21,8 +21,10 @@ type ComposerStateSetter = ((
     | [value: Partial<ComposerPersistedState>]
 ) => void) & { (): never }
 
+// A caller may hold the store itself or the plain value (a component keeps the value in React state), and either may be
+// behind an accessor.
 type ComposerStateStore = [
-  Store<ComposerPersistedState> | Accessor<Store<ComposerPersistedState>>,
+  Store<ComposerPersistedState> | ComposerPersistedState | Accessor<Store<ComposerPersistedState> | ComposerPersistedState>,
   ComposerStateSetter,
 ]
 export type ComposerStateStoreInput = ComposerStateStore | Accessor<ComposerStateStore>
@@ -30,13 +32,15 @@ export function createComposerEditorActions(input: ComposerStateStoreInput) {
   // oxlint-disable-next-line anti-slop/no-runtime-typeof -- this typed union explicitly accepts either a store tuple or an accessor
   const tuple = () => (typeof input === "function" ? input() : input)
   const store = () => {
-    const value = tuple()[0]
+    const current = tuple()[0]
 
     // oxlint-disable-next-line anti-slop/no-runtime-typeof -- resolve the accessor branch of the typed store union
-    return typeof value === "function" ? value() : value
+    const resolved = typeof current === "function" ? (current as Accessor<Store<ComposerPersistedState> | ComposerPersistedState>)() : current
+    // A plain value has no store to snapshot; a store object is read through its own snapshot.
+    return "getState" in resolved ? snapshot(resolved as Store<ComposerPersistedState>) : (resolved as ComposerPersistedState)
   }
   // The store's current value; reads never go through the store object itself.
-  const value = () => snapshot(store())
+  const value = () => store()
   const setStore = () => tuple()[1]
   const clearRetry = () => {
     if ((() => value().retry)() !== undefined) setStore()("retry", undefined)

@@ -8,18 +8,11 @@ import { ServerScope } from "@/runtime/server/scope";
 import type { Platform } from "@/runtime/platform/platform";
 import { clonePrompt } from "./prompt-parts";
 import { createComposerQuoteSource } from "./quote-source";
+import type { ComposerStateSetter } from "./editor/actions";
 import { ComposerStore, DEFAULT_PROMPT, contextItemKey, type ContextItem, type Prompt, type PromptModel } from "./schema";
 export { DEFAULT_PROMPT } from "./schema";
 export type { AgentPart, ComposerStore, ContentPart, ContextItem, FileAttachmentPart, FileContextItem, ImageAttachmentPart, NoteComment, NoteContextItem, PathAttachmentPart, Prompt, PromptModel, QuoteComment, QuoteContextItem, SkillPart, SessionPart, TextPart } from "./schema";
 /** The setter the persisted composer store exposes: a path write, a partial write, or a function of the previous state. */
-type ComposerStateSetter = (
-  ...args:
-    | [key: string, value: unknown]
-    | [key: string, key: string, value: unknown]
-    | [update: (state: ComposerStore) => Partial<ComposerStore>]
-    | [value: Partial<ComposerStore>]
-) => void
-
 export type PromptScope = {
   draftID: string;
 } | {
@@ -296,7 +289,7 @@ export function createComposerReady(session: Accessor<ComposerState>) {
 export function createMemoryComposerState(initial?: InitialPrompt) {
   const store = createStore<ComposerStore>(initialComposerStore(initial));
   // The in-memory composer has no persistence, so its setter applies the same shapes directly.
-  const setStore: ComposerStateSetter = (...args) =>
+  const setStore = ((...args: unknown[]) =>
     mutate(store, (draft) => {
       const [first, second, third] = args
       if (typeof first === "function") return Object.assign(draft, first(draft))
@@ -311,7 +304,7 @@ export function createMemoryComposerState(initial?: InitialPrompt) {
         return
       }
       Object.assign(draft, first)
-    })
+    })) as ComposerStateSetter
   const ready = Object.assign(() => true, {
     promise: Promise.resolve(true)
   });

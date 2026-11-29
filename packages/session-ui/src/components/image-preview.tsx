@@ -33,7 +33,7 @@ export function createImagePreview() {
 
   /**
    * Pass a rendered `<img>` (as a `ref`) to wire that one image, or a container to wire the images already inside it.
-   * A container scan cannot reach an image that mounts later, such as one behind a `<Show>`, which never opens.
+   * A container scan cannot reach an image that mounts later, such as one whose source resolves after it renders.
    */
   return (target: HTMLElement) => {
     if (target instanceof HTMLImageElement) {

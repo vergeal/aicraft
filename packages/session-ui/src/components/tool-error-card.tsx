@@ -141,7 +141,7 @@ export function ToolErrorCard({
           <div data-slot="tool-error-card-content">
             {open && (
               <div data-slot="tool-error-card-copy">
-                <Tooltip appearance="compact" value={copyLabel} placement="top" gutter={4}>
+                <Tooltip appearance="compact" value={<>{copyLabel}</>} placement="top" gutter={4}>
                   <IconButton
                     icon={<Icon name={copied ? "check" : "copy"} />}
                     size="normal"

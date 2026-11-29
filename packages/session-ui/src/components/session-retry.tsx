@@ -47,7 +47,7 @@ export function SessionRetry(props: { status: SessionStatus; show?: boolean }) {
         <div className="flex w-full items-start gap-2">
           <Icon name="outline-hexagonal-warning" className="shrink-0 text-v2-state-fg-danger" />
           <div className="min-w-0 flex-1">
-            <Tooltip appearance="large" contentClass="max-w-80 break-words" value={retry.message} placement="top">
+            <Tooltip appearance="large" contentClass="max-w-80 break-words" value={<>{retry.message}</>} placement="top">
               <div data-slot="session-turn-retry-message" className="cursor-help truncate">
                 <SessionErrorMessage message={message} />
               </div>

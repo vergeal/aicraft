@@ -102,7 +102,7 @@ export function UserMessageActions(props: {
     <span data-slot="user-message-actions" className="inline-flex items-center gap-[6px]">
       {props.actions && (
         <>
-          <Menu gutter={4} placement="bottom-end">
+          <Menu>
             <Tooltip appearance="compact" value={<>{i18n.t("ui.message.moreActions")}</>} placement="top" gutter={4}>
               <Menu.Trigger asChild>
                 <IconButton
@@ -116,7 +116,7 @@ export function UserMessageActions(props: {
               </Menu.Trigger>
             </Tooltip>
             {createPortal(
-              <Menu.Content>
+              <Menu.Content side="bottom" align="end" sideOffset={4}>
                 <Menu.Item disabled={!props.text} onSelect={() => void writeClipboard(props.text ?? "")}>
                   {i18n.t("ui.message.copyMessage")}
                 </Menu.Item>

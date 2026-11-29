@@ -41,7 +41,7 @@ export function TimelineSeparator(props: {
             <Tooltip
               appearance="compact"
               placement="top"
-              value={props.tooltip}
+              value={<>{props.tooltip}</>}
               className={props.value ? "min-w-0 shrink-0" : "min-w-0"}
               triggerTabIndex={0}
             >

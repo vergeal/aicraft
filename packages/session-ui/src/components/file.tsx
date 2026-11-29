@@ -21,7 +21,7 @@ import {
 } from "@pierre/diffs"
 import { type PreloadFileDiffResult, type PreloadMultiFileDiffResult } from "@pierre/diffs/ssr"
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react"
-import { useMediaQuery } from "@aicraft/ui/react"
+import { useMediaQuery } from "../hooks/use-media-query"
 import { createDefaultOptions, styleVariables } from "../pierre"
 import { markCommentedDiffLines, markCommentedFileLines } from "../pierre/commented-lines"
 import { fixDiffSelection, findDiffSide, type DiffSelectionSide } from "../pierre/diff-selection"

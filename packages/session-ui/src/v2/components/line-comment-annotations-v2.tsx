@@ -35,6 +35,7 @@ type LineCommentControllerV2Props<T extends SavedLineComment> = {
 
 type CommentProps = {
   id?: string
+  /** The card renders an element slot, so plain text arrives wrapped. */
   comment: JSX.Element
   actions?: JSX.Element
   editor?: DraftProps
@@ -127,7 +128,7 @@ export function createLineCommentControllerV2<T extends SavedLineComment>(props:
       }
       return {
         id: comment.id,
-        comment: comment.comment,
+        comment: <>{comment.comment}</>,
         // A comment with actions (its menu offers Edit) also opens its editor from a click on the card.
         onOpen: props.renderCommentActions ? edit : undefined,
         actions: props.renderCommentActions?.(comment, {

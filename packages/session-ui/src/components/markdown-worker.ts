@@ -142,8 +142,8 @@ export function disposeStreamingCode(key: string) {
 
 export class MarkdownWorkerDisposedError extends Error {}
 
-// Made once: disposal rejects from inside a Solid cleanup, and a new error there would record that stack and keep the
-// whole disposing batch alive for as long as the rejected promise is reachable.
+// Made once: disposal rejects from inside an effect cleanup, and a new error there would record that stack and keep
+// the whole disposing batch alive for as long as the rejected promise is reachable.
 export const markdownWorkerDisposed = new MarkdownWorkerDisposedError()
 
 export class MarkdownWorkerSupersededError extends Error {}

@@ -60,13 +60,13 @@ function ReviewCommentMenu(props: {
   onDelete: VoidFunction;
 }) {
   return <div onMouseDown={event => event.stopPropagation()} onClick={event => event.stopPropagation()}>
-      <Menu gutter={4}>
+      <Menu>
         <Menu.Trigger asChild>
           <button type="button" data-slot="line-comment-v2-overflow" aria-label={props.labels.moreLabel}>
             <LineCommentOverflowIcon />
           </button>
         </Menu.Trigger>
-        {createPortal(<Menu.Content>
+        {createPortal(<Menu.Content sideOffset={4}>
             <Menu.Item onSelect={props.onEdit}>{props.labels.editLabel}</Menu.Item>
             <Menu.Item onSelect={props.onDelete}>{props.labels.deleteLabel}</Menu.Item>
           </Menu.Content>, document.body)}

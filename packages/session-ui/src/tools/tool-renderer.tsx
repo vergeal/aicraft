@@ -564,11 +564,15 @@ export function CurrentReadToolGroup(props: {
   // A run of files is a tree node even when the collapsed row fits; truncation alone is not the only reason to open it.
   const expandable = open || files.length > 1 || truncated;
   // The collapsed row measures its own overflow: a run that fits stays flat, one that does not becomes a tree.
-  useResizeObserver(list.current, useCallback(() => {
-    const element = list.current;
-    if (!element || open) return;
-    setTruncated(element.scrollWidth > element.clientWidth);
-  }, [open]));
+  useResizeObserver(
+    () => [list.current],
+    useCallback(() => {
+      const element = list.current;
+      if (!element || !open) return;
+      setTruncated(element.scrollWidth > element.clientWidth);
+    }, [open]),
+    open,
+  );
   const toggle = () => {
     if (!expandable) return;
     disclosure.toggle();
@@ -1322,7 +1326,7 @@ function ExecuteDetailsSection(props: {
       <header data-slot="execute-details-section-header">
         <span data-slot="execute-details-section-label">{props.label}</span>
         {props.meta && <span data-slot="execute-details-section-meta">{props.meta}</span>}
-        <Tooltip value={copied ? i18n.t("ui.message.copied") : props.copyLabel} placement="top">
+        <Tooltip value={<>{copied ? i18n.t("ui.message.copied") : props.copyLabel}</>} placement="top">
           <IconButton icon={<Icon name={copied ? "check" : "outline-copy"} size="small" />} size="normal" variant="ghost-muted" aria-label={copied ? i18n.t("ui.message.copied") : props.copyLabel} onClick={copy} />
         </Tooltip>
       </header>

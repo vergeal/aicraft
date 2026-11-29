@@ -174,8 +174,8 @@ export function CommentCard(props: {
   return (
     <Tooltip
       placement="top"
-      openDelay={1000}
-      value={props.title ?? (note && !props.comment.trim() ? `${heading}\n${subtitle}` : heading)}
+      delayDuration={1000}
+      value={<>{props.title ?? (note && !props.comment.trim() ? `${heading}\n${subtitle}` : heading)}</>}
       disabled={tooltipDisabled}
       className={props.wide ? "w-full" : undefined}
       contentStyle={{ maxWidth: "320px", whiteSpace: "pre-wrap" }}

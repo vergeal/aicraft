@@ -118,7 +118,7 @@ function ReviewCommentMenu(props: {
 }) {
   return (
     <div onMouseDown={(event) => event.stopPropagation()} onClick={(event) => event.stopPropagation()}>
-      <Menu appearance="standard" gutter={4} placement="bottom-end">
+      <Menu appearance="standard">
         <Menu.Trigger asChild>
           <IconButton
             icon={<Icon name="dot-grid" />}

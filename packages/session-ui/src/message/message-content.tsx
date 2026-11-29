@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { ComponentProps, JSX, type ReactNode, useEffect, useMemo, useRef, useState } from "react"
-import { useMediaQuery } from "@aicraft/ui/react"
+import { useMediaQuery } from "../hooks/use-media-query"
 import { useData } from "../context"
 import { useDialog } from "@aicraft/ui/context/dialog"
 import { useI18n } from "@aicraft/ui/context/i18n"
@@ -468,7 +468,7 @@ export function CurrentUserMessageDisplay(props: {
     <div data-slot="user-message-body" data-voice={props.voice ? "true" : undefined}>
       {props.voice && (
         <div data-slot="user-message-voice" role="img" aria-label={i18n.t("ui.message.voice")}>
-          <Tooltip appearance="compact" value={i18n.t("ui.message.voice")} placement="top" gutter={4}>
+          <Tooltip appearance="compact" value={<>{i18n.t("ui.message.voice")}</>} placement="top" gutter={4}>
             <Icon name="outline-wave-audio" size="small" />
           </Tooltip>
         </div>

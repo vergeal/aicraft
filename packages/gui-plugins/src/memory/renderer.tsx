@@ -743,7 +743,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
     action?: JSX.Element
   }) => (
     <div className="settings-project-empty-card">
-      <ctx.ui.Icon name={props.icon} size="large" className="mb-1 !size-6 text-v2-icon-icon-muted" />
+      <ctx.ui.Icon name={props.icon} size="large" class="mb-1 !size-6 text-v2-icon-icon-muted" />
       <div className="text-13-medium text-v2-text-text-base">{props.title}</div>
       <div className="text-13-regular text-v2-text-text-muted">{props.hint}</div>
       {props.action && <div className="mt-4">{props.action}</div>}

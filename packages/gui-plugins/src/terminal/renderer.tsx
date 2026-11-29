@@ -89,11 +89,13 @@ const setup: Plugin.Setup<typeof Terminal> = (ctx) => {
   ctx.add(BuiltinSlot, {
     at: "session.location.branch.menu",
     render: (input) =>
-      model.available(input.session.server) && (
+      model.available(input.session.server) ? (
         <Menu.Item onSelect={() => create(input.session, model.load(input.session))}>
           <Icon name="outline-console" className="text-v2-icon-icon-muted" />
           {ctx.t("location.open")}
         </Menu.Item>
+      ) : (
+        <></>
       ),
   })
   ctx.add(

@@ -244,9 +244,9 @@ export const SettingsProviders: Component<{
 
   // An environment variable is the provider's only source, so offering to store a key there would contradict the row.
   const canStoreKey = (item: ProviderItem) => source(item) !== "env";
-  const available = useMemo(() => {
+  const available = useMemo((): ProviderItem[] => {
     if (state.held) return state.held;
-    const connected = providers.connected();
+    const connected: ProviderItem[] = providers.connected();
     const managedConsole = consoleProviderGroup(connected);
     const consoleConnected = integrations.list().find(item => item.id === CONSOLE_INTEGRATION)?.connections.some(connection => connection.type === "credential" || connection.type === "env");
     return connected.filter(provider => provider.id !== "opencode" || managedConsole !== undefined || consoleConnected || Object.values(provider.models).some(model => model.cost.input > 0)).toSorted((a, b) => Number(b.id === "opencode-go") - Number(a.id === "opencode-go"));
@@ -254,10 +254,10 @@ export const SettingsProviders: Component<{
 
   // Tells the machine which providers the server catalog lists, so a confirmed removal stops hiding a
   // provider once the server drops it and shows it again if it is later reconnected.
-  useEffect(on(() => available.map(item => item.id), providerIDs => dispatch({
-    type: "catalog.synced",
-    providerIDs
-  })));
+  const catalogIDs = available.map((item) => item.id).join("\u0000");
+  useEffect(() => {
+    dispatch({ type: "catalog.synced", providerIDs: catalogIDs.split("\u0000") });
+  }, [catalogIDs]);
   const connected = useMemo(() => connectedProviders(disconnects, available), [disconnects, available]);
   const consoleGroup = useMemo(() => consoleProviderGroup(available), [available]);
 
@@ -549,18 +549,18 @@ export const SettingsProviders: Component<{
       </div>;
   }
   const confirmingFor = (item: ProviderItem) => state.confirming?.providerID === item.id ? state.confirming : undefined;
-  return state.editor?.mode === "create" ? <CustomProviderEditor directory={props.directory} taken={providerIDs} onClose={closeEditor} /> : editingProvider ? provider => <CustomProviderEditor directory={props.directory} provider={provider()} existingApiKey={existingApiKey(provider())}
+  return state.editor?.mode === "create" ? <CustomProviderEditor directory={props.directory} taken={providerIDs} onClose={closeEditor} /> : editingProvider ? <CustomProviderEditor directory={props.directory} provider={editingProvider} existingApiKey={existingApiKey(editingProvider)}
   // A read borrows the stored key on edit, so it has to wait for the list that supplies it.
-  existingKeyLoading={!credentials.data} taken={providerIDs} accounts={providerAccountList(provider())} accountSecret={accountKey} onCreateAccount={input => accountActions.create({
-    integrationID: provider().id,
-    provider: provider().name,
+  existingKeyLoading={!credentials.data} taken={providerIDs} accounts={providerAccountList(editingProvider)} accountSecret={accountKey} onCreateAccount={input => accountActions.create({
+    integrationID: editingProvider.id,
+    provider: editingProvider.name,
     ...input
   }).then(created => {
     void credentials.refetch();
     return created;
   })}
   // Switching an account changes which key a read borrows, so the credential list has to be reloaded.
-  onAccountChanged={() => void credentials.refetch()} onRequestDelete={() => deleteCustom(provider())} onClose={closeEditor} /> : <>
+  onAccountChanged={() => void credentials.refetch()} onRequestDelete={() => deleteCustom(editingProvider)} onClose={closeEditor} /> : <>
       <SettingsPageHeader title={language.t("settings.providers.title")} description={language.t("settings.providers.description")} actions={props.headerAction} />
 
       <div className="settings-tab-body settings-tab-body--sectioned settings-providers">

@@ -874,10 +874,7 @@ export function createReviewModel(input: {
     details: (): FileDiffInfo[] | undefined => (detailsQuery.isFetched ? (detailsQuery.data ?? []) : undefined),
     /** What the review shows: diffs, or why there are none yet. */
     diff: diffView,
-    diffVersion: () => {
-      const current = diffView
-      return current.status === "ready" ? current.version : 0
-    },
+    diffVersion: diffView.status === "ready" ? diffView.version : 0,
     diffs,
     folderLabels,
     renderable,

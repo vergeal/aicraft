@@ -20,6 +20,7 @@ import type {
   SessionReviewFocus,
   SessionReviewLineComment,
 } from "@aicraft/session-ui/session-review"
+import { useResource } from "@aicraft/ui/use-resource"
 import { usePlugin, usePanel, type MountedSession, type PanelSidebar, type SessionScreen } from "@aicraft/aix/gui"
 import { FileTree, OpenInApp } from "@aicraft/aix/gui/file"
 import {
@@ -87,14 +88,14 @@ export default function ReviewPanelContent(props: {
       screen={props.review.screen}
       title={<ReviewTitle review={props.review} />}
       empty={<ReviewPanelEmpty review={props.review} />}
-      diffs={props.review.renderable()}
-      kinds={props.review.kinds()}
-      folderLabels={props.review.folderLabels()}
+      diffs={props.review.renderable}
+      kinds={props.review.kinds}
+      folderLabels={props.review.folderLabels}
       status={props.review.diff.status}
-      diffVersion={props.review.diffVersion()}
+      diffVersion={props.review.diffVersion}
       loadDiff={props.review.loadDiff}
       readFile={props.review.readFile}
-      activeFile={props.review.activeFile()}
+      activeFile={props.review.activeFile}
       onSelectFile={props.review.focusFile}
       diffStyle={props.diffStyle}
       onDiffStyleChange={props.onDiffStyleChange}
@@ -108,7 +109,7 @@ export default function ReviewPanelContent(props: {
       onLineComment={props.review.comments.add}
       onLineCommentUpdate={props.review.comments.update}
       onLineCommentDelete={props.review.comments.remove}
-      lineCommentActions={props.review.comments.actions()}
+      lineCommentActions={props.review.comments.actions}
       comments={props.review.comments.all()}
       focusedComment={props.review.comments.focus()}
       onFocusedCommentChange={props.review.comments.changeFocus}
@@ -162,7 +163,9 @@ function ReviewPanel(props: ReviewPanelProps) {
       version: props.diffVersion,
     }
   }, [sourceActiveItem])
-  const [loadedDiff] = createResource(detailSource, async ({ diff, load, version }) => {
+  const [loadedDiff] = useResource(detailSource, async (source) => {
+    if (!source) return undefined
+    const { diff, load, version } = source
     const value = await load(diff.file, version)
     if (value?.file !== diff.file) return undefined
     return {
@@ -174,10 +177,11 @@ function ReviewPanel(props: ReviewPanelProps) {
   const activeItem = useMemo(() => {
     const source = sourceActiveItem
     if (loadedDiff.state !== "ready") return source
-    const loaded = loadedDiff()
+    const loaded = loadedDiff.latest
     if (loaded && loaded.source === source && loaded.version === props.diffVersion) return loaded.value
     return source
   }, [sourceActiveItem])
+  const openInValue = openIn()
   return (
     <SessionReviewV2
       title={props.title}
@@ -188,8 +192,8 @@ function ReviewPanel(props: ReviewPanelProps) {
         <SessionReviewV2SidebarToggle opened={props.state.sidebar.opened()} onToggle={props.state.sidebar.toggle} />
       }
       toolbarAction={
-        openIn() &&
-        createElement(openIn().Button, {
+        openInValue &&
+        createElement(openInValue.Button, {
           screen: props.screen,
           session: props.session,
         })
@@ -223,8 +227,7 @@ function ReviewPanel(props: ReviewPanelProps) {
       preview={
         // Key on the file path, not the diff object identity, so refreshed diff data
         // updates the mounted preview instead of remounting the whole viewer.
-        activeDiff &&
-        activeItem && (
+        activeDiff && activeItem ? (
           <SessionReviewFilePreviewV2
             file={activeDiff}
             diff={activeItem}
@@ -239,7 +242,7 @@ function ReviewPanel(props: ReviewPanelProps) {
             focusedComment={props.focusedComment}
             onFocusedCommentChange={props.onFocusedCommentChange}
           />
-        )
+        ) : undefined
       }
     />
   )
@@ -265,6 +268,7 @@ function ReviewPanelSidebar(props: {
     const tree = ctx.use(FileTree)()
     return tree.status === "active" ? tree.value : undefined
   }
+  const viewsValue = views()
   const [explicitHighlight, setExplicitHighlight] = useState<string | undefined>()
   const highlightedPath = useMemo(() => {
     if (!props.searching) return undefined
@@ -310,8 +314,8 @@ function ReviewPanelSidebar(props: {
         <div className="px-2 py-2 text-12-regular text-text-weak">{ctx.t("load.failed")}</div>
       ) : props.searching ? (
         props.filteredFiles.length > 0 ? (
-          views() &&
-          createElement(views().List, {
+          viewsValue &&
+          createElement(viewsValue.List, {
             screen: props.screen,
             session: props.session,
             files: props.filteredFiles,
@@ -327,8 +331,8 @@ function ReviewPanelSidebar(props: {
           <div className="px-2 py-2 text-12-regular text-text-weak">{ctx.t("palette.empty")}</div>
         )
       ) : (
-        views() &&
-        createElement(views().Tree, {
+        viewsValue &&
+        createElement(viewsValue.Tree, {
           screen: props.screen,
           session: props.session,
           allowed: props.filteredFiles,

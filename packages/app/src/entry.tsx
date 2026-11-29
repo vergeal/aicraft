@@ -1,8 +1,8 @@
 /** @jsxImportSource react */
 // @refresh reload
 
-import { init } from "@sentry/solid"
-import { render } from "@aicraft/ui/react"
+import * as Sentry from "@sentry/react"
+import { createRoot } from "react-dom/client"
 import { AppBaseProviders, AppInterface } from "@/app"
 import { loadInitialLocale } from "@/runtime/i18n/language"
 import { PlatformProvider } from "@/runtime/platform/platform"
@@ -45,7 +45,7 @@ if (import.meta.env.PROD && "serviceWorker" in navigator) {
   })
 }
 if (import.meta.env.VITE_SENTRY_DSN) {
-  init({
+  Sentry.init({
     dsn: import.meta.env.VITE_SENTRY_DSN,
     environment: import.meta.env.VITE_SENTRY_ENVIRONMENT ?? import.meta.env.MODE,
     release: import.meta.env.VITE_SENTRY_RELEASE ?? `web@${pkg.version}`,
@@ -80,21 +80,20 @@ if (root instanceof HTMLElement && root.dataset.aicraftMounted === undefined) {
           },
         }
       : undefined
-    render(
-      () => (
+    createRoot(root).render(
         <PlatformProvider value={web.platform}>
           <AppBaseProviders locale={locale}>
             <AppInterface
               canonicalLocalServer={server ? ServerConnection.key(server) : undefined}
               servers={server ? [server] : []}
             >
-              <KeyboardInsets />
-              {standalone && <PwaRoutePersistence />}
+              <>
+                <KeyboardInsets />
+                {standalone && <PwaRoutePersistence />}
+              </>
             </AppInterface>
           </AppBaseProviders>
-        </PlatformProvider>
-      ),
-      root,
+        </PlatformProvider>,
     )
   })
 }

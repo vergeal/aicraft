@@ -4,7 +4,6 @@
   "exclude": ["dist"],
   "compilerOptions": {
     "noUnusedLocals": true,
-    "jsx": "react-jsx",
-    "jsxImportSource": "solid-js"
+    "jsx": "react-jsx"
   }
 }

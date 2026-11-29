@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
-import { JSX } from "react" // heroicons
-export function IconArrowDown(props: JSX.SvgSVGAttributes<SVGSVGElement>) {
+import type { SVGProps } from "react" // heroicons
+export function IconArrowDown(props: SVGProps<SVGSVGElement>) {
   return (
     <svg {...props} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
       <path
@@ -14,7 +14,7 @@ export function IconArrowDown(props: JSX.SvgSVGAttributes<SVGSVGElement>) {
     </svg>
   )
 }
-export function IconCheckCircle(props: JSX.SvgSVGAttributes<SVGSVGElement>) {
+export function IconCheckCircle(props: SVGProps<SVGSVGElement>) {
   return (
     <svg {...props} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
       <path
@@ -28,7 +28,7 @@ export function IconCheckCircle(props: JSX.SvgSVGAttributes<SVGSVGElement>) {
     </svg>
   )
 }
-export function IconChevronDown(props: JSX.SvgSVGAttributes<SVGSVGElement>) {
+export function IconChevronDown(props: SVGProps<SVGSVGElement>) {
   return (
     <svg {...props} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
       <path
@@ -42,7 +42,7 @@ export function IconChevronDown(props: JSX.SvgSVGAttributes<SVGSVGElement>) {
     </svg>
   )
 }
-export function IconChevronRight(props: JSX.SvgSVGAttributes<SVGSVGElement>) {
+export function IconChevronRight(props: SVGProps<SVGSVGElement>) {
   return (
     <svg {...props} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
       <path
@@ -56,7 +56,7 @@ export function IconChevronRight(props: JSX.SvgSVGAttributes<SVGSVGElement>) {
     </svg>
   )
 }
-export function IconClipboard(props: JSX.SvgSVGAttributes<SVGSVGElement>) {
+export function IconClipboard(props: SVGProps<SVGSVGElement>) {
   return (
     <svg {...props} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
       <path
@@ -70,7 +70,7 @@ export function IconClipboard(props: JSX.SvgSVGAttributes<SVGSVGElement>) {
     </svg>
   )
 }
-export function IconCommandLine(props: JSX.SvgSVGAttributes<SVGSVGElement>) {
+export function IconCommandLine(props: SVGProps<SVGSVGElement>) {
   return (
     <svg {...props} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
       <path
@@ -84,7 +84,7 @@ export function IconCommandLine(props: JSX.SvgSVGAttributes<SVGSVGElement>) {
     </svg>
   )
 }
-export function IconDocumentMagnifyingGlass(props: JSX.SvgSVGAttributes<SVGSVGElement>) {
+export function IconDocumentMagnifyingGlass(props: SVGProps<SVGSVGElement>) {
   return (
     <svg {...props} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
       <path
@@ -98,7 +98,7 @@ export function IconDocumentMagnifyingGlass(props: JSX.SvgSVGAttributes<SVGSVGEl
     </svg>
   )
 }
-export function IconDocumentPlus(props: JSX.SvgSVGAttributes<SVGSVGElement>) {
+export function IconDocumentPlus(props: SVGProps<SVGSVGElement>) {
   return (
     <svg {...props} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
       <path
@@ -112,7 +112,7 @@ export function IconDocumentPlus(props: JSX.SvgSVGAttributes<SVGSVGElement>) {
     </svg>
   )
 }
-export function IconDocument(props: JSX.SvgSVGAttributes<SVGSVGElement>) {
+export function IconDocument(props: SVGProps<SVGSVGElement>) {
   return (
     <svg {...props} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
       <path
@@ -126,7 +126,7 @@ export function IconDocument(props: JSX.SvgSVGAttributes<SVGSVGElement>) {
     </svg>
   )
 }
-export function IconGlobeAlt(props: JSX.SvgSVGAttributes<SVGSVGElement>) {
+export function IconGlobeAlt(props: SVGProps<SVGSVGElement>) {
   return (
     <svg {...props} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
       <path
@@ -140,7 +140,7 @@ export function IconGlobeAlt(props: JSX.SvgSVGAttributes<SVGSVGElement>) {
     </svg>
   )
 }
-export function IconHashtag(props: JSX.SvgSVGAttributes<SVGSVGElement>) {
+export function IconHashtag(props: SVGProps<SVGSVGElement>) {
   return (
     <svg {...props} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
       <path
@@ -154,7 +154,7 @@ export function IconHashtag(props: JSX.SvgSVGAttributes<SVGSVGElement>) {
     </svg>
   )
 }
-export function IconMagnifyingGlass(props: JSX.SvgSVGAttributes<SVGSVGElement>) {
+export function IconMagnifyingGlass(props: SVGProps<SVGSVGElement>) {
   return (
     <svg {...props} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
       <path
@@ -168,7 +168,7 @@ export function IconMagnifyingGlass(props: JSX.SvgSVGAttributes<SVGSVGElement>) 
     </svg>
   )
 }
-export function IconPaperClip(props: JSX.SvgSVGAttributes<SVGSVGElement>) {
+export function IconPaperClip(props: SVGProps<SVGSVGElement>) {
   return (
     <svg {...props} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
       <path
@@ -182,7 +182,7 @@ export function IconPaperClip(props: JSX.SvgSVGAttributes<SVGSVGElement>) {
     </svg>
   )
 }
-export function IconPencilSquare(props: JSX.SvgSVGAttributes<SVGSVGElement>) {
+export function IconPencilSquare(props: SVGProps<SVGSVGElement>) {
   return (
     <svg {...props} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
       <path
@@ -196,7 +196,7 @@ export function IconPencilSquare(props: JSX.SvgSVGAttributes<SVGSVGElement>) {
     </svg>
   )
 }
-export function IconRectangleStack(props: JSX.SvgSVGAttributes<SVGSVGElement>) {
+export function IconRectangleStack(props: SVGProps<SVGSVGElement>) {
   return (
     <svg {...props} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
       <path
@@ -210,7 +210,7 @@ export function IconRectangleStack(props: JSX.SvgSVGAttributes<SVGSVGElement>) {
     </svg>
   )
 }
-export function IconSparkles(props: JSX.SvgSVGAttributes<SVGSVGElement>) {
+export function IconSparkles(props: SVGProps<SVGSVGElement>) {
   return (
     <svg {...props} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
       <path
@@ -238,7 +238,7 @@ export function IconSparkles(props: JSX.SvgSVGAttributes<SVGSVGElement>) {
     </svg>
   )
 }
-export function IconUserCircle(props: JSX.SvgSVGAttributes<SVGSVGElement>) {
+export function IconUserCircle(props: SVGProps<SVGSVGElement>) {
   return (
     <svg {...props} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
       <path

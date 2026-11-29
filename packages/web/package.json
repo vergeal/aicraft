@@ -32,7 +32,10 @@
     "vscode-languageserver-types": "3.17.5",
     "react": "catalog:",
     "react-dom": "catalog:",
-    "react-router": "catalog:"
+    "react-router": "catalog:",
+    "@aicraft/ui": "workspace:*",
+    "clsx": "catalog:",
+    "@astrojs/react": "7.1.9"
   },
   "devDependencies": {
     "@types/node": "catalog:",

@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
-import { JSX } from "react" // https://icones.js.org/collection/ri?s=openai&icon=ri:openai-fill
-export function IconOpenAI(props: JSX.SvgSVGAttributes<SVGSVGElement>) {
+import type { SVGProps } from "react" // https://icones.js.org/collection/ri?s=openai&icon=ri:openai-fill
+export function IconOpenAI(props: SVGProps<SVGSVGElement>) {
   return (
     <svg {...props} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
       <path
@@ -12,7 +12,7 @@ export function IconOpenAI(props: JSX.SvgSVGAttributes<SVGSVGElement>) {
 }
 
 // https://icones.js.org/collection/ri?s=anthropic&icon=ri:anthropic-fill
-export function IconAnthropic(props: JSX.SvgSVGAttributes<SVGSVGElement>) {
+export function IconAnthropic(props: SVGProps<SVGSVGElement>) {
   return (
     <svg {...props} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
       <path
@@ -24,7 +24,7 @@ export function IconAnthropic(props: JSX.SvgSVGAttributes<SVGSVGElement>) {
 }
 
 // https://icones.js.org/collection/ri?s=gemini&icon=ri:gemini-fill
-export function IconGemini(props: JSX.SvgSVGAttributes<SVGSVGElement>) {
+export function IconGemini(props: SVGProps<SVGSVGElement>) {
   return (
     <svg {...props} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
       <path
@@ -34,7 +34,7 @@ export function IconGemini(props: JSX.SvgSVGAttributes<SVGSVGElement>) {
     </svg>
   )
 }
-export function IconAicraft(props: JSX.SvgSVGAttributes<SVGSVGElement>) {
+export function IconAicraft(props: SVGProps<SVGSVGElement>) {
   return (
     <svg {...props} viewBox="0 0 70 70" fill="none" xmlns="http://www.w3.org/2000/svg">
       <path
@@ -49,7 +49,7 @@ export function IconAicraft(props: JSX.SvgSVGAttributes<SVGSVGElement>) {
 }
 
 // https://icones.js.org/collection/ri?s=meta&icon=ri:meta-fill
-export function IconMeta(props: JSX.SvgSVGAttributes<SVGSVGElement>) {
+export function IconMeta(props: SVGProps<SVGSVGElement>) {
   return (
     <svg {...props} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
       <path
@@ -61,7 +61,7 @@ export function IconMeta(props: JSX.SvgSVGAttributes<SVGSVGElement>) {
 }
 
 // https://icones.js.org/collection/ri?s=robot&icon=ri:robot-2-line
-export function IconRobot(props: JSX.SvgSVGAttributes<SVGSVGElement>) {
+export function IconRobot(props: SVGProps<SVGSVGElement>) {
   return (
     <svg {...props} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
       <path
@@ -73,7 +73,7 @@ export function IconRobot(props: JSX.SvgSVGAttributes<SVGSVGElement>) {
 }
 
 // https://icones.js.org/collection/ri?s=brain&icon=ri:brain-2-line
-export function IconBrain(props: JSX.SvgSVGAttributes<SVGSVGElement>) {
+export function IconBrain(props: SVGProps<SVGSVGElement>) {
   return (
     <svg {...props} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
       <path

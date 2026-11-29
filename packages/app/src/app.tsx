@@ -6,8 +6,8 @@ import { FileComponentProvider } from "@aicraft/ui/context/file"
 import { Font } from "@aicraft/ui/font"
 import { ThemeProvider } from "@aicraft/ui/theme/context"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { JSX, useEffect, createElement } from "react"
-import { Component, ParentProps, ErrorBoundary } from "@aicraft/ui/react"
+import { Component as ReactComponent, useEffect, createElement, type ComponentType as ReactComponentType, type ReactNode } from "react"
+import { ParentProps } from "@aicraft/ui/react"
 import { CommandProvider } from "@/shell/commands/command"
 import { DesktopCommands } from "@/shell/commands/desktop"
 import { GlobalProvider } from "@/runtime/server/runtime"
@@ -17,9 +17,34 @@ import { SettingsProvider } from "@/settings/model"
 import { TabsProvider } from "@/shell/tabs/tabs"
 import { ErrorPage } from "@/shell/errors/error"
 import { AppRoutes } from "@/shell/routes/routes"
+import { BrowserRouter } from "react-router"
 import { File, preloadRoute } from "@/shell/routes/preload"
 import { PluginRoot } from "@/runtime/plugin/root"
 export { preloadRoute }
+/**
+ * Catches a render error and shows the error page.
+ *
+ * Solid's `ErrorBoundary` took a `fallback` callback; React's is a class with
+ * `componentDidCatch`, so the callback shape is preserved by the props here.
+ * The reporter is fire-and-forget: a failure to report must not replace the
+ * page the user is already looking at.
+ */
+class ErrorBoundary extends ReactComponent<{ fallback: (error: unknown) => ReactNode; children?: ReactNode }, { error?: unknown }> {
+  state: { error?: unknown } = {}
+
+  static getDerivedStateFromError(error: unknown) {
+    return { error }
+  }
+
+  componentDidCatch(error: unknown) {
+    void import("@sentry/react").then(({ captureException }) => captureException(error))
+  }
+
+  render() {
+    return this.state.error === undefined ? this.props.children : this.props.fallback(this.state.error)
+  }
+}
+
 function QueryProvider(props: ParentProps) {
   const client = new QueryClient({
     defaultOptions: {
@@ -53,18 +78,12 @@ export function AppBaseProviders(
   }>,
 ) {
   return (
-    <MetaProvider>
-      <Title>AI Craft</Title>
+    <>
       <Font />
       <ThemeProvider onThemeApplied={(mode, scheme) => props.onThemeApplied?.(mode, scheme)}>
         <LanguageProvider locale={props.locale} onNativeTranslations={props.onNativeTranslations}>
           <UiI18nBridge>
-            <ErrorBoundary
-              fallback={(error) => {
-                void import("@sentry/solid").then(({ captureException }) => captureException(error))
-                return <ErrorPage error={error} />
-              }}
-            >
+            <ErrorBoundary fallback={(error) => <ErrorPage error={error as never} />}>
               <QueryProvider>
                 <DialogProvider>
                   <PluginRoot>
@@ -76,14 +95,15 @@ export function AppBaseProviders(
           </UiI18nBridge>
         </LanguageProvider>
       </ThemeProvider>
-    </MetaProvider>
+    </>
   )
 }
 export function AppInterface(props: {
-  children?: JSX.Element
+  children?: ReactNode
   canonicalLocalServer?: ServerConnection.Key
   servers?: Array<ServerConnection.Any>
-  router?: Component<BaseRouterProps>
+  /** Swapped for a `MemoryRouter` in stories and tests. */
+  router?: ReactComponentType<{ children?: ReactNode }>
 }) {
   // The visual layout lives in the router root so it remains mounted across
   // route changes. Draft and session routes override only their server-bound data
@@ -107,11 +127,11 @@ export function AppInterface(props: {
     <ServersProvider canonicalLocalServer={props.canonicalLocalServer} servers={props.servers}>
       <SettingsProvider>
         {createElement(
-          props.router ?? Router,
-          {
-            root: Root,
-          },
-          <AppRoutes />,
+          props.router ?? BrowserRouter,
+          null,
+          <Root>
+            <AppRoutes />
+          </Root>,
         )}
       </SettingsProvider>
     </ServersProvider>

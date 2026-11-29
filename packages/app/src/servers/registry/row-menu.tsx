@@ -55,26 +55,26 @@ export const ServerRowMenuView: Component<{
   open?: boolean
   onOpenChange?: (open: boolean) => void
 }> = (props) => {
-  const builtin = () => ServerConnection.builtin(props.server)
-  const httpServer = () => (props.server.type === "http" ? props.server : undefined)
+  const builtin = ServerConnection.builtin(props.server)
+  const httpServer = props.server.type === "http" ? props.server : undefined
   return (
-    <Menu gutter={6} modal={false} placement="bottom-end" open={props.open} onOpenChange={props.onOpenChange}>
-      <Menu.Trigger
-        as={IconButton}
-        variant="ghost-muted"
-        size="small"
-        icon={<Icon name="outline-dots" />}
-        aria-label={props.labels.more}
-      />
+    <Menu modal={false} open={props.open} onOpenChange={props.onOpenChange}>
+      <Menu.Trigger asChild>
+        <IconButton
+          variant="ghost-muted"
+          size="small"
+          icon={<Icon name="outline-dots" />}
+          aria-label={props.labels.more}
+        />
+      </Menu.Trigger>
       {createPortal(
-        <Menu.Content>
+        <Menu.Content side="bottom" align="end" sideOffset={6}>
           <Menu.Group>
             <Menu.GroupLabel>{props.labels.server}</Menu.GroupLabel>
             <Menu.Item
-              disabled={builtin() || !httpServer()}
+              disabled={builtin || !httpServer}
               onSelect={() => {
-                const server = httpServer()
-                if (server) props.onEdit(server)
+                if (httpServer) props.onEdit(httpServer)
               }}
             >
               {props.labels.edit}

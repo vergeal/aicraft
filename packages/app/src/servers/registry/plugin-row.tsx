@@ -14,7 +14,7 @@ type PluginIndicator = Parameters<ServerRow["Indicator"]>[0]
 export function PluginServerRow(props: { server: ServerConnection.Key; controller: ServerCollectionController }) {
   const servers = usePluginServers()
   // The entry changes with every state update; its row follows the plugin's state on its own.
-  const source = (() => servers.entry(props.server))()
+  const source = servers.entry(props.server)
   const row: ServerRow = {
     key: props.server,
     health: () => toPluginHealth(props.controller.collection.health()[props.server]),
@@ -23,7 +23,9 @@ export function PluginServerRow(props: { server: ServerConnection.Key; controlle
     Items: () => <ServerRowItems server={props.server} />,
   }
   if (!source) return null
-  return <Contribution plugin={source.plugin}>{() => (() => source.entry.row?.(row))()}</Contribution>
+  // A contributed row may decline this server; the host then renders nothing.
+  const rendered = source.entry.row?.(row)
+  return rendered ? <Contribution plugin={source.plugin}>{() => rendered}</Contribution> : null
 }
 
 // The SDK's health has no stages: a server that is not ready, or not checked yet, reports none.

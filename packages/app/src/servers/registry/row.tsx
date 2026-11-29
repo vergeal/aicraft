@@ -5,26 +5,9 @@ import { useLanguage } from "@/runtime/i18n/language"
 import { selectServerIndicator, type ServerHealth } from "@/runtime/server/health-machine"
 export function ServerHealthIndicator(props: { health?: ServerHealth }) {
   const language = useLanguage()
-  const indicator = () => selectServerIndicator(props.health)
+  const indicator = selectServerIndicator(props.health)
   // The dot alone cannot carry the state: keep the same five outcomes readable without color or sight.
-
-  const label = () => {
-    switch (indicator()) {
-      case "healthy":
-        return language.t("server.status.healthy")
-      case "unreachable":
-        return language.t("server.status.unreachable")
-      case "auth":
-        return language.t("server.status.authentication")
-      case "connecting":
-        return language.t("server.status.connecting")
-      case "incompatible":
-        return language.t("server.status.incompatible")
-      default:
-        return language.t("server.status.unknown")
-    }
-  }
-  return indicator() === "auth" ? (
+  return indicator === "auth" ? (
     <span
       role="status"
       aria-label={language.t("server.status.authentication")}
@@ -33,7 +16,7 @@ export function ServerHealthIndicator(props: { health?: ServerHealth }) {
     >
       <Icon name="lock" size="small" className="shrink-0" />
     </span>
-  ) : indicator() === "connecting" ? (
+  ) : indicator === "connecting" ? (
     <span
       role="status"
       aria-label={language.t("server.status.connecting")}
@@ -42,7 +25,7 @@ export function ServerHealthIndicator(props: { health?: ServerHealth }) {
     >
       <Loader className="size-3 shrink-0" />
     </span>
-  ) : indicator() === "incompatible" ? (
+  ) : indicator === "incompatible" ? (
     <span
       role="status"
       aria-label={language.t("server.status.incompatible")}

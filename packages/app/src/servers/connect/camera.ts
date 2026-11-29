@@ -1,33 +1,42 @@
 /** @jsxImportSource react */
+import { useCallback, useEffect, useState } from "react"
 import { usePlatform } from "@/runtime/platform/platform"
 export function createCameraAvailability() {
   const platform = usePlatform()
   const supported = platform.platform === "web" && window.isSecureContext && !!navigator.mediaDevices?.getUserMedia
-  const [available, actions] = createResource(
-    async () => {
-      if (!supported || !navigator.mediaDevices.enumerateDevices) return false
-      const denied = await navigator.permissions
-        ?.query({
-          name: "camera",
-        })
-        .then(
-          (permission) => permission.state === "denied",
-          () => false,
-        )
-      if (denied) return false
-      return navigator.mediaDevices.enumerateDevices().then(
-        (devices) => devices.some((device) => device.kind === "videoinput"),
+  const [available, setAvailable] = useState(false)
+
+  // A camera exists only if the page may use one and the device list names a video input. A
+  // denied permission is not a failure to report: it simply means no camera is available here.
+  const detect = useCallback(async () => {
+    if (!supported || !navigator.mediaDevices.enumerateDevices) return false
+    const denied = await navigator.permissions
+      ?.query({
+        name: "camera",
+      })
+      .then(
+        (permission) => permission.state === "denied",
         () => false,
       )
-    },
-    {
-      initialValue: false,
-    },
-  )
+    if (denied) return false
+    return navigator.mediaDevices.enumerateDevices().then(
+      (devices) => devices.some((device) => device.kind === "videoinput"),
+      () => false,
+    )
+  }, [supported])
+  useEffect(() => {
+    let cancelled = false
+    void detect().then((next) => {
+      if (!cancelled) setAvailable(next)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [detect])
   return {
     supported,
     available,
-    refetch: actions.refetch,
+    refetch: async () => setAvailable(await detect()),
   }
 }
 

@@ -10,17 +10,17 @@ export function ConnectMethodSwitch(props: {
   onChange: (method: ConnectMethod) => void
 }) {
   const language = useLanguage()
-  const next = () => (props.method === "link" ? "password" : "link")
+  const next = props.method === "link" ? "password" : "link"
 
   return (
     <div
       data-component="server-connect-method"
-      class="flex min-h-7 flex-wrap items-center justify-center gap-1 text-[13px] leading-[var(--line-height-compact)]"
+      className="flex min-h-7 flex-wrap items-center justify-center gap-1 text-[13px] leading-[var(--line-height-compact)]"
     >
-      <span class="text-v2-text-text-faint">
+      <span className="text-v2-text-text-faint">
         {language.t(props.method === "link" ? "server.connect.password.prompt" : "server.connect.link.prompt")}
       </span>
-      <Button variant="ghost-muted" disabled={props.disabled} onClick={() => props.onChange(next())}>
+      <Button variant="ghost-muted" disabled={props.disabled} onClick={() => props.onChange(next)}>
         {language.t(props.method === "link" ? "server.connect.password.use" : "server.connect.link.use")}
       </Button>
     </div>

@@ -9,7 +9,7 @@ import { useId } from "react"
  * `monochrome` paints the same shape in `currentColor` for navigation rows that must not carry
  * color: the modules fade instead of changing hue and the connector stays the brightest part.
  */
-export function PluginIcon(props: { size?: number | string; class?: string; monochrome?: boolean }) {
+export function PluginIcon(props: { size?: number | string; className?: string; monochrome?: boolean }) {
   const left = useId()
   const right = useId()
   const joint = useId()
@@ -21,7 +21,7 @@ export function PluginIcon(props: { size?: number | string; class?: string; mono
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
       aria-hidden="true"
-      className={props.class}
+      className={props.className}
     >
       <defs>
         <linearGradient id={left} x1="2.75" y1="4.5" x2="11" y2="17.5" gradientUnits="userSpaceOnUse">
@@ -72,17 +72,20 @@ export function PluginIcon(props: { size?: number | string; class?: string; mono
  * carries an inline SVG string, so the size lives on the wrapper: the SVG it supplies has a viewBox and no dimensions.
  * A plugin is fully trusted, which is why inserting its SVG as markup needs no extra gate beyond that.
  */
-export function PluginGlyph(props: { icon?: string; size?: number; class?: string }) {
+export function PluginGlyph(props: { icon?: string; size?: number; className?: string }) {
+  const size = props.size ?? 16
   return props.icon ? (
+    // A plugin supplies inline SVG markup (not a React tree), so it is inserted as markup.
+    // A plugin is fully trusted, which is why this needs no extra gate beyond that.
     <span
-      className={props.class ? `plugin-glyph ${props.class}` : "plugin-glyph"}
+      className={props.className ? `plugin-glyph ${props.className}` : "plugin-glyph"}
       style={{
         width: `${size}px`,
         height: `${size}px`,
       }}
-      innerHTML={props.icon}
+      dangerouslySetInnerHTML={{ __html: props.icon }}
     />
   ) : (
-    <PluginIcon size={size} className={props.class} />
+    <PluginIcon size={size} className={props.className} />
   )
 }

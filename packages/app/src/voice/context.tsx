@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { createSimpleContext } from "@aicraft/ui/context"
 import { useLocation, useNavigate } from "react-router"
-import { useMemo } from "react"
+import { useEffect, useRef, useState } from "react"
 import type { SessionInfo } from "@aicraft/client/promise"
 import { usePlatform } from "@/runtime/platform/platform"
 import type { ServerCtx } from "@/runtime/server/runtime"
@@ -24,13 +24,17 @@ export const { provider: VoiceProvider, use: useVoice } = createSimpleContext({
     const navigate = useNavigate()
     const location = useLocation()
     const tabs = useTabs()
-    const [call, setCall] = createSignal(createVoiceCallState<ServerCtx>())
-    const view = useMemo(() => voiceCallView(call), [call])
+    const [call, setCall] = useState(createVoiceCallState<ServerCtx>)
+
+    // Two dispatches in one tick must see each other, so the machine's state is read from a
+    // ref that every dispatch updates synchronously; `call` drives the render.
+    const current = useRef(call)
+    const view = voiceCallView(call)
 
     // The call's transports and tools, loaded on its first connect and kept across Rejoin.
-    let session: ReturnType<typeof createVoiceCall> | undefined
+    const session = useRef<ReturnType<typeof createVoiceCall> | undefined>(undefined)
     // The latest transport close; the next join waits for it so the active-call IPC is released in order.
-    let closing: Promise<unknown> = Promise.resolve()
+    const closing = useRef<Promise<unknown>>(Promise.resolve())
 
     // Resolves once the router shows href; voice must not report a move that didn't happen.
     const routed = (href: string, signal: AbortSignal) =>
@@ -45,21 +49,24 @@ export const { provider: VoiceProvider, use: useVoice } = createSimpleContext({
         check()
       })
     const dispatch = (event: VoiceCallEvent<ServerCtx>) => {
-      const current = call
-      const next = transitionVoiceCall(current, event)
-      if (next.state !== current) setCall(next.state)
+      const before = current.current
+      const next = transitionVoiceCall(before, event)
+      if (next.state !== before) {
+        current.current = next.state
+        setCall(next.state)
+      }
       next.effects.forEach(perform)
     }
     const perform = (effect: VoiceCallEffect<ServerCtx>) => {
       if (effect.type === "connect") return connect(effect)
       if (effect.type === "teardown") return teardown(effect)
       if (effect.type === "disconnect") {
-        closing = Promise.all([closing, session?.disconnect(effect.attempt)])
+        closing.current = Promise.all([closing.current, session.current?.disconnect(effect.attempt)])
         return
       }
-      if (effect.type === "activate") return session?.activate(effect.attempt, effect.sync)
-      if (effect.type === "instructions") return session?.instructions(effect.attempt, effect.viewing)
-      session?.mute(effect.attempt, effect.muted)
+      if (effect.type === "activate") return session.current?.activate(effect.attempt, effect.sync)
+      if (effect.type === "instructions") return session.current?.instructions(effect.attempt, effect.viewing)
+      session.current?.mute(effect.attempt, effect.muted)
     }
     const connect = (
       effect: Extract<
@@ -77,12 +84,12 @@ export const { provider: VoiceProvider, use: useVoice } = createSimpleContext({
           }),
         effect.timeout,
       )
-      void closing
+      void closing.current
         .then(() => import("./call"))
         .then(({ createVoiceCall }) => {
           // A call that ended while the module loaded must not leave a session listening behind it.
-          if (!isConnecting(call, effect.attempt)) return
-          session ??= createVoiceCall({
+          if (!isConnecting(current.current, effect.attempt)) return
+          session.current ??= createVoiceCall({
             ctx: effect.ctx,
             platform,
             open: async (next, signal) => {
@@ -115,10 +122,11 @@ export const { provider: VoiceProvider, use: useVoice } = createSimpleContext({
               tabs.store.flatMap((tab) =>
                 tab.type === "session" && tab.server === effect.server ? [tab.sessionId] : [],
               ),
-            call: () => call,
+            call: () => current.current,
             dispatch,
           })
-          return session.connect(effect.attempt, effect.viewing, effect.muted)
+          const active = session.current
+          return active.connect(effect.attempt, effect.viewing, effect.muted)
         })
         .catch(() =>
           dispatch({
@@ -137,7 +145,7 @@ export const { provider: VoiceProvider, use: useVoice } = createSimpleContext({
         }
       >,
     ) => {
-      const done = Promise.all([closing, session?.dispose()])
+      const done = Promise.all([closing.current, session.current?.dispose()])
       const timer = setTimeout(
         () =>
           dispatch({
@@ -146,8 +154,8 @@ export const { provider: VoiceProvider, use: useVoice } = createSimpleContext({
           }),
         effect.timeout,
       )
-      session = undefined
-      closing = done
+      session.current = undefined
+      closing.current = done
       void done.then(() => {
         clearTimeout(timer)
         dispatch({
@@ -160,12 +168,19 @@ export const { provider: VoiceProvider, use: useVoice } = createSimpleContext({
       dispatch({
         type: "end",
       })
-    window.addEventListener("pagehide", end)
-    window.addEventListener("beforeunload", end)
+
+    // The page is going away: end the call before the window tears its transports down. Both
+    // listeners follow the component, so a remount does not stack a second pair.
     useEffect(() => {
+      const leave = () =>
+        dispatch({
+          type: "end",
+        })
+      window.addEventListener("pagehide", leave)
+      window.addEventListener("beforeunload", leave)
       return () => {
-        window.removeEventListener("pagehide", end)
-        window.removeEventListener("beforeunload", end)
+        window.removeEventListener("pagehide", leave)
+        window.removeEventListener("beforeunload", leave)
         dispatch({
           type: "disposed",
         })

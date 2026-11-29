@@ -3,7 +3,7 @@ import { Button } from "@aicraft/ui/button"
 import { Icon } from "@aicraft/ui/icon"
 import { Loader } from "@aicraft/ui/loader"
 import { useNavigate } from "react-router"
-import { useMemo } from "react"
+import { useState } from "react"
 import { useInbox } from "@/inbox/context"
 import { inboxItemIcon } from "@/inbox/filters"
 import type { InboxItem } from "@/inbox/model"
@@ -29,36 +29,24 @@ export function InboxScreen() {
   const inbox = useInbox()
   const layout = useLayout()
   const search = createModuleSearch()
-  const [doneCollapsed, setDoneCollapsed] = createSignal(false)
-  const expanded = () => layout.destination.inbox.selected()
+  const [doneCollapsed, setDoneCollapsed] = useState(false)
+  const expanded = layout.destination.inbox.selected
   const toggle = (item: InboxItem) => {
-    const current = expanded()
+    const current = expanded
     layout.destination.inbox.setSelected(current === item.key ? undefined : item.key)
     if (current !== item.key) inbox.markSeen(item)
   }
-  const needle = () => search.query().trim().toLocaleLowerCase()
+  const needle = search.query.trim().toLocaleLowerCase()
   const matches = (item: InboxItem) => {
-    if (!needle()) return true
-    return `${item.title}\n${item.summary}\n${item.source.name ?? ""}`.toLocaleLowerCase().includes(needle())
+    if (!needle) return true
+    return `${item.title}\n${item.summary}\n${item.source.name ?? ""}`.toLocaleLowerCase().includes(needle)
   }
-  const pending = useMemo(
-    () =>
-      inbox
-        .items()
-        .filter((item) => item.status !== "done")
-        .filter(matches),
-    [],
-  )
-  const done = useMemo(
-    () =>
-      inbox
-        .items()
-        .filter((item) => item.status === "done")
-        .filter(matches),
-    [],
-  )
-  const unread = useMemo(() => inbox.items().filter((item) => inbox.unread(item)).length, [])
-  const results = useMemo(() => [...pending, ...done], [pending, done])
+  // The rows are derived every render: the source list is a snapshot, so a cache would freeze them.
+  const items = inbox.items
+  const pending = items.filter((item) => item.status !== "done").filter(matches)
+  const done = items.filter((item) => item.status === "done").filter(matches)
+  const unread = items.filter((item) => inbox.unread(item)).length
+  const results = [...pending, ...done]
   const follow = (item: InboxItem) => {
     switch (item.source.type) {
       case "session":
@@ -72,12 +60,14 @@ export function InboxScreen() {
         break
     }
   }
-  const card = (item: InboxItem) => (
-    <article className="module-card" data-open={expanded() === item.key ? "" : undefined}>
+  const card = (item: InboxItem) => {
+    const record = item.source.type === "plugin" ? inbox.pluginRecord(item) : undefined
+    return (
+    <article className="module-card" data-open={expanded === item.key ? "" : undefined}>
       <button
         type="button"
         className="module-card-head"
-        aria-expanded={expanded() === item.key}
+        aria-expanded={expanded === item.key}
         onClick={() => toggle(item)}
       >
         <span className="module-card-glyph" data-tone={item.status}>
@@ -103,11 +93,11 @@ export function InboxScreen() {
         <Icon name="chevron-down" size="small" className="module-card-trail" />
       </button>
 
-      {expanded() === item.key && (
+      {expanded === item.key && (
         <div className="module-card-body">
           {item.source.type === "plugin" ? (
-            inbox.pluginRecord(item) ? (
-              <PluginInboxDetail record={inbox.pluginRecord(item)} onDelete={() => inbox.remove(item)} />
+            record ? (
+              <PluginInboxDetail record={record} onDelete={() => inbox.remove(item)} />
             ) : (
               <div className="flex items-center justify-center py-4">
                 <Loader className="text-[var(--color-icon-secondary)]" />
@@ -119,7 +109,8 @@ export function InboxScreen() {
         </div>
       )}
     </article>
-  )
+    )
+  }
   return (
     <ModulePage label={language.t("inbox.title")}>
       <ModuleHeader
@@ -145,7 +136,7 @@ export function InboxScreen() {
               size="small"
               variant="ghost-muted"
               disabled={unread === 0}
-              onClick={() => inbox.markAllSeen(inbox.items())}
+              onClick={() => inbox.markAllSeen(items)}
             >
               {language.t("replica.nav.markAllRead")}
             </Button>
@@ -153,11 +144,11 @@ export function InboxScreen() {
         }
       />
 
-      {inbox.items().length > 0 ? (
+      {items.length > 0 ? (
         <>
           {pending.length > 0 && (
             <ModuleGroup title={language.t("inbox.filter.pending")} count={pending.length}>
-              {pending.map((item) => card)}
+              {pending.map((item) => card(item))}
             </ModuleGroup>
           )}
           {done.length > 0 && (
@@ -165,9 +156,9 @@ export function InboxScreen() {
               title={language.t("inbox.filter.done")}
               count={done.length}
               collapsed={doneCollapsed}
-              onToggle={() => setDoneCollapsed(!doneCollapsed)}
+              onToggle={() => setDoneCollapsed((current) => !current)}
             >
-              {done.map((item) => card)}
+              {done.map((item) => card(item))}
             </ModuleGroup>
           )}
         </>
@@ -188,7 +179,7 @@ export function InboxScreen() {
         label={language.t("replica.nav.search")}
         placeholder={language.t("inbox.search.placeholder")}
         hint={
-          needle()
+          needle
             ? results.length
               ? language.plural("inbox.search.results", results.length, {
                   count: results.length,

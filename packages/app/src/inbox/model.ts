@@ -9,7 +9,7 @@ import type {
 } from "@aicraft/client/promise"
 import { useQueries, useQueryClient } from "@tanstack/react-query"
 import { Schema } from "effect"
-import { useMemo } from "react"
+import { useRef } from "react"
 import { canUseServer } from "@/runtime/server/health-machine"
 import { useLanguage } from "@/runtime/i18n/language"
 import { Persistence } from "@/runtime/persistence/schema"
@@ -433,22 +433,13 @@ export function createInbox() {
   const language = useLanguage()
   const sessionInbox = createSessionInbox()
   const queryClient = useQueryClient()
-  const connections = useMemo(
-    () =>
-      servers.visible.flatMap((conn) => {
-        const ctx = global.serverCtx(ServerConnection.key(conn))
-        return ctx && canUseServer(global.servers.health[ServerConnection.key(conn)])
-          ? [
-              {
-                conn,
-                ctx,
-              },
-            ]
-          : []
-      }),
-    [],
-  )
-  const schedules = useQueries(() => ({
+  // The visible servers with a live controller. Derived every render: the registry is a store
+  // read, and a frozen list would never notice a server connecting.
+  const connections = servers.visible.flatMap((conn) => {
+    const ctx = global.serverCtx(ServerConnection.key(conn))
+    return ctx && canUseServer(global.servers.health[ServerConnection.key(conn)]) ? [{ conn, ctx }] : []
+  })
+  const schedules = useQueries({
     queries: connections.map((item) => ({
       queryKey: ["inbox-schedules", item.conn],
       enabled: item.ctx.sdk.connection.status() === "connected",
@@ -472,8 +463,8 @@ export function createInbox() {
       refetchInterval: 30_000,
       refetchOnMount: true,
     })),
-  }))
-  const knowledge = useQueries(() => ({
+  })
+  const knowledge = useQueries({
     queries: connections.map((item) => ({
       queryKey: ["inbox-knowledge", item.conn],
       enabled: item.ctx.sdk.connection.status() === "connected",
@@ -497,11 +488,11 @@ export function createInbox() {
       }) => (query.state.data?.some((library) => library.status === "indexing") ? 3_000 : 30_000),
       refetchOnMount: true,
     })),
-  }))
+  })
 
   // Plugin-published messages. The server owns the records, so every window and client reads the same list; a plugin
   // only sees its own through `ctx.inbox`. Read state is the record's `seen`, not this client's local store.
-  const plugins = useQueries(() => ({
+  const plugins = useQueries({
     queries: connections.map((item) => ({
       queryKey: ["inbox-plugins", item.conn],
       enabled: item.ctx.sdk.connection.status() === "connected",
@@ -524,7 +515,7 @@ export function createInbox() {
       refetchInterval: 15_000,
       refetchOnMount: true,
     })),
-  }))
+  })
 
   // Items this client finished. The source drops a request once it is answered, so the row would otherwise vanish
   // instead of moving to Done. The record keeps the decision and survives restarts; nothing but a person removes it.
@@ -532,134 +523,117 @@ export function createInbox() {
   const [state, setState] = persisted(Persist.global("inbox.seen"), Seen, {
     seen: {},
   })
-  const sessionItems = useMemo(
-    () =>
-      sessionInbox.entries().flatMap((entry): InboxItem[] => {
-        const source = {
-          id: entry.session.id,
-          title: entry.session.title,
-          projectID: entry.session.projectID,
-        }
-        const createdAt = entry.since ?? entry.session.time.updated
-        if (entry.status === "approval") {
-          const request = sessionInbox.permission(entry)
-          return request
-            ? [
-                permissionItem({
-                  server: entry.server,
-                  session: source,
-                  request,
-                  createdAt,
-                  text: language.t,
-                }),
-              ]
-            : []
-        }
-        if (entry.status === "input") {
-          const form = sessionInbox.form(entry)
-          return form
-            ? [
-                questionItem({
-                  server: entry.server,
-                  session: source,
-                  form,
-                  createdAt,
-                  text: language.t,
-                }),
-              ]
-            : []
-        }
-        if (entry.status === "failed")
-          return [
-            sessionFailureItem({
+  const sessionItems = sessionInbox.entries.flatMap((entry): InboxItem[] => {
+    const source = {
+      id: entry.session.id,
+      title: entry.session.title,
+      projectID: entry.session.projectID,
+    }
+    const createdAt = entry.since ?? entry.session.time.updated
+    if (entry.status === "approval") {
+      const request = sessionInbox.permission(entry)
+      return request
+        ? [
+            permissionItem({
               server: entry.server,
               session: source,
+              request,
               createdAt,
               text: language.t,
             }),
           ]
-        return []
+        : []
+    }
+    if (entry.status === "input") {
+      const form = sessionInbox.form(entry)
+      return form
+        ? [
+            questionItem({
+              server: entry.server,
+              session: source,
+              form,
+              createdAt,
+              text: language.t,
+            }),
+          ]
+        : []
+    }
+    if (entry.status === "failed")
+      return [
+        sessionFailureItem({
+          server: entry.server,
+          session: source,
+          createdAt,
+          text: language.t,
+        }),
+      ]
+    return []
+  })
+  const scheduleItems = connections.flatMap((item, index) =>
+    (schedules[index]?.data ?? []).flatMap((schedule: ScheduleInfo) => {
+      const mapped = scheduleItem({
+        server: ServerConnection.key(item.conn),
+        schedule,
+        createdAt: schedule.lastFiredAt ?? schedule.time.updated,
+        text: language.t,
+      })
+      return mapped ? [mapped] : []
+    }),
+  )
+  const knowledgeItems = connections.flatMap((item, index) =>
+    (knowledge[index]?.data ?? []).flatMap((library: KnowledgeInfo) => {
+      const mapped = knowledgeItem({
+        server: ServerConnection.key(item.conn),
+        library,
+        createdAt: library.indexedAt ?? library.time.updated,
+        text: language.t,
+      })
+      return mapped ? [mapped] : []
+    }),
+  )
+  const pluginItems = connections.flatMap((item, index) =>
+    (plugins[index]?.data?.data ?? []).map((record: PluginInboxRecord) =>
+      pluginItem({
+        server: ServerConnection.key(item.conn),
+        record,
       }),
-    [],
-  )
-  const scheduleItems = useMemo(
-    () =>
-      connections.flatMap((item, index) =>
-        (schedules[index]?.data ?? []).flatMap((schedule: ScheduleInfo) => {
-          const mapped = scheduleItem({
-            server: ServerConnection.key(item.conn),
-            schedule,
-            createdAt: schedule.lastFiredAt ?? schedule.time.updated,
-            text: language.t,
-          })
-          return mapped ? [mapped] : []
-        }),
-      ),
-    [connections],
-  )
-  const knowledgeItems = useMemo(
-    () =>
-      connections.flatMap((item, index) =>
-        (knowledge[index]?.data ?? []).flatMap((library: KnowledgeInfo) => {
-          const mapped = knowledgeItem({
-            server: ServerConnection.key(item.conn),
-            library,
-            createdAt: library.indexedAt ?? library.time.updated,
-            text: language.t,
-          })
-          return mapped ? [mapped] : []
-        }),
-      ),
-    [connections],
-  )
-  const pluginItems = useMemo(
-    () =>
-      connections.flatMap((item, index) =>
-        (plugins[index]?.data?.data ?? []).map((record: PluginInboxRecord) =>
-          pluginItem({
-            server: ServerConnection.key(item.conn),
-            record,
-          }),
-        ),
-      ),
-    [connections],
+    ),
   )
 
   /** The server's read state for each plugin message, keyed like the row so `unread` reads the same record. */
-  const pluginRecords = useMemo(() => {
-    const records = new Map<string, PluginInboxRecord>()
-    connections.forEach((item, index) => {
-      for (const record of plugins[index]?.data?.data ?? []) {
-        records.set(pluginItemKey(ServerConnection.key(item.conn), record.plugin, record.id), record)
-      }
+  const pluginRecords = new Map<string, PluginInboxRecord>()
+  connections.forEach((item, index) => {
+    for (const record of plugins[index]?.data?.data ?? []) {
+      pluginRecords.set(pluginItemKey(ServerConnection.key(item.conn), record.plugin, record.id), record)
+    }
+  })
+
+  // A refresh that says the same thing keeps the row object it already had. The list keys its cards by these
+  // objects, so a session update that rebuilt every row would unmount a card and close a menu opened inside it.
+  const previousItems = useRef<readonly InboxItem[]>([])
+  const before = new Map(previousItems.current.map((item) => [item.key, item]))
+  const live = [...sessionItems, ...scheduleItems, ...knowledgeItems, ...pluginItems]
+  const liveKeys = new Set(live.map((item) => item.key))
+  // A resolved row is a stored item, which is what the list already carries; naming the element type
+  // keeps the merge from widening once the persisted store's own type degrades.
+  const answered = Object.values<InboxItem>(resolved).filter((item) => !liveKeys.has(item.key))
+  // Pinned to `InboxItem`: `resolved` comes back from a persisted store, and the merge below widens to
+  // `any` without it, which would hide every row's fields at the call sites.
+  const items: InboxItem[] = [...live, ...answered]
+    .map((item) => {
+      const record = resolved[item.key]
+      const next = record
+        ? {
+            ...item,
+            status: "done" as const,
+            resolution: record.resolution,
+          }
+        : item
+      const kept = before.get(next.key)
+      return kept && JSON.stringify(kept) === JSON.stringify(next) ? kept : next
     })
-    return records
-  }, [connections])
-  const items = useMemo(
-    (previous) => {
-      const live = [...sessionItems, ...scheduleItems, ...knowledgeItems, ...pluginItems]
-      const liveKeys = new Set(live.map((item) => item.key))
-      const answered = Object.values(resolved).filter((item) => !liveKeys.has(item.key))
-      // A refresh that says the same thing keeps the row object it already had. The list keys its cards by these
-      // objects, so a session update that rebuilt every row would unmount a card and close a menu opened inside it.
-      const before = new Map(previous?.map((item) => [item.key, item]))
-      return [...live, ...answered]
-        .map((item) => {
-          const record = resolved[item.key]
-          const next = record
-            ? {
-                ...item,
-                status: "done" as const,
-                resolution: record.resolution,
-              }
-            : item
-          const kept = before.get(next.key)
-          return kept && JSON.stringify(kept) === JSON.stringify(next) ? kept : next
-        })
-        .toSorted((a, b) => b.createdAt - a.createdAt)
-    },
-    [sessionItems, scheduleItems, knowledgeItems, pluginItems],
-  )
+    .toSorted((a, b) => b.createdAt - a.createdAt)
+  previousItems.current = items
 
   /** Records the decision with the item, so Done history survives restarts and reads as what was decided. */
   const resolve = (item: InboxItem, decision: InboxResolution["decision"], answers?: InboxResolution["answers"]) =>
@@ -695,17 +669,16 @@ export function createInbox() {
         )
       return
     }
-    setResolved(
-      produce((records) => {
-        delete records[item.key]
-      }),
-    )
-    setState(
-      "seen",
-      produce((seen) => {
-        delete seen[item.key]
-      }),
-    )
+    setResolved((records) => {
+      const next = { ...records }
+      delete next[item.key]
+      return next
+    })
+    setState("seen", (seen: Record<string, number>) => {
+      const next = { ...seen }
+      delete next[item.key]
+      return next
+    })
   }
 
   /** Whether this item is a retained record, so only history can offer to forget it. */
@@ -741,10 +714,8 @@ export function createInbox() {
     target.filter((item) => item.source.type === "plugin").forEach((item) => markSeen(item))
     const unreadItems = target.filter((item) => item.source.type !== "plugin" && !state.seen[item.key])
     if (unreadItems.length === 0) return
-    setState("seen", (seen) => {
-      const next = {
-        ...seen,
-      }
+    setState("seen", (seen: Record<string, number>) => {
+      const next = { ...seen }
       for (const item of unreadItems) next[item.key] = Date.now()
       return next
     })
@@ -753,7 +724,7 @@ export function createInbox() {
   // A request can belong to a child session, so match the root the item was mapped from.
   const entry = (item: InboxItem) => {
     if (item.source.type !== "session") return
-    return sessionInbox.entries().find((candidate) => candidate.session.id === item.source.id)
+    return sessionInbox.entries.find((candidate) => candidate.session.id === item.source.id)
   }
   const permission = (item: InboxItem) => {
     const target = entry(item)

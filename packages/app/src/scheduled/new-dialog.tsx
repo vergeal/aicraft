@@ -6,8 +6,7 @@ import { Icon } from "@aicraft/ui/icon"
 import { Loader } from "@aicraft/ui/loader"
 import { TextInput } from "@aicraft/ui/text-input"
 import { Textarea } from "@aicraft/ui/textarea"
-import { useEffect } from "react"
-import { createStore } from "@aicraft/ui/react"
+import { useReducer, useRef } from "react"
 import { useLanguage } from "@/runtime/i18n/language"
 import { localTimeZone } from "./cron"
 import { DEFAULT_RECURRENCE, type Recurrence, isValidCron } from "./recurrence"
@@ -75,18 +74,7 @@ export function NewScheduledTaskDialog(props: {
 }) {
   const dialog = useDialog()
   const language = useLanguage()
-  const [form, setForm] = createStore<{
-    /** The dialog asks for the task first, then for where it runs. */
-    step: 1 | 2
-    name: string
-    nameTouched: boolean
-    prompt: string
-    directory: string
-    permission: PermissionScope
-    recurrence: Recurrence
-    tz: string
-    submitting: boolean
-  }>({
+  const [form, setForm] = useReducer(formReducer, {
     step: 1,
     name: "",
     nameTouched: false,
@@ -99,64 +87,82 @@ export function NewScheduledTaskDialog(props: {
     tz: localTimeZone(),
     submitting: false,
   })
-  let formEl: HTMLDivElement | undefined
+  const formEl = useRef<HTMLDivElement>(null)
 
   // Each step starts at the top; otherwise the second step opens where the first one was scrolled to.
   const goToStep = (step: 1 | 2) => {
-    setForm("step", step)
-    formEl?.scrollTo({
+    setForm({
+      type: "step",
+      step,
+    })
+    formEl.current?.scrollTo({
       top: 0,
     })
   }
-
-  // The name follows the first line until the user edits it, so a task is never left unnamed.
-  useEffect(() => {
-    if (form.nameTouched) return
-    setForm("name", titleOf(form.prompt) ?? "")
-  }, [])
-  const custom = () => (form.recurrence.kind === "cron" ? form.recurrence : undefined)
+  const custom = form.recurrence.kind === "cron" ? form.recurrence : undefined
   const chooseKind = (kind: Recurrence["kind"]) => {
     switch (kind) {
       case "hourly":
-        return setForm("recurrence", {
-          kind: "hourly",
-          hours: 1,
+        return setForm({
+          type: "recurrence",
+          recurrence: {
+            kind: "hourly",
+            hours: 1,
+          },
         })
       case "daily":
-        return setForm("recurrence", {
-          kind: "daily",
-          time: "09:00",
+        return setForm({
+          type: "recurrence",
+          recurrence: {
+            kind: "daily",
+            time: "09:00",
+          },
         })
       case "weekly":
-        return setForm("recurrence", {
-          kind: "weekly",
-          days: [1],
-          time: "09:00",
+        return setForm({
+          type: "recurrence",
+          recurrence: {
+            kind: "weekly",
+            days: [1],
+            time: "09:00",
+          },
         })
       case "monthly":
-        return setForm("recurrence", {
-          kind: "monthly",
-          day: 1,
-          time: "09:00",
+        return setForm({
+          type: "recurrence",
+          recurrence: {
+            kind: "monthly",
+            day: 1,
+            time: "09:00",
+          },
         })
       case "cron":
-        return setForm("recurrence", {
-          kind: "cron",
-          cron: "0 9 * * *",
+        return setForm({
+          type: "recurrence",
+          recurrence: {
+            kind: "cron",
+            cron: "0 9 * * *",
+          },
         })
     }
   }
   const setCron = (cron: string) =>
-    setForm("recurrence", {
-      kind: "cron",
-      cron,
+    setForm({
+      type: "recurrence",
+      recurrence: {
+        kind: "cron",
+        cron,
+      },
     })
-  const validCron = () => form.recurrence.kind !== "cron" || isValidCron(form.recurrence.cron)
-  const validTask = () => form.prompt.trim().length >= MIN_PROMPT && validCron()
-  const valid = () => validTask() && form.directory.trim() !== ""
+  const validCron = form.recurrence.kind !== "cron" || isValidCron(form.recurrence.cron)
+  const validTask = form.prompt.trim().length >= MIN_PROMPT && validCron
+  const valid = validTask && form.directory.trim() !== ""
   const submit = async () => {
-    if (!valid() || form.submitting) return
-    setForm("submitting", true)
+    if (!valid || form.submitting) return
+    setForm({
+      type: "submitting",
+      submitting: true,
+    })
     try {
       const created = await props.onCreate({
         name: form.name.trim() || titleOf(form.prompt),
@@ -170,7 +176,10 @@ export function NewScheduledTaskDialog(props: {
       // Keep the form and its values when the request failed, so the user can fix and retry.
       if (created) dialog.close()
     } finally {
-      setForm("submitting", false)
+      setForm({
+        type: "submitting",
+        submitting: false,
+      })
     }
   }
   return (
@@ -184,7 +193,7 @@ export function NewScheduledTaskDialog(props: {
 
       <DialogBody className="scheduled-create-body">
         <div className="scheduled-create-layout">
-          <div className="scheduled-create-form" data-scrollable ref={(el) => (formEl = el)}>
+          <div className="scheduled-create-form" data-scrollable ref={formEl}>
             <ol className="scheduled-steps">
               <li className="scheduled-step" data-state={form.step === 1 ? "current" : "done"}>
                 <span className="scheduled-step-index">1</span>
@@ -204,10 +213,7 @@ export function NewScheduledTaskDialog(props: {
                     appearance="base"
                     value={form.name}
                     placeholder={language.t("scheduled.create.name.placeholder")}
-                    onInput={(event) => {
-                      setForm("nameTouched", true)
-                      setForm("name", event.currentTarget.value)
-                    }}
+                    onInput={(event) => setForm({ type: "typed-name", name: event.currentTarget.value })}
                   />
                   <small className="scheduled-field-hint">{language.t("scheduled.create.name.hint")}</small>
                 </label>
@@ -218,7 +224,7 @@ export function NewScheduledTaskDialog(props: {
                     autoFocus
                     value={form.prompt}
                     placeholder={language.t("scheduled.create.prompt.placeholder")}
-                    onInput={(event) => setForm("prompt", event.currentTarget.value)}
+                    onInput={(event) => setForm({ type: "prompt", prompt: event.currentTarget.value })}
                   />
                 </label>
                 <div className="scheduled-field">
@@ -241,23 +247,23 @@ export function NewScheduledTaskDialog(props: {
                     ))}
                   </div>
 
-                  {custom() && (
+                  {custom && (
                     <div className="scheduled-schedule-detail">
                       <label className="scheduled-field">
                         <span className="scheduled-field-label">{language.t("scheduled.create.cron.label")}</span>
                         <TextInput
                           appearance="base"
                           className="scheduled-mono"
-                          value={custom().cron}
-                          invalid={!isValidCron(custom().cron)}
+                          value={custom.cron}
+                          invalid={!isValidCron(custom.cron)}
                           onInput={(event) => setCron(event.currentTarget.value)}
                         />
                       </label>
                       <small
                         className="scheduled-field-hint"
-                        data-tone={isValidCron(custom().cron) ? undefined : "danger"}
+                        data-tone={isValidCron(custom.cron) ? undefined : "danger"}
                       >
-                        {isValidCron(custom().cron)
+                        {isValidCron(custom.cron)
                           ? language.t("scheduled.create.cron.hint")
                           : language.t("scheduled.create.cron.invalid")}
                       </small>
@@ -285,7 +291,7 @@ export function NewScheduledTaskDialog(props: {
                           className="scheduled-project"
                           role="radio"
                           aria-checked={form.directory === project.directory}
-                          onClick={() => setForm("directory", project.directory)}
+                          onClick={() => setForm({ type: "directory", directory: project.directory })}
                         >
                           <span className="scheduled-project-icon">
                             <Icon name="folder" size="small" />
@@ -306,7 +312,7 @@ export function NewScheduledTaskDialog(props: {
                       className="scheduled-mono"
                       value={form.directory}
                       placeholder={language.t("scheduled.create.project.placeholder")}
-                      onInput={(event) => setForm("directory", event.currentTarget.value)}
+                      onInput={(event) => setForm({ type: "directory", directory: event.currentTarget.value })}
                     />
                   )}
                   <small className="scheduled-field-hint">{language.t("scheduled.create.project.hint")}</small>
@@ -337,7 +343,7 @@ export function NewScheduledTaskDialog(props: {
                         className="scheduled-permission"
                         role="radio"
                         aria-checked={form.permission === option.scope}
-                        onClick={() => setForm("permission", option.scope)}
+                        onClick={() => setForm({ type: "permission", permission: option.scope })}
                       >
                         <span className="scheduled-permission-radio" aria-hidden="true" />
                         <span className="scheduled-permission-body">
@@ -369,7 +375,7 @@ export function NewScheduledTaskDialog(props: {
               <Button variant="neutral" disabled={form.submitting} onClick={() => goToStep(1)}>
                 {language.t("scheduled.create.back")}
               </Button>
-              <Button variant="contrast" disabled={!valid() || form.submitting} onClick={() => void submit()}>
+              <Button variant="contrast" disabled={!valid || form.submitting} onClick={() => void submit()}>
                 {language.t("scheduled.create.submit")}
               </Button>
             </>
@@ -378,7 +384,7 @@ export function NewScheduledTaskDialog(props: {
               <Button variant="neutral" onClick={() => dialog.close()}>
                 {language.t("common.cancel")}
               </Button>
-              <Button variant="contrast" disabled={!validTask()} onClick={() => goToStep(2)}>
+              <Button variant="contrast" disabled={!validTask} onClick={() => goToStep(2)}>
                 {language.t("scheduled.create.next")}
               </Button>
             </>
@@ -394,4 +400,55 @@ function titleOf(prompt: string) {
     .map((value) => value.trim())
     .find(Boolean)
   return line ? line.slice(0, 60) : undefined
+}
+
+type Form = {
+  /** The dialog asks for the task first, then for where it runs. */
+  step: 1 | 2
+  name: string
+  nameTouched: boolean
+  prompt: string
+  directory: string
+  permission: PermissionScope
+  recurrence: Recurrence
+  tz: string
+  submitting: boolean
+}
+
+type FormEvent =
+  | { type: "step"; step: 1 | 2 }
+  /** The user edited the name, so it stops following the prompt's first line. */
+  | { type: "typed-name"; name: string }
+  | { type: "prompt"; prompt: string }
+  | { type: "directory"; directory: string }
+  | { type: "permission"; permission: PermissionScope }
+  | { type: "recurrence"; recurrence: Recurrence }
+  | { type: "submitting"; submitting: boolean }
+
+/**
+ * The create form's fields move together: the name follows the prompt until the user edits it,
+ * and the two steps share one draft. Each event returns the whole next form so the follow-the-prompt
+ * rule lives in one place instead of at every call site.
+ */
+function formReducer(form: Form, event: FormEvent): Form {
+  switch (event.type) {
+    case "step":
+      return { ...form, step: event.step }
+    case "typed-name":
+      return { ...form, name: event.name, nameTouched: true }
+    case "prompt":
+      return {
+        ...form,
+        prompt: event.prompt,
+        name: form.nameTouched ? form.name : (titleOf(event.prompt) ?? ""),
+      }
+    case "directory":
+      return { ...form, directory: event.directory }
+    case "permission":
+      return { ...form, permission: event.permission }
+    case "recurrence":
+      return { ...form, recurrence: event.recurrence }
+    case "submitting":
+      return { ...form, submitting: event.submitting }
+  }
 }

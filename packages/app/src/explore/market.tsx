@@ -125,7 +125,9 @@ export function ExploreMarket(props: {
           <label className="explore-market-search">
             <Icon name="magnifying-glass" size="small" className="explore-market-search-icon" />
             <input
-              ref={(element) => props.setField(element)}
+              ref={(element) => {
+                if (element) props.setField(element)
+              }}
               type="search"
               value={props.query}
               placeholder={props.searchPlaceholder}
@@ -218,15 +220,15 @@ function MarketRows(props: { entries: readonly MarketEntry[] }) {
 
 /** One entry: the tile, the name with its origin, one line of description, and the install mark. */
 function MarketRow(props: { entry: MarketEntry }) {
-  const entry = () => props.entry
-  const activate = () => entry().open()
+  const entry = props.entry
+  const activate = () => entry.open()
   return (
     <div
       className="explore-market-row"
       role="button"
-      tabIndex="0"
-      data-failed={entry().failed ? "" : undefined}
-      aria-label={entry().label}
+      tabIndex={0}
+      data-failed={entry.failed ? "" : undefined}
+      aria-label={entry.label}
       onClick={activate}
       onKeyDown={(event) => {
         if (event.key !== "Enter" && event.key !== " ") return
@@ -234,10 +236,11 @@ function MarketRow(props: { entry: MarketEntry }) {
         activate()
       }}
     >
-      <span className="explore-market-tile" data-tone={entry().icon ? undefined : entry().tone} aria-hidden="true">
-        {entry().icon ? (
-          <span className="explore-market-mark" innerHTML={entry().icon} />
-        ) : entry().glyph === "skill" ? (
+      <span className="explore-market-tile" data-tone={entry.icon ? undefined : entry.tone} aria-hidden="true">
+        {entry.icon ? (
+          // A plugin supplies inline SVG markup, not a React tree, so it is inserted as markup.
+          <span className="explore-market-mark" dangerouslySetInnerHTML={{ __html: entry.icon }} />
+        ) : entry.glyph === "skill" ? (
           <SkillGlyph />
         ) : (
           <PluginGlyph size={24} />
@@ -246,20 +249,20 @@ function MarketRow(props: { entry: MarketEntry }) {
 
       <span className="explore-market-copy">
         <span className="explore-market-title">
-          <span className="explore-market-name">{entry().name}</span>
-          {entry().badge && <span className="explore-market-badge">{entry().badge}</span>}
+          <span className="explore-market-name">{entry.name}</span>
+          {entry.badge && <span className="explore-market-badge">{entry.badge}</span>}
         </span>
-        <span className="explore-market-desc">{entry().description}</span>
+        <span className="explore-market-desc">{entry.description}</span>
       </span>
 
-      {entry().install ? (
+      {entry.install ? (
         <button
           type="button"
           className="explore-market-act"
-          aria-label={entry().installLabel}
+          aria-label={entry.installLabel}
           onClick={(event) => {
             event.stopPropagation()
-            entry().install?.()
+            entry.install?.()
           }}
         >
           <Icon name="plus" size="small" />

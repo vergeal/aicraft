@@ -6,7 +6,7 @@ import { useDialog } from "@aicraft/ui/context/dialog"
 import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitleGroup } from "@aicraft/ui/dialog"
 import { Progress } from "@aicraft/ui/progress"
 import { TextInput } from "@aicraft/ui/text-input"
-import { createStore } from "@aicraft/ui/react"
+import { useReducer } from "react"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useServerSDK } from "@/runtime/server/client"
 import { showToast } from "@/shell/notifications/toast"
@@ -41,21 +41,14 @@ export function PluginInstallDialog(props: {
   const language = useLanguage()
   const dialog = useDialog()
   const server = useServerSDK()
-  const [state, setState] = createStore({
-    package: "",
-    busy: false,
-    error: "",
-  })
+  const [state, setState] = useReducer(formReducer, { package: "", busy: false, error: "" })
   if (props.bundle && props.entry)
     return <BundleInstallDialog entry={props.entry} versions={props.versions} onInstalled={props.onInstalled} />
-  const target = () => (props.package ?? state.package).trim()
+  const target = () => (props.package ?? state.package ?? "").trim()
   const submit = async () => {
     if (state.busy) return
-    if (!target()) return setState("error", language.t("explore.plugins.install.required"))
-    setState({
-      busy: true,
-      error: "",
-    })
+    if (!target()) return setState({ type: "failed", message: language.t("explore.plugins.install.required") })
+    setState({ type: "started" })
     try {
       await server.api.experimental.config.update({
         plugins: [target()],
@@ -69,10 +62,7 @@ export function PluginInstallDialog(props: {
         }),
       })
     } catch (error) {
-      setState({
-        busy: false,
-        error: error instanceof Error ? error.message : String(error),
-      })
+      setState({ type: "failed", message: error instanceof Error ? error.message : String(error) })
     }
   }
   return (
@@ -109,7 +99,7 @@ export function PluginInstallDialog(props: {
               aria-label={language.t("explore.plugins.install.package")}
               autoComplete="off"
               spellCheck={false}
-              onInput={(event) => setState("package", event.currentTarget.value)}
+              onInput={(event) => setState({ type: "package", package: event.currentTarget.value })}
               onKeyDown={(event) => {
                 if (event.key === "Enter") void submit()
               }}
@@ -152,17 +142,14 @@ function BundleInstallDialog(props: {
   const language = useLanguage()
   const dialog = useDialog()
   const server = useServerSDK()
-  const [state, setState] = createStore({
+  const [state, setState] = useReducer(formReducer, {
     version: props.entry.version ?? props.versions?.[0]?.version ?? "",
     busy: false,
     error: "",
   })
   const submit = async () => {
     if (state.busy) return
-    setState({
-      busy: true,
-      error: "",
-    })
+    setState({ type: "started" })
     try {
       await server.api.experimental.plugin.bundle({
         id: props.entry.id,
@@ -191,8 +178,8 @@ function BundleInstallDialog(props: {
       console.error("plugin install failed", error)
       const message = error instanceof Error ? error.message : String(error)
       setState({
-        busy: false,
-        error: unsupported(message)
+        type: "failed",
+        message: unsupported(message)
           ? language.t("explore.plugins.unsupported")
           : message || language.t("explore.plugins.bundle.failed"),
       })
@@ -206,7 +193,7 @@ function BundleInstallDialog(props: {
       </DialogHeader>
 
       <DialogBody flush className="explore-install-body">
-        {state.busy && <Progress indeterminate aria-label={language.t("explore.plugins.bundle.installing")} />}
+        {state.busy && <Progress aria-label={language.t("explore.plugins.bundle.installing")} />}
 
         <div className="explore-install-head">
           <span className="explore-install-head-icon">
@@ -233,10 +220,10 @@ function BundleInstallDialog(props: {
                       <button
                         type="button"
                         className="explore-version-option"
-                        data-selected={item[state.version] === state[state.version] ? "" : undefined}
-                        onClick={() => setState("version", item[state.version])}
+                        data-selected={item.version === state.version ? "" : undefined}
+                        onClick={() => setState({ type: "version", version: item.version })}
                       >
-                        v{item[state.version]}
+                        v{item.version}
                       </button>
                     ))}
                   </span>
@@ -282,4 +269,31 @@ function BundleInstallDialog(props: {
 /** A server built before this feature answers 404 for the route, which the user fixes by updating it. */
 function unsupported(message: string) {
   return /\b404\b|not found/i.test(message)
+}
+
+/**
+ * A dialog form: the field the user types into, plus the busy/error pair a submission moves together.
+ * One reducer keeps "start" and "fail" from writing two pieces of state separately.
+ */
+type FormState = { package?: string; version?: string; busy: boolean; error: string }
+type FormEvent =
+  | { type: "package"; package: string }
+  | { type: "version"; version: string }
+  | { type: "started" }
+  | { type: "succeeded" }
+  | { type: "failed"; message: string }
+
+function formReducer(state: FormState, event: FormEvent): FormState {
+  switch (event.type) {
+    case "package":
+      return { ...state, package: event.package }
+    case "version":
+      return { ...state, version: event.version }
+    case "started":
+      return { ...state, busy: true, error: "" }
+    case "succeeded":
+      return { ...state, busy: false, error: "" }
+    case "failed":
+      return { ...state, busy: false, error: event.message }
+  }
 }

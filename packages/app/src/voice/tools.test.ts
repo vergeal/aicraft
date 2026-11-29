@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, setSystemTime, test } from "bun:test"
-import type { SessionInfo } from "@aicraft/client/promise"
-import type { ServerCtx } from "@/runtime/server/runtime"
+import type { ModelInfo, SessionInfo, SessionListInput } from "@aicraft/client/promise"
 import { parseVoiceDelegation } from "@/session/timeline/voice-delegation"
 import { continuedHeader, header, headerLapse } from "./handoff"
 import { VoiceTools } from "./tools"
@@ -9,33 +8,43 @@ afterEach(() => {
   setSystemTime()
 })
 
+const model = (
+  id: string,
+  name: string,
+  providerID: string,
+  enabled: boolean,
+  variants: Array<{ id: string }>,
+): ModelInfo => ({
+  id,
+  modelID: id,
+  name,
+  providerID,
+  enabled,
+  variants,
+  capabilities: { tools: true, input: ["text"], output: ["text"] },
+  limit: { context: 200_000, output: 8_192 },
+  time: { released: 0 },
+  cost: [{ input: 0, output: 0, cache: { read: 0, write: 0 } }],
+  status: "active",
+})
+
 const models = [
-  {
-    id: "claude-opus-4",
-    name: "Claude Opus 4",
-    providerID: "anthropic",
-    enabled: true,
-    variants: [{ id: "medium" }, { id: "high" }],
-  },
-  {
-    id: "gpt-5",
-    name: "GPT-5",
-    providerID: "openai",
-    enabled: true,
-    variants: [{ id: "high" }, { id: "xhigh" }],
-  },
-  { id: "gemini-2.5-pro", name: "Gemini 2.5 Pro", providerID: "google", enabled: true, variants: [] },
-  { id: "gpt-4", name: "GPT-4", providerID: "openai", enabled: false, variants: [] },
+  model("claude-opus-4", "Claude Opus 4", "anthropic", true, [{ id: "medium" }, { id: "high" }]),
+  model("gpt-5", "GPT-5", "openai", true, [{ id: "high" }, { id: "xhigh" }]),
+  model("gemini-2.5-pro", "Gemini 2.5 Pro", "google", true, []),
+  model("gpt-4", "GPT-4", "openai", false, []),
 ]
 
-const session = (id: string, title: string, extra: Partial<SessionInfo> = {}) =>
-  ({
-    id,
-    title,
-    location: { directory: `/home/alex/code/${title.toLowerCase()}` },
-    time: { created: 1, updated: 1 },
-    ...extra,
-  }) as SessionInfo
+const session = (id: string, title: string, extra: Partial<SessionInfo> = {}): SessionInfo => ({
+  id,
+  title,
+  projectID: "prj_test",
+  location: { directory: `/home/alex/code/${title.toLowerCase()}` },
+  time: { created: 1, updated: 1 },
+  cost: 0,
+  tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+  ...extra,
+})
 
 function setup(
   input: {
@@ -47,7 +56,7 @@ function setup(
   const sessions = [
     session("ses_here", "HERE", {
       model: { id: "claude-opus-4", providerID: "anthropic", variant: "high" },
-    } as Partial<SessionInfo>),
+    }),
     session("ses_desktop", "DESKTOP"),
     session("ses_old", "OLD", { time: { created: 1, updated: 1, archived: 2 } }),
     ...(input.sessions ?? []),
@@ -74,32 +83,59 @@ function setup(
             return found
           },
           // Newest first, one page, like the server.
-          list: async (request: { search?: string; subagent?: false; limit?: number }) => ({
+          list: async (input: SessionListInput = {}) => ({
             data: sessions
               .filter(
                 (item) =>
                   !item.time.archived &&
-                  (request.subagent !== false || !item.subagent) &&
-                  (!request.search || item.title?.toLowerCase().includes(request.search.toLowerCase())),
+                  (input.subagent !== false || !item.subagent) &&
+                  (!input.search || item.title?.toLowerCase().includes(input.search.toLowerCase())),
               )
               .toSorted((a, b) => b.time.updated - a.time.updated)
-              .slice(0, request.limit),
+              .slice(0, input.limit),
             cursor: {},
           }),
-          switchModel: async (request: unknown) => calls.switched.push(request),
-          background: async (request: { sessionID: string }) => calls.background.push(request.sessionID),
+          switchModel: async (request: unknown) => {
+            calls.switched.push(request)
+          },
+          background: async (request: { sessionID: string }) => {
+            calls.background.push(request.sessionID)
+          },
           inbox: { list: async () => [] },
+          create: async () => ({ ...session("ses_created", "CREATED"), request: Promise.resolve() }),
+          interrupt: async () => ({ interrupted: true }),
         },
         message: { list: async () => empty },
-        model: { list: async () => ({ data: models }) },
+        model: { list: async () => ({ data: models, location: { directory: "/home/alex/code/here" } }) },
+        project: {
+          list: async () =>
+            ["here", "desktop", "old"].map((name, index) => ({
+              id: `prj_${name}`,
+              time: { created: index, updated: index, active: index },
+              canonical: `/home/alex/code/${name}`,
+              sandboxes: [],
+            })),
+        },
+        experimental: { session: { wait: async () => {} } },
       },
     },
     data: {
       session: {
-        prompt: async (request: { sessionID: string; text: string }) => calls.prompts.push(request),
+        create: () => ({ id: "ses_created", request: Promise.resolve(session("ses_created", "CREATED")) }),
+        prompt: async (request: { sessionID: string; text: string }) => {
+          calls.prompts.push(request)
+          return {
+            id: `msg_${calls.prompts.length}`,
+            sessionID: request.sessionID,
+            time: { created: 1 },
+            type: "user" as const,
+            payload: { text: request.text },
+            delivery: "queue" as const,
+          }
+        },
       },
     },
-  } as unknown as ServerCtx
+  }
 
   const tools = new VoiceTools(ctx, {
     open: async (next, signal) => {

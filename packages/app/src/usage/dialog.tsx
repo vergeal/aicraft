@@ -5,8 +5,7 @@ import { Button } from "@aicraft/ui/button"
 import { useDialog } from "@aicraft/ui/context/dialog"
 import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitleGroup } from "@aicraft/ui/dialog"
 import { Loader } from "@aicraft/ui/loader"
-import { createStore } from "@aicraft/ui/react"
-import { JSX } from "react"
+import { type ReactNode, useEffect, useReducer } from "react"
 import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
 import { useData } from "@/runtime/server/current"
@@ -19,6 +18,7 @@ import {
   type CurrentModel,
   type GoRow,
   type LimitAction,
+  type UsageView,
   usageView,
 } from "./limits"
 /** The Usage dialog: the location's AI Craft Go allowance and Console budgets, refreshed when it opens. */
@@ -32,42 +32,25 @@ export function DialogUsage(props: {
 }) {
   const data = useData()
   const language = useLanguage()
-  const [state, setState] = createStore({
+  const [state, setState] = useReducer(loadingReducer, {
     loading: true,
     failed: false,
   })
+  const location = props.location
   const load = () => {
-    setState({
-      loading: true,
-      failed: false,
-    })
-    data.location.usage.invalidate(props.location)
+    setState({ type: "started" })
+    data.location.usage.invalidate(location)
     data.location.usage
-      .sync(props.location)
-      .then(() =>
-        setState({
-          loading: false,
-          failed: false,
-        }),
-      )
-      .catch(() =>
-        setState({
-          loading: false,
-          failed: true,
-        }),
-      )
+      .sync(location)
+      .then(() => setState({ type: "succeeded" }))
+      .catch(() => setState({ type: "failed" }))
   }
-  onMount(load)
-  const info = () => data.location.usage.limits(props.location)
-  return info() ? (
-    (value) => (
-      <UsageDialogContent
-        info={value()}
-        model={props.model}
-        credits={props.credits}
-        onSwitchModel={props.onSwitchModel}
-      />
-    )
+  useEffect(() => {
+    load()
+  }, [])
+  const info = data.location.usage.limits(location)
+  return info ? (
+    <UsageDialogContent info={info} model={props.model} credits={props.credits} onSwitchModel={props.onSwitchModel} />
   ) : (
     <UsageFrame>
       <div className="flex min-h-[120px] items-center justify-center px-4 pb-4">
@@ -106,13 +89,14 @@ export function UsageDialogContent(props: {
   const platform = usePlatform()
   const dialog = useDialog()
   const format = useUsageFormat()
-  const view = () =>
-    usageView(props.info, {
-      model: props.model,
-      credits: props.credits,
-    })
+  const view = usageView(props.info, {
+    model: props.model,
+    credits: props.credits,
+  })
+  // The workspace name the copy interpolates. Absent when the limits came without one.
+  const workspace = view.workspace ?? ""
   const vendors = (list: readonly string[]) =>
-    new Intl.ListFormat(language.intl(), {
+    new Intl.ListFormat(language.intl, {
       style: "long",
       type: "conjunction",
     }).format(list)
@@ -186,16 +170,13 @@ export function UsageDialogContent(props: {
       model: value.name,
     })
   }
-  const footer = () => {
-    const value = view().footer
-    if (value.kind === "credits-only")
-      return language.t("usage.footer.creditsOnly", {
-        workspace: workspace,
-      })
-    return language.t(value.kind === "budgets-reset" ? "usage.footer.budgetsReset" : "usage.footer.resets", {
-      time: format.time(value.resetsAt),
-    })
-  }
+  const footerOf = (value: UsageView["footer"]) =>
+    value.kind === "credits-only"
+      ? language.t("usage.footer.creditsOnly", { workspace })
+      : language.t(value.kind === "budgets-reset" ? "usage.footer.budgetsReset" : "usage.footer.resets", {
+          time: format.time(value.resetsAt),
+        })
+  const footer = footerOf(view.footer)
   const callout = (value: Callout) => {
     if (value.kind === "credits")
       return {
@@ -257,7 +238,7 @@ export function UsageDialogContent(props: {
       footer={
         <>
           <span className="flex h-7 min-w-0 flex-1 items-center">
-            <Line className="text-v2-text-text-faint">{footer()}</Line>
+            <Line className="text-v2-text-text-faint">{footer}</Line>
           </span>
           <Button
             variant="ghost"
@@ -269,23 +250,27 @@ export function UsageDialogContent(props: {
         </>
       }
     >
-      {view().callout && (
-        <div data-slot="usage-callout" className="flex items-stretch gap-0.5 px-4">
-          <div className="w-0.5 shrink-0 bg-v2-state-fg-danger" />
-          <div className="flex flex-1 flex-col gap-1.5 rounded-r-md bg-v2-state-bg-danger p-3">
-            <Line className="font-medium text-[var(--usage-reached)]">{callout(view().callout).title}</Line>
-            <p className="m-0 text-[length:var(--font-size-base)] leading-text-base tracking-[-0.04px] text-[var(--usage-reached)]">
-              {callout(view().callout).body}
-            </p>
-          </div>
-        </div>
-      )}
-      {view().go && (
+      {view.callout &&
+        (() => {
+          const copy = callout(view.callout)
+          return (
+            <div data-slot="usage-callout" className="flex items-stretch gap-0.5 px-4">
+              <div className="w-0.5 shrink-0 bg-v2-state-fg-danger" />
+              <div className="flex flex-1 flex-col gap-1.5 rounded-r-md bg-v2-state-bg-danger p-3">
+                <Line className="font-medium text-[var(--usage-reached)]">{copy.title}</Line>
+                <p className="m-0 text-[length:var(--font-size-base)] leading-text-base tracking-[-0.04px] text-[var(--usage-reached)]">
+                  {copy.body}
+                </p>
+              </div>
+            </div>
+          )
+        })()}
+      {view.go && (
         <Section label={language.t("usage.section.go")}>
           <Panel>
-            {view().go.map((row, index) => (
+            {view.go.map((row, index) => (
               <>
-                {index() > 0 && <Divider />}
+                {index > 0 && <Divider />}
                 <GoItem
                   row={row}
                   used={language.t("usage.go.used", {
@@ -301,12 +286,12 @@ export function UsageDialogContent(props: {
           </Panel>
         </Section>
       )}
-      <Section label={language.t("usage.section.console")} badge={view().workspace} dimmed={view().dimmed}>
-        {view().budgets.length > 0 ? (
+      <Section label={language.t("usage.section.console")} badge={view.workspace} dimmed={view.dimmed}>
+        {view.budgets.length > 0 ? (
           <Panel>
-            {view().budgets.map((row, index) => (
+            {view.budgets.map((row, index) => (
               <>
-                {index() > 0 && <Divider />}
+                {index > 0 && <Divider />}
                 <Item>
                   <div className="flex items-start justify-between self-stretch">
                     <div className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -339,19 +324,23 @@ export function UsageDialogContent(props: {
                 </Item>
               </>
             ))}
-            {view().action && (
-              <div className="flex items-center gap-4 self-stretch px-4">
-                <div className="flex min-w-0 flex-1 flex-col gap-1">
-                  <Line className="font-medium text-v2-text-text-base">{action(view().action).title}</Line>
-                  <p className="m-0 text-[length:var(--font-size-base)] leading-text-base tracking-[-0.04px] text-v2-text-text-muted">
-                    {action(view().action).body}
-                  </p>
-                </div>
-                <Button variant="neutral" onClick={switchModel}>
-                  {language.t("usage.action.switch")}
-                </Button>
-              </div>
-            )}
+            {view.action &&
+              (() => {
+                const copy = action(view.action)
+                return (
+                  <div className="flex items-center gap-4 self-stretch px-4">
+                    <div className="flex min-w-0 flex-1 flex-col gap-1">
+                      <Line className="font-medium text-v2-text-text-base">{copy.title}</Line>
+                      <p className="m-0 text-[length:var(--font-size-base)] leading-text-base tracking-[-0.04px] text-v2-text-text-muted">
+                        {copy.body}
+                      </p>
+                    </div>
+                    <Button variant="neutral" onClick={switchModel}>
+                      {language.t("usage.action.switch")}
+                    </Button>
+                  </div>
+                )
+              })()}
           </Panel>
         ) : (
           <Panel gap={8}>
@@ -369,7 +358,7 @@ export function UsageDialogContent(props: {
     </UsageFrame>
   )
 }
-function UsageFrame(props: { children: JSX.Element; footer?: JSX.Element }) {
+function UsageFrame(props: { children: ReactNode; footer?: ReactNode }) {
   const language = useLanguage()
   return (
     <Dialog fit>
@@ -385,11 +374,10 @@ function UsageFrame(props: { children: JSX.Element; footer?: JSX.Element }) {
     </Dialog>
   )
 }
-function Section(props: { label: string; badge?: string; dimmed?: boolean; children: JSX.Element }) {
+function Section(props: { label: string; badge?: string; dimmed?: boolean; children: ReactNode }) {
   return (
     <div
-      className="flex flex-col gap-3"
-      className={clsx({
+      className={clsx("flex flex-col gap-3", {
         "opacity-60": props.dimmed,
       })}
     >
@@ -405,11 +393,10 @@ function Section(props: { label: string; badge?: string; dimmed?: boolean; child
     </div>
   )
 }
-function Panel(props: { gap?: 8 | 16; children: JSX.Element }) {
+function Panel(props: { gap?: 8 | 16; children: ReactNode }) {
   return (
     <div
-      className="flex flex-col self-stretch rounded-lg border-[0.5px] border-v2-border-border-base bg-v2-background-bg-base py-4"
-      className={clsx({
+      className={clsx("flex flex-col self-stretch rounded-lg border-[0.5px] border-v2-border-border-base bg-v2-background-bg-base py-4", {
         "gap-2": props.gap === 8,
         "gap-4": props.gap !== 8,
       })}
@@ -418,7 +405,7 @@ function Panel(props: { gap?: 8 | 16; children: JSX.Element }) {
     </div>
   )
 }
-function Item(props: { children: JSX.Element }) {
+function Item(props: { children: ReactNode }) {
   return <div className="flex flex-col gap-4 self-stretch px-4">{props.children}</div>
 }
 function Divider() {
@@ -426,16 +413,16 @@ function Divider() {
 }
 
 /** One line of 13px text that truncates rather than wraps. */
-function Line(props: { class?: string; children: JSX.Element }) {
+function Line(props: { className?: string; children: ReactNode }) {
   return (
     <span
-      className={`min-w-0 truncate text-[length:var(--font-size-base)] leading-text-compact tracking-[-0.04px] ${props.class ?? ""}`}
+      className={`min-w-0 truncate text-[length:var(--font-size-base)] leading-text-compact tracking-[-0.04px] ${props.className ?? ""}`}
     >
       {props.children}
     </span>
   )
 }
-function GoItem(props: { row: GoRow; used: string; children: JSX.Element }) {
+function GoItem(props: { row: GoRow; used: string; children: ReactNode }) {
   const language = useLanguage()
   return (
     <Item>
@@ -449,7 +436,7 @@ function GoItem(props: { row: GoRow; used: string; children: JSX.Element }) {
     </Item>
   )
 }
-function Spend(props: { status: string; reached: boolean; children: JSX.Element }) {
+function Spend(props: { status: string; reached: boolean; children: ReactNode }) {
   return (
     <div className="flex shrink-0 items-center gap-1.5">
       <Line
@@ -468,8 +455,7 @@ function Track(props: { fill: number; reached: boolean }) {
   return (
     <div className="flex h-2 items-center self-stretch overflow-hidden rounded-sm bg-v2-background-bg-layer-03">
       <div
-        className="h-2"
-        className={clsx({
+        className={clsx("h-2", {
           "bg-v2-background-bg-inverse": !props.reached,
           "bg-[var(--usage-reached)]": props.reached,
         })}
@@ -479,4 +465,11 @@ function Track(props: { fill: number; reached: boolean }) {
       />
     </div>
   )
+}
+
+/** The first load shows a spinner; a retry replaces a failure with a spinner again. */
+function loadingReducer(state: { loading: boolean; failed: boolean }, event: { type: "started" | "succeeded" | "failed" }) {
+  if (event.type === "started") return { loading: true, failed: false }
+  if (event.type === "succeeded") return { loading: false, failed: false }
+  return { loading: false, failed: true }
 }

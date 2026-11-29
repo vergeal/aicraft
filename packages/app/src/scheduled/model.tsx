@@ -4,7 +4,7 @@ import { ConfirmDialog } from "@aicraft/ui/confirm-dialog"
 import { useDialog } from "@aicraft/ui/context/dialog"
 import { getFilename } from "@aicraft/util/path"
 import { Option, Schema } from "effect"
-import { useEffect, useMemo } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useLanguage } from "@/runtime/i18n/language"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
 import { useGlobal } from "@/runtime/server/runtime"
@@ -92,60 +92,63 @@ export function createScheduled() {
   const global = useGlobal()
   const dialog = useDialog()
   const layout = useLayout()
-  const connection = () => servers.list[0]
-  const context = () => {
-    const conn = connection()
-    return conn ? global.serverCtx(ServerConnection.key(conn)) : undefined
-  }
-  const api = () => context()?.sdk.api
-  const [state, setState] = createSignal<TaskState>({
+  const connection = servers.list[0]
+  const context = connection ? global.serverCtx(ServerConnection.key(connection)) : undefined
+  const api = context?.sdk.api
+  const [state, setState] = useState<TaskState>({
     status: "loading",
   })
   const dispatch = (event: TaskEvent) => setState((current) => transition(current, event))
-  const [query, setQuery] = createSignal("")
-  const [busy, setBusy] = createSignal<string>()
-  const filter = () => layout.destination.scheduled.filter()
+  const [query, setQuery] = useState("")
+  const [busy, setBusy] = useState<string>()
+  const filter = layout.destination.scheduled.filter
   const setFilter = (next: Filter) => layout.destination.scheduled.setFilter(next)
-  const selected = () => layout.destination.scheduled.selected()
+  const selected = layout.destination.scheduled.selected
   const setSelected = (id: string | undefined) => layout.destination.scheduled.setSelected(id)
-  const tasks = () => tasksOf(state)
+  // An async load decides whether its result is still wanted after it returns, so it reads the
+  // selection that is current then, not the one captured when it started.
+  const latestSelection = useRef(selected)
+  useEffect(() => {
+    latestSelection.current = selected
+  }, [selected])
+  const tasks = tasksOf(state)
 
   /** A task only stores its session, so the project name comes from that session's directory. */
-  const projects = useMemo(() => {
-    const sessions = context()?.data.session.list() ?? []
-    return new Map(sessions.map((session) => [session.id, session.location.directory] as const))
-  }, [])
+  const projects = new Map(
+    (context?.data.session.list() ?? []).map((session) => [session.id, session.location.directory] as const),
+  )
   const directoryOf = (task: ScheduleInfo) => (task.sessionID ? projects.get(task.sessionID) : undefined)
 
   /** The projects a task can run in: the known worktrees, with the current session's folder when it is not one yet. */
-  const projectOptions = useMemo(() => {
-    const options = (context()?.projects.unique() ?? []).map((project) => ({
-      directory: project.worktree,
-      name: project.name || getFilename(project.worktree),
-    }))
-    const current = context()?.data.session.list()[0]?.location.directory
-    if (current && !options.some((option) => option.directory === current))
-      options.unshift({
-        directory: current,
-        name: getFilename(current),
-      })
-    return options
-  }, [])
+  const knownProjects = (context?.projects.unique ?? []).map((project) => ({
+    directory: project.worktree,
+    name: project.name || getFilename(project.worktree),
+  }))
+  const currentDirectory = context?.data.session.list()[0]?.location.directory
+  const projectOptions =
+    currentDirectory && !knownProjects.some((option) => option.directory === currentDirectory)
+      ? [
+          {
+            directory: currentDirectory,
+            name: getFilename(currentDirectory),
+          },
+          ...knownProjects,
+        ]
+      : knownProjects
   const projectOf = (task: ScheduleInfo) => {
     const directory = directoryOf(task)
     if (!directory) return undefined
     return projectOptions.find((option) => option.directory === directory)?.name ?? getFilename(directory)
   }
   const load = async () => {
-    const client = api()
-    if (!client) return
+    if (!api) return
     dispatch({
       type: "load.started",
     })
     try {
       dispatch({
         type: "load.succeeded",
-        tasks: await client.experimental.schedule.list({}),
+        tasks: await api.experimental.schedule.list({}),
       })
     } catch (error) {
       dispatch({
@@ -154,15 +157,14 @@ export function createScheduled() {
       })
     }
   }
-  const [logs, setLogs] = createSignal<Logs>({
+  const [logs, setLogs] = useState<Logs>({
     status: "idle",
   })
 
   /** Every scheduled run leaves one assistant message in its backing session; that is the execution log. */
   const loadLogs = async (task: ScheduleInfo) => {
-    const client = api()
     const sessionID = task.sessionID
-    if (!client || !sessionID) {
+    if (!api || !sessionID) {
       setLogs({
         status: "ready",
         entries: [],
@@ -174,12 +176,12 @@ export function createScheduled() {
       status: "loading",
     })
     try {
-      const result = await client.message.list({
+      const result = await api.message.list({
         sessionID,
         order: "desc",
         limit: 30,
       })
-      if (selected() !== taskID) return
+      if (latestSelection.current !== taskID) return
       setLogs({
         status: "ready",
         entries: result.data.flatMap((message) => {
@@ -199,86 +201,73 @@ export function createScheduled() {
         }),
       })
     } catch {
-      if (selected() === taskID)
+      if (latestSelection.current === taskID)
         setLogs({
           status: "failed",
         })
     }
   }
-  useEffect(
-    on(
-      () => [selected(), state.status === "ready"] as const,
-      ([id, ready]) => {
-        if (!ready) return
-        const task = tasks().find((item) => item.id === id)
-        if (!task) {
-          setLogs({
-            status: "idle",
-          })
-          return
-        }
-        void loadLogs(task)
-      },
-    ),
-  )
-  useEffect(
-    on(
-      () => Boolean(api()),
-      (ready) => {
-        if (ready) void load()
-      },
-    ),
-  )
-  const visible = useMemo(() => {
-    const needle = query.trim().toLocaleLowerCase()
-    const current = filter()
-    return tasks()
-      .filter((task) => matches(task, current))
-      .filter((task) => {
-        if (!needle) return true
-        return `${task.name ?? ""}\n${promptOf(task)}`.toLocaleLowerCase().includes(needle)
+
+  // The open task's log follows the selection, once there is a list to find it in.
+  const listReady = tasksOf(state).length > 0 || state.status === "ready"
+  const selectedTask = selected === undefined ? undefined : tasks.find((item) => item.id === selected)
+  useEffect(() => {
+    if (!listReady) return
+    if (!selectedTask) {
+      setLogs({
+        status: "idle",
       })
-      .toSorted((a, b) => {
-        if (a.status !== b.status) return a.status === "active" ? -1 : b.status === "active" ? 1 : 0
-        return (a.nextDueAt ?? Infinity) - (b.nextDueAt ?? Infinity)
-      })
-  }, [query])
-  const counts = useMemo(
-    () =>
-      Object.fromEntries(SCHEDULED_FILTERS.map((key) => [key, tasks().filter((task) => matches(task, key)).length])),
-    [],
-  )
-  const current = useMemo(() => visible.find((task) => task.id === selected()), [visible])
-  const logEntries = () => {
-    const value = logs
-    return value.status === "ready" ? value.entries : undefined
+      return
+    }
+    void loadLogs(selectedTask)
+  }, [selected, listReady])
+  useEffect(() => {
+    if (api) void load()
+  }, [api])
+
+  // The rows the page shows: the current filter, then the search text, active first and due soonest first.
+  const needle = query.trim().toLocaleLowerCase()
+  const visible = tasks
+    .filter((task) => matches(task, filter))
+    .filter((task) => {
+      if (!needle) return true
+      return `${task.name ?? ""}\n${promptOf(task)}`.toLocaleLowerCase().includes(needle)
+    })
+    .toSorted((a, b) => {
+      if (a.status !== b.status) return a.status === "active" ? -1 : b.status === "active" ? 1 : 0
+      return (a.nextDueAt ?? Infinity) - (b.nextDueAt ?? Infinity)
+    })
+  const countOf = (key: ScheduledFilter) => tasks.filter((task) => matches(task, key)).length
+  const counts: Record<ScheduledFilter, number> = {
+    all: countOf("all"),
+    active: countOf("active"),
+    paused: countOf("paused"),
+    failed: countOf("failed"),
   }
-  useEffect(
-    on(
-      () => visible,
-      (items) => {
-        const id = selected()
-        if (id && items.some((task) => task.id === id)) return
-        setSelected(items[0]?.id)
-      },
-    ),
-  )
+  const current = visible.find((task) => task.id === selected)
+
+  // Keeping the selection inside the visible rows needs the row identities, not the array a
+  // render just built; a fresh array in the dependency list would re-run this every render.
+  const visibleKeys = visible.map((task) => task.id).join("\n")
+  useEffect(() => {
+    if (selected && visible.some((task) => task.id === selected)) return
+    setSelected(visible[0]?.id)
+  }, [visibleKeys, selected])
   const replace = (task: ScheduleInfo) =>
     dispatch({
       type: "task.upserted",
       task,
     })
   const setStatus = async (task: ScheduleInfo, action: "pause" | "resume") => {
-    const client = api()
-    if (!client || busy) return
+    if (!api || busy) return
     setBusy(task.id)
     try {
       const updated =
         action === "pause"
-          ? await client.experimental.schedule.pause({
+          ? await api.experimental.schedule.pause({
               scheduleID: task.id,
             })
-          : await client.experimental.schedule.resume({
+          : await api.experimental.schedule.resume({
               scheduleID: task.id,
             })
       replace(updated)
@@ -297,17 +286,16 @@ export function createScheduled() {
     }
   }
   const remove = async (task: ScheduleInfo) => {
-    const client = api()
-    if (!client || busy) return
+    if (!api || busy) return
     setBusy(task.id)
     try {
-      await client.experimental.schedule.delete({
+      await api.experimental.schedule.delete({
         scheduleID: task.id,
       })
 
       // The backing session only exists for this task, so it goes with it instead of staying archived forever.
       if (task.sessionID)
-        await client.session
+        await api.session
           .remove({
             sessionID: task.sessionID,
           })
@@ -316,7 +304,7 @@ export function createScheduled() {
         type: "task.removed",
         id: task.id,
       })
-      if (selected() === task.id) setSelected(undefined)
+      if (selected === task.id) setSelected(undefined)
     } catch (error) {
       showToast({
         variant: "error",
@@ -328,10 +316,9 @@ export function createScheduled() {
     }
   }
   const infer = async (prompt: string) => {
-    const client = api()
-    if (!client) return
+    if (!api) return
     try {
-      const generated = await client.experimental.generate.text({
+      const generated = await api.experimental.generate.text({
         prompt: schedulePrompt(prompt),
       })
       return parseSchedule(generated.text)
@@ -340,8 +327,7 @@ export function createScheduled() {
     }
   }
   const create = async (input: NewTaskInput) => {
-    const client = api()
-    if (!client) return false
+    if (!api) return false
     try {
       // Reading the prompt belongs to saving: the dialog only collected the cadence and the details the user
       // cares about, and everything else about the time comes from the prompt here. Hourly and custom already
@@ -350,7 +336,7 @@ export function createScheduled() {
       const inferred = timed ? await infer(input.prompt) : undefined
       const recurrence = mergeRecurrence(input.recurrence, inferred ? recurrenceOfCron(inferred.cron) : undefined)
       const tz = readTimeZone(inferred?.timezone) ?? input.tz
-      const session = await client.session.create({
+      const session = await api.session.create({
         location: {
           directory: input.directory,
         },
@@ -358,7 +344,7 @@ export function createScheduled() {
         permissions: input.permissions,
       })
       try {
-        const created = await client.experimental.schedule.create({
+        const created = await api.experimental.schedule.create({
           sessionID: session.id,
           name: input.name,
           prompt: input.prompt,
@@ -366,7 +352,7 @@ export function createScheduled() {
         })
 
         // New tasks start paused; the user enables one from the task list once it looks right.
-        const saved = await client.experimental.schedule
+        const saved = await api.experimental.schedule
           .pause({
             scheduleID: created.id,
           })
@@ -374,7 +360,7 @@ export function createScheduled() {
 
         // The task owns this session as its execution unit. Archiving keeps it out of conversations and tabs;
         // its assistant messages are the execution log shown in the task detail.
-        await client.session
+        await api.session
           .update({
             sessionID: session.id,
             archived: true,
@@ -390,7 +376,7 @@ export function createScheduled() {
         return true
       } catch (error) {
         // A task that never saved must not leave a visible empty session behind.
-        await client.session
+        await api.session
           .remove({
             sessionID: session.id,
           })
@@ -410,10 +396,7 @@ export function createScheduled() {
       return false
     }
   }
-  const error = useMemo(() => {
-    const current = state
-    return current.status === "error" ? current.message : undefined
-  }, [state])
+  const error = state.status === "error" ? state.message : undefined
   const openNew = () => {
     const directory = projectOptions[0]?.directory ?? ""
     void dialog.show(() => <NewScheduledTaskDialog projects={projectOptions} directory={directory} onCreate={create} />)
@@ -438,7 +421,7 @@ export function createScheduled() {
     counts,
     current,
     logs,
-    logEntries,
+    logEntries: logs.status === "ready" ? logs.entries : undefined,
     busy,
     error,
     query,

@@ -219,7 +219,7 @@ export function createActiveSessionRegion(input: {
     setResendPending(false)
 
     // An already undone message has its draft in the composer, so sending it again needs no second undo.
-    if (!input.session.data.revertMessageID() && !(await revert.undo())) return
+    if (!input.session.data.revertMessageID && !(await revert.undo())) return
     setResendPending(true)
   }
   const fork = useSessionFork()
@@ -241,11 +241,11 @@ export function createActiveSessionRegion(input: {
       recalled.add(event.data.assistantMessageID)
       if (
         !prompt.ready() ||
-        !prompt.current().every((part) => part.type === "text" && part.content.length === 0) ||
+        !prompt.current().every((part: { type: string; content?: string }) => part.type === "text" && part.content.length === 0) ||
         prompt.context.items().length > 0
       )
         return
-      const messages = input.session.history.messages()
+      const messages = input.session.history.messages
       const end = messages.findIndex((item) => item.id === event.data.assistantMessageID)
       for (let i = end - 1; i >= 0; i--) {
         const item = messages[i]
@@ -285,7 +285,7 @@ export function createActiveSessionRegion(input: {
     session: input.session,
     region: input.region,
     background: {
-      blocking: () => state.background.blocking().length > 0,
+      blocking: () => state.background.blocking.length > 0,
       move: state.background.move,
     },
     navigateMessageByOffset: input.timeline.actions.navigateMessage,
@@ -434,7 +434,7 @@ export function ActiveSessionComposerRegion(props: {
   // Subagents count while their session runs, or while their blocking call waits for its child session.
   const subagents = useMemo(
     () =>
-      props.model.region.state.background.subagents().map((task) => ({
+      props.model.region.state.background.subagents.map((task) => ({
         ...task,
         agent: task.agent ?? (task.sessionID ? data.session.get(task.sessionID)?.agent : undefined),
         key: task.id,
@@ -444,7 +444,7 @@ export function ActiveSessionComposerRegion(props: {
   )
   const shells = useMemo(
     () =>
-      props.model.region.state.background.tasks().flatMap((task) =>
+      props.model.region.state.background.tasks.flatMap((task) =>
         task.type === "shell"
           ? [
               {

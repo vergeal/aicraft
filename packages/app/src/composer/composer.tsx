@@ -36,9 +36,9 @@ export function Composer(props: {
     const preview = props.model.model.preview;
     if (preview) return preview.model;
     const selection = props.model.model.selection;
-    const model = selection.current();
+    const model = selection.current;
     if (model) return model.name;
-    const key = selection.key();
+    const key = selection.key;
     if (key) return language.t("dialog.model.unavailable", {
       model: key.modelID
     });
@@ -57,7 +57,7 @@ export function Composer(props: {
       {props.context && <div data-slot="composer-context" className="shrink-0">
           {props.context}
         </div>}
-      <ComposerEditor controller={props.model} borderUnderlay={props.borderUnderlay} readOnly={props.readOnly} className={props.class} modelControlsVisible={!props.model.model.loading || !!props.model.model.preview} attachKeybind={command.keybindParts("file.attach")} attachShortcut={command.keybind("file.attach")} exitShellKeybind={[formatKeybind("esc", language.t)]} suggestionBoundary={props.suggestionBoundary} modelControl={variant => <ComposerModelControl loading={props.model.model.loading} preview={!!props.model.model.preview} paid={props.model.model.paid} title={language.t("command.model.choose")} variantTitle={language.t("ui.promptInput.chooseVariant")} keybind={command.keybindParts("model.choose")} model={props.model.model.selection} label={modelLabel()} variant={variant} onClose={props.model.restoreFocus} onUnpaidClick={() => dialog.show(() => <DialogSelectModelUnpaid model={props.model.model.selection} />)} />} />
+      <ComposerEditor controller={props.model} borderUnderlay={props.borderUnderlay} readOnly={props.readOnly} class={props.class} modelControlsVisible={!props.model.model.loading || !!props.model.model.preview} attachKeybind={command.keybindParts("file.attach")} attachShortcut={command.keybind("file.attach")} exitShellKeybind={[formatKeybind("esc", language.t)]} suggestionBoundary={props.suggestionBoundary} modelControl={variant => <ComposerModelControl loading={props.model.model.loading} preview={!!props.model.model.preview} paid={props.model.model.paid} title={language.t("command.model.choose")} variantTitle={language.t("ui.promptInput.chooseVariant")} keybind={command.keybindParts("model.choose")} model={props.model.model.selection} label={modelLabel()} variant={variant} onClose={props.model.restoreFocus} onUnpaidClick={() => dialog.show(() => <DialogSelectModelUnpaid model={props.model.model.selection} />)} />} />
     </div>;
 }
 function ComposerModelControl(props: {

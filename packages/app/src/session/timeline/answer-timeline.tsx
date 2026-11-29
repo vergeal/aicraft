@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { snapshot } from "@aicraft/ui/state";
-import { JSX, useEffect } from "react"
+import { useEffect, useState, type ReactElement } from "react"
 import type { SessionMessageInfo } from "@aicraft/client/promise"
 import { Icon } from "@aicraft/ui/icon"
 import { ScrollView } from "@aicraft/ui/scroll-view"
@@ -50,9 +50,9 @@ const LEADING_PAGE_GAP = 150
 
 /** The conversation column: the session header, the answer area, and the composer's bottom lane. */
 export function AnswerTimeline(props: {
-  header: JSX.Element
+  header: ReactElement
   showHeader: boolean
-  activity: JSX.Element
+  activity: ReactElement
   messages: () => readonly SessionMessageInfo[]
   /** Inputs still queued behind the active turn, so a delivered-only wake can split its own block. */
   pendingInputIDs?: () => ReadonlySet<string> | undefined
@@ -90,8 +90,8 @@ export function AnswerTimeline(props: {
   const links = usePluginHost().links
   const attachment = usePluginAttachment()
   const data = useData()
-  const [visible, setVisible] = createSignal<HTMLDivElement>()
-  const [viewportElement, setViewportElement] = createSignal<HTMLDivElement>()
+  const [visible, setVisible] = useState<HTMLDivElement | undefined>(undefined)
+  const [viewportElement, setViewportElement] = useState<HTMLDivElement | undefined>(undefined)
   let viewport: HTMLDivElement | undefined
   // Where the reader stopped last time. Re-read on each activation: the cached view outlives its DOM node, so a value
   // captured at first mount would describe a session the reader has long since left.
@@ -105,30 +105,23 @@ export function AnswerTimeline(props: {
   // The activation gate: while a remembered mid-transcript row is being fetched and placed, the transcript rows stay
   // hidden (layout intact, so measurement works) and no host write is visible. The reader sees exactly one position
   // per activation: whichever place the attempt settles on when the gate lifts.
-  const [restorePending, setRestorePending] = createSignal(false)
+  const [restorePending, setRestorePending] = useState(false)
   // The anchor page request is in flight; the page's miss watchdog waits for this to clear.
-  const [restoreSeeking, setRestoreSeeking] = createSignal(false)
+  const [restoreSeeking, setRestoreSeeking] = useState(false)
   // Bumped on every content-height change while a restore still owes its placement: an offset the transcript cannot
   // reach yet is a not-yet, and the page re-measures with the growth instead of idling on the miss watchdog.
-  const [restoreTick, setRestoreTick] = createSignal(0)
+  const [restoreTick, setRestoreTick] = useState(0)
   // The landing is decided: no page-side placement attempt may write anymore, even if its watchdog fires late.
-  const [restoreSettled, setRestoreSettled] = createSignal(false)
+  const [restoreSettled, setRestoreSettled] = useState(false)
   // A short fade carries the rows back in, so the reveal does not read as a hard cut.
-  const [restoreReveal, setRestoreReveal] = createSignal(false)
+  const [restoreReveal, setRestoreReveal] = useState(false)
   let restorePlaced = false
   let restorePlacedAt = 0
   let lastRowsChange = 0
-  useEffect(
-    on(
-      () => props.messages().length,
-      () => {
-        lastRowsChange = performance.now()
-      },
-      {
-        defer: true,
-      },
-    ),
-  )
+  const messageCount = props.messages().length
+  useEffect(() => {
+    lastRowsChange = performance.now()
+  }, [messageCount])
   let restoreLocal = false
   let restoreLanding = false
   let revealTop = 0
@@ -520,10 +513,9 @@ export function AnswerTimeline(props: {
 
   // A session switch moves this cached view out of the document and back. Re-arm the landing here: the rows measure
   // again on the next activation, so the view must not keep the settled state it reached before leaving.
-  useEffect(
-    on(
-      () => props.active?.() !== false,
-      (isActive) => {
+  const isActive = props.active?.() !== false
+  // A session switch moves this cached view out of the document and back, which re-arms the landing below.
+  useEffect(() => {
         if (!isActive) return
 
         // Open the gate synchronously for a remembered mid-transcript row: the reinsertion must never paint a frame
@@ -574,12 +566,7 @@ export function AnswerTimeline(props: {
           props.onRestore?.()
           beginRestore(saved)
         })
-      },
-      {
-        defer: false,
-      },
-    ),
-  )
+  }, [isActive])
   useEffect(() => {
     props.setRevealMessage?.(reveal)
     props.setRevealPart?.(revealTarget)

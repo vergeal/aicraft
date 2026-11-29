@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { createStore, mutate, replace } from "@aicraft/ui/state";
+import { createStore, mutate, snapshot, type Store } from "@aicraft/ui/state";
 import { Accessor } from "@aicraft/ui/react";
 import type { ComposerQuoteAnchor } from "@aicraft/aix/gui";
 
@@ -11,6 +11,15 @@ import { createComposerQuoteSource } from "./quote-source";
 import { ComposerStore, DEFAULT_PROMPT, contextItemKey, type ContextItem, type Prompt, type PromptModel } from "./schema";
 export { DEFAULT_PROMPT } from "./schema";
 export type { AgentPart, ComposerStore, ContentPart, ContextItem, FileAttachmentPart, FileContextItem, ImageAttachmentPart, NoteComment, NoteContextItem, PathAttachmentPart, Prompt, PromptModel, QuoteComment, QuoteContextItem, SkillPart, SessionPart, TextPart } from "./schema";
+/** The setter the persisted composer store exposes: a path write, a partial write, or a function of the previous state. */
+type ComposerStateSetter = (
+  ...args:
+    | [key: string, value: unknown]
+    | [key: string, key: string, update: (value: never) => unknown]
+    | [update: (state: ComposerStore) => Partial<ComposerStore>]
+    | [value: Partial<ComposerStore>]
+) => void
+
 export type PromptScope = {
   draftID: string;
 } | {
@@ -26,7 +35,7 @@ export function isCommentItem(item: ContextItem | (ContextItem & {
 })) {
   return item.type === "note" || item.type === "quote" || !!item.comment?.trim();
 }
-function createComposerActions(setStore: SetStoreFunction<ComposerStore>) {
+function createComposerActions(store: Store<ComposerStore>, setStore: ComposerStateSetter) {
   return {
     set(prompt: Prompt, cursorPosition?: number) {
       ;
@@ -79,7 +88,7 @@ function initialComposerStore(initial?: InitialPrompt): ComposerStore {
 
 // Named because `capture` returns the value itself: declaration emit cannot serialize the inferred cyclic type.
 export interface ComposerStateValue {
-  readonly store: [Accessor<ComposerStore>, SetStoreFunction<ComposerStore>];
+  readonly store: [Accessor<ComposerStore>, ComposerStateSetter];
   readonly current: () => Prompt;
   readonly cursor: () => ComposerStore["cursor"];
   readonly model: {
@@ -116,34 +125,32 @@ export interface ComposerStateValue {
   readonly reset: () => void;
   readonly capture: () => ComposerStateValue;
 }
-function createComposerStateValue(store: ComposerStore, setStore: SetStoreFunction<ComposerStore>): ComposerStateValue {
-  const actions = createComposerActions(setStore);
+function createComposerStateValue(store: Store<ComposerStore>, setStore: ComposerStateSetter): ComposerStateValue {
+  const actions = createComposerActions(store, setStore);
   // The quote whose comment editor is open, by key; a request made before the composer shows waits for it.
   const quoteComment = createStore<{
     key?: string;
     anchor?: ComposerQuoteAnchor;
   }>({});
   const quoteSource = createComposerQuoteSource({
-    get: () => store.quoteSources,
-    set: (key, source) => mutate(store, d => {
-      d.quoteSources = sources => ({
-        ...sources,
-        [key]: source
-      });
-    })
+    get: () => snapshot(store).quoteSources,
+    set: (key, source) =>
+      mutate(store, (d) => {
+        d.quoteSources = { ...d.quoteSources, [key]: source }
+      })
   });
-  const retainQuoteSources = () => quoteSource.retain(store.context.items.map(item => item.key));
+  const retainQuoteSources = () => quoteSource.retain(snapshot(store).context.items.map(item => item.key));
   const clearRetry = () => {
-    if ((() => store.retry)() !== undefined) mutate(store, d => {
+    if ((() => snapshot(store).retry)() !== undefined) mutate(store, d => {
       d.retry = undefined;
     });
   };
   const value = {
-    store: [() => store, setStore] satisfies [Accessor<ComposerStore>, SetStoreFunction<ComposerStore>],
-    current: () => store.prompt,
-    cursor: () => store.cursor,
+    store: [() => snapshot(store), setStore] satisfies [Accessor<ComposerStore>, ComposerStateSetter],
+    current: () => snapshot(store).prompt,
+    cursor: () => snapshot(store).cursor,
     model: {
-      current: () => store.model,
+      current: () => snapshot(store).model,
       set: (model: PromptModel | undefined) => {
         mutate(store, d => {
           d.model = model;
@@ -152,9 +159,9 @@ function createComposerStateValue(store: ComposerStore, setStore: SetStoreFuncti
       }
     },
     mode: {
-      current: () => store.mode ?? "normal",
+      current: () => snapshot(store).mode ?? "normal",
       set: (mode: "normal" | "shell") => {
-        if ((() => store.mode === mode && store.retry === undefined)()) return;
+        if ((() => snapshot(store).mode === mode && snapshot(store).retry === undefined)()) return;
         mutate(store, d => {
           d.mode = mode;
           d.retry = undefined;
@@ -162,36 +169,33 @@ function createComposerStateValue(store: ComposerStore, setStore: SetStoreFuncti
       }
     },
     retry: {
-      current: () => store.retry,
+      current: () => snapshot(store).retry,
       set: (retry: NonNullable<ComposerStore["retry"]>) => mutate(store, d => {
         d.retry = retry;
       })
     },
     context: {
-      items: () => store.context.items,
+      items: () => snapshot(store).context.items,
       add(item: ContextItem) {
         const key = contextItemKey(item);
-        if (store.context.items.find(x => x.key === key)) return;
-        mutate(store, d => {
-          d.context.items = items => [...items, {
-            key,
-            ...item
-          }];
-        });
+        if (snapshot(store).context.items.find(x => x.key === key)) return;
+        mutate(store, (d) => {
+          d.context.items = [...d.context.items, { key, ...item }]
+        })
         clearRetry();
       },
       remove(key: string) {
-        mutate(store, d => {
-          d.context.items = items => items.filter(x => x.key !== key);
-        });
+        mutate(store, (d) => {
+          d.context.items = d.context.items.filter((x) => x.key !== key)
+        })
         retainQuoteSources();
         clearRetry();
       },
       /** Removes the file comment, note, or quote with this commentID. */
       removeComment(commentID: string) {
-        mutate(store, d => {
-          d.context.items = items => items.filter(item => item.commentID !== commentID);
-        });
+        mutate(store, (d) => {
+          d.context.items = d.context.items.filter((item) => item.commentID !== commentID)
+        })
         retainQuoteSources();
         clearRetry();
       },
@@ -200,12 +204,10 @@ function createComposerStateValue(store: ComposerStore, setStore: SetStoreFuncti
         readonly comment?: string;
         readonly preview?: string;
       }) {
-        mutate(store, d => {
-          d.context.items = item => {
+        mutate(store, (d) => {
+          d.context.items = d.context.items.map((item) => {
             // Preserve quote identity so an open comment editor does not remount.
-            if (item.type === "quote") return {
-              comment: next.comment
-            };
+            if (item.type === "quote") return { ...item, comment: next.comment }
             const value = item.type === "file" ? {
               ...item,
               ...next
@@ -217,8 +219,8 @@ function createComposerStateValue(store: ComposerStore, setStore: SetStoreFuncti
               ...value,
               key: contextItemKey(value)
             };
-          };
-        });
+          })
+        })
         clearRetry();
       },
       /** Replaces every item, as restoring a sent prompt replaces the whole draft. */
@@ -233,24 +235,21 @@ function createComposerStateValue(store: ComposerStore, setStore: SetStoreFuncti
         clearRetry();
       },
       replaceComments(items: ContextItem[]) {
-        mutate(store, d => {
-          d.context.items = current => [...current.filter(item => !isCommentItem(item)), ...items.map(item => ({
-            ...item,
-            key: contextItemKey(item)
-          }))];
-        });
+        mutate(store, (d) => {
+          d.context.items = [
+            ...d.context.items.filter((item) => !isCommentItem(item)),
+            ...items.map((item) => ({ ...item, key: contextItemKey(item) })),
+          ]
+        })
         retainQuoteSources();
         clearRetry();
       }
     },
     quoteComment: {
-      key: () => quoteComment.key,
-      anchor: () => quoteComment.anchor,
+      key: () => snapshot(quoteComment).key,
+      anchor: () => snapshot(quoteComment).anchor,
       set: (key?: string, anchor?: ComposerQuoteAnchor) => {
-        setQuoteComment({
-          key,
-          anchor: key ? anchor : undefined
-        });
+        quoteComment.setState({ key, anchor: key ? anchor : undefined })
         if (key && quoteSource.state.sources[key]) {
           quoteSource.pend(key);
           return;
@@ -266,7 +265,14 @@ function createComposerStateValue(store: ComposerStore, setStore: SetStoreFuncti
   return value;
 }
 function createPersistedComposer(target: ReturnType<typeof composerTarget>, initial?: InitialPrompt, platform?: Platform) {
-  const [store, setStore, _, ready] = persisted(target, ComposerStore, initialComposerStore(initial), platform);
+  const [persistedStore, setStore, _, ready] = persisted(
+    target,
+    ComposerStore,
+    initialComposerStore(initial),
+    platform,
+  )
+  // `persisted` widens its store to `object`; the schema is what says which fields it holds.
+  const store = persistedStore as Store<ComposerStore>
   return {
     ready,
     ...createComposerStateValue(store, setStore)
@@ -289,6 +295,23 @@ export function createComposerReady(session: Accessor<ComposerState>) {
 }
 export function createMemoryComposerState(initial?: InitialPrompt) {
   const store = createStore<ComposerStore>(initialComposerStore(initial));
+  // The in-memory composer has no persistence, so its setter applies the same shapes directly.
+  const setStore: ComposerStateSetter = (...args) =>
+    mutate(store, (draft) => {
+      const [first, second, third] = args
+      if (typeof first === "function") return Object.assign(draft, first(draft))
+      if (typeof second === "string") {
+        const target = (draft as unknown as Record<string, Record<string, unknown>>)[first as string]
+        const apply = third as ((value: unknown) => unknown) | unknown
+        target[second] = typeof apply === "function" ? (apply as (value: unknown) => unknown)(target[second]) : apply
+        return
+      }
+      if (typeof second !== "undefined") {
+        ;(draft as unknown as Record<string, unknown>)[first as string] = second
+        return
+      }
+      Object.assign(draft, first)
+    })
   const ready = Object.assign(() => true, {
     promise: Promise.resolve(true)
   });

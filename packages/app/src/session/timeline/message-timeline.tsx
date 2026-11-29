@@ -1,8 +1,7 @@
 /** @jsxImportSource react */
-import { createStore } from "@aicraft/ui/state";
 import { createPortal } from "react-dom"
 import { clsx } from "clsx"
-import { JSX, useEffect, useMemo } from "react"
+import { useEffect, useMemo, useState, type ReactElement } from "react"
 import { Accessor } from "@aicraft/ui/react";
 import { Predicate } from "effect"
 import { abort } from "@aicraft/util/abort"
@@ -99,16 +98,16 @@ type MessageTimelineProps = {
     target: () => string | undefined
     done: () => void
   }
-  search?: JSX.Element
+  search?: ReactElement
 }
 export function MessageTimeline(props: MessageTimelineProps) {
   const controller = useTimelineController({
     session: props.session,
     active: props.active !== false,
   })
-  const tail = props.follow.following() ? controller.data.projection.rows().at(-1) : undefined
+  const tail = props.follow.following() ? controller.data.projection.rows.at(-1) : undefined
   if (tail?._tag === "AssistantPart" && tail.group.type === "part") {
-    const message = controller.data.projection.messageByID().get(tail.group.ref.messageID)
+    const message = controller.data.projection.messageByID.get(tail.group.ref.messageID)
     if (message?.type === "assistant" && message.time.completed !== undefined) {
       const content = Timeline.resolveContent(message, tail.group.ref.partID)
 
@@ -145,20 +144,20 @@ function MessageTimelineView(
   const parentTitle = props.data.parentTitle
   const childTitle = props.data.childTitle
   const projection = props.data.projection
-  const sessionDirectory = useMemo(() => props.session.data.info()?.location.directory ?? sdk().directory, [])
+  const sessionDirectory = useMemo(() => props.session.data.info?.location.directory ?? sdk().directory, [])
   const project = useMemo(() => {
-    const session = props.session.data.info()
+    const session = props.session.data.info
     const projects = server.ctx.sync.data.project
     return session
       ? server.ctx.projects.forSession(session)
-      : projects.find((item) => containsDirectory(item.worktree, sessionDirectory))
+      : projects.find((item: { worktree: string }) => containsDirectory(item.worktree, sessionDirectory))
   }, [sessionDirectory])
   const workspaceSession = useMemo(() => isWorkspaceDirectory(project, sessionDirectory), [project, sessionDirectory])
   const headerProject = useMemo(() => {
-    const session = props.session.data.info()
+    const session = props.session.data.info
     if (!session) return
     return server.ctx.projects.forSession(session)
-  }, [])
+  }, [props.session.data.info])
   useSelectedEffect(project, props.active !== false, (project) => {
     const directory = project?.worktree
     if (!directory) return
@@ -170,37 +169,32 @@ function MessageTimelineView(
   })
   const turnPadding = () => "px-4 md:px-6"
   const showHeader = useMemo(
-    () => !props.hideHeader && (props.data.showHeader() || workspaceSession),
+    () => !props.hideHeader && (props.data.showHeader || workspaceSession),
     [workspaceSession],
   )
-  const [title, setTitle] = createStore({
+  const [title, setTitle] = useState({
     draft: "",
     editing: false,
     menuOpen: false,
     pendingRename: false,
   })
   let titleRef: HTMLInputElement | undefined
-  useEffect(
-    on(
-      props.data.sessionKey,
-      () =>
-        setTitle({
-          draft: "",
-          editing: false,
-          menuOpen: false,
-          pendingRename: false,
-        }),
-      {
-        defer: true,
-      },
-    ),
-  )
-  const openTitleEditor = () => {
-    if (!sessionID() || parentID()) return
+  const sessionKey = props.data.sessionKey
+  useEffect(() => {
     setTitle({
-      editing: true,
-      draft: titleLabel() ?? "",
+      draft: "",
+      editing: false,
+      menuOpen: false,
+      pendingRename: false,
     })
+  }, [sessionKey])
+  const openTitleEditor = () => {
+    if (sessionID === undefined || parentID) return
+    setTitle((current) => ({
+      ...current,
+      editing: true,
+      draft: titleLabel ?? "",
+    }))
     requestAnimationFrame(() => {
       if (!titleRef) return
       titleRef.focus()
@@ -208,12 +202,12 @@ function MessageTimelineView(
     })
   }
   const closeTitleEditor = () => {
-    if (props.pending.rename()) return
-    setTitle("editing", false)
+    if (props.pending.rename) return
+    setTitle((current) => ({ ...current, editing: false }))
   }
   const saveTitleEditor = async () => {
-    if (!title.editing || props.pending.rename()) return
-    if (await props.action.rename(title.draft)) setTitle("editing", false)
+    if (!title.editing || props.pending.rename) return
+    if (await props.action.rename(title.draft)) setTitle((current) => ({ ...current, editing: false }))
   }
   command.register(() =>
     props.active === false || props.hideHeader
@@ -224,7 +218,7 @@ function MessageTimelineView(
             category: language.t("command.category.session"),
             title: language.t("command.session.rename"),
             keybind: "ctrl+r",
-            disabled: !sessionID() || !!parentID() || title.editing,
+            disabled: sessionID === undefined || !!parentID || title.editing,
             skip: (event) => pluginScoped(event.target),
             onSelect: openTitleEditor,
           },
@@ -232,10 +226,9 @@ function MessageTimelineView(
             id: "session.delete",
             category: language.t("command.category.session"),
             title: language.t("command.session.delete"),
-            disabled: !sessionID() || !!parentID(),
+            disabled: sessionID === undefined || !!parentID,
             onSelect: () => {
-              const id = sessionID()
-              if (id) props.action.showDelete(id)
+              if (sessionID !== undefined) props.action.showDelete(sessionID)
             },
           },
         ],

@@ -315,7 +315,7 @@ export function useTimelineController(input: { session: TimelineSessionSource; a
       editToolPartsExpanded,
     },
     pending: {
-      rename: () => pending.rename,
+      rename: pending.rename,
     },
     action: {
       rename,

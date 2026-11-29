@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState, type ReactElement } from "react";
 
 import { applyRecipe } from "@/session/requests/store-recipe";
+import type { ComposerStateSetter } from "./editor/actions";
 import type { ModelSelection } from "@/providers/models/selection";
 import { STORY_MODEL, emptySessionDocument, pendingAndQueuedDocument } from "@aicraft/session-ui/storybook";
 import { Composer } from "./composer";
@@ -210,16 +211,36 @@ function ComposerStory(props: {
       end: 0
     }
   }];
+  // The story keeps its draft in React state, so its setter accepts the path and recipe forms the editor writes.
+  const setDraftPath = ((...args: unknown[]) => {
+    const [first, second, third] = args
+    setDraft((current) => {
+      if (typeof first === "function") return (first as (value: typeof current) => typeof current)(current)
+      if (typeof second === "string") {
+        const group = (current as unknown as Record<string, Record<string, unknown>>)[first as string]
+        const apply = third as unknown
+        return {
+          ...current,
+          [first as string]: {
+            ...group,
+            [second]: typeof apply === "function" ? (apply as (value: unknown) => unknown)(group[second]) : apply,
+          },
+        }
+      }
+      if (typeof second !== "undefined") return { ...current, [first as string]: second }
+      return { ...current, ...(first as object) }
+    })
+  }) as ComposerStateSetter
   const editor = createComposerEditor({
-    store: [draft, setDraft],
+    store: [draft, setDraftPath],
     commands: () => commands,
     context: () => context,
     searchContextFiles: (query, signal) => {
       if (!props.fileSearch) return [];
       return new Promise<ComposerSuggestion[]>(resolve => {
         returnFiles = () => resolve(query.includes("z") ? [] : storyFiles(query));
-        setFileSearch("pending", query);
-        signal?.addEventListener("abort", () => setFileSearch("pending", undefined), {
+        setFileSearch({ pending: query });
+        signal?.addEventListener("abort", () => setFileSearch({ pending: undefined }), {
           once: true
         });
       });
@@ -247,7 +268,7 @@ function ComposerStory(props: {
       })) : [])],
       add() {},
       capture: () => draft.context.items.some(item => item.key === "history-comment") ? "review" : undefined,
-      restore: metadata => setDraft("context", "items", metadata === "review" ? [{
+      restore: metadata => setDraftPath("context", "items", metadata === "review" ? [{
         type: "file",
         key: "history-comment",
         path: "src/composer.tsx",
@@ -272,7 +293,7 @@ function ComposerStory(props: {
           label: "review"
         }],
         current: () => "build",
-        onSelect: agent => setStory("activity", `Selected ${agent}`)
+        onSelect: agent => setStory((current) => ({ ...current, activity: `Selected ${agent}` }))
       },
       variant: {
         options: () => [{
@@ -286,7 +307,7 @@ function ComposerStory(props: {
           label: "high"
         }],
         current: () => story.variant,
-        onSelect: variant => setStory("variant", variant)
+        onSelect: variant => setStory((current) => ({ ...current, variant }))
       },
       submit: {
         stopping: () => !!props.stopping,
@@ -310,30 +331,31 @@ function ComposerStory(props: {
             text: value,
             sessionDirectory: "C:/repo"
           }) : undefined;
-          setDraft("prompt", [{
+          setDraftPath("prompt", [{
             type: "text",
             content: "",
             start: 0,
             end: 0
           }]);
-          setDraft("cursor", 0);
+          setDraftPath("cursor", 0);
           if (props.failure) {
-            setDraft("prompt", props.prompt ?? [{
+            setDraftPath("prompt", props.prompt ?? [{
               type: "text",
               content: "",
               start: 0,
               end: 0
             }]);
-            setStory("activity", "Submission failed; draft restored");
+            setStory((current) => ({ ...current, activity: "Submission failed; draft restored" }));
             return;
           }
-          setStory("activity", request ? JSON.stringify({
-            files: request.files,
-            agents: request.agents,
-            skills: request.skills
-          }) : `Submitted: ${value}`);
+          setStory((current) => ({
+            ...current,
+            activity: request
+              ? JSON.stringify({ files: request.files, agents: request.agents, skills: request.skills })
+              : `Submitted: ${value}`,
+          }));
         },
-        onStop: () => setStory("activity", props.continueOnStop ? "POST /interrupt · resume: true" : "Stop requested")
+        onStop: () => setStory((current) => ({ ...current, activity: props.continueOnStop ? "POST /interrupt · resume: true" : "Stop requested" }))
       }
     }
   });
@@ -360,28 +382,26 @@ function ComposerStory(props: {
   // in place and its own transitions play. The prompt is compared by value: the lab updates its args store in place.
   // One effect, so the prompt lands before the suggestions open on it: an empty draft opens them inline, typing the
   // trigger, so a change of either starts over from the state's prompt.
-  useEffect(on(() => [JSON.stringify(props.prompt ?? null), props.suggestions] as const, ([json, kind]) => {
-    const prompt: ComposerPersistedState["prompt"] = JSON.parse(json) ?? text("");
-    setDraft({
-      prompt,
-      cursor: promptLength(prompt)
-    });
-    suggest(kind);
-  }, {
-    defer: true
-  }));
-  useEffect(on(() => props.label, label => setStory("activity", label ?? "Ready"), {
-    defer: true
-  }));
+  const promptJSON = JSON.stringify(props.prompt ?? null)
+  const suggestionKind = props.suggestions
+  useEffect(() => {
+    const prompt: ComposerPersistedState["prompt"] = JSON.parse(promptJSON) ?? text("")
+    setDraftPath({ prompt, cursor: promptLength(prompt) })
+    suggest(suggestionKind)
+  }, [promptJSON, suggestionKind])
+  const label = props.label
+  useEffect(() => {
+    setStory((current) => ({ ...current, activity: label ?? "Ready" }))
+  }, [label])
   return <div className="mx-auto flex min-h-80 w-full max-w-200 flex-col justify-end gap-3 rounded-xl bg-v2-background-bg-deep p-6" style={{
-    "min-height": props.manyHistory ? "512px" : undefined
+    minHeight: props.manyHistory ? "512px" : undefined
   }}>
       <output className="text-12-regular text-text-weak" aria-live="polite">
         {story.activity}
       </output>
       <Composer model={model} borderUnderlay suggestionBoundary={props.suggestionBoundary} />
       {props.fileSearch && <button type="button" className="self-start text-12-regular text-text-weak" disabled={!fileSearch.pending} onMouseDown={event => event.preventDefault()} onClick={() => {
-      setFileSearch("pending", undefined);
+      setFileSearch({ pending: undefined });
       returnFiles?.();
     }}>
           {fileSearch.pending === undefined ? "No file search pending" : `Return files for ${fileSearch.pending}`}
@@ -568,7 +588,13 @@ export const SlowFileSearch = {
 function ConstrainedCommandSuggestionsStory() {
   let boundary: HTMLDivElement | undefined;
   return <div className="mx-auto w-full max-w-200">
-      <div ref={boundary} data-slot="composer-suggestion-boundary-story" className="h-60" />
+      <div
+        ref={(element) => {
+          boundary = element ?? undefined
+        }}
+        data-slot="composer-suggestion-boundary-story"
+        className="h-60"
+      />
       <ComposerStory suggestions="command" manySuggestions suggestionBoundary={() => boundary} />
     </div>;
 }
@@ -731,8 +757,8 @@ function PendingInboxDemo() {
     setStore((current) => applyRecipe(current, recipe));
   return <DemoFrame title="Active pending-inbox hydration" description="Toggle hydration to simulate the active Session loading durable pending inbox rows with its messages.">
       <div className="flex flex-col gap-3">
-        <button type="button" className="self-start rounded-md bg-background-base px-3 py-2 text-13-medium text-text-strong" onClick={() => mutate(store, d => {
-        d.hydrated = value => !value;
+        <button type="button" className="self-start rounded-md bg-background-base px-3 py-2 text-13-medium text-text-strong" onClick={() => mutate((d) => {
+        d.hydrated = !d.hydrated;
       })}>
           {store.hydrated ? "Clear pending data" : "Hydrate pending data"}
         </button>
@@ -758,17 +784,17 @@ function ServerStatusDemo() {
   return <DemoFrame title="Server-owned execution status" description="Submitting does not force running or idle. Only the simulated execution event changes status.">
       <div className="flex flex-col gap-3">
         <div className="flex gap-2">
-          <button type="button" className="rounded-md bg-background-base px-3 py-2 text-13-medium text-text-strong" onClick={() => mutate(store, d => {
+          <button type="button" className="rounded-md bg-background-base px-3 py-2 text-13-medium text-text-strong" onClick={() => mutate((d) => {
           d.activity = "Prompt admitted; status unchanged";
         })}>
             Admit prompt
           </button>
           <button type="button" className="rounded-md bg-background-base px-3 py-2 text-13-medium text-text-strong" onClick={() => {
-          mutate(store, d => {
-            d.running = value => !value;
+          mutate((d) => {
+            d.running = !d.running;
           });
-          mutate(store, d => {
-            d.activity = store.running ? "execution.started" : "execution.succeeded";
+          mutate((d) => {
+            d.activity = d.running ? "execution.started" : "execution.succeeded";
           });
         }}>
             Toggle execution event
@@ -780,9 +806,11 @@ function ServerStatusDemo() {
     </DemoFrame>;
 }
 function SelectionPrecedenceDemo() {
-  const store = createStore({
-    durable: true
+  const [store, setStore] = useState({
+    durable: true,
   });
+  const mutate = (recipe: (draft: typeof store) => void) =>
+    setStore((current) => applyRecipe(current, recipe));
   const selection = useMemo(() => resolveSessionComposerSelection(store.durable ? {
     agent: "build",
     model: {
@@ -808,8 +836,8 @@ function SelectionPrecedenceDemo() {
             {selection.model ? `${selection.model?.providerID}/${selection.model?.modelID}` : "Unavailable"}
           </strong>
         </div>
-        <button type="button" className="self-start rounded-md bg-background-base px-3 py-2 text-13-medium text-text-strong" onClick={() => mutate(store, d => {
-        d.durable = value => !value;
+        <button type="button" className="self-start rounded-md bg-background-base px-3 py-2 text-13-medium text-text-strong" onClick={() => mutate((d) => {
+        d.durable = !d.durable;
       })}>
           {store.durable ? "Remove durable Session state" : "Restore durable Session state"}
         </button>

@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { useMemo } from "react";
-import { createStore } from "@aicraft/ui/react";
-import { mutate } from "@aicraft/ui/state"
+import { createStore, mutate } from "@aicraft/ui/state"
+import { liveStore } from "@/runtime/persistence/live-store";
 import fuzzysort from "fuzzysort";
 import type { AlertOptions, ConfirmOptions, PromptOptions, SelectOptions } from "@aicraft/aix/gui";
 import { Button } from "@aicraft/ui/button";
@@ -44,10 +44,12 @@ export function PluginPromptDialog(props: {
   done: (value: string | undefined) => void;
 }) {
   const language = useLanguage();
-  const store = createStore({
-    value: props.options.value ?? "",
-    selected: false
-  });
+  const store = liveStore(
+    createStore({
+      value: props.options.value ?? "",
+      selected: false,
+    }),
+  );
   return <Dialog fit>
       <DialogHeader hideClose>
         <DialogTitleGroup title={props.options.title} description={props.options.description} />
@@ -87,9 +89,11 @@ export function PluginSelectDialog<T>(props: {
   done: (value: T | undefined) => void;
 }) {
   const language = useLanguage();
-  const store = createStore({
-    query: ""
-  });
+  const store = liveStore(
+    createStore({
+      query: "",
+    }),
+  );
   const rows = useMemo(() => props.options.options.map((option, index) => ({
     key: String(index),
     option,

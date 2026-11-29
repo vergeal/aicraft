@@ -896,7 +896,7 @@ export function InboxSessionList(props: {
         data-slot="sidebar-inbox"
         aria-busy={props.loading}
         className="flex min-h-0 flex-1 flex-col"
-        onFocusIn={(event: React.FocusEvent<HTMLDivElement>) => {
+        onFocus={(event: React.FocusEvent<HTMLDivElement>) => {
           if (!(event.target instanceof Element)) return
           const row = event.target.closest<HTMLButtonElement>('[data-slot="sidebar-inbox-item"]')
           if (row) setNavigation("focused", row.id)

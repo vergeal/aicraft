@@ -1,4 +1,5 @@
 /** @jsxImportSource react */
+import { useRef, useState } from "react"
 import { Icon } from "@aicraft/ui/icon"
 import type { IconName } from "@aicraft/ui/icons/catalog"
 import { Keybind } from "@aicraft/ui/keybind"
@@ -50,12 +51,12 @@ export function DestinationToggle(props: {
 }) {
   const language = useLanguage()
   const command = useCommand()
-  const [focus, setFocus] = createSignal(0)
-  let row: HTMLDivElement | undefined
+  const [focus, setFocus] = useState(0)
+  const row = useRef<HTMLDivElement | null>(null)
   const move = (index: number, direction: -1 | 1) => {
     const next = (index + direction + DESTINATIONS.length) % DESTINATIONS.length
     setFocus(next)
-    row?.querySelectorAll<HTMLButtonElement>("button")[next]?.focus()
+    row.current?.querySelectorAll<HTMLButtonElement>("button")[next]?.focus()
   }
   return (
     <div
@@ -84,18 +85,18 @@ export function DestinationToggle(props: {
             data-state={props.pressed(item.id) ? "pressed" : undefined}
             aria-pressed={props.pressed(item.id)}
             aria-label={language.t(item.labelKey)}
-            tabIndex={focus === index() ? 0 : -1}
+            tabIndex={focus === index ? 0 : -1}
             className="relative flex h-7 min-w-0 flex-1 items-center justify-center rounded-[6px] text-v2-icon-icon-muted hover:bg-v2-overlay-simple-overlay-hover hover:text-v2-text-text-base data-[state=pressed]:text-v2-text-text-base"
             onClick={() => props.onSelect(item.id)}
-            onFocus={() => setFocus(index())}
+            onFocus={() => setFocus(index)}
             onKeyDown={(event) => {
               if (event.key === "ArrowRight") {
                 event.preventDefault()
-                move(index(), 1)
+                move(index, 1)
               }
               if (event.key === "ArrowLeft") {
                 event.preventDefault()
-                move(index(), -1)
+                move(index, -1)
               }
             }}
           >

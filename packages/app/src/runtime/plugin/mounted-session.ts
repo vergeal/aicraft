@@ -310,26 +310,21 @@ export function createMountedSession(session: SessionModel) {
   }, [identity.id, identity.directory, identity.tab])
 
   // The session's declared stores start loading now, before its regions read them.
-  useEffect(on(mounted, (view) => attachment.preload(view)))
+  useEffect(() => {
+    void attachment.preload(mounted)
+  }, [mounted, attachment])
   // Publish both after render, with the original session-mount timing. Renders receive their own screen directly;
   // only global observers need this attachment. One batch prevents exposing a view on another screen.
-  useEffect(
-    () =>
-      (() => {
-        useEffect(() => {
-          return attachment.screen(screen)
-        }, [])
-        useEffect(() => {
-          return attachment.mount(mounted)
-        }, [])
-      })(),
-    [],
-  )
+  useEffect(() => attachment.screen(() => screen), [attachment, screen])
+  useEffect(() => attachment.mount(() => mounted), [attachment, mounted])
   return {
     screen,
     view: mounted,
-    bindBackground: (tasks: Accessor<readonly BackgroundTask[]>) => setBackground(() => tasks),
-    bindPrompt: (value: { quotable: Accessor<boolean>; focus: () => void; focused: () => boolean }) =>
-      setPrompt(() => value),
+    bindBackground: (tasks: Accessor<readonly BackgroundTask[]>) => {
+      background.current = tasks
+    },
+    bindPrompt: (value: { quotable: Accessor<boolean>; focus: () => void; focused: () => boolean }) => {
+      prompt.current = value
+    },
   }
 }

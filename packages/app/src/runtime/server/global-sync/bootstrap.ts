@@ -1,3 +1,4 @@
+import type { SetStoreFunction } from "@/runtime/persistence/set-store"
 /** @jsxImportSource react */
 import type { Config, Path } from "@/runtime/server/types"
 import type { LocationGetInput, LocationGetOutput, ProjectListOutput } from "@aicraft/client/promise"

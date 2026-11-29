@@ -23,6 +23,7 @@ const modules = {
   "@aicraft/client/react": () => import("@aicraft/client/react"),
   "react": () => import("react"),
   "react-dom": () => import("react-dom"),
+  "react-dom/client": () => import("react-dom/client"),
   "react/jsx-runtime": () => import("react/jsx-runtime"),
 } satisfies Record<PluginModule, () => Promise<object>>
 

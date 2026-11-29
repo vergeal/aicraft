@@ -1,10 +1,11 @@
 /** @jsxImportSource react */
 import { JSX, useEffect } from "react";
 import { ParentProps } from "@aicraft/ui/react";
-import { mutate } from "@aicraft/ui/state"
-import { createStore } from "@aicraft/ui/react";
+import { createStore, mutate } from "@aicraft/ui/state"
+import { liveStore } from "@/runtime/persistence/live-store";
 import { Button } from "@aicraft/ui/button";
 import { useLanguage } from "@/runtime/i18n/language";
+import { DrawerContext } from "@aicraft/aix/gui/host"
 import { MobileDrawer, MobileDrawerClose, MobileDrawerContent, MobileDrawerLabel } from "./mobile-drawer";
 type DrawerView = {
   title: string;
@@ -19,40 +20,45 @@ export function MobilePanelDrawer(props: ParentProps<{
   onContentPresentChange?: (present: boolean) => void;
   initialFocus?: () => HTMLElement | undefined;
   returnFocus?: () => HTMLElement | undefined;
-  onFinalFocus?: (event: Event) => void;
 }>) {
   const language = useLanguage();
-  const store = createStore<{
+  const storeRef = createStore<{
     view?: DrawerView;
   }>({});
-  useEffect(on(() => props.open, open => {
-    if (open) mutate(store, d => {
+  const store = liveStore(storeRef);
+  useEffect(() => {
+    if (props.open) mutate(storeRef, (d) => {
       d.view = undefined;
     });
-  }));
+  }, [props.open]);
   const navigation = {
     close: () => props.onOpenChange(false),
-    open: (view: DrawerView) => mutate(store, d => {
-      d.view = view;
-    }),
+    open: (view: DrawerView) =>
+      mutate(storeRef, (d) => {
+        d.view = view;
+      }),
     back: () => {
-      const trigger = store.view?.trigger;
-      mutate(store, d => {
+      const trigger = storeRef.getState().view?.trigger;
+      mutate(storeRef, (d) => {
         d.view = undefined;
       });
       trigger?.focus();
     }
   };
   return <DrawerContext.Provider value={navigation}>
-      <MobileDrawer open={props.open} onOpenChange={props.onOpenChange} onContentPresentChange={props.onContentPresentChange} initialFocus={props.initialFocus} returnFocus={props.returnFocus} onFinalFocus={props.onFinalFocus}
-    // Menu focus handoff must not dismiss the drawer during its opening transition.
-    closeOnOutsideFocus={false}>
+      <MobileDrawer
+        open={props.open}
+        onOpenChange={props.onOpenChange}
+        onContentPresentChange={props.onContentPresentChange}
+        initialFocus={props.initialFocus}
+        returnFocus={props.returnFocus}
+      >
         <MobileDrawerContent>
           <div data-slot="mobile-panel" data-corvu-no-drag>
             {!props.hideHeader ? <div data-slot="mobile-panel-header">
                 <MobileDrawerLabel>{store.view?.title ?? props.title}</MobileDrawerLabel>
-                <MobileDrawerClose as={Button} variant="ghost" data-slot="mobile-panel-close" aria-label={language.t("common.close")}>
-                  {language.t("common.close")}
+                <MobileDrawerClose data-slot="mobile-panel-close" aria-label={language.t("common.close")}>
+                  <Button variant="ghost">{language.t("common.close")}</Button>
                 </MobileDrawerClose>
               </div> : <MobileDrawerLabel className="sr-only">{store.view?.title ?? props.title}</MobileDrawerLabel>}
             <div data-slot="mobile-panel-content">

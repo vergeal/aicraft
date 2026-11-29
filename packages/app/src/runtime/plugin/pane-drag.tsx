@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { createPortal } from "react-dom"
 import { clsx } from "clsx"
-import { useEffect, useMemo } from "react"
+import { useEffect, useState } from "react"
 import { Accessor } from "@aicraft/ui/react"
 import { SESSION_PANES, type SessionPane } from "@/shell/state/session-tabs"
 import {
@@ -30,9 +30,9 @@ export function createPaneDrag(input: {
   shown: (pane: SessionPane) => boolean
   drop: (key: string, target: PaneDropTarget) => void
 }) {
-  const [paneDrag, setPaneDrag] = createSignal<PaneDragState>(INITIAL_PANE_DRAG_STATE)
-  const dragging = useMemo(() => selectDraggingKey(paneDrag), [paneDrag])
-  const layer = useMemo(() => selectDragLayer(paneDrag), [paneDrag])
+  const [paneDrag, setPaneDrag] = useState<PaneDragState>(INITIAL_PANE_DRAG_STATE)
+  const dragging = selectDraggingKey(paneDrag)
+  const layer = selectDragLayer(paneDrag)
   let clearSuppression: (() => void) | undefined
   const hit = (x: number, y: number, key: string): PaneDropTarget | undefined => {
     const inside = (rect: DOMRect) =>
@@ -203,18 +203,12 @@ export function createPaneDrag(input: {
     }
     input.drop(effect.key, effect.target)
   }
-  useEffect(
-    on(
-      input.identity,
-      () =>
-        void dispatch({
-          type: "session.changed",
-        }),
-      {
-        defer: true,
-      },
-    ),
-  )
+  const identity = input.identity()
+  useEffect(() => {
+    void dispatch({
+      type: "session.changed",
+    })
+  }, [identity])
   useEffect(() => {
     return () =>
       void dispatch({

@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test"
+import { createElement } from "react"
 import type { MountedSession, Panel, PanelProps, PanelTab, SessionRef, SessionScreen } from "@aicraft/aix/gui"
 import { CLOSED_TABS_LIMIT, closedEntry, createClosedTabs } from "./closed-tabs"
 
@@ -16,7 +17,7 @@ const panel = (fields: Partial<Panel>): Panel => ({
   id: "main",
   region: "side",
   list: () => [],
-  render: () => null,
+  render: () => createElement("span"),
   ...fields,
 })
 

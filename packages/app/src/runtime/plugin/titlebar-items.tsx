@@ -18,9 +18,14 @@ export function useTitlebarItems() {
   }
 }
 export function TitlebarItems(props: { items: ReturnType<typeof useTitlebarItems>; vertical?: boolean }) {
-  return props.items
-    .ids()
-    .map((id) => props.items.item(id) && <TitlebarItemButton item={props.items.item(id)} vertical={props.vertical} />)
+  return (
+    <>
+      {props.items.ids.map((id) => {
+        const entry = props.items.item(id)
+        return entry ? <TitlebarItemButton key={id} item={entry} vertical={props.vertical} /> : null
+      })}
+    </>
+  )
 }
 function TitlebarItemButton(props: { item: TitlebarItem; vertical?: boolean }) {
   const label = () => (

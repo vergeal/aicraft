@@ -41,7 +41,7 @@ const Inventories = Schema.Record(
     }),
   ),
 )
-const ServersContext = createContext<ReturnType<typeof createPluginServers>>()
+const ServersContext = createContext<ReturnType<typeof createPluginServers> | undefined>(undefined)
 export function usePluginServers() {
   const value = useContext(ServersContext)
   if (!value) throw new Error("Plugin servers are unavailable")
@@ -74,7 +74,7 @@ function createPluginServers() {
   // Startup waits once for every source to report or for its main entry to fail; one that reloads later does not hide
   // the app again.
   useEffect(() => {
-    if (host.ready() && sources.every((item) => item.value.ready || host.mainFailed(item.plugin)))
+    if (host.ready && sources.every((item) => item.value.ready || host.mainFailed(item.plugin)))
       host.gate({
         type: "sources.settled",
       })
@@ -95,7 +95,7 @@ function createPluginServers() {
           listed: entry.listed,
         })),
       }
-      if (JSON.stringify(known[item.plugin]) !== JSON.stringify(inventory)) setKnown(item.plugin, reconcile(inventory))
+      if (JSON.stringify(known[item.plugin]) !== JSON.stringify(inventory)) setKnown(item.plugin, inventory)
     }
   }, [available])
   const entries = useMemo(() => {
@@ -168,8 +168,15 @@ function createPluginServers() {
   }
 }
 function connection(initial: PluginServer) {
-  const [current, setCurrent] = createSignal(initial)
-  const [machine, setMachine] = createSignal(createPluginServerState(snapshot(initial.entry)))
+  // A server connection is data-layer state: handlers read it, nothing renders it directly.
+  let current = initial
+  const setCurrent = (next: PluginServer) => {
+    current = next
+  }
+  let machine = createPluginServerState(snapshot(initial.entry))
+  const setMachine = (next: typeof machine) => {
+    machine = next
+  }
   const entry = () => current.entry
   let timer: ReturnType<typeof setTimeout> | undefined
   const dispatch = (event: PluginServerEvent) => {
@@ -194,7 +201,7 @@ function connection(initial: PluginServer) {
           attempt: effect.attempt,
           ready,
         })
-      void Promise.try(() => entry.connect?.() ?? false).then(settled, () => settled(false))
+      void Promise.try(() => current.entry.connect?.() ?? false).then(settled, () => settled(false))
     })
   }
   const value: ServerConnection.Plugin = {

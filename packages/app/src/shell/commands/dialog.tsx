@@ -65,7 +65,7 @@ export function CommandPaletteView(props: {
     sources: props.sources,
     open: sessionOpen
   });
-  const empty = () => search.loading() ? <CommandPaletteState icon={<Loader className="size-4" />} text={language.t("common.loading")} /> : search.failed() ? <CommandPaletteState icon={<Icon name="circle-ban-sign" className="size-4 text-v2-state-fg-danger" />} text={language.t("common.requestFailed")} /> : <CommandPaletteState icon={<Icon name="magnifying-glass" className="size-4" />} text={language.t("palette.empty")} />;
+  const empty = () => search.loading ? <CommandPaletteState icon={<Loader className="size-4" />} text={language.t("common.loading")} /> : search.failed() ? <CommandPaletteState icon={<Icon name="circle-ban-sign" className="size-4 text-v2-state-fg-danger" />} text={language.t("common.requestFailed")} /> : <CommandPaletteState icon={<Icon name="magnifying-glass" className="size-4" />} text={language.t("palette.empty")} />;
   return <Dialog className="command-palette command-palette-compact" size="normal" fit>
       <div className="sr-only">
         <DialogTitle>{props.placeholder}</DialogTitle>
@@ -73,7 +73,7 @@ export function CommandPaletteView(props: {
       <DialogBody className="command-palette-body" flush>
         <SearchList query={store.query} onQuery={(query) => mutate(store, (d) => {
         d.query = query;
-      })} placeholder={props.placeholder} items={search.items()} key={(entry) => entry.id} section={groupKey} header={(entry) => (entry.category ? <>{entry.category}</> : null)} empty={empty()} onActive={props.highlight} onSelect={props.select} onClose={props.close}>
+      })} placeholder={props.placeholder} items={search.items} key={(entry) => entry.id} section={groupKey} header={(entry) => (entry.category ? <>{entry.category}</> : null)} empty={empty()} onActive={props.highlight} onSelect={props.select} onClose={props.close}>
           {(item, row) => <PaletteRow row={row} item={item()} language={language} sessionOpen={sessionOpen(item())} />}
         </SearchList>
       </DialogBody>
@@ -133,23 +133,31 @@ function PaletteSessionRow(props: {
           insetInlineStart: "-6px"
         }} />}
           {/* A busy session shows its activity ring instead of the unread dot, as session tabs do. */}
-          <SessionTabAvatarView project={props.item.project} directory={props.directory} unread={status.unread() && !status.loading()} />
+          <SessionTabAvatarView project={props.item.project} directory={props.directory} unread={status.unread && !status.loading} />
         </div>
         <div className="command-palette-row-text">
-          <span className="command-palette-title palette-menu-title" dir="auto" className={clsx({
-          "opacity-70": !!props.item.archived
-        })}>
+          <span
+            className={clsx("command-palette-title palette-menu-title", {
+              "opacity-70": !!props.item.archived,
+            })}
+            dir="auto"
+          >
             <SearchHighlight text={props.item.title} />
           </span>
-          {props.item.description && <span className="command-palette-description" dir="auto" className={clsx({
-          "opacity-70": !!props.item.archived
-        })}>
+          {props.item.description && (
+            <span
+              className={clsx("command-palette-description", {
+                "opacity-70": !!props.item.archived,
+              })}
+              dir="auto"
+            >
               <SearchHighlight text={props.item.description} />
-            </span>}
+            </span>
+          )}
         </div>
       </div>
       {/* The project avatar stays put; a working session shows its activity ring where its age would be. */}
-      {status.loading() ? <span className="command-palette-meta">
+      {status.loading ? <span className="command-palette-meta">
           <span className="sr-only">{props.language.t("session.timeline.working")}</span>
           <ActivityRing />
         </span> : props.item.updated && <span className="command-palette-meta">

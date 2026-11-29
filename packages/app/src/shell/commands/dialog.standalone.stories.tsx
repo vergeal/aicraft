@@ -1,4 +1,5 @@
 /** @jsxImportSource react */
+import { useEffect } from "react"
 import { Button } from "@aicraft/ui/button"
 import { useDialog } from "@aicraft/ui/context/dialog"
 import {
@@ -187,7 +188,9 @@ function CommandPaletteStory(props: { query?: string }) {
       )
     })
   }
-  onMount(open)
+  useEffect(() => {
+    open()
+  }, [])
   return (
     <Button variant="neutral" onClick={open}>
       Open command palette

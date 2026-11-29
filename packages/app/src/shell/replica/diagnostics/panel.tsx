@@ -1,6 +1,8 @@
 /** @jsxImportSource react */
 import { useEffect, useMemo } from "react"
-import { createStore } from "@aicraft/ui/react"
+import { createStore } from "@aicraft/ui/state"
+import { liveStore } from "@/runtime/persistence/live-store"
+import { createSetStore } from "@/runtime/persistence/set-store"
 import { SegmentedControl, SegmentedControlItem } from "@aicraft/ui/segmented-control"
 import { diagnostics, summarize, type Finding, type FindingSeverity } from "@aicraft/diagnostics"
 import { useLanguage } from "@/runtime/i18n/language"
@@ -41,13 +43,15 @@ function leafKind(kind: string) {
 }
 export function DiagnosticsTimeline(props: { open: boolean }) {
   const language = useLanguage()
-  const [view, setView] = createStore({
+  const viewStore = createStore({
     timeline: [] as Finding[],
     generatedAt: "",
     seconds: diagnostics.size().seconds,
     filter: "all" as SeverityFilter,
     marked: false,
   })
+  const view = liveStore(viewStore)
+  const setView = createSetStore(viewStore)
   let refreshedAt = 0
   let timer: ReturnType<typeof setTimeout> | undefined
   const refresh = () => {
@@ -63,14 +67,9 @@ export function DiagnosticsTimeline(props: { open: boolean }) {
 
   // Opening the panel is the only thing that starts the clock: the first frame after it opens already shows
   // evidence instead of an empty list that fills a second later.
-  useEffect(
-    on(
-      () => props.open,
-      (open) => {
-        if (open) refresh()
-      },
-    ),
-  )
+  useEffect(() => {
+    if (props.open) refresh()
+  }, [props.open])
 
   // `metrics` publishes every frame report (~250ms), which is too often for a summary over thousands of
   // events, so the listener only marks the second as spent and skips the rest.
@@ -127,10 +126,18 @@ export function DiagnosticsTimeline(props: { open: boolean }) {
         }}
         aria-label={language.t("perf.monitor.filter.label")}
       >
-        <SegmentedControlItem value="all">{language.t("perf.monitor.filter.all")}</SegmentedControlItem>
-        <SegmentedControlItem value="error">{language.t("perf.monitor.filter.error")}</SegmentedControlItem>
-        <SegmentedControlItem value="warn">{language.t("perf.monitor.filter.warn")}</SegmentedControlItem>
-        <SegmentedControlItem value="info">{language.t("perf.monitor.filter.info")}</SegmentedControlItem>
+        <SegmentedControlItem value="all">
+          <>{language.t("perf.monitor.filter.all")}</>
+        </SegmentedControlItem>
+        <SegmentedControlItem value="error">
+          <>{language.t("perf.monitor.filter.error")}</>
+        </SegmentedControlItem>
+        <SegmentedControlItem value="warn">
+          <>{language.t("perf.monitor.filter.warn")}</>
+        </SegmentedControlItem>
+        <SegmentedControlItem value="info">
+          <>{language.t("perf.monitor.filter.info")}</>
+        </SegmentedControlItem>
       </SegmentedControl>
 
       {visible.length > 0 ? (
@@ -144,7 +151,7 @@ export function DiagnosticsTimeline(props: { open: boolean }) {
                   aria-hidden="true"
                   className="size-1.5 shrink-0 rounded-full"
                   style={{
-                    "background-color": SEVERITY_COLOR[finding.severity],
+                    backgroundColor: SEVERITY_COLOR[finding.severity],
                   }}
                 />
                 <span className="w-10 shrink-0 text-[11px] leading-5 tabular-nums text-[var(--v2-text-text-faint)]">
@@ -205,9 +212,15 @@ export function DiagnosticsDepth(props: { value: DiagnosisDepth; onChange: (valu
         onChange={change}
         aria-label={language.t("perf.monitor.depth.label")}
       >
-        <SegmentedControlItem value="hot">{language.t("perf.monitor.depth.hot")}</SegmentedControlItem>
-        <SegmentedControlItem value="warm">{language.t("perf.monitor.depth.warm")}</SegmentedControlItem>
-        <SegmentedControlItem value="cold">{language.t("perf.monitor.depth.cold")}</SegmentedControlItem>
+        <SegmentedControlItem value="hot">
+          <>{language.t("perf.monitor.depth.hot")}</>
+        </SegmentedControlItem>
+        <SegmentedControlItem value="warm">
+          <>{language.t("perf.monitor.depth.warm")}</>
+        </SegmentedControlItem>
+        <SegmentedControlItem value="cold">
+          <>{language.t("perf.monitor.depth.cold")}</>
+        </SegmentedControlItem>
       </SegmentedControl>
       <span className="text-[12px] leading-5 text-[var(--v2-text-text-faint)]">{hint()}</span>
     </div>

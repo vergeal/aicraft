@@ -1,8 +1,9 @@
 /** @jsxImportSource react */
 import { createPortal } from "react-dom"
-import { JSX, useEffect, useMemo } from "react"
+import { createRoot } from "react-dom/client"
+import { JSX, ReactNode, useEffect, useMemo } from "react"
 import { PluginContext } from "@aicraft/aix/gui/host"
-import { Component, ErrorBoundary, ParentProps, render, runWithOwner } from "@aicraft/ui/react"
+import { Component, ErrorBoundary, ParentProps } from "@aicraft/ui/react"
 import {
   MarkdownProvider,
   useMarkdown,
@@ -25,24 +26,33 @@ import { createLinkCheck } from "./link-check"
  * timeline rows only as code block content, for a block whose language a plugin claimed, once it is complete; the
  * session header slot is per timeline.
  */
-export function Contribution(props: { plugin: string; failed?: () => void; children: () => JSX.Element }) {
+export function Contribution(props: { plugin: string; failed?: () => void; children: () => ReactNode }) {
   const host = usePluginHost()
+  const context = host.context(props.plugin)
+  if (!context) return null
   return (
-    host.context(props.plugin) && (
-      <ErrorBoundary
-        fallback={(error) => {
-          useEffect(() => {
-            host.fail(props.plugin, error)
-            props.failed?.()
-          }, [])
-          return null
-        }}
-      >
-        {/* Untracked: a contribution renders once; its own reactivity updates it in place. */}
-        <PluginContext.Provider value={host.context(props.plugin)}>{props.children}</PluginContext.Provider>
-      </ErrorBoundary>
-    )
+    <ErrorBoundary
+      fallback={(error) => (
+        <ContributionFailure host={host} plugin={props.plugin} error={error} onFailed={props.failed} />
+      )}
+    >
+      <PluginContext.Provider value={context}>{props.children()}</PluginContext.Provider>
+    </ErrorBoundary>
   )
+}
+
+/** Reports a contribution that threw: the plugin records it, and renders nothing in its place. */
+function ContributionFailure(props: {
+  host: ReturnType<typeof usePluginHost>
+  plugin: string
+  error: unknown
+  onFailed?: () => void
+}) {
+  useEffect(() => {
+    props.host.fail(props.plugin, props.error)
+    props.onFailed?.()
+  }, [props.host, props.plugin, props.error, props.onFailed])
+  return null
 }
 export function PluginSlot<At extends keyof BuiltinSlotMap>(props: {
   at: At
@@ -86,7 +96,7 @@ export function PluginThemes(props: { loaded: () => boolean }) {
   const settled = useMemo(
     () =>
       props.loaded() &&
-      host.ready() &&
+      host.ready &&
       host.definitions().every((definition) => {
         if (!definition.windowEntry) return true
         const status = host.status(definition.id)
@@ -189,7 +199,6 @@ function createCodeBlocks(
   >,
 ): MarkdownCodeBlocks {
   const host = usePluginHost()
-  const owner = getOwner()
   const wrapped = new WeakMap<Item<CodeBlockAction>, MarkdownCodeAction>()
 
   // The renderer each language goes to and the action buttons; a new value only when one of them changes, so markdown
@@ -238,28 +247,25 @@ function createCodeBlocks(
     return next
   }
   return {
-    current,
+    current: () => current,
     render(target, block, fallback) {
       const item = current.renderers.get(block.language)
       if (!item) return
-      return runWithOwner(owner, () =>
-        render(
-          () => (
-            <Provider codeBlocks={false}>
-              <Contribution plugin={item.plugin} failed={fallback}>
-                {() => {
-                  const view = item.value.render(input(block))
+      const root = createRoot(target)
+      root.render(
+        <Provider codeBlocks={false}>
+          <Contribution plugin={item.plugin} failed={fallback}>
+            {() => {
+              const view = item.value.render(input(block))
 
-                  // Declined: markdown shows the code again once this render returns.
-                  if (view === undefined || view === null) queueMicrotask(fallback)
-                  return view
-                }}
-              </Contribution>
-            </Provider>
-          ),
-          target,
-        ),
+              // Declined: markdown shows the code again once this render returns.
+              if (view === undefined || view === null) queueMicrotask(fallback)
+              return view
+            }}
+          </Contribution>
+        </Provider>,
       )
+      return () => root.unmount()
     },
     actions: (language) =>
       current.items.filter((item) => item.value.languages.some((name) => name.toLowerCase() === language)).map(action),

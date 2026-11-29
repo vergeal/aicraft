@@ -24,9 +24,10 @@ export function StatusMark(props: { status: InboxStatus }) {
     if (value === "ready") return
     return STATUS_LABEL[value]
   }
+  const text = label()
   return (
-    label() && (
-      <span className="ms-auto flex shrink-0 items-center" title={language.t(label())}>
+    text && (
+      <span className="ms-auto flex shrink-0 items-center" title={language.t(text)}>
         {props.status === "working" ? (
           <ActivityRing className="size-3.5 shrink-0 text-[var(--color-icon-secondary)]" />
         ) : (
@@ -35,7 +36,7 @@ export function StatusMark(props: { status: InboxStatus }) {
             className={`size-[6px] shrink-0 rounded-full ${DOT[props.status as Exclude<InboxStatus, "ready" | "working">]}`}
           />
         )}
-        <span className="sr-only">{language.t(label())}</span>
+        <span className="sr-only">{language.t(text)}</span>
       </span>
     )
   )

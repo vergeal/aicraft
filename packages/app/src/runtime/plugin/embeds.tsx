@@ -364,7 +364,7 @@ function EmbedView(props: EmbedProps & {
   }, [zoom, dialog, moving, store.visible, props.visible, props.id, props.frozen]);
   // ResizeObserver runs after layout in the same frame; measuring here instead of on the next
   // animation frame keeps the native view in step with a region drag.
-  useResizeObserver(element, measure);
+  useResizeObserver(() => [element], measure);
   useEffect(() => {
     const onResize = () => schedule(300);
     window.addEventListener("resize", onResize);

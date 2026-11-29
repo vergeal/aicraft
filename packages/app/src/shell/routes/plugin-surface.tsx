@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { useNavigate, useParams } from "react-router"
-import { useMemo } from "react"
+import { useMemo, useState } from "react"
 import { Button } from "@aicraft/ui/button"
 import { Icon } from "@aicraft/ui/icon"
 import { Loader } from "@aicraft/ui/loader"
@@ -38,7 +38,7 @@ export function PluginSurfaceScreen() {
 
 /** Renders the contribution once; a throw replaces it with the unavailable page, as `Contribution` records it. */
 function Surface(props: { entry: MainSurfaceEntry }) {
-  const [failed, setFailed] = createSignal(false)
+  const [failed, setFailed] = useState(false)
   return !failed ? (
     <Contribution plugin={props.entry.plugin} failed={() => setFailed(true)}>
       {() => props.entry.value.render()}

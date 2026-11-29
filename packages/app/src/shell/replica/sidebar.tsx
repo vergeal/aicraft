@@ -511,7 +511,7 @@ function SessionRow(props: {
             "text-[var(--color-text-tertiary)]": archived(),
           })}
           contentEditable={renaming ? "plaintext-only" : undefined}
-          onDblClick={beginRename}
+          onDoubleClick={beginRename}
           onKeyDown={(event) => {
             if (!renaming) return
             event.stopPropagation()

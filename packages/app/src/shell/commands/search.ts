@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { abort } from "@aicraft/util/abort"
-import { useMemo } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { uniqueCommandPaletteEntries, type CommandPaletteEntry } from "./palette"
 type SourceResult = {
   query: string
@@ -53,82 +53,67 @@ export function createCommandPaletteSearch(props: {
   /** Sessions open as tabs, which lead the matching sessions. */
   open?: (entry: CommandPaletteEntry) => boolean
 }) {
-  const query = useMemo(() => props.query().trim(), [])
-  const local = useMemo(() => props.items(query), [query])
-  const sources = props.sources.map((load) => {
-    const state: SourceState = {
-      seen: [],
-    }
-    useEffect(() => {
-      return () => abort(state.abort)
-    }, [])
-    const [result] = createResource<SourceResult, string>(
-      query,
-      async (query, info) => {
-        abort(state.abort)
-        const current = new AbortController()
-        state.abort = current
-        const previous = info.value ?? emptyResult
-        return load(query, current.signal).then(
-          (items) => {
-            if (current.signal.aborted) return previous
-            if (query && items.length > 0) {
-              state.seen = uniqueCommandPaletteEntries([...items, ...state.seen])
-            }
-            return {
-              query,
-              items,
-              failed: false,
-            }
-          },
-          () =>
-            current.signal.aborted
-              ? previous
-              : {
-                  query,
-                  items: [],
-                  failed: true,
-                },
-        )
-      },
-      // Remote searches must not suspend the dialog's local results on first render.
-      {
-        initialValue: emptyResult,
-      },
-    )
-    return {
-      result,
-      state,
-    }
-  })
-  const loading = () => sources.some((source) => source.result.loading)
+  const query = props.query().trim()
+  const local = props.items(query)
+
+  // One entry per remote source, kept in a fixed-length array: the list of sources never
+  // changes for a dialog, so the state array keeps its shape across renders.
+  const states = useRef<SourceState[]>(props.sources.map(() => ({ seen: [] })))
+  const [results, setResults] = useState<SourceResult[]>(() =>
+    props.sources.map(() => ({ ...emptyResult })),
+  )
+  useEffect(() => {
+    const controllers: AbortController[] = []
+    props.sources.forEach((load, index) => {
+      const state = states.current[index]!
+      abort(state.abort)
+      const current = new AbortController()
+      state.abort = current
+      controllers.push(current)
+      void load(query, current.signal).then(
+        (items) => {
+          if (current.signal.aborted) return
+          if (query && items.length > 0) state.seen = uniqueCommandPaletteEntries([...items, ...state.seen])
+          setResults((previous) => {
+            const next = [...previous]
+            next[index] = { query, items, failed: false }
+            return next
+          })
+        },
+        () => {
+          if (current.signal.aborted) return
+          setResults((previous) => {
+            const next = [...previous]
+            next[index] = { query, items: [], failed: true }
+            return next
+          })
+        },
+      )
+    })
+    return () => controllers.forEach((controller) => controller.abort())
+  }, [query, props.sources])
+
+  const loading = false
   const items = useMemo(() => {
-    const current = query
     const entries = uniqueCommandPaletteEntries([
       ...local,
-      ...sources.flatMap((source) => {
-        const result =
-          source.result.state === "ready" || source.result.state === "refreshing" ? source.result.latest : emptyResult
-        if (result.query === current) return result.items
-        if (!current) return []
-        const matched = uniqueCommandPaletteEntries([...result.items, ...source.state.seen]).filter((item) =>
-          matchesCommandPaletteEntry(item, current),
+      ...results.flatMap((result, index) => {
+        if (result.query === query) return result.items
+        if (!query) return []
+        const seen = states.current[index]?.seen ?? []
+        const matched = uniqueCommandPaletteEntries([...result.items, ...seen]).filter((item) =>
+          matchesCommandPaletteEntry(item, query),
         )
         if (matched.length > 0) return matched
-        return result.query && current.toLowerCase().startsWith(result.query.toLowerCase()) ? result.items : []
+        return result.query && query.toLowerCase().startsWith(result.query.toLowerCase()) ? result.items : []
       }),
     ])
-    if (!current) return entries
+    if (!query) return entries
     return rankCommandPaletteEntries(entries, props.open ?? (() => false))
-  }, [query, local])
+  }, [query, local, results])
   return {
     items,
     loading,
-    failed: () =>
-      sources.some((source) => {
-        const result =
-          source.result.state === "ready" || source.result.state === "refreshing" ? source.result.latest : emptyResult
-        return result.query === query && result.failed
-      }),
+    failed: () => results.some((result) => result.query === query && result.failed),
   }
 }

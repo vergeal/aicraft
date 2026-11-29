@@ -1,7 +1,6 @@
 /** @jsxImportSource react */
 import { describe, expect, test } from "bun:test"
 import type { AicraftEvent } from "@aicraft/client/promise"
-import { createRoot } from "@aicraft/ui/react"
 import { createAicraftEventSource, createServerTransport } from "./client"
 const permission = {
   id: "evt_permission",
@@ -29,10 +28,11 @@ const permission = {
   }
 >
 function setup() {
-  return createRoot((dispose) => ({
+  // The emitter is the whole subject here; there is no owner to hand a dispose to.
+  return {
     ...createAicraftEventSource(),
-    dispose,
-  }))
+    dispose: () => {},
+  }
 }
 describe("server event stream", () => {
   test("publishes the original current event with exact data", () => {

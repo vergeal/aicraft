@@ -76,7 +76,7 @@ export function useNewSessionDraft() {
     const key = ServerConnection.key(conn)
     const ctx = global.serverCtx(key)
     if (!ctx) return
-    const directory = ctx.projects.last()?.worktree ?? ctx.projects.list()[0]?.worktree
+    const directory = ctx.projects.last()?.worktree ?? ctx.projects.list[0]?.worktree
     if (!directory) return
     void tabs.openDraft({
       server: key,
@@ -92,9 +92,10 @@ export function ReplicaPrimaryNav() {
   const navigate = useNavigate()
   const inbox = createSessionInbox()
   const host = usePluginHost()
-  const pending = () =>
-    inbox.entries().filter((entry) => entry.status === "approval" || entry.status === "input").length
-  const surfaces = () => mainSurfaceEntries(host.items(MainSurface))
+  const pending = inbox.entries.filter(
+    (entry) => entry.status === "approval" || entry.status === "input",
+  ).length
+  const surfaces = mainSurfaceEntries(host.items(MainSurface))
 
   // Warming an already warm route is a cached promise, so the rows below can call this on every pointer entry.
   const warm = (path: string) => void preloadRoute(path)
@@ -103,27 +104,18 @@ export function ReplicaPrimaryNav() {
   // opens on the click rather than on the download.
   useEffect(() => {
     const timer = setTimeout(() => void preloadRoutes(DESTINATIONS.map((item) => item.path)), WARM_DELAY_MS)
-    useEffect(() => {
-      return () => clearTimeout(timer)
-    }, [])
+    return () => clearTimeout(timer)
   }, [])
 
   // A plugin row only exists once its bundle has activated, so the plugin's own code is already loaded. What is left
   // is the shared surface screen, and the first row warms it for every one of them.
-  useEffect(
-    on(
-      () => surfaces()[0],
-      (first) => {
-        if (first) warm(mainSurfacePath(first.plugin, first.value.id))
-      },
-      {
-        defer: true,
-      },
-    ),
-  )
-  const active = (id: Destination["id"]) => layout.route().type === id
+  const firstSurface = surfaces[0]
+  useEffect(() => {
+    if (firstSurface) warm(mainSurfacePath(firstSurface.plugin, firstSurface.value.id))
+  }, [firstSurface])
+  const active = (id: Destination["id"]) => layout.route.type === id
   const pluginActive = (plugin: string, id: string) => {
-    const route = layout.route()
+    const route = layout.route
     return route.type === "plugin" && route.plugin === plugin && route.surface === id
   }
   return (
@@ -146,14 +138,14 @@ export function ReplicaPrimaryNav() {
         >
           <Icon name={item.icon} className="size-4 shrink-0" />
           <span className="min-w-0 flex-1 truncate">{language.t(item.labelKey)}</span>
-          {item.id === "inbox" && pending() > 0 && (
+          {item.id === "inbox" && pending > 0 && (
             <span className={BADGE} aria-hidden="true">
-              {pending()}
+              {pending}
             </span>
           )}
         </button>
       ))}
-      {surfaces().map((item) => (
+      {surfaces.map((item) => (
         <button
           type="button"
           data-replica-control

@@ -1,7 +1,9 @@
 /** @jsxImportSource react */
 import { Button } from "@aicraft/ui/button"
 import { useEffect, useMemo } from "react"
-import { createStore } from "@aicraft/ui/react"
+import { createStore } from "@aicraft/ui/state"
+import { liveStore } from "@/runtime/persistence/live-store"
+import { createSetStore } from "@/runtime/persistence/set-store"
 import { InboxSessionCard, InboxSessionList } from "./inbox"
 import type { InboxStatus } from "./inbox-model"
 import { useLanguage } from "@/runtime/i18n/language"
@@ -29,7 +31,7 @@ function SessionListStory(props: {
   neverRun: boolean
 }) {
   const language = useLanguage()
-  const [state, setState] = createStore({
+  const stateStore = createStore({
     selected: props.selectedSession,
     expanded: props.workingExpanded,
     archived: props.archived,
@@ -37,6 +39,8 @@ function SessionListStory(props: {
     action: "",
     recentExpanded: false,
   })
+  const state = liveStore(stateStore)
+  const setState = createSetStore(stateStore)
   useEffect(() => setState("selected", props.selectedSession), [])
   useEffect(() => setState("expanded", props.workingExpanded), [])
   useEffect(() => setState("archived", props.archived), [])
@@ -71,11 +75,12 @@ function SessionListStory(props: {
   const visibleRecent = useMemo(() => (state.recentExpanded ? recent : recent.slice(0, 10)), [recent])
   const working = useMemo(() => sessions("working", props.workingCount), [])
   const remove = (id: string, action: string) => {
-    setState("removed", (removed) => [...removed, id])
+    setState("removed", (removed: string[]) => [...removed, id])
     setState("action", action)
   }
-  const rows = (list: typeof recent) =>
-    list().map((session) => (
+  const rows = (list: typeof recent) => (
+    <>
+      {list.map((session) => (
       <InboxSessionCard
         project={{
           id: session.index % 3 === 2 ? "lab-port-ui" : "lab-aicraft",
@@ -103,7 +108,9 @@ function SessionListStory(props: {
         onUnarchive={() => setState("action", `Unarchived ${session.title}`)}
         onDelete={() => remove(session.id, `Deleted ${session.title}`)}
       />
-    ))
+      ))}
+    </>
+  )
   const sections = [
     {
       id: "needs",
@@ -135,7 +142,7 @@ function SessionListStory(props: {
       },
       rows: () => rows(visibleRecent),
       more: () =>
-        recent.length > 10 && (
+        recent.length > 10 ? (
           <Button
             variant="ghost-muted"
             size="normal"
@@ -145,6 +152,8 @@ function SessionListStory(props: {
           >
             {language.t(state.recentExpanded ? "sidebar.inbox.showLess" : "sidebar.inbox.showMore")}
           </Button>
+        ) : (
+          <></>
         ),
     },
   ]
@@ -162,7 +171,7 @@ function SessionListStory(props: {
             get count() {
               return current.length
             },
-            rows: () => rows(current),
+            rows: () => <>{rows(current)}</>,
           }}
           sections={sections}
           archived={state.archived}
@@ -170,7 +179,7 @@ function SessionListStory(props: {
             get count() {
               return working.length
             },
-            rows: () => rows(working),
+            rows: () => <>{rows(working)}</>,
             get expanded() {
               return state.expanded
             },

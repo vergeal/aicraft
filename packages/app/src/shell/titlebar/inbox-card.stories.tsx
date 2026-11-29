@@ -1,7 +1,6 @@
 /** @jsxImportSource react */
 import { Button } from "@aicraft/ui/button"
-import { useEffect } from "react"
-import { createStore } from "@aicraft/ui/react"
+import { useEffect, useState } from "react"
 import { InboxSessionCard } from "./inbox"
 import type { InboxStatus } from "./inbox-model"
 const now = Date.UTC(2026, 10, 3, 12)
@@ -18,29 +17,18 @@ function SessionCardStory(props: {
   ageMinutes: number
   width: number
 }) {
-  const [state, setState] = createStore({
+  const [state, setState] = useState({
     selected: props.selected,
     archived: props.archived,
     removed: false,
   })
-  useEffect(
-    on(
-      [
-        () => props.status,
-        () => props.title,
-        () => props.project,
-        () => props.projectKnown,
-        () => props.selected,
-        () => props.archived,
-      ],
-      () =>
-        setState({
-          selected: props.selected,
-          archived: props.archived,
-          removed: false,
-        }),
-    ),
-  )
+  useEffect(() => {
+    setState({
+      selected: props.selected,
+      archived: props.archived,
+      removed: false,
+    })
+  }, [props.status, props.title, props.project, props.projectKnown, props.selected, props.archived])
   return (
     <div
       className="flex flex-col gap-3"
@@ -73,10 +61,10 @@ function SessionCardStory(props: {
             worktree={props.worktree}
             now={now}
             since={now - props.ageMinutes * 60_000}
-            onOpen={() => setState("selected", true)}
-            onArchive={() => setState("archived", true)}
-            onUnarchive={() => setState("archived", false)}
-            onDelete={() => setState("removed", true)}
+            onOpen={() => setState((current) => ({ ...current, selected: true }))}
+            onArchive={() => setState((current) => ({ ...current, archived: true }))}
+            onUnarchive={() => setState((current) => ({ ...current, archived: false }))}
+            onDelete={() => setState((current) => ({ ...current, removed: true }))}
           />
         ) : (
           <span className="text-[13px] leading-4 text-v2-text-text-muted">Session deleted</span>

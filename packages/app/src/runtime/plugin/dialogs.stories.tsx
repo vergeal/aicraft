@@ -1,14 +1,18 @@
 /** @jsxImportSource react */
 import { Button } from "@aicraft/ui/button";
 import { useDialog } from "@aicraft/ui/context/dialog";
-import { createStore } from "@aicraft/ui/react";
+import { createStore } from "@aicraft/ui/state";
+import { liveStore } from "@/runtime/persistence/live-store";
+import { useEffect } from "react";
 import { mutate } from "@aicraft/ui/state"
 import { PluginSelectDialog } from "./dialogs";
 function PluginSelectStory() {
   const dialog = useDialog();
-  const store = createStore({
-    selected: "Nothing selected"
-  });
+  const store = liveStore(
+    createStore({
+      selected: "Nothing selected",
+    }),
+  );
   const open = () => dialog.show(() => <PluginSelectDialog options={{
     title: "Choose a destination",
     placeholder: "Search destinations",
@@ -44,7 +48,9 @@ function PluginSelectStory() {
     });
     dialog.close();
   }} />);
-  onMount(open);
+  useEffect(() => {
+    open();
+  }, []);
   return <div className="flex flex-col items-start gap-3">
       <Button variant="neutral" onClick={open}>
         Open plugin selection dialog

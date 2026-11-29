@@ -20,8 +20,8 @@ const items = (label: string) => {
     run: () => {},
   }
   return {
-    ids: () => [item.id],
-    item: () => item,
+    ids: [item.id],
+    item: (id: string) => (id === item.id ? item : undefined),
   }
 }
 export default {

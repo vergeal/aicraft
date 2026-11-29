@@ -1,6 +1,8 @@
 /** @jsxImportSource react */
-import { useMemo } from "react"
-import { createStore } from "@aicraft/ui/react"
+
+import { createStore } from "@aicraft/ui/state"
+import { liveStore } from "@/runtime/persistence/live-store"
+import { createSetStore } from "@/runtime/persistence/set-store"
 import { Button } from "@aicraft/ui/button"
 import { Checkbox } from "@aicraft/ui/checkbox"
 import { useDialog } from "@aicraft/ui/context/dialog"
@@ -56,9 +58,11 @@ export function BulkArchiveDialog(props: { entries: InboxEntry[]; onConfirm: (se
     byKey.set(key, group)
     groups.push(group)
   }
-  const [picked, setPicked] = createStore<Record<string, boolean>>({})
+  const pickedStore = createStore<Record<string, boolean>>({})
+  const picked = liveStore(pickedStore)
+  const setPicked = createSetStore(pickedStore)
   const setMany = (list: InboxEntry[], value: boolean) => list.forEach((entry) => setPicked(entry.key, value))
-  const selected = useMemo(() => candidates.filter((entry) => picked[entry.key]), [])
+  const selected = candidates.filter((entry) => picked[entry.key])
 
   // One read of a folder's ticks drives its header checkbox.
   const tickState = (list: InboxEntry[]) => {
@@ -90,9 +94,10 @@ export function BulkArchiveDialog(props: { entries: InboxEntry[]; onConfirm: (se
                 <Checkbox
                   appearance="compact"
                   className="bulk-archive-row bulk-archive-group-head"
-                  checked={tickState(group.entries).checked}
-                  indeterminate={tickState(group.entries).indeterminate}
-                  onChange={(value) => setMany(group.entries, value)}
+                  checked={
+                    tickState(group.entries).indeterminate ? "indeterminate" : tickState(group.entries).checked
+                  }
+                  onCheckedChange={(value) => setMany(group.entries, value === true)}
                 >
                   <span className="bulk-archive-name">{group.name}</span>
                   <span className="bulk-archive-count">{group.entries.length}</span>
@@ -103,7 +108,7 @@ export function BulkArchiveDialog(props: { entries: InboxEntry[]; onConfirm: (se
                       appearance="compact"
                       className="bulk-archive-row"
                       checked={picked[entry.key] === true}
-                      onChange={(value) => setPicked(entry.key, value)}
+                      onCheckedChange={(value) => setPicked(entry.key, value === true)}
                     >
                       <span className="bulk-archive-name">{sessionLabel(entry.session)}</span>
                       <StatusMark status={entry.status} />

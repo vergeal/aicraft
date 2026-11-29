@@ -6,7 +6,7 @@ import { Contribution } from "./render"
 /** One settings panel per plugin page; the tab value is the SettingsPage id. */
 export function PluginSettingsPages() {
   const surface = useSettingsSurface()
-  return surface.plugins.pages().map((item) => (
+  return surface.plugins.pages.map((item) => (
     <Tabs.Content value={item.value.id} className="settings-panel" data-scrollable>
       <Contribution plugin={item.plugin}>
         {() =>

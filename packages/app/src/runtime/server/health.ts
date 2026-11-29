@@ -14,9 +14,10 @@ import {
 } from "./health-machine"
 import { endpointCredentials } from "./machine"
 import { ClientError, isUnauthorizedError, Aicraft } from "@aicraft/client"
-import { useEffect } from "react"
+import { useEffect, useState } from "react"
 import { Accessor } from "@aicraft/ui/react"
-import { createStore } from "@aicraft/ui/react"
+import { createStore, mutate } from "@aicraft/ui/state"
+import { liveStore } from "@/runtime/persistence/live-store"
 interface CheckServerHealthOptions {
   timeoutMs?: number
   signal?: AbortSignal
@@ -175,8 +176,9 @@ export function createServerHealth(
   check: (http: ServerConnection.HttpBase) => Promise<ServerProbeResult>,
   onProbe?: (probe: ServerProbe) => void,
 ) {
-  const [machine, setMachine] = createSignal(createServerHealthState())
-  const [status, setStatus] = createStore<Record<ServerConnection.Key, ServerHealth | undefined>>({})
+  const [machine, setMachine] = useState(createServerHealthState())
+  const statusStore = createStore<Record<ServerConnection.Key, ServerHealth | undefined>>({})
+  const status = liveStore(statusStore)
   let timer: ReturnType<typeof setInterval> | undefined
   const dispatch = (event: ServerHealthEvent) =>
     (() => {
@@ -184,7 +186,7 @@ export function createServerHealth(
       const result = transitionServerHealth(prev, event)
 
       // The selector builds new objects, which the store adopts and later updates in place.
-      if (result.state.entries !== prev.entries) setStatus(reconcile(selectServerHealthRecord(result.state)))
+      if (result.state.entries !== prev.entries) mutate(statusStore, (d) => Object.assign(d, selectServerHealthRecord(result.state)))
       setMachine(result.state)
       result.effects.forEach((effect) => {
         if (effect.type === "probe") {

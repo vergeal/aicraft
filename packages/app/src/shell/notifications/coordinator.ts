@@ -1,4 +1,5 @@
 /** @jsxImportSource react */
+import { useEffect } from "react"
 import { Predicate } from "effect"
 type FocusLock = {
   pending: boolean

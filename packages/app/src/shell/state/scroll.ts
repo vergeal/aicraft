@@ -1,5 +1,7 @@
 /** @jsxImportSource react */
-import { createStore } from "@aicraft/ui/react"
+import { createStore } from "@aicraft/ui/state"
+import { liveStore } from "@/runtime/persistence/live-store"
+import { createSetStore } from "@/runtime/persistence/set-store"
 import { produce } from "immer"
 import {
   INITIAL_SCROLL_PERSISTENCE_STATE,
@@ -20,7 +22,9 @@ type Options = {
 }
 export function createScrollPersistence(opts: Options) {
   const wait = opts.debounceMs ?? 200
-  const [cache, setCache] = createStore<Record<string, ScrollMap>>({})
+  const cacheStore = createStore<Record<string, ScrollMap>>({})
+  const cache = liveStore(cacheStore)
+  const setCache = createSetStore(cacheStore)
   const timers = new Map<string, ReturnType<typeof setTimeout>>()
   let persistence = INITIAL_SCROLL_PERSISTENCE_STATE
   function clone(input?: ScrollMap) {
@@ -69,7 +73,7 @@ export function createScrollPersistence(opts: Options) {
       return
     }
     setCache(
-      produce((draft) => {
+      produce((draft: Record<string, ScrollMap>) => {
         for (const key of effect.sessionKeys) {
           delete draft[key]
         }

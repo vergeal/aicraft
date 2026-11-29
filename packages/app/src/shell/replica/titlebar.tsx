@@ -1,7 +1,9 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
-import { useEffect, useMemo } from "react"
-import { createStore } from "@aicraft/ui/react"
+import { useEffect, useRef } from "react"
+import { createStore } from "@aicraft/ui/state"
+import { liveStore } from "@/runtime/persistence/live-store"
+import { createSetStore } from "@/runtime/persistence/set-store"
 import { Icon } from "@aicraft/ui/icon"
 import { MainSurface, type MainSurfaceTitlebar } from "@aicraft/aix/gui"
 import { useLanguage } from "@/runtime/i18n/language"
@@ -35,11 +37,11 @@ export function ReplicaTitleBar(props: { sidebarOpen: boolean; width: number; em
 
   // A plugin's page may paint the workspace segment in its own colors, so the bar and the page below read as one
   // surface. Leaving the page restores the app's chrome.
-  const pluginTitlebar = useMemo(() => {
-    const route = layout.route()
+  const pluginTitlebar = (() => {
+    const route = layout.route
     if (route.type !== "plugin") return
     return findMainSurface(pluginHost.items(MainSurface), route.plugin, route.surface)?.value.titlebar?.()
-  }, [])
+  })()
 
   // The Windows caption buttons are native, so they take the plugin bar's foreground outside CSS.
   useEffect(() => void platform.setTitlebarControls?.(pluginTitlebar?.foreground), [pluginTitlebar])
@@ -62,7 +64,7 @@ export function ReplicaTitleBar(props: { sidebarOpen: boolean; width: number; em
 
   /** The open conversation's title, the only thing the topbar says about where the window is. */
   const conversation = () => {
-    const route = layout.route()
+    const route = layout.route
     if (route.type !== "session") return
     const session = global.serverCtx(route.server)?.data.session.get(route.sessionId)
     return session?.title
@@ -70,26 +72,32 @@ export function ReplicaTitleBar(props: { sidebarOpen: boolean; width: number; em
 
   // The conversation title is edited in place, the way session rows and tab titles do it: double-click opens
   // the editor, Enter or an outside click saves, Escape restores.
-  let titleElement!: HTMLSpanElement
-  const [titleState, setTitleState] = createStore({
+  const titleElement = useRef<HTMLSpanElement | null>(null)
+  const titleStateStore = createStore({
     editing: false,
   })
+  const titleState = liveStore(titleStateStore)
+  const setTitleState = createSetStore(titleStateStore)
   useEffect(() => {
-    if (!titleElement || titleState.editing) return
-    titleElement.textContent = conversation() ?? ""
-  }, [])
-  const beginRename = (event: MouseEvent) => {
+    const element = titleElement.current
+    if (!element || titleState.editing) return
+    element.textContent = conversation() ?? ""
+  }, [titleState.editing, conversation])
+  const beginRename = (event: React.MouseEvent<HTMLSpanElement>) => {
     event.preventDefault()
     event.stopPropagation()
     if (titleState.editing) return
     const current = conversation()
-    if (!titleElement || !current) return
-    titleElement.textContent = current
+    const element = titleElement.current
+    if (!element || !current) return
+    element.textContent = current
     setTitleState("editing", true)
     requestAnimationFrame(() => {
-      titleElement.focus()
+      titleElement.current?.focus()
+      const element = titleElement.current
+      if (!element) return
       const range = document.createRange()
-      range.selectNodeContents(titleElement)
+      range.selectNodeContents(element)
       const selection = window.getSelection()
       selection?.removeAllRanges()
       selection?.addRange(range)
@@ -98,11 +106,11 @@ export function ReplicaTitleBar(props: { sidebarOpen: boolean; width: number; em
   const commitRename = async (save: boolean) => {
     if (!titleState.editing) return
     const original = conversation() ?? ""
-    const next = (titleElement.textContent ?? "").trim()
+    const next = (titleElement.current?.textContent ?? "").trim()
     setTitleState("editing", false)
-    titleElement.textContent = original
+    if (titleElement.current) titleElement.current.textContent = original
     if (!save || !next || next === original) return
-    const route = layout.route()
+    const route = layout.route
     if (route.type !== "session") return
     const ctx = global.serverCtx(route.server)
     const session = ctx?.data.session.get(route.sessionId)
@@ -125,27 +133,19 @@ export function ReplicaTitleBar(props: { sidebarOpen: boolean; width: number; em
   }
   useEffect(() => {
     if (!titleState.editing) return
-    const cleanup = makeEventListener(
-      document,
-      "pointerdown",
-      (event) => {
-        const target = event.target
-        if (!(target instanceof Node)) return
-        if (titleElement.contains(target)) return
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target
+      if (!(target instanceof Node)) return
+      if (titleElement.current?.contains(target)) return
 
-        // A pointer that lands before the editor took focus belongs to whatever is still closing, not to
-        // an outside click on the editor.
-        if (document.activeElement !== titleElement) return
-        void commitRename(true)
-      },
-      {
-        capture: true,
-      },
-    )
-    useEffect(() => {
-      return cleanup
-    }, [])
-  }, [])
+      // A pointer that lands before the editor took focus belongs to whatever is still closing, not to
+      // an outside click on the editor.
+      if (document.activeElement !== titleElement.current) return
+      void commitRename(true)
+    }
+    document.addEventListener("pointerdown", onPointerDown, { capture: true })
+    return () => document.removeEventListener("pointerdown", onPointerDown, { capture: true })
+  }, [titleState.editing])
   return (
     <header data-slot="replica-titlebar" data-ui="content-topbar" data-empty={props.empty ? "" : undefined}>
       {/* The navigation column's own head. It carries the column's width and surface so the window bar and the
@@ -155,7 +155,7 @@ export function ReplicaTitleBar(props: { sidebarOpen: boolean; width: number; em
         data-ui="titlebar-side"
         data-collapsed={props.sidebarOpen ? undefined : ""}
         style={{
-          "flex-basis": props.sidebarOpen ? `${props.width}px` : "0px",
+          flexBasis: props.sidebarOpen ? `${props.width}px` : "0px",
         }}
       >
         {props.sidebarOpen && (
@@ -166,7 +166,7 @@ export function ReplicaTitleBar(props: { sidebarOpen: boolean; width: number; em
         )}
       </div>
 
-      <div data-slot="replica-titlebar-main" data-ui="titlebar-main" style={titlebarColors(pluginTitlebar)}>
+      <div data-slot="replica-titlebar-main" data-ui="titlebar-main" style={titlebarColors(pluginTitlebar) as React.CSSProperties}>
         {/* Collapsed, the column's head is gone, so the workspace bar offers the way back in and the menu bar that
             otherwise sits beside it. Kept in its own group so the empty state can hide the rest of the bar while
             the way back to the column stays available. */}
@@ -207,14 +207,14 @@ export function ReplicaTitleBar(props: { sidebarOpen: boolean; width: number; em
 
         <span data-session-only className="flex min-w-0 flex-1 items-center gap-2.5">
           <span
-            ref={(el) => { if (el) titleElement = el }}
+            ref={titleElement}
             className={clsx("min-w-0 truncate text-[14px] leading-5 font-[500] text-[var(--color-text-main)] outline-none", {
               "cursor-text select-text": titleState.editing,
             })}
             contentEditable={titleState.editing ? "plaintext-only" : undefined}
             data-ui="titlebar-title"
             dir="auto"
-            onDblClick={beginRename}
+            onDoubleClick={beginRename}
             onKeyDown={(event) => {
               if (!titleState.editing) return
               event.stopPropagation()

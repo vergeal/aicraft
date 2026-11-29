@@ -132,7 +132,7 @@ export function RecentlyClosedTabsMenu(props: {
           onOpenAutoFocus={(event: Event) => {
             event.preventDefault()
           }}
-          onFocusIn={(event: React.FocusEvent<HTMLDivElement>) => {
+          onFocusCapture={(event: React.FocusEvent<HTMLDivElement>) => {
             if (event.target !== event.currentTarget) return
             // The menu defers its own autofocus; redirect only container focus, not item navigation.
             queueMicrotask(() => search.current?.focus())

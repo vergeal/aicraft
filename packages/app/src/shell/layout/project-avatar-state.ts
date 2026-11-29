@@ -18,7 +18,8 @@ export function useSessionTabAvatarState(
 ) {
   const global = useGlobal()
   const settings = useSettings()
-  const connection = useMemo(() => global.servers.list().find((item) => ServerConnection.key(item) === server()), [])
+  const connection = () =>
+    global.servers.list().find((item) => ServerConnection.key(item) === server())
   const serverCtx = useServerCtx(connection)
   const needsAttention = useMemo(() => {
     const ctx = serverCtx()

@@ -11,10 +11,9 @@ import { SearchProvider } from "@aicraft/aix/gui";
 import { SearchHighlight, SearchList, type SearchListRow } from "@aicraft/ui/search-list";
 import { getDirectory, getFilename } from "@aicraft/util/path";
 import { useNavigate } from "react-router";
-import { JSX, startTransition, useMemo } from "react";
+import { JSX, startTransition, useEffect, useMemo, useState } from "react";
 import { createStore } from "@aicraft/ui/state"
 import { liveStore } from "@/runtime/persistence/live-store"
-import { createSetStore } from "@/runtime/persistence/set-store";
 import { mutate } from "@aicraft/ui/state"
 import { useInbox } from "@/inbox/context";
 import { useKnowledgeLibraries } from "@/knowledge/store";
@@ -32,16 +31,6 @@ import { useLayout } from "@/shell/state/layout";
 import { useTabs } from "@/shell/tabs/tabs";
 import { getRelativeTime } from "@/shell/time";
 import { createCommandPaletteFileOpener, createKnownServerSessions, createServerSessionEntries, type CommandPaletteEntry } from "./palette";
-const ICONS: Record<Exclude<SpotlightItem["type"], "plugin">, IconName> = {
-  session: "workspace",
-  message: "bubble-5",
-  file: "file-document",
-  knowledge: "library",
-  library: "library",
-  inbox: "notifications",
-  schedule: "checklist",
-  project: "folder"
-};
 
 /** Per-group caps: Spotlight answers a query, it does not page through a whole history. */
 const SESSION_LIMIT = 8;
@@ -328,7 +317,7 @@ export function Spotlight() {
       loader,
       archived
     }) => loader.items(text).flatMap(entry => toSessionItem(entry, archived, language))).slice(0, SESSION_LIMIT);
-    return [...sessionItems, ...messages.flatMap(latest).slice(0, MESSAGE_LIMIT), ...fileItems.slice(0, FILE_LIMIT), ...knowledge.flatMap(latest).slice(0, KNOWLEDGE_LIMIT), ...libraryItems, ...inboxItems, ...scheduleItems, ...projectItems, ...latest(pluginSearch)];
+    return [...sessionItems, ...messages.slice(0, MESSAGE_LIMIT), ...fileItems.slice(0, FILE_LIMIT), ...knowledge.slice(0, KNOWLEDGE_LIMIT), ...libraryItems, ...inboxItems, ...scheduleItems, ...projectItems, ...pluginSearch];
   }, [query, fileItems, libraryItems, inboxItems, scheduleItems, projectItems]);
   const openSession = (target: SessionTarget) => {
     const ctx = global.serverCtx(target.server);
@@ -469,16 +458,6 @@ function matches(values: Array<string | undefined>, query: string) {
 function promptOf(task: ScheduleInfo) {
   return task.action.type === "prompt" ? task.action.prompt : "";
 }
-function latest<T>(resource: Resource<T[]>): T[] {
-  return resource.state === "ready" || resource.state === "refreshing" ? resource.latest : [];
-}
-
-/** A plugin result carries its own icon; the app's own groups have one icon each. */
-function iconOf(item: SpotlightItem): IconName {
-  if (item.type === "plugin") return item.icon ?? "magnifying-glass";
-  return ICONS[item.type];
-}
-
 /**
  * One remote source: cancels the previous request and waits for a pause before asking the
  * server again. The value is a plain read, so the caller passes what this render sees and the

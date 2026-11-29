@@ -2,8 +2,8 @@
 import { describe, expect, test } from "bun:test";
 import { QueryClient } from "@tanstack/react-query";
 import { Aicraft, type LocationGetInput } from "@aicraft/client/promise";
-import { createStore } from "@aicraft/ui/react";
-import { mutate } from "@aicraft/ui/state"
+import { createStore, mutate } from "@aicraft/ui/state";
+import { createSetStore } from "@/runtime/persistence/set-store";
 import { bootstrapGlobal, inferHomeDirectory, loadPathQuery, loadProjectsQuery } from "./bootstrap";
 import { ServerScope } from "@/runtime/server/scope";
 import type { ServerApi } from "@/runtime/server/api";
@@ -37,7 +37,7 @@ test("bootstraps projects through the native store setter and preserves subseque
       preconnect() {}
     })
   });
-  const store = createStore<ServerSync["data"]>({
+  const storeRef = createStore<ServerSync["data"]>({
     path: {
       state: "",
       config: "",
@@ -49,6 +49,7 @@ test("bootstraps projects through the native store setter and preserves subseque
     provider_auth: {},
     config: {}
   });
+  const setStore = createSetStore(storeRef);
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: {
@@ -63,26 +64,26 @@ test("bootstraps projects through the native store setter and preserves subseque
       setGlobalStore: setStore,
       queryClient
     });
-    expect(store.project.map(project => [project.id, project.worktree])).toEqual([["project", "/repo"]]);
-    mutate(store, d => {
-      d.project = projects => projects.map(project => ({
+    expect(storeRef.getState().project.map(project => [project.id, project.worktree])).toEqual([["project", "/repo"]]);
+    mutate(storeRef, (d) => {
+      d.project = d.project.map((project) => ({
         ...project,
-        name: "Renamed"
+        name: "Renamed",
       }));
     });
-    expect(store.project[0]?.name).toBe("Renamed");
-    mutate(store, d => {
+    expect(storeRef.getState().project[0]?.name).toBe("Renamed");
+    mutate(storeRef, (d) => {
       d.project = [];
     });
-    expect(store.project).toEqual([]);
+    expect(storeRef.getState().project).toEqual([]);
     await bootstrapGlobal({
       serverAPI: api,
       scope: ServerScope.local,
       setGlobalStore: setStore,
       queryClient
     });
-    expect(store.project.map(project => [project.id, project.worktree])).toEqual([["project", "/repo"]]);
-    expect(store.config).toEqual({});
+    expect(storeRef.getState().project.map(project => [project.id, project.worktree])).toEqual([["project", "/repo"]]);
+    expect(storeRef.getState().config).toEqual({});
 
     // A refetch keeps the inventory a view already loaded for this project.
     queryClient.setQueryData(worktreeInventoryKey(ServerScope.local, "project"), [{
@@ -97,8 +98,8 @@ test("bootstraps projects through the native store setter and preserves subseque
       setGlobalStore: setStore,
       queryClient
     });
-    expect(store.project[0]?.sandboxes).toEqual(["/repo/feature"]);
-    expect(store.project[0]?.worktrees).toEqual([{
+    expect(storeRef.getState().project[0]?.sandboxes).toEqual(["/repo/feature"]);
+    expect(storeRef.getState().project[0]?.worktrees).toEqual([{
       directory: "/repo"
     }, {
       directory: "/repo/feature",

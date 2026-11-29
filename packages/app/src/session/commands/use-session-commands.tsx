@@ -48,10 +48,11 @@ export type SessionCommandContext = {
       }
     | undefined
 }
-const withCategory = (category: string) => {
+// A missing translation leaves the category unnamed rather than showing an empty header.
+const withCategory = (category: string | undefined) => {
   return (option: Omit<CommandOption, "category">): CommandOption => ({
     ...option,
-    category,
+    category: category ?? "",
   })
 }
 export const useSessionCommands = (actions: SessionCommandContext) => {

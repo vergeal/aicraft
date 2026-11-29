@@ -3,7 +3,7 @@ import { ImagePreview } from "@aicraft/ui/image-preview"
 import { useDialog } from "@aicraft/ui/context/dialog"
 import type { ReferenceInfo } from "@aicraft/client/promise"
 import type { Links, MountedSession } from "@aicraft/aix/gui"
-import { useEffect, useMemo } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { Predicate } from "effect"
 import type { ComposerSuggestion } from "./types"
 import { createComposerEditor, createComposerEditorState, type ComposerEditorModel } from "./editor/interaction"
@@ -73,12 +73,14 @@ export function createComposerModel(
   const tabs = useTabs()
   const prompt = adapter.state
   // Editor actions write the captured store directly, rather than going through the context methods.
-  useEffect(
-    on(
-      () => prompt.context.items(),
-      (items) => prompt.quoteSource.retain(items.map((item) => item.key)),
-    ),
-  )
+  // Quote sources follow the context items they belong to.
+  const contextKeys = prompt.context
+    .items()
+    .map((item) => item.key)
+    .join("\u0000")
+  useEffect(() => {
+    prompt.quoteSource.retain(contextKeys ? contextKeys.split("\u0000") : [])
+  }, [contextKeys, prompt.quoteSource])
   let editor: HTMLDivElement | undefined
   // A path attachment's image is read through the server, which can see both local and uploaded paths.
   const pathImages = new Map<string, Promise<string | undefined>>()
@@ -89,29 +91,19 @@ export function createComposerModel(
       pathImages.forEach((url) => void url.then((value) => value && URL.revokeObjectURL(value)))
     }
   }, [])
-  const interaction = createComposerEditorState(prompt.mode.current())
-  useEffect(
-    on(
-      () => (adapter.ready() ? prompt.mode.current() : undefined),
-      (mode) => {
-        if (!mode) return
-        // Project external draft changes without another mode write clearing restored retry metadata.
-        interaction[1](
-          mode === "shell"
-            ? {
-                mode,
-                popover: {
-                  type: "closed",
-                },
-              }
-            : {
-                mode,
-              },
-        )
-      },
-    ),
-  )
-  const mode = () => interaction[0].mode
+  const [interaction, setInteraction] = useState(() => createComposerEditorState(prompt.mode.current()))
+  const ready = adapter.ready()
+  const promptMode = prompt.mode.current()
+  useEffect(() => {
+    if (!ready) return
+    // Project external draft changes without another mode write clearing restored retry metadata.
+    setInteraction({
+      ...interaction,
+      mode: promptMode,
+      ...(promptMode === "shell" ? { popover: { type: "closed" as const } } : {}),
+    })
+  }, [ready, promptMode])
+  const mode = interaction.mode
   const history = createComposerHistory({
     directory: sdk().directory,
     sessionID: options?.sessionID,
@@ -119,7 +111,7 @@ export function createComposerModel(
   const recent = useMemo(() => {
     const all = plugins.files.opened()
     const active = plugins.files.active()
-    return active ? [active, ...all.filter((path) => path !== active)] : all
+    return active ? [active, ...all.filter((path: string) => path !== active)] : all
   }, [])
   const attachments = useMemo(() => prompt.current().filter(isAttachment), [])
 

@@ -33,9 +33,11 @@ export function SshCover(props: { id: string; visit: object; ssh: SshController;
       props.ssh.connect(offer.config)
     },
   )
+  const current = item()
   return (
-    item() &&
+    current &&
     (() => {
+      const row = current
       const connecting = () => props.ssh.pending(props.id)
       return (
         <section
@@ -46,25 +48,25 @@ export function SshCover(props: { id: string; visit: object; ssh: SshController;
           <div className="flex max-w-sm flex-col items-center gap-2" role="status" aria-live="polite">
             <h2 className="text-16-medium text-v2-text-text-base">{plugin.t("session.disconnected")}</h2>
             <bdi dir="auto" className="max-w-full break-all text-13-regular text-v2-text-text-muted">
-              {sshName(item().config)}
+              {sshName(row.config)}
             </bdi>
             <p className="text-13-regular text-v2-text-text-muted">{plugin.t("session.reconnectDescription")}</p>
           </div>
-          {item().error && (
+          {row.error && (
             <p role="alert" className="max-w-sm text-13-regular text-v2-text-text-muted">
-              {plugin.t(`error.${item().error}`)}
+              {plugin.t(`error.${row.error}`)}
             </p>
           )}
           <Button
             variant="neutral"
             disabled={connecting()}
             aria-busy={connecting()}
-            onClick={() => props.ssh.connect(item().config)}
+            onClick={() => props.ssh.connect(row.config)}
           >
             {connecting() && <Loader className="size-3.5" />}
             {connecting()
               ? plugin.t("session.connecting")
-              : item().stage === "authentication"
+              : row.stage === "authentication"
                 ? plugin.t("action.authenticate")
                 : plugin.t("session.reconnect")}
           </Button>

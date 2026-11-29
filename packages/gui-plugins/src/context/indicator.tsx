@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { createPortal } from "react-dom"
-import { ComponentProps, JSX, useMemo } from "react"
+import { ComponentProps, ReactNode, useMemo } from "react"
 import { ProgressCircle } from "@aicraft/ui/progress-circle"
 import { Button } from "@aicraft/ui/button"
 import { Menu } from "@aicraft/ui/menu"
@@ -95,9 +95,9 @@ export function SessionContextUsage(props: {
         strokeWidth={2}
         percentage={context?.usage ?? 0}
         style={{
-          ["--progress-circle-background"]: "var(--v2-background-bg-layer-04)",
-          ["--progress-circle-background-overlay"]: "var(--v2-overlay-simple-overlay-pressed, transparent)",
-          ["--progress-circle-progress"]: "var(--v2-icon-icon-base, var(--icon-base))",
+          ["--progress-circle-background" as string]: "var(--v2-background-bg-layer-04)",
+          ["--progress-circle-background-overlay" as string]: "var(--v2-overlay-simple-overlay-pressed, transparent)",
+          ["--progress-circle-progress" as string]: "var(--v2-icon-icon-base, var(--icon-base))",
         }}
       />
     </div>
@@ -107,27 +107,28 @@ export function SessionContextUsage(props: {
       <ProgressCircle appearance="compact" size={16} percentage={context?.usage ?? 0} />
     </div>
   )
-  const menuRow = (name: JSX.Element, value: JSX.Element) => (
+  const menuRow = (name: ReactNode, value: ReactNode) => (
     <div className="flex h-7 min-w-0 items-center gap-4 px-3 text-[13px] font-[440] leading-[var(--line-height-compact)] tracking-[-0.04px]">
       <span className="shrink-0 text-v2-text-text-muted">{name}</span>
       <span className="ml-auto min-w-0 truncate text-right tabular-nums text-v2-text-text-base">{value}</span>
     </div>
   )
   const usageMenu = () => (
-    <Menu placement="bottom-end" gutter={4} modal={false}>
+    <Menu modal={false}>
       <Tooltip value={<span>{ctx.t("usage.view")}</span>} placement={props.placement ?? "top"}>
-        <Menu.Trigger
-          as={Button}
-          type="button"
-          variant="ghost-muted"
-          className="group shrink-0"
-          style={{
-            padding: "0 6px",
-            color: "var(--v2-text-text-faint)",
-          }}
-          aria-label={ctx.t("usage.view")}
-        >
-          {compactCircle()}
+        <Menu.Trigger asChild>
+          <Button
+            type="button"
+            variant="ghost-muted"
+            className="group shrink-0"
+            style={{
+              padding: "0 6px",
+              color: "var(--v2-text-text-faint)",
+            }}
+            aria-label={ctx.t("usage.view")}
+          >
+            {compactCircle()}
+          </Button>
         </Menu.Trigger>
       </Tooltip>
       {createPortal(

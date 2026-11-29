@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useState, type KeyboardEvent } from "react"
 import { clsx } from "clsx"
 import { Effect, Option, Predicate, Schema } from "effect"
 import { Button } from "@aicraft/ui/button"
@@ -187,7 +187,8 @@ function DialogReleaseNotes(props: { highlights: Highlight[]; dialog: DialogHand
   const [index, setIndex] = useState(0)
   const total = () => props.highlights.length
   const last = () => Math.max(0, total() - 1)
-  const feature = () => props.highlights[index] ?? props.highlights[last()]
+  const currentFeature = props.highlights[index] ?? props.highlights[Math.max(0, props.highlights.length - 1)]
+  const currentMedia = currentFeature?.media
   const isFirst = () => index === 0
   const isLast = () => index >= last()
   const paged = () => total() > 1
@@ -204,7 +205,7 @@ function DialogReleaseNotes(props: { highlights: Highlight[]; dialog: DialogHand
     })
     handleClose()
   }
-  function handleKeyDown(e: KeyboardEvent) {
+  function handleKeyDown(e: KeyboardEvent<HTMLDivElement>) {
     if (e.key === "Escape") {
       e.preventDefault()
       handleClose()
@@ -232,9 +233,9 @@ function DialogReleaseNotes(props: { highlights: Highlight[]; dialog: DialogHand
           {/* Top section - feature content (fixed position from top) */}
           <div className="flex flex-col gap-2 pt-22">
             <div className="flex items-center gap-2">
-              <h1 className="text-16-medium text-text-strong">{feature()?.title ?? ""}</h1>
+              <h1 className="text-16-medium text-text-strong">{currentFeature?.title ?? ""}</h1>
             </div>
-            <p className="text-14-regular text-text-base">{feature()?.description ?? ""}</p>
+            <p className="text-14-regular text-text-base">{currentFeature?.description ?? ""}</p>
           </div>
 
           {/* Spacer to push buttons to bottom */}
@@ -286,23 +287,16 @@ function DialogReleaseNotes(props: { highlights: Highlight[]; dialog: DialogHand
         </div>
 
         {/* Right side - Media content (edge to edge) */}
-        {feature()?.media && (
+        {currentMedia && (
           <div className="flex-1 min-w-0 bg-surface-base overflow-hidden rounded-r-xl">
-            {(feature()?.media).type === "image" ? (
+            {currentMedia.type === "image" ? (
               <img
-                src={(feature()?.media).src}
-                alt={(feature()?.media).alt ?? feature()?.title ?? ctx.t("releaseNotes.media.alt")}
+                src={currentMedia.src}
+                alt={currentMedia.alt ?? currentFeature?.title ?? ctx.t("releaseNotes.media.alt")}
                 className="w-full h-full object-cover"
               />
             ) : (
-              <video
-                src={(feature()?.media).src}
-                autoplay
-                loop
-                muted
-                playsinline
-                className="w-full h-full object-cover"
-              />
+              <video src={currentMedia.src} autoPlay loop muted playsInline className="w-full h-full object-cover" />
             )}
           </div>
         )}

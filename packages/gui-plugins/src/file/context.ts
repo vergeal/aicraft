@@ -8,7 +8,7 @@ import type { OpenApp } from "./apps"
 import type { PickerView } from "./picker-machine"
 /** An open-in-app request in flight: the app it opens, or undefined while none is. */
 export interface OpenRequest {
-  app(): OpenApp | undefined
+  app: OpenApp | undefined
   set(app: OpenApp | undefined): void
 }
 

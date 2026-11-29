@@ -179,7 +179,7 @@ const showRequestError = (ctx: Context, err: Error | string) => {
     description: err instanceof Error ? err.message : String(err),
   })
 }
-export function useOpenInApp(input: { session: MountedSession; path: () => string; request?: OpenRequest }) {
+export function useOpenInApp(input: { session: MountedSession; path: string; request?: OpenRequest }) {
   const ctx = usePlugin()
   const desktop = ctx.desktop
   const shared = useShared()
@@ -253,7 +253,7 @@ export function useOpenInApp(input: { session: MountedSession; path: () => strin
       } as const),
     [options, fileManager],
   )
-  const opening = useMemo(() => request.app() !== undefined, [])
+  const opening = request.app !== undefined
   const selectApp = (app: OpenApp | "finder") => {
     if (!options.some((item) => item.id === app)) return
     shared.app?.set(app)
@@ -300,6 +300,16 @@ export function useOpenInApp(input: { session: MountedSession; path: () => strin
     options,
     menu,
     setMenu,
+    get open() {
+      return menu.open
+    },
+    setOpen(open: boolean) {
+      setMenu((menu) =>
+        produce(menu, (draft) => {
+          draft.open = open
+        }),
+      )
+    },
     openPath,
     selectApp,
     copyPath,
@@ -312,16 +322,16 @@ export function OpenInAppMenuItem(props: { session: MountedSession }) {
     get session() {
       return props.session
     },
-    path: () => props.session.directory,
+    path: props.session.directory,
     request: useShared().request,
   })
   return (
-    state.canOpen() &&
-    state.current().id !== "finder" && (
-      <Menu.Item disabled={state.opening()} onSelect={() => state.openPath(state.current().id)}>
-        <AppIcon id={state.current().icon} className="size-3.5 shrink-0" />
+    state.canOpen &&
+    state.current.id !== "finder" && (
+      <Menu.Item disabled={state.opening} onSelect={() => state.openPath(state.current.id)}>
+        <AppIcon id={state.current.icon} className="size-3.5 shrink-0" />
         {ctx.t("open.ariaLabel", {
-          app: state.current().label,
+          app: state.current.label,
         })}
       </Menu.Item>
     )
@@ -329,22 +339,22 @@ export function OpenInAppMenuItem(props: { session: MountedSession }) {
 }
 export default function OpenInAppButton(props: { session: MountedSession; screen: SessionScreen }) {
   const ctx = usePlugin()
-  const directory = () => props.screen.file.root
+  const directory = props.screen.file.root
   const state = useOpenInApp({
     session: props.session,
     path: directory,
     request: useShared().request,
   })
   return (
-    directory() &&
-    state.canOpen() && (
+    directory &&
+    state.canOpen && (
       <SplitButton className="session-review-v2-open-in-app" onPointerDown={(event) => event.stopPropagation()}>
         <Tooltip
           placement="bottom"
           value={
             <span>
               {ctx.t("open.ariaLabel", {
-                app: state.current().label,
+                app: state.current.label,
               })}
             </span>
           }
@@ -354,35 +364,30 @@ export default function OpenInAppButton(props: { session: MountedSession; screen
             onPointerDown={(event) => event.stopPropagation()}
             onClick={(event) => {
               event.stopPropagation()
-              if (state.opening()) return
-              state.openPath(state.current().id)
+              if (state.opening) return
+              state.openPath(state.current.id)
             }}
-            disabled={state.opening()}
+            disabled={state.opening}
             aria-label={ctx.t("open.ariaLabel", {
-              app: state.current().label,
+              app: state.current.label,
             })}
           >
-            {state.opening() ? <Loader className="size-4" /> : <AppIcon id={state.current().icon} />}
+            {state.opening ? <Loader className="size-4" /> : <AppIcon id={state.current.icon} />}
           </SplitButtonAction>
         </Tooltip>
-        <Menu
-          gutter={4}
-          modal={false}
-          placement="bottom-end"
-          open={state.menu.open}
-          onOpenChange={(open) => state.setMenu("open", open)}
-        >
-          <Menu.Trigger
-            as={SplitButtonMenuTrigger}
-            disabled={state.opening()}
-            aria-label={ctx.t("open.menu")}
-            onPointerDown={(event) => event.stopPropagation()}
-          >
-            <Icon name="chevron-down" size="small" />
+        <Menu gutter={4} modal={false} placement="bottom-end" open={state.menu.open} onOpenChange={state.setOpen}>
+          <Menu.Trigger asChild>
+            <SplitButtonMenuTrigger
+              disabled={state.opening}
+              aria-label={ctx.t("open.menu")}
+              onPointerDown={(event) => event.stopPropagation()}
+            >
+              <Icon name="chevron-down" size="small" />
+            </SplitButtonMenuTrigger>
           </Menu.Trigger>
           {createPortal(
             <Menu.Content className="open-in-app-v2-menu">
-              <OpenInAppMenuItemsV2 state={state} close={() => state.setMenu("open", false)} />
+              <OpenInAppMenuItemsV2 state={state} close={() => state.setOpen(false)} />
             </Menu.Content>,
             document.body,
           )}
@@ -393,31 +398,30 @@ export default function OpenInAppButton(props: { session: MountedSession; screen
 }
 export function OpenInAppMenuItemsV2(props: {
   state: OpenInAppState
-  path?: () => string
+  path?: string
   reveal?: boolean
   selection?: boolean
   copyPath?: boolean
   close?: () => void
 }) {
   const ctx = usePlugin()
-  const path = () => props.path?.()
+  const path = props.path
   return (
     <>
       <Menu.Group>
         <Menu.GroupLabel>{ctx.t("open.in")}</Menu.GroupLabel>
         {props.selection !== false ? (
           <Menu.RadioGroup
-            value={props.state.current().id}
-            onChange={(value) => {
-              const option = props.state.options().find((item) => item.id === value)
+            value={props.state.current.id}
+            onValueChange={(value) => {
+              const option = props.state.options.find((item) => item.id === value)
               if (option) props.state.selectApp(option.id)
             }}
           >
-            {props.state.options().map((option) => (
+            {props.state.options.map((option) => (
               <Menu.RadioItem
                 value={option.id}
-                closeOnSelect
-                disabled={props.state.opening()}
+                disabled={props.state.opening}
                 onSelect={() => {
                   props.state.selectApp(option.id)
                   props.close?.()
@@ -430,9 +434,9 @@ export function OpenInAppMenuItemsV2(props: {
             ))}
           </Menu.RadioGroup>
         ) : (
-          props.state.options().map((option) => (
+          props.state.options.map((option) => (
             <Menu.Item
-              disabled={props.state.opening()}
+              disabled={props.state.opening}
               onSelect={() => {
                 props.state.selectApp(option.id)
                 props.close?.()
@@ -487,34 +491,32 @@ export function OpenInAppContextMenuV2(
     setOpen(false)
     clearHover()
   }
-  return state.canOpen() ? (
+  return state.canOpen ? (
     <Menu.Context
       modal={false}
-      onOpenChange={(next) => {
+      onOpenChange={(next: boolean) => {
         setOpen(next)
         if (!next) clearHover()
       }}
     >
-      <Menu.Context.Trigger
-        as="div"
-        className={clsx("h-full w-full flex flex-col min-h-0 flex-1", {
-          "min-w-max": !props.fit,
-          "min-w-0": props.fit,
-        })}
-        data-slot="file-tree-v2-context-trigger"
-        data-context-menu-open={open ? "" : undefined}
-        on:contextmenu={{
-          capture: true,
-          handleEvent(event: MouseEvent) {
+      <Menu.Context.Trigger asChild>
+        <div
+          className={clsx("h-full w-full flex flex-col min-h-0 flex-1", {
+            "min-w-max": !props.fit,
+            "min-w-0": props.fit,
+          })}
+          data-slot="file-tree-v2-context-trigger"
+          data-context-menu-open={open ? "" : undefined}
+          onContextMenuCapture={(event) => {
             clearHover()
-            const next = props.resolvePath(event)
+            const next = props.resolvePath(event.nativeEvent)
             if (!next) {
               closeMenu()
               event.preventDefault()
               event.stopPropagation()
               return
             }
-            for (const target of event.composedPath()) {
+            for (const target of event.nativeEvent.composedPath()) {
               if (
                 target instanceof HTMLElement &&
                 (target.dataset.type === "item" || target.dataset.slot === "file-tree-v2-row")
@@ -525,10 +527,10 @@ export function OpenInAppContextMenuV2(
               }
             }
             setPath(next)
-          },
-        }}
-      >
-        {props.children}
+          }}
+        >
+          {props.children}
+        </div>
       </Menu.Context.Trigger>
       {createPortal(
         <Menu.Context.Content className="open-in-app-v2-menu">

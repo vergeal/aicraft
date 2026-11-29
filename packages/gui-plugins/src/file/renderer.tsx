@@ -259,7 +259,9 @@ const setup: Plugin.Setup<typeof File> = (ctx) => {
         }),
     },
     request: {
-      app: () => request.app,
+      get app() {
+        return request.app
+      },
       set: (app) =>
         setRequest((request) =>
           produce(request, (draft) => {

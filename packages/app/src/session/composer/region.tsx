@@ -331,21 +331,16 @@ export function createActiveSessionRegion(input: {
     },
     setDockRef: input.timeline.view.setDockRef,
   }
-  const active = useMemo(
-    on(
-      () => (input.visible() ? input.session.identity.sessionID : undefined),
-      (sessionID) =>
-        sessionID
-          ? createSessionComposerController({
-              sessionID,
-              sessionKey: input.session.identity.sessionKey,
-              controls,
-              dock,
-            })
-          : undefined,
-    ),
-    [],
-  )
+  // The controller belongs to the routed session and exists only while the composer region is visible.
+  const activeSessionID = input.visible() ? input.session.identity.sessionID : undefined
+  const active = activeSessionID
+    ? createSessionComposerController({
+        sessionID: activeSessionID,
+        sessionKey: input.session.identity.sessionKey,
+        controls,
+        dock,
+      })
+    : undefined
 
   // A slash command runs inside the submit state machine, which rejects another submit until it is idle. Send the
   // restored draft as soon as the command settles instead of trying to nest a send inside it.

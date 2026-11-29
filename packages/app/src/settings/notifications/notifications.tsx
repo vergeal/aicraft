@@ -89,11 +89,16 @@ export const SettingsNotifications: Component = () => {
       // request that did not fail this time.
       if (Notification.permission !== "default") setState("requestFailed", false);
     };
-    makeEventListener(window, "visibilitychange", () => {
+    const onVisibility = () => {
       if (document.visibilityState !== "visible") return;
       refresh();
-    });
-    makeEventListener(window, "focus", refresh);
+    };
+    window.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("focus", refresh);
+    return () => {
+      window.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("focus", refresh);
+    };
   }, []);
 
   // The button disables while the browser prompt is open, and a request that fails is reported on its own line

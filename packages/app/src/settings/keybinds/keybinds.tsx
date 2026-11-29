@@ -1,6 +1,7 @@
+import { useEventListener } from "@aicraft/ui/react";
 import { produce } from "immer";
 /** @jsxImportSource react */
-import { useMemo, useState } from "react";
+import { useMemo, useState, useEffect } from "react";
 import { Button } from "@aicraft/ui/button";
 import { Keybind } from "@aicraft/ui/keybind";
 import { showToast } from "@/shell/notifications/toast";
@@ -315,7 +316,7 @@ export function createKeybindSettingsController(input: {
     stop();
   };
   const target = input.target ?? (typeof document !== "undefined" ? document : undefined);
-  if (target) makeEventListener(target, "keydown", handle, {
+  if (target) useEventListener(target, "keydown", handle, {
     capture: true
   });
   useEffect(() => {

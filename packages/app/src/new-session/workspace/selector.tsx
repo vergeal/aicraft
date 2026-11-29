@@ -1,7 +1,8 @@
 /** @jsxImportSource react */
 import { createPortal } from "react-dom";
 import { useEffect } from "react";
-import { createStore } from "@aicraft/ui/state";
+import { useState } from "react";
+import { useResizeObserver } from "@aicraft/ui/react";
 import * as Popover from "@radix-ui/react-popover";
 import { Icon } from "@aicraft/ui/icon";
 import { Keybind } from "@aicraft/ui/keybind";
@@ -16,7 +17,7 @@ export function NewSessionBranch(props: {
 }) {
   const language = useLanguage();
   const command = useCommand();
-  const [state, setState] = createStore({
+  const [state, setState] = useState({
     open: false,
     truncated: false
   });
@@ -43,7 +44,7 @@ export function NewSessionBranch(props: {
     return result?.directory === props.workspace.project.root() ? result : undefined;
   };
   const changeOpen = (open: boolean) => {
-    setState("open", open);
+    setState((d) => ({ ...d, open }));
 
     // Revalidate on every open; the loaded list stays on screen meanwhile.
     if (open && initial()) branchActions.refetch();
@@ -62,7 +63,7 @@ export function NewSessionBranch(props: {
     }
   }]);
   useEffect(() => {
-    if (!creating()) setState("open", false);
+    if (!creating()) setState((d) => ({ ...d, open: false }));
   }, []);
 
   // Until content mounts, Kobalte has no dismissable layer to cancel a pending open.
@@ -70,23 +71,26 @@ export function NewSessionBranch(props: {
     if (!state.open || initial()) return;
     const close = (event: Event) => {
       if (event.target instanceof Node && trigger?.contains(event.target)) return;
-      setState("open", false);
+      setState((d) => ({ ...d, open: false }));
     };
-    makeEventListener(document, "pointerdown", close, {
-      capture: true
-    });
-    makeEventListener(document, "focusin", close);
-    makeEventListener(window, "blur", close);
-    makeEventListener(window, "keydown", event => {
-      if (event.key === "Escape") setState("open", false);
-    }, {
-      capture: true
-    });
+    const onKeydown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setState((d) => ({ ...d, open: false }));
+    };
+    document.addEventListener("pointerdown", close, { capture: true });
+    document.addEventListener("focusin", close);
+    window.addEventListener("blur", close);
+    window.addEventListener("keydown", onKeydown, { capture: true });
+    return () => {
+      document.removeEventListener("pointerdown", close, { capture: true });
+      document.removeEventListener("focusin", close);
+      window.removeEventListener("blur", close);
+      window.removeEventListener("keydown", onKeydown, { capture: true });
+    };
   }, []);
   const label = () => creating() ? language.t("session.new.workspace.fromBranch", {
     branch: props.workspace.bar.branch() ?? ""
   }) : props.workspace.bar.branch();
-  const observe = (element: HTMLSpanElement) => createResizeObserver(element, () => setState("truncated", element.scrollWidth > element.clientWidth));
+  const observe = (element: HTMLSpanElement) => useResizeObserver(element, () => setState((d) => ({ ...d, truncated: element.scrollWidth > element.clientWidth })));
   return props.workspace.bar.branch() && <Tooltip placement="top" openDelay={800} value={<div className="flex flex-col gap-1">
             <span className="flex items-center gap-2">
               {language.t("command.session.branch.choose")}
@@ -122,7 +126,7 @@ export function NewSessionBranch(props: {
           // branch, so the draft moves to "create" first and takes the branch after it.
           if (!creating()) props.workspace.selection.set("create");
           props.workspace.selection.branch(branch);
-          setState("open", false);
+          setState((d) => ({ ...d, open: false }));
         }}>
                   {branch => <span dir="auto" className="min-w-0 truncate">
                       {branch}

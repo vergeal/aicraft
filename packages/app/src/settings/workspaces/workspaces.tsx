@@ -2,7 +2,7 @@ import { produce } from "immer";
 /** @jsxImportSource react */
 import { createPortal } from "react-dom";
 import { JSX, useState } from "react";
-import { Component } from "@aicraft/ui/react";
+import { Component, useResizeObserver } from "@aicraft/ui/react";
 import { useEffect, useMemo } from "react";
 import type { SessionInfo } from "@aicraft/client/promise";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -435,7 +435,7 @@ function WorkspacePath(props: {
   // The inserted separator is the path's own, so a Windows path keeps "\" and a POSIX one "/".
   const separator = () => props.directory.includes("\\") ? "\\" : "/";
   // Both segments ellipsize inside the row, so measure each: a long file name alone still truncates the path.
-  const measure = (set: (value: boolean) => void) => (element: HTMLElement) => createResizeObserver(element, () => set(element.scrollWidth > element.clientWidth));
+  const measure = (set: (value: boolean) => void) => (element: HTMLElement) => useResizeObserver(element, () => set(element.scrollWidth > element.clientWidth));
   return <Tooltip value={props.directory} placement="top-start" disabled={!truncated()} contentClass="max-w-[calc(100vw-32px)] break-all">
       <span tabIndex={truncated() ? 0 : undefined} dir="ltr" aria-label={props.directory} data-truncated={truncated() ? "true" : undefined} className="settings-workspaces-path">
         <span ref={measure(setDirectoryTruncated)}>{props.directory.slice(0, -name().length)}</span>

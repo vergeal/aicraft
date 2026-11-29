@@ -61,13 +61,15 @@ export function createHomeSessionSearchController(home: HomeController, sessions
     return language.t("home.sessions.search.placeholder");
   }, []);
   useEffect(() => {
-    return makeEventListener(document, "pointerdown", event => {
+    const listen = (event: PointerEvent) => {
       if (!open) return;
       const target = event.target;
       if (!(target instanceof Node) || root?.contains(target)) return;
       close();
-    });
-  }, []);
+    };
+    document.addEventListener("pointerdown", listen);
+    return () => document.removeEventListener("pointerdown", listen);
+  }, [open]);
   useEffect(() => {
     return () => lookup++;
   }, []);

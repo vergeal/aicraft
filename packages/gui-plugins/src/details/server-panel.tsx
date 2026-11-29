@@ -1,4 +1,3 @@
-import { createStore, mutate } from "@aicraft/ui/state"
 import { useQuery } from "@tanstack/react-query"
 import type { PluginInfo } from "@aicraft/client"
 import { Button } from "@aicraft/ui/button"
@@ -13,7 +12,7 @@ import { showToast } from "@aicraft/ui/toast"
 import { Tooltip } from "@aicraft/ui/tooltip"
 import { TruncatedText } from "@aicraft/ui/truncated-text"
 import { useMutation } from "@tanstack/react-query"
-import { JSX, PointerEvent, KeyboardEvent, useEffect, useId, useMemo, useState } from "react"
+import { JSX, PointerEvent, useEffect, useId, useMemo, useState } from "react"
 import { produce } from "immer"
 import { Component } from "@aicraft/ui/react"
 import { useKeyed, useDrawer, usePlugin, type MountedSession } from "@aicraft/aix/gui"
@@ -282,7 +281,7 @@ function ServiceMenu(
       },
     )
   }
-  const keydown = (event: KeyboardEvent<HTMLElement>) => {
+  const keydown = (event: { key: string; target: EventTarget | null; preventDefault(): void }) => {
     const target = event.target
     if (!(target instanceof HTMLElement)) return
     const rtl = ctx.locale.direction() === "rtl"
@@ -325,9 +324,10 @@ function ServiceMenu(
       const service = active()
       if (service) measure(service)
     }
-    const escape = (event: KeyboardEvent) => {
+    const escape = (event: Event) => {
+      if (!(event instanceof KeyboardEvent)) return
       const focused = document.activeElement
-      if (event.key !== "Escape" || !focused || !flyout?.offsetParent?.contains(focused)) return
+      if (event.key !== "Escape" || !focused || !(flyout?.parentElement?.contains(focused) ?? false)) return
       event.preventDefault()
       event.stopPropagation()
       close(!!flyout?.contains(focused))
@@ -453,8 +453,8 @@ function ServiceMenu(
         ref={setFlyout}
         className="session-service-flyout"
         data-open={active() !== undefined || undefined}
-        data-motion={motion() || undefined}
-        inert={active() === undefined || undefined}
+        data-motion={motion || undefined}
+        inert={active() === undefined}
         style={{
           transform: `translateY(${offset()}px)`,
         }}
@@ -941,7 +941,6 @@ function ServiceConfigLink(props: { owner: ServiceProps; service: Service }) {
       inactive={local()}
       value={<span>{ctx.t(store.copied ? "ui.message.copied" : "ui.message.copy")}</span>}
       placement="top"
-      getAnchorRect={(anchor) => anchor?.querySelector("svg")?.getBoundingClientRect()}
       forceOpen={store.copied ? true : undefined}
       className="w-full"
     >
@@ -1168,69 +1167,72 @@ function McpErrorDialog(props: { session: MountedSession; directory: string; nam
       otherwise: props.onClose,
     },
   )
+  const failureValue = failure()
   return (
-    failure() && (
+    failureValue && (
       <Dialog className="session-mcp-error">
         <DialogHeader>
           <DialogTitleGroup
             title={
               <span dir="auto" className="[overflow-wrap:anywhere]">
-                {failure().name}
+                {failureValue.name}
               </span>
             }
             description={ctx.t("mcp.error.status")}
           />
         </DialogHeader>
         <DialogBody className="session-mcp-error-body">
-          <ErrorDetails error={failure().error}>
-            <Button
-              className="error-details-copy"
-              variant="ghost-muted"
-              icon={copied ? "check" : "copy"}
-              onClick={() =>
-                void ctx.system
-                  .copy(
-                    ctx.t("mcp.error.details", {
-                      name: failure().name,
-                      error: failure().error,
-                    }),
-                  )
-                  .then(() => setCopied(true))
-                  .catch((error) =>
-                    showToast({
-                      variant: "error",
-                      title: ctx.t("mcp.error.copyFailed"),
-                      description: error instanceof Error ? error.message : String(error),
-                    }),
-                  )
-              }
-            >
-              {ctx.t(copied ? "common.copied" : "mcp.error.copy")}
-            </Button>
-            <Button
-              variant="ghost"
-              disabled={toggle.isPending}
-              onClick={() =>
-                toggle.mutate({
-                  name: props.name,
-                  enabled: false,
-                })
-              }
-            >
-              {ctx.t("mcp.error.disable")}
-            </Button>
-            <Button
-              variant="contrast"
-              disabled={toggle.isPending}
-              onClick={() =>
-                toggle.mutate({
-                  name: props.name,
-                  enabled: true,
-                })
-              }
-            >
-              {ctx.t("common.retry")}
-            </Button>
+          <ErrorDetails error={failureValue.error}>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                className="error-details-copy"
+                variant="ghost-muted"
+                icon={copied ? "check" : "copy"}
+                onClick={() =>
+                  void ctx.system
+                    .copy(
+                      ctx.t("mcp.error.details", {
+                        name: failureValue.name,
+                        error: failureValue.error,
+                      }),
+                    )
+                    .then(() => setCopied(true))
+                    .catch((error) =>
+                      showToast({
+                        variant: "error",
+                        title: ctx.t("mcp.error.copyFailed"),
+                        description: error instanceof Error ? error.message : String(error),
+                      }),
+                    )
+                }
+              >
+                {ctx.t(copied ? "common.copied" : "mcp.error.copy")}
+              </Button>
+              <Button
+                variant="ghost"
+                disabled={toggle.isPending}
+                onClick={() =>
+                  toggle.mutate({
+                    name: props.name,
+                    enabled: false,
+                  })
+                }
+              >
+                {ctx.t("mcp.error.disable")}
+              </Button>
+              <Button
+                variant="contrast"
+                disabled={toggle.isPending}
+                onClick={() =>
+                  toggle.mutate({
+                    name: props.name,
+                    enabled: true,
+                  })
+                }
+              >
+                {ctx.t("common.retry")}
+              </Button>
+            </div>
           </ErrorDetails>
         </DialogBody>
       </Dialog>
@@ -1270,7 +1272,7 @@ function McpSignInDialog(props: {
     value: "",
     submitting: false,
   }))
-  let input: HTMLInputElement | undefined
+  const [input, setInput] = useState<HTMLInputElement | null>(null)
   let timer: ReturnType<typeof setTimeout> | undefined
   let disposed = false
   let settled = false
@@ -1314,7 +1316,7 @@ function McpSignInDialog(props: {
   }
 
   // A rejected paste leaves the attempt waiting; an accepted one settles through the status poll.
-  const submit = async (event: SubmitEvent) => {
+  const submit = async (event: { preventDefault(): void }) => {
     event.preventDefault()
     const code = store.value.trim()
     if (!code)
@@ -1394,7 +1396,7 @@ function McpSignInDialog(props: {
               <label className="flex w-full flex-col gap-2 font-[530] leading-4 text-v2-text-text-base">
                 {ctx.t("mcp.signIn.paste.label")}
                 <TextInput
-                  ref={input}
+                  ref={setInput}
                   className="!w-full"
                   name="redirect"
                   placeholder={ctx.t("mcp.signIn.paste.placeholder")}

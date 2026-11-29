@@ -1,13 +1,13 @@
 /** @jsxImportSource react */
-import { createStore, mutate } from "@aicraft/ui/state";
+import { useEffect, useState } from "react"
 import { Button } from "@aicraft/ui/button";
 import { useDialog } from "@aicraft/ui/context/dialog";
 
 import { ForkDialog } from "./fork-dialog";
 function ForkDialogStory() {
   const dialog = useDialog();
-  const store = createStore({
-    selected: "No message selected"
+  const [store, setStore] = useState({
+    selected: "No message selected",
   });
   const messages = ["Investigate how the command palette handles keyboard navigation.", "Show me where session titles are stored.", "Find the component that renders recent projects.", "Add a shortcut for reopening the last session.", "Keep the search query when returning to the list.", "Make long project names readable on smaller screens.", "Explain how worktrees are selected for a new session.", "Add a filter for archived sessions."].map((text, index) => ({
     id: `story-message-${index}`,
@@ -17,12 +17,12 @@ function ForkDialogStory() {
     })
   })).reverse();
   const open = () => dialog.show(() => <ForkDialog messages={messages} onSelect={messageID => {
-    mutate(store, d => {
-      d.selected = messageID;
-    });
+    setStore((current) => ({ ...current, selected: messageID }));
     dialog.close();
   }} />);
-  onMount(open);
+  useEffect(() => {
+    open();
+  }, []);
   return <div className="flex flex-col items-start gap-3">
       <Button variant="neutral" onClick={open}>
         Open fork session dialog

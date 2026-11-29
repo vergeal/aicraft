@@ -315,7 +315,7 @@ function SessionSurfaceState(
       },
       blocked: state.request !== undefined,
     },
-    centered: true,
+    centered: () => true,
     onResponseSubmit: () => {
       setState((current) => ({ ...current, request: undefined }))
       setState((current) => ({ ...current, activity: "Submitted the answer locally" }))
@@ -336,7 +336,9 @@ function SessionSurfaceState(
               description={props.description}
               reviewVisible
               reviewOpened={state.reviewOpened}
-              onReviewToggle={() => setState("reviewOpened", (value) => !value)}
+              onReviewToggle={() =>
+                setState((current) => ({ ...current, reviewOpened: !current.reviewOpened }))
+              }
               onReset={props.onReset}
             />
             <CurrentSessionProviders document={props.document}>
@@ -366,7 +368,7 @@ function SessionSurfaceState(
                       props.child && (
                         <SubagentBar
                           {...props.child}
-                          onBack={() => setState("activity", "Opened the parent Session locally")}
+                          onBack={() => setState((current) => ({ ...current, activity: "Opened the parent Session locally" }))}
                         />
                       )
                     }
@@ -379,12 +381,12 @@ function SessionSurfaceState(
                             onOpen={(item) =>
                               props.activity?.onOpen
                                 ? props.activity.onOpen(item)
-                                : setState("activity", `Opened ${item.label ?? item.key}`)
+                                : setState((current) => ({ ...current, activity: `Opened ${item.label ?? item.key}` }))
                             }
                             shell={props.activity?.shell ?? storyShell}
                             onStop={(item) => {
                               if (props.activity?.onStop) return props.activity.onStop(item)
-                              setState("activity", `Stopped ${item.label ?? item.key}`)
+                              setState((current) => ({ ...current, activity: `Stopped ${item.label ?? item.key}` }))
                               return Promise.resolve(true)
                             }}
                             // The story's only editor is its composer.

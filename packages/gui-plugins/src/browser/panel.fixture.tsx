@@ -1,12 +1,20 @@
 import { useState, JSX } from "react"
 import { produce } from "immer"
-import { mutate, reconcile } from "@aicraft/ui/state"
+import { createStore, mutate, setValue, snapshot } from "@aicraft/ui/state"
 import { createPortal } from "react-dom"
 import { Browser } from "@aicraft/plugin-browser/rpc"
 import { DialogProvider } from "@aicraft/ui/context/dialog"
 import { ResizeHandle } from "@aicraft/ui/resize-handle"
-import { Accessor, Component, ParentProps, render } from "@aicraft/ui/react"
-import { liveAccessor, type Bridge, type BridgeLayout, type Entry } from "@aicraft/aix/gui/host"
+import { Accessor, Component, ParentProps } from "@aicraft/ui/react"
+import { createRoot as createReactRoot } from "react-dom/client"
+import {
+  liveAccessor,
+  PanelContext,
+  PluginContext,
+  type Bridge,
+  type BridgeLayout,
+  type Entry,
+} from "@aicraft/aix/gui/host"
 import {
   type Appearance,
   type App,
@@ -58,7 +66,7 @@ type PaneHost = {
     locale: string
     children: JSX.Element
   }>
-  UiI18nBridge: ParentComponent
+  UiI18nBridge: Component<{ children?: JSX.Element }>
   useLanguage(): {
     t(key: string): string
   }
@@ -201,11 +209,13 @@ export function mountBrowserPane(input: PaneHost) {
         return () => windowFocus.delete(listener)
       },
       embed: (id, layout) =>
-        setStore((store) =>
-          produce(store, (d) => {
-            d.layouts = layout
-          }),
-        ),
+        setStore((store) => ({
+          ...store,
+          layouts:
+            layout === undefined
+              ? Object.fromEntries(Object.entries(store.layouts).filter(([key]) => key !== id))
+              : { ...store.layouts, [id]: layout },
+        })),
       capture: async () => {
         setStore((store) =>
           produce(store, (d) => {
@@ -379,7 +389,7 @@ export function mountBrowserPane(input: PaneHost) {
         if (command.type === "navigate" || command.type === "reload")
           setStore((store) =>
             produce(store, (d) => {
-              d.loadErrors = undefined
+              d.loadErrors = {}
             }),
           )
         if (command.type === "navigate") {
@@ -413,7 +423,7 @@ export function mountBrowserPane(input: PaneHost) {
         if (!key) throw new Error("Unknown picker binding")
         setStore((store) =>
           produce(store, (d) => {
-            d.picker = value.enabled
+            d.picker[key] = value.enabled
           }),
         )
         emit(key, {
@@ -519,12 +529,7 @@ export function mountBrowserPane(input: PaneHost) {
           get value() {
             return store.history
           },
-          set: (next: History) =>
-            setStore((store) =>
-              produce(store, (d) => {
-                d.history = reconcile(next)
-              }),
-            ),
+          set: (next: History) => setStore((store) => ({ ...store, history: next })),
         },
       },
       system: {
@@ -551,7 +556,7 @@ export function mountBrowserPane(input: PaneHost) {
       }
       setStore((store) =>
         produce(store, (d) => {
-          d.picker = false
+          d.picker = {}
         }),
       )
       emit(store.session, {
@@ -666,7 +671,7 @@ export function mountBrowserPane(input: PaneHost) {
               onClick={() => {
                 setStore((store) =>
                   produce(store, (d) => {
-                    d.loadErrors = "ERR_CONNECTION_REFUSED"
+                    d.loadErrors[store.session] = "ERR_CONNECTION_REFUSED"
                   }),
                 )
                 report()
@@ -717,7 +722,7 @@ export function mountBrowserPane(input: PaneHost) {
               onClick={() =>
                 setStore((store) =>
                   produce(store, (d) => {
-                    d.visible = (visible) => !visible
+                    d.visible = !d.visible
                   }),
                 )
               }
@@ -740,7 +745,7 @@ export function mountBrowserPane(input: PaneHost) {
               onClick={() =>
                 setStore((store) =>
                   produce(store, (d) => {
-                    d.covered = (covered) => !covered
+                    d.covered = !d.covered
                   }),
                 )
               }
@@ -751,7 +756,7 @@ export function mountBrowserPane(input: PaneHost) {
               onClick={() =>
                 setStore((store) =>
                   produce(store, (d) => {
-                    d.moving = (moving) => !moving
+                    d.moving = !d.moving
                   }),
                 )
               }
@@ -776,7 +781,7 @@ export function mountBrowserPane(input: PaneHost) {
               onClick={() =>
                 setStore((store) =>
                   produce(store, (d) => {
-                    d.dialog = (open) => !open
+                    d.dialog = !d.dialog
                   }),
                 )
               }
@@ -803,7 +808,7 @@ export function mountBrowserPane(input: PaneHost) {
                 setStore((store) =>
                   produce(store, (d) => {
                     d.history = {
-                      visits,
+                      visits: [...visits],
                     }
                   }),
                 )
@@ -857,12 +862,7 @@ export function mountBrowserPane(input: PaneHost) {
             }}
           >
             {store.mounted && session() && (
-              <SessionBrowserPane
-                tab={() => current()}
-                session={store.mounted && session()}
-                screen={screen}
-                model={model}
-              />
+              <SessionBrowserPane tab={() => current()} session={session()!} screen={screen} model={model} />
             )}
             <ResizeHandle
               data-testid="pane-resize-handle"
@@ -926,15 +926,12 @@ export function mountBrowserPane(input: PaneHost) {
       </PluginContext.Provider>
     )
   }
-  return render(
-    () => (
-      <input.LanguageProvider locale="en">
-        <input.UiI18nBridge>
-          <Fixture />
-        </input.UiI18nBridge>
-      </input.LanguageProvider>
-    ),
-    host,
+  createReactRoot(host).render(
+    <input.LanguageProvider locale="en">
+      <input.UiI18nBridge>
+        <Fixture />
+      </input.UiI18nBridge>
+    </input.LanguageProvider>,
   )
 }
 type StripTabs = {
@@ -1021,7 +1018,7 @@ type RegionHost = {
   /** The real browser and file plugins. */
   definitions: readonly Entry[]
   /** Real shell command providers for shortcut cases. */
-  Shell: ParentComponent
+  Shell: Component<{ children?: JSX.Element }>
   /** Shell fallback and the real plugin command adapter. */
   Commands: Component<{
     close: () => void
@@ -1121,8 +1118,8 @@ export function mountBrowserRegion(input: RegionHost) {
       closes: [],
       inspects: [],
     }))
-    const [shortcut, setShortcut] = createSignal<Accessor<string>>(() => "")
-    const [sideRegion, setSideRegion] = createSignal<ReturnType<RegionHost["createRegion"]>>()
+    const [shortcut] = useState<Accessor<string>>(() => () => "")
+    const [sideRegion, setSideRegion] = useState<ReturnType<RegionHost["createRegion"]>>()
     const strip = (session: string) =>
       store.strips[session] ?? {
         all: [],
@@ -1130,7 +1127,10 @@ export function mountBrowserRegion(input: RegionHost) {
     const setAll = (session: string, all: string[]) =>
       setStore((store) =>
         produce(store, (d) => {
-          d.strips = all
+          d.strips[session] = {
+            ...d.strips[session],
+            all,
+          }
         }),
       )
     const close = (session: string, key: string) =>
@@ -1142,7 +1142,7 @@ export function mountBrowserRegion(input: RegionHost) {
         if (strip(session).active === key)
           setStore((store) =>
             produce(store, (d) => {
-              d.strips = undefined
+              delete d.strips[session].active
             }),
           )
       })()
@@ -1231,7 +1231,10 @@ export function mountBrowserRegion(input: RegionHost) {
         if (options?.tab !== "append")
           setStore((store) =>
             produce(store, (d) => {
-              d.strips = key
+              d.strips[session.key] = {
+                ...d.strips[session.key],
+                active: key,
+              }
             }),
           )
       },
@@ -1265,21 +1268,14 @@ export function mountBrowserRegion(input: RegionHost) {
       command() {},
     })
     const keep = <T extends object>(key: string, initial: T) => {
-      const [value, setValue] = useState<T>(() => structuredClone(initial))
+      const store = createStore<T>(structuredClone(initial))
       return {
-        memory: [value, (mutation: (draft: T) => void) => set(produce(mutation))] as const,
+        memory: [store, (mutation: (draft: T) => void) => mutate(store, mutation)] as const,
         store: {
-          value,
+          value: snapshot(store),
           ready: () => true,
-          update: (mutate: (draft: Mutable<T>) => undefined) =>
-            set(
-              produce((draft) => {
-                // SAFETY: keep uses Solid's writable produce draft; readonly schema fields apply only to readers.
-                const returned = mutate(draft as Mutable<T>)
-                if (returned !== undefined) throw new Error("Use set(next) to replace the value.")
-              }),
-            ),
-          set: (next: T) => set(reconcile(next)),
+          update: (recipe: (draft: Mutable<T>) => undefined) => mutate(store, recipe as (draft: T) => void),
+          set: (next: T) => setValue(store, next),
         },
       }
     }
@@ -1570,7 +1566,10 @@ export function mountBrowserRegion(input: RegionHost) {
           setActive: (tab) =>
             setStore((store) =>
               produce(store, (d) => {
-                d.strips = tab
+                d.strips[view().key] = {
+                  ...d.strips[view().key],
+                  active: tab,
+                }
               }),
             ),
           close: (tab) => close(view().key, tab),
@@ -1585,7 +1584,7 @@ export function mountBrowserRegion(input: RegionHost) {
           toggle: () =>
             setStore((store) =>
               produce(store, (d) => {
-                d.opened = (opened) => !opened
+                d.opened = !d.opened
               }),
             ),
         }),
@@ -1644,14 +1643,14 @@ export function mountBrowserRegion(input: RegionHost) {
                 open: () => [tabID],
               }}
             >
-              <input.Contribution plugin={browser().plugin}>
+              <input.Contribution plugin={browser()!.plugin}>
                 {() =>
-                  browser().provider.render({
+                  browser()!.provider.render({
                     get tab() {
-                      return browser().tab
+                      return browser()!.tab
                     },
                     get session() {
-                      return view()
+                      return view()!
                     },
                     screen,
                   })
@@ -1717,8 +1716,8 @@ export function mountBrowserRegion(input: RegionHost) {
                   }),
                 )
               }
-              side={sideRegion}
-              shortcut={(next) => setShortcut(() => next)}
+              side={() => sideRegion}
+              shortcut={shortcut}
             />
             <h1
               style={{
@@ -1796,7 +1795,7 @@ export function mountBrowserRegion(input: RegionHost) {
             </nav>
             <iframe
               title="Browser page"
-              srcdoc='<!doctype html><input aria-label="Editor page input" onkeydown="if ((event.ctrlKey || event.metaKey) &amp;&amp; /^[kw]$/i.test(event.key)) { event.preventDefault(); this.value = &apos;handled:&apos; + event.key.toLowerCase() }" />'
+              srcDoc='<!doctype html><input aria-label="Editor page input" onkeydown="if ((event.ctrlKey || event.metaKey) &amp;&amp; /^[kw]$/i.test(event.key)) { event.preventDefault(); this.value = &apos;handled:&apos; + event.key.toLowerCase() }" />'
               onLoad={(event) => wirePage(event.currentTarget)}
               style={{
                 height: "48px",
@@ -1824,12 +1823,9 @@ export function mountBrowserRegion(input: RegionHost) {
       </DialogProvider>
     )
   }
-  return render(
-    () => (
-      <input.LanguageProvider locale="en">
-        <Fixture />
-      </input.LanguageProvider>
-    ),
-    host,
+  createReactRoot(host).render(
+    <input.LanguageProvider locale="en">
+      <Fixture />
+    </input.LanguageProvider>,
   )
 }

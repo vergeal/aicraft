@@ -249,7 +249,7 @@ function useWslAddServerController(props: DialogWslServerProps) {
     })
   const baseModel = useMemo(() => viewModel(false), [])
   const probes = useWslAddServerProbes({
-    state: current,
+    state: () => current,
     api,
     view: () => store.view,
     adding: () => store.adding,

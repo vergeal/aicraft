@@ -34,11 +34,11 @@ export function SessionComposerRegion(props: {
   const controller = props.controller
   const settings = useSettings()
   const face = useMemo(() => {
-    const websearch = controller.state.websearch.request()
-    const question = controller.state.questionRequest()
-    const elicitation = controller.state.elicitationRequest()
-    const permission = controller.state.permissionRequest()
-    const composer = controller.showComposer() && !controller.child() && !controller.state.blocked()
+    const websearch = controller.state.websearch.request
+    const question = controller.state.questionRequest
+    const elicitation = controller.state.elicitationRequest
+    const permission = controller.state.permissionRequest
+    const composer = controller.showComposer && !controller.child && !controller.state.blocked
     return {
       key: composer ? "composer" : "docks",
       websearch,
@@ -72,28 +72,28 @@ export function SessionComposerRegion(props: {
           >
             {(current) => (
               <div className="flex flex-col">
-                <Grow when={current().websearch} fade card className={controller.child() ? "mb-2" : undefined}>
+                <Grow when={current.websearch} fade card className={controller.child ? "mb-2" : undefined}>
                   <SessionWebSearchDock model={controller.state.websearch} onSubmit={controller.onResponseSubmit} />
                 </Grow>
                 <Grow
-                  when={current().question}
+                  when={current.question}
                   instant={!settings.general.newQuestionUI() || !questionMotion()}
                   fade
                   card
-                  className={controller.child() ? "mb-2" : undefined}
+                  className={controller.child ? "mb-2" : undefined}
                 >
                   {(request) => <SessionQuestionDock request={request} onSubmit={controller.onResponseSubmit} />}
                 </Grow>
 
-                <Grow when={current().elicitation} fade card className={controller.child() ? "mb-2" : undefined}>
+                <Grow when={current.elicitation} fade card className={controller.child ? "mb-2" : undefined}>
                   {(request) => <SessionElicitationDock request={request} onSubmit={controller.onResponseSubmit} />}
                 </Grow>
 
-                <Grow when={current().permission} fade card className={controller.child() ? "mb-2" : undefined}>
+                <Grow when={current.permission} fade card className={controller.child ? "mb-2" : undefined}>
                   {(request) => (
                     <SessionPermissionDock
                       request={request}
-                      responding={controller.state.permissionResponding()}
+                      responding={controller.state.permissionResponding}
                       onDecide={(response) => {
                         controller.onResponseSubmit()
                         controller.state.decide(response)
@@ -102,7 +102,7 @@ export function SessionComposerRegion(props: {
                   )}
                 </Grow>
 
-                {current().composer && (
+                {current.composer && (
                   <div
                     className={clsx({
                       "relative z-[70]": true,
@@ -114,7 +114,7 @@ export function SessionComposerRegion(props: {
               </div>
             )}
           </ComposerMorph>
-          {controller.showComposer() && controller.child() && props.subagent}
+          {controller.showComposer && controller.child && props.subagent}
         </div>
       </div>
     </div>

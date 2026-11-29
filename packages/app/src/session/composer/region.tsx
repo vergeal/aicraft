@@ -201,7 +201,7 @@ export function createActiveSessionRegion(input: {
     // Focusing on the ⌘V keydown makes the browser's paste land in the composer through its normal paste path.
     const paste = (event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === "v"
     if (event.key.length !== 1 || event.key === "Unidentified" || ((event.ctrlKey || event.metaKey) && !paste)) return
-    if (state.blocked() || input.session.data.isChild || !promptRef) return
+    if (state.blocked || input.session.data.isChild || !promptRef) return
     promptRef.focus()
     setCursorPosition(promptRef, prompt.cursor() ?? promptLength(prompt.current()))
   }
@@ -591,7 +591,7 @@ export function ActiveSessionComposerRegion(props: {
               {todosVisible() && <SessionTodoPill todos={todos} />}
               <SessionPluginPills session={props.view()} screen={props.screen} alignment={alignment} />
             </SessionComposerLane>
-            <SessionQueuePanel queue={props.model.queue} hidden={props.model.region.state.blocked()} />
+            <SessionQueuePanel queue={props.model.queue} hidden={props.model.region.state.blocked} />
             <SessionGoLimitTray
               sessionID={props.session.identity.params.id}
               selection={() => props.model.composer.model.selection}

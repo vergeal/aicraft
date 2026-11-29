@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import * as TooltipPrimitive from "@radix-ui/react-tooltip"
-import { CSSProperties, ComponentProps, JSX, ReactNode, useEffect, useRef, useState } from "react"
+import { CSSProperties, ComponentProps, ReactNode, useEffect, useRef, useState } from "react"
 import "./tooltip.css"
 
 /** Where the tooltip sits relative to its trigger, in the vocabulary the call sites use. */
@@ -19,7 +19,8 @@ export type TooltipPlacement =
   | "right-end"
 export interface TooltipProps extends Omit<ComponentProps<typeof TooltipPrimitive.Root>, "children"> {
   children?: ReactNode
-  value: JSX.Element
+  /** What the bubble shows. A string is the common case; a node allows inline emphasis. */
+  value: ReactNode
   appearance?: "standard" | "compact" | "large"
   /** Class of the trigger element the tooltip wraps. */
   className?: string

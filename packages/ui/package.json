@@ -107,7 +107,8 @@
     "./react": "./src/react.ts",
     "./state": "./src/state/store.ts",
     "./state/react": "./src/state/use-store.ts",
-    "./use-resource": "./src/use-resource.ts"
+    "./use-resource": "./src/use-resource.ts",
+    "./use-media-query": "./src/use-media-query.ts"
   },
   "scripts": {
     "build": "rm -rf dist && tsc -p tsconfig.build.json",

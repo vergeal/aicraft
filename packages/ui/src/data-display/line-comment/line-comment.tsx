@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
-import { ComponentProps, JSX, useEffect, useRef, useState } from "react"
+import { ComponentProps, JSX, useEffect, useRef, useState, type ReactNode } from "react"
 import { FileIcon } from "@aicraft/ui/file-icon"
 import { useI18n } from "../../context/i18n"
 import { useFilteredList } from "../../hooks"
@@ -31,7 +31,7 @@ export function LineCommentOverflowIcon(props: ComponentProps<"svg">) {
 }
 export interface LineCommentProps extends Omit<ComponentProps<"div">, "onClick"> {
   /** Main comment body (text or rich content). */
-  comment: JSX.Element
+  comment: ReactNode
   /** Optional context under the comment, e.g. the page or element it is about. */
   selection?: JSX.Element
   /** Typically an overflow menu trigger; use `LineCommentOverflowIcon` inside `line-comment-v2-overflow`. */

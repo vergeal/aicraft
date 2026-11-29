@@ -8,7 +8,7 @@ import type Btw from "./index"
 const setup: Plugin.Setup<typeof Btw> = (ctx) => {
   const SessionBtwPanel = lazy(() => import("./panel"))
   useEffect(() => {
-    return onIdle(() => void SessionBtwPanel.preload())
+    return onIdle(() => void import("./panel"))
   }, [])
   const layout = ctx.layout
   const sessions = ctx.sessions

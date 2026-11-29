@@ -255,7 +255,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
   }
   const SessionBrowserPane = lazy(() => import("./panel"))
   useEffect(() => {
-    return onIdle(() => void SessionBrowserPane.preload())
+    return onIdle(() => void import("./panel"))
   }, [])
   ctx.add(BuiltinPanel, {
     id: "main",

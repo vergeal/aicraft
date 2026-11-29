@@ -15,7 +15,7 @@ const setup: Plugin.Setup<typeof Sources> = (ctx) => {
   const SourcesTab = lazy(() => import("./panel"))
   useEffect(() => {
     return onIdle(() => {
-      if (sourcesExperiment.enabled) void SourcesTab.preload()
+      if (sourcesExperiment.enabled) void import("./panel")
     })
   }, [])
 

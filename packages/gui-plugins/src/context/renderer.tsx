@@ -8,7 +8,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
   const SessionContextTab = lazy(() => import("./tab"))
   // Compile the tab while the app idles, so the first open renders at once.
   useEffect(() => {
-    return onIdle(() => void SessionContextTab.preload())
+    return onIdle(() => void import("./tab"))
   }, [])
 
   // One tab object for every session, so neither strip updates nor a session switch remount its trigger; the label

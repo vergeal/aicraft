@@ -19,9 +19,9 @@ const setup: Plugin.Setup<typeof Details> = (ctx) => {
   // Compile the panel while the app idles, so the first open renders at once.
   useEffect(() => {
     return onIdle(() => {
-      void DetailsPanel.preload()
-      void LocationMenu.preload()
-      void LocationWorkspace.preload()
+      void import("./panel")
+      void import("./location-menu")
+      void import("./location-workspace")
     })
   }, [])
   ctx.add(Slot, {

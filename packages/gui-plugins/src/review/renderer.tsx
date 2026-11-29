@@ -218,7 +218,7 @@ const setup: Plugin.Setup<typeof Review> = (ctx) => {
   const ReviewPanel = lazy(() => import("./panel"))
   const MobileReview = lazy(() => import("./mobile"))
   useEffect(() => {
-    return onIdle(() => void (layout.narrow() ? MobileReview : ReviewPanel).preload())
+    return onIdle(() => void import(layout.narrow() ? "./mobile" : "./panel"))
   }, [])
   ctx.add(BuiltinPanel, {
     id: "main",
@@ -365,7 +365,7 @@ const setup: Plugin.Setup<typeof Review> = (ctx) => {
   const WrapLinesRow = lazy(() => import("./settings"))
   // Settings rows are small; load them while idle so settings opens without a blank row.
   useEffect(() => {
-    return onIdle(() => void WrapLinesRow.preload())
+    return onIdle(() => void import("./settings"))
   }, [])
 
   // The narrow-screen diff wrap toggle, in its place in the host's General section.

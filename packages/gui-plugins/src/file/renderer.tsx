@@ -313,11 +313,11 @@ const setup: Plugin.Setup<typeof File> = (ctx) => {
   useEffect(() => {
     return onIdle(() => {
       void import("./pierre-tree")
-      void FileBrowser.preload()
-      void Tree.preload()
-      void List.preload()
+      void import("./browser")
+      void import("./pierre-tree")
+      void import("./list")
       void import("./resolve-link")
-      if (layout.narrow()) void MobileFiles.preload()
+      if (layout.narrow()) void import("./mobile")
     })
   }, [])
   const launcher = (id: string): BuiltinPanelTab => ({
@@ -493,8 +493,8 @@ const setup: Plugin.Setup<typeof File> = (ctx) => {
   if (desktop) {
     useEffect(() => {
       return onIdle(() => {
-        void OpenInAppButton.preload()
-        void OpenInAppMenuItem.preload()
+        void import("./open-in-app")
+        void import("./open-in-app")
       })
     }, [])
     ctx.add(BuiltinSlot, {

@@ -24,7 +24,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
   const Section = lazy(() => import("./section"))
   // Settings rows are small; load them while idle so settings opens without a blank row.
   useEffect(() => {
-    return onIdle(() => void Section.preload())
+    return onIdle(() => void import("./section"))
   }, [])
   ctx.add(TitlebarItem, () => {
     const current = state()

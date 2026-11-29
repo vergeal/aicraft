@@ -20,7 +20,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
   const Row = lazy(() => import("./row"))
   // Settings rows are small; load them while idle so settings opens without a blank row.
   useEffect(() => {
-    return onIdle(() => void Row.preload())
+    return onIdle(() => void import("./row"))
   }, [])
   const client = () => {
     const live = ipc()

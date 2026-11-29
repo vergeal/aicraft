@@ -12,7 +12,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
   const Page = lazy(() => import("./page"))
   // Settings rows are small; load them while idle so settings opens without a blank row.
   useEffect(() => {
-    return onIdle(() => void Page.preload())
+    return onIdle(() => void import("./page"))
   }, [])
 
   // The desktop's own server. Its ref is already authenticated in this window, so codes need no main process.

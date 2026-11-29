@@ -181,12 +181,12 @@ const setup: Plugin.Setup<typeof Terminal> = (ctx) => {
 
   // Warms the panel chunk so the first terminal tab has no blank frame. ghostty-web still loads on the first terminal.
   useEffect(() => {
-    return onIdle(() => void TerminalPanel.preload())
+    return onIdle(() => void import("./panel"))
   }, [])
   // A terminal tab stored in a strip renders with its session at startup, so its chunk loads with the app.
   useKeyed(
     () => sessions.list().some((session) => layout.stored(session).length > 0),
-    () => void TerminalPanel.preload(),
+    () => void import("./panel"),
   )
 
   // Tab objects per session and terminal, reused so strip updates and session switches do not rebuild a trigger.

@@ -1,7 +1,8 @@
 /** @jsxImportSource react */
+import { useMediaQuery } from "@aicraft/ui/use-media-query"
 import { clsx } from "clsx";
 import { JSX, useEffect, useRef } from "react";
-import { Accessor, useMediaQuery } from "@aicraft/ui/react";
+import { Accessor } from "@aicraft/ui/react";
 import { PanelContext } from "@aicraft/aix/gui/host";
 import { createSetStore as nativeSetStore } from "@/runtime/persistence/set-store";
 import { liveStore } from "@/runtime/persistence/live-store";

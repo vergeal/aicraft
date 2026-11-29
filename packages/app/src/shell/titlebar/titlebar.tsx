@@ -1,8 +1,9 @@
 /** @jsxImportSource react */
+import { useMediaQuery } from "@aicraft/ui/use-media-query"
 import { createPortal } from "react-dom"
 import { clsx } from "clsx"
 import { useEffect, useMemo, useRef } from "react"
-import { useMediaQuery } from "@aicraft/ui/react"
+
 import { createStore } from "@aicraft/ui/state"
 import { createSetStore } from "@/runtime/persistence/set-store"
 import { liveStore } from "@/runtime/persistence/live-store"

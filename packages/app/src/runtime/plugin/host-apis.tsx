@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
+import { useMediaQuery } from "@aicraft/ui/use-media-query"
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Accessor, useMediaQuery } from "@aicraft/ui/react";
+import { Accessor } from "@aicraft/ui/react";
 import { createStore, mutate } from "@aicraft/ui/state";
 import { createSetStore } from "@/runtime/persistence/set-store";
 import type { Store } from "@aicraft/ui/state";

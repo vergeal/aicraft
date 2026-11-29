@@ -1,9 +1,10 @@
 /** @jsxImportSource react */
+import { useMediaQuery } from "@aicraft/ui/use-media-query"
 import { createPortal } from "react-dom"
 import * as HoverCard from "@radix-ui/react-hover-card"
 import { prefersReducedMotion } from "@aicraft/ui/motion"
 import { useEffect } from "react"
-import { useMediaQuery } from "@aicraft/ui/react"
+
 import { useLanguage } from "@/runtime/i18n/language"
 // Initial hover delay before the preview appears, per design.
 const OPEN_DELAY = 750

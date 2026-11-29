@@ -1,7 +1,8 @@
 /** @jsxImportSource react */
+import { useMediaQuery } from "@aicraft/ui/use-media-query"
 import { clsx } from "clsx"
 import { useEffect } from "react"
-import { useMediaQuery } from "@aicraft/ui/react"
+
 import { Icon } from "@aicraft/ui/icon"
 import { IconButton } from "@aicraft/ui/icon-button"
 import { Keybind } from "@aicraft/ui/keybind"

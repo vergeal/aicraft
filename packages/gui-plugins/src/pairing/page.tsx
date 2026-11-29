@@ -149,18 +149,18 @@ export default function PairingPage(props: {
           <>
             {main() && (remote.error || change.error) && (
               <p className="text-text-danger-base" role="alert">
-                {ctx.t("remote.error")}
+                {<span>{ctx.t("remote.error")}</span>}
               </p>
             )}
             {main() && (screenActive.error || screenActivity.error) && (
               <p className="text-text-danger-base" role="alert">
-                {ctx.t("screenActive.error")}
+                {<span>{ctx.t("screenActive.error")}</span>}
               </p>
             )}
             {/* Pending main is still starting; anything else that leaves it inactive keeps pairing from turning on. */}
             {(props.pairing().status === "inactive" || !props.server()) && (
               <p className="text-text-danger-base" role="alert">
-                {ctx.t("pair.unavailable")}
+                {<span>{ctx.t("pair.unavailable")}</span>}
               </p>
             )}
           </>
@@ -171,7 +171,7 @@ export default function PairingPage(props: {
             disabled={!main() || !props.server() || (change.isPending && change.variables?.enabled === false)}
             onClick={pair}
           >
-            {ctx.t("pair.open")}
+            {<span>{ctx.t("pair.open")}</span>}
           </ui.Button>
         </ui.SettingsRow>
         {main() && (
@@ -299,7 +299,7 @@ function DialogPairing(props: {
         void code.refetch()
       }}
     >
-      {ctx.t("refresh")}
+      {<span>{ctx.t("refresh")}</span>}
     </Button>
   )
 
@@ -371,10 +371,10 @@ function DialogPairing(props: {
             {!tunnel.isSuccess && (
               <>
                 <span className="text-[15px] font-[530] leading-[var(--line-height-compact)] text-v2-text-text-base">
-                  {ctx.t("setup.title")}
+                  {<span>{ctx.t("setup.title")}</span>}
                 </span>
                 <span className="text-12-regular leading-[var(--line-height-compact)] text-v2-text-text-muted">
-                  {ctx.t("setup.description")}
+                  {<span>{ctx.t("setup.description")}</span>}
                 </span>
               </>
             )}
@@ -385,11 +385,11 @@ function DialogPairing(props: {
             className={`${frame} flex flex-col items-center justify-center gap-3 bg-v2-background-bg-layer-01 p-6 text-center`}
           >
             <p className="text-text-danger-base" role="alert">
-              {ctx.t("setup.error")}
+              {<span>{ctx.t("setup.error")}</span>}
             </p>
             {/* A tunnel that never connected comes back when the service starts it again. */}
             <Button variant="neutral" onClick={() => props.onRetry(tunnel.isError)}>
-              {ctx.t("retry")}
+              {<span>{ctx.t("retry")}</span>}
             </Button>
           </div>
         )}
@@ -397,14 +397,14 @@ function DialogPairing(props: {
         {!url && !failed() && code.error && (
           <div className="flex flex-col items-center gap-1">
             <p className="text-text-danger-base" role="alert">
-              {ctx.t("error")}
+              {<span>{ctx.t("error")}</span>}
             </p>
             {refresh()}
           </div>
         )}
         {copy.error && (
           <p className="text-text-danger-base" role="alert">
-            {ctx.t("copy.error")}
+            {<span>{ctx.t("copy.error")}</span>}
           </p>
         )}
       </DialogBody>

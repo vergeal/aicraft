@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { JSX, useMemo, useState } from "react"
+import { JSX, KeyboardEvent, useMemo, useState } from "react"
 import { useKeyed, useLatest, SearchProvider, SettingsPage, Style, type Plugin } from "@aicraft/aix/gui"
 import { Memory } from "@aicraft/schema/memory"
 import type definition from "./index"
@@ -364,12 +364,8 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
       return true
     }
     const removeTag = (index: number) => setTags((current) => current.filter((_, at) => at !== index))
-    const onTagKey = (
-      event: KeyboardEvent & {
-        currentTarget: HTMLInputElement
-      },
-    ) => {
-      if (event.isComposing) return
+    const onTagKey = (event: KeyboardEvent<HTMLInputElement>) => {
+      if (event.nativeEvent.isComposing) return
       const input = event.currentTarget
       if (event.key === "Enter" || event.key === "," || event.key === "，") {
         event.preventDefault()
@@ -447,7 +443,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
       })
       if (confirmed) props.close()
     }
-    const onTextKey = (event: KeyboardEvent) => {
+    const onTextKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
       if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
         event.preventDefault()
         void submit()
@@ -459,9 +455,11 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
         size="fit"
         footer={
           <>
-            <ctx.ui.Button onClick={() => void cancel()}>{ctx.t("cancel")}</ctx.ui.Button>
+            <ctx.ui.Button onClick={() => void cancel()}>
+              <span>{ctx.t("cancel")}</span>
+            </ctx.ui.Button>
             <ctx.ui.Button variant="contrast" busy={busy} disabled={!canSave()} onClick={() => void submit()}>
-              {ctx.t("save")}
+              <span>{ctx.t("save")}</span>
             </ctx.ui.Button>
           </>
         }
@@ -492,6 +490,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
               <span className="memory-field-label">{ctx.t("field.text")}</span>
               <textarea
                 ref={(element) => {
+                  if (!element) return
                   // The dialog mounts before the field is focusable; focus once it is in the document.
                   requestAnimationFrame(() => element.focus())
                 }}
@@ -500,7 +499,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
                 placeholder={ctx.t("field.text.placeholder")}
                 value={text}
                 rows={4}
-                onInput={(event) => setText(event.currentTarget.value)}
+                onChange={(event) => setText(event.currentTarget.value)}
                 onKeyDown={onTextKey}
               />
             </label>
@@ -524,7 +523,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
                     aria-label={ctx.t("tag.remove", {
                       tag,
                     })}
-                    onClick={() => removeTag(index())}
+                    onClick={() => removeTag(index)}
                   >
                     <ctx.ui.Icon name="close" size="small" />
                   </button>
@@ -532,12 +531,14 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
               ))}
               {tags.length < MAX_TAGS && (
                 <input
-                  ref={(element) => (tagField = element)}
+                  ref={(element) => {
+                    if (element) tagField = element
+                  }}
                   className="memory-tag-input"
                   aria-label={ctx.t("field.tags")}
                   placeholder={ctx.t(!props.entry ? "field.tags.placeholder" : "field.tags.more")}
                   value={draft}
-                  onInput={(event) => {
+                  onChange={(event) => {
                     setDraft(event.currentTarget.value)
                     setTagError(null)
                   }}
@@ -706,7 +707,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
         }
       >
         {props.scope !== "plugin" && (
-          <ctx.ui.Tooltip value={ctx.t("edit")}>
+          <ctx.ui.Tooltip value={<span>{ctx.t("edit")}</span>}>
             <ctx.ui.IconButton
               icon="edit"
               size="small"
@@ -718,7 +719,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
             />
           </ctx.ui.Tooltip>
         )}
-        <ctx.ui.Tooltip value={ctx.t("delete")}>
+        <ctx.ui.Tooltip value={<span>{ctx.t("delete")}</span>}>
           <ctx.ui.IconButton
             icon="outline-trash"
             size="small"
@@ -766,7 +767,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
       hint={ctx.t("error.hint")}
       action={
         <ctx.ui.Button variant="neutral" icon="refresh" onClick={() => void refresh()}>
-          {ctx.t("error.retry")}
+          {<span>{ctx.t("error.retry")}</span>}
         </ctx.ui.Button>
       }
     />
@@ -779,7 +780,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
       disabled={scope === "project" && selected === null}
       onClick={() => openEditor(scope)}
     >
-      {label}
+      {<span>{label}</span>}
     </ctx.ui.Button>
   )
   const SectionHead = (props: { title: string; count: number; actions?: JSX.Element }) => (
@@ -1032,7 +1033,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
               hint={ctx.t("empty.search.hint")}
               action={
                 <ctx.ui.Button variant="neutral" icon="close" onClick={clearFilters}>
-                  {ctx.t("filter.clear")}
+                  {<span>{ctx.t("filter.clear")}</span>}
                 </ctx.ui.Button>
               }
             />
@@ -1071,10 +1072,10 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
       ]
     },
     render: () => (
-      <ctx.ui.SettingsSection title={ctx.t("content.section")}>
-        <ctx.ui.SettingsRow id="memory-content" title={ctx.t("content.row")} description={updatedLine()}>
+      <ctx.ui.SettingsSection title={<span>{ctx.t("content.section")}</span>}>
+        <ctx.ui.SettingsRow id="memory-content" title={<span>{ctx.t("content.row")}</span>} description={updatedLine()}>
           <ctx.ui.Button variant="neutral" size="small" onClick={openBrowser}>
-            {ctx.t("content.browse")}
+            <span>{ctx.t("content.browse")}</span>
           </ctx.ui.Button>
         </ctx.ui.SettingsRow>
       </ctx.ui.SettingsSection>

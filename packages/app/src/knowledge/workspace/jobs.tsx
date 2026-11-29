@@ -398,8 +398,9 @@ export function JobDrawer() {
       },
     ]
   }, [])
+  const opened = entry()
+  if (!opened) return null
   return (
-    entry() && (
       <>
         <div className="drawer-scrim" onClick={() => ws.ui.closeDrawer()} />
         <aside
@@ -425,24 +426,24 @@ export function JobDrawer() {
 
           <div className="drawer-body" data-scrollable>
             <div className="drawer-status">
-              <FileStatus file={entry().file} />
-              <span className="drawer-task">{entry().file.path}</span>
+              <FileStatus file={opened.file} />
+              <span className="drawer-task">{opened.file.path}</span>
             </div>
 
             <div className="drawer-doc">
               <FileGlyph />
               <div>
-                <div className="name">{fileName(entry().file)}</div>
+                <div className="name">{fileName(opened.file)}</div>
                 <div className="lib">
-                  {entry().library.name} · {fileFolder(entry().file) || "—"} · {formatBytes(entry().file.size)}
+                  {opened.library.name} · {fileFolder(opened.file) || "—"} · {formatBytes(opened.file.size)}
                 </div>
               </div>
             </div>
 
-            {entry().file.processing?.error && (
+            {opened.file.processing?.error && (
               <div className="agent-note" data-tone="danger">
                 <Icon name="outline-hexagonal-warning" className="ico" />
-                <span>{entry().file.processing?.error}</span>
+                <span>{opened.file.processing?.error}</span>
               </div>
             )}
 
@@ -471,9 +472,9 @@ export function JobDrawer() {
               </div>
               <div className="drawer-progress">
                 <i
-                  data-state={fileStatus(entry().file) === "failed" ? "failed" : undefined}
+                  data-state={fileStatus(opened.file) === "failed" ? "failed" : undefined}
                   style={{
-                    width: `${fileStatus(entry().file) === "ready" ? 100 : fileProgress(entry().file)}%`,
+                    width: `${fileStatus(opened.file) === "ready" ? 100 : fileProgress(opened.file)}%`,
                   }}
                 />
               </div>
@@ -483,20 +484,20 @@ export function JobDrawer() {
               <h3>{language.t("knowledge.workspace.jobs.drawer.index")}</h3>
               <dl className="drawer-meta">
                 <dt>{language.t("knowledge.workspace.jobs.drawer.source")}</dt>
-                <dd>{entry().file.path}</dd>
+                <dd>{opened.file.path}</dd>
                 <dt>{language.t("knowledge.workspace.jobs.drawer.chunks")}</dt>
-                <dd>{fileChunks(entry().file)}</dd>
+                <dd>{fileChunks(opened.file)}</dd>
                 <dt>{language.t("knowledge.workspace.jobs.drawer.embedding")}</dt>
-                <dd>{language.t(stageLabelKey(fileStatus(entry().file)))}</dd>
+                <dd>{language.t(stageLabelKey(fileStatus(opened.file)))}</dd>
                 <dt>{language.t("knowledge.workspace.jobs.drawer.updated")}</dt>
-                <dd>{formatWhen(fileUpdatedAt(entry().file), language)}</dd>
+                <dd>{formatWhen(fileUpdatedAt(opened.file), language)}</dd>
               </dl>
               <p className="drawer-note">{language.t("knowledge.workspace.jobs.drawer.note")}</p>
             </div>
           </div>
 
           <div className="drawer-foot">
-            {fileStatus(entry().file) === "failed" ? (
+            {fileStatus(opened.file) === "failed" ? (
               <button className="btn btn-ghost" type="button" onClick={retry}>
                 <Icon name="refresh" className="ico" />
                 {language.t("knowledge.workspace.jobs.drawer.retry")}
@@ -507,7 +508,7 @@ export function JobDrawer() {
                 type="button"
                 onClick={() => {
                   ws.ui.closeDrawer()
-                  ws.openDocument(entry().library.id, entry().file.path)
+                  ws.openDocument(opened.library.id, opened.file.path)
                 }}
               >
                 <Icon name="file-document" className="ico" />
@@ -521,6 +522,5 @@ export function JobDrawer() {
           </div>
         </aside>
       </>
-    )
   )
 }

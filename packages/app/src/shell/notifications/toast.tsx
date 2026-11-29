@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { Icon, type IconProps } from "@aicraft/ui/icon"
-import { showToast, type ToastOptions } from "@aicraft/ui/toast"
+import { Toast, showToast, type ToastOptions } from "@aicraft/ui/toast"
 import { JSX, useEffect } from "react"
 import { Predicate } from "effect"
 import { useLanguage } from "@/runtime/i18n/language"

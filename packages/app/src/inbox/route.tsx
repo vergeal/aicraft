@@ -42,7 +42,7 @@ export function InboxScreen() {
     return `${item.title}\n${item.summary}\n${item.source.name ?? ""}`.toLocaleLowerCase().includes(needle)
   }
   // The rows are derived every render: the source list is a snapshot, so a cache would freeze them.
-  const items = inbox.items()
+  const items = inbox.items
   const pending = items.filter((item) => item.status !== "done").filter(matches)
   const done = items.filter((item) => item.status === "done").filter(matches)
   const unread = items.filter((item) => inbox.unread(item)).length

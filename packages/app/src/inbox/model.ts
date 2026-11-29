@@ -614,8 +614,12 @@ export function createInbox() {
   const before = new Map(previousItems.current.map((item) => [item.key, item]))
   const live = [...sessionItems, ...scheduleItems, ...knowledgeItems, ...pluginItems]
   const liveKeys = new Set(live.map((item) => item.key))
-  const answered = Object.values(resolved).filter((item) => !liveKeys.has(item.key))
-  const items = [...live, ...answered]
+  // A resolved row is a stored item, which is what the list already carries; naming the element type
+  // keeps the merge from widening once the persisted store's own type degrades.
+  const answered = Object.values<InboxItem>(resolved).filter((item) => !liveKeys.has(item.key))
+  // Pinned to `InboxItem`: `resolved` comes back from a persisted store, and the merge below widens to
+  // `any` without it, which would hide every row's fields at the call sites.
+  const items: InboxItem[] = [...live, ...answered]
     .map((item) => {
       const record = resolved[item.key]
       const next = record

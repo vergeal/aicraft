@@ -702,9 +702,9 @@ export const SessionQuestionDockExperimental: Component<{
     if (target.matches('[data-slot="question-option"]')) return "option";
     return "other";
   };
-  const nav = (event: KeyboardEvent) => {
+  const nav = (event: React.KeyboardEvent<HTMLDivElement>) => {
     if (event.defaultPrevented) return;
-    const intent = questionKey(event, {
+    const intent = questionKey(event.nativeEvent, {
       mac: IS_MAC,
       zone: zone(event.target),
       count: count
@@ -1101,9 +1101,13 @@ export const SessionQuestionDockExperimental: Component<{
                     {questions.map((_, i) => <button type="button" data-slot="question-progress-segment" data-active={i === store.tab} data-answered={answered(i)} disabled={sending} onClick={() => jump(i)} aria-label={language.t("ui.tool.questions.numbered", {
               number: i + 1
             })} aria-current={i === store.tab ? "step" : undefined}>
-                        <span data-slot="question-progress-bar" aria-hidden="true" ref={(el) => {
-              dashes[i] = el ?? undefined
-            }} />
+                        <span
+                          data-slot="question-progress-bar"
+                          aria-hidden="true"
+                          ref={(el) => {
+                            if (el) dashes[i] = el
+                          }}
+                        />
                       </button>)}
                   </div>}
                 <IconButton
@@ -1237,7 +1241,12 @@ export const SessionQuestionDockExperimental: Component<{
               if (event.target !== event.currentTarget || sending) return;
               startCustom();
             }}>
-                <button type="button" ref={customRef} data-slot="question-custom-toggle" role={multi ? "checkbox" : "radio"} aria-checked={on} aria-label={customLabel()} aria-keyshortcuts={count <= 9 ? String(count) : undefined} tabIndex={store.focus === options.length ? 0 : -1} disabled={sending} onFocus={() => mutate(d => {
+                <button
+                  type="button"
+                  ref={(el) => {
+                    if (el) customRef = el
+                  }}
+                  data-slot="question-custom-toggle" role={multi ? "checkbox" : "radio"} aria-checked={on} aria-label={customLabel()} aria-keyshortcuts={count <= 9 ? String(count) : undefined} tabIndex={store.focus === options.length ? 0 : -1} disabled={sending} onFocus={() => mutate(d => {
                 d.focus = options.length;
               })} onClick={customToggle}>
                   <Mark multi={multi} picked={on} shortcut={count <= 9 ? String(count) : undefined} />
@@ -1259,7 +1268,7 @@ export const SessionQuestionDockExperimental: Component<{
               }} onBlur={() => mutate(d => {
                 d.editing = false;
               })} onKeyDown={e => {
-                if (e.isComposing || e.keyCode === 229) return;
+                if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                 if (e.key === "Escape") {
                   e.preventDefault();
                   mutate(d => {

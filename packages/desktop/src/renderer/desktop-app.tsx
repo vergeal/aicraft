@@ -1,5 +1,6 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
+import { useState, type ReactNode } from "react"
 /// <reference path="./env.d.ts" />
 
 // Load the complete preload contract before App's optional browser bridge declaration.
@@ -69,7 +70,9 @@ export function DesktopApp(props: { api: ElectronAPI; version: string }) {
     // onboarding decision yet, asks over IPC and waits for the port.
     firstLaunch: props.api.getWindowBootstrap().firstLaunchPending,
   })
-  const router = (routerProps: BaseRouterProps) => <DesktopMemoryRouter {...routerProps} windowID={windowState.id} />
+  const router = (routerProps: { children?: ReactNode }) => (
+    <DesktopMemoryRouter {...routerProps} windowID={windowState.id} />
+  )
   function DesktopShell() {
     const pluginServers = usePluginServers()
     useEffect(() => {
@@ -120,14 +123,16 @@ export function DesktopApp(props: { api: ElectronAPI; version: string }) {
           })()}
         {selectInterfaceMounted(startup.state()) && (
           <AppInterface servers={servers} router={router}>
-            <DesktopStartupReady dispatch={startup.dispatch} />
-            <DesktopFirstLaunchOnboarding
-              api={props.api}
-              initialUrl={initialUrl}
-              pending={selectFirstLaunch(startup.state())}
-              dispatch={startup.dispatch}
-            />
-            <DesktopEffects api={props.api} />
+            <>
+              <DesktopStartupReady dispatch={startup.dispatch} />
+              <DesktopFirstLaunchOnboarding
+                api={props.api}
+                initialUrl={initialUrl}
+                pending={selectFirstLaunch(startup.state())}
+                dispatch={startup.dispatch}
+              />
+              <DesktopEffects api={props.api} />
+            </>
             <Suspense fallback={null}>{activeSidecar && <MigrationStatus server={activeSidecar} />}</Suspense>
           </AppInterface>
         )}
@@ -153,8 +158,7 @@ export function DesktopApp(props: { api: ElectronAPI; version: string }) {
         {selectOverlayMounted(startup.state()) && (
           <div
             data-component="startup-overlay"
-            className="fixed inset-0 z-[100] transition-opacity duration-300 ease-out"
-            className={clsx({
+            className={clsx("fixed inset-0 z-[100] transition-opacity duration-300 ease-out", {
               "pointer-events-none opacity-0": selectOverlayFading(startup.state()),
             })}
             onTransitionEnd={(event) => {
@@ -202,7 +206,9 @@ function createStartupDriver(input: {
     preview: import.meta.env.AICRAFT_TEST_ONBOARDING,
     reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
   })
-  const [state, setState] = createSignal(initial.state)
+  const [current, setState] = useState(initial.state)
+  // `state` stays a reader because every caller treats it as one (`startup.state()`).
+  const state = () => current
   // The running phase timer; there is at most one.
   const timers = new Set<ReturnType<typeof setTimeout>>()
   // Events a transition's own state change raises (the app interface mounting) wait behind its effects.

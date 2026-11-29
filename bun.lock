@@ -339,6 +339,7 @@
       "version": "2.2.5",
       "dependencies": {
         "@zip.js/zip.js": "2.7.62",
+        "clsx": "catalog:",
         "electron-context-menu": "5.0.0",
         "electron-log": "^5",
         "electron-updater": "6.8.9",

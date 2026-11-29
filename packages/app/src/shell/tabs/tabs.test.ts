@@ -1,6 +1,5 @@
 /** @jsxImportSource react */
 import { describe, expect, test } from "bun:test"
-import { createRoot } from "@aicraft/ui/react"
 import { createTabMemory } from "./memory"
 import {
   listClosedTabs,
@@ -375,13 +374,10 @@ test("a tab owns the route that shows it, including its child session, whichever
 })
 describe("tab memory", () => {
   test("keeps state until its tab is removed", () => {
-    createRoot((dispose) => {
-      const memory = createTabMemory(getOwner())
+    {
+      const memory = createTabMemory()
       let disposed = 0
       const first = memory.ensure("tab", "prompt", () => {
-        useEffect(() => {
-          return () => disposed++
-        }, [])
         return {
           value: "prompt",
         }
@@ -405,8 +401,7 @@ describe("tab memory", () => {
           value: "new",
         })),
       ).not.toBe(first)
-      dispose()
-    })
+    }
   })
 })
 describe("closed tab stack", () => {

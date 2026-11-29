@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { MemoryRouter, Route, useLocation, useNavigate } from "react-router"
-import { createMemoryHistory } from "@aicraft/ui/react"
+import { Routes } from "react-router"
 import { DialogStoryRuntime } from "@/components-lab/dialog-story-runtime"
 import { SettingsSurfaceProvider } from "@/settings/surface"
 import { LayoutProvider } from "@/shell/state/layout"
@@ -28,23 +28,16 @@ function TitlebarStory() {
   )
 }
 function Story(props: { start?: string }) {
-  const history = createMemoryHistory()
-  history.set({
-    value: props.start ?? "/",
-    replace: true,
-    scroll: false,
-  })
   return (
     <DialogStoryRuntime>
-      <MemoryRouter
-        history={history}
-        root={(rootProps) => (
-          <LayoutProvider>
-            <SettingsSurfaceProvider>{rootProps.children}</SettingsSurfaceProvider>
-          </LayoutProvider>
-        )}
-      >
-        <Route path="*all" component={TitlebarStory} />
+      <MemoryRouter initialEntries={[props.start ?? "/"]}>
+        <LayoutProvider>
+          <SettingsSurfaceProvider>
+            <Routes>
+              <Route path="*" element={<TitlebarStory />} />
+            </Routes>
+          </SettingsSurfaceProvider>
+        </LayoutProvider>
       </MemoryRouter>
     </DialogStoryRuntime>
   )

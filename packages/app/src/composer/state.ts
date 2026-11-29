@@ -15,7 +15,7 @@ export type { AgentPart, ComposerStore, ContentPart, ContextItem, FileAttachment
 type ComposerStateSetter = (
   ...args:
     | [key: string, value: unknown]
-    | [key: string, key: string, update: (value: never) => unknown]
+    | [key: string, key: string, value: unknown]
     | [update: (state: ComposerStore) => Partial<ComposerStore>]
     | [value: Partial<ComposerStore>]
 ) => void

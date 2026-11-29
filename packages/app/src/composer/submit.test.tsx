@@ -1,4 +1,7 @@
+/** @jsxImportSource react */
 import { describe, expect, test } from "bun:test"
+import { flushSync } from "react-dom"
+import { createRoot } from "react-dom/client"
 import type { ModelSelection } from "@/providers/models/selection"
 import type { SessionMessageHandoff } from "@/session/handoff"
 import { Skill } from "@aicraft/schema/skill"
@@ -10,25 +13,41 @@ import type {
   NewSessionComposerAdapter,
 } from "./adapter"
 import { createMemoryComposerState, type Prompt } from "./state"
-import { createComposerSubmit } from "./submit"
+import { useComposerSubmit } from "./submit"
 import { createSteerBackground } from "@/session/requests/steer-background"
 import { setMediaBlobLoader } from "@/runtime/persistence/drafts"
 import type { ComposerStateTarget } from "./submission-state"
+
+/**
+ * Runs the submit hook in a React tree: the hook keeps its machine state in a component, so a test needs one to mount
+ * it, exactly as the composer does in the app.
+ */
+function renderComposerSubmit(input: Parameters<typeof useComposerSubmit>[0]) {
+  let value: ReturnType<typeof useComposerSubmit> | undefined
+  function Probe() {
+    value = useComposerSubmit(input)
+    return null
+  }
+  const root = createRoot(document.createElement("div"))
+  flushSync(() => root.render(<Probe />))
+  if (!value) throw new Error("submit hook did not render")
+  return value
+}
 
 // SAFETY: submission reads only the selected model's id, name, and provider id.
 const selectedModel = {
   id: "model-1",
   name: "Model 1",
   provider: { id: "provider-1" },
-} as NonNullable<ReturnType<ModelSelection["current"]>>
+} as unknown as NonNullable<ModelSelection["current"]>
 
 const selection = {
   ready: Object.assign(() => true, { promise: undefined }),
   key: () => ({ providerID: "provider-1", modelID: "model-1" }),
-  current: () => selectedModel,
-  recent: () => [selectedModel],
-  favorite: { list: () => [], toggle() {} },
-  list: () => [selectedModel],
+  current: selectedModel,
+  recent: [selectedModel],
+  favorite: { list: [], toggle() {} },
+  list: [selectedModel],
   cycle() {},
   set() {},
   visible: () => true,
@@ -76,7 +95,7 @@ function fresh(state: ComposerStateTarget, start: NewSessionComposerAdapter["sta
 
 function submitInput(
   adapter: ActiveComposerAdapter | NewSessionComposerAdapter,
-  notify: Parameters<typeof createComposerSubmit>[0]["notify"] = {
+  notify: Parameters<typeof useComposerSubmit>[0]["notify"] = {
     missingSelection() {},
     unqueueable() {},
     failed() {},
@@ -87,7 +106,7 @@ function submitInput(
   clientCommand?: (text: string) => (() => void | Promise<void>) | undefined,
   delivery: (alternate: boolean) => ComposerDelivery = () => "steer",
 ) {
-  return createComposerSubmit({
+  return renderComposerSubmit({
     adapter,
     mode: () => mode,
     commands,

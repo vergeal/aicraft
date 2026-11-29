@@ -871,7 +871,7 @@ export function createReviewModel(input: {
       update: updateComment,
     },
     count,
-    details: (): FileDiffInfo[] | undefined => (detailsQuery.isFetched ? (detailsQuery.data ?? []) : undefined),
+    details: detailsQuery.isFetched ? detailsQuery.data : undefined,
     /** What the review shows: diffs, or why there are none yet. */
     diff: diffView,
     diffVersion: diffView.status === "ready" ? diffView.version : 0,

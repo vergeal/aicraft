@@ -37,7 +37,7 @@ export const ui: Ui = {
       aria-busy={props.busy || undefined}
       autoFocus={props.autofocus}
       className={props.class}
-      onClick={(event: MouseEvent) => props.onClick?.(event)}
+      onClick={(event: React.MouseEvent<HTMLButtonElement>) => props.onClick?.(event.nativeEvent)}
     >
       {props.busy && <Loader width={14} height={14} />}
       {props.children}
@@ -54,7 +54,7 @@ export const ui: Ui = {
       aria-pressed={props.pressed}
       aria-busy={props.busy || undefined}
       className={props.class}
-      onClick={(event) => props.onClick?.(event)}
+      onClick={(event: React.MouseEvent<HTMLButtonElement>) => props.onClick?.(event.nativeEvent)}
       icon={props.busy ? <Loader /> : <Icon name={props.icon} />}
     />
   ),
@@ -139,7 +139,7 @@ export const ui: Ui = {
     />
   ),
   Dialog: (props) => {
-    const footer = children(() => props.footer)
+    const footer = props.footer
     return (
       <Dialog
         fit={(props.size ?? "fit") === "fit"}
@@ -154,13 +154,13 @@ export const ui: Ui = {
           <div
             data-scrollable
             className={clsx("min-h-0 flex-1 overflow-y-auto px-4", {
-              "pb-4": !footer(),
+              "pb-4": !footer,
             })}
           >
             {props.children}
           </div>
         </DialogBody>
-        {footer() && <DialogFooter>{footer()}</DialogFooter>}
+        {footer && <DialogFooter>{footer}</DialogFooter>}
       </Dialog>
     )
   },
@@ -189,7 +189,7 @@ export const ui: Ui = {
       className={props.class}
       onInput={(event) => props.onInput(event.currentTarget.value)}
       onKeyDown={(event) => {
-        if (event.key !== "Enter" || event.isComposing || !props.onSubmit) return
+        if (event.key !== "Enter" || event.nativeEvent.isComposing || !props.onSubmit) return
         event.preventDefault()
         props.onSubmit(event.currentTarget.value)
       }}
@@ -212,7 +212,7 @@ export const ui: Ui = {
     />
   ),
   Keybind: (props) =>
-    props.keys.length > 0 && <Keybind keys={[...props.keys]} variant="neutral" className={props.class} />,
+    props.keys.length > 0 ? <Keybind keys={[...props.keys]} variant="neutral" className={props.class} /> : <></>,
   Markdown: (props) => <Markdown text={props.text} className={props.class} />,
   // The timeline's code block: a fenced block in Markdown, highlighted by the same worker. It shows the code as it is,
   // never a plugin's code block content, so a CodeBlock render can show its own source through it.
@@ -245,14 +245,14 @@ export const ui: Ui = {
     </section>
   ),
   SettingsRow: (props) => {
-    const description = children(() => props.description)
+    const description = props.description
 
     // Settings search reveals the row whose `data-action` is the entry it picked.
     return (
       <div data-component="settings-row" data-action={props.id}>
         <div data-slot="settings-row-copy">
           <div data-slot="settings-row-title">{props.title}</div>
-          {description() && <div data-slot="settings-row-description">{description()}</div>}
+          {description && <div data-slot="settings-row-description">{description}</div>}
         </div>
         <div data-slot="settings-row-control">{props.children}</div>
       </div>

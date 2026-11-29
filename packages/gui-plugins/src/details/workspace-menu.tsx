@@ -1,4 +1,4 @@
-import { useState, ComponentProps, JSX, useEffect } from "react"
+import { useState, JSX, useEffect } from "react"
 import { produce } from "immer"
 import { createPortal } from "react-dom"
 import { Menu } from "@aicraft/ui/menu"
@@ -13,7 +13,6 @@ export function SessionWorkspaceMenu(props: {
   session: MountedSession
   project: Project
   directory: string
-  placement?: ComponentProps<typeof Menu>["placement"]
   class?: string
   /** Renders as a submenu of an enclosing `Menu`. */
   sub?: boolean
@@ -140,7 +139,7 @@ export function SessionWorkspaceMenu(props: {
         {ctx.t("workspace.new")}
       </Menu.Item>
       {workspaces().length > 0 && (
-        <Menu.Sub gutter={0} overlap overflowPadding={24}>
+        <Menu.Sub>
           <Menu.SubTrigger className="[&_[data-slot=menu-v2-item-chevron]]:text-v2-icon-icon-muted">
             <Icon name="outline-worktree" className="text-v2-icon-icon-muted" />
             {ctx.t("workspace.existing")}
@@ -164,7 +163,7 @@ export function SessionWorkspaceMenu(props: {
   )
   if (props.sub)
     return (
-      <Menu.Sub gutter={4} overflowPadding={24} onOpenChange={onOpenChange}>
+      <Menu.Sub onOpenChange={onOpenChange}>
         <Menu.SubTrigger className="[&_[data-slot=menu-v2-item-chevron]]:text-v2-icon-icon-muted" disabled={blocked()}>
           {props.children}
         </Menu.SubTrigger>
@@ -172,13 +171,7 @@ export function SessionWorkspaceMenu(props: {
       </Menu.Sub>
     )
   return (
-    <Menu
-      placement={props.placement ?? "bottom-end"}
-      gutter={4}
-      overflowPadding={24}
-      modal={false}
-      onOpenChange={onOpenChange}
-    >
+    <Menu modal={false} onOpenChange={onOpenChange}>
       <Menu.Trigger className={props.class} disabled={blocked()}>
         {props.children}
       </Menu.Trigger>

@@ -37,25 +37,28 @@ export default function WslRow(props: {
             <Button
               size="small"
               disabled={view.button.disabled}
-              onClick={() =>
-                props.run(() =>
-                  props.api().installAicraft({
+              onClick={() => {
+                const api = props.api()
+                if (!api) return
+                void props.run(() =>
+                  api.installAicraft({
                     name: props.distro,
                   }),
                 )
-              }
+              }}
             >
               {plugin.t(view.button.label)}
             </Button>
           )}
-          <Menu gutter={4} modal={false} placement="bottom-end">
-            <Menu.Trigger
-              as={IconButton}
-              variant="ghost-muted"
-              size="small"
-              icon={<Icon name="outline-dots" />}
-              aria-label={plugin.t("common.moreOptions")}
-            />
+          <Menu modal={false}>
+            <Menu.Trigger asChild>
+              <IconButton
+                variant="ghost-muted"
+                size="small"
+                icon={<Icon name="outline-dots" />}
+                aria-label={plugin.t("common.moreOptions")}
+              />
+            </Menu.Trigger>
             {createPortal(
               <Menu.Content>
                 <Menu.Group>

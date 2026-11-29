@@ -83,6 +83,7 @@ export function CompactionChart(props: {
   useEffect(() => {
     return () => setWidth(INITIAL_WIDTH)
   }, [])
+  const hoveredMark = hovered !== undefined ? geometry?.marks[hovered] : undefined
   return (
     geometry && (
       <div ref={setPlot} className="flex flex-col gap-1.5 pt-1">
@@ -118,7 +119,7 @@ export function CompactionChart(props: {
                 x2={mark.x}
                 y1={PAD - 2}
                 y2={HEIGHT - PAD + 2}
-                stroke={hovered === index() ? "var(--v2-text-text-base)" : "var(--v2-border-border-strong)"}
+                stroke={hovered === index ? "var(--v2-text-text-base)" : "var(--v2-border-border-strong)"}
                 strokeWidth="1"
                 strokeDasharray="2 2"
               />
@@ -137,18 +138,15 @@ export function CompactionChart(props: {
                   pointerEvents: "all",
                   cursor: "help",
                 }}
-                onPointerEnter={() => setHovered(index())}
+                onPointerEnter={() => setHovered(index)}
                 onPointerLeave={() => setHovered(undefined)}
               />
             </>
           ))}
           {/* The hint for the hovered rule, anchored to its position and clamped inside the plot. */}
-          {(hovered !== undefined ? geometry.marks[hovered!] : undefined) && (
+          {hoveredMark && (
             <foreignObject
-              x={Math.min(
-                Math.max((hovered !== undefined ? geometry.marks[hovered!] : undefined).x - 60, 0),
-                Math.max(geometry.width - 120, 0),
-              )}
+              x={Math.min(Math.max(hoveredMark.x - 60, 0), Math.max(geometry.width - 120, 0))}
               y={0}
               width={120}
               height={22}
@@ -159,7 +157,7 @@ export function CompactionChart(props: {
               <div className="flex h-full items-center justify-center">
                 <span className="rounded-[5px] bg-v2-background-bg-layer-03 px-1.5 py-0.5 text-[10.5px] whitespace-nowrap text-v2-text-text-base shadow-[var(--v2-elevation-floating)]">
                   {ctx.t("window.compactionRule", {
-                    count: String((hovered !== undefined ? geometry.marks[hovered!] : undefined).turns),
+                    count: String(hoveredMark.turns),
                   })}
                 </span>
               </div>

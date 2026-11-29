@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import type { Accessor } from "@aicraft/ui/react";
 import { ResizeHandle } from "@aicraft/ui/resize-handle"
 import type { BackgroundTask, MountedSession, SessionScreen } from "@aicraft/aix/gui"
@@ -138,16 +138,16 @@ function SessionScreenContent(props: {
   // A panel that reads as its own screen takes the whole content area instead of sharing the row with the
   // conversation: the chat beside it is hidden and the region drops its card edge.
   const fullSide = useMemo(() => sideVisible && !!region.pane("side").selected()?.provider.full, [sideVisible])
+  const sessionInfo = session.data.info
   const location = {
-    directory: () => session.data.info()?.location.directory,
-    project: useMemo(() => {
-      const info = session.data.info()
-      return info ? server.ctx.projects.forSession(info) : undefined
-    }, []),
+    directory: () => sessionInfo?.location.directory,
+    project: useMemo(() => (sessionInfo ? server.ctx.projects.forSession(sessionInfo) : undefined), [sessionInfo]),
   }
 
-  // The chat keeps its open width as the far end of a close's travel.
-  const chatOpenWidth = useMemo((previous) => (sideVisible ? screen.panel.width() : previous), [sideVisible])
+  // The chat keeps its open width as the far end of a close's travel: the last width it had while the side was open.
+  const openWidth = useRef<string | undefined>(undefined)
+  if (sideVisible) openWidth.current = screen.panel.width
+  const chatOpenWidth = openWidth.current
   let chat: HTMLDivElement | undefined
   let sidePresence: HTMLDivElement | undefined
 
@@ -237,23 +237,22 @@ function SessionScreenContent(props: {
     return () => setHeaderGap((current) => (current === gap ? undefined : current))
   }
   const selectedSessionKey = useSelectedSessionKey()
+  const cachedView = useRef<MountedSession | undefined>(undefined)
   const timelineView = useTimelineCache(
     session,
     (source, active) => {
-      // A cached timeline keeps its own session's latest object while another session is routed.
-      const own = useMemo((previous) => {
-        if (!active()) return previous
-        const view = props.view()
-        return view.id === source.identity.sessionID() ? view : previous
-      }, [])
+      // A cached timeline keeps its own session's latest object while another session is routed: the reader holds the
+      // last view that belonged to this source, and only a selected timeline writes a new one.
+      const own = active ? (props.view().id === source.identity.sessionID() ? props.view() : cachedView.current) : cachedView.current
+      if (active && props.view().id === source.identity.sessionID()) cachedView.current = own
       const actions = composer.actions.timeline({
         sessionID: source.identity.sessionID,
         isChild: () => source.data.info()?.subagent === true,
       })
       return (
-        <PluginLinks session={own} active={active()}>
+        <PluginLinks session={own} active={active}>
           <MessageTimeline
-            active={active()}
+            active={active}
             hideHeader={!isDesktop}
             registerHeaderGap={registerHeaderGap}
             session={source}
@@ -276,7 +275,7 @@ function SessionScreenContent(props: {
             reveal={timeline.view.reveal}
             setScrollToEnd={timeline.view.setScrollToEnd}
             setPage={timeline.view.setPage}
-            search={active() && <TimelineSearchBar controller={timelineSearch} />}
+            search={active && <TimelineSearchBar controller={timelineSearch} />}
           />
         </PluginLinks>
       )

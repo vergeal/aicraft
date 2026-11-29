@@ -32,7 +32,7 @@ import { isAttachment } from "./prompt-parts"
 import { isCommentItem } from "./state"
 import type { PromptHistoryComment } from "./history/entry"
 import { createComposerHistory } from "./history/store"
-import { createComposerSubmit } from "./submit"
+import { useComposerSubmit } from "./submit"
 import { composerSubmitView } from "./machine"
 import { useAttachmentDestination } from "./attachments/destination"
 import { parseClientSlashCommand } from "./client-slash-command"
@@ -122,7 +122,7 @@ export function createComposerModel(
     return Session.replayReasoning(data.session.get(adapter.session().id)?.metadata)
   }, [])
   const commentCount = useMemo(() => {
-    if (mode() === "shell") return 0
+    if (mode === "shell") return 0
     return prompt.context.items().filter(isCommentItem).length
   }, [])
   const blank = useMemo(() => {
@@ -134,7 +134,7 @@ export function createComposerModel(
   }, [attachments, commentCount])
   const stopping = useMemo(() => adapter.working() && blank, [blank])
   const placeholder = () => {
-    if (mode() === "shell")
+    if (mode === "shell")
       return language.t("prompt.placeholder.shell", {
         example: "git status",
       })
@@ -240,7 +240,7 @@ export function createComposerModel(
     [],
   )
   let sessionSearch: string | undefined
-  const [sessionSearched, setSessionSearched] = createSignal<string>()
+  const [sessionSearched, setSessionSearched] = useState<string | undefined>(undefined)
   const sessions = createServerSessionEntries({
     server: server.key,
     known: createKnownServerSessions(() => server.ctx),
@@ -367,7 +367,7 @@ export function createComposerModel(
     [slashCommands],
   )
   const variants = useMemo(() => ["default", ...adapter.controls().model.selection.variant.list()], [])
-  const submission = createComposerSubmit({
+  const submission = useComposerSubmit({
     adapter,
     mode,
     commands: () =>

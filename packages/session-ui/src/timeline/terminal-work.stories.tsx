@@ -453,7 +453,7 @@ function InteractiveCommandStory(props: {
             Start tool
           </button>
         )}
-        <button type="button" onClick={() => setState((current) => ({ ...current, phase: "input")}>
+        <button type="button" onClick={() => setState((current) => ({ ...current, phase: "input" }))}>
           Complete input
         </button>
         <button type="button" onClick={() => setState((current) => ({ ...current, phase: "running" }))}>
@@ -479,7 +479,7 @@ function InteractiveCommandStory(props: {
         <SessionTimeline document={document} shellToolDefaultOpen={props.expanded} />
       </CurrentSessionProviders>
     </section>
-   }))
+  )
 }
 export const TerminalCommands = {
   args: {

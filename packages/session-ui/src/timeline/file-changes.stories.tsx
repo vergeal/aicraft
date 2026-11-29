@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { createTwoFilesPatch } from "diff"
-import { useMemo } from "react"
+import { useMemo, useState } from "react"
 import { CurrentSessionProviders, CurrentSessionTimelineStory } from "../storybook/current-session-story"
 import {
   editThenTestDocument,
@@ -148,14 +148,14 @@ function EditSiblingUpdateStory() {
   )
   return (
     <section className="mx-auto flex w-full max-w-[860px] flex-col gap-4 p-6">
-      <button type="button" onClick={() => setState((current) => ({ ...current, sibling: true)}>
+      <button type="button" onClick={() => setState((current) => ({ ...current, sibling: true }))}>
         Stream sibling content
       </button>
       <CurrentSessionProviders document={document}>
         <SessionTimeline document={document} editToolDefaultOpen />
       </CurrentSessionProviders>
     </section>
-   }))
+  )
 }
 const EditWithStreamedSibling = {
   render: () => <EditSiblingUpdateStory />,
@@ -404,14 +404,14 @@ export const AppendingToolCalls = {
     )
     return (
       <section className="mx-auto flex w-full max-w-[860px] flex-col gap-4 p-6">
-        <button type="button" onClick={() => setState((current) => ({ ...current, calls: current.calls + 1)}>
+        <button type="button" onClick={() => setState((current) => ({ ...current, calls: current.calls + 1 }))}>
           Append tool call
         </button>
         <CurrentSessionProviders document={document}>
           <SessionTimeline document={document} />
         </CurrentSessionProviders>
       </section>
-     }))
+  )
   },
 }
 export const ChangingFiles = {
@@ -467,7 +467,7 @@ export const FileToolFallbacks = {
     })
     return (
       <section className="mx-auto flex w-full max-w-[860px] flex-col gap-4 p-6">
-        <button type="button" onClick={() => setState((current) => ({ ...current, completed: true)}>
+        <button type="button" onClick={() => setState((current) => ({ ...current, completed: true }))}>
           Complete file tool
         </button>
         <CurrentSessionProviders document={storyDocument([])}>
@@ -505,6 +505,6 @@ export const FileToolFallbacks = {
           />
         </CurrentSessionProviders>
       </section>
-     }))
+  )
   },
 }

@@ -1,4 +1,5 @@
 /** @jsxImportSource react */
+import { useState } from "react"
 import { LineComment, LineCommentAnchor, LineCommentEditor } from "./line-comment"
 const docs = `### Overview
 Inline comment anchor and editor for code review or annotation flows.

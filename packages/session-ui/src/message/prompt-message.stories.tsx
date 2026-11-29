@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useMemo } from "react"
+import { useMemo, useState } from "react"
 import type { SessionUserActions } from "../actions"
 import { CurrentUserMessageDisplay } from "./message-content"
 import { CurrentSessionProviders } from "../storybook/current-session-story"
@@ -88,8 +88,8 @@ export const Pending = {
       fork: () => attempt(() => {}),
       pending: {
         status: () => (state.status === "delivered" ? undefined : state.status),
-        queue: () => attempt(() => setState((current) => ({ ...current, status: "queued") })),
-        remove: () => attempt(() => setState((current) => ({ ...current, status: "delivered") })),
+        queue: () => attempt(() => setState((current) => ({ ...current, status: "queued" }))),
+        remove: () => attempt(() => setState((current) => ({ ...current, status: "delivered" }))),
       },
     } satisfies SessionUserActions
     return (
@@ -114,7 +114,7 @@ export const Pending = {
             <input
               type="checkbox"
               checked={state.voice}
-              onChange={(event) => setState((current) => ({ ...current, voice: event.currentTarget.checked)}
+              onChange={(event) => setState((current) => ({ ...current, voice: event.currentTarget.checked }))}
             />{" "}
             Voice message
           </label>
@@ -187,6 +187,6 @@ export const Pending = {
           />
         </CurrentSessionProviders>
       </section>
-     }))
+    )
   },
 }

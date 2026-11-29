@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import type { JsonValue, SessionMessageAssistant, SessionMessageAssistantTool } from "@aicraft/client/promise"
-import { useMemo } from "react"
+import { useMemo, useState } from "react"
 import type { SessionDocument } from "../document"
 import { CurrentSessionProviders, CurrentSessionTimelineStory } from "../storybook/current-session-story"
 import {
@@ -248,7 +248,7 @@ function CodebaseExplorationStory() {
   return (
     <section className="mx-auto flex w-full max-w-[720px] flex-col gap-4 p-6">
       <div className="flex gap-2">
-        <button type="button" onClick={() => setState((current) => ({ ...current, read: true)}>
+        <button type="button" onClick={() => setState((current) => ({ ...current, read: true }))}>
           Complete read
         </button>
         <button type="button" onClick={() => setState((current) => ({ ...current, glob: true }))}>
@@ -259,7 +259,7 @@ function CodebaseExplorationStory() {
         <SessionTimeline document={document} />
       </CurrentSessionProviders>
     </section>
-   }))
+  )
 }
 const ExploreTheCodebase = {
   render: () => <CodebaseExplorationStory />,
@@ -630,14 +630,14 @@ function FailedCommandAndQuestionStory() {
   )
   return (
     <section className="mx-auto flex w-full max-w-[720px] flex-col gap-4 p-6">
-      <button type="button" onClick={() => setState((current) => ({ ...current, failed: true)}>
+      <button type="button" onClick={() => setState((current) => ({ ...current, failed: true }))}>
         Fail running tools
       </button>
       <CurrentSessionProviders document={document}>
         <SessionTimeline document={document} shellToolDefaultOpen />
       </CurrentSessionProviders>
     </section>
-   }))
+  )
 }
 const FailedCommandAndQuestion = {
   render: () => <FailedCommandAndQuestionStory />,

@@ -2,8 +2,9 @@
 import { useDialog } from "@aicraft/ui/context/dialog";
 import { useEffect, useMemo } from "react";
 import { Accessor } from "@aicraft/ui/react";
-import { createStore } from "@aicraft/ui/state";
+import { useState } from "react";
 import { useLanguage } from "@/runtime/i18n/language";
+import { Tabs } from "@aicraft/ui/tabs"
 import { useTabs } from "@/shell/tabs/tabs";
 import { useGlobal, useServerCtx } from "@/runtime/server/runtime";
 import { ServerConnection } from "@/runtime/server/registry";
@@ -154,13 +155,15 @@ export function SettingsScreen() {
       });
     });
   }, []);
-  useEffect(on(() => [surface.view(), surface.search.state.selected] as const, ([view, selected]) => {
-    if (!root || !selected || !view.searchActivation || view.searchActivation !== surface.search.state.activation || view.searchActivation === activation) return;
+  // A search result chosen in the palette scrolls its row into view once, then
+  // the activation counter stops it running again for the same pick.
+  const selectedResult = surface.search.state.selected;
+  useEffect(() => {
+    const view = surface.view();
+    if (!root || !selectedResult || !view.searchActivation || view.searchActivation !== surface.search.state.activation || view.searchActivation === activation) return;
     activation = view.searchActivation;
-    useEffect(() => {
-      return revealSettingsSearch(root, view);
-    }, []);
-  }));
+    return revealSettingsSearch(root, view);
+  }, [selectedResult]);
   const connection = (key: string) => servers().find(item => item.key === key);
   const language = useLanguage();
   const project = (server: ServerConnection.Any, directory: string) => global.serverCtx(ServerConnection.key(server))?.projects.list().find(item => item.worktree === directory);
@@ -217,7 +220,7 @@ function RootSettings() {
   const surface = useSettingsSurface();
   const global = useGlobal();
   const inventory = useSettingsServers();
-  const [state, setState] = createStore<{
+  const [state, setState] = useState<{
     worktreeFilterReset: number;
     modelProvider: string | undefined;
   }>({
@@ -275,7 +278,7 @@ function RootSettings() {
     }))]
   }], [multiple]);
   const change = (value: string) => {
-    if (value === "workspaces") setState("worktreeFilterReset", current => current + 1);
+    if (value === "workspaces") setState((d) => ({ ...d, worktreeFilterReset: d.worktreeFilterReset + 1 }));
     surface.select(value);
   };
   return <SettingsNavigation value={surface.view().tab} groups={groups} backLabel={language.t("settings.backToApp")} onBack={() => surface.close()} onChange={change}>
@@ -301,12 +304,12 @@ function RootSettings() {
       {reachable ? <SettingsServerDataScope server={reachable}>
           <Tabs.Content value="providers" className="settings-panel" data-scrollable>
             <SettingsProviders directory={undefined} headerAction={<SettingsServerSwitcher />} onSelectProvider={providerID => {
-          setState("modelProvider", providerID);
+          setState((d) => ({ ...d, modelProvider: providerID }));
           surface.select("models");
         }} />
           </Tabs.Content>
           <Tabs.Content value="models" className="settings-panel" data-scrollable>
-            <SettingsModels active={surface.view().tab === "models"} provider={state.modelProvider} headerAction={<SettingsServerSwitcher />} onReveal={() => setState("modelProvider", undefined)} />
+            <SettingsModels active={surface.view().tab === "models"} provider={state.modelProvider} headerAction={<SettingsServerSwitcher />} onReveal={() => setState((d) => ({ ...d, modelProvider: undefined }))} />
           </Tabs.Content>
           <Tabs.Content value="extensions" className="settings-panel" data-scrollable>
             <SettingsExtensions directory={activeDirectory()} subtab={surface.view().subtab} headerAction={<SettingsServerSwitcher />} onSubtab={value => surface.subtab(value)} />

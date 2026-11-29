@@ -19,7 +19,7 @@ export function SessionReviewToggle(props: { onToggle: () => void; glyph?: (fill
         reviewLabel: language.t("command.review.toggle"),
         reviewKeybind: command.keybindParts("review.toggle"),
         reviewVisible: true,
-        reviewOpened: view().side.opened(),
+        reviewOpened: view.side.opened(),
         onReviewToggle: props.onToggle,
         reviewGlyph: props.glyph,
       }}

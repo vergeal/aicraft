@@ -162,7 +162,7 @@ export const SessionQuestionDockClassic: Component<{
     visualDuration: 0.3,
     bounce: 0
   }, () => store.reducedMotion || store.keyboard ? store.minimized : undefined);
-  const hidden = useMemo(() => Math.max(0, Math.min(1, collapse())), []);
+  const hidden = useMemo(() => Math.max(0, Math.min(1, collapse)), []);
   const optionsOff = useMemo(() => hidden > 0.98, [hidden]);
   const customUpdate = (value: string, selected: boolean = on) => {
     const prev = input.trim();

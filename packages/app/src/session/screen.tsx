@@ -67,7 +67,7 @@ function SessionScreenContent(props: {
   const settings = useSettings()
   const server = useServer()
   const isDesktop = session.isDesktop
-  const bottomMobileTabs = () => settings.general.mobileTitlebarPosition() === "bottom"
+  const bottomMobileTabs = () => settings.general.mobileTitlebarPosition === "bottom"
   const sidebar = createPanelSidebar()
   const region = createRegion({
     region: "side",
@@ -77,12 +77,12 @@ function SessionScreenContent(props: {
     tabs: session.layout.tabs,
     closed: attachment.closed,
     open: (key) => attachment.openTab(key, props.view),
-    side: () => session.layout.view().side,
+    side: () => session.layout.view.side,
     // Closing the last tab closes the side region, which opens with a new tab next time. The user's own hand closed
     // it, so it goes at once.
     onEmptied: () => {
-      if (!session.layout.view().side.opened()) return
-      session.layout.view().side.toggle()
+      if (!session.layout.view.side.opened()) return
+      session.layout.view.side.toggle()
       sideMotion.sync(false)
     },
     settled: (run) => sideMotion.whenSettled(run),
@@ -92,14 +92,14 @@ function SessionScreenContent(props: {
   }, [])
   const mobile = createMobileViews()
   const bottomTabs = useMemo(() => region.pane("bottom").keys().length > 0, [])
-  const bottomOpen = useMemo(() => bottomTabs && session.layout.view().bottom.opened, [bottomTabs])
+  const bottomOpen = useMemo(() => bottomTabs && session.layout.view.bottom.opened, [bottomTabs])
   const drag = createPaneDrag({
     identity: session.layout.tabKey,
     shown: (pane) => (pane === "bottom" ? bottomOpen : region.pane(pane).keys().length > 0),
     drop: (key, target) =>
       (() => {
-        session.layout.tabs().move(key, target.pane, target.before)
-        if (target.pane === "bottom") session.layout.view().bottom.setOpened(true)
+        session.layout.tabs.move(key, target.pane, target.before)
+        if (target.pane === "bottom") session.layout.view.bottom.setOpened(true)
       })(),
   })
   const screen = useSessionScreenLayout(session, {
@@ -243,11 +243,11 @@ function SessionScreenContent(props: {
     (source, active) => {
       // A cached timeline keeps its own session's latest object while another session is routed: the reader holds the
       // last view that belonged to this source, and only a selected timeline writes a new one.
-      const own = active ? (props.view.id === source.identity.sessionID() ? props.view : cachedView.current) : cachedView.current
-      if (active && props.view.id === source.identity.sessionID()) cachedView.current = own
+      const own = active ? (props.view.id === source.identity.sessionID ? props.view : cachedView.current) : cachedView.current
+      if (active && props.view.id === source.identity.sessionID) cachedView.current = own
       const actions = composer.actions.timeline({
         sessionID: source.identity.sessionID,
-        isChild: () => source.data.info()?.subagent === true,
+        isChild: () => source.data.info?.subagent === true,
       })
       return (
         <PluginLinks session={own} active={active}>
@@ -314,9 +314,9 @@ function SessionScreenContent(props: {
           className="flex h-9 shrink-0 items-center border-b border-v2-border-border-base px-2"
         >
           <SessionLocation
-            project={location.project()}
+            project={location.project}
             directory={location.directory()}
-            compact={!!session.data.info()?.parentID}
+            compact={!!session.data.info?.parentID}
             context={{
               get session() {
                 return props.view
@@ -366,7 +366,7 @@ function SessionScreenContent(props: {
           )
         ) : session.identity.params.id ? (
           messagesReady ? (
-            timelineView()
+            timelineView
           ) : (
             <SessionHistoryLoading />
           )
@@ -449,12 +449,12 @@ function SessionScreenContent(props: {
             </div>
           </div>
 
-          {(sideMotion.present() || store.sideMounted) && (
+          {(sideMotion.present || store.sideMounted) && (
             <div
               ref={sidePresence}
               data-slot="session-side-panel-presence"
               className={`z-0 min-w-0 h-full overflow-visible ${
-                !sideMotion.present()
+                !sideMotion.present
                   ? // Out of the row, so a closed panel takes no space or gap.
                     "absolute inset-y-0 end-0 w-0 [content-visibility:hidden]"
                   : "relative flex-1"
@@ -473,7 +473,7 @@ function SessionScreenContent(props: {
                         view={props.view}
                         region={region}
                         sidebar={sidebar}
-                        present={sideMotion.present()}
+                        present={sideMotion.present}
                         size={screen.size}
                         full={fullSide}
                         drag={drag}
@@ -494,7 +494,7 @@ function SessionScreenContent(props: {
               hidden: !bottomOpen,
             })}
             style={{
-              height: `${session.layout.view().bottom.height}px`,
+              height: `${session.layout.view.bottom.height}px`,
             }}
           >
             <div onPointerDown={() => screen.size.start()}>
@@ -502,12 +502,12 @@ function SessionScreenContent(props: {
                 className="-top-1"
                 direction="vertical"
                 edge="start"
-                size={session.layout.view().bottom.height}
+                size={session.layout.view.bottom.height}
                 min={BOTTOM_PANE_HEIGHT_MIN}
                 max={typeof window === "undefined" ? 600 : Math.round(window.innerHeight * 0.7)}
                 onResize={(height) => {
                   screen.size.touch()
-                  session.layout.view().bottom.resize(height)
+                  session.layout.view.bottom.resize(height)
                 }}
                 onDraggingChange={setPanelResizing}
               />
@@ -535,7 +535,7 @@ function SessionScreenContent(props: {
                       variant="ghost-muted"
                       size="large"
                       aria-label={language.t("session.panel.bottom.hide")}
-                      onClick={() => session.layout.view().bottom.setOpened(false)}
+                      onClick={() => session.layout.view.bottom.setOpened(false)}
                     />
                   </Tooltip>
                 }

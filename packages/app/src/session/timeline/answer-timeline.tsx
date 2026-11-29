@@ -915,7 +915,7 @@ export function AnswerTimeline(props: {
               href: path,
               exact: true,
               background: true,
-              session: attachment.current(),
+              session: attachment.current,
             })
           }
         />

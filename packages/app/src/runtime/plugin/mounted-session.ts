@@ -246,7 +246,7 @@ export function createMountedSession(session: SessionModel) {
     const listedProject = (() => {
       const key = pathKey(directory)
       return server.ctx.projects
-        .list()
+        .list
         .find((item) => pathKey(item.worktree) === key || item.sandboxes?.some((sandbox) => pathKey(sandbox) === key))
     })()
     // Derived from the session's location and the synced project list on every render.
@@ -291,9 +291,9 @@ export function createMountedSession(session: SessionModel) {
   // directory or its shell tab is known: its fields never change. A moment without an
   // id keeps the last object. A move is the same routing visit.
   const identity = {
-    id: session.identity.sessionID() ?? "",
-    directory: session.workspace.directory(),
-    tab: session.layout.tabKey() ?? "",
+    id: session.identity.sessionID ?? "",
+    directory: session.workspace.directory,
+    tab: session.layout.tabKey ?? "",
   }
   const [mounted, setMounted] = useState(() =>
     create({ ...identity, visit: {} as Record<string, unknown> }),

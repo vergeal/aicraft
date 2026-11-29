@@ -312,7 +312,7 @@ function RootSettings() {
             <SettingsModels active={surface.view().tab === "models"} provider={state.modelProvider} headerAction={<SettingsServerSwitcher />} onReveal={() => setState((d) => ({ ...d, modelProvider: undefined }))} />
           </Tabs.Content>
           <Tabs.Content value="extensions" className="settings-panel" data-scrollable>
-            <SettingsExtensions directory={activeDirectory()} subtab={surface.view().subtab} headerAction={<SettingsServerSwitcher />} onSubtab={value => surface.subtab(value)} />
+            <SettingsExtensions directory={activeDirectory} subtab={surface.view().subtab} headerAction={<SettingsServerSwitcher />} onSubtab={value => surface.subtab(value)} />
           </Tabs.Content>
           <Tabs.Content value="memory" className="settings-panel" data-scrollable>
             <SettingsMemory />
@@ -324,7 +324,7 @@ function RootSettings() {
         })} />
           </Tabs.Content>
           <Tabs.Content value="workspaces" className="settings-panel" data-scrollable>
-            <SettingsWorkspaces activeDirectory={activeDirectory()} resetProjectFilter={() => state.worktreeFilterReset} headerAction={<SettingsServerSwitcher />} />
+            <SettingsWorkspaces activeDirectory={activeDirectory} resetProjectFilter={() => state.worktreeFilterReset} headerAction={<SettingsServerSwitcher />} />
           </Tabs.Content>
         </SettingsServerDataScope> : surface.server && serverTabs.map(item => <Tabs.Content value={item.value} className="settings-panel" data-scrollable>
             <SettingsServerUnavailable entry={surface.server} title={language.t(serverPages[item.value].title)} description={language.t(serverPages[item.value].description)} headerAction={<SettingsServerSwitcher />} onManage={() => surface.openServers(surface.server.key)} onServerChange={selectServer} />
@@ -356,7 +356,7 @@ function ProjectSettings(props: {
             <SettingsProjectGeneral server={props.server} project={props.project} onOpenServer={() => surface.openServers(ServerConnection.key(props.server))} />
           </Tabs.Content>
           <Tabs.Content value="workspaces" className="settings-panel" data-scrollable>
-            <SettingsWorkspaces projectID={props.project.id} activeDirectory={activeDirectory()} />
+            <SettingsWorkspaces projectID={props.project.id} activeDirectory={activeDirectory} />
           </Tabs.Content>
           <Tabs.Content value="extensions" className="settings-panel" data-scrollable>
             <ProjectSettingsExtensions subtab={surface.view().subtab} onSubtab={value => surface.subtab(value)} />

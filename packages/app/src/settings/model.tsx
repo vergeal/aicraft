@@ -317,7 +317,7 @@ export const {
       root.style.setProperty("--font-family-sans", sansFontFamily(store.appearance?.sans));
       // UI chrome keeps the design scale (14px) so menus, lists and controls stay stable;
       // only the conversation body follows the reader's size setting.
-      const px = (value: number) => `${Math.round(value * fontSize() / 14 * 100) / 100}px`;
+      const px = (value: number) => `${Math.round(value * fontSize / 14 * 100) / 100}px`;
       root.style.setProperty("--font-size-small", "14px");
       root.style.setProperty("--font-size-base", "14px");
       root.style.setProperty("--font-size-large", "18px");
@@ -325,14 +325,14 @@ export const {
       root.style.setProperty("--content-font-size", px(14));
     }, []);
     const newIcons = withFallback(() => store.general?.newIcons, defaultSettings.general.newIcons);
-    useEffect(() => setNewIcons(newIcons()), []);
+    useEffect(() => setNewIcons(newIcons), []);
     const reduceMotion = withFallback(() => store.appearance?.reduceMotion, defaultSettings.appearance.reduceMotion);
     const systemReducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
 
     // Motion styles key off this attribute instead of the media query so the setting can override the system.
     useEffect(() => {
       if (typeof document === "undefined") return;
-      const reduce = reduceMotion() === "system" ? systemReducedMotion : reduceMotion() === "always";
+      const reduce = reduceMotion === "system" ? systemReducedMotion : reduceMotion === "always";
       document.documentElement.dataset.motion = reduce ? "reduce" : "full";
     }, []);
     const timelineWidth = withFallback(() => store.general?.timelineWidth, defaultSettings.general.timelineWidth);
@@ -340,7 +340,7 @@ export const {
     // The session column's width token keys off this attribute, so every surface sharing it follows the setting.
     useEffect(() => {
       if (typeof document === "undefined") return;
-      document.documentElement.dataset.timelineWidth = timelineWidth();
+      document.documentElement.dataset.timelineWidth = timelineWidth;
     }, []);
     const autoApproveDefault = withFallback(() => store.permissions?.autoApprove, defaultSettings.permissions.autoApprove);
 
@@ -499,10 +499,10 @@ export const {
           });
         },
         // Whether a project's requests are approved without asking.
-        autoApproves: (project: ScopedKey | undefined) => autoApproveOverride(project) ?? autoApproveDefault(),
+        autoApproves: (project: ScopedKey | undefined) => autoApproveOverride(project) ?? autoApproveDefault,
         // Whether any request on the server may be approved without asking.
         autoApprovesOnServer(scope: ServerScope) {
-          if (autoApproveDefault()) return true;
+          if (autoApproveDefault) return true;
           const prefix = ScopedKey.prefix(scope);
           return Object.entries(store.permissions?.autoApproveProjects ?? {}).some(([key, value]) => value && key.startsWith(prefix));
         }

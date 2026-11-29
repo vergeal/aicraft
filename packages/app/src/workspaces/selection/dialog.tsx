@@ -72,7 +72,7 @@ export function DirectoryPickerDialog(props: DirectoryPickerDialogProps) {
   let navigation = 0;
   const knownGitRepos = useMemo(() => {
     const keys = new Set<string>();
-    const items = [...serverCtx.projects.list(), ...sync.data.project];
+    const items = [...serverCtx.projects.list, ...sync.data.project];
     for (const project of items) {
       if (!project.worktree || project.id === "global") continue;
       if (project.vcs && project.vcs !== "git") continue;
@@ -98,7 +98,7 @@ export function DirectoryPickerDialog(props: DirectoryPickerDialogProps) {
   const recentProjects = useMemo(() => {
     if ((props.mode ?? "directory") !== "directory") return [];
     const seen = new Set<string>();
-    const items = [...serverCtx.projects.list(), ...sync.data.project];
+    const items = [...serverCtx.projects.list, ...sync.data.project];
     return items.filter(project => {
       if (!project.worktree || project.id === "global") return false;
       const key = pathKey(project.worktree);
@@ -596,7 +596,7 @@ export function DirectoryPickerDialog(props: DirectoryPickerDialogProps) {
           </div>
           {state.suggestionsOpen && currentSuggestions.length > 0 && <div ref={element => suggestionList = element} id="directory-picker-suggestions" role="listbox" className="directory-picker-suggestions">
               <SelectionIndicator container={() => suggestionList} selector={"[data-directory-path][data-active]"} attribute="data-active" />
-              {currentSuggestions.map((suggestion, index) => <button id={`directory-picker-suggestion-${index()}`} data-directory-path={suggestion.absolute} role="option" aria-selected={index() === activeSuggestionIndex()} data-active={index() === activeSuggestionIndex() ? "" : undefined} onPointerMove={() => setState("activeSuggestion", index())} onClick={() => chooseSuggestion(suggestion)}>
+              {currentSuggestions.map((suggestion, index) => <button id={`directory-picker-suggestion-${index}`} data-directory-path={suggestion.absolute} role="option" aria-selected={index === activeSuggestionIndex()} data-active={index === activeSuggestionIndex() ? "" : undefined} onPointerMove={() => setState("activeSuggestion", index)} onClick={() => chooseSuggestion(suggestion)}>
                   {displayPickerPath(suggestion.absolute, state.input, home)}
                   {suggestion.type === "directory" ? "/" : ""}
                 </button>)}

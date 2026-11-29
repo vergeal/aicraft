@@ -168,7 +168,7 @@ export function NewSessionLocationCard(props: {
   };
 
   // One flat list, already ordered used-first by the controller. Remote projects also match their server's name.
-  const projectEntries = useMemo(() => [...props.picker.project.projects().filter(project => matches(displayName(project), project.worktree, tagged(project.server)?.name)).map(project => ({
+  const projectEntries = useMemo(() => [...props.picker.project.projects.filter(project => matches(displayName(project), project.worktree, tagged(project.server)?.name)).map(project => ({
     id: projectEntryID(project),
     type: "project" as const,
     project
@@ -249,7 +249,7 @@ export function NewSessionLocationCard(props: {
   // The popover hands focus back to the chips, so the search field takes it when the card mounts.
   useEffect(() => inputRef?.focus(), []);
   useEffect(() => {
-    if (!activeEntry()) return;
+    if (!activeEntry) return;
     const frame = requestAnimationFrame(() => resultsRef.current?.querySelector("[data-active]")?.scrollIntoView({
       block: "nearest"
     }));
@@ -317,9 +317,9 @@ export function NewSessionLocationCard(props: {
     const target = event.currentTarget as HTMLInputElement;
     const atEnd = target.selectionStart === target.value.length && target.selectionEnd === target.value.length;
     const atStart = target.selectionStart === 0 && target.selectionEnd === 0;
-    const active = activeEntry();
-    const forward = language.direction() === "rtl" ? "ArrowLeft" : "ArrowRight";
-    const backward = language.direction() === "rtl" ? "ArrowRight" : "ArrowLeft";
+    const active = activeEntry;
+    const forward = language.direction === "rtl" ? "ArrowLeft" : "ArrowRight";
+    const backward = language.direction === "rtl" ? "ArrowRight" : "ArrowLeft";
     if (!store.picking) return typeahead.onKeyDown(event);
     if (event.key === forward && atEnd && active?.type === "add") {
       event.preventDefault();
@@ -336,7 +336,7 @@ export function NewSessionLocationCard(props: {
   };
   return <div className="new-session-location">
       <div className="palette-menu-search">
-        <TextInput ref={inputRef} value={store.query} autoFocus autoComplete="off" spellCheck={false} appearance="large" aria-label={placeholder()} placeholder={placeholder()} leadingIcon={<Icon name="magnifying-glass" />} role="combobox" aria-expanded="true" data-owns-escape={store.picking ? "" : undefined} aria-controls={typeahead.listID} aria-activedescendant={typeahead.activeID()} onInput={event => {
+        <TextInput ref={inputRef} value={store.query} autoFocus autoComplete="off" spellCheck={false} appearance="large" aria-label={placeholder()} placeholder={placeholder()} leadingIcon={<Icon name="magnifying-glass" />} role="combobox" aria-expanded="true" data-owns-escape={store.picking ? "" : undefined} aria-controls={typeahead.listID} aria-activedescendant={typeahead.activeID} onInput={event => {
         setStore(__prev => produce(__prev, d => {
           d.query = event.currentTarget.value;
         }));
@@ -362,11 +362,11 @@ export function NewSessionLocationCard(props: {
               <div className="command-palette-group">
                 {title() && <div className="command-palette-group-title">{title()}</div>}
                 {entries().length > 0 ? entries().map((entry, index) => <>
-                      {index() > 0 && (entry.type === "add" || entry.type === "workspace" && entry.value !== "main" && entry.value !== "create" && ["main", "create"].includes(entries()[index() - 1]!.id)) && <div className="new-session-location-action-divider" role="separator" />}
+                      {index > 0 && (entry.type === "add" || entry.type === "workspace" && entry.value !== "main" && entry.value !== "create" && ["main", "create"].includes(entries()[index - 1]!.id)) && <div className="new-session-location-action-divider" role="separator" />}
                       <button type="button" id={typeahead.optionID(entry)} className={clsx("command-palette-row palette-menu-row", {
                   "new-session-location-option": entry.type === "add",
                   "new-session-location-workspace": entry.type === "workspace"
-                })} data-size="compact" role="option" aria-selected={activeEntry()?.id === entry.id} data-active={activeEntry()?.id === entry.id ? "" : undefined} onMouseMove={event => {
+                })} data-size="compact" role="option" aria-selected={activeEntry?.id === entry.id} data-active={activeEntry?.id === entry.id ? "" : undefined} onMouseMove={event => {
                   // Ignore hover from a static cursor when keyboard scrolling moves rows underneath it.
                   if (event.movementX === 0 && event.movementY === 0) return;
                   typeahead.setActive(entry.id);

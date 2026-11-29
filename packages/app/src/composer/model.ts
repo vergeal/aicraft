@@ -567,11 +567,11 @@ export function createComposerModel(
           links.open({
             href,
             origin: item.origin,
-            session: plugins.current(),
+            session: plugins.current,
           })
         return
       }
-      if (item?.type === "file") openComment(item, links, plugins.current(), files, comments)
+      if (item?.type === "file") openComment(item, links, plugins.current, files, comments)
     },
     onEditor(element) {
       // SAFETY: the editor's only `setEditor` call passes its editable root, a `<div>` (`editor/editor.tsx`).

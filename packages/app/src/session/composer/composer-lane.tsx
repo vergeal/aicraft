@@ -9,12 +9,12 @@ import { useSettings } from "@/settings/model"
 export function useComposerLaneAlignment() {
   const language = useLanguage()
   const settings = useSettings()
-  const value = settings.general.backgroundActivity()
+  const value = settings.general.backgroundActivity
   return useMemo(() => {
     if (value === "center") return "center"
 
     // Left/right are physical positions; Radix and flex alignment use logical start/end.
-    return (value === "right") === (language.direction() === "rtl") ? "start" : "end"
+    return (value === "right") === (language.direction === "rtl") ? "start" : "end"
   }, [value, language])
 }
 

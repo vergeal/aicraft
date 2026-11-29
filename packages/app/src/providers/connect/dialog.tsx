@@ -955,7 +955,7 @@ function ProviderConnection(props: {
   props.setBack(goBack);
   function MethodSelection() {
     return <div className="flex flex-col">
-        {view.methods.map((item, index) => <button type="button" data-action="provider-connect-method" className="group flex h-9 w-full items-center gap-2 rounded-md px-3 text-left text-[15px] leading-5 tracking-[-0.04px] hover:bg-v2-overlay-simple-overlay-hover focus-visible:bg-v2-overlay-simple-overlay-hover focus-visible:outline-none" onClick={() => controller.select(index())}>
+        {view.methods.map((item, index) => <button type="button" data-action="provider-connect-method" className="group flex h-9 w-full items-center gap-2 rounded-md px-3 text-left text-[15px] leading-5 tracking-[-0.04px] hover:bg-v2-overlay-simple-overlay-hover focus-visible:bg-v2-overlay-simple-overlay-hover focus-visible:outline-none" onClick={() => controller.select(index)}>
             <span className="font-[530] text-v2-text-text-base">{methodLabel(item)}</span>
           </button>)}
       </div>;

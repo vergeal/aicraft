@@ -47,7 +47,7 @@ export function SessionGoLimitTray(props: {
   const location = useWorkspaceLocation();
   const [limit, setLimit] = useState<GoLimit | undefined>(undefined);
   // A different model means the user found a way to keep going.
-  const current = props.selection()?.current();
+  const current = props.selection()?.current;
   const model = current && `${current.provider.id}:${current.id}`;
   useEffect(() => {
     setLimit(undefined);
@@ -55,7 +55,7 @@ export function SessionGoLimitTray(props: {
   useEffect(() => {
     return location().event.on("session.step.failed", event => {
       if (!props.sessionID || event.data.sessionID !== props.sessionID) return;
-      if (event.data.error.type === "provider.go-limit") setLimit(goLimit(language.locale(), event));
+      if (event.data.error.type === "provider.go-limit") setLimit(goLimit(language.locale, event));
     });
   }, []);
 
@@ -71,7 +71,7 @@ export function SessionGoLimitTray(props: {
       name
     }) : language.t("session.goLimit.title");
   };
-  const freeModel = () => props.selection()?.list().find(isFreeModel);
+  const freeModel = () => props.selection()?.list.find(isFreeModel);
   const switchToFree = () => {
     const model = freeModel();
     if (!model) return;

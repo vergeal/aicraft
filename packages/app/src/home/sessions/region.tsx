@@ -14,9 +14,9 @@ export function HomeSessions(props: {
     props.sessions.session.server() && (
       <HomeSessionsView
         language={props.sessions.copy.language}
-        groups={props.sessions.data.groups()}
+        groups={props.sessions.data.groups}
         projectCount={props.projectCount}
-        state={props.sessions.data.state()}
+        state={props.sessions.data.state}
         onRetry={props.sessions.data.retry}
         onAddProject={props.onAddProject}
         desktop={props.sessions.platform.desktop}
@@ -26,7 +26,7 @@ export function HomeSessions(props: {
         server={props.sessions.session.server()}
         canCreateSession={props.sessions.session.canCreate()}
         searchValue={props.search.query.value()}
-        searchPlaceholder={props.search.query.placeholder()}
+        searchPlaceholder={props.search.query.placeholder}
         searchOpen={props.search.query.open()}
         searchLoading={props.search.result.loading()}
         searchResults={props.search.result.list()}

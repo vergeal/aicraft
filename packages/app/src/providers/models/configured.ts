@@ -7,18 +7,15 @@ export function useConfiguredModel() {
   const data = useData()
   const location = useWorkspaceLocation()
   const server = useServerSDK()
-  useEffect(
-    on(
-      () => [location().directory, server.connection.status()] as const,
-      ([directory]) => {
-        void data.location.config
-          .sync({
-            directory,
-          })
-          .catch(() => undefined)
-      },
-    ),
-  )
+  const directory = location().directory
+  const connectionStatus = server.connection.status()
+  useEffect(() => {
+    void data.location.config
+      .sync({
+        directory,
+      })
+      .catch(() => undefined)
+  }, [directory, connectionStatus])
   const documents = () =>
     data.location.config.list({
       directory: location().directory,

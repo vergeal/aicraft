@@ -280,7 +280,7 @@ export function Spotlight() {
   const scheduleItems = useMemo(() => {
     const text = query;
     if (!text) return [];
-    return scheduled.tasks().filter(task => matches([taskName(task, language), promptOf(task)], text)).map((task): SpotlightItem => ({
+    return scheduled.tasks.filter(task => matches([taskName(task, language), promptOf(task)], text)).map((task): SpotlightItem => ({
       id: `schedule:${task.id}`,
       type: "schedule",
       category: language.t("spotlight.group.scheduled"),

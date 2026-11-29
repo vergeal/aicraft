@@ -88,7 +88,7 @@ export const {
 
     // Built-in agents such as Build and Plan are switchable too, so more than one selectable agent shows the
     // control even when the user has authored no custom agent and left the setting off.
-    const agentsVisible = useMemo(() => settings.visibility.customAgents() || hasCustomAgent(list) || list.length > 1, [list]);
+    const agentsVisible = useMemo(() => settings.visibility.customAgents || hasCustomAgent(list) || list.length > 1, [list]);
     const connected = useMemo(() => new Set(providers.connected().map(item => item.id)), []);
     const [saved, setSaved,, savedReady] = persisted(Persist.serverWorkspace(serverSDK.scope, sdk().directory, "model-selection"), ModelSelectionSchema, {
       session: {}
@@ -273,7 +273,7 @@ export const {
     const configured = (model = current) => {
       const item = agent.current();
       if (!item || !model) return;
-      const global = configuredModel();
+      const global = configuredModel;
       return getConfiguredAgentVariant({
         agent: {
           model: item.model,

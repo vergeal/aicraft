@@ -56,7 +56,7 @@ export function createKnowledge() {
     return current.status === "failed" ? current.message : "";
   };
   const library = useMemo(() => {
-    const id = layout.destination.knowledge.library();
+    const id = layout.destination.knowledge.library;
     return id ? libraries.get(id) : undefined;
   }, []);
   const importing = () => {

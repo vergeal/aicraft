@@ -45,7 +45,7 @@ const SoundSetting: Component<{
 }> = props => {
   const language = useLanguage();
   const config = () => soundSettings[props.kind];
-  const current = () => props.channel.current();
+  const current = () => props.channel.current;
   return <SettingsRow title={language.t(config().title)} description={language.t(config().description)}>
       <div className="settings-sounds-control">
         <Select data-action={config().action} className="settings-sounds-select" aria-label={language.t(config().title)} options={soundOptions} current={current()} value={option => option.id} label={option => language.t(option.label)} groupBy={option => {
@@ -120,25 +120,25 @@ export const SettingsNotifications: Component = () => {
           <SettingsList>
             <SettingsRow title={language.t("settings.general.notifications.agent.title")} description={language.t("settings.general.notifications.agent.description")}>
               <div data-action="settings-notifications-agent">
-                <Switch checked={settings.notifications.agent()} disabled={state.permission === "unsupported" || state.permission === "denied"} onChange={checked => settings.notifications.setAgent(checked)} />
+                <Switch checked={settings.notifications.agent} disabled={state.permission === "unsupported" || state.permission === "denied"} onChange={checked => settings.notifications.setAgent(checked)} />
               </div>
             </SettingsRow>
 
             <SettingsRow title={language.t("settings.general.notifications.permissions.title")} description={language.t("settings.general.notifications.permissions.description")}>
               <div data-action="settings-notifications-permissions">
-                <Switch checked={settings.notifications.permissions()} disabled={state.permission === "unsupported" || state.permission === "denied"} onChange={checked => settings.notifications.setPermissions(checked)} />
+                <Switch checked={settings.notifications.permissions} disabled={state.permission === "unsupported" || state.permission === "denied"} onChange={checked => settings.notifications.setPermissions(checked)} />
               </div>
             </SettingsRow>
 
             <SettingsRow title={language.t("settings.general.notifications.questions.title")} description={language.t("settings.general.notifications.questions.description")}>
               <div data-action="settings-notifications-questions">
-                <Switch checked={settings.notifications.questions()} disabled={state.permission === "unsupported" || state.permission === "denied"} onChange={checked => settings.notifications.setQuestions(checked)} />
+                <Switch checked={settings.notifications.questions} disabled={state.permission === "unsupported" || state.permission === "denied"} onChange={checked => settings.notifications.setQuestions(checked)} />
               </div>
             </SettingsRow>
 
             <SettingsRow title={language.t("settings.general.notifications.errors.title")} description={language.t("settings.general.notifications.errors.description")}>
               <div data-action="settings-notifications-errors">
-                <Switch checked={settings.notifications.errors()} disabled={state.permission === "unsupported" || state.permission === "denied"} onChange={checked => settings.notifications.setErrors(checked)} />
+                <Switch checked={settings.notifications.errors} disabled={state.permission === "unsupported" || state.permission === "denied"} onChange={checked => settings.notifications.setErrors(checked)} />
               </div>
             </SettingsRow>
           </SettingsList>

@@ -55,7 +55,7 @@ const FontSetting: Component<{
           action={config().action}
           label={language.t(config().title)}
           value={field().value()}
-          family={field().family()}
+          family={field().family}
           monospaceFirst={props.kind !== "ui"}
           onSelect={(family) => field().set(family)}
         />
@@ -158,7 +158,7 @@ export const SettingsAppearance: Component = () => {
               <Select
                 data-action="settings-font-size"
                 options={fontSizeOptions}
-                current={appearance.fontSize.current()}
+                current={appearance.fontSize.current}
                 placement="bottom-end"
                 gutter={6}
                 value={(size) => String(size)}
@@ -192,7 +192,7 @@ export const SettingsAppearance: Component = () => {
               <Select
                 data-action="settings-reduce-motion"
                 options={reduceMotionOptions}
-                current={reduceMotionOptions.find((option) => option.value === appearance.reduceMotion.current())}
+                current={reduceMotionOptions.find((option) => option.value === appearance.reduceMotion.current)}
                 placement="bottom-end"
                 gutter={6}
                 value={(option) => option.value}

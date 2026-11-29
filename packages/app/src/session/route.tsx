@@ -75,7 +75,7 @@ function PreparingSession(props: { sessionID: string; pending: PendingSession })
     <SessionStatePanel>
       <DataProvider
         directory={props.pending.draft.directory}
-        agents={settings.visibility.customAgents()}
+        agents={settings.visibility.customAgents}
         data={{
           session: [],
           session_status: {},

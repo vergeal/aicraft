@@ -25,15 +25,15 @@ export function Home() {
         bg-v2-background-bg-base
       `}
     >
-      {mobile() && (
+      {mobile && (
         <div className="relative z-40 -mb-3 shrink-0 px-3 pt-3">
           <HomeProjects projects={projects} scroll={scroll} dropdown />
         </div>
       )}
       <ScrollView
         className="min-h-0 flex-1 [container-type:size]"
-        thumbContainer={scroll.viewport.thumbTrack()}
-        thumbHoverTarget={scroll.viewport.hoverTarget()}
+        thumbContainer={scroll.viewport.thumbTrack}
+        thumbHoverTarget={scroll.viewport.hoverTarget}
         viewportRef={scroll.viewport.setViewport}
         onScroll={(event) => scroll.viewport.update(event.currentTarget.scrollTop)}
       >
@@ -43,12 +43,12 @@ export function Home() {
             max-md:grid-rows-[minmax(0,1fr)] lg:grid-cols-[300px_minmax(0,1fr)] lg:grid-rows-1 lg:gap-8 lg:px-6
           `}
         >
-          {!mobile() && <HomeProjects projects={projects} scroll={scroll} />}
+          {!mobile && <HomeProjects projects={projects} scroll={scroll} />}
           <HomeSessions
             sessions={sessions}
             search={search}
             scroll={scroll}
-            projectCount={projects.project.list().length}
+            projectCount={projects.project.list.length}
             onAddProject={() => {
               const key = sessions.session.server()
               const server = projects.server.list().find((item) => ServerConnection.key(item) === key)

@@ -111,7 +111,7 @@ export function formatWhen(at: number | undefined, language: Language) {
     return language.plural("knowledge.workspace.time.days", count, { count })
   }
 
-  return new Intl.DateTimeFormat(language.intl(), { month: "short", day: "numeric" }).format(at)
+  return new Intl.DateTimeFormat(language.intl, { month: "short", day: "numeric" }).format(at)
 }
 
 /** A library's own timestamp falls back to its creation time so the row is never blank. */

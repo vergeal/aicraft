@@ -49,9 +49,9 @@ export function useSessionModel() {
   const revertMessageID = info?.revert?.messageID
   const visibleUserMessages = selectVisibleSessionUserMessages(userMessages, revertMessageID)
   const project = sessionProject(data, info, location().directory)
-  const screenClearedAt = cleared.getState()[layout.sessionKey()]
+  const screenClearedAt = cleared.getState()[layout.sessionKey]
   const clearScreen = () => {
-    const key = layout.sessionKey()
+    const key = layout.sessionKey
     if (!key || !sessionID) return
     const times = [
       data.session.message.list(sessionID).at(-1)?.time.created,

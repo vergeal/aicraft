@@ -326,12 +326,12 @@ function createModelSelectorController(input: {
   onSelect: () => void;
 }) {
   const model = input.model ?? useLocal().model;
-  const allModels = useMemo(() => model.list().filter(item => model.visible({
+  const allModels = useMemo(() => model.list.filter(item => model.visible({
     modelID: item.id,
     providerID: item.provider.id
   })).filter(item => input.provider() ? item.provider.id === input.provider() : true), []);
   return {
-    all: () => model.list().filter(item => input.provider() ? item.provider.id === input.provider() : true),
+    all: () => model.list.filter(item => input.provider() ? item.provider.id === input.provider() : true),
     models: (search: string) => {
       const query = search.trim();
       const filtered = query ? allModels.filter(item => matchesModelSearch(query, [item.name, item.id, item.provider.name])) : allModels;
@@ -348,7 +348,7 @@ function createModelSelectorController(input: {
       })).sort(sortModelGroups);
     },
     current: () => {
-      const value = model.current();
+      const value = model.current;
       return value ? modelKey(value) : undefined;
     },
     select: (item: ModelItem, variant?: string | null) => {
@@ -365,8 +365,8 @@ function createModelSelectorController(input: {
       providerID: item.provider.id,
       modelID: item.id
     }),
-    favorites: () => model.favorite.list().filter(item => !input.provider() || item.provider.id === input.provider()),
-    recent: () => model.recent().flatMap(item => item && (!input.provider() || item.provider.id === input.provider()) ? [item] : []),
+    favorites: () => model.favorite.list.filter(item => !input.provider() || item.provider.id === input.provider()),
+    recent: () => model.recent.flatMap(item => item && (!input.provider() || item.provider.id === input.provider()) ? [item] : []),
     toggleFavorite: (item: ModelItem) => model.favorite.toggle({
       providerID: item.provider.id,
       modelID: item.id
@@ -604,7 +604,7 @@ export function DialogSelectModel(props: {
       if (!item || variantsOf(item).length === 0) return;
       event.preventDefault();
       const options = [undefined, ...variantsOf(item)];
-      const direction = event.key === "ArrowRight" !== (language.direction() === "rtl") ? 1 : -1;
+      const direction = event.key === "ArrowRight" !== (language.direction === "rtl") ? 1 : -1;
       const index = options.indexOf(variant(item));
       setStaged(modelKey(item), options[(index + direction + options.length) % options.length] ?? null);
     }

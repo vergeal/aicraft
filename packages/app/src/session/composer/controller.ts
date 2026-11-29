@@ -57,7 +57,7 @@ export function createSessionComposerController(input: {
   useEffect(() => {
     if (!ready) return
     const frame = requestAnimationFrame(() => {
-        if (!editor?.isConnected || !region.showComposer() || region.child() || dialog.active) return
+        if (!editor?.isConnected || !region.showComposer || region.child || dialog.active) return
         const active = document.activeElement
 
         // A control chosen while the session was loading owns focus now. The tab link that opened the session
@@ -76,7 +76,7 @@ export function createSessionComposerController(input: {
     })
     return () => cancelAnimationFrame(frame)
   }, [ready])
-  const editable = region.showComposer() && !region.child()
+  const editable = region.showComposer && !region.child
   // Requests hide the view without disposing its draft or queue edit.
   useEffect(() => {
     if (editable) return
@@ -88,7 +88,7 @@ export function createSessionComposerController(input: {
     composer,
     drop: {
       active: () => editable && composer.state.drag === "active",
-      input: () => composer.model.selection.current()?.capabilities.input,
+      input: () => composer.model.selection.current?.capabilities.input,
     },
   }
 }

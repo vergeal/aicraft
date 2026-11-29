@@ -24,7 +24,7 @@ export function useAttachmentDestination(controls: Accessor<ComposerControls>) {
   const sdk = useServerSDK()
   const location = useWorkspaceLocation()
   return (): AttachmentDestination => ({
-    input: controls().model.selection.current()?.capabilities.input ?? {
+    input: controls().model.selection.current?.capabilities.input ?? {
       image: false,
       pdf: false,
     },

@@ -136,7 +136,7 @@ export function createActiveSessionRegion(input: {
     if (!input.session.data.isChild) promptRef?.focus()
   }
   const openParent = () => {
-    const id = input.session.data.parentID()
+    const id = input.session.data.parentID
     if (id) navigate(sessionHref(requireServerKey(input.session.identity.params.serverKey), id))
   }
   const editable = (target: EventTarget | null | undefined) => {
@@ -293,7 +293,7 @@ export function createActiveSessionRegion(input: {
     resend: () => void resend(),
     focusInput: focus,
     model: () => {
-      const selection = controls().model.selection
+      const selection = controls.model.selection
       const model = selection.current()
       return model
         ? {
@@ -453,11 +453,11 @@ export function ActiveSessionComposerRegion(props: {
     [],
   )
   const alignment = useComposerLaneAlignment()
-  const todos = useMemo(() => sessionTodos(props.session.history.messages(), props.session.data.revertMessageID()), [])
+  const todos = useMemo(() => sessionTodos(props.session.history.messages, props.session.data.revertMessageID), [])
   // Like the old dock: the plan shows while the turn runs and still has work left, so stale todos never linger.
 
   const todosVisible = () =>
-    todoEnabled() && props.session.data.working() && todos.length > 0 && !todos.every(todoFinished)
+    todoEnabled() && props.session.data.working && todos.length > 0 && !todos.every(todoFinished)
   // Matches the server: the highest-priority document that sets `experimental` decides. Migrated V1 sessions keep their
   // old `todowrite` calls, so without this check their last plan would come back.
 
@@ -532,7 +532,7 @@ export function ActiveSessionComposerRegion(props: {
   const subagentModel = () => {
     const ref =
       props.session.data.info?.model ??
-      props.session.history.messages().findLast((message) => message.type === "assistant")?.model
+      props.session.history.messages.findLast((message) => message.type === "assistant")?.model
     if (!ref) return
     const label = modelLabels.get(composerModelLabelKey(ref.providerID, ref.id))
     return {
@@ -548,7 +548,7 @@ export function ActiveSessionComposerRegion(props: {
     }
   }
   const subagentStatus = () => {
-    if (props.session.data.working()) return "running"
+    if (props.session.data.working) return "running"
     return props.session.data.info?.outcome
   }
   return (

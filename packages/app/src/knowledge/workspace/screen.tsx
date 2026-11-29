@@ -109,7 +109,7 @@ export function WorkspaceScreen() {
           <JobDrawer />
           <WorkspaceMenu />
           <WorkspaceToast />
-          {ws.ui.dragging() && (
+          {ws.ui.dragging && (
             <div className="drop-overlay">
               <div className="drop-overlay-card">
                 <Icon name="outline-arrow-up-right" className="ico" />

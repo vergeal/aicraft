@@ -142,7 +142,7 @@ export function useTimelineController(input: { session: TimelineSessionSource; a
   }, [childTaskDescription, titleLabel])
   const showHeader = useMemo(() => !!input.session.identity.sessionID, [])
   const timelineDetail = useMemo(() => {
-    const detail = settings.general.timelineDetail()
+    const detail = settings.general.timelineDetail
     return {
       shell: {
         ...detail.shell,

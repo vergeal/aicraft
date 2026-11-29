@@ -10,7 +10,7 @@ import {
   largeCompletedDocument,
 } from "@aicraft/session-ui/storybook"
 import { timelinePresets } from "@aicraft/session-ui/timeline/detail"
-import { useEffect, useMemo } from "react"
+import { useEffect, useMemo, useRef } from "react"
 
 import { SessionPreview } from "@/session/story-model"
 import type { SessionActivityItem } from "./activity-chips"
@@ -110,11 +110,15 @@ function Preview(props: PreviewArgs) {
     [],
   )
   useEffect(() => pin("auto"), [])
-  useEffect(
-    on(value, () => pin("smooth"), {
-      defer: true,
-    }),
-  )
+  // `defer` meant "skip the first run": follow initial growth automatically, keep later growth pinned.
+  const pinnedOnGrowth = useRef(false)
+  useEffect(() => {
+    if (!pinnedOnGrowth.current) {
+      pinnedOnGrowth.current = true
+      return
+    }
+    pin("smooth")
+  }, [value])
   return (
     <SessionPreview
       title="Run background work"

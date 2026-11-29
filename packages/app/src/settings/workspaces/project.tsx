@@ -38,7 +38,7 @@ export const SettingsProjectGeneral: Component<{
             </span>
             <div className="settings-tab-header-copy">
               <h2 className="settings-tab-title truncate">
-                <bdi dir="auto">{model.defaultName()}</bdi>
+                <bdi dir="auto">{model.defaultName}</bdi>
               </h2>
               <div className="settings-project-subtitle">
                 <bdi dir="ltr" className="settings-project-path">
@@ -80,7 +80,7 @@ export const SettingsProjectGeneral: Component<{
                 type="text"
                 appearance="large"
                 value={model.draft().name}
-                placeholder={model.folderName()}
+                placeholder={model.folderName}
                 aria-label={language.t("project.settings.name.title")}
                 disabled={model.saving()}
                 onInput={(event) => model.setField("name", event.currentTarget.value)}
@@ -196,7 +196,7 @@ const AutoAcceptPermissionsSetting: Component<{
     () => [
       {
         value: undefined,
-        label: settings.permissions.autoApproveDefault()
+        label: settings.permissions.autoApproveDefault
           ? language.t("project.settings.autoAccept.default.on")
           : language.t("project.settings.autoAccept.default.off"),
       },

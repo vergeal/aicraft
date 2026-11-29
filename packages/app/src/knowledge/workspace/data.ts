@@ -22,7 +22,7 @@ export function createWorkspaceData(knowledge: Knowledge) {
   const platform = usePlatform()
   const server = useServer()
   const ctx = server.ctx
-  const project = () => ctx.projects.last() ?? ctx.projects.list()[0]
+  const project = () => ctx.projects.last() ?? ctx.projects.list[0]
   const projectID = () => project()?.id
   const directory = () => project()?.worktree ?? ""
   const connected = () => server.ctx.sdk.connection.status() === "connected" && !!projectID()

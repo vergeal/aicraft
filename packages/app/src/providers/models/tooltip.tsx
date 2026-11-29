@@ -93,7 +93,7 @@ export const ModelTooltip: Component<{
     language.t("model.tooltip.context", {
       limit: props.model.limit.context.toLocaleString(),
     })
-  const contextLimit = () => props.model.limit.context.toLocaleString(language.intl())
+  const contextLimit = () => props.model.limit.context.toLocaleString(language.intl)
   if (props.v2) {
     return (
       <div className="flex w-[180px] flex-col gap-2">

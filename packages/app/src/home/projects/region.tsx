@@ -12,8 +12,8 @@ export function HomeProjects(props: {
       dropdown={props.dropdown}
       language={props.projects.copy.language}
       servers={props.projects.server.list()}
-      projects={props.projects.project.list()}
-      selection={props.projects.selection.value()}
+      projects={props.projects.project.list}
+      selection={props.projects.selection.value}
       serverHealth={props.projects.server.health}
       serverLabel={props.projects.server.label}
       projectsForServer={props.projects.server.projects}

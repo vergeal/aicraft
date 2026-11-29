@@ -243,12 +243,12 @@ export const FontPicker: Component<{
             <MenuScroll viewportRef={element => scroller = element}>
               <div ref={list} data-slot="font-picker-list" id={listID} role="listbox" aria-label={props.label}>
                 <SelectionIndicator container={() => list} selector={'[data-slot="font-picker-option"][data-active]'} attribute="data-active" />
-                {options.map((option, index) => <div id={`${listID}-${index()}`} role="option" aria-selected={option.family === currentFamily()} data-slot="font-picker-option" data-active={state.active === index() ? "" : undefined} data-current={option.family === currentFamily() ? "" : undefined} data-monospace={option.monospace ? "" : undefined} style={{
+                {options.map((option, index) => <div id={`${listID}-${index}`} role="option" aria-selected={option.family === currentFamily()} data-slot="font-picker-option" data-active={state.active === index ? "" : undefined} data-current={option.family === currentFamily() ? "" : undefined} data-monospace={option.monospace ? "" : undefined} style={{
             "font-family": option.family === DEFAULT_FAMILY ? props.family : quoteFamily(option.family)
           }} onPointerDown={event => {
             event.preventDefault();
             choose(option);
-          }} onPointerEnter={() => setState("active", index())}>
+          }} onPointerEnter={() => setState("active", index)}>
                     <span data-slot="font-picker-option-name">{option.label ?? option.family}</span>
                     {option.monospace && <span data-slot="font-picker-badge">{language.t("settings.appearance.font.monospace")}</span>}
                     {option.family === currentFamily() && <svg data-slot="font-picker-check" width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">

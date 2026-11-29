@@ -87,7 +87,7 @@ export function SettingsNavigation(props: {
             {createPortal(<Menu.Content className="settings-mobile-menu" onEscapeKeyDown={event => event.stopPropagation()}>
                 <Menu.RadioGroup value={props.value} onChange={change}>
                   {props.groups.map((group, index) => <Menu.Group>
-                      {index() > 0 && <Menu.Separator />}
+                      {index > 0 && <Menu.Separator />}
                       {/* The menu names each group, since its items mean different things in each one. */}
                       {group.label && <Menu.GroupLabel>{group.label}</Menu.GroupLabel>}
                       {group.items.map(item => <Menu.RadioItem value={item.value} disabled={item.disabled} closeOnSelect onPointerEnter={(event: PointerEvent) => {

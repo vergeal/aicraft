@@ -78,7 +78,7 @@ export function SessionActivityChips(props: {
     subagents: props.subagents.length,
     shells: props.shells.length + (open ? held : 0),
   }
-  const active = settings.general.backgroundActivity() !== "off" && (counts.subagents > 0 || counts.shells > 0)
+  const active = settings.general.backgroundActivity !== "off" && (counts.subagents > 0 || counts.shells > 0)
   const alignment = useComposerLaneAlignment()
 
   // A subagent can only be interrupted once its child session exists.
@@ -215,7 +215,7 @@ export function SessionActivityChips(props: {
   if (!active) return null
   return (
     <div data-component="session-activity-chips" className="flex min-w-0 shrink items-center">
-      <Menu gutter={8} placement={composerLanePlacement(alignment())} open={open} onOpenChange={changeOpen}>
+      <Menu gutter={8} placement={composerLanePlacement(alignment)} open={open} onOpenChange={changeOpen}>
         <Menu.Trigger
           as="button"
           type="button"

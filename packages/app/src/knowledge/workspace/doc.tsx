@@ -179,8 +179,8 @@ export function DocView() {
           </header>
 
           <div className="kb-drawer-body" data-scrollable>
-            {ws.knowledge.preview().status !== "loading" ? (
-              ws.knowledge.preview().status === "failed" ? (
+            {ws.knowledge.preview.status !== "loading" ? (
+              ws.knowledge.preview.status === "failed" ? (
                 <p className="kb-doc-error">
                   {language.t("knowledge.workspace.doc.failed", {
                     message: ws.knowledge.previewMessage(),

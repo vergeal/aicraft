@@ -38,6 +38,12 @@ export const {
     const server = useServers();
     const models = createGlobalModels();
     const notificationCoordinator = createNotificationCoordinator();
+    // A controller is created from an event handler, not during render, so the contexts it
+    // reads are resolved here once and passed in.
+    const language = useLanguage();
+    const settings = useSettings();
+    const tabs = useTabs();
+    const currentRoute = useCurrentRoute();
 
     // Every server's controller, created and disposed only by the machine's effects. Readers derive the live
     // controller from this state and never start one themselves. The state is external, so a
@@ -56,13 +62,17 @@ export const {
         if (effect.type === "dispose") return effect.dispose();
         // A controller's lifetime is its own dispose: there is no owner tree to end it.
         let dispose: () => void = () => {};
-        const ctx = createServerController(
-          effect.conn,
-          server.scope(effect.key),
-          () => server.local(effect.conn),
-          server.projects.forServer(effect.key),
+        const ctx = createServerController({
+          conn: effect.conn,
+          scope: server.scope(effect.key),
+          isLocal: () => server.local(effect.conn),
+          projects: server.projects.forServer(effect.key),
           notificationCoordinator,
-        );
+          language,
+          settings,
+          tabs,
+          currentRoute,
+        });
         dispose = ctx.dispose;
         dispatch({
           type: "controller.created",
@@ -163,11 +173,18 @@ function createGlobalModels() {
     }
   };
 }
-function createServerController(conn: ServerConnection.Any, scope: ServerScope, isLocal: Accessor<boolean>, projects: ReturnType<typeof createServerProjects>, notificationCoordinator: ReturnType<typeof createNotificationCoordinator>) {
-  const language = useLanguage();
-  const settings = useSettings();
-  const tabs = useTabs();
-  const currentRoute = useCurrentRoute();
+function createServerController(input: {
+  conn: ServerConnection.Any;
+  scope: ServerScope;
+  isLocal: Accessor<boolean>;
+  projects: ReturnType<typeof createServerProjects>;
+  notificationCoordinator: ReturnType<typeof createNotificationCoordinator>;
+  language: ReturnType<typeof useLanguage>;
+  settings: ReturnType<typeof useSettings>;
+  tabs: ReturnType<typeof useTabs>;
+  currentRoute: ReturnType<typeof useCurrentRoute>;
+}) {
+  const { conn, scope, isLocal, projects, notificationCoordinator, language, settings, tabs, currentRoute } = input;
   const connKey = ServerConnection.key(conn);
   const sdk = createServerSdkContext(conn, scope);
   const source = createData({

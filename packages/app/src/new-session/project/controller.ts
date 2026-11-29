@@ -22,7 +22,7 @@ export function createComposerProjectControls(props: { draftId: string; worktree
 
   // Every server project, one per directory, marked as used by this client or not; the selector orders them.
   const listed = (ctx: ServerCtx, server?: PromptServer) => {
-    const used = ctx.projects.used()
+    const used = ctx.projects.used
     const ids = new Set(used.map((project) => project.id))
     return [
       ...used.map((project) => ({
@@ -31,7 +31,7 @@ export function createComposerProjectControls(props: { draftId: string; worktree
         server,
       })),
       ...ctx.projects
-        .unique()
+        .unique
         .filter((project) => !ids.has(project.id))
         .map((project) => ({
           ...project,

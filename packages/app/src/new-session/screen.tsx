@@ -80,15 +80,14 @@ export default function NewSessionPage(props: { draftId: string }) {
   })
   // Focus once the draft loads. restoreFocus reads the stored cursor, so tracking it here would reapply
   // a stale cursor a frame after every key-up and yank the caret from a key pressed in that frame.
-  useEffect(
-    on(composer.ready, (ready) => {
-      if (!ready) return
+  const composerReady = composer.ready()
+  useEffect(() => {
+    if (!composerReady) return
 
-      // Search projects opened this draft; the picker returns focus to the composer when it closes.
-      if (layout.draft.projectSearch.take()) location.open()
-      else model.restoreFocus()
-    }),
-  )
+    // Search projects opened this draft; the picker returns focus to the composer when it closes.
+    if (layout.draft.projectSearch.take()) location.open()
+    else model.restoreFocus()
+  }, [composerReady])
   useEffect(() => {
     if (!composer.ready()) return
     ;(() => {

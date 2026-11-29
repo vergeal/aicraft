@@ -131,7 +131,7 @@ export function createNewSessionWorkspaceController(input: {
   const fallback = useMemo(() => {
     const project = currentProject;
     if (!project) return "main";
-    return workspaceDefaultSelection(settings.workspaces.defaultDestination());
+    return workspaceDefaultSelection(settings.workspaces.defaultDestination);
   }, [currentProject]);
   const value = useMemo(() => resolveNewSessionWorktree({
     enabled: visible,

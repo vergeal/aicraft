@@ -68,7 +68,7 @@ export function createAppearanceSettingsController() {
   const theme = useTheme()
   const themes = useMemo(
     () =>
-      theme.ids().map((id) => ({
+      theme.ids.map((id) => ({
         id,
         name: theme.name(id),
       })),
@@ -85,7 +85,7 @@ export function createAppearanceSettingsController() {
       current: useMemo(() => themes.find((option) => option.id === theme.themeId()), [themes]),
       /** Three colours that stand for a theme in the picker; undefined until its definition has loaded. */
       swatches: (id: string) => {
-        const variant = theme.themes()[id]?.[theme.mode()] ?? theme.themes()[id]?.light
+        const variant = theme.themes[id]?.[theme.mode()] ?? theme.themes[id]?.light
         if (variant?.seeds) return [variant.seeds.neutral, variant.seeds.primary, variant.seeds.interactive]
         if (!variant?.palette) return undefined
         return [
@@ -113,7 +113,7 @@ export function createAppearanceSettingsController() {
       options: [...desktopZoomLevels],
       current: () => platform.zoomLevel?.() ?? 1,
       label: (level: DesktopZoomLevel) =>
-        new Intl.NumberFormat(language.intl(), {
+        new Intl.NumberFormat(language.intl, {
           style: "percent",
         }).format(level),
       select: (level: DesktopZoomLevel) => void platform.setZoomLevel?.(level),
@@ -129,18 +129,18 @@ export function createAppearanceSettingsController() {
     // One picker per role: the stored family, the stack it resolves to, and its commit.
     fonts: {
       ui: {
-        value: useMemo(() => settings.appearance.uiFont(), []),
-        family: useMemo(() => sansFontFamily(settings.appearance.uiFont()), []),
+        value: useMemo(() => settings.appearance.uiFont, []),
+        family: useMemo(() => sansFontFamily(settings.appearance.uiFont), []),
         set: (value: string) => settings.appearance.setUIFont(value),
       },
       code: {
-        value: useMemo(() => settings.appearance.font(), []),
-        family: useMemo(() => monoFontFamily(settings.appearance.font()), []),
+        value: useMemo(() => settings.appearance.font, []),
+        family: useMemo(() => monoFontFamily(settings.appearance.font), []),
         set: (value: string) => settings.appearance.setFont(value),
       },
       terminal: {
-        value: useMemo(() => settings.appearance.terminalFont(), []),
-        family: useMemo(() => terminalFontFamily(settings.appearance.terminalFont()), []),
+        value: useMemo(() => settings.appearance.terminalFont, []),
+        family: useMemo(() => terminalFontFamily(settings.appearance.terminalFont), []),
         set: (value: string) => settings.appearance.setTerminalFont(value),
       },
     },

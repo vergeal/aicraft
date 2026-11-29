@@ -40,7 +40,7 @@ export const ProjectKnowledge: Component<{
     const rows = queried.data ?? [];
     return new Map(rows.map(row => [row.id, row]));
   }, []);
-  const formatIndexedAt = (at: number) => new Intl.DateTimeFormat(language.intl(), {
+  const formatIndexedAt = (at: number) => new Intl.DateTimeFormat(language.intl, {
     month: "short",
     day: "numeric",
     hour: "numeric",

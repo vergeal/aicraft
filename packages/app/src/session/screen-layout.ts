@@ -36,7 +36,7 @@ export function useSessionScreenLayout(
   const view = session.layout.view
   const [row, setRow] = useState<HTMLDivElement | undefined>(undefined)
   const [rowSize, setRowSize] = useState<{ width?: number; gap?: number }>({})
-  const tabsOpen = session.isDesktop && view().side.opened() && !!session.identity.params.id
+  const tabsOpen = session.isDesktop && view.side.opened() && !!session.identity.params.id
   const panel = input.panel()
   const sized = useMemo(() => {
     if (!panel) return
@@ -74,19 +74,19 @@ export function useSessionScreenLayout(
           resized: true,
         })
       : clampSessionPanelWidth({
-          width: view().session.width(),
+          width: view.session.width(),
           available,
           split: splitSide,
-          resized: view().session.resized,
+          resized: view.session.resized,
         })
   const panelWidth = !tabsOpen
     ? "100%"
     : sized
       ? sidePanelWidthCss(sized.width, gap)
       : sessionPanelWidthCss({
-          width: view().session.width(),
+          width: view.session.width(),
           split: splitSide,
-          resized: view().session.resized,
+          resized: view.session.resized,
           gap,
         })
   const panelMax =
@@ -114,7 +114,7 @@ export function useSessionScreenLayout(
       /** A drag to this chat panel width: the shown panel keeps the side width it leaves, else the conversation does. */
       resize(width: number) {
         if (sized && available !== undefined) return input.widths.set(sized.key, available - width)
-        view().session.resize(width)
+        view.session.resize(width)
       },
     },
     side: {

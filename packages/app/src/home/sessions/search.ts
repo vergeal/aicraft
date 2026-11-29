@@ -37,7 +37,7 @@ export function createHomeSessionSearchController(home: HomeController, sessions
   const results = useMemo(() => {
     const value = query.toLowerCase();
     if (!value) return [];
-    const records = sessions.data.searchRecords().filter(record => `${sessionLabel(record.session)} ${record.projectName}`.toLowerCase().includes(value));
+    const records = sessions.data.searchRecords.filter(record => `${sessionLabel(record.session)} ${record.projectName}`.toLowerCase().includes(value));
     if (!state.exact || records.some(record => record.session.id === state.exact?.session.id)) return records;
     return [state.exact, ...records];
   }, [query]);
@@ -48,12 +48,12 @@ export function createHomeSessionSearchController(home: HomeController, sessions
   }, [results]);
   const open = useMemo(() => state.focused && query.length > 0, [query]);
   const placeholder = useMemo(() => {
-    const project = home.project.selected();
+    const project = home.project.selected;
     if (project) return language.t("home.sessions.search.placeholder.scoped", {
       scope: displayName(project)
     });
     if (home.server.list().length > 1) {
-      const conn = home.server.focused();
+      const conn = home.server.focused;
       if (conn) return language.t("home.sessions.search.placeholder.scoped", {
         scope: servers.label(conn)
       });
@@ -136,7 +136,7 @@ export function createHomeSessionSearchController(home: HomeController, sessions
       close
     },
     result: {
-      loading: () => sessions.data.state().status === "loading" || state.lookingUp,
+      loading: () => sessions.data.state.status === "loading" || state.lookingUp,
       list: results,
       active,
       noResultsLabel: () => language.t("home.sessions.search.noResults", {

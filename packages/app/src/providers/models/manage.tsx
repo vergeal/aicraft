@@ -30,12 +30,12 @@ export const DialogManageModels: Component = () => {
   }>({
     collapsed: {}
   });
-  const directory = () => decode64(local.slug());
+  const directory = () => decode64(local.slug);
   const providers = useProviders(directory);
   const handleConnectProvider = () => {
     void dialog.show(() => <DialogConnectProvider directory={directory()} />);
   };
-  const providerList = (providerID: string) => local.model.list().filter(x => x.provider.id === providerID);
+  const providerList = (providerID: string) => local.model.list.filter(x => x.provider.id === providerID);
   const providerVisible = (providerID: string) => providerList(providerID).every(x => local.model.visible({
     modelID: x.id,
     providerID: x.provider.id
@@ -55,7 +55,7 @@ export const DialogManageModels: Component = () => {
     }, checked);
   };
   const list = useFilteredList<ModelItem>({
-    items: () => local.model.list(),
+    items: () => local.model.list,
     key: modelKey,
     filterKeys: ["provider.name", "name", "id"],
     sortBy: (a, b) => a.name.localeCompare(b.name),
@@ -71,8 +71,8 @@ export const DialogManageModels: Component = () => {
       return a.items[0].provider.name.localeCompare(b.items[0].provider.name);
     }
   });
-  const managed = useMemo(() => consoleModelGroup(local.model.list()), []);
-  const searching = () => list.filter().length > 0;
+  const managed = useMemo(() => consoleModelGroup(local.model.list), []);
+  const searching = () => list.filter.length > 0;
   const expanded = (key: string) => searching() || !store.collapsed[key];
 
   // Rows share a single tab stop. They render in group order, and a Console provider group renders only while the
@@ -97,7 +97,7 @@ export const DialogManageModels: Component = () => {
       providerID: item.provider.id
     });
     const current = (item: ModelItem) => {
-      const selected = local.model.current();
+      const selected = local.model.current;
       return !!selected && selected.provider.id === item.provider.id && selected.id === item.id;
     };
     // One tab stop for the whole list: rows are reached with the arrow keys instead of Tab, so hundreds of models
@@ -157,17 +157,17 @@ export const DialogManageModels: Component = () => {
       </DialogHeader>
       <DialogBody className="flex min-h-0 flex-1 flex-col">
         <div className="manage-models-search search-dialog-search">
-          <TextInput type="search" appearance="base" className="!w-full self-stretch" leadingIcon={<Icon name="magnifying-glass" />} value={list.filter()} onInput={event => list.onInput(event.currentTarget.value)} placeholder={language.t("common.search.placeholder")} spellCheck={false} autocorrect="off" autoComplete="off" autocapitalize="off" autoFocus aria-label={language.t("dialog.model.search.placeholder")} showClearButton={!!list.filter()} clearIcon="circle-xmark" clearLabel={language.t("common.clear")} onClearClick={() => list.clear()} />
+          <TextInput type="search" appearance="base" className="!w-full self-stretch" leadingIcon={<Icon name="magnifying-glass" />} value={list.filter} onInput={event => list.onInput(event.currentTarget.value)} placeholder={language.t("common.search.placeholder")} spellCheck={false} autocorrect="off" autoComplete="off" autocapitalize="off" autoFocus aria-label={language.t("dialog.model.search.placeholder")} showClearButton={!!list.filter} clearIcon="circle-xmark" clearLabel={language.t("common.clear")} onClearClick={() => list.clear()} />
         </div>
         <div className="relative flex min-h-0 flex-1 flex-col">
           <MenuScroll className="min-h-0 flex-1" viewportClass="settings-panel settings-models settings-manage-models-viewport">
-            {providers.error() === undefined ? providers.ready() ? list.flat().length > 0 ? <ProviderModelSections groups={list.grouped.latest} managed={managed} expanded={expanded} disabled={searching()} onExpandedChange={(key, value) => setStore(__prev => produce(__prev, d => {
+            {providers.error() === undefined ? providers.ready() ? list.flat.length > 0 ? <ProviderModelSections groups={list.grouped.latest} managed={managed} expanded={expanded} disabled={searching()} onExpandedChange={(key, value) => setStore(__prev => produce(__prev, d => {
             d.collapsed = !value;
           }))} onSetVisibility={setProviderVisibility} action={group => <Switch checked={providerVisible(group.category)} onChange={checked => setProviderVisibility(group.category, checked)} disabled={searching()} hideLabel>
                         {group.items[0].provider.name}
                       </Switch>} rows={items => <ModelRows items={items} />} /> : <div className="settings-models-status">
                     <span>{language.t("dialog.model.empty")}</span>
-                    {list.filter() && <span className="settings-models-status-filter">&quot;{list.filter()}&quot;</span>}
+                    {list.filter && <span className="settings-models-status-filter">&quot;{list.filter}&quot;</span>}
                   </div> : <div className="settings-models-status">
                   <Loader className="size-4" />
                   <span>

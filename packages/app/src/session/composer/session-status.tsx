@@ -35,14 +35,14 @@ export function SessionComposerStatus(props: { session: SessionModel }) {
   const language = useLanguage()
   const number = useMemo(
     () =>
-      new Intl.NumberFormat(language.intl(), {
+      new Intl.NumberFormat(language.intl, {
         maximumFractionDigits: 1,
       }),
     [],
   )
   const compact = useMemo(
     () =>
-      new Intl.NumberFormat(language.intl(), {
+      new Intl.NumberFormat(language.intl, {
         notation: "compact",
         maximumFractionDigits: 1,
       }),
@@ -255,7 +255,7 @@ function ContextBreakdown(props: {
   const language = useLanguage()
   const number = useMemo(
     () =>
-      new Intl.NumberFormat(language.intl(), {
+      new Intl.NumberFormat(language.intl, {
         maximumFractionDigits: 1,
       }),
     [],

@@ -40,7 +40,7 @@ export function projectMenuItems(input: {
   const context = () => global.serverCtx(ServerConnection.key(input.server))
   const directories = () => [input.project.worktree, ...(input.project.sandboxes ?? [])]
   const added = () =>
-    (context()?.projects.used() ?? []).some((project) => pathKey(project.worktree) === pathKey(input.project.worktree))
+    (context()?.projects.used ?? []).some((project) => pathKey(project.worktree) === pathKey(input.project.worktree))
   const hasUnread = () =>
     directories().some((directory) => context()?.notification.project.hasUnread(directory) ?? false)
   const clearNotifications = () =>

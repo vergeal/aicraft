@@ -69,7 +69,7 @@ export function SettingsSearch() {
     }
   }]);
   const catalog = createSettingsSearchCatalog();
-  const matches = useMemo(() => rankSettings(search.state.query, catalog()), []);
+  const matches = useMemo(() => rankSettings(search.state.query, catalog), []);
   const category = (item: SettingsSearchResult) => item.topLevel ? "settings.search.group.pages" : !item.entity ? "settings.search.group.settings" : item.project ? "settings.search.group.projects" : "settings.search.group.servers";
 
   // A category's rows stay together, whichever of its groups ranks first, so its header shows once.
@@ -160,7 +160,7 @@ export function createSettingsSearchCatalog() {
     return {
       ...server,
       connected: context?.sdk.connection.status() === "connected",
-      projects: context ? context.projects.list() : []
+      projects: context ? context.projects.list : []
     };
   }), []);
   return useMemo(() => settingsSearchIndex({
@@ -170,6 +170,6 @@ export function createSettingsSearchCatalog() {
     browser: platform.platform === "desktop",
     mobile: mobile,
     translate: language.t,
-    plugins: surface.plugins.items()
+    plugins: surface.plugins.items
   }), [inventory]);
 }

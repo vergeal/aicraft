@@ -26,7 +26,7 @@ export const SettingsExperimental: Component = () => {
             >
               <div data-action="settings-new-icons">
                 <Switch
-                  checked={settings.general.newIcons()}
+                  checked={settings.general.newIcons}
                   onChange={(checked) => settings.general.setNewIcons(checked)}
                 />
               </div>
@@ -37,7 +37,7 @@ export const SettingsExperimental: Component = () => {
             >
               <div data-action="settings-fold-user-messages">
                 <Switch
-                  checked={settings.general.foldUserMessages()}
+                  checked={settings.general.foldUserMessages}
                   onChange={(checked) => settings.general.setFoldUserMessages(checked)}
                 />
               </div>
@@ -48,7 +48,7 @@ export const SettingsExperimental: Component = () => {
             >
               <div data-action="settings-new-question-ui">
                 <Switch
-                  checked={settings.general.newQuestionUI()}
+                  checked={settings.general.newQuestionUI}
                   onChange={(checked) => settings.general.setNewQuestionUI(checked)}
                   hideLabel
                 >

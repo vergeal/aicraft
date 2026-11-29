@@ -156,7 +156,7 @@ export function SessionElicitationDock(props: {
   })
   const sending = reply.isPending || cancel.isPending
   const submit = () => {
-    if (sending()) return
+    if (sending) return
     const answer = Object.fromEntries(
       fields.flatMap((field): Array<[string, FormValue]> => {
         if (field.type === "external") return [[field.key, true]]
@@ -184,7 +184,7 @@ export function SessionElicitationDock(props: {
           if (event.defaultPrevented) return
           if (event.key === "Escape") {
             event.preventDefault()
-            if (!sending()) cancel.mutate()
+            if (!sending) cancel.mutate()
             return
           }
           if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && !event.altKey) {
@@ -212,12 +212,12 @@ export function SessionElicitationDock(props: {
         }
         footer={
           <>
-            <Button variant="neutral" size="large" disabled={sending()} onClick={() => cancel.mutate()}>
+            <Button variant="neutral" size="large" disabled={sending} onClick={() => cancel.mutate()}>
               {language.t("ui.common.dismiss")}
             </Button>
             <div data-slot="question-footer-actions">
               <div data-slot="question-advance">
-                <Button variant="submit" size="large" disabled={sending()} onClick={submit}>
+                <Button variant="submit" size="large" disabled={sending} onClick={submit}>
                   {language.t("ui.common.submit")}
                 </Button>
               </div>

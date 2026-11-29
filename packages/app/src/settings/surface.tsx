@@ -57,14 +57,14 @@ export const {
         type: "home" as const
       };
     };
-    const view = () => parseSettingsView(location.search, originState.settings?.view, plugins.tabs());
+    const view = () => parseSettingsView(location.search, originState.settings?.view, plugins.tabs);
 
     // The server of the tab settings opened from, which per-server pages show until another is selected.
     const sourceServer = useMemo(() => {
       const route = source();
       if (route.type === "session") return route.server;
       if (route.type === "draft") return tabs.store.find(item => item.type === "draft" && item.draftID === route.draftID)?.server;
-      return layout.home.selection().server;
+      return layout.home.selection.server;
     }, []);
     const server = useMemo(() => {
       const list = servers();
@@ -239,7 +239,7 @@ export const {
       },
       select(tab: string) {
         const current = view();
-        const next: SettingsView = current.type === "root" && (isRootTab(tab) || isPluginTab(tab, plugins.tabs())) ? {
+        const next: SettingsView = current.type === "root" && (isRootTab(tab) || isPluginTab(tab, plugins.tabs)) ? {
           ...current,
           tab
         } : current.type === "project" && isProjectTab(tab) ? {

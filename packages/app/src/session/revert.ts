@@ -101,7 +101,7 @@ export function createSessionRevert(input: {
   }
 
   const to = async (messageID: string) => {
-    const messages = input.session.history.userMessages()
+    const messages = input.session.history.userMessages
     const index = messages.findIndex((message) => message.id === messageID)
     const message = messages[index]
 
@@ -110,8 +110,8 @@ export function createSessionRevert(input: {
   }
 
   const undo = async () => {
-    const messages = input.session.history.userMessages()
-    const reverted = input.session.data.revertMessageID()
+    const messages = input.session.history.userMessages
+    const reverted = input.session.data.revertMessageID
     const boundary = reverted ? messages.findIndex((message) => message.id === reverted) : messages.length
 
     if (boundary <= 0) return false
@@ -124,7 +124,7 @@ export function createSessionRevert(input: {
 
   const redo = async () => {
     const sessionID = input.session.identity.params.id
-    const reverted = input.session.data.revertMessageID()
+    const reverted = input.session.data.revertMessageID
 
     if (!sessionID || !reverted) return
     const owner = input.session.ownership.capture()
@@ -134,7 +134,7 @@ export function createSessionRevert(input: {
     owner.run(() =>
       input.setActiveMessage(
         input.session.history
-          .userMessages()
+          .userMessages
           .filter((message) => !data.session.input.has(sessionID, message.id))
           .at(-1),
       ),

@@ -393,11 +393,11 @@ export function SessionAncestorTrail(props: {
       <div data-slot="session-title-ancestors" className="flex min-w-0 items-center overflow-x-auto whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {ancestors.map((ancestor, index) => <>
             <button type="button" data-slot={ancestor.direct ? "session-title-parent" : "session-title-ancestor"} data-session-id={ancestor.id} title={ancestor.title} className="max-w-[min(200px,40vw)] shrink-0 truncate text-[15px] font-[530] leading-4 tracking-[-0.04px] text-v2-text-text-faint transition-colors hover:text-v2-text-text-muted" className={clsx({
-          "ps-1": index() === 0
+          "ps-1": index === 0
         })} onClick={() => open(props.sessionID, ancestor.id)}>
               <bdi dir="auto">{ancestor.title}</bdi>
             </button>
-            {index() < ancestors.length - 1 && <SessionHeaderSeparator gap={8} before={0} after={0} />}
+            {index < ancestors.length - 1 && <SessionHeaderSeparator gap={8} before={0} after={0} />}
           </>)}
       </div>
       {props.trailing && <SessionHeaderSeparator gap={8} before={0} after={4} />}
@@ -452,7 +452,7 @@ export function SessionIdentityHeader(props: {
   const title = useMemo(() => pending ? language.t("session.tab.session") : sessionTitle(props.session?.title ?? (parentID ? undefined : info?.title)), [pending, parentID, info]);
   const project = useMemo(() => {
     if (props.session) return server.ctx.projects.forSession(props.session);
-    const projects = server.ctx.projects.list();
+    const projects = server.ctx.projects.list;
     const value = directory;
     if (!value) return undefined;
     const key = pathKey(value);

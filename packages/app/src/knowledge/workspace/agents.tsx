@@ -26,7 +26,7 @@ export function AgentsView() {
   }, [])
   const linked = () => {
     const library = selected
-    return library && ws.data.isLinked(library.id) ? ws.data.agents() : []
+    return library && ws.data.isLinked(library.id) ? ws.data.agents : []
   }
   const candidates = () => libraries().filter((library) => !ws.data.isLinked(library.id))
   const link = async (libraryID: string) => {

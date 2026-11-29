@@ -13,7 +13,7 @@ export function createSettingsPaletteEntries() {
   const surface = useSettingsSurface()
   const catalog = createSettingsSearchCatalog()
   // Servers and projects already have their own palette rows.
-  const settings = useMemo(() => catalog().filter((item) => !item.entity), [])
+  const settings = useMemo(() => catalog.filter((item) => !item.entity), [])
   return {
     items(query: string): CommandPaletteEntry[] {
       const value = query.trim().toLocaleLowerCase()

@@ -358,7 +358,7 @@ function HomeTodaySummary(props: {
   const today = useMemo(() => props.groups.find(group => group.id === "today"), []);
   const recent = useMemo(() => props.groups.reduce((count, group) => count + group.sessions.length, 0), []);
   const pinned = useMemo(() => props.groups.find(group => group.id === "pinned")?.sessions.length ?? 0, []);
-  const date = useMemo(() => new Intl.DateTimeFormat(props.language.intl(), {
+  const date = useMemo(() => new Intl.DateTimeFormat(props.language.intl, {
     month: "long",
     day: "numeric",
     weekday: "long"

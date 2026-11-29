@@ -111,7 +111,7 @@ describe("new session project selection", () => {
       const controller = createPromptProjectController({
         controls: () => controls,
       })
-      expect(controller.projects().map((project) => `${project.server?.name}:${project.id}`)).toEqual([
+      expect(controller.projects.map((project) => `${project.server?.name}:${project.id}`)).toEqual([
         "apollo:aicraft",
         "hailmary:local-used",
         "hailmary:aicraft",

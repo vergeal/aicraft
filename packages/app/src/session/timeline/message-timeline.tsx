@@ -457,15 +457,15 @@ function MessageTimelineView(
       header={header}
       showHeader={showHeader}
       activity={activity()}
-      messages={() => props.data.messages()}
+      messages={() => props.data.messages}
       pendingInputIDs={props.data.pendingInputIDs}
       sessionID={sessionID}
       actions={props.actions}
-      view={props.data.transcriptView()}
-      collapseTiming={props.data.collapseTiming()}
-      foldedReplies={props.data.foldedReplies()}
+      view={props.data.transcriptView}
+      collapseTiming={props.data.collapseTiming}
+      foldedReplies={props.data.foldedReplies}
       bottomInset={props.bottomInset ?? 0}
-      positionKey={() => props.data.sessionKey()}
+      positionKey={() => props.data.sessionKey}
       active={() => props.active !== false}
       follow={props.follow}
       setScrollRef={props.setScrollRef}

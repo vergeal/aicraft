@@ -68,7 +68,7 @@ export function SessionComposerRegion(props: {
           {props.above}
           <ComposerMorph
             face={face}
-            instant={(face) => !!face.question && (!settings.general.newQuestionUI() || !questionMotion())}
+            instant={(face) => !!face.question && (!settings.general.newQuestionUI || !questionMotion())}
           >
             {(current) => (
               <div className="flex flex-col">
@@ -77,7 +77,7 @@ export function SessionComposerRegion(props: {
                 </Grow>
                 <Grow
                   when={current.question}
-                  instant={!settings.general.newQuestionUI() || !questionMotion()}
+                  instant={!settings.general.newQuestionUI || !questionMotion()}
                   fade
                   card
                   className={controller.child ? "mb-2" : undefined}

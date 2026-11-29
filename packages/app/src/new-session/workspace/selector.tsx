@@ -55,7 +55,7 @@ export function NewSessionBranch(props: {
     title: language.t("command.session.branch.choose"),
     category: language.t("command.category.workspace"),
     keybind: "mod+alt+b",
-    disabled: !props.workspace.bar.branch(),
+    disabled: !props.workspace.bar.branch,
     onSelect: source => {
       changeOpen(source === "palette" || !state.open);
 
@@ -89,10 +89,10 @@ export function NewSessionBranch(props: {
     };
   }, []);
   const label = () => creating() ? language.t("session.new.workspace.fromBranch", {
-    branch: props.workspace.bar.branch() ?? ""
-  }) : props.workspace.bar.branch();
+    branch: props.workspace.bar.branch ?? ""
+  }) : props.workspace.bar.branch;
   const observe = (element: HTMLSpanElement) => useResizeObserver(element, () => setState((d) => ({ ...d, truncated: element.scrollWidth > element.clientWidth })));
-  return props.workspace.bar.branch() && <Tooltip placement="top" openDelay={800} value={<div className="flex flex-col gap-1">
+  return props.workspace.bar.branch && <Tooltip placement="top" openDelay={800} value={<div className="flex flex-col gap-1">
             <span className="flex items-center gap-2">
               {language.t("command.session.branch.choose")}
               {command.keybindParts("session.branch.choose").length && <Keybind keys={command.keybindParts("session.branch.choose")} variant="neutral" />}
@@ -122,7 +122,7 @@ export function NewSessionBranch(props: {
             failed: false
           });
           return items;
-        }} match={(branch, query) => branch.toLowerCase().includes(query.toLowerCase())} delay={100} key={branch => branch} selected={props.workspace.bar.branch()} onSelect={branch => {
+        }} match={(branch, query) => branch.toLowerCase().includes(query.toLowerCase())} delay={100} key={branch => branch} selected={props.workspace.bar.branch} onSelect={branch => {
           // Picking a branch is how a workspace starts: choosing a worktree clears the pending
           // branch, so the draft moves to "create" first and takes the branch after it.
           if (!creating()) props.workspace.selection.set("create");

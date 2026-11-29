@@ -32,7 +32,7 @@ const AutoApprovePermissionsSetting: Component = () => {
     >
       <div data-action="settings-auto-accept-permissions">
         <Switch
-          checked={settings.permissions.autoApproveDefault()}
+          checked={settings.permissions.autoApproveDefault}
           onChange={(checked) => settings.permissions.setAutoApproveDefault(checked)}
         />
       </div>
@@ -66,7 +66,7 @@ const WorkspaceDestinationSetting: Component = () => {
       <Select
         data-action="settings-workspace-destination"
         options={options}
-        current={options.find((option) => option.value === settings.workspaces.defaultDestination())}
+        current={options.find((option) => option.value === settings.workspaces.defaultDestination)}
         value={(option) => option.value}
         label={(option) => option.label}
         placement="bottom-end"
@@ -141,7 +141,7 @@ const FollowUpBehaviorSetting: Component = () => {
       <Select
         data-action="settings-follow-up-behavior"
         options={options}
-        current={options.find((option) => option.value === settings.general.followUpBehavior())}
+        current={options.find((option) => option.value === settings.general.followUpBehavior)}
         value={(option) => option.value}
         label={(option) => option.label}
         placement="bottom-end"
@@ -186,7 +186,7 @@ const TranscriptViewSetting: Component = () => {
       <Select
         data-action="settings-transcript-view"
         options={options}
-        current={options.find((option) => option.value === settings.general.transcriptView())}
+        current={options.find((option) => option.value === settings.general.transcriptView)}
         value={(option) => option.value}
         label={(option) => option.label}
         placement="bottom-end"
@@ -227,7 +227,7 @@ const TimelineWidthSetting: Component = () => {
       <Select
         data-action="settings-timeline-width"
         options={options}
-        current={options.find((option) => option.value === settings.general.timelineWidth())}
+        current={options.find((option) => option.value === settings.general.timelineWidth)}
         value={(option) => option.value}
         label={(option) => option.label}
         placement="bottom-end"
@@ -264,7 +264,7 @@ const CollapseTimingSetting: Component = () => {
       <Select
         data-action="settings-collapse-timing"
         options={options}
-        current={options.find((option) => option.value === settings.general.collapseTiming())}
+        current={options.find((option) => option.value === settings.general.collapseTiming)}
         value={(option) => option.value}
         label={(option) => option.label}
         placement="bottom-end"
@@ -294,7 +294,7 @@ const LanguageSetting = () => {
         options={options}
         placement="bottom-end"
         gutter={6}
-        current={options.find((option) => option.value === language.locale())}
+        current={options.find((option) => option.value === language.locale)}
         value={(option) => option.value}
         label={(option) => option.label}
         onSelect={(option) => option && language.setLocale(option.value)}
@@ -357,7 +357,7 @@ export const SettingsGeneral: Component = () => {
         >
           <div data-action="settings-show-custom-agents">
             <Switch
-              checked={settings.general.showCustomAgents()}
+              checked={settings.general.showCustomAgents}
               onChange={(checked) => settings.general.setShowCustomAgents(checked)}
             />
           </div>
@@ -405,7 +405,7 @@ export const SettingsGeneral: Component = () => {
 
         {desktop && <DesktopSection />}
 
-        {mobile() && (
+        {mobile && (
           <div className="settings-section">
             <SettingsList>
               <SettingsRow
@@ -414,7 +414,7 @@ export const SettingsGeneral: Component = () => {
               >
                 <div data-action="settings-mobile-titlebar-bottom">
                   <Switch
-                    checked={settings.general.mobileTitlebarPosition() === "bottom"}
+                    checked={settings.general.mobileTitlebarPosition === "bottom"}
                     onChange={(checked) => settings.general.setMobileTitlebarPosition(checked ? "bottom" : "top")}
                   />
                 </div>

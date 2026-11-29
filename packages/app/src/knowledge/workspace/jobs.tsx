@@ -48,9 +48,9 @@ export function JobsView() {
     jobTab: ws.ui.useStore((state) => state.jobTab),
   }
   const language = useLanguage()
-  const active = useMemo(() => ws.documents().filter((entry) => ACTIVE_STATUSES.includes(fileStatus(entry.file))), [])
-  const failed = useMemo(() => ws.documents().filter((entry) => fileStatus(entry.file) === "failed"), [])
-  const done = useMemo(() => ws.documents().filter((entry) => fileStatus(entry.file) === "ready"), [])
+  const active = useMemo(() => ws.documents.filter((entry) => ACTIVE_STATUSES.includes(fileStatus(entry.file))), [])
+  const failed = useMemo(() => ws.documents.filter((entry) => fileStatus(entry.file) === "failed"), [])
+  const done = useMemo(() => ws.documents.filter((entry) => fileStatus(entry.file) === "ready"), [])
   const rows = useMemo(() => {
     if (ui.jobTab === "failed") return failed
     if (ui.jobTab === "done") return done

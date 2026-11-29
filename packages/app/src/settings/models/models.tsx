@@ -54,7 +54,7 @@ export const SettingsModels: Component<{
     createResizeObserver(header, sync);
   }, []);
   const list = useFilteredList<ModelItem>({
-    items: _filter => models.list(),
+    items: _filter => models.list,
     key: x => `${x.provider.id}:${x.id}`,
     filterKeys: ["provider.name", "name", "id"],
     sortBy: (a, b) => a.name.localeCompare(b.name),
@@ -72,10 +72,10 @@ export const SettingsModels: Component<{
       return aName.localeCompare(bName);
     }
   });
-  const managed = useMemo(() => consoleModelGroup(models.list()), []);
-  const searching = () => list.filter().length > 0;
+  const managed = useMemo(() => consoleModelGroup(models.list), []);
+  const searching = () => list.filter.length > 0;
   const expanded = (key: string) => searching() || !store.collapsed[key];
-  const setProviderVisibility = (providerID: string, visible: boolean) => models.list().filter(item => item.provider.id === providerID).forEach(item => models.setVisibility({
+  const setProviderVisibility = (providerID: string, visible: boolean) => models.list.filter(item => item.provider.id === providerID).forEach(item => models.setVisibility({
     providerID,
     modelID: item.id
   }, visible));
@@ -112,7 +112,7 @@ export const SettingsModels: Component<{
   useEffect(() => {
     if (!props.active || !props.provider) return;
     const provider = props.provider;
-    if (list.filter()) {
+    if (list.filter) {
       list.clear();
       return;
     }
@@ -147,7 +147,7 @@ export const SettingsModels: Component<{
   }, [managed]);
   return <>
       <SettingsPageHeader stacked title={language.t("settings.models.title")} description={language.t("settings.models.description")} actions={props.headerAction}>
-        <SettingsSearchField value={list.filter()} active={props.active ?? true} onInput={list.onInput} placeholder={language.t("dialog.model.search.placeholder")} />
+        <SettingsSearchField value={list.filter} active={props.active ?? true} onInput={list.onInput} placeholder={language.t("dialog.model.search.placeholder")} />
       </SettingsPageHeader>
 
       <div ref={body} className="settings-tab-body settings-models" style={stickyTop === undefined ? undefined : {
@@ -156,10 +156,10 @@ export const SettingsModels: Component<{
         {/* `list` reads a synchronous array, so its own loading flag never shows. Wait for both provider catalogs
             instead, or the first paint reports "No model results" while they are still syncing. A failed sync leaves
             both lists undefined for good, so the failure owns this branch and keeps the retry reachable. */}
-        {providers.error() === undefined ? providers.ready() ? list.flat().length > 0 ? <ProviderModelSections groups={list.grouped.latest} managed={managed} expanded={expanded} disabled={searching()} onExpandedChange={(key, value) => mutate(store, d => {
+        {providers.error() === undefined ? providers.ready() ? list.flat.length > 0 ? <ProviderModelSections groups={list.grouped.latest} managed={managed} expanded={expanded} disabled={searching()} onExpandedChange={(key, value) => mutate(store, d => {
         d.collapsed = !value;
-      })} onSetVisibility={setProviderVisibility} ref={(providerID, element) => sections.set(providerID, element)} rows={items => <ModelRows items={items} />} /> : list.filter() ? <div className="settings-tab-search-empty">
-                <SettingsSearchEmpty query={list.filter()} />
+      })} onSetVisibility={setProviderVisibility} ref={(providerID, element) => sections.set(providerID, element)} rows={items => <ModelRows items={items} />} /> : list.filter ? <div className="settings-tab-search-empty">
+                <SettingsSearchEmpty query={list.filter} />
               </div> : <div className="settings-models-status">{language.t("dialog.model.empty")}</div> : <div className="settings-models-status">
               <Loader className="size-4" />
               <span>

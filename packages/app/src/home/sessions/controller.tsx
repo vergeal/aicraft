@@ -46,14 +46,14 @@ export function createHomeSessionsController(home: HomeController) {
   const pins = usePinnedSessions();
   const pinnedIDs = pins.ids;
   const projectDirectories = useMemo(() => {
-    const selected = home.selection.value().directory;
+    const selected = home.selection.value.directory;
     if (!selected) return;
-    const project = home.project.selected();
+    const project = home.project.selected;
     return project ? directories(project) : [selected];
   }, []);
   const sessionLoad = useQuery(() => {
     const ctx = home.server.focusedContext();
-    const conn = home.server.focused();
+    const conn = home.server.focused;
     return {
       ...homeSessionsQuery(conn, ctx),
       enabled: !!ctx && ctx.sdk.connection.status() === "connected"
@@ -61,7 +61,7 @@ export function createHomeSessionsController(home: HomeController) {
   });
   const indexedSessions = useMemo(() => {
     const ctx = home.server.focusedContext();
-    const conn = home.server.focused();
+    const conn = home.server.focused;
     if (!ctx || !conn) return [];
     return retainHomeSessions(ctx.data.session.apply(mergeHomeSessionIndex(sessionLoad.isPending ? [] : sessionLoad.data?.() ?? [], ctx.data.session.list())), HOME_SESSION_LIMIT, Date.now());
   }, []);
@@ -89,7 +89,7 @@ export function createHomeSessionsController(home: HomeController) {
   const mirroredPins = new Map<string, boolean>();
   useEffect(() => {
     const ctx = home.server.focusedContext();
-    const conn = home.server.focused();
+    const conn = home.server.focused;
     if (!ctx || !conn) return;
     const pinned = new Set(pinnedIDs());
     for (const record of allRecords) {
@@ -111,26 +111,24 @@ export function createHomeSessionsController(home: HomeController) {
   const [state, setState] = useState<HomeSessionsState>({
     status: "loading"
   });
-  useEffect(on(() => ({
-    pending: sessionLoad.isPending,
-    fetching: sessionLoad.isFetching,
-    error: sessionLoad.isError && !sessionLoad.isFetching ? errorMessage(sessionLoad.error, language.t("common.requestFailed")) : undefined,
-    count: records.length
-  }), input => {
+  // The load result becomes home state. Solid's `on(..., defer)` ran this only when the read values changed,
+  // which is what an effect keyed on them does here.
+  const loadError = sessionLoad.isError && !sessionLoad.isFetching ? errorMessage(sessionLoad.error, language.t("common.requestFailed")) : undefined
+  useEffect(() => {
     setState(current => {
-      if (input.error) return transition(current, {
+      if (loadError) return transition(current, {
         type: "failed",
-        message: input.error
+        message: loadError
       });
-      if (input.pending || input.fetching) return transition(current, {
+      if (sessionLoad.isPending || sessionLoad.isFetching) return transition(current, {
         type: "refresh"
       });
       return transition(current, {
         type: "loaded",
-        count: input.count
+        count: records.length
       });
-    });
-  }));
+    })
+  }, [sessionLoad.isPending, sessionLoad.isFetching, loadError, records.length, language]);
   const retry = () => {
     setState(transition(state, {
       type: "reset"
@@ -156,7 +154,7 @@ export function createHomeSessionsController(home: HomeController) {
   };
   useEffect(() => {
     const ctx = home.server.focusedContext();
-    const conn = home.server.focused();
+    const conn = home.server.focused;
     if (!ctx || !conn) return;
     records.slice(0, 2).forEach(record => {
       const key = `${ServerConnection.key(conn)}\0${record.session.id}`;
@@ -285,9 +283,9 @@ export function createHomeSessionsController(home: HomeController) {
       sync: syncLocations
     },
     session: {
-      showProjectName: () => !home.project.selected(),
-      server: () => home.selection.value().server,
-      canCreate: () => !!home.project.newSession(),
+      showProjectName: () => !home.project.selected,
+      server: () => home.selection.value.server,
+      canCreate: () => !!home.project.newSession,
       lookup: async (sessionID: string) => {
         const ctx = home.server.focusedContext();
         if (!ctx) return;
@@ -304,8 +302,8 @@ export function createHomeSessionsController(home: HomeController) {
       },
       create: home.project.openNewSession,
       open: (session: SessionInfo, options?: OpenSessionOptions) => {
-        const project = homeProjectForSession(session, home.project.list());
-        const conn = home.server.focused();
+        const project = homeProjectForSession(session, home.project.list);
+        const conn = home.server.focused;
         if (!conn) return;
         const connKey = ServerConnection.key(conn);
         const directory = project?.worktree ?? session.location.directory;
@@ -325,7 +323,7 @@ export function createHomeSessionsController(home: HomeController) {
         });
       },
       archive: async (session: SessionInfo) => {
-        const conn = home.server.focused();
+        const conn = home.server.focused;
         const ctx = home.server.focusedContext();
         if (!conn || !ctx) return;
         await archiveHomeSession({
@@ -355,7 +353,7 @@ export function createHomeSessionsController(home: HomeController) {
       },
       rename,
       unarchive: async (session: SessionInfo) => {
-        const conn = home.server.focused();
+        const conn = home.server.focused;
         const ctx = home.server.focusedContext();
         if (!conn || !ctx) return;
         await ctx.sdk.api.session.update({
@@ -390,7 +388,7 @@ export function createHomeSessionsController(home: HomeController) {
     },
     tab: {
       isOpen: (record: HomeSessionRecord) => {
-        const server = home.selection.value().server;
+        const server = home.selection.value.server;
         return !!server && sessionHasOpenTab(tabs.store, server, record.session);
       }
     }

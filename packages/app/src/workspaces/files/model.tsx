@@ -192,21 +192,18 @@ export const {
     const release = (file: string, controller: AbortController) => {
       if (reads.get(file) === controller) reads.delete(file);
     };
-    const opened = (file: string) => attachment.files.opened().includes(file);
+    const opened = (file: string) => attachment.files.opened.includes(file);
 
     // The machine holds one directory's files. Drop them as soon as the directory changes, before any effect of the
     // same update reads the new one: a file tab can load its file before a later watcher runs, and a reset after that
     // load would discard its reply.
-    useEffect(on(scope, directory => {
-      ;
-      (() => {
-        dispatch({
-          type: "scope.changed",
-          directory
-        });
-        tree.reset();
-      })();
-    }));
+    useEffect(() => {
+      dispatch({
+        type: "scope.changed",
+        directory: scope
+      });
+      tree.reset();
+    }, [scope]);
     const viewCache = createFileViewCache(serverSDK.scope);
     const view = useMemo(() => viewCache.load(scope, params.id), [scope]);
 
@@ -304,7 +301,7 @@ export const {
         invalidateFromWatcher(event, {
           normalize: path.normalize,
           hasFile: file => fileEntry(file) !== undefined,
-          isOpen: file => attachment.files.opened().includes(file),
+          isOpen: file => attachment.files.opened.includes(file),
           loadFile: file => {
             void load(file, {
               force: true,
@@ -348,7 +345,7 @@ export const {
       }).catch(() => {});
     };
     useEffect(() => {
-      const stop = serverSDK.event.on("server.connected", () => attachment.files.opened().forEach(watch));
+      const stop = serverSDK.event.on("server.connected", () => attachment.files.opened.forEach(watch));
       useEffect(() => {
         return stop;
       }, []);

@@ -210,7 +210,7 @@ export function createKeybindSettingsController(input: {
   });
   const overrides = useMemo(() => input.settings.current.keybinds ?? {}, []);
   const list = useMemo(() => {
-    language.locale();
+    language.locale;
     return listFor(input.command, overrides, language.t("command.palette"), input.plugins?.());
   }, [overrides]);
   const grouped = useMemo(() => groupedFor(list), [list]);

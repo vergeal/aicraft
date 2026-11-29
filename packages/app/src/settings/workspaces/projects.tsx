@@ -34,8 +34,8 @@ export const SettingsProjects: Component<{
     others: false
   });
   let focus: string | undefined;
-  const projects = useMemo(() => context.projects.unique(), []);
-  const used = useMemo(() => new Set(context.projects.used().map(project => project.id)), []);
+  const projects = useMemo(() => context.projects.unique, []);
+  const used = useMemo(() => new Set(context.projects.used.map(project => project.id)), []);
   const others = useMemo(() => projects.filter(project => !used.has(project.id)), [projects, used]);
   const searchable = useMemo(() => projects.length > 7 || others.length > 0, [projects, others]);
   const query = useMemo(() => searchable ? store.filter.trim().toLowerCase() : "", [searchable]);

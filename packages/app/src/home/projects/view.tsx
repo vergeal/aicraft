@@ -80,7 +80,7 @@ export function HomeProjectsView(props: HomeProjectsViewProps) {
         </span>
         <Icon name="chevron-down" size="small" className="shrink-0 text-v2-icon-icon-muted" />
       </Popover.Trigger>
-      {createPortal(<Popover.Content aria-label={props.language.t("home.projects")} dir={props.language.direction()} className="z-50 max-h-[min(70dvh,var(--kb-popper-content-available-height))] overflow-hidden rounded-[10px] bg-v2-background-bg-base p-1.5 shadow-[var(--v2-elevation-floating)] outline-none data-[expanded]:animate-in data-[expanded]:fade-in data-[expanded]:slide-in-from-top-2 duration-150 ease-out motion-reduce:animate-none">
+      {createPortal(<Popover.Content aria-label={props.language.t("home.projects")} dir={props.language.direction} className="z-50 max-h-[min(70dvh,var(--kb-popper-content-available-height))] overflow-hidden rounded-[10px] bg-v2-background-bg-base p-1.5 shadow-[var(--v2-elevation-floating)] outline-none data-[expanded]:animate-in data-[expanded]:fade-in data-[expanded]:slide-in-from-top-2 duration-150 ease-out motion-reduce:animate-none">
           <HomeProjectsPanel {...props} onSelectProject={(server, directory) => {
         props.onSelectProject(server, directory);
         setState("open", false);

@@ -28,7 +28,7 @@ export function ModelDetails(props: {
   const input = () => inputs.filter(type => props.model.capabilities.input[type]);
   const modalities = () => inputs.filter(type => props.model.capabilities.input[type] || props.model.capabilities.output[type]);
   const label = (type: Input) => language.t(`model.details.input.${type}`);
-  const summary = () => new Intl.ListFormat(language.intl(), {
+  const summary = () => new Intl.ListFormat(language.intl, {
     style: "short",
     type: "unit"
   }).format([...input().map(label), ...(props.model.capabilities.toolcall ? [language.t("model.details.tools")] : [])]);
@@ -38,7 +38,7 @@ export function ModelDetails(props: {
       <bdi className="block">
         {language.t("model.details.summary", {
         provider: props.provider,
-        context: new Intl.NumberFormat(language.intl(), {
+        context: new Intl.NumberFormat(language.intl, {
           notation: "compact",
           maximumFractionDigits: 0,
           roundingMode: "trunc"
@@ -75,7 +75,7 @@ export function ModelDetails(props: {
             <dt className="min-w-0 flex-1 truncate font-[530] text-v2-text-text-faint">
               {language.t("model.tooltip.context.label")}
             </dt>
-            <dd className="shrink-0">{props.model.limit.context.toLocaleString(language.intl())}</dd>
+            <dd className="shrink-0">{props.model.limit.context.toLocaleString(language.intl)}</dd>
           </div>
         </dl>
         {props.usage && <>

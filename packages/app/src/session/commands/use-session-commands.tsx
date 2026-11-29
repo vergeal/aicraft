@@ -74,12 +74,12 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
   }
 
   // The file the selected side tab shows; other tabs have no line selection.
-  const activeFile = () => actions.region.selected()?.tab.file
+  const activeFile = () => actions.region.selected?.tab.file
 
   // Pinned tabs stay open, and hidden side-panel tabs do not claim Close Tab while the region is collapsed.
   const closableTab = () => {
-    if (!actions.session.layout.view().side.opened()) return
-    const entry = actions.region.selected()
+    if (!actions.session.layout.view.side.opened()) return
+    const entry = actions.region.selected
     return entry && !entry.tab.pinned ? entry.key : undefined
   }
   const inSide = actions.region.focus
@@ -108,9 +108,9 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
     }
   }, [command])
   const tabKey = actions.session.layout.tabKey
-  const sideOpened = actions.session.layout.view().side.opened()
+  const sideOpened = actions.session.layout.view.side.opened()
   useEffect(resetEmptied, [tabKey, sideOpened])
-  const cycleSideTabs = () => actions.session.layout.view().side.opened() && actions.region.keys().length > 1
+  const cycleSideTabs = () => actions.session.layout.view.side.opened() && actions.region.keys().length > 1
   const sideFocused = (target: EventTarget | null) => {
     const element =
       target instanceof Element && target !== document.body && target !== document.documentElement
@@ -195,7 +195,7 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
     }
   }
   const copyProjectID = async () => {
-    const projectID = actions.session.data.info()?.projectID
+    const projectID = actions.session.data.info?.projectID
     if (!projectID) return
     try {
       await (platform.writeClipboardText?.(projectID) ?? navigator.clipboard.writeText(projectID))
@@ -233,7 +233,7 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
 
       // A launcher row that held focus is gone; focus stays in the panel so closing it next returns focus. Closing the
       // strip's last New tab closes the panel too, which already gave focus back.
-      if (panel && actions.session.layout.view().side.opened() && !panel.contains(document.activeElement))
+      if (panel && actions.session.layout.view.side.opened() && !panel.contains(document.activeElement))
         panel.focus({
           preventScroll: true,
           focusVisible: false,
@@ -246,7 +246,7 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
   }
   const openSideTab = () => actions.region.openNewTab(focusedPane())
   const selectAdjacentSideTab = (offset: -1 | 1) => {
-    const key = adjacentTabKey(actions.region.keys(), actions.region.active(), offset)
+    const key = adjacentTabKey(actions.region.keys(), actions.region.active, offset)
     if (key) selectSideTab(key)
   }
   const selectSideTab = (key: string) => {
@@ -283,7 +283,7 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
       (x) => dialog.show(() => <x.DialogSelectMcp />),
     )
   }
-  const sessionProject = () => projectSettingsKey(serverSDK.scope, actions.session.data.info()?.projectID)
+  const sessionProject = () => projectSettingsKey(serverSDK.scope, actions.session.data.info?.projectID)
   const autoAccepting = () => settings.permissions.autoApproves(sessionProject())
 
   // From a session the toggle sets this project's choice, falling back to the default when they match.
@@ -294,7 +294,7 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
     else
       settings.permissions.setAutoApproveOverride(
         project,
-        active === settings.permissions.autoApproveDefault() ? undefined : active,
+        active === settings.permissions.autoApproveDefault ? undefined : active,
       )
     if (!active) {
       showToast({
@@ -357,7 +357,7 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
       title: language.t("command.session.undo"),
       description: language.t("command.session.undo.description"),
       slash: "undo",
-      disabled: !actions.session.identity.params.id || actions.session.history.visibleUserMessages().length === 0,
+      disabled: !actions.session.identity.params.id || actions.session.history.visibleUserMessages.length === 0,
       onSelect: () => void undo(),
     }),
     sessionCommand({
@@ -365,7 +365,7 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
       title: language.t("command.session.resend"),
       description: language.t("command.session.resend.description"),
       slash: "resend",
-      disabled: !actions.session.identity.params.id || actions.session.history.visibleUserMessages().length === 0,
+      disabled: !actions.session.identity.params.id || actions.session.history.visibleUserMessages.length === 0,
       onSelect: actions.resend,
     }),
     sessionCommand({
@@ -373,7 +373,7 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
       title: language.t("command.session.redo"),
       description: language.t("command.session.redo.description"),
       slash: "redo",
-      disabled: !actions.session.identity.params.id || !actions.session.data.revertMessageID(),
+      disabled: !actions.session.identity.params.id || !actions.session.data.revertMessageID,
       onSelect: redo,
     }),
     sessionCommand({
@@ -381,7 +381,7 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
       title: language.t("command.session.compact"),
       description: language.t("command.session.compact.description"),
       slash: "compact",
-      disabled: !actions.session.identity.params.id || actions.session.history.visibleUserMessages().length === 0,
+      disabled: !actions.session.identity.params.id || actions.session.history.visibleUserMessages.length === 0,
       onSelect: compact,
     }),
     sessionCommand({
@@ -396,7 +396,7 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
       title: language.t("command.session.fork"),
       description: language.t("command.session.fork.description"),
       slash: "fork",
-      disabled: !actions.session.identity.params.id || actions.session.history.visibleUserMessages().length === 0,
+      disabled: !actions.session.identity.params.id || actions.session.history.visibleUserMessages.length === 0,
       onSelect: fork,
     }),
     sessionCommand({
@@ -417,7 +417,7 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
   const fileCmds = () => {
     const tab = closableTab()
     const cycle = cycleSideTabs()
-    const side = actions.session.layout.view().side.opened()
+    const side = actions.session.layout.view.side.opened()
     return [
       fileCommand({
         id: "file.open",
@@ -437,7 +437,7 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
         onSelect: (source) => {
           if (!side) return
           closeTab()
-          setEmptied(source === "keybind" && !actions.session.layout.view().side.opened())
+          setEmptied(source === "keybind" && !actions.session.layout.view.side.opened())
         },
       }),
       side &&
@@ -476,7 +476,7 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
           when: (event) => sideFocused(event.target),
           onSelect: () => selectAdjacentSideTab(1),
         }),
-      ...(actions.session.layout.view().side.opened()
+      ...(actions.session.layout.view.side.opened()
         ? sideTabShortcuts({
             keys: actions.region.keys,
             active: actions.region.active,
@@ -490,7 +490,7 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
     projectCommand({
       id: "project.copyID",
       title: language.t("command.project.copyID"),
-      disabled: !actions.session.data.info()?.projectID,
+      disabled: !actions.session.data.info?.projectID,
       onSelect: copyProjectID,
     }),
   ]
@@ -518,7 +518,7 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
             title: language.t("command.bottom.toggle"),
             keybind: "mod+j",
             onSelect: () => {
-              const bottom = actions.session.layout.view().bottom
+              const bottom = actions.session.layout.view.bottom
               bottom.setOpened(!bottom.opened())
             },
           }),

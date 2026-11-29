@@ -36,7 +36,7 @@ export const DialogSelectModelUnpaid: Component<{
   const local = useLocal();
   const model = props.model ?? local.model;
   const dialog = useDialog();
-  const directory = () => decode64(local.slug());
+  const directory = () => decode64(local.slug);
   const integrations = useIntegrations(directory);
   const language = useLanguage();
   // Creating a custom provider belongs to Settings, which owns the form, the credential store and the ids already

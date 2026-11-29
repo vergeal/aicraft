@@ -50,7 +50,7 @@ export function LibrariesView() {
     return [...list].sort((left, right) => libraryUpdatedAt(right) - libraryUpdatedAt(left))
   }, [])
   const favorites = useMemo(() => libraries().filter((library) => library.favorite), [])
-  const favoriteDocuments = useMemo(() => ws.documents().filter((entry) => entry.file.favorite), [])
+  const favoriteDocuments = useMemo(() => ws.documents.filter((entry) => entry.file.favorite), [])
   const trash = useMemo(
     () =>
       libraries()
@@ -64,7 +64,7 @@ export function LibrariesView() {
   const trashCount = useMemo(() => trash.reduce((total, group) => total + group.files.length, 0), [trash])
   const recent = useMemo(() => {
     const needle = query()
-    return [...ws.documents()]
+    return [...ws.documents]
       .filter((entry) => entry.file.openedAt)
       .filter(
         (entry) => !needle || `${fileName(entry.file)}\n${entry.library.name}`.toLocaleLowerCase().includes(needle),
@@ -73,7 +73,7 @@ export function LibrariesView() {
       .slice(0, RECENT_LIMIT)
   }, [])
   const pending = useMemo(
-    () => ws.documents().filter((entry) => (entry.file.processing?.status ?? "ready") !== "ready").length,
+    () => ws.documents.filter((entry) => (entry.file.processing?.status ?? "ready") !== "ready").length,
     [],
   )
   const collectionTabs = useMemo(

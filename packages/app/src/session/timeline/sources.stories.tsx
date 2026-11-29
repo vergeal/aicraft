@@ -278,15 +278,12 @@ function Sources(props: SourcesArgs) {
   })
   const value = useMemo(() => document(props.turn), [])
   const sources = useMemo(() => turnSources(turnMessages(value.messages, user)), [value])
-  useEffect(
-    on(
-      () => props.panel,
-      (panel) => setState("panel", panel),
-      {
-        defer: true,
-      },
-    ),
-  )
+  // The story controls the panel from outside; mirror its changes into the local store.
+  useEffect(() => {
+    setState(d => {
+      d.panel = props.panel
+    })
+  }, [props.panel])
   return (
     <SourcesProvider enabled icons={props.icons} onOpen={() => setState("panel", true)}>
       <SessionPreview

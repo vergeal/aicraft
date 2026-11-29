@@ -45,13 +45,13 @@ export function settingsServers(
 export function useSettingsServersLoaded() {
   const servers = useServers()
   const plugins = usePluginServers()
-  return () => servers.hydrated() && plugins.ready()
+  return () => servers.hydrated() && plugins.ready
 }
 /** The servers settings can show, as a reader so a late-arriving one repaints the lists. */
 export function useSettingsServers() {
   const servers = useServers()
   const plugins = usePluginServers()
-  return () => settingsServers(servers.list, plugins.entries(), servers.label)
+  return () => settingsServers(servers.list, plugins.entries, servers.label)
 }
 
 /** Whether a server's pages can load: it runs and its last health check did not fail. */

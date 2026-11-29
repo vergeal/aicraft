@@ -25,28 +25,26 @@ export function PreparingComposer(props: { pending: PendingSession }) {
       },
     },
   })
-  useEffect(
-    on(
-      () => props.pending,
-      (pending) => {
-        const pathname = location.pathname
-        editor.restoreFocus(pending.composer.cursor())
-        useEffect(() => {
-          return () => {
-            if (document.activeElement !== element) return
-            const cursor = pending.composer.cursor()
-            requestAnimationFrame(() => {
-              if (location.pathname !== pathname) return
-              const next = document.querySelector<HTMLDivElement>('[data-component="composer-editor"]')
-              if (!next || next === element) return
-              next.focus()
-              setCursorPosition(next, cursor ?? 0)
-            })
-          }
-        }, [])
-      },
-    ),
-  )
+  // A composer that replaces this one takes over the caret: remember where it was, restore it into the new
+  // editor, and hand focus over on the frame after the swap. React cannot nest a hook inside a callback, so
+  // the cleanup lives in the same effect as the restore.
+  const pending = props.pending
+  useEffect(() => {
+    if (!pending) return
+    const pathname = location.pathname
+    editor.restoreFocus(pending.composer.cursor())
+    return () => {
+      if (document.activeElement !== element) return
+      const cursor = pending.composer.cursor()
+      requestAnimationFrame(() => {
+        if (location.pathname !== pathname) return
+        const next = document.querySelector<HTMLDivElement>('[data-component="composer-editor"]')
+        if (!next || next === element) return
+        next.focus()
+        setCursorPosition(next, cursor ?? 0)
+      })
+    }
+  }, [pending])
   return (
     <div data-component="session-composer-dock" className="w-full shrink-0 bg-v2-background-bg-base pb-3">
       <div className="mx-auto w-full px-3 md:max-w-session">

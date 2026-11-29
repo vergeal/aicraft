@@ -399,12 +399,12 @@ function SessionSurfaceState(
                     composer={<Composer model={prompt.controller} borderUnderlay />}
                   />
                 </section>
-                {side() && (
+                {side && (
                   <aside className="flex w-[400px] min-w-0 flex-none flex-col border-l border-v2-border-border-base">
-                    {side()}
+                    {side}
                   </aside>
                 )}
-                {!side() && state.reviewOpened && (
+                {!side && state.reviewOpened && (
                   <aside
                     id="review-panel"
                     className="min-w-0 flex-1 flex flex-col gap-2 border-l border-v2-border-border-base md:max-w-[52%]"

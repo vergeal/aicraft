@@ -76,7 +76,7 @@ export function NewSessionView(props: {
                 card itself decides the centered row. The recent-project shortcuts live in the location dialog
                 instead of competing with the input. */}
             <div data-slot="new-session-context" className="mb-2 flex min-w-0 flex-col gap-1">
-              {props.project.selected() && <NewSessionLocation project={props.project.selected()} workspace={props.workspace.bar.visible() ? props.workspace.selection.value() : "main"} root={props.workspace[props.project.selected()].root()} branch={<NewSessionBranch workspace={props.workspace} onDone={props.composer.restoreFocus} />} onboarding={onboardingReady() && !onboarding.used && props.workspace.bar.visible()} picker={props.location} onClick={() => location()} onWorktree={props.project.selected().id && props.project.selected().vcs === "git" ? () => location(props.project.selected()) : undefined} />}
+              {props.project.selected() && <NewSessionLocation project={props.project.selected()} workspace={props.workspace.bar.visible ? props.workspace.selection.value : "main"} root={props.workspace[props.project.selected()].root()} branch={<NewSessionBranch workspace={props.workspace} onDone={props.composer.restoreFocus} />} onboarding={onboardingReady() && !onboarding.used && props.workspace.bar.visible} picker={props.location} onClick={() => location()} onWorktree={props.project.selected().id && props.project.selected().vcs === "git" ? () => location(props.project.selected()) : undefined} />}
               {props.project.empty() && <PromptProjectAddButton controller={props.project} />}
             </div>
           </div>
@@ -109,7 +109,7 @@ function NewSessionTips(props: {
     element: ref
   });
   const open = () => {
-    if (!tip()) return;
+    if (!tip) return;
     void import("@/providers/connect/dialog").then(({
       DialogConnectProvider
     }) => {
@@ -117,11 +117,11 @@ function NewSessionTips(props: {
     });
   };
   const dismiss = () => {
-    if (!tip()) return;
+    if (!tip) return;
     setProviderState("dismissedAt", Date.now());
   };
   return presence.present() && <div className="pointer-events-none absolute inset-x-0 bottom-4 flex justify-center px-10">
-        <div ref={setRef} data-component="new-session-tip" data-visible={tip()} className={clsx("group/new-session-tip pointer-events-auto relative flex h-6 max-w-full items-center transition-[opacity,transform] duration-[250ms] ease-[cubic-bezier(0.215,0.61,0.355,1)] motion-reduce:transition-none", {
+        <div ref={setRef} data-component="new-session-tip" data-visible={tip} className={clsx("group/new-session-tip pointer-events-auto relative flex h-6 max-w-full items-center transition-[opacity,transform] duration-[250ms] ease-[cubic-bezier(0.215,0.61,0.355,1)] motion-reduce:transition-none", {
       "data-[visible=false]:animate-out fade-out slide-out-to-bottom-4": true
     })}>
           <button type="button" className="flex h-6 min-w-0 items-center rounded-full ps-2 text-[13px] leading-[var(--line-height-compact)] tracking-[-0.04px] text-v2-text-text-faint transition-[background-color,color] duration-150 ease-in-out hover:bg-v2-overlay-simple-overlay-hover hover:text-v2-text-text-muted focus-visible:bg-v2-overlay-simple-overlay-hover focus-visible:text-v2-text-text-muted focus-visible:outline-none" onClick={open}>

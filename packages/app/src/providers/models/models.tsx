@@ -98,18 +98,15 @@ const createModelsController = (directory: Accessor<string | undefined>) => {
     const index = store.user.findIndex(x => x.modelID === model.modelID && x.providerID === model.providerID);
     if (index >= 0) {
       mutate(store, d => {
-        d.user = current => ({
-          ...current,
-          visibility: state
-        });
+        d.user[index] = { ...d.user[index], visibility: state };
       });
       return;
     }
     mutate(store, d => {
-      d.user = {
+      d.user.push({
         ...model,
         visibility: state
-      };
+      });
     });
   }
   const visible = (model: ModelKey) => {

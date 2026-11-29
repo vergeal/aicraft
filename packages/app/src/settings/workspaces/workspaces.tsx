@@ -196,7 +196,7 @@ export const SettingsWorkspaces: Component<{
   const remove = async (workspace: Workspace, force = false, context = captureDeleteContext()) => {
     const key = String(pathKey(workspace.directory));
     setStore(__prev => produce(__prev, d => {
-      d.deleting = items => [...items, key];
+      d.deleting = [...d.deleting, key];
     }));
     try {
       const preflight = await inspect(workspace, context);
@@ -224,7 +224,7 @@ export const SettingsWorkspaces: Component<{
       });
       if (!removed) return;
       setStore(__prev => produce(__prev, d => {
-        d.removing = items => [...items, key];
+        d.removing = [...d.removing, key];
       }));
       await new Promise(resolve => setTimeout(resolve, 150));
       tabs.store.forEach(tab => {
@@ -249,10 +249,10 @@ export const SettingsWorkspaces: Component<{
       });
     } finally {
       setStore(__prev => produce(__prev, d => {
-        d.deleting = items => items.filter(item => item !== key);
+        d.deleting = d.deleting.filter(item => item !== key);
       }));
       setStore(__prev => produce(__prev, d => {
-        d.removing = items => items.filter(item => item !== key);
+        d.removing = d.removing.filter(item => item !== key);
       }));
     }
   };

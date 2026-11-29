@@ -125,7 +125,7 @@ export function HomeSessionsView(props: HomeSessionsViewProps) {
     menu: undefined,
     editor: undefined
   });
-  const [hover, setHover] = createStore<{
+  const [hover, setHover] = useState<{
     sessionID: string | undefined;
   }>({
     sessionID: undefined
@@ -146,7 +146,7 @@ export function HomeSessionsView(props: HomeSessionsViewProps) {
       <div className="sticky top-0 z-30 shrink-0 bg-v2-background-bg-base pb-1 pt-6 md:pb-3 lg:pt-12" onWheel={props.onWheel}>
         <div className="flex items-center gap-2">
           <div className="min-w-0 flex-1 max-w-[420px]">
-            <HomeSessionSearch {...props} showLocations={showLocations()} hoveredSession={hover.sessionID} onHoverSession={sessionID => setHover("sessionID", sessionID)} />
+            <HomeSessionSearch {...props} showLocations={showLocations()} hoveredSession={hover.sessionID} onHoverSession={sessionID => setHover((d) => ({ ...d, sessionID }))} />
           </div>
           <div className="flex shrink-0 items-center gap-1">
             <Tooltip className="flex shrink-0 items-center" placement="bottom" value={props.language.t("common.archive")}>
@@ -183,7 +183,7 @@ export function HomeSessionsView(props: HomeSessionsViewProps) {
                           rows would be disposed mid-interaction whenever a
                           sync response lands. */}
                     <Key each={group().sessions} by={record => record.session.id}>
-                      {record => <HomeSessionRow {...props} record={record()} rowUI={rowUI} setRowUI={setRowUI} showLocations={showLocations()} hoveredSession={hover.sessionID} onHoverSession={sessionID => setHover("sessionID", sessionID)} />}
+                      {record => <HomeSessionRow {...props} record={record()} rowUI={rowUI} setRowUI={setRowUI} showLocations={showLocations()} hoveredSession={hover.sessionID} onHoverSession={sessionID => setHover((d) => ({ ...d, sessionID }))} />}
                     </Key>
                   </div>
                 </>)}

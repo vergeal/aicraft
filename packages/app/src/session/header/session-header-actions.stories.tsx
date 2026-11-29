@@ -1,4 +1,5 @@
 /** @jsxImportSource react */
+import { useState } from "react"
 import { SessionHeaderActions } from "./session-header-actions"
 export default {
   title: "App/Session/Header actions",
@@ -7,7 +8,7 @@ export default {
 }
 export const ReviewToggle = {
   render: () => {
-    const [opened, setOpened] = createSignal(false)
+    const [opened, setOpened] = useState(false)
     return (
       <div className="flex h-12 items-center justify-end bg-v2-background-bg-base pe-3">
         <SessionHeaderActions
@@ -16,7 +17,7 @@ export const ReviewToggle = {
             reviewKeybind: [],
             reviewVisible: true,
             reviewOpened: opened,
-            onReviewToggle: () => setOpened(!opened),
+            onReviewToggle: () => setOpened((current) => !current),
           }}
         />
       </div>

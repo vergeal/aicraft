@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import type { Data } from "@aicraft/client/solid"
 import type { SessionMessageUser } from "@aicraft/client/promise"
-import { Accessor } from "@aicraft/ui/react"
+import { Accessor } from "@aicraft/ui/react";
 import type { ModelSelection } from "@/providers/models/selection"
 import type { ServerSDK } from "@/runtime/server/client"
 import type { SessionMessageHandoff } from "@/session/handoff"

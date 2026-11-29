@@ -1,7 +1,6 @@
 /** @jsxImportSource react */
 import { describe, expect, test } from "bun:test"
 import type { FileDiffInfo } from "@aicraft/client/promise"
-import { createRoot } from "@aicraft/ui/react"
 import { createTurnDiffCache } from "./turn-diffs"
 const turn = {
   sessionID: "ses_a",
@@ -19,7 +18,7 @@ const diff = {
 } satisfies FileDiffInfo
 describe("turn diff cache", () => {
   test("loads each turn once and retries after a failure", async () => {
-    const cache = createRoot(() => createTurnDiffCache())
+    const cache = createTurnDiffCache()
     const failed = Promise.withResolvers<readonly FileDiffInfo[]>()
     const calls: string[] = []
     cache.load(turn, () => (calls.push("failed"), failed.promise))

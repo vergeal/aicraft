@@ -9,8 +9,8 @@ import { Menu } from "@aicraft/ui/menu"
 import { MenuScroll } from "@aicraft/ui/menu-scroll"
 import { getFilename, sameDirectory } from "@aicraft/util/path"
 import { useMutation } from "@tanstack/react-query"
-import { useEffect, useId } from "react"
-import { createStore } from "@aicraft/ui/react"
+import { useEffect, useId, useState } from "react"
+
 import { useLanguage } from "@/runtime/i18n/language"
 import { useData, useServer } from "@/runtime/server/current"
 import { showToast } from "@/shell/notifications/toast"
@@ -22,31 +22,45 @@ export function SessionLocationMissing(props: { sessionID: string; projectID: st
   const data = useData()
   const dialog = useDialog()
   const pickDirectory = useDirectoryPicker()
-  const [state, setState] = createStore({
+  const [state, setStoredState] = useState({
     restoreFocus: false,
     worktreesOpen: false,
     search: "",
   })
+  // The picker's fields are written one at a time; a whole-object write replaces all of them.
+  const setState = (next: Partial<typeof state> | keyof typeof state, value?: unknown) =>
+    setStoredState((current) =>
+      typeof next === "string"
+        ? { ...current, [next]: value as never }
+        : { ...current, ...next },
+    )
   const project = () => data.project.get(props.projectID)
-  const [worktrees] = createResource(
-    () => (state.worktreesOpen ? props.projectID : undefined),
-    async (projectID) => {
-      await server.ctx.sync.worktrees.refresh(projectID)
-      const items = await server.ctx.sync.worktrees.list(projectID)
+  // The worktrees are fetched when the picker opens; the list starts empty so the first open never suspends.
+  const [worktrees, setWorktrees] = useState<Awaited<ReturnType<typeof server.ctx.sync.worktrees.list>>>([])
+  const worktreesOpen = state.worktreesOpen
+  useEffect(() => {
+    if (!worktreesOpen) return
+    let abandoned = false
+    void (async () => {
+      await server.ctx.sync.worktrees.refresh(props.projectID)
+      const items = await server.ctx.sync.worktrees.list(props.projectID)
+      if (abandoned) return
       if (!items)
         showToast({
           variant: "error",
           title: language.t("session.location.worktreesFailed"),
         })
-      return items ?? []
-    },
-    // Seed latest so even the first fetch does not enter Suspense.
-    {
-      initialValue: [],
-    },
-  )
+      setWorktrees(items ?? [])
+    })()
+    return () => {
+      abandoned = true
+    }
+  }, [worktreesOpen, props.projectID, server, language])
   const otherWorktrees = () =>
-    worktrees.latest.filter((item) => item.strategy && !sameDirectory(item.directory, props.directory))
+    (worktrees ?? []).filter(
+      (item: { strategy: string; directory: string }) =>
+        item.strategy && !sameDirectory(item.directory, props.directory),
+    )
   const searchable = () => otherWorktrees().length >= 10
   const visibleWorktrees = () => {
     const query = state.search.trim().toLowerCase()
@@ -57,7 +71,7 @@ export function SessionLocationMissing(props: { sessionID: string; projectID: st
   }
   let button: HTMLButtonElement | undefined
   let searchInput: HTMLInputElement | undefined
-  const move = useMutation(() => ({
+  const move = useMutation({
     mutationFn: async (input: { source: "worktree" | "directory"; directory?: string }) => {
       // The missing worktree cannot resolve its own Location, so create from the project's saved checkout.
       const current = project()
@@ -88,7 +102,7 @@ export function SessionLocationMissing(props: { sessionID: string; projectID: st
         description: error instanceof Error ? error.message : language.t("common.requestFailed"),
       })
     },
-  }))
+  })
   const pending = (source: "worktree" | "directory") => move.isPending && move.variables?.source === source
   const id = useId()
   useEffect(() => {
@@ -158,26 +172,17 @@ export function SessionLocationMissing(props: { sessionID: string; projectID: st
             </Menu.Trigger>
             {createPortal(
               <Menu.Content
-                ref={(element: HTMLElement) =>
+                onKeyDownCapture={(event) => {
                   // Hovering an item moves focus to it, so send typing back to the search field before type-ahead runs.
-                  makeEventListener(
-                    element,
-                    "keydown",
-                    (event) => {
-                      if (!searchInput || event.target === searchInput) return
-                      if (event.ctrlKey || event.metaKey || event.altKey) return
-                      if (event.key.length !== 1 && event.key !== "Backspace") return
-                      if (event.key === " " && !state.search) return
-                      event.stopPropagation()
-                      searchInput.focus({
-                        preventScroll: true,
-                      })
-                    },
-                    {
-                      capture: true,
-                    },
-                  )
-                }
+                  if (!searchInput || event.target === searchInput) return
+                  if (event.ctrlKey || event.metaKey || event.altKey) return
+                  if (event.key.length !== 1 && event.key !== "Backspace") return
+                  if (event.key === " " && !state.search) return
+                  event.stopPropagation()
+                  searchInput.focus({
+                    preventScroll: true,
+                  })
+                }}
                 className="max-h-[66.667dvh] w-[200px] !p-0"
               >
                 <MenuScroll viewportClass="p-0.5">

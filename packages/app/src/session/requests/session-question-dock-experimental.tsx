@@ -1,7 +1,8 @@
 /** @jsxImportSource react */
-import { useEffect, useMemo } from "react";
-import { Component } from "@aicraft/ui/react";
-import { createStore } from "@aicraft/ui/react";
+import { useEffect, useMemo, useState } from "react";
+import { useResizeObserver, type Component } from "@aicraft/ui/react";
+import { applyRecipe } from "./store-recipe";
+
 import { useMutation } from "@tanstack/react-query";
 import { Button } from "@aicraft/ui/button";
 import { IconButton } from "@aicraft/ui/icon-button";
@@ -287,7 +288,17 @@ export const SessionQuestionDockExperimental: Component<{
   })), []);
   const total = useMemo(() => questions.length, [questions]);
   const cached = questionCache.get(cacheKey);
-  const store = createStore({
+  const [store, setStore] = useState<{
+    tab: number
+    answers: string[][]
+    custom: string[]
+    customOn: boolean[]
+    editing: boolean
+    focus: number
+    highlight: boolean
+    minimized: boolean
+    listHeight: number
+  }>({
     tab: cached?.tab ?? 0,
     answers: cached?.answers ?? [],
     custom: cached?.custom ?? [],
@@ -296,8 +307,11 @@ export const SessionQuestionDockExperimental: Component<{
     focus: 0,
     highlight: false,
     minimized: false,
-    listHeight: 0
+    listHeight: 0,
   });
+  // Solid's store accepted a recipe that rewrites a field in place, including the function form
+  // `d.x = (current) => next`. React state is replaced instead, so the recipe runs against a copy.
+  const mutate = (recipe: (draft: typeof store) => void) => setStore((current) => applyRecipe(current, recipe));
   let root: HTMLDivElement | undefined;
   let chevron: HTMLButtonElement | undefined;
   let detailsFrame: HTMLDivElement | undefined;
@@ -321,11 +335,11 @@ export const SessionQuestionDockExperimental: Component<{
 
   // "N of M questions", split around N so N can roll while the words around it stay put, wherever a language puts it.
   const summary = useMemo(() => {
-    if (total === 1) return [language.t("session.question.title")];
-    return language.t("session.question.progress", {
+    if (total === 1) return [language.t("session.question.title") ?? ""];
+    return (language.t("session.question.progress", {
       current: "\u0000",
-      total: total
-    }).split("\u0000");
+      total: total,
+    }) ?? "").split("\u0000");
   }, [total]);
   const customLabel = () => language.t("ui.question.custom.answerPlaceholder");
   const last = useMemo(() => store.tab >= total - 1, [total]);
@@ -371,23 +385,22 @@ export const SessionQuestionDockExperimental: Component<{
   const customUpdate = (value: string, selected: boolean = on) => {
     const prev = input.trim();
     const next = value.trim();
-    mutate(store, d => {
-      d.custom = value;
+    mutate(d => {
+      d.custom[d.tab] = value;
     });
     if (!selected) return;
     if (multi) {
-      mutate(store, d => {
-        d.answers = (current = []) => {
-          const removed = prev ? current.filter(item => item.trim() !== prev) : current;
-          if (!next) return removed;
-          if (removed.some(item => item.trim() === next)) return removed;
-          return [...removed, next];
-        };
+      mutate(d => {
+        const current = d.answers[d.tab] ?? [];
+        const removed = prev ? current.filter((item: string) => item.trim() !== prev) : current;
+        if (!next) return void (d.answers[d.tab] = removed);
+        if (removed.some((item: string) => item.trim() === next)) return void (d.answers[d.tab] = removed);
+        d.answers[d.tab] = [...removed, next];
       });
       return;
     }
-    mutate(store, d => {
-      d.answers = next ? [next] : [];
+    mutate(d => {
+      d.answers[d.tab] = next ? [next] : [];
     });
   };
 
@@ -448,7 +461,7 @@ export const SessionQuestionDockExperimental: Component<{
   // Focus moves in the same task as the key that moved it, so the highlight and the focus never disagree for a frame.
   const focus = (i: number, how?: FocusOptions) => {
     const next = clamp(i);
-    mutate(store, d => {
+    mutate(d => {
       d.focus = next;
     });
     if (store.editing) return;
@@ -485,22 +498,21 @@ export const SessionQuestionDockExperimental: Component<{
       measure();
     });
   };
+  // The dock's size follows the window, the visual viewport and the timeline scroller it sits over.
+  const dockScroller = typeof document === "undefined" ? null : document.querySelector('[data-slot="session-timeline-scroll"] > .scroll-view__viewport');
+  useResizeObserver(() => [root ?? null, dockScroller], requestMeasure);
   useEffect(() => {
     measure();
-    makeEventListener(window, "resize", requestMeasure);
-    if (window.visualViewport) {
-      makeEventListener(window.visualViewport, "resize", requestMeasure);
-      makeEventListener(window.visualViewport, "scroll", requestMeasure);
-    }
-    const dock = root?.closest('[data-component="session-composer-dock"]');
-    const scroller = document.querySelector('[data-slot="session-timeline-scroll"] > .scroll-view__viewport');
-    createResizeObserver([dock, scroller], requestMeasure);
-    useEffect(() => {
-      return () => {
-        if (measuring !== undefined) cancelAnimationFrame(measuring);
-      };
-    }, []);
+    window.addEventListener("resize", requestMeasure);
+    window.visualViewport?.addEventListener("resize", requestMeasure);
+    window.visualViewport?.addEventListener("scroll", requestMeasure);
     focus(pickFocus());
+    return () => {
+      window.removeEventListener("resize", requestMeasure);
+      window.visualViewport?.removeEventListener("resize", requestMeasure);
+      window.visualViewport?.removeEventListener("scroll", requestMeasure);
+      if (measuring !== undefined) cancelAnimationFrame(measuring);
+    };
   }, []);
   useEffect(() => {
     const list = listRef;
@@ -516,7 +528,7 @@ export const SessionQuestionDockExperimental: Component<{
         if (size === undefined) return;
         const key = entry.target === list ? "list" : "details";
         content[key] = size;
-        if (key === "list") mutate(store, d => {
+        if (key === "list") mutate(d => {
           d.listHeight = size;
         });
       })
@@ -566,7 +578,7 @@ export const SessionQuestionDockExperimental: Component<{
     title: language.t("common.requestFailed"),
     description: err.message
   });
-  const replyMutation = useMutation(() => ({
+  const replyMutation = useMutation({
     mutationFn: (answer: FormAnswer) => serverSDK.api.session.form.reply({
       sessionID: props.request.sessionID,
       formID: props.request.id,
@@ -579,9 +591,9 @@ export const SessionQuestionDockExperimental: Component<{
       replied = true;
       questionCache.delete(cacheKey);
     },
-    onError: fail
-  }));
-  const rejectMutation = useMutation(() => ({
+    onError: fail,
+  });
+  const rejectMutation = useMutation({
     mutationFn: () => serverSDK.api.session.form.cancel({
       sessionID: props.request.sessionID,
       formID: props.request.id
@@ -593,8 +605,8 @@ export const SessionQuestionDockExperimental: Component<{
       replied = true;
       questionCache.delete(cacheKey);
     },
-    onError: fail
-  }));
+    onError: fail,
+  });
   const sending = useMemo(() => replyMutation.isPending || rejectMutation.isPending, []);
   const submitShortcut = () => IS_MAC ? "⌘⏎" : `${language.t("common.key.ctrl")}+⏎`;
   const backShortcut = () => IS_MAC ? "⌘[" : `${language.t("common.key.alt")}+←`;
@@ -617,32 +629,32 @@ export const SessionQuestionDockExperimental: Component<{
   };
   const picked = (answer: string) => store.answers[store.tab]?.includes(answer) ?? false;
   const pick = (answer: string) => {
-    mutate(store, d => {
-      d.answers = [answer];
+    mutate(d => {
+      d.answers[d.tab] = [answer];
     });
-    mutate(store, d => {
-      d.customOn = false;
+    mutate(d => {
+      d.customOn[d.tab] = false;
     });
-    mutate(store, d => {
+    mutate(d => {
       d.editing = false;
     });
   };
   const toggle = (answer: string) => {
-    mutate(store, d => {
-      d.answers = (current = []) => {
-        if (current.includes(answer)) return current.filter(item => item !== answer);
-        return [...current, answer];
-      };
+    mutate(d => {
+      const current = d.answers[d.tab] ?? [];
+      d.answers[d.tab] = current.includes(answer)
+        ? current.filter((item: string) => item !== answer)
+        : [...current, answer];
     });
   };
   const startCustom = () => {
-    mutate(store, d => {
+    mutate(d => {
       d.focus = options.length;
     });
-    mutate(store, d => {
-      d.customOn = true;
+    mutate(d => {
+      d.customOn[d.tab] = true;
     });
-    mutate(store, d => {
+    mutate(d => {
       d.editing = true;
     });
     customUpdate(input, true);
@@ -652,14 +664,16 @@ export const SessionQuestionDockExperimental: Component<{
   const customToggle = () => {
     if (sending) return;
     if (!multi || !on) return startCustom();
-    mutate(store, d => {
-      d.customOn = false;
+    mutate(d => {
+      d.customOn[d.tab] = false;
     });
     const value = input.trim();
-    if (value) mutate(store, d => {
-      d.answers = (current = []) => current.filter(item => item.trim() !== value);
-    });
-    mutate(store, d => {
+    if (value)
+      mutate(d => {
+        const current = d.answers[d.tab] ?? [];
+        d.answers[d.tab] = current.filter((item: string) => item.trim() !== value);
+      });
+    mutate(d => {
       d.editing = false;
     });
     focus(options.length);
@@ -674,8 +688,8 @@ export const SessionQuestionDockExperimental: Component<{
       return next();
     }
     if (!input.trim()) return startCustom();
-    mutate(store, d => {
-      d.customOn = true;
+    mutate(d => {
+      d.customOn[d.tab] = true;
     });
     customUpdate(input, true);
     next();
@@ -688,9 +702,9 @@ export const SessionQuestionDockExperimental: Component<{
     if (target.matches('[data-slot="question-option"]')) return "option";
     return "other";
   };
-  const nav = (event: KeyboardEvent) => {
+  const nav = (event: React.KeyboardEvent<HTMLDivElement>) => {
     if (event.defaultPrevented) return;
-    const intent = questionKey(event, {
+    const intent = questionKey(event.nativeEvent, {
       mac: IS_MAC,
       zone: zone(event.target),
       count: count
@@ -715,7 +729,7 @@ export const SessionQuestionDockExperimental: Component<{
       return;
     }
     if (store.minimized || sending) return;
-    if (intent.type === "move" || intent.type === "edge") mutate(store, d => {
+    if (intent.type === "move" || intent.type === "edge") mutate(d => {
       d.highlight = true;
     });
     if (intent.type === "number") {
@@ -727,8 +741,8 @@ export const SessionQuestionDockExperimental: Component<{
     }
     event.preventDefault();
     if (intent.type === "type") {
-      mutate(store, d => {
-        d.customOn = true;
+      mutate(d => {
+        d.customOn[d.tab] = true;
       });
       customUpdate(input + event.key, true);
       return startCustom();
@@ -746,7 +760,7 @@ export const SessionQuestionDockExperimental: Component<{
     const opt = options[optIndex];
     if (!opt) return;
     if (multi) {
-      mutate(store, d => {
+      mutate(d => {
         d.editing = false;
       });
       toggle(opt.value);
@@ -755,7 +769,7 @@ export const SessionQuestionDockExperimental: Component<{
     pick(opt.value);
   };
   const commitCustom = () => {
-    mutate(store, d => {
+    mutate(d => {
       d.editing = false;
     });
     customUpdate(input);
@@ -950,13 +964,13 @@ export const SessionQuestionDockExperimental: Component<{
     // gliding from the old one.
     ;
     (() => {
-      mutate(store, d => {
+      mutate(d => {
         d.focus = pickFocus(tab);
       });
-      mutate(store, d => {
+      mutate(d => {
         d.tab = tab;
       });
-      mutate(store, d => {
+      mutate(d => {
         d.editing = false;
       });
     })();
@@ -1027,17 +1041,17 @@ export const SessionQuestionDockExperimental: Component<{
   }]);
   const minimize = () => {
     if (sending) return;
-    mutate(store, d => {
+    mutate(d => {
       d.editing = false;
     });
-    mutate(store, d => {
+    mutate(d => {
       d.minimized = true;
     });
     fold(1);
   };
   const restore = () => {
     if (sending) return;
-    mutate(store, d => {
+    mutate(d => {
       d.minimized = false;
     });
     fold(0);
@@ -1054,7 +1068,9 @@ export const SessionQuestionDockExperimental: Component<{
     wake();
   };
   return <div data-component="session-question-dock" data-animated={questionMotion()}>
-      <DockPrompt kind="question" variant="experimental" ref={el => root = el} onKeyDown={nav} header={<>
+      <DockPrompt kind="question" variant="experimental" ref={(el) => {
+              root = el ?? undefined
+            }} onKeyDown={nav} header={<>
             <div data-slot="question-header-top">
               <div data-slot="question-header-title">
                 <bdi>
@@ -1069,38 +1085,53 @@ export const SessionQuestionDockExperimental: Component<{
                 {total > 1 && <div data-slot="question-progress">
                     {/* Without motion there is no sliding bar: the current question's dash lights instead. */}
                     {questionMotion() && <div data-slot="question-progress-track" aria-hidden="true">
-                        <span data-slot="question-progress-current" ref={el => {
-                pip = el;
-                useEffect(() => {
-                  return () => pip = undefined;
-                }, []);
-                // Dashes have their places once the row is laid out.
-                queueMicrotask(() => {
-                  bar.snap(dash(store.tab));
-                  paint();
-                });
-              }} />
+                        <span
+                          data-slot="question-progress-current"
+                          ref={(element) => {
+                            pip = element ?? undefined
+                            if (!element) return
+                            // Dashes have their places once the row is laid out.
+                            queueMicrotask(() => {
+                              bar.snap(dash(store.tab));
+                              paint();
+                            })
+                          }}
+                        />
                       </div>}
-                    {questions.map((_, i) => <button type="button" data-slot="question-progress-segment" data-active={i() === store.tab} data-answered={answered(i())} disabled={sending} onClick={() => jump(i())} aria-label={language.t("ui.tool.questions.numbered", {
-              number: i() + 1
-            })} aria-current={i() === store.tab ? "step" : undefined}>
-                        <span data-slot="question-progress-bar" aria-hidden="true" ref={el => dashes[i()] = el} />
+                    {questions.map((_, i) => <button type="button" data-slot="question-progress-segment" data-active={i === store.tab} data-answered={answered(i)} disabled={sending} onClick={() => jump(i)} aria-label={language.t("ui.tool.questions.numbered", {
+              number: i + 1
+            })} aria-current={i === store.tab ? "step" : undefined}>
+                        <span
+                          data-slot="question-progress-bar"
+                          aria-hidden="true"
+                          ref={(el) => {
+                            if (el) dashes[i] = el
+                          }}
+                        />
                       </button>)}
                   </div>}
-                <IconButton ref={(el: HTMLButtonElement) => chevron = el} icon={<Icon name="outline-chevron-down" size="normal" />} variant="ghost" size="large" disabled={sending} onClick={store.minimized ? restore : minimize} aria-label={language.t(store.minimized ? "session.question.restore" : "session.question.minimize")} />
+                <IconButton
+                  ref={(element) => {
+                    chevron = element ?? undefined
+                  }}
+                  icon={<Icon name="outline-chevron-down" size="normal" />} variant="ghost" size="large" disabled={sending} onClick={store.minimized ? restore : minimize} aria-label={language.t(store.minimized ? "session.question.restore" : "session.question.minimize")} />
               </div>
             </div>
-            <div data-slot="question-details-frame" data-scrollable={!store.minimized || undefined} ref={el => detailsFrame = el} onScroll={event => {
+            <div data-slot="question-details-frame" data-scrollable={!store.minimized || undefined} ref={(el) => {
+              detailsFrame = el ?? undefined
+            }} onScroll={event => {
         scroll.details = event.currentTarget.scrollTop;
         if (!detailsFrame) return;
         const shown = Math.min(boxes.details.value, detailsCap());
         mask(detailsFrame, scroll.details, Math.max(content.details, ghost?.details ?? 0) - scroll.details - shown, shown, !!(into || ghost));
       }}>
-              <div data-slot="question-details" ref={el => detailsRef = el}>
+              <div data-slot="question-details" ref={(el) => {
+              detailsRef = el ?? undefined
+            }}>
                 <div data-slot="question-text" style={{
             display: store.minimized ? "-webkit-box" : undefined,
-            "-webkit-line-clamp": store.minimized ? "2" : undefined,
-            "-webkit-box-orient": store.minimized ? "vertical" : undefined,
+            WebkitLineClamp: store.minimized ? "2" : undefined,
+            WebkitBoxOrient: store.minimized ? "vertical" : undefined,
             overflow: store.minimized ? "hidden" : undefined
           }}>
                   <bdi>
@@ -1116,7 +1147,9 @@ export const SessionQuestionDockExperimental: Component<{
             <div data-slot="question-footer-actions">
               {!store.minimized && multi && <div data-slot="question-footer-hint">{language.t("ui.question.multiHint")}</div>}
               {/* Back stays in place while hidden, so it can come and go without moving anything. */}
-              <div data-slot="question-footer-back" data-shown={store.tab > 0} inert={store.tab === 0} ref={el => backBox = el}>
+              <div data-slot="question-footer-back" data-shown={store.tab > 0} inert={store.tab === 0} ref={(el) => {
+              backBox = el ?? undefined
+            }}>
                 <Tooltip placement="top" value={<>
                       {language.t("ui.common.back")}
                       <span style={{
@@ -1140,9 +1173,13 @@ export const SessionQuestionDockExperimental: Component<{
                     </span>
                   </>}>
                 <div data-slot="question-advance">
-                  <div data-slot="question-advance-face" data-active={!last} inert={last} ref={el => nextFace = el}>
+                  <div data-slot="question-advance-face" data-active={!last} inert={last} ref={(el) => {
+              nextFace = el ?? undefined
+            }}>
                     <Button variant="neutral" size="large" disabled={sending} onClick={next} aria-keyshortcuts="Meta+Enter Control+Enter">
-                      <span data-slot="question-advance-label" ref={el => nextLabel = el}>
+                      <span data-slot="question-advance-label" ref={(el) => {
+              nextLabel = el ?? undefined
+            }}>
                         {language.t("ui.common.next")}
                         <span data-slot="question-submit-shortcut" aria-hidden="true">
                           {submitShortcut()}
@@ -1150,9 +1187,13 @@ export const SessionQuestionDockExperimental: Component<{
                       </span>
                     </Button>
                   </div>
-                  <div data-slot="question-advance-face" data-active={last} inert={!last} ref={el => submitFace = el}>
+                  <div data-slot="question-advance-face" data-active={last} inert={!last} ref={(el) => {
+              submitFace = el ?? undefined
+            }}>
                     <Button variant="submit" size="large" disabled={sending} onClick={next} aria-keyshortcuts="Meta+Enter Control+Enter">
-                      <span data-slot="question-advance-label" ref={el => submitLabel = el}>
+                      <span data-slot="question-advance-label" ref={(el) => {
+              submitLabel = el ?? undefined
+            }}>
                         {language.t("ui.common.submit")}
                         <span data-slot="question-submit-shortcut" aria-hidden="true">
                           {submitShortcut()}
@@ -1164,7 +1205,9 @@ export const SessionQuestionDockExperimental: Component<{
               </Tooltip>
             </div>
           </>}>
-        <div ref={el => optionsRef = el} data-slot="question-options" data-scrollable role={multi ? "group" : "radiogroup"} aria-label={question?.question} inert={store.minimized} aria-hidden={store.minimized ? "true" : undefined} onScroll={event => {
+        <div ref={(el) => {
+              optionsRef = el ?? undefined
+            }} data-slot="question-options" data-scrollable role={multi ? "group" : "radiogroup"} aria-label={question?.question} inert={store.minimized} aria-hidden={store.minimized ? "true" : undefined} onScroll={event => {
         scroll.top = event.currentTarget.scrollTop;
         pin();
         feathers();
@@ -1175,43 +1218,60 @@ export const SessionQuestionDockExperimental: Component<{
         const where = zone(event.target);
         if (where === "option" || where === "custom") event.preventDefault();
       }}>
-          <div data-slot="question-options-track" ref={el => optionsTrack = el}>
-            <div data-slot="question-options-list" ref={el => listRef = el} onPointerDown={() => mutate(store, d => {
+          <div data-slot="question-options-track" ref={(el) => {
+              optionsTrack = el ?? undefined
+            }}>
+            <div data-slot="question-options-list" ref={(el) => {
+              listRef = el ?? undefined
+            }} onPointerDown={() => mutate(d => {
             d.highlight = false;
           })}>
-              <span data-slot="question-highlight" data-shown={store.highlight} ref={el => highlightRef = el} aria-hidden="true" />
-              {options.map((opt, i) => <Option multi={multi} picked={picked(opt.value)} label={opt.label} description={opt.description} shortcut={i() < 9 ? String(i() + 1) : undefined} disabled={sending} tabbable={store.focus === i()} ref={el => optsRef[i()] = el} onFocus={() => mutate(store, d => {
-              d.focus = i();
-            })} onClick={() => selectOption(i())} />)}
+              <span data-slot="question-highlight" data-shown={store.highlight} ref={(el) => {
+              highlightRef = el ?? undefined
+            }} aria-hidden="true" />
+              {options.map((opt, i) => <Option multi={multi} picked={picked(opt.value)} label={opt.label} description={opt.description} shortcut={i < 9 ? String(i + 1) : undefined} disabled={sending} tabbable={store.focus === i} ref={(el) => {
+              optsRef[i] = el ?? undefined
+            }} onFocus={() => mutate(d => {
+              d.focus = i;
+            })} onClick={() => selectOption(i)} />)}
 
-              <div ref={el => customRow = el} data-slot="question-option" data-custom="true" data-picked={on} data-editing={store.editing} data-disabled={sending} onClick={event => {
+              <div ref={(el) => {
+              customRow = el ?? undefined
+            }} data-slot="question-option" data-custom="true" data-picked={on} data-editing={store.editing} data-disabled={sending} onClick={event => {
               if (event.target !== event.currentTarget || sending) return;
               startCustom();
             }}>
-                <button type="button" ref={customRef} data-slot="question-custom-toggle" role={multi ? "checkbox" : "radio"} aria-checked={on} aria-label={customLabel()} aria-keyshortcuts={count <= 9 ? String(count) : undefined} tabIndex={store.focus === options.length ? 0 : -1} disabled={sending} onFocus={() => mutate(store, d => {
+                <button
+                  type="button"
+                  ref={(el) => {
+                    if (el) customRef = el
+                  }}
+                  data-slot="question-custom-toggle" role={multi ? "checkbox" : "radio"} aria-checked={on} aria-label={customLabel()} aria-keyshortcuts={count <= 9 ? String(count) : undefined} tabIndex={store.focus === options.length ? 0 : -1} disabled={sending} onFocus={() => mutate(d => {
                 d.focus = options.length;
               })} onClick={customToggle}>
                   <Mark multi={multi} picked={on} shortcut={count <= 9 ? String(count) : undefined} />
                 </button>
-                <TextInput ref={el => customInput = el} className="question-custom-field" dir="auto" aria-label={customLabel()} placeholder={customLabel()} value={input} disabled={sending} onFocus={() => {
-                mutate(store, d => {
+                <TextInput ref={(el) => {
+              customInput = el ?? undefined
+            }} className="question-custom-field" dir="auto" aria-label={customLabel()} placeholder={customLabel()} value={input} disabled={sending} onFocus={() => {
+                mutate(d => {
                   d.focus = options.length;
                 });
-                mutate(store, d => {
+                mutate(d => {
                   d.editing = true;
                 });
               }} onClick={() => {
-                mutate(store, d => {
-                  d.customOn = true;
+                mutate(d => {
+                  d.customOn[d.tab] = true;
                 });
                 customUpdate(input, true);
-              }} onBlur={() => mutate(store, d => {
+              }} onBlur={() => mutate(d => {
                 d.editing = false;
               })} onKeyDown={e => {
-                if (e.isComposing || e.keyCode === 229) return;
+                if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                 if (e.key === "Escape") {
                   e.preventDefault();
-                  mutate(store, d => {
+                  mutate(d => {
                     d.editing = false;
                   });
                   focus(options.length);
@@ -1222,8 +1282,8 @@ export const SessionQuestionDockExperimental: Component<{
                 e.preventDefault();
                 if (!e.repeat) next();
               }} onInput={e => {
-                mutate(store, d => {
-                  d.customOn = true;
+                mutate(d => {
+                  d.customOn[d.tab] = true;
                 });
                 customUpdate(e.currentTarget.value, true);
               }} />

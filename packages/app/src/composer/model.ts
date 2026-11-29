@@ -3,7 +3,7 @@ import { ImagePreview } from "@aicraft/ui/image-preview"
 import { useDialog } from "@aicraft/ui/context/dialog"
 import type { ReferenceInfo } from "@aicraft/client/promise"
 import type { Links, MountedSession } from "@aicraft/aix/gui"
-import { useEffect, useMemo } from "react"
+import { createElement, useEffect, useMemo, useState } from "react"
 import { Predicate } from "effect"
 import type { ComposerSuggestion } from "./types"
 import { createComposerEditor, createComposerEditorState, type ComposerEditorModel } from "./editor/interaction"
@@ -32,7 +32,7 @@ import { isAttachment } from "./prompt-parts"
 import { isCommentItem } from "./state"
 import type { PromptHistoryComment } from "./history/entry"
 import { createComposerHistory } from "./history/store"
-import { createComposerSubmit } from "./submit"
+import { useComposerSubmit } from "./submit"
 import { composerSubmitView } from "./machine"
 import { useAttachmentDestination } from "./attachments/destination"
 import { parseClientSlashCommand } from "./client-slash-command"
@@ -73,12 +73,14 @@ export function createComposerModel(
   const tabs = useTabs()
   const prompt = adapter.state
   // Editor actions write the captured store directly, rather than going through the context methods.
-  useEffect(
-    on(
-      () => prompt.context.items(),
-      (items) => prompt.quoteSource.retain(items.map((item) => item.key)),
-    ),
-  )
+  // Quote sources follow the context items they belong to.
+  const contextKeys = prompt.context
+    .items()
+    .map((item) => item.key)
+    .join("\u0000")
+  useEffect(() => {
+    prompt.quoteSource.retain(contextKeys ? contextKeys.split("\u0000") : [])
+  }, [contextKeys, prompt.quoteSource])
   let editor: HTMLDivElement | undefined
   // A path attachment's image is read through the server, which can see both local and uploaded paths.
   const pathImages = new Map<string, Promise<string | undefined>>()
@@ -89,38 +91,28 @@ export function createComposerModel(
       pathImages.forEach((url) => void url.then((value) => value && URL.revokeObjectURL(value)))
     }
   }, [])
-  const interaction = createComposerEditorState(prompt.mode.current())
-  useEffect(
-    on(
-      () => (adapter.ready() ? prompt.mode.current() : undefined),
-      (mode) => {
-        if (!mode) return
-        // Project external draft changes without another mode write clearing restored retry metadata.
-        interaction[1](
-          mode === "shell"
-            ? {
-                mode,
-                popover: {
-                  type: "closed",
-                },
-              }
-            : {
-                mode,
-              },
-        )
-      },
-    ),
-  )
-  const mode = () => interaction[0].mode
+  const [interaction, setInteraction] = useState(() => createComposerEditorState(prompt.mode.current()))
+  const ready = adapter.ready()
+  const promptMode = prompt.mode.current()
+  useEffect(() => {
+    if (!ready) return
+    // Project external draft changes without another mode write clearing restored retry metadata.
+    setInteraction({
+      ...interaction,
+      mode: promptMode,
+      ...(promptMode === "shell" ? { popover: { type: "closed" as const } } : {}),
+    })
+  }, [ready, promptMode])
+  const mode = interaction.mode
   const history = createComposerHistory({
     directory: sdk().directory,
     sessionID: options?.sessionID,
   })
   const recent = useMemo(() => {
-    const all = plugins.files.opened()
+    const all = plugins.files.opened
     const active = plugins.files.active()
-    return active ? [active, ...all.filter((path) => path !== active)] : all
-  }, [])
+    return active ? [active, ...all.filter((path: string) => path !== active)] : all
+  }, [plugins.files.opened])
   const attachments = useMemo(() => prompt.current().filter(isAttachment), [])
 
   // The debug replay flag lives on the Session's metadata, so the control reads the same durable state the
@@ -130,7 +122,7 @@ export function createComposerModel(
     return Session.replayReasoning(data.session.get(adapter.session().id)?.metadata)
   }, [])
   const commentCount = useMemo(() => {
-    if (mode() === "shell") return 0
+    if (mode === "shell") return 0
     return prompt.context.items().filter(isCommentItem).length
   }, [])
   const blank = useMemo(() => {
@@ -142,7 +134,7 @@ export function createComposerModel(
   }, [attachments, commentCount])
   const stopping = useMemo(() => adapter.working() && blank, [blank])
   const placeholder = () => {
-    if (mode() === "shell")
+    if (mode === "shell")
       return language.t("prompt.placeholder.shell", {
         example: "git status",
       })
@@ -248,11 +240,12 @@ export function createComposerModel(
     [],
   )
   let sessionSearch: string | undefined
-  const [sessionSearched, setSessionSearched] = createSignal<string>()
+  const [sessionSearched, setSessionSearched] = useState<string | undefined>(undefined)
   const sessions = createServerSessionEntries({
     server: server.key,
     known: createKnownServerSessions(() => server.ctx),
-    projects: server.ctx.projects.list,
+    // The entry loader still reads its projects as an accessor.
+    projects: () => server.ctx.projects.list,
     load: async (search, signal) => {
       const page = await serverSDK.api.session.list(
         {
@@ -375,9 +368,9 @@ export function createComposerModel(
     [slashCommands],
   )
   const variants = useMemo(() => ["default", ...adapter.controls().model.selection.variant.list()], [])
-  const submission = createComposerSubmit({
+  const submission = useComposerSubmit({
     adapter,
-    mode,
+    mode: () => mode,
     commands: () =>
       data.location.command.list({
         directory: sdk().directory,
@@ -439,10 +432,10 @@ export function createComposerModel(
       }
     },
   })
-  const submitView = useMemo(() => composerSubmitView(submission.state()), [])
+  const submitView = useMemo(() => composerSubmitView(submission.state), [submission.state])
   const controller = createComposerEditor({
     store: prompt.store,
-    state: interaction,
+    state: [interaction, setInteraction],
     history: {
       entries: (mode) =>
         history.entries(mode).map((entry) => ({
@@ -454,10 +447,10 @@ export function createComposerModel(
       // SAFETY: `entries` stores each entry's comments as its metadata, and the editor restores only metadata it read there.
       restore: (metadata) => restoreHistoryComments(metadata as PromptHistoryComment[]),
     },
-    commands,
-    context,
+    commands: () => commands,
+    context: () => context,
     searchSessions: (query) => {
-      if (interaction[0].popover.type !== "context") {
+      if (interaction.popover.type !== "context") {
         // Closing aborts the search, so reopening on the same query must fetch again.
         sessionSearch = undefined
         return []
@@ -551,13 +544,7 @@ export function createComposerModel(
     openAttachment(attachment, origin) {
       void controller.previewAttachment(attachment).then((src) => {
         if (src)
-          dialog.show(() =>
-            createComponent(ImagePreview, {
-              src,
-              alt: attachment.filename,
-              origin,
-            }),
-          )
+          dialog.show(() => createElement(ImagePreview, { src, alt: attachment.filename, origin }))
       })
     },
     readImage(path) {

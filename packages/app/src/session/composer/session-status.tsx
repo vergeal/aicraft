@@ -48,9 +48,9 @@ export function SessionComposerStatus(props: { session: SessionModel }) {
       }),
     [],
   )
-  const messages = () => props.session.history.messages()
+  const messages = () => props.session.history.messages
   const summary = useMemo((): Summary | undefined => {
-    const stats = props.session.data.info()?.stats
+    const stats = props.session.data.info?.stats
     if (!stats || (stats.turns === 0 && stats.steps === 0)) return
     return {
       turns: stats.turns,
@@ -61,7 +61,7 @@ export function SessionComposerStatus(props: { session: SessionModel }) {
     }
   }, [])
   const usage = useMemo(() => {
-    const tokens = props.session.data.info()?.tokens
+    const tokens = props.session.data.info?.tokens
     if (!tokens) return
     const total = TokenUsage.total(tokens)
     if (total <= 0) return
@@ -76,7 +76,7 @@ export function SessionComposerStatus(props: { session: SessionModel }) {
     }
   }, [])
   const context = useMemo(() => {
-    const info = props.session.data.info()
+    const info = props.session.data.info
     const stats = info?.stats
     if (!info || !stats || stats.contextTokens === 0) return
     const model = info.model

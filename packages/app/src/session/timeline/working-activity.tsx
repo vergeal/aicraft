@@ -3,7 +3,7 @@ import { clsx } from "clsx"
 import { Icon } from "@aicraft/ui/icon"
 import type { IconName } from "@aicraft/ui/icons/catalog"
 import { TextShimmer } from "@aicraft/ui/text-shimmer"
-import { useEffect } from "react"
+import { useEffect, useState, useSyncExternalStore } from "react"
 import { useLanguage } from "@/runtime/i18n/language"
 import { formatWorkingDuration, type WorkingStep } from "./working-step"
 const stepIcons: Record<WorkingStep["kind"], IconName> = {
@@ -22,16 +22,29 @@ const stepIcons: Record<WorkingStep["kind"], IconName> = {
 
 // The activity feed shares one disclosure state, so an expanded step stays expanded while the turn
 // streams and clicking any expandable step opens or closes all of them at once.
-const [activityExpanded, setActivityExpanded] = createSignal(false)
+let activityExpanded = false
+const activityListeners = new Set<() => void>()
+const setActivityExpanded = (update: (value: boolean) => boolean) => {
+  const next = update(activityExpanded)
+  if (next === activityExpanded) return
+  activityExpanded = next
+  for (const listener of activityListeners) listener()
+}
+const subscribeActivity = (listener: () => void) => {
+  activityListeners.add(listener)
+  return () => activityListeners.delete(listener)
+}
+// The shared disclosure state, as the value a render reads.
+function useActivityExpanded() {
+  return useSyncExternalStore(subscribeActivity, () => activityExpanded, () => false)
+}
 export function SessionWorkingHeader(props: { started: number }) {
   const language = useLanguage()
-  const [now, setNow] = createSignal(Date.now())
+  const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     setNow(Date.now())
     const timer = window.setInterval(() => setNow(Date.now()), 1000)
-    useEffect(() => {
-      return () => window.clearInterval(timer)
-    }, [])
+    return () => window.clearInterval(timer)
   }, [])
   const elapsed = () => Math.max(0, now - props.started)
   const showDuration = () => elapsed() >= 1000
@@ -192,6 +205,7 @@ function WorkingStepText(props: { step: WorkingStep; onOpenFile: (path: string) 
         return props.step.label ?? "tool"
     }
   }
+  const expanded = useActivityExpanded()
   const expandable = () => !!props.step.detail && (props.step.kind === "command" || props.step.kind === "thinking")
   const content = () => (props.step.running ? <TextShimmer text={label()} active /> : <span>{label()}</span>)
   return (
@@ -201,7 +215,7 @@ function WorkingStepText(props: { step: WorkingStep; onOpenFile: (path: string) 
           <button
             type="button"
             data-slot="session-working-activity-label"
-            aria-expanded={activityExpanded}
+            aria-expanded={expanded}
             className="min-w-0 rounded text-start hover:text-v2-text-text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-v2-border-border-focus"
             onClick={() => setActivityExpanded((value) => !value)}
           >
@@ -232,7 +246,7 @@ function WorkingStepText(props: { step: WorkingStep; onOpenFile: (path: string) 
           <button
             type="button"
             data-slot="session-working-activity-toggle"
-            aria-expanded={activityExpanded}
+            aria-expanded={expanded}
             aria-label={props.step.detail}
             className="shrink-0 rounded p-0.5 text-v2-icon-icon-muted hover:text-v2-text-text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-v2-border-border-focus"
             onClick={() => setActivityExpanded((value) => !value)}
@@ -240,15 +254,14 @@ function WorkingStepText(props: { step: WorkingStep; onOpenFile: (path: string) 
             <Icon
               name="chevron-down"
               size="small"
-              className="transition-transform"
-              className={clsx({
-                "-rotate-90 rtl:rotate-90": !activityExpanded,
+              className={clsx("transition-transform", {
+                "-rotate-90 rtl:rotate-90": !expanded,
               })}
             />
           </button>
         )}
       </span>
-      {activityExpanded &&
+      {expanded &&
         expandable() &&
         (props.step.kind === "command" ? (
           <code

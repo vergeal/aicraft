@@ -1,8 +1,10 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx";
-import { useEffect, useMemo } from "react";
-import { Component } from "@aicraft/ui/react";
-import { createStore } from "@aicraft/ui/react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useResizeObserver } from "@aicraft/ui/react";
+import type { Component } from "@aicraft/ui/react";
+import { applyRecipe } from "./store-recipe";
+
 import { useMutation } from "@tanstack/react-query";
 import { Button } from "@aicraft/ui/button";
 import { IconButton } from "@aicraft/ui/icon-button";
@@ -64,7 +66,7 @@ function Option(props: {
     if (event.detail > 0 && (moved || event.shiftKey) && !(event.target instanceof Element && event.target.closest('[data-slot="question-option-check"]')) && selection && !selection.isCollapsed && selection.getRangeAt(0).intersectsNode(event.currentTarget)) return;
     props.onClick();
   }} onKeyDown={event => {
-    if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.defaultPrevented || event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
     if (event.key !== " " && event.key !== "Enter") return;
     event.preventDefault();
     if (event.key === " " && event.repeat) return;
@@ -85,7 +87,7 @@ function Option(props: {
 export const SessionQuestionDockClassic: Component<{
   request: FormInfo;
   onSubmit: () => void;
-}> = props => {
+}> = (props) => {
   const serverSDK = useServerSDK();
   const language = useLanguage();
   const command = useCommand();
@@ -99,7 +101,18 @@ export const SessionQuestionDockClassic: Component<{
   })), []);
   const total = useMemo(() => questions.length, [questions]);
   const cached = questionCache.get(cacheKey);
-  const store = createStore({
+  const [store, setStore] = useState<{
+    tab: number
+    answers: string[][]
+    custom: string[]
+    customOn: boolean[]
+    editing: boolean
+    keyboard: boolean
+    reducedMotion: boolean
+    focus: number
+    minimized: boolean
+    optionsHeight: number
+  }>({
     tab: cached?.tab ?? 0,
     answers: cached?.answers ?? [],
     custom: cached?.custom ?? [],
@@ -109,10 +122,15 @@ export const SessionQuestionDockClassic: Component<{
     reducedMotion: prefersReducedMotion(),
     focus: 0,
     minimized: false,
-    optionsHeight: 180
+    optionsHeight: 180,
   });
+  // Solid's store accepted a recipe that rewrites a field in place, including the function form
+  // `d.x = (current) => next`. React state is replaced instead, so the recipe runs against a copy and a
+  // field assigned a function receives the previous value, as the store did.
+  const mutate = (recipe: (draft: typeof store) => void) =>
+    setStore((current) => applyRecipe(current, recipe));
   useEffect(() => {
-    return observeReducedMotion(() => mutate(store, d => {
+    return observeReducedMotion(() => mutate(d => {
       d.reducedMotion = prefersReducedMotion();
     }));
   }, []);
@@ -140,7 +158,7 @@ export const SessionQuestionDockClassic: Component<{
   }, [total]);
   const customLabel = () => language.t("ui.question.custom.answerPlaceholder");
   const last = useMemo(() => store.tab >= total - 1, [total]);
-  const collapse = useSpring(() => store.minimized ? 1 : 0, {
+  const collapse = useSpring(() => (store.minimized ? 1 : 0), {
     visualDuration: 0.3,
     bounce: 0
   }, () => store.reducedMotion || store.keyboard ? store.minimized : undefined);
@@ -149,23 +167,22 @@ export const SessionQuestionDockClassic: Component<{
   const customUpdate = (value: string, selected: boolean = on) => {
     const prev = input.trim();
     const next = value.trim();
-    mutate(store, d => {
-      d.custom = value;
+    mutate(d => {
+      d.custom[d.tab] = value;
     });
     if (!selected) return;
     if (multi) {
-      mutate(store, d => {
-        d.answers = (current = []) => {
-          const removed = prev ? current.filter(item => item.trim() !== prev) : current;
-          if (!next) return removed;
-          if (removed.some(item => item.trim() === next)) return removed;
-          return [...removed, next];
-        };
+      mutate(d => {
+        const current = d.answers[d.tab] ?? [];
+        const removed = prev ? current.filter((item: string) => item.trim() !== prev) : current;
+        if (!next) return void (d.answers[d.tab] = removed);
+        if (removed.some((item: string) => item.trim() === next)) return void (d.answers[d.tab] = removed);
+        d.answers[d.tab] = [...removed, next];
       });
       return;
     }
-    mutate(store, d => {
-      d.answers = next ? [next] : [];
+    mutate(d => {
+      d.answers[d.tab] = next ? [next] : [];
     });
   };
   const measure = () => {
@@ -193,7 +210,7 @@ export const SessionQuestionDockClassic: Component<{
   };
   const focus = (i: number) => {
     const next = clamp(i);
-    mutate(store, d => {
+    mutate(d => {
       d.focus = next;
     });
     if (store.editing) return;
@@ -219,30 +236,25 @@ export const SessionQuestionDockClassic: Component<{
       });
     };
     measure();
-    makeEventListener(window, "resize", update);
-    if (window.visualViewport) {
-      makeEventListener(window.visualViewport, "resize", update);
-      makeEventListener(window.visualViewport, "scroll", update);
-    }
-    const dock = root?.closest('[data-component="session-composer-dock"]');
-    const scroller = document.querySelector('[data-slot="session-timeline-scroll"] > .scroll-view__viewport');
-    createResizeObserver([dock, scroller], update);
-    useEffect(() => {
-      return () => {
-        if (raf !== undefined) cancelAnimationFrame(raf);
-      };
-    }, []);
+    window.addEventListener("resize", update);
+    window.visualViewport?.addEventListener("resize", update);
+    window.visualViewport?.addEventListener("scroll", update);
+    return () => {
+      window.removeEventListener("resize", update);
+      window.visualViewport?.removeEventListener("resize", update);
+      window.visualViewport?.removeEventListener("scroll", update);
+      if (raf !== undefined) cancelAnimationFrame(raf);
+    };
     focus(pickFocus());
   }, []);
-  useEffect(() => {
-    const el = optionsRef;
-    if (!el) return;
-    const update = () => mutate(store, d => {
-      d.optionsHeight = height => Math.max(height, el.scrollHeight);
+  const optionsElement = optionsRef ?? null;
+  useResizeObserver(() => [optionsElement], () => {
+    if (!optionsElement) return;
+    const height = optionsElement.scrollHeight;
+    mutate(d => {
+      d.optionsHeight = Math.max(d.optionsHeight, height);
     });
-    update();
-    createResizeObserver(el, update);
-  }, []);
+  });
   useEffect(() => {
     return () => {
       if (focusFrame !== undefined) cancelAnimationFrame(focusFrame);
@@ -259,7 +271,7 @@ export const SessionQuestionDockClassic: Component<{
     title: language.t("common.requestFailed"),
     description: err.message
   });
-  const replyMutation = useMutation(() => ({
+  const replyMutation = useMutation({
     mutationFn: (answer: FormAnswer) => serverSDK.api.session.form.reply({
       sessionID: props.request.sessionID,
       formID: props.request.id,
@@ -273,8 +285,8 @@ export const SessionQuestionDockClassic: Component<{
       questionCache.delete(cacheKey);
     },
     onError: fail
-  }));
-  const rejectMutation = useMutation(() => ({
+  });
+  const rejectMutation = useMutation({
     mutationFn: () => serverSDK.api.session.form.cancel({
       sessionID: props.request.sessionID,
       formID: props.request.id
@@ -287,7 +299,7 @@ export const SessionQuestionDockClassic: Component<{
       questionCache.delete(cacheKey);
     },
     onError: fail
-  }));
+  });
   const sending = useMemo(() => replyMutation.isPending || rejectMutation.isPending, []);
   const submitShortcut = () => IS_MAC ? "⌘⏎" : `${language.t("common.key.ctrl")}+⏎`;
   const backShortcut = () => IS_MAC ? "⌘[" : `${language.t("common.key.alt")}+←`;
@@ -310,34 +322,34 @@ export const SessionQuestionDockClassic: Component<{
   };
   const picked = (answer: string) => store.answers[store.tab]?.includes(answer) ?? false;
   const pick = (answer: string) => {
-    mutate(store, d => {
-      d.answers = [answer];
+    mutate(d => {
+      d.answers[d.tab] = [answer];
     });
-    mutate(store, d => {
-      d.customOn = false;
+    mutate(d => {
+      d.customOn[d.tab] = false;
     });
-    mutate(store, d => {
+    mutate(d => {
       d.editing = false;
     });
   };
   const toggle = (answer: string) => {
-    mutate(store, d => {
-      d.answers = (current = []) => {
-        if (current.includes(answer)) return current.filter(item => item !== answer);
-        return [...current, answer];
-      };
+    mutate(d => {
+      const current = d.answers[d.tab] ?? [];
+      d.answers[d.tab] = current.includes(answer)
+        ? current.filter((item: string) => item !== answer)
+        : [...current, answer];
     });
   };
   const customToggle = () => {
     if (sending) return;
-    mutate(store, d => {
+    mutate(d => {
       d.focus = options.length;
     });
     if (!multi) {
-      mutate(store, d => {
-        d.customOn = true;
+      mutate(d => {
+        d.customOn[d.tab] = true;
       });
-      mutate(store, d => {
+      mutate(d => {
         d.editing = true;
       });
       customUpdate(input, true);
@@ -345,11 +357,11 @@ export const SessionQuestionDockClassic: Component<{
       return;
     }
     const next = !on;
-    mutate(store, d => {
-      d.customOn = next;
+    mutate(d => {
+      d.customOn[d.tab] = next;
     });
     if (next) {
-      mutate(store, d => {
+      mutate(d => {
         d.editing = true;
       });
       customUpdate(input, true);
@@ -357,10 +369,12 @@ export const SessionQuestionDockClassic: Component<{
       return;
     }
     const value = input.trim();
-    if (value) mutate(store, d => {
-      d.answers = (current = []) => current.filter(item => item.trim() !== value);
-    });
-    mutate(store, d => {
+    if (value)
+      mutate(d => {
+        const current = d.answers[d.tab] ?? [];
+        d.answers[d.tab] = current.filter((item: string) => item.trim() !== value);
+      });
+    mutate(d => {
       d.editing = false;
     });
     focus(options.length);
@@ -431,7 +445,7 @@ export const SessionQuestionDockClassic: Component<{
     const opt = options[optIndex];
     if (!opt) return;
     if (multi) {
-      mutate(store, d => {
+      mutate(d => {
         d.editing = false;
       });
       toggle(opt.value);
@@ -440,7 +454,7 @@ export const SessionQuestionDockClassic: Component<{
     pick(opt.value);
   };
   const commitCustom = () => {
-    mutate(store, d => {
+    mutate(d => {
       d.editing = false;
     });
     customUpdate(input);
@@ -461,17 +475,17 @@ export const SessionQuestionDockClassic: Component<{
   };
   const jump = (tab: number) => {
     if (sending || tab === store.tab) return;
-    mutate(store, d => {
+    mutate(d => {
       d.tab = tab;
     });
-    mutate(store, d => {
+    mutate(d => {
       d.editing = false;
     });
     if (detailsRef) detailsRef.scrollTop = 0;
     if (optionsRef) {
       optionsRef.scrollTop = 0;
-      mutate(store, d => {
-        d.optionsHeight = optionsRef.scrollHeight;
+      mutate(d => {
+        d.optionsHeight = optionsRef!.scrollHeight;
       });
     }
     if (!store.minimized) focus(pickFocus(tab));
@@ -488,38 +502,41 @@ export const SessionQuestionDockClassic: Component<{
   }]);
   const minimize = () => {
     if (sending) return;
-    if (optionsRef) mutate(store, d => {
-      d.optionsHeight = optionsRef.offsetHeight;
-    });
-    mutate(store, d => {
+    if (optionsRef)
+      mutate(d => {
+        d.optionsHeight = optionsRef!.offsetHeight;
+      });
+    mutate(d => {
       d.editing = false;
     });
-    mutate(store, d => {
+    mutate(d => {
       d.minimized = true;
     });
   };
   const restore = () => {
     if (sending) return;
-    mutate(store, d => {
+    mutate(d => {
       d.minimized = false;
     });
     focus(pickFocus());
   };
-  return <div data-component="session-question-dock" data-keyboard={store.keyboard} onPointerDown={() => mutate(store, d => {
+  return <div data-component="session-question-dock" data-keyboard={store.keyboard} onPointerDown={() => mutate(d => {
     d.keyboard = false;
-  })} onKeyDown={() => mutate(store, d => {
+  })} onKeyDown={() => mutate(d => {
     d.keyboard = true;
   })}>
-      <DockPrompt kind="question" ref={el => root = el} onKeyDown={nav} header={<>
+      <DockPrompt kind="question" ref={(el) => {
+                root = el ?? undefined
+              }} onKeyDown={nav} header={<>
             <div data-slot="question-header-top">
               <div data-slot="question-header-title">
                 <bdi>{summary}</bdi>
               </div>
               <div data-slot="question-header-actions">
                 {total > 1 && <div data-slot="question-progress">
-                    {questions.map((_, i) => <button type="button" data-slot="question-progress-segment" data-active={i() === store.tab} data-answered={answered(i())} disabled={sending} onClick={() => jump(i())} aria-label={language.t("ui.tool.questions.numbered", {
-              number: i() + 1
-            })} aria-current={i() === store.tab ? "step" : undefined}>
+                    {questions.map((_, i) => <button type="button" data-slot="question-progress-segment" data-active={i === store.tab} data-answered={answered(i)} disabled={sending} onClick={() => jump(i)} aria-label={language.t("ui.tool.questions.numbered", {
+              number: i + 1
+            })} aria-current={i === store.tab ? "step" : undefined}>
                         <span data-slot="question-progress-bar" aria-hidden="true" />
                       </button>)}
                   </div>}
@@ -528,13 +545,20 @@ export const SessionQuestionDockClassic: Component<{
           }} onClick={store.minimized ? restore : minimize} aria-label={language.t(store.minimized ? "session.question.restore" : "session.question.minimize")} />
               </div>
             </div>
-            <div data-slot="question-details" data-scrollable={!store.minimized || undefined} ref={el => detailsRef = el}>
-              <div data-slot="question-text" style={{
-          display: store.minimized ? "-webkit-box" : undefined,
-          "-webkit-line-clamp": store.minimized ? "2" : undefined,
-          "-webkit-box-orient": store.minimized ? "vertical" : undefined,
-          overflow: store.minimized ? "hidden" : undefined
-        }}>
+            <div data-slot="question-details" data-scrollable={!store.minimized || undefined} ref={(el) => {
+                detailsRef = el ?? undefined
+              }}>
+              <div
+                data-slot="question-text"
+                style={
+                  {
+                    display: store.minimized ? "-webkit-box" : undefined,
+                    WebkitLineClamp: store.minimized ? "2" : undefined,
+                    WebkitBoxOrient: store.minimized ? "vertical" : undefined,
+                    overflow: store.minimized ? "hidden" : undefined,
+                  } as CSSProperties
+                }
+              >
                 <bdi>
                   <LinkedText text={question?.question ?? ""} />
                 </bdi>
@@ -581,57 +605,66 @@ export const SessionQuestionDockClassic: Component<{
               </Tooltip>
             </div>
           </>}>
-        <div ref={el => optionsRef = el} data-slot="question-options" data-scrollable role={multi ? "group" : "radiogroup"} aria-label={question?.question} inert={store.minimized} aria-hidden={store.minimized || optionsOff ? "true" : undefined} className={clsx({
+        <div ref={(el) => {
+                optionsRef = el ?? undefined
+              }} data-slot="question-options" data-scrollable role={multi ? "group" : "radiogroup"} aria-label={question?.question} inert={store.minimized} aria-hidden={store.minimized || optionsOff ? "true" : undefined} className={clsx({
         "pointer-events-none": hidden > 0.1
       })} style={{
-        "max-height": hidden > 0 ? `${Math.max(0, store.optionsHeight * (1 - hidden))}px` : undefined,
+        maxHeight: hidden > 0 ? `${Math.max(0, store.optionsHeight * (1 - hidden))}px` : undefined,
         opacity: `${Math.max(0, Math.min(1, 1 - hidden))}`,
         visibility: optionsOff ? "hidden" : "visible"
       }}>
-          {options.map((opt, i) => <Option multi={multi} picked={picked(opt.value)} label={opt.label} description={opt.description} number={i() + 1} disabled={sending} ref={el => optsRef[i()] = el} onFocus={() => mutate(store, d => {
-          d.focus = i();
-        })} onClick={() => selectOption(i())} />)}
+          {options.map((opt, i) => <Option multi={multi} picked={picked(opt.value)} label={opt.label} description={opt.description} number={i + 1} disabled={sending} ref={el => optsRef[i] = el} onFocus={() => mutate(d => {
+          d.focus = i;
+        })} onClick={() => selectOption(i)} />)}
 
           <div data-slot="question-option" data-custom="true" data-picked={on} data-editing={store.editing} data-disabled={sending} onClick={event => {
           if (event.target !== event.currentTarget || sending) return;
-          mutate(store, d => {
+          mutate(d => {
             d.focus = options.length;
           });
-          mutate(store, d => {
-            d.customOn = true;
+          mutate(d => {
+            d.customOn[d.tab] = true;
           });
-          mutate(store, d => {
+          mutate(d => {
             d.editing = true;
           });
           customUpdate(input, true);
           customInput?.focus();
         }}>
-            <button type="button" ref={customRef} data-slot="question-custom-toggle" role={multi ? "checkbox" : "radio"} aria-checked={on} aria-label={customLabel()} aria-keyshortcuts={count <= 9 ? String(count) : undefined} disabled={sending} onFocus={() => mutate(store, d => {
+            <button
+              type="button"
+              ref={(element) => {
+                customRef = element ?? undefined
+              }}
+              data-slot="question-custom-toggle" role={multi ? "checkbox" : "radio"} aria-checked={on} aria-label={customLabel()} aria-keyshortcuts={count <= 9 ? String(count) : undefined} disabled={sending} onFocus={() => mutate(d => {
             d.focus = options.length;
           })} onClick={customToggle}>
               <Mark multi={multi} picked={on} />
             </button>
-            <TextInput ref={el => customInput = el} className="question-custom-field" dir="auto" aria-label={customLabel()} placeholder={customLabel()} value={input} disabled={sending} onFocus={() => {
+            <TextInput ref={(el) => {
+                customInput = el ?? undefined
+              }} className="question-custom-field" dir="auto" aria-label={customLabel()} placeholder={customLabel()} value={input} disabled={sending} onFocus={() => {
             if (focusFrame !== undefined) cancelAnimationFrame(focusFrame);
             focusFrame = undefined;
-            mutate(store, d => {
+            mutate(d => {
               d.focus = options.length;
             });
-            mutate(store, d => {
+            mutate(d => {
               d.editing = true;
             });
           }} onClick={() => {
-            mutate(store, d => {
-              d.customOn = true;
+            mutate(d => {
+              d.customOn[d.tab] = true;
             });
             customUpdate(input, true);
-          }} onBlur={() => mutate(store, d => {
+          }} onBlur={() => mutate(d => {
             d.editing = false;
           })} onKeyDown={e => {
-            if (e.isComposing || e.keyCode === 229) return;
+            if (e.nativeEvent.isComposing || e.keyCode === 229) return;
             if (e.key === "Escape") {
               e.preventDefault();
-              mutate(store, d => {
+              mutate(d => {
                 d.editing = false;
               });
               focus(options.length);
@@ -642,8 +675,8 @@ export const SessionQuestionDockClassic: Component<{
             e.preventDefault();
             commitCustom();
           }} onInput={e => {
-            mutate(store, d => {
-              d.customOn = true;
+            mutate(d => {
+              d.customOn[d.tab] = true;
             });
             customUpdate(e.currentTarget.value, true);
           }} />

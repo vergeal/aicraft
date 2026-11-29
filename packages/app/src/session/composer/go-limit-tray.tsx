@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useEffect, useMemo } from "react";
+import { useEffect, useState } from "react";
 import { Option, Schema } from "effect";
 import type { SessionStepFailed } from "@aicraft/client/promise";
 import { Button } from "@aicraft/ui/button";
@@ -45,14 +45,13 @@ export function SessionGoLimitTray(props: {
   const language = useLanguage();
   const platform = usePlatform();
   const location = useWorkspaceLocation();
-  const [limit, setLimit] = createSignal<GoLimit>();
-  const model = useMemo(() => {
-    const current = props.selection()?.current();
-    return current && `${current.provider.id}:${current.id}`;
-  }, []);
-  useEffect(on(model, () => setLimit(undefined), {
-    defer: true
-  }));
+  const [limit, setLimit] = useState<GoLimit | undefined>(undefined);
+  // A different model means the user found a way to keep going.
+  const current = props.selection()?.current();
+  const model = current && `${current.provider.id}:${current.id}`;
+  useEffect(() => {
+    setLimit(undefined);
+  }, [model]);
   useEffect(() => {
     return location().event.on("session.step.failed", event => {
       if (!props.sessionID || event.data.sessionID !== props.sessionID) return;

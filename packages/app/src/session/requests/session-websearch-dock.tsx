@@ -7,28 +7,25 @@ import { SettingsRow } from "@/settings/row"
 import type { WebSearchRequestModel } from "./websearch"
 export function SessionWebSearchDock(props: { model: WebSearchRequestModel; onSubmit: () => void }) {
   const language = useLanguage()
-  const options = useMemo(
-    () => [
-      ...(props.model.specific()
-        ? []
-        : [
-            {
-              value: "random",
-              label: language.t("session.websearch.any"),
-            },
-          ]),
-      ...props.model.options(),
-    ],
-    [],
-  )
-  const current = useMemo(() => options.find((option) => option.value === props.model.selected()), [options])
-  const busy = () => props.model.sending() || !props.model.connected()
+  const options = [
+    ...(props.model.specific
+      ? []
+      : [
+          {
+            value: "random",
+            label: language.t("session.websearch.any"),
+          },
+        ]),
+    ...props.model.options,
+  ]
+  const current = options.find((option) => option.value === props.model.selected)
+  const busy = () => props.model.sending || !props.model.connected
   const status = () => {
-    if (props.model.loading()) return language.t("common.loading")
-    if (props.model.failed()) return language.t("session.websearch.failed")
-    if (!props.model.options().length) return language.t("session.websearch.empty")
+    if (props.model.loading) return language.t("common.loading")
+    if (props.model.failed) return language.t("session.websearch.failed")
+    if (!props.model.options.length) return language.t("session.websearch.empty")
   }
-  const unavailable = () => props.model.loading() || props.model.loadFailed() || !props.model.options().length
+  const unavailable = () => props.model.loading || props.model.loadFailed || !props.model.options.length
   const submit = (selection: string | false) => {
     if (busy()) return
     props.onSubmit()
@@ -38,7 +35,7 @@ export function SessionWebSearchDock(props: { model: WebSearchRequestModel; onSu
     <section
       data-component="session-websearch-dock"
       aria-label={language.t("session.websearch.title")}
-      aria-busy={props.model.sending()}
+      aria-busy={props.model.sending}
     >
       <div className="websearch-body">
         <div className="websearch-setting">
@@ -62,7 +59,7 @@ export function SessionWebSearchDock(props: { model: WebSearchRequestModel; onSu
       </div>
       <div className="websearch-footer">
         <div className="websearch-status" aria-live="polite">
-          {props.model.loadFailed() ? (
+          {props.model.loadFailed ? (
             <>
               <span>{language.t("session.websearch.loadFailed")}</span>
               <Button variant="ghost" size="small" onClick={props.model.retry} disabled={busy()}>
@@ -74,7 +71,7 @@ export function SessionWebSearchDock(props: { model: WebSearchRequestModel; onSu
           )}
         </div>
         <div data-slot="websearch-actions" className="websearch-actions">
-          {!props.model.specific() && (
+          {!props.model.specific && (
             <Button variant="neutral" size="small" onClick={() => submit(false)} disabled={busy()}>
               {language.t("session.websearch.disable")}
             </Button>
@@ -83,7 +80,7 @@ export function SessionWebSearchDock(props: { model: WebSearchRequestModel; onSu
             variant="submit"
             size="small"
             onClick={() => {
-              const selected = props.model.selected()
+              const selected = props.model.selected
               if (selected) submit(selected)
             }}
             disabled={busy() || unavailable() || !current}

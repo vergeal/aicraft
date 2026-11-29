@@ -1,7 +1,8 @@
 /** @jsxImportSource react */
-import type { SessionInfo, SessionMessageInfo, SessionMessageUser } from "@aicraft/client/promise"
 import { useMemo } from "react"
-import { createStore } from "@aicraft/ui/react"
+import { useMediaQuery } from "@aicraft/ui/use-media-query";
+import { createStore } from "@aicraft/ui/state"
+import type { SessionInfo, SessionMessageInfo, SessionMessageUser } from "@aicraft/client/promise"
 import { useWorkspaceLocation } from "@/workspaces/location"
 import { useData } from "@/runtime/server/current"
 import { containsDirectory } from "@aicraft/util/path"
@@ -9,78 +10,55 @@ import { isProjectDirectory, isWorkspaceDirectory } from "@/workspaces/paths"
 import { projectForSession } from "@/shell/layout/helpers"
 import { selectSessionUserMessages, selectVisibleSessionUserMessages } from "./session-domain"
 import { useSessionLayout } from "./session-layout"
-import { createSessionOwnership } from "./session-ownership"
+import { useSessionOwnership } from "./session-ownership"
 import { useTabs } from "@/shell/tabs/tabs"
 import { useServer } from "@/runtime/server/current"
 import type { ServerCtx } from "@/runtime/server/runtime"
+
 const emptyMessages: SessionMessageInfo[] = []
-const emptyUserMessages: SessionMessageUser[] = []
 const idle = {
   type: "idle" as const,
 }
 
 // A screen clear hides messages up to a session-local boundary without touching the server transcript, so a session
-// model can be recreated on navigation without losing it. A reload starts from the full transcript again.
-const [clearedAt, setClearedAt] = createStore<Record<string, number | undefined>>({})
+// model can be recreated on navigation without losing it. A reload starts from the full transcript again. This is
+// app-wide state read by non-rendering code, so it lives in a module store, not in the component.
+const cleared = createStore<Record<string, number | undefined>>({})
+
 export function useSessionModel() {
   const data = useData()
   const server = useServer()
   const shellTabs = useTabs()
   const layout = useSessionLayout()
   const location = useWorkspaceLocation()
-  const isDesktop = createMediaQuery("(min-width: 768px)")
-  const sessionID = useMemo(() => layout.params.id, [])
-  const info = useMemo(() => {
-    const id = sessionID
-    return id ? data.session.get(id) : undefined
-  }, [sessionID])
+  const isDesktop = useMediaQuery("(min-width: 768px)")
+  const sessionID = layout.params.id
+  const info = sessionID ? data.session.get(sessionID) : undefined
   const parentID = useMemo(() => {
-    const current = info?.parentID
-    if (current) return current
-    const id = sessionID
-    if (!id) return
+    if (info?.parentID) return info.parentID
+    if (!sessionID) return
     const tab = shellTabs.store.find(
-      (item) => item.type === "session" && item.server === server.key && item.routeSessionId === id,
+      (item) => item.type === "session" && item.server === server.key && item.routeSessionId === sessionID,
     )
     return tab?.type === "session" ? (tab.routeParentId ?? tab.sessionId) : undefined
-  }, [info, sessionID])
-  const parent = useMemo(() => {
-    const id = parentID
-    return id ? data.session.get(id) : undefined
-  }, [parentID])
-  const status = useMemo(() => {
-    const id = sessionID
-    return id && data.session.status(id) === "running"
-      ? {
-          type: "busy" as const,
-        }
-      : idle
-  }, [sessionID])
-  const messages = useMemo(() => {
-    const id = sessionID
-    return id ? data.session.message.list(id) : emptyMessages
-  }, [sessionID])
-  const userMessages = useMemo(() => selectSessionUserMessages(messages), [messages])
-  const revertMessageID = useMemo(() => info?.revert?.messageID, [info])
-  const visibleUserMessages = useMemo(
-    () => selectVisibleSessionUserMessages(userMessages, revertMessageID),
-    [userMessages, revertMessageID],
-  )
-  const project = useMemo(() => sessionProject(data, info, location().directory), [info])
-  const screenClearedAt = useMemo(() => {
-    const key = layout.sessionKey()
-    return key ? clearedAt[key] : undefined
-  }, [])
+  }, [info, sessionID, shellTabs, server.key])
+  const parent = parentID ? data.session.get(parentID) : undefined
+  const status = sessionID && data.session.status(sessionID) === "running" ? { type: "busy" as const } : idle
+  const messages = sessionID ? data.session.message.list(sessionID) : emptyMessages
+  const userMessages = selectSessionUserMessages(messages)
+  const revertMessageID = info?.revert?.messageID
+  const visibleUserMessages = selectVisibleSessionUserMessages(userMessages, revertMessageID)
+  const project = sessionProject(data, info, location().directory)
+  const screenClearedAt = cleared.getState()[layout.sessionKey()]
   const clearScreen = () => {
     const key = layout.sessionKey()
-    const id = sessionID
-    if (!key || !id) return
+    if (!key || !sessionID) return
     const times = [
-      data.session.message.list(id).at(-1)?.time.created,
-      data.session.pending.list(id).at(-1)?.time.created,
+      data.session.message.list(sessionID).at(-1)?.time.created,
+      data.session.pending.list(sessionID).at(-1)?.time.created,
     ].filter((value): value is number => value !== undefined)
     if (times.length === 0) return
-    setClearedAt(key, Math.max(...times) + 1)
+    cleared.setState({ [key]: Math.max(...times) + 1 })
   }
   return {
     shared: {
@@ -89,8 +67,8 @@ export function useSessionModel() {
     project,
     isDesktop,
     workspace: {
-      directory: useMemo(() => info?.location.directory ?? location().directory, [info]),
-      current: useMemo(() => sessionInWorkspace(server.ctx.sync.data.project, info, location().directory), [info]),
+      directory: info?.location.directory ?? location().directory,
+      current: sessionInWorkspace(server.ctx.sync.data.project, info, location().directory),
     },
     identity: {
       params: layout.params,
@@ -102,19 +80,16 @@ export function useSessionModel() {
       info,
       parent,
       parentID,
-      isChild: useMemo(() => info?.subagent === true, [info]),
+      isChild: info?.subagent === true,
       status,
-      working: useMemo(() => {
-        const id = sessionID
-        return id ? data.session.status(id) === "running" : false
-      }, [sessionID]),
+      working: sessionID ? data.session.status(sessionID) === "running" : false,
       revertMessageID,
     },
     history: {
       messages,
       userMessages,
       visibleUserMessages,
-      lastUserMessage: useMemo(() => visibleUserMessages.at(-1), [visibleUserMessages]),
+      lastUserMessage: visibleUserMessages.at(-1),
     },
     layout: {
       tabs: layout.tabs,
@@ -126,7 +101,7 @@ export function useSessionModel() {
       clearedAt: screenClearedAt,
       clear: clearScreen,
     },
-    ownership: createSessionOwnership(layout.sessionKey),
+    ownership: useSessionOwnership(layout.sessionKey),
   }
 }
 export type SessionModel = ReturnType<typeof useSessionModel>

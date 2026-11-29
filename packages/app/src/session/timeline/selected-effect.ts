@@ -1,18 +1,21 @@
 /** @jsxImportSource react */
-import { useEffect, useMemo } from "react"
-import { Accessor } from "@aicraft/ui/react"
+import { useEffect, useRef } from "react"
+
+const NEVER = Symbol("never-run")
+
 /**
- * Runs `run` with `source` when the view is created and whenever `source` changes, as an effect would. A detached
- * view runs nothing; once selected again it runs once if `source` changed meanwhile.
+ * Runs `run` with `source` when the view mounts and whenever `source` changes. A detached view runs nothing; once
+ * selected again it runs once if `source` changed meanwhile.
  */
-export function createSelectedEffect<T>(source: Accessor<T>, active: Accessor<boolean>, run: (value: T) => void) {
-  const changes = useMemo((count: number) => (source(), count + 1), [])
-  let ran: number | undefined
+export function useSelectedEffect<T>(source: T, active: boolean, run: (value: T) => void) {
+  const ran = useRef<T | typeof NEVER>(NEVER)
+  // The callback is new on every render, so it is read through a ref instead of being an effect dependency.
+  const latest = useRef(run)
+  latest.current = run
   useEffect(() => {
-    if (!active()) return
-    const change = changes
-    if (change === ran) return
-    ran = change
-    ;(() => run(source()))()
-  }, [changes])
+    if (!active) return
+    if (Object.is(ran.current, source)) return
+    ran.current = source
+    latest.current(source)
+  }, [source, active])
 }

@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
-import { useEffect } from "react"
-import { createStore } from "@aicraft/ui/react"
+import { useEffect, useRef, useState } from "react"
+
 import type { PermissionRequest } from "@aicraft/client/promise"
 import type { Data } from "@aicraft/client/solid"
 import { abort } from "@aicraft/util/abort"
@@ -20,14 +20,17 @@ const repliedLimit = 1000
 
 // Auto-approves permission requests on one server connection for the projects
 // the client-local settings cover: the app-wide default, unless a project overrides it.
-export function createPermissionAutoApprover(input: { sdk: ServerSDK; data: Data }) {
+export function usePermissionAutoApprover(input: { sdk: ServerSDK; data: Data }) {
   const permissions = useSettings().permissions
   const enabled = () => permissions.autoApprovesOnServer(input.sdk.scope)
   const covers = (projectID: string | undefined) =>
     permissions.autoApproves(projectSettingsKey(input.sdk.scope, projectID))
 
-  // Requests in the initial `pending` state have no entry.
-  const [requests, setRequests] = createStore<Record<string, AutoApproveState | undefined>>({})
+  // Requests in the initial `pending` state have no entry. The map is read from event handlers and effects rather than
+  // rendered, so a ref carries it and the state copy exists only to keep the object fresh for those reads.
+  const [requests, setRequests] = useState<Record<string, AutoApproveState | undefined>>({})
+  const requestsRef = useRef(requests)
+  requestsRef.current = requests
   const timers = new Map<string, ReturnType<typeof setTimeout>>()
   const scope = new AbortController()
   const unsubscribe = [
@@ -45,7 +48,7 @@ export function createPermissionAutoApprover(input: { sdk: ServerSDK; data: Data
       abort(scope)
       unsubscribe.forEach((stop) => stop())
       // Back to pending, so replies still in flight settle into nothing and no retry is scheduled.
-      ;(() => Object.keys(requests))().forEach((id) =>
+      Object.keys(requestsRef.current).forEach((id) =>
         dispatch(id, {
           type: "cancel",
         }),
@@ -80,7 +83,7 @@ export function createPermissionAutoApprover(input: { sdk: ServerSDK; data: Data
   // Turning auto-approve off for a request's project stops its cycle, so a
   // scheduled retry never answers for the user and turning it on again starts over.
   useEffect(() => {
-    Object.entries(requests).forEach(([id, state]) => {
+    Object.entries(requestsRef.current).forEach(([id, state]) => {
       if (!state || state.status === "pending" || state.status === "replied") return
       if (!covers(state.projectID))
         dispatch(id, {
@@ -89,12 +92,12 @@ export function createPermissionAutoApprover(input: { sdk: ServerSDK; data: Data
     })
   }, [])
   function dispatch(requestID: string, event: AutoApproveEvent) {
-    const state = (() => requests[requestID])() ?? INITIAL_AUTO_APPROVE_STATE
+    const state = requestsRef.current[requestID] ?? INITIAL_AUTO_APPROVE_STATE
     const result = transitionAutoApprove(state, event)
     if (result.state !== state) {
-      setRequests({
-        [requestID]: result.state.status === "pending" ? undefined : result.state,
-      })
+      const next = { ...requestsRef.current, [requestID]: result.state.status === "pending" ? undefined : result.state }
+      requestsRef.current = next
+      setRequests(next)
       if (result.state.status === "replied") pruneReplied()
     }
     result.effects.forEach((effect) => execute(requestID, effect))
@@ -140,10 +143,14 @@ export function createPermissionAutoApprover(input: { sdk: ServerSDK; data: Data
     )
   }
   function pruneReplied() {
-    const replied = (() =>
-      Object.entries(requests).flatMap(([id, state]) => (state?.status === "replied" ? [id] : [])))()
+    const replied = Object.entries(requestsRef.current).flatMap(([id, state]) =>
+      state?.status === "replied" ? [id] : [],
+    )
     if (replied.length <= repliedLimit) return
-    setRequests(produce((draft) => replied.slice(0, replied.length - repliedLimit).forEach((id) => delete draft[id])))
+    const next = { ...requestsRef.current }
+    replied.slice(0, replied.length - repliedLimit).forEach((id) => delete next[id])
+    requestsRef.current = next
+    setRequests(next)
   }
 
   // An incomplete sweep leaves pending requests hidden with no later trigger
@@ -240,6 +247,6 @@ export function createPermissionAutoApprover(input: { sdk: ServerSDK; data: Data
   }
   return {
     /** The auto-approve lifecycle of one permission request. Reactive. */
-    state: (requestID: string) => requests[requestID] ?? INITIAL_AUTO_APPROVE_STATE,
+    state: (requestID: string) => requestsRef.current[requestID] ?? INITIAL_AUTO_APPROVE_STATE,
   }
 }

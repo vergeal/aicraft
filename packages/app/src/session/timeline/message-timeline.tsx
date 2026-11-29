@@ -1,8 +1,8 @@
 /** @jsxImportSource react */
 import { createPortal } from "react-dom"
 import { clsx } from "clsx"
-import { JSX, useEffect, useMemo } from "react"
-import { Accessor, createStore } from "@aicraft/ui/react"
+import { useEffect, useMemo, useState, type ReactElement } from "react"
+import { Accessor } from "@aicraft/ui/react";
 import { Predicate } from "effect"
 import { abort } from "@aicraft/util/abort"
 import { createAnimatedPresence } from "@/runtime/animated-presence"
@@ -20,10 +20,10 @@ import { useServer } from "@/runtime/server/current"
 import { useWorkspaceLocation } from "@/workspaces/location"
 import { Timeline } from "@aicraft/session-ui/timeline/projection"
 import { preloadMarkdown } from "@aicraft/session-ui/markdown-cache"
-import { createTimelineController, type TimelineController, type TimelineSessionSource } from "./controller"
+import { useTimelineController, type TimelineController, type TimelineSessionSource } from "./controller"
 import type { TimelineFollow } from "./follow"
 import { AnswerTimeline } from "./answer-timeline"
-import { createSelectedEffect } from "./selected-effect"
+import { useSelectedEffect } from "./selected-effect"
 import { containsDirectory } from "@aicraft/util/path"
 import { isWorkspaceDirectory } from "@/workspaces/paths"
 import { useCommand } from "@/shell/commands/command"
@@ -98,16 +98,16 @@ type MessageTimelineProps = {
     target: () => string | undefined
     done: () => void
   }
-  search?: JSX.Element
+  search?: ReactElement
 }
 export function MessageTimeline(props: MessageTimelineProps) {
-  const controller = createTimelineController({
+  const controller = useTimelineController({
     session: props.session,
-    active: () => props.active !== false,
+    active: props.active !== false,
   })
-  const tail = props.follow.following() ? controller.data.projection.rows().at(-1) : undefined
+  const tail = props.follow.following() ? controller.data.projection.rows.at(-1) : undefined
   if (tail?._tag === "AssistantPart" && tail.group.type === "part") {
-    const message = controller.data.projection.messageByID().get(tail.group.ref.messageID)
+    const message = controller.data.projection.messageByID.get(tail.group.ref.messageID)
     if (message?.type === "assistant" && message.time.completed !== undefined) {
       const content = Timeline.resolveContent(message, tail.group.ref.partID)
 
@@ -144,66 +144,57 @@ function MessageTimelineView(
   const parentTitle = props.data.parentTitle
   const childTitle = props.data.childTitle
   const projection = props.data.projection
-  const sessionDirectory = useMemo(() => props.session.data.info()?.location.directory ?? sdk().directory, [])
+  const sessionDirectory = useMemo(() => props.session.data.info?.location.directory ?? sdk().directory, [])
   const project = useMemo(() => {
-    const session = props.session.data.info()
+    const session = props.session.data.info
     const projects = server.ctx.sync.data.project
     return session
       ? server.ctx.projects.forSession(session)
-      : projects.find((item) => containsDirectory(item.worktree, sessionDirectory))
+      : projects.find((item: { worktree: string }) => containsDirectory(item.worktree, sessionDirectory))
   }, [sessionDirectory])
   const workspaceSession = useMemo(() => isWorkspaceDirectory(project, sessionDirectory), [project, sessionDirectory])
   const headerProject = useMemo(() => {
-    const session = props.session.data.info()
+    const session = props.session.data.info
     if (!session) return
     return server.ctx.projects.forSession(session)
-  }, [])
-  createSelectedEffect(
-    project,
-    () => props.active !== false,
-    (project) => {
-      const directory = project?.worktree
-      if (!directory) return
-      void data.location.vcs
-        .sync({
-          directory,
-        })
-        .catch(() => undefined)
-    },
-  )
+  }, [props.session.data.info])
+  useSelectedEffect(project, props.active !== false, (project) => {
+    const directory = project?.worktree
+    if (!directory) return
+    void data.location.vcs
+      .sync({
+        directory,
+      })
+      .catch(() => undefined)
+  })
   const turnPadding = () => "px-4 md:px-6"
   const showHeader = useMemo(
-    () => !props.hideHeader && (props.data.showHeader() || workspaceSession),
+    () => !props.hideHeader && (props.data.showHeader || workspaceSession),
     [workspaceSession],
   )
-  const [title, setTitle] = createStore({
+  const [title, setTitle] = useState({
     draft: "",
     editing: false,
     menuOpen: false,
     pendingRename: false,
   })
   let titleRef: HTMLInputElement | undefined
-  useEffect(
-    on(
-      props.data.sessionKey,
-      () =>
-        setTitle({
-          draft: "",
-          editing: false,
-          menuOpen: false,
-          pendingRename: false,
-        }),
-      {
-        defer: true,
-      },
-    ),
-  )
-  const openTitleEditor = () => {
-    if (!sessionID() || parentID()) return
+  const sessionKey = props.data.sessionKey
+  useEffect(() => {
     setTitle({
-      editing: true,
-      draft: titleLabel() ?? "",
+      draft: "",
+      editing: false,
+      menuOpen: false,
+      pendingRename: false,
     })
+  }, [sessionKey])
+  const openTitleEditor = () => {
+    if (sessionID === undefined || parentID) return
+    setTitle((current) => ({
+      ...current,
+      editing: true,
+      draft: titleLabel ?? "",
+    }))
     requestAnimationFrame(() => {
       if (!titleRef) return
       titleRef.focus()
@@ -211,12 +202,12 @@ function MessageTimelineView(
     })
   }
   const closeTitleEditor = () => {
-    if (props.pending.rename()) return
-    setTitle("editing", false)
+    if (props.pending.rename) return
+    setTitle((current) => ({ ...current, editing: false }))
   }
   const saveTitleEditor = async () => {
-    if (!title.editing || props.pending.rename()) return
-    if (await props.action.rename(title.draft)) setTitle("editing", false)
+    if (!title.editing || props.pending.rename) return
+    if (await props.action.rename(title.draft)) setTitle((current) => ({ ...current, editing: false }))
   }
   command.register(() =>
     props.active === false || props.hideHeader
@@ -224,21 +215,20 @@ function MessageTimelineView(
       : [
           {
             id: "session.rename",
-            category: language.t("command.category.session"),
-            title: language.t("command.session.rename"),
+            category: language.t("command.category.session") ?? "",
+            title: language.t("command.session.rename") ?? "",
             keybind: "ctrl+r",
-            disabled: !sessionID() || !!parentID() || title.editing,
-            skip: (event) => pluginScoped(event.target),
+            disabled: sessionID === undefined || !!parentID || title.editing,
+            skip: (event: KeyboardEvent) => pluginScoped(event.target),
             onSelect: openTitleEditor,
           },
           {
             id: "session.delete",
-            category: language.t("command.category.session"),
-            title: language.t("command.session.delete"),
-            disabled: !sessionID() || !!parentID(),
+            category: language.t("command.category.session") ?? "",
+            title: language.t("command.session.delete") ?? "",
+            disabled: sessionID === undefined || !!parentID,
             onSelect: () => {
-              const id = sessionID()
-              if (id) props.action.showDelete(id)
+              if (sessionID !== undefined) props.action.showDelete(sessionID)
             },
           },
         ],
@@ -253,20 +243,20 @@ function MessageTimelineView(
     })
   }, [])
   const backgroundHintPartID = useMemo(() => {
-    const blocking = new Set(props.background.blocking().map((task) => task.partID))
+    const blocking = new Set(props.background.blocking().map((task: { partID: string }) => task.partID))
     if (blocking.size === 0) return
-    return projection
-      .rows()
+    return projection.rows
       .flatMap((row) =>
         Predicate.isTagged(row, "AssistantPart") ? (row.group.type === "part" ? [row.group.ref] : row.group.refs) : [],
       )
       .findLast((ref) => blocking.has(ref.partID))?.partID
   }, [])
-  const [backgroundHintRef, setBackgroundHintRef] = createSignal<HTMLDivElement>()
+  const [backgroundHintRef, setBackgroundHintRef] = useState<HTMLDivElement | null>(null)
+  // `createAnimatedPresence` still takes readers (runtime lane); the values below are resolved with those readers.
   const backgroundHintPresence = createAnimatedPresence(
-    backgroundHintPartID,
-    () => backgroundHintRef ?? null,
-    sessionID,
+    () => backgroundHintPartID,
+    () => backgroundHintRef,
+    () => sessionID,
     1000,
   )
 
@@ -285,8 +275,7 @@ function MessageTimelineView(
           <div
             ref={setBackgroundHintRef}
             data-component="session-background-hint-row"
-            className="duration-150 motion-reduce:animate-none"
-            className={clsx({
+            className={clsx("duration-150 motion-reduce:animate-none", {
               "animate-in fade-in": backgroundHintPresence.animate() && backgroundHintPresence.show(),
               "animate-out fade-out fill-mode-forwards":
                 backgroundHintPresence.animate() && !backgroundHintPresence.show(),
@@ -301,14 +290,14 @@ function MessageTimelineView(
   const header = !props.hideHeader && (
     <SessionTitleHeader>
       <SessionHeaderLayout
-        title={title.editing ? title.draft : childTitle()}
+        title={title.editing ? title.draft : childTitle}
         location={
           <>
             <SessionLocation
               project={headerProject}
               directory={sessionDirectory}
-              compact={!!parentID()}
-              trailing={!!(parentID() || childTitle() || title.editing)}
+              compact={!!parentID}
+              trailing={!!(parentID || childTitle || title.editing)}
               context={{
                 get session() {
                   return props.view
@@ -318,18 +307,18 @@ function MessageTimelineView(
                 },
               }}
             />
-            {parentID() && (
+            {parentID && (
               <SessionAncestorTrail
-                sessionID={sessionID() ?? ""}
-                parentID={parentID()}
-                parentTitle={parentTitle()}
-                trailing={!!(childTitle() || title.editing)}
+                sessionID={sessionID ?? ""}
+                parentID={parentID}
+                parentTitle={parentTitle}
+                trailing={!!(childTitle || title.editing)}
               />
             )}
           </>
         }
         actions={(fit) =>
-          sessionID() && (
+          sessionID && (
             <>
               {props.search}
               <PluginSlot
@@ -354,20 +343,20 @@ function MessageTimelineView(
           )
         }
       >
-        {parentID() && childTitle() && (
+        {parentID && childTitle && (
           <>
-            <SessionWorkingIndicator sessionID={sessionID()} />
+            <SessionWorkingIndicator sessionID={sessionID} />
             <h1
               data-slot="session-title-child"
               dir="auto"
               className="max-w-[45%] shrink-0 w-fit truncate rounded-[6px] px-1 py-1.5 text-[13.5px] font-semibold leading-[18px] tracking-[-0.02em] text-v2-text-text-base"
             >
-              {parentID() && childTitle()}
+              {parentID && childTitle}
             </h1>
           </>
         )}
-        {!parentID() &&
-          (childTitle() || title.editing) &&
+        {!parentID &&
+          (childTitle || title.editing) &&
           (title.editing ? (
             <InlineInput
               ref={(el) => {
@@ -376,18 +365,17 @@ function MessageTimelineView(
               data-slot="session-title-child"
               dir="auto"
               value={title.draft}
-              disabled={props.pending.rename()}
-              className="block text-[13.5px] font-semibold leading-[18px] tracking-[-0.02em] text-v2-text-text-base field-sizing-content rounded-[6px] px-1 py-1.5"
-              className={clsx({
-                "max-w-[45%] shrink-0": !!parentID(),
+              disabled={props.pending.rename}
+              className={clsx("block text-[13.5px] font-semibold leading-[18px] tracking-[-0.02em] text-v2-text-text-base field-sizing-content rounded-[6px] px-1 py-1.5", {
+                "max-w-[45%] shrink-0": !!parentID,
               })}
               style={{
-                "text-align": "start",
+                textAlign: "start",
               }}
-              onInput={(event) => setTitle("draft", event.currentTarget.value)}
+              onInput={(event) => setTitle((current) => ({ ...current, draft: event.currentTarget.value }))}
               onKeyDown={(event) => {
                 event.stopPropagation()
-                if (event.isComposing || event.keyCode === 229) return
+                if (event.nativeEvent.isComposing || event.keyCode === 229) return
                 if (event.key === "Enter") {
                   event.preventDefault()
                   void saveTitleEditor()
@@ -403,21 +391,20 @@ function MessageTimelineView(
           ) : (
             <h1
               data-slot="session-title-child"
-              className="truncate text-[13.5px] font-semibold leading-[18px] tracking-[-0.02em] text-v2-text-text-base w-fit rounded-[6px] px-1 py-1.5 hover:bg-v2-overlay-simple-overlay-hover"
-              className={clsx({
-                "max-w-[45%] shrink-0": !!parentID(),
+              className={clsx("truncate text-[13.5px] font-semibold leading-[18px] tracking-[-0.02em] text-v2-text-text-base w-fit rounded-[6px] px-1 py-1.5 hover:bg-v2-overlay-simple-overlay-hover", {
+                "max-w-[45%] shrink-0": !!parentID,
               })}
               onClick={openTitleEditor}
             >
-              {childTitle()}
+              {childTitle}
             </h1>
           ))}
-        {!parentID() && sessionID() && (
+        {!parentID && sessionID && (
           <Menu
             gutter={6}
             placement="bottom-start"
             open={title.menuOpen}
-            onOpenChange={(open) => setTitle("menuOpen", open)}
+            onOpenChange={(open) => setTitle((current) => ({ ...current, menuOpen: open }))}
           >
             <Menu.Trigger
               as={IconButton}
@@ -437,23 +424,23 @@ function MessageTimelineView(
                 onCloseAutoFocus={(event) => {
                   if (!title.pendingRename) return
                   event.preventDefault()
-                  setTitle("pendingRename", false)
+                  setTitle((current) => ({ ...current, pendingRename: false }))
                   openTitleEditor()
                 }}
               >
                 <Menu.Item
                   onSelect={() => {
-                    setTitle("pendingRename", true)
-                    setTitle("menuOpen", false)
+                    setTitle((current) => ({ ...current, pendingRename: true }))
+                    setTitle((current) => ({ ...current, menuOpen: false }))
                   }}
                 >
                   {language.t("common.rename")}
                 </Menu.Item>
-                <Menu.Item onSelect={() => void props.action.export(!parentID() && sessionID())}>
+                <Menu.Item onSelect={() => void props.action.export(!parentID && sessionID)}>
                   {language.t("common.export")}…
                 </Menu.Item>
                 <Menu.Separator />
-                <Menu.Item onSelect={() => props.action.showDelete(!parentID() && sessionID())}>
+                <Menu.Item onSelect={() => props.action.showDelete(!parentID && sessionID)}>
                   {language.t("common.delete")}…
                 </Menu.Item>
               </Menu.Content>,

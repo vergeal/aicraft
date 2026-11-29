@@ -2,8 +2,7 @@
 import type { SessionMessageInfo } from "@aicraft/client/promise"
 import { ConfirmDialog } from "@aicraft/ui/confirm-dialog"
 import { useNavigate } from "react-router"
-import { useEffect, useMemo } from "react"
-import { Accessor, createStore } from "@aicraft/ui/react"
+import { useEffect, useMemo, useState } from "react"
 import { Option, Predicate, Schema } from "effect"
 import { notifySessionTabsRemoved } from "@/shell/titlebar/session-events"
 import { useDialog } from "@aicraft/ui/context/dialog"
@@ -52,7 +51,7 @@ export type TimelineSessionSource = {
   history: Pick<SessionModel["history"], "messages">
   view: Pick<SessionModel["view"], "clearedAt">
 }
-export function createTimelineController(input: { session: TimelineSessionSource; active: Accessor<boolean> }) {
+export function useTimelineController(input: { session: TimelineSessionSource; active: boolean }) {
   const navigate = useNavigate()
   const sdk = useWorkspaceLocation()
   const serverSDK = useServerSDK()
@@ -66,20 +65,15 @@ export function createTimelineController(input: { session: TimelineSessionSource
 
   // Pending inputs hold with the history while the view is detached, so a hidden view never shows one against
   // history it has not caught up with.
-  const pendingItems = useMemo((previous) => {
-    if (previous && !input.active()) return previous
-    const id = input.session.identity.sessionID()
-    return {
-      value: id ? data.session.pending.list(id) : [],
-    }
-  }, [])
-  const pendingList = () => pendingItems!.value
+  const pendingList = input.session.identity.sessionID
+    ? data.session.pending.list(input.session.identity.sessionID)
+    : []
   const visibleMessages = useMemo(
     () =>
       visibleTimelineMessages(
-        input.session.history.messages(),
-        pendingList(),
-        input.session.data.info()?.revert?.messageID,
+        input.session.history.messages,
+        pendingList,
+        input.session.data.info?.revert?.messageID,
       ),
     [],
   )
@@ -89,15 +83,15 @@ export function createTimelineController(input: { session: TimelineSessionSource
     () =>
       applyTimelineMessageHandoff(
         visibleMessages,
-        getSessionMessageHandoff(input.session.identity.sessionKey()),
-        input.session.data.info(),
+        getSessionMessageHandoff(input.session.identity.sessionKey),
+        input.session.data.info,
       ),
     [visibleMessages],
   )
 
   // Clearing the screen hides the rendered transcript up to a boundary while the session keeps its full history.
   const displayedMessages = useMemo(() => {
-    const boundary = input.session.view.clearedAt()
+    const boundary = input.session.view.clearedAt
     const messages = projectedMessages
     if (boundary === undefined) return messages
     return messages.filter((message) => message.time.created > boundary)
@@ -106,10 +100,10 @@ export function createTimelineController(input: { session: TimelineSessionSource
   // Inputs that wait behind the active turn. A starting steer opens the next turn instead, so the turn before it
   // stays finished, as it will once the steer is delivered.
   const pendingInputIDs = useMemo(() => {
-    const id = input.session.identity.sessionID()
+    const id = input.session.identity.sessionID
     if (!id) return new Set<string>()
     return new Set(
-      pendingList().flatMap((item) =>
+      pendingList.flatMap((item) =>
         (item.type === "user" &&
           item.delivery === "steer" &&
           data.session.pending.status(id, item.id) !== "starting") ||
@@ -120,33 +114,33 @@ export function createTimelineController(input: { session: TimelineSessionSource
     )
   }, [])
   const queuedCompactionIDs = useMemo(
-    () => pendingList().flatMap((item) => (item.type === "compaction" ? [item.id] : [])),
+    () => pendingList.flatMap((item) => (item.type === "compaction" ? [item.id] : [])),
     [],
   )
-  const titleValue = useMemo(() => input.session.data.info()?.title, [])
+  const titleValue = useMemo(() => input.session.data.info?.title, [])
   const titleLabel = useMemo(() => sessionTitle(titleValue) ?? language.t("session.tab.session"), [titleValue])
   const parentMessages = useMemo(() => {
-    const id = input.session.data.parentID()
+    const id = input.session.data.parentID
     return id ? data.session.message.list(id) : emptyMessages
   }, [])
   const parentTitle = useMemo(
-    () => sessionTitle(input.session.data.parent()?.title) ?? language.t("session.tab.session"),
+    () => sessionTitle(input.session.data.parent?.title) ?? language.t("session.tab.session"),
     [],
   )
   const childTaskDescription = useMemo(() => {
-    const id = input.session.identity.sessionID()
+    const id = input.session.identity.sessionID
     if (!id) return undefined
     return parentMessages.map((message) => taskDescription(message, id)).findLast((value): value is string => !!value)
   }, [parentMessages])
   const childTitle = useMemo(() => {
     return timelineChildTitle({
-      parentID: input.session.data.parentID(),
+      parentID: input.session.data.parentID,
       taskDescription: childTaskDescription,
       title: titleLabel,
       fallback: language.t("session.tab.session"),
     })
   }, [childTaskDescription, titleLabel])
-  const showHeader = useMemo(() => !!input.session.identity.sessionID(), [])
+  const showHeader = useMemo(() => !!input.session.identity.sessionID, [])
   const timelineDetail = useMemo(() => {
     const detail = settings.general.timelineDetail()
     return {
@@ -181,18 +175,21 @@ export function createTimelineController(input: { session: TimelineSessionSource
         : "compact"
   const shellToolPartsExpanded = () => timelineDetail.shell.details === "expanded"
   const editToolPartsExpanded = () => timelineDetail.edit.details === "expanded"
+  // The projection (in session-ui) still reads its inputs as accessors: it recomputes only the rows whose input
+  // changed, which is what keeps a streaming reply cheap. The values here are already resolved, so each accessor
+  // returns its constant.
   const projection = createTimelineProjection({
-    sessionMessages: displayedMessages,
-    status: input.session.data.status,
-    reasoningMode,
-    shellToolDefaultOpen: shellToolPartsExpanded,
-    editToolDefaultOpen: editToolPartsExpanded,
-    timelineDetail,
-    pendingInputIDs,
-    queuedCompactionIDs,
-    turnDiffs: settings.general.showTurnDiffs,
+    sessionMessages: () => displayedMessages,
+    status: () => input.session.data.status,
+    reasoningMode: () => reasoningMode(),
+    shellToolDefaultOpen: () => shellToolPartsExpanded(),
+    editToolDefaultOpen: () => editToolPartsExpanded(),
+    timelineDetail: () => timelineDetail,
+    pendingInputIDs: () => pendingInputIDs,
+    queuedCompactionIDs: () => queuedCompactionIDs,
+    turnDiffs: () => settings.general.showTurnDiffs,
   })
-  const [pending, setPending] = createStore({
+  const [pending, setPending] = useState({
     rename: false,
   })
   const errorMessage = (cause: unknown) =>
@@ -201,11 +198,11 @@ export function createTimelineController(input: { session: TimelineSessionSource
       onNone: () => (cause instanceof Error ? cause.message : language.t("common.requestFailed")),
     })
   const rename = async (title: string) => {
-    const id = input.session.identity.sessionID()
+    const id = input.session.identity.sessionID
     if (!id || pending.rename) return false
     const next = title.trim()
     if (!next || next === (titleLabel ?? "")) return true
-    setPending("rename", true)
+    setPending((current) => ({ ...current, rename: true }))
     const success = await serverSDK.api.session
       .update({
         sessionID: id,
@@ -219,7 +216,7 @@ export function createTimelineController(input: { session: TimelineSessionSource
         })
         return false
       })
-    setPending("rename", false)
+    setPending((current) => ({ ...current, rename: false }))
     if (!success) return false
     const current = data.session.get(id)
     if (current)
@@ -289,18 +286,12 @@ export function createTimelineController(input: { session: TimelineSessionSource
     })
     return true
   }
-  useEffect(
-    on(
-      () => [input.session.data.parentID(), childTaskDescription] as const,
-      ([id, description]) => {
-        if (!id || description || data.session.message.list(id).length > 0) return
-        void Promise.all([data.session.sync(id), data.session.message.sync(id)])
-      },
-      {
-        defer: true,
-      },
-    ),
-  )
+  // A child session whose parent transcript is not loaded yet is fetched once, so the parent can name it.
+  const parentIDForSync = input.session.data.parentID
+  useEffect(() => {
+    if (!parentIDForSync || childTaskDescription || data.session.message.list(parentIDForSync).length > 0) return
+    void Promise.all([data.session.sync(parentIDForSync), data.session.message.sync(parentIDForSync)])
+  }, [parentIDForSync, childTaskDescription])
   return {
     data: {
       sessionKey: input.session.identity.sessionKey,
@@ -324,7 +315,7 @@ export function createTimelineController(input: { session: TimelineSessionSource
       editToolPartsExpanded,
     },
     pending: {
-      rename: () => pending.rename,
+      rename: pending.rename,
     },
     action: {
       rename,
@@ -347,10 +338,10 @@ export function createTimelineController(input: { session: TimelineSessionSource
         ))
       },
       navigateParent: () => {
-        const id = input.session.data.parentID()
+        const id = input.session.data.parentID
         if (id) navigate(href(id))
       },
     },
   }
 }
-export type TimelineController = ReturnType<typeof createTimelineController>
+export type TimelineController = ReturnType<typeof useTimelineController>

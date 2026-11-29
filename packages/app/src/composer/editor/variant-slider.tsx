@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
-import { createStore } from "@aicraft/ui/react"
+import { useState } from "react"
+
 import { Keybind } from "@aicraft/ui/keybind"
 import { Tooltip } from "@aicraft/ui/tooltip"
 import type { ComposerSelectControl } from "./interaction"
@@ -15,7 +16,7 @@ export function ComposerVariantSlider(props: {
   label?: string
   keybind?: string[]
 }) {
-  const [state, setState] = createStore<{
+  const [state, setState] = useState<{
     dragging: boolean
     pointer: number | null
   }>({
@@ -50,7 +51,9 @@ export function ComposerVariantSlider(props: {
   }
   const slider = () => (
     <div
-      ref={track}
+      ref={(element) => {
+        track = element ?? undefined
+      }}
       data-slot="composer-variant-slider"
       role="slider"
       tabIndex={0}
@@ -61,35 +64,26 @@ export function ComposerVariantSlider(props: {
       aria-valuenow={index()}
       aria-valuetext={options()[index()]?.label}
       className="relative flex h-6 w-full touch-none select-none items-center rounded-full px-[9px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-v2-border-border-focus"
-      onPointerDown={(event: PointerEvent) => {
+      onPointerDown={(event: React.PointerEvent<HTMLDivElement>) => {
         if (event.button !== 0) return
-        setState({
-          dragging: true,
-          pointer: ratioAt(event.clientX) * 100,
-        })
+        setState((current) => ({ ...current, dragging: true,           pointer: ratioAt(event.clientX) * 100, }))
         track?.setPointerCapture(event.pointerId)
         commit(ratioAt(event.clientX))
       }}
-      onPointerMove={(event: PointerEvent) => {
+      onPointerMove={(event: React.PointerEvent<HTMLDivElement>) => {
         if (!state.dragging) return
         const ratio = ratioAt(event.clientX)
-        setState("pointer", ratio * 100)
+        setState((current) => ({ ...current, pointer: ratio * 100 }))
         commit(ratio)
       }}
-      onPointerUp={(event: PointerEvent) => {
-        setState({
-          dragging: false,
-          pointer: null,
-        })
+      onPointerUp={(event: React.PointerEvent<HTMLDivElement>) => {
+        setState((current) => ({ ...current, dragging: false,           pointer: null, }))
         if (track?.hasPointerCapture(event.pointerId)) track.releasePointerCapture(event.pointerId)
       }}
       onPointerCancel={() =>
-        setState({
-          dragging: false,
-          pointer: null,
-        })
+        setState((current) => ({ ...current, dragging: false,           pointer: null, }))
       }
-      onKeyDown={(event: KeyboardEvent) => {
+      onKeyDown={(event) => {
         if (event.key === "ArrowRight" || event.key === "ArrowUp") move(1)
         else if (event.key === "ArrowLeft" || event.key === "ArrowDown") move(-1)
         else if (event.key === "Home" && index() !== 0) props.control.onSelect(options()[0].id)
@@ -98,7 +92,11 @@ export function ComposerVariantSlider(props: {
         event.preventDefault()
       }}
     >
-      <div ref={rail} data-slot="composer-variant-rail" className="relative h-1.5 w-full rounded-full">
+      <div
+        ref={(element) => {
+          rail = element ?? undefined
+        }}
+        data-slot="composer-variant-rail" className="relative h-1.5 w-full rounded-full">
         <span
           aria-hidden="true"
           data-slot="composer-variant-fill"
@@ -110,8 +108,7 @@ export function ComposerVariantSlider(props: {
         <span
           aria-hidden="true"
           data-slot="composer-variant-thumb"
-          className="absolute top-1/2 h-[18px] w-[18px] -translate-x-1/2 -translate-y-1/2 rounded-full"
-          className={clsx({
+          className={clsx("absolute top-1/2 h-[18px] w-[18px] -translate-x-1/2 -translate-y-1/2 rounded-full", {
             "transition-[left] duration-200 ease-out": !state.dragging,
           })}
           style={{

@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
-import { useEffect, useMemo } from "react";
-import { createStore } from "@aicraft/ui/react";
+import { useEffect, useMemo, useState } from "react";
+
 import type { FormInfo, PermissionRequest } from "@aicraft/client/promise";
 import { useParams } from "react-router";
 import { showToast } from "@/shell/notifications/toast";
@@ -9,12 +9,12 @@ import { useLanguage } from "@/runtime/i18n/language";
 import { projectSettingsKey, useSettings } from "@/settings/model";
 import { useWorkspaceLocation } from "@/workspaces/location";
 import { sessionPermissionRequest, sessionFormRequest, sessionTreeIDs } from "@/session/requests/session-request-tree";
-import { createWebSearchRequest } from "./websearch";
-import { createSessionBackground } from "@/session/requests/background";
+import { useWebSearchRequest } from "./websearch";
+import { useSessionBackground } from "@/session/requests/background";
 import { createSteerBackground } from "@/session/requests/steer-background";
 import { useData, useServer } from "@/runtime/server/current";
 import { needsUser } from "./auto-approve-machine";
-export function createSessionRequestModel() {
+export function useSessionRequestModel() {
   const params = useParams();
   const sdk = useWorkspaceLocation();
   const serverSDK = useServerSDK();
@@ -54,7 +54,7 @@ export function createSessionRequestModel() {
     if (!ref || serverSDK.connection.status() !== "connected") return;
     void data.session.form.sync("global", ref).catch(() => undefined);
   }, [location]);
-  const websearch = createWebSearchRequest({
+  const websearch = useWebSearchRequest({
     owner: () => params.id,
     connected: () => serverSDK.connection.status() === "connected",
     request: () => {
@@ -79,12 +79,12 @@ export function createSessionRequestModel() {
     events: serverSDK.event
   });
   const questionRequest = useMemo(() => {
-    if (websearch.request()) return;
+    if (websearch.request) return;
     const form = formRequest;
     return form?.metadata?.kind === "question" ? form : undefined;
   }, [formRequest]);
   const elicitationRequest = useMemo(() => {
-    if (websearch.request() || questionRequest) return;
+    if (websearch.request || questionRequest) return;
     const form = formRequest;
     if (form?.metadata?.kind === "mcp-elicitation") return form;
     const ref = location;
@@ -99,7 +99,7 @@ export function createSessionRequestModel() {
   const blocked = useMemo(() => {
     const id = params.id;
     if (!id) return false;
-    return !!permissionRequest || !!questionRequest || !!elicitationRequest || !!websearch.request();
+    return !!permissionRequest || !!questionRequest || !!elicitationRequest || !!websearch.request;
   }, [permissionRequest, questionRequest, elicitationRequest]);
 
   // Only a top-level session owns the titlebar's background list; an internal child agent reports under its parent.
@@ -108,7 +108,7 @@ export function createSessionRequestModel() {
     const id = params.id;
     return !!id && !data.session.get(id)?.subagent;
   };
-  const running = createSessionBackground({
+  const running = useSessionBackground({
     sessionID: () => params.id,
     messages: data.session.message.list,
     sessions: data.session.list,
@@ -119,9 +119,9 @@ export function createSessionRequestModel() {
   });
 
   // Moving to the background and the plugins' background list stay with the primary session's own work.
-  const blocking = useMemo(() => primary() ? running.blocking() : [], []);
-  const subagents = useMemo(() => primary() ? running.subagents() : [], []);
-  const tasks = useMemo(() => primary() ? running.tasks() : [], []);
+  const blocking = primary() ? running.blocking : [];
+  const subagents = primary() ? running.subagents : [];
+  const tasks = primary() ? running.tasks : [];
   const moveToBackground = async () => {
     if (!primary()) return;
     const sessionID = params.id;
@@ -137,28 +137,22 @@ export function createSessionRequestModel() {
   };
   const steer = createSteerBackground({
     sessionID: () => params.id,
-    blocking,
+    blocking: () => blocking,
     move: sessionID => serverSDK.api.session.background({
       sessionID
     })
   });
-  const store = createStore<{
-    responding: string | undefined;
-  }>({
-    responding: undefined
-  });
+  const [responding, setResponding] = useState<string | undefined>(undefined);
   const permissionResponding = useMemo(() => {
     const perm = permissionRequest;
     if (!perm) return false;
-    return store.responding === perm.id;
+    return responding === perm.id;
   }, [permissionRequest]);
   const decide = (response: "once" | "always" | "reject") => {
     const perm = permissionRequest;
     if (!perm) return;
-    if (store.responding === perm.id) return;
-    mutate(store, d => {
-      d.responding = perm.id;
-    });
+    if (responding === perm.id) return;
+    setResponding(perm.id);
     serverSDK.api.permission.reply({
       sessionID: perm.sessionID,
       requestID: perm.id,
@@ -169,9 +163,7 @@ export function createSessionRequestModel() {
         description: error instanceof Error ? error.message : String(error)
       });
     }).finally(() => {
-      mutate(store, d => {
-        d.responding = id => id === perm.id ? undefined : id;
-      });
+      setResponding(current => current === perm.id ? undefined : current);
     });
   };
   return {
@@ -191,4 +183,4 @@ export function createSessionRequestModel() {
     decide
   };
 }
-export type SessionRequestModel = ReturnType<typeof createSessionRequestModel>;
+export type SessionRequestModel = ReturnType<typeof useSessionRequestModel>;

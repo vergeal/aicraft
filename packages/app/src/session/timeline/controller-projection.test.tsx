@@ -1,10 +1,25 @@
 /** @jsxImportSource react */
 import { describe, expect, test } from "bun:test"
 import type { SessionInboxInfo, SessionMessageInfo } from "@aicraft/client/promise"
-import { createRoot } from "@aicraft/ui/react"
 import { applyTimelineMessageHandoff, visibleTimelineMessages } from "./controller-projection"
 import { createTimelineProjection } from "./projection"
 import { timelinePresets } from "@aicraft/session-ui/timeline/detail"
+import { flushSync } from "react-dom"
+import { createRoot } from "react-dom/client"
+
+/** The projection is a hook, so it is created inside a React tree and handed to the test body. */
+function renderProjection(
+  input: Parameters<typeof createTimelineProjection>[0],
+  check: (projection: ReturnType<typeof createTimelineProjection>) => void,
+) {
+  function Probe() {
+    check(createTimelineProjection(input))
+    return null
+  }
+  const root = createRoot(document.createElement("div"))
+  flushSync(() => root.render(<Probe />))
+  flushSync(() => root.unmount())
+}
 const messages = [
   {
     id: "msg_1",
@@ -100,20 +115,20 @@ describe("visibleTimelineMessages", () => {
     expect(visible.map((message) => message.id)).toEqual(["msg_1", "msg_2", "msg_5", "msg_3"])
     expect(source.map((message) => message.id)).toEqual(["msg_1", "msg_2", "msg_3", "msg_5"])
     expect(visible[2]).toBe(work)
-    createRoot((dispose) => {
-      const projection = createTimelineProjection({
-        sessionMessages: () => visible,
-        status: () => ({
-          type: "busy",
-        }),
-        reasoningMode: () => "compact",
-        shellToolDefaultOpen: () => false,
-        editToolDefaultOpen: () => false,
-        timelineDetail: () => timelinePresets[2].value,
-        pendingInputIDs: () => new Set([steer.id]),
-      })
-      expect(projection.activeMessageID()).toBe("msg_1")
-      expect(projection.rows().map((row) => [row._tag, row.userMessageID])).toEqual([
+    const input: Parameters<typeof createTimelineProjection>[0] = {
+      sessionMessages: () => visible,
+      status: () => ({
+        type: "busy",
+      }),
+      reasoningMode: () => "compact",
+      shellToolDefaultOpen: () => false,
+      editToolDefaultOpen: () => false,
+      timelineDetail: () => timelinePresets[2].value,
+      pendingInputIDs: () => new Set([steer.id]),
+    }
+    renderProjection(input, (projection) => {
+      expect(projection.activeMessageID).toBe("msg_1")
+      expect(projection.rows.map((row) => [row._tag, row.userMessageID])).toEqual([
         ["UserMessage", "msg_1"],
         ["AssistantPart", "msg_1"],
         ["Activity", "msg_1"],
@@ -122,23 +137,21 @@ describe("visibleTimelineMessages", () => {
       ])
       expect(
         projection
-          .assistantMessagesByParent()
-          .get("msg_1")
-          ?.map((message) => message.id),
+          .assistantMessagesByParent.get("msg_1")
+          ?.map((message: { id: string }) => message.id),
       ).toEqual(["msg_2", "msg_5"])
-      expect(projection.assistantMessagesByParent().has(steer.id)).toBe(false)
-      expect([...projection.messageRowIndex()]).toEqual([
+      expect(projection.assistantMessagesByParent.has(steer.id)).toBe(false)
+      expect([...projection.messageRowIndex]).toEqual([
         ["msg_1", 0],
         ["msg_3", 3],
       ])
-      expect([...projection.messageLastRowIndex()]).toEqual([
+      expect([...projection.messageLastRowIndex]).toEqual([
         ["msg_1", 2],
         ["msg_3", 4],
       ])
-      expect([...projection.lastAssistantGroupKey()]).toEqual([["msg_1", "context:msg_5:tool_read"]])
-      expect(projection.rowByKey().get("user-message:msg_1")).toBe(projection.rows()[0])
-      expect(projection.rowByKey().size).toBe(projection.rows().length)
-      dispose()
+      expect([...projection.lastAssistantGroupKey]).toEqual([["msg_1", "context:msg_5:tool_read"]])
+      expect(projection.rowByKey.get("user-message:msg_1")).toBe(projection.rows[0])
+      expect(projection.rowByKey.size).toBe(projection.rows.length)
     })
   })
   test("moves a queued input after existing work when changed to steer", () => {

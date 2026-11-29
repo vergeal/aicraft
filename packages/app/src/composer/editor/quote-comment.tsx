@@ -1,7 +1,8 @@
 /** @jsxImportSource react */
 import { createPortal } from "react-dom"
-import { useMemo } from "react"
-import { createStore } from "@aicraft/ui/react"
+import { useEffect, useMemo, useState, type CSSProperties } from "react"
+import { useResizeObserver } from "@aicraft/ui/react"
+
 import { LineCommentEditor } from "@aicraft/ui/line-comment"
 import { MenuScroll } from "@aicraft/ui/menu-scroll"
 import { useLanguage } from "@/runtime/i18n/language"
@@ -30,7 +31,17 @@ export function QuoteCommentEditor(props: {
   }
 }) {
   const language = useLanguage()
-  const [state, setState] = createStore({
+  const [state, setState] = useState<{
+    draft: string
+    rect: { top: number; bottom: number; left: number }
+    viewport: number
+    viewportHeight: number
+    revision: number
+    height: number
+    openingHeight: number
+    sending: boolean
+    failed: boolean
+  }>({
     draft: props.comment,
     rect: bounds(props.anchor),
     viewport: window.innerWidth,
@@ -51,19 +62,30 @@ export function QuoteCommentEditor(props: {
       height: state.openingHeight,
     })
   }, [])
+  const [box, setBox] = useState<HTMLDivElement | null>(null)
   let element: HTMLElement | undefined
+  // The comment sizes itself from its content, so its rendered height is read after every render that grows it.
+  useResizeObserver(() => [box], () => {
+    if (!box) return
+    setState((current) => ({
+      ...current,
+      height: box.offsetHeight,
+      openingHeight: current.openingHeight || box.offsetHeight,
+    }))
+  })
   let frame: number | undefined
   let mounted = true
   const schedule = () => {
     if (frame !== undefined) return
     frame = requestAnimationFrame(() => {
       frame = undefined
-      setState({
+      setState((current) => ({
+        ...current,
         rect: bounds(props.anchor),
         viewport: window.innerWidth,
         viewportHeight: window.innerHeight,
-        revision: state.revision + 1,
-      })
+        revision: current.revision + 1,
+      }))
     })
   }
   useEffect(() => {
@@ -72,17 +94,28 @@ export function QuoteCommentEditor(props: {
       if (frame !== undefined) cancelAnimationFrame(frame)
     }
   }, [])
-  makeEventListener(window, "resize", schedule)
-  makeEventListener(document, "scroll", schedule, {
-    capture: true,
-    passive: true,
-  })
-  createResizeObserver(() => props.anchor.parentElement, schedule)
-  makeEventListener(document, "pointerdown", (event) => {
-    const target = event.target
-    if (target instanceof Node && (element?.contains(target) || props.anchor.contains(target))) return
-    if (!state.sending && state.draft.trim() === props.comment.trim()) props.onClose()
-  })
+  // Anything that can move the anchor re-measures it; a press outside the comment closes it while it is untouched.
+  useResizeObserver(() => [props.anchor.parentElement], schedule)
+  const anchor = props.anchor
+  const onClose = props.onClose
+  const comment = props.comment
+  const sending = state.sending
+  const draft = state.draft
+  useEffect(() => {
+    window.addEventListener("resize", schedule)
+    document.addEventListener("scroll", schedule, { capture: true, passive: true })
+    const onPointerDown = (event: globalThis.PointerEvent) => {
+      const target = event.target
+      if (target instanceof Node && (element?.contains(target) || anchor.contains(target))) return
+      if (!sending && draft.trim() === comment.trim()) onClose()
+    }
+    document.addEventListener("pointerdown", onPointerDown)
+    return () => {
+      window.removeEventListener("resize", schedule)
+      document.removeEventListener("scroll", schedule, { capture: true })
+      document.removeEventListener("pointerdown", onPointerDown)
+    }
+  }, [schedule, anchor, onClose, comment, sending, draft])
   const left = () => Math.min(Math.max(source?.left ?? state.rect.left, GAP), state.viewport - width() - GAP)
   const bottom = useMemo(() => {
     // Preserve the opening bottom edge as the draft grows upward.
@@ -100,16 +133,10 @@ export function QuoteCommentEditor(props: {
       keys: [IS_MAC ? "⌘" : language.t("common.key.ctrl"), "⏎"],
       disabled: !send.available,
       onSubmit: async (comment: string) => {
-        setState({
-          sending: true,
-          failed: false,
-        })
+        setState((current) => ({ ...current, sending: true, failed: false }))
         const sent = await send.onSubmit(comment)
         if (!mounted) return
-        setState({
-          sending: false,
-          failed: !sent,
-        })
+        setState((current) => ({ ...current, sending: false, failed: !sent }))
         if (sent) props.onClose()
       },
     }
@@ -117,13 +144,8 @@ export function QuoteCommentEditor(props: {
   return createPortal(
     <div
       ref={(value) => {
-        element = value
-        createResizeObserver(value, () => {
-          setState({
-            height: value.offsetHeight,
-            openingHeight: state.openingHeight || value.offsetHeight,
-          })
-        })
+        element = value ?? undefined
+        if (value) setBox(value)
       }}
       data-component="composer-quote-comment"
       data-prevent-autofocus
@@ -132,25 +154,28 @@ export function QuoteCommentEditor(props: {
         top: `${top()}px`,
         left: `${left()}px`,
         width: `${width()}px`,
-        "max-height": `${availableHeight()}px`,
-        "--line-comment-max-height": `${availableHeight()}px`,
+        maxHeight: `${availableHeight()}px`,
+        // A custom property; React's style type only knows the standard ones.
+        ["--line-comment-max-height" as string]: `${availableHeight()}px`,
         // Transparent rather than hidden while unmeasured, so the comment field can take focus as it mounts.
         opacity: state.height === 0 ? 0 : undefined,
-      }}
+      } as CSSProperties}
     >
       <MenuScroll
         className="rounded-[8px] shadow-[var(--v2-elevation-floating)]"
         style={{
-          "max-height": `${availableHeight()}px`,
+          maxHeight: `${availableHeight()}px`,
         }}
       >
         <LineCommentEditor
           variant="compact"
-          style={{
-            "--line-comment-preview-lines": props.source ? 2 : 4,
-          }}
+          style={
+            {
+              "--line-comment-preview-lines": props.source ? 2 : 4,
+            } as CSSProperties
+          }
           value={state.draft}
-          onInput={(value) => setState("draft", value)}
+          onInput={(value) => setState((current) => ({ ...current, draft: value }))}
           onCancel={() => props.onClose(true)}
           onSubmit={props.onSubmit}
           submitting={state.sending}

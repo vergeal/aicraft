@@ -1,4 +1,5 @@
 /** @jsxImportSource react */
+import { createStore, mutate, snapshot } from "@aicraft/ui/state";
 import { createPortal } from "react-dom";
 import { clsx } from "clsx";
 import type { SessionInfo } from "@aicraft/client/promise";
@@ -11,7 +12,7 @@ import { ProjectFolder } from "@aicraft/ui/project-folder";
 import { useNavigate } from "react-router";
 import { ComponentProps, JSX, createContext, useContext, useMemo } from "react";
 import { ParentProps } from "@aicraft/ui/react";
-import { createStore } from "@aicraft/ui/react";
+
 import { PluginSlot } from "@/runtime/plugin/render";
 import { containsDirectory, getFilename } from "@aicraft/util/path";
 import { useServer, useServerOptional } from "@/runtime/server/current";
@@ -31,7 +32,7 @@ import { sessionHref } from "@/shell/routes/session";
 import { showToast } from "@/shell/notifications/toast";
 import { sessionTitle } from "./title";
 import { SessionHeaderSeparator } from "./header/separator";
-import { createSessionHeaderFit } from "./header/fit";
+import { useSessionHeaderFit } from "./header/fit";
 import { SessionWorkingIndicator } from "./header/session-working-indicator";
 import { CollapsedSidebarToggleSpace } from "@/shell/sidebar-toggle";
 const SessionHeaderCollapse = createContext<() => number>(() => 0);
@@ -60,7 +61,7 @@ export function SessionHeaderLayout(props: ParentProps<{
     readonly compact: boolean;
   }) => JSX.Element;
 }>) {
-  const fit = createSessionHeaderFit();
+  const fit = useSessionHeaderFit();
   return <SessionHeaderCollapse.Provider value={() => fit.collapse}>
       <div ref={fit.ref} className="session-header-layout" data-location-collapse={fit.collapse}>
         <div className="session-header-location">{props.location}</div>
@@ -116,8 +117,12 @@ export function SessionLocation(props: {
   const navigate = useNavigate();
   const collapse = useContext(SessionHeaderCollapse);
   const store = createStore({
-    open: false
+    open: false,
   });
+  // The menu's open flag is read from getters the plugin slot evaluates later, so it is read from the store itself.
+  const storeOpen = () => snapshot(store).open;
+  // Narrowed once here: the slot's getters run after this render, where a re-read of the prop would not narrow.
+  const context = props.context;
   const projectName = useMemo(() => displayName(props.project ?? {
     worktree: props.directory ?? ""
   }), []);
@@ -229,15 +234,15 @@ export function SessionLocation(props: {
                 {projectName}
               </bdi>
             </Menu.Item>
-            {(worktree || git()) && (props.context ? <PluginSlot at="session.location.workspace" fallback={workspace()} input={{
+            {(worktree || git()) && (context ? <PluginSlot at="session.location.workspace" fallback={workspace()} input={{
           get session() {
-            return props.context.session;
+            return context.session;
           },
           get screen() {
-            return props.context.screen;
+            return context.screen;
           },
           get shown() {
-            return store.open;
+            return storeOpen();
           },
           get label() {
             return worktree ?? language.t("session.new.workspace.local");
@@ -258,15 +263,15 @@ export function SessionLocation(props: {
                         <Icon name="outline-copy" className="text-v2-icon-icon-muted" />
                         {language.t("session.location.copyBranch")}
                       </Menu.Item>
-                      {props.context && <PluginSlot at="session.location.branch.menu" input={{
+                      {context && <PluginSlot at="session.location.branch.menu" input={{
               get session() {
-                return props.context.session;
+                return context.session;
               },
               get screen() {
-                return props.context.screen;
+                return context.screen;
               },
               get shown() {
-                return store.open;
+                return storeOpen();
               }
             }} />}
                     </Menu.SubContent>, document.body)}
@@ -283,15 +288,15 @@ export function SessionLocation(props: {
                       </>}
                   </span>
                 </SessionLocationDetail>)}
-            {props.context && <PluginSlot at="session.location.menu" input={{
+            {context && <PluginSlot at="session.location.menu" input={{
           get session() {
-            return props.context.session;
+            return context.session;
           },
           get screen() {
-            return props.context.screen;
+            return context.screen;
           },
           get shown() {
-            return store.open;
+            return storeOpen();
           }
         }} />}
             <Menu.Separator />
@@ -323,13 +328,13 @@ export function SessionLocation(props: {
                       </Menu.Item>}
                     {props.context && <PluginSlot at="session.location.path.menu" input={{
               get session() {
-                return props.context.session;
+                return context.session;
               },
               get screen() {
-                return props.context.screen;
+                return context.screen;
               },
               get shown() {
-                return store.open;
+                return storeOpen();
               }
             }} />}
                   </Menu.SubContent>, document.body)}

@@ -1,6 +1,5 @@
 /** @jsxImportSource react */
-import { useEffect } from "react"
-import { createRoot, createStore } from "@aicraft/ui/react"
+import { useEffect, useRef, useSyncExternalStore } from "react"
 import { Icon } from "@aicraft/ui/icon"
 import { Toast, toaster } from "@aicraft/ui/toast"
 import { useLanguage } from "@/runtime/i18n/language"
@@ -15,16 +14,23 @@ export type Upload = {
   error?: string
 }
 
-// Uploads outlive the composer that started them, so one process-wide list feeds every chip
-// and the single progress toast.
-const [state, setState] = createStore<{
-  items: Upload[]
-}>({
-  items: [],
-})
-const remove = (id: string) => setState("items", (items) => items.filter((item) => item.id !== id))
+// Uploads outlive the composer that started them, so one process-wide list feeds every chip and the single progress
+// toast. Nothing renders inside the app's tree reads it through `useState`; the toast reads it through a subscription,
+// which is why the value and its listeners live here rather than in a component.
+let items: Upload[] = []
+const listeners = new Set<() => void>()
+const publish = (next: Upload[]) => {
+  items = next
+  for (const listener of listeners) listener()
+}
+const subscribe = (listener: () => void) => {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
+const remove = (id: string) => publish(items.filter((item) => item.id !== id))
 export const uploads = {
-  items: () => state.items,
+  items: () => items,
+  subscribe,
   dismiss: remove,
   /** Runs `work` while the upload is listed. Resolves to undefined when the user cancels it. */
   async track<T>(
@@ -33,14 +39,14 @@ export const uploads = {
   ): Promise<T | undefined> {
     const controller = new AbortController()
 
-    // The work may wait where it cannot observe the signal, such as a request queued behind
-    // others, so cancelling settles without it.
+    // The work may wait where it cannot observe the signal, such as a request queued behind others, so cancelling
+    // settles without it.
     const cancelled = new Promise<undefined>((resolve) =>
       controller.signal.addEventListener("abort", () => resolve(undefined), {
         once: true,
       }),
     )
-    setState("items", (items) => [
+    publish([
       ...items,
       {
         ...input,
@@ -50,7 +56,10 @@ export const uploads = {
     ])
     try {
       const result = await Promise.race([
-        work((loaded) => setState("items", (item) => item.id === input.id, "loaded", loaded), controller.signal),
+        work(
+          (loaded) => publish(items.map((item) => (item.id === input.id ? { ...item, loaded } : item))),
+          controller.signal,
+        ),
         cancelled,
       ])
       remove(input.id)
@@ -62,69 +71,46 @@ export const uploads = {
       }
 
       // Keep a failed row in place with the reason, so the failure is visible after the toast would go.
-      setState("items", (item) => item.id === input.id, "error", error instanceof Error ? error.message : String(error))
+      const reason = error instanceof Error ? error.message : String(error)
+      publish(items.map((item) => (item.id === input.id ? { ...item, error: reason } : item)))
       throw error
     }
   },
 }
 
-// Sonner builds toast content outside the app's React tree: no context and no owner. This host
-// lives inside the providers, lends the toast its language instance, and gives the content a
-// root of its own so progress stays reactive.
+// Sonner builds toast content outside the app's React tree, so the host lives in the providers and lends the content
+// its language instance; the progress rows subscribe to the upload list themselves.
 export function UploadToastHost() {
   const language = useLanguage()
-  let active:
-    | {
-        id: number
-        dispose: () => void
-      }
-    | undefined
+  const active = useRef<{ id: number; dispose: () => void } | undefined>(undefined)
   const dismiss = () => {
-    if (!active) return
-    toaster.dismiss(active.id)
-    active.dispose()
-    active = undefined
+    if (!active.current) return
+    toaster.dismiss(active.current.id)
+    active.current = undefined
   }
-  useEffect(
-    on(
-      () => state.items.length > 0,
-      (uploading) => {
-        if (!uploading) return dismiss()
-        if (active) return
-        const id = toaster.show(
-          (props) =>
-            createRoot((dispose) => {
-              active = {
-                id: props.toastId,
-                dispose,
-              }
-              return <UploadToast toastId={props.toastId} language={language} />
-            }),
-          {
-            persistent: true,
-            resize: () => state.items.length,
-          },
-        )
-        active ??= {
-          id,
-          dispose: () => {},
-        }
-      },
-    ),
-  )
+  const uploading = useSyncExternalStore(subscribe, () => items.length > 0, () => false)
   useEffect(() => {
-    return dismiss
-  }, [])
+    if (!uploading) return dismiss()
+    if (active.current) return
+    const id = toaster.show((props) => <UploadToast toastId={props.toastId} language={language} />, {
+      persistent: true,
+      resize: () => items.length,
+    })
+    active.current = { id, dispose: () => {} }
+  }, [uploading])
+  useEffect(() => dismiss, [])
   return null
 }
+
 function UploadToast(props: { toastId: number; language: ReturnType<typeof useLanguage> }) {
+  const list = useSyncExternalStore(subscribe, () => items, () => items)
   const percent = (item: Upload) => (item.size === 0 ? 100 : Math.floor((item.loaded / item.size) * 100))
   return (
     <Toast toastId={props.toastId}>
       <Toast.Content>
-        {state.items.map((item) =>
+        {list.map((item) =>
           !item.error ? (
-            <div data-component="upload-row">
+            <div data-component="upload-row" key={item.id}>
               <div data-slot="upload-row-label">
                 <span data-slot="upload-row-name" title={item.filename}>
                   {item.filename}
@@ -164,7 +150,7 @@ function UploadToast(props: { toastId: number; language: ReturnType<typeof useLa
               </div>
             </div>
           ) : (
-            <div data-component="upload-row" data-error="true" role="alert">
+            <div data-component="upload-row" data-error="true" role="alert" key={item.id}>
               <div data-slot="upload-row-label">
                 <span data-slot="upload-row-name" title={item.filename}>
                   {item.filename}

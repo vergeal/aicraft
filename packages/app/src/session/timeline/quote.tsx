@@ -1,7 +1,9 @@
 /** @jsxImportSource react */
 import { createPortal } from "react-dom"
-import { useEffect } from "react"
-import { createStore } from "@aicraft/ui/react"
+import { useEffect, useState } from "react"
+import { useResizeObserver } from "@aicraft/ui/react";
+import { useMediaQuery } from "@aicraft/ui/use-media-query";
+
 import { Button } from "@aicraft/ui/button"
 import { Keybind } from "@aicraft/ui/keybind"
 import { Tooltip } from "@aicraft/ui/tooltip"
@@ -39,7 +41,7 @@ export function createTimelineQuote(input: {
   enabled: () => boolean
   add: (text: string, source: QuoteSource, anchor?: ComposerQuoteAnchor) => void
 }) {
-  const [state, setState] = createStore<{
+  const [state, setState] = useState<{
     text: string | undefined
     truncated: boolean
     extent: Extent | undefined
@@ -74,12 +76,13 @@ export function createTimelineQuote(input: {
     clearTimeout(timer)
     if (reflow !== undefined) cancelAnimationFrame(reflow)
     reflow = undefined
-    setState({
+    setState((current) => ({
+      ...current,
       text: undefined,
       truncated: false,
       extent: undefined,
       bounds: undefined,
-    })
+    }))
   }
   const dismiss = () => {
     const focused = document.activeElement instanceof Node && !!element?.contains(document.activeElement)
@@ -98,13 +101,14 @@ export function createTimelineQuote(input: {
     // The virtualizer removed the selected rows.
     if (selected.range.collapsed) return close()
     const measured = measureQuote(root, selected, horizontal)
-    setState({
+    setState((current) => ({
+      ...current,
       bounds: measured?.bounds,
       extent:
         measured && measured.extent.bottom > measured.bounds.top && measured.extent.top < measured.bounds.bottom
           ? measured.extent
           : undefined,
-    })
+    }))
   }
   const read = () => {
     if (pointer) return
@@ -123,10 +127,11 @@ export function createTimelineQuote(input: {
     selected = quote.first
       ? narrowSelection(next, quote.first, quote.truncated ? next.end : (quote.last ?? next.end))
       : next
-    setState({
+    setState((current) => ({
+      ...current,
       text: quote.text,
       truncated: quote.truncated,
-    })
+    }))
     place()
   }
   const schedule = () => {
@@ -163,100 +168,112 @@ export function createTimelineQuote(input: {
     )
       selection.selectAllChildren(root)
   }
-  makeEventListener(document, "selectionchange", () => {
-    containSelectAll()
+  useEffect(() => {
+    document.addEventListener("selectionchange", onSelectionChange)
+    function onSelectionChange() {
+      containSelectAll()
 
-    // Only a new selection waits to settle; a cleared one closes at once.
-    if (window.getSelection()?.isCollapsed ?? true) return close()
-    schedule()
-  })
-  makeEventListener(document, "pointerdown", (event) => {
-    if (inside(event.target) || event.button !== 0) return
-    pointer = true
-    const selection = window.getSelection()
-    const target = event.target instanceof Element ? event.target : undefined
-    if (state.text === undefined || event.shiftKey || !selection?.rangeCount || target?.closest(".scroll-view__thumb"))
-      return
-    const range = selection.getRangeAt(0).cloneRange()
+      // Only a new selection waits to settle; a cleared one closes at once.
+      if (window.getSelection()?.isCollapsed ?? true) return close()
+      schedule()
+    }
+    const onPointerDown = (event: globalThis.PointerEvent) => {
+      if (inside(event.target) || event.button !== 0) return
+      pointer = true
+      const selection = window.getSelection()
+      const target = event.target instanceof Element ? event.target : undefined
+      if (state.text === undefined || event.shiftKey || !selection?.rangeCount || target?.closest(".scroll-view__thumb"))
+        return
+      const range = selection.getRangeAt(0).cloneRange()
 
-    // A press on the selection itself may start dragging it; the page clears it on release otherwise.
-    if (
-      [...range.getClientRects()].some(
-        (rect) =>
-          event.clientX >= rect.left &&
-          event.clientX <= rect.right &&
-          event.clientY >= rect.top &&
-          event.clientY <= rect.bottom,
+      // A press on the selection itself may start dragging it; the page clears it on release otherwise.
+      if (
+        [...range.getClientRects()].some(
+          (rect) =>
+            event.clientX >= rect.left &&
+            event.clientX <= rect.right &&
+            event.clientY >= rect.top &&
+            event.clientY <= rect.bottom,
+        )
       )
-    )
-      return
+        return
 
-    // A press on content the shell makes unselectable leaves the selection as it was, so clear it once the press is
-    // handled.
-    setTimeout(() => {
-      if (selection.rangeCount && sameRange(selection.getRangeAt(0), range)) selection.removeAllRanges()
+      // A press on content the shell makes unselectable leaves the selection as it was, so clear it once the press is
+      // handled.
+      setTimeout(() => {
+        if (selection.rangeCount && sameRange(selection.getRangeAt(0), range)) selection.removeAllRanges()
+      })
+    }
+    document.addEventListener("pointerdown", onPointerDown)
+    document.addEventListener("pointerup", release)
+    document.addEventListener("pointercancel", release)
+    document.addEventListener("contextmenu", release)
+    window.addEventListener("blur", release)
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing) return
+      const root = input.root()
+      const active = document.activeElement
+      if (event.key === "Escape" && state.text !== undefined) return dismiss()
+      const action = element?.querySelector<HTMLButtonElement>("button:not(:disabled)")
+      if (
+        event.key === "Tab" &&
+        !event.shiftKey &&
+        !event.metaKey &&
+        !event.ctrlKey &&
+        !event.altKey &&
+        action &&
+        (active === root || active === document.body)
+      ) {
+        event.preventDefault()
+        action.focus()
+        return
+      }
+
+      // The shell disables selection, so the browser's select all finds nothing.
+      if (
+        root &&
+        input.enabled() &&
+        (event.metaKey || event.ctrlKey) &&
+        !event.altKey &&
+        !event.shiftKey &&
+        event.key.toLowerCase() === "a" &&
+        active instanceof Node &&
+        root.contains(active) &&
+        !editable(active)
+      ) {
+        event.preventDefault()
+        window.getSelection()?.selectAllChildren(root)
+      }
+    }
+    document.addEventListener("keydown", onKeyDown)
+    document.addEventListener("scroll", schedulePlace, {
+      capture: true,
+      passive: true,
     })
-  })
-  makeEventListener(document, "pointerup", release)
-  makeEventListener(document, "pointercancel", release)
-  makeEventListener(document, "contextmenu", release)
-  makeEventListener(window, "blur", release)
-  makeEventListener(document, "keydown", (event) => {
-    if (event.defaultPrevented || event.isComposing) return
-    const root = input.root()
-    const active = document.activeElement
-    if (event.key === "Escape" && state.text !== undefined) return dismiss()
-    const action = element?.querySelector<HTMLButtonElement>("button:not(:disabled)")
-    if (
-      event.key === "Tab" &&
-      !event.shiftKey &&
-      !event.metaKey &&
-      !event.ctrlKey &&
-      !event.altKey &&
-      action &&
-      (active === root || active === document.body)
-    ) {
-      event.preventDefault()
-      action.focus()
-      return
+    window.addEventListener("resize", schedulePlace)
+    return () => {
+      document.removeEventListener("selectionchange", onSelectionChange)
+      document.removeEventListener("pointerdown", onPointerDown)
+      document.removeEventListener("pointerup", release)
+      document.removeEventListener("pointercancel", release)
+      document.removeEventListener("contextmenu", release)
+      window.removeEventListener("blur", release)
+      document.removeEventListener("keydown", onKeyDown)
+      document.removeEventListener("scroll", schedulePlace, { capture: true })
+      window.removeEventListener("resize", schedulePlace)
     }
-
-    // The shell disables selection, so the browser's select all finds nothing.
-    if (
-      root &&
-      input.enabled() &&
-      (event.metaKey || event.ctrlKey) &&
-      !event.altKey &&
-      !event.shiftKey &&
-      event.key.toLowerCase() === "a" &&
-      active instanceof Node &&
-      root.contains(active) &&
-      !editable(active)
-    ) {
-      event.preventDefault()
-      window.getSelection()?.selectAllChildren(root)
-    }
-  })
-  makeEventListener(document, "scroll", schedulePlace, {
-    capture: true,
-    passive: true,
-  })
-  makeEventListener(window, "resize", schedulePlace)
+  }, [])
 
   // A resized timeline, such as when a side panel opens, reflows the selected text.
-  createResizeObserver(input.root, () => {
-    setState("layout", (value) => value + 1)
+  useResizeObserver(() => [input.root()], () => {
+    setState((current) => ({ ...current, layout: current.layout + 1 }))
     if (!selected || reflow !== undefined) return
     reflow = requestAnimationFrame(() => {
       reflow = undefined
       read()
     })
   })
-  useEffect(
-    on(input.sessionKey, close, {
-      defer: true,
-    }),
-  )
+  useEffect(close, [input.sessionKey])
   useEffect(() => {
     if (!input.enabled()) close()
   }, [])
@@ -333,42 +350,46 @@ export function TimelineQuote(props: { controller: TimelineQuoteController }) {
   const language = useLanguage()
   const quote = props.controller
   // Touch screens show their own menu over the selection.
-  const docked = createMediaQuery("(hover: none)")
-  const [size, setSize] = createStore({
+  const docked = useMediaQuery("(hover: none)")
+  const [element, setElement] = useState<HTMLDivElement | null>(null)
+  const [size, setSize] = useState({
     width: 0,
     height: 0,
   })
+  useEffect(() => {
+    quote.setElement(element ?? undefined)
+    return () => quote.setElement(undefined)
+  }, [element])
+  // The toolbar sizes itself from its content, so its rendered size is read rather than measured on demand.
+  useResizeObserver(() => [element], () => {
+    if (!element) return
+    setSize({
+      width: element.offsetWidth,
+      height: element.offsetHeight,
+    })
+  })
+  // Where the toolbar sits, or nothing while the selection has no measurable place to sit at.
   const position = () => {
     const bounds = quote.state.bounds
     const extent = quote.state.extent
-    if (!bounds || !extent) return
-    return quotePosition(bounds, extent, size, docked())
+    if (!bounds || !extent) return undefined
+    return quotePosition(bounds, extent, size, docked)
   }
+  const place = position()
   return (
     quote.state.text !== undefined &&
     position() &&
     createPortal(
       <div
-        ref={(element) => {
-          quote.setElement(element)
-          createResizeObserver(element, () =>
-            setSize({
-              width: element.offsetWidth,
-              height: element.offsetHeight,
-            }),
-          )
-          useEffect(() => {
-            return () => quote.setElement(undefined)
-          }, [])
-        }}
+        ref={setElement}
         data-component="timeline-quote"
         data-prevent-autofocus
         role="toolbar"
         aria-label={language.t("session.quote.actions")}
         className="fixed z-50 flex items-center gap-0.5 rounded-[8px] p-0.5 shadow-[var(--v2-elevation-raised)]"
         style={{
-          top: `${(quote.state.text !== undefined && position()).top}px`,
-          left: `${(quote.state.text !== undefined && position()).left}px`,
+          top: `${place?.top ?? 0}px`,
+          left: `${place?.left ?? 0}px`,
           visibility: size.height === 0 ? "hidden" : undefined,
         }}
         onMouseDown={(event) => event.preventDefault()}
@@ -386,7 +407,7 @@ export function TimelineQuote(props: { controller: TimelineQuoteController }) {
             </>
           }
           placement="top"
-          openDelay={800}
+          delayDuration={800}
         >
           <Button
             size="small"

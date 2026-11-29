@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
+import { createStore, snapshot } from "@aicraft/ui/state";
 import { describe, expect, test } from "bun:test"
-import { createStore } from "@aicraft/ui/react"
+
 import { Skill } from "@aicraft/schema/skill"
 import type { ComposerPersistedState } from "../types"
 import { createComposerEditorActions } from "./actions"
@@ -10,8 +11,7 @@ const context = {
   path: "src/index.ts",
 }
 function createPromptStore() {
-  return createComposerEditorActions(
-    createStore<ComposerPersistedState>({
+  const store = createStore<ComposerPersistedState>({
       prompt: [
         {
           type: "text",
@@ -39,8 +39,8 @@ function createPromptStore() {
       context: {
         items: [context],
       },
-    }),
-  )
+  })
+  return createComposerEditorActions([snapshot(store), () => {}] as never)
 }
 describe("Composer store", () => {
   test("updates prompt text and cursor together while preserving attachments", () => {
@@ -67,7 +67,7 @@ describe("Composer store", () => {
     expect(prompt.state.cursor).toBe(7)
   })
   test("inserts text without flattening structured mentions", () => {
-    const [state, setState] = createStore<ComposerPersistedState>({
+    const state = createStore<ComposerPersistedState>({
       prompt: [
         {
           type: "text",
@@ -94,7 +94,7 @@ describe("Composer store", () => {
         items: [],
       },
     })
-    const prompt = createComposerEditorActions([state, setState])
+    const prompt = createComposerEditorActions([snapshot(state), () => {}] as never)
     prompt.addText("X\nY")
     expect(prompt.state.prompt).toEqual([
       {
@@ -120,7 +120,7 @@ describe("Composer store", () => {
     expect(prompt.state.cursor).toBe(5)
   })
   test("removes text before the cursor without touching mentions or later text", () => {
-    const [state, setState] = createStore<ComposerPersistedState>({
+    const state = createStore<ComposerPersistedState>({
       prompt: [
         {
           type: "text",
@@ -147,7 +147,7 @@ describe("Composer store", () => {
         items: [],
       },
     })
-    const prompt = createComposerEditorActions([state, setState])
+    const prompt = createComposerEditorActions([snapshot(state), () => {}] as never)
     prompt.removeTextBefore("/")
     expect(prompt.state.cursor).toBe(8)
     prompt.removeTextBefore("@")
@@ -261,8 +261,7 @@ describe("Composer store", () => {
     expect(prompt.state.cursor).toBe(9)
   })
   test("inserts consecutive mentions without a range and replaces typed triggers after an existing mention", () => {
-    const prompt = createComposerEditorActions(
-      createStore<ComposerPersistedState>({
+    const inline = createStore<ComposerPersistedState>({
         prompt: [
           {
             type: "text",
@@ -274,8 +273,8 @@ describe("Composer store", () => {
         context: {
           items: [],
         },
-      }),
-    )
+      })
+    const prompt = createComposerEditorActions([snapshot(inline), () => {}] as never)
     prompt.addMention({
       type: "file",
       path: "src/a.ts",

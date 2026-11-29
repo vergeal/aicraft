@@ -1,4 +1,5 @@
 /** @jsxImportSource react */
+import { createStore } from "@aicraft/ui/state";
 import type { SessionMessageAssistantTool, SessionMessageInfo } from "@aicraft/client/promise"
 import type { SessionDocument } from "@aicraft/session-ui/document"
 import {
@@ -10,7 +11,7 @@ import {
 } from "@aicraft/session-ui/storybook"
 import { timelinePresets } from "@aicraft/session-ui/timeline/detail"
 import { useEffect, useMemo } from "react"
-import { createStore } from "@aicraft/ui/react"
+
 import { SessionPreview } from "@/session/story-model"
 import type { SessionActivityItem } from "./activity-chips"
 

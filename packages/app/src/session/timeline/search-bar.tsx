@@ -4,7 +4,7 @@ import type { TimelineSearchController } from "./search-controller"
 export function TimelineSearchBar(props: { controller: TimelineSearchController }) {
   const c = props.controller
   return (
-    c.visible() && (
+    c.visible && (
       <div data-component="timeline-search-bar" className="h-7 w-[200px] max-w-[50vw] shrink-0">
         <div
           data-component="text-input-v2"
@@ -17,7 +17,9 @@ export function TimelineSearchBar(props: { controller: TimelineSearchController 
               <Icon name="magnifying-glass" size="small" />
             </span>
             <input
-              ref={c.element.setInput}
+              ref={(element) => {
+                if (element) c.element.setInput(element)
+              }}
               data-slot="text-input-v2-input"
               type="search"
               value={c.query.value()}
@@ -31,17 +33,17 @@ export function TimelineSearchBar(props: { controller: TimelineSearchController 
                   return
                 }
                 if (event.altKey || event.metaKey || event.ctrlKey) return
-                if (event.key === "Enter" && !event.isComposing) {
+                if (event.key === "Enter" && !event.nativeEvent.isComposing) {
                   event.preventDefault()
                   c.result.move(event.shiftKey ? -1 : 1)
                   return
                 }
-                if (event.key === "ArrowDown" && !event.isComposing) {
+                if (event.key === "ArrowDown" && !event.nativeEvent.isComposing) {
                   event.preventDefault()
                   c.result.move(1)
                   return
                 }
-                if (event.key === "ArrowUp" && !event.isComposing) {
+                if (event.key === "ArrowUp" && !event.nativeEvent.isComposing) {
                   event.preventDefault()
                   c.result.move(-1)
                   return

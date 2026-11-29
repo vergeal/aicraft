@@ -1,7 +1,9 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
+import { useState } from "react"
 import type { ModelSelection } from "@/providers/models/selection"
 import { Composer } from "@/composer/composer"
+import { createMemoryComposerState } from "@/composer/state"
 import type { ComposerModel } from "@/composer/model"
 import { SessionHeaderActions } from "@/session/header/session-header-actions"
 import {
@@ -26,7 +28,7 @@ import { Button } from "@aicraft/ui/button"
 import { Icon } from "@aicraft/ui/icon"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { ComponentProps, JSX } from "react"
-import { createStore } from "@aicraft/ui/react"
+
 import { useLanguage } from "@/runtime/i18n/language"
 import type { WebSearchRequestModel } from "./requests/websearch"
 const modelReady = Object.assign(() => true, {
@@ -91,20 +93,20 @@ const storyComposerModel = {
     models: {},
   },
   latest: true,
-} satisfies NonNullable<ReturnType<ModelSelection["current"]>>
+} satisfies NonNullable<ModelSelection["current"]>
 const modelSelection = {
   ready: modelReady,
-  key: () => ({
+  key: {
     providerID: storyComposerModel.provider.id,
     modelID: storyComposerModel.id,
-  }),
-  current: () => storyComposerModel,
-  recent: () => [storyComposerModel],
+  },
+  current: storyComposerModel,
+  recent: [storyComposerModel],
   favorite: {
-    list: () => [],
+    list: [],
     toggle() {},
   },
-  list: () => [storyComposerModel],
+  list: [storyComposerModel],
   cycle() {},
   set() {},
   visible: () => true,
@@ -150,7 +152,7 @@ export type SessionPreviewProps = {
   side?: JSX.Element
 }
 export function SessionPreview(props: SessionPreviewProps) {
-  const [state, setState] = createStore({
+  const [state, setState] = useState({
     revision: 1,
   })
   const queryClient = new QueryClient({
@@ -177,7 +179,7 @@ export function SessionPreview(props: SessionPreviewProps) {
                   }
                 : props.request
             }
-            onReset={() => setState("revision", (value) => value + 1)}
+            onReset={() => setState((current) => ({ ...current, revision: current.revision + 1 }))}
           />
         </div>
       )}
@@ -192,27 +194,10 @@ export function createPromptController(input: {
   onSubmit: (text: string) => void
   onStop: () => void
 }) {
-  const draft = createStore<ComposerPersistedState>({
-    prompt: [
-      {
-        type: "text",
-        content: input.initial,
-        start: 0,
-        end: input.initial.length,
-      },
-    ],
-    cursor: input.initial.length,
-    model: {
-      providerID: STORY_MODEL.providerID,
-      modelID: STORY_MODEL.id,
-      variant: STORY_MODEL.variant,
-    },
-    context: {
-      items: [],
-    },
-  })
+  // The story composer keeps its draft in the same in-memory state the submit tests use.
+  const draft = createMemoryComposerState({ prompt: input.initial })
   const interaction = createComposerEditor({
-    store: draft,
+    store: draft.store,
     commands: () => [],
     context: () => [],
     searchContextFiles: () => [],
@@ -228,15 +213,7 @@ export function createPromptController(input: {
           const value = interaction.value().trim()
           if (!value) return
           input.onSubmit(value)
-          draft[1]("prompt", [
-            {
-              type: "text",
-              content: "",
-              start: 0,
-              end: 0,
-            },
-          ])
-          draft[1]("cursor", 0)
+          draft.set([{ type: "text", content: "", start: 0, end: 0 }], 0)
         },
         onStop: input.onStop,
       },
@@ -257,15 +234,7 @@ export function createPromptController(input: {
       },
     } satisfies ComposerModel,
     setValue(value: string) {
-      draft[1]("prompt", [
-        {
-          type: "text",
-          content: value,
-          start: 0,
-          end: value.length,
-        },
-      ])
-      draft[1]("cursor", value.length)
+      draft.set([{ type: "text", content: value, start: 0, end: value.length }], value.length)
     },
   }
 }
@@ -275,8 +244,8 @@ function SessionSurfaceState(
   },
 ) {
   const language = useLanguage()
-  const side = children(() => props.side)
-  const [state, setState] = createStore<{
+  const side = props.side
+  const [state, setState] = useState<{
     activity: string
     reviewOpened: boolean
     request: SessionPreviewProps["request"]
@@ -289,27 +258,28 @@ function SessionSurfaceState(
   })
   const prompt = createPromptController({
     initial: props.draft ?? "",
-    placeholder: language.t(
-      props.document.status.type === "idle"
-        ? "ui.promptInput.placeholder.normal"
-        : "ui.promptInput.placeholder.followUp",
-      {
-        slash: "/",
-        at: "@",
-      },
-    ),
+    placeholder:
+      language.t(
+        props.document.status.type === "idle"
+          ? "ui.promptInput.placeholder.normal"
+          : "ui.promptInput.placeholder.followUp",
+        {
+          slash: "/",
+          at: "@",
+        },
+      ) ?? "",
     status: () => props.document.status,
-    onActivity: (activity) => setState("activity", activity),
-    onSubmit: (text) => setState("activity", `Submitted locally: ${text}`),
-    onStop: () => setState("activity", "Requested a local stop"),
+    onActivity: (activity) => setState((current) => ({ ...current, activity })),
+    onSubmit: (text) => setState((current) => ({ ...current, activity: `Submitted locally: ${text}` })),
+    onStop: () => setState((current) => ({ ...current, activity: "Requested a local stop" })),
   })
   const region = {
     state: {
-      questionRequest: () => (state.request?.type === "question" ? state.request.value : undefined),
-      elicitationRequest: () => (state.request?.type === "elicitation" ? state.request.value : undefined),
+      questionRequest: state.request?.type === "question" ? state.request.value : undefined,
+      elicitationRequest: state.request?.type === "elicitation" ? state.request.value : undefined,
       websearch: {
-        request: () => (state.request?.type === "websearch" ? state.request.value : undefined),
-        options: () => [
+        request: state.request?.type === "websearch" ? state.request.value : undefined,
+        options: [
           {
             value: "exa",
             label: "Exa",
@@ -323,36 +293,36 @@ function SessionSurfaceState(
             label: "Tavily",
           },
         ],
-        selected: () => state.searchProvider,
-        specific: () => false,
-        loading: () => false,
-        loadFailed: () => false,
-        failed: () => false,
-        sending: () => false,
-        connected: () => true,
-        select: (value) => setState("searchProvider", value),
+        selected: state.searchProvider,
+        specific: false,
+        loading: false,
+        loadFailed: false,
+        failed: false,
+        sending: false,
+        connected: true,
+        select: (value) => setState((current) => ({ ...current, searchProvider: value })),
         retry() {},
         submit: async (value) => {
-          setState("request", undefined)
-          setState("activity", `Web search selection (local only): ${value}`)
+          setState((current) => ({ ...current, request: undefined }))
+          setState((current) => ({ ...current, activity: `Web search selection (local only): ${value}` }))
         },
       } satisfies WebSearchRequestModel,
-      permissionRequest: () => (state.request?.type === "permission" ? state.request.value : undefined),
-      permissionResponding: () => false,
+      permissionRequest: state.request?.type === "permission" ? state.request.value : undefined,
+      permissionResponding: false,
       decide: (response) => {
-        setState("request", undefined)
-        setState("activity", `Permission response: ${response}`)
+        setState((current) => ({ ...current, request: undefined }))
+        setState((current) => ({ ...current, activity: `Permission response: ${response}` }))
       },
-      blocked: () => state.request !== undefined,
+      blocked: state.request !== undefined,
     },
     centered: () => true,
     onResponseSubmit: () => {
-      setState("request", undefined)
-      setState("activity", "Submitted the answer locally")
+      setState((current) => ({ ...current, request: undefined }))
+      setState((current) => ({ ...current, activity: "Submitted the answer locally" }))
     },
     setDockRef() {},
-    child: () => !!props.child,
-    showComposer: () => true,
+    child: !!props.child,
+    showComposer: true,
   } satisfies SessionComposerRegionViewController
 
   // Contain the composer region's z-index as the app's session chat panel does, so portaled menus open above it.
@@ -366,7 +336,9 @@ function SessionSurfaceState(
               description={props.description}
               reviewVisible
               reviewOpened={state.reviewOpened}
-              onReviewToggle={() => setState("reviewOpened", (value) => !value)}
+              onReviewToggle={() =>
+                setState((current) => ({ ...current, reviewOpened: !current.reviewOpened }))
+              }
               onReset={props.onReset}
             />
             <CurrentSessionProviders document={props.document}>
@@ -396,7 +368,7 @@ function SessionSurfaceState(
                       props.child && (
                         <SubagentBar
                           {...props.child}
-                          onBack={() => setState("activity", "Opened the parent Session locally")}
+                          onBack={() => setState((current) => ({ ...current, activity: "Opened the parent Session locally" }))}
                         />
                       )
                     }
@@ -409,12 +381,12 @@ function SessionSurfaceState(
                             onOpen={(item) =>
                               props.activity?.onOpen
                                 ? props.activity.onOpen(item)
-                                : setState("activity", `Opened ${item.label ?? item.key}`)
+                                : setState((current) => ({ ...current, activity: `Opened ${item.label ?? item.key}` }))
                             }
                             shell={props.activity?.shell ?? storyShell}
                             onStop={(item) => {
                               if (props.activity?.onStop) return props.activity.onStop(item)
-                              setState("activity", `Stopped ${item.label ?? item.key}`)
+                              setState((current) => ({ ...current, activity: `Stopped ${item.label ?? item.key}` }))
                               return Promise.resolve(true)
                             }}
                             // The story's only editor is its composer.

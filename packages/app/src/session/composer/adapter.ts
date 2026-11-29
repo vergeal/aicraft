@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { Accessor } from "@aicraft/ui/react"
+import { Accessor } from "@aicraft/ui/react";
 import type { ActiveComposerAdapter, ComposerControls, ComposerSession } from "@/composer/adapter"
 import { useComposerState } from "@/composer/persistence"
 import { useData } from "@/runtime/server/current"

@@ -1,8 +1,8 @@
 /** @jsxImportSource react */
 import { Predicate } from "effect"
-import { useEffect, useMemo } from "react"
-import { Accessor } from "@aicraft/ui/react"
-import { createStore } from "@aicraft/ui/react"
+import { useEffect, useRef, useState } from "react"
+import { Accessor } from "@aicraft/ui/react";
+
 import { useFilteredList } from "@aicraft/ui/hooks"
 import { abort } from "@aicraft/util/abort"
 import { getFilename } from "@aicraft/util/path"
@@ -75,15 +75,20 @@ export type ComposerEditorView = {
     onClose: () => void
   }
 }
+/** The interaction machine's initial state; a caller that owns it passes a React state tuple instead. */
 export function createComposerEditorState(mode: "normal" | "shell" = "normal") {
-  return createStore({
+  return {
     ...createComposerInteractionState(),
     mode,
-  })
+  }
 }
 export function createComposerEditor(input: {
   store: ComposerStateStoreInput
-  state?: ReturnType<typeof createComposerEditorState>
+  /** The interaction state, when the caller owns it so it survives this editor remounting. */
+  state?: [
+    ReturnType<typeof createComposerEditorState>,
+    (next: ReturnType<typeof createComposerEditorState>) => void,
+  ]
   history?: ComposerHistory
   commands: Accessor<ComposerSuggestion[]>
   context: Accessor<ComposerSuggestion[]>
@@ -137,17 +142,23 @@ export function createComposerEditor(input: {
     return cancelFocus
   }, [])
   const draft = createComposerEditorActions(input.store)
-  const [localQuoteComment, setLocalQuoteComment] = createSignal<string>()
+  const [localQuoteComment, setLocalQuoteComment] = useState<string | undefined>(undefined)
+  // Both branches are readers: an injected one, or this editor's own local state.
   const quoteComment = input.quoteComment ?? {
-    key: localQuoteComment,
+    key: () => localQuoteComment,
     set: setLocalQuoteComment,
   }
-  const [state, setState] = input.state ?? createComposerEditorState(draft.state.mode)
-  const [savedHistory, setSavedHistory] = createStore<{
+  // The interaction state machine's state. Handlers dispatch several events in a row and read the result back, so the
+  // newest value is kept in a ref and the state copy exists to re-render.
+  const internal = useState(() => createComposerEditorState(draft.state.mode))
+  const [state, setState] = input.state ?? internal
+  const stateRef = useRef(state)
+  stateRef.current = state
+  const [savedHistory, setSavedHistory] = useState<{
     entry?: ComposerHistoryEntry
     cursor?: number
   }>({})
-  const [cycle, setCycle] = createStore<{
+  const [cycle, setCycle] = useState<{
     index: number
     entry?: ComposerHistoryEntry
     cursor?: number
@@ -160,11 +171,9 @@ export function createComposerEditor(input: {
       entry: undefined,
       cursor: undefined,
     })
-  useEffect(
-    on([() => draft.state, () => state.mode], resetCycle, {
-      defer: true,
-    }),
-  )
+  const draftState = draft.state
+  const mode = state.mode
+  useEffect(resetCycle, [draftState, mode])
 
   // A file that carries no comment belongs in the draft as a link instead of a chip above it, so a file the user
   // attaches becomes `@name` at the caret: it reads like a mention, removes as one token, and the strip keeps pictures.
@@ -271,7 +280,7 @@ export function createComposerEditor(input: {
       () => restoreFocus(),
     )
   }
-  const [found, setFound] = createStore<{
+  const [found, setFound] = useState<{
     query?: string
     files: ComposerSuggestion[]
   }>({
@@ -356,31 +365,28 @@ export function createComposerEditor(input: {
     key: (item) => item.id,
     filterKeys: ["trigger", "title"],
   })
-  const list = () => (state.popover.type === "context" ? contextList : commandList)
-  const history = useMemo(
-    () =>
-      (input.history?.entries(state.mode) ?? []).map((entry, index) => ({
-        id: `history:${index}`,
-        kind: "history",
-        label: entry.prompt.map((part) => ("content" in part ? part.content : "")).join(""),
-        description: entry.prompt.flatMap((part) => (isAttachment(part) ? [part.filename] : [])).join(", "),
-        history: entry,
-      })),
-    [],
-  )
+  // The suggestions of the panel that is open; each list reruns when what it projects from changes.
+  const list = () => (state.popover.type === "context" ? contextList.flat : commandList.flat)
+  const history: ComposerSuggestion[] = (input.history?.entries(state.mode) ?? []).map((entry, index) => ({
+    id: `history:${index}`,
+    kind: "history" as const,
+    label: entry.prompt.map((part) => ("content" in part ? part.content : "")).join(""),
+    description: entry.prompt.flatMap((part) => (isAttachment(part) ? [part.filename] : [])).join(", "),
+    history: entry,
+  }))
 
   // Files from the previous query stay listed while the next search runs, but the keyboard can't highlight or pick them.
   const stale = (item: ComposerSuggestion) =>
     state.popover.type === "context" && item.kind === "file" && !item.recent && found.query !== state.popover.query
-  const selectable = () => suggestions().flatMap((item) => (stale(item) ? [] : [item.id]))
+  const selectable = () => suggestions().flatMap((item: ComposerSuggestion) => (stale(item) ? [] : [item.id]))
   const suggestions = () => {
-    if (state.popover.type !== "history") return list().flat()
+    if (state.popover.type !== "history") return list()
     const query = state.popover.query.trim().toLowerCase()
     return history.filter((item) => `${item.label} ${item.description}`.toLowerCase().includes(query))
   }
   const execute = (command: ComposerInteractionCommand) => {
     if (command.type === "history.preview") {
-      const item = history.find((entry) => entry.id === command.id)
+      const item = history.find((entry: ComposerSuggestion) => entry.id === command.id)
       if (item?.history)
         applyHistory(item.history, {
           focus: false,
@@ -440,12 +446,9 @@ export function createComposerEditor(input: {
       resetCycle()
     if (event.type === "popover.select" && event.item.kind === "history") {
       if (!event.item.history) return false
-      setState({
-        popover: {
-          type: "closed",
-        },
-        focus: "editor",
-      })
+      const closed = { ...stateRef.current, popover: { type: "closed" as const }, focus: "editor" as const }
+      stateRef.current = closed
+      setState(closed)
       applyHistory(event.item.history)
       setSavedHistory({
         entry: undefined,
@@ -462,7 +465,8 @@ export function createComposerEditor(input: {
         draft.setPrompt(draft.state.prompt.filter(isAttachment), 0)
       }
     }
-    setState(reconcile(result.state))
+    stateRef.current = result.state
+    setState(result.state)
     if (mode !== result.state.mode) draft.setMode(result.state.mode)
     if (event.type !== "popover.select") result.commands.forEach(execute)
     if (state.popover.type !== "history")
@@ -568,7 +572,7 @@ export function createComposerEditor(input: {
   useEffect(() => {
     if (state.popover.type !== "context" || !/\s/.test(state.popover.query)) return
     if (input.sessionsPending?.(state.popover.query)) return
-    if (contextList.grouped.state === "ready" && contextList.flat().length === 0)
+    if (contextList.grouped.state === "ready" && contextList.flat.length === 0)
       dispatch({
         type: "popover.close",
       })
@@ -615,19 +619,22 @@ export function createComposerEditor(input: {
     const text = draft.state.prompt.map((part) => ("content" in part ? part.content : "")).join("")
     if (!canNavigateHistory(direction, text, editorCursor(editor), cycle.index >= 0)) return false
     const entries = input.history.entries(state.mode)
+    // The history entry the reader is stepping through: the cursor is a field of the same object.
+
     if (direction === "up") {
       if (entries.length === 0 || cycle.index >= entries.length - 1) return false
       if (cycle.index === -1) {
-        setCycle({
+        setCycle((current) => ({
+          ...current,
           entry: {
             prompt: clonePrompt(draft.state.prompt),
-            metadata: input.history.capture?.(),
-          },
+            metadata: input.history?.capture?.(),
+          } as ComposerHistoryEntry,
           cursor: draft.state.cursor,
-        })
+        }))
       }
       const index = cycle.index + 1
-      setCycle("index", index)
+      setCycle((current) => ({ ...current, index }))
       applyHistory(entries[index]!, {
         cursor: 0,
       })
@@ -636,7 +643,7 @@ export function createComposerEditor(input: {
     if (cycle.index < 0 || !cycle.entry) return false
     if (cycle.index > 0) {
       const index = cycle.index - 1
-      setCycle("index", index)
+      setCycle((current) => ({ ...current, index }))
       applyHistory(entries[index]!)
       return true
     }
@@ -684,7 +691,7 @@ export function createComposerEditor(input: {
       input.openContext?.(id)
     },
     editingQuote: () => quoteComment.key(),
-    quoteAnchor: () => input.quoteComment?.anchor?.(),
+    quoteAnchor: () => quoteComment.anchor?.(),
     editQuote: (key?: string) => quoteComment.set(key),
     focusQuotePrompt: () => restoreFocus(),
     commentQuote(id: string, comment: string) {
@@ -789,7 +796,7 @@ export function createComposerEditor(input: {
           type: "popover.close",
         })
     },
-    onPaste(event: ClipboardEvent) {
+    onPaste(event: React.ClipboardEvent<HTMLElement>) {
       const clipboard = event.clipboardData
       const text = clipboard?.getData("text/plain")
       if (attachments && shouldHandlePasteAsAttachment(clipboard, !!input.attachments?.readClipboardImage)) {
@@ -832,10 +839,10 @@ export function createComposerEditor(input: {
     },
     // The document's dragover owns the drag state. A dragleave fires on every move between the editor's own
     // nodes, so clearing the state here made the dropzone flicker.
-    onDragEnter(event: DragEvent) {
+    onDragEnter(event: React.DragEvent<HTMLElement>) {
       event.preventDefault()
     },
-    onDragOver(event: DragEvent) {
+    onDragOver(event: React.DragEvent<HTMLElement>) {
       event.preventDefault()
     },
     clearDrag() {
@@ -843,7 +850,7 @@ export function createComposerEditor(input: {
         type: "drag.leave",
       })
     },
-    onDrop(event: DragEvent) {
+    onDrop(event: React.DragEvent<HTMLElement>) {
       event.preventDefault()
       dispatch({
         type: "drag.leave",

@@ -1,8 +1,8 @@
 /** @jsxImportSource react */
-import { useMemo } from "react"
-import { Accessor } from "@aicraft/ui/react"
-import { createStore } from "@aicraft/ui/react"
-import { createSizing } from "./helpers"
+import { useMemo, useState } from "react"
+import { useResizeObserver } from "@aicraft/ui/react"
+import type { Accessor } from "@aicraft/ui/react"
+import { useSizing } from "./helpers"
 import type { SessionModel } from "./model"
 import type { RegionEntry } from "@/runtime/plugin/panels"
 import { panelKey } from "@/runtime/plugin/panel-keys"
@@ -24,7 +24,7 @@ export type PanelWidths = {
  * wide asks for the wider session minimum. panel is the tab the side pane shows: while its panel has a width of its
  * own (stored in widths, else `Panel.width`), that width sizes the side region and a drag stores it there.
  */
-export function createSessionScreenLayout(
+export function useSessionScreenLayout(
   session: SessionModel,
   input: {
     wide: Accessor<boolean>
@@ -32,106 +32,88 @@ export function createSessionScreenLayout(
     widths: PanelWidths
   },
 ) {
-  const size = createSizing()
+  const size = useSizing()
   const view = session.layout.view
-  const tabsOpen = useMemo(() => session.isDesktop() && view().side.opened() && !!session.identity.params.id, [])
+  const [row, setRow] = useState<HTMLDivElement | undefined>(undefined)
+  const [rowSize, setRowSize] = useState<{ width?: number; gap?: number }>({})
+  const tabsOpen = session.isDesktop && view().side.opened() && !!session.identity.params.id
+  const panel = input.panel()
   const sized = useMemo(() => {
-    const entry = input.panel()
-    if (!entry) return
-    const key = panelKey(entry.plugin, entry.provider.id)
+    if (!panel) return
+    const key = panelKey(panel.plugin, panel.provider.id)
     const width =
-      input.widths.get(key) ?? (entry.provider.width === "narrow" ? SIDE_PANE_WIDTH_MIN : entry.provider.width)
+      input.widths.get(key) ?? (panel.provider.width === "narrow" ? SIDE_PANE_WIDTH_MIN : panel.provider.width)
     if (width === undefined) return
     return {
+      key,
       width,
-      resize: (next: number) => input.widths.set(key, next),
     }
-  }, [])
-  const [rowSize, setRowSize] = createStore<{
-    width?: number
-    gap?: number
-  }>({})
-  let row: HTMLDivElement | undefined
-  createResizeObserver(
-    () => row,
-    ({ width }) => {
-      // The row's real gap, not a constant. The shell folds the side panel against the conversation and clears the
-      // row's gap, so assuming 8px left the panel's contents 8px narrower than the box a panel flight measured, and
-      // the panel's head shifted when the flight landed.
-      setRowSize({
-        width,
-        gap: row ? Number.parseFloat(getComputedStyle(row).columnGap) || 0 : 0,
-      })
-    },
-  )
-  const available = useMemo(() => {
-    const width = rowSize.width
-    if (width === undefined) return undefined
-    return width - gap
-  }, [])
-  const splitSide = useMemo(() => tabsOpen && input.wide(), [tabsOpen])
-  const resizedWidth = useMemo(() => {
-    const current = sized
-    const width = available
-    if (current && width !== undefined)
-      return clampSessionPanelWidth({
-        width: width - Math.max(SIDE_PANE_WIDTH_MIN, current.width),
-        available: width,
-        split: splitSide,
-        resized: true,
-      })
-    return clampSessionPanelWidth({
-      width: view().session.width(),
-      available: width,
-      split: splitSide,
-      resized: view().session.resized(),
+  }, [panel, input.widths])
+
+  useResizeObserver(() => [row], () => {
+    if (!row) return
+    // The row's real gap, not a constant. The shell folds the side panel against the conversation and clears the
+    // row's gap, so assuming 8px left the panel's contents 8px narrower than the box a panel flight measured, and
+    // the panel's head shifted when the flight landed.
+    const box = row.getBoundingClientRect()
+    setRowSize({
+      width: box.width,
+      gap: Number.parseFloat(getComputedStyle(row).columnGap) || 0,
     })
-  }, [sized, available, splitSide])
-  const panelWidth = useMemo(() => {
-    if (!tabsOpen) return "100%"
-    const current = sized
-    if (current) return sidePanelWidthCss(current.width, gap)
-    return sessionPanelWidthCss({
-      width: view().session.width(),
-      split: splitSide,
-      resized: view().session.resized(),
-      gap: gap,
-    })
-  }, [tabsOpen, sized, splitSide])
-  const panelMax = useMemo(() => {
-    const width = available
-    if (width === undefined) return 1000
-    return sessionPanelWidthMax({
-      available: width,
-      split: splitSide,
-      resized: true,
-    })
-  }, [available, splitSide])
+  })
+
+  const gap = rowSize.gap ?? 0
+  const available = rowSize.width === undefined ? undefined : rowSize.width - gap
+  const splitSide = tabsOpen && input.wide()
+  const resizedWidth =
+    sized && available !== undefined
+      ? clampSessionPanelWidth({
+          width: available - Math.max(SIDE_PANE_WIDTH_MIN, sized.width),
+          available,
+          split: splitSide,
+          resized: true,
+        })
+      : clampSessionPanelWidth({
+          width: view().session.width(),
+          available,
+          split: splitSide,
+          resized: view().session.resized,
+        })
+  const panelWidth = !tabsOpen
+    ? "100%"
+    : sized
+      ? sidePanelWidthCss(sized.width, gap)
+      : sessionPanelWidthCss({
+          width: view().session.width(),
+          split: splitSide,
+          resized: view().session.resized,
+          gap,
+        })
+  const panelMax =
+    available === undefined
+      ? 1000
+      : sessionPanelWidthMax({
+          available,
+          split: splitSide,
+          resized: true,
+        })
 
   // The side panel's open width, kept through a close as the far end of its travel.
-  const sideWidth = useMemo(
-    (previous) => {
-      const width = available
-      if (tabsOpen && width !== undefined) return Math.max(0, width - resizedWidth)
-      return previous
-    },
-    [available, tabsOpen, resizedWidth],
-  )
+  const [lastSideWidth, setLastSideWidth] = useState<number | undefined>(undefined)
+  const sideWidth = tabsOpen && available !== undefined ? Math.max(0, available - resizedWidth) : lastSideWidth
+  if (tabsOpen && available !== undefined && sideWidth !== lastSideWidth) setLastSideWidth(sideWidth)
+
   return {
-    centered: useMemo(() => session.isDesktop(), []),
+    centered: session.isDesktop,
     panel: {
       max: panelMax,
-      ref: (element: HTMLDivElement) => {
-        row = element
-      },
+      ref: setRow,
       resizable: tabsOpen,
       resizedWidth,
       width: panelWidth,
       /** A drag to this chat panel width: the shown panel keeps the side width it leaves, else the conversation does. */
       resize(width: number) {
-        const current = sized
-        const space = available
-        if (current && space !== undefined) return current.resize(space - width)
+        if (sized && available !== undefined) return input.widths.set(sized.key, available - width)
         view().session.resize(width)
       },
     },
@@ -145,4 +127,4 @@ export function createSessionScreenLayout(
     size,
   }
 }
-export type SessionScreenLayout = ReturnType<typeof createSessionScreenLayout>
+export type SessionScreenLayout = ReturnType<typeof useSessionScreenLayout>

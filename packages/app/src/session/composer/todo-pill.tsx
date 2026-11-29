@@ -4,72 +4,67 @@ import { clsx } from "clsx"
 import * as Popover from "@radix-ui/react-popover"
 import { Badge } from "@aicraft/ui/badge"
 import { MenuScroll } from "@aicraft/ui/menu-scroll"
-import { useEffect, useMemo } from "react"
-import { createStore } from "@aicraft/ui/react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { useLanguage } from "@/runtime/i18n/language"
-import { composerLanePlacement, useComposerLaneAlignment } from "./composer-lane"
+import { useComposerLaneAlignment } from "./composer-lane"
 import { currentTodo, type Todo, type TodoStatus } from "./todos"
+
 // The agent's plan as one capsule in the composer lane, beside the background activity capsule: the todo in hand,
 // opening a popover with the whole list.
 export function SessionTodoPill(props: { todos: readonly Todo[]; defaultOpen?: boolean }) {
   const language = useLanguage()
   const alignment = useComposerLaneAlignment()
-  const [state, setState] = createStore({
-    open: props.defaultOpen ?? false,
-  })
-  const done = useMemo(() => props.todos.filter((todo) => todo.status === "completed").length, [])
-  const current = useMemo(() => currentTodo(props.todos), [])
+  const [open, setOpen] = useState(props.defaultOpen ?? false)
+  const done = useMemo(() => props.todos.filter((todo) => todo.status === "completed").length, [props.todos])
+  const current = useMemo(() => currentTodo(props.todos), [props.todos])
   // The pill names the first todo in progress and counts the others running beside it.
-  const more = useMemo(() => Math.max(0, props.todos.filter((todo) => todo.status === "in_progress").length - 1), [])
-  const label = () =>
-    language.plural("session.todo.label", props.todos.length, {
-      done: String(done),
-    })
+  const more = Math.max(0, props.todos.filter((todo) => todo.status === "in_progress").length - 1)
+  const label = language.plural("session.todo.label", props.todos.length, {
+    done: String(done),
+  })
   return (
     // Sits beside the activity capsule, on the side away from the lane's aligned edge.
     <div
       data-component="session-todo-pill"
-      className="flex min-w-0 shrink"
-      className={clsx({
-        "-order-1": alignment() === "end",
-        "order-1": alignment() !== "end",
+      className={clsx("flex min-w-0 shrink", {
+        "-order-1": alignment === "end",
+        "order-1": alignment !== "end",
       })}
     >
-      <Popover
-        open={state.open}
-        onOpenChange={(open) => setState("open", open)}
-        placement={composerLanePlacement(alignment())}
-        gutter={8}
-      >
-        <Popover.Trigger
-          as="button"
-          type="button"
-          data-slot="session-todo-pill"
-          data-composer-pill
-          aria-label={label()}
-          className="pointer-events-auto flex h-7 min-w-0 max-w-full items-center gap-2 rounded-[12px] border-[0.5px] border-v2-border-border-muted ps-2.5 pe-2.5 text-[15px] font-[400] leading-text-compact tracking-[-0.04px] whitespace-nowrap text-v2-text-text-base shadow-[var(--v2-elevation-raised)] outline-none"
-        >
-          {current && (
-            <>
-              <TodoGlyph status={current.status} />
-              <span dir="auto" className="min-w-0 max-w-[260px] truncate">
-                {current.content}
-              </span>
-            </>
-          )}
-          {more > 0 && (
-            <Badge data-slot="session-todo-more" dir="ltr" className="shrink-0">
-              {language.t("session.todo.moreInProgress", {
-                count: String(more),
-              })}
-            </Badge>
-          )}
+      <Popover.Root open={open} onOpenChange={setOpen}>
+        <Popover.Trigger asChild>
+          <button
+            type="button"
+            data-slot="session-todo-pill"
+            data-composer-pill
+            aria-label={label}
+            className="pointer-events-auto flex h-7 min-w-0 max-w-full items-center gap-2 rounded-[12px] border-[0.5px] border-v2-border-border-muted ps-2.5 pe-2.5 text-[15px] font-[400] leading-text-compact tracking-[-0.04px] whitespace-nowrap text-v2-text-text-base shadow-[var(--v2-elevation-raised)] outline-none"
+          >
+            {current && (
+              <>
+                <TodoGlyph status={current.status} />
+                <span dir="auto" className="min-w-0 max-w-[260px] truncate">
+                  {current.content}
+                </span>
+              </>
+            )}
+            {more > 0 && (
+              <Badge data-slot="session-todo-more" dir="ltr" className="shrink-0">
+                {language.t("session.todo.moreInProgress", {
+                  count: String(more),
+                })}
+              </Badge>
+            )}
+          </button>
         </Popover.Trigger>
         {createPortal(
           <Popover.Content
             data-slot="session-todo-panel"
             data-composer-pill-panel
-            aria-label={label()}
+            aria-label={label}
+            side="top"
+            align="start"
+            sideOffset={8}
             className="outline-none"
           >
             <div className="flex items-center gap-2 px-2 pt-1 pb-1.5">
@@ -87,34 +82,33 @@ export function SessionTodoPill(props: { todos: readonly Todo[]; defaultOpen?: b
           </Popover.Content>,
           document.body,
         )}
-      </Popover>
+      </Popover.Root>
     </div>
   )
 }
 function TodoList(props: { todos: readonly Todo[] }) {
-  let list: HTMLDivElement | undefined
+  const list = useRef<HTMLDivElement | null>(null)
+  const inProgress = props.todos.findIndex((todo) => todo.status === "in_progress")
 
   // Keep the todo in progress in view as the plan advances.
-  useEffect(
-    on(
-      () => props.todos.findIndex((todo) => todo.status === "in_progress"),
-      (index) => {
-        if (index < 0 || !list) return
-        list.querySelectorAll('[data-slot="session-todo-row"]')[index]?.scrollIntoView({
-          block: "nearest",
-        })
-      },
-    ),
-  )
+  useEffect(() => {
+    if (inProgress < 0 || !list.current) return
+    list.current.querySelectorAll('[data-slot="session-todo-row"]')[inProgress]?.scrollIntoView({
+      block: "nearest",
+    })
+  }, [inProgress])
   return (
     <MenuScroll
       data-slot="session-todo-list"
       className="max-h-[232px]"
       viewportClass="p-1"
-      viewportRef={(element) => (list = element)}
+      viewportRef={(element) => {
+        list.current = element
+      }}
     >
       {props.todos.map((todo) => (
         <div
+          key={todo.content}
           data-slot="session-todo-row"
           data-status={todo.status}
           className="flex shrink-0 items-start gap-2 rounded-[4px] px-1.5 py-1"

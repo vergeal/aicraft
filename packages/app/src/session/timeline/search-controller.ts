@@ -2,7 +2,7 @@
 import { useCommand } from "@/shell/commands/command"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useData } from "@/runtime/server/current"
-import { useEffect, useMemo } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import {
   createTimelineSearchState,
   extractSearchableParts,
@@ -103,7 +103,10 @@ export function createTimelineSearchController(input: {
   const command = useCommand()
   const language = useLanguage()
   const data = useData()
-  const [searchState, setSearchState] = createSignal(createTimelineSearchState())
+  const [searchState, setSearchState] = useState(createTimelineSearchState)
+  // The machine takes its current state as input, and handlers dispatch several events in a row.
+  const currentState = useRef(searchState)
+  currentState.current = searchState
   const view = useMemo(() => timelineSearchView(searchState), [searchState])
   const visible = useMemo(() => view.visible, [view])
   const query = useMemo(() => view.query, [view])
@@ -126,24 +129,19 @@ export function createTimelineSearchController(input: {
       parts: searching ? searchableParts(sessionID) : NO_PARTS,
     }
   }, [visible, searching])
-  useEffect(
-    on(
-      corpus,
-      (next) => {
-        const current = searchState
-        if (current.status === "closed") return
-        const matches = findMatchesInParts(next.parts, current.query)
-        dispatch({
-          type: next.sessionID === current.sessionID ? "matches.synced" : "session.changed",
-          sessionID: next.sessionID,
-          matches,
-        })
-      },
-      {
-        defer: true,
-      },
-    ),
-  )
+  // The visible transcript changed, or the query did: refresh the matches against the newest corpus.
+  const corpusSessionID = corpus.sessionID
+  const corpusParts = corpus.parts
+  useEffect(() => {
+    const current = currentState.current
+    if (current.status === "closed") return
+    const matches = findMatchesInParts(corpusParts, current.query)
+    dispatch({
+      type: corpusSessionID === current.sessionID ? "matches.synced" : "session.changed",
+      sessionID: corpusSessionID,
+      matches,
+    })
+  }, [corpusSessionID, corpusParts])
   useEffect(() => {
     const root = input.scrollRef()
     const q = query

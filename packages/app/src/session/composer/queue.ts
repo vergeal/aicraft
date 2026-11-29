@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
-import { useEffect, useMemo } from "react"
-import { Accessor } from "@aicraft/ui/react"
+import { useEffect, useRef, useState } from "react"
+import type { Accessor } from "@aicraft/ui/react"
 import type { PromptAttachment } from "@aicraft/client/promise"
 import { SessionMessage } from "@aicraft/schema/session-message"
 import type { ComposerDelivery, ComposerSession } from "@/composer/adapter"
@@ -31,7 +31,7 @@ import {
   type QueueEvent,
   type QueuedPrompt,
 } from "./queue-machine"
-export function createSessionQueue(input: {
+export function useSessionQueue(input: {
   sessionID: string
   draft: ComposerStateTarget
   working: Accessor<boolean>
@@ -43,29 +43,26 @@ export function createSessionQueue(input: {
   const server = useServerSDK()
   const location = useWorkspaceLocation()
   const language = useLanguage()
-  const queued = useMemo(
-    () =>
-      data.session.pending
-        .list(input.sessionID)
-        .filter((item): item is QueuedPrompt => item.type === "user" && item.delivery === "queue"),
-    [],
-  )
-  const [state, setState] = createSignal(createQueueState(queued))
-  const view = useMemo(
-    () =>
-      viewQueue(state, {
-        working: input.working(),
-        behavior: input.behavior(),
-      }),
-    [state],
-  )
+  const queued = data.session.pending
+    .list(input.sessionID)
+    .filter((item): item is QueuedPrompt => item.type === "user" && item.delivery === "queue")
+  const [state, setState] = useState(() => createQueueState(queued))
+  // The machine takes its current state as input and handlers dispatch several events in a row, so the latest state is
+  // read from a ref rather than through React's asynchronous render.
+  const current = useRef(state)
+  current.current = state
+  const view = viewQueue(state, {
+    working: input.working(),
+    behavior: input.behavior(),
+  })
   // OS handles for the machine's expiry timers, keyed by its expiry IDs.
   const timers = new Map<number, ReturnType<typeof setTimeout>>()
 
   // Effects read and write the composer, so neither the transition nor its effects subscribe the caller.
   const dispatch = (event: QueueEvent) =>
     (() => {
-      const next = transitionQueue(state, event)
+      const next = transitionQueue(current.current, event)
+      current.current = next.state
       setState(next.state)
       next.effects.forEach(perform)
     })()
@@ -504,7 +501,7 @@ export function createSessionQueue(input: {
       }),
   }
 }
-export type SessionQueue = ReturnType<typeof createSessionQueue>
+export type SessionQueue = ReturnType<typeof useSessionQueue>
 
 // The slice of the queue the panel renders and drives.
 export type SessionQueueView = Pick<

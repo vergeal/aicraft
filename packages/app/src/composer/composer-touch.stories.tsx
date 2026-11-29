@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
-import { useEffect, useMemo } from "react"
-import { createStore } from "@aicraft/ui/react"
+import { useEffect, useMemo, useState } from "react"
+import type { ComposerStateSetter } from "@/composer/editor/actions"
+
 import type { ModelSelection } from "@/providers/models/selection"
 import { STORY_MODEL } from "@aicraft/session-ui/storybook"
 import { Composer } from "./composer"
@@ -127,7 +128,7 @@ const selectedModel = {
     models: {},
   },
   latest: true,
-} satisfies NonNullable<ReturnType<ModelSelection["current"]>>
+} satisfies NonNullable<ModelSelection["current"]>
 const commands: ComposerSuggestion[] = [
   {
     id: "command.review",
@@ -176,7 +177,7 @@ const text = (content: string): ComposerPersistedState["prompt"] => [
 ]
 function TouchComposer(props: { state: State }) {
   const working = ["working", "steer", "queue", "editing"].includes(props.state)
-  const [session, setSession] = createStore<{
+  const [session, setSession] = useState<{
     working: boolean
     fresh: boolean
     log: string[]
@@ -188,7 +189,7 @@ function TouchComposer(props: { state: State }) {
     variant: "high",
   })
   const prompt = text(drafts[props.state])
-  const [draft, setDraft] = createStore<ComposerPersistedState>({
+  const [draft, setDraft] = useState<ComposerPersistedState>({
     prompt,
     cursor: promptLength(prompt),
     model: {
@@ -200,8 +201,17 @@ function TouchComposer(props: { state: State }) {
       items: [],
     },
   })
-  const blank = () => !draft.prompt.some((part) => "content" in part && part.content.trim())
-  const record = (entry: string) => setSession("log", (log) => [...log, entry])
+  // The story keeps its draft in React state, so its setter accepts the path form the editor writes.
+  const setDraftPath = ((...args: unknown[]) => {
+    const [first, second] = args
+    setDraft((current) => {
+      if (typeof first === "function") return (first as (value: typeof current) => typeof current)(current)
+      if (typeof second !== "undefined") return { ...current, [first as string]: second }
+      return { ...current, ...(first as object) }
+    })
+  }) as ComposerStateSetter
+  const blank = () => !draft.prompt.some((part: { type: string; content?: string }) => "content" in part && part.content?.trim())
+  const record = (entry: string) => setSession((current) => ({ ...current, log: [...current.log, entry] }))
   const queue = {
     count: () => (props.state === "editing" ? 1 : 0),
     undoing: () => false,
@@ -212,9 +222,12 @@ function TouchComposer(props: { state: State }) {
     cancelEdit: () => record("Cancelled the edit"),
     editFirst: () => false,
   }
+  const [interaction, setInteraction] = useState(() =>
+    createComposerEditorState(props.state === "shell" ? "shell" : "normal"),
+  )
   const editor = createComposerEditor({
-    store: [draft, setDraft],
-    state: createComposerEditorState(props.state === "shell" ? "shell" : "normal"),
+    store: [draft, setDraftPath],
+    state: [interaction, setInteraction],
     commands: () => commands,
     context: () => context,
     searchContextFiles: () => context,
@@ -239,7 +252,7 @@ function TouchComposer(props: { state: State }) {
           },
         ],
         current: () => session.variant,
-        onSelect: (variant) => setSession("variant", variant),
+        onSelect: (variant) => setSession((current) => ({ ...current, variant: variant })),
       },
       submit: {
         stopping: () => session.working && blank(),
@@ -252,18 +265,12 @@ function TouchComposer(props: { state: State }) {
           const value = draft.prompt.map((part) => ("content" in part ? part.content : "")).join("")
           const delivery = session.working ? (options?.alternate ? queue.alternate() : queue.delivery()) : "send"
           record(`${delivery}: ${value}`)
-          setDraft({
-            prompt: text(""),
-            cursor: 0,
-          })
-          setSession({
-            fresh: false,
-            working: true,
-          })
+          setDraftPath({ prompt: text(""), cursor: 0 })
+          setSession((current) => ({ ...current, fresh: false, working: true }))
         },
         onStop: () => {
           record("Stop: interrupted the session")
-          setSession("working", false)
+          setSession((current) => ({ ...current, working: false }))
         },
       },
     },
@@ -272,17 +279,17 @@ function TouchComposer(props: { state: State }) {
     ready: Object.assign(() => true, {
       promise: undefined,
     }),
-    key: () => ({
+    key: {
       providerID: selectedModel.provider.id,
       modelID: selectedModel.id,
-    }),
-    current: () => selectedModel,
-    recent: () => [selectedModel],
+    },
+    current: selectedModel,
+    recent: [selectedModel],
     favorite: {
-      list: () => [],
+      list: [],
       toggle() {},
     },
-    list: () => [selectedModel],
+    list: [selectedModel],
     cycle() {},
     set() {},
     visible: () => true,
@@ -292,7 +299,7 @@ function TouchComposer(props: { state: State }) {
       selected: () => session.variant,
       current: () => session.variant,
       list: () => ["medium", "high"],
-      set: (variant: string | undefined) => setSession("variant", variant ?? "high"),
+      set: (variant: string | undefined) => setSession((current) => ({ ...current, variant: variant ?? "high" })),
       cycle() {},
     },
   } satisfies ModelSelection
@@ -304,7 +311,10 @@ function TouchComposer(props: { state: State }) {
       loading: false,
     },
   } satisfies ComposerModel
-  useEffect(() => props.state === "suggestions" && editor.openCommands(), [])
+  useEffect(() => {
+    if (props.state !== "suggestions") return
+    editor.openCommands()
+  }, [])
   return (
     <>
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-3" data-scrollable>
@@ -334,15 +344,15 @@ function TouchComposer(props: { state: State }) {
   )
 }
 function TouchStates(props: { state: State }) {
-  const [view, setView] = createStore({
+  const [view, setView] = useState({
     state: props.state,
     generation: 0,
   })
   const touch = matchMedia("(hover: none) and (pointer: coarse)")
-  const [device, setDevice] = createStore({
+  const [device, setDevice] = useState({
     touch: touch.matches,
   })
-  const sync = () => setDevice("touch", touch.matches)
+  const sync = () => setDevice((current) => ({ ...current, touch: touch.matches }))
   touch.addEventListener("change", sync)
   useEffect(() => {
     return () => touch.removeEventListener("change", sync)
@@ -353,7 +363,7 @@ function TouchStates(props: { state: State }) {
       data-component="composer-touch-states"
       className="flex h-dvh flex-col bg-v2-background-bg-deep text-v2-text-text-base"
       style={{
-        "max-width": "430px",
+        maxWidth: "430px",
         margin: "0 auto",
       }}
     >
@@ -378,7 +388,7 @@ function TouchStates(props: { state: State }) {
         <button
           type="button"
           className="h-9 rounded-md border border-v2-border-border-base px-3 text-14-regular"
-          onClick={() => setView("generation", view.generation + 1)}
+          onClick={() => setView((current) => ({ ...current, generation: view.generation + 1 }))}
         >
           Reset
         </button>

@@ -19,20 +19,12 @@ export function SessionErrorFallback(props: { error: unknown; sessionID?: string
       sessionId: props.sessionID,
     })
   }
-  return !isServerIncompatible(activeServer.health) ? (
-    (props.sessionID && isSessionNotFoundError(props.error, props.sessionID) ? props.sessionID : undefined) ? (
-      <SessionNotFoundPanel
-        sessionID={
-          props.sessionID && isSessionNotFoundError(props.error, props.sessionID) ? props.sessionID : undefined
-        }
-        serverKey={props.serverKey ?? activeServer.key}
-      />
-    ) : (
-      <ErrorPage error={props.error} />
-    )
-  ) : (
-    <ServerUnavailablePanel reason="incompatible" onClose={props.sessionID ? closeSession : undefined} />
-  )
+  if (isServerIncompatible(activeServer.health))
+    return <ServerUnavailablePanel reason="incompatible" onClose={props.sessionID ? closeSession : undefined} />
+  // A not-found error names the session that went missing; anything else is the generic error page.
+  const missing = props.sessionID && isSessionNotFoundError(props.error, props.sessionID) ? props.sessionID : undefined
+  if (missing) return <SessionNotFoundPanel sessionID={missing} serverKey={props.serverKey ?? activeServer.key} />
+  return <ErrorPage error={props.error} />
 }
 export function SessionNotFoundPanel(props: {
   sessionID: string

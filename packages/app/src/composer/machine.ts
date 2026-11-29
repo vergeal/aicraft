@@ -1,3 +1,4 @@
+import { snapshot } from "@aicraft/ui/state";
 import type { SessionMessage } from "@aicraft/schema/session-message"
 import type { ComposerDelivery, ComposerSelection, ComposerSession } from "./adapter"
 import { parseSlashCommand } from "./client-slash-command"

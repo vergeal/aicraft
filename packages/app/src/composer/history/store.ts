@@ -1,4 +1,5 @@
 /** @jsxImportSource react */
+import { snapshot, type Store } from "@aicraft/ui/state"
 import type { Prompt } from "@/composer/state"
 import { Persist, persisted } from "@/runtime/persistence/storage"
 import {
@@ -18,25 +19,25 @@ export type ComposerHistoryStore = {
 type PromptHistoryState = typeof PromptHistoryState.Type
 function createComposerHistoryStore(
   normal: Store<PromptHistoryState>,
-  setNormal: SetStoreFunction<PromptHistoryState>,
+  setNormal: (entries: PromptHistoryState["entries"]) => void,
   shell: Store<PromptHistoryState>,
-  setShell: SetStoreFunction<PromptHistoryState>,
+  setShell: (entries: PromptHistoryState["entries"]) => void,
 ): ComposerHistoryStore {
   return {
-    entries: (mode) => (mode === "shell" ? shell.entries : normal.entries),
+    entries: (mode) => snapshot(mode === "shell" ? shell : normal).entries,
     add(prompt, mode, comments) {
-      const current = mode === "shell" ? shell : normal
+      const current = snapshot(mode === "shell" ? shell : normal).entries
       const setCurrent = mode === "shell" ? setShell : setNormal
-      const next = prependHistoryEntry(current.entries, prompt, comments)
-      if (next === current.entries) return
-      setCurrent("entries", next)
+      const next = prependHistoryEntry(current, prompt, comments)
+      if (next === current) return
+      setCurrent(next)
     },
     remove(prompt, mode, comments) {
-      const current = mode === "shell" ? shell : normal
+      const current = snapshot(mode === "shell" ? shell : normal).entries
       const setCurrent = mode === "shell" ? setShell : setNormal
-      const next = removeHistoryEntry(current.entries, prompt, comments)
-      if (next === current.entries) return
-      setCurrent("entries", next)
+      const next = removeHistoryEntry(current, prompt, comments)
+      if (next === current) return
+      setCurrent(next)
     },
   }
 }
@@ -55,7 +56,12 @@ export function createComposerHistory(scope: { directory: string; sessionID?: st
       entries: [],
     },
   )
-  const history = createComposerHistoryStore(normal, setNormal, shell, setShell)
+  const history = createComposerHistoryStore(
+    normal,
+    (entries) => setNormal({ entries }),
+    shell,
+    (entries) => setShell({ entries }),
+  )
   return {
     ...history,
     add(prompt: Prompt, mode: "normal" | "shell", comments: PromptHistoryComment[]) {

@@ -1,9 +1,9 @@
 /** @jsxImportSource react */
-import { Accessor } from "@aicraft/ui/react"
+import { Accessor } from "@aicraft/ui/react";
 import type { SessionRequestModel } from "../requests/model"
 export function createSessionComposerRegionController(input: {
   state: SessionRequestModel
-  child: Accessor<boolean>
+  child: boolean
   centered: Accessor<boolean>
   onResponseSubmit: () => void
   openParent: () => void
@@ -20,7 +20,7 @@ export function createSessionComposerRegionController(input: {
     setPromptRef: input.setPromptRef,
     setDockRef: input.setDockRef,
     child: input.child,
-    showComposer: () => !input.state.blocked() || input.child(),
+    showComposer: !input.state.blocked || input.child,
   }
 }
 export type SessionComposerRegionController = ReturnType<typeof createSessionComposerRegionController>

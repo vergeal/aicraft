@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
-import { useEffect, useMemo } from "react"
-import { createStore } from "@aicraft/ui/react"
+import { useEffect, useMemo, useRef, useState } from "react"
+
 import { useLocal, type ModelKey, type ModelSelection } from "@/providers/models/selection"
 import { useWorkspaceLocation } from "@/workspaces/location"
 import { useProviders } from "@/providers/catalog/providers"
@@ -101,9 +101,9 @@ export function createComposerControls(
             directory: sdk().directory,
           }) ?? [],
         ),
-        options: local.agent.list().map((agent) => agent.name),
+        options: local.agent.list.map((agent) => agent.name),
         current: local.agent.current()?.name ?? "",
-        visible: local.agent.visible(),
+        visible: local.agent.visible,
         select: local.agent.set,
       },
       model: {
@@ -138,34 +138,19 @@ export function createComposerModelSelection(input: {
   const local = useLocal()
   const prompt = useComposerState()
   const configuredModel = useConfiguredModel()
-  const [remembered, setRemembered] = createStore<Record<string, ModelKey | undefined>>({})
-  useEffect(
-    on(
-      () => input.agent()?.name,
-      (name, previous) => {
-        if (!name || !previous || name === previous) return
-        ;(() => {
-          const model = prompt.model.current()
-          setRemembered(
-            previous,
-            model
-              ? {
-                  providerID: model.providerID,
-                  modelID: model.modelID,
-                }
-              : undefined,
-          )
-          prompt.model.set(
-            remembered[name]
-              ? {
-                  ...remembered[name],
-                }
-              : undefined,
-          )
-        })()
-      },
-    ),
-  )
+  const [remembered, setRemembered] = useState<Record<string, ModelKey | undefined>>({})
+  // Switching agents carries the model each agent was last used with, so a hop does not silently change it.
+  const agentName = input.agent()?.name
+  const previousAgent = useRef<string | undefined>(undefined)
+  useEffect(() => {
+    const previous = previousAgent.current
+    previousAgent.current = agentName
+    if (!agentName || !previous || agentName === previous) return
+    const model = prompt.model.current()
+    const key = model ? { providerID: model.providerID, modelID: model.modelID } : undefined
+    setRemembered((current) => ({ ...current, [previous]: key }))
+    prompt.model.set(remembered[agentName] ? { ...remembered[agentName] } : undefined)
+  }, [agentName, prompt])
   const providers = useProviders(() => sdk().directory)
   const connected = useMemo(() => new Set(providers.connected().map((item) => item.id)), [])
 
@@ -239,8 +224,8 @@ export function createComposerModelSelection(input: {
     ready: Object.assign(() => models.ready() && configuredModel.ready(), {
       promise: models.ready.promise,
     }),
-    key,
-    current,
+    key: key() ?? undefined,
+    current: current(),
     recent: recentModels,
     favorite: {
       list: favoriteModels,

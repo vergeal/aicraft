@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
-import { useMemo } from "react";
-import { createRoot } from "@aicraft/ui/react";
-import { createStore, replace } from "@aicraft/ui/react";
+import { createStore, mutate, snapshot, type Store } from "@aicraft/ui/state";
+import { useEffect, useMemo, useState } from "react";
+
 import { createSimpleContext } from "@aicraft/ui/context";
 import { useParams } from "react-router";
 import { base64Encode } from "@aicraft/util/encode";
@@ -64,28 +64,34 @@ function group(comments: LineComment[]) {
     return acc;
   }, {});
 }
-function createCommentSessionState(store: Store<CommentStore>, setStore: SetStoreFunction<CommentStore>) {
-  const state = createStore<{
-    focus: CommentFocus | null;
-    active: CommentFocus | null;
-  }>({
-    focus: null,
-    active: null
-  });
+/** Who the comment UI has focused or selected; a plain holder so non-rendering callers can drive it too. */
+type CommentSelection = {
+  focus: CommentFocus | null
+  active: CommentFocus | null
+}
+
+function createCommentSelection(initial: CommentSelection = { focus: null, active: null }) {
+  return { ...initial }
+}
+
+function commentSessionState(store: Store<CommentStore>, state: CommentSelection, setState: (next: CommentSelection) => void) {
 
   // Reuse the previous array when contents are unchanged so consumers keep a stable
   // identity; a fresh array per call cascaded into diff annotation re-renders.
   let lastAll: LineComment[] = [];
   const all = () => {
-    const next = aggregate(store.comments);
+    const next = aggregate(snapshot(store).comments);
     if (next.length === lastAll.length && next.every((item, index) => item === lastAll[index])) return lastAll;
     lastAll = next;
     return next;
   };
-  const setRef = (key: "focus" | "active", value: CommentFocus | null | ((value: CommentFocus | null) => CommentFocus | null)) => setState(key, value);
+  const setRef = (
+    key: "focus" | "active",
+    value: CommentFocus | null | ((value: CommentFocus | null) => CommentFocus | null),
+  ) => setState({ ...state, [key]: typeof value === "function" ? value(state[key]) : value });
   const setFocus = (value: CommentFocus | null | ((value: CommentFocus | null) => CommentFocus | null)) => setRef("focus", value);
   const setActive = (value: CommentFocus | null | ((value: CommentFocus | null) => CommentFocus | null)) => setRef("active", value);
-  const list = (file: string) => store.comments[file] ?? [];
+  const list = (file: string) => snapshot(store).comments[file] ?? [];
   const add = (input: Omit<LineComment, "id" | "time">) => {
     const next: LineComment = {
       id: uuid(),
@@ -94,8 +100,9 @@ function createCommentSessionState(store: Store<CommentStore>, setStore: SetStor
       selection: cloneSelection(input.selection)
     };
     (() => {
-      mutate(store, d => {
-        d.comments = items => [...(items ?? []), next];
+      mutate(store, (d) => {
+        const file = d.comments[next.file] ?? []
+        d.comments[next.file] = [...file, next]
       });
       setFocus({
         file: input.file,
@@ -107,28 +114,24 @@ function createCommentSessionState(store: Store<CommentStore>, setStore: SetStor
   const remove = (file: string, id: string) => {
     ;
     (() => {
-      mutate(store, d => {
-        d.comments = items => (items ?? []).filter(item => item.id !== id);
+      mutate(store, (d) => {
+        d.comments[file] = (d.comments[file] ?? []).filter((item) => item.id !== id)
       });
       setFocus(current => current?.file === file && current.id === id ? null : current);
     })();
   };
   const update = (file: string, id: string, comment: string) => {
-    mutate(store, d => {
-      d.comments = items => (items ?? []).map(item => {
-        if (item.id !== id) return item;
-        return {
-          ...item,
-          comment
-        };
-      });
+    mutate(store, (d) => {
+      d.comments[file] = (d.comments[file] ?? []).map((item) =>
+        item.id === id ? { ...item, comment } : item,
+      )
     });
   };
   const replace = (comments: LineComment[]) => {
     ;
     (() => {
-      mutate(store, d => {
-        d.comments = reconcile(group(comments));
+      mutate(store, (d) => {
+        d.comments = group(comments)
       });
       setFocus(null);
       setActive(null);
@@ -137,8 +140,8 @@ function createCommentSessionState(store: Store<CommentStore>, setStore: SetStor
   const clear = () => {
     ;
     (() => {
-      mutate(store, d => {
-        d.comments = reconcile({});
+      mutate(store, (d) => {
+        d.comments = {}
       });
       setFocus(null);
       setActive(null);
@@ -162,15 +165,22 @@ function createCommentSessionState(store: Store<CommentStore>, setStore: SetStor
 }
 export function createCommentSessionForTest(comments: Record<string, LineComment[]> = {}) {
   const store = createStore<CommentStore>({
-    comments
+    comments,
   });
-  return createCommentSessionState(store, setStore);
+  // Tests drive the session directly; the UI's selection holder is plain state here.
+  const selection = createCommentSelection()
+  return commentSessionState(store, selection, (next) => Object.assign(selection, next))
 }
-function createCommentSession(scope: ServerScope, dir: string, id: string | undefined) {
-  const [store, setStore, _, ready] = persisted(Persist.serverScoped(scope, dir, id, "comments"), CommentStore, {
-    comments: {}
+
+function useCommentSessionState(store: Store<CommentStore>) {
+  const [state, setState] = useState<CommentSelection>(() => createCommentSelection())
+  return commentSessionState(store, state, setState)
+}
+function useCommentSession(scope: ServerScope, dir: string, id: string | undefined) {
+  const [store, , _, ready] = persisted(Persist.serverScoped(scope, dir, id, "comments"), CommentStore, {
+    comments: {},
   });
-  const session = createCommentSessionState(store, setStore);
+  const session = useCommentSessionState(store);
   return {
     ready,
     list: session.list,
@@ -198,16 +208,23 @@ export const {
     const params = useParams();
     const sdk = useWorkspaceLocation();
     const serverSDK = useServerSDK();
-    const cache = createScopedCache(key => {
-      const decoded = decodeSessionKey(key);
-      return createRoot(dispose => ({
-        value: createCommentSession(serverSDK.scope, decoded.dir, decoded.id === WORKSPACE_KEY ? undefined : decoded.id),
-        dispose
-      }));
-    }, {
-      maxEntries: MAX_COMMENT_SESSIONS,
-      dispose: entry => entry.dispose()
-    });
+    // The session objects are owned by this provider and live as long as it does; the cache only bounds how many
+    // directories are remembered.
+    const cache = createScopedCache(
+      (key) => {
+        const decoded = decodeSessionKey(key);
+        return {
+          value: useCommentSession(
+            serverSDK.scope,
+            decoded.dir,
+            decoded.id === WORKSPACE_KEY ? undefined : decoded.id,
+          ),
+        };
+      },
+      {
+        maxEntries: MAX_COMMENT_SESSIONS,
+      },
+    );
     useEffect(() => {
       return () => cache.clear();
     }, []);

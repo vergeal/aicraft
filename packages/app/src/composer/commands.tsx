@@ -4,7 +4,7 @@ import { DialogSelectModel } from "@/providers/models/select-dialog"
 import { useLocal, type ModelSelection } from "@/providers/models/selection"
 import { useDialog } from "@aicraft/ui/context/dialog"
 import { useSessionLayout } from "@/session/session-layout"
-import { createSessionOwnership } from "@/session/session-ownership"
+import { useSessionOwnership } from "@/session/session-ownership"
 import { useWorkspaceLocation } from "@/workspaces/location"
 import { useData } from "@/runtime/server/current"
 import { useServerSDK } from "@/runtime/server/client"
@@ -28,7 +28,7 @@ export const useComposerCommands = (input: { model?: ModelSelection } = {}) => {
   const { sessionKey, params } = useSessionLayout()
   const data = useData()
   const sdk = useServerSDK()
-  const sessionOwnership = createSessionOwnership(sessionKey)
+  const sessionOwnership = useSessionOwnership(sessionKey)
   const model = input.model ?? local.model
   const modelCommand = withCategory(language.t("command.category.model"))
   const agentCommand = withCategory(language.t("command.category.agent"))
@@ -73,7 +73,7 @@ export const useComposerCommands = (input: { model?: ModelSelection } = {}) => {
 
   const viewUsage = async () => {
     const { DialogUsage } = await import("@/usage/dialog")
-    const current = model.current()
+    const current = model.current
 
     // Console refuses with 402 only when the workspace can't pay, which the dialog explains.
     const last = params.id

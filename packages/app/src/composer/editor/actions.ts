@@ -1,5 +1,6 @@
 /** @jsxImportSource react */
-import { Accessor } from "@aicraft/ui/react"
+import { snapshot, type Store } from "@aicraft/ui/state";
+import { Accessor } from "@aicraft/ui/react";
 import type {
   ComposerAgentPart,
   ComposerFilePart,
@@ -9,27 +10,44 @@ import type {
   ComposerPrompt,
 } from "../types"
 import { isAttachment, promptLength } from "../prompt-parts"
+// The setter the persisted composer store exposes: a path form (`set("cursor", n)`), a partial write, and a
+// function that returns the next value.
+export type ComposerStateSetter = ((
+  ...args:
+    | [key: string, value: unknown]
+    | [key: string, key: string, value: unknown]
+    | [key: string, update: (value: never) => unknown]
+    | [update: (state: ComposerPersistedState) => Partial<ComposerPersistedState>]
+    | [value: Partial<ComposerPersistedState>]
+) => void) & { (): never }
+
+// A caller may hold the store itself or the plain value (a component keeps the value in React state), and either may be
+// behind an accessor.
 type ComposerStateStore = [
-  Store<ComposerPersistedState> | Accessor<Store<ComposerPersistedState>>,
-  SetStoreFunction<ComposerPersistedState>,
+  Store<ComposerPersistedState> | ComposerPersistedState | Accessor<Store<ComposerPersistedState> | ComposerPersistedState>,
+  ComposerStateSetter,
 ]
 export type ComposerStateStoreInput = ComposerStateStore | Accessor<ComposerStateStore>
 export function createComposerEditorActions(input: ComposerStateStoreInput) {
   // oxlint-disable-next-line anti-slop/no-runtime-typeof -- this typed union explicitly accepts either a store tuple or an accessor
   const tuple = () => (typeof input === "function" ? input() : input)
   const store = () => {
-    const value = tuple()[0]
+    const current = tuple()[0]
 
     // oxlint-disable-next-line anti-slop/no-runtime-typeof -- resolve the accessor branch of the typed store union
-    return typeof value === "function" ? value() : value
+    const resolved = typeof current === "function" ? (current as Accessor<Store<ComposerPersistedState> | ComposerPersistedState>)() : current
+    // A plain value has no store to snapshot; a store object is read through its own snapshot.
+    return "getState" in resolved ? snapshot(resolved as Store<ComposerPersistedState>) : (resolved as ComposerPersistedState)
   }
+  // The store's current value; reads never go through the store object itself.
+  const value = () => store()
   const setStore = () => tuple()[1]
   const clearRetry = () => {
-    if ((() => store().retry)() !== undefined) setStore()("retry", undefined)
+    if ((() => value().retry)() !== undefined) setStore()("retry", undefined)
   }
   return {
     get state() {
-      return store()
+      return value()
     },
     setPrompt(prompt: ComposerPrompt, cursor?: number) {
       // Persisted setters encode on every call, even inside a reactive batch.
@@ -41,11 +59,11 @@ export function createComposerEditorActions(input: ComposerStateStoreInput) {
       ;(() => setStore()(update))()
     },
     setCursor(cursor: number) {
-      if ((() => store().cursor)() === cursor) return
+      if ((() => value().cursor)() === cursor) return
       setStore()("cursor", cursor)
     },
     setMode(mode: "normal" | "shell") {
-      if ((() => store().mode === mode && store().retry === undefined)()) return
+      if ((() => value().mode === mode && value().retry === undefined)()) return
       setStore()({
         mode,
         retry: undefined,
@@ -68,7 +86,7 @@ export function createComposerEditorActions(input: ComposerStateStoreInput) {
         })))()
     },
     addText(content: string) {
-      const cursor = store().cursor ?? promptLength(store().prompt)
+      const cursor = value().cursor ?? promptLength(value().prompt)
       ;(() =>
         setStore()((state) => ({
           prompt: insertText(state.prompt, cursor, content),
@@ -78,8 +96,8 @@ export function createComposerEditorActions(input: ComposerStateStoreInput) {
     },
     // Removes `content` from just before the cursor, when it is there, leaving every other part as it was.
     removeTextBefore(content: string) {
-      const cursor = store().cursor ?? promptLength(store().prompt)
-      const prompt = removeTextBefore(store().prompt, cursor, content)
+      const cursor = value().cursor ?? promptLength(value().prompt)
+      const prompt = removeTextBefore(value().prompt, cursor, content)
       if (!prompt) return
       ;(() =>
         setStore()({
@@ -89,7 +107,9 @@ export function createComposerEditorActions(input: ComposerStateStoreInput) {
         }))()
     },
     removeContext(key: string) {
-      setStore()("context", "items", (items) => items.filter((item) => item.key !== key))
+      setStore()("context", "items", (items: ComposerPersistedState["context"]["items"]) =>
+        items.filter((item) => item.key !== key),
+      )
       clearRetry()
     },
     addMention(
@@ -99,9 +119,9 @@ export function createComposerEditorActions(input: ComposerStateStoreInput) {
         end: number
       },
     ) {
-      const prompt = withOffsets(store().prompt)
+      const prompt = withOffsets(value().prompt)
       const length = promptLength(prompt)
-      const end = range?.end ?? Math.min(store().cursor ?? length, length)
+      const end = range?.end ?? Math.min(value().cursor ?? length, length)
       const part = prompt.find(
         (
           item,
@@ -119,7 +139,9 @@ export function createComposerEditorActions(input: ComposerStateStoreInput) {
       clearRetry()
     },
     removeAttachment(id: string) {
-      setStore()("prompt", (parts) => parts.filter((part) => !isAttachment(part) || part.id !== id))
+      setStore()("prompt", (parts: ComposerPersistedState["prompt"]) =>
+        parts.filter((part) => !isAttachment(part) || part.id !== id),
+      )
       clearRetry()
     },
   }

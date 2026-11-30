@@ -4463,7 +4463,7 @@ describe("SessionRunnerLLM", () => {
     })
   })
 
-  scenario("keeps signed reasoning durable but out of later requests", function* (s) {
+  scenario("replays signed reasoning into later requests", function* (s) {
     yield* s.admit("Think first")
 
     yield* s.llm.push(
@@ -4514,14 +4514,14 @@ describe("SessionRunnerLLM", () => {
     yield* s.llm.push([])
     yield* s.resume
 
-    // DESIGN §1.1 rule 1: completed turns never replay reasoning, even signed
-    // same-model segments.
-    expect(s.requests[1]?.messages.map((message) => message.role)).toEqual(["user", "user"])
+    // Replay is unconditional: the turn's thinking rides the request, signature included, because the turn
+    // settled under the same model that produced it.
+    expect(s.requests[1]?.messages.map((message) => message.role)).toEqual(["user", "assistant", "user"])
     expect(
       s.requests[1]?.messages.flatMap((message) =>
         message.content.flatMap((part) => (part.type === "reasoning" ? [part.text] : [])),
       ),
-    ).toEqual([])
+    ).toEqual(["Signed thought", "Encrypted thought"])
   })
 
   scenario("keeps one durable reasoning part when reasoning closes after text", function* (s) {
@@ -4563,13 +4563,12 @@ describe("SessionRunnerLLM", () => {
     yield* s.llm.push([])
     yield* s.resume
 
-    // DESIGN §1.1 rule 1: the completed turn's signed reasoning stays durable and
-    // never enters the next request; only the text replays.
-    expect(s.requests[1]?.messages[1]?.content.filter((part) => part.type === "reasoning")).toEqual([])
-    expect(s.requests[1]?.messages[1]?.role).toBe("assistant")
-    expect(s.requests[1]?.messages[1]?.content).toEqual([
-      { type: "text", text: "Hello world", providerMetadata: undefined },
-    ])
+    // The turn's signed reasoning replays alongside its text; the signature is same-model proof of generation,
+    // so it travels with the text it signed.
+    const replayed = s.requests[1]?.messages[1]
+    expect(replayed?.role).toBe("assistant")
+    expect(replayed?.content.filter((part) => part.type === "reasoning")).toHaveLength(1)
+    expect(replayed?.content.at(-1)).toEqual({ type: "text", text: "Hello world", providerMetadata: undefined })
   })
 
   scenario("restores durable text provider metadata in the next request", function* (s) {
@@ -6406,12 +6405,11 @@ describe("SessionRunnerLLM", () => {
           role: "assistant",
           content: [expect.objectContaining({ text: "Partial" })],
         })
-      // DESIGN §1.1 rule 1: a length-capped turn still counts as settled, so its
-      // reasoning is durable-only and the assistant message carries nothing else.
+      // Reasoning is replayed like any other settled turn's thinking.
       if (type === "reasoning")
         expect(s.requests[1]?.messages.at(-2)).toMatchObject({
-          role: "user",
-          content: [expect.objectContaining({ text: "Complete the response" })],
+          role: "assistant",
+          content: [expect.objectContaining({ text: "Partial" })],
         })
       expect(s.requests[1]?.messages.at(-1)).toMatchObject({
         role: "user",
@@ -6653,7 +6651,7 @@ describe("SessionRunnerLLM", () => {
     ])
   })
 
-  scenario("replays interrupted reasoning as annotated text before continuing an incomplete stream", function* (s) {
+  scenario("replays interrupted reasoning as its own part before continuing an incomplete stream", function* (s) {
     yield* s.admit("Continue interrupted reasoning")
     yield* s.llm.push(
       TestLLM.failAfter(
@@ -6671,12 +6669,11 @@ describe("SessionRunnerLLM", () => {
     yield* TestClock.adjust("2400 millis")
     yield* Fiber.join(run)
 
-    // DESIGN §1.1 rule 2: the flushed reasoning of the cut turn replays as one
-    // annotated text part, ahead of the continuation nudge.
+    // The cut turn's flushed reasoning replays as its own reasoning part, ahead of the continuation nudge.
     expect(s.requests[1]?.messages.slice(-2)).toMatchObject([
       {
         role: "assistant",
-        content: [{ type: "text", text: `${REASONING_NOTE}\n\nPartial thought` }],
+        content: [{ type: "reasoning", text: "Partial thought" }],
       },
       { role: "user", content: [{ type: "text", text: INCOMPLETE_STREAM_CONTINUATION }] },
     ])
@@ -6713,10 +6710,10 @@ describe("SessionRunnerLLM", () => {
 
       expect(s.requests).toHaveLength(2)
       expect(yield* recordedEventTypes(sessionID)).toContain("session.retry.scheduled.1")
-      // DESIGN §1.1 rule 3/4: the orphan reasoning segment carries no text, so the
-      // cut turn replays as a termination note instead.
+      // The orphan segment carries no text but holds encrypted reasoning state, which the model that produced
+      // it must get back verbatim; it replays as a reasoning part rather than collapsing into a termination note.
       expect(s.requests[1]?.messages.slice(-2)).toMatchObject([
-        { role: "assistant", content: [{ type: "text", text: "This turn produced no output before it was terminated by an error." }] },
+        { role: "assistant", content: [{ type: "reasoning", text: "" }] },
         { role: "user", content: [{ type: "text", text: INCOMPLETE_STREAM_CONTINUATION }] },
       ])
       expect(yield* s.context).toMatchObject([

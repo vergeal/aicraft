@@ -56,13 +56,6 @@ import "@/shell/palette-menu.css"
 // Only the platform's own command modifier reaches the alternate delivery: Cmd on macOS, Ctrl elsewhere.
 const IS_MAC = typeof navigator !== "undefined" && /(Mac|iPod|iPhone|iPad)/.test(navigator.platform)
 
-/**
- * The debug reasoning-replay toggle. Turned on so the control is reachable: replaying every turn's thinking
- * multiples the request size (measured at 26.8x over 50 turns), which is why it is a per-session debug switch
- * rather than a default. The view wiring and the runner behind it were already intact.
- */
-const SHOW_REASONING_REPLAY = true
-
 const MobilePanelDrawer = lazy(async () => {
   const { MobilePanelDrawer } = await import("@/shell/mobile-panel-drawer")
 
@@ -612,20 +605,6 @@ export function ComposerEditor(props: ComposerEditorProps) {
           </div>
           <Show when={!touch()}>
             <div data-slot="composer-actions" class="flex shrink-0 items-center">
-              <Show when={SHOW_REASONING_REPLAY ? view.reasoningReplay : undefined}>
-                {(control) => (
-                  <Tooltip value={i18n.t("ui.promptInput.replayReasoning")} placement="top">
-                    <IconButton
-                      data-action="composer-replay-reasoning"
-                      aria-pressed={control().on()}
-                      aria-label={i18n.t("ui.promptInput.replayReasoning")}
-                      class="me-1"
-                      icon={<Icon name="outline-brain" />}
-                      onClick={() => control().toggle()}
-                    />
-                  </Tooltip>
-                )}
-              </Show>
               <Show when={props.modelControlsVisible ?? true}>{props.modelControl?.(view.variant)}</Show>
               <Show when={state.mode === "shell"}>
                 <Button

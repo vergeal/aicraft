@@ -44,7 +44,6 @@ export const generate = Effect.fn("SessionGenerate.generate")(function* (input: 
       initial: history.initial,
       l4: history.l4,
       messages: history.messages,
-      replayReasoning: SessionSchema.replayReasoning(selection.session.metadata),
     })
     const prepared = yield* context.request.generate({
       session: selection.session,

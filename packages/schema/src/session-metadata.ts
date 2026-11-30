@@ -11,12 +11,11 @@ export const SessionMetadata = Schema.Record(Schema.String, Schema.Json).annotat
 export type SessionMetadata = typeof SessionMetadata.Type
 
 /**
- * The one annotation the L3 mapping reads: `true` makes a completed turn replay its reasoning
- * into the next request instead of dropping it (DESIGN §1.1 rule 1). Debug-only — it inflates
- * every later request in the Session by the whole accumulated thinking, so it exists to measure
- * what dropping that thinking costs, never as a shipping default.
+ * Completed turns replay their reasoning in every later request. It is part of the transcript the model wrote,
+ * and dropping it made the next step re-derive conclusions the previous one had already reached: one session
+ * measured 874 steps that wrote over 500 characters of thinking and no reply at all, and a conclusion had to be
+ * rebuilt 140 steps after it was first established.
+ *
+ * There is no switch. The reasoning is projected from the durable message exactly like its text and tool calls,
+ * so it is byte-stable inside an epoch and rides the provider cache instead of being re-sent on every step.
  */
-export const REPLAY_REASONING_KEY = "debug.replayReasoning"
-
-export const replaysReasoning = (metadata: SessionMetadata | undefined) =>
-  metadata?.[REPLAY_REASONING_KEY] === true

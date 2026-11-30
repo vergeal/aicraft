@@ -7,7 +7,7 @@ import { DateTime, Effect, Option, Schema } from "effect"
 import type { Lineage } from "@aicraft/context"
 import type { Database } from "../database/database.js"
 import { SessionSchema } from "./schema.js"
-import { ContextLineageTable, ContextSnapshotTable, InstructionBlobTable, InstructionStateTable, SessionTable } from "./sql.js"
+import { ContextLineageTable, ContextSnapshotTable, InstructionBlobTable, InstructionStateTable } from "./sql.js"
 import { SessionHistory } from "./history.js"
 import { replays } from "./runner/to-llm-message.js"
 import { Instructions } from "../instructions/index.js"
@@ -172,22 +172,13 @@ export const inspect = Effect.fn("SessionContextSnapshot.inspect")(function* (
     .pipe(Effect.orDie)
   // L3: the durable transcript from the newest compaction on — the same rows the next request rewrites.
   const history = yield* SessionHistory.load(db, sessionID, "latest")
-  // The debug replay flag changes what the model reads, so the L3 list has to follow it; a session row that
-  // disappeared mid-inspect falls back to the default (no replay).
-  const session = yield* db
-    .select({ metadata: SessionTable.metadata })
-    .from(SessionTable)
-    .where(eq(SessionTable.id, sessionID))
-    .get()
-    .pipe(Effect.orDie)
-  const replayed = SessionSchema.replayReasoning(session?.metadata ?? undefined)
   // L3 is grouped by the user message that opened the turn, and only rows that actually produce
   // request content are listed: these are the bytes the model reads, not the wider durable log.
   const turns = history
     .filter((message) => replays(message))
     .reduce<Array<{ id: string; label: string; started: number; messages: Array<{ type: string; id: string; text: string }> }>>(
       (groups, message) => {
-        const entry = { type: message.type, id: message.id, text: messageText(message, replayed) }
+        const entry = { type: message.type, id: message.id, text: messageText(message) }
         if (message.type === "user") {
           groups.push({
             id: message.id,
@@ -290,14 +281,8 @@ export const inspect = Effect.fn("SessionContextSnapshot.inspect")(function* (
 
 const encoder = new TextEncoder()
 
-/** Mirrors `to-llm-message`: only an unfinished turn keeps its reasoning in the request. */
-const NORMAL_FINISHES = new Set(["stop", "length", "tool-calls", "content-filter"])
-const unfinishedTurn = (message: SessionMessage.Assistant) =>
-  message.error !== undefined ||
-  (message.finish === undefined ? message.time.completed === undefined : !NORMAL_FINISHES.has(message.finish))
-
 /** Readable text of one durable message, for the panel's L3 list — the same bytes the model reads. */
-const messageText = (message: SessionMessage.Info, replayReasoning: boolean): string => {
+const messageText = (message: SessionMessage.Info): string => {
   if (message.type === "user" || message.type === "synthetic" || message.type === "skill" || message.type === "system")
     return message.text
   // A shell result reaches the model wrapped in this prompt, not as the bare command.
@@ -308,7 +293,8 @@ const messageText = (message: SessionMessage.Info, replayReasoning: boolean): st
       .map((part) => {
         if (part.type === "tool") return toolText(part)
         // The debug replay keeps a completed turn's thinking too, which is the whole point of turning it on.
-        if (part.type === "reasoning") return replayReasoning || unfinishedTurn(message) ? part.text : ""
+        // Reasoning rides every request, finished turn or not, so it counts toward what the model reads.
+        if (part.type === "reasoning") return part.text
         return part.text
       })
       .filter((text) => text !== "")

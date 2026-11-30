@@ -1013,7 +1013,6 @@ const transcript = (context: SessionContext.Loaded, messages: ReadonlyArray<Sess
     messages,
     // The estimate must measure the request the runner will actually send, replay included, or a debug
     // Session would compact far later than its real prompt size warrants.
-    replayReasoning: context.replayReasoning,
   })
 
 /**

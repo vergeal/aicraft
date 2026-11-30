@@ -67,12 +67,18 @@
 | S5.3 | 启动期 effect 补依赖：`HomeNewChat`（tabs 未 hydrate 就 return 且永不重试）、标签清理、session 保留策略、自动批准设置改为活体读取 | `35a7529087` | typecheck 绿 | 待运行时复验 |
 | S5.4 | `createServerSessionEntries` / `createKnownServerSessions` 去 hook 化（它们被放在 `flatMap` 里每服务器调用一次，hook 顺序随服务器数量变化会直接崩） | 待提交 | typecheck 绿 | — |
 | S5.5 | 清理误提交的 `probe*.tmp.mjs` 调试脚本 21 个，`.gitignore` 补 `*.tmp.mjs` | `208b89f0e2` | — | — |
+| S5.6 | 冻结值清扫收尾：settings/titlebar/home/knowledge/workspaces/plugin 注册表/知识库目录选择器 | `678746b5d0`…`1448dcd78e` | typecheck 绿 | 待运行时复验 |
+| S5.7 | gui-plugins：文件列表虚拟行、终端挂载、review 选区、花费读数改为渲染期求值；探针失败记忆收进 `useState`；setup 内的懒取值恢复访问器形态 | `2a9ad02a28` | typecheck 绿 | — |
+| S5.8 | session/draft：请求 dock、composer 芯片、fork 对话框、新建会话目录去冻结；5 处嵌套 effect 拆除 | `b36e14b840` | typecheck 绿 | — |
+| S5.9 | 路由层与 session-ui 剩余冻结：`TargetServerRoute` 的连接、workspace 选择器副标题、错误卡文本、review 工具栏标题/统计 | `edd293d9b2`、`51987d2b4e` | typecheck 绿 | — |
 
 ## 当前未完成（按优先级）
 
-1. `useMemo(fn, [])` 冻结：实测 99 处，正在按目录分 lane 清扫。
-2. 渲染体 `createStore`：实测 33 处（含测试与 story 已排除）。
-3. 运行时验证：dev server 已停，需用户重启后跑主链路清单。
+1. `workspaces/files/model.tsx` 的 `scope` 固定在首个目录：`FileProvider` 不随 workspace 重挂载，切到另一 workspace 的会话后文件树、composer 文件搜索、评论仍查旧目录。修法二选一（需定）：按 `directory` 给 `FileProvider` 加 `key` 重挂载；或在 `init` 里检测 scope 变更并重建 `owned`。
+2. `session/screen.tsx` 的 `attachment.region(region)` 只在挂载时注册一次，而 `createRegion` 每渲染返回新对象，host 侧永远拿到首帧快照。
+3. 两个 question dock 的 `command.register` 回调闭包住 `store` 快照（`disabled`/`when`/`back`/`jump`/`cycle`），`tab` 变化不反映。
+4. `session/usage-exceeded-dialogs.tsx` 的监听器只读一次 `params.id`。
+5. 运行时验证：dev server 已停，需用户重启后跑主链路清单。
 
 ## S2 实测数据（codemod 覆盖能力）
 

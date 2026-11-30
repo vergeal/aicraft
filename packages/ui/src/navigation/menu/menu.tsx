@@ -2,7 +2,7 @@
 import { clsx } from "clsx"
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu"
 import * as ContextMenu from "@radix-ui/react-context-menu"
-import { ComponentProps, JSX, ReactNode, createContext, useContext, useRef } from "react"
+import { ComponentProps, ElementType, JSX, ReactNode, createContext, createElement, useContext, useRef } from "react"
 import { useEventListener } from "../../react"
 import { SelectionIndicator } from "../../components/selection-indicator"
 const MENU_ITEM_SELECTOR = '[data-component="menu-v2-item"][data-highlighted]'
@@ -31,10 +31,47 @@ const CheckMark = () => (
   </svg>
 )
 export type MenuAppearance = "standard" | "compact"
-const MenuAppearanceContext = createContext<{
-  appearance: MenuAppearance
-  pointerOpened: () => boolean
-}>({
+/** Where the content sits relative to its trigger, in the vocabulary the call sites use. */
+export type MenuPlacement =
+  | "top"
+  | "top-start"
+  | "top-end"
+  | "bottom"
+  | "bottom-start"
+  | "bottom-end"
+  | "left"
+  | "left-start"
+  | "left-end"
+  | "right"
+  | "right-start"
+  | "right-end"
+/** The positioning props the call sites keep from the Kobalte API, translated onto Radix content below. */
+interface MenuPositioning {
+  placement?: MenuPlacement
+  gutter?: number
+  shift?: number
+  overflowPadding?: number
+  overlap?: boolean
+}
+/** Radix content props for the Kobalte-era positioning vocabulary the call sites still use. */
+function positioningProps(positioning: MenuPositioning) {
+  const [side, align] = positioning.placement?.split("-") ?? []
+  return {
+    // Radix already centers on the cross axis and anchors submenus itself, so an absent suffix stays unset
+    // rather than being pinned to "center" — SubContent's type rejects that value outright.
+    ...(side ? { side: side as "top" | "right" | "bottom" | "left" } : {}),
+    ...(align ? { align: align as "start" | "end" } : {}),
+    sideOffset: positioning.overlap ? 0 : positioning.gutter,
+    alignOffset: positioning.shift,
+    collisionPadding: positioning.overflowPadding,
+  }
+}
+const MenuAppearanceContext = createContext<
+  MenuPositioning & {
+    appearance: MenuAppearance
+    pointerOpened: () => boolean
+  }
+>({
   appearance: "compact",
   pointerOpened: () => false,
 })
@@ -133,9 +170,15 @@ export interface MenuSubTriggerProps extends ComponentProps<typeof DropdownMenu.
   shortcut?: JSX.Element | string
   badge?: JSX.Element | string
 }
-export interface MenuSubProps extends ComponentProps<typeof DropdownMenu.Sub> {}
-function MenuSub(props: MenuSubProps) {
-  return <DropdownMenu.Sub {...props} />
+export interface MenuSubProps extends ComponentProps<typeof DropdownMenu.Sub>, MenuPositioning {}
+function MenuSub({ placement, gutter, shift, overflowPadding, overlap, children, ...rest }: MenuSubProps) {
+  const ctx = useMenuContext()
+  const positioning = { placement, gutter, shift, overflowPadding, overlap }
+  return (
+    <MenuAppearanceContext.Provider value={{ ...ctx, ...positioning }}>
+      <DropdownMenu.Sub {...rest}>{children}</DropdownMenu.Sub>
+    </MenuAppearanceContext.Provider>
+  )
 }
 function MenuSubTrigger({ className, children, shortcut, badge, ...rest }: MenuSubTriggerProps) {
   const ctx = useMenuContext()
@@ -158,6 +201,7 @@ function MenuSubContent({ className, children, ...rest }: ComponentProps<typeof 
   return (
     <DropdownMenu.SubContent
       {...rest}
+      {...positioningProps(ctx)}
       ref={content}
       data-component="menu-v2-content"
       data-appearance={ctx.appearance}
@@ -190,6 +234,32 @@ function MenuSeparator({ className, ...rest }: ComponentProps<typeof DropdownMen
     />
   )
 }
+/** Kobalte-era trigger: `as` names the element or component the trigger renders itself as. */
+export type MenuTriggerProps<T extends ElementType> = { as: T; children?: ReactNode } & ComponentProps<T>
+type NativeMenuTriggerProps = ComponentProps<typeof DropdownMenu.Trigger>
+function MenuTrigger<T extends ElementType>(props: MenuTriggerProps<T>): ReactNode
+function MenuTrigger(props: NativeMenuTriggerProps): ReactNode
+function MenuTrigger(props: MenuTriggerProps<ElementType> | NativeMenuTriggerProps) {
+  if (!("as" in props)) {
+    const { children, ...rest } = props
+    return <DropdownMenu.Trigger {...rest}>{children}</DropdownMenu.Trigger>
+  }
+  const { as, children, ...rest } = props
+  // Radix merges the trigger behaviour onto the child, which is what Kobalte's `as` did inline.
+  return <DropdownMenu.Trigger asChild>{createElement(as, rest, children)}</DropdownMenu.Trigger>
+}
+export type MenuContextTriggerProps<T extends ElementType> = { as: T; children?: ReactNode } & ComponentProps<T>
+type NativeMenuContextTriggerProps = ComponentProps<typeof ContextMenu.Trigger>
+function MenuContextTrigger<T extends ElementType>(props: MenuContextTriggerProps<T>): ReactNode
+function MenuContextTrigger(props: NativeMenuContextTriggerProps): ReactNode
+function MenuContextTrigger(props: MenuContextTriggerProps<ElementType> | NativeMenuContextTriggerProps) {
+  if (!("as" in props)) {
+    const { children, ...rest } = props
+    return <ContextMenu.Trigger {...rest}>{children}</ContextMenu.Trigger>
+  }
+  const { as, children, ...rest } = props
+  return <ContextMenu.Trigger asChild>{createElement(as, rest, children)}</ContextMenu.Trigger>
+}
 function MenuContent({
   className,
   onCloseAutoFocus,
@@ -219,6 +289,7 @@ function MenuContent({
   return (
     <DropdownMenu.Content
       {...rest}
+      {...positioningProps(ctx)}
       ref={content}
       onCloseAutoFocus={closeAutoFocus}
       data-component="menu-v2-content"
@@ -230,12 +301,13 @@ function MenuContent({
     </DropdownMenu.Content>
   )
 }
-export interface MenuProps extends ComponentProps<typeof DropdownMenu.Root> {
+export interface MenuProps extends ComponentProps<typeof DropdownMenu.Root>, MenuPositioning {
   appearance?: MenuAppearance
 }
-function MenuRoot({ appearance = "compact", children, onOpenChange, ...rest }: MenuProps) {
+function MenuRoot({ appearance = "compact", placement, gutter, shift, overflowPadding, overlap, children, onOpenChange, ...rest }: MenuProps) {
   const pointer = useRef(false)
   const pointerOpened = useRef(false)
+  const positioning = { placement, gutter, shift, overflowPadding, overlap }
 
   // Capture runs before the trigger's own handlers, so the last input is what opened the menu.
   useEventListener(window, "pointerdown", () => (pointer.current = true), {
@@ -249,6 +321,7 @@ function MenuRoot({ appearance = "compact", children, onOpenChange, ...rest }: M
       value={{
         appearance,
         pointerOpened: () => pointerOpened.current,
+        ...positioning,
       }}
     >
       <DropdownMenu.Root
@@ -263,15 +336,20 @@ function MenuRoot({ appearance = "compact", children, onOpenChange, ...rest }: M
     </MenuAppearanceContext.Provider>
   )
 }
-export interface MenuContextProps extends ComponentProps<typeof ContextMenu.Root> {
+export interface MenuContextProps extends ComponentProps<typeof ContextMenu.Root>, MenuPositioning {
   appearance?: MenuAppearance
 }
-function MenuContextRoot({ appearance = "compact", children, ...rest }: MenuContextProps) {
+function MenuContextRoot({ appearance = "compact", placement, gutter, shift, overflowPadding, overlap, children, ...rest }: MenuContextProps) {
   return (
     <MenuAppearanceContext.Provider
       value={{
         appearance,
         pointerOpened: () => false,
+        placement,
+        gutter,
+        shift,
+        overflowPadding,
+        overlap,
       }}
     >
       <ContextMenu.Root {...rest}>{children}</ContextMenu.Root>
@@ -284,6 +362,7 @@ function MenuContextContent({ className, children, ...rest }: ComponentProps<typ
   return (
     <ContextMenu.Content
       {...rest}
+      {...positioningProps(ctx)}
       ref={content}
       data-component="menu-v2-content"
       data-appearance={ctx.appearance}
@@ -295,7 +374,7 @@ function MenuContextContent({ className, children, ...rest }: ComponentProps<typ
   )
 }
 const MenuContext = Object.assign(MenuContextRoot, {
-  Trigger: ContextMenu.Trigger,
+  Trigger: MenuContextTrigger,
   Portal: ContextMenu.Portal,
   Content: MenuContextContent,
   Item: ContextMenu.Item,
@@ -310,7 +389,7 @@ const MenuContext = Object.assign(MenuContextRoot, {
   SubContent: ContextMenu.SubContent,
 })
 export const Menu = Object.assign(MenuRoot, {
-  Trigger: DropdownMenu.Trigger,
+  Trigger: MenuTrigger,
   Portal: DropdownMenu.Portal,
   Content: MenuContent,
   Item: MenuItem,

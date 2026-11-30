@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
-import { ComponentProps } from "react"
+import { ComponentProps, forwardRef } from "react"
 import { Icon, type IconProps } from "@aicraft/ui/icon"
 export interface ButtonProps extends Omit<ComponentProps<"button">, "type"> {
   size?: "small" | "normal" | "large"
@@ -21,9 +21,14 @@ export interface ButtonProps extends Omit<ComponentProps<"button">, "type"> {
 }
 
 // A native button carrying the attributes the stylesheet and every call site already rely on.
-export function Button({ variant, size, icon, className, disabled, children, type, ...rest }: ButtonProps) {
+// The ref is forwarded so Radix primitives can anchor on it through `asChild`.
+export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
+  { variant, size, icon, className, disabled, children, type, ...rest },
+  ref,
+) {
   return (
     <button
+      ref={ref}
       type={type ?? "button"}
       disabled={disabled}
       {...rest}
@@ -38,4 +43,4 @@ export function Button({ variant, size, icon, className, disabled, children, typ
       {children}
     </button>
   )
-}
+})

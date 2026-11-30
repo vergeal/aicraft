@@ -25,7 +25,7 @@ import {
  */
 export function createPaneDrag(input: {
   /** The session whose tabs drag; a change cancels the gesture, so a release cannot move a tab in another session. */
-  identity: Accessor<unknown>
+  identity: unknown
   /** Panes that hold tabs; a pane without them is created by dropping on its zone. */
   shown: (pane: SessionPane) => boolean
   drop: (key: string, target: PaneDropTarget) => void
@@ -203,7 +203,7 @@ export function createPaneDrag(input: {
     }
     input.drop(effect.key, effect.target)
   }
-  const identity = input.identity()
+  const identity = input.identity
   useEffect(() => {
     void dispatch({
       type: "session.changed",

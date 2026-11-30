@@ -285,21 +285,21 @@ function measureBlocks(box: HTMLElement) {
  * lands; `sync` shows a state at once, for changes the user makes by hand.
  */
 export function createPanelMotion(input: {
-  open: Accessor<boolean>
+  open: boolean
   paint: (closed: number) => void
   /** A change shows the new state without motion, e.g. switching to another session's layout. */
-  identity?: Accessor<unknown>
+  identity?: unknown
   onClosed?: () => void
   /** Reads layout in the frame loop's read phase, before each frame of a flight paints. */
   measure?: () => void
   /** The panel layer, which fades in under reduced motion. */
-  element?: Accessor<HTMLElement | undefined>
+  element?: HTMLElement | undefined
   /** The width the panel travels across, in pixels, read once as each flight starts; it scales the flight's time. */
-  distance?: () => number | undefined
+  distance?: number
 }) {
-  const [present, setPresent] = useState(input.open())
+  const [present, setPresent] = useState(input.open)
   // Percent closed, so the spring's rest threshold stays well under a pixel.
-  const motion = new Spring(input.open() ? 0 : 100)
+  const motion = new Spring(input.open ? 0 : 100)
   let stop: (() => void) | undefined
   let landed: (() => void)[] = []
   // A state `sync` asked to show at once, for when the change hasn't reached this motion yet, e.g. inside a batch.
@@ -335,8 +335,8 @@ export function createPanelMotion(input: {
     unhold()
     const queued = landed
     landed = []
-    if (!input.open()) setPresent(false)
-    if (!input.open()) input.onClosed?.()
+    if (!input.open) setPresent(false)
+    if (!input.open) input.onClosed?.()
     queued.forEach((run) => run())
   }
   const snap = (open: boolean) => {
@@ -346,8 +346,8 @@ export function createPanelMotion(input: {
   }
   const previous = useRef<readonly [boolean, unknown] | undefined>(undefined)
   useEffect(() => {
-    const identity = input.identity?.()
-    const current = [input.open(), identity] as const
+    const identity = input.identity
+    const current = [input.open, identity] as const
     const before = previous.current
     previous.current = current
     const [open] = current
@@ -374,7 +374,7 @@ export function createPanelMotion(input: {
           return open ? reveal() : undefined
         }
         if (now) return snap(open)
-        const tuning = panelSpring(input.distance?.())
+        const tuning = panelSpring(input.distance)
         motion.omega = (2 * Math.PI) / tuning.duration
         motion.zeta = 1 - tuning.bounce
         // Retargeting keeps the current position and velocity, so a second toggle mid-flight turns around smoothly.
@@ -401,8 +401,8 @@ export function createPanelMotion(input: {
   const reveal = () =>
     // Deferred so a panel that mounts with this open exists; microtasks run before the next paint.
     queueMicrotask(() => {
-      if (input.open())
-        input.element?.()?.animate?.(
+      if (input.open)
+        input.element?.animate?.(
           {
             opacity: [0, 1],
           },
@@ -425,7 +425,7 @@ export function createPanelMotion(input: {
   return {
     present,
     sync: (open: boolean) => {
-      if (flying && input.open() === open) return snap(open)
+      if (flying && input.open === open) return snap(open)
       snapTo = open
     },
     whenSettled: (run: () => void) => {

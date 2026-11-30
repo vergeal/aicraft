@@ -162,7 +162,7 @@ function SessionScreenContent(props: {
   )
   const sideMotion = createPanelMotion({
     open: sideVisible,
-    identity: () => session.layout.tabKey,
+    identity: session.layout.tabKey,
     // The chat's real width moves the side panel's edge, whose contents keep their open width pinned to it.
     paint: (closed) => {
       // Dims the contents as they leave and fades them in as they arrive.
@@ -175,8 +175,8 @@ function SessionScreenContent(props: {
       }
       chat.current.style.width = closed === 0 ? open : `calc(${open} + (100% - ${open}) * ${closed})`
     },
-    element: () => sidePresence.current,
-    distance: () => screen.side.width,
+    element: sidePresence.current,
+    distance: screen.side.width,
   })
   const revealTimelineScrollbar = (event: Event) => {
     if (!store.timelineScrollbarHidden) return

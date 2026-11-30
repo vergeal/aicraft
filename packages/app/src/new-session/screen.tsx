@@ -15,10 +15,8 @@ import { createDraftMcpControls } from "./mcp"
 
 /** The draft-only Session page. Submitting promotes the draft into a real Session. */
 export default function NewSessionPage(props: { draftId: string }) {
-  const [search, setSearch] = useSearchParams<{
-    draftId?: string
-    prompt?: string
-  }>()
+  // react-router hands back a plain URLSearchParams; the route's keys are read by name below.
+  const [search, setSearch] = useSearchParams()
   const tabs = useTabs()
   const layout = useLayout()
   const draftTab = useMemo(
@@ -44,13 +42,13 @@ export default function NewSessionPage(props: { draftId: string }) {
   const start = tabs.state(tabs.draft(props.draftId), "new-session-start", createNewSessionStartStore)
   const mcp = createDraftMcpControls({
     draftID: props.draftId,
-    worktree: workspace.selection.value,
-    preparing: () => start.view().preparingMcp,
+    worktree: () => workspace.selection.value,
+    preparing: () => start.view.preparingMcp,
   })
   const composer = createNewSessionComposerAdapter({
     draftID: props.draftId,
-    worktree: workspace.selection.value,
-    branch: workspace.bar.branch,
+    worktree: () => workspace.selection.value,
+    branch: () => workspace.bar.branch,
     submitted: workspace.selection.remember,
     mcp,
     start,
@@ -60,7 +58,7 @@ export default function NewSessionPage(props: { draftId: string }) {
     model: composer.model,
   })
   const project = createPromptProjectController({
-    controls: composer.project,
+    controls: () => composer.project,
   })
   const location = useNewSessionLocationPicker({
     project,
@@ -74,7 +72,7 @@ export default function NewSessionPage(props: { draftId: string }) {
       open: () => location.open(),
     },
     workspace: {
-      enabled: workspace.bar.visible,
+      enabled: () => workspace.bar.visible,
       cycle: workspace.selection.cycle,
     },
   })
@@ -91,7 +89,7 @@ export default function NewSessionPage(props: { draftId: string }) {
   useEffect(() => {
     if (!composer.ready()) return
     ;(() => {
-      const text = search.prompt
+      const text = search.get("prompt") ?? undefined
       if (!text) return
       composer.adapter.state.set(
         [
@@ -104,9 +102,10 @@ export default function NewSessionPage(props: { draftId: string }) {
         ],
         text.length,
       )
-      setSearch({
-        ...search,
-        prompt: undefined,
+      setSearch((previous) => {
+        const next = new URLSearchParams(previous)
+        next.delete("prompt")
+        return next
       })
     })()
   }, [])

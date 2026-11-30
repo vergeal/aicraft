@@ -15,7 +15,7 @@ export function createTabMemory() {
     get<T>(key: string, name: string) {
       return entries.get(key)?.get(name)?.value as T | undefined
     },
-    ensure<T>(key: string, name: string, init: () => T) {
+    ensure<T>(key: string, name: string, init: () => T): T {
       const state = entries.get(key) ?? new Map<string, Entry>()
       if (!entries.has(key)) entries.set(key, state)
       const existing = state.get(name)

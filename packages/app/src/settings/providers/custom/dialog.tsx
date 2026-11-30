@@ -298,6 +298,8 @@ export function DialogCustomProvider(props: {
   const fieldError = (key: "settings.providers.custom.id.required" | "settings.providers.custom.id.invalid" | "settings.providers.custom.id.taken" | "settings.providers.custom.baseURL.invalid" | undefined) => key ? language.t(key) : undefined;
   // The body below only renders while a draft exists, so read it once and narrow on that.
   const currentDraft = draft()
+  // The account section needs at least one account to say anything; both its body and its toggle read this.
+  const accountSection = props.accounts && props.accounts.items.length > 0 ? props.accounts : undefined
   return <Dialog className="settings-provider-custom-dialog" containerClass="settings-provider-custom-dialog" variant="settings" size="large" fit>
       <DialogHeader closeLabel={language.t("common.close")}>
         <span className="settings-provider-custom-mark" aria-hidden="true">
@@ -345,7 +347,7 @@ export function DialogCustomProvider(props: {
               </div>
             </section>
 
-            {(props.accounts && props.accounts.items.length > 0 ? props.accounts : undefined) && <section className="settings-provider-custom-section">
+            {accountSection && <section className="settings-provider-custom-section">
                 <div className="settings-provider-custom-section-head">
                   <h2 className="settings-provider-custom-section-title">
                     {language.t("settings.providers.account.group")}
@@ -354,7 +356,7 @@ export function DialogCustomProvider(props: {
                     {language.t("settings.providers.account.instant")}
                   </span>
                 </div>
-                <ProviderAccountList accounts={(props.accounts && props.accounts.items.length > 0 ? props.accounts : undefined).items} activeID={(props.accounts && props.accounts.items.length > 0 ? props.accounts : undefined).activeID} size="compact" disabled={accountBusy !== undefined} removeConfirm={(account, final) => language.t(final ? "settings.providers.account.removeLast.confirm" : "settings.providers.account.remove.confirm", {
+                <ProviderAccountList accounts={accountSection.items} activeID={accountSection.activeID} size="compact" disabled={accountBusy !== undefined} removeConfirm={(account, final) => language.t(final ? "settings.providers.account.removeLast.confirm" : "settings.providers.account.remove.confirm", {
             account: account.label
           })} onActivate={account => void switchAccount(account)} onRename={async (account, label) => {
             const renamed = await accountActions.rename(account, label);

@@ -120,9 +120,9 @@ export const SettingsAppearance: Component = () => {
                 children={(option) => (
                   <span className="settings-theme-option">
                     <span className="settings-theme-option-name">{option.name}</span>
-                    {appearance.theme.swatches(option.id) && (
+                    {(appearance.theme.swatches(option.id) ?? []).length > 0 && (
                       <span className="settings-theme-swatches" aria-hidden="true">
-                        {appearance.theme.swatches(option.id).map((color) => (
+                        {appearance.theme.swatches(option.id)?.map((color) => (
                           <span
                             className="settings-theme-swatch"
                             style={{

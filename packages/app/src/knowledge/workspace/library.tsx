@@ -562,11 +562,14 @@ export function LibraryView() {
                   shown: filtered.length,
                   total: own.length,
                 })}
-                {importing() && (
-                  <span>
-                    {` · ${language.t(`knowledge.import.stage.${importing().stage}`)} ${importing().processed}/${importing().total}`}
-                  </span>
-                )}
+                {importing() && (() => {
+                  const active = importing()!
+                  return (
+                    <span>
+                      {` · ${language.t(`knowledge.import.stage.${active.stage}`)} ${active.processed}/${active.total}`}
+                    </span>
+                  )
+                })()}
               </p>
             </div>
           ) : (

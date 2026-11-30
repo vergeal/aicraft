@@ -406,8 +406,9 @@ export const SettingsProviders: Component<{
   function ProviderRow(row: {
     item: ProviderItem;
   }) {
-    const managedGroup = () => consoleGroup?.root.id === row.item.id ? consoleGroup : undefined;
-    return managedGroup() ? <div className="settings-provider-console group">
+    const managedGroup = consoleGroup?.root.id === row.item.id ? consoleGroup : undefined;
+    // One provider row is either the console group's head or a plain provider; `managedGroup` is the flag.
+    if (managedGroup) return <div className="settings-provider-console group">
         <div className="settings-provider-console-header">
           <div className="settings-provider-lead">
             <span className="settings-provider-lead-icon">
@@ -416,12 +417,12 @@ export const SettingsProviders: Component<{
             <div className="settings-provider-console-summary">
               <div className="settings-provider-main">
                 <span className="settings-provider-name truncate">{language.t("provider.connect.aicraft.name")}</span>
-                <Badge>{managedGroup().workspace}</Badge>
+                <Badge>{managedGroup.workspace}</Badge>
               </div>
-              {managedGroup().providers.length > 1 && <button type="button" className="settings-provider-console-toggle" aria-expanded={state.consoleExpanded} onClick={() => setState((d) => ({ ...d, consoleExpanded: !d.consoleExpanded }))}>
+              {managedGroup.providers.length > 1 && <button type="button" className="settings-provider-console-toggle" aria-expanded={state.consoleExpanded} onClick={() => setState((d) => ({ ...d, consoleExpanded: !d.consoleExpanded }))}>
                   <span>
-                    {language.plural("settings.providers.console.available", managedGroup().providers.length, {
-                  count: managedGroup().providers.length
+                    {language.plural("settings.providers.console.available", managedGroup.providers.length, {
+                  count: managedGroup.providers.length
                 })}
                   </span>
                   <Icon name="chevron-right" size="small" className={clsx({
@@ -437,12 +438,13 @@ export const SettingsProviders: Component<{
         </div>
         {state.consoleExpanded && <div className="settings-provider-console-list">
             <div className="settings-provider-console-separator" aria-hidden="true" />
-            {managedGroup().providers.map(provider => <button type="button" className="settings-provider-console-item" onClick={() => props.onSelectProvider?.(provider.id)}>
-                <span>{provider.name.slice(managedGroup().prefix.length)}</span>
+            {managedGroup.providers.map(provider => <button type="button" className="settings-provider-console-item" onClick={() => props.onSelectProvider?.(provider.id)}>
+                <span>{provider.name.slice(managedGroup.prefix.length)}</span>
                 <Icon name="chevron-right" size="small" className="settings-provider-console-item-chevron" />
               </button>)}
           </div>}
-      </div> : <div className="settings-provider-group">
+      </div>
+    return <div className="settings-provider-group">
         <div className="settings-provider-row">
           <div className="settings-provider-lead">
             <ProviderModelIcon provider={row.item} className="settings-provider-icon shrink-0" />
@@ -463,9 +465,13 @@ export const SettingsProviders: Component<{
               {/* The row has one control. Accounts, the provider form and its removal all live in
                         that menu: a row-wide account trigger printed a name that repeated the provider
                         name above it, and its second dots menu put two identical icons on one row. */}
-              {attention(row.item) && <Button size="small" variant="ghost-muted" className="text-[var(--v2-state-fg-warning)]" title={attention(row.item).message} onClick={() => connect(row.item.id)}>
+              {(() => {
+                const warning = attention(row.item)
+                if (!warning) return undefined
+                return <Button size="small" variant="ghost-muted" className="text-[var(--v2-state-fg-warning)]" title={warning.message} onClick={() => connect(row.item.id)}>
                   {language.t("dialog.provider.needsSignIn")}
-                </Button>}
+                </Button>
+              })()}
               {/* A provider with nothing to offer keeps no menu: an empty dots button would open
                         a blank surface. */}
               {(canManageAccounts(row.item) || canDisconnect(row.item) || customProvider(row.item.id)) && <RowMenu item={row.item} name={row.item.name} />}

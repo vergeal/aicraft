@@ -140,8 +140,10 @@ export function DocView() {
       items,
     })
   }
+  // The drawer only renders for a file, so read it once and narrow on that.
+  const current = file()
   return (
-    file() && (
+    current && (
       <>
         <div className="kb-scrim" data-open="" onClick={close} />
         <aside
@@ -149,21 +151,21 @@ export function DocView() {
           data-open=""
           role="dialog"
           aria-modal="true"
-          aria-label={fileName(file())}
+          aria-label={fileName(current)}
           tabIndex="-1"
           ref={(el) => { panel.current = el ?? undefined }}
           onKeyDown={(event) => trapModalTab(event, panel.current)}
         >
           <header className="kb-drawer-head">
             <div className="kb-drawer-title">
-              <h2>{fileName(file())}</h2>
+              <h2>{fileName(current)}</h2>
               <p>
                 {library()?.name}
-                {` › ${fileFolder(file()) || language.t("knowledge.workspace.dialog.root")}，`}
-                {language.t(typeLabelKey(fileType(file())))}
-                {`，${formatBytes(file().size)}，`}
-                {language.plural("knowledge.workspace.chunks", fileChunks(file()), {
-                  count: fileChunks(file()),
+                {` › ${fileFolder(current) || language.t("knowledge.workspace.dialog.root")}，`}
+                {language.t(typeLabelKey(fileType(current)))}
+                {`，${formatBytes(current.size)}，`}
+                {language.plural("knowledge.workspace.chunks", fileChunks(current), {
+                  count: fileChunks(current),
                 })}
               </p>
             </div>
@@ -188,7 +190,7 @@ export function DocView() {
               ) : (
                 <article className="kb-article">
                   <MarkdownProvider>
-                    <Markdown text={ws.knowledge.previewText()} cacheKey={file().path} />
+                    <Markdown text={ws.knowledge.previewText()} cacheKey={current.path} />
                   </MarkdownProvider>
                 </article>
               )
@@ -202,23 +204,23 @@ export function DocView() {
 
           <footer className="kb-drawer-foot">
             <span className="kb-foot-note">
-              {language.t(statusLabelKey(fileStatus(file())))}
+              {language.t(statusLabelKey(fileStatus(current)))}
               {`，`}
               {language.t("knowledge.workspace.doc.updated", {
-                time: formatWhen(fileUpdatedAt(file()), language),
+                time: formatWhen(fileUpdatedAt(current), language),
               })}
             </span>
             <button
               className="kb-icon-btn"
               type="button"
-              aria-pressed={Boolean(file().favorite) ? "true" : "false"}
+              aria-pressed={Boolean(current.favorite) ? "true" : "false"}
               aria-label={language.t(
-                file().favorite ? "knowledge.workspace.menu.unfavorite" : "knowledge.workspace.menu.favorite",
+                current.favorite ? "knowledge.workspace.menu.unfavorite" : "knowledge.workspace.menu.favorite",
               )}
               onClick={() => {
                 const lib = library()
                 if (!lib) return
-                ws.knowledge.libraries.setFileFavorite(lib.id, file().path, !file().favorite)
+                ws.knowledge.libraries.setFileFavorite(lib.id, current.path, !current.favorite)
               }}
             >
               <Icon name="pin" className="ico ico-sm" />

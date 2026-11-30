@@ -425,9 +425,11 @@ function ProjectRow(props: {
 function ServerTag(props: {
   server?: PromptServer;
 }) {
-  return tagged(props.server) && <Badge className="new-session-location-tag" variant="subtle" title={tagged(props.server).label}>
-        <Icon name={serverIcon(tagged(props.server))} size="small" />
-        <span>{tagged(props.server).name}</span>
+  const server = tagged(props.server)
+  if (!server) return null
+  return <Badge className="new-session-location-tag" variant="subtle" title={server.label}>
+        <Icon name={serverIcon(server)} size="small" />
+        <span>{server.name}</span>
       </Badge>;
 }
 function workspaceIcon(value: string) {

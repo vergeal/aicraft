@@ -323,6 +323,8 @@ export function CustomProviderEditor(props: {
   const submitLabel = () => mode === "edit" ? language.t("settings.providers.custom.save.config") : language.t("settings.providers.custom.create");
   // The body below only renders while a draft exists, so read it once and narrow on that.
   const currentDraft = draft()
+  // The account section needs at least one account to say anything; both its body and its toggle read this.
+  const accountSection = props.accounts && props.accounts.items.length > 0 ? props.accounts : undefined
   return <div className="settings-provider-editor" onKeyDown={event => {
     if (event.key !== "Escape" || event.defaultPrevented || dialog.active) return;
     // The settings shell closes Settings on Escape; this page owns Escape while a provider is open.
@@ -388,7 +390,7 @@ export function CustomProviderEditor(props: {
                 </p>
               </section>
 
-              {(props.accounts && props.accounts.items.length > 0 ? props.accounts : undefined) && <section className="settings-provider-editor-section">
+              {accountSection && <section className="settings-provider-editor-section">
                   <div className="settings-provider-editor-section-head">
                     <h3 className="settings-provider-editor-section-title">
                       {language.t("settings.providers.account.group")}
@@ -397,7 +399,7 @@ export function CustomProviderEditor(props: {
                       {language.t("settings.providers.account.instant")}
                     </span>
                   </div>
-                  <ProviderAccountList accounts={(props.accounts && props.accounts.items.length > 0 ? props.accounts : undefined).items} activeID={(props.accounts && props.accounts.items.length > 0 ? props.accounts : undefined).activeID} size="compact" disabled={accountBusy !== undefined} removeConfirm={(account, final) => language.t(final ? "settings.providers.account.removeLast.confirm" : "settings.providers.account.remove.confirm", {
+                  <ProviderAccountList accounts={accountSection.items} activeID={accountSection.activeID} size="compact" disabled={accountBusy !== undefined} removeConfirm={(account, final) => language.t(final ? "settings.providers.account.removeLast.confirm" : "settings.providers.account.remove.confirm", {
               account: account.label
             })} onActivate={account => void switchAccount(account)} onRename={async (account, label) => {
               const renamed = await accountActions.rename(account, label);

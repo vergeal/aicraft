@@ -5,8 +5,9 @@ import { useWorkspaceLocation } from "@/workspaces/location"
 export function ProjectFolderMissing() {
   const language = useLanguage()
   const location = useWorkspaceLocation()
+  const missing = location().missing
   return (
-    location().missing && (
+    missing && (
       <div role="status" className="project-settings-folder-missing">
         <Icon name="warning" className="project-settings-folder-missing-icon" />
         <div className="project-settings-folder-missing-copy">
@@ -14,7 +15,7 @@ export function ProjectFolderMissing() {
             {language.t("project.settings.folderMissing.title")}
           </span>
           <bdi dir="ltr" className="project-settings-folder-missing-path">
-            {location().missing.directory}
+            {missing.directory}
           </bdi>
           <span>{language.t("project.settings.folderMissing.description")}</span>
         </div>

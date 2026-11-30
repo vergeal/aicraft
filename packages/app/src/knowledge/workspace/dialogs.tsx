@@ -166,26 +166,27 @@ function LibrarySettings(props: {
       name: trimmed
     }));
   };
+  const current = library()
   return <DialogShell title={language.t("knowledge.workspace.dialog.settings")} footer={<Footer confirm={language.t("knowledge.workspace.dialog.save")} disabled={!name.trim()} onConfirm={save} />}>
-      {library() && <>
+      {current && <>
           <label className="dialog-label">
             {language.t("knowledge.name.label")}
             <input className="dialog-input" value={name} onInput={event => setName(event.currentTarget.value)} />
           </label>
           <div className="dialog-row">
             <span>{language.t("knowledge.workspace.dialog.favorite")}</span>
-            <button className="btn btn-sm" type="button" aria-pressed={Boolean(library()?.favorite)} onClick={() => ws.knowledge.libraries.setFavorite(library()?.id, !library()?.favorite)}>
-              {language.t(library()?.favorite ? "knowledge.workspace.menu.unfavorite" : "knowledge.workspace.menu.favorite")}
+            <button className="btn btn-sm" type="button" aria-pressed={Boolean(current?.favorite)} onClick={() => ws.knowledge.libraries.setFavorite(current?.id, !current?.favorite)}>
+              {language.t(current?.favorite ? "knowledge.workspace.menu.unfavorite" : "knowledge.workspace.menu.favorite")}
             </button>
           </div>
           <div className="dialog-row">
             <span>{language.t("knowledge.workspace.dialog.documents")}</span>
-            <span>{library().files.filter(file => !file.deletedAt).length}</span>
+            <span>{current.files.filter(file => !file.deletedAt).length}</span>
           </div>
           <div className="dialog-row">
             <span>{language.t("knowledge.workspace.dialog.sources")}</span>
             <span className="dialog-paths">
-              {library().sources.map(source => <span>{source}</span>)}
+              {current.sources.map(source => <span>{source}</span>)}
             </span>
           </div>
           <p className="dialog-hint">

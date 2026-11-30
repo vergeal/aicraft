@@ -97,6 +97,7 @@ export function ProviderModelPicker(props: {
     if (props.discovery.type === "loading") return language.t("settings.providers.custom.models.fetching");
     return discovered.length > 0 ? language.t("settings.providers.custom.models.refetch") : language.t("settings.providers.custom.models.fetch");
   };
+  const failed = props.discovery.type === "failed" ? props.discovery : undefined
   return <div className="settings-provider-editor-models">
       <div className="settings-provider-editor-models-bar">
         <TextInput type="search" appearance="large" className="settings-provider-editor-models-search" leadingIcon={<Icon name="magnifying-glass" size="small" />} showClearButton value={store.query} placeholder={language.t("settings.providers.custom.models.search")} aria-label={language.t("settings.providers.custom.models.search")} onInput={event => setStore(__prev => produce(__prev, d => {
@@ -130,10 +131,10 @@ export function ProviderModelPicker(props: {
           </span>}
       </div>
 
-      {(props.discovery.type === "failed" ? props.discovery : undefined) && <div className="settings-provider-editor-alert" role="alert">
+      {failed && <div className="settings-provider-editor-alert" role="alert">
           <Icon name="circle-exclamation" size="small" />
           <div className="settings-provider-editor-alert-copy">
-            <span>{(props.discovery.type === "failed" ? props.discovery : undefined).message}</span>
+            <span>{failed.message}</span>
             <span className="settings-provider-editor-alert-hint">
               {language.t("settings.providers.custom.models.fetchFailed")}
             </span>

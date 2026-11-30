@@ -2,6 +2,7 @@
 import { useMemo } from "react"
 import { useMediaQuery } from "@aicraft/ui/use-media-query";
 import { createStore } from "@aicraft/ui/state"
+import { useStore } from "@aicraft/ui/state/react"
 import type { SessionInfo, SessionMessageInfo } from "@aicraft/client/promise"
 import { useWorkspaceLocation } from "@/workspaces/location"
 import { useData } from "@/runtime/server/current"
@@ -49,7 +50,8 @@ export function useSessionModel() {
   const revertMessageID = info?.revert?.messageID
   const visibleUserMessages = selectVisibleSessionUserMessages(userMessages, revertMessageID)
   const project = sessionProject(data, info, location().directory)
-  const screenClearedAt = cleared.getState()[layout.sessionKey]
+  // 「清屏」边界存在模块 store 里，别的组件写入后必须让这里重渲染；直接 getState() 读不到后续更新。
+  const screenClearedAt = useStore(cleared, (state) => state[layout.sessionKey])
   const clearScreen = () => {
     const key = layout.sessionKey
     if (!key || !sessionID) return

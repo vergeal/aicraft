@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { ErrorBoundary } from "@aicraft/ui/react"
 import { ResizeHandle } from "@aicraft/ui/resize-handle"
 import type { BackgroundTask, MountedSession, SessionScreen } from "@aicraft/aix/gui"
@@ -95,7 +95,8 @@ function SessionScreenContent(props: {
   const mobile = createMobileViews()
   // Read every render: the bottom pane gains tabs as the session opens them.
   const bottomTabs = region.pane("bottom").keys.length > 0
-  const bottomOpen = useMemo(() => bottomTabs && session.layout.view.bottom.opened(), [bottomTabs])
+  // 底部面板的开关是独立状态；只依赖 bottomTabs 会让开关切换后拖拽的落点仍按旧值判断。
+  const bottomOpen = bottomTabs && session.layout.view.bottom.opened()
   const drag = createPaneDrag({
     identity: session.layout.tabKey,
     shown: (pane) => (pane === "bottom" ? bottomOpen : region.pane(pane).keys.length > 0),
@@ -140,11 +141,13 @@ function SessionScreenContent(props: {
 
   // A panel that reads as its own screen takes the whole content area instead of sharing the row with the
   // conversation: the chat beside it is hidden and the region drops its card edge.
-  const fullSide = useMemo(() => sideVisible && !!region.pane("side").selected?.provider.full, [sideVisible])
+  // 侧栏选中面板会换，冻结在 sideVisible 上会让「整屏面板」判断停在首帧。
+  const fullSide = sideVisible && !!region.pane("side").selected?.provider.full
   const sessionInfo = session.data.info
   const location = {
     directory: () => sessionInfo?.location.directory,
-    project: useMemo(() => (sessionInfo ? server.ctx.projects.forSession(sessionInfo) : undefined), [sessionInfo]),
+    // 项目表随同步填充，forSession 每次渲染重算，否则先到的空表会永久生效。
+    project: sessionInfo ? server.ctx.projects.forSession(sessionInfo) : undefined,
   }
 
   // The chat keeps its open width as the far end of a close's travel: the last width it had while the side was open.
@@ -184,9 +187,10 @@ function SessionScreenContent(props: {
     if (!(event.target instanceof Element) || !event.target.closest('[data-slot="session-timeline-scroll"]')) return
     update("timelineScrollbarHidden", false)
   }
+  // 侧栏一旦打开过就保持挂载；依赖写空只在首帧判断，之后打开侧栏不会标记，内容每次重建。
   useEffect(() => {
     if (screen.side.open) update("sideMounted", true)
-  }, [])
+  }, [screen.side.open])
   const mobileView = attachment.mobile.current
   const mobileEntry = mobileView === "session" ? undefined : mobile.find(mobileView)
   const conversationVisible = isDesktop || mobileView === "session"

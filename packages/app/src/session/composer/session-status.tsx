@@ -33,12 +33,13 @@ type Split = {
 export function SessionComposerStatus(props: { session: SessionModel }) {
   const data = useData()
   const language = useLanguage()
+  // 数字格式跟语言绑定，语言切换后必须重建。
   const number = useMemo(
     () =>
       new Intl.NumberFormat(language.intl, {
         maximumFractionDigits: 1,
       }),
-    [],
+    [language],
   )
   const compact = useMemo(
     () =>
@@ -46,10 +47,11 @@ export function SessionComposerStatus(props: { session: SessionModel }) {
         notation: "compact",
         maximumFractionDigits: 1,
       }),
-    [],
+    [language],
   )
   const messages = () => props.session.history.messages
-  const summary = useMemo((): Summary | undefined => {
+  // 统计与用量随会话事件更新；冻结首渲染会永远显示旧值（通常还是空的）。
+  const summary = ((): Summary | undefined => {
     const stats = props.session.data.info?.stats
     if (!stats || (stats.turns === 0 && stats.steps === 0)) return
     return {
@@ -59,8 +61,8 @@ export function SessionComposerStatus(props: { session: SessionModel }) {
       toolTime: stats.toolTime,
       rate: stats.modelTime > 0 ? (stats.outputTokens / stats.modelTime) * 1000 : undefined,
     }
-  }, [])
-  const usage = useMemo(() => {
+  })()
+  const usage = (() => {
     const tokens = props.session.data.info?.tokens
     if (!tokens) return
     const total = TokenUsage.total(tokens)
@@ -74,8 +76,8 @@ export function SessionComposerStatus(props: { session: SessionModel }) {
       output: tokens.output + tokens.reasoning,
       cacheHit: prompt > 0 ? Math.round((tokens.cache.read / prompt) * 100) : 0,
     }
-  }, [])
-  const context = useMemo(() => {
+  })()
+  const context = (() => {
     const info = props.session.data.info
     const stats = info?.stats
     if (!info || !stats || stats.contextTokens === 0) return
@@ -100,7 +102,7 @@ export function SessionComposerStatus(props: { session: SessionModel }) {
       output,
       safety: limit - prompt - output,
     }
-  }, [])
+  })()
   const formatDuration = (milliseconds: number) => {
     const seconds = Math.round(milliseconds / 100) / 10
     if (seconds < 60)
@@ -258,9 +260,10 @@ function ContextBreakdown(props: {
       new Intl.NumberFormat(language.intl, {
         maximumFractionDigits: 1,
       }),
-    [],
+    [language],
   )
-  const parts = useMemo(() => {
+  // 卡片体只在弹层打开时挂载，但前提也来自当前用量与提示词；用当前值求值，别冻结首帧的估算。
+  const parts = (() => {
     const list = props.messages()
     const last = lastAssistantWithUsage(list)
     const weight: Split = {
@@ -303,7 +306,7 @@ function ContextBreakdown(props: {
       share: (part.tokens / props.limit) * 100,
       percent: percents[index],
     }))
-  }, [])
+  })()
   return (
     <div data-slot="session-status-card-body" aria-label={language.t("session.status.context.windowLabel")}>
       <div data-slot="session-status-budget">

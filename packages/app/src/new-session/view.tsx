@@ -6,7 +6,7 @@ import { Tooltip } from "@aicraft/ui/tooltip";
 import { Icon } from "@aicraft/ui/icon";
 import { Keybind } from "@aicraft/ui/keybind";
 import { useCommand } from "@/shell/commands/command";
-import { useMemo, useState, ReactNode, useRef } from "react";
+import { useState, ReactNode, useRef } from "react";
 import { useStore } from "@aicraft/ui/state/react";
 import { getFilename } from "@aicraft/util/path";
 import { displayName } from "@aicraft/ui/project-avatar";
@@ -102,7 +102,8 @@ function NewSessionTips(props: {
   const [providerState, setProviderState,, providerReady] = usePersisted(Persist.global("new-session.provider-tip"), ProviderTipSchema, {
     dismissedAt: 0
   });
-  const providerVisible = useMemo(() => providerReady() && providers.anyConnection() === false && Date.now() - providerState.dismissedAt >= providerTipDismissalDuration, []);
+  // 引导提示的前提（持久化就绪、provider 目录加载完）都是异步到位的；冻结首渲染会让它永远不出现。
+  const providerVisible = providerReady() && providers.anyConnection() === false && Date.now() - providerState.dismissedAt >= providerTipDismissalDuration;
   const tip = providerVisible;
   const [ref, setRef] = useState<HTMLDivElement | null>(null);
   const presence = createPresence({

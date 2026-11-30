@@ -76,18 +76,20 @@ export function SessionElicitationDock(props: {
   const data = props.data ?? routed
   // The routed server owns the session timeline; an inbox item can belong to another server and passes its own data.
 
-  const fields = useMemo(() => props.request.fields.filter((field) => !("hidden" in field && field.hidden)), [])
+  // 字段来自请求响应，首渲染时通常还没到；冻结成 [] 也就是永远空表单。
+  const fields = props.request.fields.filter((field) => !("hidden" in field && field.hidden));
   const message = () => Option.getOrUndefined(decodeMessage(props.request.metadata?.message))
   // The header guard cannot narrow a call expression, so the message is read once as a value.
   const text = message()
 
   // The extra choice that hands the field over to a text box the person writes themselves.
+  // 文案随语言切换变化，按语言求值而不是只算一次。
   const ownOption = useMemo(
     () => ({
       value: ownValue,
       label: language.t("session.elicitation.customOption"),
     }),
-    [],
+    [language],
   )
 
   // Number inputs keep their raw text so a half-typed value such as "-" is not discarded.

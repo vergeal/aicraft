@@ -143,20 +143,23 @@ function MessageTimelineView(
   const parentTitle = props.data.parentTitle
   const childTitle = props.data.childTitle
   const projection = props.data.projection
-  const sessionDirectory = useMemo(() => props.session.data.info?.location.directory ?? sdk().directory, [])
-  const project = useMemo(() => {
+  // 会话目录要跟随路由与会话信息；冻结首渲染会用上别的会话（或空）的目录去解析项目。
+  const sessionDirectory = props.session.data.info?.location.directory ?? sdk().directory
+  // 项目表由同步陆续填充；固定依赖 sessionDirectory 会把首帧的空项目表钉住，头部工作区永远解析不出项目。
+  const project = (() => {
     const session = props.session.data.info
     const projects = server.ctx.sync.data.project
     return session
       ? server.ctx.projects.forSession(session)
       : projects.find((item: { worktree: string }) => containsDirectory(item.worktree, sessionDirectory))
-  }, [sessionDirectory])
+  })()
   const workspaceSession = useMemo(() => isWorkspaceDirectory(project, sessionDirectory), [project, sessionDirectory])
-  const headerProject = useMemo(() => {
+  // 项目表是异步同步进来的，依赖只写会话信息会让先到的空表永久生效。
+  const headerProject = (() => {
     const session = props.session.data.info
     if (!session) return
     return server.ctx.projects.forSession(session)
-  }, [props.session.data.info])
+  })()
   useSelectedEffect(project, props.active !== false, (project) => {
     const directory = project?.worktree
     if (!directory) return
@@ -232,6 +235,7 @@ function MessageTimelineView(
           },
         ],
   )
+  // 离开路由时收起正在编辑的标题；依赖写空只在首帧判断，切回别的会话后编辑框状态会残留。
   useEffect(() => {
     if (props.active !== false) return
     setTitle({
@@ -240,8 +244,9 @@ function MessageTimelineView(
       menuOpen: false,
       pendingRename: false,
     })
-  }, [])
-  const backgroundHintPartID = useMemo(() => {
+  }, [props.active])
+  // 后台任务与投影每次渲染都变，提示行必须跟着当前列表算。
+  const backgroundHintPartID = (() => {
     const blocking = new Set(props.background.blocking.map((task: { partID: string }) => task.partID))
     if (blocking.size === 0) return
     return projection.rows
@@ -249,7 +254,7 @@ function MessageTimelineView(
         Predicate.isTagged(row, "AssistantPart") ? (row.group.type === "part" ? [row.group.ref] : row.group.refs) : [],
       )
       .findLast((ref) => blocking.has(ref.partID))?.partID
-  }, [])
+  })()
   const [backgroundHintRef, setBackgroundHintRef] = useState<HTMLDivElement | null>(null)
   // `createAnimatedPresence` still takes readers (runtime lane); the values below are resolved with those readers.
   const backgroundHintPresence = createAnimatedPresence(backgroundHintPartID, backgroundHintRef, sessionID, 1000)

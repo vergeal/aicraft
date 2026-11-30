@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
-import { useMemo, ReactNode } from "react"
+import { ReactNode } from "react"
 import { SessionElicitationDock } from "@/session/requests/session-elicitation-dock"
 import { SessionPermissionDock } from "@/session/requests/session-permission-dock"
 import { SessionQuestionDock } from "@/session/requests/session-question-dock"
@@ -33,7 +33,8 @@ export function SessionComposerRegion(props: {
 }) {
   const controller = props.controller
   const settings = useSettings()
-  const face = useMemo(() => {
+  // 这一组请求来自 data 快照，随响应与事件变化；冻结首渲染会让面板永远停在 composer 面。
+  const face = (() => {
     const websearch = controller.state.websearch.request
     const question = controller.state.questionRequest
     const elicitation = controller.state.elicitationRequest
@@ -47,7 +48,7 @@ export function SessionComposerRegion(props: {
       permission,
       composer,
     }
-  }, [])
+  })()
   return (
     <div
       ref={controller.setDockRef}

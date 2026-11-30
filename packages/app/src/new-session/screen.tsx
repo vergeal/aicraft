@@ -4,7 +4,7 @@ import { useNewSessionLocationPicker } from "@/new-session/location/picker"
 import { useTabs, type DraftTab } from "@/shell/tabs/tabs"
 import { useLayout } from "@/shell/state/layout"
 import { useSearchParams } from "react-router"
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useState } from "react"
 import { createComposerModel } from "@/composer/model"
 import { useComposerCommands } from "@/composer/commands"
 import { createNewSessionComposerAdapter, createNewSessionStartStore } from "./composer-adapter"
@@ -19,10 +19,8 @@ export default function NewSessionPage(props: { draftId: string }) {
   const [search, setSearch] = useSearchParams()
   const tabs = useTabs()
   const layout = useLayout()
-  const draftTab = useMemo(
-    () => tabs.store.find((tab): tab is DraftTab => tab.type === "draft" && tab.draftID === props.draftId),
-    [],
-  )
+  // 标签列表随打开/关闭变化，选择的工作区分支也就跟着变；冻结首帧会让页面永远读旧的分支与工作区。
+  const draftTab = tabs.store.find((tab): tab is DraftTab => tab.type === "draft" && tab.draftID === props.draftId)
   const workspace = createNewSessionWorkspaceController({
     selectedWorktree: () => draftTab?.worktree,
     selectedBranch: () => draftTab?.branch,

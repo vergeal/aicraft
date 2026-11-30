@@ -1,5 +1,4 @@
 /** @jsxImportSource react */
-import { useMemo } from "react"
 import { useDirectoryPicker } from "@/workspaces/selection/picker"
 import { type ServerCtx, useGlobal } from "@/runtime/server/runtime"
 import { useServer } from "@/runtime/server/current"
@@ -50,23 +49,20 @@ export function createComposerProjectControls(props: { draftId: string; worktree
     }
   }
 
+  // 服务器健康与项目表都在变，每渲染重算；冻结首渲染会让项目列表永远空着（首帧还没有服务器上下文）。
   // Servers that are down or still connecting contribute nothing.
-  const ready = useMemo(
-    () =>
-      servers.list.filter(
-        (connection) =>
-          !!ServerConnection.http(connection) &&
-          !isServerFailed(global.servers.health[ServerConnection.key(connection)]),
-      ),
-    [],
+  const ready = servers.list.filter(
+    (connection) =>
+      !!ServerConnection.http(connection) &&
+      !isServerFailed(global.servers.health[ServerConnection.key(connection)]),
   )
-  const projects = useMemo(() => {
+  const projects = (() => {
     if (servers.list.length <= 1) return listed(projectServerCtx)
     return ready.flatMap((connection) => {
       const ctx = global.serverCtx(ServerConnection.key(connection))
       return ctx ? listed(ctx, promptServer(connection)) : []
     })
-  }, [ready])
+  })()
   const selectProject = (directory: string, serverKey?: string, workspace?: string) => {
     const connection = serverKey
       ? servers.list.find((connection) => ServerConnection.key(connection) === serverKey)
@@ -97,16 +93,14 @@ export function createComposerProjectControls(props: { draftId: string; worktree
       },
     })
   }
-  return useMemo(
-    () => ({
-      available: projects,
-      servers: servers.list.length > 1 ? ready.map(promptServer) : undefined,
-      directory: location().directory,
-      projectID: location().current?.project.id,
-      server: servers.list.length > 1 ? ServerConnection.key(projectServer()) : undefined,
-      select: selectProject,
-      add: addProject,
-    }),
-    [projects, ready],
-  )
+  // 这些字段全都来自上面每渲染重算的值，记忆化只会白跑一次比较，直接返回。
+  return {
+    available: projects,
+    servers: servers.list.length > 1 ? ready.map(promptServer) : undefined,
+    directory: location().directory,
+    projectID: location().current?.project.id,
+    server: servers.list.length > 1 ? ServerConnection.key(projectServer()) : undefined,
+    select: selectProject,
+    add: addProject,
+  }
 }

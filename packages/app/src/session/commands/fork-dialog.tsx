@@ -1,5 +1,4 @@
 /** @jsxImportSource react */
-import { useMemo } from "react"
 import { Component } from "@aicraft/ui/react";
 import { useParams } from "react-router"
 import { useData } from "@/runtime/server/current"
@@ -27,7 +26,8 @@ export const DialogFork: Component = () => {
   const data = useData()
   const dialog = useDialog()
   const fork = useSessionFork()
-  const messages = useMemo((): ForkableMessage[] => {
+  // 会话消息随事件陆续加载；冻结首渲染会让对话框永远列不出可回退的消息。
+  const messages = ((): ForkableMessage[] => {
     const sessionID = params.id
     if (!sessionID) return []
     const msgs = data.session.message.list(sessionID)
@@ -41,7 +41,7 @@ export const DialogFork: Component = () => {
       })
     }
     return result.reverse()
-  }, [])
+  })()
   const handleSelect = (messageID: string) => {
     const sessionID = params.id
     if (!sessionID) return

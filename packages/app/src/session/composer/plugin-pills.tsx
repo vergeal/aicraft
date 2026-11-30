@@ -4,7 +4,7 @@ import { clsx } from "clsx"
 import { Icon } from "@aicraft/ui/icon"
 import { Menu } from "@aicraft/ui/menu"
 import * as Popover from "@radix-ui/react-popover"
-import { useMemo, useState } from "react"
+import { useState } from "react"
 import {
   ComposerPill,
   type ComposerPillProps,
@@ -14,7 +14,7 @@ import {
   type MountedSession,
   type SessionScreen,
 } from "@aicraft/aix/gui"
-import { usePluginHost } from "@/runtime/plugin/host"
+import { usePluginItems } from "@/runtime/plugin/host"
 import { Contribution } from "@/runtime/plugin/render"
 import { composerLanePlacement, useComposerLaneAlignment } from "./composer-lane"
 
@@ -34,11 +34,9 @@ export function SessionPluginPills(props: {
   /** The lane's alignment, which places the pills and their menus. */
   alignment: Alignment
 }) {
-  const host = usePluginHost()
-  const items = useMemo(
-    () => host.items(ComposerPill).toSorted((a, b) => (a.value.order ?? 0) - (b.value.order ?? 0)),
-    [host],
-  )
+  // usePluginItems 订阅插件注册表；直接 host.items(ComposerPill) 只在挂载时读一次，
+  // 后加载的插件永远加不上 pill。
+  const items = usePluginItems(ComposerPill).toSorted((a, b) => (a.value.order ?? 0) - (b.value.order ?? 0))
   if (items.length === 0) return null
   return (
     <div

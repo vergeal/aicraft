@@ -108,11 +108,12 @@ export function SessionLocationMissing(props: { sessionID: string; projectID: st
   })
   const pending = (source: "worktree" | "directory") => move.isPending && move.variables?.source === source
   const id = useId()
+  // 迁移请求结束后才把焦点还回按钮；依赖写空只会在首帧判断一次（那时没有待恢复的焦点）。
   useEffect(() => {
     if (!state.restoreFocus || move.isPending || dialog.active) return
     setState("restoreFocus", false)
     button.current?.focus()
-  }, [])
+  }, [state.restoreFocus, move.isPending, dialog.active])
   function choose() {
     if (move.isPending) return
     pickDirectory({

@@ -52,19 +52,20 @@ export function SessionGoLimitTray(props: {
   useEffect(() => {
     setLimit(undefined);
   }, [model]);
+  // 监听器按当前会话与语言过滤；依赖写空会把首帧的会话 ID 和语言永久钉住。
   useEffect(() => {
     return location().event.on("session.step.failed", event => {
       if (!props.sessionID || event.data.sessionID !== props.sessionID) return;
       if (event.data.error.type === "provider.go-limit") setLimit(goLimit(language.locale, event));
     });
-  }, []);
+  }, [props.sessionID, language.locale]);
 
   // The next step means the user found a way to keep going, so the tray has done its job.
   useEffect(() => {
     return location().event.on("session.step.started", event => {
       if (event.data.sessionID === props.sessionID) setLimit(undefined);
     });
-  }, []);
+  }, [props.sessionID]);
   const title = () => {
     const name = limit?.name;
     return name ? language.t("session.goLimit.titleNamed", {

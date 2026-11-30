@@ -70,12 +70,14 @@ export function createTimelineQuoteHighlight(input: {
   source: () => QuoteSourceReader
   enabled: () => boolean
 }) {
+  // 待办引用与它的坐标都来自当前渲染：冻结首帧会让新加的引用永远画不出高亮。
+  const source = input.source()
+  const key = source.state.pending
+  const pieces = key ? source.state.sources[key] : undefined
+  const enabled = input.enabled()
   useEffect(() => {
     const root = input.root()
-    const source = input.source()
-    const key = source.state.pending
-    const pieces = key ? source.state.sources[key] : undefined
-    if (!root || !input.enabled() || !key || !pieces?.length) return
+    if (!root || !enabled || !key || !pieces?.length) return
     const base = typeof Highlight !== "undefined" && CSS.highlights ? new Highlight() : undefined
     if (base) {
       base.priority = -2
@@ -140,18 +142,17 @@ export function createTimelineQuoteHighlight(input: {
     document.fonts.addEventListener("loadingdone", schedule)
     window.addEventListener("resize", schedule)
     apply()
-    useEffect(() => {
-      return () => {
-        observer.disconnect()
-        resize.disconnect()
-        document.fonts.removeEventListener("loadingdone", schedule)
-        window.removeEventListener("resize", schedule)
-        if (frame !== undefined) cancelAnimationFrame(frame)
-        background.clear()
-        if (base) CSS.highlights.delete(BASE)
-      }
-    }, [])
-  }, [])
+    // 清理属于本 effect；内层 useEffect 在 React 里是非法调用，observer 与高亮都永远留不下来清理。
+    return () => {
+      observer.disconnect()
+      resize.disconnect()
+      document.fonts.removeEventListener("loadingdone", schedule)
+      window.removeEventListener("resize", schedule)
+      if (frame !== undefined) cancelAnimationFrame(frame)
+      background.clear()
+      if (base) CSS.highlights.delete(BASE)
+    }
+  }, [key, pieces, enabled])
 }
 function resolveQuoteRange(
   root: HTMLElement,

@@ -250,11 +250,8 @@ export function createComposerAttachments(
     if (files) await addAttachments(Array.from(files))
   }
   useEffect(() => {
+    // onDragCancel 的清理由本 effect 自己的 cleanup 负责；内层 useEffect 在 React 里是非法调用。
     const cancel = input.onDragCancel?.(clearDrag)
-    if (cancel)
-      useEffect(() => {
-        return cancel
-      }, [])
     const onDragOver = (event: globalThis.DragEvent) => {
       if (input.isDialogActive()) return
       event.preventDefault()

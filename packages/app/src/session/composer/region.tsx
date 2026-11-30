@@ -5,7 +5,7 @@ import { getFilename, sameDirectory } from "@aicraft/util/path"
 import { useDialog } from "@aicraft/ui/context/dialog"
 import { isScrollKeyTarget, scrollKey, scrollKeyOwner } from "@aicraft/ui/scroll-view"
 import { useNavigate } from "react-router"
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Composer } from "@/composer/composer"
 import { VoiceComposer } from "@/voice/composer"
 import { useComposerState } from "@/composer/persistence"
@@ -86,12 +86,15 @@ export function createActiveSessionRegion(input: {
       model: selection.model,
     })
   }, [lastUserMessage, sessionInfo, local.session])
+  // 草稿与本地模型选择都是异步恢复的；依赖写空会在两者都没就绪时放弃，镜像再也不会同步。
+  const promptReady = prompt.ready()
+  const localSessionReady = local.session.ready()
   useEffect(() => {
     const id = input.session.identity.params.id
-    if (!id || !prompt.ready() || !local.session.ready()) return
+    if (!id || !promptReady || !localSessionReady) return
     // Prompt model is a submission mirror. Local drafts and durable session state own selection.
     syncPromptModel(local, prompt)
-  }, [])
+  }, [promptReady, localSessionReady])
   // Leaving a session for a new draft drops the draft selection the session owned.
   const scopeDirectory = location().directory
   const scopeSessionID = input.session.identity.params.id
@@ -413,8 +416,9 @@ export function ActiveSessionComposerRegion(props: {
   const language = useLanguage()
   const openRoute = useOpenSessionRoute()
 
+  // 位置、后台任务和待办都来自会话快照与控制器状态，每次渲染重新求值：冻结首渲染的值会让它们永远停在空值。
   // Only the server's LocationNotFoundError for the session's own Location replaces the composer.
-  const missing = useMemo(() => {
+  const missing = (() => {
     const ref = location().missing
     const info = props.session.data.info
     if (!ref || !info || !sameDirectory(info.location.directory, ref.directory)) return
@@ -423,36 +427,28 @@ export function ActiveSessionComposerRegion(props: {
       sessionID: info.id,
       projectID: info.projectID,
     }
-  }, [])
+  })()
 
   // Subagents count while their session runs, or while their blocking call waits for its child session.
-  const subagents = useMemo(
-    () =>
-      props.model.region.state.background.subagents.map((task) => ({
-        ...task,
-        agent: task.agent ?? (task.sessionID ? data.session.get(task.sessionID)?.agent : undefined),
-        key: task.id,
-        target: task.partID ?? task.id,
-      })),
-    [],
-  )
-  const shells = useMemo(
-    () =>
-      props.model.region.state.background.tasks.flatMap((task) =>
-        task.type === "shell"
-          ? [
-              {
-                ...task,
-                key: task.id,
-                target: task.id,
-              },
-            ]
-          : [],
-      ),
-    [],
+  const subagents = props.model.region.state.background.subagents.map((task) => ({
+    ...task,
+    agent: task.agent ?? (task.sessionID ? data.session.get(task.sessionID)?.agent : undefined),
+    key: task.id,
+    target: task.partID ?? task.id,
+  }))
+  const shells = props.model.region.state.background.tasks.flatMap((task) =>
+    task.type === "shell"
+      ? [
+          {
+            ...task,
+            key: task.id,
+            target: task.id,
+          },
+        ]
+      : [],
   )
   const alignment = useComposerLaneAlignment()
-  const todos = useMemo(() => sessionTodos(props.session.history.messages, props.session.data.revertMessageID), [])
+  const todos = sessionTodos(props.session.history.messages, props.session.data.revertMessageID)
   // Like the old dock: the plan shows while the turn runs and still has work left, so stale todos never linger.
 
   const todosVisible = () =>
@@ -520,13 +516,10 @@ export function ActiveSessionComposerRegion(props: {
         ),
   }
   const providers = useProviders(() => props.session.data.info?.location.directory)
-  const modelLabels = useMemo(
-    () =>
-      composerModelLabels(
-        providers.all(),
-        providers.connected().map((provider) => provider.id),
-      ),
-    [],
+  // 模型标签由 provider 目录决定，目录异步到位，冻结首渲染会永远只拿到空表。
+  const modelLabels = composerModelLabels(
+    providers.all(),
+    providers.connected().map((provider) => provider.id),
   )
   const subagentModel = () => {
     const ref =

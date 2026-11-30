@@ -274,9 +274,10 @@ export function createTimelineQuote(input: {
     })
   })
   useEffect(close, [input.sessionKey])
+  // 会话切换或变成不可引用时要收起工具栏；依赖写空只会在首帧判断一次。
   useEffect(() => {
     if (!input.enabled()) close()
-  }, [])
+  }, [input.enabled])
   useEffect(() => {
     return () => {
       clearTimeout(timer)

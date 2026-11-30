@@ -12,7 +12,7 @@ import { ProjectFolder } from "@aicraft/ui/project-folder";
 import { TextInput } from "@aicraft/ui/text-input";
 import { createTypeahead } from "@aicraft/ui/typeahead";
 import { getFilename } from "@aicraft/util/path";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useResource } from "@aicraft/ui/use-resource";
 import { createStore, mutate } from "@aicraft/ui/state";
 import { useStoreOnce } from "@aicraft/ui/state/react";
@@ -159,31 +159,33 @@ export function NewSessionLocationCard(props: {
     if (!loaded) return project.worktrees ?? [];
     return loaded.projectID === project.id ? loaded.items : project.worktrees ?? [];
   };
+  // 监听器绑定的是挂载时的 drilled，依赖写空会让钻进项目后再也不刷新工作区；drilled 变化时重挂。
   useEffect(() => {
     return serverSDK.event.listen(event => {
       if (event.type === "worktree.updated" && event.data.projectID === store.drilled?.id) void listedActions.refetch();
     });
-  }, []);
+  }, [serverSDK.event, listedActions, store.drilled]);
   const matches = (...values: (string | undefined)[]) => {
     const query = store.query.trim().toLowerCase();
     return !query || values.some(value => value?.toLowerCase().includes(query));
   };
 
+  // 搜索词与项目/工作区列表都在变，三份结果每渲染重算；冻结首渲染会让搜索框输入后列表纹丝不动。
   // One flat list, already ordered used-first by the controller. Remote projects also match their server's name.
-  const projectEntries = useMemo(() => [...props.picker.project.projects.filter(project => matches(displayName(project), project.worktree, tagged(project.server)?.name)).map(project => ({
+  const projectEntries = [...props.picker.project.projects.filter(project => matches(displayName(project), project.worktree, tagged(project.server)?.name)).map(project => ({
     id: projectEntryID(project),
     type: "project" as const,
     project
   })), {
     id: "add",
     type: "add" as const
-  }], []);
-  const serverEntries = useMemo(() => props.picker.project.servers().filter(server => matches(server.name)).map(server => ({
+  }];
+  const serverEntries = props.picker.project.servers().filter(server => matches(server.name)).map(server => ({
     id: `server:${server.key}`,
     type: "server" as const,
     server
-  })), []);
-  const workspaceEntries = useMemo(() => {
+  }));
+  const workspaceEntries = (() => {
     const project = store.drilled;
     if (!project) return [];
     const directories = workspaceSelectionDirectories(project, listedItems(project));
@@ -203,7 +205,7 @@ export function NewSessionLocationCard(props: {
       value: directory,
       directory
     }))].filter(entry => matches(workspaceTitle(entry.value), entry.directory));
-  }, []);
+  })();
   const entries = () => {
     if (store.drilled) return workspaceEntries;
     if (store.picking) return serverEntries;
@@ -250,15 +252,14 @@ export function NewSessionLocationCard(props: {
 
   // The popover hands focus back to the chips, so the search field takes it when the card mounts.
   useEffect(() => inputRef.current?.focus(), []);
+  // 活动行变了才滚动；依赖写死成空数组会让列表永远停在首帧那一行，且内层 useEffect 是非法调用。
   useEffect(() => {
     if (!activeEntry) return;
     const frame = requestAnimationFrame(() => resultsRef.current?.querySelector("[data-active]")?.scrollIntoView({
       block: "nearest"
     }));
-    useEffect(() => {
-      return () => cancelAnimationFrame(frame);
-    }, []);
-  }, []);
+    return () => cancelAnimationFrame(frame);
+  }, [activeEntry]);
   function workspaceTitle(value: string) {
     // The local row is the current checkout, named by place rather than by the project above it.
     if (value === "main") return language.t("session.new.workspace.triggerLocal");

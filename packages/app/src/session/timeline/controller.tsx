@@ -68,38 +68,32 @@ export function useTimelineController(input: { session: TimelineSessionSource; a
   const pendingList = input.session.identity.sessionID
     ? data.session.pending.list(input.session.identity.sessionID)
     : []
-  const visibleMessages = useMemo(
-    () =>
-      visibleTimelineMessages(
-        input.session.history.messages,
-        pendingList,
-        input.session.data.info?.revert?.messageID,
-      ),
-    [],
+  // 历史与待发送项都是随事件变化的快照，渲染期直接求值；冻结首渲染会让时间线永远停在空转录。
+  const visibleMessages = visibleTimelineMessages(
+    input.session.history.messages,
+    pendingList,
+    input.session.data.info?.revert?.messageID,
   )
 
   // A handoff projects after visibility: its prompt commits any staged revert, so the boundary does not hide it.
-  const projectedMessages = useMemo(
-    () =>
-      applyTimelineMessageHandoff(
-        visibleMessages,
-        getSessionMessageHandoff(input.session.identity.sessionKey),
-        input.session.data.info,
-      ),
-    [visibleMessages],
+  const projectedMessages = applyTimelineMessageHandoff(
+    visibleMessages,
+    getSessionMessageHandoff(input.session.identity.sessionKey),
+    input.session.data.info,
   )
 
   // Clearing the screen hides the rendered transcript up to a boundary while the session keeps its full history.
-  const displayedMessages = useMemo(() => {
+  const displayedMessages = (() => {
     const boundary = input.session.view.clearedAt
     const messages = projectedMessages
     if (boundary === undefined) return messages
     return messages.filter((message) => message.time.created > boundary)
-  }, [projectedMessages])
+  })()
 
   // Inputs that wait behind the active turn. A starting steer opens the next turn instead, so the turn before it
   // stays finished, as it will once the steer is delivered.
-  const pendingInputIDs = useMemo(() => {
+  // 待发送输入、标题、父级消息都取自 data 快照与路由；冻结首渲染会让时间线一直认为没有排队项、没有标题。
+  const pendingInputIDs = (() => {
     const id = input.session.identity.sessionID
     if (!id) return new Set<string>()
     return new Set(
@@ -112,21 +106,15 @@ export function useTimelineController(input: { session: TimelineSessionSource; a
           : [],
       ),
     )
-  }, [])
-  const queuedCompactionIDs = useMemo(
-    () => pendingList.flatMap((item) => (item.type === "compaction" ? [item.id] : [])),
-    [],
-  )
-  const titleValue = useMemo(() => input.session.data.info?.title, [])
-  const titleLabel = useMemo(() => sessionTitle(titleValue) ?? language.t("session.tab.session"), [titleValue])
-  const parentMessages = useMemo(() => {
+  })()
+  const queuedCompactionIDs = pendingList.flatMap((item) => (item.type === "compaction" ? [item.id] : []))
+  const titleValue = input.session.data.info?.title
+  const titleLabel = sessionTitle(titleValue) ?? language.t("session.tab.session")
+  const parentMessages = (() => {
     const id = input.session.data.parentID
     return id ? data.session.message.list(id) : emptyMessages
-  }, [])
-  const parentTitle = useMemo(
-    () => sessionTitle(input.session.data.parent?.title) ?? language.t("session.tab.session"),
-    [],
-  )
+  })()
+  const parentTitle = sessionTitle(input.session.data.parent?.title) ?? language.t("session.tab.session")
   const childTaskDescription = useMemo(() => {
     const id = input.session.identity.sessionID
     if (!id) return undefined
@@ -140,8 +128,9 @@ export function useTimelineController(input: { session: TimelineSessionSource; a
       fallback: language.t("session.tab.session"),
     })
   }, [childTaskDescription, titleLabel])
-  const showHeader = useMemo(() => !!input.session.identity.sessionID, [])
-  const timelineDetail = useMemo(() => {
+  const showHeader = !!input.session.identity.sessionID
+  // 详略设置来自订阅中的 settings，改设置必须立刻反映到时间线。
+  const timelineDetail = (() => {
     const detail = settings.general.timelineDetail
     return {
       shell: {
@@ -166,7 +155,7 @@ export function useTimelineController(input: { session: TimelineSessionSource; a
         ...detail.commentary,
       },
     }
-  }, [])
+  })()
   const reasoningMode = (): ReasoningMode =>
     timelineDetail.thinking.placement === "hidden"
       ? "hidden"

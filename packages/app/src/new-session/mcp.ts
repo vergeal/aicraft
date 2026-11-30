@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useMcpToggle, type McpControls } from "@/providers/connect/mcp";
 import { useLanguage } from "@/runtime/i18n/language";
 import { useServerSDK } from "@/runtime/server/client";
@@ -28,10 +28,11 @@ export function createDraftMcpControls(input: {
   const preview = () => input.worktree() === "create";
   const selected = input.worktree();
   const directory = selected === "main" || selected === "create" ? location().directory : selected;
-  const states = useMemo(() => {
+  // 草稿的 MCP 选择随持久化恢复异步到位，tabs.store 是响应式代理；冻结首帧会让开关全部读成未选。
+  const states = (() => {
     const draft = tabs.store.find(tab => tab.type === "draft" && tab.draftID === input.draftID);
     return draft?.type === "draft" && draft.mcp?.target === target ? draft.mcp.states : {};
-  }, [target]);
+  })();
   const toggle = useMcpToggle(() => directory);
   const controls: McpControls = {
     get preview() {

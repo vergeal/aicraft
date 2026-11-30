@@ -121,14 +121,15 @@ export function createTimelineSearchController(input: {
 
   // Reads the transcript only while a query exists, so a closed or empty Find bar costs nothing while a reply
   // streams, and typing reuses the lowercased parts.
-  const corpus = useMemo(() => {
+  // 转录内容随订阅增长，输搜索词后必须读到当前消息；冻结首帧会让查找永远匹配不到新回复。
+  const corpus = (() => {
     if (!visible) return CLOSED_CORPUS
     const sessionID = input.sessionID
     return {
       sessionID,
       parts: searching ? searchableParts(sessionID) : NO_PARTS,
     }
-  }, [visible, searching])
+  })()
   // The visible transcript changed, or the query did: refresh the matches against the newest corpus.
   const corpusSessionID = corpus.sessionID
   const corpusParts = corpus.parts
@@ -164,13 +165,12 @@ export function createTimelineSearchController(input: {
       subtree: true,
       characterData: true,
     })
-    useEffect(() => {
-      return () => {
-        observer.disconnect()
-        if (frame !== undefined) cancelAnimationFrame(frame)
-        clearHighlights()
-      }
-    }, [])
+    // 清理是这个 effect 自己的职责：内层 useEffect 在 React 里是非法调用，且 observer 永远断不开。
+    return () => {
+      observer.disconnect()
+      if (frame !== undefined) cancelAnimationFrame(frame)
+      clearHighlights()
+    }
   }, [query, activePartID, activeOccurrence])
   useEffect(() => {
     return () =>

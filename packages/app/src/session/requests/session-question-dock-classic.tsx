@@ -92,14 +92,15 @@ export const SessionQuestionDockClassic: Component<{
   const language = useLanguage();
   const command = useCommand();
   const cacheKey = ScopedKey.from(serverSDK.scope, props.request.id);
-  const questions = useMemo(() => props.request.fields.filter(questionField).map(field => ({
+  // 每次渲染直接求值：请求字段是 React 侧随响应到达的外部数据，首渲染冻结会永远停在空表单。
+  const questions = props.request.fields.filter(questionField).map(field => ({
     field,
     header: field.title ?? "",
     question: field.description ?? field.title ?? "",
     options: field.type === "string" ? field.options ?? [] : field.options,
     multiple: field.type === "multiselect"
-  })), []);
-  const total = useMemo(() => questions.length, [questions]);
+  }));
+  const total = questions.length;
   const cached = questionCache.get(cacheKey);
   const [store, setStore] = useState<{
     tab: number
@@ -142,12 +143,13 @@ export const SessionQuestionDockClassic: Component<{
   let optsRef: HTMLDivElement[] = [];
   let replied = false;
   let focusFrame: number | undefined;
-  const question = useMemo(() => questions[store.tab], [questions]);
-  const options = useMemo(() => question?.options ?? [], [question]);
-  const input = useMemo(() => store.custom[store.tab] ?? "", []);
-  const on = useMemo(() => store.customOn[store.tab] === true, []);
-  const multi = useMemo(() => question?.multiple === true, [question]);
-  const count = useMemo(() => options.length + 1, [options]);
+  const question = questions[store.tab];
+  const options = question?.options ?? [];
+  // 输入与自定义开关都按当前标签页存在局部状态里，冻结成首渲染的值会让切换问题后一直读到旧答案。
+  const input = store.custom[store.tab] ?? "";
+  const on = store.customOn[store.tab] === true;
+  const multi = question?.multiple === true;
+  const count = options.length + 1;
   const summary = useMemo(() => {
     if (total === 1) return language.t("session.question.title");
     const n = Math.min(store.tab + 1, total);
@@ -155,15 +157,16 @@ export const SessionQuestionDockClassic: Component<{
       current: n,
       total: total
     });
-  }, [total]);
+  }, [total, store.tab, language]);
   const customLabel = () => language.t("ui.question.custom.answerPlaceholder");
-  const last = useMemo(() => store.tab >= total - 1, [total]);
+  const last = store.tab >= total - 1;
   const collapse = useSpring(() => (store.minimized ? 1 : 0), {
     visualDuration: 0.3,
     bounce: 0
   }, () => store.reducedMotion || store.keyboard ? store.minimized : undefined);
-  const hidden = useMemo(() => Math.max(0, Math.min(1, collapse)), []);
-  const optionsOff = useMemo(() => hidden > 0.98, [hidden]);
+  // 弹簧位置每帧变化，必须用当前值折叠。
+  const hidden = Math.max(0, Math.min(1, collapse));
+  const optionsOff = hidden > 0.98;
   const customUpdate = (value: string, selected: boolean = on) => {
     const prev = input.trim();
     const next = value.trim();
@@ -300,7 +303,8 @@ export const SessionQuestionDockClassic: Component<{
     },
     onError: fail
   });
-  const sending = useMemo(() => replyMutation.isPending || rejectMutation.isPending, []);
+  // 两个 mutation 的挂起状态每渲染都要读，冻结会让发送时不再禁用按钮。
+  const sending = replyMutation.isPending || rejectMutation.isPending;
   const submitShortcut = () => IS_MAC ? "⌘⏎" : `${language.t("common.key.ctrl")}+⏎`;
   const backShortcut = () => IS_MAC ? "⌘[" : `${language.t("common.key.alt")}+←`;
   const reply = (answer: FormAnswer) => {

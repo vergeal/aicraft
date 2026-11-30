@@ -206,11 +206,12 @@ export function SessionActivityChips(props: {
   // Each session mounts its own composer, so a capsule that is already there on a switch stays at rest; only work that
   // starts while the session is open fades in.
   const [enter, setEnter] = useState(!active)
+  // 活动结束时重置「淡入起点」并收起菜单；依赖写空只在首帧判断，之后的结束不会执行。
   useEffect(() => {
     if (active) return
     setEnter(true)
     changeOpen(false)
-  }, [])
+  }, [active])
 
   if (!active) return null
   return (

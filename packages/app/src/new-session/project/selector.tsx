@@ -1,5 +1,4 @@
 /** @jsxImportSource react */
-import { useMemo } from "react"
 import { Accessor } from "@aicraft/ui/react"
 import { Icon } from "@aicraft/ui/icon"
 import { useLanguage } from "@/runtime/i18n/language"
@@ -63,15 +62,12 @@ export function createPromptProjectController(input: { controls: Accessor<Prompt
   }
 
   // One list across servers: used projects first, then the rest, each by recent activity.
-  const projects = useMemo(
-    () =>
-      input
-        .controls()
-        .available.toSorted(
-          (a, b) => Number(!!b.used) - Number(!!a.used) || (b.time?.active ?? 0) - (a.time?.active ?? 0),
-        ),
-    [],
-  )
+  // 项目表随服务器同步到达、也随最近使用重排；冻结首帧会让列表永远空着。
+  const projects = input
+    .controls()
+    .available.toSorted(
+      (a, b) => Number(!!b.used) - Number(!!a.used) || (b.time?.active ?? 0) - (a.time?.active ?? 0),
+    )
   const selected = () => current() ?? projects[0]
   const matches = (project: PromptProject, other?: PromptProject) =>
     !!other && pathKey(other.worktree) === pathKey(project.worktree) && other.server?.key === project.server?.key

@@ -1,6 +1,5 @@
 /** @jsxImportSource react */
 import { Button } from "@aicraft/ui/button"
-import { useMemo } from "react"
 import { ErrorPage } from "@/shell/errors/error"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useServer } from "@/runtime/server/current"
@@ -34,10 +33,11 @@ export function SessionNotFoundPanel(props: {
   const language = useLanguage()
   const server = useServers()
   const tabs = useTabs()
-  const displayServer = useMemo(() => {
+  // 服务器清单与标签随注册表异步就绪，冻结首帧会只剩 key 而显示不出服务器名。
+  const displayServer = (() => {
     const conn = server.list.find((item) => ServerConnection.key(item) === props.serverKey)
     return conn ? server.label(conn) : props.serverKey
-  }, [])
+  })()
   return (
     <div className="flex-1 min-h-0 overflow-hidden">
       <div className="h-full px-6 pb-42 -mt-4 flex flex-col items-center justify-center text-center gap-4">

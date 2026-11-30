@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useMemo, useState } from "react"
+import { useState } from "react"
 import { useResizeObserver } from "@aicraft/ui/react"
 import { useSizing } from "./helpers"
 import type { SessionModel } from "./model"
@@ -37,7 +37,8 @@ export function useSessionScreenLayout(
   const [rowSize, setRowSize] = useState<{ width?: number; gap?: number }>({})
   const tabsOpen = session.isDesktop && view.side.opened() && !!session.identity.params.id
   const panel = input.panel
-  const sized = useMemo(() => {
+  // 面板宽度存在订阅中的 layout store 里，get 是响应式读取；依赖 []/输入对象会把宽度钉在首帧。
+  const sized = (() => {
     if (!panel) return
     const key = panelKey(panel.plugin, panel.provider.id)
     const width =
@@ -47,7 +48,7 @@ export function useSessionScreenLayout(
       key,
       width,
     }
-  }, [panel, input.widths])
+  })()
 
   useResizeObserver(() => [row], () => {
     if (!row) return

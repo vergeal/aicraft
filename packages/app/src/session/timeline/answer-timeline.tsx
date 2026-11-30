@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useEffect, useState, type CSSProperties, type ReactElement } from "react"
+import { useEffect, useRef, useState, type CSSProperties, type ReactElement } from "react"
 import type { SessionMessageInfo } from "@aicraft/client/promise"
 import { Icon } from "@aicraft/ui/icon"
 import { ScrollView } from "@aicraft/ui/scroll-view"
@@ -520,6 +520,9 @@ export function AnswerTimeline(props: {
   const viewportReader = () => viewportElement
   const followingReader = () => props.follow.following()
   const restorePendingReader = () => restorePending
+  // 下面注册的滚动回调只在挂载时创建一次；门禁状态必须经由 ref 读，闭包里的值会永远停在首帧。
+  const restorePendingRef = useRef(restorePending)
+  restorePendingRef.current = restorePending
   const restoreSeekingReader = () => restoreSeeking
   const restoreSettledReader = () => restoreSettled
   const restoreTickReader = () => restoreTick
@@ -583,7 +586,7 @@ export function AnswerTimeline(props: {
     props.setScrollToEnd?.((_behavior) => {
       // While the gate is up the activation owns the position; a dock resize must not fight it. The observer
       // re-runs this once the inset has settled and the gate is gone.
-      if (restorePending) return
+      if (restorePendingRef.current) return
       props.follow.dispatch({
         type: "follow",
       })
@@ -727,11 +730,12 @@ export function AnswerTimeline(props: {
   // The transcript's bottom fade ends where the composer region begins, so it fades out under the composer instead of
   // being cut off by its opaque card. The length lives on the viewport itself: neither the property nor the mask
   // inherits, and the mask's rule reads it there.
+  // 底部内边距随请求面板等高变化；依赖写空只在首帧写一次 CSS 变量，之后淡出位置永远停在旧值。
   useEffect(() => {
     const inset = props.bottomInset
     if (!viewport) return
     viewport.style.setProperty("--session-timeline-inset", `${inset}px`)
-  }, [])
+  }, [props.bottomInset])
   useEffect(() => {
     return () => contentObserver?.disconnect()
   }, [])

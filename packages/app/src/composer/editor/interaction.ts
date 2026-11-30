@@ -175,9 +175,19 @@ export function createComposerEditor(input: {
   const mode = state.mode
   useEffect(resetCycle, [draftState, mode])
 
+  // 待转换的条目签名：路径附件，和没有备注的文件 chip。草稿是响应式的，依赖必须由它派生；
+  // 写死 [] 只会在挂载时跑一次，之后新附加的文件永远变不成 @ 提及。
+  const pendingMentionKeys = [
+    ...draft.state.prompt.filter((part) => part.type === "path").map((part) => `p:${part.id}`),
+    ...draft.state.context.items
+      .filter((item) => item.type === "file" && !item.comment?.trim())
+      .map((item) => `c:${item.key}`),
+  ].join("\u0000")
+
   // A file that carries no comment belongs in the draft as a link instead of a chip above it, so a file the user
   // attaches becomes `@name` at the caret: it reads like a mention, removes as one token, and the strip keeps pictures.
   useEffect(() => {
+    if (!pendingMentionKeys) return
     const files = draft.state.context.items.filter(
       (
         item,
@@ -240,7 +250,7 @@ export function createComposerEditor(input: {
         )
       })
     })()
-  }, [])
+  }, [pendingMentionKeys])
   function addPart(part: ComposerPersistedState["prompt"][number]) {
     if (isAttachment(part)) return false
     if (part.type === "file" || part.type === "agent") {
@@ -558,6 +568,9 @@ export function createComposerEditor(input: {
     }
     return event.defaultPrevented
   }
+  // 候选集合随输入、异步文件搜索和历史条目变化；依赖写空只在挂载时跑一次，弹层打开后首行永远没有选中项，
+  // 结果重排后高亮也不跟随。用集合本身做依赖，键盘挪高亮不会反过来触发这里。
+  const selectableIDs = selectable().join("\u0000")
   useEffect(() => {
     if (state.popover.type === "closed") return
     const ids = selectable()
@@ -566,7 +579,8 @@ export function createComposerEditor(input: {
       type: "popover.results",
       ids,
     })
-  }, [])
+    // 依赖是本次渲染的候选集合；effect 只改 activeID，不改集合，所以不会自激。
+  }, [state.popover.type, selectableIDs])
 
   // A space ends the mention once nothing matches, so `@` can still start ordinary prose.
   useEffect(() => {
@@ -576,7 +590,7 @@ export function createComposerEditor(input: {
       dispatch({
         type: "popover.close",
       })
-  }, [])
+  }, [state.popover, contextList.flat, contextList.grouped.state])
   const restoreFocus = (cursor = draft.state.cursor ?? promptLength(draft.state.prompt)) => {
     cancelFocus()
     focusCursor = cursor

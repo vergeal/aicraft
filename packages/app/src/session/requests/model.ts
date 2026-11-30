@@ -25,35 +25,39 @@ export function useSessionRequestModel() {
   // Reads wait for creation. A 404 on these side reads is read by the data layer as deletion and evicts the
   // whole cached session, so a session the store has not projected yet — a promoted draft whose create is
   // still in flight, or a cached detached view whose route moved on — must not be asked for permissions.
+  // 会话要先被投影、连接要先建立才允许同步；依赖写空会在首帧就放弃，之后再也不会重试。
+  // 投影与连接状态本身每次读都是新值，所以用布尔/字符串键把它们钉成可比较的依赖。
+  const sessionLoaded = !!params.id && !!data.session.get(params.id)
+  const connectionStatus = serverSDK.connection.status()
   useEffect(() => {
     const id = params.id;
-    if (!id || !data.session.get(id) || serverSDK.connection.status() !== "connected") return;
+    if (!id || !sessionLoaded || connectionStatus !== "connected") return;
     void Promise.all([data.shell.sync({
       directory: sdk().directory
     }), data.session.permission.sync(id)]).catch(() => undefined);
-  }, []);
+  }, [params.id, sessionLoaded, connectionStatus]);
 
+  // 会话树、表单、位置与权限都从 data 快照读，每次渲染重新求值；冻结首渲染的值会让这些请求永远不出现。
   // Only a running Session can hold a pending form, and events keep loaded forms current. Comparing by value
   // keeps every session update in a large subagent tree from re-requesting forms.
-  const formSessions = useMemo(() => sessionTreeIDs(data.session.list(), params.id).filter(id => data.session.get(id) && (id === params.id || data.session.status(id) === "running")), []);
+  const ids = sessionTreeIDs(data.session.list(), params.id);
+  const formSessions = ids.filter(id => data.session.get(id) && (id === params.id || data.session.status(id) === "running"));
+  const formKey = formSessions.join("\u0000");
   useEffect(() => {
     if (serverSDK.connection.status() !== "connected") return;
     void Promise.all(formSessions.map(sessionID => data.session.form.sync(sessionID))).catch(() => undefined);
-  }, [formSessions]);
-  const formRequest = useMemo((): FormInfo | undefined => {
-    return sessionFormRequest(data.session.list(), data.session.form.list, params.id);
-  }, []);
+  }, [formKey]);
+  const formRequest: FormInfo | undefined = sessionFormRequest(data.session.list(), data.session.form.list, params.id);
 
   // MCP elicitations are owned by the Location rather than a Session, so they are listed per Location.
-  const location = useMemo(() => {
-    const id = params.id;
-    return id ? data.session.get(id)?.location : undefined;
-  }, []);
+  const location = params.id ? data.session.get(params.id)?.location : undefined;
+  // 位置对象每次读取都是新引用，用目录做稳定键，避免 effect 每渲染重跑。
+  const locationKey = location?.directory ?? "";
   useEffect(() => {
     const ref = location;
     if (!ref || serverSDK.connection.status() !== "connected") return;
     void data.session.form.sync("global", ref).catch(() => undefined);
-  }, [location]);
+  }, [locationKey]);
   const websearch = useWebSearchRequest({
     owner: () => params.id,
     connected: () => serverSDK.connection.status() === "connected",
@@ -78,29 +82,23 @@ export function useSessionRequestModel() {
     reply: input => data.session.form.reply(input),
     events: serverSDK.event
   });
-  const questionRequest = useMemo(() => {
+  const questionRequest = (() => {
     if (websearch.request) return;
     const form = formRequest;
     return form?.metadata?.kind === "question" ? form : undefined;
-  }, [formRequest]);
-  const elicitationRequest = useMemo(() => {
+  })();
+  const elicitationRequest = (() => {
     if (websearch.request || questionRequest) return;
     const form = formRequest;
     if (form?.metadata?.kind === "mcp-elicitation") return form;
     const ref = location;
     if (!ref) return;
     return data.session.form.list("global", ref)?.find(item => item.metadata?.kind === "mcp-elicitation");
-  }, [questionRequest, formRequest, location]);
-  const permissionRequest = useMemo((): PermissionRequest | undefined => {
-    const id = params.id;
-    const enabled = settings.permissions.autoApproves(projectSettingsKey(serverSDK.scope, id ? data.session.get(id)?.projectID : undefined));
-    return sessionPermissionRequest(data.session.list(), data.session.permission.list, id, item => needsUser(autoApprove.state(item.id), enabled));
-  }, []);
-  const blocked = useMemo(() => {
-    const id = params.id;
-    if (!id) return false;
-    return !!permissionRequest || !!questionRequest || !!elicitationRequest || !!websearch.request;
-  }, [permissionRequest, questionRequest, elicitationRequest]);
+  })();
+  // 权限请求同样来自 data 快照，并且随自动批准设置变化，冻结首渲染会让它一直缺席。
+  const permissionEnabled = settings.permissions.autoApproves(projectSettingsKey(serverSDK.scope, params.id ? data.session.get(params.id)?.projectID : undefined));
+  const permissionRequest: PermissionRequest | undefined = sessionPermissionRequest(data.session.list(), data.session.permission.list, params.id, item => needsUser(autoApprove.state(item.id), permissionEnabled));
+  const blocked = !!params.id && (!!permissionRequest || !!questionRequest || !!elicitationRequest || !!websearch.request);
 
   // Only a top-level session owns the titlebar's background list; an internal child agent reports under its parent.
   // A session made with `create` has a parent for lineage only, so it keeps its own list.

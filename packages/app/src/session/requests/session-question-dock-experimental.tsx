@@ -279,14 +279,15 @@ export const SessionQuestionDockExperimental: Component<{
   const language = useLanguage();
   const command = useCommand();
   const cacheKey = ScopedKey.from(serverSDK.scope, props.request.id);
-  const questions = useMemo(() => props.request.fields.filter(questionField).map(field => ({
+  // 每次渲染直接求值：请求字段是 React 侧随响应到达的外部数据，首渲染冻结会永远停在空表单。
+  const questions = props.request.fields.filter(questionField).map(field => ({
     field,
     header: field.title ?? "",
     question: field.description ?? field.title ?? "",
     options: field.type === "string" ? field.options ?? [] : field.options,
     multiple: field.type === "multiselect"
-  })), []);
-  const total = useMemo(() => questions.length, [questions]);
+  }));
+  const total = questions.length;
   const cached = questionCache.get(cacheKey);
   const [store, setStore] = useState<{
     tab: number
@@ -325,13 +326,14 @@ export const SessionQuestionDockExperimental: Component<{
   let customInput: HTMLInputElement | undefined;
   let optsRef: HTMLDivElement[] = [];
   let replied = false;
-  const question = useMemo(() => questions[store.tab], [questions]);
-  const options = useMemo(() => question?.options ?? [], [question]);
-  const input = useMemo(() => store.custom[store.tab] ?? "", []);
-  const on = useMemo(() => store.customOn[store.tab] === true, []);
-  const multi = useMemo(() => question?.multiple === true, [question]);
-  const count = useMemo(() => options.length + 1, [options]);
-  const current = useMemo(() => Math.min(store.tab + 1, total), [total]);
+  const question = questions[store.tab];
+  const options = question?.options ?? [];
+  // 输入与自定义开关都按当前标签页存在局部状态里，冻结成首渲染的值会让切换问题后一直读到旧答案。
+  const input = store.custom[store.tab] ?? "";
+  const on = store.customOn[store.tab] === true;
+  const multi = question?.multiple === true;
+  const count = options.length + 1;
+  const current = Math.min(store.tab + 1, total);
 
   // "N of M questions", split around N so N can roll while the words around it stay put, wherever a language puts it.
   const summary = useMemo(() => {
@@ -340,9 +342,9 @@ export const SessionQuestionDockExperimental: Component<{
       current: "\u0000",
       total: total,
     }) ?? "").split("\u0000");
-  }, [total]);
+  }, [total, language]);
   const customLabel = () => language.t("ui.question.custom.answerPlaceholder");
-  const last = useMemo(() => store.tab >= total - 1, [total]);
+  const last = store.tab >= total - 1;
   // The question text and the answers box follow their measured heights on springs, so the dock grows and shrinks with
   // each question, and the answers box folds away when the dock is minimized. One frame job steps these springs and the
   // switch between questions, and writes the results straight to the elements. Without the dock's motion (its knob is
@@ -549,9 +551,8 @@ export const SessionQuestionDockExperimental: Component<{
     });
     observer.observe(list);
     observer.observe(details);
-    useEffect(() => {
-      return () => observer.disconnect();
-    }, []);
+    // 断开由本 effect 的 cleanup 负责；内层 useEffect 在 React 里是非法调用，observer 也永远断不开。
+    return () => observer.disconnect();
   }, []);
 
   // One highlight card jumps between answers by its clip, so only one answer ever looks highlighted.
@@ -607,7 +608,8 @@ export const SessionQuestionDockExperimental: Component<{
     },
     onError: fail,
   });
-  const sending = useMemo(() => replyMutation.isPending || rejectMutation.isPending, []);
+  // 两个 mutation 的挂起状态每渲染都要读，冻结会让发送时不再禁用按钮。
+  const sending = replyMutation.isPending || rejectMutation.isPending;
   const submitShortcut = () => IS_MAC ? "⌘⏎" : `${language.t("common.key.ctrl")}+⏎`;
   const backShortcut = () => IS_MAC ? "⌘[" : `${language.t("common.key.alt")}+←`;
   const reply = (answer: FormAnswer) => {

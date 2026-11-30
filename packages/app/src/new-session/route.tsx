@@ -1,6 +1,5 @@
 /** @jsxImportSource react */
 import { Navigate, useSearchParams } from "react-router"
-import { useMemo } from "react"
 import { ParentProps, ErrorBoundary } from "@aicraft/ui/react"
 import { CommentsProvider } from "@/composer/comments"
 import { FileProvider } from "@/workspaces/files/model"
@@ -33,10 +32,8 @@ export function DraftRoute() {
 /** The draft page with its server and data providers, for the route and for Home, which shows it in place. */
 export function DraftPage(props: { draft: DraftTab }) {
   const global = useGlobal()
-  const conn = useMemo(
-    () => global.servers.list().find((item) => ServerConnection.key(item) === props.draft.server),
-    [],
-  )
+  // 服务器注册表异步就绪；冻结首帧会让草稿页永远找不到自己的连接而白屏。
+  const conn = global.servers.list().find((item) => ServerConnection.key(item) === props.draft.server)
   if (!conn) return null
   return (
       <ServerProvider

@@ -60,20 +60,23 @@ export function createNewSessionWorkspaceController(input: {
       directory: string;
     };
   }>({});
-  const currentProject = useMemo(() => {
+  // 当前位置的项目信息随数据同步到达；冻结首渲染会让整个工作区控制器永远认为没有项目。
+  const currentProject = (() => {
     const projectID = data.location.info({
       directory: sdk().directory
     })?.project.id;
     const current = projectID ? data.project.get(projectID) : undefined;
     return current ? normalizeProjectInfo(current) : undefined;
-  }, []);
+  })();
+  // currentProject 每渲染都是新对象（normalizeProjectInfo 复制而来），直接依赖它会让 useResource 每渲染
+  // 重新请求工作区列表；这里按真正影响请求的字段做键。
   const worktreeSource = useMemo(() => {
     const project = currentProject;
     return project ? {
       projectID: project.id,
       directory: project.worktree
     } : undefined;
-  }, [currentProject]);
+  }, [currentProject?.id, currentProject?.worktree]);
   const [worktrees, worktreeActions] = useResource(worktreeSource, async (source) => {
     // The resource skips the request when the source is absent, so this body
     // only runs for a real project.
@@ -85,39 +88,42 @@ export function createNewSessionWorkspaceController(input: {
       }).catch(() => (currentProject?.id === source.projectID ? currentProject?.worktrees : undefined) ?? [])
     };
   });
+  // 监听器里的 currentProject 是挂载时那一份；依赖写空会让项目切换后的工作区更新被忽略。
   useEffect(() => {
     return serverSDK.event.listen(event => {
       if (event.type === "worktree.updated" && event.data.projectID === currentProject?.id) void worktreeActions.refetch();
     });
-  }, []);
+  }, [serverSDK.event, worktreeActions, currentProject?.id]);
   // `latest` only skips Suspense once the resource has resolved at least once. Before that it
   // behaves like a plain read, which holds the transition that opens the New Session tab until
   // the worktree list returns.
   const worktreesLoaded = () => worktrees.state === "ready" || worktrees.state === "refreshing";
-  const worktreeItems = useMemo(() => {
+  // 工作区列表是 useResource 拉的：结果到位后必须换掉占位值，且派生链要跟着它走。
+  const worktreeItems = (() => {
     const project = currentProject;
     if (!project) return [];
     if (!worktreesLoaded()) return project.worktrees;
     const loaded = worktrees.latest;
     return loaded?.projectID === project.id ? loaded.items : project.worktrees;
-  }, [currentProject]);
-  const worktreeDirectories = useMemo(() => {
+  })();
+  const worktreeDirectories = (() => {
     const project = currentProject;
     if (!project) return [];
     return workspaceSelectionDirectories(project, worktreeItems);
-  }, [currentProject, worktreeItems]);
-  const managedWorktrees = useMemo(() => {
+  })();
+  const managedWorktrees = (() => {
     const project = currentProject;
     if (!project) return 0;
     return worktreeItems.filter(item => item.strategy !== undefined && !sameDirectory(project.worktree, item.directory)).length;
-  }, [currentProject, worktreeItems]);
-  const visible = useMemo(() => resolveNewSessionGit({
+  })();
+  // VCS 信息同样异步到达；只依赖 currentProject 会让「是否 Git 项目」的判断停在首帧。
+  const visible = resolveNewSessionGit({
     projectVcs: currentProject?.vcs,
     branch: data.location.vcs.info({
       directory: sdk().directory
     })?.branch.current
-  }), [currentProject]);
-  const selected = useMemo(() => {
+  });
+  const selected = (() => {
     const project = currentProject;
     const worktree = input.selectedWorktree();
     if (!project || !worktree) return;
@@ -127,18 +133,18 @@ export function createNewSessionWorkspaceController(input: {
     // otherwise the selector falls back to Local while loading and a submit would target the wrong directory.
     if (!worktreesLoaded()) return worktree;
     return worktreeDirectories.some(item => sameDirectory(item, worktree)) ? worktree : undefined;
-  }, [currentProject, worktreeDirectories]);
-  const fallback = useMemo(() => {
+  })();
+  const fallback = (() => {
     const project = currentProject;
     if (!project) return "main";
     return workspaceDefaultSelection(settings.workspaces.defaultDestination);
-  }, [currentProject]);
-  const value = useMemo(() => resolveNewSessionWorktree({
+  })();
+  const value = resolveNewSessionWorktree({
     enabled: visible,
     selected: selected,
     fallback: fallback
-  }), [visible, selected, fallback]);
-  const projectRoot = useMemo(() => currentProject?.worktree ?? sdk().directory, [currentProject]);
+  });
+  const projectRoot = currentProject?.worktree ?? sdk().directory;
   const branchDirectory = () => value === "create" ? projectRoot : sdk().directory;
   useEffect(() => {
     void Promise.all([data.location.syncInfo({
@@ -171,14 +177,15 @@ export function createNewSessionWorkspaceController(input: {
       directory: selection
     }).catch(() => undefined);
   }, [value, currentProject]);
-  const branch = useMemo(() => resolveNewSessionBranch({
+  // 分支名来自异步到达的 VCS 信息，只依赖 value 会让标签永远停在首帧（那时通常还没有分支）。
+  const branch = resolveNewSessionBranch({
     worktree: value,
     directory: branchDirectory(),
     createBranch: input.selectedBranch(),
     worktreeBranch: worktree => data.location.vcs.info({
       directory: worktree
     })?.branch.current
-  }), [value]);
+  });
   const remember = () => {
     if (!currentProject) return;
     tabs.initializeDraftWorktrees(ServerConnection.key(serverSDK.server), sdk().directory, fallback);
@@ -201,14 +208,14 @@ export function createNewSessionWorkspaceController(input: {
   return {
     selection: {
       value,
-      workspace: useMemo(() => {
+      workspace: (() => {
         const project = currentProject;
         const current = value;
         if (current === "create") return true;
         if (current === "main" || !project) return false;
         if (isWorkspaceDirectory(project, current) || !worktreesLoaded()) return true;
         return worktreeDirectories.some(item => sameDirectory(item, current));
-      }, [currentProject, value, worktreeDirectories]),
+      })(),
       reset: () => {
         input.setSelectedWorktree(undefined);
         input.setSelectedBranch(undefined);

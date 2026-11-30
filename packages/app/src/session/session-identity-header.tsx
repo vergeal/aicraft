@@ -11,7 +11,7 @@ import { Tooltip } from "@aicraft/ui/tooltip";
 import { displayName } from "@aicraft/ui/project-avatar";
 import { ProjectFolder } from "@aicraft/ui/project-folder";
 import { useNavigate } from "react-router";
-import { type ComponentProps, createContext, useContext, useMemo, type ReactNode } from "react";
+import { type ComponentProps, createContext, useContext, type ReactNode } from "react";
 import { ParentProps } from "@aicraft/ui/react";
 
 import { PluginSlot } from "@/runtime/plugin/render";
@@ -124,18 +124,19 @@ export function SessionLocation(props: {
   const storeOpen = () => snapshot(store).open;
   // Narrowed once here: the slot's getters run after this render, where a re-read of the prop would not narrow.
   const context = props.context;
-  const projectName = useMemo(() => displayName(props.project ?? {
+  // 项目与目录来自 props（随路由/会话切换），冻结首渲染会把上一个会话的项目名带到新标题上。
+  const projectName = displayName(props.project ?? {
     worktree: props.directory ?? ""
-  }), []);
-  const worktree = useMemo(() => {
+  });
+  const worktree = (() => {
     const directory = props.directory;
     if (!props.project || !directory) return;
     // Git worktrees are workspaces too, so a session running in one names it next to the project.
     const root = workspaceSelectionDirectories(props.project, []).find(item => containsDirectory(item, directory));
     return root ? getFilename(root) : undefined;
-  }, []);
+  })();
   const git = () => !!props.project?.vcs;
-  const label = useMemo(() => [projectName, worktree].filter(Boolean).join(" / "), [projectName, worktree]);
+  const label = [projectName, worktree].filter(Boolean).join(" / ");
   const directory = props.directory;
   const branch = directory ? server().ctx.data.location.vcs.info({
     directory
@@ -371,7 +372,8 @@ export function SessionAncestorTrail(props: {
   const server = useServer();
   const language = useLanguage();
   const open = useOpenSessionRoute();
-  const ancestors = useMemo(() => {
+  // 祖先标题在父会话信息到达后才可用，冻结首渲染会永远显示兜底标题。
+  const ancestors = (() => {
     const path: {
       id: string;
       title: string;
@@ -390,7 +392,7 @@ export function SessionAncestorTrail(props: {
       id = info?.parentID;
     }
     return path;
-  }, []);
+  })();
   return <div className="flex min-w-0 max-w-full items-center">
       <div data-slot="session-title-ancestors" className="flex min-w-0 items-center overflow-x-auto whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {ancestors.map((ancestor, index) => <>
@@ -429,37 +431,28 @@ export function SessionIdentityHeader(props: {
   const server = useServer();
   const tabs = useTabs();
   const language = useLanguage();
-  const pending = useMemo(() => tabs.pendingSession(server.key, props.sessionID), []);
-  const tab = useMemo(() => tabs.store.find(item => item.type === "session" && item.server === server.key && (item.sessionId === props.sessionID || item.routeSessionId === props.sessionID)), []);
-  const info = useMemo(() => {
-    const current = tab;
-    return current ? tabs.info[tabKey(current)] : undefined;
-  }, [tab]);
-  const parentID = useMemo(() => {
+  // 标签页与待提升草稿都来自可变的 tabs 投影，渲染期直接读；冻结首渲染会让标题栏认错标签、丢掉路径。
+  const pending = tabs.pendingSession(server.key, props.sessionID);
+  const tab = tabs.store.find(item => item.type === "session" && item.server === server.key && (item.sessionId === props.sessionID || item.routeSessionId === props.sessionID));
+  const info = tab ? tabs.info[tabKey(tab)] : undefined;
+  const parentID = (() => {
     if (props.session?.parentID) return props.session.parentID;
     const current = tab;
     if (current?.type !== "session" || current.routeSessionId !== props.sessionID) return;
     return current.routeParentId ?? current.sessionId;
-  }, [tab]);
-  const parent = useMemo(() => {
-    const id = parentID;
-    return id ? server.ctx.data.session.get(id) : undefined;
-  }, [parentID]);
-  const parentTitle = useMemo(() => {
-    const id = parentID;
-    const current = tab;
-    return sessionTitle(parent?.title ?? (current?.type === "session" && current.sessionId === id ? info?.title : undefined));
-  }, [parentID, tab, parent, info]);
-  const directory = useMemo(() => props.session?.location.directory ?? pending?.draft.directory ?? info?.directory, [pending, info]);
-  const title = useMemo(() => pending ? language.t("session.tab.session") : sessionTitle(props.session?.title ?? (parentID ? undefined : info?.title)), [pending, parentID, info]);
-  const project = useMemo(() => {
+  })();
+  const parent = parentID ? server.ctx.data.session.get(parentID) : undefined;
+  const parentTitle = sessionTitle(parent?.title ?? (tab?.type === "session" && tab.sessionId === parentID ? info?.title : undefined));
+  const directory = props.session?.location.directory ?? pending?.draft.directory ?? info?.directory;
+  const title = pending ? language.t("session.tab.session") : sessionTitle(props.session?.title ?? (parentID ? undefined : info?.title));
+  const project = (() => {
     if (props.session) return server.ctx.projects.forSession(props.session);
     const projects = server.ctx.projects.list;
     const value = directory;
     if (!value) return undefined;
     const key = pathKey(value);
     return projects.find(item => pathKey(item.worktree) === key || item.sandboxes?.some(sandbox => pathKey(sandbox) === key)) ?? server.ctx.sync.data.project.find(item => isProjectDirectory(item, value));
-  }, [directory]);
+  })();
   return (title || parentTitle) && <SessionTitleHeader>
         <SessionHeaderLayout title={title} location={<>
               <SessionLocation project={project} directory={directory} compact={!!parentID} trailing={!!(title || parentID)} />

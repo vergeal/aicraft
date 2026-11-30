@@ -92,7 +92,7 @@ export function NewSessionBranch(props: {
     branch: props.workspace.bar.branch ?? ""
   }) : props.workspace.bar.branch;
   const observe = (element: HTMLSpanElement) => useResizeObserver(element, () => setState((d) => ({ ...d, truncated: element.scrollWidth > element.clientWidth })));
-  return props.workspace.bar.branch && <Tooltip placement="top" openDelay={800} value={<div className="flex flex-col gap-1">
+  return props.workspace.bar.branch && <Tooltip placement="top" delayDuration={800} value={<div className="flex flex-col gap-1">
             <span className="flex items-center gap-2">
               {language.t("command.session.branch.choose")}
               {command.keybindParts("session.branch.choose").length && <Keybind keys={command.keybindParts("session.branch.choose")} variant="neutral" />}

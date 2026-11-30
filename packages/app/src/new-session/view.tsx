@@ -7,6 +7,7 @@ import { Icon } from "@aicraft/ui/icon";
 import { Keybind } from "@aicraft/ui/keybind";
 import { useCommand } from "@/shell/commands/command";
 import { useMemo, useState, ReactNode, useRef } from "react";
+import { useStore } from "@aicraft/ui/state/react";
 import { getFilename } from "@aicraft/util/path";
 import { displayName } from "@aicraft/ui/project-avatar";
 import { ProjectFolder } from "@aicraft/ui/project-folder";
@@ -76,7 +77,7 @@ export function NewSessionView(props: {
                 card itself decides the centered row. The recent-project shortcuts live in the location dialog
                 instead of competing with the input. */}
             <div data-slot="new-session-context" className="mb-2 flex min-w-0 flex-col gap-1">
-              {props.project.selected() && <NewSessionLocation project={props.project.selected()} workspace={props.workspace.bar.visible ? props.workspace.selection.value : "main"} root={props.workspace[props.project.selected()].root()} branch={<NewSessionBranch workspace={props.workspace} onDone={props.composer.restoreFocus} />} onboarding={onboardingReady() && !onboarding.used && props.workspace.bar.visible} picker={props.location} onClick={() => location()} onWorktree={props.project.selected().id && props.project.selected().vcs === "git" ? () => location(props.project.selected()) : undefined} />}
+              {props.project.selected() && <NewSessionLocation project={props.project.selected()} workspace={props.workspace.bar.visible ? props.workspace.selection.value : "main"} root={props.workspace.project.root} branch={<NewSessionBranch workspace={props.workspace} onDone={props.composer.restoreFocus} />} onboarding={onboardingReady() && !onboarding.used && props.workspace.bar.visible} picker={props.location} onClick={() => location()} onWorktree={props.project.selected().id && props.project.selected().vcs === "git" ? () => location(props.project.selected()) : undefined} />}
               {props.project.empty() && <PromptProjectAddButton controller={props.project} />}
             </div>
           </div>
@@ -130,7 +131,7 @@ function NewSessionTips(props: {
               <Icon name="chevron-down" size="small" className="-rotate-90" />
             </span>
           </button>
-          <Tooltip className="hover-reveal absolute left-full top-0 flex h-6 w-7 items-center justify-end delay-0 duration-0 group-hover/new-session-tip:delay-[250ms] group-hover/new-session-tip:duration-150 group-hover/new-session-tip:opacity-100 focus-within:delay-0 focus-within:duration-0 focus-within:opacity-100" placement="top" openDelay={800} value={language.t("common.dismiss")}>
+          <Tooltip className="hover-reveal absolute left-full top-0 flex h-6 w-7 items-center justify-end delay-0 duration-0 group-hover/new-session-tip:delay-[250ms] group-hover/new-session-tip:duration-150 group-hover/new-session-tip:opacity-100 focus-within:delay-0 focus-within:duration-0 focus-within:opacity-100" placement="top" delayDuration={800} value={language.t("common.dismiss")}>
             <button type="button" className="flex size-6 items-center justify-center rounded-full text-v2-icon-icon-muted transition-[background-color,color] duration-150 ease-in-out hover:bg-v2-overlay-simple-overlay-hover hover:text-v2-icon-icon-base focus-visible:bg-v2-overlay-simple-overlay-hover focus-visible:text-v2-icon-icon-base focus-visible:outline-none" aria-label={language.t("common.dismiss")} onClick={dismiss}>
               <Icon name="xmark-small" />
             </button>
@@ -155,6 +156,7 @@ function NewSessionLocation(props: {
 }) {
   const language = useLanguage();
   const command = useCommand();
+  const picker = useStore(props.picker.state, (state) => state);
   command.register("new-session-worktree", () => [{
     id: "session.location.select",
     title: language.t("session.location.worktree"),
@@ -172,11 +174,11 @@ function NewSessionLocation(props: {
   // The chips toggle their card: the chip that opened it closes it, the other one switches to its own view.
   const toggle = (open: () => void, isOpen: boolean) => isOpen ? props.picker.setOpen(false) : open();
   const chips = useRef<HTMLDivElement | undefined>(undefined);
-  return <Popover.Root open={props.picker.state.open} onOpenChange={open => props.picker.setOpen(open)}>
+  return <Popover.Root open={picker.open} onOpenChange={open => props.picker.setOpen(open)}>
       <Popover.Anchor className="relative flex min-h-[30px] min-w-0 items-center gap-3 text-[13px] font-[400] leading-[var(--line-height-compact)] tracking-[-0.04px]">
         <div className="flex min-w-0 max-w-full flex-wrap items-center gap-x-3 gap-y-1">
           <div ref={(el) => { chips.current = el ?? undefined }} className="flex min-w-0 max-w-full items-center gap-3">
-            {props.onWorktree && <Tooltip appearance={props.onboarding ? "large" : undefined} placement="top" openDelay={800} value={<div className="flex flex-col gap-1 text-start">
+            {props.onWorktree && <Tooltip appearance={props.onboarding ? "large" : undefined} placement="top" delayDuration={800} value={<div className="flex flex-col gap-1 text-start">
                     {props.onboarding && <>
                         <div className="flex items-center gap-1.5 font-[530] text-v2-text-text-base">
                           <Icon name="outline-worktree" size="small" className="shrink-0 text-v2-text-text-accent" />
@@ -193,7 +195,7 @@ function NewSessionLocation(props: {
                       {command.keybindParts("session.location.select").length && <Keybind keys={command.keybindParts("session.location.select")} variant="neutral" />}
                     </span>
                   </div>} contentClass={props.onboarding ? "max-w-[280px]" : undefined} className="flex min-w-0 shrink-[1000]">
-                <button type="button" data-action="prompt-worktree" aria-haspopup="dialog" aria-expanded={props.picker.state.open && !!props[props.onWorktree]} aria-description={language.t("session.location.worktree")} className={`${TRIGGER} min-w-0`} onClick={() => toggle(props.onWorktree, props.picker.state.open && !!props.picker.state.drilled)}>
+                <button type="button" data-action="prompt-worktree" aria-haspopup="dialog" aria-expanded={picker.open && !!props.onWorktree} aria-description={language.t("session.location.worktree")} className={`${TRIGGER} min-w-0`} onClick={() => props.onWorktree && toggle(props.onWorktree, picker.open && !!picker.drilled)}>
                   <Icon name={props.workspace === "create" ? "plus" : worktree() ? "outline-worktree" : "monitor"} size="small" className="shrink-0 text-v2-icon-icon-muted" />
                   <span className="min-w-0 truncate">
                     {worktree() ?? language.t("session.new.workspace.triggerLocal")}
@@ -201,11 +203,11 @@ function NewSessionLocation(props: {
                   {props.onboarding && <span data-slot="workspace-onboarding-dot" aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-v2-text-text-accent" />}
                 </button>
               </Tooltip>}
-            <Tooltip placement="top" openDelay={800} value={<span className="flex items-center gap-2">
+            <Tooltip placement="top" delayDuration={800} value={<span className="flex items-center gap-2">
                   {language.t("session.new.project.trigger.tooltip")}
                   {command.keybindParts("project.select").length && <Keybind keys={command.keybindParts("project.select")} variant="neutral" />}
                 </span>} className="flex min-w-0">
-              <button type="button" data-action="prompt-project" aria-haspopup="dialog" aria-expanded={props.picker.state.open && !props.picker.state.drilled} aria-description={language.t("session.new.project.trigger.tooltip")} className={`${TRIGGER} min-w-0`} onClick={() => toggle(props.onClick, props.picker.state.open && !props.picker.state.drilled)}>
+              <button type="button" data-action="prompt-project" aria-haspopup="dialog" aria-expanded={picker.open && !picker.drilled} aria-description={language.t("session.new.project.trigger.tooltip")} className={`${TRIGGER} min-w-0`} onClick={() => toggle(props.onClick, picker.open && !picker.drilled)}>
                 <ProjectFolder className="shrink-0" />
                 <span className="min-w-0 truncate">{displayName(props.project)}</span>
               </button>
@@ -214,11 +216,11 @@ function NewSessionLocation(props: {
           {props.branch}
         </div>
       </Popover.Anchor>
-      {createPortal(props.picker.state.open && <Popover.Content side="bottom" align="start" sideOffset={8} data-component="new-session-card" data-slot="new-session-location-card" className="z-50 w-[min(320px,calc(100vw-32px))] overflow-hidden rounded-lg bg-v2-background-bg-layer-01 shadow-[var(--v2-elevation-floating)] outline-none" onInteractOutside={event => {
+      {createPortal(picker.open && <Popover.Content side="bottom" align="start" sideOffset={8} data-component="new-session-card" data-slot="new-session-location-card" className="z-50 w-[min(320px,calc(100vw-32px))] overflow-hidden rounded-lg bg-v2-background-bg-layer-01 shadow-[var(--v2-elevation-floating)] outline-none" onInteractOutside={event => {
       // The chips themselves toggle the card; without this the pointerdown would close it before the click.
       if (chips.current?.contains(event.target as Node)) event.preventDefault();
     }} onOpenAutoFocus={(event: Event) => event.preventDefault()} onCloseAutoFocus={(event: Event) => event.preventDefault()}>
-            <NewSessionLocationCard picker={props.picker} drilled={props.picker.state.drilled} />
+            <NewSessionLocationCard picker={props.picker} drilled={picker.drilled} />
           </Popover.Content>, document.body)}
     </Popover.Root>;
 }

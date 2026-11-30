@@ -155,7 +155,8 @@ export function NewSessionLocationCard(props: {
   const listedItems = (project: PromptProject) => {
     if (listed.state !== "ready" && listed.state !== "refreshing") return project.worktrees ?? [];
     const loaded = listed.latest;
-    return loaded?.projectID === project.id ? loaded.items : project.worktrees ?? [];
+    if (!loaded) return project.worktrees ?? [];
+    return loaded.projectID === project.id ? loaded.items : project.worktrees ?? [];
   };
   useEffect(() => {
     return serverSDK.event.listen(event => {
@@ -237,7 +238,7 @@ export function NewSessionLocationCard(props: {
 
   // Every step opens on its first row; the user's choice holds while it stays in the results.
   const typeahead = createTypeahead<LocationEntry>({
-    items: entries,
+    items: entries(),
     key: entry => entry.id,
     onSelect: choose
   });
@@ -309,7 +310,7 @@ export function NewSessionLocationCard(props: {
     if (!project) return;
     if (props.picker.project.isSelected(project)) props.picker.workspace.selection.set(entry.value);
     if (!props.picker.project.isSelected(project)) props.picker.project.select(project, entry.value);
-    props.picker.state.onWorkspace?.(entry.value);
+    props.picker.state.getState().onWorkspace?.(entry.value);
     props.picker.finish();
   }
   const handleKeyDown = (event: React.KeyboardEvent) => {
@@ -351,14 +352,15 @@ export function NewSessionLocationCard(props: {
     })}>
         <div ref={(element) => {
           if (!element) return
+          const target = element
           const observer = new ResizeObserver(() =>
-            element.parentElement?.style.setProperty("height", `${element.getBoundingClientRect().height}px`),
+            target.parentElement?.style.setProperty("height", `${target.getBoundingClientRect().height}px`),
           )
           observer.observe(element)
         }}>
-          <MenuScroll className="new-session-location-scroll" viewportClass="command-palette-scroll" viewportRef={resultsRef}>
+          <MenuScroll className="new-session-location-scroll" viewportClass="command-palette-scroll" viewportRef={(element) => { resultsRef.current = element }}>
             <div ref={resultsList} id={typeahead.listID} className="command-palette-results" role="listbox">
-              <SelectionIndicator container={() => resultsList.current} selector={".palette-menu-row[data-active]"} attribute="data-active" />
+              <SelectionIndicator container={() => resultsList.current ?? undefined} selector={".palette-menu-row[data-active]"} attribute="data-active" />
               <div className="command-palette-group">
                 {title() && <div className="command-palette-group-title">{title()}</div>}
                 {entries().length > 0 ? entries().map((entry, index) => <>

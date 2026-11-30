@@ -1,5 +1,4 @@
 /** @jsxImportSource react */
-import { Accessor } from "@aicraft/ui/react";
 import type { ActiveComposerAdapter, ComposerControls, ComposerSession } from "@/composer/adapter"
 import { useComposerState } from "@/composer/persistence"
 import { useData } from "@/runtime/server/current"
@@ -10,8 +9,8 @@ import { useTabs } from "@/shell/tabs/tabs"
 import { ServerConnection } from "@/runtime/server/registry"
 export function createActiveComposerAdapter(input: {
   sessionID: string
-  sessionKey: Accessor<string>
-  controls: Accessor<ComposerControls>
+  sessionKey: string
+  controls: ComposerControls
   submitted: () => void
   setEditor: (element: HTMLDivElement) => void
   background: NonNullable<ComposerSession["background"]>
@@ -29,7 +28,7 @@ export function createActiveComposerAdapter(input: {
     kind: "active-session",
     state,
     ready: prompt.ready,
-    controls: input.controls,
+    controls: () => input.controls,
     working: () => data.session.status(id) === "running",
     beforeSubmit:
       preview?.server === ServerConnection.key(server.server) &&
@@ -41,7 +40,7 @@ export function createActiveComposerAdapter(input: {
     session: () => ({
       id,
       directory: location().directory,
-      handoff: createSessionMessageHandoff(input.sessionKey(), id, server.event),
+      handoff: createSessionMessageHandoff(input.sessionKey, id, server.event),
       api: server.api.session,
       data,
       current: () => data.session.get(id),

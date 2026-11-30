@@ -35,7 +35,7 @@ export function useSessionQueue(input: {
   sessionID: string
   draft: ComposerStateTarget
   working: Accessor<boolean>
-  behavior: Accessor<ComposerDelivery>
+  behavior: ComposerDelivery
   restoreFocus: (cursor: number) => void
   background: NonNullable<ComposerSession["background"]>
 }) {
@@ -53,7 +53,7 @@ export function useSessionQueue(input: {
   current.current = state
   const view = viewQueue(state, {
     working: input.working(),
-    behavior: input.behavior(),
+    behavior: input.behavior,
   })
   // OS handles for the machine's expiry timers, keyed by its expiry IDs.
   const timers = new Map<number, ReturnType<typeof setTimeout>>()

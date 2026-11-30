@@ -60,8 +60,8 @@ function SessionScreenContent(props: {
   /** One object per routed session; renders receive each through a reactive prop instead of remounting. */
   view: MountedSession
   screen: SessionScreen
-  bindBackground: (tasks: () => readonly BackgroundTask[]) => void
-  bindPrompt: (prompt: { quotable: () => boolean; focus: () => void; focused: () => boolean }) => void
+  bindBackground: (tasks: readonly BackgroundTask[]) => void
+  bindPrompt: (prompt: { quotable: boolean; focus: () => void; focused: () => boolean }) => void
 }) {
   const session = props.session
   const language = useLanguage()

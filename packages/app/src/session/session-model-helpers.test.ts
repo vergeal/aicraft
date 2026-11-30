@@ -18,7 +18,7 @@ test.each([
   syncPromptModel(
     {
       model: {
-        current: () => ({ id: effective.modelID, provider: { id: effective.providerID } }),
+        current: { id: effective.modelID, provider: { id: effective.providerID } },
         variant: { current: () => effective.variant },
       },
     },

@@ -1,6 +1,5 @@
 /** @jsxImportSource react */
 import { useEffect } from "react"
-import { Accessor } from "@aicraft/ui/react";
 import { useDialog } from "@aicraft/ui/context/dialog"
 import type { ComposerControls } from "@/composer/adapter"
 import { setCursorPosition } from "@/composer/editor/dom"
@@ -12,8 +11,8 @@ import { useSessionQueue } from "./queue"
 import { createSessionComposerRegionController } from "./session-composer-region-controller"
 export function createSessionComposerController(input: {
   sessionID: string
-  sessionKey: Accessor<string>
-  controls: Accessor<ComposerControls>
+  sessionKey: string
+  controls: ComposerControls
   dock: Parameters<typeof createSessionComposerRegionController>[0]
 }) {
   const settings = useSettings()

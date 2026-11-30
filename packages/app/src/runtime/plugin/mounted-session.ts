@@ -46,7 +46,7 @@ export function createMountedSession(session: SessionModel) {
   // focuses its prompt.
   const prompt = useRef<
     | {
-        quotable: Accessor<boolean>
+        quotable: boolean
         focus: () => void
         focused: () => boolean
       }
@@ -190,7 +190,7 @@ export function createMountedSession(session: SessionModel) {
       return {
         providerID: item.provider.id,
         modelID: item.id,
-        variant: local.model.variant.current,
+        variant: local.model.variant.current(),
       }
     },
     setModel(model) {
@@ -219,7 +219,7 @@ export function createMountedSession(session: SessionModel) {
       return true
     },
     attach: (part) => write((draft) => draft.context.add(part)),
-    quotable: () => !!prompt.current?.quotable(),
+    quotable: () => !!prompt.current?.quotable,
     focus(commentID, options) {
       if (commentID === undefined) return prompt.current?.focus()
       const item = composer.context.items().find((entry) => entry.type === "quote" && entry.commentID === commentID)
@@ -316,15 +316,15 @@ export function createMountedSession(session: SessionModel) {
   }, [mounted, attachment])
   // Publish both after render, with the original session-mount timing. Renders receive their own screen directly;
   // only global observers need this attachment. One batch prevents exposing a view on another screen.
-  useEffect(() => attachment.screen(() => screen), [attachment, screen])
+  useEffect(() => attachment.screen(screen), [attachment, screen])
   useEffect(() => attachment.mount(() => mounted), [attachment, mounted])
   return {
     screen,
     view: mounted,
-    bindBackground: (tasks: Accessor<readonly BackgroundTask[]>) => {
-      background.current = tasks
+    bindBackground: (tasks: readonly BackgroundTask[]) => {
+      background.current = () => tasks
     },
-    bindPrompt: (value: { quotable: Accessor<boolean>; focus: () => void; focused: () => boolean }) => {
+    bindPrompt: (value: { quotable: boolean; focus: () => void; focused: () => boolean }) => {
       prompt.current = value
     },
   }

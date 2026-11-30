@@ -6,7 +6,6 @@ import { useDialog } from "@aicraft/ui/context/dialog"
 import { isScrollKeyTarget, scrollKey, scrollKeyOwner } from "@aicraft/ui/scroll-view"
 import { useNavigate } from "react-router"
 import { useEffect, useMemo, useRef, useState } from "react"
-import { Accessor } from "@aicraft/ui/react";
 import { Composer } from "@/composer/composer"
 import { VoiceComposer } from "@/voice/composer"
 import { useComposerState } from "@/composer/persistence"
@@ -59,7 +58,7 @@ export function createActiveSessionRegion(input: {
   screen: SessionScreenLayout
   timeline: SessionTimelineInteraction
   region: Region
-  visible: Accessor<boolean>
+  visible: boolean
 }) {
   const command = useCommand()
   const data = useData()
@@ -241,7 +240,7 @@ export function createActiveSessionRegion(input: {
       recalled.add(event.data.assistantMessageID)
       if (
         !prompt.ready() ||
-        !prompt.current().every((part: { type: string; content?: string }) => part.type === "text" && part.content.length === 0) ||
+        !prompt.current().every((part: { type: string; content?: string }) => part.type === "text" && (part.content?.length ?? 0) === 0) ||
         prompt.context.items().length > 0
       )
         return
@@ -294,7 +293,7 @@ export function createActiveSessionRegion(input: {
     focusInput: focus,
     model: () => {
       const selection = controls.model.selection
-      const model = selection.current()
+      const model = selection.current
       return model
         ? {
             id: model.id,
@@ -332,7 +331,7 @@ export function createActiveSessionRegion(input: {
     setDockRef: input.timeline.view.setDockRef,
   }
   // The controller belongs to the routed session and exists only while the composer region is visible.
-  const activeSessionID = input.visible() ? input.session.identity.sessionID : undefined
+  const activeSessionID = input.visible ? input.session.identity.sessionID : undefined
   const active = activeSessionID
     ? createSessionComposerController({
         sessionID: activeSessionID,
@@ -402,7 +401,7 @@ export type ActiveSessionRegionModel = ReturnType<typeof createActiveSessionRegi
 export function ActiveSessionComposerRegion(props: {
   session: SessionModel
   /** The routed session as plugins see it, for their composer pills. */
-  view: Accessor<MountedSession>
+  view: MountedSession
   screen: SessionScreen
   model: SessionComposerController
   suggestionBoundary: () => HTMLElement | undefined
@@ -584,7 +583,7 @@ export function ActiveSessionComposerRegion(props: {
                 onEmpty={props.model.region.focusPrompt}
               />
               {todosVisible() && <SessionTodoPill todos={todos} />}
-              <SessionPluginPills session={props.view()} screen={props.screen} alignment={alignment} />
+              <SessionPluginPills session={props.view} screen={props.screen} alignment={alignment} />
             </SessionComposerLane>
             <SessionQueuePanel queue={props.model.queue} hidden={props.model.region.state.blocked} />
             <SessionGoLimitTray

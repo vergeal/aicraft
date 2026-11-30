@@ -200,7 +200,7 @@ function ComposerDocksPreview(props: DockArgs) {
       },
       blocked,
     },
-    centered: () => true,
+    centered: true,
     onResponseSubmit: () =>
       queueMicrotask(() => {
         if (!deciding) setState((current) => ({ ...current, question: false }))

@@ -1,6 +1,6 @@
 type ModelSelection = {
   model: {
-    current(): { id: string; provider: { id: string } } | undefined
+    current: { id: string; provider: { id: string } } | undefined
     variant: {
       current(): string | undefined
     }
@@ -15,7 +15,7 @@ type PromptState = {
 }
 
 export const syncPromptModel = (local: ModelSelection, prompt: PromptState) => {
-  const model = local.model.current()
+  const model = local.model.current
 
   if (!model) return
 

@@ -46,18 +46,20 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
   const [activeTag, setActiveTag] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
-  const projects = useMemo(() => server()?.data.project.list() ?? [], [])
+  // setup 只运行一次（`PluginSetupHost` 用 ref 守住首渲染），所以这里必须保持访问器：Solid 里它是 `createMemo`，
+  // 读取时才求值；写成常量就等于把首渲染那次结果固化下来，服务器稍后同步到的项目永远进不来。
+  const projects = () => server()?.data.project.list() ?? []
 
   /** The routed session's project first, else the project used most recently; a pick wins while it is still listed. */
-  const selected = useMemo(() => {
-    const available = projects
+  const selected = () => {
+    const available = projects()
     if (available.length === 0) return null
     const manual = manualProject
     if (manual !== null && available.some((item) => item.id === manual)) return manual
     const routed = ctx.sessions.current()?.project?.id
     return available.find((item) => item.id === routed)?.id ?? available[0]!.id
-  }, [projects, manualProject])
-  const currentProject = useMemo(() => projects.find((item) => item.id === selected), [projects, selected])
+  }
+  const currentProject = () => projects().find((item) => item.id === selected())
   useKeyed(
     () => server()?.id,
     () => {
@@ -74,7 +76,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
       setLoading(false)
       return
     }
-    const projectID = selected
+    const projectID = selected()
     const ticket = ++generation
     setLoading(true)
     setError(false)
@@ -110,8 +112,8 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
       if (!client) return
       return {
         client,
-        projectID: selected,
-        projects: projects.length,
+        projectID: selected(),
+        projects: projects().length,
       }
     },
     () => void refresh(),
@@ -202,8 +204,8 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
     const tag = activeTag?.toLowerCase() ?? null
     return entries.filter((entry) => matchesFilter(entry, needle, tag))
   }
-  const globalMatches = useMemo(() => visible(global), [global])
-  const projectMatches = useMemo(() => visible(project), [project])
+  const globalMatches = useMemo(() => visible(global), [global, query, activeTag])
+  const projectMatches = useMemo(() => visible(project), [project, query, activeTag])
   const pluginMatches = useMemo(
     () =>
       pluginGroups
@@ -212,7 +214,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
           entries: visible(group.entries),
         }))
         .filter((group) => group.entries.length > 0),
-    [pluginGroups],
+    [pluginGroups, query, activeTag],
   )
   const pluginCount = () => pluginMatches.reduce((sum, group) => sum + group.entries.length, 0)
 
@@ -225,8 +227,8 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
   const [crossVersion, setCrossVersion] = useState(0)
   const crossKey = () => {
     if (!filtering()) return
-    const current = selected
-    const ids = projects.filter((item) => item.id !== current).map((item) => item.id)
+    const current = selected()
+    const ids = projects().filter((item) => item.id !== current).map((item) => item.id)
     if (ids.length === 0) return
     return [query.trim().toLowerCase(), activeTag?.toLowerCase() ?? "", ids.join(","), crossVersion].join(" ")
   }
@@ -245,9 +247,9 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
           // Asynchronous, so these read outside the fetch's tracking scope; a newer key aborts this run anyway.
           const needle = query.trim().toLowerCase()
           const tag = activeTag?.toLowerCase() ?? null
-          const current = selected
+          const current = selected()
           void Promise.all(
-            projects
+            projects()
               .filter((item) => item.id !== current)
               .map(async (item) => ({
                 item,
@@ -320,7 +322,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
     const overLimit = () => text.length > MAX_TEXT
     const count = () => `${text.length} / ${MAX_TEXT}`
     const canSave = () => text.trim().length > 0 && !overLimit() && !busy
-    const canPick = (value: Scope) => value === "global" || selected !== null
+    const canPick = (value: Scope) => value === "global" || selected() !== null
     const tagMessage = () => {
       const problem = tagError
       if (problem === "long") return ctx.t("field.tags.error.long")
@@ -332,7 +334,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
     }
     const scopeHint = () => {
       if (scope === "global") return ctx.t("editor.scope.global")
-      const item = props.project === undefined ? currentProject : projects.find((entry) => entry.id === props.project)
+      const item = props.project === undefined ? currentProject() : projects().find((entry) => entry.id === props.project)
       return item
         ? ctx.t("editor.scope.project", {
             project: projectName(item),
@@ -394,7 +396,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
       const value = text.trim()
       if (!client || busy || value.length === 0 || value.length > MAX_TEXT) return
       if (!flushDraft()) return
-      const projectID = scope === "project" ? (props.project ?? selected) : null
+      const projectID = scope === "project" ? (props.project ?? selected()) : null
       if (scope === "project" && projectID === null) return
       setBusy(true)
       try {
@@ -555,7 +557,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
     )
   }
   const openEditor = (scope: Scope, entry?: Entry, project?: string) => {
-    if (scope === "project" && selected === null && project === undefined) return
+    if (scope === "project" && selected() === null && project === undefined) return
     ctx.dialogs.open((dialog) => (
       <Editor
         scope={scope}
@@ -589,7 +591,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
     try {
       await client.remove({
         scope,
-        projectID: scope === "project" ? (project ?? selected) : null,
+        projectID: scope === "project" ? (project ?? selected()) : null,
         id: entry.id,
       })
       await refresh()
@@ -635,7 +637,8 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
    * active query this is the plain text.
    */
   const Highlight = (props: { text: string }) => {
-    const hit = useMemo(() => {
+    // 搜索词一改就要重新定位，命中位置是纯计算，直接求值即可。
+    const hit = (() => {
       const needle = query.trim().toLowerCase()
       if (needle.length === 0) return
       const lower = props.text.toLowerCase()
@@ -649,7 +652,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
             at,
             end: at + needle.length,
           }
-    }, [query])
+    })()
     return hit ? (
       <>
         {props.text.slice(0, hit.at)}
@@ -777,7 +780,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
       variant="neutral"
       size="small"
       icon="plus"
-      disabled={scope === "project" && selected === null}
+      disabled={scope === "project" && selected() === null}
       onClick={() => openEditor(scope)}
     >
       {<span>{label}</span>}
@@ -829,7 +832,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
     },
     async search({ query, signal }) {
       const client = rpc()
-      const projectID = selected
+      const projectID = selected()
       if (!client) return []
       const result = await client.list(
         {
@@ -922,17 +925,17 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
                     title={ctx.t("project")}
                     count={projectMatches.length}
                     actions={
-                      selected !== null && (
+                      selected() !== null && (
                         <>
                           <ctx.ui.Select
                             label={ctx.t("project.select")}
-                            value={selected ?? undefined}
+                            value={selected() ?? undefined}
                             onChange={(value) => {
                               // Drop the previous project's rows before the new list arrives, so they never show under another project.
                               setProject([])
                               setManualProject(value)
                             }}
-                            options={projects.map((item) => ({
+                            options={projects().map((item) => ({
                               value: item.id,
                               label: projectName(item),
                             }))}
@@ -947,7 +950,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
                       )
                     }
                   />
-                  {selected !== null ? (
+                  {selected() !== null ? (
                     !loading || project.length > 0 ? (
                       !error ? (
                         <Entries

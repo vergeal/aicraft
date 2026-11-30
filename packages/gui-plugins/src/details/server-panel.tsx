@@ -537,15 +537,12 @@ function useMcp(props: ServiceProps, close: () => void): ServiceSource {
     },
   })
   const refetch = () => void load.refetch()
-  const servers = useMemo(
-    () =>
-      (
-        data().location.mcp.server.list({
-          directory: props.directory,
-        }) ?? []
-      ).toSorted((a, b) => a.name.localeCompare(b.name)),
-    [],
-  )
+  // MCP 服务器列表由 location 同步异步填好；冻结首渲染会让这份列表永远空着。
+  const servers = (
+    data().location.mcp.server.list({
+      directory: props.directory,
+    }) ?? []
+  ).toSorted((a, b) => a.name.localeCompare(b.name))
   const showError = (name: string) =>
     ctx.dialogs.open((dialog) => (
       <McpErrorDialog session={props.session} directory={props.directory} name={name} onClose={dialog.close} />
@@ -712,7 +709,8 @@ function useCatalog(props: ServiceProps, service: "plugins" | "skills"): Service
   })
   const refetch = () => void itemsQuery.refetch()
   const loaded = () => itemsQuery.data !== undefined
-  const list = useMemo(() => {
+  // 插件查询结果与技能同步都在挂载之后到达；冻结首渲染会让这份列表永远空着。
+  const list = (() => {
     const entries =
       service === "plugins"
         ? loaded()
@@ -729,7 +727,7 @@ function useCatalog(props: ServiceProps, service: "plugins" | "skills"): Service
             path: skill.path,
           }))
     return entries.toSorted((a, b) => a.name.localeCompare(b.name))
-  }, [])
+  })()
   useKeyed(data, (current) =>
     useEffect(() => {
       return current.on(service === "plugins" ? "plugin.updated" : "skill.updated", (event) => {

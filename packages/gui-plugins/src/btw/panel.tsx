@@ -32,15 +32,14 @@ export default function SessionBtwPanel(props: { btw: BtwModel; session: Mounted
       new Intl.DateTimeFormat(i18n.locale(), {
         timeStyle: "short",
       }),
-    [],
+    [i18n.locale()],
   )
-  const numfmt = useMemo(() => new Intl.NumberFormat(i18n.locale()), [])
-  const agentLabel = useMemo(() => {
-    const agent = chat()?.agent
-    return agent ? agent[0]?.toUpperCase() + agent.slice(1) : ""
-  }, [])
-  const modelLabel = useMemo(() => {
-    const model = chat()?.model
+  const numfmt = useMemo(() => new Intl.NumberFormat(i18n.locale()), [i18n.locale()])
+  // 问答内容来自会话 store，随时会被替换；冻结首渲染会永远显示第一次的 agent、模型与格式化结果。
+  const agent = chat()?.agent
+  const agentLabel = agent ? agent[0]?.toUpperCase() + agent.slice(1) : ""
+  const model = chat()?.model
+  const modelLabel = (() => {
     if (!model) return ""
     const ref = props.session.directory
       ? {
@@ -57,7 +56,7 @@ export default function SessionBtwPanel(props: { btw: BtwModel; session: Mounted
       model: name,
       variant: model.variant[0]?.toUpperCase() + model.variant.slice(1),
     })
-  }, [])
+  })()
   const userMeta = useMemo(
     () => [agentLabel, modelLabel].filter(Boolean).join("\u00A0\u00B7\u00A0"),
     [agentLabel, modelLabel],

@@ -2,17 +2,16 @@
 import { Menu } from "@aicraft/ui/menu"
 import { DiffChanges } from "@aicraft/ui/diff-changes"
 import { Icon } from "@aicraft/ui/icon"
-import { useMemo, useEffect } from "react"
+import { useEffect } from "react"
 import { useKeyed, usePlugin, type MountedSession, type SessionScreen } from "@aicraft/aix/gui"
 import { Changes } from "@aicraft/aix/gui/review"
 import type Details from "./index"
 export default function SessionLocationMenu(props: { session: MountedSession; screen: SessionScreen; shown: boolean }) {
   const ctx = usePlugin<typeof Details>()
   const changes = ctx.use(Changes)
-  const review = useMemo(() => {
-    const live = changes()
-    return live.status === "active" ? live.value : undefined
-  }, [])
+  // 评审服务随插件加载状态变化，读的是此刻的 live 值。
+  const live = changes()
+  const review = live.status === "active" ? live.value : undefined
   const reviewDetails = review?.details(props.session)
 
   // Keep uncommitted changes fresh only while the project menu is visible.

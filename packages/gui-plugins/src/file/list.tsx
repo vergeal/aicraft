@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { createFileTreeIconResolver } from "@pierre/trees"
-import { useMemo, useState } from "react"
+import { useState } from "react"
 import { useVirtualizer } from "@tanstack/react-virtual"
 import { defaultRangeExtractor, type Range } from "@tanstack/react-virtual"
 import { getDirectory, getFilename } from "@aicraft/util/path"
@@ -71,7 +71,8 @@ export default function SessionFileList(props: {
     : undefined
   const active = () => normalizeFileTreeV2Path(props.active ?? "")
   const highlighted = () => normalizeFileTreeV2Path(props.highlighted ?? "")
-  const normalized = useMemo(() => props.files.map(normalizeFileTreeV2Path), [])
+  // 文件列表随搜索和目录变化，规范化结果必须每次渲染重算，冻结首渲染会让高亮滚动永远指向旧列表。
+  const normalized = props.files.map(normalizeFileTreeV2Path)
   const [root, setRoot] = useState<HTMLDivElement | null>(null)
   const [focused, setFocused] = useState<string>()
   const iconResolver = createFileTreeIconResolver(FILE_TREE_ICONS)
@@ -112,11 +113,10 @@ export default function SessionFileList(props: {
         })
       }),
   )
-  const virtualItemByKey = useMemo(
-    () => new Map(virtualizer.getVirtualItems().map((item) => [item.key, item] as const)),
-    [],
-  )
-  const virtualRowKeys = useMemo(() => virtualizer.getVirtualItems().map((item) => item.key), [])
+  // 虚拟行随滚动窗口变化，冻结首渲染会让列表永远只画第一屏的行。
+  const virtualItems = virtualizer.getVirtualItems()
+  const virtualItemByKey = new Map(virtualItems.map((item) => [item.key, item] as const))
+  const virtualRowKeys = virtualItems.map((item) => item.key)
   const resolveContextPath = (event: MouseEvent) => {
     for (const target of event.composedPath()) {
       if (target instanceof HTMLElement && target.dataset.slot === "file-tree-v2-row" && target.dataset.path) {

@@ -4,7 +4,6 @@ import { Button } from "@aicraft/ui/button"
 import { Icon } from "@aicraft/ui/icon"
 import { IconButton } from "@aicraft/ui/icon-button"
 import { Menu } from "@aicraft/ui/menu"
-import { useMemo } from "react"
 import { usePlugin, type IpcClient, type ServerRow } from "@aicraft/aix/gui"
 import type { Wsl, WslServersState } from "./contract"
 import { wslRowView } from "./row-view"
@@ -16,7 +15,8 @@ export default function WslRow(props: {
   run: (action: () => Promise<void>) => void
 }) {
   const plugin = usePlugin()
-  const view = useMemo(() => wslRowView(props.state(), props.distro), [])
+  // 行上的版本、按钮与可移除状态都来自 main 推送的状态，状态一变就要重算。
+  const view = wslRowView(props.state(), props.distro)
   return (
     props.api() && (
       <div className="settings-servers-row">

@@ -197,7 +197,8 @@ export const Terminal = (props: TerminalProps) => {
       selectionBackground,
     }
   }
-  const terminalColors = useMemo(getTerminalColors, [])
+  // 配色跟着主题与明暗切换，冻结首渲染会让终端在换主题后仍是旧颜色。
+  const terminalColors = useMemo(getTerminalColors, [theme.mode(), theme.themeId()])
 
   // FitAddon.fit() would resize the emulator, which only ever takes the server's canonical size. The pane's size is
   // what this attachment asks for when it controls the terminal; changes after the first are debounced.

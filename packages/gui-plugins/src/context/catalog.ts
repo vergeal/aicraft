@@ -15,21 +15,20 @@ const location = (session: MountedSession) =>
  */
 export function syncCatalog(session: Accessor<MountedSession>, active: Accessor<boolean> = () => true) {
   // The same target while another session of the same directory is routed, so a session switch loads nothing.
-  const live = useMemo(() => {
-    const current = session()
-    return current.server.connected
-      ? {
-          data: current.server.data,
-          ref: location(current),
-        }
-      : undefined
-  }, [])
-  // The object the load keys on: a new one whenever the live ref or the routed directory changes.
-  const target = useMemo(() => {
-    if (!active()) return undefined
-    const current = live
-    return current && { ...current }
-  }, [live])
+  // 路由的会话、它的服务器连接与目录都会变；冻结首渲染会让目录根本没同步过。每次渲染读出当前会话的实时值，
+  // 由下面的 `useKeyed` 按目标身份决定是否真的重新加载。
+  const mounted = session()
+  const live = mounted.server.connected
+    ? {
+        data: mounted.server.data,
+        ref: location(mounted),
+      }
+    : undefined
+  // The object the load keys on: a new one whenever the server's data layer or the routed directory changes.
+  const target = useMemo(
+    () => (active() && live ? { ...live } : undefined),
+    [live?.data, mounted.directory, active()],
+  )
 
   // Loads again when the server reconnects or is replaced, and when another session's directory is routed.
   useKeyed(

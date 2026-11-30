@@ -123,7 +123,8 @@ function ReviewPanel(props: ReviewPanelProps) {
     return live.status === "active" ? live.value : undefined
   }
   const diffs = () => props.diffs
-  const searching = useMemo(() => props.state.filter().trim().length > 0, [])
+  // 搜索框一有输入就要切到筛选列表；冻结首渲染会让筛选永远不生效。
+  const searching = props.state.filter().trim().length > 0
 
   // A folder row opens in the change tree; searches and the preview list files only.
   const filteredFiles = useMemo(() => {
@@ -133,14 +134,14 @@ function ReviewPanel(props: ReviewPanelProps) {
       files.filter((file) => !isReviewFolder(file)),
       props.state.filter(),
     )
-  }, [searching])
+  }, [searching, props.diffs, props.state])
   const navigationFiles = useMemo(
     () => (searching ? filteredFiles : sortReviewPaths(filteredFiles.filter((file) => !isReviewFolder(file)))),
     [searching, filteredFiles],
   )
   const kinds = () => props.kinds
   // Changes-only trees omit "M" — every row is already a change; A/D stay visible.
-  const treeKinds = useMemo(() => new Map([...kinds()].filter(([, kind]) => kind !== "mix")), [])
+  const treeKinds = new Map([...kinds()].filter(([, kind]) => kind !== "mix"))
   const activeDiff = useMemo(() => {
     // A focused comment takes over the preview until the preview applies it and
     // clears the focus; the owner then persists the file as the active selection.
@@ -151,8 +152,11 @@ function ReviewPanel(props: ReviewPanelProps) {
     const files = navigationFiles
     if (active && files.includes(active)) return active
     return files[0]
-  }, [searching, navigationFiles])
-  const sourceActiveItem = useMemo(() => diffs().find((diff) => diff.file === activeDiff), [activeDiff])
+  }, [searching, navigationFiles, props.diffs, props.activeFile, props.focusedComment])
+  const sourceActiveItem = useMemo(
+    () => diffs().find((diff) => diff.file === activeDiff),
+    [activeDiff, props.diffs],
+  )
   const detailSource = useMemo(() => {
     const diff = sourceActiveItem
     const load = props.loadDiff

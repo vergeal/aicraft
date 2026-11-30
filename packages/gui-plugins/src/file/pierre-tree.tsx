@@ -186,15 +186,20 @@ export default function PierreFileTree(props: {
   const live = () => props.allowed === undefined
   const active = () => normalizeFileTreeV2Path(props.active ?? "")
   const expanded = (path: string) => file.tree.state(path)?.expanded ?? false
-  const allowedPaths = useMemo(() => (live() ? undefined : (props.allowed ?? [])), [])
+  // 搜索结果或其它过滤视图换了一批允许的路径时要跟着变；冻结首渲染会把树永远锁在第一批路径上。
+  const allowedPaths = useMemo(() => (live() ? undefined : (props.allowed ?? [])), [live(), props.allowed])
   const allowedModel = useMemo(() => {
     const paths = allowedPaths
     return paths ? buildAllowedTreeInput(paths) : undefined
   }, [allowedPaths])
-  const liveModel = useMemo(
-    () => (live() ? buildLiveTreeInput((path) => file.tree.list(path), expanded) : undefined),
-    [],
-  )
+  // 实时树按目录懒加载，条目随每个目录的同步结果到达。快照每次都是一批新数组，直接当依赖会让模型每渲染换身份、
+  // 下游 useKeyed 每渲染重跑；而冻结首渲染又会让空模型把树永远停在空。用树的事实指纹（路径与展开目录）作依赖：
+  // 内容没变就复用上一次的对象，内容变了才交出新的。
+  const liveSnapshot = live() ? buildLiveTreeInput((path) => file.tree.list(path), expanded) : undefined
+  const liveSignature = liveSnapshot
+    ? `${liveSnapshot.paths.join("\u0000")}|${liveSnapshot.expandedDirs.join("\u0000")}`
+    : ""
+  const liveModel = useMemo(() => liveSnapshot, [liveSignature])
   const [ready, setReady] = useState(false)
   const knownPaths = new Set<string>()
   const scrolled = {

@@ -144,8 +144,8 @@ function Field(props: { label: string; value: ReactNode }) {
 function PriceDetails(props: { breakdown: ReturnType<typeof flashCostBreakdown> | undefined; cost: string }) {
   const ctx = usePlugin()
   const i18n = useI18n()
-  const cny = useMemo(() => createCNY(i18n.locale()), [])
-  const number = useMemo(() => new Intl.NumberFormat(i18n.locale()), [])
+  const cny = useMemo(() => createCNY(i18n.locale()), [i18n.locale()])
+  const number = useMemo(() => new Intl.NumberFormat(i18n.locale()), [i18n.locale()])
   const priceRow = (
     label: string,
     line: {
@@ -230,6 +230,7 @@ function PriceDetails(props: { breakdown: ReturnType<typeof flashCostBreakdown> 
   )
 }
 function RawMessageContent(props: { message: SessionMessageInfo; onRendered: () => void }) {
+  // 原始转录随流式输出增长；冻结首渲染会把这条消息的内容停在第一次序列化的样子。
   const file = useMemo(() => {
     const contents = JSON.stringify(props.message, null, 2)
     return {
@@ -237,7 +238,7 @@ function RawMessageContent(props: { message: SessionMessageInfo; onRendered: () 
       contents,
       cacheKey: checksum(contents),
     }
-  }, [])
+  }, [props.message])
   return (
     <File
       mode="text"
@@ -352,7 +353,8 @@ export default function SessionContextTab(props: { session: MountedSession }) {
   const i18n = useI18n()
   const data = () => props.session.server.data
   syncCatalog(() => props.session)
-  const info = useMemo(() => (props.session.id ? data().session.get(props.session.id) : undefined), [])
+  // 会话信息（时间、撤销边界）随每次回复更新，读的是当前快照而不是首渲染的那份。
+  const info = props.session.id ? data().session.get(props.session.id) : undefined
 
   // The store holds only the pages the timeline has scrolled to, so every statistic below would describe
   // the tail of the session rather than the session: the cost, the message count, the prompt-history
@@ -386,20 +388,20 @@ export default function SessionContextTab(props: { session: MountedSession }) {
 
   /** Rows a panel number should use: the whole Session once the read lands, the loaded page before that. */
   const scope = useMemo(() => totals, [totals])
-  const messages = useMemo(() => {
+  const messages = (() => {
     const id = props.session.id
     if (!id) return emptyMessages
     return data().session.message.list(id)
-  }, [])
+  })()
 
   // The raw transcript lists every loaded message, one accordion item each. A collapsed `<details>` still renders its
   // subtree, so each cached session view kept a full copy of it while the reader never saw it.
   const [rawOpen, setRawOpen] = useState(false)
   const rawPage = 50
   const [rawShown, setRawShown] = useState(rawPage)
-  const formatter = useMemo(() => createSessionContextFormatter(i18n.locale()), [])
-  const cny = useMemo(() => createCNY(i18n.locale()), [])
-  const usd = useMemo(() => createUSD(i18n.locale()), [])
+  const formatter = useMemo(() => createSessionContextFormatter(i18n.locale()), [i18n.locale()])
+  const cny = useMemo(() => createCNY(i18n.locale()), [i18n.locale()])
+  const usd = useMemo(() => createUSD(i18n.locale()), [i18n.locale()])
   const sessionDuration = useMemo(() => {
     const current = info
     if (!current) return undefined
@@ -470,7 +472,7 @@ export default function SessionContextTab(props: { session: MountedSession }) {
     },
   )
   const callLayout = callColumnsAt(callWidth)
-  const callAmount = useMemo(() => createCostAmount(i18n.locale()), [])
+  const callAmount = useMemo(() => createCostAmount(i18n.locale()), [i18n.locale()])
 
   // Amounts carry no currency mark; the column header names it instead, so the same cell
   // reads correctly whether the row bills in USD from the provider or in the local estimate.
@@ -624,8 +626,9 @@ export default function SessionContextTab(props: { session: MountedSession }) {
     }
   }, [steps])
 
-  // A root session's spend includes its subagent sessions; a subagent's is its own.
-  const spend = useMemo(() => {
+  // A root session's spend includes its subagent sessions; a subagent's is its own. The figures live in the session
+  // store and grow with every reply, so they are read here rather than frozen at the first render.
+  const spend = (() => {
     const id = props.session.id
     if (!id) return
     const session = data().session.get(id)
@@ -646,18 +649,13 @@ export default function SessionContextTab(props: { session: MountedSession }) {
       currency: "CNY" as const,
       estimated: true,
     }
-  }, [])
-  const costText = useMemo(() => {
-    const value = spend
-    if (!value) return "—"
-    return value.currency === "USD" ? usd(value.amount) : cny(value.amount)
-  }, [spend, usd, cny])
-  const costSource = useMemo(() => {
-    const value = spend
-    if (!value) return ctx.t("stats.costUnpriced")
-    return ctx.t(value.estimated ? "stats.costEstimated" : "stats.costActual")
-  }, [spend])
-  const breakdown = useMemo(() => {
+  })()
+  // `spend` 每次渲染都是新对象，memo 在这里只会白算；直接求值。
+  const costText = spend ? (spend.currency === "USD" ? usd(spend.amount) : cny(spend.amount)) : "—"
+  const costSource = spend
+    ? ctx.t(spend.estimated ? "stats.costEstimated" : "stats.costActual")
+    : ctx.t("stats.costUnpriced")
+  const breakdown = (() => {
     const id = props.session.id
     if (!id) return
     const session = data().session.get(id)
@@ -667,7 +665,7 @@ export default function SessionContextTab(props: { session: MountedSession }) {
     return flashCostBreakdown(
       (family.length ? family : [id]).flatMap((member) => data().session.get(member)?.tokens ?? []),
     )
-  }, [])
+  })()
 
   // The Session's own size, not the loaded page's: these two numbers were the visible edge of reading
   // the transcript store, growing as the reader scrolled up.
@@ -692,7 +690,7 @@ export default function SessionContextTab(props: { session: MountedSession }) {
     if (!trimmed) return
     return trimmed
   }, [messages])
-  const parent = useMemo(() => {
+  const parent = (() => {
     const id = props.session.id
     if (!id) return
     const session = data().session.get(id)
@@ -701,8 +699,8 @@ export default function SessionContextTab(props: { session: MountedSession }) {
       id: session.parentID,
       title: data().session.get(session.parentID)?.title ?? session.parentID,
     }
-  }, [])
-  const children = useMemo(() => {
+  })()
+  const children = (() => {
     const id = props.session.id
     if (!id) return []
     const session = data().session.get(id)
@@ -722,13 +720,14 @@ export default function SessionContextTab(props: { session: MountedSession }) {
           },
         ]
       })
-  }, [])
-  const childrenSpend = useMemo(() => {
+  })()
+  // `children` 每次渲染都是新数组，memo 只会白算；直接求值。
+  const childrenSpend = (() => {
     const total = children.reduce((sum, child) => sum + child.cost, 0)
     if (total > 0) return usd(total)
     const tokens = children.flatMap((child) => data().session.get(child.id)?.tokens ?? [])
     return cny(flashCostCNY(tokens))
-  }, [children, usd, cny])
+  })()
   const openSession = (id: string) => {
     ctx.tabs.open(
       {

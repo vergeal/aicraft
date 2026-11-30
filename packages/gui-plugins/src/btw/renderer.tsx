@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { Suspense, lazy, useMemo, useEffect } from "react"
+import { Suspense, lazy, useEffect } from "react"
 import { Icon } from "@aicraft/ui/icon"
 import { Command, useKeyed, type PanelTab, type Plugin } from "@aicraft/aix/gui"
 import { BuiltinPanel, onIdle } from "@aicraft/aix/gui/builtin"
@@ -13,8 +13,9 @@ const setup: Plugin.Setup<typeof Btw> = (ctx) => {
   const layout = ctx.layout
   const sessions = ctx.sessions
   const btw = createBtw(ctx)
-  // Changes when a session mounts or unmounts, not on every switch between sessions.
-  const mounted = useMemo(() => !!sessions.current(), [])
+  // setup 只运行一次（宿主用 ref 守住首渲染），因此这里必须是访问器：Solid 里 `mounted` 是 `createMemo`，
+  // 读取才求值；写成常量会把"首个会话是否已挂载"固化，之后 `/btw` 就按那一次的答案永久开或永久关。
+  const mounted = () => !!sessions.current()
 
   // Tab objects per session, reused so strip updates and session switches do not rebuild a trigger.
   const tabs = new Map<string, Map<string, PanelTab>>()
@@ -43,7 +44,7 @@ const setup: Plugin.Setup<typeof Btw> = (ctx) => {
       },
       hidden: true,
       // Offered only while a session is open in a desktop-width window.
-      enabled: !layout.narrow() && mounted,
+      enabled: !layout.narrow() && mounted(),
       run: (input) => btw.ask(input),
     }),
   )

@@ -22,6 +22,10 @@ import {
   transitionSurface,
   type SurfaceEvent,
 } from "./surface-machine"
+/** 每次渲染都会重建这个集合，所以身份比较会让下面的同步每渲染重跑一遍。 */
+const sameStrings = (a: ReadonlySet<string>, b: ReadonlySet<string>) =>
+  a.size === b.size && [...a].every((value) => b.has(value))
+
 /**
  * The routed session's terminals. In the side region each terminal is its own strip tab and `tab` names the one to
  * show; the narrow-screen view has no strip, so it lists the terminals in its own tabs.
@@ -35,7 +39,8 @@ export default function TerminalPanel(props: {
   const plugin = usePlugin()
   const keybinds = plugin.keybinds
   const frame = usePanel()
-  const terminal = useMemo(() => props.model.load(props.session), [])
+  // `load` 会看住这台服务器并登记这个会话的终端；冻结首渲染会让会话/服务器换了之后仍显示旧的终端句柄。
+  const terminal = useMemo(() => props.model.load(props.session), [props.model, props.session])
   const opened = frame.visible
   const present = frame.present
   const mobile = () => frame.placement() === "mobile"
@@ -76,7 +81,8 @@ export default function TerminalPanel(props: {
     if (next.state !== previous) setSurfaceState(next.state)
     next.effects.forEach(() => void terminal.new())
   }
-  const newTerminalKeybind = useMemo(() => [...keybinds.keybind("terminal.new")], [])
+  // 键位是用户可改的注册结果，读当前值即可。
+  const newTerminalKeybind = [...keybinds.keybind("terminal.new")]
 
   // Focuses the shown terminal once the panel is visible and a focus request names it.
   useKeyed(
@@ -97,11 +103,12 @@ export default function TerminalPanel(props: {
   )
 
   // Terminals whose tabs the user moved to another pane render there, so this pane lets their screens go.
-  const elsewhere = useMemo(() => {
+  // 标签可以在面板之间拖动，冻结首渲染会让这里一直认为所有终端都还在本面板。
+  const elsewhere = (() => {
     if (mobile()) return new Set<string>()
     const open = frame.open()
     return new Set(plugin.layout.stored(props.session).filter((id) => !open.includes(id)))
-  }, [])
+  })()
 
   // Mounts the terminals the session shows, and their sockets, through the surface machine. The narrow-screen view also
   // creates the first terminal of a session it finds empty.
@@ -140,7 +147,7 @@ export default function TerminalPanel(props: {
         previous.mobile === next.mobile &&
         previous.active === next.active &&
         previous.terminals === next.terminals &&
-        previous.elsewhere === next.elsewhere,
+        sameStrings(previous.elsewhere, next.elsewhere),
     },
   )
   const surfaces = () => (

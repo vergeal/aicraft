@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { Suspense, lazy, useMemo, useEffect } from "react"
+import { Suspense, lazy, useEffect } from "react"
 import { turnMessages, turnSources } from "@aicraft/session-ui/sources"
 import { sourcesExperiment } from "@aicraft/session-ui/sources/experiment"
 import { SourcesTitle } from "@aicraft/session-ui/sources/title"
@@ -64,10 +64,8 @@ const setup: Plugin.Setup<typeof Sources> = (ctx) => {
               count: count(input.session, id),
             })
           },
-          label: (state) => {
-            const total = useMemo(() => count(state.session, id), [])
-            return <SourcesTitle count={total} />
-          },
+          // 标签内容在渲染函数里求值：hook 不能在这里调用，条数每次按当前会话与消息计。
+          label: (state) => <SourcesTitle count={count(state.session, id)} />,
         }
         cache.set(id, tab)
         return tab

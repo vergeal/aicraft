@@ -92,11 +92,12 @@ export default function ArtifactView(props: {
       ...next,
       content: props.content,
     })
-  const kind = useMemo(() => {
+  // 同一个查看器会换成另一份内容或另一个文件；kind 冻结在首渲染会让换文件后仍按旧类型渲染。
+  const kind = (() => {
     if (props.content.type === "binary" && !props.content.mimeType) return "binary"
     if (state().undecodable) return "binary"
     return artifactKind(props.path)
-  }, [])
+  })()
   const previewable = useMemo(() => {
     const value = kind
     return value !== "binary" && previewableKinds.includes(value)
@@ -106,7 +107,7 @@ export default function ArtifactView(props: {
       kind === "table"
         ? parseDelimited(props.content.content, props.path.toLowerCase().endsWith(".tsv") ? "\t" : ",")
         : undefined,
-    [kind],
+    [kind, props.content, props.path],
   )
   const meta = useMemo(() => {
     const parsed = table
@@ -124,7 +125,7 @@ export default function ArtifactView(props: {
       ...(info.details ?? []),
       formatBytes(locale.locale(), contentBytes(props.content)),
     ].filter((item): item is string => !!item)
-  }, [table])
+  }, [table, saved, props.content, locale.locale()])
 
   // A file that fails also drops the facts its viewer reported, such as a page count.
   const fail = (reason?: string) =>
@@ -143,10 +144,8 @@ export default function ArtifactView(props: {
   const size = () => formatBytes(locale.locale(), contentBytes(props.content))
 
   // A kind the file view does not render itself goes to the first plugin viewer that lists it.
-  const viewer = useMemo(() => {
-    const value = kind
-    return value === "binary" ? undefined : ctx.list(FileViewer).find((item) => item.kinds.includes(value))
-  }, [kind])
+  // 注册表在插件加载后才填满，读的是当前列表而不是首渲染的快照。
+  const viewer = kind === "binary" ? undefined : ctx.list(FileViewer).find((item) => item.kinds.includes(kind))
   const rendered = () =>
     kind === "markdown" ? (
       <div
@@ -679,10 +678,10 @@ function ArtifactMarkdown(props: { session: MountedSession; path: string; text: 
   const links = ctx.links
   const parent = useMarkdown()
   // getDirectory yields "/" for a root-level file, which would make relative links absolute.
-  const dir = useMemo(() => (props.path.includes("/") || props.path.includes("\\") ? getDirectory(props.path) : ""), [])
+  const dir = props.path.includes("/") || props.path.includes("\\") ? getDirectory(props.path) : ""
   // Absolute references bypass the file's directory; relative ones resolve against it.
   const resolve = (href: string) => (/^([a-z]:)?\//i.test(href) ? href : (resolveArtifactPath(dir, href) ?? href))
-  const split = useMemo(() => splitFrontmatter(props.text), [])
+  const split = useMemo(() => splitFrontmatter(props.text), [props.text])
   return (
     <MarkdownProvider
       readImage={(src, signal) => parent?.readImage?.(resolve(src), signal) ?? Promise.resolve(undefined)}
@@ -979,13 +978,14 @@ function ArtifactViewer(props: {
   onError: (reason?: string) => void
 }) {
   // Checked together, so the check only ever reads bytes freshly decoded, never ones the viewer has moved away.
+  // 内容重载后是新对象；冻结首渲染会让查看器永远拿着上一次的字节。
   const decoded = useMemo(() => {
     const bytes = bytesFromContent(props.content)
     return {
       bytes,
       problem: props.viewer.problem?.(bytes),
     }
-  }, [])
+  }, [props.content, props.viewer])
   return !decoded.problem ? (
     <ErrorBoundary
       fallback={() => {

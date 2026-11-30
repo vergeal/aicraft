@@ -111,12 +111,14 @@ export function createReviewModel(input: {
 
   // The routed session's review state. Desktop loads it asynchronously; until it has, its defaults are not the
   // session's choice, so nothing shows them or requests their diff, and changes wait to apply over the stored state.
-  const saved = useMemo(() => ctx.stores.session(view()), [])
+  // 换路由的会话时 store 必须跟着换，冻结首渲染会把这次会话的审阅写回上一个会话的存储。
+  const saved = useMemo(() => ctx.stores.session(view()), [view()])
   const stored = () => saved.value
   const update: ReturnType<typeof ctx.stores.session>["update"] = (mutation) => saved.update(mutation)
 
   // A memo, so the store a session switch reopens does not recompute the diffs, kinds and tree rows it feeds.
-  const selectedFile = useMemo(() => stored()?.file, [])
+  // 只随会话的 store 变化重算，store 内部的值变化不重算。
+  const selectedFile = useMemo(() => stored()?.file, [saved])
 
   // After a session switch the review renders a frame later, so the switch paints first.
   useKeyed(
@@ -179,10 +181,7 @@ export function createReviewModel(input: {
       ] as const,
     [vcs],
   )
-  const wantsReview = useMemo(() => {
-    const demand = input.demand
-    return demand.tree + demand.files + demand.panel > 0
-  }, [])
+  const wantsReview = input.demand.tree + input.demand.files + input.demand.panel > 0
   const turnKey = () => [ctx.id, view().server.id, "session-turn", view().id] as const
   const diffContext = useMemo((): ReviewDiffContext => {
     const project = view().project

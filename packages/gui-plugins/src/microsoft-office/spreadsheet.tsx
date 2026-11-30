@@ -417,7 +417,11 @@ function SpreadsheetGrid(props: {
       height: headerHeight + Math.min(limit ? limit.y + view.frozenHeight : Infinity, height + view.height),
     }
   }
-  const selected = useMemo(() => coverMerges(normalizeRange(state.selection), props.layout.merges), [])
+  // 选区随键盘移动，合并区域来自布局；二者都不能冻结在首渲染。
+  const selected = useMemo(
+    () => coverMerges(normalizeRange(state.selection), props.layout.merges),
+    [state.selection, props.layout.merges],
+  )
   const paint = () => {
     if (!scroller || !canvas) return
     const context = canvas.getContext("2d")
@@ -699,6 +703,7 @@ function SpreadsheetGrid(props: {
   )
 
   // The block of cells around the active cell that the screen reader grid holds, which moves a step at a time.
+  // 屏幕阅读器要跟着活动单元格走；这个块又是查询键，身份稳定才不会被当成新目标反复请求。
   const block = useMemo(() => {
     const focus = state.selection.focus
     const top = Math.max(0, (Math.floor(focus.row / readerBlock.rows) - 1) * readerBlock.rows)
@@ -709,7 +714,7 @@ function SpreadsheetGrid(props: {
       bottom: Math.min(lastCell.row, top + readerBlock.rows * 3 - 1),
       right: Math.min(lastCell.col, left + readerBlock.cols * 3 - 1),
     }
-  }, [])
+  }, [state.selection.focus.row, state.selection.focus.col])
   const reading = useLatest(
     () => block,
     (range, signal) =>
@@ -731,7 +736,8 @@ function SpreadsheetGrid(props: {
   )
 
   // The block's cells as they show, for screen readers, without the hidden rows and columns.
-  const readable = useMemo(() => {
+  // 读到的单元格是异步结果，冻结首渲染会让屏幕阅读器永远拿到空网格。
+  const readable = (() => {
     const read = reading.latest
     if (!read)
       return {
@@ -761,7 +767,7 @@ function SpreadsheetGrid(props: {
           })),
         })),
     }
-  }, [])
+  })()
   const cellID = (cell: CellAddr) => `${id}-${cell.row}-${cell.col}`
 
   // The cell keyboard moves reach, which screen readers announce: the active cell, or the far corner of a selection the

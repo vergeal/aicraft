@@ -255,7 +255,8 @@ export default function ContextAssembly(props: { session: MountedSession }) {
   // the read on that row makes the panel follow it instead of showing the pre-compaction snapshot until
   // the reader presses refresh. A manual advance also rebakes, but it writes only lineage and no
   // message, so there is nothing here to key on; that case still needs the refresh button.
-  const rebaked = useMemo(() => {
+  // 这是个查询键标记，必须在每次完成压缩时变化才会触发重读；冻结首渲染会让面板永远停在压缩前的快照。
+  const rebaked = (() => {
     const id = props.session.id
     if (!id) return undefined
     const last = props.session.server.data.session.message.list(id).findLast((message) => message.type === "compaction")
@@ -263,7 +264,7 @@ export default function ContextAssembly(props: { session: MountedSession }) {
     // The status is part of the marker, not just the id: a compaction keeps its row from queued to
     // completed, so the id alone would not fire when the baseline is actually rebaked.
     return last === undefined ? undefined : `${last.id}:${last.status}`
-  }, [])
+  })()
 
   // The panel is read-only, so a failed or missing read leaves the section empty instead of failing the tab.
   const sessionID = props.session.id
@@ -304,6 +305,8 @@ export default function ContextAssembly(props: { session: MountedSession }) {
   // The store only holds the newest page (20 rows, or 40 under a wider preset), while a replay window
   // after a compaction is routinely larger. Reading the window from the endpoint's `history` keeps a
   // long session's L3 complete; the store is only a live tail layered on top of it.
+  // 消息与端点结果都在渲染后到达；冻结首渲染会让 L3 永远空着。但它要按消息页与端点结果重算，
+  // 所以用真实依赖 memo，而不是每次渲染都重建一份被下游当作新值的新数组。
   const liveTurns = useMemo(() => {
     const id = props.session.id
     if (!id) return []
@@ -379,7 +382,9 @@ export default function ContextAssembly(props: { session: MountedSession }) {
       current.messages.push(entry)
       return groups
     }, [])
-  }, [])
+    // `rebaked` 是消息变化的指纹（每次完成的压缩都会换一个值），`inspection.data` 是端点结果：
+    // 二者之一变化就该重算，而不是把首渲染那一份交给下游当作新值。
+  }, [props.session.id, rebaked, inspection.data])
 
   /**
    * The newest live turn is the one still being built, so it is L7 — this turn's input, which at the

@@ -183,9 +183,10 @@ export function useOpenInApp(input: { session: MountedSession; path: string; req
   const ctx = usePlugin()
   const desktop = ctx.desktop
   const shared = useShared()
-  const os = () => desktop?.os ?? "linux"
-  const apps = useMemo(() => openAppsForOS(os()), [])
-  const fileManager = useMemo(() => fileManagerApp(os()), [])
+  const platform = desktop?.os ?? "linux"
+  // 只随平台变化：换平台（例如远程服务器改成别的 OS）时才需要重算这两份固定列表。
+  const apps = useMemo(() => openAppsForOS(platform), [platform])
+  const fileManager = useMemo(() => fileManagerApp(platform), [platform])
   const checkAppExists = (app: string) => {
     const cached = shared.installed.get(app)
     if (cached) return cached

@@ -350,13 +350,14 @@ function FeaturePage(props: {
   // knobs fixes a store's presets when it's made, so a new store is made whenever the rows, the mode or the replays
   // change.
   const back = props.back
+  // 换到另一个特性页时 rows 必须跟着换；冻结首渲染会把第一个特性页的旋钮一直显示在这里。
   const rows = useMemo(() => {
     return {
       feature: props.feature,
       mode: props.feature.modes.find((item) => item.value),
       controls: featureControls(props.feature),
     }
-  }, [])
+  }, [props.feature])
   return (
     <div className="pb-3">
       {back && (

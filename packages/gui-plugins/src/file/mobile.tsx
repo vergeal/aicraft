@@ -15,7 +15,8 @@ export default function SessionMobileFiles(props: { session: MountedSession; scr
   const shared = useShared()
   const panel = usePanel()
   const file = props.screen.file
-  const opened = useMemo(() => panel.open().filter(isFileTab), [])
+  // 打开的文件标签随时增删，冻结首渲染会让移动端的标签条停在第一次的列表上。
+  const opened = panel.open().filter(isFileTab)
   // The selected side tab when it is a file tab. A gone selection falls back to the first file tab.
   const activeFileTab = useMemo(() => opened.find((id) => shared.active(props.session, id)), [opened])
   const browsing = () => shared.filter.browsing(props.session.key) || !activeFileTab

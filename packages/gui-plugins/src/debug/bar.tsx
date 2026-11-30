@@ -123,6 +123,7 @@ export default function DebugBar(props: {
   const desktop = ctx.desktop
   const sessions = ctx.sessions
   const [focus, setFocus] = useState(false)
+  // 调试栏跟随当前路由的会话与它的数据层；冻结首渲染会让统计永远停在一个会话上，甚至停在还没有会话的时候。
   const target = useMemo(() => {
     const session = sessions.current()
     if (!session?.id) return
@@ -131,7 +132,7 @@ export default function DebugBar(props: {
       data: session.server.data,
       id: session.id,
     }
-  }, [])
+  }, [sessions.current()?.key, sessions.current()?.server.data])
 
   // The numbers on the TUI's latest assistant footer, which follows a step that ended the turn, failed, or is retrying.
   const turn = useMemo(() => {

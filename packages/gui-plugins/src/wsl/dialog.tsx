@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react"
+import { useState } from "react"
 import { produce } from "immer"
 import { useDialog } from "@aicraft/ui/context/dialog"
 import { Button } from "@aicraft/ui/button"
@@ -236,7 +236,8 @@ function useWslAddServerController(props: DialogWslServerProps) {
     catalogTarget: null,
     adding: false,
   }))
-  const current = useMemo(() => (props.api ? props.state : unavailable(language.t("error.unavailable"))), [])
+  // main 的状态每次推送都是新对象，本地 store 也随每次输入变化；二者都必须反映到界面上，不能冻结首渲染。
+  const current = props.api ? props.state : unavailable(language.t("error.unavailable"))
   const viewModel = (probingAddable: boolean) =>
     addServerViewModel({
       state: current,
@@ -247,7 +248,7 @@ function useWslAddServerController(props: DialogWslServerProps) {
       adding: store.adding,
       probingAddable,
     })
-  const baseModel = useMemo(() => viewModel(false), [])
+  const baseModel = viewModel(false)
   const probes = useWslAddServerProbes({
     state: () => current,
     api,
@@ -258,7 +259,7 @@ function useWslAddServerController(props: DialogWslServerProps) {
     addableInstalledDistros: () => baseModel.addableInstalledDistros,
     onError: (error) => requestError(language, error),
   })
-  const model = useMemo(() => viewModel(probes.probingAddable()), [])
+  const model = viewModel(probes.probingAddable())
   const openCatalog = () => {
     const first = model.installableDistros[0]
     setStore((store) =>

@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 import { createPortal } from "react-dom"
 import { ComponentProps, ReactNode, useMemo } from "react"
+import type { SessionMessageInfo } from "@aicraft/client/promise"
 import { ProgressCircle } from "@aicraft/ui/progress-circle"
 import { Button } from "@aicraft/ui/button"
 import { Menu } from "@aicraft/ui/menu"
@@ -10,6 +11,8 @@ import { lastAssistantWithUsage } from "@aicraft/client/solid"
 import { usePlugin, type MountedSession } from "@aicraft/aix/gui"
 import { catalogModel, syncCatalog } from "./catalog"
 import { createCNY, flashCostBreakdown } from "./cost"
+/** 没有会话时的稳定空表，免得下游 memo 每渲染都当作新输入重算。 */
+const noMessages: SessionMessageInfo[] = []
 export function SessionContextUsage(props: {
   session: MountedSession
   /** False while the session's view is detached; it loads nothing until selected again. */
@@ -26,16 +29,11 @@ export function SessionContextUsage(props: {
     () => props.session,
     () => props.active !== false,
   )
-  const variant = useMemo(() => props.variant ?? "button", [])
-  const messages = useMemo(
-    () => (props.session.id ? props.session.server.data.session.message.list(props.session.id) : []),
-    [],
-  )
-  const cny = useMemo(() => createCNY(i18n.locale()), [])
-  const info = useMemo(
-    () => (props.session.id ? props.session.server.data.session.get(props.session.id) : undefined),
-    [],
-  )
+  // 这些值全部来自会话 store 与 props：消息和会话随流式输出更新，variant 由调用方决定，都不能冻结首渲染。
+  const variant = props.variant ?? "button"
+  const messages = props.session.id ? props.session.server.data.session.message.list(props.session.id) : noMessages
+  const cny = useMemo(() => createCNY(i18n.locale()), [i18n.locale()])
+  const info = props.session.id ? props.session.server.data.session.get(props.session.id) : undefined
 
   // Same step as the TUI: after the last completed compaction and before an undo boundary.
   const context = useMemo(() => {
@@ -59,11 +57,11 @@ export function SessionContextUsage(props: {
       })
         .format(context?.total ?? 0)
         .toLocaleLowerCase(i18n.locale()),
-    [context],
+    [context, i18n.locale()],
   )
 
   // Priced at Flash rates for every model. A root session's cost includes its subagent sessions, as in the TUI.
-  const spend = useMemo(() => {
+  const spend = (() => {
     const id = props.session.id
     if (!id) return
     const session = props.session.server.data.session.get(id)
@@ -73,7 +71,7 @@ export function SessionContextUsage(props: {
     return flashCostBreakdown(
       (family.length ? family : [id]).flatMap((member) => props.session.server.data.session.get(member)?.tokens ?? []),
     )
-  }, [])
+  })()
   const spent = useMemo(() => spend?.total ?? 0, [spend])
   const cost = useMemo(() => cny(spent), [cny, spent])
 

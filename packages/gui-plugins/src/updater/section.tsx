@@ -1,5 +1,4 @@
 /** @jsxImportSource react */
-import { useMemo } from "react"
 import { usePlugin } from "@aicraft/aix/gui"
 import { updaterAction } from "./action"
 import type { UpdaterState } from "@aicraft/aix/gui/updater"
@@ -8,7 +7,8 @@ export default function UpdatesSection(props: { state: () => UpdaterState | unde
   const ctx = usePlugin<typeof definition>()
   const ui = ctx.ui
   const releaseNotes = ctx.stores.releaseNotes
-  const action = useMemo(() => updaterAction(props.state()), [])
+  // 更新状态由 main 推送，缺一步的操作按钮要跟着变；冻结首渲染会让这排按钮停在第一次的状态。
+  const action = updaterAction(props.state())
   return (
     <ui.SettingsSection title={ctx.t("section.title")}>
       <ui.SettingsRow

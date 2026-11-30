@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { Menu } from "@aicraft/ui/menu"
-import { Suspense, lazy, useMemo, useEffect } from "react"
+import { Suspense, lazy, useEffect } from "react"
 import { Icon } from "@aicraft/ui/icon"
 import {
   Command,
@@ -47,11 +47,12 @@ const setup: Plugin.Setup<typeof Terminal> = (ctx) => {
     }
   }
 
-  // Servers without persistent terminals get no terminal commands, like the TUI.
-  const enabled = useMemo(() => {
+  // Servers without persistent terminals get no terminal commands, like the TUI. 命令总在渲染时读当前状态，
+  // 冻结首渲染会让终端命令在会话或服务器变化后一直用第一次的判断结果。
+  const enabled = () => {
     const session = sessions.current()
     return !!session && model.available(session.server)
-  }, [])
+  }
 
   // Opens a terminal's tab in the session's side panel and focuses it.
   const show = (session: MountedSession, terminal: TerminalSession, id: string) => {
@@ -111,7 +112,7 @@ const setup: Plugin.Setup<typeof Terminal> = (ctx) => {
         after: "open",
       },
       editable: true,
-      enabled: enabled,
+      enabled: enabled(),
       run() {
         const target = current()
         if (!target) return
@@ -138,7 +139,7 @@ const setup: Plugin.Setup<typeof Terminal> = (ctx) => {
       section: "terminal",
       bind: "ctrl+alt+t",
       editable: true,
-      enabled: enabled,
+      enabled: enabled(),
       run() {
         const target = current()
         if (target) create(target.session, target.terminal)
@@ -156,7 +157,7 @@ const setup: Plugin.Setup<typeof Terminal> = (ctx) => {
       follows: "tab.close",
       hidden: true,
       scope: '[data-component="terminal"]',
-      enabled: enabled,
+      enabled: enabled(),
       run() {
         const target = current()
         const id = target?.terminal.active()
@@ -165,7 +166,7 @@ const setup: Plugin.Setup<typeof Terminal> = (ctx) => {
     }),
   )
   ctx.add(MenuItem, (): MenuItem | undefined => {
-    if (!enabled) return
+    if (!enabled()) return
     return {
       menu: "session.panel",
       id: "new",

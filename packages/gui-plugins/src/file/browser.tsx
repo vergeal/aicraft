@@ -83,12 +83,13 @@ export function SessionFileBrowserTab(props: {
     return values[0]
   }, [files])
   const loading = useMemo(() => query.length > 0 && search.isPending, [query])
-  const title = useMemo(() => {
+  // 项目名来自本地覆盖与目录，切换项目或改名后标题要跟着变。
+  const title = (() => {
     const project = props.session.listedProject ?? {
       worktree: file.root,
     }
     return project.name || getFilename(project.worktree) || project.worktree
-  }, [])
+  })()
   const optionID = (path: string) => `${resultsID}-option-${files.indexOf(path)}`
 
   // Moves keyboard focus to this view's own filter input once "Open file" asks this view for it and the input is
@@ -235,49 +236,33 @@ function SessionFileViews(props: {
 }) {
   const ctx = usePlugin()
   const panel = usePanel()
-  const scope = useMemo(
-    () => ({
-      session: props.session.key,
-      root: props.screen.file.root,
-      screen: props.screen,
-    }),
-    [],
-  )
+  // 打开的标签来自面板的实时列表，session 与目录也可能随路由切换；这些都不能冻结在首渲染，也不能在条件分支里调 hook。
+  const offices = panel.open().filter((id) => {
+    if (!isFileTab(id)) return false
+    const kind = artifactKind(fileTabPath(props.screen.file, id))
+    return kind === "document" || kind === "spreadsheet" || kind === "presentation"
+  })
+  const selected = () => (props.placeholder ? undefined : props.id)
+  const otherID = (() => {
+    const id = selected()
+    return id && !offices.includes(id) ? id : undefined
+  })()
   return (
-    scope &&
-    (() => {
-      const offices = useMemo(
-        () =>
-          panel.open().filter((id) => {
-            if (!isFileTab(id)) return false
-            const kind = artifactKind(fileTabPath(scope.screen.file, id))
-            return kind === "document" || kind === "spreadsheet" || kind === "presentation"
-          }),
-        [scope],
-      )
-      const selected = () => (props.placeholder ? undefined : props.id)
-      const otherID = (() => {
-        const id = selected()
-        return id && !offices.includes(id) ? id : undefined
-      })()
-      return (
-        <div className="relative min-h-0 flex-1">
-          {props.placeholder && (
-            <SessionFilePanelV2Empty>
-              <div className="flex flex-col items-center gap-2 text-center text-text-weak">
-                <Icon name="file-tree" size="large" className="mb-2" />
-                <div className="text-[15px] font-medium leading-[13px] text-text-strong">{ctx.t("command.open")}</div>
-                <div className="h-5 text-13-regular leading-5">{ctx.t("selectToOpen")}</div>
-              </div>
-            </SessionFilePanelV2Empty>
-          )}
-          {otherID && <SessionFileView session={props.session} screen={props.screen} id={otherID} />}
-          {offices.map((id) => (
-            <OfficeViewer key={id} id={id} session={props.session} screen={props.screen} active={selected() === id} />
-          ))}
-        </div>
-      )
-    })()
+    <div className="relative min-h-0 flex-1">
+      {props.placeholder && (
+        <SessionFilePanelV2Empty>
+          <div className="flex flex-col items-center gap-2 text-center text-text-weak">
+            <Icon name="file-tree" size="large" className="mb-2" />
+            <div className="text-[15px] font-medium leading-[13px] text-text-strong">{ctx.t("command.open")}</div>
+            <div className="h-5 text-13-regular leading-5">{ctx.t("selectToOpen")}</div>
+          </div>
+        </SessionFilePanelV2Empty>
+      )}
+      {otherID && <SessionFileView session={props.session} screen={props.screen} id={otherID} />}
+      {offices.map((id) => (
+        <OfficeViewer key={id} id={id} session={props.session} screen={props.screen} active={selected() === id} />
+      ))}
+    </div>
   )
 }
 

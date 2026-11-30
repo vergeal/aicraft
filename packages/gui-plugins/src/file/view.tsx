@@ -192,7 +192,8 @@ export function SessionFileView(props: { session: MountedSession; screen: Sessio
       state.find = handle
     },
   }
-  const path = useMemo(() => fileTabPath(file, props.id), [])
+  // 同一个视图会换成另一个文件的 id，路径必须跟着 props.id 走。
+  const path = useMemo(() => fileTabPath(file, props.id), [file, props.id])
   const current = useMemo(() => {
     const p = path
     if (!p) return

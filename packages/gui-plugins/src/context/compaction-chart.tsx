@@ -49,12 +49,13 @@ export function CompactionChart(props: {
   )
 
   // The same model resolution as the occupancy bar: the catalog entry of the last reported model.
-  const limit = useMemo(() => {
+  // 最后一条带用量消息的模型决定上限，它随每次回复更换；冻结首渲染会让曲线一直按第一次的模型刻度画。
+  const limit = (() => {
     const list = props.session.server.data.session.message.list(props.session.id)
     const boundary = props.session.server.data.session.get(props.session.id)?.revert?.messageID
     const last = lastAssistantWithUsage(list, boundary)
     return last ? catalogModel(props.session, last.model)?.model?.limit.context : undefined
-  }, [])
+  })()
   const geometry = useMemo(() => {
     const values = props.points
     const last = values.length - 1

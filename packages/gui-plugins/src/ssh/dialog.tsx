@@ -35,7 +35,8 @@ export function DialogSsh(props: {
     starts: 0,
     complete: false,
   }))
-  const item = useMemo(() => ssh.item(id), [])
+  // 连接过程（阶段、错误、提示）都写在这个条目上；冻结首渲染会让对话框永远停在"连接中"。
+  const item = ssh.item(id)
   const error = useMemo(() => {
     if (ssh.error(id)) return plugin.t("common.requestFailed")
     const error = item?.error

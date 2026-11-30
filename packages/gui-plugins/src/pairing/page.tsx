@@ -3,7 +3,7 @@ import { Button } from "@aicraft/ui/button"
 import { Dialog, DialogBody, DialogHeader, DialogTitleGroup } from "@aicraft/ui/dialog"
 import { Loader } from "@aicraft/ui/loader"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { useMemo, useEffect, useState } from "react"
+import { useEffect, useState } from "react"
 import { Accessor } from "@aicraft/ui/react"
 import { renderSVG } from "@aicraft/util/qr"
 import { usePlugin, type Live, type IpcClient } from "@aicraft/aix/gui"
@@ -268,10 +268,11 @@ function DialogPairing(props: {
     // The clock can lag a fresh code by up to a second; a negative age would show one second too many.
     return Math.max(0, code.data.expiresIn - Math.floor(Math.max(0, now - code.dataUpdatedAt) / 1000))
   }
-  const url = useMemo(() => {
+  // Both queries answer after the first render; a frozen value would leave the page without a link or a code for good.
+  const url = (() => {
     if (!code.isSuccess || !tunnel.isSuccess) return
     return new URL(`/auth/connect/${code.data.code}`, tunnel.data).href
-  }, [])
+  })()
 
   // A tunnel error from before a retry stays on the disabled query, so it counts only once setup is ready again.
   const failed = () => props.setup() === "failed" || (props.setup() === "ready" && tunnel.isError)
@@ -308,7 +309,7 @@ function DialogPairing(props: {
 
   // The QR code carries the remote address as `aicraft pair --remote` prints it, {"code","urls"} JSON, which the
   // app's scanner reads.
-  const qr = useMemo(() => {
+  const qr = (() => {
     if (!code.isSuccess || !tunnel.isSuccess) return
     return renderSVG(
       JSON.stringify({
@@ -321,7 +322,7 @@ function DialogPairing(props: {
         whiteColor: "transparent",
       },
     )
-  }, [])
+  })()
 
   // The QR code's frame, which also holds the setup progress and its failure, so the dialog keeps its size.
   // It spans the dialog's content width, inset as the header is, and shrinks only to fit a short window.

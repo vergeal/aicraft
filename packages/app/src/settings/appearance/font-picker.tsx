@@ -3,12 +3,12 @@ import type * as React from "react";
 import { createPortal } from "react-dom";
 import { useEffect, useMemo, useState, useRef } from "react";
 import { Component } from "@aicraft/ui/react";
-import { createStore } from "@aicraft/ui/state";
 import { SelectionIndicator } from "@aicraft/ui/selection-indicator";
 import { MenuScroll } from "@aicraft/ui/menu-scroll";
 import { useLanguage } from "@/runtime/i18n/language";
 import { usePlatform } from "@/runtime/platform/platform";
 import { isMonospace, quoteFamily, systemFontFamilies, type FontOption } from "@/runtime/platform/fonts";
+import { useStoreState } from "@/runtime/persistence/set-store";
 let pickers = 0;
 
 /** One shared query: three pickers open in the same settings page, and the API answers once per permission. */
@@ -36,7 +36,7 @@ export const FontPicker: Component<{
 
   // SAFETY: the panel anchors one vertical edge at a time; place() writes a number to `top` or to `bottom` and
   // resets the other to undefined.
-  const [state, setState] = createStore({
+  const [state, setState] = useStoreState({
     open: false,
     query: "",
     active: 0,

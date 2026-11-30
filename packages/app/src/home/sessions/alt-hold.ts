@@ -1,7 +1,7 @@
 import { useEventListener } from "@aicraft/ui/react";
-import { createStore } from "@aicraft/ui/state";
+import { useStoreState } from "@/runtime/persistence/set-store";
 export function createAltHold(enabled: boolean, onPress: () => void) {
-  const [state, setState] = createStore({
+  const [state, setState] = useStoreState({
     active: false
   });
   if (!enabled) return () => false;

@@ -1,15 +1,15 @@
 /** @jsxImportSource react */
 import { useEffect, useState } from "react";
 import { Accessor } from "@aicraft/ui/react";
-import { createStore } from "@aicraft/ui/state";
 import type { HomeSessionGroup } from "./sessions/controller";
+import { useStoreState } from "@/runtime/persistence/set-store";
 const HOME_SESSION_HEADER_STICKY_TOP = 12;
 const HOME_SESSION_HEADER_TEXT_HEIGHT = 16;
 const HOME_SESSION_HEADER_FADE_DISTANCE = 16;
 export function createHomeScrollController(groups: Accessor<HomeSessionGroup[]>) {
   const [thumbTrack, setThumbTrack] = useState<HTMLDivElement>(undefined);
   const [hoverTarget, setHoverTarget] = useState<HTMLElement>(undefined);
-  const [state, setState] = createStore({
+  const [state, setState] = useStoreState({
     titleOpacity: {} as Partial<Record<HomeSessionGroup["id"], number>>
   });
   const headerRefs = new Map<HomeSessionGroup["id"], HTMLDivElement>();

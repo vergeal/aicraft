@@ -6,10 +6,10 @@ import { IconButton } from "@aicraft/ui/icon-button";
 import { Menu } from "@aicraft/ui/menu";
 import { TextInput } from "@aicraft/ui/text-input";
 import { Tooltip } from "@aicraft/ui/tooltip";
-import { createStore } from "@aicraft/ui/state";
 import { useLanguage } from "@/runtime/i18n/language";
 import { AccountNameInput } from "./account-name";
 import type { ProviderAccount } from "./accounts";
+import { useStoreState } from "@/runtime/persistence/set-store";
 /** `sk-…abcd`: enough to tell two accounts apart without putting the secret on screen. */
 export function maskSecret(value: string) {
   if (value.length <= 8) return "•".repeat(Math.max(value.length, 4));
@@ -46,7 +46,7 @@ export function ProviderAccountList(props: {
   }) => Promise<boolean>;
 }) {
   const language = useLanguage();
-  const [state, setState] = createStore<{
+  const [state, setState] = useStoreState<{
     renaming?: string;
     confirming?: string;
     revealed: Record<string, boolean>;

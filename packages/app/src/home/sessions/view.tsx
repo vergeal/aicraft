@@ -3,7 +3,6 @@ import { createPortal } from "react-dom";
 import { clsx } from "clsx";
 import type { SessionInfo } from "@aicraft/client/promise";
 import { MouseEvent, useEffect, useMemo, useState } from "react";
-import { createStore } from "@aicraft/ui/state";
 import type { SetStoreFunction } from "@/runtime/persistence/set-store";
 import { InlineInput } from "@aicraft/ui/inline-input";
 import { Loader } from "@aicraft/ui/loader";
@@ -30,6 +29,7 @@ import { shouldOpenSessionInBackground } from "./open";
 import type { HomeSessionsState } from "./machine";
 import { createAltHold } from "./alt-hold";
 import { HomeSessionStatusController, homeSessionSearchKey, type HomeSessionGroup, type HomeSessionRecord, type OpenSessionOptions } from "./controller";
+import { useStoreState } from "@/runtime/persistence/set-store";
 const SHOW_HOME_SESSION_ARCHIVE = true;
 const HOME_SECTION_LABEL = "text-[11px] leading-4 font-semibold uppercase tracking-[0.05em] text-v2-text-text-faint";
 const HOME_SESSION_SEARCH_RESULTS_ID = "home-session-search-results";
@@ -122,7 +122,7 @@ type HomeSessionRowUI = {
   } | undefined;
 };
 export function HomeSessionsView(props: HomeSessionsViewProps) {
-  const [rowUI, setRowUI] = createStore<HomeSessionRowUI>({
+  const [rowUI, setRowUI] = useStoreState<HomeSessionRowUI>({
     menu: undefined,
     editor: undefined
   });

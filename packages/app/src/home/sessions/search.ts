@@ -6,17 +6,17 @@ import { useServers } from "@/runtime/server/registry";
 import { displayName } from "@aicraft/ui/project-avatar";
 import { sessionLabel } from "@/session/title";
 import { useEffect, useMemo } from "react";
-import { createStore } from "@aicraft/ui/state";
 import type { HomeController } from "../model";
 import { homeSessionSearchKey, type HomeSessionRecord, type HomeSessionsController } from "./controller";
 import { looksLikeSessionID } from "@/session/search";
+import { useStoreState } from "@/runtime/persistence/set-store";
 type HomeSessionSearchSource = Pick<HomeSessionsController, "data" | "session">;
 export function createHomeSessionSearchController(home: HomeController, sessions: HomeSessionSearchSource) {
   const command = useCommand();
   const language = useLanguage();
   const layout = useLayout();
   const servers = useServers();
-  const [state, setState] = createStore<{
+  const [state, setState] = useStoreState<{
     value: string;
     focused: boolean;
     highlighted: string;

@@ -14,7 +14,6 @@ import { useDialog } from "@aicraft/ui/context/dialog";
 import { getFilename } from "@aicraft/util/path";
 import { useEffect, useMemo, useRef } from "react";
 import { useResource } from "@aicraft/ui/use-resource";
-import { createStore } from "@aicraft/ui/state";
 import { useServer } from "@/runtime/server/current";
 import { inferHomeDirectory } from "@/runtime/server/global-sync/bootstrap";
 import { useLanguage } from "@/runtime/i18n/language";
@@ -22,6 +21,7 @@ import { ServerConnection, serverName, useServers } from "@/runtime/server/regis
 import { pathKey } from "@/workspaces/path-key";
 import type { LocationRef } from "@aicraft/client/promise";
 import { absoluteTreePath, activeTreeNavigation, canonicalPickerPath, nextSuggestionIndex, pickerFileSearchQuery, pickerAbsoluteInput, pickerMode, cleanPickerInput, createPriorityTaskQueue, createDirectorySearch, currentPickerSuggestions, displayPickerPath, shortenPickerRecentPath, pickerParent, pickerRoot, listPickerDirectory, pickerRelativePath, pickerAbsolutePath } from "./domain";
+import { useStoreState } from "@/runtime/persistence/set-store";
 const TREE_SPRITE_SHEET = `<svg xmlns="http://www.w3.org/2000/svg" data-icon-sprite aria-hidden="true" width="0" height="0" style="display:none"><symbol id="picker-chevron-down" viewBox="0 0 14 14"><path d="M4 5.5L7 8.5L10 5.5" fill="none" stroke="currentColor"/></symbol></svg>`;
 const FOLDER_CLOSED_MASK = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14' fill='none'%3E%3Cpath d='M1.1667 1.75V11.6667H12.8334V3.5H7.58337L5.83337 1.75H1.1667Z' stroke='black' stroke-miterlimit='10' stroke-linecap='square'/%3E%3C/svg%3E")`;
 const FOLDER_OPEN_MASK = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14' fill='none'%3E%3Cpath opacity='0.3' d='M5.64738 1.70126H1.31254V11.9099H2.86062L4.12109 6.85385H12.6867V3.64608H7.29826L5.90031 1.99948L5.80973 1.89266L5.78666 1.86532L5.78068 1.85848L5.77897 1.85592L5.64738 1.70126Z' fill='black'/%3E%3Cpath d='M3.88891 11.4722H3.30558C2.44613 11.4722 1.75002 11.4722 1.75002 11.4722V3.69444C1.75002 2.835 1.75002 2.13889 1.75002 2.13889H5.44488C5.44488 2.13889 5.6148 2.33956 5.91035 2.68722L7.09569 4.08333H12.2492C12.2492 4.08333 12.2492 4.77944 12.2492 5.63889V6.41667M12.0267 10.3211L12.6475 7.88666C12.8368 7.14543 13.0279 6.41665 13.0279 6.41665H3.81968C3.81968 6.41665 3.7268 6.77054 3.59719 7.27999L2.90344 10.0022C2.71418 10.7434 2.52785 11.4722 2.52785 11.4722H11.7297C11.7297 11.4722 11.8536 11.0001 12.0267 10.3211Z' stroke='black'/%3E%3C/svg%3E")`;
@@ -46,7 +46,7 @@ export function DirectoryPickerDialog(props: DirectoryPickerDialogProps) {
     file: language.t("dialog.directory.action.selectFile"),
     directory: language.t("dialog.directory.action.selectFolder")
   };
-  const [state, setState] = createStore({
+  const [state, setState] = useStoreState({
     root: "",
     input: "",
     selected: "",

@@ -7,9 +7,9 @@ import { retry } from "@aicraft/util/retry";
 import { Iterable, pipe } from "effect";
 import { useEffect, useMemo } from "react";
 import { Accessor } from "@aicraft/ui/react";
-import { createStore } from "@aicraft/ui/state";
 import type { ProviderListResponse } from "@/runtime/server/types";
 import { useIntegrations } from "./integrations";
+import { useStoreState } from "@/runtime/persistence/set-store";
 export { isPopularProvider, popularProviders, providerRank } from "./order";
 const emptyProviderCatalog: ProviderListResponse = {
   all: new Map(),
@@ -36,7 +36,7 @@ export function useProviders(directory: Accessor<string | undefined>) {
 
   // A failed catalog sync leaves both lists undefined, which reads exactly like "still loading". Keeping the failure
   // lets the settings page stop the spinner and offer the sync again.
-  const [load, setLoad] = createStore<{
+  const [load, setLoad] = useStoreState<{
     failed?: unknown;
   }>({});
   const sync = async () => {

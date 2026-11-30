@@ -1,7 +1,6 @@
 /** @jsxImportSource react */
 import { useLocation, useNavigate } from "react-router";
 import { useEffect, useMemo } from "react";
-import { createStore } from "@aicraft/ui/state";
 import { createSimpleContext } from "@aicraft/ui/context";
 import { useLayout, type LayoutRoute } from "@/shell/state/layout";
 import { draftHref, useTabs } from "@/shell/tabs/tabs";
@@ -11,6 +10,7 @@ import { useServers } from "@/runtime/server/registry";
 import { createSettingsPages } from "@/runtime/plugin/settings-pages";
 import { useSettingsServers } from "./servers/inventory";
 import { isPluginTab, isProjectTab, isRootTab, parseSettingsView, settingsViewUrl, type SettingsPluginTab, type SettingsProjectTab, type SettingsRootTab, type SettingsTransientView, type SettingsView } from "./route";
+import { useStoreState } from "@/runtime/persistence/set-store";
 export type { SettingsPluginTab, SettingsHostView, SettingsProjectTab, SettingsRootTab, SettingsServerTab, SettingsView } from "./route";
 
 /** The address of a route outside Settings, so closing Settings can navigate back to where it opened from. */
@@ -71,7 +71,7 @@ export const {
       const key = view().server ?? sourceServer;
       return list.find(item => item.key === key) ?? list.find(item => !!item.connection && registry.local(item.connection)) ?? list[0];
     }, [sourceServer]);
-    const [search, setSearch] = createStore<{
+    const [search, setSearch] = useStoreState<{
       query: string;
       origin: SettingsView | undefined;
       selected: string;

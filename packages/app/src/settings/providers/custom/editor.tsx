@@ -10,7 +10,6 @@ import { Loader } from "@aicraft/ui/loader";
 import { TextInput } from "@aicraft/ui/text-input";
 import { Predicate } from "effect";
 import { useEffect, useState } from "react";
-import { createStore } from "@aicraft/ui/state";
 import { useLanguage } from "@/runtime/i18n/language";
 import { useServerSDK } from "@/runtime/server/client";
 import { formatServerError } from "@/runtime/server/errors";
@@ -22,6 +21,7 @@ import { baseURLError, detailsValid, idError, modelsError, providerConfig, sugge
 import { busy, canSubmit, closed, dirty, transition, type CustomProviderEffect, type CustomProviderEvent, type CustomProviderState } from "./machine";
 import { ProviderModelPicker } from "./models";
 import type { CustomProvider } from "./record";
+import { useStoreState } from "@/runtime/persistence/set-store";
 type ProviderPatch = NonNullable<NonNullable<import("@aicraft/client/promise").ExperimentalConfigUpdateInput["providers"]>[string]>;
 
 /**
@@ -189,14 +189,14 @@ export function CustomProviderEditor(props: {
   const keyAvailable = () => !!draft()?.apiKey.trim() || !!props.existingApiKey;
 
   // A field only complains after the user leaves it: an empty form on open is not an error yet.
-  const [touched, setTouched] = createStore({
+  const [touched, setTouched] = useStoreState({
     id: false,
     baseURL: false
   });
 
   // The identity follows the endpoint until the user writes it: an id and a name are the two fields a pasted base URL
   // can fill by itself, and leaving both automatic keeps the form to one decision per step.
-  const [auto, setAuto] = createStore({
+  const [auto, setAuto] = useStoreState({
     id: mode === "create",
     name: mode === "create"
   });
@@ -321,6 +321,8 @@ export function CustomProviderEditor(props: {
   const fieldError = (key: Parameters<typeof language.t>[0] | undefined) => key ? language.t(key) : undefined;
   const title = () => mode === "edit" ? language.t("settings.providers.custom.title.edit") : language.t("settings.providers.custom.title.create");
   const submitLabel = () => mode === "edit" ? language.t("settings.providers.custom.save.config") : language.t("settings.providers.custom.create");
+  // The body below only renders while a draft exists, so read it once and narrow on that.
+  const currentDraft = draft()
   return <div className="settings-provider-editor" onKeyDown={event => {
     if (event.key !== "Escape" || event.defaultPrevented || dialog.active) return;
     // The settings shell closes Settings on Escape; this page owns Escape while a provider is open.
@@ -346,16 +348,16 @@ export function CustomProviderEditor(props: {
               </div>
             </div>}
 
-          {draft() && <>
+          {currentDraft && <>
               <section className="settings-provider-editor-section">
                 <h3 className="settings-provider-editor-section-title">
                   {language.t("settings.providers.custom.section.endpoint")}
                 </h3>
-                <EditorField id="settings-provider-editor-base-url" label={language.t("settings.providers.custom.baseURL")} required mono hint={language.t("settings.providers.custom.baseURL.hint")} error={touched.baseURL ? fieldError(baseURLError(draft())) : undefined} value={draft().baseURL} placeholder={language.t("settings.providers.custom.baseURL.placeholder")} disabled={busy(state)} onInput={changeBaseURL} onBlur={probeOnLeave} onEnter={submit} />
+                <EditorField id="settings-provider-editor-base-url" label={language.t("settings.providers.custom.baseURL")} required mono hint={language.t("settings.providers.custom.baseURL.hint")} error={touched.baseURL ? fieldError(baseURLError(currentDraft)) : undefined} value={currentDraft.baseURL} placeholder={language.t("settings.providers.custom.baseURL.placeholder")} disabled={busy(state)} onInput={changeBaseURL} onBlur={probeOnLeave} onEnter={submit} />
                 {/* A saved provider's key belongs to its accounts, which the section below edits directly. Keeping the
                       field here as well would leave two places to change one credential, one of them behind a Cancel
                       button that cannot undo it. */}
-                {mode === "create" && <EditorField id="settings-provider-editor-api-key" label={language.t("settings.providers.custom.apiKey")} password hint={language.t("settings.providers.custom.apiKey.hint")} value={draft().apiKey} placeholder={language.t("settings.providers.custom.apiKey.placeholder")} disabled={busy(state)} onInput={apiKey => dispatch({
+                {mode === "create" && <EditorField id="settings-provider-editor-api-key" label={language.t("settings.providers.custom.apiKey")} password hint={language.t("settings.providers.custom.apiKey.hint")} value={currentDraft.apiKey} placeholder={language.t("settings.providers.custom.apiKey.placeholder")} disabled={busy(state)} onInput={apiKey => dispatch({
               type: "draft.changed",
               patch: {
                 apiKey
@@ -367,8 +369,8 @@ export function CustomProviderEditor(props: {
                 <h3 className="settings-provider-editor-section-title">
                   {language.t("settings.providers.custom.section.identity")}
                 </h3>
-                <EditorField id="settings-provider-editor-name" label={language.t("settings.providers.custom.name")} hint={language.t("settings.providers.custom.name.hint")} value={draft().name} placeholder={language.t("settings.providers.custom.name.placeholder")} disabled={busy(state)} onInput={changeName} onEnter={submit} />
-                <EditorField id="settings-provider-editor-id" label={language.t("settings.providers.custom.id")} required mono hint={mode === "edit" ? language.t("settings.providers.custom.id.locked") : language.t("settings.providers.custom.id.hint")} error={touched.id ? fieldError(idError(draft(), props.taken, mode)) : undefined} value={draft().id} placeholder={language.t("settings.providers.custom.id.placeholder")} readOnly={mode === "edit"} disabled={busy(state)} onInput={changeID} onBlur={() => setTouched("id", true)} onEnter={submit} />
+                <EditorField id="settings-provider-editor-name" label={language.t("settings.providers.custom.name")} hint={language.t("settings.providers.custom.name.hint")} value={currentDraft.name} placeholder={language.t("settings.providers.custom.name.placeholder")} disabled={busy(state)} onInput={changeName} onEnter={submit} />
+                <EditorField id="settings-provider-editor-id" label={language.t("settings.providers.custom.id")} required mono hint={mode === "edit" ? language.t("settings.providers.custom.id.locked") : language.t("settings.providers.custom.id.hint")} error={touched.id ? fieldError(idError(currentDraft, props.taken, mode)) : undefined} value={currentDraft.id} placeholder={language.t("settings.providers.custom.id.placeholder")} readOnly={mode === "edit"} disabled={busy(state)} onInput={changeID} onBlur={() => setTouched("id", true)} onEnter={submit} />
               </section>
 
               <section className="settings-provider-editor-section">
@@ -376,13 +378,13 @@ export function CustomProviderEditor(props: {
                   <h3 className="settings-provider-editor-section-title">
                     {language.t("settings.providers.custom.models")}
                   </h3>
-                  {draft().models.length > 0 && <span className="settings-provider-editor-section-aside">
-                      {language.plural("settings.providers.custom.models.selected", draft().models.length)}
+                  {currentDraft.models.length > 0 && <span className="settings-provider-editor-section-aside">
+                      {language.plural("settings.providers.custom.models.selected", currentDraft.models.length)}
                     </span>}
                 </div>
-                <ProviderModelPicker models={draft().models} discovery={discovery()} keyPending={keyPending()} disabled={busy(state)} onToggle={toggleModel} onDiscover={startDiscovery} onAddManual={addManual} />
+                <ProviderModelPicker models={currentDraft.models} discovery={discovery()} keyPending={keyPending()} disabled={busy(state)} onToggle={toggleModel} onDiscover={startDiscovery} onAddManual={addManual} />
                 <p className="settings-provider-editor-hint">
-                  {language.t(detailsValid(draft(), props.taken, mode) && modelsError(draft()) ? "settings.providers.custom.models.required" : "settings.providers.custom.models.hint")}
+                  {language.t(detailsValid(currentDraft, props.taken, mode) && modelsError(currentDraft) ? "settings.providers.custom.models.required" : "settings.providers.custom.models.hint")}
                 </p>
               </section>
 

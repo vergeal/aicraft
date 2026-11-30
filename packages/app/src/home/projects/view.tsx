@@ -3,7 +3,6 @@ import { createPortal } from "react-dom";
 import { clsx } from "clsx";
 import { useStoreState } from "@/runtime/persistence/set-store";
 import { JSX, useMemo, useEffect, useRef } from "react";
-import { createStore } from "@aicraft/ui/state";
 import * as Popover from "@radix-ui/react-popover";
 import { displayName } from "@aicraft/ui/project-avatar";
 import { ProjectFolder } from "@aicraft/ui/project-folder";
@@ -65,7 +64,7 @@ export type HomeProjectsViewProps = {
   onOpenHelp: () => void;
 };
 export function HomeProjectsView(props: HomeProjectsViewProps) {
-  const [state, setState] = createStore({
+  const [state, setState] = useStoreState({
     open: false
   });
   const selected = useMemo(() => props.projects.find(project => project.worktree === props.selection.directory), []);
@@ -302,7 +301,7 @@ type HomeProjectListProps = HomeProjectsViewProps & HomeProjectsContextMenuProps
   items: LocalProject[];
 };
 function HomeProjectList(props: HomeProjectListProps) {
-  const [hover, setHover] = createStore({
+  const [hover, setHover] = useStoreState({
     active: false
   });
 

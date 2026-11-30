@@ -1,7 +1,6 @@
 /** @jsxImportSource react */
 import { useEffect } from "react";
 import { Component } from "@aicraft/ui/react";
-import { createStore } from "@aicraft/ui/state";
 import { Button } from "@aicraft/ui/button";
 import { Icon } from "@aicraft/ui/icon";
 import { IconButton } from "@aicraft/ui/icon-button";
@@ -14,6 +13,7 @@ import { SettingsRow } from "@/settings/row";
 import { createSoundSettingsController, soundOptions, type SoundSelectOption, type SoundSettingsController } from "@/settings/general/controllers";
 import { SOUND_SERIES } from "@/shell/notifications/sound";
 import { SettingsPageHeader } from "@/settings/page-header";
+import { useStoreState } from "@/runtime/persistence/set-store";
 /** The numbered part of a sound id, so a row under its series label reads "01" rather than "Alert 01". */
 const number = (option: SoundSelectOption) => option.id.split("-").at(-1) ?? option.id;
 const series = (option: SoundSelectOption) => SOUND_SERIES.find(entry => option.id.startsWith(`${entry.prefix}-`));
@@ -67,7 +67,7 @@ export const SettingsNotifications: Component = () => {
   const settings = useSettings();
   const sounds = createSoundSettingsController();
   // The OS gate behind every system notification: a switch that reads "on" still sends nothing while it is denied.
-  const [state, setState] = createStore<{
+  const [state, setState] = useStoreState<{
     permission: NotificationPermission | "unsupported";
     requesting: boolean;
     requestFailed: boolean;

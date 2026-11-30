@@ -10,7 +10,6 @@ import { MenuScroll } from "@aicraft/ui/menu-scroll";
 import { TextField } from "@aicraft/ui/text-field";
 import { Predicate } from "effect";
 import { useEffect, useMemo, useState } from "react";
-import { createStore } from "@aicraft/ui/state";
 import { useLanguage } from "@/runtime/i18n/language";
 import { useServerSDK } from "@/runtime/server/client";
 import { formatServerError } from "@/runtime/server/errors";
@@ -21,6 +20,7 @@ import { useProviderAccountActions } from "../account-actions";
 import type { ProviderAccount } from "../accounts";
 import { baseURLError, detailsValid, idError, modelsError, providerConfig, type CustomProviderDraft } from "./draft";
 import { busy, canSubmit, closed, transition, type CustomProviderEffect, type CustomProviderEvent, type CustomProviderState } from "./machine";
+import { useStoreState } from "@/runtime/persistence/set-store";
 
 // oxlint-disable anti-slop/no-unsafe-dictionary-type -- the config JSON owns these provider maps; the editor
 // forwards them untouched and reads only baseURL and the model ids.
@@ -122,7 +122,7 @@ export function DialogCustomProvider(props: {
   };
 
   // The machine only records that discovery failed; the reason belongs to the request that produced it.
-  const [discoveryError, setDiscoveryError] = createStore<{
+  const [discoveryError, setDiscoveryError] = useStoreState<{
     message?: string;
   }>({});
 
@@ -246,7 +246,7 @@ export function DialogCustomProvider(props: {
   };
   const [manual, setManual] = useState("");
   // A field only complains after the user leaves it: an empty form on open is not an error yet.
-  const [touched, setTouched] = createStore({
+  const [touched, setTouched] = useStoreState({
     id: false,
     baseURL: false
   });
@@ -296,6 +296,8 @@ export function DialogCustomProvider(props: {
 
   // The validators return key names, so the field shows the message the specific failure asks for.
   const fieldError = (key: "settings.providers.custom.id.required" | "settings.providers.custom.id.invalid" | "settings.providers.custom.id.taken" | "settings.providers.custom.baseURL.invalid" | undefined) => key ? language.t(key) : undefined;
+  // The body below only renders while a draft exists, so read it once and narrow on that.
+  const currentDraft = draft()
   return <Dialog className="settings-provider-custom-dialog" containerClass="settings-provider-custom-dialog" variant="settings" size="large" fit>
       <DialogHeader closeLabel={language.t("common.close")}>
         <span className="settings-provider-custom-mark" aria-hidden="true">
@@ -306,7 +308,7 @@ export function DialogCustomProvider(props: {
         </div>
       </DialogHeader>
       <DialogBody className="min-h-0 flex-1 overflow-y-auto" data-scrollable>
-        {draft() && <>
+        {currentDraft && <>
             <section className="settings-provider-custom-section">
               <div className="settings-provider-custom-section-head">
                 <h2 className="settings-provider-custom-section-title">
@@ -324,20 +326,20 @@ export function DialogCustomProvider(props: {
             });
           }}>
                 <div className="settings-provider-custom-grid">
-                  <TextField label={language.t("settings.providers.custom.name")} placeholder={language.t("settings.providers.custom.name.placeholder")} value={draft().name} onInput={event => set({
+                  <TextField label={language.t("settings.providers.custom.name")} placeholder={language.t("settings.providers.custom.name.placeholder")} value={currentDraft.name} onInput={event => set({
                 name: event.currentTarget.value
               })} />
-                  <TextField id="settings-provider-custom-id" label={language.t("settings.providers.custom.id")} placeholder={language.t("settings.providers.custom.id.placeholder")} description={mode === "edit" ? language.t("settings.providers.custom.id.locked") : language.t("settings.providers.custom.id.hint")} error={touched.id ? fieldError(idError(draft(), props.taken, mode)) : undefined} validationState={touched.id && idError(draft(), props.taken, mode) ? "invalid" : undefined} value={draft().id} readOnly={mode === "edit"} className="settings-provider-custom-mono" onInput={event => set({
+                  <TextField id="settings-provider-custom-id" label={language.t("settings.providers.custom.id")} placeholder={language.t("settings.providers.custom.id.placeholder")} description={mode === "edit" ? language.t("settings.providers.custom.id.locked") : language.t("settings.providers.custom.id.hint")} error={touched.id ? fieldError(idError(currentDraft, props.taken, mode)) : undefined} validationState={touched.id && idError(currentDraft, props.taken, mode) ? "invalid" : undefined} value={currentDraft.id} readOnly={mode === "edit"} className="settings-provider-custom-mono" onInput={event => set({
                 id: event.currentTarget.value
               })} onBlur={() => setTouched("id", true)} />
                 </div>
-                <TextField id="settings-provider-custom-base-url" label={language.t("settings.providers.custom.baseURL")} placeholder={language.t("settings.providers.custom.baseURL.placeholder")} description={language.t("settings.providers.custom.baseURL.hint")} error={touched.baseURL ? fieldError(baseURLError(draft())) : undefined} validationState={touched.baseURL && baseURLError(draft()) ? "invalid" : undefined} value={draft().baseURL} className="settings-provider-custom-mono" onInput={event => set({
+                <TextField id="settings-provider-custom-base-url" label={language.t("settings.providers.custom.baseURL")} placeholder={language.t("settings.providers.custom.baseURL.placeholder")} description={language.t("settings.providers.custom.baseURL.hint")} error={touched.baseURL ? fieldError(baseURLError(currentDraft)) : undefined} validationState={touched.baseURL && baseURLError(currentDraft) ? "invalid" : undefined} value={currentDraft.baseURL} className="settings-provider-custom-mono" onInput={event => set({
               baseURL: event.currentTarget.value
             })} onBlur={() => setTouched("baseURL", true)} />
                 {/* A saved provider's key belongs to its accounts, which the section below edits directly. Keeping the
                       field here as well would leave two places to change one credential, one of them behind a Cancel
                       button that cannot undo it. */}
-                {mode === "create" && <TextField label={language.t("settings.providers.custom.apiKey")} type="password" placeholder={language.t("settings.providers.custom.apiKey.placeholder")} description={language.t("settings.providers.custom.apiKey.hint")} value={draft().apiKey} onInput={event => set({
+                {mode === "create" && <TextField label={language.t("settings.providers.custom.apiKey")} type="password" placeholder={language.t("settings.providers.custom.apiKey.placeholder")} description={language.t("settings.providers.custom.apiKey.hint")} value={currentDraft.apiKey} onInput={event => set({
               apiKey: event.currentTarget.value
             })} />}
               </div>
@@ -423,7 +425,7 @@ export function DialogCustomProvider(props: {
                 </div>
               </div>
               <p className="settings-provider-custom-hint">
-                {language.t(detailsValid(draft(), props.taken, mode) && modelsError(draft()) ? "settings.providers.custom.models.required" : "settings.providers.custom.models.hint")}
+                {language.t(detailsValid(currentDraft, props.taken, mode) && modelsError(currentDraft) ? "settings.providers.custom.models.required" : "settings.providers.custom.models.hint")}
               </p>
             </section>
           </>}

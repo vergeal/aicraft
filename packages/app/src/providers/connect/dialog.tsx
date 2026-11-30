@@ -43,6 +43,7 @@ import { authServerName, RemoteAuthNotice } from "./remote";
 import { providerAccounts, type ProviderAccount } from "@/settings/providers/accounts";
 import { ProviderAccountList } from "@/settings/providers/account-list";
 import { useProviderAccountActions } from "@/settings/providers/account-actions";
+import { useStoreState } from "@/runtime/persistence/set-store";
 export function useProviderConnectController() {
   const [store, setStore] = useState<{
     selected?: string;

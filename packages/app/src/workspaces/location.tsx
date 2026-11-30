@@ -4,9 +4,9 @@ import { isLocationNotFoundError, type LocationGetOutput, type LocationRef } fro
 import { retry } from "@aicraft/util/retry";
 import { useEffect, useMemo } from "react";
 import { Accessor } from "@aicraft/ui/react";
-import { createStore } from "@aicraft/ui/state";
 import { type LocationContext, useServerSDK } from "@/runtime/server/client";
 import { useData, useServer } from "@/runtime/server/current";
+import { useStoreState } from "@/runtime/persistence/set-store";
 export type WorkspaceLocation = LocationContext & {
   readonly ref: LocationRef;
   readonly current: LocationGetOutput | undefined;
@@ -27,7 +27,7 @@ const context = createSimpleContext({
       workspaceID: props.workspaceID
     }), []);
     const current = useMemo(() => data.location.info(ref), [ref]);
-    const [state, setState] = createStore<{
+    const [state, setState] = useStoreState<{
       missing?: LocationRef;
     }>({});
     useEffect(() => {

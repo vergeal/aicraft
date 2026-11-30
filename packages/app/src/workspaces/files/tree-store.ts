@@ -8,17 +8,18 @@ type TreeStoreOptions = {
   onError: (message: string) => void;
 };
 export function createFileTreeStore(options: TreeStoreOptions) {
-  const [tree] = createStore({
+  // A plain external store: this module never renders, so readers take a snapshot of the field they need.
+  const tree = createStore({
     current: createFileTreeState()
   });
   const timers = new Map<number, ReturnType<typeof setTimeout>>();
   const waiters = new Map<string, Array<() => void>>();
   const dispatch = (event: FileTreeEvent) => (() => {
-    const previous = snapshot(tree.current);
+    const previous = snapshot(tree).current;
     const result = transitionFileTree(previous, event);
     if (result.state !== previous) {
       // A whole-value write; consumers select the fields they read, so an unchanged subtree renders the same.
-      setValue(tree, { ...snapshot(tree), current: result.state });
+      setValue(tree, { current: result.state });
       waiters.forEach((resolve, dir) => {
         if (isDirectoryBusy(result.state, dir)) return;
         waiters.delete(dir);
@@ -73,7 +74,7 @@ export function createFileTreeStore(options: TreeStoreOptions) {
       dir,
       force: Boolean(opts?.force)
     });
-    if (!isDirectoryBusy(snapshot(tree.current), dir)) return Promise.resolve();
+    if (!isDirectoryBusy(snapshot(tree).current, dir)) return Promise.resolve();
     return new Promise<void>(resolve => waiters.set(dir, [...(waiters.get(dir) ?? []), resolve]));
   };
 
@@ -100,7 +101,7 @@ export function createFileTreeStore(options: TreeStoreOptions) {
   // reader, so the file tree lists the new root even when the old one never loaded.
   const dirState = (input: string) => {
     const dir = options.normalizeDir(input);
-    const current = tree.current;
+    const current = snapshot(tree).current;
     if (current.status !== "active") return undefined;
     void current.epoch;
     const entry = current.dirs[dir];
@@ -125,10 +126,10 @@ export function createFileTreeStore(options: TreeStoreOptions) {
     expandDir,
     collapseDir,
     dirState,
-    children: (input: string) => selectDirectoryChildren(tree.current, options.normalizeDir(input)),
-    node: (path: string) => selectTreeNode(tree.current, path),
+    children: (input: string) => selectDirectoryChildren(snapshot(tree).current, options.normalizeDir(input)),
+    node: (path: string) => selectTreeNode(snapshot(tree).current, path),
     // Includes directories still loading, so a change during their first listing queues a reload.
-    isLoaded: (path: string) => canRefreshDirectory(tree.current, options.normalizeDir(path)),
+    isLoaded: (path: string) => canRefreshDirectory(snapshot(tree).current, options.normalizeDir(path)),
     reset: () => dispatch({
       type: "reset"
     })

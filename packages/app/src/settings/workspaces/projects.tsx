@@ -73,13 +73,11 @@ export const SettingsProjects: Component<{
       <div className="settings-tab-body">
         {filtered.length > 0 ? <div className="settings-section-stack">
             {added.length > 0 && <SettingsList>
-                <Key each={added} by="worktree">
-                  {project => <SettingsProjectRow project={project()} server={props.server} onOpen={props.onOpenProject} onMount={button => {
-              if (focus !== project().worktree) return;
+                {added.map(project => <SettingsProjectRow key={project.worktree} project={project} server={props.server} onOpen={props.onOpenProject} onMount={button => {
+              if (focus !== project.worktree) return;
               focus = undefined;
               requestAnimationFrame(() => button.focus());
-            }} />}
-                </Key>
+            }} />)}
               </SettingsList>}
             {otherResults.length > 0 && <section className="settings-section">
                 {!query ? <button type="button" className="settings-projects-group-trigger" aria-expanded={store.others} onClick={() => setStore(__prev => produce(__prev, d => {
@@ -94,9 +92,7 @@ export const SettingsProjects: Component<{
                     <span className="settings-section-count">{others.length}</span>
                   </button> : <h3 className="settings-section-title">{language.t("settings.projects.other")}</h3>}
                 {(store.others || query) && <SettingsList>
-                    <Key each={otherResults} by="worktree">
-                      {project => <SettingsProjectRow project={project()} server={props.server} onOpen={props.onOpenProject} onAdd={() => focus = project().worktree} />}
-                    </Key>
+                    {otherResults.map(project => <SettingsProjectRow key={project.worktree} project={project} server={props.server} onOpen={props.onOpenProject} onAdd={() => focus = project.worktree} />)}
                   </SettingsList>}
               </section>}
           </div> : !store.filter.trim() && projects.length === 0 ? <div className="settings-project-empty-card">

@@ -101,20 +101,28 @@ export function HomeProjectsView(props: HomeProjectsViewProps) {
     </Popover.Root> : <HomeProjectsPanel {...props} />;
 }
 function HomeProjectsPanel(props: HomeProjectsViewProps) {
-  let observer: MutationObserver | undefined;
-  let frame = 0;
-  const [contextMenu, setContextMenu] = createStore<{
-    open: string | undefined;
-  }>({
-    open: undefined
-  });
+  const viewport = useRef<HTMLDivElement | undefined>(undefined);
+  const [contextMenu, setContextMenu] = useState<{ open: string | undefined }>({ open: undefined });
   const updateFades = (element: HTMLDivElement) => {
     element.toggleAttribute("data-fade-top", element.scrollTop > 0);
     element.toggleAttribute("data-fade-bottom", element.scrollTop + element.clientHeight < element.scrollHeight - 1);
   };
+  // The fade flags follow the viewport's content: a resize, a list change, or a scroll all re-measure it.
   useEffect(() => {
+    const element = viewport.current;
+    if (!element) return;
+    const measure = () => updateFades(element);
+    const resize = new ResizeObserver(measure);
+    resize.observe(element);
+    const observer = new MutationObserver(measure);
+    observer.observe(element, {
+      childList: true,
+      subtree: true,
+    });
+    const frame = requestAnimationFrame(measure);
     return () => {
-      observer?.disconnect();
+      resize.disconnect();
+      observer.disconnect();
       cancelAnimationFrame(frame);
     };
   }, []);
@@ -144,15 +152,7 @@ function HomeProjectsPanel(props: HomeProjectsViewProps) {
             </Tooltip>}
         </div>}
       <div data-slot="home-projects-scroll" className="flex min-h-0 min-w-0 shrink flex-col">
-        <div data-slot="home-projects-viewport" data-scrollable className="min-h-0 flex-1 overflow-y-auto" ref={element => {
-        createResizeObserver(element, () => updateFades(element));
-        observer = new MutationObserver(() => updateFades(element));
-        observer.observe(element, {
-          childList: true,
-          subtree: true
-        });
-        frame = requestAnimationFrame(() => updateFades(element));
-      }} onScroll={event => updateFades(event.currentTarget)}>
+        <div data-slot="home-projects-viewport" data-scrollable className="min-h-0 flex-1 overflow-y-auto" ref={(element) => { viewport.current = element ?? undefined }} onScroll={event => updateFades(event.currentTarget)}>
           {props.dropdown && props.servers.length === 1 && <HomeProjectNavButton type="button" className="mb-1" data-selected={!props.selection.directory ? "" : undefined} onClick={() => props.onFocusServer(props.servers[0])}>
               <Icon name="folder" size="small" />
               <span className={HOME_PROJECT_NAV_LABEL}>{props.language.t("home.projects.all")}</span>

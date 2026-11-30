@@ -22,21 +22,21 @@ export default function NewSessionPage(props: { draftId: string }) {
   const tabs = useTabs()
   const layout = useLayout()
   const draftTab = useMemo(
-    () => tabs.store.find((tab): tab is DraftTab => tab.type === "draft" && tab.draftID === draftId),
+    () => tabs.store.find((tab): tab is DraftTab => tab.type === "draft" && tab.draftID === props.draftId),
     [],
   )
   const workspace = createNewSessionWorkspaceController({
     selectedWorktree: () => draftTab?.worktree,
     selectedBranch: () => draftTab?.branch,
     setSelectedWorktree: (worktree) => {
-      if (draftId)
-        tabs.updateDraft(draftId, {
+      if (props.draftId)
+        tabs.updateDraft(props.draftId, {
           worktree,
         })
     },
     setSelectedBranch: (branch) => {
-      if (draftId)
-        tabs.updateDraft(draftId, {
+      if (props.draftId)
+        tabs.updateDraft(props.draftId, {
           branch,
         })
     },

@@ -175,16 +175,14 @@ export function HomeSessionsView(props: HomeSessionsViewProps) {
               <HomeTodaySummary groups={props.groups} projectCount={props.projectCount} language={props.language} />
               {/* Index keeps group subtrees mounted when the group arrays are
                   rebuilt, so store updates cannot recreate rows mid-gesture. */}
-              {props.groups.map((_, index) => <>
-                  <HomeSessionGroupHeader title={group().title} count={group().sessions.length} titleOpacity={props.titleOpacity(group().id)} onSetRef={element => props.onSetHeader(group().id, element)} elevated={index === 0} />
+              {props.groups.map((group, index) => <>
+                  <HomeSessionGroupHeader title={group.title} count={group.sessions.length} titleOpacity={props.titleOpacity(group.id)} onSetRef={element => props.onSetHeader(group.id, element)} elevated={index === 0} />
                   <div className={`flex min-w-0 flex-col gap-px pt-2 md:pt-4 ${index === props.groups.length - 1 ? "" : "mb-6"}`}>
                     {/* Rows key by session ID: session.sync replaces the
                           stored session object wholesale, so reference-keyed
                           rows would be disposed mid-interaction whenever a
                           sync response lands. */}
-                    <Key each={group().sessions} by={record => record.session.id}>
-                      {record => <HomeSessionRow {...props} record={record()} rowUI={rowUI} setRowUI={setRowUI} showLocations={showLocations()} hoveredSession={hover.sessionID} onHoverSession={sessionID => setHover((d) => ({ ...d, sessionID }))} />}
-                    </Key>
+                    {group.sessions.map(record => <HomeSessionRow key={record.session.id} {...props} record={record} rowUI={rowUI} setRowUI={setRowUI} showLocations={showLocations()} hoveredSession={hover.sessionID} onHoverSession={sessionID => setHover((d) => ({ ...d, sessionID }))} />)}
                   </div>
                 </>)}
             </div> : <HomeSessionsEmpty onNewSession={props.canCreateSession ? props.onCreateSession : undefined} onAddProject={props.onAddProject} language={props.language} />)}

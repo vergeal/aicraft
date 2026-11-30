@@ -5,6 +5,7 @@ import { Component } from "@aicraft/ui/react"
 import { useDialog } from "@aicraft/ui/context/dialog"
 import { Button } from "@aicraft/ui/button"
 import { Switch } from "@aicraft/ui/switch"
+import { useQuery } from "@tanstack/react-query"
 import { Tabs } from "@aicraft/ui/tabs"
 import { Loader } from "@aicraft/ui/loader"
 import { TruncatedText } from "@aicraft/ui/truncated-text"
@@ -62,7 +63,7 @@ export const SettingsExtensions: Component<{
 
   // Language servers come from the same document the MCP note points at, and they are read-only here: enabling or
   // disabling one belongs to aicraft.json, so this tab reports what is configured instead of editing it.
-  const languageServers = createQuery(() => ({
+  const languageServers = useQuery(() => ({
     queryKey: [serverSdk.scope, "settings-extensions-language-servers"],
     enabled: serverSdk.connection.status() === "connected",
     queryFn: () =>

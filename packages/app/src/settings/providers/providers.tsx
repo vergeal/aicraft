@@ -570,18 +570,14 @@ export const SettingsProviders: Component<{
               {providers.ready() && displayed.length > 0 && <span className="settings-section-count">{displayed.length}</span>}
             </h3>
             <SettingsList variant="catalog">
-              <Switch>
-                {/* A failed catalog leaves the lists undefined forever, which used to read as "loading". The failure
-                    owns this branch so the retry is reachable. */}
-                <Match when={providers.error() !== undefined}>
+              {providers.error() !== undefined ? (
                   <div className="settings-models-status">
                     <span>{language.t("settings.providers.catalog.failed")}</span>
                     <Button size="small" variant="neutral" onClick={() => providers.retry()}>
                       {language.t("common.retry")}
                     </Button>
                   </div>
-                </Match>
-                <Match when={!providers.ready()}>
+) : !providers.ready() ? (
                   <div className="settings-models-status">
                     <Loader className="size-4" />
                     <span>
@@ -589,16 +585,14 @@ export const SettingsProviders: Component<{
                       {language.t("common.loading.ellipsis")}
                     </span>
                   </div>
-                </Match>
-                <Match when={displayed.length === 0 && customRows.length === 0}>
+) : displayed.length === 0 && customRows.length === 0 ? (
                   <div className="settings-provider-empty">
                     <span className="settings-provider-empty-icon">
                       <Icon name="server" size="large" />
                     </span>
                     <span>{language.t("settings.providers.connected.empty")}</span>
                   </div>
-                </Match>
-              </Switch>
+) : null}
               {providers.ready() && displayed.length > 0 && displayed.map(item => <ProviderRow item={item} />)}
             </SettingsList>
           </div>}

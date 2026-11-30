@@ -25,13 +25,10 @@ export function createHomeProjectsController(home: HomeController) {
   const [_state, setState, _, ready] = persisted(Persist.global("home.servers"), HomeServersSchema, {
     collapsed: {},
   })
-  const [state] = createResource(
-    () => ready.promise ?? Promise.resolve(),
-    (promise) => promise.then(() => _state),
-    {
-      initialValue: _state,
-    },
-  )
+  // `persisted` reads its stored value live, so the state is already current here; `ready` only
+  // reports when hydration finished and callers use it to await that.
+  const state = _state
+  void ready
   function choose(conn: ServerConnection.Any) {
     pickDirectory({
       server: conn,
@@ -52,10 +49,10 @@ export function createHomeProjectsController(home: HomeController) {
       health: home.server.health,
       label: home.server.label,
       projects: home.project.forServer,
-      collapsed: (conn: ServerConnection.Any) => state().collapsed[ServerConnection.key(conn)] ?? false,
+      collapsed: (conn: ServerConnection.Any) => state.collapsed[ServerConnection.key(conn)] ?? false,
       toggleCollapsed: (conn: ServerConnection.Any) => {
         const key = ServerConnection.key(conn)
-        setState("collapsed", key, !state().collapsed[key])
+        setState("collapsed", key, !state.collapsed[key])
       },
       canRemove: (conn: ServerConnection.Any) => serverManagement.connection.canRemove(ServerConnection.key(conn)),
       remove: (conn: ServerConnection.Any) => serverManagement.connection.remove(ServerConnection.key(conn)),

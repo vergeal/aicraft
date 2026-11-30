@@ -18,7 +18,6 @@ export function DialogUsageExceeded(props: DialogGoUpsellProps) {
   const dialog = useDialog()
   const language = useLanguage()
   const platform = usePlatform()
-  const hero = children(() => props.hero)
   const runAction = () => {
     if (props.link) platform.openExternal(props.link)
     props.onClose?.()
@@ -32,12 +31,12 @@ export function DialogUsageExceeded(props: DialogGoUpsellProps) {
     <Dialog
       fit
       className={
-        hero()
+        props.hero
           ? "relative [&_[data-slot=dialog-close-button]]:absolute [&_[data-slot=dialog-close-button]]:right-4 [&_[data-slot=dialog-close-button]]:top-4"
           : undefined
       }
     >
-      {hero()}
+      {props.hero}
       <DialogHeader>
         <DialogTitleGroup title={props.title} description={props.description} />
       </DialogHeader>

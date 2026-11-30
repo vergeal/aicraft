@@ -374,57 +374,81 @@ export const SettingsWorkspaces: Component<{
                   </> : language.t(projectQuery.isPending ? "common.loading" : "common.requestFailed")}
               </div>
             </div>
-            <Key each={filtered} by={workspace => `${workspace.project.id}:${pathKey(workspace.directory)}`}>
-              {workspace => {
-              const linked = () => workspaceSessions(workspace());
-              const key = () => String(pathKey(workspace().directory));
-              const deleting = () => store.deleting.includes(key());
-              const [sessionsExpanded, setSessionsExpanded] = useState(false);
-              const visibleSessions = () => sessionsExpanded ? linked() : linked().slice(0, SESSION_PREVIEW);
-              return <div className="settings-workspaces-row-motion" data-removing={store.removing.includes(key())}>
-                    <div className="settings-workspaces-row">
-                      <div className="settings-workspaces-row-header">
-                        <div className="settings-workspaces-copy">
-                          <div className="settings-workspaces-main">
-                            <WorkspacePath directory={workspace().directory} />
-                          </div>
-                          <span className="settings-workspaces-meta">{sessionCount(workspace())}</span>
-                        </div>
-                        <div className="settings-workspaces-row-actions">
-                          {deleting() ? <span className="settings-workspaces-active">
-                              {language.t("workspace.lifecycle.deleting")}
-                            </span> : <>
-                              {lastActive(workspace()) && <Tooltip value={language.t("settings.workspaces.lastActiveSession")} placement="top-end">
-                                  <span tabIndex={0} className="settings-workspaces-active">
-                                    {lastActive(workspace())}
-                                  </span>
-                                </Tooltip>}
-                              <IconButton type="button" variant="ghost-muted" size="small" className="settings-workspaces-delete" aria-label={language.t("workspace.delete.confirm", {
-                          name: getFilename(workspace().directory)
-                        })} disabled={!!store.transaction} icon={<Icon name="outline-trash" size="small" />} onClick={() => confirmDelete(workspace())} />
-                            </>}
-                        </div>
-                      </div>
-                      {linked().length > 0 && <div className="settings-workspaces-sessions">
-                          {visibleSessions().map(session => <div className="settings-workspaces-session">
-                              <span>{sessionLabel(session)}</span>
-                              {(linked().length > 1 ? sessionTime(session) : undefined) && <span className="settings-workspaces-session-time">
-                                  {linked().length > 1 ? sessionTime(session) : undefined}
-                                </span>}
-                            </div>)}
-                          {linked().length > SESSION_PREVIEW && <Button type="button" size="small" variant="ghost-muted" className="settings-workspaces-more" onClick={() => setSessionsExpanded(value => !value)}>
-                              {language.t(sessionsExpanded ? "settings.workspaces.showLess" : "settings.workspaces.showMore")}
-                            </Button>}
-                        </div>}
-                    </div>
-                  </div>;
-            }}
-            </Key>
+            {filtered.map(workspace => <WorkspaceRow
+              key={`${workspace.project.id}:${pathKey(workspace.directory)}`}
+              workspace={workspace}
+              store={store}
+              language={language}
+              sessionsByWorkspace={sessionsByWorkspace}
+              sessionCount={sessionCount}
+              lastActive={lastActive}
+              sessionTime={sessionTime}
+              onDelete={confirmDelete}
+            />)}
           </SettingsList>
         </div>
       </div>
     </>;
 };
+function WorkspaceRow(props: {
+  workspace: Workspace
+  store: { deleting: string[]; removing: string[]; transaction: string | undefined }
+  sessionsByWorkspace: Map<string, SessionInfo[]>
+  language: ReturnType<typeof useLanguage>
+  sessionCount: (workspace: Workspace) => ReactNode
+  lastActive: (workspace: Workspace) => string | undefined
+  sessionTime: (session: SessionInfo) => string | undefined
+  onDelete: (workspace: Workspace) => void
+}) {
+  const workspace = props.workspace
+  const store = props.store
+  const language = props.language
+  const linked = () => props.sessionsByWorkspace.get(pathKey(workspace.directory)) ?? []
+  const key = () => String(pathKey(workspace.directory))
+  const deleting = () => store.deleting.includes(key())
+  const [sessionsExpanded, setSessionsExpanded] = useState(false)
+  const visibleSessions = () => (sessionsExpanded ? linked() : linked().slice(0, SESSION_PREVIEW))
+  return (
+                <div className="settings-workspaces-row-motion" data-removing={store.removing.includes(key())}>
+                      <div className="settings-workspaces-row">
+                        <div className="settings-workspaces-row-header">
+                          <div className="settings-workspaces-copy">
+                            <div className="settings-workspaces-main">
+                              <WorkspacePath directory={workspace.directory} />
+                            </div>
+                            <span className="settings-workspaces-meta">{sessionCount(workspace)}</span>
+                          </div>
+                          <div className="settings-workspaces-row-actions">
+                            {deleting() ? <span className="settings-workspaces-active">
+                                {language.t("workspace.lifecycle.deleting")}
+                              </span> : <>
+                                {lastActive(workspace) && <Tooltip value={language.t("settings.workspaces.lastActiveSession")} placement="top-end">
+                                    <span tabIndex={0} className="settings-workspaces-active">
+                                      {lastActive(workspace)}
+                                    </span>
+                                  </Tooltip>}
+                                <IconButton type="button" variant="ghost-muted" size="small" className="settings-workspaces-delete" aria-label={language.t("workspace.delete.confirm", {
+                            name: getFilename(workspace.directory)
+                          })} disabled={!!store.transaction} icon={<Icon name="outline-trash" size="small" />} onClick={() => props.onDelete(workspace)} />
+                              </>}
+                          </div>
+                        </div>
+                        {linked().length > 0 && <div className="settings-workspaces-sessions">
+                            {visibleSessions().map(session => <div className="settings-workspaces-session">
+                                <span>{sessionLabel(session)}</span>
+                                {(linked().length > 1 ? sessionTime(session) : undefined) && <span className="settings-workspaces-session-time">
+                                    {linked().length > 1 ? sessionTime(session) : undefined}
+                                  </span>}
+                              </div>)}
+                            {linked().length > SESSION_PREVIEW && <Button type="button" size="small" variant="ghost-muted" className="settings-workspaces-more" onClick={() => setSessionsExpanded(value => !value)}>
+                                {language.t(sessionsExpanded ? "settings.workspaces.showLess" : "settings.workspaces.showMore")}
+                              </Button>}
+                          </div>}
+                      </div>
+                    </div>
+  )
+}
+
 function WorkspacePath(props: {
   directory: string;
 }) {

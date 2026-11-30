@@ -3,7 +3,7 @@ import { produce } from "immer";
 import { clsx } from "clsx";
 import * as Popover from "@radix-ui/react-popover";
 import { ComponentProps, JSX, Suspense, lazy, useEffect, useMemo, useState, useRef } from "react";
-import { Component } from "@aicraft/ui/react";
+import { Component, useEventListener } from "@aicraft/ui/react";
 import { createStore } from "@aicraft/ui/state";
 import { useLocal, type ModelSelection } from "@/providers/models/selection";
 import { isFreeModel } from "@/providers/models/models";
@@ -571,12 +571,12 @@ export function DialogSelectModel(props: {
   const field = () => scroller?.querySelector<HTMLInputElement>('[data-slot="text-input-v2-input"]') ?? undefined;
   const searchButton = (target: EventTarget | null) => target instanceof Element && !!scroller?.contains(target.closest('[data-slot="text-input-v2-trailing"]'));
   const inDialog = (target: EventTarget | null) => target instanceof Node && !!scroller?.closest('[data-slot="dialog-container"]')?.contains(target);
-  createEventListener(document, "mousedown", (event: MouseEvent) => {
+  useEventListener(document, "mousedown", (event) => {
     if (inDialog(event.target) && event.target !== field()) event.preventDefault();
   }, {
     capture: true
   });
-  createEventListener(document, "focusin", (event: FocusEvent) => {
+  useEventListener(document, "focusin", (event) => {
     if (inDialog(event.target) && event.target !== field() && !searchButton(event.target)) field()?.focus({
       preventScroll: true
     });

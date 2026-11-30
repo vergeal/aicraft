@@ -51,7 +51,9 @@ export const SettingsModels: Component<{
     if (!header) return;
     const sync = () => setStickyTop(header.getBoundingClientRect().height);
     sync();
-    createResizeObserver(header, sync);
+    const observer = new ResizeObserver(sync);
+    observer.observe(header);
+    return () => observer.disconnect();
   }, []);
   const list = useFilteredList<ModelItem>({
     items: _filter => models.list,

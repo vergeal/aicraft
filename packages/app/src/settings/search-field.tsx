@@ -27,7 +27,7 @@ export function SettingsSearchField(props: {
   // The start and end fades follow the text the reader has scrolled to.
   useEffect(updateOverflow, [props.value])
 
-  useResizeObserver(input.current, updateOverflow)
+  useResizeObserver(() => [input.current], updateOverflow)
 
   // Typing anywhere on the page focuses the field: it is the page's one filter.
   useEffect(() => {

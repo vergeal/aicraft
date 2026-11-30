@@ -15,13 +15,16 @@ export function AccountNameInput(props: {
     saving: false,
     cancelled: false
   });
-  const input = useRef<HTMLInputElement | undefined>(undefined);
+  const input = useRef<HTMLInputElement | null>(null);
 
   // Waits a frame so a closing menu's focus restore cannot pull focus back out of the field.
-  useEffect(() => requestAnimationFrame(() => {
-    input.current?.focus();
-    input.current?.select();
-  }), []);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      input.current?.focus();
+      input.current?.select();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, []);
   const save = async () => {
     const label = store.draft.trim();
     if (!label || label === props.value) return props.onClose();
@@ -34,10 +37,10 @@ export function AccountNameInput(props: {
     }));
     requestAnimationFrame(() => input.current?.focus());
   };
-  return <InlineInput ref={(el) => { input.current = el ?? undefined }} aria-label={language.t("settings.providers.account.name")} dir="auto" value={store.draft} disabled={store.saving} className={`field-sizing-content rounded-[6px] px-1 py-1 ${props.className ?? ""}`} style={{
+  return <InlineInput ref={input} aria-label={language.t("settings.providers.account.name")} dir="auto" value={store.draft} disabled={store.saving} className={`field-sizing-content rounded-[6px] px-1 py-1 ${props.className ?? ""}`} style={{
     "--inline-input-shadow": "none",
-    "text-align": "start"
-  }} onInput={event => setStore(__prev => produce(__prev, d => {
+    textAlign: "start"
+  } as React.CSSProperties} onInput={event => setStore(__prev => produce(__prev, d => {
     d.draft = event.currentTarget.value;
   }))} data-owns-escape onKeyDown={event => {
     event.stopPropagation();

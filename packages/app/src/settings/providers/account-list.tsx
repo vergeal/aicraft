@@ -1,5 +1,4 @@
 /** @jsxImportSource react */
-import { createPortal } from "react-dom";
 import { Button } from "@aicraft/ui/button";
 import { Icon } from "@aicraft/ui/icon";
 import { IconButton } from "@aicraft/ui/icon-button";
@@ -86,7 +85,7 @@ export function ProviderAccountList(props: {
     label: "",
     key: ""
   });
-  const submit = async (event: SubmitEvent) => {
+  const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!props.create || state.saving) return;
     const key = state.key.trim();
@@ -100,7 +99,24 @@ export function ProviderAccountList(props: {
   const reveal = (account: ProviderAccount) => setState("revealed", account.id, value => !value);
   return <div data-component="provider-accounts" data-size={props.size ?? "comfortable"}>
       <div role="radiogroup" aria-label={language.t("dialog.provider.accounts.connected")} className="provider-accounts-list">
-        {props.accounts.map(account => state.confirming !== account.id ? <div className="provider-account" data-active={props.activeID === account.id || undefined}>
+        {props.accounts.map((account) => {
+          if (state.confirming === account.id) return <div key={account.id} className={`provider-account provider-account--confirm ${text()}`}>
+              {/* The question is longer than an account name, so it wraps: a one-line ellipsis hid the half that
+                    says whether removing this account disconnects the provider. */}
+              <span role="alert" className="provider-account-confirm">
+                {props.removeConfirm(account, final())}
+              </span>
+              <Button variant="ghost-muted" onClick={() => setState({
+          confirming: undefined
+        })}>
+                {language.t("common.cancel")}
+              </Button>
+              <Button variant="neutral" onClick={() => remove(account)}>
+                {language.t("dialog.provider.accounts.remove")}
+              </Button>
+            </div>
+          const secret = props.secret?.(account)
+          return <div key={account.id} className="provider-account" data-active={props.activeID === account.id || undefined}>
               {state.renaming !== account.id ? <button type="button" role="radio" aria-checked={props.activeID === account.id} className={`provider-account-select ${text()}`} disabled={props.disabled} onClick={() => select(account)}>
                   <span className="provider-account-mark">
                     {props.activeID === account.id && <Icon name="check" size="small" className="text-v2-icon-icon-base" />}
@@ -112,9 +128,9 @@ export function ProviderAccountList(props: {
                 </button> : <div className="provider-account-rename">
                   <AccountNameInput value={account.label} className={`${text()} text-v2-text-text-base`} onSave={label => props.onRename(account, label)} onClose={() => setState("renaming", undefined)} />
                 </div>}
-              {props.secret?.(account) && <>
-                  <span data-slot="provider-account-key" className="provider-account-key" title={state.revealed[account.id] ? props.secret?.(account) : language.t("dialog.provider.accounts.reveal")}>
-                    {state.revealed[account.id] ? props.secret?.(account) : maskSecret(props.secret?.(account))}
+              {secret && <>
+                  <span data-slot="provider-account-key" className="provider-account-key" title={state.revealed[account.id] ? secret : language.t("dialog.provider.accounts.reveal")}>
+                    {state.revealed[account.id] ? secret : maskSecret(secret)}
                   </span>
                   <Tooltip className="flex shrink-0 items-center" placement="top" value={language.t(state.revealed[account.id] ? "dialog.provider.accounts.hide" : "dialog.provider.accounts.reveal")}>
                     <IconButton variant="ghost-muted" size="small" className="provider-account-reveal" icon={<Icon name={state.revealed[account.id] ? "outline-eye-slash" : "outline-eye"} />} aria-label={language.t(state.revealed[account.id] ? "dialog.provider.accounts.hide" : "dialog.provider.accounts.reveal")} aria-pressed={!!state.revealed[account.id]} disabled={props.disabled} onClick={() => reveal(account)} />
@@ -125,9 +141,7 @@ export function ProviderAccountList(props: {
                   <Menu.Trigger as={IconButton} variant="ghost-muted" size="small" icon={<Icon name="outline-dots" />} disabled={props.disabled} aria-label={language.t("dialog.provider.accounts.options", {
               account: account.label
             })} />
-                  {/* The dialog aria-hides anything added outside it, this portal included, a frame after it opens.
-                        Kobalte leaves a node marked as a top layer visible. */}
-                  {createPortal(<Menu.Content onCloseAutoFocus={event => state.renaming && event.preventDefault()}>
+                  <Menu.Content onCloseAutoFocus={event => state.renaming && event.preventDefault()}>
                       <Menu.Item onSelect={() => setState({
                 renaming: account.id,
                 confirming: undefined
@@ -140,24 +154,11 @@ export function ProviderAccountList(props: {
               })}>
                         {language.t("dialog.provider.accounts.remove")}
                       </Menu.Item>
-                    </Menu.Content>, document.body)}
+                  </Menu.Content>
                 </Menu>
               </div>
-            </div> : <div className={`provider-account provider-account--confirm ${text()}`}>
-              {/* The question is longer than an account name, so it wraps: a one-line ellipsis hid the half that
-                      says whether removing this account disconnects the provider. */}
-              <span role="alert" className="provider-account-confirm">
-                {props.removeConfirm(account, final())}
-              </span>
-              <Button variant="ghost-muted" onClick={() => setState({
-          confirming: undefined
-        })}>
-                {language.t("common.cancel")}
-              </Button>
-              <Button variant="neutral" onClick={() => remove(account)}>
-                {language.t("dialog.provider.accounts.remove")}
-              </Button>
-            </div>)}
+            </div>
+        })}
       </div>
 
       {state.adding && props.create && <form className="provider-account-form" onSubmit={submit}>

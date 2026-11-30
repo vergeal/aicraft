@@ -2,7 +2,6 @@
 import { useEffect, useMemo } from "react";
 import { useMediaQuery } from "@/settings/media-query";
 import { mutate } from "@aicraft/ui/state";
-import { produce } from "immer";
 import { Effect, Option, Predicate, Schema, SchemaGetter } from "effect";
 import { createSimpleContext } from "@aicraft/ui/context";
 import { setNewIcons } from "@aicraft/ui/icon";
@@ -467,11 +466,9 @@ export const {
           });
         },
         reset(action: string) {
-          // A returned object would merge into the stored one, keeping the key; delete it on the store itself.
-          mutate(store, d => {
-            d.keybinds = produce(draft => {
-              delete draft[action];
-            });
+          // A returned object would merge into the stored one, keeping the key; delete it on the draft itself.
+          mutate(store, (d) => {
+            delete d.keybinds[action];
           });
         },
         resetAll() {

@@ -227,15 +227,14 @@ function RootSettings() {
     worktreeFilterReset: 0,
     modelProvider: undefined
   });
-  const multiple = useMemo(() => inventory().length > 1, []);
+  const multiple = inventory().length > 1;
 
   // The selected server while its pages can load; an unreachable one shows its pages' unavailable state instead.
-  const reachable = useMemo(() => {
-    const entry = surface.server;
-    return entry && settingsServerReachable(entry, global.servers.health[entry.key]) ? entry.connection : undefined;
-  }, []);
-  const prefetchWorkspaces = useWorkspacesPrefetch(reachable);
-  const activeDirectory = useSettingsDirectory(reachable);
+  // Derived per render: the store's health and selection change outside this component.
+  const entry = surface.server;
+  const reachable = entry && settingsServerReachable(entry, global.servers.health[entry.key]) ? entry.connection : undefined;
+  const prefetchWorkspaces = useWorkspacesPrefetch(() => reachable);
+  const activeDirectory = useSettingsDirectory(() => reachable);
   useEffect(() => {
     const view = surface.view();
     if (view.type !== "root") return;
@@ -319,7 +318,7 @@ function RootSettings() {
           </Tabs.Content>
           <Tabs.Content value="projects" className="settings-panel" data-scrollable>
             <SettingsProjects server={reachable} active={surface.view().tab === "projects"} headerAction={<SettingsServerSwitcher />} onOpenProject={project => surface.openProject({
-          reachable: ServerConnection.key(reachable),
+          server: ServerConnection.key(reachable),
           project: project.worktree
         })} />
           </Tabs.Content>
@@ -330,7 +329,7 @@ function RootSettings() {
             <SettingsServerUnavailable entry={surface.server} title={language.t(serverPages[item.value].title)} description={language.t(serverPages[item.value].description)} headerAction={<SettingsServerSwitcher />} onManage={() => surface.openServers(surface.server.key)} onServerChange={selectServer} />
           </Tabs.Content>)}
       <Tabs.Content value="servers" className="settings-panel" data-scrollable>
-        {(multiple ? undefined : inventory()[0]) ? <SettingsServerGeneral entry={multiple ? undefined : inventory()[0]} onAddServer={addServer} /> : <SettingsServerList servers={inventory()} selected={surface.server?.key} onAddServer={addServer} onServerChange={selectServer} />}
+        {!multiple && inventory()[0] ? <SettingsServerGeneral entry={inventory()[0]} onAddServer={addServer} /> : <SettingsServerList servers={inventory()} selected={surface.server?.key} onAddServer={addServer} onServerChange={selectServer} />}
       </Tabs.Content>
     </SettingsNavigation>;
 }

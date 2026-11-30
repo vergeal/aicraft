@@ -52,7 +52,7 @@ export function SettingsSearchEmpty(props: { query: string; onClear?: () => void
   }, [props.query, language])
 
   // The measuring text also observes font changes that do not resize the available space.
-  useResizeObserver([container.current, measure.current], () => {
+  useResizeObserver(() => [container.current, measure.current], () => {
     const probe = measure.current
     if (!probe) return
     probe.textContent = text(props.query)

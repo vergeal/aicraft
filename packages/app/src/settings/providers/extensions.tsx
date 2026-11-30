@@ -103,7 +103,7 @@ export const SettingsExtensions: Component<{
           variant="pill"
           // A stored `plugins` or `skills` subtab predates these two tabs; the MCP tab is the honest fallback.
           value={props.subtab === "lsps" ? "lsps" : "mcps"}
-          onChange={(value) => {
+          onValueChange={(value) => {
             if (value === "mcps" || value === "lsps") props.onSubtab(value)
           }}
           className="settings-extensions-tabs settings-subtabs"

@@ -1,5 +1,4 @@
 /** @jsxImportSource react */
-import { createPortal } from "react-dom";
 import { clsx } from "clsx";
 import { Button } from "@aicraft/ui/button";
 import { Badge } from "@aicraft/ui/badge";
@@ -19,7 +18,6 @@ import { consoleProviderGroup } from "@/providers/catalog/console";
 import { useIntegrations } from "@/providers/catalog/integrations";
 import { useEffect, useMemo, useState, ReactNode } from "react";
 import { Component } from "@aicraft/ui/react";
-import { createStore } from "@aicraft/ui/state";
 import { useLanguage } from "@/runtime/i18n/language";
 import { useServerSDK } from "@/runtime/server/client";
 import { formatServerError } from "@/runtime/server/errors";
@@ -514,7 +512,7 @@ export const SettingsProviders: Component<{
     item: ProviderItem;
     name: string;
   }) {
-    const custom = () => customProvider(menuProps.item.id);
+    const custom = customProvider(menuProps.item.id);
     const disconnect = () => !custom && canDisconnect(menuProps.item);
     return <Menu placement="bottom-end" gutter={6}>
         <Menu.Trigger as={Button} variant="ghost-muted" size="small" aria-label={language.t("settings.providers.row.menu", {
@@ -522,7 +520,7 @@ export const SettingsProviders: Component<{
       })}>
           {language.t("settings.providers.row.manage")}
         </Menu.Trigger>
-        {createPortal(<Menu.Content className="settings-provider-row-menu">
+        <Menu.Content className="settings-provider-row-menu">
             {custom && <>
                 <Menu.Item onSelect={() => openEditor(custom)}>
                   {language.t("settings.providers.custom.edit")}
@@ -535,7 +533,7 @@ export const SettingsProviders: Component<{
             {disconnect() && <Menu.Item onSelect={() => requestDisconnect(menuProps.item, menuProps.name)}>
                 {language.t("common.disconnect")}
               </Menu.Item>}
-          </Menu.Content>, document.body)}
+        </Menu.Content>
       </Menu>;
   }
 
@@ -645,7 +643,7 @@ export const SettingsProviders: Component<{
                       <span className="settings-provider-name">{item.name}</span>
                       {(item.id === "opencode" || item.id === "opencode-go") && <Badge variant="accent">{language.t("dialog.provider.tag.recommended")}</Badge>}
                     </div>
-                    {note(item.id) && <p className="settings-provider-description">{language.t(note(item.id))}</p>}
+                    {note(item.id) && <p className="settings-provider-description">{language.t(note(item.id) ?? "")}</p>}
                   </div>
                   <Button size="normal" variant="neutral" icon="plus" onClick={() => connect(item.id)}>
                     {language.t("common.connect")}

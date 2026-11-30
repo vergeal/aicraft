@@ -107,7 +107,8 @@ export const {
     };
     // Leaving Settings clears the search and hands focus back to whatever opened it.
     useEffect(() => {
-      if (open) return;
+      // Only on the way out: entering Settings keeps the search it was opened with.
+      if (open()) return;
       setSearch({
         query: "",
         origin: undefined,

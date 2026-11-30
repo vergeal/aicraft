@@ -128,21 +128,28 @@ export function SettingsSearch() {
         search.expand();
       }
     }} field={field => <TextInput {...field} ref={input} type="search" value={search.state.query} leadingIcon={<Icon name="magnifying-glass" size="small" />} placeholder={language.t("settings.search.placeholder")} aria-label={language.t("settings.search.placeholder")} data-overflow-start={state.overflow.start} data-overflow-end={state.overflow.end} showClearButton clearIcon="circle-xmark" onClearClick={clear} onFocus={() => search.expand()} onScroll={updateOverflow} spellCheck={false} autoComplete="off" />}>
-        {(item, row) => <button type="button" {...row} tabIndex={-1} aria-label={item().page === item().title && !item().owner ? item().title : language.t(item().page === item().title ? "settings.search.page" : item().owner ? "settings.search.result" : "settings.search.result.unscoped", {
-        title: item().title,
-        scope: item().owner,
-        page: item().page
-      })} aria-current={search.state.selected === item().id ? "location" : undefined} data-setting-target={item().view.target} data-result-id={item().id} title={[item().owner, item().page].filter(Boolean).join(" › ")}>
-            <span className="flex min-w-0 items-center gap-2 text-[13px] font-[400] leading-text-compact tracking-[-0.04px]">
-              {iconGroups.has(category(item())) && <span className="flex size-4 shrink-0 items-center justify-center text-v2-icon-icon-muted">
-                  {item().projectInfo ? <ProjectFolder className="shrink-0" aria-hidden="true" /> : item().topLevel && item().icon && <Icon name={item().topLevel && item().icon} />}
-                </span>}
-              <bdi dir="auto" className="min-w-0 truncate text-v2-text-text-base">
-                <SearchHighlight text={item().title} />
-              </bdi>
-              {item().page !== item().title && !(item().entity && item().project) && <span className="min-w-0 truncate text-v2-text-text-muted">{item().page}</span>}
-            </span>
-          </button>}
+        {(item, row) => {
+          const result = item()
+          const icon = result.topLevel ? result.icon : undefined
+          const label = result.page === result.title && !result.owner
+            ? result.title
+            : language.t(result.page === result.title ? "settings.search.page" : result.owner ? "settings.search.result" : "settings.search.result.unscoped", {
+                title: result.title,
+                scope: result.owner,
+                page: result.page
+              })
+          return <button type="button" {...row} tabIndex={-1} aria-label={label} aria-current={search.state.selected === result.id ? "location" : undefined} data-setting-target={result.view.target} data-result-id={result.id} title={[result.owner, result.page].filter(Boolean).join(" › ")}>
+              <span className="flex min-w-0 items-center gap-2 text-[13px] font-[400] leading-text-compact tracking-[-0.04px]">
+                {iconGroups.has(category(result)) && <span className="flex size-4 shrink-0 items-center justify-center text-v2-icon-icon-muted">
+                    {result.projectInfo ? <ProjectFolder className="shrink-0" aria-hidden="true" /> : icon && <Icon name={icon} />}
+                  </span>}
+                <bdi dir="auto" className="min-w-0 truncate text-v2-text-text-base">
+                  <SearchHighlight text={result.title} />
+                </bdi>
+                {result.page !== result.title && !(result.entity && result.project) && <span className="min-w-0 truncate text-v2-text-text-muted">{result.page}</span>}
+              </span>
+            </button>
+        }}
       </SearchList>
     </div>;
 }

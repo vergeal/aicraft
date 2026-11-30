@@ -284,6 +284,22 @@ function activeRows(db: Database, where: (ReturnType<typeof sql> | undefined)[])
     .where(and(eq(MemoryTable.status, "active"), ...where))
 }
 
+/** Ids with no active row left. A retired id (removed, or superseded onto a replacement) counts as gone. */
+export const absentIDs = (db: Database, ids: readonly string[]) =>
+  ids.length === 0
+    ? Effect.succeed([])
+    : db
+        .select({ id: MemoryTable.id })
+        .from(MemoryTable)
+        .where(and(eq(MemoryTable.status, "active"), inArray(MemoryTable.id, ids)))
+        .all()
+        .pipe(
+          Effect.map((rows) => {
+            const present = new Set(rows.map((row) => row.id))
+            return ids.filter((id) => !present.has(id))
+          }),
+        )
+
 function countActive(db: Database, scope: string) {
   return db
     .select({ count: sql<number>`count(*)` })

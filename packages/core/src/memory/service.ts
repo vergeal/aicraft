@@ -9,7 +9,7 @@ import { Database } from "../database/database.js"
 import { KV } from "../kv.js"
 import { MemoryEmbedding } from "./embedding.js"
 import { migrateKv } from "./migrate.js"
-import { createSqlStore, insertTurnLog } from "./store.js"
+import { createSqlStore, absentIDs, insertTurnLog } from "./store.js"
 
 /**
  * The Effect service that wires the `@aicraft/memory` decision core to the host: the SQL store
@@ -23,6 +23,15 @@ export interface Interface {
   readonly settings: Settings
   /** Whether the vector channel booted; false means trigger + lexical only. */
   readonly vectorChannel: boolean
+  /**
+   * Which of `ids` are gone, in one query.
+   *
+   * Only reads. A caller that folded these memories into its own transcript needs to know when one stops
+   * being retrievable — "not in this retrieval" is relevance, not deletion, so the question has to be asked
+   * of the store itself. An id is gone when it has no active row left: `remove` deletes the rows, and a
+   * `supersede` that pointed the id at a replacement retires it the same way the retrieval rules do.
+   */
+  readonly absent: (ids: readonly string[]) => Effect.Effect<ReadonlyArray<string>>
   /** One `memory_log` row per real retrieval; never fails the caller. */
   readonly logTurn: (decision: TurnDecision, sessionID: string | undefined) => Effect.Effect<void>
 }
@@ -64,6 +73,7 @@ const layer = Layer.effect(
       store,
       settings,
       vectorChannel: embedding !== undefined,
+      absent: (ids) => absentIDs(db, ids).pipe(Effect.orDie),
       logTurn: (decision, sessionID) =>
         Effect.tryPromise(() => insertTurnLog(db, decision, sessionID)).pipe(
           Effect.catch((cause) => Effect.logWarning("memory turn log failed", { cause })),

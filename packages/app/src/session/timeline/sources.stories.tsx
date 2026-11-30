@@ -12,7 +12,7 @@ import { timelinePresets } from "@aicraft/session-ui/timeline/detail"
 import { Icon } from "@aicraft/ui/icon"
 import { IconButton } from "@aicraft/ui/icon-button"
 import { Tabs } from "@aicraft/ui/tabs"
-import { useEffect, useMemo } from "react"
+import { useEffect, useMemo, useRef } from "react"
 import { ParentProps } from "@aicraft/ui/react";
 import { useLanguage } from "@/runtime/i18n/language"
 import { SessionPreview } from "@/session/story-model"
@@ -313,11 +313,11 @@ function Side(
   }>,
 ) {
   const language = useLanguage()
-  let el: HTMLDivElement | undefined
+  const el = useRef<HTMLDivElement | undefined>(undefined)
   useEffect(() => {
     if (!props.expand) return
     requestAnimationFrame(() =>
-      el?.querySelector<HTMLButtonElement>('[data-slot="sources-step-row"][aria-expanded="false"]')?.click(),
+      el.current?.querySelector<HTMLButtonElement>('[data-slot="sources-step-row"][aria-expanded="false"]')?.click(),
     )
   }, [])
   return (
@@ -341,7 +341,7 @@ function Side(
           </Tabs.Trigger>
         </Tabs.List>
       </div>
-      <div ref={el} className="flex min-h-0 flex-1 flex-col">
+      <div ref={(element) => { el.current = element ?? undefined }} className="flex min-h-0 flex-1 flex-col">
         <div className="min-h-0 flex-1 overflow-y-auto" data-scrollable>
           {props.children}
         </div>

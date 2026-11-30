@@ -12,7 +12,7 @@ import { TextInput } from "@aicraft/ui/text-input";
 import { Tooltip } from "@aicraft/ui/tooltip";
 import { useDialog } from "@aicraft/ui/context/dialog";
 import { getFilename } from "@aicraft/util/path";
-import {  useEffect, useMemo  } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useResource } from "@aicraft/ui/use-resource";
 import { createStore } from "@aicraft/ui/state";
 import { useServer } from "@/runtime/server/current";
@@ -66,8 +66,8 @@ export function DirectoryPickerDialog(props: DirectoryPickerDialogProps) {
   }> | undefined>(3);
   const gitRepos = new Set<string>();
   let tree: FileTree | undefined;
-  let container: HTMLDivElement | undefined;
-  let pathArea: HTMLDivElement | undefined;
+  const container = useRef<HTMLDivElement | undefined>(undefined);
+  const pathArea = useRef<HTMLDivElement | undefined>(undefined);
   let suggestionList: HTMLDivElement | undefined;
   let navigation = 0;
   const knownGitRepos = useMemo(() => {
@@ -407,7 +407,7 @@ export function DirectoryPickerDialog(props: DirectoryPickerDialogProps) {
   }
   useEffect(() => {
     const closeSuggestions = (event: PointerEvent) => {
-      if (event.target instanceof Node && pathArea?.contains(event.target)) return;
+      if (event.target instanceof Node && pathArea.current?.contains(event.target)) return;
       setState({
         suggestionsOpen: false,
         activeSuggestion: -1
@@ -543,7 +543,7 @@ export function DirectoryPickerDialog(props: DirectoryPickerDialogProps) {
         setState("selected", path ? policy.selection(state.root, path) ?? "" : "");
       }
     });
-    if (!container) return;
+    if (!container.current) return;
     tree.render({
       containerWrapper: container
     });
@@ -568,7 +568,7 @@ export function DirectoryPickerDialog(props: DirectoryPickerDialogProps) {
       </DialogHeader>
       <Divider />
       <DialogBody className="directory-picker-body">
-        <div className="directory-picker-path" ref={pathArea}>
+        <div className="directory-picker-path" ref={(el) => { pathArea.current = el ?? undefined }}>
           <TextInput value={state.input} placeholder={language.t("dialog.directory.search.placeholder")} autoFocus autoComplete="off" spellCheck={false} showClearButton={!!state.input} onClearClick={() => {
           setState({
             input: "",
@@ -594,7 +594,7 @@ export function DirectoryPickerDialog(props: DirectoryPickerDialogProps) {
               {language.t("dialog.directory.parent")}
             </Button>
           </div>
-          {state.suggestionsOpen && currentSuggestions.length > 0 && <div ref={element => suggestionList = element} id="directory-picker-suggestions" role="listbox" className="directory-picker-suggestions">
+          {state.suggestionsOpen && currentSuggestions.length > 0 && <div ref={(element) => { suggestionList = element ?? undefined }} id="directory-picker-suggestions" role="listbox" className="directory-picker-suggestions">
               <SelectionIndicator container={() => suggestionList} selector={"[data-directory-path][data-active]"} attribute="data-active" />
               {currentSuggestions.map((suggestion, index) => <button id={`directory-picker-suggestion-${index}`} data-directory-path={suggestion.absolute} role="option" aria-selected={index === activeSuggestionIndex()} data-active={index === activeSuggestionIndex() ? "" : undefined} onPointerMove={() => setState("activeSuggestion", index)} onClick={() => chooseSuggestion(suggestion)}>
                   {displayPickerPath(suggestion.absolute, state.input, home)}
@@ -621,7 +621,7 @@ export function DirectoryPickerDialog(props: DirectoryPickerDialogProps) {
           })}
             </div>
           </div>}
-        <div className="directory-picker-browser" ref={container}
+        <div className="directory-picker-browser" ref={(el) => { container.current = el ?? undefined }}
       // The modal's scroll lock sees only the shadow host, not the tree's inner scroller. Stopping the event here
       // keeps the lock from cancelling it, and the passive listener leaves the scroller to the compositor.
       on:touchmove={event => event.stopPropagation()} on:wheel={{

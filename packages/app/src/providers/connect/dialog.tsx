@@ -12,7 +12,7 @@ import { TextField } from "@aicraft/ui/text-field";
 import { DialogBody, DialogFooter, DialogHeader, DialogTitle, DialogTitleGroup, Dialog } from "@aicraft/ui/dialog";
 import { TextInput } from "@aicraft/ui/text-input";
 import { showToast } from "@/shell/notifications/toast";
-import { JSX, useEffect, useId, useMemo, useState, ReactNode } from "react";
+import { JSX, useEffect, useId, useMemo, useState, ReactNode, useRef } from "react";
 import { Component } from "@aicraft/ui/react";
 import { useParams } from "react-router";
 import { useLanguage } from "@/runtime/i18n/language";
@@ -124,8 +124,8 @@ export const DialogConnectProvider: Component<{
     if (form.active === next.active && form.ready === next.ready && form.busy === next.busy) return;
     setForm(next);
   };
-  let focusHost: HTMLDivElement | undefined;
-  const holdFocus = () => focusHost?.focus({
+  const focusHost = useRef<HTMLDivElement | undefined>(undefined);
+  const holdFocus = () => focusHost.current?.focus({
     preventScroll: true
   });
   const select = (provider?: string) => {
@@ -210,7 +210,7 @@ export const DialogConnectProvider: Component<{
       <DialogBody className="min-h-0 flex-1 overflow-hidden">
         {/* Outside the scrolling content, so it can reach across the body's padding without scrolling sideways. */}
         {accounts() && <div data-slot="search-dialog-divider" />}
-        <div ref={focusHost} tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none">
+        <div ref={(el) => { focusHost.current = el ?? undefined }} tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none">
           <Content />
         </div>
       </DialogBody>
@@ -274,9 +274,9 @@ function ProviderPicker(props: {
   // An integration that only reads environment variables has nothing to connect from here.
   const disabled = (row: IntegrationInfo) => connectMethods(row).length === 0 && providerAccounts(row).length === 0;
   const rows = useMemo(() => [...connected, ...popular, ...customs, ...services].filter(row => !disabled(row)), [connected, popular, customs, services]);
-  let picker: HTMLDivElement | undefined;
-  let search: HTMLInputElement | undefined;
-  useEffect(() => search?.focus({
+  const picker = useRef<HTMLDivElement | undefined>(undefined);
+  const search = useRef<HTMLInputElement | undefined>(undefined);
+  useEffect(() => search.current?.focus({
     preventScroll: true
   }), []);
   const connect = (provider: string) => {
@@ -291,7 +291,7 @@ function ProviderPicker(props: {
     setStore(__prev => produce(__prev, d => {
       d.active = items[next].id;
     }));
-    picker?.querySelector<HTMLElement>(`[data-provider-id="${CSS.escape(items[next].id)}"]`)?.focus({
+    picker.current?.querySelector<HTMLElement>(`[data-provider-id="${CSS.escape(items[next].id)}"]`)?.focus({
       preventScroll: true
     });
     event.preventDefault();
@@ -303,9 +303,9 @@ function ProviderPicker(props: {
     connect(store.active);
     event.preventDefault();
   };
-  return <div ref={picker} className="flex min-h-0 flex-1 flex-col gap-0.5" onKeyDown={handleKeyDown}>
+  return <div ref={(el) => { picker.current = el ?? undefined }} className="flex min-h-0 flex-1 flex-col gap-0.5" onKeyDown={handleKeyDown}>
       <div className="search-dialog-search shrink-0">
-        <TextInput ref={search} type="search" className="!w-full [font-family:var(--v2-font-family-sans)]" leadingIcon={<Icon name="magnifying-glass" />} placeholder={language.t("common.search.placeholder")} aria-label={language.t("dialog.provider.search.placeholder")} value={store.filter} onInput={event => {
+        <TextInput ref={(el) => { search.current = el ?? undefined }} type="search" className="!w-full [font-family:var(--v2-font-family-sans)]" leadingIcon={<Icon name="magnifying-glass" />} placeholder={language.t("common.search.placeholder")} aria-label={language.t("dialog.provider.search.placeholder")} value={store.filter} onInput={event => {
         setStore(__prev => produce(__prev, d => {
           d.filter = event.currentTarget.value;
           d.active = undefined;
@@ -1008,10 +1008,10 @@ function ProviderConnection(props: {
     controller.submit(value instanceof File || value === null ? "" : value);
   };
   function ApiAuthView() {
-    let apiKey: HTMLInputElement | undefined;
+    const apiKey = useRef<HTMLInputElement | undefined>(undefined);
     const errorID = useId();
     useEffect(() => {
-      apiKey?.focus({
+      apiKey.current?.focus({
         preventScroll: true
       });
     }, []);
@@ -1028,7 +1028,7 @@ function ProviderConnection(props: {
             {language.t("provider.connect.apiKey.label", {
             provider: state.modelProvider.name
           })}
-            <TextInput ref={apiKey} className="!w-full" name="apiKey" data-input="provider-api-key" placeholder={language.t("provider.connect.apiKey.placeholder")} readOnly={view.submitting} invalid={entryError() !== undefined} aria-describedby={entryError() ? errorID : undefined} autoComplete="off" spellCheck={false} />
+            <TextInput ref={(el) => { apiKey.current = el ?? undefined }} className="!w-full" name="apiKey" data-input="provider-api-key" placeholder={language.t("provider.connect.apiKey.placeholder")} readOnly={view.submitting} invalid={entryError() !== undefined} aria-describedby={entryError() ? errorID : undefined} autoComplete="off" spellCheck={false} />
           </label>
           {/* One reserved line for a rejected key, so the footer keeps its place while the step verifies. */}
           <div id={errorID} role="alert" className="-mt-4 min-h-5 text-xs text-v2-state-fg-danger">
@@ -1038,10 +1038,10 @@ function ProviderConnection(props: {
       </div>;
   }
   function OAuthCodeView() {
-    let codeInput: HTMLInputElement | undefined;
+    const codeInput = useRef<HTMLInputElement | undefined>(undefined);
     const errorID = useId();
     useEffect(() => {
-      codeInput?.focus({
+      codeInput.current?.focus({
         preventScroll: true
       });
     }, []);
@@ -1059,7 +1059,7 @@ function ProviderConnection(props: {
             {language.t("provider.connect.oauth.code.label", {
             method: view.method?.label ?? ""
           })}
-            <TextInput ref={codeInput} className="!w-full" name="code" placeholder={language.t("provider.connect.oauth.code.placeholder")} readOnly={view.submitting} invalid={entryError() !== undefined} aria-describedby={entryError() ? errorID : undefined} autoComplete="off" spellCheck={false} />
+            <TextInput ref={(el) => { codeInput.current = el ?? undefined }} className="!w-full" name="code" placeholder={language.t("provider.connect.oauth.code.placeholder")} readOnly={view.submitting} invalid={entryError() !== undefined} aria-describedby={entryError() ? errorID : undefined} autoComplete="off" spellCheck={false} />
           </label>
           {/* One reserved line for a rejected code, so the footer keeps its place while the step verifies. */}
           <div id={errorID} role="alert" className="-mt-4 min-h-5 text-xs text-v2-state-fg-danger">

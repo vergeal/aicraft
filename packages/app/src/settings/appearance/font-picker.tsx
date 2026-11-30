@@ -1,7 +1,7 @@
 import type * as React from "react";
 /** @jsxImportSource react */
 import { createPortal } from "react-dom";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useRef } from "react";
 import { Component } from "@aicraft/ui/react";
 import { createStore } from "@aicraft/ui/state";
 import { SelectionIndicator } from "@aicraft/ui/selection-indicator";
@@ -48,11 +48,11 @@ export const FontPicker: Component<{
   });
   const [installed, setInstalled] = useState<string[]>(undefined);
   const listID = `font-picker-${++pickers}`;
-  let trigger: HTMLButtonElement | undefined;
-  let panel: HTMLDivElement | undefined;
-  let list: HTMLDivElement | undefined;
+  const trigger = useRef<HTMLButtonElement | undefined>(undefined);
+  const panel = useRef<HTMLDivElement | undefined>(undefined);
+  const list = useRef<HTMLDivElement | undefined>(undefined);
   let scroller: HTMLDivElement | undefined;
-  let search: HTMLInputElement | undefined;
+  const search = useRef<HTMLInputElement | undefined>(undefined);
   let requested = false;
 
   // `system-ui` was the old picker's sentinel: the same "no family chosen" as an empty store.
@@ -94,8 +94,8 @@ export const FontPicker: Component<{
     return available.filter(option => `${option.label ?? ""} ${option.family}`.toLowerCase().includes(term));
   }, [available]);
   const place = () => {
-    if (!trigger) return;
-    const box = trigger.getBoundingClientRect();
+    if (!trigger.current) return;
+    const box = trigger.current.getBoundingClientRect();
     const margin = 8;
     // The panel follows the trigger, but a short face name ("System") would leave a panel too narrow for the longer
     // families and their monospace badge, so it opens at a comfortable reading width and stops at the menu maximum.
@@ -103,7 +103,7 @@ export const FontPicker: Component<{
     const width = Math.min(Math.max(box.width, 300), maxWidth);
     // The panel is wider than a short face name, so it grows from the trigger's end edge like the rows' selects do
     // (bottom-end) instead of starting at the trigger's start edge and sliding across the window.
-    const anchor = getComputedStyle(trigger).direction === "rtl" ? box.left : box.right - width;
+    const anchor = getComputedStyle(trigger.current).direction === "rtl" ? box.left : box.right - width;
     const left = Math.max(margin, Math.min(anchor, window.innerWidth - width - margin));
     const below = window.innerHeight - box.bottom - margin;
     const above = box.top - margin;
@@ -139,7 +139,7 @@ export const FontPicker: Component<{
       open: false,
       query: ""
     });
-    if (focus) trigger?.focus();
+    if (focus) trigger.current?.focus();
   };
   const choose = (option: FontOption) => {
     props.onSelect(option.family);
@@ -151,7 +151,7 @@ export const FontPicker: Component<{
     // Arrow keys can move the cursor past the visible rows, so keep the active row inside the viewport.
     queueMicrotask(() => {
       if (state.active !== index) return;
-      const option = list?.querySelector<HTMLElement>('[data-slot="font-picker-option"][data-active]');
+      const option = list.current?.querySelector<HTMLElement>('[data-slot="font-picker-option"][data-active]');
       if (!option || !scroller) return;
       const row = option.getBoundingClientRect();
       const viewport = scroller.getBoundingClientRect();
@@ -164,10 +164,10 @@ export const FontPicker: Component<{
     const reposition = () => place();
     window.addEventListener("resize", reposition);
     window.addEventListener("scroll", reposition, true);
-    queueMicrotask(() => search?.focus());
+    queueMicrotask(() => search.current?.focus());
     const dismiss = (event: PointerEvent) => {
       const target = event.target;
-      if (!(target instanceof Node) || trigger?.contains(target) || panel?.contains(target)) return;
+      if (!(target instanceof Node) || trigger.current?.contains(target) || panel.current?.contains(target)) return;
       close(false);
     };
     document.addEventListener("pointerdown", dismiss, true);
@@ -213,7 +213,7 @@ export const FontPicker: Component<{
     if (event.key === "Tab") close(false);
   };
   return <>
-      <button ref={trigger} type="button" data-component="font-picker" data-action={props.action} data-expanded={state.open ? "" : undefined} aria-haspopup="listbox" aria-expanded={state.open} aria-label={props.label} onClick={() => state.open ? close() : openPanel()} onKeyDown={event => {
+      <button ref={(el) => { trigger.current = el ?? undefined }} type="button" data-component="font-picker" data-action={props.action} data-expanded={state.open ? "" : undefined} aria-haspopup="listbox" aria-expanded={state.open} aria-label={props.label} onClick={() => state.open ? close() : openPanel()} onKeyDown={event => {
       if (event.key !== "ArrowDown" && event.key !== "Enter" && event.key !== " ") return;
       event.preventDefault();
       openPanel();
@@ -228,20 +228,20 @@ export const FontPicker: Component<{
         </svg>
       </button>
 
-      {state.open && createPortal(<div ref={panel} data-slot="font-picker-panel" style={{
+      {state.open && createPortal(<div ref={(el) => { panel.current = el ?? undefined }} data-slot="font-picker-panel" style={{
       top: state.top === undefined ? undefined : `${state.top}px`,
       bottom: state.bottom === undefined ? undefined : `${state.bottom}px`,
       left: `${state.left}px`,
       width: `${state.width}px`,
       "max-height": `${state.maxHeight}px`
     }}>
-            <input ref={search} data-slot="font-picker-search" role="combobox" aria-label={props.label} aria-expanded="true" aria-controls={listID} aria-activedescendant={options[state.active] ? `${listID}-${state.active}` : undefined} aria-autocomplete="list" value={state.query} placeholder={language.t("common.search.placeholder")} spellCheck={false} autocorrect="off" autoComplete="off" autocapitalize="off" onInput={event => setState({
+            <input ref={(el) => { search.current = el ?? undefined }} data-slot="font-picker-search" role="combobox" aria-label={props.label} aria-expanded="true" aria-controls={listID} aria-activedescendant={options[state.active] ? `${listID}-${state.active}` : undefined} aria-autocomplete="list" value={state.query} placeholder={language.t("common.search.placeholder")} spellCheck={false} autocorrect="off" autoComplete="off" autocapitalize="off" onInput={event => setState({
         query: event.currentTarget.value,
         active: 0
       })} onKeyDown={keydown} />
 
             <MenuScroll viewportRef={element => scroller = element}>
-              <div ref={list} data-slot="font-picker-list" id={listID} role="listbox" aria-label={props.label}>
+              <div ref={(el) => { list.current = el ?? undefined }} data-slot="font-picker-list" id={listID} role="listbox" aria-label={props.label}>
                 <SelectionIndicator container={() => list} selector={'[data-slot="font-picker-option"][data-active]'} attribute="data-active" />
                 {options.map((option, index) => <div id={`${listID}-${index}`} role="option" aria-selected={option.family === currentFamily()} data-slot="font-picker-option" data-active={state.active === index ? "" : undefined} data-current={option.family === currentFamily() ? "" : undefined} data-monospace={option.monospace ? "" : undefined} style={{
             "font-family": option.family === DEFAULT_FAMILY ? props.family : quoteFamily(option.family)

@@ -244,10 +244,10 @@ export function NewSessionLocationCard(props: {
   const activeEntry = typeahead.activeItem;
   const resultsRef = useRef<HTMLDivElement>(null);
   const resultsList = useRef<HTMLDivElement>(null);
-  let inputRef: HTMLInputElement | undefined;
+  const inputRef = useRef<HTMLInputElement | undefined>(undefined);
 
   // The popover hands focus back to the chips, so the search field takes it when the card mounts.
-  useEffect(() => inputRef?.focus(), []);
+  useEffect(() => inputRef.current?.focus(), []);
   useEffect(() => {
     if (!activeEntry) return;
     const frame = requestAnimationFrame(() => resultsRef.current?.querySelector("[data-active]")?.scrollIntoView({
@@ -272,7 +272,7 @@ export function NewSessionLocationCard(props: {
         active: "add"
       };
     }));
-    inputRef?.focus();
+    inputRef.current?.focus();
   }
   function back() {
     const active = store.back?.active ?? "add";
@@ -282,7 +282,7 @@ export function NewSessionLocationCard(props: {
       d.back = undefined;
     }));
     typeahead.setActive(active);
-    inputRef?.focus();
+    inputRef.current?.focus();
   }
   function choose(entry: LocationEntry | undefined) {
     if (!entry) return;
@@ -336,7 +336,7 @@ export function NewSessionLocationCard(props: {
   };
   return <div className="new-session-location">
       <div className="palette-menu-search">
-        <TextInput ref={inputRef} value={store.query} autoFocus autoComplete="off" spellCheck={false} appearance="large" aria-label={placeholder()} placeholder={placeholder()} leadingIcon={<Icon name="magnifying-glass" />} role="combobox" aria-expanded="true" data-owns-escape={store.picking ? "" : undefined} aria-controls={typeahead.listID} aria-activedescendant={typeahead.activeID} onInput={event => {
+        <TextInput ref={(el) => { inputRef.current = el ?? undefined }} value={store.query} autoFocus autoComplete="off" spellCheck={false} appearance="large" aria-label={placeholder()} placeholder={placeholder()} leadingIcon={<Icon name="magnifying-glass" />} role="combobox" aria-expanded="true" data-owns-escape={store.picking ? "" : undefined} aria-controls={typeahead.listID} aria-activedescendant={typeahead.activeID} onInput={event => {
         setStore(__prev => produce(__prev, d => {
           d.query = event.currentTarget.value;
         }));

@@ -1139,7 +1139,7 @@ function ComposerEditorPopover(props: {
             </div>
           </MenuScroll></>}
         {!props.history && <>{props.search && <div className="flex h-[30px] shrink-0 items-center px-2">
-                <input ref={element => requestAnimationFrame(() => element.focus())} value={props.search.value} aria-label={props.search.label} placeholder={props.search.placeholder} className="w-full bg-transparent text-[13px] leading-5 text-v2-text-text-base outline-none placeholder:text-v2-text-text-faint" onInput={event => props.search.onValueChange(event.currentTarget.value)} onKeyDown={(event) => props.search?.onKeyDown(event.nativeEvent)} onMouseDown={event => event.stopPropagation()} />
+                <input ref={(element) => { requestAnimationFrame(() => element?.focus()) }} value={props.search.value} aria-label={props.search.label} placeholder={props.search.placeholder} className="w-full bg-transparent text-[13px] leading-5 text-v2-text-text-base outline-none placeholder:text-v2-text-text-faint" onInput={event => props.search.onValueChange(event.currentTarget.value)} onKeyDown={(event) => props.search?.onKeyDown(event.nativeEvent)} onMouseDown={event => event.stopPropagation()} />
               </div>}{props.items.length > 0 ? <div ref={(element) => {
           list = element ?? undefined
         }} className="relative flex flex-col">

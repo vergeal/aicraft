@@ -105,7 +105,7 @@ export function SessionActivityChips(props: {
   }, [open, active])
 
   const rows = useRef(new Map<string, HTMLElement>())
-  const content = useRef<HTMLElement | null>(null)
+  const content = useRef<HTMLDivElement | null>(null)
   const back = useRef<HTMLElement | null>(null)
   const frame = useRef(0)
   const later = (move: () => void) => {

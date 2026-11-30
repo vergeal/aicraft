@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { Icon } from "@aicraft/ui/icon"
 import { Loader } from "@aicraft/ui/loader"
-import { useEffect, useMemo } from "react"
+import { useEffect, useMemo, useRef } from "react"
 import { useLanguage } from "@/runtime/i18n/language"
 import { FileGlyph, FileStatus, trapModalTab, View } from "./bits"
 import { useWorkspace } from "./context"
@@ -254,12 +254,11 @@ export function JobsView() {
 export function JobDrawer() {
   const ws = useWorkspace()
   const language = useLanguage()
-  let panel!: HTMLElement
-  let opener: HTMLElement | undefined
+  const panel = useRef<HTMLElement | undefined>(undefined);let opener: HTMLElement | undefined
   useEffect(() => {
     if (ws.ui.drawer) {
       opener = document.activeElement instanceof HTMLElement ? document.activeElement : undefined
-      queueMicrotask(() => panel?.focus())
+      queueMicrotask(() => panel.current?.focus())
       return
     }
     opener?.focus()
@@ -409,8 +408,8 @@ export function JobDrawer() {
           aria-modal="true"
           aria-label={language.t("knowledge.workspace.jobs.drawer.title")}
           tabIndex="-1"
-          ref={panel}
-          onKeyDown={(event) => trapModalTab(event, panel)}
+          ref={(el) => { panel.current = el ?? undefined }}
+          onKeyDown={(event) => trapModalTab(event, panel.current)}
         >
           <div className="drawer-head">
             <h2>{language.t("knowledge.workspace.jobs.drawer.title")}</h2>

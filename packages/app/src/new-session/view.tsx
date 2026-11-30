@@ -6,7 +6,7 @@ import { Tooltip } from "@aicraft/ui/tooltip";
 import { Icon } from "@aicraft/ui/icon";
 import { Keybind } from "@aicraft/ui/keybind";
 import { useCommand } from "@/shell/commands/command";
-import { JSX, useMemo, useState, ReactNode } from "react";
+import { JSX, useMemo, useState, ReactNode, useRef } from "react";
 import { getFilename } from "@aicraft/util/path";
 import { displayName } from "@aicraft/ui/project-avatar";
 import { ProjectFolder } from "@aicraft/ui/project-folder";
@@ -171,11 +171,11 @@ function NewSessionLocation(props: {
 
   // The chips toggle their card: the chip that opened it closes it, the other one switches to its own view.
   const toggle = (open: () => void, isOpen: boolean) => isOpen ? props.picker.setOpen(false) : open();
-  let chips: HTMLDivElement | undefined;
+  const chips = useRef<HTMLDivElement | undefined>(undefined);
   return <Popover.Root open={props.picker.state.open} onOpenChange={open => props.picker.setOpen(open)}>
       <Popover.Anchor className="relative flex min-h-[30px] min-w-0 items-center gap-3 text-[13px] font-[400] leading-[var(--line-height-compact)] tracking-[-0.04px]">
         <div className="flex min-w-0 max-w-full flex-wrap items-center gap-x-3 gap-y-1">
-          <div ref={chips} className="flex min-w-0 max-w-full items-center gap-3">
+          <div ref={(el) => { chips.current = el ?? undefined }} className="flex min-w-0 max-w-full items-center gap-3">
             {props.onWorktree && <Tooltip appearance={props.onboarding ? "large" : undefined} placement="top" openDelay={800} value={<div className="flex flex-col gap-1 text-start">
                     {props.onboarding && <>
                         <div className="flex items-center gap-1.5 font-[530] text-v2-text-text-base">
@@ -216,7 +216,7 @@ function NewSessionLocation(props: {
       </Popover.Anchor>
       {createPortal(props.picker.state.open && <Popover.Content side="bottom" align="start" sideOffset={8} data-component="new-session-card" data-slot="new-session-location-card" className="z-50 w-[min(320px,calc(100vw-32px))] overflow-hidden rounded-lg bg-v2-background-bg-layer-01 shadow-[var(--v2-elevation-floating)] outline-none" onInteractOutside={event => {
       // The chips themselves toggle the card; without this the pointerdown would close it before the click.
-      if (chips?.contains(event.target as Node)) event.preventDefault();
+      if (chips.current?.contains(event.target as Node)) event.preventDefault();
     }} onOpenAutoFocus={(event: Event) => event.preventDefault()} onCloseAutoFocus={(event: Event) => event.preventDefault()}>
             <NewSessionLocationCard picker={props.picker} drilled={props.picker.state.drilled} />
           </Popover.Content>, document.body)}

@@ -1,6 +1,6 @@
 import { produce } from "immer";
 /** @jsxImportSource react */
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useState, useRef } from "react";
 import { Button } from "@aicraft/ui/button";
 import { Dialog, DialogBody, DialogHeader, DialogTitleGroup } from "@aicraft/ui/dialog";
 import { Loader } from "@aicraft/ui/loader";
@@ -44,7 +44,7 @@ export function DialogMcpSignIn(props: {
     value: "",
     submitting: false
   });
-  let input: HTMLInputElement | undefined;
+  const input = useRef<HTMLInputElement | undefined>(undefined);
   let timer: ReturnType<typeof setTimeout> | undefined;
   const deadline = Date.now() + props.lifetime;
   let disposed = false;
@@ -101,7 +101,7 @@ export function DialogMcpSignIn(props: {
     }));
   };
   useEffect(() => {
-    input?.focus({
+    input.current?.focus({
       preventScroll: true
     });
     void poll();
@@ -144,7 +144,7 @@ export function DialogMcpSignIn(props: {
           {!store.failed && <form onSubmit={submit} className="flex flex-col items-start gap-5 self-stretch">
               <label className="flex w-full flex-col gap-2 font-[530] leading-4 text-v2-text-text-base">
                 {language.t("dialog.mcp.signIn.paste.label")}
-                <TextInput ref={input} className="!w-full" name="redirect" placeholder={language.t("dialog.mcp.signIn.paste.placeholder")} value={store.value} invalid={store.error !== undefined} aria-describedby={store.error ? errorID : undefined} autoComplete="off" spellCheck={false} onInput={event => setStore(__prev => produce(__prev, d => {
+                <TextInput ref={(el) => { input.current = el ?? undefined }} className="!w-full" name="redirect" placeholder={language.t("dialog.mcp.signIn.paste.placeholder")} value={store.value} invalid={store.error !== undefined} aria-describedby={store.error ? errorID : undefined} autoComplete="off" spellCheck={false} onInput={event => setStore(__prev => produce(__prev, d => {
               d.value = event.currentTarget.value;
               d.error = undefined;
             }))} />

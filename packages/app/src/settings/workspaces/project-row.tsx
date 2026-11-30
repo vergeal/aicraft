@@ -1,7 +1,7 @@
 import { produce } from "immer";
 /** @jsxImportSource react */
 import { createPortal } from "react-dom";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { InlineInput } from "@aicraft/ui/inline-input";
 import { useLanguage } from "@/runtime/i18n/language";
 import { usePlatform } from "@/runtime/platform/platform";
@@ -35,10 +35,10 @@ export function SettingsProjectRow(props: {
     menu: false
   });
   const renameProject = useRenameProject();
-  let button: HTMLButtonElement | undefined;
-  let input: HTMLInputElement | undefined;
+  const button = useRef<HTMLButtonElement | undefined>(undefined);
+  const input = useRef<HTMLInputElement | undefined>(undefined);
   useEffect(() => {
-    if (button) props.onMount?.(button);
+    if (button.current) props.onMount?.(button.current);
   }, []);
   const openEditor = () => {
     setStore(__prev => produce(__prev, d => {
@@ -48,8 +48,8 @@ export function SettingsProjectRow(props: {
       };
     }));
     requestAnimationFrame(() => {
-      input?.focus();
-      input?.select();
+      input.current?.focus();
+      input.current?.select();
     });
   };
   const closeEditor = () => {
@@ -63,7 +63,7 @@ export function SettingsProjectRow(props: {
     const name = store.editor.draft.trim();
     if (!name || name === displayName(props.project)) {
       closeEditor();
-      requestAnimationFrame(() => button?.focus());
+      requestAnimationFrame(() => button.current?.focus());
       return;
     }
     setStore(__prev => produce(__prev, d => {
@@ -72,7 +72,7 @@ export function SettingsProjectRow(props: {
     const context = global.serverCtx(ServerConnection.key(props.server));
     if (!context) return;
     const saved = await renameProject(context, props.project, name);
-    const restore = document.activeElement === document.body || document.activeElement === input;
+    const restore = document.activeElement === document.body || document.activeElement === input.current;
     if (saved) setStore(__prev => produce(__prev, d => {
       d.editor = undefined;
     }));
@@ -80,7 +80,7 @@ export function SettingsProjectRow(props: {
       d.editor.saving = false;
     }));
     if (!restore) return;
-    requestAnimationFrame(() => (saved ? button : input)?.focus());
+    requestAnimationFrame(() => (saved ? button : input.current)?.focus());
   };
   const deleteProject = useDeleteProject();
   const items = projectMenuItems({
@@ -114,7 +114,7 @@ export function SettingsProjectRow(props: {
   // second line, so two projects with the same folder name stay apart without hovering for a tooltip.
   const content = () => <>
       {!store.editor ? <>
-          <button ref={button} type="button" aria-label={displayName(props.project)} title={props.project.worktree} className="project-row-open" onClick={() => props.onOpen(props.project)}>
+          <button ref={(el) => { button.current = el ?? undefined }} type="button" aria-label={displayName(props.project)} title={props.project.worktree} className="project-row-open" onClick={() => props.onOpen(props.project)}>
             <ProjectFolder />
             <span className="project-row-text">
               <bdi className="project-row-name">{displayName(props.project)}</bdi>
@@ -128,7 +128,7 @@ export function SettingsProjectRow(props: {
       }))} onAdd={props.onAdd} onEdit={() => props.onOpen(props.project)} onRename={openEditor} onDelete={props.project.id === Project.ID.global ? undefined : () => deleteProject(props.server, props.project)} />
         </> : <div className="project-row-editor">
           <ProjectFolder />
-          <InlineInput ref={input} aria-label={language.t("common.rename")} dir="auto" value={store.editor?.draft ?? ""} disabled={store.editor?.saving} className="project-row-editor-input" style={{
+          <InlineInput ref={(el) => { input.current = el ?? undefined }} aria-label={language.t("common.rename")} dir="auto" value={store.editor?.draft ?? ""} disabled={store.editor?.saving} className="project-row-editor-input" style={{
         "--inline-input-shadow": "none",
         "border-radius": "0",
         "text-align": "start"
@@ -145,7 +145,7 @@ export function SettingsProjectRow(props: {
         if (event.key !== "Escape") return;
         event.preventDefault();
         closeEditor();
-        requestAnimationFrame(() => button?.focus());
+        requestAnimationFrame(() => button.current?.focus());
       }} onBlur={closeEditor} />
         </div>}
     </>;

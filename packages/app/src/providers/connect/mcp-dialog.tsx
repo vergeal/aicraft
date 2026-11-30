@@ -1,6 +1,6 @@
 import { produce } from "immer";
 /** @jsxImportSource react */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useRef } from "react";
 import { Component } from "@aicraft/ui/react";
 import fuzzysort from "fuzzysort";
 import { Predicate } from "effect";
@@ -104,7 +104,7 @@ export function McpDialog(props: {
       d.detail = name;
       d.copied = false;
     }));
-    requestAnimationFrame(() => backRef?.focus());
+    requestAnimationFrame(() => backRef.current?.focus());
   };
 
   // The list stays mounted behind the error, so going back keeps the search, the highlight and the scroll.
@@ -112,7 +112,7 @@ export function McpDialog(props: {
     setStore(__prev => produce(__prev, d => {
       d.detail = undefined;
     }));
-    requestAnimationFrame(() => listRef?.querySelector<HTMLInputElement>('[role="combobox"]')?.focus());
+    requestAnimationFrame(() => listRef.current?.querySelector<HTMLInputElement>('[role="combobox"]')?.focus());
   };
   const onDetailKeyDown = (event: KeyboardEvent) => {
     if (event.key !== "Escape") return;
@@ -142,8 +142,8 @@ export function McpDialog(props: {
       description: error instanceof Error ? error.message : String(error)
     }));
   };
-  let listRef: HTMLDivElement | undefined;
-  let backRef: HTMLButtonElement | undefined;
+  const listRef = useRef<HTMLDivElement | undefined>(undefined);
+  const backRef = useRef<HTMLButtonElement | undefined>(undefined);
   return (
     // Like the model picker and the TUI, the list has no visible header; the search field leads.
     <Dialog className="command-palette command-palette-compact search-list-dialog mcp-dialog" size="large" fit>
@@ -152,7 +152,7 @@ export function McpDialog(props: {
       <div className="contents" data-owns-escape onKeyDown={onDetailKeyDown}>
           <DialogHeader>
             <div className="mcp-error-heading">
-              <button ref={backRef} type="button" autoFocus className="flex size-5 shrink-0 items-center justify-center rounded-full text-v2-icon-icon-muted hover:bg-v2-overlay-simple-overlay-hover focus-visible:bg-v2-overlay-simple-overlay-hover focus-visible:outline-none" onClick={back} aria-label={language.t("common.goBack")}>
+              <button ref={(el) => { backRef.current = el ?? undefined }} type="button" autoFocus className="flex size-5 shrink-0 items-center justify-center rounded-full text-v2-icon-icon-muted hover:bg-v2-overlay-simple-overlay-hover focus-visible:bg-v2-overlay-simple-overlay-hover focus-visible:outline-none" onClick={back} aria-label={language.t("common.goBack")}>
                 <Icon name="arrow-left" size="small" />
               </button>
               <DialogTitleGroup title={<span dir="auto" className="[overflow-wrap:anywhere]">
@@ -179,7 +179,7 @@ export function McpDialog(props: {
         </div> : <div className="sr-only">
           <DialogTitle>{language.t("dialog.mcp.title")}</DialogTitle>
         </div>}
-      <div className="contents" ref={listRef} style={{
+      <div className="contents" ref={(el) => { listRef.current = el ?? undefined }} style={{
         display: failure ? "none" : undefined
       }}>
         <DialogBody className="command-palette-body">

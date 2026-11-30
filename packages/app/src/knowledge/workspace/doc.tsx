@@ -3,7 +3,7 @@ import { Icon } from "@aicraft/ui/icon"
 import { Loader } from "@aicraft/ui/loader"
 import { Markdown } from "@aicraft/session-ui/markdown"
 import { MarkdownProvider } from "@aicraft/session-ui/context/markdown"
-import { useEffect } from "react"
+import { useEffect, useRef } from "react"
 import { useLanguage } from "@/runtime/i18n/language"
 import { trapModalTab } from "./bits"
 import { useWorkspace } from "./context"
@@ -34,8 +34,7 @@ export function DocView() {
     docPath: ws.ui.useStore((state) => state.docPath),
   }
   const language = useLanguage()
-  let panel!: HTMLElement
-  let opener: HTMLElement | undefined
+  const panel = useRef<HTMLElement | undefined>(undefined);let opener: HTMLElement | undefined
   const library = () => {
     const id = ui.libraryID
     return id ? ws.knowledge.libraries.get(id) : undefined
@@ -48,7 +47,7 @@ export function DocView() {
   useEffect(() => {
     if (ui.docPath) {
       opener = document.activeElement instanceof HTMLElement ? document.activeElement : undefined
-      queueMicrotask(() => panel?.focus())
+      queueMicrotask(() => panel.current?.focus())
       return
     }
     opener?.focus()
@@ -152,8 +151,8 @@ export function DocView() {
           aria-modal="true"
           aria-label={fileName(file())}
           tabIndex="-1"
-          ref={panel}
-          onKeyDown={(event) => trapModalTab(event, panel)}
+          ref={(el) => { panel.current = el ?? undefined }}
+          onKeyDown={(event) => trapModalTab(event, panel.current)}
         >
           <header className="kb-drawer-head">
             <div className="kb-drawer-title">

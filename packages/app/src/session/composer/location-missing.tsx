@@ -9,7 +9,7 @@ import { Menu } from "@aicraft/ui/menu"
 import { MenuScroll } from "@aicraft/ui/menu-scroll"
 import { getFilename, sameDirectory } from "@aicraft/util/path"
 import { useMutation } from "@tanstack/react-query"
-import { useEffect, useId, useState } from "react"
+import { useEffect, useId, useState, useRef } from "react"
 
 import { useLanguage } from "@/runtime/i18n/language"
 import { useData, useServer } from "@/runtime/server/current"
@@ -69,8 +69,7 @@ export function SessionLocationMissing(props: { sessionID: string; projectID: st
       : otherWorktrees()
     return matches.slice(0, 10)
   }
-  let button: HTMLButtonElement | undefined
-  let searchInput: HTMLInputElement | undefined
+  const button = useRef<HTMLButtonElement | undefined>(undefined);let searchInput: HTMLInputElement | undefined
   const move = useMutation({
     mutationFn: async (input: { source: "worktree" | "directory"; directory?: string }) => {
       // The missing worktree cannot resolve its own Location, so create from the project's saved checkout.
@@ -108,7 +107,7 @@ export function SessionLocationMissing(props: { sessionID: string; projectID: st
   useEffect(() => {
     if (!state.restoreFocus || move.isPending || dialog.active) return
     setState("restoreFocus", false)
-    button?.focus()
+    button.current?.focus()
   }, [])
   function choose() {
     if (move.isPending) return
@@ -261,7 +260,7 @@ export function SessionLocationMissing(props: { sessionID: string; projectID: st
           </Menu>
         )}
         <Button
-          ref={button}
+          ref={(el) => { button.current = el ?? undefined }}
           variant={pending("directory") ? "loading" : "submit"}
           size="large"
           onClick={choose}

@@ -148,19 +148,15 @@ function SessionScreenContent(props: {
   const openWidth = useRef<string | undefined>(undefined)
   if (sideVisible) openWidth.current = screen.panel.width
   const chatOpenWidth = openWidth.current
-  let chat: HTMLDivElement | undefined
-  let sidePresence: HTMLDivElement | undefined
-
-  // Once opened, the side region stays mounted and is skipped by content-visibility when a close settles, so neither
+  const chat = useRef<HTMLDivElement | undefined>(undefined);const sidePresence = useRef<HTMLDivElement | undefined>(undefined);// Once opened, the side region stays mounted and is skipped by content-visibility when a close settles, so neither
   // direction mounts its contents mid-flight, and a reopen reuses their style and layout.
-  let sideContent: HTMLDivElement | undefined
-  // While the left sidebar moves the side panel's edge, its contents keep the width they land at, and centred content,
+  const sideContent = useRef<HTMLDivElement | undefined>(undefined);// While the left sidebar moves the side panel's edge, its contents keep the width they land at, and centred content,
   // like a Markdown preview, keeps its place rather than jumping by half the change. The side region's content box is
   // the one element whose own width reads the hold.
   holdLandingWidth(
-    () => sideContent,
+    () => sideContent.current,
     "blocks",
-    () => sideContent?.querySelector<HTMLElement>('[data-slot="session-review-content"]'),
+    () => sideContent.current?.querySelector<HTMLElement>('[data-slot="session-review-content"]'),
   )
   const sideMotion = createPanelMotion({
     open: sideVisible,
@@ -168,16 +164,16 @@ function SessionScreenContent(props: {
     // The chat's real width moves the side panel's edge, whose contents keep their open width pinned to it.
     paint: (closed) => {
       // Dims the contents as they leave and fades them in as they arrive.
-      if (sideContent) sideContent.style.opacity = panelOpacity(closed)
-      if (!chat) return
+      if (sideContent.current) sideContent.current.style.opacity = panelOpacity(closed)
+      if (!chat.current) return
       const open = chatOpenWidth ?? "100%"
       if (closed === 1) {
-        chat.style.width = "100%"
+        chat.current.style.width = "100%"
         return
       }
-      chat.style.width = closed === 0 ? open : `calc(${open} + (100% - ${open}) * ${closed})`
+      chat.current.style.width = closed === 0 ? open : `calc(${open} + (100% - ${open}) * ${closed})`
     },
-    element: () => sidePresence,
+    element: () => sidePresence.current,
     distance: () => screen.side.width,
   })
   const revealTimelineScrollbar = (event: Event) => {
@@ -399,14 +395,14 @@ function SessionScreenContent(props: {
         })}
       >
         <div
-          ref={screen.panel.ref}
+          ref={(element) => screen.panel.ref(element ?? undefined)}
           data-pane-row
           className={clsx("relative flex-1 min-h-0 flex flex-col md:flex-row gap-2", {
             "gap-0": fullSide,
           })}
         >
           <div
-            ref={chat}
+            ref={(el) => { chat.current = el ?? undefined }}
             className={clsx("relative z-10 min-w-0 shrink-0 flex flex-col min-h-0 h-full flex-1 md:flex-none", {
               hidden: fullSide,
             })}
@@ -451,7 +447,7 @@ function SessionScreenContent(props: {
 
           {(sideMotion.present || store.sideMounted) && (
             <div
-              ref={sidePresence}
+              ref={(el) => { sidePresence.current = el ?? undefined }}
               data-slot="session-side-panel-presence"
               className={`z-0 min-w-0 h-full overflow-visible ${
                 !sideMotion.present
@@ -461,7 +457,7 @@ function SessionScreenContent(props: {
               }`}
             >
               <div
-                ref={sideContent}
+                ref={(el) => { sideContent.current = el ?? undefined }}
                 data-slot="session-side-panel-content"
                 className="absolute inset-y-0 start-0 size-full [contain:layout_style] will-change-[opacity]"
               >

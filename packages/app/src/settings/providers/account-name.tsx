@@ -1,7 +1,7 @@
 import { produce } from "immer";
 /** @jsxImportSource react */
 import { InlineInput } from "@aicraft/ui/inline-input";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { useLanguage } from "@/runtime/i18n/language";
 export function AccountNameInput(props: {
   value: string;
@@ -15,12 +15,12 @@ export function AccountNameInput(props: {
     saving: false,
     cancelled: false
   });
-  let input: HTMLInputElement | undefined;
+  const input = useRef<HTMLInputElement | undefined>(undefined);
 
   // Waits a frame so a closing menu's focus restore cannot pull focus back out of the field.
   useEffect(() => requestAnimationFrame(() => {
-    input?.focus();
-    input?.select();
+    input.current?.focus();
+    input.current?.select();
   }), []);
   const save = async () => {
     const label = store.draft.trim();
@@ -32,9 +32,9 @@ export function AccountNameInput(props: {
     setStore(__prev => produce(__prev, d => {
       d.saving = false;
     }));
-    requestAnimationFrame(() => input?.focus());
+    requestAnimationFrame(() => input.current?.focus());
   };
-  return <InlineInput ref={input} aria-label={language.t("settings.providers.account.name")} dir="auto" value={store.draft} disabled={store.saving} className={`field-sizing-content rounded-[6px] px-1 py-1 ${props.class ?? ""}`} style={{
+  return <InlineInput ref={(el) => { input.current = el ?? undefined }} aria-label={language.t("settings.providers.account.name")} dir="auto" value={store.draft} disabled={store.saving} className={`field-sizing-content rounded-[6px] px-1 py-1 ${props.class ?? ""}`} style={{
     "--inline-input-shadow": "none",
     "text-align": "start"
   }} onInput={event => setStore(__prev => produce(__prev, d => {

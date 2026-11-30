@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { createPortal } from "react-dom";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useState } from "react";
 import { useResizeObserver } from "@aicraft/ui/react";
 import { useResource } from "@aicraft/ui/use-resource";
@@ -23,7 +23,7 @@ export function NewSessionBranch(props: {
     truncated: false
   });
   let outside = false;
-  let trigger: HTMLButtonElement | undefined;
+  const trigger = useRef<HTMLButtonElement | undefined>(undefined);
   const creating = () => props.workspace.selection.value === "create";
 
   // Fetch before opening and retain the result across closes, rather than showing a smaller loading panel.
@@ -71,7 +71,7 @@ export function NewSessionBranch(props: {
   useEffect(() => {
     if (!state.open || initial()) return;
     const close = (event: Event) => {
-      if (event.target instanceof Node && trigger?.contains(event.target)) return;
+      if (event.target instanceof Node && trigger.current?.contains(event.target)) return;
       setState((d) => ({ ...d, open: false }));
     };
     const onKeydown = (event: KeyboardEvent) => {
@@ -100,7 +100,7 @@ export function NewSessionBranch(props: {
             {state.truncated && label()}
           </div>} disabled={false} className="flex min-w-0 max-w-[220px]" contentClass="max-w-[calc(100vw-32px)] break-all">
         <Popover.Root open={state.open} onOpenChange={changeOpen}>
-          <Popover.Trigger ref={trigger} aria-busy={branches.loading} aria-description={language.t("command.session.branch.choose")} className="flex h-7 min-w-0 max-w-[min(220px,40vw)] items-center gap-1.5 rounded-full px-1.5 text-v2-text-text-muted transition-colors hover:bg-v2-overlay-simple-overlay-hover hover:text-v2-text-text-base focus-visible:bg-v2-overlay-simple-overlay-hover focus-visible:text-v2-text-text-base focus-visible:outline-none focus-visible:[box-shadow:inset_0_0_0_1px_var(--v2-border-border-focus)] data-[expanded]:bg-v2-overlay-simple-overlay-pressed data-[expanded]:text-v2-text-text-base">
+          <Popover.Trigger ref={(el) => { trigger.current = el ?? undefined }} aria-busy={branches.loading} aria-description={language.t("command.session.branch.choose")} className="flex h-7 min-w-0 max-w-[min(220px,40vw)] items-center gap-1.5 rounded-full px-1.5 text-v2-text-text-muted transition-colors hover:bg-v2-overlay-simple-overlay-hover hover:text-v2-text-text-base focus-visible:bg-v2-overlay-simple-overlay-hover focus-visible:text-v2-text-text-base focus-visible:outline-none focus-visible:[box-shadow:inset_0_0_0_1px_var(--v2-border-border-focus)] data-[expanded]:bg-v2-overlay-simple-overlay-pressed data-[expanded]:text-v2-text-text-base">
             <Icon name="branch-out" size="normal" className="shrink-0 text-v2-icon-icon-muted" />
             <span ref={observe} dir="auto" className="min-w-0 truncate">
               {label()}

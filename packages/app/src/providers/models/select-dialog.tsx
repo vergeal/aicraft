@@ -2,7 +2,7 @@ import { produce } from "immer";
 /** @jsxImportSource react */
 import { clsx } from "clsx";
 import * as Popover from "@radix-ui/react-popover";
-import { ComponentProps, JSX, Suspense, lazy, useEffect, useMemo, useState } from "react";
+import { ComponentProps, JSX, Suspense, lazy, useEffect, useMemo, useState, useRef } from "react";
 import { Component } from "@aicraft/ui/react";
 import { createStore } from "@aicraft/ui/state";
 import { useLocal, type ModelSelection } from "@/providers/models/selection";
@@ -179,7 +179,7 @@ export const ModelList: Component<{
       <div data-slot="model-selector-results" className={clsx("relative min-h-0", {
       "flex-1": !props.mobile
     })}>
-        <div ref={element => scrollRef = element} className={clsx("settings-panel settings-models pt-1 pb-4", {
+        <div ref={(element) => { scrollRef = element ?? undefined }} className={clsx("settings-panel settings-models pt-1 pb-4", {
         "h-full px-4": !props.mobile,
         "max-h-[min(360px,40dvh)]": props.mobile
       })}>
@@ -243,10 +243,10 @@ function ModelDrawer(props: {
     loaded: false,
     restoreTrigger: true
   });
-  let trigger: HTMLDivElement | undefined;
-  let content: HTMLDivElement | undefined;
+  const trigger = useRef<HTMLDivElement | undefined>(undefined);
+  const content = useRef<HTMLDivElement | undefined>(undefined);
   return <>
-      <div ref={trigger} className="min-w-0">
+      <div ref={(el) => { trigger.current = el ?? undefined }} className="min-w-0">
         {props.trigger({
         "aria-haspopup": "dialog",
         get "aria-expanded"() {
@@ -262,7 +262,7 @@ function ModelDrawer(props: {
       {store.loaded && <Suspense>
           <MobilePanelDrawer hideHeader title={language.t("dialog.model.select.title")} open={store.open} onOpenChange={open => setStore(__prev => produce(__prev, d => {
         d.open = open;
-      }))} initialFocus={() => content} returnFocus={() => trigger?.querySelector("button") ?? undefined} onFinalFocus={event => {
+      }))} initialFocus={() => content} returnFocus={() => trigger.current?.querySelector("button") ?? undefined} onFinalFocus={event => {
         if (!store.restoreTrigger) event.preventDefault();
       }} onContentPresentChange={present => {
         if (present) return;
@@ -280,7 +280,7 @@ function ModelDrawer(props: {
         }
         if (action === "select") queueMicrotask(props.onClose);
       }}>
-            <div ref={content} tabIndex={-1} data-slot="model-selector-drawer" className="flex min-h-0 flex-col gap-2 outline-none">
+            <div ref={(el) => { content.current = el ?? undefined }} tabIndex={-1} data-slot="model-selector-drawer" className="flex min-h-0 flex-col gap-2 outline-none">
               <div className="flex min-h-0 flex-col">
                 <ModelList mobile open={store.open} model={props.model} provider={props.provider} onSelect={() => setStore(__prev => produce(__prev, d => {
               d.open = false;

@@ -1,5 +1,4 @@
 /** @jsxImportSource react */
-import { useMemo } from "react"
 import { useGlobal } from "@/runtime/server/runtime"
 import { useLanguage } from "@/runtime/i18n/language"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
@@ -55,15 +54,14 @@ export function useServerCollectionController() {
   const server = useServers()
   const global = useGlobal()
   const actions = useServerActionsController()
-  const items = useMemo(() => server.list, [])
-  const sorted = useMemo(
-    () =>
-      sortServerConnections({
-        servers: items,
-        health: global.servers.health,
-      }),
-    [items],
-  )
+  // Derived during render. `server.list` is rebuilt on every provider render (it resolves the stored list together
+  // with the servers plugins report), so a memo with an empty list would pin the collection to the first render's
+  // empty array and no server would ever show up in Settings.
+  const items = server.list
+  const sorted = sortServerConnections({
+    servers: items,
+    health: global.servers.health,
+  })
   return {
     collection: {
       items: sorted,

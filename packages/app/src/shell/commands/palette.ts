@@ -4,7 +4,7 @@ import { getFilename } from "@aicraft/util/path";
 import type { Project } from "@/runtime/server/types";
 import type { SessionInfo } from "@aicraft/client/promise";
 import { useDialog } from "@aicraft/ui/context/dialog";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useMemo } from "react"
 import { useEffect } from "react";
 import { Accessor } from "@aicraft/ui/react";
@@ -135,9 +135,10 @@ export function createCommandPaletteModel(props: {
     const category = language.t("palette.group.files");
     return file.tree.children("").filter(node => node.type === "file").map(node => node.path).sort((a, b) => a.localeCompare(b)).slice(0, ENTRY_LIMIT).map(path => createCommandPaletteFileEntry(path, category));
   }, []);
+  const knownSessions = useQueryClient();
   const sessions = createServerSessionEntries({
     server: ServerConnection.key(serverSDK.server),
-    known: createKnownServerSessions(() => serverCtx),
+    known: createKnownServerSessions(() => serverCtx, knownSessions),
     projects: () => serverCtx.projects.list,
     load: (search, signal) => serverSDK.api.session.list({
       subagent: false,
@@ -245,14 +246,15 @@ export function createServerSessionEntries(props: {
   });
   const store = liveStore(storeRef);
 
-  // Let the newest metadata win duplicates before ranking the merged sessions newest-first.
-  const known = useMemo(() => {
+  /*
+   * No hooks here on purpose: Spotlight and the session search build one of these per server inside a `flatMap`, and a
+   * hook inside that loop breaks the hook order as soon as a server appears or disappears. That also rules out a memo,
+   * so `known` is read when it is asked for — which is what the callers want anyway, since sessions arrive later.
+   */
+  const known = (): SessionInfo[] => {
     const merged = [...new Map([...(props.known?.() ?? []), ...storeRef.getState().loaded].toSorted((a, b) => a.time.updated - b.time.updated).map(session => [session.id, session] as const)).values()].toSorted((a, b) => b.time.updated - a.time.updated);
     return props.apply?.(merged) ?? merged;
-  }, []);
-  useEffect(() => {
-    return () => abort(state.abort);
-  }, []);
+  };
   const entries = (sessions: SessionInfo[], search: string): CommandPaletteEntry[] => {
     const projects = props.projects();
     const category = search ? props.category() : props.recentCategory();
@@ -314,14 +316,18 @@ export function createServerSessionEntries(props: {
     search,
     items(text: string) {
       const search = text.trim();
-      const all = entries(known, search);
+      const all = entries(known(), search);
       if (!search) return all.slice(0, props.recentLimit ?? ENTRY_LIMIT);
       return all.filter(entry => matchesCommandPaletteEntry(entry, search)).slice(0, 50);
     }
   });
 }
-export function createKnownServerSessions(context: Accessor<ServerCtx | undefined>) {
-  const queryClient = useQueryClient();
+/**
+ * Sessions one server already knows, reused instead of fetching an index for search.
+ *
+ * `queryClient` is passed in rather than read from a hook: Spotlight builds one of these per server inside a loop.
+ */
+export function createKnownServerSessions(context: Accessor<ServerCtx | undefined>, queryClient: QueryClient) {
   return () => {
     const server = context();
     if (!server) return [];

@@ -4,6 +4,7 @@ import { Select } from "@aicraft/ui/select"
 import { useLanguage } from "@/runtime/i18n/language"
 import { SettingsRow } from "@/settings/row"
 import type { WebSearchRequestModel } from "./websearch"
+import "./session-websearch-dock.css"
 export function SessionWebSearchDock(props: { model: WebSearchRequestModel; onSubmit: () => void }) {
   const language = useLanguage()
   const options = [

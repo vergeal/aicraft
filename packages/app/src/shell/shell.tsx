@@ -26,6 +26,7 @@ import { KnowledgeProvider } from "@/knowledge/context"
 import { ScheduledProvider } from "@/scheduled/context"
 import { ReplicaSidebar } from "./replica/sidebar"
 import { ReplicaTitleBar } from "./replica/titlebar"
+import "./replica/replica.css"
 const DraftPage = lazy(() =>
   import("@/new-session/route").then((module) => ({
     default: module.DraftPage,

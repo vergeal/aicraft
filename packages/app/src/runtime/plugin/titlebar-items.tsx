@@ -4,6 +4,7 @@ import { syncSpinPhase } from "@aicraft/ui/hooks"
 import { Icon } from "@aicraft/ui/icon"
 import { TitlebarItem } from "@aicraft/aix/gui"
 import { usePluginItems } from "./host"
+import "./titlebar-items.css"
 /** TitlebarItem contributions shown in the titlebar. */
 export function useTitlebarItems() {
   // 订阅注册表而不是读一次快照：插件在首次渲染之后才注册贡献，冻结首轮会把它们全部漏掉。

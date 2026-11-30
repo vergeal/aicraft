@@ -177,12 +177,12 @@ export default function PierreFileTree(props: {
 }) {
   const ctx = usePlugin()
   const file = props.screen.file
-  const openIn = ctx.desktop
-    ? useOpenInApp({
-        session: props.session,
-        path: file.root ?? "",
-      })
-    : undefined
+  // `useOpenInApp` is a hook: it must run on every render, so the desktop-only value is chosen after the call.
+  const openInApp = useOpenInApp({
+    session: props.session,
+    path: file.root ?? "",
+  })
+  const openIn = ctx.desktop ? openInApp : undefined
   const live = () => props.allowed === undefined
   const active = () => normalizeFileTreeV2Path(props.active ?? "")
   const expanded = (path: string) => file.tree.state(path)?.expanded ?? false

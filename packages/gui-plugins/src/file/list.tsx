@@ -63,12 +63,12 @@ export default function SessionFileList(props: {
   onFileDoubleClick?: (path: string) => void
 }) {
   const ctx = usePlugin()
-  const openIn = ctx.desktop
-    ? useOpenInApp({
-        session: props.session,
-        path: props.screen.file.root,
-      })
-    : undefined
+  // `useOpenInApp` is a hook: it must run on every render, so the desktop-only value is chosen after the call.
+  const openInApp = useOpenInApp({
+    session: props.session,
+    path: props.screen.file.root,
+  })
+  const openIn = ctx.desktop ? openInApp : undefined
   const active = () => normalizeFileTreeV2Path(props.active ?? "")
   const highlighted = () => normalizeFileTreeV2Path(props.highlighted ?? "")
   // 文件列表随搜索和目录变化，规范化结果必须每次渲染重算，冻结首渲染会让高亮滚动永远指向旧列表。

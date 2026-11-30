@@ -15,6 +15,7 @@ import { ServerConnection, useServers } from "@/runtime/server/registry";
 import { sessionTitle } from "@/session/title";
 import { errorMessage } from "@/shell/layout/helpers";
 import { showToast } from "@/shell/notifications/toast";
+import "./settings-dialog.css"
 export function SessionSettingsDialog(props: {
   server: ServerConnection.Key;
   session: SessionInfo;

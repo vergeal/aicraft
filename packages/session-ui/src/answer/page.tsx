@@ -29,6 +29,7 @@ import { flowGapPx, projectTimeline } from "./project";
 import { toolActivity, toolDescription, toolError, toolImagePath, toolImages, toolInput, toolLabel, toolMark, toolOutput } from "./tool";
 import { createRestoreState, transitionRestore, type RestoreEvent, type RestoreState } from "./restore-machine";
 import type { ChangedFile, ContextSource, GroupItem, NodePayload, ProcessActivity, Snapshot, TimelineChild, TimelineEntry, TimelineGroup, TimelineNode, TimelineTurn } from "./types";
+import "./answer.css"
 export type TranscriptView = "compact" | "standard" | "detailed" | "verbose";
 export type CollapseTiming = "completion" | "next-input";
 export type FoldedReplies = "all" | "final";

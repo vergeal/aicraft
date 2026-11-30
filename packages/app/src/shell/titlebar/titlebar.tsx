@@ -41,6 +41,7 @@ import { TitlebarItems, useTitlebarItems } from "@/runtime/plugin/titlebar-items
 import { SessionSettingsDialog } from "@/session/settings-dialog"
 import type { SessionInfo } from "@aicraft/client/promise"
 import { createRouteTabSync } from "./route-sync"
+import "./titlebar.css"
 export const newTabCommand = {
   id: "tab.new",
   keybind: "mod+t,mod+n",

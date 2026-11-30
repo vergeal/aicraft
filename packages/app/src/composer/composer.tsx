@@ -20,6 +20,8 @@ import { formatKeybind, useCommand } from "@/shell/commands/command";
 import { useLanguage } from "@/runtime/i18n/language";
 import type { ComposerModel } from "./model";
 import type { ComposerModelLabel } from "./model-label";
+import "./model-card.css"
+import "./overlay.css"
 export function Composer(props: {
   className?: string;
   model: ComposerModel;

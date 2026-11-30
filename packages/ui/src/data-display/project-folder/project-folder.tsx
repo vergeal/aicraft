@@ -2,6 +2,7 @@
 import { clsx } from "clsx"
 import { ComponentProps } from "react"
 import { Icon } from "../../icons/icon/icon"
+import "./project-folder.css"
 export interface ProjectFolderProps extends ComponentProps<"div"> {
   unread?: boolean
 }

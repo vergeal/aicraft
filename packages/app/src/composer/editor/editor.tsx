@@ -29,6 +29,7 @@ import { isAttachment } from "../prompt-parts";
 import { QuoteCommentEditor } from "./quote-comment";
 import { createCodeDecoration } from "./code-decoration";
 import { openFence } from "./fence";
+import "../../shell/palette-menu.css"
 // Only the platform's own command modifier reaches the alternate delivery: Cmd on macOS, Ctrl elsewhere.
 const IS_MAC = typeof navigator !== "undefined" && /(Mac|iPod|iPhone|iPad)/.test(navigator.platform);
 

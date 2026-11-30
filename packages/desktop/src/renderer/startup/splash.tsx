@@ -3,6 +3,7 @@ import { clsx } from "clsx"
 import { BrandMark } from "@aicraft/ui/brand-mark"
 import type { Platform } from "@aicraft/app/desktop"
 import { useEffect } from "react"
+import "./splash.css"
 export function LoadingSplash(props: {
   deep: boolean
   firstLaunch: boolean

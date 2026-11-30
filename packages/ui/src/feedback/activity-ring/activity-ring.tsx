@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 import { ComponentProps } from "react"
 import { Spinner } from "../../components/spinner"
+import "./activity-ring.css"
 export function ActivityRing(props: ComponentProps<typeof Spinner>) {
   return (
     <Spinner

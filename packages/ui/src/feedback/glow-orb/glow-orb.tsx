@@ -2,6 +2,7 @@
 import { clsx } from "clsx"
 import { ComponentProps, CSSProperties } from "react"
 import { syncSpinPhase } from "../../hooks/spin-phase"
+import "./glow-orb.css"
 type StyleVariables = Record<`--${string}`, string | number | undefined>
 /**
  * Four blurred copies under a solid core give a glowing orb. Geometry and blur radius scale from one size variable,

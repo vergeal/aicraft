@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
 import { ComponentProps } from "react"
+import "./progress-circle.css"
 export interface ProgressCircleProps extends ComponentProps<"svg"> {
   percentage?: number
   appearance?: "compact" | "indicator"

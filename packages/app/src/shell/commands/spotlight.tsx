@@ -30,6 +30,7 @@ import { useLayout } from "@/shell/state/layout";
 import { useTabs } from "@/shell/tabs/tabs";
 import { getRelativeTime } from "@/shell/time";
 import { createCommandPaletteFileOpener, createKnownServerSessions, createServerSessionEntries, type CommandPaletteEntry } from "./palette";
+import "./spotlight.css"
 
 /** Per-group caps: Spotlight answers a query, it does not page through a whole history. */
 const SESSION_LIMIT = 8;

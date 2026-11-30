@@ -5,8 +5,9 @@ import { createSetStore } from "@/runtime/persistence/set-store"
 import { createChildStoreManager } from "./child-store"
 import { ServerScope } from "@/runtime/server/scope"
 import type { Data } from "@aicraft/client/solid"
-import type { persisted } from "@/runtime/persistence/storage"
-const persist: typeof persisted = (_target, _schema, initial) => {
+import type { createPersisted } from "@/runtime/persistence/storage"
+import type { Platform } from "@/runtime/platform/platform"
+const persist: typeof createPersisted = (_target, _schema, initial) => {
   const store = createStore(initial as object)
   return [
     store.getState() as never,
@@ -37,6 +38,7 @@ describe("createChildStoreManager", () => {
     const manager = createChildStoreManager({
       scope: ServerScope.local,
       persist,
+      platform: {} as Platform,
       translate: (key) => key,
       data,
       global: {

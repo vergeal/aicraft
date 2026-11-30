@@ -6,25 +6,25 @@ import { createAnimatedPresence } from "@/runtime/animated-presence"
 
 /** Gradients that fade the wash out at the edges; the mask pair is the same on WebKit and standard. */
 const fadeMask = {
-  "-webkit-mask-image":
+  WebkitMaskImage:
     "linear-gradient(to right, transparent 0%, black 25%, black 75%, transparent 100%), linear-gradient(to bottom, transparent 0%, black 28%, black 72%, transparent 100%)",
-  "-webkit-mask-composite": "source-in",
-  "mask-image":
+  WebkitMaskComposite: "source-in",
+  maskImage:
     "linear-gradient(to right, transparent 0%, black 25%, black 75%, transparent 100%), linear-gradient(to bottom, transparent 0%, black 28%, black 72%, transparent 100%)",
-  "mask-composite": "intersect",
+  maskComposite: "intersect",
 } as CSSProperties
 
 const edgeMask = {
-  "-webkit-mask-image": "linear-gradient(to right, transparent 0%, black 12%, black 88%, transparent 100%)",
-  "mask-image": "linear-gradient(to right, transparent 0%, black 12%, black 88%, transparent 100%)",
+  WebkitMaskImage: "linear-gradient(to right, transparent 0%, black 12%, black 88%, transparent 100%)",
+  maskImage: "linear-gradient(to right, transparent 0%, black 12%, black 88%, transparent 100%)",
 } as CSSProperties
 
 const stripeMask = {
   background:
     "repeating-linear-gradient(135deg, transparent 0px, transparent 12px, color-mix(in srgb, var(--v2-text-text-base) var(--session-dropzone-stripe), transparent) 12px, color-mix(in srgb, var(--v2-text-text-base) var(--session-dropzone-stripe), transparent) 24px)",
-  "-webkit-mask-image":
+  WebkitMaskImage:
     "radial-gradient(ellipse 59% 40% at center, var(--v2-background-bg-inverse) 0%, color-mix(in srgb, var(--v2-background-bg-inverse) 72%, transparent) 58%, transparent 100%)",
-  "mask-image":
+  maskImage:
     "radial-gradient(ellipse 59% 40% at center, var(--v2-background-bg-inverse) 0%, color-mix(in srgb, var(--v2-background-bg-inverse) 72%, transparent) 58%, transparent 100%)",
 } as CSSProperties
 

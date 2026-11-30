@@ -7,6 +7,7 @@ import { SelectionIndicator } from "../../components/selection-indicator"
 import { TextInput } from "../text-input/text-input"
 import { createTypeahead } from "../typeahead/controller"
 import { searchListMove, searchListTarget } from "./navigation"
+import "./search-list.css"
 /** Attributes for a row's element: spread them, then override a handler to change what the pointer does. */
 export type SearchListRow = {
   id: string

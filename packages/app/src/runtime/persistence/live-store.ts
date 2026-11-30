@@ -38,7 +38,9 @@ export function liveStore<T extends object>(store: Store<T>): T & Store<T> {
       configurable: true,
     }),
     set: (_, key, value) => {
-      store.setState({ [key]: value } as Partial<T>)
+      // Replace the whole state: a merge would corrupt a store whose state is an array.
+      const current = store.getState()
+      store.setState(Array.isArray(current) ? value : ({ ...current, [key]: value } as T), true)
       return true
     },
   })

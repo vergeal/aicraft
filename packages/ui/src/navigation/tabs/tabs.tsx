@@ -4,6 +4,7 @@ import * as TabsPrimitive from "@radix-ui/react-tabs"
 import { type ComponentProps, type ReactNode, createContext, useContext } from "react"
 import { ParentProps } from "../../react"
 import { useI18n } from "../../context/i18n"
+import "./tabs-current.css"
 export type TabsVariant = "panel" | "underline" | "surface" | "line" | "pill" | "settings"
 export interface TabsProps extends Omit<ComponentProps<typeof TabsPrimitive.Root>, "orientation"> {
   variant?: TabsVariant

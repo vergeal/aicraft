@@ -8,6 +8,7 @@ import { usePlatform } from "@/runtime/platform/platform"
 import { cameraHint, createCameraAvailability } from "./camera"
 import { createServerConnectController } from "./controller"
 import { ConnectMethodSwitch } from "./method"
+import "./screen.css"
 const PairingScanner = lazy(() =>
   import("./scanner").then((module) => ({
     default: module.PairingScanner,

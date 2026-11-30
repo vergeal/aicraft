@@ -1,5 +1,7 @@
 /** @jsxImportSource react */
 // @refresh reload
+import "./diagnostics"
+import "./styles.css"
 import { createRoot } from "react-dom/client"
 import { api } from "./api"
 import { DesktopApp } from "./desktop-app"

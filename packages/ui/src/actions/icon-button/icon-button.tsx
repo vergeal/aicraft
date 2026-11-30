@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
 import { ComponentProps, JSX, forwardRef } from "react"
+import "./icon-button.css"
 export interface IconButtonProps extends Omit<ComponentProps<"button">, "children"> {
   icon?: JSX.Element
   size?: "small" | "normal" | "large"

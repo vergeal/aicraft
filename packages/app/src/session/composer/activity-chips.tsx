@@ -13,6 +13,7 @@ import { useLanguage } from "@/runtime/i18n/language"
 import { useSettings } from "@/settings/model"
 import { composerLanePlacement, useComposerLaneAlignment } from "./composer-lane"
 import { useShellPanel, useShellTail, type ShellEnd } from "./shell-panel"
+import "./activity-chips.css"
 export type SessionActivityItem = {
   key: string
   type: "subagent" | "shell"

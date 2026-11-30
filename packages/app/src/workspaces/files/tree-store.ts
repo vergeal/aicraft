@@ -1,4 +1,3 @@
-import { useEffect } from "react";
 import { createStore, setValue, snapshot } from "@aicraft/ui/state";
 import type { FileNode } from "@/runtime/server/types";
 import { canRefreshDirectory, createFileTreeState, isDirectoryBusy, isDirectoryExpanded, isDirectoryLoaded, isDirectoryLoading, selectDirectoryChildren, selectDirectoryError, selectTreeNode, transitionFileTree, type FileTreeEffect, type FileTreeEvent } from "./tree-machine";
@@ -54,15 +53,15 @@ export function createFileTreeStore(options: TreeStoreOptions) {
       error: error instanceof Error ? error.message : String(error)
     }));
   };
-  useEffect(() => {
-    return () => {
-      dispatch({
-        type: "disposed"
-      });
-      timers.forEach(timer => clearTimeout(timer));
-      timers.clear();
-    };
-  }, []);
+  // Cleanup is the owner's, not the factory's: this module never renders, and a hook here would only run when the
+  // owner happens to create the store on its first render.
+  const dispose = () => {
+    dispatch({
+      type: "disposed"
+    });
+    timers.forEach(timer => clearTimeout(timer));
+    timers.clear();
+  };
 
   // Resolves once the directory has no listing in flight, so a forced reload resolves after its follow-up listing.
   const listDir = (input: string, opts?: {
@@ -126,6 +125,7 @@ export function createFileTreeStore(options: TreeStoreOptions) {
     expandDir,
     collapseDir,
     dirState,
+    dispose,
     children: (input: string) => selectDirectoryChildren(snapshot(tree).current, options.normalizeDir(input)),
     node: (path: string) => selectTreeNode(snapshot(tree).current, path),
     // Includes directories still loading, so a change during their first listing queues a reload.

@@ -1,5 +1,6 @@
 /** @jsxImportSource react */
 import { createElement, useEffect, useRef, useState } from "react"
+import "./text-shimmer.css"
 export const TextShimmer = <T extends "span" | "div" | "p" = "span">(props: {
   text: string
   className?: string

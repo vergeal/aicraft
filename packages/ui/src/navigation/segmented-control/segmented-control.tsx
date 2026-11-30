@@ -13,6 +13,7 @@ import {
 } from "react"
 import { ParentProps } from "../../react"
 import { prefersReducedMotion } from "../../motion"
+import "./segmented-control.css"
 type OnChange = (value: string | null) => void
 /** The curve of a trip between segments: no bounce, so the pill settles where it lands. */
 export const SEGMENTED_CONTROL_SPRING = {

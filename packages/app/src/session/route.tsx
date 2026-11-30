@@ -9,7 +9,7 @@ import { isFallbackTitle } from "@aicraft/util/session-title-fallback"
 import { CommentsProvider } from "@/composer/comments"
 import { readPromptPresentation } from "@/composer/comment-note"
 import { FileProvider } from "@/workspaces/files/model"
-import { LocationProvider } from "@/workspaces/location"
+import { LocationProvider, useWorkspaceLocation } from "@/workspaces/location"
 import { ModelsProvider } from "@/providers/models/models"
 import { useProviders } from "@/providers/catalog/providers"
 import { useLanguage } from "@/runtime/i18n/language"
@@ -34,6 +34,7 @@ import { useSessionKey } from "./session-layout"
 import { CachedSessionRouteView, setSelectedSessionKey } from "./route-view-cache"
 import { SessionScreenView } from "./screen"
 import { PreparingComposer } from "./preparing-composer"
+import "./session-pending.css"
 
 // Design 17: a resolution faster than this shows the session directly, without flashing the skeleton.
 const PENDING_SKELETON_DELAY_MS = 400
@@ -317,10 +318,13 @@ function SessionStatePanel(props: ParentProps) {
 }
 
 function TargetSessionPage() {
+  const location = useWorkspaceLocation()
   return (
     // These providers select their scoped state through retained inputs and bounded caches, so keep their owners alive
-    // while navigating between workspaces on this server.
-    <FileProvider>
+    // while navigating between sessions on this server. Keyed by the directory, because the file tree, the read
+    // cache and the comment context are all bound to one directory: a session in another workspace must not browse
+    // the one the panel happened to open with.
+    <FileProvider key={location().directory}>
       <ComposerPersistenceProvider>
         <CommentsProvider>
           <SessionPage />

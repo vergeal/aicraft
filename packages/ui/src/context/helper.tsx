@@ -32,16 +32,20 @@ export function createSimpleContext<T, Props extends Record<string, any>>(
       }),
 ) {
   const ctx = createContext<T | undefined>(undefined)
+  const provider = (props: ParentProps<Props>) => {
+    const value = (input.init as (input: Props) => T)(props)
+    const gate = input.gate ?? true
+    const ready = value as Ready
+    const isReady =
+      !gate || ready.ready === undefined || (ready.ready instanceof Function ? ready.ready() : ready.ready)
+    return isReady ? <ctx.Provider value={value}>{props.children}</ctx.Provider> : null
+  }
+  // Every provider built here is otherwise called `provider`, so React's errors and DevTools cannot say which one
+  // threw. The context name is the only identity it has; carry it onto the component.
+  Object.defineProperty(provider, "name", { value: `${input.name}Provider` })
   return {
     context: ctx,
-    provider: (props: ParentProps<Props>) => {
-      const value = (input.init as (input: Props) => T)(props)
-      const gate = input.gate ?? true
-      const ready = value as Ready
-      const isReady =
-        !gate || ready.ready === undefined || (ready.ready instanceof Function ? ready.ready() : ready.ready)
-      return isReady ? <ctx.Provider value={value}>{props.children}</ctx.Provider> : null
-    },
+    provider,
     use() {
       const value = useContext(ctx)
       if (!value) throw new Error(`${input.name} context must be used within a context provider`)

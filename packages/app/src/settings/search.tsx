@@ -16,6 +16,7 @@ import { useSettingsSurface } from "./surface";
 import { rankSettings, type SettingsSearchResult } from "./search-results";
 import { settingsSearchIndex } from "./search-index";
 import { SettingsSearchEmpty } from "./search-empty";
+import "./search.css"
 export function SettingsSearch() {
   const language = useLanguage();
   const command = useCommand();

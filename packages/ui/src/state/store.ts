@@ -39,7 +39,10 @@ export function createStore<T extends object>(initial: T): Store<T> {
  * code it replaces, which keeps conversion diffs small.
  */
 export function mutate<T extends object>(store: Store<T>, recipe: (draft: T) => void) {
-  store.setState(produce(store.getState(), recipe as (draft: T) => void))
+  // `replace: true` is required, not cosmetic: zustand merges by default (`Object.assign({}, state, next)`), which
+  // turns a store whose state is an array into a plain object with numeric keys — after which `.filter`, `.map` and
+  // `.length` are gone. `produce` always returns the whole state, so replacing is also what it means.
+  store.setState(produce(store.getState(), recipe as (draft: T) => void), true)
 }
 
 /** A whole-value replacement, for the `setStore(next)` sites. */

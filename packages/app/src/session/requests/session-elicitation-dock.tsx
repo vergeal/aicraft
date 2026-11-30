@@ -15,6 +15,7 @@ import { showToast } from "@/shell/notifications/toast"
 import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
 import { useData } from "@/runtime/server/current"
+import "./session-elicitation-dock.css"
 type Field = FormInfo["fields"][number]
 /** One record per answer kind; a write names the kind and the field inside it. */
 type AnswerValues = {

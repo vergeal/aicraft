@@ -3,6 +3,7 @@ import type { Config, Project } from "@/runtime/server/types"
 import { createStore, type Store } from "@aicraft/ui/state"
 import { createSetStore } from "@/runtime/persistence/set-store"
 import { useLanguage } from "@/runtime/i18n/language"
+import { usePlatform } from "@/runtime/platform/platform"
 import { type ServerSDK } from "./client"
 import {
   bootstrapGlobal,
@@ -16,7 +17,7 @@ import type { GlobalStore, ProjectMeta } from "./global-sync/types"
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useEffect, useRef } from "react"
 import { normalizeProjectInfo, updateProjectInfo } from "./global-sync/utils"
-import { persisted } from "@/runtime/persistence/storage"
+import { createPersisted } from "@/runtime/persistence/storage"
 import { useConnectionSync } from "./server-sync/connection"
 import type { Data } from "@aicraft/client/solid"
 import { createWorktreeInventory, withWorktreeInventory, worktreeInventoryViewKey } from "@/workspaces/inventory"
@@ -33,6 +34,7 @@ import { createWorktreeInventory, withWorktreeInventory, worktreeInventoryViewKe
  */
 export function useServerSync(serverSDK: ServerSDK, data: Data) {
   const language = useLanguage()
+  const platform = usePlatform()
   const queryClient = useQueryClient()
   const connected = () => serverSDK.connection.status() === "connected"
   const [configQuery, pathQuery] = useQueries({
@@ -124,7 +126,8 @@ export function useServerSync(serverSDK: ServerSDK, data: Data) {
       worktrees,
       children: createChildStoreManager({
         scope: serverSDK.scope,
-        persist: persisted,
+        persist: createPersisted,
+        platform,
         translate: language.t,
         data,
         global: {

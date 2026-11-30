@@ -27,6 +27,7 @@ import { matchesModelSearch } from "./search";
 import { SettingsList } from "@/settings/list";
 import { CONSOLE_GROUP_KEY, consoleModelGroup, ProviderModelIcon, ProviderModelSections } from "@/providers/models/provider-group";
 import { consoleProviderName } from "@/providers/catalog/console";
+import "./select-dialog.css"
 const MobilePanelDrawer = lazy(async () => {
   const {
     MobilePanelDrawer
@@ -326,7 +327,9 @@ function createModelSelectorController(input: {
   model?: ModelState;
   onSelect: () => void;
 }) {
-  const model = input.model ?? useLocal().model;
+  // `useLocal` is a hook, so it runs on every render regardless of the override; only its result is optional.
+  const local = useLocal();
+  const model = input.model ?? local.model;
   // Read during render: the catalog and the visibility settings arrive after mount, so a memo froze the empty list.
   const allModels = model.list.filter(item => model.visible({
     modelID: item.id,

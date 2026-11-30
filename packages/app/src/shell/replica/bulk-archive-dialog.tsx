@@ -14,6 +14,7 @@ import { useLanguage } from "@/runtime/i18n/language"
 import { sessionLabel } from "@/session/title"
 import { inboxArchived, type InboxEntry } from "@/shell/titlebar/inbox-model"
 import { StatusMark } from "./session-status-mark"
+import "./bulk-archive-dialog.css"
 /** One project folder in the picker: the sessions that sit under it, keyed the way the sidebar groups them. */
 type BulkArchiveGroup = {
   key: string

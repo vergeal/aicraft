@@ -1102,7 +1102,9 @@ export function createPluginAttachment(apis: HostApis) {
     },
     /** A session screen mounted: `Sessions.current` reads its object for the routed session. */
     mount(view: Accessor<MountedSession>) {
-      setRoutedView(() => view);
+      // Compare what the accessor returns, not the accessor itself: the caller passes a fresh closure every render,
+      // so an unconditional write here re-rendered the tree, rebuilt this object, and ran the caller's effect again.
+      setRoutedView(previous => (previous?.() === view() ? previous : view));
       return () => {
         if (routedView === view) setRoutedView(undefined);
       };

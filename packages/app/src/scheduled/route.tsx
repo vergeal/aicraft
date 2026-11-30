@@ -9,6 +9,7 @@ import { ModuleGroup, ModuleHeader, ModulePage, ModuleSearch, useModuleSearch } 
 import { useScheduled } from "./context"
 import { describeOutcome, describeStatus, describeWhen, formatTime, taskName } from "./describe"
 import { outputPreview, promptOf, toneOf } from "./model"
+import "./scheduled.css"
 /**
  * The scheduled-task workspace: one fused page. Tasks are grouped by state, and a task card opens its facts,
  * prompt, execution log and actions in place.

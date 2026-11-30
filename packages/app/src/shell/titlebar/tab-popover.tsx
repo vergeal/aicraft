@@ -6,6 +6,7 @@ import { prefersReducedMotion } from "@aicraft/ui/motion"
 import { ReactNode, useEffect, useRef, useState } from "react"
 
 import { useLanguage } from "@/runtime/i18n/language"
+import "./tab-popover.css"
 // Initial hover delay before the preview appears, per design.
 const OPEN_DELAY = 750
 const CLOSE_DELAY = 0

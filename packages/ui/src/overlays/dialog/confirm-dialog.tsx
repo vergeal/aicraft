@@ -3,6 +3,7 @@ import { ReactNode } from "react"
 import { Button } from "../../actions/button/button"
 import { useDialog } from "../../context/dialog"
 import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitleGroup } from "./dialog"
+import "./confirm-dialog.css"
 export interface ConfirmDialogProps {
   title: ReactNode
   description?: ReactNode

@@ -1,11 +1,13 @@
 /** @jsxImportSource react */
-import { createStore, mutate, snapshot, type Store } from "@aicraft/ui/state";
-import { useEffect, useRef, useState } from "react";
+import { createStore, mutate, setValue, snapshot, type Store } from "@aicraft/ui/state";
+import { useStore } from "@aicraft/ui/state/react";
+import { useEffect, useRef } from "react";
 
 import { createSimpleContext } from "@aicraft/ui/context";
 import { useParams } from "react-router";
 import { base64Encode } from "@aicraft/util/encode";
-import { Persist, usePersisted } from "@/runtime/persistence/storage";
+import { Persist, createPersisted } from "@/runtime/persistence/storage";
+import { usePlatform, type Platform } from "@/runtime/platform/platform";
 import { useServerSDK } from "@/runtime/server/client";
 import type { ServerScope } from "@/runtime/server/scope";
 import { createScopedCache } from "@/runtime/server/scoped-cache";
@@ -74,7 +76,11 @@ function createCommentSelection(initial: CommentSelection = { focus: null, activ
   return { ...initial }
 }
 
-function commentSessionState(store: Store<CommentStore>, state: CommentSelection, setState: (next: CommentSelection) => void) {
+function commentSessionState(
+  store: Store<CommentStore>,
+  readSelection: () => CommentSelection,
+  writeSelection: (next: CommentSelection) => void,
+) {
 
   // Reuse the previous array when contents are unchanged so consumers keep a stable
   // identity; a fresh array per call cascaded into diff annotation re-renders.
@@ -88,7 +94,10 @@ function commentSessionState(store: Store<CommentStore>, state: CommentSelection
   const setRef = (
     key: "focus" | "active",
     value: CommentFocus | null | ((value: CommentFocus | null) => CommentFocus | null),
-  ) => setState({ ...state, [key]: typeof value === "function" ? value(state[key]) : value });
+  ) => {
+    const state = readSelection();
+    writeSelection({ ...state, [key]: typeof value === "function" ? value(state[key]) : value });
+  };
   const setFocus = (value: CommentFocus | null | ((value: CommentFocus | null) => CommentFocus | null)) => setRef("focus", value);
   const setActive = (value: CommentFocus | null | ((value: CommentFocus | null) => CommentFocus | null)) => setRef("active", value);
   const list = (file: string) => snapshot(store).comments[file] ?? [];
@@ -148,6 +157,7 @@ function commentSessionState(store: Store<CommentStore>, state: CommentSelection
     })();
   };
   return {
+    store,
     list,
     all,
     add,
@@ -155,10 +165,10 @@ function commentSessionState(store: Store<CommentStore>, state: CommentSelection
     update,
     replace,
     clear,
-    focus: () => state.focus,
+    focus: () => readSelection().focus,
     setFocus,
     clearFocus: () => setRef("focus", null),
-    active: () => state.active,
+    active: () => readSelection().active,
     setActive,
     clearActive: () => setRef("active", null)
   };
@@ -169,19 +179,37 @@ export function createCommentSessionForTest(comments: Record<string, LineComment
   });
   // Tests drive the session directly; the UI's selection holder is plain state here.
   const selection = createCommentSelection()
-  return commentSessionState(store, selection, (next) => Object.assign(selection, next))
+  return commentSessionState(store, () => selection, (next) => Object.assign(selection, next))
 }
 
-function useCommentSessionState(store: Store<CommentStore>) {
-  const [state, setState] = useState<CommentSelection>(() => createCommentSelection())
-  return commentSessionState(store, state, setState)
-}
-function useCommentSession(scope: ServerScope, dir: string, id: string | undefined) {
-  const [store, , _, ready] = usePersisted(Persist.serverScoped(scope, dir, id, "comments"), CommentStore, {
+/**
+ * One comment session per directory and session id.
+ *
+ * The store is owned by `persisted`, not by React: the provider that serves it keeps a bounded cache of sessions, and
+ * each session holds its own focus and active selections. Nothing here is a hook, because `createScopedCache` builds
+ * an entry on a miss — a component body runs each of its hooks on every render, so a session created lazily inside the
+ * cache could not hold any.
+ */
+type CommentSession = ReturnType<typeof createCommentSession>
+
+function createCommentSession(
+  platform: Platform,
+  scope: ServerScope,
+  dir: string,
+  id: string | undefined,
+) {
+  const [store, , _, ready] = createPersisted(Persist.serverScoped(scope, dir, id, "comments"), CommentStore, {
     comments: {},
-  });
-  const session = useCommentSessionState(store);
+  }, platform);
+  // Read and written by the provider, which subscribes to it; the plain store keeps it outside any hook order.
+  const selection = createStore<CommentSelection>(createCommentSelection());
+  const session = commentSessionState(
+    store,
+    () => snapshot(selection),
+    (next) => setValue(selection, next),
+  );
   return {
+    selection,
     ready,
     list: session.list,
     all: session.all,
@@ -208,16 +236,18 @@ export const {
     const params = useParams();
     const sdk = useWorkspaceLocation();
     const serverSDK = useServerSDK();
+    const platform = usePlatform();
     // The session objects are owned by this provider and live as long as it does; the cache only bounds how many
     // directories are remembered. It is created once: rebuilding it on a render dropped every comment session and
     // left pending writes pointed at an orphaned cache.
-    const cacheRef = useRef<ReturnType<typeof createScopedCache<{ value: ReturnType<typeof useCommentSession> }>> | undefined>(undefined);
+    const cacheRef = useRef<ReturnType<typeof createScopedCache<{ value: CommentSession }>> | undefined>(undefined);
     if (!cacheRef.current) {
       cacheRef.current = createScopedCache(
         (key) => {
           const decoded = decodeSessionKey(key);
           return {
-            value: useCommentSession(
+            value: createCommentSession(
+              platform,
               serverSDK.scope,
               decoded.dir,
               decoded.id === WORKSPACE_KEY ? undefined : decoded.id,
@@ -232,8 +262,11 @@ export const {
     const cache = cacheRef.current;
     useEffect(() => {
       return () => cache.clear();
-    }, []);
+    }, [cache]);
     const session = cache.get(sessionKey(base64Encode(sdk().directory), params.id)).value;
+    // Subscribing re-renders this provider when the routed session's selection moves, which is what makes
+    // `focus()` and `active()` current for the consumers below.
+    useStore(session.selection, (state) => state);
     return {
       ready: () => session.ready(),
       list: (file: string) => session.list(file),

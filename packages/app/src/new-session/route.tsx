@@ -66,7 +66,7 @@ function ResolvedDraftContent(props: { draft: DraftTab }) {
       <ModelsProvider directory={props.draft.directory}>
         <LocationProvider directory={props.draft.directory}>
           <SessionUIProvider directory={props.draft.directory} server={props.draft.server}>
-            <DraftProviders>
+            <DraftProviders directory={props.draft.directory}>
               <NewSession draftId={props.draft.draftID} />
             </DraftProviders>
           </SessionUIProvider>
@@ -90,9 +90,11 @@ function ResolvedDraftContent(props: { draft: DraftTab }) {
 
 // The draft page only renders the prompt composer.
 // FileProvider and CommentsProvider stay because Composer uses file search and comment context.
-function DraftProviders(props: ParentProps) {
+function DraftProviders(props: ParentProps<{ directory: string }>) {
   return (
-    <FileProvider>
+    // Keyed by the directory: the file tree, the read cache and the comment context are bound to one directory, and
+    // the draft can be moved to another project without remounting this page.
+    <FileProvider key={props.directory}>
       <ComposerPersistenceProvider>
         <CommentsProvider>{props.children}</CommentsProvider>
       </ComposerPersistenceProvider>

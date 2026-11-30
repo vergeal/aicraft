@@ -1,5 +1,6 @@
 /** @jsxImportSource react */
 import { useId } from "react"
+import "./brand-mark.css"
 /**
  * The product mark for identity surfaces: the gradient ring with its light core, drawn on the 24 grid from
  * `assets/brand/logo-mark-color.svg`. Brand colours are fixed rather than theme tokens (design/logo README), so the

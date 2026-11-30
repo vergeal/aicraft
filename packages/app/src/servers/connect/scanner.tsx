@@ -5,6 +5,7 @@ import { Button } from "@aicraft/ui/button"
 import { useLanguage } from "@/runtime/i18n/language"
 import { pairingLink } from "./pairing"
 import type { RedeemPairing } from "./redeem"
+import "./scanner.css"
 
 type ScannerState = {
   error: string

@@ -7,6 +7,7 @@ import type { ComposerPrompt } from "../types"
 import type { ImageAttachmentPart, PathAttachmentPart } from "../state"
 import type { AttachmentDestination } from "./destination"
 import { uploads } from "./uploads"
+import "./attachments.css"
 type PromptTarget = {
   current: () => ComposerPrompt
   cursor: () => number | undefined

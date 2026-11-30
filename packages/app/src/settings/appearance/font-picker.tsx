@@ -9,6 +9,7 @@ import { useLanguage } from "@/runtime/i18n/language";
 import { usePlatform } from "@/runtime/platform/platform";
 import { isMonospace, quoteFamily, systemFontFamilies, type FontOption } from "@/runtime/platform/fonts";
 import { useStoreState } from "@/runtime/persistence/set-store";
+import "./font-picker.css"
 let pickers = 0;
 
 /** One shared query: three pickers open in the same settings page, and the API answers once per permission. */

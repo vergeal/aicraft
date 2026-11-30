@@ -4,6 +4,7 @@ import { ReactNode, useEffect, useState } from "react"
 import { ParentProps } from "@aicraft/ui/react"
 import { Icon } from "@aicraft/ui/icon"
 import { PagePanel } from "@/shell/page"
+import "./module-page.css"
 /**
  * One fused module page: a single scroll surface whose title, groups and cards all live in the content area.
  * The sidebar no longer draws a second list for these destinations.

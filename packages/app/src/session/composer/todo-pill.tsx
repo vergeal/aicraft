@@ -8,6 +8,7 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useComposerLaneAlignment } from "./composer-lane"
 import { currentTodo, type Todo, type TodoStatus } from "./todos"
+import "./todo-pill.css"
 
 // The agent's plan as one capsule in the composer lane, beside the background activity capsule: the todo in hand,
 // opening a popover with the whole list.

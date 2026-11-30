@@ -18,6 +18,7 @@ import { createLineCommentControllerV2 } from "./line-comment-annotations-v2";
 import { shouldVirtualizeReviewDiff } from "./session-review-file-preview-v2-virtualize";
 import { LineCommentOverflowIcon } from "@aicraft/ui/line-comment";
 import { Menu } from "@aicraft/ui/menu";
+import "./session-review-v2.css"
 type ReviewDiff = (PresentationFileDiff & {
   file: string;
 }) | FileDiffInfo;

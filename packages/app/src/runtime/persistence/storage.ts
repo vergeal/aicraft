@@ -576,9 +576,10 @@ export function persisted<S extends Schema.ConstraintCodec<object, unknown>>(
   target: string | PersistTarget,
   schema: S | Persistence.Migrated<S>,
   initial: NoInfer<S["Type"]>,
-  platformOverride?: Platform,
+  platform: Platform,
 ): PersistedWithReady<S["Type"]> {
-  const platform = platformOverride ?? usePlatform()
+  // No hook here on purpose: this runs from module scope as well as from components. The platform is required so a
+  // caller cannot fall back to `usePlatform()` conditionally, which would change the hook list between renders.
   return createPersisted(target, schema, initial, platform)
 }
 
@@ -596,9 +597,11 @@ export function usePersisted<S extends Schema.ConstraintCodec<object, unknown>>(
   initial: NoInfer<S["Type"]>,
   platformOverride?: Platform,
 ): PersistedWithReady<S["Type"]> {
-  const platform = platformOverride ?? usePlatform()
+  // `usePlatform` runs unconditionally: short-circuiting it behind the override changed the hook list between
+  // renders, which React reports as a hook-order error.
+  const platform = usePlatform()
   const owned = useRef<PersistedWithReady<S["Type"]> | undefined>(undefined)
-  if (!owned.current) owned.current = createPersisted(target, schema, initial, platform)
+  if (!owned.current) owned.current = createPersisted(target, schema, initial, platformOverride ?? platform)
   return owned.current
 }
 

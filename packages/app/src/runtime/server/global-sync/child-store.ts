@@ -1,7 +1,8 @@
 /** @jsxImportSource react */
 import { createStore } from "@aicraft/ui/state"
 import { createSetStore } from "@/runtime/persistence/set-store"
-import { Persist, persisted } from "@/runtime/persistence/storage"
+import { Persist, createPersisted } from "@/runtime/persistence/storage"
+import type { Platform } from "@/runtime/platform/platform"
 import type { Path } from "@/runtime/server/types"
 import type { ProjectMeta, State } from "./types"
 import { createDirectoryCacheState, transitionDirectoryCache, type DirectoryCacheEvent } from "./machine"
@@ -19,7 +20,8 @@ type ChildHandle = {
 }
 export function createChildStoreManager(input: {
   scope: ServerScope
-  persist: typeof persisted
+  persist: typeof createPersisted
+  platform: Platform
   translate: (key: string, vars?: Record<string, string | number>) => string
   data: Data
   global: {
@@ -55,13 +57,19 @@ export function createChildStoreManager(input: {
   }
 
   function createHandle(key: DirectoryKey, directory: string): ChildHandle {
-    const vcs = input.persist(Persist.serverWorkspace(input.scope, directory, "vcs"), VcsState, {
-      value: undefined,
-    })
+    const vcs = input.persist(
+      Persist.serverWorkspace(input.scope, directory, "vcs"),
+      VcsState,
+      { value: undefined },
+      input.platform,
+    )
     const vcsStore = vcs[0]
-    const meta = input.persist(Persist.serverWorkspace(input.scope, directory, "project"), ProjectState, {
-      value: undefined,
-    })
+    const meta = input.persist(
+      Persist.serverWorkspace(input.scope, directory, "project"),
+      ProjectState,
+      { value: undefined },
+      input.platform,
+    )
     const initialMeta = meta[0].value
     // Only what the server sent or the persisted cache holds lives in the store. Everything
     // else is derived from the client's location data when it is read, so it is never a

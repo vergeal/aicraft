@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
 import { ComponentProps } from "react"
+import "./divider.css"
 export interface DividerProps extends ComponentProps<"div"> {}
 export function Divider({ className, ...rest }: DividerProps) {
   return (

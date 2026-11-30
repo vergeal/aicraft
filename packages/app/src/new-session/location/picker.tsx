@@ -24,6 +24,7 @@ import { ServerConnection, useServers } from "@/runtime/server/registry";
 import { useGlobal } from "@/runtime/server/runtime";
 import { useCommand } from "@/shell/commands/command";
 import { workspaceSelectionDirectories } from "@/workspaces/paths";
+import "./picker.css"
 type LocationEntry = {
   id: string;
   type: "project";

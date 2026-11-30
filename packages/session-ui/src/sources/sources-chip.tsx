@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef } from "react"
 import { sourcesFade, type SiteIconMode } from "./experiment"
 import { SiteIcon } from "./site-icon"
 import type { TurnSources } from "./sources"
+import "./sources.css"
 /**
  * "N sources" under a reply, with the first three sites stacked. `appear` fades it in, for a turn that finished while
  * it was on screen; a turn that was already done shows it at rest.

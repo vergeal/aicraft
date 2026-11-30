@@ -55,6 +55,7 @@ import {
   type ReasoningMode,
 } from "./projection"
 import { IDLE_TURN_PHASE, sameRef, viewTurnPhase } from "./turn-phase-machine"
+import "./timeline-row.css"
 
 const emptyAssistantMessages: SessionMessageAssistant[] = []
 

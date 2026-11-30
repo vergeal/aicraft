@@ -13,6 +13,7 @@ import { prefersReducedMotion } from "@aicraft/ui/motion"
 import { useLanguage } from "@/runtime/i18n/language"
 import type { SessionQueueView } from "./queue"
 import { cascade, Grow, queueStagger } from "./spring-height"
+import "./queue-panel.css"
 
 type QueueRow = ReturnType<SessionQueueView["rows"]>[number]
 

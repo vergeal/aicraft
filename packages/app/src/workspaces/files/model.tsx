@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useRef } from "react";
 import { createStore, mutate, snapshot } from "@aicraft/ui/state";
 import type { FileContent } from "@aicraft/aix/gui";
 import { abort } from "@aicraft/util/abort";
@@ -42,7 +42,8 @@ export const {
     const platform = usePlatform();
     const language = useLanguage();
     const attachment = usePluginAttachment();
-    const scope = useMemo(() => sdk().directory, []);
+    // The provider is keyed by this directory, so the value is fixed for the lifetime of an instance.
+    const scope = sdk().directory;
     const path = createPathHelpers(scope);
     /*
      * The cache, the read edges and the tree outlive a render. A re-render used to replace them, which orphaned every
@@ -87,6 +88,9 @@ export const {
       };
     }
     const { cache, reads, waiters, tree, store } = owned.current;
+    // The tree's timers belong to this provider instance: dispose it when the provider goes away (a directory change
+    // remounts it through the `key`).
+    useEffect(() => () => tree.dispose(), [tree]);
     // Subscribed, because `get` reads this during render: a file whose content arrives must repaint.
     const machine = useStore(store, (state) => state.machine)
     const fileEntry = (file: string) => (machine.status === "active" ? machine.files[file] : undefined);

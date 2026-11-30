@@ -1,5 +1,6 @@
 /** @jsxImportSource react */
 import { ComponentProps, PointerEvent, UIEvent, useEffect, useRef, useState } from "react"
+import "./menu-scroll.css"
 /**
  * A scroll container for menus, popovers and dialog lists. It hides the native scrollbar and draws the shared thumb
  * over the content, so rows keep equal start and end padding whether or not the list overflows. Touch devices and

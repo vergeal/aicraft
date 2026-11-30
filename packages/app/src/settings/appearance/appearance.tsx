@@ -8,6 +8,7 @@ import { SettingsList } from "@/settings/list"
 import { SettingsRow } from "@/settings/row"
 import { createAppearanceSettingsController, type AppearanceSettingsController } from "@/settings/general/controllers"
 import { SettingsPageHeader } from "@/settings/page-header"
+import "./appearance.css"
 const schemeOptions: ("system" | "light" | "dark")[] = ["system", "light", "dark"]
 const reduceMotionOptions = [
   {

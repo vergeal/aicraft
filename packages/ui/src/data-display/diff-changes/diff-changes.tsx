@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
 import { useMemo } from "react"
+import "./diff-changes.css"
 export function DiffChanges(props: {
   class?: string
   appearance?: "standard" | "compact"

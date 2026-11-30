@@ -8,6 +8,7 @@ import { Button } from "@aicraft/ui/button";
 import { useLanguage } from "@/runtime/i18n/language";
 import { DrawerContext } from "@aicraft/aix/gui/host"
 import { MobileDrawer, MobileDrawerClose, MobileDrawerContent, MobileDrawerLabel } from "./mobile-drawer";
+import "./mobile-panel-drawer.css"
 type DrawerView = {
   title: string;
   content: ReactNode;

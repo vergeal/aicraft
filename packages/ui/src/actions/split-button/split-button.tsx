@@ -2,6 +2,7 @@
 import { clsx } from "clsx"
 import { ComponentProps } from "react"
 import { ParentProps } from "@aicraft/ui/react"
+import "./split-button.css"
 export function SplitButton({ className, children, ...rest }: ParentProps<ComponentProps<"div">>) {
   return (
     <div

@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 import { JSX } from "react"
 import { ParentProps } from "@aicraft/ui/react"
+import "./session-review-v2.css"
 export function SessionFilePanelV2(props: {
   sidebar?: JSX.Element
   sidebarToggle?: JSX.Element

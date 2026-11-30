@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 import { ComponentProps } from "react"
 import { GlowOrb } from "@aicraft/ui/glow-orb"
+import "./session-progress-indicator-v2.css"
 // The app's one activity spinner, shared by the activity chip, subagent rows, task cards and loading tabs.
 export function SessionProgressIndicatorV2(props: ComponentProps<typeof GlowOrb>) {
   return (

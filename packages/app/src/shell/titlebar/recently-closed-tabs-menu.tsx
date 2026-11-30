@@ -22,6 +22,7 @@ import { homeSessionsQuery } from "@/home/sessions/queries"
 import { listClosedTabs, type ClosedTab } from "@/shell/tabs/closed"
 import { sessionIDHasOpenTab, useTabs } from "@/shell/tabs/tabs"
 import { sessionTabTitle } from "./tab-title"
+import "./recently-closed-tabs-menu.css"
 export function RecentlyClosedTabsMenu(props: {
   onNewTab: () => void
   tooltip?: ReactNode

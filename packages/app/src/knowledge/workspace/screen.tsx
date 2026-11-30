@@ -13,6 +13,7 @@ import { JobDrawer, JobsView } from "./jobs"
 import { LibrariesView } from "./libraries"
 import { LibraryView } from "./library"
 import { SearchView } from "./search"
+import "./workspace.css"
 const MENU_WIDTH = 208
 const MENU_MAX_HEIGHT = 260
 

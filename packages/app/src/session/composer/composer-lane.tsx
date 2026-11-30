@@ -4,6 +4,7 @@ import { useMemo } from "react"
 import type { ParentProps } from "@aicraft/ui/react"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useSettings } from "@/settings/model"
+import "./composer-lane.css"
 
 /** Where the floating pills above the composer sit, in logical terms, following the background activity setting. */
 export function useComposerLaneAlignment() {

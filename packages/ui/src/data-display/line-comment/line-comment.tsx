@@ -11,6 +11,7 @@ import { Keybind } from "@aicraft/ui/keybind"
 import { Tooltip } from "@aicraft/ui/tooltip"
 import { Loader } from "@aicraft/ui/loader"
 import check from "./quote-check.svg"
+import "./line-comment.css"
 /** Horizontal “more” glyph for the display-card overflow control (Figma outline-dots). */
 export function LineCommentOverflowIcon(props: ComponentProps<"svg">) {
   return (

@@ -1,5 +1,4 @@
 /** @jsxImportSource react */
-import { useEffect } from "react"
 import { Predicate } from "effect"
 type FocusLock = {
   pending: boolean
@@ -40,19 +39,21 @@ export function createNotificationCoordinator() {
         focus.pending = false
       })
   }
+  // The listeners belong to the coordinator's whole life, not to a render. Nothing here may call a hook: the owner
+  // creates the coordinator lazily (`if (!owned.current)`), so a hook in this body would run on the first render only
+  // and every later render would shift the owner's hook positions by one. The owner calls `dispose` from an effect.
   if (typeof window !== "undefined") {
     window.addEventListener("focus", updateFocus)
     window.addEventListener("blur", updateFocus)
     document.addEventListener("visibilitychange", updateFocus)
     updateFocus()
-    useEffect(() => {
-      return () => {
-        window.removeEventListener("focus", updateFocus)
-        window.removeEventListener("blur", updateFocus)
-        document.removeEventListener("visibilitychange", updateFocus)
-        focus.release?.()
-      }
-    }, [])
+  }
+  const dispose = () => {
+    if (typeof window === "undefined") return
+    window.removeEventListener("focus", updateFocus)
+    window.removeEventListener("blur", updateFocus)
+    document.removeEventListener("visibilitychange", updateFocus)
+    focus.release?.()
   }
   const once = async <T>(kind: "sound" | "system", eventID: string, run: () => Promise<T> | void) => {
     const key = `${kind}:${eventID}`
@@ -64,6 +65,7 @@ export function createNotificationCoordinator() {
     await locks.request(`aicraft:notification:${key}`, execute)
   }
   return {
+    dispose,
     sound<T>(eventID: string, run: () => Promise<T> | void) {
       return once("sound", eventID, run)
     },

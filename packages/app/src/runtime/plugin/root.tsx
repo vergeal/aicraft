@@ -51,7 +51,7 @@ export function PluginRoot(props: ParentProps) {
     return () => ipcs.dispose()
   }, [])
   const os = platform.platform === "desktop" ? platform.os : undefined
-  const localBuiltins = builtins.filter((definition) => runsOn(definition, os))
+  const localBuiltins = useMemo(() => builtins.filter((definition) => runsOn(definition, os)), [os])
 
   // The GUIs of the plugins on the app's own server, as main sends them; undefined until main first sends them. The web
   // runs built-ins only.
@@ -65,22 +65,23 @@ export function PluginRoot(props: ParentProps) {
     () => [...localBuiltins, ...(plugins ?? []).map((plugin) => plugin.definition)],
     [localBuiltins, plugins],
   )
-  const builtinIds = new Set(builtins.map((builtin) => builtin.id))
+  const builtinIds = useMemo(() => new Set(builtins.map((builtin) => builtin.id)), [])
+  // The loader hands over a freshly mapped array on every pass, so the setter compares instead of trusting identity:
+  // an equal list must not write state, or the write re-runs the loader and React reports an update loop.
+  const publish = useMemo(
+    () => (next: readonly PluginGui[], ids: readonly string[]) => {
+      setPlugins((previous) => sameGuis(previous, next) ? previous : next)
+      setReserved((previous) => (sameIds(previous, ids) ? previous : ids))
+    },
+    [],
+  )
+  const pluginsContext = useMemo(
+    () => (bridge ? { bridge, set: publish, reserved } : undefined),
+    [bridge, publish, reserved],
+  )
   return (
     <HostApisContext.Provider value={apis}>
-      <PluginsContext.Provider
-        value={
-          bridge && {
-            bridge,
-            set: (next, ids) =>
-              (() => {
-                setPlugins(next)
-                setReserved(ids)
-              })(),
-            reserved,
-          }
-        }
-      >
+      <PluginsContext.Provider value={pluginsContext}>
         <PluginHostProvider
           definitions={() => definitions}
           bridge={bridge}
@@ -138,4 +139,17 @@ function MountedInterface(props: { attach: () => () => void }) {
     return props.attach()
   }, [])
   return null
+}
+
+/** Two loader passes carry the same plugins when each id keeps its definition and options objects. */
+function sameGuis(previous: readonly PluginGui[] | undefined, next: readonly PluginGui[]) {
+  if (previous === undefined || previous.length !== next.length) return false
+  // `client` is deliberately ignored: the loader builds it fresh on every pass, and the host reads it lazily.
+  return previous.every(
+    (gui, index) => gui.definition === next[index].definition && gui.options === next[index].options,
+  )
+}
+
+function sameIds(previous: readonly string[], next: readonly string[]) {
+  return previous.length === next.length && previous.every((id, index) => id === next[index])
 }

@@ -47,7 +47,8 @@ export const {
       };
     } = location.state ?? {};
     const plugins = useSettingsPages();
-    const open = () => layout.route.type === "settings";
+    const isOpen = layout.route.type === "settings";
+    const open = () => isOpen;
 
     // While Settings is closed, the current tab is where it would open from.
     const source = () => {
@@ -110,7 +111,7 @@ export const {
     // Leaving Settings clears the search and hands focus back to whatever opened it.
     useEffect(() => {
       // Only on the way out: entering Settings keeps the search it was opened with.
-      if (open()) return;
+      if (isOpen) return;
       setSearch({
         query: "",
         origin: undefined,
@@ -121,7 +122,7 @@ export const {
       });
       if (focus.current?.isConnected) focus.current.focus({ preventScroll: true });
       focus.current = undefined;
-    }, [open]);
+    }, [isOpen]);
 
     // Desktop windows render the app with a memory router, so `window.history` holds no entry to return through.
     // Leaving Settings navigates back to the route it opened from, replacing the Settings entry, and a direct visit

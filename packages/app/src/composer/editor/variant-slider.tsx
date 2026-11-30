@@ -5,6 +5,7 @@ import { useState } from "react"
 import { Keybind } from "@aicraft/ui/keybind"
 import { Tooltip } from "@aicraft/ui/tooltip"
 import type { ComposerSelectControl } from "./interaction"
+import "./variant-slider.css"
 /**
  * A volume-style slider: a thin rail, a filled span and a round handle that follows the pointer.
  * The effort levels are discrete, so the handle snaps to the nearest level while dragging and

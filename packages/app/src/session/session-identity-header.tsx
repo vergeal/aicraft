@@ -36,6 +36,7 @@ import { SessionHeaderSeparator } from "./header/separator";
 import { useSessionHeaderFit } from "./header/fit";
 import { SessionWorkingIndicator } from "./header/session-working-indicator";
 import { CollapsedSidebarToggleSpace } from "@/shell/sidebar-toggle";
+import "./session-identity-header.css"
 const SessionHeaderCollapse = createContext<() => number>(() => 0);
 export function SessionTitleHeader(props: ParentProps) {
   return <>

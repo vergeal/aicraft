@@ -4,6 +4,7 @@ import { createStore } from "@aicraft/ui/state"
 import { Accessor } from "@aicraft/ui/react"
 import { frameLoop, prefersReducedMotion, Spring, type DurationOptions } from "@aicraft/ui/motion"
 import { motionTimeScale } from "@aicraft/ui/motion-tuning"
+import "./sidebar-peek.css"
 // The peek's own spring, quicker than the docked sidebar's.
 const spring: DurationOptions = {
   duration: 0.18,

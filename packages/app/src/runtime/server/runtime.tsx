@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { Fragment, createContext, createElement, useContext, useEffect, useMemo, useRef } from "react";
+import { Fragment, createContext, createElement, useContext, useEffect, useRef } from "react";
 import { Accessor, ParentProps } from "@aicraft/ui/react";
 import { createStore, mutate } from "@aicraft/ui/state";
 import { useStore } from "@aicraft/ui/state/react";
@@ -205,34 +205,46 @@ function useGlobalValue() {
  * available, which is what makes a later `serverCtx(key)` read visible to the tree.
  */
 function useControllerRegistry() {
-  const owned = useRef<Map<ServerConnection.Key, { attempt: number; ctx: ServerCtx }> | undefined>(undefined);
-  if (!owned.current) owned.current = new Map();
-  const map = owned.current;
-  return useMemo(
-    () => ({
-      get(key: ServerConnection.Key, attempt: number | undefined) {
+  // One ref holds both the map and the facade over it: the facade closes over the map for the owner's lifetime, so it
+  // never needs a memo (and a memo here only added a hook to count).
+  const owned = useRef<ControllerRegistry | undefined>(undefined);
+  if (!owned.current) {
+    const map = new Map<ServerConnection.Key, { attempt: number; ctx: ServerCtx }>();
+    owned.current = {
+      get(key, attempt) {
         const entry = map.get(key);
         if (!entry || attempt === undefined) return undefined;
         return entry.attempt === attempt ? entry.ctx : undefined;
       },
-      publish(key: ServerConnection.Key, attempt: number, ctx: ServerCtx) {
+      publish(key, attempt, ctx) {
         map.set(key, { attempt, ctx });
       },
-      release(key: ServerConnection.Key, ctx: ServerCtx) {
+      release(key, ctx) {
         if (map.get(key)?.ctx === ctx) map.delete(key);
       },
       clear() {
         map.clear();
       }
-    }),
-    [],
-  );
+    };
+  }
+  return owned.current;
 }
+
+type ControllerRegistry = {
+  get(key: ServerConnection.Key, attempt: number | undefined): ServerCtx | undefined;
+  publish(key: ServerConnection.Key, attempt: number, ctx: ServerCtx): void;
+  release(key: ServerConnection.Key, ctx: ServerCtx): void;
+  clear(): void;
+};
 
 function useNotificationCoordinator() {
   const owned = useRef<ReturnType<typeof createNotificationCoordinator> | undefined>(undefined);
   if (!owned.current) owned.current = createNotificationCoordinator();
-  return owned.current;
+  const coordinator = owned.current;
+  // The coordinator's listeners belong to the owner's lifetime; the factory itself may not call a hook, so the cleanup
+  // lives here instead.
+  useEffect(() => () => coordinator.dispose(), [coordinator]);
+  return coordinator;
 }
 
 /** The controller hosts of every eligible server, rendered above everything that reads `serverCtx`. */

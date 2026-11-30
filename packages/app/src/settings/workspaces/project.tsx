@@ -18,6 +18,7 @@ import { ProjectKnowledge } from "./project-knowledge"
 import { SettingsList } from "@/settings/list"
 import { SettingsRow } from "@/settings/row"
 import { createEditProjectModel } from "./project-model"
+import "./project.css"
 export const SettingsProjectGeneral: Component<{
   project: LocalProject
   server: ServerConnection.Any

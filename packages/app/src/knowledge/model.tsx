@@ -19,6 +19,7 @@ import { previewPath, transition, type PreviewState } from "./preview-machine";
 import { useKnowledgeLibraries, type KnowledgeFile, type KnowledgeFlag, type KnowledgeLibrary } from "./store";
 import { isKnowledgeLibraryOnServer, removeKnowledgeLibraryFromServer, syncKnowledgeLibrary } from "./sync";
 import { reviewLibrary } from "./summary";
+import "./knowledge.css"
 /**
  * The knowledge model: the libraries, the open one, the file selection and the preview. The navigation column and
  * the workspace share one instance, so the file list, the bulk actions and the preview always agree.

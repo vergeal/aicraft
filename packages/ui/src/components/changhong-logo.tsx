@@ -1,5 +1,6 @@
 /** @jsxImportSource react */
 import { CSSProperties } from "react"
+import "./changhong-logo.css"
 /**
  * The ChangHong mark: the brand wordmark and its star, extracted from the shared changhong.svg artwork so
  * loading, error and empty surfaces show the product identity without shipping a second copy of the file.

@@ -1,5 +1,6 @@
 /** @jsxImportSource react */
 import { type ReactNode } from "react"
+import "./attachment-card.css"
 /** Shared 160px two-line card used by file and comment attachments. */
 export function AttachmentCard(props: {
   title: string

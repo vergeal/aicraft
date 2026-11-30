@@ -10,6 +10,7 @@ import { useMemo, ReactNode } from "react"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useData } from "@/runtime/server/current"
 import type { SessionModel } from "../model"
+import "./session-status.css"
 type Summary = {
   turns: number
   steps: number

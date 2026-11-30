@@ -1,4 +1,5 @@
 /** @jsxImportSource react */
+import "@/index.css"
 import { VoiceProvider } from "@/voice/context"
 import { VoiceOverlay } from "@/voice/composer"
 import { DialogProvider } from "@aicraft/ui/context/dialog"

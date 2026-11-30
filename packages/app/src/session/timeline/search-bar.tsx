@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 import { Icon } from "@aicraft/ui/icon"
 import type { TimelineSearchController } from "./search-controller"
+import "./search-bar.css"
 export function TimelineSearchBar(props: { controller: TimelineSearchController }) {
   const c = props.controller
   return (

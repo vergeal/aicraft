@@ -225,7 +225,7 @@ export function NewSessionLocationCard(props: {
     })
   }]);
   useEffect(() => {
-    const listen = (event: React.KeyboardEvent) => {
+    const listen = (event: KeyboardEvent) => {
       if (event.isComposing || !command.matches("project.open", event)) return;
       event.preventDefault();
       event.stopPropagation();
@@ -320,7 +320,7 @@ export function NewSessionLocationCard(props: {
     const active = activeEntry;
     const forward = language.direction === "rtl" ? "ArrowLeft" : "ArrowRight";
     const backward = language.direction === "rtl" ? "ArrowRight" : "ArrowLeft";
-    if (!store.picking) return typeahead.onKeyDown(event);
+    if (!store.picking) return typeahead.onKeyDown(event.nativeEvent);
     if (event.key === forward && atEnd && active?.type === "add") {
       event.preventDefault();
       pick();
@@ -332,7 +332,7 @@ export function NewSessionLocationCard(props: {
       back();
       return;
     }
-    typeahead.onKeyDown(event);
+    typeahead.onKeyDown(event.nativeEvent);
   };
   return <div className="new-session-location">
       <div className="palette-menu-search">

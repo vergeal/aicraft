@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { Icon } from "@aicraft/ui/icon"
-import { useMemo } from "react"
+import { KeyboardEvent, MouseEvent, useMemo } from "react"
 import { useLanguage } from "@/runtime/i18n/language"
 import type { KnowledgeFile } from "../store"
 import { FileGlyph, LibraryGlyph, View } from "./bits"

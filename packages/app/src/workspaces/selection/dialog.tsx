@@ -545,7 +545,7 @@ export function DirectoryPickerDialog(props: DirectoryPickerDialogProps) {
     });
     if (!container.current) return;
     tree.render({
-      containerWrapper: container
+      containerWrapper: container.current
     });
     tree.getFileTreeContainer()?.classList.add("directory-picker-tree");
   }, []);

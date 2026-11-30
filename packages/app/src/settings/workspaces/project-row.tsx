@@ -136,7 +136,7 @@ export function SettingsProjectRow(props: {
         d.editor.draft = event.currentTarget.value;
       }))} onKeyDown={event => {
         event.stopPropagation();
-        if (event.isComposing || event.keyCode === 229) return;
+        if (event.nativeEvent.isComposing || event.keyCode === 229) return;
         if (event.key === "Enter") {
           event.preventDefault();
           void saveEditor();

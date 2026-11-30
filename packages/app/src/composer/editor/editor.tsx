@@ -1143,7 +1143,7 @@ function ComposerEditorPopover(props: {
               </div>}{props.items.length > 0 ? <div ref={(element) => {
           list = element ?? undefined
         }} className="relative flex flex-col">
-              <SelectionIndicator container={() => list} selector={'[data-suggestion-id][data-active]'} attribute="data-active" />
+              <SelectionIndicator container={() => list.current} selector={'[data-suggestion-id][data-active]'} attribute="data-active" />
               {props.items.map(item => <button type="button" data-suggestion-id={item.id} data-active={props.activeID === item.id ? "" : undefined} className="flex h-[30px] w-full shrink-0 items-center gap-2 rounded-lg px-2 text-start text-[13px] leading-5" onPointerMove={event => {
             if (event.movementX || event.movementY) props.onActiveChange(item);
           }} onClick={() => props.onSelect(item)}>

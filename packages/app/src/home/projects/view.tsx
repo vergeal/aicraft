@@ -135,7 +135,7 @@ function HomeProjectsPanel(props: HomeProjectsViewProps) {
         lg:sticky lg:top-14 lg:mt-10 lg:h-[calc(100cqh-56px)] lg:self-start lg:pt-[50px]
       `} aria-label={props.language.t("home.projects")} onWheel={event => {
     if (event.target === event.currentTarget) return;
-    props.onWheel(event);
+    props.onWheel(event.nativeEvent);
   }}>
       {!props.dropdown && <div className="flex h-7 min-w-0 shrink-0 items-center justify-between pl-1.5 pr-3">
           {/* Below lg, Projects heads the page on the collapsed sidebar toggle's line. Starting the space at the row's

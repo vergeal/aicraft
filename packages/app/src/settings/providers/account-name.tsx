@@ -41,7 +41,7 @@ export function AccountNameInput(props: {
     d.draft = event.currentTarget.value;
   }))} data-owns-escape onKeyDown={event => {
     event.stopPropagation();
-    if (event.isComposing || event.keyCode === 229) return;
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
     if (event.key === "Enter") {
       event.preventDefault();
       void save();

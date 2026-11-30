@@ -229,10 +229,12 @@ function SessionScreenContent(props: {
     enabled: () => conversationVisible && composer.quote.available,
   })
   const platform = usePlatform()
-  const [headerGap, setHeaderGap] = useState<HTMLElement | undefined>(undefined)
+  const headerGap = useRef<HTMLElement | undefined>(undefined)
   const registerHeaderGap = (gap: HTMLElement) => {
-    setHeaderGap(gap)
-    return () => setHeaderGap((current) => (current === gap ? undefined : current))
+    headerGap.current = gap
+    return () => {
+      if (headerGap.current === gap) headerGap.current = undefined
+    }
   }
   const selectedSessionKey = useSelectedSessionKey()
   const cachedView = useRef<MountedSession | undefined>(undefined)
@@ -423,7 +425,7 @@ function SessionScreenContent(props: {
                 <ErrorBoundary fallback={(cause) => <SessionErrorFallback error={cause} sessionID={session.identity.params.id} />}>{sessionPanelContent()}</ErrorBoundary>
               </SessionPanelFrame>
             )}
-            {windowDragEnabled(platform) && <SessionHeaderDrag pane={chat} gap={headerGap} />}
+            {windowDragEnabled(platform) && <SessionHeaderDrag pane={chat.current} gap={headerGap.current} />}
 
             {/* Hidden rather than unmounted: removing it makes the transcript frame the last child, and structural
                 selectors in the transcript then restyle every element in it as the side panel starts to close. */}

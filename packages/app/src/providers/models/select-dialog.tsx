@@ -170,7 +170,7 @@ export const ModelList: Component<{
           moveActive(-1);
           return;
         }
-        if (event.key === "Enter" && !event.isComposing) {
+        if (event.key === "Enter" && !event.nativeEvent.isComposing) {
           event.preventDefault();
           selectActive();
         }

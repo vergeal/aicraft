@@ -2,7 +2,7 @@
 import { createPortal } from "react-dom";
 import { clsx } from "clsx";
 import type { SessionInfo } from "@aicraft/client/promise";
-import { useEffect, useMemo, useState } from "react";
+import { MouseEvent, useEffect, useMemo, useState } from "react";
 import { createStore } from "@aicraft/ui/state";
 import type { SetStoreFunction } from "@/runtime/persistence/set-store";
 import { InlineInput } from "@aicraft/ui/inline-input";
@@ -295,7 +295,7 @@ function HomeSessionSearch(props: HomeSessionsViewProps & {
             props.onSearchMove(-1);
             return;
           }
-          if (event.key === "Enter" && !event.isComposing) {
+          if (event.key === "Enter" && !event.nativeEvent.isComposing) {
             event.preventDefault();
             props.onSearchSelectActive();
           }
@@ -668,7 +668,7 @@ function HomeSessionRow(props: HomeSessionsViewProps & {
           // the composition, not the rename. Safari can report the
           // composition-confirming keydown with isComposing false but
           // keyCode 229.
-          if (event.isComposing || event.keyCode === 229) return;
+          if (event.nativeEvent.isComposing || event.keyCode === 229) return;
           if (event.key === "Enter") {
             event.preventDefault();
             void saveEditor();

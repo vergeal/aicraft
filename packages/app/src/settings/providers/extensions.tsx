@@ -63,14 +63,15 @@ export const SettingsExtensions: Component<{
 
   // Language servers come from the same document the MCP note points at, and they are read-only here: enabling or
   // disabling one belongs to aicraft.json, so this tab reports what is configured instead of editing it.
-  const languageServers = useQuery(() => ({
+  const connected = serverSdk.connection.status() === "connected"
+  const languageServers = useQuery({
     queryKey: [serverSdk.scope, "settings-extensions-language-servers"],
-    enabled: serverSdk.connection.status() === "connected",
+    enabled: connected,
     queryFn: () =>
       serverSdk.api.config.get({
         location: undefined,
       }),
-  }))
+  })
   const configuredLanguageServersState = useMemo(
     () =>
       configuredLanguageServers(

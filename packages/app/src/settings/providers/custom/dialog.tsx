@@ -314,7 +314,7 @@ export function DialogCustomProvider(props: {
                 </h2>
               </div>
               <div className="settings-provider-custom-fields" onKeyDown={(event: React.KeyboardEvent) => {
-            if (event.key !== "Enter" || event.isComposing) return;
+            if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
 
             // One screen has one action: Enter submits the form the footer's button submits.
             if (!canSubmit(state, context)) return;
@@ -325,20 +325,20 @@ export function DialogCustomProvider(props: {
           }}>
                 <div className="settings-provider-custom-grid">
                   <TextField label={language.t("settings.providers.custom.name")} placeholder={language.t("settings.providers.custom.name.placeholder")} value={draft().name} onInput={event => set({
-                name: event.currentTarget.draft()
+                name: event.currentTarget.value
               })} />
                   <TextField id="settings-provider-custom-id" label={language.t("settings.providers.custom.id")} placeholder={language.t("settings.providers.custom.id.placeholder")} description={mode === "edit" ? language.t("settings.providers.custom.id.locked") : language.t("settings.providers.custom.id.hint")} error={touched.id ? fieldError(idError(draft(), props.taken, mode)) : undefined} validationState={touched.id && idError(draft(), props.taken, mode) ? "invalid" : undefined} value={draft().id} readOnly={mode === "edit"} className="settings-provider-custom-mono" onInput={event => set({
-                id: event.currentTarget.draft()
+                id: event.currentTarget.value
               })} onBlur={() => setTouched("id", true)} />
                 </div>
                 <TextField id="settings-provider-custom-base-url" label={language.t("settings.providers.custom.baseURL")} placeholder={language.t("settings.providers.custom.baseURL.placeholder")} description={language.t("settings.providers.custom.baseURL.hint")} error={touched.baseURL ? fieldError(baseURLError(draft())) : undefined} validationState={touched.baseURL && baseURLError(draft()) ? "invalid" : undefined} value={draft().baseURL} className="settings-provider-custom-mono" onInput={event => set({
-              baseURL: event.currentTarget.draft()
+              baseURL: event.currentTarget.value
             })} onBlur={() => setTouched("baseURL", true)} />
                 {/* A saved provider's key belongs to its accounts, which the section below edits directly. Keeping the
                       field here as well would leave two places to change one credential, one of them behind a Cancel
                       button that cannot undo it. */}
                 {mode === "create" && <TextField label={language.t("settings.providers.custom.apiKey")} type="password" placeholder={language.t("settings.providers.custom.apiKey.placeholder")} description={language.t("settings.providers.custom.apiKey.hint")} value={draft().apiKey} onInput={event => set({
-              apiKey: event.currentTarget.draft()
+              apiKey: event.currentTarget.value
             })} />}
               </div>
             </section>
@@ -387,7 +387,7 @@ export function DialogCustomProvider(props: {
                       {language.t("settings.providers.custom.models.selectAll")}
                     </Checkbox>}
                   <div className="settings-provider-custom-search">
-                    <TextField hideLabel label={language.t("settings.providers.custom.models.search")} placeholder={language.t("settings.providers.custom.models.search")} value={query} onInput={event => setQuery(event.currentTarget.draft())} />
+                    <TextField hideLabel label={language.t("settings.providers.custom.models.search")} placeholder={language.t("settings.providers.custom.models.search")} value={query} onInput={event => setQuery(event.currentTarget.value)} />
                   </div>
                   <Button size="small" variant="outline" className="settings-provider-custom-fetch" disabled={discovery().type === "loading" || keyPending()} onClick={() => dispatch({
                 type: "discover.start"
@@ -412,8 +412,8 @@ export function DialogCustomProvider(props: {
                     {language.t("settings.providers.custom.models.noMatch")}
                   </p>}
                 <div className="settings-provider-custom-manual">
-                  <TextField hideLabel label={language.t("settings.providers.custom.models.manual")} placeholder={language.t("settings.providers.custom.models.manual")} value={manual} className="settings-provider-custom-mono" onInput={event => setManual(event.currentTarget.draft())} onKeyDown={(event: React.KeyboardEvent) => {
-                if (event.key !== "Enter" || event.isComposing) return;
+                  <TextField hideLabel label={language.t("settings.providers.custom.models.manual")} placeholder={language.t("settings.providers.custom.models.manual")} value={manual} className="settings-provider-custom-mono" onInput={event => setManual(event.currentTarget.value)} onKeyDown={(event: React.KeyboardEvent) => {
+                if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
                 event.preventDefault();
                 addManual();
               }} />

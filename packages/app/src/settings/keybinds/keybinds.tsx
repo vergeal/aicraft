@@ -70,7 +70,7 @@ function recordKeybind(event: React.KeyboardEvent) {
   if (!IS_MAC && event.metaKey) parts.push("meta");
   if (event.altKey) parts.push("alt");
   if (event.shiftKey) parts.push("shift");
-  const key = keyFromKeyboardEvent(event);
+  const key = keyFromKeyboardEvent(event.nativeEvent);
   if (!key) return;
   parts.push(key);
   return parts.join("+");

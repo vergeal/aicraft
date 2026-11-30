@@ -51,7 +51,7 @@ export const FontPicker: Component<{
   const trigger = useRef<HTMLButtonElement | undefined>(undefined);
   const panel = useRef<HTMLDivElement | undefined>(undefined);
   const list = useRef<HTMLDivElement | undefined>(undefined);
-  let scroller: HTMLDivElement | undefined;
+  const scroller = useRef<HTMLDivElement | undefined>(undefined);
   const search = useRef<HTMLInputElement | undefined>(undefined);
   let requested = false;
 
@@ -152,10 +152,10 @@ export const FontPicker: Component<{
     queueMicrotask(() => {
       if (state.active !== index) return;
       const option = list.current?.querySelector<HTMLElement>('[data-slot="font-picker-option"][data-active]');
-      if (!option || !scroller) return;
+      if (!option || !scroller.current) return;
       const row = option.getBoundingClientRect();
-      const viewport = scroller.getBoundingClientRect();
-      if (row.top < viewport.top) scroller.scrollTop -= viewport.top - row.top;else if (row.bottom > viewport.bottom) scroller.scrollTop += row.bottom - viewport.bottom;
+      const viewport = scroller.current.getBoundingClientRect();
+      if (row.top < viewport.top) scroller.current.scrollTop -= viewport.top - row.top;else if (row.bottom > viewport.bottom) scroller.current.scrollTop += row.bottom - viewport.bottom;
     });
   }, []);
   useEffect(() => {
@@ -240,9 +240,9 @@ export const FontPicker: Component<{
         active: 0
       })} onKeyDown={keydown} />
 
-            <MenuScroll viewportRef={element => scroller = element}>
+            <MenuScroll viewportRef={(element) => { scroller.current = element }}>
               <div ref={(el) => { list.current = el ?? undefined }} data-slot="font-picker-list" id={listID} role="listbox" aria-label={props.label}>
-                <SelectionIndicator container={() => list} selector={'[data-slot="font-picker-option"][data-active]'} attribute="data-active" />
+                <SelectionIndicator container={() => list.current} selector={'[data-slot="font-picker-option"][data-active]'} attribute="data-active" />
                 {options.map((option, index) => <div id={`${listID}-${index}`} role="option" aria-selected={option.family === currentFamily()} data-slot="font-picker-option" data-active={state.active === index ? "" : undefined} data-current={option.family === currentFamily() ? "" : undefined} data-monospace={option.monospace ? "" : undefined} style={{
             "font-family": option.family === DEFAULT_FAMILY ? props.family : quoteFamily(option.family)
           }} onPointerDown={event => {

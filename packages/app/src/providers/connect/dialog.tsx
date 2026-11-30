@@ -12,7 +12,7 @@ import { TextField } from "@aicraft/ui/text-field";
 import { DialogBody, DialogFooter, DialogHeader, DialogTitle, DialogTitleGroup, Dialog } from "@aicraft/ui/dialog";
 import { TextInput } from "@aicraft/ui/text-input";
 import { showToast } from "@/shell/notifications/toast";
-import { JSX, useEffect, useId, useMemo, useState, ReactNode, useRef } from "react";
+import { FormEvent, JSX, useEffect, useId, useMemo, useState, ReactNode, useRef } from "react";
 import { Component } from "@aicraft/ui/react";
 import { useParams } from "react-router";
 import { useLanguage } from "@/runtime/i18n/language";
@@ -1001,7 +1001,7 @@ function ProviderConnection(props: {
     if (!error) return;
     return language.t(view.screen === "code" ? "provider.connect.oauth.code.required" : "provider.connect.apiKey.required");
   };
-  const submitEntry = (event: SubmitEvent, name: string) => {
+  const submitEntry = (event: FormEvent<HTMLFormElement>, name: string) => {
     event.preventDefault();
     if (!(event.currentTarget instanceof HTMLFormElement)) return;
     const value = new FormData(event.currentTarget).get(name);

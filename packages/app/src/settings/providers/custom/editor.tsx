@@ -471,7 +471,7 @@ function EditorField(props: {
       <TextInput id={props.id} type={type()} appearance="large" className={clsx({
       "settings-provider-editor-mono": !!props.mono
     })} value={props.value} placeholder={props.placeholder} invalid={!!props.error} readOnly={props.readOnly} disabled={props.disabled} spellCheck={false} autocapitalize="off" autoComplete="off" aria-describedby={props.error || props.hint ? description() : undefined} aria-required={props.required ? true : undefined} onInput={event => props.onInput(event.currentTarget.value)} onBlur={() => props.onBlur?.()} onKeyDown={(event: React.KeyboardEvent) => {
-      if (event.key !== "Enter" || event.isComposing) return;
+      if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
       event.preventDefault();
       props.onEnter?.();
     }} trailing={props.password && <IconButton variant="ghost-muted" size="small" icon={<Icon name={revealed ? "outline-eye-slash" : "outline-eye"} />} aria-label={language.t(revealed ? "settings.providers.custom.apiKey.hide" : "settings.providers.custom.apiKey.reveal")} aria-pressed={revealed} disabled={props.disabled} onClick={() => setRevealed(value => !value)} />} />

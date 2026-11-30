@@ -5,12 +5,12 @@ import { useId } from "react"
  * `assets/brand/logo-mark-color.svg`. Brand colours are fixed rather than theme tokens (design/logo README), so the
  * only dark-mode change is the brighter core via `data-color-scheme`.
  */
-export function BrandMark(props: { class?: string; label?: string }) {
+export function BrandMark(props: { className?: string; label?: string }) {
   const gradient = useId()
   return (
     <svg
       data-component="brand-mark"
-      className={props.class}
+      className={props.className}
       viewBox="0 0 24 24"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"

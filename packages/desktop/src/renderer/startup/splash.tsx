@@ -23,13 +23,11 @@ export function LoadingSplash(props: {
     document.addEventListener("visibilitychange", start)
     motion.addEventListener("change", start)
     start()
-    useEffect(() => {
-      return () => {
-        window.removeEventListener("focus", start)
-        document.removeEventListener("visibilitychange", start)
-        motion.removeEventListener("change", start)
-      }
-    }, [])
+    return () => {
+      window.removeEventListener("focus", start)
+      document.removeEventListener("visibilitychange", start)
+      motion.removeEventListener("change", start)
+    }
   }, [])
   const titlebarHeight = () => {
     const zoom = props.platform.webviewZoom?.() ?? 1
@@ -46,9 +44,9 @@ export function LoadingSplash(props: {
       className="h-dvh w-screen bg-v2-background-bg-base"
       style={{
         // Match the default session's titlebar and panel insets, so the app underneath does not move when this lifts.
-        "padding-block-start": `calc(${titlebarHeight()} + ${props.platform.os === "windows" ? 1 : 8}px)`,
-        "padding-block-end": "8px",
-        "padding-inline": "32px",
+        paddingBlockStart: `calc(${titlebarHeight()} + ${props.platform.os === "windows" ? 1 : 8}px)`,
+        paddingBlockEnd: "8px",
+        paddingInline: "32px",
       }}
       onAnimationEnd={(event) => {
         if (event.animationName === "first-launch-logo-in") props.onDrawEnd()
@@ -69,8 +67,7 @@ export function LoadingSplash(props: {
   ) : (
     <div
       data-component="startup-splash"
-      className="h-dvh w-screen flex flex-col items-center justify-center"
-      className={clsx({
+      className={clsx("h-dvh w-screen flex flex-col items-center justify-center", {
         "bg-v2-background-bg-deep": props.deep,
         "bg-v2-background-bg-base": !props.deep,
       })}

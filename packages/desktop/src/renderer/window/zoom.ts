@@ -9,6 +9,7 @@ import {
   nextDesktopZoomLevel,
   type DesktopZoomLevel,
 } from "@aicraft/app/desktop-menu"
+import { createStore } from "@aicraft/ui/state"
 import { api } from "../api"
 const OS_NAME = (() => {
   if (navigator.userAgent.includes("Mac")) return "macos"
@@ -16,8 +17,15 @@ const OS_NAME = (() => {
   if (navigator.userAgent.includes("Linux")) return "linux"
   return "unknown"
 })()
-const [webviewZoom, setWebviewZoom] = createSignal(1)
-const [zoomLevel, setZoomLevelSignal] = createSignal<DesktopZoomLevel>(1)
+// Module state, not a hook: the window keeps one zoom across the whole renderer, and the accessors are read
+// from callbacks and frame code where a hook cannot run. The platform hands them to React, which subscribes.
+const zoomStore = createStore({ webview: 1, level: 1 as DesktopZoomLevel })
+
+export const webviewZoom = () => zoomStore.getState().webview
+export const zoomLevel = () => zoomStore.getState().level
+
+const setWebviewZoom = (value: number) => zoomStore.setState({ webview: value })
+const setZoomLevelSignal = (value: DesktopZoomLevel) => zoomStore.setState({ level: value })
 let requestedZoom = 1
 let pinchZoomEnabled = false
 let wheelPinch:
@@ -44,7 +52,7 @@ const applyZoom = (next: number) => {
     })
     .catch(() => {
       if (requestedZoom !== next) return
-      requestedZoom = webviewZoom
+      requestedZoom = webviewZoom()
     })
 }
 
@@ -149,4 +157,4 @@ window.addEventListener("keydown", (event) => {
     resetZoom()
   }
 })
-export { webviewZoom, zoomLevel, resetZoom, setPinchZoomEnabled, setZoomLevel, zoomIn, zoomOut }
+export { zoomStore, resetZoom, setPinchZoomEnabled, setZoomLevel, zoomIn, zoomOut }

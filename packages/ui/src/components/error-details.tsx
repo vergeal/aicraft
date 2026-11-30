@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
-import { ReactNode } from "react"
+import type { ReactNode } from "react"
 /** A full error in a scrollable, selectable block, above the actions that resolve it. */
-export function ErrorDetails(props: { error: string; children: JSX.Element }) {
+export function ErrorDetails(props: { error: string; children: ReactNode }) {
   return (
     <div data-component="error-details">
       <pre data-slot="error-details-text" tabIndex={0}>

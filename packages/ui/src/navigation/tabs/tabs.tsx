@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
 import * as TabsPrimitive from "@radix-ui/react-tabs"
-import { ComponentProps, JSX, createContext, useContext } from "react"
+import { type ComponentProps, type ReactNode, createContext, useContext } from "react"
 import { ParentProps } from "../../react"
 import { useI18n } from "../../context/i18n"
 export type TabsVariant = "panel" | "underline" | "surface" | "line" | "pill" | "settings"

@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 // @refresh reload
-import { render } from "@aicraft/ui/react"
+import { createRoot } from "react-dom/client"
 import { api } from "./api"
 import { DesktopApp } from "./desktop-app"
 import { startDesktopMenu } from "./platform/menu"
@@ -11,5 +11,5 @@ const root = requireRendererRoot()
 const version = desktopVersion()
 startDesktopMenu(api)
 startDeepLinks(api)
-render(() => <DesktopApp api={api} version={version} />, root)
+createRoot(root).render(<DesktopApp api={api} version={version} />)
 void initializeSentry(version)

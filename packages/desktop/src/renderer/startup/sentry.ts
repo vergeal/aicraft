@@ -6,7 +6,7 @@ export function desktopVersion() {
 
 export async function initializeSentry(version: string) {
   if (!import.meta.env.VITE_SENTRY_DSN) return
-  const { init } = await import("@sentry/solid")
+  const { init } = await import("@sentry/react")
   init({
     dsn: import.meta.env.VITE_SENTRY_DSN,
     environment: import.meta.env.VITE_SENTRY_ENVIRONMENT ?? import.meta.env.MODE,

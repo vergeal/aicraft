@@ -33,7 +33,7 @@ export function DesktopFirstLaunchOnboarding(props: {
     await Promise.all([tabs.ready.promise, tabs.recentReady.promise].map((p) => p ?? Promise.resolve()))
     const shouldTrigger =
       props.initialUrl === "/" &&
-      route().type === "home" &&
+      route.type === "home" &&
       tabs.store.length === 0 &&
       server.list.every(ServerConnection.builtin)
     console.info("[desktop-onboarding] first launch onboarding evaluated", {

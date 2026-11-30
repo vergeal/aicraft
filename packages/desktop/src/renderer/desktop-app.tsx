@@ -75,8 +75,10 @@ export function DesktopApp(props: { api: ElectronAPI; version: string }) {
   )
   function DesktopShell() {
     const pluginServers = usePluginServers()
+    // A startup failure is thrown during render so the error boundary above catches it.
+    const failure = selectStartupFailure(startup.state())
     useEffect(() => {
-      if (pluginServers.ready())
+      if (pluginServers.ready)
         startup.dispatch({
           type: "plugin-servers.ready",
         })
@@ -112,15 +114,14 @@ export function DesktopApp(props: { api: ElectronAPI; version: string }) {
       }),
     }
     const servers = useMemo(
-      (): ServerConnection.Any[] => [...(activeSidecar ? [sidecarServer] : []), ...pluginServers.list()],
+      (): ServerConnection.Any[] => [...(activeSidecar ? [sidecarServer] : []), ...pluginServers.list],
       [activeSidecar],
     )
     return (
       <>
-        {selectStartupFailure(startup.state()) &&
-          (() => {
-            throw selectStartupFailure(startup.state()).error
-          })()}
+        {failure && (() => {
+          throw failure.error
+        })()}
         {selectInterfaceMounted(startup.state()) && (
           <AppInterface servers={servers} router={router}>
             <>
@@ -216,7 +217,7 @@ function createStartupDriver(input: {
   const drain = () => {
     const event = queue[0]
     if (!event) return
-    const next = transitionStartup(state, event)
+    const next = transitionStartup(state(), event)
     setState(next.state)
     next.effects.forEach(run)
     queue.shift()
@@ -329,7 +330,7 @@ function DesktopStartupReady(props: { dispatch: (event: StartupEvent) => void })
     () =>
       props.dispatch({
         type: "route.changed",
-        route: route(),
+        route,
       }),
     [],
   )

@@ -12,7 +12,7 @@ import { TextField } from "@aicraft/ui/text-field";
 import { DialogBody, DialogFooter, DialogHeader, DialogTitle, DialogTitleGroup, Dialog } from "@aicraft/ui/dialog";
 import { TextInput } from "@aicraft/ui/text-input";
 import { showToast } from "@/shell/notifications/toast";
-import { FormEvent, JSX, useEffect, useId, useMemo, useState, ReactNode, useRef } from "react";
+import { FormEvent, useEffect, useId, useMemo, useState, ReactNode, useRef } from "react";
 import { Component } from "@aicraft/ui/react";
 import { useParams } from "react-router";
 import { useLanguage } from "@/runtime/i18n/language";

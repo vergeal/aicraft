@@ -2,7 +2,7 @@
 import { PluginGlyph } from "@/explore/plugin-icon"
 import { Icon } from "@aicraft/ui/icon"
 import { Loader } from "@aicraft/ui/loader"
-import { JSX, ReactNode } from "react"
+import { ReactNode } from "react"
 /** Where an entry comes from; the row's accessible label names it. */
 export type MarketSource = {
   kind: "builtin" | "package" | "local" | "sdk" | "project" | "available"

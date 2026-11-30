@@ -6,7 +6,7 @@ import { Tooltip } from "@aicraft/ui/tooltip";
 import { Icon } from "@aicraft/ui/icon";
 import { Keybind } from "@aicraft/ui/keybind";
 import { useCommand } from "@/shell/commands/command";
-import { JSX, useMemo, useState, ReactNode, useRef } from "react";
+import { useMemo, useState, ReactNode, useRef } from "react";
 import { getFilename } from "@aicraft/util/path";
 import { displayName } from "@aicraft/ui/project-avatar";
 import { ProjectFolder } from "@aicraft/ui/project-folder";

@@ -5,7 +5,7 @@ import { Icon } from "@aicraft/ui/icon";
 import { Menu } from "@aicraft/ui/menu";
 import { Tabs } from "@aicraft/ui/tabs";
 import { Tooltip } from "@aicraft/ui/tooltip";
-import { ComponentProps, JSX, ReactNode, useEffect, useRef, useState } from "react";
+import { ComponentProps, ReactNode, useEffect, useRef, useState } from "react";
 import { ErrorBoundary } from "@aicraft/ui/react";
 import { useLanguage } from "@/runtime/i18n/language";
 import { ErrorPage } from "@/shell/errors/error";

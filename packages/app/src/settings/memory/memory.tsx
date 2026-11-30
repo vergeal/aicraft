@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { JSX, useMemo, ReactNode } from "react";
+import { useMemo, ReactNode } from "react";
 import { Component } from "@aicraft/ui/react"
 import { Select } from "@aicraft/ui/select"
 import { useLanguage } from "@/runtime/i18n/language"

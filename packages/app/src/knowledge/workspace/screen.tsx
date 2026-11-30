@@ -1,7 +1,7 @@
 import type * as React from "react";
 /** @jsxImportSource react */
 import { Icon } from "@aicraft/ui/icon"
-import { JSX, useEffect, CSSProperties, ReactNode } from "react";
+import { useEffect, CSSProperties, ReactNode } from "react";
 import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
 import { PagePanel } from "@/shell/page"

@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { JSX, useContext, ReactNode } from "react"
+import { useContext, ReactNode } from "react"
 import { ParentProps } from "@aicraft/ui/react"
 import { createSimpleContext } from "@aicraft/ui/context"
 import { ServerConnection } from "./registry"

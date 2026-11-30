@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { Predicate } from "effect"
-import { JSX, useEffect, useMemo, ReactNode } from "react"
+import { useEffect, useMemo, ReactNode } from "react"
 import { Component } from "@aicraft/ui/react"
 import { useDialog } from "@aicraft/ui/context/dialog"
 import { Button } from "@aicraft/ui/button"

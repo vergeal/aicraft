@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { JSX, ReactNode } from "react"
+import { ReactNode } from "react"
 import { Component } from "@aicraft/ui/react"
 import { useLanguage } from "@/runtime/i18n/language"
 type InputKey = "text" | "image" | "audio" | "video" | "pdf"

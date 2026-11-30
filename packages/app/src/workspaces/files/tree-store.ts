@@ -8,7 +8,7 @@ type TreeStoreOptions = {
   onError: (message: string) => void;
 };
 export function createFileTreeStore(options: TreeStoreOptions) {
-  const [tree, setTree] = createStore({
+  const [tree] = createStore({
     current: createFileTreeState()
   });
   const timers = new Map<number, ReturnType<typeof setTimeout>>();

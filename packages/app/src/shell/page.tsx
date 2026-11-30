@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { JSX, ReactNode } from "react"
+import { ReactNode } from "react"
 import { ParentProps } from "@aicraft/ui/react"
 /**
  * The shared surface every full-page screen sits on: one flat white panel that fills the shell.

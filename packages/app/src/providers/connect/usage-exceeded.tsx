@@ -4,7 +4,7 @@ import { useLanguage } from "@/runtime/i18n/language"
 import { Button } from "@aicraft/ui/button"
 import { useDialog } from "@aicraft/ui/context/dialog"
 import { Dialog, DialogBody, DialogHeader, DialogTitleGroup } from "@aicraft/ui/dialog"
-import { JSX, ReactNode } from "react"
+import { ReactNode } from "react"
 export type DialogGoUpsellProps = {
   title: string
   description: ReactNode

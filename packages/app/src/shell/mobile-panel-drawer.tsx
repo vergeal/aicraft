@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { JSX, useEffect, ReactNode } from "react";
+import { useEffect, ReactNode } from "react";
 import { ParentProps } from "@aicraft/ui/react";
 import { createStore, mutate } from "@aicraft/ui/state"
 import { liveStore } from "@/runtime/persistence/live-store";

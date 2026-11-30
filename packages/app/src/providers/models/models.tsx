@@ -57,7 +57,6 @@ const createModelsController = (directory: Accessor<string | undefined>) => {
   const providers = useProviders(() => directory());
   const models = useGlobal().models;
   const store = models.store;
-  const setStore = models.set;
   const available = useMemo(() => providers.connected().flatMap(p => Object.values(p.models).map(m => ({
     ...m,
     provider: p

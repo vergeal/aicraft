@@ -1,7 +1,7 @@
 import { produce } from "immer";
 /** @jsxImportSource react */
 import { createPortal } from "react-dom";
-import { JSX, useState, ReactNode } from "react";
+import { useState, ReactNode } from "react";
 import { Component, useResizeObserver } from "@aicraft/ui/react";
 import { useEffect, useMemo } from "react";
 import type { SessionInfo } from "@aicraft/client/promise";

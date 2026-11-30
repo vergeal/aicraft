@@ -1,7 +1,7 @@
 import { produce } from "immer";
 /** @jsxImportSource react */
 import { clsx } from "clsx";
-import { JSX, useEffect, useMemo, useState, ReactNode } from "react";
+import { useEffect, useMemo, useState, ReactNode } from "react";
 import { Component } from "@aicraft/ui/react";
 import { Button } from "@aicraft/ui/button";
 import { Icon } from "@aicraft/ui/icon";

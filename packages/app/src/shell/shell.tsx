@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { useMediaQuery } from "@aicraft/ui/use-media-query"
-import { JSX, Suspense, lazy, useEffect, useMemo, useRef, useState, ReactNode } from "react"
+import { Suspense, lazy, useEffect, useMemo, useRef, useState, ReactNode } from "react"
 import { ParentProps } from "@aicraft/ui/react"
 import { useDialog } from "@aicraft/ui/context/dialog"
 import { ToastRegion } from "@/shell/notifications/toast"

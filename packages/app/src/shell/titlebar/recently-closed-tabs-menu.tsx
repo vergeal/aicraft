@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { createPortal } from "react-dom"
-import { JSX, useMemo, useRef, ReactNode } from "react"
+import { useMemo, useRef, ReactNode } from "react"
 import { createStore } from "@aicraft/ui/state"
 import { liveStore } from "@/runtime/persistence/live-store"
 import { createSetStore } from "@/runtime/persistence/set-store"

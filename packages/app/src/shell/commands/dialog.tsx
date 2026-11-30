@@ -5,7 +5,7 @@ import { Icon } from "@aicraft/ui/icon";
 import { Keybind } from "@aicraft/ui/keybind";
 import { Loader } from "@aicraft/ui/loader";
 import { SearchHighlight, SearchList, type SearchListRow } from "@aicraft/ui/search-list";
-import { JSX, ReactNode } from "react"
+import { ReactNode } from "react"
 import { mutate } from "@aicraft/ui/state";
 import { createStore } from "@aicraft/ui/state"
 import { liveStore } from "@/runtime/persistence/live-store";

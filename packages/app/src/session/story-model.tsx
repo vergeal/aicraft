@@ -27,7 +27,7 @@ import type { ComposerPersistedState } from "@/composer/types"
 import { Button } from "@aicraft/ui/button"
 import { Icon } from "@aicraft/ui/icon"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { ComponentProps, JSX } from "react"
+import { ComponentProps } from "react"
 
 import { useLanguage } from "@/runtime/i18n/language"
 import type { WebSearchRequestModel } from "./requests/websearch"

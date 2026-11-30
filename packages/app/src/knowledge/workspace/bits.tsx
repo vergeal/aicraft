@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { Icon } from "@aicraft/ui/icon"
-import { ComponentProps, JSX, KeyboardEvent, ReactNode } from "react";
+import { ComponentProps, KeyboardEvent, ReactNode } from "react";
 import { useLanguage } from "@/runtime/i18n/language"
 import type { KnowledgeFile } from "../store"
 import { useWorkspace } from "./context"

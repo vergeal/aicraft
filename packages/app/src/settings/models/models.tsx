@@ -4,7 +4,7 @@ import { Button } from "@aicraft/ui/button";
 import { useFilteredList } from "@aicraft/ui/hooks";
 import { Loader } from "@aicraft/ui/loader";
 import { Switch } from "@aicraft/ui/switch";
-import { JSX, useEffect, useMemo, useState, ReactNode } from "react";
+import { useEffect, useMemo, useState, ReactNode } from "react";
 import { Component } from "@aicraft/ui/react"
 import { useRef } from "react";
 import { Schema } from "effect";
@@ -16,7 +16,7 @@ import { popularProviders, useProviders } from "@/providers/catalog/providers";
 import { Persist, persisted } from "@/runtime/persistence/storage";
 import { SettingsList } from "@/settings/list";
 import { SettingsRow } from "@/settings/row";
-import { CONSOLE_GROUP_KEY, consoleModelGroup, ProviderModelSections } from "@/providers/models/provider-group";
+import { consoleModelGroup, ProviderModelSections } from "@/providers/models/provider-group";
 import { SettingsSearchEmpty } from "@/settings/search-empty";
 import { SettingsSearchField } from "@/settings/search-field";
 import { settingsScroller } from "@/settings/scroller";
@@ -36,7 +36,7 @@ export const SettingsModels: Component<{
   const serverSdk = useServerSDK();
   // Settings pages read the server-wide catalog, as the Providers page does with an undefined directory.
   const providers = useProviders(() => undefined);
-  const [store, setStore] = persisted(Persist.serverGlobal(serverSdk.scope, "settings-v2.models.providers"), ModelProvidersSchema, {
+  const [store] = persisted(Persist.serverGlobal(serverSdk.scope, "settings-v2.models.providers"), ModelProvidersSchema, {
     collapsed: {}
   });
   const sections = new Map<string, HTMLElement>();

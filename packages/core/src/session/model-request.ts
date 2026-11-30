@@ -48,7 +48,6 @@ import { ProjectInstructions } from "./project-instructions.js"
 import { SessionRunnerModel } from "./runner/model.js"
 import { SessionSchema } from "./schema.js"
 import { SessionSystemPrompt } from "./system-prompt.js"
-import { SessionSystemTemplate } from "./system-template.js"
 import { toLLMMessages } from "./runner/to-llm-message.js"
 import type { SessionMessage } from "./message.js"
 
@@ -121,13 +120,9 @@ export const volatileParts = (input: {
   return [
     {
       kind: "agent" as const,
-      // P4: the family template resolves here (into the frozen snapshot) instead of the removed
-      // session.context hook splicing it over the assembled prefix at request time.
-      text: input.catalog
-        ? SessionSystemTemplate.resolve({ agent: input.agent, model: input.catalog, tools: toolNames })
-        : input.agent.system
-          ? input.agent.system
-          : SessionSystemPrompt.make(toolNames),
+      // A custom agent prompt passes through untouched; otherwise the one template is rendered here, into the
+      // frozen snapshot, rather than spliced over the assembled prefix at request time.
+      text: input.agent.system ? input.agent.system : SessionSystemPrompt.make(toolNames),
     },
     // P4: identity rides the frozen volatile parts, not the epoch ledger: a model switch is a snapshot
     // invalidation key (context_snapshot.model_id), so the block rebakes with the family prompt while the

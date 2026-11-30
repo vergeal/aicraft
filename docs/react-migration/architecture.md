@@ -109,17 +109,38 @@ implied by the API.
 
 ### Current inventory (this migration)
 
+Measured in `packages/app/src` at `208b89f0e2`:
+
 | Shape | Count | Action |
 |---|---|---|
-| `const [state, setState] = createStore(…)` — Solid's signature, now broken | 141 | rewrite by hand per rule 8 |
-| `const store = createStore(…)` inside a component | 104 | replace with `useState`/`useReducer` |
-| `@aicraft/client` data store (module-level, no React) | 2 | keep; it is the one legitimate external store |
-| `useStore`/`useSyncExternalStore` | 0 | no component subscribes yet — see the open question below |
+| `createStore(…)` still called in a render body | 33 | `useStoreOnce` / `useRef` |
+| `useMemo(fn, [])` — freezes the first render | 99 | compute during render |
+| `useStore(store, selector)` subscriptions | 42 | the reader's job — see rule 4 |
+| `solid-js` imports left | 4 | three are fixtures that assert the absence, one is a stack trace in a story |
 
-### Open question: nothing re-renders on data changes
+The 99 empty-dependency memos are not one bug with 99 sites: some are genuine
+(the first render's `props` of a component that cannot change them), most are
+not (a value read from a store, a query, or the plugin registry). The rule is
+mechanical — if the value can differ after the first render and the interface
+should show it, it is a freeze.
 
-`createData` writes to a zustand store, but no component subscribes to it, so a
-session arriving does not repaint the timeline. In Solid the store's tracking
-did that implicitly. Closing this is part of the migration: the components that
-read the data layer must subscribe, or the data layer must push updates through
-the event stream the app already listens to.
+### Answered: what re-renders on a data change
+
+`createData` writes to a module-level store; the components that read it
+subscribe with `useStore(store, selector)`. Two subscription points carry most
+of it:
+
+- `useServerSync` subscribes once to the synced store and mirrors `path` and
+  `config` into it, so anything reading `ctx.sync.data` sees a new render.
+- `GlobalProvider` watches the controller machine's `state`, and each
+  `ServerControllerHost` bumps a revision when its synced `project` / `path` /
+  `config` changes. Reading `ctx.projects` therefore re-renders after a project
+  arrives, instead of handing out the snapshot the controller started with.
+
+### Open question: the plugin registry is still a snapshot
+
+`host.items(Registry)` / `host.list()` return a plain array. A component that
+stores one in `useMemo(…, [])` renders the registry as it was on its first
+render — usually empty, because plugin setup has not run yet. `usePluginItems`
+subscribes to `host.stateStore` instead; every remaining `useMemo(…, [])` around
+a plugin read is this bug, not a memo.

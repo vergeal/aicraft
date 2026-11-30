@@ -39,21 +39,40 @@
 
 | 批次 | 内容 | commit | 验证 | 遗留 |
 |---|---|---|---|---|
+| S2.1 | zustand + immer 状态层（`createStore` / `mutate` / `replace` / `snapshot`）、`liveStore` 活体代理、`createSetStore` / `applySetStore`、`useStore` / `useStoreValue` / `useStoreOnce` | 多批 | 各包 typecheck 绿 | — |
+| S2.2 | 路由换 react-router v7 library 模式；`@vitejs/plugin-react` 钉 6.3.0（新版与当前 React 19 的 Fast Refresh 冲突致白屏） | 多批 | dev:desktop 能过 splash | — |
+| S2.3 | `createSimpleContext` 语义改写：`init` 每渲染调用（React 的 hook 契约），value 每次新对象，`gate` 每渲染重读 | — | 各 provider 恢复正常渲染 | 每渲染新对象会让所有消费者重渲染，属于该 helper 的既定代价 |
 
 ## S3 — UI 与逻辑迁移
 
 | 批次 | 内容 | commit | 验证 | 遗留 |
 |---|---|---|---|---|
+| S3.1 | Kobalte → Radix 词汇替换（`onCheckedChange` / `onValueChange` / `checked="indeterminate"` / `delayDuration`） | 多批 | typecheck 绿 | — |
+| S3.2 | 全包 typecheck 归零（ui、session-ui、client、core、protocol、desktop、gui-plugins、aix、schema、app） | 多批 | 0 error | — |
+| S3.3 | 运行期第一批：模块级 hook、渲染期状态机推进、渲染函数体内声明组件、异步回调持快照、`persisted()` 每渲染重建、`createSimpleContext` init 语义 | `0de9ab30b5` | 界面能过 splash、插件全 active、主壳渲染 | 见 S5 |
 
 ## S4 — 插件宿主切换
 
 | 批次 | 内容 | commit | 验证 | 遗留 |
 |---|---|---|---|---|
+| S4.1 | aix 去 TUI SDK 与 opentui，gui SDK 框架中立 + React adapter | 见 S1.2b | aix typecheck 绿 | — |
+| S4.2 | `PluginSetupHost`：setup 在渲染期由模块级 host 调用，`settle` 在 effect 里回报；修复 `Invalid hook call` | — | 插件全 active | setup 渲染期写 store 会触发 "Cannot update a component while rendering" 警告，非致命 |
 
 ## S5 — 清尾治理
 
 | 批次 | 内容 | commit | 验证 | 遗留 |
 |---|---|---|---|---|
+| S5.1 | server controller 架构：含 hook 的工厂改真 hook（`useServerSync` / `useServerNotificationState` / `useConnectionSync`），每台服务器一个 `ServerControllerHost` 在渲染期调用；`ctx` 用稳定对象 + 活 getter；`dispose` 幂等；loader 按 owner 比对释放 | `0de9ab30b5` | typecheck 绿 | — |
+| S5.2 | 渲染期重建的持久资源收进 `useStoreOnce` / `useRef`（约 40 处组件体 `createStore`） | `0de9ab30b5`、`35a7529087` | typecheck 绿 | — |
+| S5.3 | 启动期 effect 补依赖：`HomeNewChat`（tabs 未 hydrate 就 return 且永不重试）、标签清理、session 保留策略、自动批准设置改为活体读取 | `35a7529087` | typecheck 绿 | 待运行时复验 |
+| S5.4 | `createServerSessionEntries` / `createKnownServerSessions` 去 hook 化（它们被放在 `flatMap` 里每服务器调用一次，hook 顺序随服务器数量变化会直接崩） | 待提交 | typecheck 绿 | — |
+| S5.5 | 清理误提交的 `probe*.tmp.mjs` 调试脚本 21 个，`.gitignore` 补 `*.tmp.mjs` | `208b89f0e2` | — | — |
+
+## 当前未完成（按优先级）
+
+1. `useMemo(fn, [])` 冻结：实测 99 处，正在按目录分 lane 清扫。
+2. 渲染体 `createStore`：实测 33 处（含测试与 story 已排除）。
+3. 运行时验证：dev server 已停，需用户重启后跑主链路清单。
 
 ## S2 实测数据（codemod 覆盖能力）
 

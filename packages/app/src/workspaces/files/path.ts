@@ -88,9 +88,9 @@ export function decodeFilePath(input: string) {
   }
 }
 
-export function createPathHelpers(scope: () => string) {
+export function createPathHelpers(scope: string) {
   const normalize = (input: string) => {
-    const root = scope()
+    const root = scope
 
     // file:///C:/dir becomes /C:/dir once the protocol is gone; restore the drive form.
     let path = unquoteGitPath(decodeFilePath(stripQueryAndHash(stripFileProtocol(input)))).replace(

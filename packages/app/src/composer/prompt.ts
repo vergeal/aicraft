@@ -222,7 +222,7 @@ export function extractPromptContext(message: PromptSource, opts?: { directory?:
       {
         type: "file",
         // The workspace root itself has no relative path, so it keeps its absolute one.
-        path: (directory && createPathHelpers(() => directory).normalize(source.uri)) || absolute,
+        path: (directory && createPathHelpers(directory).normalize(source.uri)) || absolute,
         selection: selectionFromFileUrl(source.uri),
         name: file.name,
         description: file.description,

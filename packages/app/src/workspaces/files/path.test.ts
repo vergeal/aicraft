@@ -12,18 +12,18 @@ describe("file path helpers", () => {
     ["C:\\repo", "file://C:/repo/src/app.ts", "src/app.ts"],
     ["C:\\repo", "c:\\repo\\src\\app.ts", "src\\app.ts"],
   ])("normalizes %p against the workspace root %p", (root, input, expected) => {
-    expect(createPathHelpers(() => root).normalize(input)).toBe(expected)
+    expect(createPathHelpers(root).normalize(input)).toBe(expected)
   })
 
   test("keeps files outside the workspace absolute", () => {
-    const posix = createPathHelpers(() => "/repo")
+    const posix = createPathHelpers("/repo")
     expect(posix.normalize("/tmp/out/report.pdf")).toBe("/tmp/out/report.pdf")
     expect(posix.absolute("/tmp/out/report.pdf")).toBe(true)
     expect(posix.absolute("src/app.ts")).toBe(false)
     expect(posix.normalize("file:///tmp/out/report.pdf")).toBe("/tmp/out/report.pdf")
     expect(posix.normalize("/repository/x.ts")).toBe("/repository/x.ts")
 
-    const windows = createPathHelpers(() => "C:\\repo")
+    const windows = createPathHelpers("C:\\repo")
     expect(windows.normalize("C:\\tmp\\font.ttf")).toBe("C:\\tmp\\font.ttf")
     expect(windows.normalize("file:///C:/tmp/font.ttf")).toBe("C:/tmp/font.ttf")
     expect(windows.absolute("C:/tmp/font.ttf")).toBe(true)
@@ -40,7 +40,7 @@ describe("file path helpers", () => {
     ["/repo", "literal\\name\\", "literal\\name\\"],
     ["/repo", "literal\\name/", "literal\\name"],
   ])("normalizes the directory %p against the workspace root %p", (root, input, expected) => {
-    expect(createPathHelpers(() => root).normalizeDir(input)).toBe(expected)
+    expect(createPathHelpers(root).normalizeDir(input)).toBe(expected)
   })
 
   test.each([

@@ -1,15 +1,11 @@
 import { produce } from "immer";
 /** @jsxImportSource react */
 import { useEffect } from "react"
-import { createRoot } from "@aicraft/ui/react"
 import { Schema } from "effect"
 import { Persist, persisted } from "@/runtime/persistence/storage"
 import { Persistence } from "@/runtime/persistence/schema"
-import { createScopedCache } from "@/runtime/server/scoped-cache"
 import { SelectedLineRange } from "./types"
 import type { ServerScope } from "@/runtime/server/scope"
-const WORKSPACE_KEY = "__workspace__"
-const MAX_FILE_VIEW_SESSIONS = 20
 const MAX_VIEW_FILES = 500
 const FileViewSchema = Persistence.struct({
   scrollTop: Persistence.optional(Schema.Finite),
@@ -113,27 +109,15 @@ function createViewSession(scope: ServerScope, dir: string, id: string | undefin
     setSelectedLines,
   }
 }
-export function createFileViewCache(scope: ServerScope) {
-  const cache = createScopedCache(
-    (key) => {
-      const split = key.lastIndexOf("\n")
-      const dir = split >= 0 ? key.slice(0, split) : key
-      const id = split >= 0 ? key.slice(split + 1) : WORKSPACE_KEY
-      return createRoot((dispose) => ({
-        value: createViewSession(scope, dir, id === WORKSPACE_KEY ? undefined : id),
-        dispose,
-      }))
-    },
-    {
-      maxEntries: MAX_FILE_VIEW_SESSIONS,
-      dispose: (entry) => entry.dispose(),
-    },
-  )
-  return {
-    load: (dir: string, id: string | undefined) => {
-      const key = `${dir}\n${id ?? WORKSPACE_KEY}`
-      return cache.get(key).value
-    },
-    clear: () => cache.clear(),
-  }
+/**
+ * The scroll positions and selections of one workspace's file views.
+ *
+ * This was a cache of up to twenty `createRoot` owners in Solid, so a file view
+ * survived navigating away and back. A hook cannot be created per cache key in
+ * React, and the caller only ever reads the one view for the routed workspace and
+ * session, so the store belongs to the caller: `persisted` re-reads it whenever
+ * the target key changes, and its own write-back replaces the cache.
+ */
+export function useFileViewSession(scope: ServerScope, dir: string, id: string | undefined) {
+  return createViewSession(scope, dir, id)
 }

@@ -1,4 +1,3 @@
-import { produce } from "immer";
 /** @jsxImportSource react */
 import { useEffect, useMemo } from "react";
 import { createStore, mutate, snapshot } from "@aicraft/ui/state";
@@ -19,13 +18,14 @@ import { fileStreamUrl } from "@/runtime/server/api";
 import { fileContentFromBytes, headStreamedFile, streamedFileContent, streamedKinds } from "./artifact";
 import { approxBytes, createFileContentCache } from "./content-cache";
 import { createFileContentState, selectFileLoading, selectFileMissing, selectFileState, transitionFileContent, type FileContentEffect, type FileContentEvent, type FileContentState } from "./content-machine";
-import { createFileViewCache } from "./view-cache";
+import { useFileViewSession } from "./view-cache";
 import { useServerSDK } from "@/runtime/server/client";
 import { useData } from "@/runtime/server/current";
 import { formatServerError } from "@/runtime/server/errors";
 import { createFileTreeStore } from "./tree-store";
 import { invalidateFromWatcher } from "./watcher";
 import { selectionFromLines, type FileState, type FileSelection, type SelectedLineRange } from "./types";
+import { useStore } from "@aicraft/ui/state/react";
 export type { FileSelection, SelectedLineRange, FileState };
 export { selectionFromLines };
 export const {
@@ -73,7 +73,9 @@ export const {
         });
       }
     });
-    const fileEntry = (file: string) => store.machine.status === "active" ? store.machine.files[file] : undefined;
+    // Subscribed, because `get` reads this during render: a file whose content arrives must repaint.
+    const machine = useStore(store, (state) => state.machine)
+    const fileEntry = (file: string) => (machine.status === "active" ? machine.files[file] : undefined);
     const dispatch = (event: FileContentEvent) => {
       const previous = snapshot(store).machine;
       const next = transitionFileContent(previous, event);
@@ -83,23 +85,23 @@ export const {
 
     // Replaces only the entries that changed, so other files' readers stay quiet and no content is deep-merged.
     const write = (previous: FileContentState, next: FileContentState) => {
+      // `mutate` already hands out an immer draft, so touching one key at a time is what keeps the untouched
+      // entries' identities: assigning the whole state would repaint every open file.
       if (previous.status !== "active" || next.status !== "active" || previous.directory !== next.directory) {
-        mutate(store, d => {
+        mutate(store, (d) => {
           d.machine = next;
         });
         return;
       }
-      mutate(store, d => {
-        d.machine = produce(draft => {
-          if (draft.status !== "active") return;
-          draft.issued = next.issued;
-          Object.keys(previous.files).forEach(key => {
-            if (!(key in next.files)) delete draft.files[key];
-          });
-          Object.entries(next.files).forEach(([key, value]) => {
-            if (previous.files[key] !== value) draft.files[key] = value;
-          });
-        });
+      mutate(store, (d) => {
+        if (d.machine.status !== "active") return;
+        d.machine.issued = next.issued;
+        for (const key of Object.keys(previous.files)) {
+          if (!(key in next.files)) delete d.machine.files[key];
+        }
+        for (const [key, value] of Object.entries(next.files)) {
+          if (previous.files[key] !== value) d.machine.files[key] = value;
+        }
       });
     };
     const execute = (effect: FileContentEffect) => {
@@ -204,8 +206,7 @@ export const {
       });
       tree.reset();
     }, [scope]);
-    const viewCache = createFileViewCache(serverSDK.scope);
-    const view = useMemo(() => viewCache.load(scope, params.id), [scope]);
+    const view = useFileViewSession(serverSDK.scope, scope, params.id);
 
     // Media plays from the server's ranged reads, so only a HEAD runs here, for the file's size. A failed HEAD has no
     // body; the full read that follows reports the server's error. The API's request queue bounds the download's wait
@@ -372,7 +373,6 @@ export const {
         dispatch({
           type: "disposed"
         });
-        viewCache.clear();
       };
     }, []);
     return {

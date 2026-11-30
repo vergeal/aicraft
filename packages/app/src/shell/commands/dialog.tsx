@@ -114,7 +114,7 @@ function PaletteRow(props: {
             </div>
           </div>
           {props.item.keybind && <Keybind keys={formatKeybindParts(props.item.keybind ?? "", props.language.t)} variant="neutral" />}
-        </> : props.item.type === "session" && session() ? <PaletteSessionRow item={props.item} server={session().server} directory={session().directory} sessionID={session().sessionID} language={props.language} sessionOpen={props.sessionOpen} /> : null}
+        </> : props.item.type === "session" && session() ? (() => { const found = session()!; return <PaletteSessionRow item={props.item} server={found.server} directory={found.directory} sessionID={found.sessionID} language={props.language} sessionOpen={props.sessionOpen} /> })() : null}
     </button>;
 }
 function PaletteSessionRow(props: {

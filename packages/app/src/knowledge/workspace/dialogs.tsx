@@ -174,8 +174,8 @@ function LibrarySettings(props: {
           </label>
           <div className="dialog-row">
             <span>{language.t("knowledge.workspace.dialog.favorite")}</span>
-            <button className="btn btn-sm" type="button" aria-pressed={Boolean(library().favorite)} onClick={() => ws.knowledge.libraries.setFavorite(library().id, !library().favorite)}>
-              {language.t(library().favorite ? "knowledge.workspace.menu.unfavorite" : "knowledge.workspace.menu.favorite")}
+            <button className="btn btn-sm" type="button" aria-pressed={Boolean(library()?.favorite)} onClick={() => ws.knowledge.libraries.setFavorite(library()?.id, !library()?.favorite)}>
+              {language.t(library()?.favorite ? "knowledge.workspace.menu.unfavorite" : "knowledge.workspace.menu.favorite")}
             </button>
           </div>
           <div className="dialog-row">

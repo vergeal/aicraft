@@ -7,7 +7,7 @@ export interface SettingsRowProps {
   children: ReactNode
   align?: "start"
   /** Extra class on the row, for a page-specific layout such as a full-width field below its label. */
-  class?: string
+  className?: string
 }
 
 export function SettingsRow(props: SettingsRowProps) {
@@ -23,7 +23,7 @@ export function SettingsRow(props: SettingsRowProps) {
   }, [titleID])
 
   return (
-    <div ref={row} data-component="settings-row" data-align={props.align} className={props.class}>
+    <div ref={row} data-component="settings-row" data-align={props.align} className={props.className}>
       <div data-slot="settings-row-copy">
         <div data-slot="settings-row-title" id={titleID}>
           {props.title}

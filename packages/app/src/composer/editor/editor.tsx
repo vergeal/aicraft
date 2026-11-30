@@ -59,7 +59,7 @@ export type ComposerEditorProps = {
   disabled?: boolean;
   readOnly?: boolean;
   borderUnderlay?: boolean;
-  class?: string;
+  className?: string;
   /** Rendered with the variant control, so the model chip can show and change the effort too. */
   modelControl?: (variant: ComposerSelectControl | undefined) => ReactElement;
   modelControlsVisible?: boolean;
@@ -229,7 +229,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
       }
     };
   };
-  return <div className={`relative size-full flex flex-col gap-0 ${props.class ?? ""}`}>
+  return <div className={`relative size-full flex flex-col gap-0 ${props.className ?? ""}`}>
       <input ref={props.controller.setFileInput} type="file" multiple className="hidden" onChange={event => {
       const list = event.currentTarget.files;
       if (list) props.controller.addAttachments(Array.from(list));
@@ -941,11 +941,11 @@ function ComposerEditorConfiguredSelect(props: {
   keybind?: string[];
   control: ComposerSelectControl;
   model?: boolean;
-  class?: string;
+  className?: string;
 }) {
   const current = () => props.control.current();
   const providerID = () => props.control.options().find(option => option.id === current())?.providerID;
-  return <ComposerEditorSelect mobileDrawer={props.mobileDrawer} fitMenuToOptions={props.fitMenuToOptions} title={props.title} className={props.class} keybind={props.control.keybind?.() ?? props.keybind} options={props.control.options()} current={current()} currentIcon={props.model && providerID() && <ProviderModelIcon provider={{
+  return <ComposerEditorSelect mobileDrawer={props.mobileDrawer} fitMenuToOptions={props.fitMenuToOptions} title={props.title} className={props.className} keybind={props.control.keybind?.() ?? props.keybind} options={props.control.options()} current={current()} currentIcon={props.model && providerID() && <ProviderModelIcon provider={{
     id: props.model && providerID() ? providerID()! : undefined,
     name: props.model && providerID() ? providerID()! : undefined
   }} className="shrink-0 opacity-60" />} onSelect={props.control.onSelect} />;
@@ -959,7 +959,7 @@ function ComposerEditorSelect(props: {
   options: ComposerOption[];
   current: string;
   currentIcon?: ReactElement;
-  class?: string;
+  className?: string;
   onOpenChange?: (open: boolean) => void;
   onSelect: (id: string) => void;
 }) {
@@ -989,7 +989,7 @@ function ComposerEditorSelect(props: {
         </>}>
       {props.mobileDrawer && mobile ? <><Button ref={(element: HTMLButtonElement) => {
         trigger = element;
-      }} variant="ghost-muted" size="normal" className={`max-w-[220px] justify-start ![font-weight: 400] ${props.class ?? ""}`} aria-label={props.title} aria-haspopup="dialog" aria-expanded={store.open} onClick={() => setOpen(true)}>
+      }} variant="ghost-muted" size="normal" className={`max-w-[220px] justify-start ![font-weight: 400] ${props.className ?? ""}`} aria-label={props.title} aria-haspopup="dialog" aria-expanded={store.open} onClick={() => setOpen(true)}>
           {content()}
         </Button>{store.loaded && <Suspense>
             <MobilePanelDrawer hideHeader title={props.title} open={store.open} onOpenChange={setOpen} returnFocus={() => trigger}>
@@ -1005,7 +1005,7 @@ function ComposerEditorSelect(props: {
               </div>
             </MobilePanelDrawer>
           </Suspense>}</> : <Menu gutter={6} modal={false} placement="top-start" onOpenChange={props.onOpenChange}>
-            <Menu.Trigger {...focus.trigger} as={Button} variant="ghost-muted" size="normal" className={`max-w-[220px] justify-start ![font-weight: 400] ${props.class ?? ""}`} aria-label={props.title}>
+            <Menu.Trigger {...focus.trigger} as={Button} variant="ghost-muted" size="normal" className={`max-w-[220px] justify-start ![font-weight: 400] ${props.className ?? ""}`} aria-label={props.title}>
               {content()}
             </Menu.Trigger>
             {createPortal(<Menu.Content onCloseAutoFocus={focus.onCloseAutoFocus} className="composer-overlay-surface">

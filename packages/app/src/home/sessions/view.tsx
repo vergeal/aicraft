@@ -165,9 +165,9 @@ export function HomeSessionsView(props: HomeSessionsViewProps) {
       <div data-slot="home-sessions-list" data-reveal={placeholder || undefined} className="relative -mr-3 min-h-[calc(100cqh-64px)] md:min-h-[calc(100cqh-72px)] lg:min-h-[calc(100cqh-96px)]" aria-busy={props.state.status === "loading"}>
         {placeholder && <HomeSessionSkeleton visible={props.state.status === "loading"} showProjectName={props.showProjectName} desktop={props.desktop} />}
         {props.state.status !== "loading" && (props.state.status !== "empty" ? <div ref={props.onSetContent} className="flex flex-col pt-1 pr-3 pb-16 md:pt-3">
-              {(props.state.status === "error" ? props.state : undefined) && <div className="home-sessions-error" role="alert">
+              {props.state.status === "error" && <div className="home-sessions-error" role="alert">
                   <span className="min-w-0 flex-1">
-                    {(props.state.status === "error" ? props.state : undefined).message}
+                    {props.state.message}
                   </span>
                   <Button size="small" variant="neutral" onClick={props.onRetry}>
                     {props.language.t("common.retry")}

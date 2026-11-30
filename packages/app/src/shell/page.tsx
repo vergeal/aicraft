@@ -7,13 +7,13 @@ import { ParentProps } from "@aicraft/ui/react"
  */
 export function PagePanel(
   props: ParentProps<{
-    class?: string
+    className?: string
   }>,
 ) {
   return (
     <div
       data-slot="page-panel"
-      className={`flex min-h-0 flex-1 flex-col self-stretch overflow-hidden bg-v2-background-bg-base ${props.class ?? ""}`}
+      className={`flex min-h-0 flex-1 flex-col self-stretch overflow-hidden bg-v2-background-bg-base ${props.className ?? ""}`}
     >
       {props.children}
     </div>
@@ -55,12 +55,12 @@ export function PageHeader(props: {
 /** A filter row that sits directly under PageHeader, separated from the content it filters. */
 export function PageToolbar(
   props: ParentProps<{
-    class?: string
+    className?: string
   }>,
 ) {
   return (
     <div
-      className={`flex shrink-0 items-center gap-2 border-b border-v2-border-border-muted px-6 py-3 ${props.class ?? ""}`}
+      className={`flex shrink-0 items-center gap-2 border-b border-v2-border-border-muted px-6 py-3 ${props.className ?? ""}`}
     >
       {props.children}
     </div>

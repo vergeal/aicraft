@@ -196,12 +196,12 @@ function HomeProjectsPanel(props: HomeProjectsViewProps) {
     </aside>;
 }
 export function HomeUtilityNav(props: {
-  class?: string;
+  className?: string;
   onOpenSettings: () => void;
   onOpenHelp: () => void;
   language: ReturnType<typeof useLanguage>;
 }) {
-  return <div className={`${props.class ?? ""} min-w-0 flex-row justify-between gap-1 lg:flex-col lg:justify-start lg:pr-3 [&>button]:w-auto lg:[&>button]:w-full`}>
+  return <div className={`${props.className ?? ""} min-w-0 flex-row justify-between gap-1 lg:flex-col lg:justify-start lg:pr-3 [&>button]:w-auto lg:[&>button]:w-full`}>
       <HomeProjectNavButton type="button" className="text-v2-text-text-faint [&>[data-slot=icon-svg]]:text-v2-icon-icon-muted" onClick={props.onOpenSettings}>
         <Icon name="settings-gear" size="small" />
         <span className={HOME_PROJECT_NAV_LABEL}>{props.language.t("sidebar.settings")}</span>

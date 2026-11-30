@@ -5,7 +5,7 @@ import { useEffect, useState, useRef } from "react";
 import { useLanguage } from "@/runtime/i18n/language";
 export function AccountNameInput(props: {
   value: string;
-  class?: string;
+  className?: string;
   onSave: (label: string) => Promise<boolean>;
   onClose: () => void;
 }) {
@@ -34,7 +34,7 @@ export function AccountNameInput(props: {
     }));
     requestAnimationFrame(() => input.current?.focus());
   };
-  return <InlineInput ref={(el) => { input.current = el ?? undefined }} aria-label={language.t("settings.providers.account.name")} dir="auto" value={store.draft} disabled={store.saving} className={`field-sizing-content rounded-[6px] px-1 py-1 ${props.class ?? ""}`} style={{
+  return <InlineInput ref={(el) => { input.current = el ?? undefined }} aria-label={language.t("settings.providers.account.name")} dir="auto" value={store.draft} disabled={store.saving} className={`field-sizing-content rounded-[6px] px-1 py-1 ${props.className ?? ""}`} style={{
     "--inline-input-shadow": "none",
     "text-align": "start"
   }} onInput={event => setStore(__prev => produce(__prev, d => {

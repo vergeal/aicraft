@@ -9,14 +9,14 @@ export function SettingsPageHeader(props: {
   actions?: ReactNode
   /** Stacks a page-level search field or filter below the heading. */
   stacked?: boolean
-  class?: string
+  className?: string
   children?: ReactNode
 }) {
   return (
     <div
       className={clsx("settings-tab-header", {
         "settings-tab-header--stacked": props.stacked,
-        [props.class ?? ""]: !!props.class,
+        [props.className ?? ""]: !!props.className,
       })}
     >
       <div className="settings-tab-header-row">

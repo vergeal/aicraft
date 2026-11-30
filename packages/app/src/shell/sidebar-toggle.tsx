@@ -249,8 +249,8 @@ export function CollapsedSidebarToggle() {
 
 // Reserves the floating toggle's room in a header, pushing its contents along while the toggle is shown. `start` is where
 // the space begins, in pixels from the content area's start edge, so every header's contents line up after the toggle.
-export function CollapsedSidebarToggleSpace(props: { start?: number; class?: string }) {
+export function CollapsedSidebarToggleSpace(props: { start?: number; className?: string }) {
   const slot = useCollapsedSlot()
   const ref = slotRef(() => slot.width() + contentStart - (props.start ?? contentStart))
-  return slot.visible() && <div ref={ref as React.Ref<HTMLDivElement>} aria-hidden="true" className={`${slotClass} ${props.class ?? ""}`} />
+  return slot.visible() && <div ref={ref as React.Ref<HTMLDivElement>} aria-hidden="true" className={`${slotClass} ${props.className ?? ""}`} />
 }

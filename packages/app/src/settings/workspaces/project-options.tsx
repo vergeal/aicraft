@@ -117,7 +117,7 @@ export const ProjectOptions: Component<{
   onEdit?: () => void
   onRename?: () => void
   onDelete?: () => void
-  class?: string
+  className?: string
   size?: "small" | "normal" | "large"
 }> = (props) => {
   const language = useLanguage()
@@ -128,7 +128,7 @@ export const ProjectOptions: Component<{
         as={IconButton}
         variant="ghost-muted"
         size={props.size ?? "small"}
-        className={props.class}
+        className={props.className}
         icon={<Icon name="outline-dots" />}
         aria-label={language.t("common.moreOptions")}
       />

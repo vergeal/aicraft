@@ -1,46 +1,49 @@
 import { useState, useEffect } from "react";
 /** @jsxImportSource react */
-// @ts-nocheck
 import { Button } from "@aicraft/ui/button";
 import { useDialog } from "@aicraft/ui/context/dialog";
+import type { ModelSelection } from "./selection";
+import { makeModel } from "./story-model";
 import { DialogSelectModelUnpaid } from "./unpaid";
 import { DialogStoryRuntime } from "@/components-lab/dialog-story-runtime";
 const names = ["MiMo V2.5 Free", "Nemotron 3 Ultra Free", "Deepseek V4 Flash Free", "North Mini Code Free", "Hy3 Free", "Big Pickle"];
-function SelectModelWithoutProviders(props) {
+function SelectModelWithoutProviders(props: { count: number }) {
   const dialog = useDialog();
-  const models = names.map((name, index) => ({
+  // Free models: zero input cost from the "opencode" provider, which is what `isFreeModel` looks for.
+  const models = names.map((name) => makeModel({
     id: name.toLowerCase().replaceAll(" ", "-"),
     name,
-    provider: {
-      id: "opencode",
-      name: "AI Craft"
-    },
-    cost: {
-      input: 0,
-      output: 0
-    },
-    limit: {
-      context: 128_000
-    },
-    capabilities: {
-      reasoning: index !== 5,
-      input: {
-        text: true,
-        image: false,
-        audio: false,
-        video: false,
-        pdf: false
-      }
-    }
+    providerID: "opencode",
+    providerName: "AI Craft",
+    family: "free",
+    inputCost: 0,
+    outputCost: 0
   }));
-  const [current, setCurrent] = useState(models[2]);
+  const [currentID, setCurrentID] = useState(models[2].id);
+  const list = models.slice(0, props.count);
+  const current = models.find((item) => item.id === currentID);
   const model = {
-    list: () => models.slice(0, props.count),
+    ready: Object.assign(() => true, { promise: undefined }),
+    key: current ? { providerID: current.provider.id, modelID: current.id } : undefined,
     current,
-    set(value) {
-      setCurrent(models.find(item => item.id === value?.modelID));
-    }
-  };
+    recent: [],
+    favorite: { list: [], toggle() {} },
+    list,
+    cycle() {},
+    set(key: { providerID: string; modelID: string } | undefined) {
+      if (key) setCurrentID(key.modelID);
+    },
+    visible: () => true,
+    setVisibility() {},
+    variant: {
+      configured: () => undefined,
+      selected: () => undefined,
+      current: () => undefined,
+      list: () => [],
+      set() {},
+      cycle() {},
+    },
+  } satisfies ModelSelection;
   const open = () => dialog.show(() => <DialogSelectModelUnpaid model={model} />);
   useEffect(open, []);
   return <Button variant="neutral" onClick={open}>
@@ -65,7 +68,7 @@ export default {
   }
 };
 export const WithoutProviders = {
-  render: args => <DialogStoryRuntime>
+  render: (args: { count: number }) => <DialogStoryRuntime>
       <SelectModelWithoutProviders count={args.count} />
     </DialogStoryRuntime>
 };

@@ -198,7 +198,7 @@ function ComposerDocksPreview(props: DockArgs) {
         deciding = true
         setState((current) => ({ ...current, permission: false }))
       },
-      blocked,
+      blocked: blocked(),
     },
     centered: true,
     onResponseSubmit: () =>
@@ -208,7 +208,7 @@ function ComposerDocksPreview(props: DockArgs) {
       }),
     setDockRef() {},
     child: state.subagent,
-    showComposer: !blocked() || state.subagent,
+    showComposer: !blocked() || !!state.subagent,
   } satisfies SessionComposerRegionViewController
   const queue: SessionQueueView = {
     rows: () =>
@@ -225,10 +225,10 @@ function ComposerDocksPreview(props: DockArgs) {
     undo: dequeue,
     edit: () => false,
     reorder: async (ids) =>
-      void setState(
-        "rows",
-        ids.map((id) => Number(id.replace("queued_", ""))),
-      ),
+      void setState((current) => ({
+        ...current,
+        rows: ids.map((id) => Number(id.replace("queued_", ""))),
+      })),
   }
   return (
     <QueryClientProvider client={queryClient}>
@@ -236,7 +236,7 @@ function ComposerDocksPreview(props: DockArgs) {
         <CurrentSessionProviders document={editThenTestDocument}>
           <section className="flex min-w-0 flex-1 flex-col">
             <div className="min-h-0 flex-1 overflow-y-auto py-6">
-              <SessionTimeline document={editThenTestDocument} className="mx-auto w-full max-w-[840px]" />
+              <SessionTimeline document={editThenTestDocument} class="mx-auto w-full max-w-[840px]" />
             </div>
             <SessionComposerRegion
               controller={region}

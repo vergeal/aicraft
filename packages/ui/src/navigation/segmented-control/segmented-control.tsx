@@ -2,7 +2,6 @@
 import { clsx } from "clsx"
 import {
   ComponentProps,
-  JSX,
   createContext,
   useCallback,
   useContext,
@@ -205,10 +204,9 @@ export function SegmentedControl({
     </SegmentedControlContext.Provider>
   )
 }
-export type SegmentedControlItemProps = Omit<ComponentProps<"button">, "type" | "children"> &
+export type SegmentedControlItemProps = Omit<ComponentProps<"button">, "type"> &
   ParentProps<{
     value: string
-    children: ReactNode
   }>
 export function SegmentedControlItem({
   className,

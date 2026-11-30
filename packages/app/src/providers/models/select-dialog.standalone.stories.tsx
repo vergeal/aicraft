@@ -5,78 +5,8 @@ import { Button } from "@aicraft/ui/button";
 import { useDialog } from "@aicraft/ui/context/dialog";
 import { DialogStoryRuntime } from "@/components-lab/dialog-story-runtime";
 import type { ModelSelection } from "./selection";
+import { makeModel, type StoryModel } from "./story-model";
 import { DialogSelectModel } from "./select-dialog";
-type StoryModel = NonNullable<ReturnType<ModelSelection["current"]>>;
-function makeModel(input: {
-  id: string;
-  name: string;
-  providerID: string;
-  providerName: string;
-  family: string;
-  inputCost: number;
-  outputCost: number;
-  latest?: boolean;
-  variants?: StoryModel["variants"];
-}): StoryModel {
-  return {
-    id: input.id,
-    providerID: input.providerID,
-    api: {
-      id: input.id,
-      url: `https://api.${input.providerID}.example/v1`,
-      npm: `@aicraft/ai/providers/${input.providerID}`
-    },
-    name: input.name,
-    family: input.family,
-    capabilities: {
-      temperature: true,
-      reasoning: true,
-      attachment: true,
-      toolcall: true,
-      input: {
-        text: true,
-        audio: false,
-        image: true,
-        video: false,
-        pdf: false
-      },
-      output: {
-        text: true,
-        audio: false,
-        image: false,
-        video: false,
-        pdf: false
-      },
-      interleaved: true
-    },
-    cost: {
-      input: input.inputCost,
-      output: input.outputCost,
-      cache: {
-        read: 0,
-        write: 0
-      }
-    },
-    limit: {
-      context: 200_000,
-      output: 64_000
-    },
-    status: "active",
-    options: {},
-    headers: {},
-    release_date: "2026-09-01",
-    variants: input.variants ?? {},
-    provider: {
-      id: input.providerID,
-      name: input.providerName,
-      source: "custom",
-      env: [],
-      options: {},
-      models: {}
-    },
-    latest: input.latest ?? false
-  };
-}
 const models: StoryModel[] = [makeModel({
   id: "kimi-k3",
   name: "Kimi K3",
@@ -139,28 +69,28 @@ function SelectorStory(props: {
     ready: Object.assign(() => true, {
       promise: undefined
     }),
-    key: () => {
+    key: (() => {
       const item = find(store.current);
       return item ? {
         providerID: item.provider.id,
         modelID: item.id
       } : undefined;
-    },
-    current: () => find(store.current),
-    recent: () => props.favorite ? [find(store.current)].filter(model => !!model) : [],
+    })(),
+    current: find(store.current),
+    recent: props.favorite ? [find(store.current)].filter(model => !!model) : [],
     favorite: {
-      list: () => store.favorite.flatMap(key => find(key) ?? []),
+      list: store.favorite.flatMap(key => find(key) ?? []),
       toggle: (key: {
         providerID: string;
         modelID: string;
       }) => {
         const id = `${key.providerID}:${key.modelID}`;
         setStore(__prev => produce(__prev, d => {
-          d.favorite = ids => ids.includes(id) ? ids.filter(entry => entry !== id) : [id, ...ids];
+          d.favorite = d.favorite.includes(id) ? d.favorite.filter(entry => entry !== id) : [id, ...d.favorite];
         }));
       }
     },
-    list: () => models,
+    list: models,
     cycle() {},
     set: (key: {
       providerID: string;

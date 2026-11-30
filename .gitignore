@@ -39,3 +39,4 @@ tsconfig.tsbuildinfo
 /.restart/
 /.workplan-screenshots/
 .bun-cache/
+*.tmp.mjs

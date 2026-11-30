@@ -63,6 +63,18 @@ function HomeNewChat() {
   const tabs = useTabs()
   const global = useGlobal()
   const [draft, setDraft] = useState<DraftTab | undefined>(undefined)
+  const first = global.servers.list()[0]
+  // Read during render so the effect below re-runs when the controller appears, not on every render.
+  const directory = first
+    ? (() => {
+        const ctx = global.serverCtx(ServerConnection.key(first))
+        return ctx?.projects.last()?.worktree ?? ctx?.projects.list[0]?.worktree
+      })()
+    : undefined
+  /*
+   * Both a hydrated tab list and a running server are needed, and either can arrive after the first render; a
+   * mount-only effect would return before them and never open the new-chat draft.
+   */
   useEffect(() => {
     if (!tabs.ready) return
     const open = tabs.store.findLast((tab): tab is DraftTab => tab.type === "draft")
@@ -70,16 +82,11 @@ function HomeNewChat() {
       setDraft(open)
       return
     }
-    const conn = global.servers.list()[0]
-    if (!conn) return
-    const ctx = global.serverCtx(ServerConnection.key(conn))
-    if (!ctx) return
-    const directory = ctx.projects.last()?.worktree ?? ctx.projects.list[0]?.worktree
-    if (!directory) return
+    if (!first || !directory) return
     void tabs
       .newDraft(
         {
-          server: ServerConnection.key(conn),
+          server: ServerConnection.key(first),
           directory,
         },
         undefined,
@@ -89,7 +96,7 @@ function HomeNewChat() {
         },
       )
       .then((tab) => setDraft(tab))
-  }, [])
+  }, [tabs.ready, first === undefined, directory])
   return (
     draft && (
       <Suspense>

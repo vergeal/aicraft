@@ -21,7 +21,9 @@ const repliedLimit = 1000
 export function createPermissionAutoApprover(input: {
   sdk: ServerSDK
   data: Data
-  permissions: ReturnType<typeof useSettings>["permissions"]
+  // Only the two decisions are read, so an owner that keeps the approver across renders can forward them live instead
+  // of freezing the settings it was created with.
+  permissions: Pick<ReturnType<typeof useSettings>["permissions"], "autoApproves" | "autoApprovesOnServer">
 }) {
   const permissions = input.permissions
   const enabled = () => permissions.autoApprovesOnServer(input.sdk.scope)

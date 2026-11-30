@@ -229,13 +229,14 @@ export const {
       for (const key of Object.keys(regions)) {
         if (!keys.has(key)) removeRegions(key);
       }
-    }, []);
+      // Re-runs once the stored tabs hydrate; a mount-only run returned before them and never pruned.
+    }, [ready(), recentReady(), regionsReady()]);
     useEffect(() => {
       if (!closedReady()) return;
       const serversSet = known();
       const next = closed.filter(entry => serversSet.has(entry.tab.server));
       if (next.length !== closed.length) setClosed(() => next);
-    }, []);
+    }, [closedReady()]);
     const navigateTab = (tab: Tab) => {
       if (preview.current()) {
         void startTransition(() => {

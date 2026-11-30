@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { Fragment, createContext, createElement, useContext, useEffect, useMemo, useRef } from "react";
 import { Accessor, ParentProps } from "@aicraft/ui/react";
-import { createStore } from "@aicraft/ui/state";
+import { createStore, mutate } from "@aicraft/ui/state";
 import { useStore } from "@aicraft/ui/state/react";
 import { createServerProjects, ServerConnection, useServers } from "./registry";
 import { createServerControllersState, selectServerSignedOut, serverCredentials, transitionServerControllers, type ServerControllersEvent, type ServerControllersState } from "./machine";
@@ -77,6 +77,16 @@ function useGlobalValue() {
   // Subscribing here means every availability change re-renders the provider, so a reader of `serverCtx` sees a
   // controller that appeared later without having to watch the machine itself.
   const state = useStore(stores, (current) => current.state);
+
+  /*
+   * A controller's synced data lives in its own store, which the provider does not watch: a project that arrives after
+   * the controller started would never reach `ctx.projects`. Each host bumps its revision when that data changes, and
+   * this subscription turns the bump into a render of the provider — and so of everything reading `serverCtx`.
+   */
+  const revisionsStore = useRef<ReturnType<typeof createStore<{ byKey: Record<string, number> }>> | undefined>(undefined);
+  if (!revisionsStore.current) revisionsStore.current = createStore({ byKey: {} });
+  const revisions = revisionsStore.current;
+  useStore(revisions, (current) => current.byKey);
 
   const dispatch = (event: ServerControllersEvent<ServerCtx>) => {
     const result = transitionServerControllers(stores.getState().state, event);
@@ -178,6 +188,12 @@ function useGlobalValue() {
     hosts,
     registry,
     isLocal: (conn: ServerConnection.Any) => server.local(conn),
+    /** A host calls this when its controller's synced data changes, so readers of `serverCtx` re-render. */
+    bump(key: ServerConnection.Key) {
+      mutate(revisions, (draft) => {
+        draft.byKey[key] = (draft.byKey[key] ?? 0) + 1;
+      });
+    },
     platform
   };
 }
@@ -253,6 +269,18 @@ function ServerControllerHost(props: {
   });
   // Published during render so a reader of `serverCtx` in this commit already finds it.
   props.global.registry.publish(props.serverKey, props.attempt, ctx);
+
+  /*
+   * The project list, the config and the path are pulled out of the synced store during this render. The provider does
+   * not watch that store, so after a change the published controller would keep handing out the old snapshot: this
+   * effect turns each change into a provider render through the revision counter.
+   */
+  const project = useStore(ctx.sync.state, (current) => current.project);
+  const path = useStore(ctx.sync.state, (current) => current.path);
+  const config = useStore(ctx.sync.state, (current) => current.config);
+  useEffect(() => {
+    props.global.bump(props.serverKey);
+  }, [project, path, config, props.serverKey]);
   return null;
 }
 
@@ -367,13 +395,26 @@ function useServerController(input: {
 
   // Transcripts otherwise stay loaded for every session this window ever opened. Open tabs and the three most
   // recently viewed sessions keep theirs; any other session reloads its transcript when it is opened again.
+  //
+  // Both reads go through `liveRetention`: the retention is created once, and the route and the tab list it asks about
+  // change afterwards, so a captured first render would pin it to the session the window started on.
+  const liveRetention = useRef({ currentRoute, tabs, data });
+  liveRetention.current = { currentRoute, tabs, data };
   const retention = useRef<ReturnType<typeof createSessionRetention> | undefined>(undefined);
   if (!retention.current) {
     retention.current = createSessionRetention({
       session: data.session,
-      current: () => (currentRoute.type === "session" && currentRoute.server === connKey ? currentRoute.sessionId : undefined),
+      current: () => {
+        const live = liveRetention.current.currentRoute;
+        return live.type === "session" && live.server === connKey ? live.sessionId : undefined;
+      },
       // Until the stored tabs load, keep every transcript so startup never evicts a tab's session.
-      keep: () => (tabs.ready() ? tabs.store.flatMap((tab) => (tab.type === "session" && tab.server === connKey ? [tab.sessionId, ...(tab.routeSessionId ? [tab.routeSessionId] : [])] : [])) : data.session.list().map((session) => session.id)),
+      keep: () => {
+        const live = liveRetention.current;
+        return live.tabs.ready()
+          ? live.tabs.store.flatMap((tab) => (tab.type === "session" && tab.server === connKey ? [tab.sessionId, ...(tab.routeSessionId ? [tab.routeSessionId] : [])] : []))
+          : live.data.session.list().map((session) => session.id);
+      },
       limit: 3
     });
   }
@@ -384,12 +425,23 @@ function useServerController(input: {
   useStore(sync.state, (current) => current.path);
   useStore(sync.state, (current) => current.config);
 
+  // The approver is created once, so it follows the settings through this stable object instead of capturing the
+  // first render's copy: turning auto-approve on in Settings has to reach a server that is already running.
+  const livePermissions = useRef(settings.permissions);
+  livePermissions.current = settings.permissions;
   const autoApprove = useRef<ReturnType<typeof createPermissionAutoApprover> | undefined>(undefined);
   if (!autoApprove.current) {
     autoApprove.current = createPermissionAutoApprover({
       sdk,
       data,
-      permissions: settings.permissions
+      permissions: {
+        autoApproves(project: Parameters<typeof settings.permissions.autoApproves>[0]) {
+          return livePermissions.current.autoApproves(project);
+        },
+        autoApprovesOnServer(scope: Parameters<typeof settings.permissions.autoApprovesOnServer>[0]) {
+          return livePermissions.current.autoApprovesOnServer(scope);
+        },
+      },
     });
   }
   const notification = useServerNotificationState({

@@ -1,5 +1,6 @@
 /** @jsxImportSource react */
 import { snapshot, type Store } from "@aicraft/ui/state";
+import type { SetStoreFunction } from "@/runtime/persistence/set-store";
 import { Accessor } from "@aicraft/ui/react";
 import type {
   ComposerAgentPart,
@@ -10,16 +11,8 @@ import type {
   ComposerPrompt,
 } from "../types"
 import { isAttachment, promptLength } from "../prompt-parts"
-// The setter the persisted composer store exposes: a path form (`set("cursor", n)`), a partial write, and a
-// function that returns the next value.
-export type ComposerStateSetter = ((
-  ...args:
-    | [key: string, value: unknown]
-    | [key: string, key: string, value: unknown]
-    | [key: string, update: (value: never) => unknown]
-    | [update: (state: ComposerPersistedState) => Partial<ComposerPersistedState>]
-    | [value: Partial<ComposerPersistedState>]
-) => void) & { (): never }
+// The setter the persisted composer store exposes; it is the shared path-based setter, not a narrower copy.
+export type ComposerStateSetter = SetStoreFunction<ComposerPersistedState>
 
 // A caller may hold the store itself or the plain value (a component keeps the value in React state), and either may be
 // behind an accessor.
@@ -41,9 +34,11 @@ export function createComposerEditorActions(input: ComposerStateStoreInput) {
   }
   // The store's current value; reads never go through the store object itself.
   const value = () => store()
-  const setStore = () => tuple()[1]
+  // The tuple is resolved per call so a replaced store or setter is picked up, which is what the accessor form allowed.
+  const setStore = ((...args: unknown[]) =>
+    (tuple()[1] as (...input: unknown[]) => void)(...args)) as ComposerStateSetter
   const clearRetry = () => {
-    if ((() => value().retry)() !== undefined) setStore()("retry", undefined)
+    if ((() => value().retry)() !== undefined) setStore("retry", undefined)
   }
   return {
     get state() {
@@ -56,43 +51,41 @@ export function createComposerEditorActions(input: ComposerStateStoreInput) {
         retry: undefined,
       }
       if (cursor !== undefined) update.cursor = cursor
-      ;(() => setStore()(update))()
+      ;(() => setStore(update))()
     },
     setCursor(cursor: number) {
       if ((() => value().cursor)() === cursor) return
-      setStore()("cursor", cursor)
+      setStore("cursor", cursor)
     },
     setMode(mode: "normal" | "shell") {
       if ((() => value().mode === mode && value().retry === undefined)()) return
-      setStore()({
+      setStore({
         mode,
         retry: undefined,
       })
     },
     setText(content: string) {
-      ;(() =>
-        setStore()((state) => ({
-          prompt: [
-            {
-              type: "text",
-              content,
-              start: 0,
-              end: content.length,
-            },
-            ...state.prompt.filter(isAttachment),
-          ],
-          cursor: content.length,
-          retry: undefined,
-        })))()
+      setStore({
+        prompt: [
+          {
+            type: "text",
+            content,
+            start: 0,
+            end: content.length,
+          },
+          ...value().prompt.filter(isAttachment),
+        ],
+        cursor: content.length,
+        retry: undefined,
+      })
     },
     addText(content: string) {
       const cursor = value().cursor ?? promptLength(value().prompt)
-      ;(() =>
-        setStore()((state) => ({
-          prompt: insertText(state.prompt, cursor, content),
-          cursor: cursor + content.length,
-          retry: undefined,
-        })))()
+      setStore({
+        prompt: insertText(value().prompt, cursor, content),
+        cursor: cursor + content.length,
+        retry: undefined,
+      })
     },
     // Removes `content` from just before the cursor, when it is there, leaving every other part as it was.
     removeTextBefore(content: string) {
@@ -100,14 +93,14 @@ export function createComposerEditorActions(input: ComposerStateStoreInput) {
       const prompt = removeTextBefore(value().prompt, cursor, content)
       if (!prompt) return
       ;(() =>
-        setStore()({
+        setStore({
           prompt,
           cursor: cursor - content.length,
           retry: undefined,
         }))()
     },
     removeContext(key: string) {
-      setStore()("context", "items", (items: ComposerPersistedState["context"]["items"]) =>
+      setStore("context", "items", (items: ComposerPersistedState["context"]["items"]) =>
         items.filter((item) => item.key !== key),
       )
       clearRetry()
@@ -134,12 +127,12 @@ export function createComposerEditorActions(input: ComposerStateStoreInput) {
       )
       const index = part ? part.content.slice(0, end - part.start).lastIndexOf("@") : -1
       const start = range?.start ?? (part && index >= 0 ? part.start + index : end)
-      setStore()("prompt", insertMention(prompt, start, end, mention))
-      setStore()("cursor", start + mention.content.length + 1)
+      setStore("prompt", insertMention(prompt, start, end, mention))
+      setStore("cursor", start + mention.content.length + 1)
       clearRetry()
     },
     removeAttachment(id: string) {
-      setStore()("prompt", (parts: ComposerPersistedState["prompt"]) =>
+      setStore("prompt", (parts: ComposerPersistedState["prompt"]) =>
         parts.filter((part) => !isAttachment(part) || part.id !== id),
       )
       clearRetry()

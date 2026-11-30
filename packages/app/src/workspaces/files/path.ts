@@ -126,7 +126,7 @@ export function createPathHelpers(scope: string) {
 
   const normalizeDir = (input: string) => {
     const path = normalize(input)
-    const root = scope()
+    const root = scope
     const windows = /^[A-Za-z]:/.test(root) || root.startsWith("\\\\")
 
     return (windows ? path.replace(/\\/g, "/") : path).replace(/\/+$/, "")

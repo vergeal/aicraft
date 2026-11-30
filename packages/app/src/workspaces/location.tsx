@@ -22,47 +22,55 @@ const context = createSimpleContext({
     const serverSDK = useServerSDK();
     const server = useServer();
     const data = useData();
-    const ref = useMemo(() => ({
-      directory: props.directory,
-      workspaceID: props.workspaceID
-    }), []);
-    const current = useMemo(() => data.location.info(ref), [ref]);
+    const ref = useMemo(
+      () => ({
+        directory: props.directory,
+        workspaceID: props.workspaceID,
+      }),
+      [props.directory, props.workspaceID],
+    );
+    // Read during render rather than in a memo: the Location's info arrives after this provider mounts, and a memo over
+    // `ref` alone would freeze the first, empty read. `useData` subscribes, so the arrival re-renders this provider.
+    const current = data.location.info(ref);
     const [state, setState] = useStoreState<{
       missing?: LocationRef;
     }>({});
+    const { directory, workspaceID } = ref;
     useEffect(() => {
-      const location = ref;
-      let stale = false;
-      useEffect(() => {
-        return () => {
-          stale = true;
-        };
-      }, []);
+      const controller = new AbortController();
       setState("missing", undefined);
-      if (serverSDK.connection.status() !== "connected") return;
+      if (serverSDK.connection.status() !== "connected") return () => controller.abort();
       // Generic sync failures do not prove the directory is missing; only the server's typed
       // LocationNotFoundError does, and retrying it cannot succeed until the folder changes.
-      void retry(() => stale ? Promise.resolve() : data.location.sync(location), {
-        retryIf: error => !stale && !isLocationNotFoundError(error)
-      }).catch(error => {
-        if (stale || !isLocationNotFoundError(error)) return;
+      const location = { directory, workspaceID };
+      void retry(() => (controller.signal.aborted ? Promise.resolve() : data.location.sync(location)), {
+        retryIf: (error) => !controller.signal.aborted && !isLocationNotFoundError(error),
+      }).catch((error) => {
+        if (controller.signal.aborted || !isLocationNotFoundError(error)) return;
         setState("missing", location);
       });
-    }, [ref]);
+      return () => controller.abort();
+    }, [directory, workspaceID]);
+    const projectID = current?.project.id;
     useEffect(() => {
-      const id = current?.project.id;
-      if (!id || serverSDK.connection.status() !== "connected") return;
+      if (!projectID || serverSDK.connection.status() !== "connected") return;
       // Showing a Location is the demand for its project's worktree inventory (workspace styling, picker).
-      void server.ctx.sync.worktrees.list(id).then(() => server.ctx.sync.worktrees.refresh(id));
-    }, [current]);
-    const location = useMemo(() => serverSDK.ensureDirSdkContext(current?.directory ?? ref.directory), [current, ref]);
-    return useMemo(() => ({
-      ...location,
-      ref: ref,
-      current: current,
-      missing: state.missing
-    }), [location, ref, current]);
-  }
+      void server.ctx.sync.worktrees.list(projectID).then(() => server.ctx.sync.worktrees.refresh(projectID));
+    }, [projectID]);
+    // Called during render, not inside a memo: it registers a ref-counted effect and so is a hook itself.
+    const location = serverSDK.ensureDirSdkContext(current?.directory ?? directory);
+    // The context value is the accessor itself, as the readers call `location()`; re-rendering this provider
+    // (on data, `current` or `missing`) is what produces the next value.
+    return useMemo(
+      () => () => ({
+        ...location,
+        ref,
+        current,
+        missing: state.missing,
+      }),
+      [location, ref, current, state.missing],
+    );
+  },
 });
 export const useWorkspaceLocation: () => Accessor<WorkspaceLocation> = context.use;
 export const LocationProvider = context.provider;

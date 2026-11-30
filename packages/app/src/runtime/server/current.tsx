@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useContext, ReactNode } from "react"
+import { useContext, useSyncExternalStore, type ReactNode } from "react"
 import { ParentProps } from "@aicraft/ui/react"
 import { createSimpleContext } from "@aicraft/ui/context"
 import { ServerConnection } from "./registry"
@@ -48,7 +48,19 @@ export function ServerProvider(
   }
   return <>{global.serverSignedOut(key) && props.signedOut}</>
 }
+/**
+ * The current server's data layer.
+ *
+ * Every read on it is a snapshot, so a component that renders one has to be
+ * told when the snapshot changed. Subscribing here is deliberately coarse: it
+ * re-renders the caller on any change instead of per selected field, which is
+ * what keeps the existing read sites (`data.session.get(id)`, …) working
+ * unchanged. A component that reads a narrow, hot slice under streaming should
+ * subscribe with `useStore` and a selector instead.
+ */
 export const useData = () => {
   const server = useServer()
-  return server.ctx.data
+  const data = server.ctx.data
+  useSyncExternalStore(data.subscribe, data.getState, data.getState)
+  return data
 }

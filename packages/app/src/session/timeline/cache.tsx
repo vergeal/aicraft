@@ -59,7 +59,12 @@ export function useTimelineCache(
   if (cached !== undefined) return cached
 
   const element = (
-    <WorkspaceLocationContext.Provider value={{ ...location(), ref: { directory: location().ref.directory, workspaceID: location().ref.workspaceID } }}>
+    <WorkspaceLocationContext.Provider
+      value={() => {
+        const current = location()
+        return { ...current, ref: { directory: current.ref.directory, workspaceID: current.ref.workspaceID } }
+      }}
+    >
       <DataContext.Provider
         value={{
           store: data.store,

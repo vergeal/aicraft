@@ -9,7 +9,7 @@ import { showToast } from "@/shell/notifications/toast"
 import { usePluginServers } from "@/runtime/plugin/servers"
 export function sortServerConnections(input: {
   servers: ServerConnection.Any[]
-  health: Record<string, ServerHealth | undefined>
+  health: Readonly<Partial<Record<ServerConnection.Key, ServerHealth | undefined>>>
 }) {
   const order = new Map(input.servers.map((item, index) => [item, index] as const))
   const rank = (conn: ServerConnection.Any) => selectServerHealthRank(input.health[ServerConnection.key(conn)])

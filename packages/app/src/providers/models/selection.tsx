@@ -240,10 +240,11 @@ export const {
       const session = durable();
 
       // Catalog availability must not replace a user's choice with a default on the next submission.
-      return scope?.model ?? (session?.model && (!session.agent || session.agent === agent.current()?.name) ? {
+      const chosen = scope?.model ?? (session?.model && (!session.agent || session.agent === agent.current()?.name) ? {
         providerID: session.model.providerID,
         modelID: session.model.id
-      } : undefined) ?? firstModel(() => agent.current()?.model, fallback);
+      } : undefined)
+      return chosen ?? firstModel(() => agent.current()?.model, () => fallback);
     }, [scope]);
     const current = useMemo(() => {
       const item = key;

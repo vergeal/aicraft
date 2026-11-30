@@ -179,19 +179,16 @@ export function PerfMonitor() {
       )
       .finally(() => setPanel("busy", false))
   }
-  const triggerProps: ComponentProps<"button"> & {
-    "data-replica-control": string
-    "data-ui": string
-    "data-diagnostics-ignore": string
-  } = {
-    type: "button",
+  const triggerProps = {
+    type: "button" as const,
     "data-replica-control": "",
     "data-ui": "perf-monitor-trigger",
     "data-diagnostics-ignore": "",
     "aria-label": language.t("perf.monitor.open"),
     className:
       "flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[12px] leading-4 text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--color-selected)] hover:text-[var(--color-text-main)] active:bg-[var(--color-selected)] focus-visible:outline-none",
-  }
+
+  } satisfies ComponentProps<typeof Popover>["triggerProps"]
   return (
     <Popover
       open={panel.open}

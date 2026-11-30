@@ -109,8 +109,8 @@ export function DirectoryPickerDialog(props: DirectoryPickerDialogProps) {
   }, []);
   const search = createDirectorySearch({
     sdk,
-    home,
-    location,
+    home: () => home,
+    location: () => location,
     base: () => state.root || start
   });
   const [suggestions] = useResource(state.input, async (value) => {

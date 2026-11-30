@@ -101,7 +101,7 @@ type LocationData = {
   shell?: Record<string, ShellWithLocation>;
   skill?: SkillInfo[];
 };
-type DataState = {
+export type DataState = {
   session: {
     info: Record<string, SessionInfo>;
     missing: Record<string, true | undefined>;
@@ -1572,6 +1572,15 @@ export function createData(config: CreateDataInput) {
   const result = {
     on: config.event.on,
     listen: config.event.listen,
+    /**
+     * Notifies a reader that the read models changed.
+     *
+     * Every read below is a plain snapshot of `store`, so a component that
+     * renders one has to subscribe to be told when it is stale. The store is a
+     * zustand store, so this is the same pair `useStore` uses.
+     */
+    subscribe: store.subscribe,
+    getState: store.getState,
     session: {
       list() {
         return sessions();

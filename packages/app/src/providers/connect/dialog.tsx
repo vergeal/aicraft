@@ -458,10 +458,11 @@ function ProviderConnection(props: {
       if (isClaudeAgent) {
         // Each connect saves a new account, so drop the ones this check replaces.
         const replaced = state.replacing;
-        setState({
+setState(prev => ({
+          ...prev,
           claudeAgent: "checking",
           replacing: []
-        });
+        }));
         void Promise.all(replaced.map(credentialID => sdk.api.credential.remove({
           credentialID
         }).catch(() => undefined)));
@@ -508,10 +509,11 @@ function ProviderConnection(props: {
     // Like the TUI, every connection continues to that provider's models, not just the first.
     const first = connectionGroups[0]?.models[0];
     if (first) {
-      setState({
+setState(prev => ({
+        ...prev,
         models: true,
         selectedModel: modelKey(first)
-      });
+      }));
       props.onFirstConnection({
         id: props.provider,
         name: provider.name
@@ -591,10 +593,11 @@ function ProviderConnection(props: {
 
   // Connecting again is what makes the server check `claude` again.
   const checkClaudeAgent = () => {
-    setState({
+setState(prev => ({
+      ...prev,
       claudeAgent: undefined,
       replacing: serverAccounts().map(account => account.id)
-    });
+    }));
     controller.select(0);
   };
 
@@ -631,18 +634,20 @@ function ProviderConnection(props: {
     if (!url) return;
     const copied = await Promise.resolve().then(() => platform.writeClipboardText ? platform.writeClipboardText(url) : navigator.clipboard.writeText(url)).then(() => true).catch(() => false);
     if (view.authorization?.url !== url) return;
-    setState({
+setState(prev => ({
+      ...prev,
       copied,
       copyFailed: !copied
-    });
+    }));
   };
   const attemptID = useMemo(() => view.authorization?.attemptID, []);
   useEffect(() => {
     attemptID;
-    setState({
+setState(prev => ({
+      ...prev,
       copied: false,
       copyFailed: false
-    });
+    }));
   }, [attemptID]);
   useEffect(() => props.onAuthorization(view.authorizing), []);
   const provider = useMemo(() => ({
@@ -675,7 +680,7 @@ function ProviderConnection(props: {
     const method = view.method;
     const fields = method && method.type !== "command" ? method.form ?? [] : [];
     const hidden = providerFormDefaults(fields);
-    const [formStore, setFormStore] = useState<{
+    const [formStore, setFormStore] = useStoreState<{
       answer: FormAnswer;
       index: number;
       text: string;
@@ -941,10 +946,11 @@ function ProviderConnection(props: {
   function goBack() {
     if (backToAccounts()) {
       controller.back();
-      setState({
+setState(prev => ({
+        ...prev,
         adding: false,
         direct: false
-      });
+      }));
       return;
     }
     if (backToMethods()) {
@@ -1085,11 +1091,12 @@ function ProviderConnection(props: {
       </div>;
   }
   const addAccount = () => {
-    setState({
+setState(prev => ({
+      ...prev,
       adding: true,
       direct: false,
       confirming: undefined
-    });
+    }));
 
     // Like the TUI: a lone method starts directly, several show the method list. Claude Agent shows its setup first.
     if (isClaudeAgent || view.methods.length !== 1) return;
@@ -1101,27 +1108,30 @@ function ProviderConnection(props: {
   };
   const activateAccount = async (account: ProviderAccount) => {
     if (activeAccount() === account.id || state.switching) return;
-    setState({
+setState(prev => ({
+      ...prev,
       switching: account.id,
       activating: account.id,
       confirming: undefined
-    });
+    }));
     await accountActions.activate({
       integrationID: props.provider,
       provider: provider.name,
       account
     });
-    setState({
+setState(prev => ({
+      ...prev,
       switching: undefined,
       activating: undefined
-    });
+    }));
   };
   const removeAccount = async (account: ProviderAccount) => {
     const final = accounts().length === 1;
-    setState({
+setState(prev => ({
+      ...prev,
       switching: account.id,
       confirming: undefined
-    });
+    }));
     await accountActions.remove({
       integrationID: props.provider,
       provider: provider.name,

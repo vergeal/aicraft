@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 import { createPortal } from "react-dom";
 import { clsx } from "clsx";
+import { useStoreState } from "@/runtime/persistence/set-store";
 import { JSX, useMemo, useEffect, useRef, useState } from "react";
 import { createStore } from "@aicraft/ui/state";
 import * as Popover from "@radix-ui/react-popover";
@@ -102,7 +103,7 @@ export function HomeProjectsView(props: HomeProjectsViewProps) {
 }
 function HomeProjectsPanel(props: HomeProjectsViewProps) {
   const viewport = useRef<HTMLDivElement | undefined>(undefined);
-  const [contextMenu, setContextMenu] = useState<{ open: string | undefined }>({ open: undefined });
+  const [contextMenu, setContextMenu] = useStoreState<{ open: string | undefined }>({ open: undefined });
   const updateFades = (element: HTMLDivElement) => {
     element.toggleAttribute("data-fade-top", element.scrollTop > 0);
     element.toggleAttribute("data-fade-bottom", element.scrollTop + element.clientHeight < element.scrollHeight - 1);

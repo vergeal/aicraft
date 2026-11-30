@@ -10,6 +10,7 @@
  * external (see `@aicraft/ui/state`), so this module has no React dependency and
  * runs from module-level code as well as from components.
  */
+import { useState } from "react"
 import type { Store } from "@aicraft/ui/state"
 
 /**
@@ -56,7 +57,7 @@ export function createSetStore<T extends object>(store: Store<T>): SetStoreFunct
  * identity — the reference equality that row consumers rely on after the
  * migration.
  */
-function applySetStore<T extends object>(state: T, args: unknown[]): T {
+export function applySetStore<T extends object>(state: T, args: unknown[]): T {
   if (args.length === 0) return state
   if (args.length === 1) return replace(state, args[0]) as T
 
@@ -93,4 +94,22 @@ function replace(previous: unknown, value: unknown) {
 
 function isMergeable(value: unknown): value is object {
   return typeof value === "object" && value !== null && !Array.isArray(value)
+}
+
+/**
+ * A `useState` for objects that keeps Solid's path-call shapes.
+ *
+ * `setState("field", value)`, `setState("a", "b", v)` and
+ * `setState("field", previous => next)` are how roughly seventy-five call sites
+ * written against Solid's store still write; a bare `useState` setter takes a
+ * whole value, so it would replace the object and drop every other field.
+ * This binds the same `applySetStore` used for the external store to React's
+ * own state, so those writes stay correct.
+ */
+export function useStoreState<T extends object>(initial: T | (() => T)) {
+  const [state, setState] = useState<T>(initial)
+  const set = ((...args: unknown[]) => {
+    setState(previous => applySetStore(previous, args))
+  }) as SetStoreFunction<T>
+  return [state, set] as const
 }

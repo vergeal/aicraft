@@ -18,21 +18,16 @@ import { ServerSignedOutPanel, ServerUnavailablePanel } from "@/session/server-u
 import { ErrorPage } from "@/shell/errors/error"
 import { SessionPanelFrame, SessionRouteFrame } from "@/session/session-frame"
 export function DraftRoute() {
-  const [search] = useSearchParams<{
-    draftId?: string
-  }>()
+  const [search] = useSearchParams()
+  const draftId = search.get("draftId") ?? undefined
   const tabs = useTabs()
 
   // A promoted draft leaves the store before the session navigation prepareSession commits. Navigating
   // Home inside that window races the session route for the router's single transition slot and can strand
   // the view on Home with the session URL, so only a draft no promotion still claims falls back.
-  return tabs.store.find((tab): tab is DraftTab => tab.type === "draft" && tab.draftID === search.draftId) ? (
-    <DraftPage
-      draft={tabs.store.find((tab): tab is DraftTab => tab.type === "draft" && tab.draftID === search.draftId)}
-    />
-  ) : (
-    tabs.ready() && !tabs.promotionHoldsDraft(search.draftId) && <Navigate href="/" />
-  )
+  const draft = tabs.store.find((tab): tab is DraftTab => tab.type === "draft" && tab.draftID === draftId)
+  if (draft) return <DraftPage draft={draft} />
+  return tabs.ready() && !tabs.promotionHoldsDraft(draftId) ? <Navigate to="/" /> : null
 }
 
 /** The draft page with its server and data providers, for the route and for Home, which shows it in place. */
@@ -42,9 +37,8 @@ export function DraftPage(props: { draft: DraftTab }) {
     () => global.servers.list().find((item) => ServerConnection.key(item) === props.draft.server),
     [],
   )
+  if (!conn) return null
   return (
-    `${props.draft.server}\0${props.draft.directory}` &&
-    conn && (
       <ServerProvider
         conn={conn}
         signedOut={
@@ -57,7 +51,6 @@ export function DraftPage(props: { draft: DraftTab }) {
       >
         <ResolvedDraftContent draft={props.draft} />
       </ServerProvider>
-    )
   )
 }
 function ResolvedDraftContent(props: { draft: DraftTab }) {

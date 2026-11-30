@@ -21,7 +21,8 @@ export function Typeahead<T>(props: {
   }
   /** Narrows earlier results while the request for the current query is pending. */
   match: (item: T, query: string) => boolean
-  key: (item: T) => string
+  /** `key` is reserved by React, so the identity accessor is named for what it returns. */
+  itemKey: (item: T) => string
   /** Milliseconds a typed query waits before it reaches the source. */
   delay: number
   placeholder: string
@@ -104,7 +105,7 @@ export function Typeahead<T>(props: {
   const animateHeight = searched && results.items.length > 0
   const typeahead = createTypeahead<T>({
     items: results.items,
-    key: (item) => props.key(item),
+    key: (item) => props.itemKey(item),
     stale: results.stale,
     onSelect: (item) => props.onSelect(item),
   })
@@ -198,20 +199,20 @@ export function Typeahead<T>(props: {
                 id={typeahead.optionID(item)}
                 role="option"
                 aria-selected={typeahead.activeItem === item}
-                aria-current={props.selected === props.key(item) ? "true" : undefined}
+                aria-current={props.selected === props.itemKey(item) ? "true" : undefined}
                 className={clsx(
                   "flex h-7 min-w-0 cursor-default select-none items-center gap-2 rounded-sm px-2 transition-opacity duration-150",
                   { "opacity-50": results.stale },
                 )}
                 onMouseMove={(event) => {
                   // A static cursor must not steal the active row while the keyboard scrolls the list.
-                  if (event.movementX !== 0 || event.movementY !== 0) typeahead.setActive(props.key(item))
+                  if (event.movementX !== 0 || event.movementY !== 0) typeahead.setActive(props.itemKey(item))
                 }}
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => props.onSelect(item)}
               >
                 {props.children(item)}
-                {props.selected === props.key(item) && (
+                {props.selected === props.itemKey(item) && (
                   <Icon name="check" size="small" className="ms-auto shrink-0 text-v2-icon-icon-muted" />
                 )}
               </div>

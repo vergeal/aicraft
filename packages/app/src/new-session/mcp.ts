@@ -1,4 +1,3 @@
-import { produce } from "immer";
 /** @jsxImportSource react */
 import { useMemo, useState } from "react";
 import { useMcpToggle, type McpControls } from "@/providers/connect/mcp";
@@ -24,17 +23,16 @@ export function createDraftMcpControls(input: {
     pending: {}
   });
   const key = (worktree: string) => JSON.stringify([server.key, location().directory, worktree]);
-  const target = useMemo(() => key(input.worktree()), []);
+  // Read live: the chosen worktree changes while the draft is open.
+  const target = key(input.worktree());
   const preview = () => input.worktree() === "create";
-  const directory = useMemo(() => {
-    const selected = input.worktree();
-    return selected === "main" || selected === "create" ? location().directory : selected;
-  }, []);
+  const selected = input.worktree();
+  const directory = selected === "main" || selected === "create" ? location().directory : selected;
   const states = useMemo(() => {
     const draft = tabs.store.find(tab => tab.type === "draft" && tab.draftID === input.draftID);
     return draft?.type === "draft" && draft.mcp?.target === target ? draft.mcp.states : {};
   }, [target]);
-  const toggle = useMcpToggle(directory);
+  const toggle = useMcpToggle(() => directory);
   const controls: McpControls = {
     get preview() {
       return preview();
@@ -63,12 +61,13 @@ export function createDraftMcpControls(input: {
         enabled,
         directory: current
       }).then(() => true, () => false);
-      setStore(__prev => produce(__prev, d => {
-        d.pending = request;
+      // A promise is not draftable state, so the pending map is replaced whole.
+      setStore(__prev => ({ pending: { ...__prev.pending, [current]: request } }));
+      void request.finally(() => setStore(__prev => {
+        const pending = { ...__prev.pending };
+        delete pending[current];
+        return { pending };
       }));
-      void request.finally(() => setStore(__prev => produce(__prev, d => {
-        d.pending = undefined;
-      })));
     }
   };
   const apply = async (directory: string, states: Readonly<Record<string, boolean>>) => {

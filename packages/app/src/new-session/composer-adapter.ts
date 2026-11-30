@@ -2,7 +2,7 @@
 import { Predicate } from "effect";
 import { base64Encode } from "@aicraft/util/encode";
 import { Session } from "@aicraft/schema/session";
-import { startTransition, useMemo, useState, useEffect } from "react";
+import { startTransition, useState, useEffect } from "react";
 import type { ComposerSession, NewSessionComposerAdapter } from "@/composer/adapter";
 import { useComposerState } from "@/composer/persistence";
 import { createComposerControls, createComposerModelSelection } from "@/composer/selection";
@@ -41,7 +41,7 @@ export function createNewSessionStartStore() {
     });
   }, []);
   return {
-    view: useMemo(() => viewNewSessionStart(state), [state]),
+    view: viewNewSessionStart(state),
     dispatch,
     // Opens the attempt's runner, which shows the pending tab, only when the machine accepts the start.
     start(event: Extract<NewSessionStartEvent, {
@@ -85,7 +85,7 @@ export function createNewSessionComposerAdapter(props: {
     kind: "new-session",
     state,
     ready: prompt.ready,
-    controls,
+    controls: () => controls,
     working: () => false,
     submitted: props.submitted,
     start(selection, submission, message) {
@@ -117,7 +117,7 @@ export function createNewSessionComposerAdapter(props: {
         }, {
           message,
           selection,
-          view: props.start.view
+          view: () => props.start.view
         });
         return async effect => {
           await pending.ready;
@@ -172,7 +172,8 @@ export function createNewSessionComposerAdapter(props: {
             return;
           }
           if (effect.type === "session.promote") {
-            const cleanupReady = startTransition(() => {
+            // React applies a transition synchronously, so there is no boundary to await: `ready` settles at once.
+            const cleanupReady = Promise.resolve(startTransition(() => {
               local.session.promote(effect.directory, effect.sessionID, {
                 agent: selection.agent,
                 model: selection.model,
@@ -188,10 +189,12 @@ export function createNewSessionComposerAdapter(props: {
               }), {
                 preserveDraft: true
               });
-            });
+            }));
             settled.resolve({
               cleanupReady,
-              complete: () => pending.complete(submission.target()),
+              complete: async () => {
+                await pending.complete(submission.target());
+              },
               session: createdSession(effect.sessionID, effect.directory)
             });
             return;

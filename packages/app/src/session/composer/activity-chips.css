@@ -30,9 +30,9 @@
  */
 [data-component="menu-v2-content"][data-slot="session-activity-panel"] {
   width: max-content;
-  min-width: max(var(--kb-popper-anchor-width, 0px), 240px);
+  min-width: max(var(--radix-popper-anchor-width, 0px), 240px);
   max-width: min(360px, calc(100vw - 56px));
-  max-height: min(270px, var(--kb-popper-content-available-height, 270px));
+  max-height: min(270px, var(--radix-dropdown-menu-content-available-height, 270px));
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -147,7 +147,7 @@
   &[data-view="shell"] {
     width: min(560px, calc(100vw - 56px));
     max-width: none;
-    max-height: min(320px, var(--kb-popper-content-available-height, 320px));
+    max-height: min(320px, var(--radix-dropdown-menu-content-available-height, 320px));
     padding: 4px;
   }
 

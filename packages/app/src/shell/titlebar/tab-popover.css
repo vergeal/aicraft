@@ -28,7 +28,7 @@
   /* Kobalte's dismissable layer writes an inline pointer-events value. */
   pointer-events: none !important;
 
-  transform-origin: var(--kb-hovercard-content-transform-origin);
+  transform-origin: var(--radix-hover-card-content-transform-origin);
   /* Entrance: instant (trying no animation — may revert to 120ms ease-out). */
   animation: none;
 

@@ -67,7 +67,7 @@
   backdrop-filter: var(--v2-material-blur-thick);
   box-shadow: var(--v2-elevation-floating);
   outline: none;
-  transform-origin: var(--kb-popover-content-transform-origin);
+  transform-origin: var(--radix-popover-content-transform-origin);
   animation: composer-pill-panel-in 150ms ease-out;
 
   :root[data-motion="reduce"] & {

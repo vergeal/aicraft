@@ -571,7 +571,7 @@ html:not([data-color-scheme="dark"]) :is(.settings-surface, .settings-screen) {
 
 .settings-mobile-menu[data-component="menu-v2-content"] {
   max-width: calc(100vw - 32px);
-  max-height: var(--kb-popper-content-available-height);
+  max-height: var(--radix-dropdown-menu-content-available-height);
   overflow-y: auto;
 }
 

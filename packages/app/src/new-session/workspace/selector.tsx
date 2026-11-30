@@ -99,7 +99,7 @@ export function NewSessionBranch(props: {
             </span>
             {state.truncated && label()}
           </div>} disabled={false} className="flex min-w-0 max-w-[220px]" contentClass="max-w-[calc(100vw-32px)] break-all">
-        <Popover open={state.open} onOpenChange={changeOpen} placement="bottom-start" gutter={4}>
+        <Popover.Root open={state.open} onOpenChange={changeOpen}>
           <Popover.Trigger ref={trigger} aria-busy={branches.loading} aria-description={language.t("command.session.branch.choose")} className="flex h-7 min-w-0 max-w-[min(220px,40vw)] items-center gap-1.5 rounded-full px-1.5 text-v2-text-text-muted transition-colors hover:bg-v2-overlay-simple-overlay-hover hover:text-v2-text-text-base focus-visible:bg-v2-overlay-simple-overlay-hover focus-visible:text-v2-text-text-base focus-visible:outline-none focus-visible:[box-shadow:inset_0_0_0_1px_var(--v2-border-border-focus)] data-[expanded]:bg-v2-overlay-simple-overlay-pressed data-[expanded]:text-v2-text-text-base">
             <Icon name="branch-out" size="normal" className="shrink-0 text-v2-icon-icon-muted" />
             <span ref={observe} dir="auto" className="min-w-0 truncate">
@@ -107,7 +107,7 @@ export function NewSessionBranch(props: {
             </span>
             <Icon name="chevron-down" size="small" className="-ms-0.5 shrink-0 text-v2-icon-icon-muted" />
           </Popover.Trigger>
-          {createPortal(initial() && <Popover.Content data-component="new-session-card" className="w-[min(243px,calc(100vw_-_32px))] overflow-hidden rounded-lg bg-v2-background-bg-layer-01 shadow-[var(--v2-elevation-floating)] focus:outline-none" onInteractOutside={() => outside = true} onCloseAutoFocus={event => {
+          {createPortal(initial() && <Popover.Content side="bottom" align="start" sideOffset={4} data-component="new-session-card" className="w-[min(243px,calc(100vw_-_32px))] overflow-hidden rounded-lg bg-v2-background-bg-layer-01 shadow-[var(--v2-elevation-floating)] focus:outline-none" onInteractOutside={() => outside = true} onCloseAutoFocus={event => {
         // An outside click keeps focus where the user put it.
         if (event.defaultPrevented || outside) return outside = false;
         event.preventDefault();
@@ -134,6 +134,6 @@ export function NewSessionBranch(props: {
                     </span>}
                 </Typeahead>
               </Popover.Content>, document.body)}
-        </Popover>
+        </Popover.Root>
       </Tooltip>;
 }

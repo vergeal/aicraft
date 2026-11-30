@@ -69,7 +69,7 @@ export function HomeProjectsView(props: HomeProjectsViewProps) {
   });
   const selected = useMemo(() => props.projects.find(project => project.worktree === props.selection.directory), []);
   const server = useMemo(() => props.servers.find(server => ServerConnection.key(server) === props.selection.server), []);
-  return props.dropdown ? <Popover open={state.open} onOpenChange={open => setState("open", open)} placement="bottom-start" sameWidth gutter={6}>
+  return props.dropdown ? <Popover.Root open={state.open} onOpenChange={open => setState("open", open)}>
       <Popover.Trigger data-component="home-projects-dropdown" aria-label={props.language.t("home.projects")} className="flex h-8 w-full min-w-0 items-center gap-2 rounded-[6px] bg-transparent px-1.5 text-start text-v2-text-text-base outline-none transition-colors duration-100 hover:bg-v2-overlay-simple-overlay-hover data-[expanded]:bg-v2-overlay-simple-overlay-pressed">
         <Icon name="folder" size="small" />
         <span className="flex min-w-0 flex-1 flex-col leading-[var(--line-height-compact)]">
@@ -80,7 +80,7 @@ export function HomeProjectsView(props: HomeProjectsViewProps) {
         </span>
         <Icon name="chevron-down" size="small" className="shrink-0 text-v2-icon-icon-muted" />
       </Popover.Trigger>
-      {createPortal(<Popover.Content aria-label={props.language.t("home.projects")} dir={props.language.direction} className="z-50 max-h-[min(70dvh,var(--kb-popper-content-available-height))] overflow-hidden rounded-[10px] bg-v2-background-bg-base p-1.5 shadow-[var(--v2-elevation-floating)] outline-none data-[expanded]:animate-in data-[expanded]:fade-in data-[expanded]:slide-in-from-top-2 duration-150 ease-out motion-reduce:animate-none">
+      {createPortal(<Popover.Content side="bottom" align="start" sideOffset={6} aria-label={props.language.t("home.projects")} dir={props.language.direction} className="z-50 max-h-[min(70dvh,var(--radix-popover-content-available-height))] overflow-hidden rounded-[10px] bg-v2-background-bg-base p-1.5 shadow-[var(--v2-elevation-floating)] outline-none data-[expanded]:animate-in data-[expanded]:fade-in data-[expanded]:slide-in-from-top-2 duration-150 ease-out motion-reduce:animate-none">
           <HomeProjectsPanel {...props} onSelectProject={(server, directory) => {
         props.onSelectProject(server, directory);
         setState("open", false);
@@ -98,7 +98,7 @@ export function HomeProjectsView(props: HomeProjectsViewProps) {
         props.onOpenProjectNewSession(server, directory);
       }} />
         </Popover.Content>, document.body)}
-    </Popover> : <HomeProjectsPanel {...props} />;
+    </Popover.Root> : <HomeProjectsPanel {...props} />;
 }
 function HomeProjectsPanel(props: HomeProjectsViewProps) {
   let observer: MutationObserver | undefined;
@@ -122,7 +122,7 @@ function HomeProjectsPanel(props: HomeProjectsViewProps) {
     contextMenuOpen: (id: string) => contextMenu.open === id,
     onSetContextMenuOpen: (id: string, open: boolean) => setContextMenu("open", open ? id : undefined)
   };
-  return <aside className={props.dropdown ? "flex max-h-[min(60dvh,calc(var(--kb-popper-content-available-height)-12px))] min-h-0 min-w-0 flex-col overflow-hidden" : `
+  return <aside className={props.dropdown ? "flex max-h-[min(60dvh,calc(var(--radix-popover-content-available-height)-12px))] min-h-0 min-w-0 flex-col overflow-hidden" : `
         mt-2.5 flex min-h-0 min-w-0 flex-col gap-4 overflow-hidden
         lg:sticky lg:top-14 lg:mt-10 lg:h-[calc(100cqh-56px)] lg:self-start lg:pt-[50px]
       `} aria-label={props.language.t("home.projects")} onWheel={event => {

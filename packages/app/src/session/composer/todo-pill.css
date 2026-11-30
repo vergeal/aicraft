@@ -27,7 +27,7 @@
   border-radius: 10px;
   background: var(--v2-material-surface-strong);
   box-shadow: var(--v2-elevation-floating);
-  transform-origin: var(--kb-popover-content-transform-origin);
+  transform-origin: var(--radix-popover-content-transform-origin);
   animation: session-todo-panel-in 150ms ease-out;
 }
 

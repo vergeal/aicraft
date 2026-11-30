@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { Route, useParams } from "react-router"
+import { Route, Routes, useParams } from "react-router"
 import { Suspense, lazy, useMemo } from "react"
 import { ParentProps } from "@aicraft/ui/react"
 import { Home } from "@/home/route"
@@ -37,8 +37,10 @@ const ComponentsLab =
     ? lazy(() => import("@/components-lab/lab"))
     : undefined
 export function AppRoutes() {
+  // `Routes` owns the matching: a bare `<Route>` rendered on its own throws, which is what blanked the whole window.
   return (
-    <Route element={<AppLayout />}>
+    <Routes>
+      <Route element={<AppLayout />}>
       <Route path="/" element={<Home />} />
       <Route path="/settings" element={<SettingsScreen />} />
       <Route path="/knowledge" element={<KnowledgeScreen />} />
@@ -68,7 +70,8 @@ export function AppRoutes() {
       />
       <Route path="/new-session" element={<DraftRoute />} />
       {ComponentsLab && <Route path="/components" element={<ComponentsLab />} />}
-    </Route>
+      </Route>
+    </Routes>
   )
 }
 function TargetServerRoute(props: ParentProps) {

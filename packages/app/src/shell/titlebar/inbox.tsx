@@ -7,6 +7,7 @@ import { Persistence } from "@/runtime/persistence/schema"
 import { JSX, createContext, useContext, useEffect, useId, useMemo, useRef } from "react"
 import { Accessor } from "@aicraft/ui/react"
 import { createStore } from "@aicraft/ui/state"
+import { useStoreOnce } from "@aicraft/ui/state/react"
 import { createSetStore as nativeSetStore } from "@/runtime/persistence/set-store"
 import { DragDropProvider, PointerSensor, type DragDropEventHandlers } from "@dnd-kit/react"
 import { isSortable, useSortable } from "@dnd-kit/react/sortable"
@@ -32,7 +33,7 @@ import { usePlatform } from "@/runtime/platform/platform"
 import { usePinnedSessions } from "@/session/pins"
 import { SessionMenuCopyID, useCopySessionID } from "@/session/menu-items"
 import { useSettingsSurface } from "@/settings/surface"
-import { Persist, persisted } from "@/runtime/persistence/storage"
+import { Persist, usePersisted } from "@/runtime/persistence/storage"
 import type { LocalProject } from "@/shell/state/layout"
 import { pathKey } from "@/workspaces/path-key"
 import { SessionTabAvatarView } from "@/shell/layout/session-tab-avatar"
@@ -77,7 +78,7 @@ export function SidebarInbox() {
   const pins = usePinnedSessions()
   // Drags stay inside the scrolling list, so a row never floats over the Working shelf.
   let scrollRef!: HTMLDivElement
-  const [state, setState, , ready] = persisted(Persist.global("sidebar.inbox"), InboxState, {
+  const [state, setState, , ready] = usePersisted(Persist.global("sidebar.inbox"), InboxState, {
     workingExpanded: true,
     order: {},
   })
@@ -867,9 +868,9 @@ export function InboxSessionList(props: {
   // First load blanks the list; a later refresh keeps the rows on screen and shows the loader above them.
   const populated = () =>
     props.current.count > 0 || props.working.count > 0 || props.sections.some((section) => section.count > 0)
-  const navigationState = createStore<{
+  const navigationState = useStoreOnce(() => createStore<{
     focused?: string
-  }>({})
+  }>({}))
   const setNavigation = nativeSetStore(navigationState)
   const navigation = navigationState.getState()
   const container = useRef<HTMLDivElement | null>(null)

@@ -14,9 +14,9 @@ import {
 } from "./health-machine"
 import { endpointCredentials } from "./machine"
 import { ClientError, isUnauthorizedError, Aicraft } from "@aicraft/client"
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Accessor } from "@aicraft/ui/react"
-import { createStore, mutate } from "@aicraft/ui/state"
+import { createStore, mutate, type Store } from "@aicraft/ui/state"
 import { liveStore } from "@/runtime/persistence/live-store"
 interface CheckServerHealthOptions {
   timeoutMs?: number
@@ -177,8 +177,12 @@ export function createServerHealth(
   onProbe?: (probe: ServerProbe) => void,
 ) {
   const [machine, setMachine] = useState(createServerHealthState())
-  const statusStore = createStore<Record<ServerConnection.Key, ServerHealth | undefined>>({})
-  const status = liveStore(statusStore)
+  // The status store outlives a render: it is the read side of the machine, and a provider that re-renders would
+  // otherwise publish an empty one and lose every server's health.
+  const statusStore = useRef<Store<Record<ServerConnection.Key, ServerHealth | undefined>> | undefined>(undefined)
+  if (!statusStore.current) statusStore.current = createStore<Record<ServerConnection.Key, ServerHealth | undefined>>({})
+  const status = liveStore(statusStore.current)
+  const store = statusStore.current
   let timer: ReturnType<typeof setInterval> | undefined
   const dispatch = (event: ServerHealthEvent) =>
     (() => {
@@ -186,7 +190,7 @@ export function createServerHealth(
       const result = transitionServerHealth(prev, event)
 
       // The selector builds new objects, which the store adopts and later updates in place.
-      if (result.state.entries !== prev.entries) mutate(statusStore, (d) => Object.assign(d, selectServerHealthRecord(result.state)))
+      if (result.state.entries !== prev.entries) mutate(store, (d) => Object.assign(d, selectServerHealthRecord(result.state)))
       setMachine(result.state)
       result.effects.forEach((effect) => {
         if (effect.type === "probe") {

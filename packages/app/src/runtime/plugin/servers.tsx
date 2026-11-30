@@ -1,10 +1,10 @@
 /** @jsxImportSource react */
-import { createContext, useContext, useEffect, useMemo } from "react"
+import { createContext, useContext, useEffect, useMemo, useState } from "react"
 import { ParentProps } from "@aicraft/ui/react"
 import { Schema } from "effect"
 import { MenuItem, Server, type ServerEntry } from "@aicraft/aix/gui"
 import { Persistence } from "@/runtime/persistence/schema"
-import { Persist, persisted } from "@/runtime/persistence/storage"
+import { Persist, usePersisted } from "@/runtime/persistence/storage"
 import {
   canAuthenticatePluginServer,
   createPluginServerState,
@@ -14,7 +14,7 @@ import {
   type PluginServerEvent,
 } from "@/runtime/server/plugin-machine"
 import type { ServerConnection } from "@/runtime/server/registry"
-import { usePluginHost } from "./host"
+import { usePluginHost, usePluginItems } from "./host"
 import { renamedFrom } from "./stores"
 
 /** A server a plugin contributes. `key` is `${plugin}:${entry.id}`. */
@@ -54,7 +54,7 @@ export function PluginServersProvider(props: ParentProps) {
 }
 function createPluginServers() {
   const host = usePluginHost()
-  const [known, setKnown, , knownReady] = persisted(
+  const [known, setKnown, , knownReady] = usePersisted(
     {
       ...Persist.global("plugin.servers"),
       copyFrom: [renamedFrom(Persist.global("extension.servers"))],
@@ -68,17 +68,21 @@ function createPluginServers() {
     host.gate({
       type: "inventory.settled",
     })
-  void Promise.resolve(knownReady.promise).then(settled, settled)
-  const sources = useMemo(() => host.items(Server).toSorted((a, b) => (a.value.order ?? 0) - (b.value.order ?? 0)), [])
+  useEffect(() => {
+    void Promise.resolve(knownReady.promise).then(settled, settled)
+  }, [])
+  // Subscribed, not read once: a source joins when its plugin activates, which happens after this first render.
+  const sources = usePluginItems(Server).toSorted((a, b) => (a.value.order ?? 0) - (b.value.order ?? 0))
 
   // Startup waits once for every source to report or for its main entry to fail; one that reloads later does not hide
   // the app again.
   useEffect(() => {
+    console.log("[debug] servers", JSON.stringify({ ready: host.ready, known: knownReady(), sources: sources.map((i) => [i.plugin, i.value.ready, host.mainFailed(i.plugin)]) }))
     if (host.ready && sources.every((item) => item.value.ready || host.mainFailed(item.plugin)))
       host.gate({
         type: "sources.settled",
       })
-  }, [sources])
+  }, [sources, host.ready])
 
   // Only a ready source reports its complete inventory. One that reloads, fails or has not started keeps its last
   // inventory as stopped entries, so its servers' tabs, drafts and routes outlive the outage.
@@ -131,29 +135,30 @@ function createPluginServers() {
   }, [available])
 
   // Routes key on the connection object. Keep one per key across entry updates so reconnecting
-  // never unmounts an open conversation or composer.
-  const connections = new Map<string, ReturnType<typeof connection>>()
-  const list = useMemo(() => {
-    const listed = entries.filter((item) => item.entry.listed !== false)
-    const keys = new Set(listed.map((item) => item.key))
-    connections.forEach((item, key) => {
-      if (keys.has(key)) return
-      item.dispose()
-      connections.delete(key)
-    })
-    return listed.map((item) => {
-      const existing = connections.get(item.key)
-      if (existing) {
-        existing.update(item)
-        return existing.value
-      }
-      const created = connection(item)
-      connections.set(item.key, created)
-      return created.value
-    })
-  }, [entries])
+  // never unmounts an open conversation or composer. The map belongs to the owner, not to a render: rebuilding it
+  // per render dropped every live connection's identity, so each list change remounted its route.
+  const [connections] = useState(() => new Map<string, ReturnType<typeof connection>>())
+  const listed = entries.filter((item) => item.entry.listed !== false)
+  const keys = new Set(listed.map((item) => item.key))
+  connections.forEach((item, key) => {
+    if (keys.has(key)) return
+    item.dispose()
+    connections.delete(key)
+  })
+  const list = listed.map((item) => {
+    const existing = connections.get(item.key)
+    if (existing) {
+      existing.update(item)
+      return existing.value
+    }
+    const created = connection(item)
+    connections.set(item.key, created)
+    return created.value
+  })
   useEffect(() => {
     return () => connections.forEach((item) => item.dispose())
+    // The map is created once per mount, so this cleanup disposes every connection it ever made.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   return {
     ready: host.serversReady,

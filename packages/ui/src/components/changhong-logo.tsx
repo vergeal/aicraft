@@ -130,9 +130,9 @@ function Artwork() {
     <g transform="translate(262.10299 255.69761)">
       <g transform="matrix(4.2814887,0,0,-4.2814887,-9.4821358,-231.95241)">
         {LETTERS.map((letter) => (
-          <g className="changhong-logo-glyph" style={{ "--i": letter.index } as CSSProperties}>
+          <g key={letter.index} className="changhong-logo-glyph" style={{ "--i": letter.index } as CSSProperties}>
             {letter.parts.map((part) => (
-              <g transform={`translate(${part.x} ${part.y})`}>
+              <g key={`${part.x} ${part.y}`} transform={`translate(${part.x} ${part.y})`}>
                 <path d={part.d} />
               </g>
             ))}

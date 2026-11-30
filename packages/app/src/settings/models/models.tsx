@@ -14,7 +14,7 @@ import { useLanguage } from "@/runtime/i18n/language";
 import { useModels } from "@/providers/models/models";
 import { useServerSDK } from "@/runtime/server/client";
 import { popularProviders, useProviders } from "@/providers/catalog/providers";
-import { Persist, persisted } from "@/runtime/persistence/storage";
+import { Persist, usePersisted } from "@/runtime/persistence/storage";
 import { SettingsList } from "@/settings/list";
 import { SettingsRow } from "@/settings/row";
 import { CONSOLE_GROUP_KEY, consoleModelGroup, ProviderModelSections } from "@/providers/models/provider-group";
@@ -37,7 +37,7 @@ export const SettingsModels: Component<{
   const serverSdk = useServerSDK();
   // Settings pages read the server-wide catalog, as the Providers page does with an undefined directory.
   const providers = useProviders(() => undefined);
-  const [store] = persisted(Persist.serverGlobal(serverSdk.scope, "settings-v2.models.providers"), ModelProvidersSchema, {
+  const [store] = usePersisted(Persist.serverGlobal(serverSdk.scope, "settings-v2.models.providers"), ModelProvidersSchema, {
     collapsed: {}
   });
   // Subscribed, because collapsing a provider writes through `mutate` and the groups must re-render.

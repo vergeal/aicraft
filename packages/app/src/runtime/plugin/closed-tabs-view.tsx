@@ -2,6 +2,7 @@
 import { createPortal } from "react-dom"
 import { JSX, useId, useMemo } from "react"
 import { createStore } from "@aicraft/ui/state"
+import { useStoreOnce } from "@aicraft/ui/state/react"
 import { liveStore } from "@/runtime/persistence/live-store"
 import { createSetStore } from "@/runtime/persistence/set-store"
 import { FileIcon } from "@aicraft/ui/file-icon"
@@ -61,9 +62,9 @@ function useReopenKeybind() {
 export function ClosedTabsSection(props: { entries: readonly ClosedSideTab[]; onReopen: (key: string) => void }) {
   const language = useLanguage()
   const keybind = useReopenKeybind()
-  const stateStore = createStore({
+  const stateStore = useStoreOnce(() => createStore({
     expanded: false,
-  })
+  }))
   const state = liveStore(stateStore)
   const setState = createSetStore(stateStore)
   const heading = useId()
@@ -162,10 +163,10 @@ export function NewTabButton(props: {
   const global = closedTabsSwap() === "global"
   const held = createModifierHeld(modifier)
   const label = MODIFIER_LABEL[/(Mac|iPhone|iPad)/.test(navigator.platform) ? "mac" : "other"][modifier]
-  const stateStore = createStore({
+  const stateStore = useStoreOnce(() => createStore({
     hover: false,
     open: false,
-  })
+  }))
   const state = liveStore(stateStore)
   const setState = createSetStore(stateStore)
   const available = () => props.entries.length > 0

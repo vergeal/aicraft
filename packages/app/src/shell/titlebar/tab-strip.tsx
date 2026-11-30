@@ -1,5 +1,6 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
+import { usePlatform } from "@/runtime/platform/platform"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useResizeObserver } from "@aicraft/ui/react"
 import { liveStore } from "@/runtime/persistence/live-store"
@@ -128,13 +129,16 @@ function SessionTabEntry(
     onNavigate: (element: HTMLDivElement) => void
   },
 ) {
+  // Composer stores are persisted per tab, which needs the platform's draft store.
+  const platform = usePlatform()
   const tabs = useTabs()
   const language = useLanguage()
   const dialog = useDialog()
-  const sdk = useMemo(() => props.serverCtx?.sdk ?? null, [])
-  const pending = useMemo(() => tabs.pendingSession(props.tab.server, props.tab.sessionId), [])
-  const cachedSession = useMemo(() => props.serverCtx?.data.session.get(props.tab.sessionId), [])
-  const persisted = useMemo(() => tabs.info[props.id], [])
+  // All four are derived per render: a tab whose session loads later must repaint, and its server can change.
+  const sdk = props.serverCtx?.sdk ?? null
+  const pending = tabs.pendingSession(props.tab.server, props.tab.sessionId)
+  const cachedSession = props.serverCtx?.data.session.get(props.tab.sessionId)
+  const persisted = tabs.info[props.id]
   const status = useSessionTabAvatarState(
     () => props.tab.server,
     () => props.tab.sessionId,
@@ -299,6 +303,8 @@ function SessionTabEntry(
     createTabComposerState(tabs, props.tab, current.scope, {
       dir: base64Encode(value.location.directory),
       id: value.id,
+    }, {
+      platform,
     })
   }, [session, sdk])
   return (
@@ -426,10 +432,20 @@ export function TitlebarTabStrip(props: {
   const listRef = useRef<HTMLDivElement | null>(null)
   const scrollRef = useRef<HTMLDivElement | null>(null)
   // Each vertical edge feathers by as much as there is left to scroll past it, so it appears and leaves without a jump.
-  const fadeStore = createStore({
-    top: 0,
-    bottom: 0,
-  })
+  // The four stores below outlive a render: they hold measurement and visibility state that a re-render must not
+  // reset.
+  const stores = useRef<{
+    fade: ReturnType<typeof createStore<{ top: number; bottom: number }>>
+    visibility: ReturnType<typeof createStore<Record<string, boolean>>>
+    unread: ReturnType<typeof createStore<Record<string, boolean>>>
+  } | undefined>(undefined)
+  if (!stores.current)
+    stores.current = {
+      fade: createStore({ top: 0, bottom: 0 }),
+      visibility: createStore<Record<string, boolean>>({}),
+      unread: createStore<Record<string, boolean>>({}),
+    }
+  const fadeStore = stores.current.fade
   const fade = liveStore(fadeStore)
   const setFade = createSetStore(fadeStore)
   const measureFade = () => {
@@ -441,10 +457,10 @@ export function TitlebarTabStrip(props: {
     })
   }
   useResizeObserver(() => [scrollRef.current, listRef.current], measureFade)
-  const visibilityStore = createStore<Record<string, boolean>>({})
+  const visibilityStore = stores.current.visibility
   const visibility = liveStore(visibilityStore)
   const setVisibility = createSetStore(visibilityStore)
-  const unreadStore = createStore<Record<string, boolean>>({})
+  const unreadStore = stores.current.unread
   const unread = liveStore(unreadStore)
   const setUnread = createSetStore(unreadStore)
   const pins = usePinnedSessions()

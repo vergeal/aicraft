@@ -7,7 +7,7 @@ import { usePlatform } from "@/runtime/platform/platform"
 import { ServerConnection } from "@/runtime/server/registry"
 import { isServerFailed } from "@/runtime/server/health-machine"
 import { homeProjectDirectories } from "@/shell/layout/helpers"
-import { Persist, persisted } from "@/runtime/persistence/storage"
+import { Persist, usePersisted } from "@/runtime/persistence/storage"
 import { Schema } from "effect"
 import { Persistence } from "@/runtime/persistence/schema"
 import type { HomeController } from "../model"
@@ -22,7 +22,7 @@ export function createHomeProjectsController(home: HomeController) {
   const openSettings = useSettingsCommand()
   const serverManagement = useServerActionsController()
   const actions = createProjectActions()
-  const [_state, setState, _, ready] = persisted(Persist.global("home.servers"), HomeServersSchema, {
+  const [_state, setState, _, ready] = usePersisted(Persist.global("home.servers"), HomeServersSchema, {
     collapsed: {},
   })
   // `persisted` reads its stored value live, so the state is already current here; `ready` only

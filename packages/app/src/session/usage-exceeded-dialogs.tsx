@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { useEffect } from "react"
 import { useWorkspaceLocation } from "@/workspaces/location"
-import { Persist, persisted } from "@/runtime/persistence/storage"
+import { Persist, usePersisted } from "@/runtime/persistence/storage"
 import type { SessionStepFailed } from "@aicraft/client/promise"
 import { Schema } from "effect"
 import { Persistence } from "@/runtime/persistence/schema"
@@ -53,7 +53,7 @@ export function useUsageExceededDialogs(input?: { selection?: () => ModelSelecti
   const local = useLocal()
   const { params } = useSessionLayout()
   const { t, locale } = useI18n()
-  const [goUpsellState, setGoUpsellState, goUpsellInit, goUpsellReady] = persisted(
+  const [goUpsellState, setGoUpsellState, goUpsellInit, goUpsellReady] = usePersisted(
     Persist.global("go-upsell"),
     GoUpsellState,
     {
@@ -61,7 +61,7 @@ export function useUsageExceededDialogs(input?: { selection?: () => ModelSelecti
       [GO_UPSELL_FREE_TIER_DONT_SHOW]: null,
     },
   )
-  const [chatgptUsageLimit, setChatGPTUsageLimit] = persisted(
+  const [chatgptUsageLimit, setChatGPTUsageLimit] = usePersisted(
     Persist.global("chatgpt-usage-limit"),
     Persistence.struct({
       lastSeenAt: Schema.NullOr(Schema.Finite),

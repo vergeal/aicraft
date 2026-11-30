@@ -93,7 +93,8 @@ function SessionScreenContent(props: {
     return attachment.region(region)
   }, [])
   const mobile = createMobileViews()
-  const bottomTabs = useMemo(() => region.pane("bottom").keys.length > 0, [])
+  // Read every render: the bottom pane gains tabs as the session opens them.
+  const bottomTabs = region.pane("bottom").keys.length > 0
   const bottomOpen = useMemo(() => bottomTabs && session.layout.view.bottom.opened(), [bottomTabs])
   const drag = createPaneDrag({
     identity: session.layout.tabKey,
@@ -135,7 +136,7 @@ function SessionScreenContent(props: {
       ...current,
       [key]: typeof value === "function" ? (value as (current: (typeof store)[K]) => (typeof store)[K])(current[key]) : value,
     }))
-  const sideVisible = useMemo(() => isDesktop && screen.side.open, [])
+  const sideVisible = isDesktop && screen.side.open
 
   // A panel that reads as its own screen takes the whole content area instead of sharing the row with the
   // conversation: the chat beside it is hidden and the region drops its card edge.
@@ -187,11 +188,8 @@ function SessionScreenContent(props: {
     if (screen.side.open) update("sideMounted", true)
   }, [])
   const mobileView = attachment.mobile.current
-  const mobileEntry = useMemo(() => {
-    const key = mobileView
-    return key === "session" ? undefined : mobile.find(key)
-  }, [])
-  const conversationVisible = useMemo(() => isDesktop || mobileView === "session", [])
+  const mobileEntry = mobileView === "session" ? undefined : mobile.find(mobileView)
+  const conversationVisible = isDesktop || mobileView === "session"
 
   // Narrow-screen views that ask to stay mounted once shown, e.g. a terminal that keeps its shell's screen.
   useEffect(() => {
@@ -199,7 +197,7 @@ function SessionScreenContent(props: {
     if (isDesktop || !entry?.mobile.cached || store.mobileCached.includes(entry.key)) return
     update("mobileCached", (keys) => [...keys, entry.key])
   }, [mobileEntry])
-  const cachedViews = useMemo(() => store.mobileCached.flatMap((key) => mobile.find(key) ?? []), [])
+  const cachedViews = store.mobileCached.flatMap((key) => mobile.find(key) ?? [])
   const composer = createActiveSessionRegion({
     session,
     screen,

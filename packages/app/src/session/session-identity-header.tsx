@@ -1,5 +1,6 @@
 /** @jsxImportSource react */
 import { createStore, mutate, snapshot } from "@aicraft/ui/state";
+import { useStoreOnce } from "@aicraft/ui/state/react";
 import { createPortal } from "react-dom";
 import { clsx } from "clsx";
 import type { SessionInfo } from "@aicraft/client/promise";
@@ -116,9 +117,9 @@ export function SessionLocation(props: {
   const settingsSurface = useSettingsSurface();
   const navigate = useNavigate();
   const collapse = useContext(SessionHeaderCollapse);
-  const store = createStore({
+  const store = useStoreOnce(() => createStore({
     open: false,
-  });
+  }));
   // The menu's open flag is read from getters the plugin slot evaluates later, so it is read from the store itself.
   const storeOpen = () => snapshot(store).open;
   // Narrowed once here: the slot's getters run after this render, where a re-read of the prop would not narrow.

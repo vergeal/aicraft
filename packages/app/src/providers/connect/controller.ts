@@ -5,7 +5,7 @@ import { usePlatform } from "@/runtime/platform/platform";
 import { useServerSDK } from "@/runtime/server/client";
 import { formatServerError } from "@/runtime/server/errors";
 import { useData } from "@/runtime/server/current";
-import { useMemo, useState, useEffect } from "react";
+import { useMemo, useState, useEffect, useRef } from "react";
 import { connectMethods, selectProviderConnectView, startProviderConnect, transitionProviderConnect, type ProviderConnectEffect, type ProviderConnectEvent, type ProviderConnectMethod } from "./machine";
 
 // The AI Craft Console account is the `opencode` integration. AI Craft Go is its own integration
@@ -34,11 +34,16 @@ export function createProviderConnectionController(options: {
   // Not createResource: the dialog is owned by whichever page opened it, so reading a pending
   // resource here would suspend that page's <Suspense> and blank the screen behind the dialog.
   const [state, setState] = useState(initial.state);
+  // Transitions read the newest state: a catalog request, a browser round trip and the poll timer all outlive the
+  // render that started them, and a stale snapshot would revert an answer that already arrived.
+  const latest = useRef(state);
+  latest.current = state;
   const view = useMemo(() => selectProviderConnectView(state), [state]);
   // The machine decides when polling stops; this only holds the timer so `poll.stop` can clear it.
   let pollTimer: ReturnType<typeof setTimeout> | undefined;
   const dispatch = (event: ProviderConnectEvent) => {
-    const result = transitionProviderConnect(state, event);
+    const result = transitionProviderConnect(latest.current, event);
+    latest.current = result.state;
     setState(result.state);
     result.effects.forEach(run);
   };
@@ -266,7 +271,14 @@ export function createProviderConnectionController(options: {
       error: language.t("provider.connect.console.refreshFailed")
     });
   };
-  initial.effects.forEach(run);
+  // The initial effects run once for the dialog this hook owns; on every render they would re-issue the catalog
+  // requests their own answers dispatch again.
+  const started = useRef(initial);
+  useEffect(() => {
+    started.current.effects.forEach(run);
+    // `run` closes over this render's poll timer; the initial effects belong to the first one.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   useEffect(() => {
     return () => dispatch({
       type: "disposed"

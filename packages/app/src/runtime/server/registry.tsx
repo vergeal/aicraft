@@ -1,9 +1,9 @@
 /** @jsxImportSource react */
 import { createSimpleContext } from "@aicraft/ui/context";
 import { useLanguage } from "@/runtime/i18n/language";
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import { mutate } from "@aicraft/ui/state"
-import { Persist, persisted } from "@/runtime/persistence/storage"
+import { Persist, usePersisted } from "@/runtime/persistence/storage"
 import type { SetStoreFunction } from "@/runtime/persistence/set-store"
 import type { Store } from "@aicraft/ui/state";
 import { ServerScope } from "@/runtime/server/scope";
@@ -205,7 +205,7 @@ export const {
     canonicalLocalServer?: ServerConnection.Key;
     servers?: Array<ServerConnection.Any>;
   }) => {
-    const [store, setStore, _, hydrated] = persisted({
+    const [store, setStore, _, hydrated] = usePersisted({
       ...Persist.global("server"),
       sync: true,
       previousKey: "server.v3"
@@ -218,12 +218,11 @@ export const {
       projects: {}
     });
     const language = useLanguage();
-    const allServers = useMemo((): Array<ServerConnection.Any> => {
-      return resolveServerList({
-        stored: store.list,
-        props: props.servers
-      });
-    }, []);
+    // Derived on every render: the list changes when the persisted store loads and when a plugin reports a server.
+    const allServers: Array<ServerConnection.Any> = resolveServerList({
+      stored: store.list,
+      props: props.servers
+    });
     const visibleServers = useMemo(() => resolveVisibleServers({
       servers: allServers,
       hidden: store.hidden
@@ -286,7 +285,10 @@ export const {
       });
     }
     const scope = (key: ServerConnection.Key) => ServerScope.fromServerKey(key, props.canonicalLocalServer);
-    const projectStores = new Map<ServerConnection.Key, ReturnType<typeof createServerProjects>>();
+    // One project store per server for the provider's lifetime; a render must not reset what each server has loaded.
+    const projectStoresRef = useRef<Map<ServerConnection.Key, ReturnType<typeof createServerProjects>> | undefined>(undefined);
+    if (!projectStoresRef.current) projectStoresRef.current = new Map();
+    const projectStores = projectStoresRef.current;
     const projectsForServer = (key: ServerConnection.Key) => {
       const existing = projectStores.get(key);
       if (existing) return existing;

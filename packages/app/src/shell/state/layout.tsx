@@ -1,5 +1,6 @@
 /** @jsxImportSource react */
 import { createStore, mutate } from "@aicraft/ui/state";
+import { useStoreOnce } from "@aicraft/ui/state/react";
 import { createSetStore as nativeSetStore } from "@/runtime/persistence/set-store";
 import { liveStore } from "@/runtime/persistence/live-store";
 import { produce } from "immer"
@@ -11,7 +12,7 @@ import { createSimpleContext } from "@aicraft/ui/context";
 import { ServerConnection, useServers } from "@/runtime/server/registry";
 import { usePlatform } from "@/runtime/platform/platform";
 import type { Project } from "@/runtime/server/types";
-import { Persist, persisted, removePersisted } from "@/runtime/persistence/storage";
+import { Persist, usePersisted, removePersisted } from "@/runtime/persistence/storage";
 import { Persistence } from "@/runtime/persistence/schema";
 import { TabStorage } from "@/shell/tabs/schema";
 import { createScrollPersistence, type SessionScroll } from "./scroll";
@@ -308,11 +309,13 @@ export const {
   init: () => {
     const servers = useServers();
     const platform = usePlatform();
-    const [store, setStore, _, ready] = persisted({
+    const [store, setStore, _, ready] = usePersisted({
       ...Persist.global("layout"),
       previousKey: "layout.v6"
     }, layoutPersistence, initialLayout(servers.list[0] ? ServerConnection.key(servers.list[0]) : undefined));
-    const ephemeral = liveStore(createStore<{
+    // Both stores outlive a render: tab previews and pane targets, and the destination navigation state, were reset
+    // by every re-render of this provider.
+    const ephemeralStore = useStoreOnce(() => createStore<{
       sessionTabPreview: Record<string, string | undefined>;
       // The pane a pane's "+" menu asked the next new tab to open in.
       sessionTabTarget: Record<string, {
@@ -323,11 +326,12 @@ export const {
       sessionTabPreview: {},
       sessionTabTarget: {}
     }));
-    const setEphemeral = nativeSetStore(ephemeral);
+    const ephemeral = liveStore(ephemeralStore);
+    const setEphemeral = nativeSetStore(ephemeralStore);
 
     // Destination navigation state: which destination filter is active and which row is open. It is not persisted,
     // so a reload starts each destination at its default while moving between destinations keeps the context.
-    const destinationStore = liveStore(createStore<{
+    const destinationStoreRaw = useStoreOnce(() => createStore<{
       inbox: {
         filter: InboxFilter;
         selected: string | undefined;
@@ -363,6 +367,7 @@ export const {
       }
     }));
 
+    const destinationStore = liveStore(destinationStoreRaw);
     const destination = destinationStore;
     const setDestination = nativeSetStore(destinationStore);
 
@@ -409,7 +414,7 @@ export const {
     let draftProjectSearch = false;
 
     // Names of other session-scoped stores, e.g. plugin storage, so pruning drops them with the layout state.
-    const [scoped, setScoped,, scopedReady] = persisted(Persist.global("layout.scoped"), Persistence.array(Schema.String), []);
+    const [scoped, setScoped,, scopedReady] = usePersisted(Persist.global("layout.scoped"), Persistence.array(Schema.String), []);
     const MAX_SESSION_KEYS = 50;
     const usage: SessionKeyUsage = {
       active: undefined,

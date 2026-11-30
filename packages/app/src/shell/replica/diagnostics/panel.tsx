@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 import { useEffect, useMemo } from "react"
 import { createStore } from "@aicraft/ui/state"
+import { useStoreOnce } from "@aicraft/ui/state/react"
 import { liveStore } from "@/runtime/persistence/live-store"
 import { createSetStore } from "@/runtime/persistence/set-store"
 import { SegmentedControl, SegmentedControlItem } from "@aicraft/ui/segmented-control"
@@ -43,13 +44,15 @@ function leafKind(kind: string) {
 }
 export function DiagnosticsTimeline(props: { open: boolean }) {
   const language = useLanguage()
-  const viewStore = createStore({
-    timeline: [] as Finding[],
-    generatedAt: "",
-    seconds: diagnostics.size().seconds,
-    filter: "all" as SeverityFilter,
-    marked: false,
-  })
+  const viewStore = useStoreOnce(() =>
+    createStore({
+      timeline: [] as Finding[],
+      generatedAt: "",
+      seconds: diagnostics.size().seconds,
+      filter: "all" as SeverityFilter,
+      marked: false,
+    }),
+  )
   const view = liveStore(viewStore)
   const setView = createSetStore(viewStore)
   let refreshedAt = 0

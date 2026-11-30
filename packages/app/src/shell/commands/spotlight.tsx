@@ -13,6 +13,7 @@ import { getDirectory, getFilename } from "@aicraft/util/path";
 import { useNavigate } from "react-router";
 import { startTransition, useEffect, useMemo, useState, ReactNode } from "react";
 import { createStore } from "@aicraft/ui/state"
+import { useStoreOnce } from "@aicraft/ui/state/react"
 import { liveStore } from "@/runtime/persistence/live-store"
 import { mutate } from "@aicraft/ui/state"
 import { useInbox } from "@/inbox/context";
@@ -103,9 +104,11 @@ export function Spotlight() {
   const attachment = usePluginAttachment();
   const host = usePluginHost();
   const openFile = createCommandPaletteFileOpener();
-  const storeRef = createStore({
-    query: ""
-  });
+  const storeRef = useStoreOnce(() =>
+    createStore({
+      query: "",
+    }),
+  );
   const store = liveStore(storeRef);
   const query = store.query.trim();
 

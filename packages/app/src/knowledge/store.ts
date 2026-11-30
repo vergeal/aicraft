@@ -2,7 +2,7 @@ import { Schema } from "effect"
 import { uuid } from "@aicraft/util/uuid"
 import type { KnowledgeDiscard } from "@/runtime/platform/platform"
 import { Persistence } from "@/runtime/persistence/schema"
-import { Persist, persisted } from "@/runtime/persistence/storage"
+import { Persist, usePersisted } from "@/runtime/persistence/storage"
 
 export type KnowledgeFileKind = "document" | "spreadsheet" | "text"
 
@@ -171,7 +171,7 @@ const EMPTY_STATS: KnowledgeImportStats = { scanned: 0, kept: 0, duplicates: 0, 
 
 // One store for every surface: the navigation entry, the library grid and the browser all read the same list.
 export function useKnowledgeLibraries() {
-  const [state, setState] = persisted({ ...Persist.global("knowledge.libraries"), sync: true }, Libraries, {
+  const [state, setState] = usePersisted({ ...Persist.global("knowledge.libraries"), sync: true }, Libraries, {
     libraries: [],
   })
 

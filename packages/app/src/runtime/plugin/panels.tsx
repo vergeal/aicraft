@@ -6,13 +6,13 @@ import { Accessor } from "@aicraft/ui/react";
 import { PanelContext } from "@aicraft/aix/gui/host";
 import { createSetStore as nativeSetStore } from "@/runtime/persistence/set-store";
 import { liveStore } from "@/runtime/persistence/live-store";
-import { createStore } from "@aicraft/ui/state";
+import { createStore, type Store } from "@aicraft/ui/state";
 import { Schema } from "effect";
 import { SESSION_REVIEW_V2_SIDEBAR_WIDTH_DEFAULT, SESSION_REVIEW_V2_SIDEBAR_WIDTH_MAX, SESSION_REVIEW_V2_SIDEBAR_WIDTH_MIN } from "@aicraft/session-ui/v2/session-review-v2";
 import type { PanelFrame, PanelSidebar, MountedSession, SessionScreen } from "@aicraft/aix/gui";
 import { BuiltinPanel, type BuiltinPanelTab } from "@aicraft/aix/gui/builtin";
 import { sessionTabPane, type SessionPane, type SessionTabs } from "@/shell/state/session-tabs";
-import { Persist, persisted } from "@/runtime/persistence/storage";
+import { Persist, usePersisted } from "@/runtime/persistence/storage";
 import { Persistence } from "@/runtime/persistence/schema";
 import { usePluginHost } from "./host";
 import { Contribution } from "./render";
@@ -65,7 +65,7 @@ const SidebarState = Persistence.struct({
  * the session screen that created it is mounted.
  */
 export function createPanelSidebar(): PanelSidebar {
-  const [store, setStore, , ready] = persisted(Persist.global("review-panel-v2"), SidebarState, {
+  const [store, setStore, , ready] = usePersisted(Persist.global("review-panel-v2"), SidebarState, {
     sidebarOpened: true,
     sidebarWidth: SESSION_REVIEW_V2_SIDEBAR_WIDTH_DEFAULT,
     expandMode: "collapse"
@@ -257,17 +257,26 @@ export function createRegion(input: {
     pane: SessionPane;
     session: string;
   };
-  const stateStore = createStore<{
+  const stateStore = useRef<Store<{
     adding: NewTab[];
     // The New tab each pane shows over its selected tab; none shows the selected tab.
     chosen: Partial<Record<SessionPane, string>>;
-  }>({
-    adding: [],
-    chosen: {}
-  });
-  const state = liveStore(stateStore);
-  const setState = nativeSetStore(stateStore);
-  let serial = 0;
+  }> | undefined>(undefined)
+  if (!stateStore.current)
+    stateStore.current = createStore<{
+      adding: NewTab[];
+      // The New tab each pane shows over its selected tab; none shows the selected tab.
+      chosen: Partial<Record<SessionPane, string>>;
+    }>({
+      adding: [],
+      chosen: {}
+    });
+  const store = stateStore.current;
+  const state = liveStore(store);
+  const setState = nativeSetStore(store);
+  // The New tab ids stay unique for the region's lifetime; a counter reset per render handed out duplicates, so two
+  // New tabs could share an id and one of them could never be chosen.
+  const serial = useRef(0);
   const live = (value: NewTab) => value.session === input.view.key && (value.pane === "side" || panes[value.pane].keys.length > 0);
   const newTabs = (pane: SessionPane) => state.adding.filter(value => value.pane === pane && live(value));
 
@@ -370,7 +379,7 @@ export function createRegion(input: {
     },
     /** Adds a new tab view in a pane, by default the one holding the selected tab, and shows it. */
     openNewTab(pane: SessionPane = activePane) {
-      const id = `new:${++serial}`;
+      const id = `new:${++serial.current}`;
       (() => {
         setState("adding", (list: NewTab[]) => [...list, {
           id,

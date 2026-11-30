@@ -63,6 +63,10 @@ export function setMediaBlobLoader(key: string, next: MediaBlobLoader | undefine
   mediaLoaders.delete(key)
   if (next) mediaLoaders.set(key, next)
 }
+/** The loader currently registered for a key, so a release can tell whether it is still the owner. */
+export function getMediaBlobLoader(key: string) {
+  return mediaLoaders.get(key)
+}
 async function loadMediaBlobUrl(uri: string, serverKey?: string) {
   if (serverKey) {
     const keyed = mediaLoaders.get(serverKey)

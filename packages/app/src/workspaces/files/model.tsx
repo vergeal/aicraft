@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { createStore, mutate, snapshot } from "@aicraft/ui/state";
 import type { FileContent } from "@aicraft/aix/gui";
 import { abort } from "@aicraft/util/abort";
@@ -44,35 +44,49 @@ export const {
     const attachment = usePluginAttachment();
     const scope = useMemo(() => sdk().directory, []);
     const path = createPathHelpers(scope);
-    const cache = createFileContentCache();
-    const store = createStore({
-      machine: createFileContentState(scope)
-    });
-
-    // The edges of the reads the machine started: each path's read in flight, and the callers awaiting each path.
-    const reads = new Map<string, AbortController>();
-    const waiters = new Map<string, PromiseWithResolvers<void>>();
-    const tree = createFileTreeStore({
-      normalizeDir: path.normalizeDir,
-      list: dir => serverSDK.api.file.list({
-        path: dir,
-        location: {
-          directory: scope
-        }
-      }).then(x => x.data.map(entry => ({
-        ...entry,
-        name: getFilename(entry.path),
-        absolute: `${scope}/${entry.path}`,
-        ignored: false
-      }))),
-      onError: message => {
-        showToast({
-          variant: "error",
-          title: language.t("toast.file.listFailed.title"),
-          description: message
-        });
-      }
-    });
+    /*
+     * The cache, the read edges and the tree outlive a render. A re-render used to replace them, which orphaned every
+     * in-flight read: its reply landed in a Map nobody read any more, so the file stayed in "loading" for good.
+     */
+    const owned = useRef<{
+      cache: ReturnType<typeof createFileContentCache>;
+      reads: Map<string, AbortController>;
+      waiters: Map<string, PromiseWithResolvers<void>>;
+      tree: ReturnType<typeof createFileTreeStore>;
+      store: ReturnType<typeof createStore<{ machine: FileContentState }>>;
+    } | undefined>(undefined);
+    if (!owned.current) {
+      owned.current = {
+        cache: createFileContentCache(),
+        reads: new Map(),
+        waiters: new Map(),
+        tree: createFileTreeStore({
+          normalizeDir: path.normalizeDir,
+          list: dir => serverSDK.api.file.list({
+            path: dir,
+            location: {
+              directory: scope
+            }
+          }).then(x => x.data.map(entry => ({
+            ...entry,
+            name: getFilename(entry.path),
+            absolute: `${scope}/${entry.path}`,
+            ignored: false
+          }))),
+          onError: message => {
+            showToast({
+              variant: "error",
+              title: language.t("toast.file.listFailed.title"),
+              description: message
+            });
+          }
+        }),
+        store: createStore({
+          machine: createFileContentState(scope)
+        })
+      };
+    }
+    const { cache, reads, waiters, tree, store } = owned.current;
     // Subscribed, because `get` reads this during render: a file whose content arrives must repaint.
     const machine = useStore(store, (state) => state.machine)
     const fileEntry = (file: string) => (machine.status === "active" ? machine.files[file] : undefined);

@@ -12,8 +12,9 @@ export const useSessionKey = () => {
   const params = useParams()
   const sdk = useWorkspaceLocation()
   const serverSDK = useServerSDK()
-  const scope = useMemo(() => serverSDK.scope, [])
-  const directory = useMemo(() => base64Encode(sdk().directory), [])
+  // Both follow the current route; a frozen copy kept the first session's scope and directory.
+  const scope = serverSDK.scope
+  const directory = base64Encode(sdk().directory)
   const workspaceKey = useMemo(
     () => SessionStateKey.from(scope, SessionRouteKey.fromRoute(directory)),
     [scope, directory],
@@ -33,10 +34,7 @@ export const useSessionLayout = () => {
   const tabs = useTabs()
   const { params, sessionKey, workspaceKey } = useSessionKey()
   const serverSDK = useServerSDK()
-  const currentTab = useMemo(() => {
-    if (!params.id) return
-    return tabs.sessionTab(ServerConnection.key(serverSDK.server), params.id)
-  }, [])
+  const currentTab = params.id ? tabs.sessionTab(ServerConnection.key(serverSDK.server), params.id) : undefined
   const regions = {
     sideOpened: () => tabs.region(currentTab, "side"),
     setSideOpened: (opened: boolean) => tabs.setRegion(currentTab, "side", opened),
@@ -58,7 +56,8 @@ export const useSessionLayout = () => {
       const tab = currentTab
       return tab && tabKey(tab)
     }, [currentTab]),
-    tabs: useMemo(() => layout.tabs(sessionKey), []),
-    view: useMemo(() => layout.view(sessionKey, regions), []),
+    // The layout reads these on every render; freezing them kept the first session's tabs and sizes.
+    tabs: layout.tabs(sessionKey),
+    view: layout.view(sessionKey, regions),
   }
 }

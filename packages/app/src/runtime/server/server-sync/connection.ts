@@ -1,35 +1,34 @@
 /** @jsxImportSource react */
-import { useEffect } from "react"
+import { useEffect, useRef } from "react"
 import { Accessor } from "@aicraft/ui/react"
 import type { ServerConnectionStatus } from "../client"
 import { transitionConnectionSync, type ConnectionSyncEvent, type ConnectionSyncState } from "./machine"
-export function createConnectionSync(input: {
+/** Follows one server's connection status. A hook, so it is called from the component that owns the server. */
+export function useConnectionSync(input: {
   status: Accessor<ServerConnectionStatus>
   invalidate: () => void
   connected: (info: { restart: boolean }) => void
 }) {
   // Read only by `dispatch`; the effects run untracked, so their reads never re-run the status effect.
-  let connection: ConnectionSyncState = {
-    type: "idle",
-  }
+  const machine = useRef<ConnectionSyncState>({ type: "idle" })
+  const latest = useRef(input)
+  latest.current = input
   function dispatch(event: ConnectionSyncEvent) {
-    const result = transitionConnectionSync(connection, event)
-    connection = result.state
+    const result = transitionConnectionSync(machine.current, event)
+    machine.current = result.state
     result.effects.forEach((effect) => {
-      if (effect.type === "invalidate") return input.invalidate()
-      input.connected({
+      if (effect.type === "invalidate") return latest.current.invalidate()
+      latest.current.connected({
         restart: effect.restart,
       })
     })
   }
   useEffect(() => {
-    const status = input.status()
-    ;(() =>
-      dispatch({
-        type: "status.changed",
-        status,
-      }))()
-  }, [])
+    dispatch({
+      type: "status.changed",
+      status: input.status(),
+    })
+  }, [input.status()])
   useEffect(() => {
     return () =>
       dispatch({

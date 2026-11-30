@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useEffect, useMemo } from "react"
+import { useEffect, useRef } from "react"
 import { Schema } from "effect"
 import { isSessionNotFoundError, type SessionInfo } from "@aicraft/client/promise"
 import type { ServerSDK } from "@/runtime/server/client"
@@ -7,7 +7,7 @@ import type { Data } from "@aicraft/client/solid"
 import { usePlatform } from "@/runtime/platform/platform"
 import { useLanguage } from "@/runtime/i18n/language"
 import { projectSettingsKey, useSettings } from "@/settings/model"
-import { Persist, persisted, removePersisted } from "@/runtime/persistence/storage"
+import { Persist, usePersisted, removePersisted } from "@/runtime/persistence/storage"
 import { Persistence } from "@/runtime/persistence/schema"
 import { playSoundById } from "@/shell/notifications/sound"
 import type { createNotificationCoordinator } from "@/shell/notifications/coordinator"
@@ -70,7 +70,7 @@ const LegacyNotificationStore = Persistence.struct({
 })
 const LEGACY_MIGRATION_PAGE = 200
 const LEGACY_MIGRATION_CONCURRENCY = 4
-export function createServerNotificationState(input: {
+export function useServerNotificationState(input: {
   sdk: ServerSDK
   data: Data
   key: ServerConnection.Key
@@ -80,14 +80,33 @@ export function createServerNotificationState(input: {
   const settings = useSettings()
   const language = useLanguage()
   const tabs = useTabs()
-  const disposed = {
-    value: false,
-  }
-  const connected = useMemo(() => input.sdk.connection.status() === "connected", [])
-
-  // Per root session, so a failed report retries on its own whether or not a reactive caller is still viewing it.
-  const reports = new Map<string, ViewReportState>()
-  const reportTimers = new Map<string, ReturnType<typeof setTimeout>>()
+  const connected = input.sdk.connection.status() === "connected"
+  const connectedRef = useRef(connected)
+  connectedRef.current = connected
+  /*
+   * Cross-render state of the two machines: the per-root view reports, their retry timers, the legacy migration's
+   * phase and its run. Solid kept these in a factory body that ran once; React's body runs on every render, so they
+   * live in `owned`.
+   */
+  const owned = useRef<
+    | {
+        disposed: { value: boolean }
+        reports: Map<string, ViewReportState>
+        reportTimers: Map<string, ReturnType<typeof setTimeout>>
+        legacyState: { current: typeof INITIAL_LEGACY_MIGRATION_STATE }
+        legacyRun: { current: AbortController | undefined }
+      }
+    | undefined
+  >(undefined)
+  if (!owned.current)
+    owned.current = {
+      disposed: { value: false },
+      reports: new Map(),
+      reportTimers: new Map(),
+      legacyState: { current: INITIAL_LEGACY_MIGRATION_STATE },
+      legacyRun: { current: undefined },
+    }
+  const { disposed, reports, reportTimers, legacyState, legacyRun } = owned.current
   const dispatchView = (root: string, event: ViewReportEvent) => {
     const result = transitionViewReport(reports.get(root) ?? INITIAL_VIEW_REPORT_STATE, event)
     reports.set(root, result.state)
@@ -138,18 +157,13 @@ export function createServerNotificationState(input: {
           }),
       )
   const legacyTarget = Persist.serverGlobal(input.sdk.scope, "notification")
-  const [legacy, setLegacy, , legacyReady] = persisted(legacyTarget, LegacyNotificationStore, {}, platform)
+  const [legacy, setLegacy, , legacyReady] = usePersisted(legacyTarget, LegacyNotificationStore, {}, platform)
   // The migration's phase is data-layer state: it drives effects, and no component renders it.
-  let legacyState = INITIAL_LEGACY_MIGRATION_STATE
-  const setLegacyState = (next: typeof INITIAL_LEGACY_MIGRATION_STATE) => {
-    legacyState = next
-  }
   const discovered = Date.now()
-  let legacyRun: AbortController | undefined
   const dispatchLegacy = (event: LegacyMigrationEvent) => {
-    const previous = legacyState
+    const previous = legacyState.current
     const result = transitionLegacyMigration(previous, event)
-    if (result.state !== previous) setLegacyState(result.state)
+    legacyState.current = result.state
     result.effects.forEach((effect) => {
       if (effect.type === "persist.started") {
         setLegacy("started", effect.started)
@@ -159,8 +173,8 @@ export function createServerNotificationState(input: {
         removePersisted(legacyTarget, platform)
         return
       }
-      legacyRun?.abort()
-      legacyRun = undefined
+      legacyRun.current?.abort()
+      legacyRun.current = undefined
       if (effect.type === "run.cancel") return
       const controller = new AbortController()
       const timer = setTimeout(
@@ -180,7 +194,7 @@ export function createServerNotificationState(input: {
         effect.delayMs,
       )
       controller.signal.addEventListener("abort", () => clearTimeout(timer))
-      legacyRun = controller
+      legacyRun.current = controller
     })
   }
 
@@ -196,7 +210,7 @@ export function createServerNotificationState(input: {
         subagent: false,
         cursor,
       })
-      const hidden = selectLegacyHiddenReports(legacyState, page.data)
+      const hidden = selectLegacyHiddenReports(legacyState.current, page.data)
       const settled: PromiseSettledResult<LegacyViewReport>[] = []
       for (let index = 0; index < hidden.length; index += LEGACY_MIGRATION_CONCURRENCY) {
         if (signal.aborted || settled.some((result) => result.status === "rejected")) break
@@ -219,14 +233,13 @@ export function createServerNotificationState(input: {
     }
   }
   const hydrateLegacy = () =>
-    (() =>
-      dispatchLegacy({
-        type: "hydrated",
-        list: legacy.list,
-        started: legacy.started,
-        now: discovered,
-        connected: connected,
-      }))()
+    dispatchLegacy({
+      type: "hydrated",
+      list: legacy.list,
+      started: legacy.started,
+      now: discovered,
+      connected: connectedRef.current,
+    })
 
   // localStorage reads the old list at once; hydrate now so unread state is right before the first effect runs.
   if (legacyReady()) hydrateLegacy()
@@ -234,19 +247,18 @@ export function createServerNotificationState(input: {
     if (legacyReady()) hydrateLegacy()
   }, [])
   useEffect(() => {
-    const online = connected
     dispatchLegacy({
       type: "connection.changed",
-      connected: online,
+      connected,
     })
-    if (online)
+    if (connected)
       reports.forEach((_, root) =>
         dispatchView(root, {
           type: "connected",
         }),
       )
   }, [connected])
-  const unread = (session?: Pick<SessionInfo, "id" | "time">) => selectSessionUnread(legacyState, session)
+  const unread = (session?: Pick<SessionInfo, "id" | "time">) => selectSessionUnread(legacyState.current, session)
   const roots = (directory: string) =>
     input.data.session
       .list()
@@ -350,7 +362,7 @@ export function createServerNotificationState(input: {
       )
     })
   }
-  const unsub = input.sdk.event.listen((event) => {
+  const handler = (event: Parameters<Parameters<ServerSDK["event"]["listen"]>[0]>[0]) => {
     if (event.type === "permission.asked") {
       void handleRequest("permission", event.data.sessionID, event.data.id)
       return
@@ -367,11 +379,15 @@ export function createServerNotificationState(input: {
       return
     }
     if (event.type === "session.execution.succeeded") handleSessionIdle(event.data.sessionID, event.id)
-  })
+  }
+  const latestHandler = useRef(handler)
+  latestHandler.current = handler
+  const unsub = useRef<VoidFunction | undefined>(undefined)
+  if (!unsub.current) unsub.current = input.sdk.event.listen((event) => latestHandler.current(event))
   useEffect(() => {
     return () => {
       disposed.value = true
-      unsub()
+      unsub.current?.()
       dispatchLegacy({
         type: "disposed",
       })

@@ -3,6 +3,7 @@ import { createPortal } from "react-dom"
 import { clsx } from "clsx"
 import { useEffect, useRef, useState } from "react"
 import { createStore } from "@aicraft/ui/state"
+import { useStoreOnce } from "@aicraft/ui/state/react"
 import { createSetStore } from "@/runtime/persistence/set-store"
 import { liveStore } from "@/runtime/persistence/live-store"
 import { useResizeObserver } from "@aicraft/ui/react"
@@ -81,7 +82,7 @@ export function TabNavItem(
   const language = useLanguage()
   const pins = usePinnedSessions()
   const settings = useSettingsSurface()
-  const navStore = createStore<TabNavState>(initialTabNavState)
+  const navStore = useStoreOnce(() => createStore<TabNavState>(initialTabNavState))
   const nav = liveStore(navStore)
   const setNav = createSetStore(navStore)
   const dispatch = (event: TabNavEvent) => setNav(transitionTabNav(navStore.getState(), event))
@@ -492,9 +493,11 @@ export function DraftTabItem(
   },
 ) {
   const language = useLanguage()
-  const menuStore = createStore({
-    open: false,
-  })
+  const menuStore = useStoreOnce(() =>
+    createStore({
+      open: false,
+    }),
+  )
   const menu = liveStore(menuStore)
   const setMenu = createSetStore(menuStore)
   const closeTab = (event: MouseEvent) => {

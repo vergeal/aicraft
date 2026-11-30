@@ -11,7 +11,7 @@
  * genuinely new each time, compare with `shallow` so only real changes
  * subscribe.
  */
-import { useSyncExternalStore } from "react"
+import { useRef, useSyncExternalStore } from "react"
 import type { Store } from "./store"
 
 export function useStore<T, U>(store: Store<T>, selector: (state: T) => U): U {
@@ -25,6 +25,19 @@ export function useStore<T, U>(store: Store<T>, selector: (state: T) => U): U {
 /** The whole state, for components that read most of it. */
 export function useStoreValue<T>(store: Store<T>): T {
   return useSyncExternalStore(store.subscribe, store.getState, store.getState)
+}
+
+/**
+ * A store created once for a component.
+ *
+ * Component bodies run on every render, so a bare `createStore(...)` there replaces the store — and its state — each
+ * time. This is the React form of Solid's "the body runs once": measurement, focus, menu and selection state that a
+ * re-render must not reset.
+ */
+export function useStoreOnce<T extends object>(create: () => Store<T>): Store<T> {
+  const owned = useRef<Store<T> | undefined>(undefined)
+  if (!owned.current) owned.current = create()
+  return owned.current
 }
 
 /** Reference equality over one level, for selectors that build a small object. */

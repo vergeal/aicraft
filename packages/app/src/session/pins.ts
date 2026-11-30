@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import { Persistence } from "@/runtime/persistence/schema"
-import { Persist, persisted } from "@/runtime/persistence/storage"
+import { Persist, usePersisted } from "@/runtime/persistence/storage"
 
 const PinnedSessions = Persistence.struct({
   pinned: Persistence.array(Schema.String),
@@ -8,7 +8,7 @@ const PinnedSessions = Persistence.struct({
 
 // Shared by the Home session list and the vertical tab strip, so a session pinned in either place is pinned in both.
 export function usePinnedSessions() {
-  const [state, setState] = persisted({ ...Persist.global("home.pinned-sessions"), sync: true }, PinnedSessions, {
+  const [state, setState] = usePersisted({ ...Persist.global("home.pinned-sessions"), sync: true }, PinnedSessions, {
     pinned: [],
   })
 

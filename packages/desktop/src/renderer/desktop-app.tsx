@@ -19,7 +19,7 @@ import {
   type Platform,
 } from "@aicraft/app/desktop"
 import { useTheme } from "@aicraft/ui/theme/context"
-import { Suspense, lazy, useEffect, useMemo } from "react"
+import { Suspense, lazy, useEffect, useMemo, useRef, type ComponentType } from "react"
 import type { ElectronAPI } from "./api-types"
 import { DesktopFirstLaunchOnboarding } from "./onboarding"
 import { createDesktopPlatform } from "./platform"
@@ -70,76 +70,15 @@ export function DesktopApp(props: { api: ElectronAPI; version: string }) {
     // onboarding decision yet, asks over IPC and waits for the port.
     firstLaunch: props.api.getWindowBootstrap().firstLaunchPending,
   })
-  const router = (routerProps: { children?: ReactNode }) => (
-    <DesktopMemoryRouter {...routerProps} windowID={windowState.id} />
-  )
-  function DesktopShell() {
-    const pluginServers = usePluginServers()
-    // A startup failure is thrown during render so the error boundary above catches it.
-    const failure = selectStartupFailure(startup.state())
-    useEffect(() => {
-      if (pluginServers.ready)
-        startup.dispatch({
-          type: "plugin-servers.ready",
-        })
-    }, [])
-
-    // The shell only unmounts before the window when the error boundary above it catches an error.
-    useEffect(() => {
-      return () =>
-        startup.dispatch({
-          type: "boundary.tripped",
-        })
-    }, [])
-    const activeSidecar = useMemo(() => {
-      const data = selectSidecar(startup.state())
-      return data ? sidecarHttp(data) : undefined
-    }, [])
-
-    // One connection for the window's lifetime: the server SDK follows its `http` to a new origin in place.
-    const sidecarServer: ServerConnection.Sidecar = {
-      type: "sidecar",
-      variant: "base",
-      get http() {
-        return activeSidecar ?? offline
-      },
-      reconnect: createSidecarResolver({
-        api: props.api,
-        current: () => selectSidecar(startup.state()),
-        update: (data) =>
-          startup.dispatch({
-            type: "sidecar.changed",
-            data,
-          }),
-      }),
-    }
-    const servers = useMemo(
-      (): ServerConnection.Any[] => [...(activeSidecar ? [sidecarServer] : []), ...pluginServers.list],
-      [activeSidecar],
+  // The router and the shell are components, so their identity has to outlive a render: a component declared here
+  // is a new type on every render, and React would unmount and remount the whole window under it. The shell's
+  // unmount cleanup reports a tripped boundary, which dispatched back into the driver and looped.
+  const router = useMemo(() => {
+    const Router = (routerProps: { children?: ReactNode }) => (
+      <DesktopMemoryRouter {...routerProps} windowID={windowState.id} />
     )
-    return (
-      <>
-        {failure && (() => {
-          throw failure.error
-        })()}
-        {selectInterfaceMounted(startup.state()) && (
-          <AppInterface servers={servers} router={router}>
-            <>
-              <DesktopStartupReady dispatch={startup.dispatch} />
-              <DesktopFirstLaunchOnboarding
-                api={props.api}
-                initialUrl={initialUrl}
-                pending={selectFirstLaunch(startup.state())}
-                dispatch={startup.dispatch}
-              />
-              <DesktopEffects api={props.api} />
-            </>
-            <Suspense fallback={null}>{activeSidecar && <MigrationStatus server={activeSidecar} />}</Suspense>
-          </AppInterface>
-        )}
-      </>
-    )
-  }
+    return Router
+  }, [windowState.id])
   return (
     <PlatformProvider value={platform}>
       <AppBaseProviders
@@ -155,7 +94,12 @@ export function DesktopApp(props: { api: ElectronAPI; version: string }) {
           })
         }}
       >
-        <DesktopShell />
+        <DesktopShell
+          api={props.api}
+          startup={startup}
+          initialUrl={initialUrl}
+          router={router}
+        />
         {selectOverlayMounted(startup.state()) && (
           <div
             data-component="startup-overlay"
@@ -192,6 +136,101 @@ export function DesktopApp(props: { api: ElectronAPI; version: string }) {
   )
 }
 
+function DesktopShell(props: {
+  api: ElectronAPI
+  startup: ReturnType<typeof createStartupDriver>
+  initialUrl: string
+  router: ComponentType<{ children?: ReactNode }>
+}) {
+  const startup = props.startup
+  const initialUrl = props.initialUrl
+  const router = props.router
+  const pluginServers = usePluginServers()
+  // A startup failure is thrown during render so the error boundary above catches it.
+  const failure = selectStartupFailure(startup.state())
+  {
+    const st = startup.state()
+    console.log(
+      "[debug] shell",
+      st.status,
+      "sidecar:",
+      st.status === "failed" || st.status === "disposed" ? "n/a" : !!st.sidecar,
+      "firstLaunch:",
+      "firstLaunch" in st ? st.firstLaunch : "n/a",
+      "locale:",
+      "locale" in st ? st.locale.settled : "n/a",
+      "pluginServers:",
+      "pluginServersReady" in st ? st.pluginServersReady : "n/a",
+      "failure:",
+      !!failure,
+    )
+  }
+  // `ready` turns true after the first render, so this has to re-run on it; an empty dependency list reported a
+  // still-unready gate once and the interface never mounted.
+  const serversReady = pluginServers.ready
+  useEffect(() => {
+    if (serversReady)
+      startup.dispatch({
+        type: "plugin-servers.ready",
+      })
+  }, [serversReady])
+
+  // The shell only unmounts before the window when the error boundary above it catches an error.
+  useEffect(() => {
+    return () =>
+      startup.dispatch({
+        type: "boundary.tripped",
+      })
+  }, [])
+  // Derived on every render: the sidecar arrives after the first one, and a memo with no dependencies froze the
+  // interface on the "connect a server" screen forever.
+  const sidecarData = selectSidecar(startup.state())
+  const activeSidecar = sidecarData ? sidecarHttp(sidecarData) : undefined
+
+  // One connection for the window's lifetime: the server SDK follows its `http` to a new origin in place.
+  const sidecarServer: ServerConnection.Sidecar = {
+    type: "sidecar",
+    variant: "base",
+    get http() {
+      return activeSidecar ?? offline
+    },
+    reconnect: createSidecarResolver({
+      api: props.api,
+      current: () => selectSidecar(startup.state()),
+      update: (data) =>
+        startup.dispatch({
+          type: "sidecar.changed",
+          data,
+        }),
+    }),
+  }
+  const servers = useMemo(
+    (): ServerConnection.Any[] => [...(activeSidecar ? [sidecarServer] : []), ...pluginServers.list],
+    [activeSidecar, pluginServers.list],
+  )
+  return (
+    <>
+      {failure && (() => {
+        throw failure.error
+      })()}
+      {selectInterfaceMounted(startup.state()) && (
+        <AppInterface servers={servers} router={router}>
+          <>
+            <DesktopStartupReady dispatch={startup.dispatch} />
+            <DesktopFirstLaunchOnboarding
+              api={props.api}
+              initialUrl={initialUrl}
+              pending={selectFirstLaunch(startup.state())}
+              dispatch={startup.dispatch}
+            />
+            <DesktopEffects api={props.api} />
+          </>
+          <Suspense fallback={null}>{activeSidecar && <MigrationStatus server={activeSidecar} />}</Suspense>
+        </AppInterface>
+      )}
+    </>
+  )
+}
 /** Runs the window's startup machine for the owner's lifetime: its requests to main, its preloads and its timer. */
 function createStartupDriver(input: {
   readonly api: ElectronAPI
@@ -208,8 +247,15 @@ function createStartupDriver(input: {
     reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
   })
   const [current, setState] = useState(initial.state)
+  // Transitions read the newest state, not the one this render closed over: the effects' promises, the timer and the
+  // IPC subscription all survive renders, and a stale snapshot would revert what already arrived.
+  const latest = useRef(current)
+  latest.current = current
   // `state` stays a reader because every caller treats it as one (`startup.state()`).
   const state = () => current
+  // The initial effects belong to the first render alone: running them on every render re-issues the locale and
+  // first-launch queries, whose answers dispatch again, and the driver never settles.
+  const started = useRef(initial)
   // The running phase timer; there is at most one.
   const timers = new Set<ReturnType<typeof setTimeout>>()
   // Events a transition's own state change raises (the app interface mounting) wait behind its effects.
@@ -217,7 +263,8 @@ function createStartupDriver(input: {
   const drain = () => {
     const event = queue[0]
     if (!event) return
-    const next = transitionStartup(state(), event)
+    const next = transitionStartup(latest.current, event)
+    latest.current = next.state
     setState(next.state)
     next.effects.forEach(run)
     queue.shift()
@@ -317,7 +364,11 @@ function createStartupDriver(input: {
         type: "disposed",
       })
   }, [])
-  initial.effects.forEach(run)
+  useEffect(() => {
+    started.current.effects.forEach(run)
+    // The effects run once, for the instance this hook owns; `run` and the queue are rebuilt every render.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   return {
     state,
     dispatch,

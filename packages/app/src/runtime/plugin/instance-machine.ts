@@ -25,7 +25,11 @@ export type PluginEntry<I> =
       readonly instance: I
       readonly setup: PluginSetup
     })
-  /** `instance` is undefined for a plugin without a window entry, which has nothing to run here. */
+  /**
+   * The instance runs: its setup is executing or has finished.
+   *
+   * `instance` is undefined for a plugin without a window entry, which has nothing to run here.
+   */
   | (Listing & {
       readonly status: "active"
       readonly attempt: number

@@ -7,7 +7,7 @@ import { draftHref, useTabs } from "@/shell/tabs/tabs";
 import { sessionHref } from "@/shell/routes/session";
 import { mainSurfacePath } from "@/runtime/plugin/main-surface";
 import { useServers } from "@/runtime/server/registry";
-import { createSettingsPages } from "@/runtime/plugin/settings-pages";
+import { useSettingsPages } from "@/runtime/plugin/settings-pages";
 import { useSettingsServers } from "./servers/inventory";
 import { isPluginTab, isProjectTab, isRootTab, parseSettingsView, settingsViewUrl, type SettingsPluginTab, type SettingsProjectTab, type SettingsRootTab, type SettingsTransientView, type SettingsView } from "./route";
 import { useStoreState } from "@/runtime/persistence/set-store";
@@ -46,7 +46,7 @@ export const {
         view?: SettingsTransientView;
       };
     } = location.state ?? {};
-    const plugins = createSettingsPages();
+    const plugins = useSettingsPages();
     const open = () => layout.route.type === "settings";
 
     // While Settings is closed, the current tab is where it would open from.

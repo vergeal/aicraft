@@ -40,10 +40,13 @@ export function useHostApis() {
 /** Mounts the plugin host for the window. Lives above the app interface so plugins can contribute servers. */
 export function PluginRoot(props: ParentProps) {
   const platform = usePlatform()
+  // The Ipc clients own timers, a machine and a bridge listener; they are created once per mount and disposed on
+  // unmount. The other two run every render because they read hooks, and each keeps its own persistent resources (a
+  // store, the menubar listener) in a ref. Solid ran this body once; React runs it per render.
+  const [ipcs] = useState(() => createIpcClients(platform.plugins))
   const apis = createHostApis()
+  const menubar = createMenubarItems(platform.plugins)
   const bridge = platform.plugins
-  const menubar = createMenubarItems(bridge)
-  const ipcs = createIpcClients(bridge)
   useEffect(() => {
     return () => ipcs.dispose()
   }, [])
@@ -111,6 +114,7 @@ export function PluginAttachment(props: ParentProps) {
   const host = usePluginHost()
   const attachment = createPluginAttachment(useHostApis())
   const plugins = useContext(PluginsContext)
+  console.log("[debug] attach", host.ready, host.serversReady, !!plugins)
   return (
     <PluginAttachmentProvider value={attachment}>
       <PluginCommands />

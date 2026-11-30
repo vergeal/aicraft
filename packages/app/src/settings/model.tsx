@@ -7,7 +7,7 @@ import { Effect, Option, Predicate, Schema, SchemaGetter } from "effect";
 import { createSimpleContext } from "@aicraft/ui/context";
 import { setNewIcons } from "@aicraft/ui/icon";
 import { timelinePresets, type TimelineCategory } from "@aicraft/session-ui/timeline/detail";
-import { persisted } from "@/runtime/persistence/storage";
+import { usePersisted } from "@/runtime/persistence/storage";
 import { Persistence } from "@/runtime/persistence/schema";
 import { ScopedKey, type ServerScope } from "@/runtime/server/scope";
 export type Settings = typeof settingsSchema.Type;
@@ -307,7 +307,7 @@ export const {
   name: "Settings",
   gate: false,
   init: () => {
-    const [store, , , ready] = persisted({
+    const [store, , , ready] = usePersisted({
       key: "settings.v3"
     }, settingsPersistence, defaultSettings);
     const withDefault = settingReader(store);

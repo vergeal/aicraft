@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { createSimpleContext } from "@aicraft/ui/context"
-import { useMemo } from "react"
+import { useRef } from "react"
 import { useKnowledge } from "../context"
 import { createWorkspaceData } from "./data"
 import { createWorkspaceState } from "./state"
@@ -14,21 +14,24 @@ export const { use: useWorkspace, provider: WorkspaceProvider } = createSimpleCo
   gate: false,
   init: () => {
     const knowledge = useKnowledge()
-    const ui = createWorkspaceState()
-    const data = createWorkspaceData(knowledge)
+    // Both hold view and data state for the workspace; rebuilt per render they forgot the open document and the
+    // loaded library data every time.
+    const owned = useRef<{
+      ui: ReturnType<typeof createWorkspaceState>
+      data: ReturnType<typeof createWorkspaceData>
+    } | undefined>(undefined)
+    if (!owned.current) owned.current = { ui: createWorkspaceState(), data: createWorkspaceData(knowledge) }
+    const { ui, data } = owned.current
 
     /** Every visible document across libraries, which the collections and the home page read. */
-    const documents = useMemo(
-      () =>
-        knowledge.libraries.libraries().flatMap((library) =>
-          library.files
-            .filter((file) => !file.deletedAt)
-            .map((file) => ({
-              library,
-              file,
-            })),
-        ),
-      [],
+    // Derived every render: the libraries load after the first one, and a frozen copy kept the empty list.
+    const documents = knowledge.libraries.libraries().flatMap((library) =>
+      library.files
+        .filter((file) => !file.deletedAt)
+        .map((file) => ({
+          library,
+          file,
+        })),
     )
     const openDocument = (libraryID: string, path: string) => {
       const library = knowledge.libraries.get(libraryID)

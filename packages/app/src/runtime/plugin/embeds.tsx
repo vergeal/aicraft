@@ -5,6 +5,7 @@ import { useResizeObserver } from "@aicraft/ui/react";
 import { createSetStore as nativeSetStore } from "@/runtime/persistence/set-store";
 import { liveStore } from "@/runtime/persistence/live-store";
 import { mutate } from "@aicraft/ui/state"
+import { useStoreOnce } from "@aicraft/ui/state/react"
 import { prefersReducedMotion } from "@aicraft/ui/motion";
 import type { EmbedProps, Embeds } from "@aicraft/aix/gui";
 import type { Bridge } from "@aicraft/aix/gui/host";
@@ -46,7 +47,7 @@ function EmbedView(props: EmbedProps & {
   input: Input;
   bridge: Bridge;
 }) {
-  const storeRef = createStore<{
+  const storeRef = useStoreOnce(() => createStore<{
     visible: boolean;
     snapshot: {
       id: string;
@@ -62,7 +63,7 @@ function EmbedView(props: EmbedProps & {
     // The latest still of the shown page, which stands in for it while a panel flight hides the native view.
     still: undefined,
     flying: false
-  });
+  }));
   const store = liveStore(storeRef);
   const setStore = nativeSetStore(storeRef);
   let element: HTMLDivElement | undefined;

@@ -31,7 +31,7 @@ import type { ModelSelection } from "@/providers/models/selection";
 import { decode64 } from "@/runtime/persistence/base64";
 import { SettingsList } from "@/settings/list";
 import { useTabs } from "@/shell/tabs/tabs";
-import { Persist, persisted } from "@/runtime/persistence/storage";
+import { Persist, usePersisted } from "@/runtime/persistence/storage";
 import { Persistence } from "@/runtime/persistence/schema";
 import { Schema } from "effect";
 import type { FormAnswer, FormField, FormValue, IntegrationInfo } from "@aicraft/client/promise";
@@ -101,7 +101,7 @@ export const DialogConnectProvider: Component<{
   });
   const language = useLanguage();
   const dialog = useDialog();
-  const [welcome, setWelcome,, welcomeReady] = persisted(Persist.global("chatgpt-plan-welcome.v1"), Persistence.struct({
+  const [welcome, setWelcome,, welcomeReady] = usePersisted(Persist.global("chatgpt-plan-welcome.v1"), Persistence.struct({
     seen: Schema.Boolean
   }), {
     seen: false

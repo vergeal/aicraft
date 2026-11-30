@@ -23,7 +23,7 @@ import { ServerConnection } from "@/runtime/server/registry"
 import { useGlobal } from "@/runtime/server/runtime"
 import { usePlatform } from "@/runtime/platform/platform"
 import { Persistence } from "@/runtime/persistence/schema"
-import { Persist, persisted } from "@/runtime/persistence/storage"
+import { Persist, usePersisted } from "@/runtime/persistence/storage"
 import { arrayMove } from "@/runtime/array-move"
 import { useSettingsSurface } from "@/settings/surface"
 import { usePinnedSessions } from "@/session/pins"
@@ -894,13 +894,15 @@ function ConversationNav() {
 
   // A cross-session delivery sends a letter from the sender's row to the recipient's. Only `deliver` stamps the
   // envelope into the payload, so a person's own prompt never triggers it.
+  // One subscription per server, each made in the effect rather than in a hook called inside the loop: a hook in a
+  // loop is a different hook count per render, which React rejects outright.
   useEffect(() => {
-    for (const conn of global.servers.list()) {
+    const cleanups = global.servers.list().flatMap((conn) => {
       const server = ServerConnection.key(conn)
       const ctx = global.serverCtx(server)
-      if (!ctx) continue
-      useEffect(() => {
-        return ctx.data.on("session.inbox.enqueued", (event) => {
+      if (!ctx) return []
+      return [
+        ctx.data.on("session.inbox.enqueued", (event) => {
           if (event.data.item.type !== "user") return
           const from = deliveryFrom(event.data.item.payload.metadata)
           if (!from) return
@@ -908,13 +910,10 @@ function ConversationNav() {
           requestAnimationFrame(() =>
             requestAnimationFrame(() => playDeliveryFlight(server, from, event.data.sessionID)),
           )
-        })
-      }, [])
-
-      // A created session grows out of the row that made it. The event arrives before the new row renders, so the
-      // two frames below let the list settle and give the branch somewhere to land.
-      useEffect(() => {
-        return ctx.data.on("session.created", (event) => {
+        }),
+        // A created session grows out of the row that made it. The event arrives before the new row renders, so the
+        // two frames below let the list settle and give the branch somewhere to land.
+        ctx.data.on("session.created", (event) => {
           const by = createdFrom(event.data.metadata)
 
           // A session the person made themselves has no creator to name, so it simply appears.
@@ -936,53 +935,51 @@ function ConversationNav() {
             setTimeout(draw, 50)
           }
           draw()
-        })
-      }, [])
-    }
+        }),
+      ]
+    })
+    return () => cleanups.forEach((cleanup) => cleanup())
   }, [])
 
   // A withdrawal has no flight. The target row stamps itself and names the sender at its trailing edge. One undo
   // can cancel several items; the count aggregates them so the stamp plays once.
-  const voidBatches = new Map<
-    string,
-    {
-      count: number
-      timer: ReturnType<typeof setTimeout>
-    }
-  >()
+  // The pending stamps outlive a render, so they sit in a ref; the subscriptions are made in one effect, not in a
+  // hook per server.
+  const voidBatches = useRef(new Map<string, {
+    count: number
+    timer: ReturnType<typeof setTimeout>
+  }>())
   useEffect(() => {
-    useEffect(() => {
-      return () => {
-        for (const batch of voidBatches.values()) clearTimeout(batch.timer)
-        voidBatches.clear()
-      }
-    }, [])
-    for (const conn of global.servers.list()) {
+    const batches = voidBatches.current
+    const cleanups = global.servers.list().flatMap((conn) => {
       const server = ServerConnection.key(conn)
       const ctx = global.serverCtx(server)
-      if (!ctx) continue
-      useEffect(() => {
-        return ctx.data.on("session.inbox.cancelled", (event) => {
-          const by = event.data.by
+      if (!ctx) return []
+      return [ctx.data.on("session.inbox.cancelled", (event) => {
+        const by = event.data.by
 
-          // A local removal in the target is not a cross-session withdrawal, so nothing is stamped.
-          if (!by) return
-          const target = event.data.sessionID
-          const key = `${server}|${target}|${by}`
-          const batch = voidBatches.get(key)
-          const count = (batch?.count ?? 0) + 1
-          if (batch) clearTimeout(batch.timer)
-          const timer = setTimeout(() => voidBatches.delete(key), 1500)
-          voidBatches.set(key, {
-            count,
-            timer,
-          })
-          requestAnimationFrame(() => requestAnimationFrame(() => playUndoDrop(server, target, by, count)))
+        // A local removal in the target is not a cross-session withdrawal, so nothing is stamped.
+        if (!by) return
+        const target = event.data.sessionID
+        const key = `${server}|${target}|${by}`
+        const batch = batches.get(key)
+        const count = (batch?.count ?? 0) + 1
+        if (batch) clearTimeout(batch.timer)
+        const timer = setTimeout(() => batches.delete(key), 1500)
+        batches.set(key, {
+          count,
+          timer,
         })
-      }, [])
+        requestAnimationFrame(() => requestAnimationFrame(() => playUndoDrop(server, target, by, count)))
+      })]
+    })
+    return () => {
+      cleanups.forEach((cleanup) => cleanup())
+      for (const batch of batches.values()) clearTimeout(batch.timer)
+      batches.clear()
     }
   }, [])
-  const [order, setOrder] = persisted(Persist.global("replica.sidebar.sessions"), SidebarSessionOrder, {
+  const [order, setOrder] = usePersisted(Persist.global("replica.sidebar.sessions"), SidebarSessionOrder, {
     recent: [],
     projects: [],
   })

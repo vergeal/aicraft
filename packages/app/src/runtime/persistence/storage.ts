@@ -1,4 +1,5 @@
 /** @jsxImportSource react */
+import { useRef } from "react"
 import { Platform, usePlatform } from "@/runtime/platform/platform"
 import { checksum } from "@aicraft/util/encode"
 import { createStore, type Store } from "@aicraft/ui/state"
@@ -563,11 +564,13 @@ export function removePersisted(
  * - `init` is the storage read a caller can await for a synchronous view;
  * - `ready` turns true once the stored value is applied.
  *
- * React note: this function creates its store when it is called, so a caller
- * outside a component owns a store for the process, and a call site inside a
- * provider body creates one per render. The store is external, so changing it
- * never re-renders on its own; closing that gap needs every reader to subscribe
- * and is tracked as the migration's open data-layer question.
+ * React note: calling this creates a store, starts its storage read, and opens
+ * its channel, so it must run once per owner rather than once per render. Call
+ * it from a component and the hook below binds that store to the component's
+ * lifetime; call it from module scope and the store belongs to the process.
+ *
+ * A caller that must re-render when the value changes subscribes with
+ * `useStore(store, selector)`; the live view alone never re-renders.
  */
 export function persisted<S extends Schema.ConstraintCodec<object, unknown>>(
   target: string | PersistTarget,
@@ -576,6 +579,41 @@ export function persisted<S extends Schema.ConstraintCodec<object, unknown>>(
   platformOverride?: Platform,
 ): PersistedWithReady<S["Type"]> {
   const platform = platformOverride ?? usePlatform()
+  return createPersisted(target, schema, initial, platform)
+}
+
+/**
+ * `persisted()` for a component body, created once for that component.
+ *
+ * The store, its storage read and its channel outlive a render, and Solid's
+ * component body ran once where React's runs on every render. Without this,
+ * a provider body re-read storage and replaced its store each time, which
+ * dropped the writes made between renders.
+ */
+export function usePersisted<S extends Schema.ConstraintCodec<object, unknown>>(
+  target: string | PersistTarget,
+  schema: S | Persistence.Migrated<S>,
+  initial: NoInfer<S["Type"]>,
+  platformOverride?: Platform,
+): PersistedWithReady<S["Type"]> {
+  const platform = platformOverride ?? usePlatform()
+  const owned = useRef<PersistedWithReady<S["Type"]> | undefined>(undefined)
+  if (!owned.current) owned.current = createPersisted(target, schema, initial, platform)
+  return owned.current
+}
+
+/**
+ * A `persisted()` store for an owner that is not a component: a cache keyed by a tab, a draft opened by a command.
+ *
+ * Pair with `usePersisted` only where the owner is a component's lifetime; both create the store once, and the caller
+ * decides which one owns it.
+ */
+export function createPersisted<S extends Schema.ConstraintCodec<object, unknown>>(
+  target: string | PersistTarget,
+  schema: S | Persistence.Migrated<S>,
+  initial: NoInfer<S["Type"]>,
+  platform: Platform,
+): PersistedWithReady<S["Type"]> {
   const config = resolveTarget(
     Predicate.isString(target)
       ? {

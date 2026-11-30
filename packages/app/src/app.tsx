@@ -5,6 +5,7 @@ import { DialogProvider } from "@aicraft/ui/context/dialog"
 import { FileComponentProvider } from "@aicraft/ui/context/file"
 import { Font } from "@aicraft/ui/font"
 import { ThemeProvider } from "@aicraft/ui/theme/context"
+import * as TooltipPrimitive from "@radix-ui/react-tooltip"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { Component as ReactComponent, useEffect, createElement, type ComponentType as ReactComponentType, type ReactNode } from "react"
 import { ParentProps } from "@aicraft/ui/react"
@@ -80,7 +81,9 @@ export function AppBaseProviders(
   return (
     <>
       <Font />
-      <ThemeProvider onThemeApplied={(mode, scheme) => props.onThemeApplied?.(mode, scheme)}>
+      {/* Radix's tooltip needs a provider above every trigger; the Solid build got that from Kobalte for free. */}
+      <TooltipPrimitive.Provider delayDuration={400}>
+        <ThemeProvider onThemeApplied={(mode, scheme) => props.onThemeApplied?.(mode, scheme)}>
         <LanguageProvider locale={props.locale} onNativeTranslations={props.onNativeTranslations}>
           <UiI18nBridge>
             <ErrorBoundary fallback={(error) => <ErrorPage error={error as never} />}>
@@ -94,7 +97,8 @@ export function AppBaseProviders(
             </ErrorBoundary>
           </UiI18nBridge>
         </LanguageProvider>
-      </ThemeProvider>
+        </ThemeProvider>
+      </TooltipPrimitive.Provider>
     </>
   )
 }
@@ -105,35 +109,42 @@ export function AppInterface(props: {
   /** Swapped for a `MemoryRouter` in stories and tests. */
   router?: ReactComponentType<{ children?: ReactNode }>
 }) {
-  // The visual layout lives in the router root so it remains mounted across
-  // route changes. Draft and session routes override only their server-bound data
-  // providers beneath it.
-  const Root = (rootProps: ParentProps) => (
-    <TabsProvider>
-      <GlobalProvider>
-        <BodyTypography />
-        <CommandProvider>
-          <DesktopCommands />
-          <VoiceProvider>
-            {props.children}
-            {rootProps.children}
-            <VoiceOverlay />
-          </VoiceProvider>
-        </CommandProvider>
-      </GlobalProvider>
-    </TabsProvider>
-  )
   return (
     <ServersProvider canonicalLocalServer={props.canonicalLocalServer} servers={props.servers}>
       <SettingsProvider>
         {createElement(
           props.router ?? BrowserRouter,
           null,
-          <Root>
+          <ShellLayout app={props.children}>
             <AppRoutes />
-          </Root>,
+          </ShellLayout>,
         )}
       </SettingsProvider>
     </ServersProvider>
+  )
+}
+
+/**
+ * The visual layout, above the router's routes so it stays mounted across route changes. Draft and session routes
+ * override only their server-bound data providers beneath it.
+ *
+ * Module scope, not a component declared in a body: a nested declaration gets a new identity on every render, which
+ * remounted the whole route tree and dropped what it held.
+ */
+function ShellLayout(props: ParentProps<{ app?: ReactNode }>) {
+  return (
+    <TabsProvider>
+      <GlobalProvider>
+        <BodyTypography />
+        <CommandProvider>
+          <DesktopCommands />
+          <VoiceProvider>
+            {props.app}
+            {props.children}
+            <VoiceOverlay />
+          </VoiceProvider>
+        </CommandProvider>
+      </GlobalProvider>
+    </TabsProvider>
   )
 }

@@ -2,10 +2,10 @@
 import type { SessionInfo, SessionMessageUser } from "@aicraft/client/promise";
 import type { ComposerSelection } from "@/composer/adapter";
 import { createSimpleContext } from "@aicraft/ui/context";
-import { Persist, persisted, removePersisted, draftPersistedKeys } from "@/runtime/persistence/storage";
+import { Persist, usePersisted, removePersisted, draftPersistedKeys } from "@/runtime/persistence/storage";
 import { ServerConnection, useServers } from "@/runtime/server/registry";
 import { usePluginServers } from "@/runtime/plugin/servers";
-import { startTransition, useEffect, useState } from "react";
+import { startTransition, useEffect, useRef, useState } from "react";
 import { Accessor } from "@aicraft/ui/react";
 import { produce } from "immer"
 import { mutate } from "@aicraft/ui/state"
@@ -69,17 +69,21 @@ export const {
     const servers = useServers();
     const pluginServers = usePluginServers();
     const platform = usePlatform();
-    const [store, setStore, _, ready] = persisted(Persist.window("tabs"), TabStorage.Tabs, []);
-    const [recent, setRecent,, recentReady] = persisted(Persist.window("tabs.recent"), TabStorage.Recent, {
+    const [store, setStore, _, ready] = usePersisted(Persist.window("tabs"), TabStorage.Tabs, []);
+    const [recent, setRecent,, recentReady] = usePersisted(Persist.window("tabs.recent"), TabStorage.Recent, {
       key: undefined
     });
-    const [info, setInfo,, infoReady] = persisted(Persist.window("tabs.info"), TabStorage.Infos, {});
-    const [regions, setRegions,, regionsReady] = persisted(Persist.window("tabs.panes"), TabStorage.Regions, {});
-    const [closed, setClosed,, closedReady] = persisted(Persist.window("tabs.closed"), TabStorage.Closed, []);
+    const [info, setInfo,, infoReady] = usePersisted(Persist.window("tabs.info"), TabStorage.Infos, {});
+    const [regions, setRegions,, regionsReady] = usePersisted(Persist.window("tabs.panes"), TabStorage.Regions, {});
+    const [closed, setClosed,, closedReady] = usePersisted(Persist.window("tabs.closed"), TabStorage.Closed, []);
     const [promotion, setPromotion] = useState(INITIAL_TAB_PROMOTION_STATE);
     const navigate = useNavigate();
     const location = useLocation();
-    const memory = createTabMemory();
+    // Composer state per tab lives here for the window's lifetime; rebuilding it dropped every draft's editor state
+    // and detached the unmount disposal from the memory that actually holds it.
+    const memoryRef = useRef<ReturnType<typeof createTabMemory> | undefined>(undefined);
+    if (!memoryRef.current) memoryRef.current = createTabMemory();
+    const memory = memoryRef.current;
     const currentRoute = useCurrentRoute();
 
     // Only the newest write made before the persisted value loads applies once it does.
@@ -378,8 +382,11 @@ export const {
           ...draft
         };
         memory.ensure(tabKey(tab), "prompt", () => createDraftComposerState(draftID, {
-          prompt,
-          model
+          initial: {
+            prompt,
+            model
+          },
+          platform
         }));
         await startTransition(() => {
           preview.clear();

@@ -1,8 +1,9 @@
 /** @jsxImportSource react */
 import { abort } from "@aicraft/util/abort"
-import { JSX, createContext, useContext, useEffect, useMemo, useState } from "react"
+import { JSX, createContext, useContext, useEffect, useRef, useState } from "react"
 import { Accessor, ParentProps } from "@aicraft/ui/react"
-import { createStore } from "@aicraft/ui/state"
+import { createStore, type Store } from "@aicraft/ui/state"
+import { useStore } from "@aicraft/ui/state/react"
 import { createSetStore as nativeSetStore } from "@/runtime/persistence/set-store"
 import { liveStore } from "@/runtime/persistence/live-store"
 import { ErrorBoundary } from "@aicraft/ui/react"
@@ -55,6 +56,7 @@ import {
   transitionPluginHost,
   type PluginHostEffect,
   type PluginHostEvent,
+  type PluginSetup,
 } from "./instance-machine"
 import { createStartupGate } from "./startup"
 import { createSessionStore, whenLoaded } from "./stores"
@@ -86,6 +88,13 @@ type InstanceContext = SetupContext<Entry> & BuiltinContext
  * context from here, since a component outside the plugin's tree cannot reach
  * the provider.
  */
+/** One instance whose setup waits to run, announced by the machine and run by `PluginSetupHost`. */
+type PendingSetup = {
+  readonly id: string
+  readonly attempt: number
+  readonly setup: PluginSetup
+  readonly instance: Instance
+}
 type InstanceScope = {
   context: Context
   dispose: () => void
@@ -162,6 +171,18 @@ export function usePluginHost() {
   if (!host) throw new Error("Plugin host is unavailable")
   return host
 }
+/**
+ * A registry's contributions, re-read whenever one joins or leaves.
+ *
+ * `host.items` reads the store at the moment it is called and subscribes to nothing, which is right for module-level
+ * code and wrong for a component that renders what it returns. This is the same read through a subscription, so it has
+ * to be a hook at the call site rather than a method on `host`.
+ */
+export function usePluginItems<T>(registry: Registry<T>) {
+  const host = usePluginHost()
+  useStore(host.stateStore, (current) => current.entries[registry.id])
+  return host.items(registry)
+}
 type HostInput = {
   definitions: Accessor<readonly Entry[]>
   /** The plugins that stay off. Omitted with a bridge, whose plugin manager holds the user's settings. */
@@ -197,41 +218,68 @@ type HostInput = {
 }
 export function PluginHostProvider(props: ParentProps<HostInput>) {
   const host = createHost(props)
-  return <HostContext.Provider value={host}>{props.children}</HostContext.Provider>
+  return (
+    <HostContext.Provider value={host}>
+      {host.setupHosts().map((pending) => (
+        <PluginContext.Provider key={`${pending.id}/${pending.attempt}`} value={pending.instance.context}>
+          <PluginSetupHost pending={pending} settle={host.settleSetup} />
+        </PluginContext.Provider>
+      ))}
+      {props.children}
+    </HostContext.Provider>
+  )
 }
 function createHost(input: HostInput) {
   const language = useLanguage()
-  const provided = new Map<
-    string,
-    {
-      live: Live<unknown> & {
-        readonly status: "active"
-      }
+  // Everything below that outlives a render lives in one container: Solid's component body ran once, so these were
+  // module-lifetime values by accident; React runs it on every render, which would empty the contribution table on
+  // each one. The machine's state stays in `useState` because a transition must re-render its readers.
+  const owned = useRef<{
+    provided: Map<string, { live: Live<unknown> & { readonly status: "active" } }>
+    generations: Map<string, number>
+    stateStore: Store<HostState>
+    state: HostState & Store<HostState>
+    setState: ReturnType<typeof nativeSetStore<HostState>>
+    queue: PluginHostEvent<Instance>[]
+    timers: Map<string, ReturnType<typeof setTimeout>>
+    sequence: { value: number }
+    providers: Map<string, string | undefined>
+    caches: Map<string, Map<string, Item<unknown>>>
+    instances: Map<string, Instance>
+  } | undefined>(undefined)
+  if (!owned.current) {
+    const stateStore = createStore<HostState>({
+      entries: {},
+      contracts: {},
+    })
+    owned.current = {
+      provided: new Map(),
+      generations: new Map(),
+      stateStore,
+      state: liveStore(stateStore),
+      setState: nativeSetStore(stateStore),
+      queue: [],
+      timers: new Map(),
+      sequence: {
+        value: 0,
+      },
+      providers: new Map(),
+      caches: new Map(),
+      instances: new Map(),
     }
-  >()
-  const generations = new Map<string, number>()
-
-  // Entries are indexed by registry and contracts versioned by token, so a change wakes only its own readers.
-  const stateStore = createStore<HostState>({
-    entries: {},
-    contracts: {},
-  })
-  const state = liveStore(stateStore)
-  const setState = nativeSetStore(stateStore)
+  }
+  const resources = owned.current
+  const { provided, generations, state, setState, queue, timers, sequence, providers } = resources
 
   // Instances and definitions are plain values, not store proxies, so the state machine
   // reads them by identity. A transition replaces the state whole.
   const [machine, setMachine] = useState(() => createPluginHostState<Instance>())
-  // Events a transition's own effects raise (an instance created, a setup that reloads) wait behind those effects.
-  const queue: PluginHostEvent<Instance>[] = []
-  // Each loading plugin's activation timer.
-  const timers = new Map<string, ReturnType<typeof setTimeout>>()
-  const sequence = {
-    value: 0,
-  }
+  const machineRef = useRef(machine)
+  machineRef.current = machine
+  // The instances whose setup is waiting to run in a component. A setup is a plugin's component body and needs a real
+  // render context, so the machine hands it here instead of calling it during a transition.
+  const [starting, setStarting] = useState<readonly PendingSetup[]>([])
 
-  // The plugin that provides a token: the one whose id the token's id is, or prefixes.
-  const providers = new Map<string, string | undefined>()
   const all = input.definitions
 
   // The definitions the host starts with (the built-ins) hold the gate; plugins that join later never do.
@@ -286,7 +334,7 @@ function createHost(input: HostInput) {
   // Reuses each item object while its value is unchanged so keyed renders do not remount.
   // The cache lives per registry for the host's lifetime; each read walks the current
   // entries, so a contribution that joins or leaves shows up on the next render.
-  const caches = new Map<string, Map<string, Item<unknown>>>()
+  const caches = resources.caches
   const items = <T,>(registry: Registry<T>) => {
     const id = registry.id
     const cache = caches.get(id) ?? new Map<string, Item<unknown>>()
@@ -468,12 +516,15 @@ function createHost(input: HostInput) {
   } satisfies { readonly [K in keyof HostApis]: HostApiFactory<HostApis[K]> }
   const dispatch = (event: PluginHostEvent<Instance>) => {
     queue.push(event)
-    if (queue.length === 1) drain
+    if (queue.length === 1) drain()
   }
   const drain = () => {
     const event = queue[0]
     if (!event) return
-    const next = transitionPluginHost(machine, event)
+    // The newest machine, not the one this render closed over: effects resolve after the render that started
+    // them, and a stale state would drop everything that arrived in between.
+    const next = transitionPluginHost(machineRef.current, event)
+    machineRef.current = next.state
 
     // A reader of the state or an effect that throws must not stop the queue or skip the other effects. Promise.try
     // runs each synchronously and keeps its throw to itself.
@@ -608,7 +659,10 @@ function createHost(input: HostInput) {
     console.error(`[plugin] ${effect.id}`, effect.cause)
   }
 
-  // Setup runs synchronously inside the plugin root so its effects and memos are owned.
+  // Setup is a plugin's own component body, so it runs while a component renders: plugins call `useEffect`,
+  // `useState` and the SDK's `createKeyed`/`createLatest` in it, and React rejects those anywhere else. The machine
+  // only announces that the instance is ready, and `PluginSetupHost` below renders the setup inside the plugin's
+  // tree and reports back through `started` or `failed`.
   const start = (
     effect: Extract<
       PluginHostEffect<Instance>,
@@ -616,44 +670,25 @@ function createHost(input: HostInput) {
         type: "start"
       }
     >,
-  ) => {
-    const failed = (cause: unknown) =>
-      dispatch({
-        type: "failed",
+  ) =>
+    setStarting((current) => [
+      ...current,
+      {
         id: effect.id,
         attempt: effect.attempt,
-        cause,
-      })
-    const sync = {
-      running: true,
-    }
-    // SAFETY: the host context implements the parameter of every `Setup<D>` of this definition.
-    const setup = effect.setup as (ctx: InstanceContext) => Cleanup | void
+        setup: effect.setup,
+        instance: effect.instance,
+      },
+    ])
 
-    // Errors from the plugin's own setup fail the plugin and nothing else. One raised
-    // during setup fails it before it starts; setup is synchronous by contract, so a
-    // returned promise is invalid rather than awaited.
-    try {
-      const returned = setup(effect.instance.context)
-
-      // A returned cleanup runs when the plugin goes away, as server and TUI plugins' do.
-      if (Predicate.isFunction(returned)) effect.instance.own(returned)
-      else if (Predicate.isPromiseLike(returned)) {
-        // Do not await invalid setup, but consume its eventual rejection after the instance is aborted.
-        void Promise.resolve(returned).catch((cause: unknown) => console.error(`[plugin] ${effect.id}`, cause))
-        throw new Error("Window setup must be synchronous. Start async work with createKeyed or createLatest.")
-      }
-    } catch (cause) {
-      if (sync.running) failed(cause)
-      else queueMicrotask(() => failed(cause))
-    }
-    sync.running = false
-    // A failure setup raised is queued ahead of this, so the machine ignores it.
-    dispatch({
-      type: "started",
-      id: effect.id,
-      attempt: effect.attempt,
-    })
+  /** Runs one announced setup on mount, in the plugin's tree, and reports its outcome. */
+  const settleSetup = (pending: PendingSetup, cause: unknown) => {
+    setStarting((current) => current.filter((item) => !(item.id === pending.id && item.attempt === pending.attempt)))
+    dispatch(
+      cause === undefined
+        ? { type: "started", id: pending.id, attempt: pending.attempt }
+        : { type: "failed", id: pending.id, attempt: pending.attempt, cause },
+    )
   }
   const createInstance = (definition: Entry, dispose: () => void, root: InstanceScope, initial: Messages): Instance => {
     const plugin = definition.id
@@ -983,13 +1018,14 @@ function createHost(input: HostInput) {
       cause,
     })
 
-  // Reconciles before the render's effects read the machine, so a status change publishes ahead of them.
-  // `definitions` is read at that moment rather than listed as a dependency: the host receives it as a getter
-  // whose identity never changes, so comparing it would miss a list the app replaced. `disabled` is a fresh set
-  // each render, which is what runs this every time; `reconcile` compares first and returns the same state when
-  // nothing changed, so a repeated pass costs one walk and re-renders nothing.
+  // Reconciles as an effect, never during render: a transition ends in `setMachine`, and updating state while a
+  // component renders is what "Too many re-renders" reports. `definitions` is read at that moment rather than listed
+  // as a dependency, because the host receives it as a getter whose identity never changes and comparing it would
+  // miss a list the app replaced. `disabled` is a fresh set each render, which is what runs this every time;
+  // `reconcile` compares first and returns the same state when nothing changed, so a repeated pass costs one walk and
+  // re-renders nothing.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useMemo(() => {
+  useEffect(() => {
     dispatch({
       type: "reconcile",
       definitions: all(),
@@ -1000,6 +1036,7 @@ function createHost(input: HostInput) {
   // Tells the startup gate as each plugin it waits for settles.
   useEffect(() => {
     const gate = startup.state
+    console.log("[debug] gate", JSON.stringify({ status: gate.status, pending: "pending" in gate ? gate.pending : null, inventory: "inventory" in gate ? gate.inventory : null }), "statuses:", JSON.stringify(all().map((d) => [d.id, selectPluginStatus(machineRef.current, d.id), selectPluginSettled(machineRef.current, d.id)])))
     if (gate.status !== "activating") return
     const current = machine
     gate.pending.forEach((id) => {
@@ -1018,6 +1055,20 @@ function createHost(input: HostInput) {
   }, [])
   return {
     state,
+    /**
+     * The store behind `state`: the entries and contracts readers subscribe to.
+     *
+     * `state` reads live but never subscribes, which is right for a caller reading at a moment in time. A component
+     * that renders what it reads subscribes with `useStore(host.stateStore, …)` through `usePluginItems` below.
+     */
+    stateStore: resources.stateStore,
+    /**
+     * The setups waiting to run. `PluginHostProvider` renders each one so its hooks belong to a component; the host
+     * only announces an instance here.
+     */
+    setupHosts: () => starting,
+    /** Reports a setup that ran, so the machine moves the instance on. */
+    settleSetup,
     // Derived during render, not memoized: the startup gate resolves after the first render, and a value frozen at
     // the enclosure would leave the interface waiting on a gate that already opened.
     /** The app interface renders. Once open it stays open, so enabling or reloading a plugin never unmounts it. */
@@ -1052,6 +1103,48 @@ function createHost(input: HostInput) {
         next,
       }),
   }
+}
+
+/**
+ * Runs one plugin's setup, which is that plugin's component body.
+ *
+ * A setup calls `useEffect`, `useState` and the SDK's own hooks (`createKeyed`, `createLatest`), so it is only valid
+ * inside a render. Rendering it as a component, rather than calling it from the host's state machine, is what makes
+ * those hooks legal. Module scope, not a declaration in `createHost`: a nested declaration gets a new identity on every
+ * render, which would tear the setup down and run it again.
+ */
+function PluginSetupHost(props: { pending: PendingSetup; settle: (pending: PendingSetup, cause: unknown) => void }) {
+  const { pending, settle } = props
+  const { id, attempt, setup, instance } = pending
+  // Setup is a plugin's own component body: it calls `useEffect`, `useState` and the SDK's `createKeyed`/`createLatest`,
+  // so it only legal in a render. The ref keeps it to one run across React's re-invocations of this component.
+  const began = useRef(false)
+  const failure = useRef<unknown>(undefined)
+  if (!began.current) {
+    began.current = true
+    try {
+      // SAFETY: the host context implements the parameter of every `Setup<D>` of this definition.
+      const returned = (setup as (ctx: InstanceContext) => Cleanup | void)(instance.context)
+
+      // A returned cleanup runs when the plugin goes away, as server and TUI plugins' do.
+      if (Predicate.isFunction(returned)) instance.own(returned)
+      else if (Predicate.isPromiseLike(returned)) {
+        // Do not await invalid setup, but consume its eventual rejection after the instance is aborted.
+        void Promise.resolve(returned).catch((cause: unknown) => console.error(`[plugin] ${id}`, cause))
+        failure.current = new Error("Window setup must be synchronous. Start async work with createKeyed or createLatest.")
+      }
+    } catch (cause) {
+      failure.current = cause
+    }
+  }
+  // Reported after the render commits: settling dispatches into the host, and writing to another component's state
+  // while this one renders is what React rejects.
+  useEffect(() => {
+    settle(pending, failure.current)
+    // One announcement per instance attempt.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, attempt])
+  return null
 }
 
 /** The window's declared stores. */

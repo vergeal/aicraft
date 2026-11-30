@@ -1,12 +1,11 @@
 /** @jsxImportSource react */
 import type { AicraftEvent } from "@aicraft/client/promise"
 import { createClientConnection, type ClientConnectionStatus } from "@aicraft/client/solid"
-import { useEffect } from "react"
 import { Accessor } from "@aicraft/ui/react"
+import type { Platform } from "@/runtime/platform/platform"
 import { createApiForServer, type ServerApi } from "@/runtime/server/api"
 import { createMediaCache, type MediaCache } from "@/runtime/server/media"
-import { setMediaBlobLoader } from "@/runtime/persistence/drafts"
-import { usePlatform } from "@/runtime/platform/platform"
+import { getMediaBlobLoader, setMediaBlobLoader } from "@/runtime/persistence/drafts"
 import { ServerConnection } from "./registry"
 import { createRefCountMap } from "@/runtime/server/refcount"
 import { createRequestQueue } from "@/runtime/server/request-queue"
@@ -51,13 +50,14 @@ export function createAicraftEventSource() {
     ...stream(),
     location: (directory) => stream(directory),
   }
-  useEffect(() => {
-    return () => emitter.clear()
-  }, [])
   return {
     event,
     publish(event: AicraftEvent) {
       emitter.emit(event.type, event)
+    },
+    /** Drops every subscription. The owning controller runs this when it releases its server. */
+    dispose() {
+      emitter.clear()
     },
   }
 }
@@ -76,6 +76,10 @@ type ServerSDKBase = {
     error: Accessor<string | undefined>
   }
   event: AicraftEventSource
+  /** Follows a listed connection that changed without replacing this controller. */
+  update(server: ServerConnection.Any): void
+  /** Releases everything this controller opened. */
+  dispose(): void
 }
 
 // Where a plugin server's transport points until the plugin reports the server ready; it never answers. The server has
@@ -83,26 +87,29 @@ type ServerSDKBase = {
 const unready = {
   url: "http://127.0.0.1:0",
 }
-function createServerSdkContextBase(server: ServerConnection.Any, scope: ServerScope): ServerSDKBase {
-  const platform = usePlatform()
+function createServerSdkContextBase(
+  server: ServerConnection.Any,
+  scope: ServerScope,
+  platform: Platform,
+): ServerSDKBase {
   const transport = createServerTransport({
     http: ServerConnection.http(server) ?? unready,
     fetch: platform.fetch,
   })
   const media = createMediaCache(() => transport.api)
   const serverKey = ServerConnection.key(server)
-  setMediaBlobLoader(serverKey, (uri) => media.load(uri))
-  useEffect(() => {
-    return () => {
-      setMediaBlobLoader(serverKey, undefined)
-      media.dispose()
-    }
-  }, [])
+  const loader = (uri: string) => media.load(uri)
+  setMediaBlobLoader(serverKey, loader)
   const events = createAicraftEventSource()
-  const reconnect = resolveEndpoint(server)
+  // The listed connection this controller follows. A plugin server's endpoint and readiness change
+  // without replacing the controller, so the current connection is read from here rather than
+  // captured.
+  let current = server
+  let disposed = false
   // Read only by `dispatchEndpoint`, the transport's only writer.
   let endpoint = createEndpointSyncState(transport.http)
   function dispatchEndpoint(event: EndpointSyncEvent) {
+    if (disposed) return
     const result = transitionEndpointSync(endpoint, event)
     endpoint = result.state
     result.effects.forEach((effect) => {
@@ -113,30 +120,32 @@ function createServerSdkContextBase(server: ServerConnection.Any, scope: ServerS
   const connection = createClientConnection(transport.api, {
     // Returns the transport's client rather than the resolved one: when the plugin reported a newer endpoint while
     // this resolution ran, the stream connects to that one.
-    reconnect: reconnect
-      ? async (signal) => {
+    reconnect: (signal) => {
+      const reconnect = resolveEndpoint(current)
+      if (!reconnect) return Promise.resolve(transport.api)
+      return (async () => {
+        dispatchEndpoint({
+          type: "resolve.started",
+        })
+        if (endpoint.type !== "resolving") return transport.api
+        const attempt = endpoint.attempt
+        const resolution = reconnect(signal)
+        void resolution.catch(() =>
           dispatchEndpoint({
-            type: "resolve.started",
+            type: "resolve.failed",
+            attempt,
+          }),
+        )
+        return resolution.then((http) => {
+          dispatchEndpoint({
+            type: "resolve.succeeded",
+            attempt,
+            http,
           })
-          if (endpoint.type !== "resolving") return transport.api
-          const attempt = endpoint.attempt
-          const resolution = reconnect(signal)
-          void resolution.catch(() =>
-            dispatchEndpoint({
-              type: "resolve.failed",
-              attempt,
-            }),
-          )
-          return resolution.then((http) => {
-            dispatchEndpoint({
-              type: "resolve.succeeded",
-              attempt,
-              http,
-            })
-            return transport.api
-          })
-        }
-      : undefined,
+          return transport.api
+        })
+      })()
+    },
     flushInterval: 16,
     pageLifecycle: true,
     onEvent(event) {
@@ -145,7 +154,7 @@ function createServerSdkContextBase(server: ServerConnection.Any, scope: ServerS
     log: {
       info(message, data) {
         if (message !== "event stream disconnected") return
-        const managed = server.type === "plugin" ? server.managed : !!reconnect
+        const managed = current.type === "plugin" ? current.managed : !!resolveEndpoint(current)
         console.info("[global-sdk] event stream disconnected", {
           url: transport.url,
           managed,
@@ -154,29 +163,10 @@ function createServerSdkContextBase(server: ServerConnection.Any, scope: ServerS
       },
     },
   })
-
-  // The plugin, or the desktop after another window's reconnect, reports a new endpoint: requests use it at once, and
-  // a connected stream moves to it now. An endpoint the stream's own reconnect already moved to needs neither.
-  if (server.type === "plugin" || server.type === "sidecar") {
-    const http = ServerConnection.http(server)
-    const endpoint = http && `${http.url}\0${http.password ?? ""}`
-    useEffect(() => {
-      // A plugin server that stops being ready keeps its last endpoint until the plugin reports it ready again.
-      if (http)
-        dispatchEndpoint({
-          type: "endpoint.reported",
-          http,
-        })
-    }, [endpoint])
-  }
-  useEffect(() => {
-    return () =>
-      dispatchEndpoint({
-        type: "disposed",
-      })
-  }, [])
   return {
-    server,
+    get server() {
+      return current
+    },
     scope,
     get url() {
       return transport.url
@@ -190,6 +180,32 @@ function createServerSdkContextBase(server: ServerConnection.Any, scope: ServerS
     media,
     connection,
     event: events.event,
+    /**
+     * Follows a listed connection that changed without replacing this controller: a plugin server that
+     * became ready, moved its endpoint, or went back to a staged status.
+     */
+    update(next: ServerConnection.Any) {
+      current = next
+      // A plugin server that stops being ready keeps its last endpoint until the plugin reports it ready again.
+      const http = ServerConnection.http(next)
+      if (http)
+        dispatchEndpoint({
+          type: "endpoint.reported",
+          http,
+        })
+    },
+    /** Releases everything this controller opened. */
+    dispose() {
+      disposed = true
+      dispatchEndpoint({
+        type: "disposed",
+      })
+      // Another controller for the same server may have taken over the loader between this one's registration and its
+      // release; clearing unconditionally would leave it without a loader.
+      if (getMediaBlobLoader(serverKey) === loader) setMediaBlobLoader(serverKey, undefined)
+      media.dispose()
+      events.dispose()
+    },
   }
 }
 
@@ -273,8 +289,8 @@ export function createServerTransport(input: {
 export type ServerSDK = ServerSDKBase & {
   ensureDirSdkContext: (directory: string) => ReturnType<typeof createDirSdkContext>
 }
-export function createServerSdkContext(server: ServerConnection.Any, scope: ServerScope): ServerSDK {
-  const sdk = createServerSdkContextBase(server, scope)
+export function createServerSdkContext(server: ServerConnection.Any, scope: ServerScope, platform: Platform): ServerSDK {
+  const sdk = createServerSdkContextBase(server, scope, platform)
   return Object.assign(sdk, {
     ensureDirSdkContext: createRefCountMap((dir) => createDirSdkContext(dir, sdk)),
   })

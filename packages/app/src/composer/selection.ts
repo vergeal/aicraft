@@ -152,7 +152,8 @@ export function createComposerModelSelection(input: {
     prompt.model.set(remembered[agentName] ? { ...remembered[agentName] } : undefined)
   }, [agentName, prompt])
   const providers = useProviders(() => sdk().directory)
-  const connected = useMemo(() => new Set(providers.connected().map((item) => item.id)), [])
+  // Derived every render: a frozen set stayed empty until the provider list landed, and every model read as unknown.
+  const connected = new Set(providers.connected().map((item) => item.id))
 
   // A model the catalog knows about, whether or not its provider is currently connected. The connected set only
   // decides the implicit fallbacks: a model the user picked stays picked, so a transient provider listing never

@@ -2,6 +2,7 @@
 import { clsx } from "clsx"
 import { useEffect, useRef } from "react"
 import { createStore } from "@aicraft/ui/state"
+import { useStoreOnce } from "@aicraft/ui/state/react"
 import { liveStore } from "@/runtime/persistence/live-store"
 import { createSetStore } from "@/runtime/persistence/set-store"
 import { Icon } from "@aicraft/ui/icon"
@@ -73,9 +74,11 @@ export function ReplicaTitleBar(props: { sidebarOpen: boolean; width: number; em
   // The conversation title is edited in place, the way session rows and tab titles do it: double-click opens
   // the editor, Enter or an outside click saves, Escape restores.
   const titleElement = useRef<HTMLSpanElement | null>(null)
-  const titleStateStore = createStore({
-    editing: false,
-  })
+  const titleStateStore = useStoreOnce(() =>
+    createStore({
+      editing: false,
+    }),
+  )
   const titleState = liveStore(titleStateStore)
   const setTitleState = createSetStore(titleStateStore)
   useEffect(() => {

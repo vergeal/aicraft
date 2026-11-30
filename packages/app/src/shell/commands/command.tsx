@@ -1,10 +1,11 @@
 /** @jsxImportSource react */
 import { createSimpleContext } from "@aicraft/ui/context";
 import { useDialog } from "@aicraft/ui/context/dialog";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { Accessor } from "@aicraft/ui/react";
 import { produce } from "immer"
 import { createStore } from "@aicraft/ui/state"
+import { useStore, useStoreOnce } from "@aicraft/ui/state/react"
 import { liveStore } from "@/runtime/persistence/live-store"
 import { createSetStore } from "@/runtime/persistence/set-store";
 import { Predicate, Schema } from "effect";
@@ -13,7 +14,7 @@ import { useLanguage } from "@/runtime/i18n/language";
 import { useSettings } from "@/settings/model";
 import { keybindRenames } from "@/settings/keybinds/migration";
 import en from "@/runtime/i18n/en";
-import { Persist, persisted } from "@/runtime/persistence/storage";
+import { Persist, usePersisted } from "@/runtime/persistence/storage";
 const IS_MAC = typeof navigator !== "undefined" && /(Mac|iPod|iPhone|iPad)/.test(navigator.platform);
 const PALETTE_ID = "command.palette";
 
@@ -283,31 +284,36 @@ export const {
     const dialog = useDialog();
     const settings = useSettings();
     const language = useLanguage();
-    const storeRef = createStore<{
+    // The registry outlives a render: providers register commands once on mount, so rebuilding it would drop every
+    // command on the next render.
+    const storeRef = useStoreOnce(() => createStore<{
       registrations: CommandRegistration[];
       suspendCount: number;
     }>({
       registrations: [],
       suspendCount: 0
-    });
+    }));
     const store = liveStore(storeRef);
     const setStore = createSetStore(storeRef);
-    const warnedDuplicates = new Set<string>();
-    const [catalog, setCatalog, _, catalogReady] = persisted(Persist.global("command.catalog.v1"), CommandCatalog, {});
+    // Each duplicate id warns once for the provider's lifetime, not once per render.
+    const warnedDuplicates = useRef(new Set<string>());
+    const registrations = useStore(storeRef, (state) => state.registrations);
+    const [catalog, setCatalog, _, catalogReady] = usePersisted(Persist.global("command.catalog.v1"), CommandCatalog, {});
     const bind = (id: string, def: KeybindConfig | undefined, follows?: string) => {
       const custom = settings.keybinds.get(actionId(id)) ?? (follows ? settings.keybinds.get(follows) : undefined);
       const config = custom ?? def;
       if (!config || config === "none") return;
       return config;
     };
+    // Derived from the subscribed registration list, so a command registered after the first render still lands.
     const registered = useMemo(() => {
       const seen = new Set<string>();
       const all: CommandOption[] = [];
-      for (const reg of activeCommandRegistrations(storeRef.getState().registrations)) {
+      for (const reg of activeCommandRegistrations(registrations)) {
         for (const opt of reg.options()) {
           if (seen.has(opt.id)) {
-            if (import.meta.env.DEV && !warnedDuplicates.has(opt.id)) {
-              warnedDuplicates.add(opt.id);
+            if (import.meta.env.DEV && !warnedDuplicates.current.has(opt.id)) {
+              warnedDuplicates.current.add(opt.id);
               console.warn(`[command] duplicate command id "${opt.id}" registered; keeping first entry`);
             }
             continue;
@@ -317,7 +323,7 @@ export const {
         }
       }
       return placeAfterSlash(all);
-    }, []);
+    }, [registrations]);
     useEffect(() => {
       if (!catalogReady()) return;
       (() => registered.forEach(opt => {

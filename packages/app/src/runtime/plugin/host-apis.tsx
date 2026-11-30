@@ -88,16 +88,24 @@ export function createHostApis() {
   const narrow = () => !desktop;
   const systemDark = useMediaQuery("(prefers-color-scheme: dark)");
   const [attached, setAttached] = useState<Attached | undefined>(undefined);
-  const removed = new Set<(value: {
-    server: string;
-    directory: string;
-  }) => void>();
-  const memory = new Map<string, ReturnType<Storage["memory"]>>();
-  const current = () => attached;
-  // Writes made while the app interface is not mounted, in call order.
-  const early: ((value: Attached) => void)[] = [];
+  // These containers outlive a render: registrations made by plugins, memory stores, and writes that wait for the
+  // app interface to mount. Solid ran this body once, so they were per-owner values; React runs it every render, and a
+  // fresh container each time lost every registration and every pending write.
+  // `located` is not in here: it is a hook of its own and has to be called in the hook position, not inside a lazy
+  // initializer.
+  const [owned] = useState(() => ({
+    removed: new Set<(value: {
+      server: string;
+      directory: string;
+    }) => void>(),
+    memory: new Map<string, ReturnType<Storage["memory"]>>(),
+    // Writes made while the app interface is not mounted, in call order.
+    early: [] as ((value: Attached) => void)[],
+  }));
+  const { removed, memory, early } = owned;
   // Removals of a session's store wait for its location, as layout writes do.
   const located = createLocatedWrites();
+  const current = () => attached;
 
   // Runs a write now when the interface is mounted and nothing waits before it; otherwise once it mounts.
   const write = (run: (value: Attached) => void) => {
@@ -470,13 +478,21 @@ export function createPluginAttachment(apis: HostApis) {
   // one screen is mounted at a time.
   const [screen, setScreen] = useState<SessionScreen | undefined>(undefined);
   const [routedView, setRoutedView] = useState<Accessor<MountedSession> | undefined>(undefined);
-  const refs = new Map<string, SessionRef>();
+  // Session refs and server refs are handles routes and plugin reads hold: rebuilding one per render replaced every
+  // session's identity and every server controller on every render.
+  const [owned] = useState(() => ({
+    sessionRefs: new Map<string, SessionRef>(),
+    serverRefs: new Map<string, ServerRef>(),
+    lastKeys: new Map<string, string>(),
+  }));
+  const refs = owned.sessionRefs;
+  const lastKeys = owned.lastKeys;
   const connection = (id: string) => global.servers.list().find(item => ServerConnection.key(item) === id);
   const servers = useServers();
 
   // One ref per server id. A restarted server (e.g. an updated WSL server) gets a new controller under the same id,
   // so the ref follows the live controller instead of the one it was created with.
-  const serverRefs = new Map<string, ServerRef>();
+  const serverRefs = owned.serverRefs;
   const server = (id: string): ServerRef | undefined => {
     if (!connection(id)) return;
     const existing = serverRefs.get(id);
@@ -598,7 +614,6 @@ export function createPluginAttachment(apis: HostApis) {
   // The strip is stored per directory, so a session that moves copies its strip to its new key: its tabs look the same
   // before and after the move. Synchronous, so no region renders the new key before the copy lands. A layout write
   // before desktop layout storage loads would stop it loading, so `lastKeys` keeps each session's first key until then.
-  const lastKeys = new Map<string, string>();
   useEffect(() => {
     const next = stateKeys;
     Array.from(lastKeys.keys()).forEach(key => {
@@ -664,17 +679,21 @@ export function createPluginAttachment(apis: HostApis) {
   // The narrow-screen view belongs to the routed, mounted session for one visit, and reads as the conversation once
   // another visit starts. A view selected for a session that is not routed (e.g. a file link that opens Files on
   // another session) belongs to the next visit, which the navigation that follows starts.
-  const mobileStore = createStore<{
-    session: string | undefined;
-    view: string;
-    visit: number;
-  }>({
-    session: undefined,
-    view: "session",
-    visit: 0
-  });
+  // The narrow-screen view is data-layer state read outside render (handlers and `selectMobile`), so it lives in a
+  // store created once per mount; a fresh one per render would have dropped every selection as soon as it was made.
+  const [mobileStore] = useState(() =>
+    createStore<{
+      session: string | undefined;
+      view: string;
+      visit: number;
+    }>({
+      session: undefined,
+      view: "session",
+      visit: 0
+    }),
+  );
   const mobile = mobileStore.getState()
-  const setMobile = createSetStore(mobileStore)
+  const setMobile = useMemo(() => createSetStore(mobileStore), [mobileStore])
   const mobileView = mobile.session === current?.key && mobile.visit === visit ? mobile.view : "session";
   const selectMobile = (session: SessionRef, view: string) => setMobile({
     session: session.key,

@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { snapshot, type Store } from "@aicraft/ui/state"
 import type { Prompt } from "@/composer/state"
-import { Persist, persisted } from "@/runtime/persistence/storage"
+import { Persist, usePersisted } from "@/runtime/persistence/storage"
 import {
   clonePromptHistoryComments,
   prependHistoryEntry,
@@ -42,14 +42,14 @@ function createComposerHistoryStore(
   }
 }
 export function createComposerHistory(scope: { directory: string; sessionID?: string }) {
-  const [normal, setNormal, normalInit] = persisted(
+  const [normal, setNormal, normalInit] = usePersisted(
     Persist.prompt(Persist.scoped(scope.directory, scope.sessionID, "prompt-history")),
     PromptHistoryState,
     {
       entries: [],
     },
   )
-  const [shell, setShell, shellInit] = persisted(
+  const [shell, setShell, shellInit] = usePersisted(
     Persist.prompt(Persist.scoped(scope.directory, scope.sessionID, "prompt-history-shell")),
     PromptHistoryState,
     {

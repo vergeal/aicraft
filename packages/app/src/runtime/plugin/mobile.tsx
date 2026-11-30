@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx";
-import { JSX, Suspense, lazy } from "react";
-import { createStore, mutate } from "@aicraft/ui/state";
+import { JSX, Suspense, lazy, useRef } from "react";
+import { createStore, mutate, type Store } from "@aicraft/ui/state";
 import { liveStore } from "@/runtime/persistence/live-store";
 import { Tabs } from "@aicraft/ui/tabs";
 import { Icon } from "@aicraft/ui/icon";
@@ -62,16 +62,17 @@ export function MobileViewTabs(props: {
   onSelect: (key: string) => void;
 }): JSX.Element {
   const language = useLanguage();
-  const storeRef = createStore<{
-    open: boolean;
-    loaded: boolean;
-    drawer: string | undefined;
-  }>({
-    open: false,
-    loaded: false,
-    drawer: undefined
-  });
-  const store = liveStore(storeRef);
+  // The drawer's open state belongs to the component, not to a render: a store rebuilt per render reset the drawer
+  // and its loaded flag every time the switcher rendered.
+  const storeRef = useRef<Store<{ open: boolean; loaded: boolean; drawer: string | undefined }> | undefined>(undefined)
+  if (!storeRef.current)
+    storeRef.current = createStore<{ open: boolean; loaded: boolean; drawer: string | undefined }>({
+      open: false,
+      loaded: false,
+      drawer: undefined
+    });
+  const created = storeRef.current
+  const store = liveStore(created);
   const drawer = store.drawer ? props.views.find(store.drawer) : undefined;
   const tabs = props.views.tabs;
   const tab =
@@ -97,7 +98,7 @@ export function MobileViewTabs(props: {
           trigger = element;
         }} className="min-w-0 flex-1" classes={{
           button: "w-full justify-center"
-        }} aria-haspopup="dialog" aria-expanded={store.open} onClick={() => mutate(storeRef, (d) => {
+        }} aria-haspopup="dialog" aria-expanded={store.open} onClick={() => mutate(created, (d) => {
           d.open = true;
           d.loaded = true;
           d.drawer = undefined;
@@ -107,7 +108,7 @@ export function MobileViewTabs(props: {
         </Tabs.List>
       </Tabs>
       {store.loaded && <Suspense>
-          <MobilePanelDrawer title={drawer?.mobile.title ?? language.t("common.moreOptions")} hideHeader open={store.open} onOpenChange={(open) => mutate(storeRef, (d) => {
+          <MobilePanelDrawer title={drawer?.mobile.title ?? language.t("common.moreOptions")} hideHeader open={store.open} onOpenChange={(open) => mutate(created, (d) => {
         d.open = open;
       })} returnFocus={() => trigger}>
             {drawer ? <MobilePanel entry={drawer} view={props.session} screen={props.screen} sidebar={props.sidebar} visible={store.open} open={() => props.region.openFor(drawer.plugin)} /> : <div data-slot="session-mobile-view-options" className="flex flex-col gap-0.5 rounded-[6px] bg-v2-background-bg-base p-0.5 shadow-[var(--v2-elevation-raised)] [[data-color-scheme=dark]_&]:bg-v2-background-bg-layer-01">

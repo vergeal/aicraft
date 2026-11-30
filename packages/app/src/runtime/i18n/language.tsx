@@ -3,7 +3,7 @@ import { JSX, useEffect, useState, ReactNode } from "react";
 import { Option, Schema, SchemaGetter } from "effect";
 import { createSimpleContext } from "@aicraft/ui/context";
 import { I18nProvider, type UiI18n, pluralCategory, resolveTemplate, type UiI18nPluralLookupKey, type UiI18nPluralKey, type UiPluralCategory } from "@aicraft/ui/context/i18n";
-import { Persist, persisted } from "@/runtime/persistence/storage";
+import { Persist, usePersisted } from "@/runtime/persistence/storage";
 import { Persistence } from "@/runtime/persistence/schema";
 import en from "@/runtime/i18n/en";
 import { dict } from "@aicraft/ui/i18n/en";
@@ -181,7 +181,7 @@ export const {
     onNativeTranslations?: (bundle: DesktopNativeBundle) => void;
   }) => {
     const initial = props.locale ?? readStoredLocale() ?? detectLocale();
-    const [store, setStore, _, ready] = persisted(Persist.global("language"), languageSchema, {
+    const [store, setStore, _, ready] = usePersisted(Persist.global("language"), languageSchema, {
       locale: initial
     });
     const locale = store.locale;

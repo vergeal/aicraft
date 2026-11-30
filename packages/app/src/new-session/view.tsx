@@ -22,7 +22,7 @@ import * as Popover from "@radix-ui/react-popover";
 import { useLanguage } from "@/runtime/i18n/language";
 import { useWorkspaceLocation } from "@/workspaces/location";
 import { useProviders } from "@/providers/catalog/providers";
-import { Persist, persisted } from "@/runtime/persistence/storage";
+import { Persist, usePersisted } from "@/runtime/persistence/storage";
 import { Persistence } from "@/runtime/persistence/schema";
 import type { NewSessionWorkspaceController } from "./workspace/controller";
 import { NewSessionBranch } from "./workspace/selector";
@@ -39,7 +39,7 @@ export function NewSessionView(props: {
   workspace: NewSessionWorkspaceController;
   location: NewSessionLocationPicker;
 }) {
-  const [onboarding, setOnboarding,, onboardingReady] = persisted(Persist.global("workspace-onboarding"), WorkspaceOnboardingSchema, {
+  const [onboarding, setOnboarding,, onboardingReady] = usePersisted(Persist.global("workspace-onboarding"), WorkspaceOnboardingSchema, {
     used: false
   });
   const language = useLanguage();
@@ -99,7 +99,7 @@ function NewSessionTips(props: {
   const dialog = useDialog();
   const sdk = useWorkspaceLocation();
   const providers = useProviders(() => sdk().directory);
-  const [providerState, setProviderState,, providerReady] = persisted(Persist.global("new-session.provider-tip"), ProviderTipSchema, {
+  const [providerState, setProviderState,, providerReady] = usePersisted(Persist.global("new-session.provider-tip"), ProviderTipSchema, {
     dismissedAt: 0
   });
   const providerVisible = useMemo(() => providerReady() && providers.anyConnection() === false && Date.now() - providerState.dismissedAt >= providerTipDismissalDuration, []);

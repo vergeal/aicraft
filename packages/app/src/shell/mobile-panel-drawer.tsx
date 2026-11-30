@@ -2,6 +2,7 @@
 import { useEffect, ReactNode } from "react";
 import { ParentProps } from "@aicraft/ui/react";
 import { createStore, mutate } from "@aicraft/ui/state"
+import { useStoreOnce } from "@aicraft/ui/state/react"
 import { liveStore } from "@/runtime/persistence/live-store";
 import { Button } from "@aicraft/ui/button";
 import { useLanguage } from "@/runtime/i18n/language";
@@ -22,9 +23,11 @@ export function MobilePanelDrawer(props: ParentProps<{
   returnFocus?: () => HTMLElement | undefined;
 }>) {
   const language = useLanguage();
-  const storeRef = createStore<{
-    view?: DrawerView;
-  }>({});
+  const storeRef = useStoreOnce(() =>
+    createStore<{
+      view?: DrawerView;
+    }>({}),
+  );
   const store = liveStore(storeRef);
   useEffect(() => {
     if (props.open) mutate(storeRef, (d) => {

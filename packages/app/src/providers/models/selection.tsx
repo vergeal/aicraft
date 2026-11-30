@@ -3,12 +3,12 @@ import { produce } from "immer";
 import { createSimpleContext } from "@aicraft/ui/context";
 import { base64Encode } from "@aicraft/util/encode";
 import { useParams } from "react-router";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Schema, SchemaGetter } from "effect";
 import { useModels } from "@/providers/models/models";
 import { useSettings } from "@/settings/model";
 import { syncWhileBooting, useProviders } from "@/providers/catalog/providers";
-import { Persist, persisted } from "@/runtime/persistence/storage";
+import { Persist, usePersisted } from "@/runtime/persistence/storage";
 import { Persistence } from "@/runtime/persistence/schema";
 import { hasCustomAgent, resolveAgent } from "./agent";
 import { cycleModelVariant, getConfiguredAgentVariant, resolveModelVariant } from "./variant";
@@ -73,10 +73,11 @@ export const {
     const models = useModels();
     const settings = useSettings();
     const configuredModel = useConfiguredModel();
-    const id = useMemo(() => params.id || undefined, []);
-    const list = useMemo(() => normalizeAgentList(data.location.agent.list({
+    const id = params.id || undefined;
+    // Derived every render: the agent list arrives after the first one, and a frozen copy would leave the picker empty.
+    const list = normalizeAgentList(data.location.agent.list({
       directory: sdk().directory
-    }) ?? []).filter(item => item.mode !== "subagent" && !item.hidden), []);
+    }) ?? []).filter(item => item.mode !== "subagent" && !item.hidden);
     useEffect(() => {
       if (serverSDK.connection.status() !== "connected") return;
       const directory = sdk().directory;
@@ -88,9 +89,10 @@ export const {
 
     // Built-in agents such as Build and Plan are switchable too, so more than one selectable agent shows the
     // control even when the user has authored no custom agent and left the setting off.
-    const agentsVisible = useMemo(() => settings.visibility.customAgents || hasCustomAgent(list) || list.length > 1, [list]);
-    const connected = useMemo(() => new Set(providers.connected().map(item => item.id)), []);
-    const [saved, setSaved,, savedReady] = persisted(Persist.serverWorkspace(serverSDK.scope, sdk().directory, "model-selection"), ModelSelectionSchema, {
+    const agentsVisible = settings.visibility.customAgents || hasCustomAgent(list) || list.length > 1;
+    // A frozen copy would stay empty until the first provider list lands, and every model would read as invalid.
+    const connected = new Set(providers.connected().map(item => item.id));
+    const [saved, setSaved,, savedReady] = usePersisted(Persist.serverWorkspace(serverSDK.scope, sdk().directory, "model-selection"), ModelSelectionSchema, {
       session: {}
     });
     const [store, setStore] = useState<{
@@ -128,11 +130,11 @@ export const {
         d.current = items[0]?.name;
       }));
     }, [list]);
-    const scope = useMemo(() => {
+    const scope = (() => {
       const session = id;
       if (!session) return store.draft ?? store.promoting;
       return saved.session[session] ?? handoff.get(handoffKey(serverSDK.scope, sdk().directory, session));
-    }, [id]);
+    })();
     useEffect(() => {
       const session = id;
       if (!session) return;
@@ -168,7 +170,7 @@ export const {
         if (validModel(model)) return model;
       }
     };
-    const fallback = useMemo(() => firstModel(configuredModel.current, recentModel, defaultModel), []);
+    const fallback = firstModel(configuredModel.current, recentModel, defaultModel);
     const durable = () => {
       const session = id;
       return session ? data.session.get(session) : undefined;
@@ -235,7 +237,7 @@ export const {
     };
 
     // The chosen model, kept even when the catalog no longer offers it.
-    const key = useMemo(() => {
+    const key = (() => {
       if (!configuredModel.ready()) return;
       const session = durable();
 
@@ -245,12 +247,8 @@ export const {
         modelID: session.model.id
       } : undefined)
       return chosen ?? firstModel(() => agent.current()?.model, () => fallback);
-    }, [scope]);
-    const current = useMemo(() => {
-      const item = key;
-      if (!item) return;
-      return models.find(item);
-    }, [key]);
+    })();
+    const current = key ? models.find(key) : undefined;
 
     // What `key` and `selected` will resolve to once the Location's agents and config load, read from state already
     // here: a local draft, else the Session's durable model unless the draft picked another agent.
@@ -334,8 +332,9 @@ export const {
         d.draft = state;
       }));
     };
-    const recent = useMemo(() => models.recent.list().filter(validModel).map(models.find).filter(Boolean), []);
-    const favorite = useMemo(() => models.favorite.list().filter(validModel).map(models.find).filter((item): item is NonNullable<typeof item> => !!item), []);
+    // Both lists are derived from the model store on every render; a frozen copy would never see a model added later.
+    const recent = models.recent.list().filter(validModel).map(models.find).filter(Boolean);
+    const favorite = models.favorite.list().filter(validModel).map(models.find).filter((item): item is NonNullable<typeof item> => !!item);
     const pending = new Map<string, State>();
     const sameSelection = (a: State, b: State) => a.agent === b.agent && a.model?.providerID === b.model?.providerID && a.model?.modelID === b.model?.modelID && (a.variant ?? "default") === (b.variant ?? "default");
     const reconcile = (sessionID: string) => {
@@ -490,7 +489,7 @@ export const {
       }
     };
     const result = {
-      slug: useMemo(() => base64Encode(sdk().directory), []),
+      slug: base64Encode(sdk().directory),
       model,
       agent,
       session: {

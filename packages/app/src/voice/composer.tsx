@@ -12,7 +12,7 @@ import type { SessionInfo } from "@aicraft/client/promise"
 import { useServer } from "@/runtime/server/current"
 import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
-import { Persist, persisted } from "@/runtime/persistence/storage"
+import { Persist, usePersisted } from "@/runtime/persistence/storage"
 import { Persistence } from "@/runtime/persistence/schema"
 import en from "@/runtime/i18n/en"
 import { useVoice } from "./context"
@@ -79,7 +79,7 @@ function VoicePanel() {
   const voice = useVoice()
   const language = useLanguage()
   const panel = useRef<HTMLElement>(null)
-  const [stored, setStored, , ready] = persisted(Persist.global("voice.panel"), PanelState, {
+  const [stored, setStored, , ready] = usePersisted(Persist.global("voice.panel"), PanelState, {
     x: 0,
     y: 0,
     expanded: false,

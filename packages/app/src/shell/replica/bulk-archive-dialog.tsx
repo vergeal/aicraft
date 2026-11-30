@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 
 import { createStore } from "@aicraft/ui/state"
+import { useStoreOnce } from "@aicraft/ui/state/react"
 import { liveStore } from "@/runtime/persistence/live-store"
 import { createSetStore } from "@/runtime/persistence/set-store"
 import { Button } from "@aicraft/ui/button"
@@ -58,7 +59,7 @@ export function BulkArchiveDialog(props: { entries: InboxEntry[]; onConfirm: (se
     byKey.set(key, group)
     groups.push(group)
   }
-  const pickedStore = createStore<Record<string, boolean>>({})
+  const pickedStore = useStoreOnce(() => createStore<Record<string, boolean>>({}))
   const picked = liveStore(pickedStore)
   const setPicked = createSetStore(pickedStore)
   const setMany = (list: InboxEntry[], value: boolean) => list.forEach((entry) => setPicked(entry.key, value))

@@ -14,14 +14,14 @@ export function createHomeController() {
   const servers = useServers()
   const sessions = createProjectSessionActions()
   const selection = layout.home.selection
-  const focusedServer = useMemo(
-    () => servers.visible.find((conn) => ServerConnection.key(conn) === selection.server) ?? servers.visible[0],
-    [],
-  )
+  // Both derived every render: the server list and the project list arrive after the first one, and a frozen copy
+  // left Home bound to the first render's empty values.
+  const focusedServer =
+    servers.visible.find((conn) => ServerConnection.key(conn) === selection.server) ?? servers.visible[0]
   const focusedServerCtx = useServerCtx(() => focusedServer)
   const focusedSync = () => focusedServerCtx()?.sync
   // Home lists the server's projects this client has used.
-  const projects = useMemo(() => focusedServerCtx()?.projects.used ?? [], [])
+  const projects = focusedServerCtx()?.projects.used ?? []
   const selectedProject = useMemo(
     () => projects.find((project) => project.worktree === selection.directory),
     [projects],

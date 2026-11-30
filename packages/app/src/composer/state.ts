@@ -3,7 +3,7 @@ import { createStore, mutate, snapshot, type Store } from "@aicraft/ui/state";
 import { Accessor } from "@aicraft/ui/react";
 import type { ComposerQuoteAnchor } from "@aicraft/aix/gui";
 
-import { Persist, persisted } from "@/runtime/persistence/storage";
+import { Persist, createPersisted } from "@/runtime/persistence/storage";
 import { ServerScope } from "@/runtime/server/scope";
 import type { Platform } from "@/runtime/platform/platform";
 import { clonePrompt } from "./prompt-parts";
@@ -257,12 +257,17 @@ function createComposerStateValue(store: Store<ComposerStore>, setStore: Compose
   };
   return value;
 }
-function createPersistedComposer(target: ReturnType<typeof composerTarget>, initial?: InitialPrompt, platform?: Platform) {
-  const [persistedStore, setStore, _, ready] = persisted(
+function createPersistedComposer(target: ReturnType<typeof composerTarget>, config: {
+  initial?: InitialPrompt;
+  platform: Platform;
+}) {
+  // A composer outlives the component that shows it (the tab memory owns it), so it is not a hook: the owner creates
+  // it once, and `usePersisted` would tie it to whichever component happened to render first.
+  const [persistedStore, setStore, _, ready] = createPersisted(
     target,
     ComposerStore,
-    initialComposerStore(initial),
-    platform,
+    initialComposerStore(config.initial),
+    config.platform,
   )
   // `persisted` widens its store to `object`; the schema is what says which fields it holds.
   const store = persistedStore as Store<ComposerStore>
@@ -271,11 +276,17 @@ function createPersistedComposer(target: ReturnType<typeof composerTarget>, init
     ...createComposerStateValue(store, setStore)
   };
 }
-export function createComposerState(serverScope: ServerScope, scope: PromptScope, initial?: InitialPrompt, platform?: Platform) {
-  return createPersistedComposer(composerTarget(serverScope, scope), initial, platform);
+export function createComposerState(serverScope: ServerScope, scope: PromptScope, config: {
+  initial?: InitialPrompt;
+  platform: Platform;
+}) {
+  return createPersistedComposer(composerTarget(serverScope, scope), config);
 }
-export function createDraftComposerState(draftID: string, initial?: InitialPrompt) {
-  return createPersistedComposer(Persist.prompt(Persist.draft(draftID, "prompt")), initial);
+export function createDraftComposerState(draftID: string, config: {
+  initial?: InitialPrompt;
+  platform: Platform;
+}) {
+  return createPersistedComposer(Persist.prompt(Persist.draft(draftID, "prompt")), config);
 }
 export type ComposerState = ReturnType<typeof createComposerState>;
 export function createComposerReady(session: Accessor<ComposerState>) {

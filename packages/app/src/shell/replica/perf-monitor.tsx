@@ -1,5 +1,6 @@
 /** @jsxImportSource react */
 import { createStore } from "@aicraft/ui/state";
+import { useStoreOnce } from "@aicraft/ui/state/react";
 import { liveStore } from "@/runtime/persistence/live-store";
 import { createSetStore } from "@/runtime/persistence/set-store";
 import { ComponentProps, useEffect } from "react"
@@ -43,7 +44,7 @@ export function PerfMonitor() {
   const servers = useServers()
   const layout = useLayout()
   const navigate = useNavigate()
-  const panelStore = createStore<{
+  const panelStore = useStoreOnce(() => createStore<{
     open: boolean
     busy: boolean
     depth: DiagnosisDepth
@@ -51,19 +52,19 @@ export function PerfMonitor() {
     open: false,
     busy: false,
     depth: "hot",
-  })
+  }))
   const panel = liveStore(panelStore)
   const setPanel = createSetStore(panelStore)
-  const metricsStore = createStore({
+  const metricsStore = useStoreOnce(() => createStore({
     ...EMPTY,
-  })
+  }))
   const metrics = liveStore(metricsStore)
   const setMetrics = createSetStore(metricsStore)
-  const captureStore = createStore({
+  const captureStore = useStoreOnce(() => createStore({
     events: 0,
     dropped: 0,
     seconds: 60,
-  })
+  }))
   const capture = liveStore(captureStore)
   const setCapture = createSetStore(captureStore)
   useEffect(() => {

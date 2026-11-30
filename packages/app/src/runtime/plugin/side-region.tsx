@@ -6,6 +6,7 @@ import { JSX, useEffect, useRef, ReactNode } from "react"
 import { useMemo } from "react"
 import { Accessor, useResizeObserver } from "@aicraft/ui/react"
 import { createStore } from "@aicraft/ui/state"
+import { useStoreOnce } from "@aicraft/ui/state/react"
 import { createSetStore } from "@/runtime/persistence/set-store"
 import { liveStore } from "@/runtime/persistence/live-store"
 import { Tabs } from "@aicraft/ui/tabs"
@@ -76,7 +77,7 @@ export function SideRegion(props: {
       return ["split"] as const
     return ["side", "split"] as const
   })()
-  const columnStore = createStore({ height: 0 })
+  const columnStore = useStoreOnce(() => createStore({ height: 0 }))
   const setColumn = createSetStore(columnStore)
   const column = liveStore(columnStore)
   const root = useRef<HTMLElement | null>(null)
@@ -272,12 +273,12 @@ export function PaneTabs(props: {
 
   // The tab a right click opened the tab menu on, and where. One menu serves the strip: a menu around each trigger
   // would register the tab in the menu's item collection instead of the strip's.
-  const tabMenuStore = createStore({
+  const tabMenuStore = useStoreOnce(() => createStore({
     open: false,
     key: "",
     x: 0,
     y: 0,
-  })
+  }))
   const tabMenu = liveStore(tabMenuStore)
   const setTabMenu = createSetStore(tabMenuStore)
   const closable = props.pane.keys.filter((key) => {

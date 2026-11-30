@@ -15,6 +15,7 @@ import { getFilename } from "@aicraft/util/path";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useResource } from "@aicraft/ui/use-resource";
 import { createStore, mutate } from "@aicraft/ui/state";
+import { useStoreOnce } from "@aicraft/ui/state/react";
 import type { PromptProject, PromptProjectController, PromptServer } from "@/new-session/project/selector";
 import type { NewSessionWorkspaceController } from "@/new-session/workspace/controller";
 import { useLanguage } from "@/runtime/i18n/language";
@@ -52,9 +53,9 @@ export function useNewSessionLocationPicker(input: {
 }) {
   // The card reads this store, so it lives as a subscribable value the reader
   // selects from rather than a snapshot.
-  const state = createStore<PickerStore>({
+  const state = useStoreOnce(() => createStore<PickerStore>({
     open: false
-  });
+  }));
   // Solid's store setter, kept as one call: the picker writes one field at a
   // time, and a partial object merges.
   const setState = (next: Partial<PickerStore> | "open", value?: unknown) => {

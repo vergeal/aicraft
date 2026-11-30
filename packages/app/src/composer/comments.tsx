@@ -1,11 +1,11 @@
 /** @jsxImportSource react */
 import { createStore, mutate, snapshot, type Store } from "@aicraft/ui/state";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { createSimpleContext } from "@aicraft/ui/context";
 import { useParams } from "react-router";
 import { base64Encode } from "@aicraft/util/encode";
-import { Persist, persisted } from "@/runtime/persistence/storage";
+import { Persist, usePersisted } from "@/runtime/persistence/storage";
 import { useServerSDK } from "@/runtime/server/client";
 import type { ServerScope } from "@/runtime/server/scope";
 import { createScopedCache } from "@/runtime/server/scoped-cache";
@@ -177,7 +177,7 @@ function useCommentSessionState(store: Store<CommentStore>) {
   return commentSessionState(store, state, setState)
 }
 function useCommentSession(scope: ServerScope, dir: string, id: string | undefined) {
-  const [store, , _, ready] = persisted(Persist.serverScoped(scope, dir, id, "comments"), CommentStore, {
+  const [store, , _, ready] = usePersisted(Persist.serverScoped(scope, dir, id, "comments"), CommentStore, {
     comments: {},
   });
   const session = useCommentSessionState(store);
@@ -209,30 +209,31 @@ export const {
     const sdk = useWorkspaceLocation();
     const serverSDK = useServerSDK();
     // The session objects are owned by this provider and live as long as it does; the cache only bounds how many
-    // directories are remembered.
-    const cache = createScopedCache(
-      (key) => {
-        const decoded = decodeSessionKey(key);
-        return {
-          value: useCommentSession(
-            serverSDK.scope,
-            decoded.dir,
-            decoded.id === WORKSPACE_KEY ? undefined : decoded.id,
-          ),
-        };
-      },
-      {
-        maxEntries: MAX_COMMENT_SESSIONS,
-      },
-    );
+    // directories are remembered. It is created once: rebuilding it on a render dropped every comment session and
+    // left pending writes pointed at an orphaned cache.
+    const cacheRef = useRef<ReturnType<typeof createScopedCache<{ value: ReturnType<typeof useCommentSession> }>> | undefined>(undefined);
+    if (!cacheRef.current) {
+      cacheRef.current = createScopedCache(
+        (key) => {
+          const decoded = decodeSessionKey(key);
+          return {
+            value: useCommentSession(
+              serverSDK.scope,
+              decoded.dir,
+              decoded.id === WORKSPACE_KEY ? undefined : decoded.id,
+            ),
+          };
+        },
+        {
+          maxEntries: MAX_COMMENT_SESSIONS,
+        },
+      );
+    }
+    const cache = cacheRef.current;
     useEffect(() => {
       return () => cache.clear();
     }, []);
-    const load = (dir: string, id: string | undefined) => {
-      const key = sessionKey(dir, id);
-      return cache.get(key).value;
-    };
-    const session = useMemo(() => load(base64Encode(sdk().directory), params.id), []);
+    const session = cache.get(sessionKey(base64Encode(sdk().directory), params.id)).value;
     return {
       ready: () => session.ready(),
       list: (file: string) => session.list(file),

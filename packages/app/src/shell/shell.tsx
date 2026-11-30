@@ -116,23 +116,21 @@ function ReplicaLayer(props: ParentProps) {
    * mount the new one: a visible blank frame on every switch. Resolving the nodes once and handing `Suspense`
    * a plain reference keeps the page it already has, and the URL key still rebuilds it on real navigation.
    */
-  let pageCache:
-    | {
-        key: string
-        node: ReactNode
-      }
-    | undefined
+  const pageKey = `${location.pathname}${location.search}${location.hash}`
+  const pageCache = useRef<{
+    key: string
+    node: ReactNode
+  } | undefined>(undefined)
   const page = useMemo(() => {
-    const key = `${location.pathname}${location.search}${location.hash}`
-    if (pageCache?.key === key) return pageCache.node
+    if (pageCache.current?.key === pageKey) return pageCache.current.node
     const content = (() => props.children)()
     const node = <Suspense>{content}</Suspense>
-    pageCache = {
-      key,
+    pageCache.current = {
+      key: pageKey,
       node,
     }
     return node
-  }, [])
+  }, [pageKey])
   const mobile = useMediaQuery("(max-width: 767px)")
   const sessionInbox = createSessionInbox()
   const pendingInbox = sessionInbox.entries.filter(
@@ -182,12 +180,10 @@ function ReplicaLayer(props: ParentProps) {
   useEffect(() => {
     const draft = setTimeout(() => void import("@/new-session/route"), 200)
     const settings = setTimeout(preloadSettings, 1500)
-    useEffect(() => {
-      return () => {
-        clearTimeout(draft)
-        clearTimeout(settings)
-      }
-    }, [])
+    return () => {
+      clearTimeout(draft)
+      clearTimeout(settings)
+    }
   }, [])
   const sidebarWidth = () => preferences.appearance.sidebarWidth
   const [resizing, setResizing] = useState(false)

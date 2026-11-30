@@ -3,6 +3,7 @@ import { base64Encode } from "@aicraft/util/encode"
 import { createSimpleContext } from "@aicraft/ui/context"
 import { useParams, useSearchParams } from "react-router"
 import { useEffect, useMemo } from "react"
+import { usePlatform } from "@/runtime/platform/platform"
 import { requireServerKey } from "@/shell/routes/session"
 import { ServerConnection } from "@/runtime/server/registry"
 import { useServerSDK } from "@/runtime/server/client"
@@ -57,6 +58,7 @@ export const { use: useComposerState, provider: ComposerPersistenceProvider } = 
     const sdk = useWorkspaceLocation()
     const [search] = useSearchParams()
     const serverSDK = useServerSDK()
+    const platform = usePlatform()
     const tabs = useTabs()
     const cache = new Map<string, ComposerCacheEntry>()
     const disposeAll = () => {
@@ -94,7 +96,10 @@ export const { use: useComposerState, provider: ComposerPersistenceProvider } = 
       },
     ): ComposerState => {
       const current = selectPromptTab(tabs.store, scope, target?.server ?? serverKey())
-      if (current) return createTabComposerState(tabs, current, target?.scope ?? serverSDK.scope, scope)
+      if (current)
+        return createTabComposerState(tabs, current, target?.scope ?? serverSDK.scope, scope, {
+          platform,
+        })
       const key = target ? `${target.scope}:${scopeKey(scope)}` : scopeKey(scope)
       const existing = cache.get(key)
       if (existing) {
@@ -105,7 +110,9 @@ export const { use: useComposerState, provider: ComposerPersistenceProvider } = 
       // A composer's draft outlives the components that show it, so the cache owns it and only the route's
       // unmount releases what is left.
       const entry = {
-        value: createComposerState(target?.scope ?? serverSDK.scope, scope),
+        value: createComposerState(target?.scope ?? serverSDK.scope, scope, {
+          platform,
+        }),
         dispose: () => {},
       }
       cache.set(key, entry)

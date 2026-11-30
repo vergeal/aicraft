@@ -2,6 +2,7 @@
 import { createPortal } from "react-dom"
 import { useMemo, useRef, ReactNode } from "react"
 import { createStore } from "@aicraft/ui/state"
+import { useStoreOnce } from "@aicraft/ui/state/react"
 import { liveStore } from "@/runtime/persistence/live-store"
 import { createSetStore } from "@/runtime/persistence/set-store"
 import { useQueries } from "@tanstack/react-query"
@@ -31,10 +32,12 @@ export function RecentlyClosedTabsMenu(props: {
   const language = useLanguage()
   const tabs = useTabs()
   const global = useGlobal()
-  const stateStore = createStore({
-    query: "",
-    open: false,
-  })
+  const stateStore = useStoreOnce(() =>
+    createStore({
+      query: "",
+      open: false,
+    }),
+  )
   const state = liveStore(stateStore)
   const setState = createSetStore(stateStore)
   const search = useRef<HTMLInputElement | null>(null)

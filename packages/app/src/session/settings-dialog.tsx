@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { createStore, mutate } from "@aicraft/ui/state";
-import { useStore } from "@aicraft/ui/state/react";
+import { useStore, useStoreOnce } from "@aicraft/ui/state/react";
 import type { SessionInfo } from "@aicraft/client/promise";
 import { useDialog } from "@aicraft/ui/context/dialog";
 import { Button } from "@aicraft/ui/button";
@@ -24,10 +24,10 @@ export function SessionSettingsDialog(props: {
   const global = useGlobal();
   const servers = useServers();
   const queryClient = useQueryClient();
-  const store = createStore({
+  const store = useStoreOnce(() => createStore({
     prompt: props.session.prompt ?? "",
     saving: false
-  });
+  }));
   // The store is external, so every rendered field is read through a subscription.
   const prompt = useStore(store, (state) => state.prompt);
   const saving = useStore(store, (state) => state.saving);

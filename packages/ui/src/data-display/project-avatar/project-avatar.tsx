@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
 import { ComponentProps, createContext, useContext, useEffect, useMemo, useRef, useState } from "react"
+import { flushSync } from "react-dom"
 import { motionTuning } from "../../motion-tuning"
 import { attachGeneratedAvatar } from "./animation"
 import { generateProjectIcon, GENERATED_PROJECT_ICON_STYLE, type GeneratedProjectIcon } from "./generated"
@@ -18,14 +19,38 @@ const avatarChoice = motionTuning.choice("projectAvatar.style", {
     generated: "Generated",
   },
 })
-const [avatarStyle, setAvatarStyle] = useState(avatarChoice())
-
-// A live switch crossfades the avatars through a view transition; nothing else on the page changes.
-motionTuning.subscribe(() => {
-  if (avatarChoice() === avatarStyle) return
-  if (typeof document === "undefined" || !document.startViewTransition) return setAvatarStyle(avatarChoice())
-  document.startViewTransition(() => setAvatarStyle(avatarChoice()))
-})
+/**
+ * The avatar style the tuning panel selects, kept in step with it.
+ *
+ * `motionTuning` is an external store, so a component subscribes rather than a module holding the value: a module-level
+ * `useState` is not a hook at all, and it froze the style at import time. A live switch crossfades through a view
+ * transition, which has to wrap the commit, hence `flushSync` inside it.
+ */
+function useAvatarStyle() {
+  const [style, setStyle] = useState(avatarChoice)
+  const current = useRef(style)
+  current.current = style
+  useEffect(
+    () =>
+      motionTuning.subscribe(() => {
+        const next = avatarChoice()
+        if (next === current.current) return
+        if (typeof document === "undefined" || !document.startViewTransition) {
+          current.current = next
+          setStyle(next)
+          return
+        }
+        document.startViewTransition(() =>
+          flushSync(() => {
+            current.current = next
+            setStyle(next)
+          }),
+        )
+      }),
+    [],
+  )
+  return style
+}
 const segmenter =
   typeof Intl !== "undefined" && "Segmenter" in Intl
     ? new Intl.Segmenter(undefined, {
@@ -140,6 +165,8 @@ export function ProjectAvatar({
   style,
   ...rest
 }: ProjectAvatarProps) {
+  // Unconditional, like every hook: the style is read even when this avatar shows an image or a chosen color.
+  const avatarStyle = useAvatarStyle()
   const seed = src || variant === "outline" || avatarStyle === "letters" ? undefined : generated
   return (
     <div

@@ -13,7 +13,7 @@ import { useRef } from "react"
 import { canUseServer } from "@/runtime/server/health-machine"
 import { useLanguage } from "@/runtime/i18n/language"
 import { Persistence } from "@/runtime/persistence/schema"
-import { Persist, persisted } from "@/runtime/persistence/storage"
+import { Persist, usePersisted } from "@/runtime/persistence/storage"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
 import { useGlobal } from "@/runtime/server/runtime"
 import { createSessionInbox } from "@/shell/titlebar/inbox-model"
@@ -519,8 +519,8 @@ export function createInbox() {
 
   // Items this client finished. The source drops a request once it is answered, so the row would otherwise vanish
   // instead of moving to Done. The record keeps the decision and survives restarts; nothing but a person removes it.
-  const [resolved, setResolved] = persisted(Persist.global("inbox.resolved"), Resolved, {})
-  const [state, setState] = persisted(Persist.global("inbox.seen"), Seen, {
+  const [resolved, setResolved] = usePersisted(Persist.global("inbox.resolved"), Resolved, {})
+  const [state, setState] = usePersisted(Persist.global("inbox.seen"), Seen, {
     seen: {},
   })
   const sessionItems = sessionInbox.entries.flatMap((entry): InboxItem[] => {

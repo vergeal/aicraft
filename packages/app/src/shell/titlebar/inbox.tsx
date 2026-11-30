@@ -7,7 +7,7 @@ import { Persistence } from "@/runtime/persistence/schema"
 import { JSX, createContext, useContext, useEffect, useId, useRef } from "react"
 import { Accessor } from "@aicraft/ui/react"
 import { createStore } from "@aicraft/ui/state"
-import { useStoreOnce } from "@aicraft/ui/state/react"
+import { useStoreOnce, useStoreValue } from "@aicraft/ui/state/react"
 import { createSetStore as nativeSetStore } from "@/runtime/persistence/set-store"
 import { DragDropProvider, PointerSensor, type DragDropEventHandlers } from "@dnd-kit/react"
 import { isSortable, useSortable } from "@dnd-kit/react/sortable"
@@ -889,7 +889,9 @@ export function InboxSessionList(props: {
     focused?: string
   }>({}))
   const setNavigation = nativeSetStore(navigationState)
-  const navigation = navigationState.getState()
+  // Subscribed, not read: every row renders its `tabIndex` from `navigation.focused`, and `getState()` took a value
+  // that no later focus change could repaint.
+  const navigation = useStoreValue(navigationState)
   const container = useRef<HTMLDivElement | null>(null)
   const counts = [
     props.loading,
@@ -898,13 +900,17 @@ export function InboxSessionList(props: {
     props.working.count,
     props.working.expanded,
   ]
+  // `counts` is rebuilt every render, so this effect runs on every pass; writing the same id back replaced the store
+  // value, repainted every row and ran the effect again — an unbounded update loop. Compare first, and write only a
+  // real change.
   useEffect(() => {
     if (props.loading) return
     const rows = Array.from(container.current?.querySelectorAll<HTMLButtonElement>('[data-slot="sidebar-inbox-item"]') ?? [])
     const target =
-      rows.find((row) => row.id === navigationState.getState().focused) ??
+      rows.find((row) => row.id === navigation.focused) ??
       rows.find((row) => row.dataset.state === "active") ??
       rows[0]
+    if (target?.id === navigation.focused) return
     setNavigation("focused", target?.id)
   }, counts)
   return (

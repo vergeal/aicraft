@@ -1,10 +1,9 @@
 /** @jsxImportSource react */
 import { InboxContent, type InboxRecord } from "@aicraft/aix/gui"
 import { Button } from "@aicraft/ui/button"
-import { useMemo } from "react"
 import { Icon } from "@aicraft/ui/icon"
 import { useLanguage } from "@/runtime/i18n/language"
-import { usePluginHost } from "@/runtime/plugin/host"
+import { usePluginItems } from "@/runtime/plugin/host"
 import { Contribution } from "@/runtime/plugin/render"
 import { getRelativeTime } from "@/shell/time"
 const STATUS_LABELS = {
@@ -26,9 +25,10 @@ const STATUS_CLASS = {
  * the only place a user can clean up its messages.
  */
 export function PluginInboxDetail(props: { record: InboxRecord; onDelete: () => void }) {
-  const host = usePluginHost()
   const language = useLanguage()
-  const content = useMemo(() => host.items(InboxContent).find((item) => item.plugin === props.record.plugin), [])
+  // Subscribed, not snapshotted: the plugin that publishes this record registers its page asynchronously, and an
+  // empty-dependency memo kept the first render's `undefined`, so the default page never gave way to it.
+  const content = usePluginItems(InboxContent).find((item) => item.plugin === props.record.plugin)
   // A contributed page may decline to render a given record; the host's own message stands in then.
   const rendered = content?.value.render(props.record)
   return (

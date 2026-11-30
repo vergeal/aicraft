@@ -1,8 +1,7 @@
 /** @jsxImportSource react */
 import { useEffect } from "react"
 import { createStore } from "@aicraft/ui/state"
-import { useStoreOnce } from "@aicraft/ui/state/react"
-import { liveStore } from "@/runtime/persistence/live-store"
+import { useStoreOnce, useStoreValue } from "@aicraft/ui/state/react"
 import { createSetStore } from "@/runtime/persistence/set-store"
 import { useLocation, useNavigate } from "react-router"
 import { applyPath, backPath, forwardPath, type HistoryLocation } from "./history"
@@ -27,7 +26,9 @@ export function createTitlebarHistory() {
       action: undefined,
     }),
   )
-  const history = liveStore(historyStore)
+  // Subscribed, not read: the replica titlebar renders `disabled={!canBack()}`, and a live read never repainted the
+  // controls when an entry arrived.
+  const history = useStoreValue(historyStore)
   const setHistory = createSetStore(historyStore)
   const path = () => `${location.pathname}${location.search}${location.hash}`
   // Keyed on the router location: the empty-dependency version recorded only the first address, so the stack never
@@ -37,12 +38,12 @@ export function createTitlebarHistory() {
       url: path(),
       state: location.state,
     }
-    const next = applyPath(history, current)
-    if (next === history) return
+    const next = applyPath(historyStore.getState(), current)
+    if (next === historyStore.getState()) return
     setHistory(next)
   }, [location])
   const back = () => {
-    const next = backPath(history)
+    const next = backPath(historyStore.getState())
     if (!next) return
     setHistory(next.state)
     navigate(next.to.url, {
@@ -50,7 +51,7 @@ export function createTitlebarHistory() {
     })
   }
   const forward = () => {
-    const next = forwardPath(history)
+    const next = forwardPath(historyStore.getState())
     if (!next) return
     setHistory(next.state)
     navigate(next.to.url, {

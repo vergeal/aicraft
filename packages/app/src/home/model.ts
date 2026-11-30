@@ -5,7 +5,7 @@ import { ServerConnection, useServers } from "@/runtime/server/registry"
 import { isServerFailed } from "@/runtime/server/health-machine"
 import { createProjectSessionActions } from "@/shell/tabs/project-sessions"
 import { toggleHomeProjectSelection } from "@/shell/layout/helpers"
-import { useEffect, useMemo } from "react"
+import { useEffect } from "react"
 import { pathKey } from "@/workspaces/path-key"
 import { addProjects } from "./projects/add"
 export function createHomeController() {
@@ -22,14 +22,17 @@ export function createHomeController() {
   const focusedSync = () => focusedServerCtx()?.sync
   // Home lists the server's projects this client has used.
   const projects = focusedServerCtx()?.projects.used ?? []
-  const selectedProject = useMemo(
-    () => projects.find((project) => project.worktree === selection.directory),
-    [projects],
-  )
-  const newSessionProject = useMemo(
-    () => selectedProject ?? focusedServerCtx()?.projects.last() ?? projects[0],
-    [selectedProject, projects],
-  )
+  // Stable dependencies for the selection effects further down: the server list and a server's project list are
+  // fresh arrays on every pass, so the effects key on the identities they actually read.
+  const serverKey = servers.visible.map((conn) => ServerConnection.key(conn)).join("\n")
+  // Both derived every render: `projects` is a fresh array on each pass and `focusedServerCtx()` is a live read, so
+  // a memo here never hit and could freeze the last-used project behind a stale dependency list.
+  const selectedProject = projects.find((project) => project.worktree === selection.directory)
+  const newSessionProject = selectedProject ?? focusedServerCtx()?.projects.last() ?? projects[0]
+  const projectKey = projects.map((project) => project.worktree).join("\n")
+  // Re-run when the server list or the selection changes: the persisted server list arrives after the first render,
+  // so an empty dependency list corrected the selection against a list that was still empty, and a server removed
+  // later left the selection pointing at nothing.
   useEffect(() => {
     const list = servers.visible
     if (list.some((conn) => ServerConnection.key(conn) === selection.server)) return
@@ -38,7 +41,7 @@ export function createHomeController() {
       setSelection({
         server: ServerConnection.key(conn),
       })
-  }, [])
+  }, [serverKey, selection.server])
   useEffect(() => {
     const ctx = focusedServerCtx()
     const id = selectedProject?.id
@@ -61,7 +64,7 @@ export function createHomeController() {
     setSelection({
       server: current.server,
     })
-  }, [])
+  }, [servers.hydrated(), selection.server, selection.directory, projectKey])
   function setSelection(next: HomeProjectSelection) {
     layout.home.setSelection(next)
   }

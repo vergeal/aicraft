@@ -13,9 +13,7 @@ import { getDirectory, getFilename } from "@aicraft/util/path";
 import { useNavigate } from "react-router";
 import { startTransition, useEffect, useRef, useState, ReactNode } from "react";import { useQueryClient } from "@tanstack/react-query";
 import { createStore } from "@aicraft/ui/state"
-import { useStoreOnce } from "@aicraft/ui/state/react"
-import { liveStore } from "@/runtime/persistence/live-store"
-import { mutate } from "@aicraft/ui/state"
+import { useStoreOnce, useStoreValue } from "@aicraft/ui/state/react"
 import { useInbox } from "@/inbox/context";
 import { useKnowledgeLibraries } from "@/knowledge/store";
 import { useLanguage } from "@/runtime/i18n/language";
@@ -109,7 +107,9 @@ export function Spotlight() {
       query: "",
     }),
   );
-  const store = liveStore(storeRef);
+  // Subscribed, not read: the search box renders `store.query`, and `liveStore` hands back the value without
+  // subscribing, so typing updated the store and repainted nothing.
+  const store = useStoreValue(storeRef);
   const query = store.query.trim();
 
   // A tag tells same-named results apart only when there is more than one server to tell apart.
@@ -399,9 +399,7 @@ export function Spotlight() {
       </div>
       <DialogBody className="spotlight-body" flush>
         <SearchList query={store.query} onQuery={(text) => {
-          mutate(store, (d) => {
-            d.query = text
-          })
+          storeRef.setState({ query: text })
         }} placeholder={language.t("spotlight.search.placeholder")} open={!!query} items={items} itemKey={item => item.id} section={item => item.category} header={item => item.category} empty={empty()} footer={<span>{language.t("spotlight.hint")}</span>} onSelect={open} onClose={() => dialog.close()} onKeyDown={event => {
         if (event.defaultPrevented || event.key !== "Escape") return;
         event.preventDefault();

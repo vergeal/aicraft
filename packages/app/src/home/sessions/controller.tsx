@@ -3,7 +3,7 @@ import type { SessionInfo } from "@aicraft/client/promise";
 import { useDialog } from "@aicraft/ui/context/dialog";
 import { ConfirmDialog } from "@aicraft/ui/confirm-dialog";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { JSX, startTransition, useEffect, useMemo, useState } from "react";
+import { JSX, startTransition, useEffect, useRef, useState } from "react";
 import { usePinnedSessions } from "@/session/pins";
 import { notifySessionTabsRemoved } from "@/shell/titlebar/session-events";
 import { useCommand } from "@/shell/commands/command";
@@ -56,9 +56,10 @@ export function createHomeSessionsController(home: HomeController) {
     ...homeSessionsQuery(home.server.focused, sessionContext),
     enabled: !!sessionContext && sessionContext.sdk.connection.status() === "connected"
   });
-  // The fetched index, the live session store and the connection are all read during render: the memo tracks the
-  // fetched value and the connection, and the live list is folded in on every pass.
-  const indexedSessions = useMemo(() => {
+  // The fetched index, the live session store, the pins and the connection are all read during render. All four
+  // derived values below are computed on every pass: the memo dependencies could not name the live store reads
+  // (`ctx.data.session.list()`, `pinnedIDs()`), so a memo kept a stale list after a pin, a rename or an update.
+  const indexedSessions = (() => {
     const ctx = home.server.focusedContext();
     const conn = home.server.focused;
     if (!ctx || !conn) return [];
@@ -68,14 +69,14 @@ export function createHomeSessionsController(home: HomeController) {
       HOME_SESSION_LIMIT,
       Date.now(),
     );
-  }, [sessionLoad.data, sessionLoad.isPending, sessionContext]);
-  const allRecords = useMemo(() => buildHomeSessionRecords({
+  })();
+  const allRecords = buildHomeSessionRecords({
     sessions: indexedSessions,
     projectDirectories,
     projects: home.project.list,
     resolveProject: session => home.server.focusedContext()?.projects.forSession(session)
-  }), [indexedSessions, projectDirectories, home.project.list]);
-  const records = useMemo(() => {
+  });
+  const records = (() => {
     const list = allRecords;
     const pinned = new Set(pinnedIDs());
     // Pinned rows survive the limit and keep the order they were pinned in.
@@ -85,12 +86,13 @@ export function createHomeSessionsController(home: HomeController) {
       return record ? [record] : [];
     });
     return [...promoted, ...list.filter(record => !pinned.has(record.session.id))].slice(0, HOME_SESSION_LIMIT);
-  }, [allRecords]);
-  const groups = useMemo(() => groupSessions(records, pinnedIDs(), language), [records]);
+  })();
+  const groups = groupSessions(records, pinnedIDs(), language);
 
   // The server owns whether a session is pinned so tools can report it, while the client keeps
-  // deciding pin order here. Mirror each difference to the server once.
-  const mirroredPins = new Map<string, boolean>();
+  // deciding pin order here. Mirror each difference to the server once. The record list is rebuilt on every render,
+  // so the in-flight set has to survive one: a per-render map re-sent every pin update on every pass.
+  const mirroredPins = useRef(new Map<string, boolean>());
   useEffect(() => {
     const ctx = home.server.focusedContext();
     const conn = home.server.focused;
@@ -101,15 +103,15 @@ export function createHomeSessionsController(home: HomeController) {
       const key = `${ServerConnection.key(conn)}\0${sessionID}`;
       const next = pinned.has(sessionID);
       if (next === (record.session.time.pinned !== undefined)) {
-        mirroredPins.delete(key);
+        mirroredPins.current.delete(key);
         continue;
       }
-      if (mirroredPins.get(key) === next) continue;
-      mirroredPins.set(key, next);
+      if (mirroredPins.current.get(key) === next) continue;
+      mirroredPins.current.set(key, next);
       void ctx.sdk.api.session.update({
         sessionID,
         pinned: next
-      }).catch(() => mirroredPins.delete(key));
+      }).catch(() => mirroredPins.current.delete(key));
     }
   }, [allRecords]);
   const [state, setState] = useState<HomeSessionsState>({
@@ -139,7 +141,9 @@ export function createHomeSessionsController(home: HomeController) {
     }));
     void sessionLoad.refetch();
   };
-  const prefetched = new Set<string>();
+  // Same for the prefetch set: it remembers what this component already asked for across renders, and the effect
+  // below re-runs on every new record list.
+  const prefetched = useRef(new Set<string>());
   const location = (record: HomeSessionRecord) => {
     const branch = home.server.focusedContext()?.data.location.vcs.info(record.session.location)?.branch.current;
     return homeSessionLocation(record.session.location.directory, branch);
@@ -162,8 +166,8 @@ export function createHomeSessionsController(home: HomeController) {
     if (!ctx || !conn) return;
     records.slice(0, 2).forEach(record => {
       const key = `${ServerConnection.key(conn)}\0${record.session.id}`;
-      if (prefetched.has(key)) return;
-      prefetched.add(key);
+      if (prefetched.current.has(key)) return;
+      prefetched.current.add(key);
       void (() => ctx.data.session.sync(record.session.id))().catch(() => {});
     });
   }, [records]);

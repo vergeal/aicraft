@@ -2,7 +2,7 @@
 import { createPortal } from "react-dom";
 import { clsx } from "clsx";
 import type { SessionInfo } from "@aicraft/client/promise";
-import { MouseEvent, useEffect, useMemo, useState } from "react";
+import { MouseEvent, useEffect, useRef, useState } from "react";
 import type { SetStoreFunction } from "@/runtime/persistence/set-store";
 import { InlineInput } from "@aicraft/ui/inline-input";
 import { Loader } from "@aicraft/ui/loader";
@@ -227,7 +227,9 @@ function HomeSessionSearch(props: HomeSessionsViewProps & {
   hoveredSession: string | undefined;
   onHoverSession: (sessionID: string | undefined) => void;
 }) {
-  let searchList: HTMLDivElement | undefined;
+  // The node has to outlive a render: `SelectionIndicator` asks for it through a closure that runs after the
+  // ref callback, and a plain `let` was reset to undefined on every pass.
+  const searchList = useRef<HTMLDivElement | undefined>(undefined);
   return <div className="w-full max-w-[420px]">
       <div ref={props.onSetSearchRoot} data-component="home-session-search" className="relative z-30 w-full">
         {props.searchOpen && <div data-component="home-session-search-panel" className={`
@@ -248,10 +250,10 @@ function HomeSessionSearch(props: HomeSessionsViewProps & {
                         {props.language.t("home.sessions.search.sessions")}
                       </p>
                       <MenuScroll className="max-h-[min(20rem,40dvh)]" viewportClass="relative" viewportRef={element => {
-                searchList = element;
+                searchList.current = element ?? undefined;
                 props.onSetSearchList(element);
               }}>
-                        <SelectionIndicator className="rounded-none" container={() => searchList} selector={'[data-component="home-session-search-row"][data-active]'} attribute="data-active" />
+                        <SelectionIndicator className="rounded-none" container={() => searchList.current} selector={'[data-component="home-session-search-row"][data-active]'} attribute="data-active" />
                         <div className="flex flex-col gap-px pb-2">
                           {props.searchResults.map(record => <HomeSessionSearchResultRow {...props} record={record} selected={props.searchActive === homeSessionSearchKey(record)} />)}
                         </div>
@@ -317,8 +319,10 @@ function HomeSessionSearchResultRow(props: HomeSessionsViewProps & {
   hoveredSession: string | undefined;
   onHoverSession: (sessionID: string | undefined) => void;
 }) {
-  const title = useMemo(() => sessionLabel(props.record.session), []);
-  const location = useMemo(() => props.location(props.record), []);
+  // Derived every render: the record and the location lookup both change (a rename, a branch that switches), and
+  // an empty-dependency memo pinned the first render's values.
+  const title = sessionLabel(props.record.session);
+  const location = props.location(props.record);
   const showProjectName = () => props.showProjectName && props.record.projectName;
   const key = () => homeSessionSearchKey(props.record);
   return <button type="button" id={`home-session-search-option-${key()}`} data-key={key()} data-component="home-session-search-row" data-project-name={!!showProjectName()} data-active={props.selected ? "" : undefined} role="option" aria-selected={props.selected} className={clsx(`
@@ -356,20 +360,22 @@ function HomeTodaySummary(props: {
   projectCount: number;
   language: ReturnType<typeof useLanguage>;
 }) {
-  const today = useMemo(() => props.groups.find(group => group.id === "today"), []);
-  const recent = useMemo(() => props.groups.reduce((count, group) => count + group.sessions.length, 0), []);
-  const pinned = useMemo(() => props.groups.find(group => group.id === "pinned")?.sessions.length ?? 0, []);
-  const date = useMemo(() => new Intl.DateTimeFormat(props.language.intl, {
+  // Derived every render: the groups rebuild as sessions load or finish, and the date and greeting follow the
+  // selected language.
+  const today = props.groups.find(group => group.id === "today");
+  const recent = props.groups.reduce((count, group) => count + group.sessions.length, 0);
+  const pinned = props.groups.find(group => group.id === "pinned")?.sessions.length ?? 0;
+  const date = new Intl.DateTimeFormat(props.language.intl, {
     month: "long",
     day: "numeric",
     weekday: "long"
-  }).format(new Date()), []);
-  const greeting = useMemo(() => {
+  }).format(new Date());
+  const greeting = (() => {
     const hour = new Date().getHours();
     if (hour < 12) return props.language.t("home.today.greeting.morning");
     if (hour < 18) return props.language.t("home.today.greeting.afternoon");
     return props.language.t("home.today.greeting.evening");
-  }, []);
+  })();
   return recent > 0 && <div className="flex flex-col pb-1">
         <h1 className="text-[20px] leading-[26px] font-semibold tracking-[-0.02em]">{greeting}</h1>
         <p className="mt-1 text-[13px] leading-[var(--line-height-base)] text-v2-text-text-muted">{date}</p>
@@ -425,8 +431,8 @@ function HomeSessionRow(props: HomeSessionsViewProps & {
   hoveredSession: string | undefined;
   onHoverSession: (sessionID: string | undefined) => void;
 }) {
-  const title = useMemo(() => sessionLabel(props.record.session), []);
-  const location = useMemo(() => props.location(props.record), []);
+  const title = sessionLabel(props.record.session);
+  const location = props.location(props.record);
   const platform = usePlatform();
   const settings = useSettingsSurface();
   const copySessionID = useCopySessionID();
@@ -434,13 +440,18 @@ function HomeSessionRow(props: HomeSessionsViewProps & {
   const sessionID = () => props.record.session.id;
   const menu = () => props.rowUI.menu?.id === sessionID() ? props.rowUI.menu : undefined;
   const editor = () => props.rowUI.editor?.id === sessionID() ? props.rowUI.editor : undefined;
-  let longPressTimer: ReturnType<typeof setTimeout> | undefined;
-  let longPressStart: {
-    x: number;
-    y: number;
-  } | undefined;
-  let suppressClick = false;
-  let menuInteractedOutside = false;
+  // Gesture and menu state has to outlive a render: the long-press timer writes it and the handlers of later
+  // events read it. A plain `let` gave every render its own copy, so a long press could not suppress the click that
+  // followed it, and `clearLongPress` cancelled a handle from a render that no longer owned one.
+  const gesture = useRef({
+    timer: undefined as ReturnType<typeof setTimeout> | undefined,
+    start: undefined as {
+      x: number;
+      y: number;
+    } | undefined,
+    suppressClick: false,
+    menuInteractedOutside: false,
+  });
 
   // Focus targets are looked up by session ID: session store updates recreate
   // row components, so instance refs can point at detached nodes by the time
@@ -449,9 +460,9 @@ function HomeSessionRow(props: HomeSessionsViewProps & {
   const rowButton = () => document.querySelector<HTMLButtonElement>(`${rowSelector()} [data-component="home-session-row"]`);
   const renameInput = () => document.querySelector<HTMLInputElement>(`${rowSelector()} [data-component="home-session-rename"]`);
   const clearLongPress = () => {
-    if (longPressTimer !== undefined) clearTimeout(longPressTimer);
-    longPressTimer = undefined;
-    longPressStart = undefined;
+    if (gesture.current.timer !== undefined) clearTimeout(gesture.current.timer);
+    gesture.current.timer = undefined;
+    gesture.current.start = undefined;
   };
   useEffect(() => {
     return clearLongPress;
@@ -586,28 +597,29 @@ function HomeSessionRow(props: HomeSessionsViewProps & {
       props.onHoverSession(props.record.session.id);
       props.onRevealLocations(props.record);
     }} onMouseLeave={() => props.onHoverSession(undefined)} onPointerDown={event => {
-      suppressClick = false;
+      gesture.current.suppressClick = false;
       if (event.pointerType !== "touch") return;
       clearLongPress();
       const element = event.currentTarget;
       const x = event.clientX;
       const y = event.clientY;
-      longPressStart = {
+      gesture.current.start = {
         x,
         y
       };
-      longPressTimer = setTimeout(() => {
-        suppressClick = true;
+      gesture.current.timer = setTimeout(() => {
+        gesture.current.suppressClick = true;
         clearLongPress();
         openMenu(element, x, y);
       }, HOME_SESSION_LONG_PRESS_MS);
     }} onPointerMove={event => {
-      if (!longPressStart) return;
-      if (Math.abs(event.clientX - longPressStart.x) <= 8 && Math.abs(event.clientY - longPressStart.y) <= 8) return;
+      const start = gesture.current.start;
+      if (!start) return;
+      if (Math.abs(event.clientX - start.x) <= 8 && Math.abs(event.clientY - start.y) <= 8) return;
       clearLongPress();
     }} onPointerUp={clearLongPress} onPointerCancel={() => {
       clearLongPress();
-      suppressClick = false;
+      gesture.current.suppressClick = false;
     }} onKeyDown={event => {
       if (event.key !== "ContextMenu" && (event.key !== "F10" || !event.shiftKey)) return;
       event.preventDefault();
@@ -617,8 +629,8 @@ function HomeSessionRow(props: HomeSessionsViewProps & {
       // The flag stays set until the long-press compatibility click
       // arrives, however delayed; keyboard activation (detail 0) is
       // never that click and passes through.
-      if (suppressClick) {
-        suppressClick = false;
+      if (gesture.current.suppressClick) {
+        gesture.current.suppressClick = false;
         if (event.detail !== 0) {
           event.preventDefault();
           return;
@@ -693,15 +705,15 @@ function HomeSessionRow(props: HomeSessionsViewProps & {
         top: `${menu()?.y ?? 0}px`
       }} />
         {createPortal(<Menu.Content onInteractOutside={() => {
-        menuInteractedOutside = true;
+        gesture.current.menuInteractedOutside = true;
       }} onCloseAutoFocus={event => {
         // The trigger is an invisible positioning span, so Kobalte's
         // default close focus restore has no useful target. Skip the
         // row focus when the rename editor owns focus or the user
         // dismissed the menu by interacting elsewhere.
         event.preventDefault();
-        const outside = menuInteractedOutside;
-        menuInteractedOutside = false;
+        const outside = gesture.current.menuInteractedOutside;
+        gesture.current.menuInteractedOutside = false;
         if (outside || editor()) return;
         requestAnimationFrame(() => rowButton()?.focus());
       }}>

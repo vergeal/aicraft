@@ -2,8 +2,7 @@
 import { Button } from "@aicraft/ui/button"
 import { useEffect } from "react"
 import { createStore } from "@aicraft/ui/state"
-import { useStoreOnce } from "@aicraft/ui/state/react"
-import { liveStore } from "@/runtime/persistence/live-store"
+import { useStoreOnce, useStoreValue } from "@aicraft/ui/state/react"
 import { createSetStore } from "@/runtime/persistence/set-store"
 import { InboxSessionCard, InboxSessionList } from "./inbox"
 import type { InboxStatus } from "./inbox-model"
@@ -43,7 +42,8 @@ function SessionListStory(props: {
       recentExpanded: false,
     }),
   )
-  const state = liveStore(stateStore)
+  // Subscribed, not read: the story renders `state.recentExpanded` and the `removed` list.
+  const state = useStoreValue(stateStore)
   const setState = createSetStore(stateStore)
   useEffect(() => setState("selected", props.selectedSession), [])
   useEffect(() => setState("expanded", props.workingExpanded), [])

@@ -3,9 +3,8 @@ import { createPortal } from "react-dom"
 import { clsx } from "clsx"
 import { useEffect, useRef, useState } from "react"
 import { createStore } from "@aicraft/ui/state"
-import { useStoreOnce } from "@aicraft/ui/state/react"
+import { useStoreOnce, useStoreValue } from "@aicraft/ui/state/react"
 import { createSetStore } from "@/runtime/persistence/set-store"
-import { liveStore } from "@/runtime/persistence/live-store"
 import { useResizeObserver } from "@aicraft/ui/react"
 import { initialTabNavState, transitionTabNav, type TabNavEvent, type TabNavState } from "./tab-nav-machine"
 import { Predicate } from "effect"
@@ -83,7 +82,9 @@ export function TabNavItem(
   const pins = usePinnedSessions()
   const settings = useSettingsSurface()
   const navStore = useStoreOnce(() => createStore<TabNavState>(initialTabNavState))
-  const nav = liveStore(navStore)
+  // Subscribed, not read: `nav.pulse`, `nav.renamePending` and the overlay are rendered, and `liveStore` returns the
+  // value without subscribing, so a pulse or a rename began without the row repainting.
+  const nav = useStoreValue(navStore)
   const setNav = createSetStore(navStore)
   const dispatch = (event: TabNavEvent) => setNav(transitionTabNav(navStore.getState(), event))
   const editing = () => nav.overlay === "editing"
@@ -498,7 +499,8 @@ export function DraftTabItem(
       open: false,
     }),
   )
-  const menu = liveStore(menuStore)
+  // Subscribed for the same reason: the trigger renders `aria-expanded` from `menu.open`.
+  const menu = useStoreValue(menuStore)
   const setMenu = createSetStore(menuStore)
   const closeTab = (event: MouseEvent) => {
     event.preventDefault()

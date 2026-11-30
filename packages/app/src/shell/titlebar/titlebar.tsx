@@ -5,9 +5,8 @@ import { clsx } from "clsx"
 import { useEffect, useRef } from "react"
 
 import { createStore } from "@aicraft/ui/state"
-import { useStoreOnce } from "@aicraft/ui/state/react"
+import { useStoreOnce, useStoreValue } from "@aicraft/ui/state/react"
 import { createSetStore } from "@/runtime/persistence/set-store"
-import { liveStore } from "@/runtime/persistence/live-store"
 import { useNavigate } from "react-router"
 import { useDialog } from "@aicraft/ui/context/dialog"
 import { Icon } from "@aicraft/ui/icon"
@@ -269,10 +268,12 @@ function TitlebarContent(props: {
   const global = useGlobal()
   const tabs = useTabs()
   const tabsStore = tabs.store
+  // Keyed on the layout and the width it reads: the settings store hydrates after the first render, so an empty list
+  // decided this once against defaults and never kept the preview a horizontal layout has room for.
   useEffect(() => {
     if (settings.appearance.tabLayout === "vertical" && !mobile) return
     if (tabs.preview()) tabs.keepPreview()
-  }, [])
+  }, [settings.appearance.tabLayout, mobile])
   const tabsStoreActions = tabs
   const routeSync = createRouteTabSync()
   const preparing = routeSync.preparing
@@ -446,7 +447,8 @@ function TitlebarContent(props: {
       settings: false,
     }),
   )
-  const mobileTabs = liveStore(mobileTabsStore)
+  // Subscribed, not read: the drawer below renders `mobileTabs.open`, and a live read never repainted it.
+  const mobileTabs = useStoreValue(mobileTabsStore)
   const setMobileTabs = createSetStore(mobileTabsStore)
 
   // The current tab's project avatar stays put; while it works, its activity ring shows beside the tab count.

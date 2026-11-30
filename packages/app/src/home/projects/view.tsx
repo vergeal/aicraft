@@ -2,7 +2,7 @@
 import { createPortal } from "react-dom";
 import { clsx } from "clsx";
 import { useStoreState } from "@/runtime/persistence/set-store";
-import { type ButtonHTMLAttributes, useMemo, useEffect, useRef } from "react";
+import { type ButtonHTMLAttributes, useEffect, useRef } from "react";
 import * as Popover from "@radix-ui/react-popover";
 import { displayName } from "@aicraft/ui/project-avatar";
 import { ProjectFolder } from "@aicraft/ui/project-folder";
@@ -67,8 +67,9 @@ export function HomeProjectsView(props: HomeProjectsViewProps) {
   const [state, setState] = useStoreState({
     open: false
   });
-  const selected = useMemo(() => props.projects.find(project => project.worktree === props.selection.directory), []);
-  const server = useMemo(() => props.servers.find(server => ServerConnection.key(server) === props.selection.server), []);
+  // Derived every render: the selection and the server list both change when the user switches project or server.
+  const selected = props.projects.find(project => project.worktree === props.selection.directory);
+  const server = props.servers.find(server => ServerConnection.key(server) === props.selection.server);
   return props.dropdown ? <Popover.Root open={state.open} onOpenChange={open => setState("open", open)}>
       <Popover.Trigger data-component="home-projects-dropdown" aria-label={props.language.t("home.projects")} className="flex h-8 w-full min-w-0 items-center gap-2 rounded-[6px] bg-transparent px-1.5 text-start text-v2-text-text-base outline-none transition-colors duration-100 hover:bg-v2-overlay-simple-overlay-hover data-[expanded]:bg-v2-overlay-simple-overlay-pressed">
         <Icon name="folder" size="small" />
@@ -236,10 +237,16 @@ function HomeServerRow(props: {
   const incompatible = () => isServerIncompatible(props.health);
   const canToggle = () => healthy() && props.projectsForServer(props.server).length > 0;
   const contextMenuID = () => serverContextMenuID(props.server);
+  // The cleanup below runs at unmount, after the parent re-rendered, so it has to read the handlers that exist then.
+  // Held in `props` instead, it closed over the first render's `contextMenuOpen`, whose state was still closed, and the
+  // menu this row left open was never cleared.
+  const latest = useRef(props);
+  latest.current = props;
   useEffect(() => {
     return () => {
       const id = contextMenuID();
-      if (props.contextMenuOpen(id)) props.onSetContextMenuOpen(id, false);
+      if (!latest.current.contextMenuOpen(id)) return;
+      latest.current.onSetContextMenuOpen(id, false);
     };
   }, []);
   return <Tooltip appearance="large" contentClass="max-w-80 break-words" placement="top" className="flex h-7 w-full min-w-0" inactive={!incompatible() && !authentication()} value={authentication() ? props.language.t("server.status.authentication") : props.language.t("server.row.incompatible", {
@@ -309,8 +316,11 @@ function HomeProjectList(props: HomeProjectListProps) {
   // nothing moves under the cursor; new projects join at the end and the server order returns on leave.
   // `previous` is the last list this component produced: Solid read it from the memo's argument, React has to
   // keep it, because a project that drops out of `props.items` mid-hover must keep its row until the pointer leaves.
+  // Derived every render rather than memoised: `props.items` is rebuilt by the server store on every sync, so the
+  // memo never hit, and it wrote `previousWorktrees` during render — a side effect React may run twice. The last
+  // list this component produced is still what keeps a dropped project's row alive until the pointer leaves.
   const previousWorktrees = useRef<string[]>([]);
-  const worktrees = useMemo(() => {
+  const worktrees = (() => {
     const next = props.items.map(project => project.worktree);
     const keptBefore = hover.active ? (() => {
       const present = new Set(next);
@@ -320,7 +330,7 @@ function HomeProjectList(props: HomeProjectListProps) {
     })() : next;
     previousWorktrees.current = keptBefore;
     return keptBefore;
-  }, [props.items, hover.active]);
+  })();
   return <div className="flex min-w-0 flex-col gap-1" onPointerEnter={() => setHover("active", true)} onPointerLeave={() => setHover("active", false)}>
       {/* Keyed on worktree strings: the project objects are recreated on every sync update, so iterating them
           directly would remount every row. */}
@@ -376,10 +386,14 @@ function HomeProjectRow(props: HomeProjectsViewProps & HomeProjectsContextMenuPr
     menu.find(item => item.id === chosen)?.onSelect();
   };
   const contextMenuID = () => projectContextMenuID(props.server, props.project.worktree);
+  // Same as the server row above: the unmount cleanup must read the handlers of the last render, not the first.
+  const latest = useRef(props);
+  latest.current = props;
   useEffect(() => {
     return () => {
       const id = contextMenuID();
-      if (props.contextMenuOpen(id)) props.onSetContextMenuOpen(id, false);
+      if (!latest.current.contextMenuOpen(id)) return;
+      latest.current.onSetContextMenuOpen(id, false);
     };
   }, []);
   return <div className="group/project relative flex h-7 min-w-0 items-center rounded-[7px]" data-home-row data-dimmed={serverUnreachable()} data-selected={props.selected ? "" : undefined} onContextMenu={event => {

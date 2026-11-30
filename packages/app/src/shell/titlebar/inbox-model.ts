@@ -2,10 +2,9 @@
 import { isSessionNotFoundError, type SessionInfo } from "@aicraft/client/promise"
 import { useQueries, useQueryClient } from "@tanstack/react-query"
 import { createStore } from "@aicraft/ui/state"
-import { liveStore } from "@/runtime/persistence/live-store"
 import { createSetStore } from "@/runtime/persistence/set-store"
-import { startTransition, useEffect, useMemo, useRef } from "react"
-import { useStoreOnce } from "@aicraft/ui/state/react"
+import { startTransition, useEffect, useRef } from "react"
+import { useStore, useStoreOnce, useStoreValue } from "@aicraft/ui/state/react"
 import { useGlobal, type ServerCtx } from "@/runtime/server/runtime"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
 import { canUseServer } from "@/runtime/server/health-machine"
@@ -72,14 +71,20 @@ export function createSessionInbox(
       minute: Date.now(),
     }),
   )
-  const clock = liveStore(clockStore)
+  // Subscribed through a narrow selector: the rows render `now()` from it, and the live read never repainted them.
+  // Keying on `second` alone keeps the always-running minute timer from re-rendering the list.
+  const clock = { second: useStore(clockStore, (state) => state.second), minute: useStore(clockStore, (state) => state.minute) }
   const setClock = createSetStore(clockStore)
+  // Empty, not `[setClock]`: the setter is a new function on every render, so naming it tore the minute timer down
+  // and rebuilt it on every pass — a list that re-rendered often never reached a full minute.
   useEffect(() => {
     const timer = setInterval(() => setClock("minute", Date.now()), 60_000)
     return () => clearInterval(timer)
-  }, [setClock])
+  }, [])
   const requestTimesStore = useStoreOnce(() => createStore<Record<string, number | undefined>>({}))
-  const requestTimes = liveStore(requestTimesStore)
+  // Every store below is read while rendering (`entries`, `hasMore`, `branchSettled`), so each one subscribes; a live
+  // read returned the value without ever repainting the list that showed it.
+  const requestTimes = useStoreValue(requestTimesStore)
   const setRequestTimes = createSetStore(requestTimesStore)
 
   // A server that rejects our credentials has no controller, so it lists nothing until it signs in again.
@@ -92,7 +97,7 @@ export function createSessionInbox(
   // Sessions loaded past the first page, and where the next page starts, per server. Kept across renders: the
   // cursor is what makes the next scroll load the next page instead of the first one again.
   const pagesStore = useStoreOnce(() => createStore<Record<string, SessionInfo[] | undefined>>({}))
-  const pages = liveStore(pagesStore)
+  const pages = useStoreValue(pagesStore)
   const setPages = createSetStore(pagesStore)
   const pagingStore = useStoreOnce(() =>
     createStore<{
@@ -103,7 +108,7 @@ export function createSessionInbox(
       loading: {},
     }),
   )
-  const paging = liveStore(pagingStore)
+  const paging = useStoreValue(pagingStore)
   const setPaging = createSetStore(pagingStore)
 
   // The inbox stays mounted and rarely refetches the index, so drop sessions the server no longer has.
@@ -200,68 +205,68 @@ export function createSessionInbox(
       structuralSharing: false,
     })),
   })
-  const entries = useMemo(
-    () =>
-      connections
-        .flatMap((item, index) => {
-          const data = item.ctx.data
-          const notification = item.ctx.notification.session
-          const server = ServerConnection.key(item.conn)
+  // Derived every render, not memoized on `connections`: the body folds in the react-query pages (`queries`,
+  // `archivedQueries`), the loaded extras (`pages`), the request marks (`requestTimes`) and each server's live
+  // session store. Naming only `connections` froze the list at the first index it saw, so a finishing run, a loaded
+  // page or a new request never reached the inbox.
+  const entries = connections
+    .flatMap((item, index) => {
+      const data = item.ctx.data
+      const notification = item.ctx.notification.session
+      const server = ServerConnection.key(item.conn)
 
-          // A root session counts as working while any session in its family is busy.
-          const busyRoots = new Set(
-            [...data.session.list().map((session) => session.id), ...data.session.active()].flatMap((id) =>
-              sessionBusy(data, id) ? [data.session.root(id)] : [],
-            ),
-          )
-          const status = (session: SessionInfo, requests: SessionRequests): InboxStatus => {
-            if (requests.permission) return "approval"
-            if (requests.form) return "input"
-            if (busyRoots.has(session.id)) return "working"
-            if (!notification.unread(session.id, session)) return "ready"
-            return session.outcome === "failed" ? "failed" : "done"
+      // A root session counts as working while any session in its family is busy.
+      const busyRoots = new Set(
+        [...data.session.list().map((session) => session.id), ...data.session.active()].flatMap((id) =>
+          sessionBusy(data, id) ? [data.session.root(id)] : [],
+        ),
+      )
+      const status = (session: SessionInfo, requests: SessionRequests): InboxStatus => {
+        if (requests.permission) return "approval"
+        if (requests.form) return "input"
+        if (busyRoots.has(session.id)) return "working"
+        if (!notification.unread(session.id, session)) return "ready"
+        return session.outcome === "failed" ? "failed" : "done"
+      }
+
+      // A waiting session ages from the request it shows, not from one auto-approve still answers.
+      const since = (value: InboxStatus, session: SessionInfo, requests: SessionRequests) => {
+        if (value === "working") return workingSince(session)
+        if (!inboxBusy(value)) return session.time.idle ?? session.time.updated
+        const request = value === "approval" ? requests.permission : requests.form
+        return (
+          (request && requestTimes[`${server}\0${request.id}`]) ?? workingSince(session) ?? session.time.updated
+        )
+      }
+
+      // Locally known sessions come last so live archive and unarchive events win over cached indexes.
+      const sessions = new Map(
+        [
+          ...(queries[index]?.data ?? []),
+          ...(pages[server] ?? []),
+          ...(options.archived ? (archivedQueries[index]?.data ?? []) : []),
+          ...data.session.list(),
+        ].map((session) => [session.id, session] as const),
+      )
+      return data.session
+        .apply([...sessions.values()].filter((session) => !session.subagent))
+        .map((session): InboxEntry => {
+          const project = projectSettingsKey(item.ctx.sdk.scope, session.projectID)
+          const requests = sessionRequests(item.ctx, session.id, true, settings.permissions.autoApproves(project))
+          const value = status(session, requests)
+          return {
+            key: `${server}\0${session.id}`,
+            conn: item.conn,
+            server,
+            ctx: item.ctx,
+            session,
+            status: value,
+            since: since(value, session, requests),
           }
-
-          // A waiting session ages from the request it shows, not from one auto-approve still answers.
-          const since = (value: InboxStatus, session: SessionInfo, requests: SessionRequests) => {
-            if (value === "working") return workingSince(session)
-            if (!inboxBusy(value)) return session.time.idle ?? session.time.updated
-            const request = value === "approval" ? requests.permission : requests.form
-            return (
-              (request && requestTimes[`${server}\0${request.id}`]) ?? workingSince(session) ?? session.time.updated
-            )
-          }
-
-          // Locally known sessions come last so live archive and unarchive events win over cached indexes.
-          const sessions = new Map(
-            [
-              ...(queries[index]?.data ?? []),
-              ...(pages[server] ?? []),
-              ...(options.archived ? (archivedQueries[index]?.data ?? []) : []),
-              ...data.session.list(),
-            ].map((session) => [session.id, session] as const),
-          )
-          return data.session
-            .apply([...sessions.values()].filter((session) => !session.subagent))
-            .map((session): InboxEntry => {
-              const project = projectSettingsKey(item.ctx.sdk.scope, session.projectID)
-              const requests = sessionRequests(item.ctx, session.id, true, settings.permissions.autoApproves(project))
-              const value = status(session, requests)
-              return {
-                key: `${server}\0${session.id}`,
-                conn: item.conn,
-                server,
-                ctx: item.ctx,
-                session,
-                status: value,
-                since: since(value, session, requests),
-              }
-            })
         })
-        .toSorted((a, b) => b.session.time.updated - a.session.time.updated),
-    [connections],
-  )
-  const hasWorking = useMemo(() => entries.some((entry) => entry.status === "working"), [entries])
+    })
+    .toSorted((a, b) => b.session.time.updated - a.session.time.updated)
+  const hasWorking = entries.some((entry) => entry.status === "working")
   useEffect(() => {
     if (!hasWorking) return
     setClock("second", Date.now())
@@ -279,7 +284,7 @@ export function createSessionInbox(
       checked: {},
     }),
   )
-  const requests = liveStore(requestsStore)
+  const requests = useStoreValue(requestsStore)
   const setRequests = createSetStore(requestsStore)
   useEffect(() => {
     entries.forEach((entry) => {
@@ -312,7 +317,7 @@ export function createSessionInbox(
   const settled = settledSeen.current
 
   // Rows are keyed by stable strings so live session updates do not remount them.
-  const byKey = useMemo(() => new Map(entries.map((entry) => [entry.key, entry])), [entries])
+  const byKey = new Map(entries.map((entry) => [entry.key, entry]))
   const selected = (entry: InboxEntry) => {
     const route = layout.route
     if (route.type !== "session" || route.server !== entry.server) return false
@@ -328,7 +333,7 @@ export function createSessionInbox(
       settled: {},
     }),
   )
-  const vcs = liveStore(vcsStore)
+  const vcs = useStoreValue(vcsStore)
   const setVcs = createSetStore(vcsStore)
   // The work queue outlives a render too: it is the in-flight de-duplication, so rebuilding it here would put every
   // visible location back in front of the next batch and re-sync the same branches continuously.

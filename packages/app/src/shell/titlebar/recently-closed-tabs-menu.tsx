@@ -2,8 +2,7 @@
 import { createPortal } from "react-dom"
 import { useRef, ReactNode } from "react"
 import { createStore } from "@aicraft/ui/state"
-import { useStoreOnce } from "@aicraft/ui/state/react"
-import { liveStore } from "@/runtime/persistence/live-store"
+import { useStoreOnce, useStoreValue } from "@aicraft/ui/state/react"
 import { createSetStore } from "@/runtime/persistence/set-store"
 import { useQueries } from "@tanstack/react-query"
 import { Icon } from "@aicraft/ui/icon"
@@ -38,7 +37,9 @@ export function RecentlyClosedTabsMenu(props: {
       open: false,
     }),
   )
-  const state = liveStore(stateStore)
+  // Subscribed, not read: the menu body renders `state.open` and `state.query`, and `liveStore` returns the value
+  // without subscribing, so opening the menu or typing in its search repainted nothing.
+  const state = useStoreValue(stateStore)
   const setState = createSetStore(stateStore)
   const search = useRef<HTMLInputElement | null>(null)
   const recent = (() => {
@@ -234,7 +235,7 @@ function RecentlyClosedTabItem(props: { entry: Pick<ClosedTab, "tab" | "info">; 
       truncated: false,
     }),
   )
-  const state = liveStore(stateStore)
+  const state = useStoreValue(stateStore)
   const setState = createSetStore(stateStore)
   const placement = language.direction === "rtl" ? "left-start" : "right-start"
   const serverCtx = useServerCtx(() =>

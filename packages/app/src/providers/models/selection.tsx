@@ -168,7 +168,7 @@ export const {
         if (validModel(model)) return model;
       }
     };
-    const fallback = useMemo(() => firstModel(configuredModel, recentModel, defaultModel), []);
+    const fallback = useMemo(() => firstModel(configuredModel.current, recentModel, defaultModel), []);
     const durable = () => {
       const session = id;
       return session ? data.session.get(session) : undefined;
@@ -273,7 +273,7 @@ export const {
     const configured = (model = current) => {
       const item = agent.current();
       if (!item || !model) return;
-      const global = configuredModel;
+      const global = configuredModel.current();
       return getConfiguredAgentVariant({
         agent: {
           model: item.model,

@@ -57,7 +57,7 @@ export function AgentsView() {
       ws.ui.notify(error instanceof Error ? error.message : String(error))
     }
   }
-  const addMenu = (event: MouseEvent) => {
+  const addMenu = (event: React.MouseEvent<HTMLButtonElement>) => {
     if (!(event.currentTarget instanceof HTMLElement)) return
     const rect = event.currentTarget.getBoundingClientRect()
     const items: MenuItem[] = candidates().map((library) => ({

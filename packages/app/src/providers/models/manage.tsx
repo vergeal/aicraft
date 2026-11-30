@@ -18,7 +18,7 @@ import { DialogConnectProvider } from "@/providers/connect/dialog";
 import { decode64 } from "@/runtime/persistence/base64";
 import { CONSOLE_GROUP_KEY, consoleModelGroup, ProviderModelSections } from "@/providers/models/provider-group";
 import { useProviders } from "@/providers/catalog/providers";
-type ModelItem = ReturnType<ReturnType<typeof useLocal>["model"]["list"]>[number];
+type ModelItem = ReturnType<typeof useLocal>["model"]["list"][number];
 const modelKey = (item: ModelItem) => `${item.provider.id}:${item.id}`;
 export const DialogManageModels: Component = () => {
   const local = useLocal();
@@ -162,7 +162,7 @@ export const DialogManageModels: Component = () => {
         <div className="relative flex min-h-0 flex-1 flex-col">
           <MenuScroll className="min-h-0 flex-1" viewportClass="settings-panel settings-models settings-manage-models-viewport">
             {providers.error() === undefined ? providers.ready() ? list.flat.length > 0 ? <ProviderModelSections groups={list.grouped.latest} managed={managed} expanded={expanded} disabled={searching()} onExpandedChange={(key, value) => setStore(__prev => produce(__prev, d => {
-            d.collapsed = !value;
+            d.collapsed[key] = !value;
           }))} onSetVisibility={setProviderVisibility} action={group => <Switch checked={providerVisible(group.category)} onChange={checked => setProviderVisibility(group.category, checked)} disabled={searching()} hideLabel>
                         {group.items[0].provider.name}
                       </Switch>} rows={items => <ModelRows items={items} />} /> : <div className="settings-models-status">

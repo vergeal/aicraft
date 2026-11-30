@@ -6,7 +6,7 @@ import { useLanguage } from "@/runtime/i18n/language";
 import type { ModelUsageLabel } from "@/usage/model";
 import type { ModelSelection } from "./selection";
 import { ProviderModelIcon } from "./provider-group";
-type ModelInfo = NonNullable<ReturnType<ModelSelection["current"]>>;
+type ModelInfo = NonNullable<ModelSelection["current"]>;
 type Input = keyof ModelInfo["capabilities"]["input"];
 const inputs: Input[] = ["text", "image", "pdf", "audio", "video"];
 const inputIcons: Record<Input, IconName> = {

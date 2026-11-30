@@ -105,13 +105,14 @@ export const ModelTooltip: Component<{
       </div>
     )
   }
+  const allows = inputs()
   return (
     <div className="flex flex-col gap-1 py-1">
       <div className="text-13-medium">{title()}</div>
-      {inputs() && (
+      {allows && (
         <div className="text-12-regular text-text-invert-base">
           {language.t("model.tooltip.allows", {
-            inputs: inputs(),
+            inputs: allows,
           })}
         </div>
       )}

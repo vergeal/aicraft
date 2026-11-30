@@ -6,7 +6,6 @@ import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitleGroup } from
 import { Icon } from "@aicraft/ui/icon";
 import { Loader } from "@aicraft/ui/loader";
 import { useEffect, useMemo, useState } from "react";
-import { createStore } from "@aicraft/ui/state";
 import { useLanguage } from "@/runtime/i18n/language";
 import { usePlatform, type KnowledgeDiscard, type KnowledgeDiscardReason } from "@/runtime/platform/platform";
 import { ServerConnection, useServers } from "@/runtime/server/registry";

@@ -41,7 +41,7 @@ export function FileGlyph() {
 }
 
 /** Tab stays inside an open modal; Escape and the scrim own dismissal. */
-export function trapModalTab(event: KeyboardEvent, node: HTMLElement | undefined) {
+export function trapModalTab(event: KeyboardEvent, node: HTMLElement | null | undefined) {
   if (event.key !== "Tab" || !node) return
   const focusable = [
     ...node.querySelectorAll<HTMLElement>(

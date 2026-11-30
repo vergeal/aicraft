@@ -58,14 +58,10 @@ export const DialogSelectModelUnpaid: Component<{
   useEffect(() => {
     if (integrations.ready()) return;
     const timer = setTimeout(() => setLate(true), 150);
-    useEffect(() => {
-      return () => clearTimeout(timer);
-    }, []);
-  }, []);
-  const view = useMemo(() => {
-    if (!integrations.ready()) return late ? "loading" : "pending";
-    return providers.length > 0 ? "providers" : "none";
-  }, [late, providers]);
+    return () => clearTimeout(timer);
+  }, [integrations.ready()]);
+  // Read during render: the catalog arrives after mount, so a memo would keep the first answer.
+  const view = !integrations.ready() ? late ? "loading" : "pending" : providers.length > 0 ? "providers" : "none";
   const openProviders = (provider?: string) => {
     void import("@/providers/connect/dialog").then(x => {
       const controller = x.useProviderConnectController();
@@ -80,12 +76,12 @@ export const DialogSelectModelUnpaid: Component<{
 
   // Design 13 §10 and checklist H: one sliding block marks the row the keys are on, and the rows themselves stay
   // transparent. These rows carry no stored selection, so the block follows focus, which is what the arrow keys move.
-  const [active, setActive] = useState<string>(undefined);
+  const [active, setActive] = useState<string>();
 
   // Design 17 §2 gives ↑ ↓ to lists. The rows are ordinary buttons, so Tab and Enter already work; focus starts on
   // the sheet itself, which is why the listener sits on the document while this dialog is mounted. The container is a
   // signal so the sliding block starts measuring the moment the list exists, not one frame earlier.
-  const [listEl, setListEl] = useState<HTMLDivElement>(undefined);
+  const [listEl, setListEl] = useState<HTMLDivElement | null>(null);
   useEffect(() => {
     const move = (event: KeyboardEvent) => {
       if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
@@ -99,10 +95,8 @@ export const DialogSelectModelUnpaid: Component<{
       event.preventDefault();
     };
     document.addEventListener("keydown", move);
-    useEffect(() => {
-      return () => document.removeEventListener("keydown", move);
-    }, []);
-  }, []);
+    return () => document.removeEventListener("keydown", move);
+  }, [view, listEl]);
   const groupLabelID = "model-picker-accounts-label";
   return <Dialog size="normal" fit>
       <DialogHeader>
@@ -113,13 +107,13 @@ export const DialogSelectModelUnpaid: Component<{
             <div data-slot="provider-group-label" id={groupLabelID}>
               {language.t("dialog.provider.accounts.add")}
             </div>
-            <div data-slot="provider-list" ref={(element) => setListEl(element ?? undefined)} onBlur={event => {
+            <div data-slot="provider-list" ref={setListEl} onBlur={event => {
           // The block marks the row the keys are on, so it leaves when the keys do. A window blur reports no
           // Node, which also means focus left the list.
           const next = event.relatedTarget;
           if (!(next instanceof Node) || !event.currentTarget.contains(next)) setActive(undefined);
         }}>
-              <SelectionIndicator container={() => listEl} selector="[data-active]" attribute="data-active" />
+              <SelectionIndicator container={() => listEl ?? undefined} selector="[data-active]" attribute="data-active" />
               {providers.map(provider => <button type="button" data-slot="provider-row" data-active={active === `provider:${provider.id}` ? "" : undefined} onFocus={() => setActive(`provider:${provider.id}`)} onClick={() => openProviders(provider.id)}>
                   <ProviderModelIcon provider={{
               id: provider.id,

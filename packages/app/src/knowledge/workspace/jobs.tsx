@@ -175,7 +175,7 @@ export function JobsView() {
                   <div
                     className="kb-job"
                     role="listitem"
-                    tabIndex="0"
+                    tabIndex={0}
                     onClick={() => ws.ui.openDrawer(entry.library.id, entry.file.path)}
                     onKeyDown={(event) => {
                       if (event.key === "Enter") ws.ui.openDrawer(entry.library.id, entry.file.path)
@@ -407,7 +407,7 @@ export function JobDrawer() {
           role="dialog"
           aria-modal="true"
           aria-label={language.t("knowledge.workspace.jobs.drawer.title")}
-          tabIndex="-1"
+          tabIndex={-1}
           ref={(el) => { panel.current = el ?? undefined }}
           onKeyDown={(event) => trapModalTab(event, panel.current)}
         >

@@ -35,33 +35,35 @@ export function WorkspaceScreen() {
     const id = ui.libraryID
     return id && ws.knowledge.libraries.get(id) ? id : undefined
   }
+  // The layers are read through state, so the listener is rebound when one opens or closes: Escape has to
+  // close the topmost one, and a stale closure would close the wrong layer.
+  const { dialog, menu, drawer } = ws.ui
+  const docPath = ui.docPath
   useEffect(() => {
-    const onKeyDown = (event: React.KeyboardEvent) => {
+    const onKeyDown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLocaleLowerCase() === "k") {
         event.preventDefault()
         ws.ui.openSearch()
         return
       }
       if (event.key !== "Escape") return
-      if (ws.ui.dialog) {
+      if (dialog) {
         ws.ui.closeDialog()
         return
       }
-      if (ws.ui.menu) {
+      if (menu) {
         ws.ui.closeMenu()
         return
       }
-      if (ui.docPath) {
+      if (docPath) {
         ws.ui.closeDoc()
         return
       }
-      if (ws.ui.drawer) ws.ui.closeDrawer()
+      if (drawer) ws.ui.closeDrawer()
     }
     window.addEventListener("keydown", onKeyDown)
-    useEffect(() => {
-      return () => window.removeEventListener("keydown", onKeyDown)
-    }, [])
-  }, [])
+    return () => window.removeEventListener("keydown", onKeyDown)
+  }, [dialog, menu, drawer, docPath])
   const pathsOf = (event: React.DragEvent) =>
     [...(event.dataTransfer?.files ?? [])].flatMap((file) => {
       const path = platform.getPathForFile?.(file)
@@ -127,8 +129,8 @@ export function WorkspaceScreen() {
 /** Menus are placed by pointer position, then clamped so they never leave the window. */
 function WorkspaceMenu() {
   const ws = useWorkspace()
+  const menu = ws.ui.menu
   const style = (): CSSProperties => {
-    const menu = ws.ui.menu
     if (!menu) return {}
     const left = Math.max(8, Math.min(menu.x, window.innerWidth - MENU_WIDTH - 8))
     const top = Math.max(8, Math.min(menu.y, window.innerHeight - MENU_MAX_HEIGHT))
@@ -137,10 +139,10 @@ function WorkspaceMenu() {
       top: `${top}px`,
     }
   }
+  if (!menu) return null
   return (
-    ws.ui.menu && (
       <MenuSurface style={style()}>
-        {ws.ui.menu.items.map((item) =>
+        {menu.items.map((item) =>
           "separator" in item ? (
             <div className="sep" aria-hidden="true" />
           ) : (
@@ -164,7 +166,6 @@ function WorkspaceMenu() {
           ),
         )}
       </MenuSurface>
-    )
   )
 }
 function MenuSurface(props: { style: CSSProperties; children: ReactNode }) {
@@ -174,9 +175,7 @@ function MenuSurface(props: { style: CSSProperties; children: ReactNode }) {
 
     // The opening click already finished, so the next pointer down anywhere else dismisses the menu.
     window.addEventListener("pointerdown", close)
-    useEffect(() => {
-      return () => window.removeEventListener("pointerdown", close)
-    }, [])
+    return () => window.removeEventListener("pointerdown", close)
   }, [])
   return (
     <div className="menu" role="menu" style={props.style} onPointerDown={(event) => event.stopPropagation()}>
@@ -187,28 +186,27 @@ function MenuSurface(props: { style: CSSProperties; children: ReactNode }) {
 function WorkspaceToast() {
   const ws = useWorkspace()
   const language = useLanguage()
+  // Each new toast restarts its own lifetime; the previous timer is cleared with it.
+  const toast = ws.ui.toast
   useEffect(() => {
-    const toast = ws.ui.toast
     if (!toast) return
     const timer = setTimeout(() => ws.ui.dismissToast(), 4000)
-    useEffect(() => {
-      return () => clearTimeout(timer)
-    }, [])
-  }, [])
+    return () => clearTimeout(timer)
+  }, [toast])
+  if (!toast) return null
   return (
-    ws.ui.toast && (
       <div className="toast" role="status">
         <Icon name="check" className="ico ico-sm" />
-        <span>{ws.ui.toast.message}</span>
-        {ws.ui.toast.actionLabel && (
+        <span>{toast.message}</span>
+        {toast.actionLabel && (
           <button
             type="button"
             onClick={() => {
-              ws.ui.toast.onAction?.()
+              toast.onAction?.()
               ws.ui.dismissToast()
             }}
           >
-            {ws.ui.toast.actionLabel}
+            {toast.actionLabel}
           </button>
         )}
         <button
@@ -219,6 +217,5 @@ function WorkspaceToast() {
           <Icon name="close" className="ico ico-xs" />
         </button>
       </div>
-    )
   )
 }

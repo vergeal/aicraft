@@ -186,7 +186,7 @@ export function createComposerModelSelection(input: {
         modelID: chosen.modelID,
         variant: chosen.variant ?? undefined,
       }
-    return [input.agent()?.model, configuredModel, recent(), fallback()].find(
+    return [input.agent()?.model, configuredModel.current(), recent(), fallback()].find(
       (item): item is ModelKey => !!item && valid(item),
     )
   }
@@ -276,7 +276,7 @@ export function createComposerModelSelection(input: {
       configured(model = current()) {
         const item = input.agent()
         if (!item || !model) return
-        const global = configuredModel
+        const global = configuredModel.current()
         return (
           getConfiguredAgentVariant({
             agent: {

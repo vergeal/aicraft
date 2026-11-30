@@ -26,7 +26,8 @@ export type PopoverProps<T extends ElementType = "div"> = ParentProps<
   trigger?: ReactNode
   /** The element the trigger is rendered as; `div` unless the call site says otherwise. */
   triggerAs?: T
-  triggerProps?: ComponentProps<T> & { className?: string; class?: string }
+  /** Attributes for the trigger element; `data-*` is spelled out because an object literal is checked strictly. */
+  triggerProps?: ComponentProps<T> & { className?: string; class?: string } & { [key: `data-${string}`]: string | undefined }
   title?: ReactNode
   description?: ReactNode
   className?: string

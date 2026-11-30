@@ -34,7 +34,9 @@ export function DocView() {
     docPath: ws.ui.useStore((state) => state.docPath),
   }
   const language = useLanguage()
-  const panel = useRef<HTMLElement | undefined>(undefined);let opener: HTMLElement | undefined
+  const panel = useRef<HTMLElement | null>(null)
+  // The element that had focus before the drawer opened, so closing it hands focus back.
+  const opener = useRef<HTMLElement | undefined>(undefined)
   const library = () => {
     const id = ui.libraryID
     return id ? ws.knowledge.libraries.get(id) : undefined
@@ -46,13 +48,13 @@ export function DocView() {
   }
   useEffect(() => {
     if (ui.docPath) {
-      opener = document.activeElement instanceof HTMLElement ? document.activeElement : undefined
+      opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : undefined
       queueMicrotask(() => panel.current?.focus())
       return
     }
-    opener?.focus()
-    opener = undefined
-  }, [])
+    opener.current?.focus()
+    opener.current = undefined
+  }, [ui.docPath])
   const close = () => ws.ui.closeDoc()
   const retry = async () => {
     const lib = library()
@@ -75,7 +77,7 @@ export function DocView() {
     const saved = await ws.data.exportText(lib.id, entry.path, fileName(entry))
     if (!saved) ws.ui.notify(language.t("knowledge.workspace.toast.downloadFailed"))
   }
-  const more = (event: MouseEvent) => {
+  const more = (event: React.MouseEvent<HTMLButtonElement>) => {
     const lib = library()
     const entry = file()
     if (!lib || !entry) return
@@ -152,8 +154,8 @@ export function DocView() {
           role="dialog"
           aria-modal="true"
           aria-label={fileName(current)}
-          tabIndex="-1"
-          ref={(el) => { panel.current = el ?? undefined }}
+          tabIndex={-1}
+          ref={panel}
           onKeyDown={(event) => trapModalTab(event, panel.current)}
         >
           <header className="kb-drawer-head">

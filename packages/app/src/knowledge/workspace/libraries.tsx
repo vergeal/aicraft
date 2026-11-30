@@ -215,7 +215,7 @@ export function LibrariesView() {
     <div
       className="kb-row"
       role="button"
-      tabIndex="0"
+      tabIndex={0}
       onClick={() => ws.openLibrary(library.id)}
       onKeyDown={(event) => openRow(event, () => ws.openLibrary(library.id))}
       onContextMenu={(event) => libraryMenu(event, library.id)}
@@ -328,7 +328,7 @@ export function LibrariesView() {
                           className="kb-row"
                           data-kind="recent"
                           role="button"
-                          tabIndex="0"
+                          tabIndex={0}
                           onClick={() => ws.openDocument(entry.library.id, entry.file.path)}
                           onKeyDown={(event) =>
                             openRow(event, () => ws.openDocument(entry.library.id, entry.file.path))
@@ -420,7 +420,7 @@ export function LibrariesView() {
                           className="kb-row"
                           data-kind="recent"
                           role="button"
-                          tabIndex="0"
+                          tabIndex={0}
                           onClick={() => ws.openDocument(entry.library.id, entry.file.path)}
                           onKeyDown={(event) =>
                             openRow(event, () => ws.openDocument(entry.library.id, entry.file.path))

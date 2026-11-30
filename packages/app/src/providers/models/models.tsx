@@ -153,7 +153,7 @@ const createModelsController = (directory: Accessor<string | undefined>) => {
       return;
     }
     mutate(store, d => {
-      d.variant = value ?? "default";
+      d.variant[key] = value ?? "default";
     });
   };
   return {

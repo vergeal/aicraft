@@ -1,8 +1,16 @@
 /** @jsxImportSource react */
-import { useEffect, useMemo } from "react"
+import { useEffect } from "react"
 import { useData } from "@/runtime/server/current"
 import { useWorkspaceLocation } from "@/workspaces/location"
 import { useServerSDK } from "@/runtime/server/client"
+
+/**
+ * The model the location's config documents configure, and whether they have been read yet.
+ *
+ * Both are read during render: the documents arrive after mount, so a memoized value would keep the
+ * first render's empty answer forever. `ready` lets a caller tell "no model configured" from
+ * "config not loaded".
+ */
 export function useConfiguredModel() {
   const data = useData()
   const location = useWorkspaceLocation()
@@ -18,9 +26,9 @@ export function useConfiguredModel() {
   }, [directory, connectionStatus])
   const documents = () =>
     data.location.config.list({
-      directory: location().directory,
+      directory,
     })
-  const model = useMemo(() => {
+  const current = () => {
     const entry = documents()?.findLast((entry) => entry.type === "document" && entry.info.model !== undefined)
     const model = entry?.type === "document" ? entry.info.model : undefined
     if (!model) return
@@ -36,8 +44,9 @@ export function useConfiguredModel() {
       modelID: parts.join("/"),
       variant: undefined,
     }
-  }, [])
-  return Object.assign(model, {
+  }
+  return {
+    current,
     ready: () => documents() !== undefined,
-  })
+  }
 }

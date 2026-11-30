@@ -57,7 +57,7 @@ export function Composer(props: {
       {props.context && <div data-slot="composer-context" className="shrink-0">
           {props.context}
         </div>}
-      <ComposerEditor controller={props.model} borderUnderlay={props.borderUnderlay} readOnly={props.readOnly} class={props.className} modelControlsVisible={!props.model.model.loading || !!props.model.model.preview} attachKeybind={command.keybindParts("file.attach")} attachShortcut={command.keybind("file.attach")} exitShellKeybind={[formatKeybind("esc", language.t)]} suggestionBoundary={props.suggestionBoundary} modelControl={variant => <ComposerModelControl loading={props.model.model.loading} preview={!!props.model.model.preview} paid={props.model.model.paid} title={language.t("command.model.choose")} variantTitle={language.t("ui.promptInput.chooseVariant")} keybind={command.keybindParts("model.choose")} model={props.model.model.selection} label={modelLabel()} variant={variant} onClose={props.model.restoreFocus} onUnpaidClick={() => dialog.show(() => <DialogSelectModelUnpaid model={props.model.model.selection} />)} />} />
+      <ComposerEditor controller={props.model} borderUnderlay={props.borderUnderlay} readOnly={props.readOnly} className={props.className} modelControlsVisible={!props.model.model.loading || !!props.model.model.preview} attachKeybind={command.keybindParts("file.attach")} attachShortcut={command.keybind("file.attach")} exitShellKeybind={[formatKeybind("esc", language.t)]} suggestionBoundary={props.suggestionBoundary} modelControl={variant => <ComposerModelControl loading={props.model.model.loading} preview={!!props.model.model.preview} paid={props.model.model.paid} title={language.t("command.model.choose")} variantTitle={language.t("ui.promptInput.chooseVariant")} keybind={command.keybindParts("model.choose")} model={props.model.model.selection} label={modelLabel()} variant={variant} onClose={props.model.restoreFocus} onUnpaidClick={() => dialog.show(() => <DialogSelectModelUnpaid model={props.model.model.selection} />)} />} />
     </div>;
 }
 function ComposerModelControl(props: {
@@ -208,7 +208,7 @@ function ComposerModelControl(props: {
                         </span>
                         <Icon name="chevron-right" size="small" className="shrink-0 text-v2-icon-icon-muted" />
                       </button>
-                      {hasVariant() && props.variant && <ComposerVariantSlider control={hasVariant() && props.variant} label={props.variantTitle} />}
+                      {hasVariant() && props.variant && <ComposerVariantSlider control={props.variant} label={props.variantTitle} />}
                     </>}
                 </div>
               </div>

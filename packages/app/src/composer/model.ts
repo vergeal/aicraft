@@ -668,7 +668,7 @@ export function createComposerModel(
           : undefined,
       submit: {
         available,
-        stopping,
+        stopping: () => stopping,
         held: () => submitView.held,
         busy: () => submitView.busy,
         canSubmit: () => submitView.canSubmit,

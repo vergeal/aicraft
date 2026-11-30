@@ -1,3 +1,15 @@
+/**
+ * The assembly kernel's interface. **Not wired.** `start`, `assemble` and `absorb` are P1/P2 work and die with
+ * `not_implemented`; nothing in this repository calls `makeAPI`.
+ *
+ * The request is assembled in `packages/core/src/session/model-request.ts` today, which owns the decisions this
+ * file only names: the frozen prefix, the L4 notices, budget cuts, plugin hooks. What *is* live from this package
+ * is the governance layer — `Suppliers`, `Budget` and `Gates` are called from core to register turn suppliers
+ * and cut them to their byte ceilings.
+ *
+ * Keep the shapes below as the record of where the split should land, but do not treat this file as the place a
+ * request is built: moving assembly here is the P1/P2 migration, not an edit.
+ */
 import { Effect } from "effect"
 import type {
   ContextEntry,

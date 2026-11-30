@@ -2,7 +2,6 @@
 import { describe, expect, test } from "bun:test"
 import { Aicraft } from "@aicraft/client/promise"
 import { createData } from "@aicraft/client/solid"
-import { createRoot } from "@aicraft/ui/react"
 import { createWorktree } from "./create"
 describe("worktree creation", () => {
   test.each(
@@ -64,7 +63,7 @@ describe("worktree creation", () => {
         },
       ),
     })
-    await createRoot(async (dispose) => {
+    await (async () => {
       const data = createData({
         api: () => api,
         directory: input.directory,
@@ -108,9 +107,9 @@ describe("worktree creation", () => {
         })
         expect(requests).toHaveLength(count)
       } finally {
-        dispose()
+        data.dispose()
       }
-    })
+    })()
   })
   test("does not fall back to a shared project when location lookup fails", async () => {
     const requests: Request[] = []
@@ -133,7 +132,7 @@ describe("worktree creation", () => {
         },
       ),
     })
-    await createRoot(async (dispose) => {
+    await (async () => {
       const data = createData({
         api: () => api,
         directory: "/copies/repo",
@@ -157,8 +156,8 @@ describe("worktree creation", () => {
         })
         expect(requests.map((request) => request.method)).toEqual(["GET"])
       } finally {
-        dispose()
+        data.dispose()
       }
-    })
+    })()
   })
 })

@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 import { describe, expect, test, vi } from "bun:test"
-import { createRoot } from "@aicraft/ui/react"
+import { flushSync } from "react-dom"
+import { createRoot } from "react-dom/client"
 import { createShellOptions, createSoundPreviewController } from "./behavior"
 describe("settings controllers", () => {
   test("normalizes shell names and preserves an unavailable configured shell", () => {
@@ -63,13 +64,20 @@ describe("settings controllers", () => {
     try {
       const played: string[] = []
       const stopped: string[] = []
-      const owned = createRoot((dispose) => ({
-        dispose,
-        preview: createSoundPreviewController(async (id) => {
+      let preview: ReturnType<typeof createSoundPreviewController> | undefined
+      function Probe() {
+        preview = createSoundPreviewController(async (id) => {
           played.push(id ?? "")
           return () => stopped.push(id ?? "")
-        }),
-      }))
+        })
+        return null
+      }
+      const root = createRoot(document.createElement("div"))
+      flushSync(() => root.render(<Probe />))
+      const owned = {
+        preview: preview!,
+        dispose: () => flushSync(() => root.unmount()),
+      }
       owned.preview.play("first")
       vi.advanceTimersByTime(99)
       expect(played).toEqual([])

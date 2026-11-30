@@ -1,15 +1,18 @@
 /** @jsxImportSource react */
 import { describe, expect, test } from "bun:test"
-import { createRoot } from "@aicraft/ui/react"
+import { flushSync } from "react-dom"
+import { createRoot } from "react-dom/client"
 import { createAltHold } from "./alt-hold"
 describe("createAltHold", () => {
   test("is active only while Alt is held and resets on blur", () => {
-    let active = () => false
+    let active: () => boolean = () => false
     let presses = 0
-    const dispose = createRoot((dispose) => {
+    function Probe() {
       active = createAltHold(true, () => presses++)
-      return dispose
-    })
+      return null
+    }
+    const root = createRoot(document.createElement("div"))
+    flushSync(() => root.render(<Probe />))
     window.dispatchEvent(
       new KeyboardEvent("keydown", {
         key: "Alt",
@@ -37,15 +40,18 @@ describe("createAltHold", () => {
     window.dispatchEvent(new Event("blur"))
     expect(active()).toBe(false)
     expect(presses).toBe(2)
-    dispose()
+    flushSync(() => root.unmount())
   })
   test("does nothing outside Desktop", () => {
     let presses = 0
-    const active = createRoot((dispose) => {
-      const value = createAltHold(false, () => presses++)
-      dispose()
-      return value
-    })
+    let active: () => boolean = () => true
+    function Probe() {
+      active = createAltHold(false, () => presses++)
+      return null
+    }
+    const root = createRoot(document.createElement("div"))
+    flushSync(() => root.render(<Probe />))
+    flushSync(() => root.unmount())
     window.dispatchEvent(
       new KeyboardEvent("keydown", {
         key: "Alt",

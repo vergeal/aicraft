@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 import { describe, expect, mock, test } from "bun:test"
-import { createRoot } from "@aicraft/ui/react"
+import { flushSync } from "react-dom"
+import { createRoot } from "react-dom/client"
 import type { PromptProjectControls } from "./selector"
 mock.module("@/runtime/i18n/language", () => ({
   useLanguage: () => ({
@@ -8,6 +9,19 @@ mock.module("@/runtime/i18n/language", () => ({
   }),
 }))
 const { createPromptProjectController } = await import("./selector")
+
+/** Runs the controller inside a mounted React tree, as the New Session screen does. */
+function renderController(controls: PromptProjectControls) {
+  let controller: ReturnType<typeof createPromptProjectController> | undefined
+  function Probe() {
+    controller = createPromptProjectController({ controls: () => controls })
+    return null
+  }
+  const root = createRoot(document.createElement("div"))
+  flushSync(() => root.render(<Probe />))
+  if (!controller) throw new Error("controller did not render")
+  return controller
+}
 describe("new session project selection", () => {
   test("shows the current project's appearance before its worktree inventory loads", () => {
     const generic = {
@@ -29,13 +43,10 @@ describe("new session project selection", () => {
       select() {},
       add() {},
     }
-    createRoot((dispose) => {
-      const controller = createPromptProjectController({
-        controls: () => controls,
-      })
+    {
+      const controller = renderController(controls)
       expect(controller.selected()).toEqual(current)
-      dispose()
-    })
+    }
   })
   test("does not select a matching project ID from another server", () => {
     const remote = {
@@ -64,13 +75,10 @@ describe("new session project selection", () => {
       select() {},
       add() {},
     }
-    createRoot((dispose) => {
-      const controller = createPromptProjectController({
-        controls: () => controls,
-      })
+    {
+      const controller = renderController(controls)
       expect(controller.selected()).toEqual(local)
-      dispose()
-    })
+    }
   })
   test("lists every server's projects in one list: used first, then the rest, each by recent activity", () => {
     const local = {
@@ -107,10 +115,8 @@ describe("new session project selection", () => {
       select() {},
       add() {},
     }
-    createRoot((dispose) => {
-      const controller = createPromptProjectController({
-        controls: () => controls,
-      })
+    {
+      const controller = renderController(controls)
       expect(controller.projects.map((project) => `${project.server?.name}:${project.id}`)).toEqual([
         "apollo:aicraft",
         "hailmary:local-used",
@@ -118,7 +124,6 @@ describe("new session project selection", () => {
         "hailmary:local-unused",
         "apollo:apollo-unused",
       ])
-      dispose()
-    })
+    }
   })
 })

@@ -57,12 +57,11 @@ import "@/shell/palette-menu.css"
 const IS_MAC = typeof navigator !== "undefined" && /(Mac|iPod|iPhone|iPad)/.test(navigator.platform)
 
 /**
- * The debug reasoning-replay toggle is hidden for now: replaying every turn's thinking multiples the
- * request size (measured at 26.8x over 50 turns), so it stays a hidden experiment rather than a control
- * anyone can flip by accident. The view wiring and the runner behind it are intact — set this to true to
- * bring the button back.
+ * The debug reasoning-replay toggle. Turned on so the control is reachable: replaying every turn's thinking
+ * multiples the request size (measured at 26.8x over 50 turns), which is why it is a per-session debug switch
+ * rather than a default. The view wiring and the runner behind it were already intact.
  */
-const SHOW_REASONING_REPLAY = false
+const SHOW_REASONING_REPLAY = true
 
 const MobilePanelDrawer = lazy(async () => {
   const { MobilePanelDrawer } = await import("@/shell/mobile-panel-drawer")

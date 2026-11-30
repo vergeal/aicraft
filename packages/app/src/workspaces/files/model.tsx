@@ -332,9 +332,7 @@ export const {
           }
         });
       });
-      useEffect(() => {
-        return stop;
-      }, []);
+      return stop;
     }, []);
 
     // The server watches a file for 24 hours from the latest request, so file tabs ask when they open or are shown,
@@ -361,9 +359,7 @@ export const {
     };
     useEffect(() => {
       const stop = serverSDK.event.on("server.connected", () => attachment.files.opened.forEach(watch));
-      useEffect(() => {
-        return stop;
-      }, []);
+      return stop;
     }, []);
     const get = (input: string) => {
       const file = path.normalize(input);

@@ -70,32 +70,36 @@ export function DirectoryPickerDialog(props: DirectoryPickerDialogProps) {
   const pathArea = useRef<HTMLDivElement | undefined>(undefined);
   let suggestionList: HTMLDivElement | undefined;
   let navigation = 0;
-  const knownGitRepos = useMemo(() => {
-    const keys = new Set<string>();
-    const items = [...serverCtx.projects.list, ...sync.data.project];
-    for (const project of items) {
-      if (!project.worktree || project.id === "global") continue;
-      if (project.vcs && project.vcs !== "git") continue;
-      keys.add(pathKey(canonicalPickerPath(project.worktree)));
-      for (const sandbox of project.sandboxes ?? []) {
-        keys.add(pathKey(canonicalPickerPath(sandbox)));
-      }
+  // One set for the component's life, refilled every render: the tree's row decoration is built once in the mount
+  // effect below and keeps reading this set, so a frozen copy left the git badge showing the first render's projects
+  // — none, since they load later.
+  const knownGitRepos = useRef(new Set<string>());
+  knownGitRepos.current.clear();
+  for (const project of [...serverCtx.projects.list, ...sync.data.project]) {
+    if (!project.worktree || project.id === "global") continue;
+    if (project.vcs && project.vcs !== "git") continue;
+    knownGitRepos.current.add(pathKey(canonicalPickerPath(project.worktree)));
+    for (const sandbox of project.sandboxes ?? []) {
+      knownGitRepos.current.add(pathKey(canonicalPickerPath(sandbox)));
     }
-    return keys;
-  }, []);
+  }
   const [fallbackPath] = useResource(props.location ? undefined : true, () =>
     sdk.api.location.get().catch(() => undefined),
   );
-  const home = useMemo(() => sync.data.path.home || inferHomeDirectory(props.location?.directory ?? ""), []);
+  // Read every render: the home directory and the project list are fetched after the first render, and freezing
+  // them left the picker without `~`, without recent projects, and with a selection it could not resolve.
+  const home = sync.data.path.home || inferHomeDirectory(props.location?.directory ?? "");
   const subtitle = useMemo(() => servers.local(props.server) ? undefined : serverName(props.server), []);
+  // Memoized on the two sources it reads so its identity only changes when the directory does; effects and the
+  // directory search key on it.
   const location = useMemo(() => {
     const current = props.location ?? fallbackPath.latest;
     return current ? {
       directory: current.directory
     } : undefined;
-  }, []);
-  const start = useMemo(() => props.start || home || props.location?.directory || sync.data.path.directory || fallbackPath.latest?.directory, [home]);
-  const recentProjects = useMemo(() => {
+  }, [props.location, fallbackPath.latest]);
+  const start = props.start || home || props.location?.directory || sync.data.path.directory || fallbackPath.latest?.directory;
+  const recentProjects = (() => {
     if ((props.mode ?? "directory") !== "directory") return [];
     const seen = new Set<string>();
     const items = [...serverCtx.projects.list, ...sync.data.project];
@@ -106,7 +110,7 @@ export function DirectoryPickerDialog(props: DirectoryPickerDialogProps) {
       seen.add(key);
       return true;
     }).slice(0, 5);
-  }, []);
+  })();
   const search = createDirectorySearch({
     sdk,
     home: () => home,
@@ -154,8 +158,10 @@ export function DirectoryPickerDialog(props: DirectoryPickerDialogProps) {
       items: Array.from(new Map(results.map(result => [result.absolute, result])).values()).slice(0, 8)
     };
   });
-  const currentSuggestions = useMemo(() => currentPickerSuggestions(suggestions.latest, state.input, suggestions.loading), []);
-  const resolvedResult = useMemo(() => policy.result(state.root, state.selected, state.rootValid), []);
+  // Both follow values that change as the user types and as the tree loads; frozen, the suggestion list stayed empty
+  // and the confirm button stayed disabled, so nothing could ever be picked.
+  const currentSuggestions = currentPickerSuggestions(suggestions.latest, state.input, suggestions.loading);
+  const resolvedResult = policy.result(state.root, state.selected, state.rootValid);
   const fullSelectionPath = useMemo(() => {
     const value = resolvedResult;
     return value ? displayPickerPath(value, "", home) : "";
@@ -414,9 +420,6 @@ export function DirectoryPickerDialog(props: DirectoryPickerDialogProps) {
       });
     };
     document.addEventListener("pointerdown", closeSuggestions);
-    useEffect(() => {
-      return () => document.removeEventListener("pointerdown", closeSuggestions);
-    }, []);
     tree = new FileTree({
       paths: [],
       flattenEmptyDirectories: false,
@@ -437,7 +440,7 @@ export function DirectoryPickerDialog(props: DirectoryPickerDialogProps) {
       renderRowDecoration(context) {
         if (context.row.kind !== "directory") return null;
         const key = pathKey(canonicalPickerPath(absoluteTreePath(state.root, context.item.path)));
-        if (!gitRepos.has(key) && !knownGitRepos.has(key)) return null;
+        if (!gitRepos.has(key) && !knownGitRepos.current.has(key)) return null;
         return {
           text: language.t("dialog.directory.gitRepo")
         };
@@ -543,20 +546,27 @@ export function DirectoryPickerDialog(props: DirectoryPickerDialogProps) {
         setState("selected", path ? policy.selection(state.root, path) ?? "" : "");
       }
     });
-    if (!container.current) return;
+    if (!container.current) {
+      // No container to mount into: the listener still has to be removed, so the cleanup is returned at the end of
+      // this branch instead of from a nested hook.
+      return () => document.removeEventListener("pointerdown", closeSuggestions);
+    }
     tree.render({
       containerWrapper: container.current
     });
     tree.getFileTreeContainer()?.classList.add("directory-picker-tree");
+    // One cleanup for the listener and the tree. A hook cannot be called from inside this effect, which is what the
+    // separate cleanup used to attempt.
+    return () => {
+      document.removeEventListener("pointerdown", closeSuggestions);
+      tree?.cleanUp();
+    };
   }, []);
   useEffect(() => {
     const path = start;
     if (!path || !location || state.root) return;
     void navigate(path);
   }, [start, location]);
-  useEffect(() => {
-    return () => tree?.cleanUp();
-  }, []);
   return <Dialog size="large" fit className="directory-picker">
       <DialogHeader>
         <div className="directory-picker-header">

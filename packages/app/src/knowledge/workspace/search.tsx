@@ -71,8 +71,9 @@ export function SearchView() {
       }));
       return;
     }
-    timer = setTimeout(() => void run(query), DEBOUNCE_MS);
-  }, []);
+    timer = setTimeout(() => void run(query), DEBOUNCE_MS)
+    // Keyed on the query: mounted with an empty one, every later keystroke was ignored and search never ran.
+  }, [ui.searchQuery]);
   useEffect(() => {
     return () => {
       if (timer) clearTimeout(timer);
@@ -81,9 +82,8 @@ export function SearchView() {
   useEffect(() => input.focus(), []);
   useEffect(() => {
     // The sidebar shortcut reopens search on an already visible view, so focus is an explicit event.
-    ui.searchFocused;
-    input?.focus();
-  }, []);
+    input?.focus()
+  }, [ui.searchFocused])
   const openHit = async (hit: {
     libraryID: string;
     path: string;
@@ -258,6 +258,6 @@ function Highlight(props: {
       at = found + needle.length;
     }
     return parts;
-  }, []);
+  }, [props.text, props.query]);
   return pieces.map(piece => piece.match ? <mark>{piece.text}</mark> : <>{piece.text}</>);
 }

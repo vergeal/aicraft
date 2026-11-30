@@ -1049,7 +1049,9 @@ function ComposerEditorPopover(props: {
   onSelect: (item: ComposerSuggestion) => void;
 }) {
   const i18n = useI18n();
-  const listID = props.id ?? useId();
+  // useId 不能不条件调用：props.id 存在时也要照常生成，否则首末次渲染的 hook 顺序会错位。
+  const generatedID = useId();
+  const listID = props.id ?? generatedID;
   const container = useRef<HTMLDivElement | null>(null);
   const list = useRef<HTMLDivElement | null>(null);
   const historyList = useRef<HTMLDivElement | null>(null);

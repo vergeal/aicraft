@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { createPortal } from "react-dom"
-import { useEffect, useMemo, useState, type CSSProperties } from "react"
+import { useEffect, useState, type CSSProperties } from "react"
 import { useResizeObserver } from "@aicraft/ui/react"
 
 import { LineCommentEditor } from "@aicraft/ui/line-comment"
@@ -53,15 +53,16 @@ export function QuoteCommentEditor(props: {
     failed: false,
   })
   const width = () => Math.min(WIDTH, state.viewport - GAP * 2)
-  const source = useMemo(() => {
-    // DOM scroll is not reactive; scheduled measurements invalidate the source's viewport coordinates.
+  // DOM 滚动不是响应式的，坐标只能按当前测量结果每次渲染重算；冻结首渲染会让 source 永远停在
+  // openingHeight 为 0 的那一次（也就是 undefined），气泡再也贴不住引用文本。
+  const source = (() => {
     void state.revision
     if (!state.openingHeight) return
     return props.source?.({
       width: width(),
       height: state.openingHeight,
     })
-  }, [])
+  })()
   const [box, setBox] = useState<HTMLDivElement | null>(null)
   let element: HTMLElement | undefined
   // The comment sizes itself from its content, so its rendered height is read after every render that grows it.
@@ -117,15 +118,16 @@ export function QuoteCommentEditor(props: {
     }
   }, [schedule, anchor, onClose, comment, sending, draft])
   const left = () => Math.min(Math.max(source?.left ?? state.rect.left, GAP), state.viewport - width() - GAP)
-  const bottom = useMemo(() => {
-    // Preserve the opening bottom edge as the draft grows upward.
+  // Preserve the opening bottom edge as the draft grows upward.
+  const bottom = (() => {
     const above = state.rect.top - state.openingHeight - GAP
     const desired = source?.top ?? (above >= GAP ? above : state.rect.bottom + GAP)
     return Math.min(state.viewportHeight - GAP, Math.max(GAP + state.openingHeight, desired + state.openingHeight))
-  }, [source])
+  })()
   const availableHeight = () => Math.max(0, bottom - GAP)
   const top = () => Math.max(GAP, bottom - state.height)
-  const alternateSubmit = useMemo(() => {
+  // 可用性与投递方式来自当前选择，文案来自当前语言；冻结首渲染会让按钮一直显示旧状态。
+  const alternateSubmit = (() => {
     const send = props.send
     if (!send) return
     return {
@@ -140,7 +142,7 @@ export function QuoteCommentEditor(props: {
         if (sent) props.onClose()
       },
     }
-  }, [])
+  })()
   return createPortal(
     <div
       ref={(value) => {

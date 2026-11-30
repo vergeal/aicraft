@@ -1,6 +1,5 @@
 /** @jsxImportSource react */
 import { Icon } from "@aicraft/ui/icon"
-import { useMemo } from "react"
 import { useLanguage } from "@/runtime/i18n/language"
 import { View } from "./bits"
 import { useWorkspace } from "./context"
@@ -19,11 +18,13 @@ export function AgentsView() {
   }
   const language = useLanguage()
   const libraries = () => ws.knowledge.libraries.libraries()
-  const selected = useMemo(() => {
+  // Derived every render: picking an agent library writes `agentLibraryID`, and the library list loads after the
+  // first render; frozen, the pane kept the first render's `undefined`.
+  const selected = (() => {
     const id = ui.agentLibraryID
     const found = id ? libraries().find((library) => library.id === id) : undefined
     return found ?? libraries()[0]
-  }, [])
+  })()
   const linked = () => {
     const library = selected
     return library && ws.data.isLinked(library.id) ? ws.data.agents : []

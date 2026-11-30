@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { createStore, mutate } from "@aicraft/ui/state"
-import { useStore } from "@aicraft/ui/state/react";
+import { useStore, useStoreOnce } from "@aicraft/ui/state/react";
 import type { IconName } from "./bits";
 import type { FileTypeGroup } from "./format";
 export type WorkspaceView = "libraries" | "library" | "search" | "jobs" | "agents";
@@ -89,7 +89,9 @@ export type WorkspaceStore = {
  * this state only holds what the user is looking at and which documents they picked.
  */
 export function createWorkspaceState() {
-  const store = createStore<WorkspaceStore>({
+  // A bare `createStore` per render replaced the store — and the open library, filters and selection in it — on
+  // every re-render of the workspace provider.
+  const store = useStoreOnce(() => createStore<WorkspaceStore>({
     view: "libraries",
     collection: "libraries",
     libraryID: undefined,
@@ -107,7 +109,7 @@ export function createWorkspaceState() {
     searchQuery: "",
     searchLibraries: [],
     searchFocused: 0
-  });
+  }));
   const [dialog, setDialog] = useState<DialogState | undefined>(undefined);
   const [menu, setMenu] = useState<MenuState | undefined>(undefined);
   const [toast, setToast] = useState<ToastState | undefined>(undefined);

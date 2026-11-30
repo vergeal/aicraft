@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 
 import { useLocal, type ModelKey, type ModelSelection } from "@/providers/models/selection"
 import { useWorkspaceLocation } from "@/workspaces/location"
@@ -22,13 +22,10 @@ export function createComposerControls(
   const data = useData()
   const providers = useProviders(() => sdk().directory)
   const models = useGlobal().models
-  const modelLabels = useMemo(
-    () =>
-      composerModelLabels(
-        providers.all(),
-        providers.connected().map((provider) => provider.id),
-      ),
-    [],
+  // 目录异步到位，标签表每渲染重算；冻结首渲染会只剩空表，芯片与选择器都显示不出模型名。
+  const modelLabels = composerModelLabels(
+    providers.all(),
+    providers.connected().map((provider) => provider.id),
   )
   const loading = () => {
     const selection = input.model ?? local.model
@@ -43,7 +40,8 @@ export function createComposerControls(
 
   // Until this Location's catalog loads, the default Location's or one visited earlier nearly always lists the same
   // model, so it names the chips; the loaded names then replace them in place.
-  const preview = useMemo(() => {
+  // 目录与预览模型都可能后到，预览每渲染重算，别把加载前的空结果永久钉住。
+  const preview = (() => {
     if (!loading()) return
     const expected = (input.model ?? local.model).preview?.()
     if (!expected) return
@@ -90,8 +88,9 @@ export function createComposerControls(
           preferred: models.store.variant?.[`${expected.model.providerID}/${expected.model.modelID}`],
         }) ?? "default",
     }
-  }, [])
-  return useMemo(() => {
+  })()
+  // 控制面板整体是 render-time 派生值（目录、模型、agent 都在变），不做记忆化。
+  return (() => {
     const selection = input.model ?? local.model
     const key = selection.key
     return {
@@ -122,7 +121,7 @@ export function createComposerControls(
         preview: preview,
       },
     }
-  }, [modelLabels, preview])
+  })()
 }
 export function createComposerModelSelection(input: {
   agent: () =>
@@ -195,22 +194,15 @@ export function createComposerModelSelection(input: {
     const item = key()
     return item ? models.find(item) : undefined
   }
-  const recentModels = useMemo(
-    () =>
-      models.recent
-        .list()
-        .map(models.find)
-        .filter((item): item is NonNullable<typeof item> => !!item),
-    [],
-  )
-  const favoriteModels = useMemo(
-    () =>
-      models.favorite
-        .list()
-        .map(models.find)
-        .filter((item): item is NonNullable<typeof item> => !!item),
-    [],
-  )
+  // 最近/收藏模型列表会随使用变化，冻结首渲染会一直停在旧列表。
+  const recentModels = models.recent
+    .list()
+    .map(models.find)
+    .filter((item): item is NonNullable<typeof item> => !!item)
+  const favoriteModels = models.favorite
+    .list()
+    .map(models.find)
+    .filter((item): item is NonNullable<typeof item> => !!item)
   const selection = {
     trackSessionCommit: local.model.trackSessionCommit,
     remembered: () =>

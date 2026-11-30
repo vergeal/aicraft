@@ -119,7 +119,10 @@ export const { use: useComposerState, provider: ComposerPersistenceProvider } = 
       prune()
       return entry.value
     }
-    const session = useMemo<ComposerState>(() => load(scope()), [])
+    // 同一个 Provider 内路由参数会变（Home 里换草稿、会话间跳转），scope 的稳定键一变就得换用对应的
+    // 草稿；冻结首帧会让所有路由共用第一个草稿。
+    const scopeValue = scope()
+    const session = useMemo<ComposerState>(() => load(scopeValue), [scopeKey(scopeValue)])
     const pick = (
       scope?: PromptScope,
       target?: {

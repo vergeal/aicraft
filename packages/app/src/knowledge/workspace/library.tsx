@@ -3,7 +3,7 @@ import type * as React from "react";
 import { Icon } from "@aicraft/ui/icon"
 import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
-import { useEffect, useMemo } from "react"
+import { useEffect } from "react"
 import { knowledgeImports } from "../import-status"
 import type { KnowledgeFileStatus } from "../store"
 import { FileStatus, View } from "./bits"
@@ -49,40 +49,38 @@ export function LibraryView() {
     const id = ui.libraryID
     return id ? ws.knowledge.libraries.get(id) : undefined
   }
-  const own = useMemo(() => (library()?.files ?? []).filter((file) => !file.deletedAt), [])
-  const folders = useMemo(() => {
+  // Derived every render: the open library's files arrive from desktop storage after the first render, and a memo
+  // with an empty dependency list kept the document list empty for good.
+  const own = (library()?.files ?? []).filter((file) => !file.deletedAt)
+  const folders = (() => {
     const declared = library()?.folders ?? []
     const inferred = own.map(fileFolder).filter((folder) => folder.length > 0)
     return [...new Set([...declared, ...inferred])]
-  }, [own])
+  })()
   const query = () => ui.query.trim().toLocaleLowerCase()
-  const filtered = useMemo(
-    () =>
-      own
-        .filter((file) => ui.folder === "all" || fileFolder(file) === ui.folder)
-        .filter((file) => ui.type === "all" || fileType(file) === ui.type)
-        .filter((file) => {
-          const status = fileStatus(file)
-          if (ui.status === "ready") return status === "ready"
-          if (ui.status === "busy") return ACTIVE_STATUSES.includes(status)
-          if (ui.status === "flag") return status === "failed"
-          return true
-        })
-        .filter((file) => {
-          const needle = query()
-          return !needle || `${file.name}\n${file.path}`.toLocaleLowerCase().includes(needle)
-        })
-        .sort((left, right) => {
-          if (ui.sort === "name") return fileName(left).localeCompare(fileName(right), "zh-Hans-CN")
-          if (ui.sort === "size") return right.size - left.size
-          return fileUpdatedAt(right) - fileUpdatedAt(left)
-        }),
-    [own],
-  )
-  const chunks = useMemo(() => own.reduce((total, file) => total + fileChunks(file), 0), [own])
-  const failed = useMemo(() => own.filter((file) => fileStatus(file) === "failed").length, [own])
-  const active = useMemo(() => own.filter((file) => ACTIVE_STATUSES.includes(fileStatus(file))).length, [own])
-  const ready = useMemo(() => own.length - active - failed, [own, active, failed])
+  const filtered = own
+    .filter((file) => ui.folder === "all" || fileFolder(file) === ui.folder)
+    .filter((file) => ui.type === "all" || fileType(file) === ui.type)
+    .filter((file) => {
+      const status = fileStatus(file)
+      if (ui.status === "ready") return status === "ready"
+      if (ui.status === "busy") return ACTIVE_STATUSES.includes(status)
+      if (ui.status === "flag") return status === "failed"
+      return true
+    })
+    .filter((file) => {
+      const needle = query()
+      return !needle || `${file.name}\n${file.path}`.toLocaleLowerCase().includes(needle)
+    })
+    .sort((left, right) => {
+      if (ui.sort === "name") return fileName(left).localeCompare(fileName(right), "zh-Hans-CN")
+      if (ui.sort === "size") return right.size - left.size
+      return fileUpdatedAt(right) - fileUpdatedAt(left)
+    })
+  const chunks = own.reduce((total, file) => total + fileChunks(file), 0)
+  const failed = own.filter((file) => fileStatus(file) === "failed").length
+  const active = own.filter((file) => ACTIVE_STATUSES.includes(fileStatus(file))).length
+  const ready = own.length - active - failed
   const importing = () => {
     const id = ui.libraryID
     return id ? knowledgeImports.get(id) : undefined
@@ -346,7 +344,8 @@ export function LibraryView() {
     const lib = ws.knowledge.libraries.get(id)
     if (!lib) return
     void ws.data.refreshLibrary(id).catch(() => undefined)
-  }, [])
+    // Opening another library has to read its files back too; mount-only left every later library unloaded.
+  }, [ui.libraryID])
   const opened = library()
   // The library the page shows; a stale id renders the empty scroller below.
   return opened ? (

@@ -54,10 +54,12 @@ export function createKnowledge() {
     const current = preview;
     return current.status === "failed" ? current.message : "";
   };
-  const library = useMemo(() => {
-    const id = layout.destination.knowledge.library;
-    return id ? libraries.get(id) : undefined;
-  }, []);
+  // Read every render: the destination's selected library changes while this model lives, and the stored libraries
+  // load after the first render. Frozen, the open library and its files never appeared.
+  const library = (() => {
+    const id = layout.destination.knowledge.library
+    return id ? libraries.get(id) : undefined
+  })();
   const importing = () => {
     const current = library;
     return current ? !!knowledgeImports.get(current.id) : false;
@@ -94,9 +96,7 @@ export function createKnowledge() {
       if (progress.stage === "done") return;
       knowledgeImports.update(progress);
     });
-    useEffect(() => {
-      return () => stop?.();
-    }, []);
+    return () => stop?.();
   }, []);
   const openNewLibrary = () => void dialog.show(() => <NewLibraryDialog onCreate={(name, description) => {
     const id = libraries.create(name, description);

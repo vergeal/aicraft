@@ -1,6 +1,5 @@
 /** @jsxImportSource react */
 import { useQuery } from "@tanstack/react-query"
-import { useMemo } from "react"
 import type { ExperimentalServerKnowledgeSearchOutput } from "@aicraft/client/promise"
 import { usePlatform } from "@/runtime/platform/platform"
 import { useServer } from "@/runtime/server/current"
@@ -27,15 +26,13 @@ export function createWorkspaceData(knowledge: Knowledge) {
   const directory = () => project()?.worktree ?? ""
   const connected = () => server.ctx.sdk.connection.status() === "connected" && !!projectID()
   const sdk = () => server.ctx.sdk
-  const agents = useMemo(
-    () =>
-      normalizeAgentList(
-        ctx.data.location.agent.list({
-          directory: directory(),
-        }) ?? [],
-      ).filter((agent) => agent.mode !== "subagent" && !agent.hidden),
-    [],
-  )
+  // Derived every render: the agent list and the assignment query both arrive after the first render, and a memo
+  // with an empty dependency list kept the empty first value.
+  const agents = normalizeAgentList(
+    ctx.data.location.agent.list({
+      directory: directory(),
+    }) ?? [],
+  ).filter((agent) => agent.mode !== "subagent" && !agent.hidden)
   const assigned = useQuery({
     queryKey: [sdk().scope, "knowledge-workspace-assigned", projectID()],
     enabled: connected(),
@@ -44,8 +41,8 @@ export function createWorkspaceData(knowledge: Knowledge) {
         projectID: projectID()!,
       }),
   })
-  const assignedRows = useMemo(() => assigned.data ?? [], [])
-  const assignedIDs = useMemo(() => new Set(assignedRows.map((row) => row.id)), [assignedRows])
+  const assignedRows = assigned.data ?? []
+  const assignedIDs = new Set(assignedRows.map((row) => row.id))
   const infoOf = (libraryID: string) => assignedRows.find((row) => row.id === libraryID)
   const isLinked = (libraryID: string) => assignedIDs.has(libraryID)
 

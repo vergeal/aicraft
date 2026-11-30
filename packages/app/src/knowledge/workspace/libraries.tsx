@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { Icon } from "@aicraft/ui/icon"
-import { KeyboardEvent, MouseEvent, useMemo } from "react"
+import { KeyboardEvent, MouseEvent } from "react"
 import { useLanguage } from "@/runtime/i18n/language"
 import type { KnowledgeFile } from "../store"
 import { FileGlyph, LibraryGlyph, View } from "./bits"
@@ -34,7 +34,9 @@ export function LibrariesView() {
   const language = useLanguage()
   const libraries = () => ws.knowledge.libraries.libraries()
   const query = () => ui.libraryQuery.trim().toLocaleLowerCase()
-  const rows = useMemo(() => {
+  // Derived every render: the libraries and their files load after the first one, and an empty dependency list kept
+  // the empty first read on screen for good.
+  const rows = (() => {
     const needle = query()
     const list = libraries().filter(
       (library) =>
@@ -48,21 +50,17 @@ export function LibrariesView() {
       return [...list].sort((left, right) => right.files.length - left.files.length)
     }
     return [...list].sort((left, right) => libraryUpdatedAt(right) - libraryUpdatedAt(left))
-  }, [])
-  const favorites = useMemo(() => libraries().filter((library) => library.favorite), [])
-  const favoriteDocuments = useMemo(() => ws.documents.filter((entry) => entry.file.favorite), [])
-  const trash = useMemo(
-    () =>
-      libraries()
-        .map((library) => ({
-          library,
-          files: library.files.filter((file) => file.deletedAt),
-        }))
-        .filter((group) => group.files.length > 0),
-    [],
-  )
-  const trashCount = useMemo(() => trash.reduce((total, group) => total + group.files.length, 0), [trash])
-  const recent = useMemo(() => {
+  })()
+  const favorites = libraries().filter((library) => library.favorite)
+  const favoriteDocuments = ws.documents.filter((entry) => entry.file.favorite)
+  const trash = libraries()
+    .map((library) => ({
+      library,
+      files: library.files.filter((file) => file.deletedAt),
+    }))
+    .filter((group) => group.files.length > 0)
+  const trashCount = trash.reduce((total, group) => total + group.files.length, 0)
+  const recent = (() => {
     const needle = query()
     return [...ws.documents]
       .filter((entry) => entry.file.openedAt)
@@ -71,35 +69,29 @@ export function LibrariesView() {
       )
       .sort((left, right) => (right.file.openedAt ?? 0) - (left.file.openedAt ?? 0))
       .slice(0, RECENT_LIMIT)
-  }, [])
-  const pending = useMemo(
-    () => ws.documents.filter((entry) => (entry.file.processing?.status ?? "ready") !== "ready").length,
-    [],
-  )
-  const collectionTabs = useMemo(
-    (): ReadonlyArray<{
-      id: LibraryCollection
-      label: string
-      count: number
-    }> => [
-      {
-        id: "libraries",
-        label: language.t("knowledge.workspace.collections.all"),
-        count: rows.length,
-      },
-      {
-        id: "favorites",
-        label: language.t("knowledge.workspace.collections.favorites"),
-        count: favorites.length + favoriteDocuments.length,
-      },
-      {
-        id: "trash",
-        label: language.t("knowledge.workspace.collections.trash"),
-        count: trashCount,
-      },
-    ],
-    [rows, favorites, favoriteDocuments, trashCount],
-  )
+  })()
+  const pending = ws.documents.filter((entry) => (entry.file.processing?.status ?? "ready") !== "ready").length
+  const collectionTabs: ReadonlyArray<{
+    id: LibraryCollection
+    label: string
+    count: number
+  }> = [
+    {
+      id: "libraries",
+      label: language.t("knowledge.workspace.collections.all"),
+      count: rows.length,
+    },
+    {
+      id: "favorites",
+      label: language.t("knowledge.workspace.collections.favorites"),
+      count: favorites.length + favoriteDocuments.length,
+    },
+    {
+      id: "trash",
+      label: language.t("knowledge.workspace.collections.trash"),
+      count: trashCount,
+    },
+  ]
   const live = (files: ReadonlyArray<KnowledgeFile>) => files.filter((file) => !file.deletedAt)
   const chunks = (files: ReadonlyArray<KnowledgeFile>) =>
     live(files).reduce((total, file) => total + fileChunks(file), 0)

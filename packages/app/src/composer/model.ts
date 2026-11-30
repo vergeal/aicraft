@@ -1,4 +1,5 @@
 /** @jsxImportSource react */
+import { useQueryClient } from "@tanstack/react-query";
 import { ImagePreview } from "@aicraft/ui/image-preview"
 import { useDialog } from "@aicraft/ui/context/dialog"
 import type { ReferenceInfo } from "@aicraft/client/promise"
@@ -113,26 +114,24 @@ export function createComposerModel(
     const active = plugins.files.active()
     return active ? [active, ...all.filter((path: string) => path !== active)] : all
   }, [plugins.files.opened])
-  const attachments = useMemo(() => prompt.current().filter(isAttachment), [])
+  // 附件、注释数与「空草稿」都必须跟着当前草稿变；冻结首渲染会让发送按钮一直按空草稿判断。
+  const attachments = prompt.current().filter(isAttachment)
 
   // The debug replay flag lives on the Session's metadata, so the control reads the same durable state the
   // runner does and a reload keeps it (see `SessionMetadata.REPLAY_REASONING_KEY`).
-  const replayReasoning = useMemo(() => {
+  const replayReasoning = (() => {
     if (adapter.kind !== "active-session") return false
     return Session.replayReasoning(data.session.get(adapter.session().id)?.metadata)
-  }, [])
-  const commentCount = useMemo(() => {
-    if (mode === "shell") return 0
-    return prompt.context.items().filter(isCommentItem).length
-  }, [])
-  const blank = useMemo(() => {
+  })()
+  const commentCount = mode === "shell" ? 0 : prompt.context.items().filter(isCommentItem).length
+  const blank = (() => {
     const text = prompt
       .current()
       .map((part) => ("content" in part ? part.content : ""))
       .join("")
     return text.trim().length === 0 && attachments.length === 0 && commentCount === 0
-  }, [attachments, commentCount])
-  const stopping = useMemo(() => adapter.working() && blank, [blank])
+  })()
+  const stopping = adapter.working() && blank
   const placeholder = () => {
     if (mode === "shell")
       return language.t("prompt.placeholder.shell", {
@@ -206,44 +205,39 @@ export function createComposerModel(
   }
   const referenceDescription = (reference: ReferenceInfo) =>
     reference.source.type === "git" ? reference.source.repository : reference.source.path
-  const references = useMemo(
-    () =>
-      (
-        data.location.reference.list({
-          directory: sdk().directory,
-        }) ?? []
-      )
-        .filter((reference) => !reference.hidden)
-        .map((reference) => ({
-          id: `reference:${reference.name}`,
-          kind: "reference" as const,
-          label: `@${reference.name}`,
-          path: reference.path,
-          description: reference.description ?? referenceDescription(reference),
-          mention: {
-            type: "file" as const,
-            path: reference.path,
-            content: `@${reference.name}`,
-            start: 0,
-            end: 0,
-            mime: "application/x-directory",
-            filename: reference.name,
-          },
-        })),
-    [],
+  // 引用与技能来自 Location 缓存，异步到位；冻结首渲染会让 @ 补全永远为空。
+  const references = (
+    data.location.reference.list({
+      directory: sdk().directory,
+    }) ?? []
   )
-  const skills = useMemo(
-    () =>
-      data.location.skill.list({
-        directory: sdk().directory,
-      }) ?? [],
-    [],
-  )
+    .filter((reference) => !reference.hidden)
+    .map((reference) => ({
+      id: `reference:${reference.name}`,
+      kind: "reference" as const,
+      label: `@${reference.name}`,
+      path: reference.path,
+      description: reference.description ?? referenceDescription(reference),
+      mention: {
+        type: "file" as const,
+        path: reference.path,
+        content: `@${reference.name}`,
+        start: 0,
+        end: 0,
+        mime: "application/x-directory",
+        filename: reference.name,
+      },
+    }))
+  const skills =
+    data.location.skill.list({
+      directory: sdk().directory,
+    }) ?? []
   let sessionSearch: string | undefined
   const [sessionSearched, setSessionSearched] = useState<string | undefined>(undefined)
+  const queryClient = useQueryClient();
   const sessions = createServerSessionEntries({
     server: server.key,
-    known: createKnownServerSessions(() => server.ctx),
+    known: createKnownServerSessions(() => server.ctx, queryClient),
     // The entry loader still reads its projects as an accessor.
     projects: () => server.ctx.projects.list,
     load: async (search, signal) => {
@@ -278,81 +272,76 @@ export function createComposerModel(
     recentCategory: () => language.t("palette.group.recentSessions"),
     recentLimit: Number.POSITIVE_INFINITY,
   })
-  const context = useMemo(
-    () => [
-      ...references,
-      ...skills.map((skill) => ({
-        id: `skill:${skill.id}`,
-        kind: "skill" as const,
-        label: `@${skill.id}`,
-        description: skill.description,
+  const context = [
+    ...references,
+    ...skills.map((skill) => ({
+      id: `skill:${skill.id}`,
+      kind: "skill" as const,
+      label: `@${skill.id}`,
+      description: skill.description,
+      mention: {
+        type: "skill" as const,
+        id: Skill.ID.make(skill.id),
+        name: Skill.Name.make(skill.name),
+        content: `@${skill.id}`,
+        start: 0,
+        end: 0,
+      },
+    })),
+    ...adapter
+      .controls()
+      .agents.available.filter((agent) => !agent.hidden && agent.mode !== "primary")
+      .map((agent) => ({
+        id: `agent:${agent.name}`,
+        kind: "agent" as const,
+        label: `@${agent.name}`,
         mention: {
-          type: "skill" as const,
-          id: Skill.ID.make(skill.id),
-          name: Skill.Name.make(skill.name),
-          content: `@${skill.id}`,
+          type: "agent" as const,
+          name: agent.name,
+          content: `@${agent.name}`,
           start: 0,
           end: 0,
         },
       })),
-      ...adapter
-        .controls()
-        .agents.available.filter((agent) => !agent.hidden && agent.mode !== "primary")
-        .map((agent) => ({
-          id: `agent:${agent.name}`,
-          kind: "agent" as const,
-          label: `@${agent.name}`,
-          mention: {
-            type: "agent" as const,
-            name: agent.name,
-            content: `@${agent.name}`,
-            start: 0,
-            end: 0,
-          },
-        })),
-      ...recent.map((path) => ({
-        id: `file:${path}`,
-        kind: "file" as const,
-        label: path,
+    ...recent.map((path) => ({
+      id: `file:${path}`,
+      kind: "file" as const,
+      label: path,
+      path,
+      recent: true,
+      mention: {
+        type: "file" as const,
         path,
-        recent: true,
-        mention: {
-          type: "file" as const,
-          path,
-          content: `@${path}`,
-          start: 0,
-          end: 0,
-        },
-      })),
-    ],
-    [references, skills, recent],
-  )
-  const slashCommands = useMemo(
-    () => [
-      ...(
-        data.location.command.list({
-          directory: sdk().directory,
-        }) ?? []
-      ).map((item) => ({
-        id: `custom.${item.name}`,
-        trigger: item.name,
-        title: item.name,
+        content: `@${path}`,
+        start: 0,
+        end: 0,
+      },
+    })),
+  ]
+  // 自定义斜杠命令随 Location 命令表到达，冻结首渲染会让 / 补全只剩内置命令。
+  const slashCommands = [
+    ...(
+      data.location.command.list({
+        directory: sdk().directory,
+      }) ?? []
+    ).map((item) => ({
+      id: `custom.${item.name}`,
+      trigger: item.name,
+      title: item.name,
+      description: item.description,
+      type: "custom" as const,
+    })),
+    ...command.options
+      .filter((item) => !item.disabled && !item.id.startsWith("suggested.") && item.slash)
+      .map((item) => ({
+        id: item.id,
+        trigger: item.slash!,
+        title: item.title,
         description: item.description,
-        type: "custom" as const,
+        arguments: item.slashArguments,
+        type: "builtin" as const,
       })),
-      ...command.options
-        .filter((item) => !item.disabled && !item.id.startsWith("suggested.") && item.slash)
-        .map((item) => ({
-          id: item.id,
-          trigger: item.slash!,
-          title: item.title,
-          description: item.description,
-          arguments: item.slashArguments,
-          type: "builtin" as const,
-        })),
-    ],
-    [],
-  )
+  ]
   const commands = useMemo(
     () => [
       ...slashCommands.map((item) => ({
@@ -367,7 +356,8 @@ export function createComposerModel(
     ],
     [slashCommands],
   )
-  const variants = useMemo(() => ["default", ...adapter.controls().model.selection.variant.list()], [])
+  // 力度选项随所选模型变化，冻结首渲染会让别的模型仍列着上一个模型的选项。
+  const variants = ["default", ...adapter.controls().model.selection.variant.list()]
   const submission = useComposerSubmit({
     adapter,
     mode: () => mode,

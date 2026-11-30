@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { Icon } from "@aicraft/ui/icon"
 import { Loader } from "@aicraft/ui/loader"
-import { useEffect, useMemo, useRef } from "react"
+import { useEffect, useRef } from "react"
 import { useLanguage } from "@/runtime/i18n/language"
 import { FileGlyph, FileStatus, trapModalTab, View } from "./bits"
 import { useWorkspace } from "./context"
@@ -48,38 +48,37 @@ export function JobsView() {
     jobTab: ws.ui.useStore((state) => state.jobTab),
   }
   const language = useLanguage()
-  const active = useMemo(() => ws.documents.filter((entry) => ACTIVE_STATUSES.includes(fileStatus(entry.file))), [])
-  const failed = useMemo(() => ws.documents.filter((entry) => fileStatus(entry.file) === "failed"), [])
-  const done = useMemo(() => ws.documents.filter((entry) => fileStatus(entry.file) === "ready"), [])
-  const rows = useMemo(() => {
+  // Derived every render: the documents and their processing status arrive after the first render, and empty
+  // dependency lists kept every job list empty.
+  const active = ws.documents.filter((entry) => ACTIVE_STATUSES.includes(fileStatus(entry.file)))
+  const failed = ws.documents.filter((entry) => fileStatus(entry.file) === "failed")
+  const done = ws.documents.filter((entry) => fileStatus(entry.file) === "ready")
+  const rows = (() => {
     if (ui.jobTab === "failed") return failed
     if (ui.jobTab === "done") return done
     return active
-  }, [failed, done, active])
-  const tabs = useMemo(
-    (): ReadonlyArray<{
-      id: JobTab
-      label: string
-      count: number
-    }> => [
-      {
-        id: "active",
-        label: language.t("knowledge.workspace.jobs.tab.active"),
-        count: active.length,
-      },
-      {
-        id: "failed",
-        label: language.t("knowledge.workspace.jobs.tab.failed"),
-        count: failed.length,
-      },
-      {
-        id: "done",
-        label: language.t("knowledge.workspace.jobs.tab.done"),
-        count: done.length,
-      },
-    ],
-    [active, failed, done],
-  )
+  })()
+  const tabs: ReadonlyArray<{
+    id: JobTab
+    label: string
+    count: number
+  }> = [
+    {
+      id: "active",
+      label: language.t("knowledge.workspace.jobs.tab.active"),
+      count: active.length,
+    },
+    {
+      id: "failed",
+      label: language.t("knowledge.workspace.jobs.tab.failed"),
+      count: failed.length,
+    },
+    {
+      id: "done",
+      label: language.t("knowledge.workspace.jobs.tab.done"),
+      count: done.length,
+    },
+  ]
   const retry = async (libraryID: string, path: string) => {
     const library = ws.knowledge.libraries.get(libraryID)
     const file = library?.files.find((entry) => entry.path === path)
@@ -254,18 +253,21 @@ export function JobsView() {
 export function JobDrawer() {
   const ws = useWorkspace()
   const language = useLanguage()
-  const panel = useRef<HTMLElement | undefined>(undefined);let opener: HTMLElement | undefined
+  const panel = useRef<HTMLElement | undefined>(undefined)
+  const opener = useRef<HTMLElement | undefined>(undefined)
+  const drawer = ws.ui.drawer
+  // Keyed on the drawer: mounted with no drawer open it never saw one, so the panel was never focused and the
+  // opener was never given focus back.
   useEffect(() => {
-    if (ws.ui.drawer) {
-      opener = document.activeElement instanceof HTMLElement ? document.activeElement : undefined
+    if (drawer) {
+      opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : undefined
       queueMicrotask(() => panel.current?.focus())
       return
     }
-    opener?.focus()
-    opener = undefined
-  }, [])
+    opener.current?.focus()
+    opener.current = undefined
+  }, [drawer])
   const entry = () => {
-    const drawer = ws.ui.drawer
     if (!drawer) return undefined
     const library = ws.knowledge.libraries.get(drawer.libraryID)
     const file = library?.files.find((candidate) => candidate.path === drawer.path)
@@ -290,7 +292,9 @@ export function JobDrawer() {
     void ws.knowledge.runImport([current.file.source || current.file.path])
     ws.ui.closeDrawer()
   }
-  const stages = useMemo((): ReadonlyArray<DrawerStageRow> => {
+  // Computed every render from the open drawer's file: an empty dependency list froze the stages of the first
+  // render, when no drawer was open.
+  const stages: ReadonlyArray<DrawerStageRow> = (() => {
     const file = entry()?.file
     if (!file) return []
     const status = fileStatus(file)
@@ -396,7 +400,7 @@ export function JobDrawer() {
         detail: "",
       },
     ]
-  }, [])
+  })()
   const opened = entry()
   if (!opened) return null
   return (

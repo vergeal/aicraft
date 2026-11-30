@@ -190,9 +190,9 @@ export function createWorkspaceState() {
      * at a time. A partial object merges and a function receives the previous
      * value, which is what the call sites already assume.
      */
-    setStore: (
-      key: keyof WorkspaceStore | Partial<WorkspaceStore>,
-      value?: unknown,
+    setStore: <K extends keyof WorkspaceStore>(
+      key: K | Partial<WorkspaceStore>,
+      value?: WorkspaceStore[K] | ((current: WorkspaceStore[K]) => WorkspaceStore[K]),
     ) =>
       mutate(store, (d) => {
         if (typeof key === "object") {

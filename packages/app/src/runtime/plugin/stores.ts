@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { useEffect, useRef, useState } from "react"
 import { Accessor } from "@aicraft/ui/react"
-import { produce } from "immer"
+import { produce, type Draft } from "immer"
 import type { SetStoreFunction } from "@/runtime/persistence/set-store"
 import { Predicate } from "effect"
 import type { Mutable, Persisted, SessionRef } from "@aicraft/aix/gui"
@@ -118,7 +118,7 @@ export function persistedHandle<T extends object>(input: {
     update(mutate) {
       write(() =>
         input.set(
-          produce((draft) => {
+          produce((draft: Draft<T>) => {
             // SAFETY: an immer draft is writable recursively; schema readonly fields constrain readers, not drafts.
             const returned = mutate(draft as Mutable<T>)
             if (returned !== undefined)

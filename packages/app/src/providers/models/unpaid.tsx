@@ -113,7 +113,7 @@ export const DialogSelectModelUnpaid: Component<{
             <div data-slot="provider-group-label" id={groupLabelID}>
               {language.t("dialog.provider.accounts.add")}
             </div>
-            <div data-slot="provider-list" ref={(element) => setListEl(element ?? undefined)} onFocusOut={event => {
+            <div data-slot="provider-list" ref={(element) => setListEl(element ?? undefined)} onBlur={event => {
           // The block marks the row the keys are on, so it leaves when the keys do. A window blur reports no
           // Node, which also means focus left the list.
           const next = event.relatedTarget;

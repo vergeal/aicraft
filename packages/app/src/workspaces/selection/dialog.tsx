@@ -622,12 +622,7 @@ export function DirectoryPickerDialog(props: DirectoryPickerDialogProps) {
             </div>
           </div>}
         <div className="directory-picker-browser" ref={(el) => { container.current = el ?? undefined }}
-      // The modal's scroll lock sees only the shadow host, not the tree's inner scroller. Stopping the event here
-      // keeps the lock from cancelling it, and the passive listener leaves the scroller to the compositor.
-      on:touchmove={event => event.stopPropagation()} on:wheel={{
-        handleEvent: (event: WheelEvent) => event.stopPropagation(),
-        passive: true
-      }}>
+      >
           {state.loading && <div className="directory-picker-state" role="status" aria-label={language.t("common.loading")}>
               <Loader />
             </div>}

@@ -176,7 +176,8 @@ export function createMountedSession(session: SessionModel) {
         ? ""
         : composer
             .capture()
-            .current.map((part) => ("content" in part ? part.content : ""))
+            .current()
+            .map((part) => ("content" in part ? part.content : ""))
             .join(""),
     insert(text) {
       const value = text.replace(/\r\n?/g, "\n")

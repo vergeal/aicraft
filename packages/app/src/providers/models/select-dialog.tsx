@@ -262,9 +262,7 @@ function ModelDrawer(props: {
       {store.loaded && <Suspense>
           <MobilePanelDrawer hideHeader title={language.t("dialog.model.select.title")} open={store.open} onOpenChange={open => setStore(__prev => produce(__prev, d => {
         d.open = open;
-      }))} initialFocus={() => content} returnFocus={() => trigger.current?.querySelector("button") ?? undefined} onFinalFocus={event => {
-        if (!store.restoreTrigger) event.preventDefault();
-      }} onContentPresentChange={present => {
+      }))} initialFocus={() => content} returnFocus={() => store.restoreTrigger ? trigger.current?.querySelector("button") ?? undefined : undefined} onContentPresentChange={present => {
         if (present) return;
         const action = store.action;
         setStore(__prev => produce(__prev, d => {

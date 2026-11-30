@@ -404,7 +404,15 @@ function SessionScreenContent(props: {
           })}
         >
           <div
-            ref={(el) => { chat.current = el ?? undefined }}
+            ref={(el) => {
+              // The timeline's scrollbar reveal listens on wheel, which React cannot register passively; a
+              // non-passive listener would make the timeline's own scroll wait on it.
+              chat.current?.removeEventListener("wheel", revealTimelineScrollbar)
+              chat.current = el ?? undefined
+              chat.current?.addEventListener("wheel", revealTimelineScrollbar, {
+                passive: true,
+              })
+            }}
             className={clsx("relative z-10 min-w-0 shrink-0 flex flex-col min-h-0 h-full flex-1 md:flex-none", {
               hidden: fullSide,
             })}
@@ -412,10 +420,6 @@ function SessionScreenContent(props: {
             data-scrollbar-hidden={store.timelineScrollbarHidden}
             onPointerMove={revealTimelineScrollbar}
             onPointerDown={revealTimelineScrollbar}
-            on:wheel={{
-              passive: true,
-              handleEvent: revealTimelineScrollbar,
-            }}
             onKeyDown={revealTimelineScrollbar}
           >
             {!!session.identity.params.id && (

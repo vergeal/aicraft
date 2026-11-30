@@ -4,15 +4,22 @@ import type { MemoryRecord } from "./types.js"
 export const MAX_ENTRY_CHARS = 400
 
 /**
- * The compact save-rules section for the static, byte-stable system prefix (cacheable).
- * Full guidance lives in the memory skill and loads on demand. Kept near 300 characters:
- * the model must always be able to see when to save, but this text is re-sent every step.
+ * The compact save-and-read policy for the static, byte-stable system prefix (cacheable).
+ *
+ * Two halves, because the model needs both: when to write a memory, and how to read one back out of the
+ * transcript. The reading half is a fixed three-step procedure — the settled rows in L3 are the whole index,
+ * so there is no lookup to invent. `seq` is what resolves a memory stated more than once, which is why the
+ * rule says to look at the highest one rather than the nearest: a compaction can put an older statement
+ * later in the text than a newer one.
+ *
+ * Kept near 400 characters: this text is re-sent every step, so it earns its bytes or it does not ship.
  */
 export const PROTOCOL_SHORT = [
-  "## Memory protocol",
-  "Save when the user corrects your approach in a way that will apply again, states a lasting habit or preference, requires a long-term convention, or gives an important fact you will need again — judge by meaning, not wording.",
-  "scope=global for personal habits, else the current project. Update instead of keeping contradictions; search when unsure. Never store secrets.",
-].join(" ")
+  "<memory-policy>",
+  "Save when the user corrects you in a way that will apply again, states a lasting habit, convention, or important fact — judge by meaning, not wording. scope=global for personal habits, else this project. Update instead of keeping contradictions; search when unsure. Never store secrets.",
+  "To read memory: when the user says a word, match it against <mem topic>. Among matches use the highest seq, wherever it sits. op=\"update\" or no op means usable; op=\"delete\" means the memory is gone — forget it.",
+  "</memory-policy>",
+].join("\n")
 
 const TURN_HEADER =
   "## Relevant memory (retrieved for this turn)\nMay be out of date; where it conflicts with the current request, the current request wins."

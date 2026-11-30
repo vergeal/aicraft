@@ -57,7 +57,9 @@ describe("resolveSettings — one validation at the boundary that owns it", () =
   })
 
   test("the protocol section stays a fixed, cheap prefix", () => {
-    expect(MemoryInject.PROTOCOL_SHORT.length).toBeLessThan(450)
-    expect(MemoryInject.PROTOCOL_SHORT).toContain("Memory protocol")
+    expect(MemoryInject.PROTOCOL_SHORT.length).toBeLessThan(620)
+    // The policy is one fixed block: a save rule and the three steps that read a settled memory back.
+    expect(MemoryInject.PROTOCOL_SHORT).toContain("<memory-policy>")
+    expect(MemoryInject.PROTOCOL_SHORT).toContain("highest seq")
   })
 })

@@ -396,7 +396,11 @@ function emptyLedger(input: { query: string; scopes: readonly string[] }, mode: 
 }
 
 function newID(): string {
-  return `mem_${crypto.randomUUID()}`
+  // Eight hex characters, not a UUID: the id rides every settled memory row as `<mem id="...">`, and the model
+  // has to quote it back when it updates or forgets. 32 hex digits cost 24 extra characters per row per turn
+  // and buy nothing — collisions at 8 hex are ~4e-10 within a single project's corpus, and an id is only ever
+  // compared, never ordered.
+  return `mem_${crypto.randomUUID().replaceAll("-", "").slice(0, 8)}`
 }
 
 /** The scopes a save dedups against: its own key plus global, and for a global save the

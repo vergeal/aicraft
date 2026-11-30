@@ -2,6 +2,7 @@
 
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm"
 import { Effect } from "effect"
+import { MemoryLifecycle } from "@aicraft/memory"
 import type { BrowseFilter, MemoryRecord, MemoryType, Scope, ScopeListing, Store, TurnDecision } from "@aicraft/memory"
 import { scopeKey } from "@aicraft/memory"
 import type { EffectDrizzleSqlite } from "../database/drizzle.js"
@@ -283,6 +284,60 @@ function activeRows(db: Database, where: (ReturnType<typeof sql> | undefined)[])
     .from(MemoryTable)
     .where(and(eq(MemoryTable.status, "active"), ...where))
 }
+
+/** Ids with no active row left. A retired id (removed, or superseded onto a replacement) counts as gone. */
+export const absentIDs = (db: Database, ids: readonly string[]) =>
+  ids.length === 0
+    ? Effect.succeed([])
+    : db
+        .select({ id: MemoryTable.id })
+        .from(MemoryTable)
+        .where(and(eq(MemoryTable.status, "active"), inArray(MemoryTable.id, ids)))
+        .all()
+        .pipe(
+          Effect.map((rows) => {
+            const present = new Set(rows.map((row) => row.id))
+            return ids.filter((id) => !present.has(id))
+          }),
+        )
+
+/**
+ * Whether any version row for this scope already carries the same text, retired or not.
+ *
+ * The kv import runs every boot and keys on the id it stored, which a migration may have shortened. Asking by
+ * text is what makes it idempotent in that case — and by *any* status, because an entry the user retired is
+ * still the same entry: importing it again would bring back a memory they deleted.
+ */
+export const textStored = (db: Database, scope: string, text: string) =>
+  db
+    .select({ id: MemoryTable.id })
+    .from(MemoryTable)
+    .where(and(eq(MemoryTable.scope, scope), eq(MemoryTable.text_hash, MemoryLifecycle.hashText(text))))
+    .limit(1)
+    .get()
+    .pipe(Effect.map((row) => row !== undefined))
+
+/** The exact surface forms that pull each of `ids` into a turn, keyed by id, oldest first per id. */
+export const topicsOf = (db: Database, ids: readonly string[]) =>
+  ids.length === 0
+    ? Effect.succeed(new Map<string, ReadonlyArray<string>>())
+    : db
+        .select({ id: MemoryTriggerTable.memory_id, text: MemoryTriggerTable.text })
+        .from(MemoryTriggerTable)
+        .where(inArray(MemoryTriggerTable.memory_id, ids))
+        .orderBy(asc(MemoryTriggerTable.text))
+        .all()
+        .pipe(
+          Effect.map((rows) => {
+            const topics = new Map<string, string[]>()
+            for (const row of rows) {
+              const list = topics.get(row.id)
+              if (list === undefined) topics.set(row.id, [row.text])
+              else list.push(row.text)
+            }
+            return topics
+          }),
+        )
 
 function countActive(db: Database, scope: string) {
   return db

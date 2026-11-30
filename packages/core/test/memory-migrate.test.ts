@@ -31,7 +31,7 @@ it.effect("imports global, project and plugin kv entries once and is re-runnable
     yield* kv.set("memory/entry/global/mem_bad", { nope: true })
     yield* kv.set("memory/entry/unknown/x", legacy("mem_x", "不认识的命名空间", [], "2026-02-05T00:00:00.000Z"))
 
-    const first = yield* MemoryMigrate.migrateKv(kv, store)
+    const first = yield* MemoryMigrate.migrateKv(kv, store, db)
     expect(first).toEqual({ scanned: 6, imported: 3, skipped: 0 })
 
     const a = yield* Effect.promise(() => store.get("mem_a"))
@@ -56,7 +56,7 @@ it.effect("imports global, project and plugin kv entries once and is re-runnable
     expect(yield* Effect.promise(() => store.get("mem_x"))).toBeUndefined()
     expect(yield* Effect.promise(() => store.get("mem_c"))).toBeUndefined()
 
-    const second = yield* MemoryMigrate.migrateKv(kv, store)
+    const second = yield* MemoryMigrate.migrateKv(kv, store, db)
     expect(second).toEqual({ scanned: 6, imported: 0, skipped: 3 })
   }),
 )

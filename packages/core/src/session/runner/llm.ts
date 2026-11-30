@@ -15,6 +15,7 @@ import { SessionEvent } from "../event.js"
 import { SessionInbox } from "../inbox.js"
 import { SessionBackground } from "../background.js"
 import { Job } from "../../job.js"
+import { MemoryService } from "../../memory/service.js"
 import { SessionHistory } from "../history.js"
 import { SessionModelRequest } from "../model-request.js"
 import { SessionModelTransport } from "../model-transport.js"
@@ -55,6 +56,7 @@ const layer = Layer.effect(
     const context = yield* SessionContext.Service
     const modelTransport = yield* SessionModelTransport.Service
     const db = (yield* Database.Service).db
+    const memoryService = yield* MemoryService.Service
     const compaction = yield* SessionCompaction.Service
     const plugins = yield* Plugin.Service
     const hooks = yield* PluginHooks.Service
@@ -335,23 +337,54 @@ const layer = Layer.effect(
         if (loaded.l4 !== undefined && loaded.l4.length > 0)
           yield* InstructionState.markNotified(db, sessionID)
         // L6 settlement belongs to the context system, not to the memory plugin: the plugin retrieves and
-        // reports the block, and what this conversation has already been told is assembly state. The
-        // watermark is scoped to the epoch, so a compaction — which folds the turns that carried these
-        // blocks into a summary — lets them be delivered again instead of staying suppressed.
-        const l6 = yield* L6Settlement.apply({
-          db,
-          sessionID,
-          epoch: (yield* InstructionState.epochOf(db, sessionID)) ?? 0,
-          messages: prepared.request.messages,
-          injected: prepared.injected,
-        })
-        if (l6.recorded.length > 0)
-          yield* L6Settlement.record({
-            db,
-            sessionID,
-            epoch: (yield* InstructionState.epochOf(db, sessionID)) ?? 0,
-            delivered: l6.recorded,
+        // reports a block, and what the conversation keeps is assembly state.
+        //
+        // L6 stays a live injection channel — another system's stored memory reaches the model this way, and
+        // the step that first learns something is the step that needs to read it. What settlement changes is
+        // that the delivery is also folded into the transcript, as its own durable row, so later turns read it
+        // from history rather than being sent it again. A memory already in this epoch's transcript is
+        // therefore dropped from the block; a new or edited one still rides it.
+        //
+        // A removal is asked of the memory store rather than inferred from an empty retrieval: relevance is not
+        // existence, and reporting a live memory as deleted is worse than saying nothing.
+        const epochStart = (yield* InstructionState.epochOf(db, sessionID)) ?? 0
+        const memory = (prepared.injected ?? []).filter((entry) => entry.layer === "L6" && entry.key === "memory")
+        const settled = yield* Effect.gen(function* () {
+          const state = yield* L6Settlement.known({ db, sessionID, epochStart })
+          const delivered = memory.flatMap((entry) =>
+            (entry.items ?? []).map((item) => ({ name: item.name, text: item.text })),
+          )
+          // `topic` is what a later turn matches what the user typed against, so it comes from the trigger
+          // table — the same exact surface forms the retrieval channel already keys on — rather than from the
+          // memory's tags, which describe the subject instead of naming it.
+          const topics = yield* memoryService.topics([
+            ...new Set([...delivered.map((item) => item.name), ...state.known.keys()]),
+          ])
+          const withTopic = delivered.map((item) => ({ ...item, topic: topics.get(item.name) }))
+          return L6Settlement.settle({
+            known: state.known,
+            seq: state.nextSeq,
+            absent: state.known.size === 0 ? [] : yield* memoryService.absent([...state.known.keys()]),
+            delivered: withTopic,
           })
+        })
+        const messages = L6Settlement.rewrite({
+          messages: prepared.request.messages,
+          blocked: new Set(memory.map((entry) => entry.text)),
+          replacement: settled.append ?? "",
+        })
+        if (settled.append !== undefined) {
+          // Published straight to the durable stream rather than admitted through the inbox: this row is
+          // history for the next turn, not work to run now, and admitting it would wake a second execution
+          // for the step that is already streaming. The metadata is what a later turn reads back to know
+          // which memories this row already settled.
+          yield* bus.publish(SessionEvent.Synthetic, {
+            sessionID,
+            text: settled.append,
+            description: L6Settlement.marker.kind,
+            metadata: L6Settlement.record({ settled: settled.items, removed: settled.removed }),
+          })
+        }
         // Advertised name to the mark the tool itself declares, so the part carries its icon with no UI table.
         const iconByName = new Map(
           (yield* registry.list()).flatMap((tool) =>
@@ -366,14 +399,22 @@ const layer = Layer.effect(
           model: loaded.model,
           context: [
             ...SessionModelRequest.contextSources(prepared.request.system),
-            ...SessionModelRequest.hookContextSources(l6.injected),
+            ...SessionModelRequest.hookContextSources(
+              (prepared.injected ?? []).flatMap((entry) =>
+                entry.layer === "L6" && entry.key === "memory"
+                  ? settled.items.length === 0
+                    ? []
+                    : [{ ...entry, text: settled.append ?? "", items: settled.items }]
+                  : [entry],
+              ),
+            ),
           ],
           toolIcon: (name) => iconByName.get(name),
           prepared: {
             ...prepared,
             // The settled messages, not the hook's: what the model reads is the cut, so the step must stream
             // this request and the transscript must audit it.
-            request: { ...prepared.request, messages: l6.messages },
+            request: { ...prepared.request, messages },
             // A tool call can arrive during a reload; its permission check reads the session's agent.
             executeTool: (call) => plugins.awaitActivation.pipe(Effect.andThen(prepared.executeTool(call))),
           },
@@ -542,5 +583,6 @@ export const node = makeLocationNode({
     Tool.node,
     ToolOutput.node,
     Database.node,
+    MemoryService.node,
   ],
 })

@@ -1,11 +1,14 @@
 export * as MemoryMigrate from "./migrate.js"
 
 import { Memory as LegacyMemory } from "@aicraft/schema/memory"
-import { MemoryLifecycle, MemoryTokens, type MemoryRecord, type Scope, type Store } from "@aicraft/memory"
+import { MemoryLifecycle, MemoryTokens, scopeKey, type MemoryRecord, type Scope, type Store } from "@aicraft/memory"
 import { Option, Schema } from "effect"
 import { Effect } from "effect"
 import { KV } from "../kv.js"
 import { MAX_SCAN } from "../memory.js"
+import { textStored } from "./store.js"
+
+type Database = Parameters<typeof textStored>[0]
 
 /**
  * Imports the old kv-backed memory entries into the subsystem's tables without deleting the
@@ -19,7 +22,7 @@ import { MAX_SCAN } from "../memory.js"
  * extraction job's classification) is where they get re-typed. Plugin prefixes migrate to the
  * plugin scope and stay non-injected, matching the old isolation.
  */
-export const migrateKv = (kv: KV.Interface, store: Store) =>
+export const migrateKv = (kv: KV.Interface, store: Store, db: Database) =>
   Effect.gen(function* () {
     const keys = yield* scanKeys(kv)
     let imported = 0
@@ -30,6 +33,18 @@ export const migrateKv = (kv: KV.Interface, store: Store) =>
       const entry = decodeEntry(yield* kv.get(key))
       if (entry === undefined) continue
       if (yield* Effect.promise(() => store.get(entry.id))) {
+        skipped += 1
+        continue
+      }
+      // An id-carrying entry is the same memory even when its id no longer matches: a stored id can be
+      // shortened (see the `short_memory_ids` migration), and re-importing under the old one would resurrect
+      // an entry whose text is already stored — two live rows for one fact, each with its own id.
+      //
+      // Matched by text across every status, not just the active one. An entry the user retired is still the
+      // same entry: importing it again would make it live a second time under a second id, which is exactly
+      // how a memory the user deleted comes back.
+      const stored = yield* textStored(db, scopeKey(location.scope, location.id), entry.text).pipe(Effect.orDie)
+      if (stored) {
         skipped += 1
         continue
       }

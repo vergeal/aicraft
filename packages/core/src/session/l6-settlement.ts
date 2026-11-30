@@ -1,193 +1,213 @@
 export * as L6Settlement from "./l6-settlement.js"
 
-import { and, eq } from "drizzle-orm"
-import { Message, UserMessage } from "@aicraft/ai/effect"
+import { and, asc, eq } from "drizzle-orm"
 import { Effect } from "effect"
+import type { Message } from "@aicraft/ai/effect"
+import { UserMessage } from "@aicraft/ai/effect"
 import type { Database } from "../database/database.js"
-import { ContextDeliveryTable } from "./sql.js"
+import { SessionMessageTable } from "./sql.js"
 import type { SessionSchema } from "./schema.js"
 
 /**
- * What the memory layer has already told this conversation, and the cut that follows from it.
+ * Settlement for the memory layer (L6): what a conversation keeps as history, and what has to be said again.
  *
- * L6 is the only layer regenerated from a relevance query on every turn, so its natural behaviour is to
- * repeat itself: a memory stays relevant for many turns, and each one re-sent it. Measured on a live
- * session, one `mem_*` appeared in ten consecutive turns at 442 characters each.
+ * Memory retrieval is per-turn supply: the plugin appends a block to the tail of the request, and that block
+ * is gone the moment the step ends. But a retrieved memory is not a per-turn supply — it is a fact the model
+ * may need many turns later. So the first delivery of a memory is folded into the transcript as its own
+ * durable row, and later turns read it from L3 instead of being sent it again. The memory then behaves like
+ * anything else the model has already seen: it needs no re-injection, because it is in the history.
  *
- * The watermark lives in `context_delivery`, scoped to the Session's current epoch. Scoping matters more
- * than persistence: compaction folds the turns that carried these blocks into a summary, so after an epoch
- * advance the model may not have them at all, and a watermark that survived would suppress exactly the
- * re-delivery that fixes it. A row from an older epoch is therefore invisible rather than deleted, which
- * makes the rule self-healing instead of dependent on a cleanup running at the right moment.
+ * The transcript is the ledger. What has been settled is read back out of L3 — the rows this file wrote — so
+ * there is no second copy of that state to drift from it, and a compaction that folds those rows into a
+ * summary retires them without any cleanup: the rows are no longer readable, so the next retrieval settles
+ * them again. That is the whole epoch rule, expressed once.
+ *
+ * Two kinds of change are stated afterwards, and they are detected differently on purpose:
+ *
+ * - An edit is passive. The next retrieval that returns the memory sees an id it already settled with a
+ *   different body, and restates it as updated.
+ * - A removal is active. A memory merely missing from a retrieval is irrelevant, not deleted — retrieval is a
+ *   relevance query — so deletion is never inferred. It is asked of the memory store directly, and only the
+ *   memories this conversation actually settled are worth asking about.
  */
 
-/** One entry a supplier reported, as the audit carries it. */
+/** One memory as retrieval reported it. */
 export interface Delivered {
   readonly name: string
   readonly text: string
+  /** The exact surface forms that pull it in, so a later turn can find it by what the user typed. */
+  readonly topic?: ReadonlyArray<string>
+}
+
+/** What an earlier row settled, read back from that row. */
+export interface SettledRow {
+  readonly hash: string
+  readonly topic?: ReadonlyArray<string>
 }
 
 export interface Settled {
-  /** Text to send, trimmed to what this conversation has not seen. Empty means send nothing. */
-  readonly text: string
-  /** The entries this text actually carried, for the panel's per-record view. */
+  /**
+   * The row to append to the transcript, or `undefined` when the conversation already knows everything this
+   * turn has to say. Appending is how a memory stops being per-turn supply and becomes history.
+   */
+  readonly append?: string
+  /** The entries this turn still had to state, for the panel's per-record view. */
   readonly items: ReadonlyArray<Delivered>
+  /** The ids whose removal this row states, so the row can retire them when a later turn reads it back. */
+  readonly removed: ReadonlyArray<Delivered>
 }
 
 const encoder = new TextEncoder()
 
-/** A stable identity for one entry's text: the same bytes must produce the same key. */
+/** FNV-1a over the body: the same bytes must produce the same key. */
 const hash = (text: string) => {
   let value = 0x811c9dc5
-  const bytes = encoder.encode(text)
-  for (const byte of bytes) value = Math.imul(value ^ byte, 0x01000193)
+  for (const byte of encoder.encode(text)) value = Math.imul(value ^ byte, 0x01000193)
   return (value >>> 0).toString(16)
 }
 
 /**
- * Drops what this Session has already been shown in its current epoch.
+ * How a row is recognized when it is read back, and the `op` it renders under.
  *
- * Returns the records to record as delivered alongside the text to send, so the caller writes the watermark
- * only for what actually rode the request — a step that never reaches the provider must not consume it.
+ * `update` is the value a revised memory is stated with; `delete` is also the tombstone a settled entry
+ * carries once removed, so reading a row back retires the id by the same rule that renders it.
+ */
+export const marker = { kind: "memory", updated: "update", removed: "delete" } as const
+
+/**
+ * One settled block.
+ *
+ * The wrapper appears once, not on every line: the block is appended to the tail of a user message, so it
+ * has to be distinguishable from what the user typed, but repeating a per-line prefix would cost that
+ * distinction on every memory instead of once per block. One memory per line keeps it scannable — the model
+ * reads `topic` to know it is the relevant record and `seq` to know which of several is newest.
+ */
+export const render = (lines: ReadonlyArray<string>) =>
+  lines.length === 0 ? "" : ["<memory>", ...lines, "</memory>"].join("\n")
+
+/** A body with its line breaks folded, so one memory stays one line and the structure cannot be broken. */
+const oneLine = (text: string) => text.replaceAll(/\s*\n\s*/g, " ").trim()
+
+const topicAttr = (topic: ReadonlyArray<string> | undefined) =>
+  topic === undefined || topic.length === 0 ? "" : ` topic="${topic.join(",")}"`
+
+const memLine = (entry: Delivered, seq: number, op?: string) =>
+  `<mem id="${entry.name}"${topicAttr(entry.topic)} seq="${seq}"${op === undefined ? "" : ` op="${op}"`}>${oneLine(entry.text)}</mem>`
+
+/** A removal states itself: the record is gone, so there is no body to carry and the tag closes empty. */
+const tombstone = (entry: Delivered, seq: number) =>
+  `<mem id="${entry.name}"${topicAttr(entry.topic)} seq="${seq}" op="${marker.removed}"/>`
+
+/**
+ * Works out what this turn has to add to the conversation.
+ *
+ * `known` is what earlier turns settled, keyed by memory id. One thing can differ per id — the body — and
+ * everything else is either new or already known. `seq` orders the rows written in this Session: a memory
+ * stated more than once is resolved by the highest `seq`, so the newest statement wins regardless of where in
+ * the transcript it sits.
  */
 export const settle = (input: {
-  readonly db: Database.Interface["db"]
-  readonly sessionID: SessionSchema.ID
-  /** The Session's current context epoch; a delivery from any other epoch is ignored. */
-  readonly epoch: number
+  readonly known: ReadonlyMap<string, SettledRow>
   readonly delivered: ReadonlyArray<Delivered>
-  /** The supplier's own block, sent whole on the first delivery of an epoch so its header stays intact. */
-  readonly block?: string
-}): Effect.Effect<Settled> =>
-  Effect.gen(function* () {
-    const seen = yield* input.db
-      .select({ entry: ContextDeliveryTable.entry, textHash: ContextDeliveryTable.text_hash })
-      .from(ContextDeliveryTable)
-      .where(and(eq(ContextDeliveryTable.session_id, input.sessionID), eq(ContextDeliveryTable.epoch, input.epoch)))
-      .all()
-      .pipe(Effect.orDie)
-    const known = new Map(seen.map((row) => [row.entry, row.textHash]))
-
-    // An entry missing from this retrieval is not an entry that was deleted: retrieval is a relevance query,
-    // so a turn about something else simply does not return it. Only what is new or changed is worth lines.
-    const fresh = input.delivered.filter((entry) => known.get(entry.name) !== hash(entry.text))
-    if (fresh.length === 0) return { text: "", items: [] }
-
-    const first = known.size === 0
-    return {
-      text: first
-        ? // Nothing has been shown in this epoch yet, so the supplier's own block is the right shape: it
-          // carries the header and the whole list, which is what a reader needs before any diff makes sense.
-          // Falling back to the bare entries loses that header, which is what the block is anchored by.
-          (input.block ?? input.delivered.map((entry) => entry.text).join("\n"))
-        : [MEMORY_CHANGES_HEADER, ...fresh.map((entry) => `- ${entry.text}`)].join("\n"),
-      items: fresh,
-    }
+  readonly absent: ReadonlyArray<string>
+  readonly seq: number
+}): Settled => {
+  const fresh = input.delivered.filter((entry) => !input.known.has(entry.name))
+  const changed = input.delivered.filter((entry) => {
+    const before = input.known.get(entry.name)
+    return before !== undefined && before.hash !== hash(entry.text)
   })
-
-/** Records the entries a request actually carried, so the next step or turn skips them. */
-export const record = (input: {
-  readonly db: Database.Interface["db"]
-  readonly sessionID: SessionSchema.ID
-  readonly epoch: number
-  readonly delivered: ReadonlyArray<Delivered>
-}): Effect.Effect<void> =>
-  input.delivered.length === 0
-    ? Effect.void
-    : Effect.forEach(
-        input.delivered,
-        (entry) =>
-          input.db
-            .insert(ContextDeliveryTable)
-            .values({
-              session_id: input.sessionID,
-              entry: entry.name,
-              text_hash: hash(entry.text),
-              epoch: input.epoch,
-            })
-            .onConflictDoUpdate({
-              target: [ContextDeliveryTable.session_id, ContextDeliveryTable.entry],
-              set: { text_hash: hash(entry.text), epoch: input.epoch },
-            })
-            .run()
-            .pipe(Effect.asVoid, Effect.orDie),
-        { discard: true },
-      ).pipe(Effect.asVoid)
+  // Only ids this conversation settled can be reported as removed; one that was never delivered was never
+  // the model's to lose, and stating it would invent a fact about a memory it never saw. The topic comes from
+  // the settled row, because by the time a memory is deleted its triggers are gone too.
+  const removed = input.absent.flatMap((id) => {
+    const before = input.known.get(id)
+    return before === undefined ? [] : [{ name: id, text: "", topic: before.topic }]
+  })
+  if (fresh.length === 0 && changed.length === 0 && removed.length === 0)
+    return { items: [], removed: [] }
+  return {
+    append: render([
+      ...fresh.map((entry) => memLine(entry, input.seq)),
+      ...changed.map((entry) => memLine(entry, input.seq, marker.updated)),
+      ...removed.map((entry) => tombstone(entry, input.seq)),
+    ]),
+    items: [...fresh, ...changed],
+    removed,
+  }
+}
 
 /**
- * Heading for a settled block. It says the list is a diff, so a short list is not read as "memory was nearly
- * empty this turn".
- */
-const MEMORY_CHANGES_HEADER =
-  "## Memory changes since you last saw them\nOnly what is new or changed. Anything not listed is unchanged from what you were shown earlier in this conversation."
-
-/**
- * Rewrites the request so the memory layer carries only what this conversation has not been shown.
+ * Reads back this Session's settled memory rows.
  *
- * The memory plugin appends its block to the tail of the prompt message, so the block is one text part of a
- * `user` message. Matching it by its exact text — the same string the supplier reported — keeps this from
- * touching anything else the hook appended, and a block that is no longer present is left alone rather than
- * guessed at.
- *
- * Returns the request with the part replaced, the entries that now ride it, and the entries to record. An
- * empty replacement drops the part entirely, which is the ordinary case once a conversation has seen its
- * memories: nothing is re-sent, and the user message returns to exactly the text the user typed.
+ * `rows` is every row this file wrote, oldest first, so `nextSeq` counts them: a Session's order is stable
+ * across compactions because the counting never resets, which a per-epoch count would. `known` keeps only the
+ * rows from `epochStart` on — a compaction advances the epoch at exactly the point where those rows stop being
+ * readable line by line, so the same cutoff that hides the transcript hides the settled state with it, and no
+ * separate invalidation is needed.
  */
-export const apply = (input: {
+export const known = (input: {
   readonly db: Database.Interface["db"]
   readonly sessionID: SessionSchema.ID
-  readonly epoch: number
-  readonly messages: ReadonlyArray<Message>
-  readonly injected:
-    | ReadonlyArray<{
-        readonly key: string
-        readonly layer?: string
-        readonly text: string
-        readonly items?: ReadonlyArray<{ readonly name: string; readonly text: string }>
-      }>
-    | undefined
-}) =>
-  Effect.gen(function* () {
-    const memory = (input.injected ?? []).filter((entry) => entry.layer === "L6" && entry.key === "memory")
-    if (memory.length === 0) return { messages: input.messages, recorded: [], injected: input.injected ?? [] }
-
-    const settled = yield* Effect.forEach(memory, (entry) =>
-      settle({
-        db: input.db,
-        sessionID: input.sessionID,
-        epoch: input.epoch,
-        delivered: (entry.items ?? []).map((item) => ({ name: item.name, text: item.text })),
-        block: entry.text,
+  readonly epochStart: number
+}): Effect.Effect<{ known: ReadonlyMap<string, SettledRow>; nextSeq: number }> =>
+  input.db
+    .select({ seq: SessionMessageTable.seq, data: SessionMessageTable.data })
+    .from(SessionMessageTable)
+    .where(and(eq(SessionMessageTable.session_id, input.sessionID), eq(SessionMessageTable.type, "synthetic")))
+    .orderBy(asc(SessionMessageTable.seq))
+    .all()
+    .pipe(
+      Effect.orDie,
+      Effect.map((rows) => {
+        const known = new Map<string, SettledRow>()
+        let count = 0
+        for (const row of rows) {
+          const metadata = (row.data as { metadata?: { memories?: unknown } }).metadata
+          const memories = metadata?.memories
+          if (!Array.isArray(memories)) continue
+          count += 1
+          if (row.seq < input.epochStart) continue
+          for (const entry of memories as ReadonlyArray<{ id?: unknown; hash?: unknown; topic?: unknown }>) {
+            if (typeof entry?.id !== "string" || typeof entry.hash !== "string") continue
+            const topic = Array.isArray(entry.topic) ? entry.topic.filter((item) => typeof item === "string") : undefined
+            // A tombstone retires the id: later turns must settle it again if it comes back.
+            if (entry.hash === marker.removed) known.delete(entry.id)
+            else known.set(entry.id, { hash: entry.hash, topic })
+          }
+        }
+        return { known, nextSeq: count + 1 }
       }),
     )
-    const replacement = settled
-      .map((entry) => entry.text)
-      .filter((text) => text !== "")
-      .join("\n\n")
 
-    const blocks = new Set(memory.map((entry) => entry.text))
-    return {
-      messages: input.messages.map((message) => rewrite(message, blocks, replacement)),
-      recorded: settled.flatMap((entry) => entry.items),
-      // The audit has to describe what the model actually read: a panel that lists the retrieval while the
-      // request carried a cut reports bytes that never existed.
-      injected: (input.injected ?? []).flatMap((entry) => {
-        if (entry.layer !== "L6" || entry.key !== "memory") return [entry]
-        if (replacement === "") return []
-        return [{ ...entry, text: replacement, items: settled.flatMap((part) => part.items) }]
-      }),
-    }
-  })
+/**
+ * The metadata a settled row carries, one entry per memory it states. Reader and writer share this shape, so
+ * `known` cannot disagree with what was written.
+ */
+export const record = (input: {
+  readonly settled: ReadonlyArray<Delivered>
+  readonly removed: ReadonlyArray<Delivered>
+}) => ({
+  memories: [
+    ...input.settled.map((entry) => ({ id: entry.name, hash: hash(entry.text), topic: entry.topic })),
+    ...input.removed.map((entry) => ({ id: entry.name, hash: marker.removed, topic: entry.topic })),
+  ],
+})
 
-/** Replaces (or drops) the memory block inside one message, leaving every other part untouched. */
-const rewrite = (message: Message, blocks: ReadonlySet<string>, replacement: string) => {
-  if (message.role !== "user") return message
-  const parts = message.content.flatMap((part): Array<typeof part> => {
-    if (part.type !== "text" || !blocks.has(part.text)) return [part]
-    if (replacement === "") return []
-    return [{ ...part, text: replacement }]
+/** Replaces the memory block the plugin appended, so the request carries only what settlement produced. */
+export const rewrite = (input: {
+  readonly messages: ReadonlyArray<Message>
+  readonly blocked: ReadonlySet<string>
+  readonly replacement: string
+}): ReadonlyArray<Message> =>
+  input.messages.map((message) => {
+    if (message.role !== "user") return message
+    const parts = message.content.flatMap((part): Array<typeof part> => {
+      if (part.type !== "text" || !input.blocked.has(part.text)) return [part]
+      if (input.replacement === "") return []
+      return [{ ...part, text: input.replacement }]
+    })
+    if (parts.length === message.content.length && parts.every((part, index) => part === message.content[index]))
+      return message
+    return new UserMessage({ ...message, content: parts })
   })
-  if (parts.length === message.content.length && parts.every((part, index) => part === message.content[index]))
-    return message
-  return new UserMessage({ ...message, content: parts })
-}

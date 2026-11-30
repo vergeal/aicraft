@@ -81,7 +81,7 @@ export function DialogMcpSignIn(props: {
   };
 
   // A rejected paste leaves the attempt waiting; an accepted one settles through the status poll.
-  const submit = async (event: SubmitEvent) => {
+  const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const code = store.value.trim();
     if (!code) return setStore(__prev => produce(__prev, d => {

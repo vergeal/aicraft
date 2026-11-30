@@ -114,7 +114,7 @@ export function McpDialog(props: {
     }));
     requestAnimationFrame(() => listRef.current?.querySelector<HTMLInputElement>('[role="combobox"]')?.focus());
   };
-  const onDetailKeyDown = (event: KeyboardEvent) => {
+  const onDetailKeyDown = (event: React.KeyboardEvent) => {
     if (event.key !== "Escape") return;
     event.preventDefault();
     event.stopPropagation();

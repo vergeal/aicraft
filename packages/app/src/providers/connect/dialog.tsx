@@ -142,7 +142,7 @@ export const DialogConnectProvider: Component<{
       ...d,
       completed: true
     })) : undefined} onConnected={methodID => {
-      props.onConnected?.(controller.selected);
+      if (controller.selected) props.onConnected?.(controller.selected);
       if (controller.selected === "openai" && methodID === "chatgpt-token-sharing") setState(d => ({
         ...d,
         chatgptWelcome: true
@@ -297,9 +297,9 @@ function ProviderPicker(props: {
     });
     event.preventDefault();
   };
-  const handleKeyDown = (event: KeyboardEvent) => {
-    if (event.key === "ArrowDown") return move(event, 1);
-    if (event.key === "ArrowUp") return move(event, -1);
+  const handleKeyDown = (event: React.KeyboardEvent) => {
+    if (event.key === "ArrowDown") return move(event.nativeEvent, 1);
+    if (event.key === "ArrowUp") return move(event.nativeEvent, -1);
     if (event.key !== "Enter" || !store.active) return;
     connect(store.active);
     event.preventDefault();
@@ -315,8 +315,8 @@ function ProviderPicker(props: {
       </div>
       {/* The fade masks the scrolled rows instead of painting the page color, which would show as an opaque strip on the glass panel. */}
       <div className="relative min-h-0 flex-1" style={{
-      "mask-image": "linear-gradient(to bottom, black calc(100% - 40px), transparent)",
-      "-webkit-mask-image": "linear-gradient(to bottom, black calc(100% - 40px), transparent)"
+      maskImage: "linear-gradient(to bottom, black calc(100% - 40px), transparent)",
+      WebkitMaskImage: "linear-gradient(to bottom, black calc(100% - 40px), transparent)"
     }}>
         <div className="flex size-full min-h-0 flex-col gap-0.5 overflow-y-auto pb-8 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {groups().map(group => group.items.length > 0 && <section className="flex flex-col gap-0.5">
@@ -775,7 +775,7 @@ setState(prev => ({
       if (value !== undefined) answer[current.key] = value;
       advance(answer);
     };
-    const submitText = (event: SubmitEvent) => {
+    const submitText = (event: Event) => {
       event.preventDefault();
       const current = field;
       if (!current || current.type === "external") return;
@@ -841,14 +841,14 @@ setState(prev => ({
     const title = (current: FormField) => current.title ?? (current.type === "external" ? current.url : current.key);
 
     // The dialog's footer submits this form, so the current field decides what "continue" means.
-    const submitForm = (event: SubmitEvent) => {
+    const submitForm = (event: React.FormEvent<HTMLFormElement>) => {
       event.preventDefault();
       const current = field;
       if (!current) return;
       if (external()) return confirm(true);
       if (multiselect()) return confirm(formStore.picked.length ? [...formStore.picked] : undefined);
       if (current.type === "boolean" || current.type === "string" && optionRows(current).length > 0) return choose();
-      submitText(event);
+      submitText(event.nativeEvent);
     };
     useEffect(() => {
       const current = field;
@@ -881,7 +881,7 @@ setState(prev => ({
               value,
               label: value,
               description: undefined
-            }))].map(option => <Checkbox checked={formStore.picked.includes(option.value)} description={option.description} onChange={(checked: boolean) => setFormStore("picked", picked => checked ? [...picked, option.value] : picked.filter(item => item !== option.value))}>
+            }))].map(option => <Checkbox checked={formStore.picked.includes(option.value)} description={option.description} onCheckedChange={(checked) => setFormStore("picked", picked => checked ? [...picked, option.value] : picked.filter(item => item !== option.value))}>
                         {option.label}
                       </Checkbox>)}
                   </div>
@@ -901,7 +901,7 @@ setState(prev => ({
                   {multiselectError() && <div className="text-xs text-v2-text-text-muted">{multiselectError()}</div>}
                 </div>;
       })() : field.type === "boolean" || field.type === "string" && optionRows(field).length > 0 ? <div className="flex w-full flex-col gap-4">
-              <RadioGroup label={title(field)} hideLabel value={formStore.customOn ? "custom" : formStore.choice} onChange={value => {
+              <RadioGroup label={title(field)} hideLabel value={formStore.customOn ? "custom" : formStore.choice} onValueChange={value => {
           if (value === "custom") return setFormStore({
             customOn: true,
             error: undefined
@@ -1033,7 +1033,7 @@ setState(prev => ({
         <form id="provider-connect-form" onSubmit={event => submitEntry(event, "apiKey")} className="flex flex-col items-start gap-5 self-stretch">
           <label className="flex w-full flex-col gap-2 font-[530] leading-4 text-v2-text-text-base">
             {language.t("provider.connect.apiKey.label", {
-            provider: state.modelProvider.name
+            provider: provider.name
           })}
             <TextInput ref={(el) => { apiKey.current = el ?? undefined }} className="!w-full" name="apiKey" data-input="provider-api-key" placeholder={language.t("provider.connect.apiKey.placeholder")} readOnly={view.submitting} invalid={entryError() !== undefined} aria-describedby={entryError() ? errorID : undefined} autoComplete="off" spellCheck={false} />
           </label>

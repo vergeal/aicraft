@@ -12,21 +12,21 @@ export function DialogChatGPTUsageLimit() {
 
   return (
     <Dialog fit containerClass="!w-[min(calc(100vw_-_32px),390px)] !rounded-xl">
-      <div class="flex w-full flex-col items-center px-8 pb-8 pt-9 text-center [font-family:var(--v2-font-family-sans)]">
-        <ProviderIcon id="openai" class="!size-12 text-v2-icon-icon-base" aria-hidden="true" />
-        <div class="mt-6 max-w-[270px] text-[22px] font-[530] leading-7 tracking-[-0.3px] text-v2-text-text-base">
+      <div className="flex w-full flex-col items-center px-8 pb-8 pt-9 text-center [font-family:var(--v2-font-family-sans)]">
+        <ProviderIcon id="openai" className="!size-12 text-v2-icon-icon-base" aria-hidden="true" />
+        <div className="mt-6 max-w-[270px] text-[22px] font-[530] leading-7 tracking-[-0.3px] text-v2-text-text-base">
           <DialogTitle>
             <bdi dir="auto">{language.t("provider.connect.chatgptUsageLimit.title")}</bdi>
           </DialogTitle>
         </div>
-        <p class="mt-3 text-[15px] leading-5 text-v2-text-text-muted">
+        <p className="mt-3 text-[15px] leading-5 text-v2-text-text-muted">
           <bdi dir="auto">{language.t("provider.connect.chatgptUsageLimit.description")}</bdi>
         </p>
         <Button
           variant="contrast"
           size="large"
-          class="mt-8 w-full"
-          autofocus
+          className="mt-8 w-full"
+          autoFocus
           onClick={() => {
             platform.openExternal("https://chatgpt.com/settings/usage")
             dialog.close()
@@ -37,7 +37,7 @@ export function DialogChatGPTUsageLimit() {
         <Button
           variant="ghost"
           size="large"
-          class="mt-2 w-full"
+          className="mt-2 w-full"
           onClick={() => dialog.close()}
         >
           {language.t("provider.connect.chatgptUsageLimit.close")}

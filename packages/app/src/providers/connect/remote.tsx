@@ -9,19 +9,17 @@ export function authServerName(server: ServerConnection.Any) {
 }
 export function RemoteAuthNotice(props: { server: ServerConnection.Any }) {
   const language = useLanguage()
+  const name = authServerName(props.server)
+  if (!name) return null
   return (
-    authServerName(props.server) && (
       <div
         className="rounded-md border border-v2-border-border-base bg-v2-background-bg-layer-02 p-3 text-[15px] leading-5"
         role="note"
       >
         <p className="font-medium text-v2-text-text-base">
-          {language.t("provider.connect.remote.title", {
-            server: authServerName(props.server),
-          })}
+          {language.t("provider.connect.remote.title", { server: name })}
         </p>
         <p className="text-v2-text-text-muted">{language.t("provider.connect.remote.description")}</p>
       </div>
-    )
   )
 }

@@ -208,7 +208,7 @@ export function DialogCustomProvider(props: {
 
   // Accounts save as they are changed: they are not part of the form, whose Cancel leaves them untouched.
   const accountActions = useProviderAccountActions(() => props.directory);
-  const [accountBusy, setAccountBusy] = useState<string>(undefined);
+  const [accountBusy, setAccountBusy] = useState<string | undefined>(undefined);
   const [closeWhenEmpty, setCloseWhenEmpty] = useState(false);
   const providerName = () => props.provider?.name ?? props.provider?.id ?? "";
   useEffect(() => {
@@ -331,11 +331,11 @@ export function DialogCustomProvider(props: {
                   <TextField label={language.t("settings.providers.custom.name")} placeholder={language.t("settings.providers.custom.name.placeholder")} value={currentDraft.name} onInput={event => set({
                 name: event.currentTarget.value
               })} />
-                  <TextField id="settings-provider-custom-id" label={language.t("settings.providers.custom.id")} placeholder={language.t("settings.providers.custom.id.placeholder")} description={mode === "edit" ? language.t("settings.providers.custom.id.locked") : language.t("settings.providers.custom.id.hint")} error={touched.id ? fieldError(idError(currentDraft, props.taken, mode)) : undefined} validationState={touched.id && idError(currentDraft, props.taken, mode) ? "invalid" : undefined} value={currentDraft.id} readOnly={mode === "edit"} className="settings-provider-custom-mono" onInput={event => set({
+                  <TextField id="settings-provider-custom-id" label={language.t("settings.providers.custom.id")} placeholder={language.t("settings.providers.custom.id.placeholder")} description={mode === "edit" ? language.t("settings.providers.custom.id.locked") : language.t("settings.providers.custom.id.hint")} error={touched.id ? fieldError(idError(currentDraft, props.taken, mode)) : undefined} value={currentDraft.id} readOnly={mode === "edit"} className="settings-provider-custom-mono" onInput={event => set({
                 id: event.currentTarget.value
               })} onBlur={() => setTouched("id", true)} />
                 </div>
-                <TextField id="settings-provider-custom-base-url" label={language.t("settings.providers.custom.baseURL")} placeholder={language.t("settings.providers.custom.baseURL.placeholder")} description={language.t("settings.providers.custom.baseURL.hint")} error={touched.baseURL ? fieldError(baseURLError(currentDraft)) : undefined} validationState={touched.baseURL && baseURLError(currentDraft) ? "invalid" : undefined} value={currentDraft.baseURL} className="settings-provider-custom-mono" onInput={event => set({
+                <TextField id="settings-provider-custom-base-url" label={language.t("settings.providers.custom.baseURL")} placeholder={language.t("settings.providers.custom.baseURL.placeholder")} description={language.t("settings.providers.custom.baseURL.hint")} error={touched.baseURL ? fieldError(baseURLError(currentDraft)) : undefined} value={currentDraft.baseURL} className="settings-provider-custom-mono" onInput={event => set({
               baseURL: event.currentTarget.value
             })} onBlur={() => setTouched("baseURL", true)} />
                 {/* A saved provider's key belongs to its accounts, which the section below edits directly. Keeping the
@@ -387,7 +387,7 @@ export function DialogCustomProvider(props: {
                       </span>)}
                   </div>}
                 <div className="settings-provider-custom-toolbar">
-                  {visible.length > 0 && <Checkbox appearance="compact" className="settings-provider-custom-select-all" checked={allSelected()} indeterminate={someSelected()} onChange={setAllModels}>
+                  {visible.length > 0 && <Checkbox appearance="compact" className="settings-provider-custom-select-all" checked={someSelected() ? "indeterminate" : allSelected()} onCheckedChange={setAllModels}>
                       {language.t("settings.providers.custom.models.selectAll")}
                     </Checkbox>}
                   <div className="settings-provider-custom-search">
@@ -408,7 +408,7 @@ export function DialogCustomProvider(props: {
                     <span>{discoveryError.message ?? language.t("settings.providers.custom.models.fetchFailed")}</span>
                   </p>}
                 {visible.length > 0 && <MenuScroll className="settings-provider-custom-model-list" viewportClass="max-h-[300px] p-1.5">
-                    {visible.map(model => <Checkbox className="settings-provider-custom-model" checked={models.includes(model.id)} onChange={checked => toggleModel(model.id, checked)}>
+                    {visible.map(model => <Checkbox className="settings-provider-custom-model" checked={models.includes(model.id)} onCheckedChange={checked => toggleModel(model.id, checked === true)}>
                         <span className="settings-provider-custom-model-id">{model.name ?? model.id}</span>
                       </Checkbox>)}
                   </MenuScroll>}

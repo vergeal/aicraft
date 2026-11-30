@@ -70,9 +70,9 @@ export function SideRegion(props: {
   // The split pane shows while it holds tabs; when the side pane has none, New tabs included, the split pane takes the
   // whole height.
   const panes = (() => {
-    const split = props.region.pane("split").keys().length > 0
+    const split = props.region.pane("split").keys.length > 0
     if (!split) return ["side"] as const
-    if (props.region.pane("side").keys().length === 0 && props.region.newTabs("side").length === 0)
+    if (props.region.pane("side").keys.length === 0 && props.region.newTabs("side").length === 0)
       return ["split"] as const
     return ["side", "split"] as const
   })()
@@ -210,6 +210,28 @@ export function SideRegion(props: {
 }
 
 /** One pane: its tab strip with the "+" menu, the new tab view, and the tab it shows. */
+/**
+ * Radix anchors a dropdown on a real element; a tab's context menu opens at the pointer instead. The point is handed
+ * over as a zero-size virtual element, which is what Radix measures for placement.
+ */
+function tabMenuAnchor(menu: { x: number; y: number }) {
+  const virtualRef = {
+    current: {
+      getBoundingClientRect: () => ({
+        x: menu.x,
+        y: menu.y,
+        top: menu.y,
+        left: menu.x,
+        right: menu.x,
+        bottom: menu.y,
+        width: 0,
+        height: 0,
+      }),
+    },
+  }
+  return { virtualRef } as { virtualRef: typeof virtualRef }
+}
+
 export function PaneTabs(props: {
   pane: RegionPane
   region: Region
@@ -258,7 +280,7 @@ export function PaneTabs(props: {
   })
   const tabMenu = liveStore(tabMenuStore)
   const setTabMenu = createSetStore(tabMenuStore)
-  const closable = props.pane.keys().filter((key) => {
+  const closable = props.pane.keys.filter((key) => {
     const tab = props.region.entry(key)?.tab
     return !!tab && !tab.pinned && tab.closable !== false
   })
@@ -292,7 +314,7 @@ export function PaneTabs(props: {
   return (
     <Tabs
       data-pane-content={props.pane.id}
-      value={current?.id ?? props.pane.active() ?? "empty"}
+      value={current?.id ?? props.pane.active ?? "empty"}
       onValueChange={(value: string) => {
         // Kobalte selects the first tab while triggers register, including while the "+" click is still dispatching.
         // Only input on a tab selects one; the region owns fallback selection.
@@ -339,7 +361,7 @@ export function PaneTabs(props: {
             })
           }}
         >
-          {props.pane.keys().map((key) => {
+          {props.pane.keys.map((key) => {
             const entry = props.region.entry(key)
             if (!entry) return null
             return (
@@ -349,7 +371,7 @@ export function PaneTabs(props: {
                 plugin={entry.plugin}
                 tab={entry.tab}
                 session={props.view}
-                active={props.pane.active() === key}
+                active={props.pane.active === key}
                 preview={tabs.preview === key}
                 dragging={props.drag.dragging === key}
                 onDragStart={(event) => props.drag.start(event, key, entry.tab.title)}
@@ -417,15 +439,9 @@ export function PaneTabs(props: {
           modal={false}
           placement="bottom-start"
           gutter={0}
-          getAnchorRect={() => ({
-            x: tabMenu.x,
-            y: tabMenu.y,
-            width: 0,
-            height: 0,
-          })}
         >
           {createPortal(
-            <Menu.Content>
+            <Menu.Content {...tabMenuAnchor(tabMenu)}>
               <Menu.Item disabled={!closable.includes(tabMenu.key)} onSelect={() => props.region.close(tabMenu.key)}>
                 {language.t("common.closeTab")}
               </Menu.Item>
@@ -471,7 +487,7 @@ export function PaneTabs(props: {
           <Launchers items={launchers} onChoose={target} closed={closed} />
         </Tabs.Content>
       )}
-      {props.placeholder && !current && props.pane.active() === undefined && (
+      {props.placeholder && !current && props.pane.active === undefined && (
         <Tabs.Content value="empty" className="flex flex-col h-full overflow-hidden contain-strict">
           {/* After + runs a primary item, its tab owns the empty pane until it arrives. The launchers list only in a
               New tab, not in a pane with no tabs. */}

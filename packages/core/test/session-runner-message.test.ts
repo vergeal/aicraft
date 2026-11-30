@@ -21,10 +21,6 @@ const id = (value: string) => SessionMessage.ID.make(`msg_${value}`)
 const model = Model.Ref.make({ id: Model.ID.make("model"), providerID: Provider.ID.make("provider") })
 const build = Agent.defaultID
 
-// Model-visible replay note from to-llm-message (DESIGN §1.1 rule 2).
-const REASONING_NOTE =
-  "Note: the following is the assistant's private reasoning from an interrupted turn, not part of its final answer."
-
 describe("toLLMMessages", () => {
   test("background user shells enter model context only through their completion notification", () => {
     const shell = SessionMessage.Shell.make({

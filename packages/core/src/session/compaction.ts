@@ -1075,8 +1075,13 @@ const oldestToDrop = <T>(items: ReadonlyArray<T>, size: (item: T) => number, bud
   return start
 }
 
-/** One request message as transcript lines at a shortening level. Empty for what that level leaves out. */
-const flattenMessage = (message: Message, level: number) => {
+/**
+ * One request message as transcript lines at a shortening level. Empty for what that level leaves out.
+ *
+ * Exported for its own test: the levels are what decide how much of a long turn a summary ever sees, and going
+ * through a whole compaction to assert one line would hide a regression in them.
+ */
+export const flattenMessage = (message: Message, level: number) => {
   if (message.role === "system" || level === OMITTED) return ""
   if (level >= USER_ONLY && message.role !== "user") return ""
   return message.content
@@ -1088,6 +1093,14 @@ const flattenMessage = (message: Message, level: number) => {
       }
       if (level >= USER_ONLY) return []
       if (part.type === "media") return [`[${part.media.mediaType} omitted]`]
+      if (part.type === "reasoning") {
+        // Thinking is what a summary most needs: the reason a path was taken or dropped often lives there and
+        // nowhere else. It is also the largest single part of a long turn, so it shortens on the same level as
+        // tool output rather than being carried whole to the last resort.
+        if (!part.text) return []
+        if (level >= OUTPUTS_REMOVED) return [`[Assistant thinking omitted]`]
+        return [`[Assistant thinking]: ${level >= OUTPUTS_CLIPPED ? clip(part.text) : part.text}`]
+      }
       if (part.type === "tool-call") {
         const input = JSON.stringify(part.input) ?? ""
         return [`[Assistant tool call]: ${part.name}(${level >= OUTPUTS_REMOVED ? clip(input) : input})`]

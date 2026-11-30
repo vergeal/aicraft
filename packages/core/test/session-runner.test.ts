@@ -696,10 +696,6 @@ const incompleteStream = () =>
 const INCOMPLETE_STREAM_CONTINUATION =
   "The previous response was interrupted. Continue from where you left off without repeating completed content."
 
-// Model-visible replay note from to-llm-message (DESIGN §1.1 rule 2).
-const REASONING_NOTE =
-  "Note: the following is the assistant's private reasoning from an interrupted turn, not part of its final answer."
-
 const providerRejected = (input: { readonly message: string; readonly classification?: "context-overflow" }) =>
   new AIError({ reason: new InvalidRequestError(input) })
 

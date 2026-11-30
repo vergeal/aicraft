@@ -167,7 +167,7 @@ export const ProjectSettingsExtensions: Component<{
 
       <div className="settings-tab-body">
         <ProjectFolderMissing />
-        <Tabs variant="pill" value={tab()} onChange={value => {
+        <Tabs variant="pill" value={tab()} onValueChange={value => {
         if (value === "mcps" || value === "lsps") props.onSubtab(value);
       }} className="project-settings-extension-tabs settings-subtabs">
           <Tabs.List>

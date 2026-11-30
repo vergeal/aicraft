@@ -53,8 +53,10 @@ export const SettingsMemory: Component = () => {
     ],
     [],
   )
-  const budgets = useMemo(() => tiers(injectionBudgetTiers, memory.current().max_injected_chars), [])
-  const limits = useMemo(() => tiers(listingLimitTiers, memory.current().max_entries), [])
+  // Derived per render: `current()` is the live config after an optimistic write, not something to freeze.
+  const current = memory.current()
+  const budgets = tiers(injectionBudgetTiers, current.max_injected_chars)
+  const limits = tiers(listingLimitTiers, current.max_entries)
 
   // The default tier says so, because picking it is how you leave the key at the backend's own value.
   const budgetLabel = (value: number) =>
@@ -84,7 +86,7 @@ export const SettingsMemory: Component = () => {
             <Select
               data-action="settings-memory-inject"
               options={modes}
-              current={modes.find((mode) => mode.value === memory.current().auto_inject)}
+              current={modes.find((mode) => mode.value === current.auto_inject)}
               value={(mode) => mode.value}
               label={(mode) => mode.label}
               placement="bottom-end"
@@ -104,7 +106,7 @@ export const SettingsMemory: Component = () => {
             <Select
               data-action="settings-memory-inject-budget"
               options={budgets}
-              current={memory.current().max_injected_chars}
+              current={current.max_injected_chars}
               value={(chars) => String(chars)}
               label={budgetLabel}
               placement="bottom-end"
@@ -124,7 +126,7 @@ export const SettingsMemory: Component = () => {
             <Select
               data-action="settings-memory-max-entries"
               options={limits}
-              current={memory.current().max_entries}
+              current={current.max_entries}
               value={(entries) => String(entries)}
               label={limitLabel}
               placement="bottom-end"

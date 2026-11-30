@@ -55,7 +55,7 @@ export function createMemorySettingsController() {
   // The optimistic value the reader sees between a write and the server's echo.
   const [overridden, setOverridden] = useState<MemoryPatch | undefined>(undefined)
   useEffect(() => sdk.event.on("config.updated", () => void actions.refetch()), [actions])
-  const current = overridden ?? loaded.latest ?? MEMORY_DEFAULTS
+  const current: MemorySettings = { ...MEMORY_DEFAULTS, ...overridden, ...loaded.latest }
   return {
     // Guarded read: the first load would otherwise suspend the whole settings panel.
     current: () => current,

@@ -57,7 +57,7 @@ function groupFor(id: string, section?: CommandSection): KeybindGroup {
 function isModifier(key: string) {
   return key === "Shift" || key === "Control" || key === "Alt" || key === "Meta";
 }
-function recordKeybind(event: React.KeyboardEvent) {
+function recordKeybind(event: KeyboardEvent) {
   if (isModifier(event.key)) return;
 
   // Tab is the keyboard's own navigation key: recording it would both swallow the focus move and bind a key the user
@@ -70,7 +70,7 @@ function recordKeybind(event: React.KeyboardEvent) {
   if (!IS_MAC && event.metaKey) parts.push("meta");
   if (event.altKey) parts.push("alt");
   if (event.shiftKey) parts.push("shift");
-  const key = keyFromKeyboardEvent(event.nativeEvent);
+  const key = keyFromKeyboardEvent(event);
   if (!key) return;
   parts.push(key);
   return parts.join("+");
@@ -272,7 +272,7 @@ export function createKeybindSettingsController(input: {
     title: string;
     description: string;
   }) => showToast(toast));
-  const handle = (event: React.KeyboardEvent) => {
+  const handle = (event: KeyboardEvent) => {
     const id = store.active;
     if (!id) return;
 
@@ -359,7 +359,8 @@ export function SettingsKeybinds(props: {
   const command = useCommand();
   const settings = useSettings();
   const host = usePluginHost();
-  const plugins = useMemo(() => new Set(host.definitions().map(definition => definition.id)), []);
+  // The installed set changes when a plugin is enabled, so it is read on each list build instead of frozen.
+  const plugins = () => new Set(host.definitions().map((definition) => definition.id));
   const controller = createKeybindSettingsController({
     command,
     plugins,

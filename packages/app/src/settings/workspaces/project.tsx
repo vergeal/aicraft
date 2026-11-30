@@ -28,6 +28,8 @@ export const SettingsProjectGeneral: Component<{
   const model = createEditProjectModel(props)
   const servers = useSettingsServers()
   const registry = useServers()
+  // Only a real project carries knowledge; the global workspace has none.
+  const knowledgeID = props.project.id === "global" ? undefined : props.project.id
   return (
     <>
       <div className="settings-tab-header">
@@ -136,12 +138,12 @@ export const SettingsProjectGeneral: Component<{
           <AutoAcceptPermissionsSetting model={model} />
         </SettingsList>
 
-        {(props.project.id !== "global" ? props.project.id : undefined) && (
+        {knowledgeID && (
           <section className="settings-section">
             <h3 className="settings-section-title">{language.t("project.settings.knowledge.title")}</h3>
             <p className="settings-section-description">{language.t("project.settings.knowledge.description")}</p>
             <SettingsList>
-              <ProjectKnowledge projectID={props.project.id !== "global" ? props.project.id : undefined} />
+              <ProjectKnowledge projectID={knowledgeID} />
             </SettingsList>
           </section>
         )}

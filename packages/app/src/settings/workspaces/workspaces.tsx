@@ -1,7 +1,7 @@
 import { produce } from "immer";
 /** @jsxImportSource react */
 import { createPortal } from "react-dom";
-import { useState, ReactNode } from "react";
+import { ReactNode, useRef, useState } from "react";
 import { Component, useResizeObserver } from "@aicraft/ui/react";
 import { useEffect, useMemo } from "react";
 import type { SessionInfo } from "@aicraft/client/promise";
@@ -67,8 +67,8 @@ export const SettingsWorkspaces: Component<{
   });
   useEffect(() => {
     if (props.projectID) {
-      setStore(__prev => produce(__prev, d => {
-        d.project = props.projectID;
+      setStore(__prev => produce(__prev, (d) => {
+        d.project = props.projectID ?? "all";
       }));
       return;
     }
@@ -458,12 +458,22 @@ function WorkspacePath(props: {
   const name = () => getFilename(props.directory);
   // The inserted separator is the path's own, so a Windows path keeps "\" and a POSIX one "/".
   const separator = () => props.directory.includes("\\") ? "\\" : "/";
+  const directoryRef = useRef<HTMLSpanElement | null>(null);
+  const nameRef = useRef<HTMLSpanElement | null>(null);
   // Both segments ellipsize inside the row, so measure each: a long file name alone still truncates the path.
-  const measure = (set: (value: boolean) => void) => (element: HTMLElement) => useResizeObserver(element, () => set(element.scrollWidth > element.clientWidth));
+  useResizeObserver(
+    () => [directoryRef.current, nameRef.current],
+    () => {
+      const directory = directoryRef.current;
+      const name = nameRef.current;
+      if (directory) setDirectoryTruncated(directory.scrollWidth > directory.clientWidth);
+      if (name) setNameTruncated(name.scrollWidth > name.clientWidth);
+    },
+  );
   return <Tooltip value={props.directory} placement="top-start" disabled={!truncated()} contentClass="max-w-[calc(100vw-32px)] break-all">
       <span tabIndex={truncated() ? 0 : undefined} dir="ltr" aria-label={props.directory} data-truncated={truncated() ? "true" : undefined} className="settings-workspaces-path">
-        <span ref={measure(setDirectoryTruncated)}>{props.directory.slice(0, -name().length)}</span>
-        <span ref={measure(setNameTruncated)} data-separator={separator()} className="settings-workspaces-path-name">
+        <span ref={directoryRef}>{props.directory.slice(0, -name().length)}</span>
+        <span ref={nameRef} data-separator={separator()} className="settings-workspaces-path-name">
           {name()}
         </span>
       </span>

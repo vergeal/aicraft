@@ -35,8 +35,8 @@ export function SettingsProjectRow(props: {
     menu: false
   });
   const renameProject = useRenameProject();
-  const button = useRef<HTMLButtonElement | undefined>(undefined);
-  const input = useRef<HTMLInputElement | undefined>(undefined);
+  const button = useRef<HTMLButtonElement | null>(null);
+  const input = useRef<HTMLInputElement | null>(null);
   useEffect(() => {
     if (button.current) props.onMount?.(button.current);
   }, []);
@@ -54,7 +54,7 @@ export function SettingsProjectRow(props: {
   };
   const closeEditor = () => {
     if (store.editor?.saving) return;
-    setStore(__prev => produce(__prev, d => {
+    setStore(__prev => produce(__prev, (d) => {
       d.editor = undefined;
     }));
   };
@@ -66,21 +66,20 @@ export function SettingsProjectRow(props: {
       requestAnimationFrame(() => button.current?.focus());
       return;
     }
-    setStore(__prev => produce(__prev, d => {
-      d.editor.saving = true;
+    setStore(__prev => produce(__prev, (d) => {
+      if (d.editor) d.editor.saving = true;
     }));
     const context = global.serverCtx(ServerConnection.key(props.server));
     if (!context) return;
     const saved = await renameProject(context, props.project, name);
     const restore = document.activeElement === document.body || document.activeElement === input.current;
-    if (saved) setStore(__prev => produce(__prev, d => {
-      d.editor = undefined;
-    }));
-    if (!saved) setStore(__prev => produce(__prev, d => {
-      d.editor.saving = false;
+    setStore(__prev => produce(__prev, (d) => {
+      if (saved) d.editor = undefined;
+      else if (d.editor) d.editor.saving = false;
     }));
     if (!restore) return;
-    requestAnimationFrame(() => (saved ? button : input.current)?.focus());
+    // A rename that renamed the row returns focus to the row; a cancelled one returns to the field.
+    requestAnimationFrame(() => (saved ? button.current : input.current)?.focus());
   };
   const deleteProject = useDeleteProject();
   const items = projectMenuItems({
@@ -114,7 +113,7 @@ export function SettingsProjectRow(props: {
   // second line, so two projects with the same folder name stay apart without hovering for a tooltip.
   const content = () => <>
       {!store.editor ? <>
-          <button ref={(el) => { button.current = el ?? undefined }} type="button" aria-label={displayName(props.project)} title={props.project.worktree} className="project-row-open" onClick={() => props.onOpen(props.project)}>
+          <button ref={button} type="button" aria-label={displayName(props.project)} title={props.project.worktree} className="project-row-open" onClick={() => props.onOpen(props.project)}>
             <ProjectFolder />
             <span className="project-row-text">
               <bdi className="project-row-name">{displayName(props.project)}</bdi>
@@ -128,12 +127,12 @@ export function SettingsProjectRow(props: {
       }))} onAdd={props.onAdd} onEdit={() => props.onOpen(props.project)} onRename={openEditor} onDelete={props.project.id === Project.ID.global ? undefined : () => deleteProject(props.server, props.project)} />
         </> : <div className="project-row-editor">
           <ProjectFolder />
-          <InlineInput ref={(el) => { input.current = el ?? undefined }} aria-label={language.t("common.rename")} dir="auto" value={store.editor?.draft ?? ""} disabled={store.editor?.saving} className="project-row-editor-input" style={{
+          <InlineInput ref={input} aria-label={language.t("common.rename")} dir="auto" value={store.editor?.draft ?? ""} disabled={store.editor?.saving} className="project-row-editor-input" style={{
         "--inline-input-shadow": "none",
-        "border-radius": "0",
-        "text-align": "start"
-      }} onInput={event => setStore(__prev => produce(__prev, d => {
-        d.editor.draft = event.currentTarget.value;
+        borderRadius: "0",
+        textAlign: "start"
+      } as React.CSSProperties} onInput={event => setStore(__prev => produce(__prev, (d) => {
+        if (d.editor) d.editor.draft = event.currentTarget.value;
       }))} onKeyDown={event => {
         event.stopPropagation();
         if (event.nativeEvent.isComposing || event.keyCode === 229) return;

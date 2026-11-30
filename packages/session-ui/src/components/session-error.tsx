@@ -19,7 +19,7 @@ function splitErrorMessage(message: string) {
   }
 }
 export function SessionErrorMessage(props: { message: string; links?: boolean }) {
-  const content = useMemo(() => splitErrorMessage(props.message), [])
+  const content = useMemo(() => splitErrorMessage(props.message), [props.message])
   return (
     <>
       {content.title && <strong className="font-[530]">{content.title}</strong>}

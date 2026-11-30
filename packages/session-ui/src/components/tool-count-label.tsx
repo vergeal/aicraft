@@ -32,11 +32,11 @@ function common(one: string, other: string) {
 }
 export function AnimatedCountLabel(props: { count: number; plural: UiI18nPluralKey; class?: string }) {
   const i18n = useI18n()
-  const category = useMemo(() => pluralCategory(i18n.locale(), Math.round(props.count)), [])
+  const category = useMemo(() => pluralCategory(i18n.locale(), Math.round(props.count)), [i18n, props.count])
   const form = (category: ReturnType<typeof pluralCategory>) =>
     i18n.pluralForm?.(props.plural, category) ?? (i18n.t as (key: string) => string)(pluralKey(props.plural, category))
-  const one = useMemo(() => split(form("one")), [])
-  const other = useMemo(() => split(form("other")), [])
+  const one = useMemo(() => split(form("one")), [category])
+  const other = useMemo(() => split(form("other")), [category])
   const active = useMemo(() => split(form(category)), [category])
   const suffix = useMemo(() => common(one.after, other.after), [one, other])
   const splitSuffix = useMemo(

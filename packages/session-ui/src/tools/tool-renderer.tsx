@@ -953,11 +953,11 @@ ToolRegistry.register({
   render(props) {
     const data = useData();
     const i18n = useI18n();
-    const image = useMemo(() => props.status === "completed" ? readImagePath(props.input) : undefined, []);
+    const image = useMemo(() => props.status === "completed" ? readImagePath(props.input) : undefined, [props.input, props.status]);
     const loaded = useMemo(() => {
       if (props.status !== "completed") return [];
       return (toolMetadata(props.metadata).loaded ?? []).flatMap(path => Option.toArray(decodeString(path)));
-    }, []);
+    }, [props.metadata, props.status]);
     const paths = useMemo(() => loaded.map(filepath => {
       const relative = relativizeProjectPath(filepath, data.directory);
       return relative === filepath ? relative : relative.replace(/^[/\\]/, "");
@@ -965,7 +965,7 @@ ToolRegistry.register({
     const marker = "__AICRAFT_LOADED_PATH__";
     const parts = useMemo(() => i18n.t("ui.tool.loadedFile", {
       path: marker
-    }).split(marker), []);
+    }).split(marker), [i18n]);
     return <>
         <BasicTool {...props} icon="glasses" hasContent={!!image} defer onOpenChange={open => {
         props.onOpenChange?.(open);
@@ -1034,7 +1034,7 @@ ToolRegistry.register({
   name: "glob",
   render(props) {
     const i18n = useI18n();
-    const input = useMemo(() => toolInput(props.input), []);
+    const input = useMemo(() => toolInput(props.input), [props.input]);
     return <BasicTool {...props} icon="magnifying-glass-menu" hasContent={!!props.output} trigger={{
       title: i18n.t("ui.tool.glob"),
       subtitle: displayDirectory(input.path ?? "/"),
@@ -1050,7 +1050,7 @@ ToolRegistry.register({
   name: "grep",
   render(props) {
     const i18n = useI18n();
-    const input = useMemo(() => toolInput(props.input), []);
+    const input = useMemo(() => toolInput(props.input), [props.input]);
     const args = [...(input.pattern === undefined ? [] : ["pattern=" + input.pattern]), ...(input.include === undefined ? [] : ["include=" + input.include])];
     return <BasicTool {...props} icon="magnifying-glass-menu" hasContent={!!props.output} trigger={{
       title: i18n.t("ui.tool.grep"),
@@ -1067,8 +1067,8 @@ ToolRegistry.register({
   name: "webfetch",
   render(props) {
     const i18n = useI18n();
-    const pending = useMemo(() => props.status === "streaming" || props.status === "running", []);
-    const url = useMemo(() => toolInput(props.input).url ?? "", []);
+    const pending = useMemo(() => props.status === "streaming" || props.status === "running", [props.status]);
+    const url = useMemo(() => toolInput(props.input).url ?? "", [props.input]);
     return <BasicTool {...props} hideDetails icon="window-cursor" trigger={<div data-slot="basic-tool-tool-info-structured">
             <div data-slot="basic-tool-tool-info-main">
               <span data-slot="basic-tool-tool-title">
@@ -1086,8 +1086,8 @@ ToolRegistry.register({
   name: "websearch",
   render(props) {
     const i18n = useI18n();
-    const query = useMemo(() => toolInput(props.input).query ?? "", []);
-    const title = useMemo(() => webSearchProviderLabel(toolMetadata(props.metadata).provider, i18n), []);
+    const query = useMemo(() => toolInput(props.input).query ?? "", [props.input]);
+    const title = useMemo(() => webSearchProviderLabel(toolMetadata(props.metadata).provider, i18n), [props.metadata]);
     return <BasicTool {...props} icon="window-cursor" trigger={{
       title: title,
       subtitle: query,
@@ -1103,8 +1103,8 @@ ToolRegistry.register({
     const data = useData();
     const i18n = useI18n();
     const delegating = () => props.status === "streaming";
-    const input = useMemo(() => toolInput(props.input), []);
-    const metadata = useMemo(() => toolMetadata(props.metadata), []);
+    const input = useMemo(() => toolInput(props.input), [props.input]);
+    const metadata = useMemo(() => toolMetadata(props.metadata), [props.metadata]);
     const childSessionId = useMemo(() => metadata.sessionID || taskSession(input.description, data.sessionID, data.store.session), [metadata, input]);
     const title = useMemo(() => taskAgentName(input.agent, data.store.agent) ?? i18n.t("ui.tool.agent.default"), [input]);
     const background = useMemo(() => {
@@ -1366,8 +1366,8 @@ function ExecuteCallRow(props: {
   error?: string;
 }) {
   const [open, setOpen] = useState(false);
-  const args = useMemo(() => props.call ? executeToolCallArgs(props.call) : [], []);
-  const input = useMemo(() => Object.entries(props.call?.input ?? {}), []);
+  const args = useMemo(() => props.call ? executeToolCallArgs(props.call) : [], [props.call]);
+  const input = useMemo(() => Object.entries(props.call?.input ?? {}), [props.call]);
   const failed = () => !props.call || props.call.status === "error";
   const expandable = () => input.length > 0 || !!props.error;
   const summary = () => props.call ? args.join(", ") : props.error?.split("\n", 1)[0];
@@ -1469,7 +1469,7 @@ export function SessionShellMessage(props: {
     return i18n.t("ui.tool.shell.exit", {
       code: message.exit
     });
-  }, []);
+  }, [props.message, i18n]);
   return <div data-component="session-shell-message" data-timeline-part-id={props.message.id}>
       {createElement(render, {
       tool: "shell",
@@ -1499,8 +1499,8 @@ ToolRegistry.register({
   render(props) {
     const i18n = useI18n();
     const fileComponent = useFileComponent();
-    const input = useMemo(() => toolInput(props.input), []);
-    const metadata = useMemo(() => toolMetadata(props.metadata), []);
+    const input = useMemo(() => toolInput(props.input), [props.input]);
+    const metadata = useMemo(() => toolMetadata(props.metadata), [props.metadata]);
     const inputPath = () => input.path ?? "";
     const diff = useMemo(() => metadata.files?.find(changedFileDiff), [metadata]);
     const diagnostics = useMemo(() => getDiagnostics(metadata.diagnostics, inputPath()), [metadata]);
@@ -1559,8 +1559,8 @@ ToolRegistry.register({
   name: "write",
   render(props) {
     const fileComponent = useFileComponent();
-    const path = useMemo(() => toolInput(props.input).path ?? "", []);
-    const content = useMemo(() => toolInput(props.input).content ?? "", []);
+    const path = useMemo(() => toolInput(props.input).path ?? "", [props.input]);
+    const content = useMemo(() => toolInput(props.input).content ?? "", [props.input]);
     const diagnostics = useMemo(() => getDiagnostics(toolMetadata(props.metadata).diagnostics, path), [path]);
     return <div data-component="write-tool">
         {content && path && <ToolFileAccordion path={path} defaultOpen={props.defaultOpen} open={props.open} onOpenChange={props.onOpenChange} forceOpen={props.forceOpen} defer={props.deferContent !== false}>
@@ -1692,8 +1692,8 @@ ToolRegistry.register({
   name: "question",
   render(props) {
     const i18n = useI18n();
-    const items = useMemo(() => questions(toolInput(props.input)), []);
-    const answers = useMemo(() => (toolMetadata(props.metadata).answers ?? []).flatMap(answer => Option.toArray(decodeAnswer(answer))), []);
+    const items = useMemo(() => questions(toolInput(props.input)), [props.input]);
+    const answers = useMemo(() => (toolMetadata(props.metadata).answers ?? []).flatMap(answer => Option.toArray(decodeAnswer(answer))), [props.metadata]);
     const completed = useMemo(() => answers.length > 0, [answers]);
     const subtitle = useMemo(() => {
       const count = items.length;
@@ -1776,12 +1776,12 @@ ToolRegistry.register({
   name: "skill",
   render(props) {
     const i18n = useI18n();
-    const name = useMemo(() => skillToolName(toolInput(props.input), toolMetadata(props.metadata)), []);
-    const running = useMemo(() => props.status === "streaming" || props.status === "running", []);
+    const name = useMemo(() => skillToolName(toolInput(props.input), toolMetadata(props.metadata)), [props.input, props.metadata]);
+    const running = useMemo(() => props.status === "streaming" || props.status === "running", [props.status]);
     const marker = "__AICRAFT_LOADED_SKILL__";
     const parts = useMemo(() => i18n.t("ui.tool.loadedSkill", {
       name: marker
-    }).split(marker), []);
+    }).split(marker), [i18n]);
     return name ? <div data-component="tool-loaded-item" aria-label={i18n.t("ui.tool.loadedSkill", {
       name: name
     })}>

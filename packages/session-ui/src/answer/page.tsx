@@ -1250,7 +1250,7 @@ function RepeatRow(props: {
   const rows = useContext(RowDisclosureContext);
   // The run's disclosure outlives a streamed projection for the same reason the rows' does.
   const expanded = rows.open(props.item.key) ?? false;
-  const first = useMemo(() => props.snapshot.nodes.get(props.item.members[0]), []);
+  const first = useMemo(() => props.snapshot.nodes.get(props.item.members[0]), [props.snapshot, props.item]);
   const count = () => i18n.t("ui.answer.repeat.count", {
     count: String(props.item.members.length)
   });
@@ -2052,8 +2052,8 @@ function ToolRow(props: {
     return Predicate.isString(value) ? value : JSON.stringify(value, null, 2);
   };
   const output = () => toolOutput(props.tool) ?? toolError(props.tool) ?? "";
-  const diffs = useMemo(() => toolDiffs(props.tool), []);
-  const images = useMemo(() => toolImages(props.tool), []);
+  const diffs = useMemo(() => toolDiffs(props.tool), [props.tool]);
+  const images = useMemo(() => toolImages(props.tool), [props.tool]);
   const summary = () => {
     if (failed()) return toolError(props.tool) ?? undefined;
     return toolDescription(props.tool);

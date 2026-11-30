@@ -22,6 +22,11 @@ import type { Store } from "@aicraft/ui/state"
  */
 export interface SetStoreFunction<T> {
   /** A path of any depth: `setStore("field", value)`, `setStore("a", b, "c", v)`. */
+  /** A path one level in whose slot is an updater: \`setStore("pinned", current => next)\`. */
+  <K extends keyof T>(
+    key: K,
+    update: T[K] extends readonly (infer Item)[] ? (previous: Item[]) => Item[] : never,
+  ): void
   <K extends keyof T, R extends readonly unknown[]>(
     key: K,
     ...pathAndValue: R | [value: unknown]

@@ -236,28 +236,20 @@ function MenuSeparator({ className, ...rest }: ComponentProps<typeof DropdownMen
 }
 /** Kobalte-era trigger: `as` names the element or component the trigger renders itself as. */
 export type MenuTriggerProps<T extends ElementType> = { as: T; children?: ReactNode } & ComponentProps<T>
-type NativeMenuTriggerProps = ComponentProps<typeof DropdownMenu.Trigger>
-function MenuTrigger<T extends ElementType>(props: MenuTriggerProps<T>): ReactNode
-function MenuTrigger(props: NativeMenuTriggerProps): ReactNode
-function MenuTrigger(props: MenuTriggerProps<ElementType> | NativeMenuTriggerProps) {
-  if (!("as" in props)) {
-    const { children, ...rest } = props
-    return <DropdownMenu.Trigger {...rest}>{children}</DropdownMenu.Trigger>
-  }
-  const { as, children, ...rest } = props
-  // Radix merges the trigger behaviour onto the child, which is what Kobalte's `as` did inline.
+export type MenuContextTriggerProps<T extends ElementType> = { as: T; children?: ReactNode } & ComponentProps<T>
+export type NativeMenuTriggerProps = ComponentProps<typeof DropdownMenu.Trigger>
+export type NativeMenuContextTriggerProps = ComponentProps<typeof ContextMenu.Trigger>
+// Kobalte's `as` rendered the trigger itself as that component. Radix expresses the same thing by
+// cloning its behaviour onto one child, so the mountable form is a single generic signature over
+// `as`: inline handlers then read their event types off the element `as` names.
+function MenuTrigger<T extends ElementType = typeof DropdownMenu.Trigger>(props: MenuTriggerProps<T> | NativeMenuTriggerProps) {
+  const { as, children, ...rest } = props as { as?: ElementType; children?: ReactNode } & Record<string, unknown>
+  if (!as) return <DropdownMenu.Trigger {...rest}>{children}</DropdownMenu.Trigger>
   return <DropdownMenu.Trigger asChild>{createElement(as, rest, children)}</DropdownMenu.Trigger>
 }
-export type MenuContextTriggerProps<T extends ElementType> = { as: T; children?: ReactNode } & ComponentProps<T>
-type NativeMenuContextTriggerProps = ComponentProps<typeof ContextMenu.Trigger>
-function MenuContextTrigger<T extends ElementType>(props: MenuContextTriggerProps<T>): ReactNode
-function MenuContextTrigger(props: NativeMenuContextTriggerProps): ReactNode
-function MenuContextTrigger(props: MenuContextTriggerProps<ElementType> | NativeMenuContextTriggerProps) {
-  if (!("as" in props)) {
-    const { children, ...rest } = props
-    return <ContextMenu.Trigger {...rest}>{children}</ContextMenu.Trigger>
-  }
-  const { as, children, ...rest } = props
+function MenuContextTrigger<T extends ElementType = typeof ContextMenu.Trigger>(props: MenuContextTriggerProps<T> | NativeMenuContextTriggerProps) {
+  const { as, children, ...rest } = props as { as?: ElementType; children?: ReactNode } & Record<string, unknown>
+  if (!as) return <ContextMenu.Trigger {...rest}>{children}</ContextMenu.Trigger>
   return <ContextMenu.Trigger asChild>{createElement(as, rest, children)}</ContextMenu.Trigger>
 }
 function MenuContent({

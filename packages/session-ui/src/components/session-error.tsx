@@ -28,7 +28,7 @@ export function SessionErrorMessage(props: { message: string; links?: boolean })
   )
 }
 export function SessionError(props: { message: string }) {
-  const content = useMemo(() => splitErrorMessage(props.message), [])
+  const content = useMemo(() => splitErrorMessage(props.message), [props.message])
   return (
     <Card variant="error" className="error-card" data-kind="session-error-card" role="alert">
       {content.title ? (

@@ -8,7 +8,7 @@ import { IconButton } from "@aicraft/ui/icon-button"
 import { Tooltip } from "@aicraft/ui/tooltip"
 import type { SessionReviewDiffStyle } from "../../components/session-review"
 import { ResizeHandle } from "@aicraft/ui/resize-handle"
-import { JSX, useEffect, useMemo, useRef, useState, type KeyboardEventHandler } from "react"
+import { JSX, useEffect, useRef, useState, type KeyboardEventHandler } from "react"
 import { getWorkerPool } from "../../pierre/worker"
 import { SessionFilePanelV2, SessionFilePanelV2Empty } from "./session-file-panel-v2"
 /** Locales laid out right to left, so the file-cycle arrows and their hints mirror. */
@@ -187,9 +187,7 @@ export function SessionReviewV2(props: SessionReviewV2Props) {
   const previousKey = rtl ? "ArrowRight" : "ArrowLeft"
   const nextKey = rtl ? "ArrowLeft" : "ArrowRight"
   const showCollapsedMeta = () => props.sidebarOpen === false
-  // Memoize slot getters so Show conditions do not instantiate throwaway elements.
-  const title = useMemo(() => props.title, [])
-  const stats = useMemo(() => props.stats, [])
+
   const cycle = (file: string | undefined) => {
     if (!file) return
     props.onSelectFile(file)
@@ -222,8 +220,8 @@ export function SessionReviewV2(props: SessionReviewV2Props) {
     <>
       {showCollapsedMeta() && (
         <div data-slot="session-review-v2-toolbar-collapsed-meta">
-          {title && <div data-slot="session-review-v2-toolbar-title">{title}</div>}
-          {stats}
+          {props.title && <div data-slot="session-review-v2-toolbar-title">{props.title}</div>}
+          {props.stats}
           {canCycle() && (
             <span data-slot="session-review-v2-file-position">
               {fileIndex() + 1}/{props.files.length}

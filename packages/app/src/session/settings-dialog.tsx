@@ -1,5 +1,6 @@
 /** @jsxImportSource react */
 import { createStore, mutate } from "@aicraft/ui/state";
+import { useStore } from "@aicraft/ui/state/react";
 import type { SessionInfo } from "@aicraft/client/promise";
 import { useDialog } from "@aicraft/ui/context/dialog";
 import { Button } from "@aicraft/ui/button";
@@ -27,6 +28,9 @@ export function SessionSettingsDialog(props: {
     prompt: props.session.prompt ?? "",
     saving: false
   });
+  // The store is external, so every rendered field is read through a subscription.
+  const prompt = useStore(store, (state) => state.prompt);
+  const saving = useStore(store, (state) => state.saving);
   const identity = () => sessionTitle(props.session.title) || language.t("session.settings.identity.untitled");
   const project = () => getFilename(props.session.location.directory);
   const model = () => {
@@ -34,11 +38,11 @@ export function SessionSettingsDialog(props: {
     return value ? `${value.providerID}/${value.id}` : undefined;
   };
   const save = () => {
-    if (store.saving) return;
+    if (saving) return;
     const conn = servers.visible.find(item => ServerConnection.key(item) === props.server);
     const ctx = conn ? global.serverCtx(ServerConnection.key(conn)) : undefined;
     if (!conn || !ctx) return;
-    const value = store.prompt.trim();
+    const value = prompt.trim();
     mutate(store, d => {
       d.saving = true;
     });
@@ -90,7 +94,7 @@ export function SessionSettingsDialog(props: {
               {language.t("session.settings.prompt.title")}
             </label>
           </div>
-          <Textarea id="session-settings-prompt" data-action="session-settings-prompt" aria-describedby="session-settings-prompt-note" rows={7} autoFocus spellCheck={false} value={store.prompt} placeholder={language.t("session.settings.prompt.placeholder")} onInput={event => mutate(store, d => {
+          <Textarea id="session-settings-prompt" data-action="session-settings-prompt" aria-describedby="session-settings-prompt-note" rows={7} autoFocus spellCheck={false} value={prompt} placeholder={language.t("session.settings.prompt.placeholder")} onInput={event => mutate(store, d => {
           d.prompt = event.currentTarget.value;
         })} />
           <p data-slot="session-settings-note" id="session-settings-prompt-note">
@@ -102,7 +106,7 @@ export function SessionSettingsDialog(props: {
         <Button variant="neutral" onClick={() => dialog.close()}>
           {language.t("common.cancel")}
         </Button>
-        <Button variant="submit" disabled={store.saving} onClick={save}>
+        <Button variant="submit" disabled={saving} onClick={save}>
           {language.t("common.save")}
         </Button>
       </DialogFooter>

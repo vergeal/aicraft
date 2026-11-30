@@ -23,7 +23,6 @@ import type { TimelineDetail } from "@aicraft/session-ui/timeline/detail"
 import { CurrentSessionProviders, STORY_MODEL } from "@aicraft/session-ui/storybook"
 import { SessionTimeline } from "@aicraft/session-ui/timeline"
 import { createComposerEditor } from "@/composer/editor/interaction"
-import type { ComposerPersistedState } from "@/composer/types"
 import { Button } from "@aicraft/ui/button"
 import { Icon } from "@aicraft/ui/icon"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
@@ -315,7 +314,7 @@ function SessionSurfaceState(
       },
       blocked: state.request !== undefined,
     },
-    centered: () => true,
+    centered: true,
     onResponseSubmit: () => {
       setState((current) => ({ ...current, request: undefined }))
       setState((current) => ({ ...current, activity: "Submitted the answer locally" }))
@@ -358,7 +357,7 @@ function SessionSurfaceState(
                         timelineDetail={props.timelineDetail}
                         editToolDefaultOpen
                         shellToolDefaultOpen
-                        className="mx-auto w-full max-w-[840px]"
+                        class="mx-auto w-full max-w-[840px]"
                       />
                     </div>
                   </div>

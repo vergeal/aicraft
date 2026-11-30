@@ -2,7 +2,7 @@
 import { createPortal } from "react-dom";
 import { clsx } from "clsx";
 import { useStoreState } from "@/runtime/persistence/set-store";
-import { JSX, useMemo, useEffect, useRef } from "react";
+import { type ButtonHTMLAttributes, useMemo, useEffect, useRef } from "react";
 import * as Popover from "@radix-ui/react-popover";
 import { displayName } from "@aicraft/ui/project-avatar";
 import { ProjectFolder } from "@aicraft/ui/project-folder";
@@ -75,7 +75,7 @@ export function HomeProjectsView(props: HomeProjectsViewProps) {
         <span className="flex min-w-0 flex-1 flex-col leading-[var(--line-height-compact)]">
           <bdi className="truncate">{selected ? displayName(selected) : props.language.t("home.projects.all")}</bdi>
           {props.servers.length > 1 && server && <bdi className="truncate text-v2-text-text-muted opacity-70">
-              {props.serverLabel(props.servers.length > 1 && server)}
+              {server && props.serverLabel(server)}
             </bdi>}
         </span>
         <Icon name="chevron-down" size="small" className="shrink-0 text-v2-icon-icon-muted" />
@@ -415,11 +415,10 @@ function HomeProjectRow(props: HomeProjectsViewProps & HomeProjectsContextMenuPr
 }
 function HomeProjectNavButton({
   className,
-  classList,
   children,
   ...rest
-}: JSX.ButtonHTMLAttributes<HTMLButtonElement>) {
-  return <button {...rest} className={`
+}: ButtonHTMLAttributes<HTMLButtonElement>) {
+  return <button {...rest} className={clsx(`
         flex h-[30px] min-w-0 w-full shrink-0 cursor-default items-center gap-2 rounded-[7px] bg-transparent px-1.5 text-left
         text-[12.5px] leading-[18px] text-v2-text-text-muted [font-weight: 400] transition-[background-color,color,box-shadow] duration-[120ms] ease-in-out
         hover:bg-v2-background-bg-layer-01 hover:text-v2-text-text-base
@@ -427,8 +426,7 @@ function HomeProjectNavButton({
         data-[selected]:hover:bg-v2-background-bg-base
         focus-visible:bg-v2-background-bg-layer-01 focus-visible:text-v2-text-text-base focus-visible:outline-none
         focus-visible:[box-shadow:inset_0_0_0_1px_var(--v2-border-border-focus)]
-        ${className ?? ""}
-      `} classList={classList}>
+      `)}>
       {children}
     </button>;
 }

@@ -129,12 +129,9 @@ export function RecentlyClosedTabsMenu(props: {
       {createPortal(
         <Menu.Context.Content
           className="max-h-[66.667dvh] w-56 max-w-56 !p-0"
-          onOpenAutoFocus={(event: Event) => {
-            event.preventDefault()
-          }}
           onFocusCapture={(event: React.FocusEvent<HTMLDivElement>) => {
             if (event.target !== event.currentTarget) return
-            // The menu defers its own autofocus; redirect only container focus, not item navigation.
+            // Radix focuses the content itself when the menu opens; the search field is where typing should land.
             queueMicrotask(() => search.current?.focus())
           }}
         >

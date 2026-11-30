@@ -793,7 +793,7 @@ export function createPluginAttachment(apis: HostApis) {
     const panel = layout.panel.state(value);
     const mounted = mountedSession(session) ? region : undefined;
     const pane = mounted ? mounted.paneOf(key) : sessionTabPane(panel, key);
-    const shown = mounted ? mounted.pane(pane).active() : sessionPaneTab(panel, pane);
+    const shown = mounted ? mounted.pane(pane).active : sessionPaneTab(panel, pane);
     if (shown !== key) return panel.all.includes(key) ? "open" : "closed";
     return paneOpened(session, pane) ? "visible" : "active";
   };

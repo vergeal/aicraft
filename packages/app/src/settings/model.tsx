@@ -1,7 +1,8 @@
 /** @jsxImportSource react */
-import { useEffect, useMemo } from "react";
+import { useEffect } from "react";
+import { useStore } from "@aicraft/ui/state/react";
 import { useMediaQuery } from "@/settings/media-query";
-import { mutate } from "@aicraft/ui/state";
+import { mutate, type Store } from "@aicraft/ui/state";
 import { Effect, Option, Predicate, Schema, SchemaGetter } from "effect";
 import { createSimpleContext } from "@aicraft/ui/context";
 import { setNewIcons } from "@aicraft/ui/icon";
@@ -289,8 +290,10 @@ export const defaultSettings: Settings = {
     errors: "nope-03"
   }
 };
-function withFallback<T>(read: () => T | undefined, fallback: T) {
-  return useMemo(() => read() ?? fallback, []);
+// A setting is read through a subscription: the store is external, and a memo would freeze the value
+// this render saw, so a change made anywhere else would never reach a component.
+function settingReader(store: Store<Settings>) {
+  return <T,>(read: (state: Settings) => T | undefined, fallback: T) => useStore(store, (state) => read(state) ?? fallback);
 }
 
 /** The desktop renderer exposes `window.electron`; the web build never does. */
@@ -307,8 +310,9 @@ export const {
     const [store, , , ready] = persisted({
       key: "settings.v3"
     }, settingsPersistence, defaultSettings);
-    const showCustomAgents = withFallback(() => store.general?.showCustomAgents, defaultSettings.general.showCustomAgents);
-    const fontSize = withFallback(() => store.appearance?.fontSize, defaultSettings.appearance.fontSize);
+    const withDefault = settingReader(store);
+    const showCustomAgents = withDefault((state) => state.general?.showCustomAgents, defaultSettings.general.showCustomAgents);
+    const fontSize = withDefault((state) => state.appearance?.fontSize, defaultSettings.appearance.fontSize);
     useEffect(() => {
       if (typeof document === "undefined") return;
       const root = document.documentElement;
@@ -323,9 +327,9 @@ export const {
       root.style.setProperty("--font-size-x-large", "20px");
       root.style.setProperty("--content-font-size", px(14));
     }, []);
-    const newIcons = withFallback(() => store.general?.newIcons, defaultSettings.general.newIcons);
+    const newIcons = withDefault((state) => state.general?.newIcons, defaultSettings.general.newIcons);
     useEffect(() => setNewIcons(newIcons), []);
-    const reduceMotion = withFallback(() => store.appearance?.reduceMotion, defaultSettings.appearance.reduceMotion);
+    const reduceMotion = withDefault((state) => state.appearance?.reduceMotion, defaultSettings.appearance.reduceMotion);
     const systemReducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
 
     // Motion styles key off this attribute instead of the media query so the setting can override the system.
@@ -334,14 +338,14 @@ export const {
       const reduce = reduceMotion === "system" ? systemReducedMotion : reduceMotion === "always";
       document.documentElement.dataset.motion = reduce ? "reduce" : "full";
     }, []);
-    const timelineWidth = withFallback(() => store.general?.timelineWidth, defaultSettings.general.timelineWidth);
+    const timelineWidth = withDefault((state) => state.general?.timelineWidth, defaultSettings.general.timelineWidth);
 
     // The session column's width token keys off this attribute, so every surface sharing it follows the setting.
     useEffect(() => {
       if (typeof document === "undefined") return;
       document.documentElement.dataset.timelineWidth = timelineWidth;
     }, []);
-    const autoApproveDefault = withFallback(() => store.permissions?.autoApprove, defaultSettings.permissions.autoApprove);
+    const autoApproveDefault = withDefault((state) => state.permissions?.autoApprove, defaultSettings.permissions.autoApprove);
 
     // A project's explicit choice, or undefined when it uses the default.
     const autoApproveOverride = (project: ScopedKey | undefined) => project ? store.permissions?.autoApproveProjects?.[project] : undefined;
@@ -351,15 +355,15 @@ export const {
         return store;
       },
       general: {
-        timelineDetail: withFallback(() => store.general?.timelineDetail, defaultSettings.general.timelineDetail),
+        timelineDetail: withDefault((state) => state.general?.timelineDetail, defaultSettings.general.timelineDetail),
         showCustomAgents,
         setShowCustomAgents(value: boolean) {
           mutate(store, d => {
             d.general.showCustomAgents = value;
           });
         },
-        showTurnDiffs: withFallback(() => store.general?.showTurnDiffs, defaultSettings.general.showTurnDiffs),
-        backgroundActivity: withFallback(() => store.general?.backgroundActivity, defaultSettings.general.backgroundActivity),
+        showTurnDiffs: withDefault((state) => state.general?.showTurnDiffs, defaultSettings.general.showTurnDiffs),
+        backgroundActivity: withDefault((state) => state.general?.backgroundActivity, defaultSettings.general.backgroundActivity),
         timelineWidth,
         setTimelineWidth(value: TimelineWidth) {
           mutate(store, d => {
@@ -372,43 +376,43 @@ export const {
             d.general.newIcons = value;
           });
         },
-        foldUserMessages: withFallback(() => store.general?.foldUserMessages, defaultSettings.general.foldUserMessages),
+        foldUserMessages: withDefault((state) => state.general?.foldUserMessages, defaultSettings.general.foldUserMessages),
         setFoldUserMessages(value: boolean) {
           mutate(store, d => {
             d.general.foldUserMessages = value;
           });
         },
-        newQuestionUI: withFallback(() => store.general?.newQuestionUI, defaultSettings.general.newQuestionUI),
+        newQuestionUI: withDefault((state) => state.general?.newQuestionUI, defaultSettings.general.newQuestionUI),
         setNewQuestionUI(value: boolean) {
           mutate(store, d => {
             d.general.newQuestionUI = value;
           });
         },
-        mobileTitlebarPosition: withFallback(() => store.general?.mobileTitlebarPosition, defaultSettings.general.mobileTitlebarPosition),
+        mobileTitlebarPosition: withDefault((state) => state.general?.mobileTitlebarPosition, defaultSettings.general.mobileTitlebarPosition),
         setMobileTitlebarPosition(value: "top" | "bottom") {
           mutate(store, d => {
             d.general.mobileTitlebarPosition = value;
           });
         },
-        followUpBehavior: withFallback(() => store.general?.followUpBehavior, defaultSettings.general.followUpBehavior),
+        followUpBehavior: withDefault((state) => state.general?.followUpBehavior, defaultSettings.general.followUpBehavior),
         setFollowUpBehavior(value: FollowUpBehavior) {
           mutate(store, d => {
             d.general.followUpBehavior = value;
           });
         },
-        transcriptView: withFallback(() => store.general?.transcriptView, defaultSettings.general.transcriptView),
+        transcriptView: withDefault((state) => state.general?.transcriptView, defaultSettings.general.transcriptView),
         setTranscriptView(value: "compact" | "standard" | "detailed" | "verbose") {
           mutate(store, d => {
             d.general.transcriptView = value;
           });
         },
-        collapseTiming: withFallback(() => store.general?.collapseTiming, defaultSettings.general.collapseTiming),
+        collapseTiming: withDefault((state) => state.general?.collapseTiming, defaultSettings.general.collapseTiming),
         setCollapseTiming(value: "completion" | "next-input") {
           mutate(store, d => {
             d.general.collapseTiming = value;
           });
         },
-        foldedReplies: withFallback(() => store.general?.foldedReplies, defaultSettings.general.foldedReplies)
+        foldedReplies: withDefault((state) => state.general?.foldedReplies, defaultSettings.general.foldedReplies)
       },
       visibility: {
         customAgents: showCustomAgents
@@ -420,32 +424,32 @@ export const {
             d.appearance.fontSize = value;
           });
         },
-        font: withFallback(() => store.appearance?.mono, defaultSettings.appearance.mono),
+        font: withDefault((state) => state.appearance?.mono, defaultSettings.appearance.mono),
         setFont(value: string) {
           mutate(store, d => {
             d.appearance.mono = value.trim();
           });
         },
-        uiFont: withFallback(() => store.appearance?.sans, defaultSettings.appearance.sans),
+        uiFont: withDefault((state) => state.appearance?.sans, defaultSettings.appearance.sans),
         setUIFont(value: string) {
           mutate(store, d => {
             d.appearance.sans = value.trim();
           });
         },
-        terminalFont: withFallback(() => store.appearance?.terminal, defaultSettings.appearance.terminal),
+        terminalFont: withDefault((state) => state.appearance?.terminal, defaultSettings.appearance.terminal),
         setTerminalFont(value: string) {
           mutate(store, d => {
             d.appearance.terminal = value.trim();
           });
         },
-        tabLayout: withFallback(() => store.appearance?.tabLayout, defaultSettings.appearance.tabLayout),
-        sidebarOpen: withFallback(() => store.appearance?.sidebarOpen, true),
+        tabLayout: withDefault((state) => state.appearance?.tabLayout, defaultSettings.appearance.tabLayout),
+        sidebarOpen: withDefault((state) => state.appearance?.sidebarOpen, true),
         setSidebarOpen(value: boolean) {
           mutate(store, d => {
             d.appearance.sidebarOpen = value;
           });
         },
-        sidebarWidth: withFallback(() => store.appearance?.sidebarWidth, 300),
+        sidebarWidth: withDefault((state) => state.appearance?.sidebarWidth, 300),
         setSidebarWidth(value: number) {
           mutate(store, d => {
             d.appearance.sidebarWidth = value;
@@ -505,7 +509,7 @@ export const {
         }
       },
       workspaces: {
-        defaultDestination: withFallback(() => store.workspaces?.defaultDestination, defaultSettings.workspaces.defaultDestination),
+        defaultDestination: withDefault((state) => state.workspaces?.defaultDestination, defaultSettings.workspaces.defaultDestination),
         setDefaultDestination(value: WorkspaceDefaultDestination) {
           mutate(store, d => {
             d.workspaces = {
@@ -517,25 +521,25 @@ export const {
         }
       },
       notifications: {
-        agent: withFallback(() => store.notifications?.agent, defaultSettings.notifications.agent),
+        agent: withDefault((state) => state.notifications?.agent, defaultSettings.notifications.agent),
         setAgent(value: boolean) {
           mutate(store, d => {
             d.notifications.agent = value;
           });
         },
-        permissions: withFallback(() => store.notifications?.permissions, defaultSettings.notifications.permissions),
+        permissions: withDefault((state) => state.notifications?.permissions, defaultSettings.notifications.permissions),
         setPermissions(value: boolean) {
           mutate(store, d => {
             d.notifications.permissions = value;
           });
         },
-        questions: withFallback(() => store.notifications?.questions, defaultSettings.notifications.questions),
+        questions: withDefault((state) => state.notifications?.questions, defaultSettings.notifications.questions),
         setQuestions(value: boolean) {
           mutate(store, d => {
             d.notifications.questions = value;
           });
         },
-        errors: withFallback(() => store.notifications?.errors, defaultSettings.notifications.errors),
+        errors: withDefault((state) => state.notifications?.errors, defaultSettings.notifications.errors),
         setErrors(value: boolean) {
           mutate(store, d => {
             d.notifications.errors = value;
@@ -543,49 +547,49 @@ export const {
         }
       },
       sounds: {
-        agentEnabled: withFallback(() => store.sounds?.agentEnabled, defaultSettings.sounds.agentEnabled),
+        agentEnabled: withDefault((state) => state.sounds?.agentEnabled, defaultSettings.sounds.agentEnabled),
         setAgentEnabled(value: boolean) {
           mutate(store, d => {
             d.sounds.agentEnabled = value;
           });
         },
-        agent: withFallback(() => store.sounds?.agent, defaultSettings.sounds.agent),
+        agent: withDefault((state) => state.sounds?.agent, defaultSettings.sounds.agent),
         setAgent(value: string) {
           mutate(store, d => {
             d.sounds.agent = value;
           });
         },
-        permissionsEnabled: withFallback(() => store.sounds?.permissionsEnabled, defaultSettings.sounds.permissionsEnabled),
+        permissionsEnabled: withDefault((state) => state.sounds?.permissionsEnabled, defaultSettings.sounds.permissionsEnabled),
         setPermissionsEnabled(value: boolean) {
           mutate(store, d => {
             d.sounds.permissionsEnabled = value;
           });
         },
-        permissions: withFallback(() => store.sounds?.permissions, defaultSettings.sounds.permissions),
+        permissions: withDefault((state) => state.sounds?.permissions, defaultSettings.sounds.permissions),
         setPermissions(value: string) {
           mutate(store, d => {
             d.sounds.permissions = value;
           });
         },
-        questionsEnabled: withFallback(() => store.sounds?.questionsEnabled, defaultSettings.sounds.questionsEnabled),
+        questionsEnabled: withDefault((state) => state.sounds?.questionsEnabled, defaultSettings.sounds.questionsEnabled),
         setQuestionsEnabled(value: boolean) {
           mutate(store, d => {
             d.sounds.questionsEnabled = value;
           });
         },
-        questions: withFallback(() => store.sounds?.questions, defaultSettings.sounds.questions),
+        questions: withDefault((state) => state.sounds?.questions, defaultSettings.sounds.questions),
         setQuestions(value: string) {
           mutate(store, d => {
             d.sounds.questions = value;
           });
         },
-        errorsEnabled: withFallback(() => store.sounds?.errorsEnabled, defaultSettings.sounds.errorsEnabled),
+        errorsEnabled: withDefault((state) => state.sounds?.errorsEnabled, defaultSettings.sounds.errorsEnabled),
         setErrorsEnabled(value: boolean) {
           mutate(store, d => {
             d.sounds.errorsEnabled = value;
           });
         },
-        errors: withFallback(() => store.sounds?.errors, defaultSettings.sounds.errors),
+        errors: withDefault((state) => state.sounds?.errors, defaultSettings.sounds.errors),
         setErrors(value: string) {
           mutate(store, d => {
             d.sounds.errors = value;

@@ -1,12 +1,10 @@
 /** @jsxImportSource react */
-import { useEffect, useRef, useState } from "react"
-
 import type { PermissionRequest } from "@aicraft/client/promise"
 import type { Data } from "@aicraft/client/solid"
 import { abort } from "@aicraft/util/abort"
 import { uuid } from "@aicraft/util/uuid"
 import type { ServerSDK } from "@/runtime/server/client"
-import { projectSettingsKey, useSettings } from "@/settings/model"
+import { projectSettingsKey, type useSettings } from "@/settings/model"
 import {
   AUTO_APPROVE_RETRY_DELAY_MS,
   AUTO_APPROVE_RETRY_LIMIT,
@@ -20,17 +18,19 @@ const repliedLimit = 1000
 
 // Auto-approves permission requests on one server connection for the projects
 // the client-local settings cover: the app-wide default, unless a project overrides it.
-export function usePermissionAutoApprover(input: { sdk: ServerSDK; data: Data }) {
-  const permissions = useSettings().permissions
+export function createPermissionAutoApprover(input: {
+  sdk: ServerSDK
+  data: Data
+  permissions: ReturnType<typeof useSettings>["permissions"]
+}) {
+  const permissions = input.permissions
   const enabled = () => permissions.autoApprovesOnServer(input.sdk.scope)
   const covers = (projectID: string | undefined) =>
     permissions.autoApproves(projectSettingsKey(input.sdk.scope, projectID))
 
-  // Requests in the initial `pending` state have no entry. The map is read from event handlers and effects rather than
-  // rendered, so a ref carries it and the state copy exists only to keep the object fresh for those reads.
-  const [requests, setRequests] = useState<Record<string, AutoApproveState | undefined>>({})
-  const requestsRef = useRef(requests)
-  requestsRef.current = requests
+  // Requests in the initial `pending` state have no entry. Only this factory's own handlers and effects read the map,
+  // so a plain object carries it; nothing renders it.
+  const requestsRef: { current: Record<string, AutoApproveState | undefined> } = { current: {} }
   const timers = new Map<string, ReturnType<typeof setTimeout>>()
   const scope = new AbortController()
   const unsubscribe = [
@@ -43,46 +43,26 @@ export function usePermissionAutoApprover(input: { sdk: ServerSDK; data: Data })
       }),
     ),
   ]
-  useEffect(() => {
-    return () => {
-      abort(scope)
-      unsubscribe.forEach((stop) => stop())
-      // Back to pending, so replies still in flight settle into nothing and no retry is scheduled.
-      Object.keys(requestsRef.current).forEach((id) =>
-        dispatch(id, {
-          type: "cancel",
-        }),
-      )
-    }
-  }, [])
-
   // The event stream does not replay requests asked while this client was
   // disconnected, and requests may already be pending before the setting turns
-  // on, so sweep on every connect while the setting is on. A newer connect or
-  // a change of the setting aborts the sweep and its scheduled retries.
-  useEffect(() => {
-    if (!enabled() || input.sdk.connection.status() !== "connected") return
-    const controller = new AbortController()
-    useEffect(() => {
-      return () => abort(controller)
-    }, [])
-    void sweepWithRetry(controller.signal, 0)
-  }, [])
+  // on, so sweep once while the setting is on. `sweep` and its scheduled retries
+  // are aborted together when this controller goes away.
+  const sweepScope = new AbortController()
+  if (enabled() && input.sdk.connection.status() === "connected") void sweepWithRetry(sweepScope.signal, 0)
 
   // Approves pending requests that reach the local store, which is how a
   // previously unknown idle session's requests surface when its view opens
   // and syncs them. Store changes cannot re-trigger the network sweep: it
   // deliberately reads them after an await, outside render.
-  useEffect(() => {
-    if (!enabled()) return
+  if (enabled()) {
     for (const session of input.data.session.list()) {
       for (const request of input.data.session.permission.list(session.id) ?? []) approve(request)
     }
-  }, [])
+  }
 
   // Turning auto-approve off for a request's project stops its cycle, so a
   // scheduled retry never answers for the user and turning it on again starts over.
-  useEffect(() => {
+  const stopUncovered = () =>
     Object.entries(requestsRef.current).forEach(([id, state]) => {
       if (!state || state.status === "pending" || state.status === "replied") return
       if (!covers(state.projectID))
@@ -90,14 +70,11 @@ export function usePermissionAutoApprover(input: { sdk: ServerSDK; data: Data })
           type: "cancel",
         })
     })
-  }, [])
   function dispatch(requestID: string, event: AutoApproveEvent) {
     const state = requestsRef.current[requestID] ?? INITIAL_AUTO_APPROVE_STATE
     const result = transitionAutoApprove(state, event)
     if (result.state !== state) {
-      const next = { ...requestsRef.current, [requestID]: result.state.status === "pending" ? undefined : result.state }
-      requestsRef.current = next
-      setRequests(next)
+      requestsRef.current = { ...requestsRef.current, [requestID]: result.state.status === "pending" ? undefined : result.state }
       if (result.state.status === "replied") pruneReplied()
     }
     result.effects.forEach((effect) => execute(requestID, effect))
@@ -150,7 +127,6 @@ export function usePermissionAutoApprover(input: { sdk: ServerSDK; data: Data })
     const next = { ...requestsRef.current }
     replied.slice(0, replied.length - repliedLimit).forEach((id) => delete next[id])
     requestsRef.current = next
-    setRequests(next)
   }
 
   // An incomplete sweep leaves pending requests hidden with no later trigger
@@ -246,7 +222,20 @@ export function usePermissionAutoApprover(input: { sdk: ServerSDK; data: Data })
     })
   }
   return {
-    /** The auto-approve lifecycle of one permission request. Reactive. */
+    /** The auto-approve lifecycle of one permission request. */
     state: (requestID: string) => requestsRef.current[requestID] ?? INITIAL_AUTO_APPROVE_STATE,
+    /** Turning a project's choice off stops its cycle, so a scheduled retry never answers for the user. */
+    reviewSettings: stopUncovered,
+    /** Stops retries and replies in flight; the machine returns to pending. */
+    dispose() {
+      abort(scope)
+      abort(sweepScope)
+      unsubscribe.forEach((stop) => stop())
+      Object.keys(requestsRef.current).forEach((id) =>
+        dispatch(id, {
+          type: "cancel",
+        }),
+      )
+    },
   }
 }

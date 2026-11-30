@@ -110,7 +110,7 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
   const tabKey = actions.session.layout.tabKey
   const sideOpened = actions.session.layout.view.side.opened()
   useEffect(resetEmptied, [tabKey, sideOpened])
-  const cycleSideTabs = () => actions.session.layout.view.side.opened() && actions.region.keys().length > 1
+  const cycleSideTabs = () => actions.session.layout.view.side.opened() && actions.region.keys.length > 1
   const sideFocused = (target: EventTarget | null) => {
     const element =
       target instanceof Element && target !== document.body && target !== document.documentElement
@@ -246,7 +246,7 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
   }
   const openSideTab = () => actions.region.openNewTab(focusedPane())
   const selectAdjacentSideTab = (offset: -1 | 1) => {
-    const key = adjacentTabKey(actions.region.keys(), actions.region.active, offset)
+    const key = adjacentTabKey(actions.region.keys, actions.region.active, offset)
     if (key) selectSideTab(key)
   }
   const selectSideTab = (key: string) => {
@@ -478,8 +478,8 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
         }),
       ...(actions.session.layout.view.side.opened()
         ? sideTabShortcuts({
-            keys: actions.region.keys,
-            active: actions.region.active,
+            keys: () => actions.region.keys,
+            active: () => actions.region.active,
             select: selectSideTab,
             when: inSide,
           }).map(fileCommand)
@@ -511,7 +511,7 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
       keybind: "mod+shift+r",
       onSelect: actions.region.toggle,
     }),
-    ...(actions.region.pane("bottom").keys().length > 0
+    ...(actions.region.pane("bottom").keys.length > 0
       ? [
           viewCommand({
             id: "bottom.toggle",

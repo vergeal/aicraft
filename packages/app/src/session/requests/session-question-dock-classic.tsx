@@ -527,7 +527,7 @@ export const SessionQuestionDockClassic: Component<{
   })}>
       <DockPrompt kind="question" ref={(el) => {
                 root = el ?? undefined
-              }} onKeyDown={nav} header={<>
+              }} onKeyDown={(event) => nav(event.nativeEvent)} header={<>
             <div data-slot="question-header-top">
               <div data-slot="question-header-title">
                 <bdi>{summary}</bdi>

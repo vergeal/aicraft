@@ -228,7 +228,8 @@ function createServerController(input: {
   const sync = createServerSyncContext(sdk, data);
   const autoApprove = createPermissionAutoApprover({
     sdk,
-    data
+    data,
+    permissions: settings.permissions
   });
   const notification = createServerNotificationState({
     sdk,

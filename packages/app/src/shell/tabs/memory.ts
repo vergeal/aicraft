@@ -21,9 +21,9 @@ export function createTabMemory() {
       const existing = state.get(name)
       if (existing) return existing.value as T
       // A cached value lives until the map drops it; nothing else owns its teardown.
-      const entry: Entry = { value: init(), dispose: () => state.delete(name) }
-      state.set(name, entry)
-      return entry.value
+      const value = init()
+      state.set(name, { value, dispose: () => state.delete(name) })
+      return value
     },
     remove,
     dispose() {

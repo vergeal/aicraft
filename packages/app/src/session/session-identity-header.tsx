@@ -135,10 +135,11 @@ export function SessionLocation(props: {
   }, []);
   const git = () => !!props.project?.vcs;
   const label = useMemo(() => [projectName, worktree].filter(Boolean).join(" / "), [projectName, worktree]);
-  const branch = () => props.directory ? server().ctx.data.location.vcs.info({
-    directory: props.directory
+  const directory = props.directory;
+  const branch = directory ? server().ctx.data.location.vcs.info({
+    directory
   })?.branch.current : undefined;
-  const baseBranch = () => props.project ? server().ctx.data.location.vcs.info({
+  const baseBranch = props.project ? server().ctx.data.location.vcs.info({
     directory: props.project.worktree
   })?.branch.current : undefined;
 
@@ -218,11 +219,11 @@ export function SessionLocation(props: {
                   {!props.compact && worktree}
                 </bdi>
               </>}
-            {props.branchInline && !props.compact && !worktree && branch() && <>
+            {props.branchInline && !props.compact && !worktree && branch && <>
                 <SessionHeaderSeparator gap={0} before={0} after={0} />
                 <Icon name="branch" className="shrink-0 text-v2-icon-icon-muted" />
                 <bdi dir="auto" data-slot="session-location-branch" className="session-location-label min-w-0 truncate">
-                  {props.branchInline && !props.compact && !worktree && branch()}
+                  {props.branchInline && !props.compact && !worktree && branch}
                 </bdi>
               </>}
           </Menu.Trigger>
@@ -251,15 +252,15 @@ export function SessionLocation(props: {
             return worktree ? "outline-worktree" : "monitor";
           }
         }} /> : workspace())}
-            {git() && (branch() ? <Menu.Sub gutter={4} overflowPadding={16} overlap>
+            {git() && (branch ? <Menu.Sub gutter={4} overflowPadding={16} overlap>
                   <Menu.SubTrigger className="[&_[data-slot=menu-v2-item-chevron]]:text-v2-icon-icon-muted">
                     <Icon name="branch" className="shrink-0 text-v2-icon-icon-muted" />
                     <bdi dir="auto" className="min-w-0 truncate">
-                      {branch()}
+                      {branch}
                     </bdi>
                   </Menu.SubTrigger>
-                  {createPortal(<Menu.SubContent className="w-max min-w-[172px] max-w-[calc(100vw-32px)]" aria-label={branch()}>
-                      <Menu.Item onSelect={() => void copyText(branch())}>
+                  {createPortal(<Menu.SubContent className="w-max min-w-[172px] max-w-[calc(100vw-32px)]" aria-label={branch}>
+                      <Menu.Item onSelect={() => void copyText(branch)}>
                         <Icon name="outline-copy" className="text-v2-icon-icon-muted" />
                         {language.t("session.location.copyBranch")}
                       </Menu.Item>
@@ -278,11 +279,11 @@ export function SessionLocation(props: {
                 </Menu.Sub> : <SessionLocationDetail icon="branch">
                   <span className="flex min-w-0 items-center gap-1.5">
                     <span className="shrink-0 whitespace-nowrap">{language.t("session.location.noBranch")}</span>
-                    {baseBranch() && <>
+                    {baseBranch && <>
                         <span className="text-v2-text-text-muted">·</span>
                         <span className="truncate text-v2-text-text-faint">
                           {language.t("session.summary.basedOn", {
-                  branch: baseBranch()
+                  branch: baseBranch
                 })}
                         </span>
                       </>}
@@ -304,21 +305,21 @@ export function SessionLocation(props: {
             {(servers.list.length > 1 || !servers.current(server().conn)) && <SessionLocationDetail icon="server">
                 <ServerLabel server={server().conn} hint />
               </SessionLocationDetail>}
-            {props.directory && <Menu.Sub gutter={4} overflowPadding={16} overlap>
+            {directory && <Menu.Sub gutter={4} overflowPadding={16} overlap>
                 <Menu.SubTrigger data-slot="session-location-path" className="[&_[data-slot=menu-v2-item-chevron]]:text-v2-icon-icon-muted"
           // The split spans are flex items, which the accessible name would join with a space.
-          aria-label={props.directory}>
+          aria-label={directory}>
                   <Icon name="folder" className="shrink-0 text-v2-icon-icon-muted" />
                   {/* Truncates in the middle: the parent folders shrink, the last folder stays whole. */}
                   <bdi dir="ltr" className="flex min-w-0 select-text whitespace-nowrap text-[13px] leading-4 text-v2-text-text-muted">
-                    <span className="min-w-0 truncate">{props.directory.slice(0, lastSeparator(props.directory))}</span>
+                    <span className="min-w-0 truncate">{directory.slice(0, lastSeparator(directory))}</span>
                     <span className="max-w-full shrink-0 truncate">
-                      {props.directory.slice(lastSeparator(props.directory))}
+                      {directory.slice(lastSeparator(directory))}
                     </span>
                   </bdi>
                 </Menu.SubTrigger>
-                {createPortal(<Menu.SubContent className="w-max max-w-[calc(100vw-32px)]" aria-label={props.directory}>
-                    <Menu.Item onSelect={() => void copyText(props.directory)}>
+                {createPortal(<Menu.SubContent className="w-max max-w-[calc(100vw-32px)]" aria-label={directory}>
+                    <Menu.Item onSelect={() => void copyText(directory)}>
                       <Icon name="outline-copy" className="text-v2-icon-icon-muted" />
                       {language.t("session.location.copyPath")}
                     </Menu.Item>
@@ -326,7 +327,7 @@ export function SessionLocation(props: {
                         <Icon name="outline-arrow-up-right" className="text-v2-icon-icon-muted" />
                         {language.t(fileManagerApp(platform.os ?? "unknown").actionLabel)}
                       </Menu.Item>}
-                    {props.context && <PluginSlot at="session.location.path.menu" input={{
+                    {context && <PluginSlot at="session.location.path.menu" input={{
               get session() {
                 return context.session;
               },

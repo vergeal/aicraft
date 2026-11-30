@@ -281,7 +281,7 @@ function MessageTimelineView(
       </div>
     </div>
   )
-  const header = !props.hideHeader && (
+  const header = (
     <SessionTitleHeader>
       <SessionHeaderLayout
         title={title.editing ? title.draft : childTitle}

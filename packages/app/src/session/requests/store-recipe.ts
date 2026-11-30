@@ -6,7 +6,7 @@
  * function receives its previous value and stores the result.
  */
 export function applyRecipe<T extends object>(current: T, recipe: (draft: T) => void): T {
-  const next: Record<string, unknown> = { ...current }
+  const next = { ...current } as Record<string, unknown>
   const write = (key: string, value: unknown) => {
     const previous = next[key]
     next[key] = typeof value === "function" ? (value as (value: unknown) => unknown)(previous) : value

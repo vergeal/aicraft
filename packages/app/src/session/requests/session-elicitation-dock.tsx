@@ -16,6 +16,14 @@ import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
 import { useData } from "@/runtime/server/current"
 type Field = FormInfo["fields"][number]
+/** One record per answer kind; a write names the kind and the field inside it. */
+type AnswerValues = {
+  text: Record<string, string>
+  number: Record<string, string>
+  flag: Record<string, boolean>
+  list: Record<string, string[]>
+  own: Record<string, boolean>
+}
 const decodeMessage = Schema.decodeUnknownOption(Schema.String)
 
 /**
@@ -70,6 +78,8 @@ export function SessionElicitationDock(props: {
 
   const fields = useMemo(() => props.request.fields.filter((field) => !("hidden" in field && field.hidden)), [])
   const message = () => Option.getOrUndefined(decodeMessage(props.request.metadata?.message))
+  // The header guard cannot narrow a call expression, so the message is read once as a value.
+  const text = message()
 
   // The extra choice that hands the field over to a text box the person writes themselves.
   const ownOption = useMemo(
@@ -81,13 +91,7 @@ export function SessionElicitationDock(props: {
   )
 
   // Number inputs keep their raw text so a half-typed value such as "-" is not discarded.
-  const [values, setStoredValues] = useState<{
-    text: Record<string, string>
-    number: Record<string, string>
-    flag: Record<string, boolean>
-    list: Record<string, string[]>
-    own: Record<string, boolean>
-  }>({
+  const [values, setStoredValues] = useState<AnswerValues>({
     text: Object.fromEntries(
       props.request.fields.flatMap((field) => (field.type === "string" ? [[field.key, field.default ?? ""]] : [])),
     ),
@@ -109,22 +113,14 @@ export function SessionElicitationDock(props: {
     own: {},
   })
   // The answer fields form one record per kind; a write names the kind and the field inside it.
-  const setValues = <K extends keyof typeof values>(
-    kind: K,
-    key: string,
-    value: (typeof values)[K][string] | ((current: (typeof values)[K][string]) => (typeof values)[K][string]),
-  ) =>
-    setStoredValues((current) => {
-      const group = current[kind]
-      const previous = group[key]
-      return {
-        ...current,
-        [kind]: {
-          ...group,
-          [key]: typeof value === "function" ? (value as (current: typeof previous) => typeof previous)(previous) : value,
-        },
-      }
-    })
+  const setValues = <K extends keyof AnswerValues>(kind: K, key: string, value: AnswerValues[K][string]) =>
+    setStoredValues((current) => ({
+      ...current,
+      [kind]: {
+        ...current[kind],
+        [key]: value,
+      },
+    }))
   const fail = (error: Error) =>
     showToast({
       title: language.t("common.requestFailed"),
@@ -199,11 +195,11 @@ export function SessionElicitationDock(props: {
                 <bdi>{props.request.title}</bdi>
               </div>
             </div>
-            {message() && (
+            {text && (
               <div data-slot="question-details" data-scrollable>
                 <div data-slot="question-text">
                   <bdi>
-                    <LinkedText text={message()} />
+                    <LinkedText text={text} />
                   </bdi>
                 </div>
               </div>
@@ -312,11 +308,14 @@ export function SessionElicitationDock(props: {
                         key={option.value}
                         checked={(values.list[field.key] ?? []).includes(option.value)}
                         disabled={sending}
-                        onChange={(checked) =>
-                          setValues("list", field.key, (current = []) =>
+                        onChange={(checked) => {
+                          const current = values.list[field.key] ?? []
+                          setValues(
+                            "list",
+                            field.key,
                             checked ? [...current, option.value] : current.filter((value) => value !== option.value),
                           )
-                        }
+                        }}
                       >
                         {option.label}
                       </Checkbox>

@@ -8,7 +8,7 @@ import { MenuScroll } from "@aicraft/ui/menu-scroll"
 import { Spinner } from "@aicraft/ui/spinner"
 import type { ShellOutputInput, ShellOutputOutput } from "@aicraft/client/promise"
 import { stripAnsi } from "@aicraft/session-ui/tools/ansi"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useSettings } from "@/settings/model"
 import { composerLanePlacement, useComposerLaneAlignment } from "./composer-lane"
@@ -88,7 +88,7 @@ export function SessionActivityChips(props: {
     // A shell opens its own panel in place; a subagent opens where it runs.
     closeOnSelect: item.type !== "shell",
     onSelect: () => (item.type === "shell" ? panel.open(item) : props.onOpen(item)),
-    onKeyDown: (event: KeyboardEvent) => {
+    onKeyDown: (event: ReactKeyboardEvent<HTMLDivElement>) => {
       if ((event.key !== "Delete" && event.key !== "Backspace") || !stoppable(item)) return
       event.preventDefault()
       void props.onStop(item)

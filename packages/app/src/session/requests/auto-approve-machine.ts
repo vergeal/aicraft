@@ -1,4 +1,3 @@
-import type { type Store } from "@aicraft/ui/state";
 export const AUTO_APPROVE_RETRY_LIMIT = 2
 
 export const AUTO_APPROVE_RETRY_DELAY_MS = 1000

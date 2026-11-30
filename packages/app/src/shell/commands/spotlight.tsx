@@ -317,7 +317,7 @@ export function Spotlight() {
       loader,
       archived
     }) => loader.items(text).flatMap(entry => toSessionItem(entry, archived, language))).slice(0, SESSION_LIMIT);
-    return [...sessionItems, ...messages.slice(0, MESSAGE_LIMIT), ...fileItems.slice(0, FILE_LIMIT), ...knowledge.slice(0, KNOWLEDGE_LIMIT), ...libraryItems, ...inboxItems, ...scheduleItems, ...projectItems, ...pluginSearch];
+    return [...sessionItems, ...messages.flat().slice(0, MESSAGE_LIMIT), ...fileItems.slice(0, FILE_LIMIT), ...knowledge.flat().slice(0, KNOWLEDGE_LIMIT), ...libraryItems, ...inboxItems, ...scheduleItems, ...projectItems, ...pluginSearch];
   }, [query, fileItems, libraryItems, inboxItems, scheduleItems, projectItems]);
   const openSession = (target: SessionTarget) => {
     const ctx = global.serverCtx(target.server);

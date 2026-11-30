@@ -2,7 +2,6 @@
 import { createPortal } from "react-dom"
 import { clsx } from "clsx"
 import { useEffect, useState } from "react"
-import { Accessor } from "@aicraft/ui/react"
 import { SESSION_PANES, type SessionPane } from "@/shell/state/session-tabs"
 import {
   INITIAL_PANE_DRAG_STATE,

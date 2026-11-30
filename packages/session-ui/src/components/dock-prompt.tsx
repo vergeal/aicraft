@@ -1,11 +1,11 @@
 /** @jsxImportSource react */
-import { JSX, type KeyboardEventHandler } from "react"
+import { type KeyboardEventHandler, type ReactNode } from "react"
 export function DockPrompt(props: {
   kind: "question" | "permission"
   variant?: "experimental"
-  header: JSX.Element
-  children: JSX.Element
-  footer: JSX.Element
+  header: ReactNode
+  children: ReactNode
+  footer: ReactNode
   ref?: (el: HTMLDivElement) => void
   onKeyDown?: KeyboardEventHandler<HTMLDivElement>
 }) {

@@ -10,9 +10,10 @@ export function HomeSessions(props: {
   projectCount: number
   onAddProject: () => void
 }) {
+  const server = props.sessions.session.server
+  if (!server) return null
   return (
-    props.sessions.session.server() && (
-      <HomeSessionsView
+    <HomeSessionsView
         language={props.sessions.copy.language}
         groups={props.sessions.data.groups}
         projectCount={props.projectCount}
@@ -22,16 +23,16 @@ export function HomeSessions(props: {
         desktop={props.sessions.platform.desktop}
         location={props.sessions.location.value}
         onRevealLocations={props.sessions.location.sync}
-        showProjectName={props.sessions.session.showProjectName()}
-        server={props.sessions.session.server()}
-        canCreateSession={props.sessions.session.canCreate()}
-        searchValue={props.search.query.value()}
+        showProjectName={props.sessions.session.showProjectName}
+        server={server}
+        canCreateSession={props.sessions.session.canCreate}
+        searchValue={props.search.query.value}
         searchPlaceholder={props.search.query.placeholder}
-        searchOpen={props.search.query.open()}
-        searchLoading={props.search.result.loading()}
-        searchResults={props.search.result.list()}
-        searchActive={props.search.result.active()}
-        searchNoResultsLabel={props.search.result.noResultsLabel()}
+        searchOpen={props.search.query.open}
+        searchLoading={props.search.result.loading}
+        searchResults={props.search.result.list}
+        searchActive={props.search.result.active}
+        searchNoResultsLabel={props.search.result.noResultsLabel}
         titleOpacity={props.scroll.header.titleOpacity}
         isOpenTab={props.sessions.tab.isOpen}
         onCreateSession={props.sessions.session.create}
@@ -60,6 +61,5 @@ export function HomeSessions(props: {
         onSearchHighlight={props.search.result.highlight}
         onSearchSelect={props.search.result.select}
       />
-    )
   )
 }

@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useState } from "react"
 import { useResource } from "@aicraft/ui/use-resource"
 import { Accessor } from "@aicraft/ui/react"
 import type { ColorScheme } from "@aicraft/ui/theme/context"
@@ -8,7 +8,7 @@ import { monoFontFamily, sansFontFamily, terminalFontFamily, type ReduceMotion, 
 import { usePlatform } from "@/runtime/platform/platform"
 import { desktopZoomLevels, type DesktopZoomLevel } from "@/shell/commands/desktop-menu"
 import { playSoundById, SOUND_OPTIONS } from "@/shell/notifications/sound"
-import { createSoundPreviewController } from "./behavior"
+import { createSoundPreviewController, type ShellOption } from "./behavior"
 import { ServerConnection } from "@/runtime/server/registry"
 import { useServerCtx } from "@/runtime/server/runtime"
 import { useLanguage } from "@/runtime/i18n/language"
@@ -20,7 +20,7 @@ export function createServerShellController(server: Accessor<ServerConnection.An
   // Loads again for the controller a server's new credentials start; a server without one keeps the initial value.
   const [resource] = useResource(serverCtx(), async (context) => {
     // The resource skips the request for a server without a context.
-    if (!context) return { shells: [] as string[], shell: undefined };
+    if (!context) return { shells: [] as ShellOption[], shell: undefined as string | undefined };
       const [entries, shells] = await Promise.all([
         context.sdk.api.config.get().catch(() => []),
         context.sdk.api.config.shells().catch(() => []),
@@ -36,8 +36,14 @@ export function createServerShellController(server: Accessor<ServerConnection.An
   })
   // The value the reader sees: the optimistic shell between a write and the
   // server's echo, or what the last successful load returned.
-  const [overridden, setOverridden] = useState<{ shells: string[]; shell: string | undefined } | undefined>(undefined)
-  const currentState = overridden ?? resource.latest ?? { shells: [], shell: undefined }
+  const [overridden, setOverridden] = useState<{ shells: ShellOption[]; shell: string | undefined } | undefined>(
+    undefined,
+  )
+  const loaded = resource.latest
+  // The resource loads the server's shell list and the configured default together; the optimistic write below
+  // replaces the default only, so the list is carried through as it loaded.
+  const currentState: { shells: ShellOption[]; shell: string | undefined } = overridden ??
+    (loaded ? { shells: [...loaded.shells], shell: loaded.shell } : { shells: [], shell: undefined })
   return {
     shells: () => currentState.shells,
     current: () => currentState.shell ?? "",
@@ -66,14 +72,10 @@ export function createAppearanceSettingsController() {
   const platform = usePlatform()
   const language = useLanguage()
   const theme = useTheme()
-  const themes = useMemo(
-    () =>
-      theme.ids.map((id) => ({
-        id,
-        name: theme.name(id),
-      })),
-    [],
-  )
+  const themes = theme.ids.map((id) => ({
+    id,
+    name: theme.name(id),
+  }))
   useEffect(() => void theme.loadThemes(), [])
   return {
     scheme: {
@@ -82,7 +84,7 @@ export function createAppearanceSettingsController() {
     },
     theme: {
       options: themes,
-      current: useMemo(() => themes.find((option) => option.id === theme.themeId()), [themes]),
+      current: themes.find((option) => option.id === theme.themeId()),
       /** Three colours that stand for a theme in the picker; undefined until its definition has loaded. */
       swatches: (id: string) => {
         const variant = theme.themes[id]?.[theme.mode()] ?? theme.themes[id]?.light
@@ -129,18 +131,18 @@ export function createAppearanceSettingsController() {
     // One picker per role: the stored family, the stack it resolves to, and its commit.
     fonts: {
       ui: {
-        value: useMemo(() => settings.appearance.uiFont, []),
-        family: useMemo(() => sansFontFamily(settings.appearance.uiFont), []),
+        value: settings.appearance.uiFont,
+        family: sansFontFamily(settings.appearance.uiFont),
         set: (value: string) => settings.appearance.setUIFont(value),
       },
       code: {
-        value: useMemo(() => settings.appearance.font, []),
-        family: useMemo(() => monoFontFamily(settings.appearance.font), []),
+        value: settings.appearance.font,
+        family: monoFontFamily(settings.appearance.font),
         set: (value: string) => settings.appearance.setFont(value),
       },
       terminal: {
-        value: useMemo(() => settings.appearance.terminalFont, []),
-        family: useMemo(() => terminalFontFamily(settings.appearance.terminalFont), []),
+        value: settings.appearance.terminalFont,
+        family: terminalFontFamily(settings.appearance.terminalFont),
         set: (value: string) => settings.appearance.setTerminalFont(value),
       },
     },
@@ -156,15 +158,12 @@ export function createSoundSettingsController() {
   const settings = useSettings()
   const preview = createSoundPreviewController(playSoundById)
   const channel = (
-    enabled: Accessor<boolean>,
-    current: Accessor<string>,
+    enabled: boolean,
+    current: string,
     setEnabled: (value: boolean) => void,
     set: (id: string) => void,
   ) => ({
-    current: useMemo(
-      () => (enabled() ? (soundOptions.find((option) => option.id === current()) ?? noneSound) : noneSound),
-      [],
-    ),
+    current: enabled ? (soundOptions.find((option) => option.id === current) ?? noneSound) : noneSound,
     select: (option: SoundSelectOption | null) => {
       if (!option) return
       if (option.id === "none") {

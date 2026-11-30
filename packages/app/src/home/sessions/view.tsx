@@ -89,14 +89,16 @@ export type HomeSessionsViewProps = {
   isPinned: (session: SessionInfo) => boolean;
   onTogglePin: (session: SessionInfo) => void;
   onDeleteSession: (server: ServerConnection.Key, session: SessionInfo) => void;
-  onSetHoverTarget: (element: HTMLElement) => void;
-  onSetThumbTrack: (element: HTMLDivElement) => void;
-  onSetContent: (element: HTMLDivElement) => void;
-  onSetHeader: (id: HomeSessionGroup["id"], element: HTMLDivElement) => void;
+  /** Refs, so they receive `null` when the element unmounts. */
+  onSetHoverTarget: (element: HTMLElement | null) => void;
+  onSetThumbTrack: (element: HTMLDivElement | null) => void;
+  onSetContent: (element: HTMLDivElement | null) => void;
+  onSetHeader: (id: HomeSessionGroup["id"], element: HTMLDivElement | null) => void;
+  /** Native, because it decides whether to call `preventDefault` on the browser's own wheel event. */
   onWheel: (event: WheelEvent) => void;
-  onSetSearchRoot: (element: HTMLDivElement) => void;
-  onSetSearchInput: (element: HTMLInputElement) => void;
-  onSetSearchList: (element: HTMLDivElement) => void;
+  onSetSearchRoot: (element: HTMLDivElement | null) => void;
+  onSetSearchInput: (element: HTMLInputElement | null) => void;
+  onSetSearchList: (element: HTMLDivElement | null) => void;
   onSearchFocus: () => void;
   onSearchInput: (value: string) => void;
   onSearchClose: () => void;
@@ -138,13 +140,13 @@ export function HomeSessionsView(props: HomeSessionsViewProps) {
   // mounted while the list fades in over them.
   const [placeholder, setPlaceholder] = useState(false);
   useEffect(() => {
-    const timer = props.state.status === "loading" ? setTimeout(() => setPlaceholder(true), HOME_SESSION_PLACEHOLDER_DELAY_MS) : setTimeout(() => setPlaceholder(false), prefersReducedMotion() ? 0 : HOME_SESSION_REVEAL_MS);
-    useEffect(() => {
-      return () => clearTimeout(timer);
-    }, []);
-  }, []);
+    const timer = props.state.status === "loading"
+      ? setTimeout(() => setPlaceholder(true), HOME_SESSION_PLACEHOLDER_DELAY_MS)
+      : setTimeout(() => setPlaceholder(false), prefersReducedMotion() ? 0 : HOME_SESSION_REVEAL_MS);
+    return () => clearTimeout(timer);
+  }, [props.state.status]);
   return <section ref={props.onSetHoverTarget} className="min-h-0 min-w-0 flex-1 flex flex-col" aria-label={props.language.t("sidebar.project.recentSessions")}>
-      <div className="sticky top-0 z-30 shrink-0 bg-v2-background-bg-base pb-1 pt-6 md:pb-3 lg:pt-12" onWheel={props.onWheel}>
+      <div className="sticky top-0 z-30 shrink-0 bg-v2-background-bg-base pb-1 pt-6 md:pb-3 lg:pt-12" onWheel={(event) => props.onWheel(event.nativeEvent)}>
         <div className="flex items-center gap-2">
           <div className="min-w-0 flex-1 max-w-[420px]">
             <HomeSessionSearch {...props} showLocations={showLocations()} hoveredSession={hover.sessionID} onHoverSession={sessionID => setHover((d) => ({ ...d, sessionID }))} />
@@ -201,8 +203,8 @@ function HomeSessionIndicators(props: {
 }) {
   return <HomeSessionStatusController server={props.server} record={props.record} isOpenTab={props.isOpenTab} render={state => <>
           {/* A busy session shows its activity ring instead of the unread dot. */}
-          <HomeSessionLeading record={props.record} open={state.open()} unread={state.unread() && !state.loading()} />
-          {state.loading() && <ActivityRing className="order-last ms-auto" />}
+          <HomeSessionLeading record={props.record} open={state.open} unread={state.unread && !state.loading} />
+          {state.loading && <ActivityRing className="order-last ms-auto" />}
         </>} />;
 }
 function HomeSessionLeading(props: {
@@ -233,7 +235,7 @@ function HomeSessionSearch(props: HomeSessionsViewProps & {
               bg-v2-background-bg-base shadow-[var(--v2-elevation-floating)]
             `} style={{
         top: "-6px",
-        "inset-inline-start": "-6px",
+        insetInlineStart: "-6px",
         width: "calc(100% + 12px)"
       }}>
             <div className="flex flex-col pt-9">
@@ -393,7 +395,7 @@ function HomeSessionGroupHeader(props: {
   title: string;
   count: number;
   titleOpacity: number;
-  onSetRef: (element: HTMLDivElement) => void;
+  onSetRef: (element: HTMLDivElement | null) => void;
   elevated?: boolean;
 }) {
   return <div ref={props.onSetRef} className={clsx(`
@@ -654,8 +656,8 @@ function HomeSessionRow(props: HomeSessionsViewProps & {
                  ${showProjectName() ? "max-w-[min(70%,480px)] flex-[0_1_auto]" : "flex-[1_1_auto]"}
               `} style={{
           "--inline-input-shadow": "none",
-          "text-align": "start"
-        }} onInput={event => {
+          textAlign: "start"
+        } as React.CSSProperties} onInput={event => {
           const draft = event.currentTarget.value;
           props.setRowUI("editor", value => value?.id === sessionID() ? {
             ...value,

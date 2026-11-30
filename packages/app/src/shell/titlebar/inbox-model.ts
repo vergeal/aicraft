@@ -21,9 +21,6 @@ import { errorMessage } from "@/shell/layout/helpers"
 import { showToast } from "@/shell/notifications/toast"
 import { workingSince } from "./inbox-working"
 
-// Keep the immutable result opaque so the query cache does not deeply compare every session.
-const selectSessions = (sessions: SessionInfo[]) => () => sessions
-
 // Paging appends to what is already shown, so a session that came back in two pages keeps one row.
 const mergeSessions = (current: SessionInfo[], next: SessionInfo[]) => [
   ...new Map([...current, ...next].map((session) => [session.id, session] as const)).values(),
@@ -172,7 +169,7 @@ export function createSessionInbox(
       staleTime: 30_000,
       refetchOnMount: true,
       refetchOnReconnect: true,
-      select: selectSessions,
+      structuralSharing: false,
     })),
   })
   const archivedQueries = useQueries({
@@ -197,7 +194,7 @@ export function createSessionInbox(
       staleTime: 30_000,
       refetchOnMount: true,
       refetchOnReconnect: true,
-      select: selectSessions,
+      structuralSharing: false,
     })),
   })
   const entries = useMemo(
@@ -235,9 +232,9 @@ export function createSessionInbox(
           // Locally known sessions come last so live archive and unarchive events win over cached indexes.
           const sessions = new Map(
             [
-              ...((queries[index]?.data as SessionInfo[] | undefined) ?? []),
+              ...(queries[index]?.data ?? []),
               ...(pages[server] ?? []),
-              ...(options.archived ? ((archivedQueries[index]?.data as SessionInfo[] | undefined) ?? []) : []),
+              ...(options.archived ? (archivedQueries[index]?.data ?? []) : []),
               ...data.session.list(),
             ].map((session) => [session.id, session] as const),
           )

@@ -54,7 +54,7 @@ const FontSetting: Component<{
         <FontPicker
           action={config().action}
           label={language.t(config().title)}
-          value={field().value()}
+          value={field().value}
           family={field().family}
           monospaceFirst={props.kind !== "ui"}
           onSelect={(family) => field().set(family)}
@@ -109,8 +109,8 @@ export const SettingsAppearance: Component = () => {
             >
               <Select
                 data-action="settings-theme"
-                options={appearance.theme.options()}
-                current={appearance.theme.current()}
+                options={appearance.theme.options}
+                current={appearance.theme.current}
                 placement="bottom-end"
                 gutter={6}
                 value={(option) => option.id}

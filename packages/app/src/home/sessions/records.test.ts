@@ -32,9 +32,9 @@ describe("buildHomeSessionRecords", () => {
 
   test("includes sessions outside added projects when unfiltered", () => {
     const records = buildHomeSessionRecords({
-      sessions: () => sessions,
-      projectDirectories: () => undefined,
-      projects: () => [opened],
+      sessions,
+      projectDirectories: undefined,
+      projects: [opened],
     })
 
     expect(records.map((record) => record.session.id)).toEqual(["a", "b"])
@@ -43,9 +43,9 @@ describe("buildHomeSessionRecords", () => {
 
   test("filters sessions when a project is selected", () => {
     const records = buildHomeSessionRecords({
-      sessions: () => sessions,
-      projectDirectories: () => ["/repo/a"],
-      projects: () => [opened],
+      sessions,
+      projectDirectories: ["/repo/a"],
+      projects: [opened],
     })
 
     expect(records.map((record) => record.session.id)).toEqual(["a"])
@@ -53,9 +53,9 @@ describe("buildHomeSessionRecords", () => {
 
   test("labels a worktree session with its project before that project's inventory has loaded", () => {
     const records = buildHomeSessionRecords({
-      sessions: () => [session("w", "/repo/a/.worktrees/feature", "project-a")],
-      projectDirectories: () => undefined,
-      projects: () => [{ ...opened, name: "Project A" }],
+      sessions: [session("w", "/repo/a/.worktrees/feature", "project-a")],
+      projectDirectories: undefined,
+      projects: [{ ...opened, name: "Project A" }],
     })
 
     expect(records[0]?.project).toMatchObject({ id: "project-a", worktree: "/repo/a" })
@@ -66,9 +66,9 @@ describe("buildHomeSessionRecords", () => {
     const nested = { id: "project-a", worktree: "/repo/a/packages/app" } as LocalProject
 
     const records = buildHomeSessionRecords({
-      sessions: () => [session("n", "/repo/a/packages/app", "project-a")],
-      projectDirectories: () => undefined,
-      projects: () => [opened, nested],
+      sessions: [session("n", "/repo/a/packages/app", "project-a")],
+      projectDirectories: undefined,
+      projects: [opened, nested],
     })
 
     expect(records[0]?.project.worktree).toBe("/repo/a/packages/app")
@@ -81,9 +81,9 @@ describe("buildHomeSessionRecords", () => {
     })
 
     const records = buildHomeSessionRecords({
-      sessions: () => [at("ses_z", 2), at("ses_old", 1), at("ses_a", 2)],
-      projectDirectories: () => undefined,
-      projects: () => [opened],
+      sessions: [at("ses_z", 2), at("ses_old", 1), at("ses_a", 2)],
+      projectDirectories: undefined,
+      projects: [opened],
     })
 
     expect(records.map((record) => record.session.id)).toEqual(["ses_a", "ses_z", "ses_old"])
@@ -91,9 +91,9 @@ describe("buildHomeSessionRecords", () => {
 
   test("pins finished sessions to the top of the selected project's list", () => {
     const records = buildHomeSessionRecords({
-      sessions: () => finishedSessions,
-      projectDirectories: () => ["/repo/a"],
-      projects: () => [opened],
+      sessions: finishedSessions,
+      projectDirectories: ["/repo/a"],
+      projects: [opened],
     })
 
     expect(records.map((record) => record.session.id)).toEqual([
@@ -107,9 +107,9 @@ describe("buildHomeSessionRecords", () => {
 
   test("keeps finished sessions in plain time order when no project is selected", () => {
     const records = buildHomeSessionRecords({
-      sessions: () => finishedSessions,
-      projectDirectories: () => undefined,
-      projects: () => [opened],
+      sessions: finishedSessions,
+      projectDirectories: undefined,
+      projects: [opened],
     })
 
     expect(records.map((record) => record.session.id)).toEqual([

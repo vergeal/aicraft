@@ -62,6 +62,9 @@ export interface SelectProps<T> {
   children?: (item: T) => ReactNode
   valueClass?: string
   contentClass?: string
+  /** Kobalte's placement vocabulary. Radix anchors the popper itself, so these are accepted and ignored. */
+  placement?: string
+  gutter?: number
   "aria-label"?: string
   "aria-labelledby"?: string
 }
@@ -93,6 +96,8 @@ export function Select<T>({
   disabled,
   valueClass,
   contentClass,
+  placement: _placement,
+  gutter: _gutter,
   "aria-label": ariaLabel,
   "aria-labelledby": ariaLabelledBy,
 }: SelectProps<T> & { classList?: Record<string, boolean | undefined> }) {

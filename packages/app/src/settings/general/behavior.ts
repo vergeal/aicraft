@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { useEffect } from "react"
 
-type ShellOption = {
+export type ShellOption = {
   path: string
   name: string
   acceptable: boolean

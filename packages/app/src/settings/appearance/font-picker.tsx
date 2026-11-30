@@ -46,14 +46,14 @@ export const FontPicker: Component<{
     width: 0,
     maxHeight: 320
   });
-  const [installed, setInstalled] = useState<string[]>(undefined);
+  const [installed, setInstalled] = useState<string[] | undefined>(undefined);
   const listID = `font-picker-${++pickers}`;
-  const trigger = useRef<HTMLButtonElement | undefined>(undefined);
-  const panel = useRef<HTMLDivElement | undefined>(undefined);
-  const list = useRef<HTMLDivElement | undefined>(undefined);
-  const scroller = useRef<HTMLDivElement | undefined>(undefined);
-  const search = useRef<HTMLInputElement | undefined>(undefined);
-  let requested = false;
+  const trigger = useRef<HTMLButtonElement | null>(null);
+  const panel = useRef<HTMLDivElement | null>(null);
+  const list = useRef<HTMLDivElement | null>(null);
+  const scroller = useRef<HTMLDivElement | null>(null);
+  const search = useRef<HTMLInputElement | null>(null);
+  const requested = useRef(false);
 
   // `system-ui` was the old picker's sentinel: the same "no family chosen" as an empty store.
   const currentFamily = () => {
@@ -84,10 +84,10 @@ export const FontPicker: Component<{
     return [system, ...ordered];
   }, [installed]);
   useEffect(() => {
-    if (!state.open || installed || requested) return;
-    requested = true;
-    loadFamilies(platform.listSystemFonts).then(setInstalled);
-  }, [installed]);
+    if (!state.open || installed || requested.current) return;
+    requested.current = true;
+    void loadFamilies(platform.listSystemFonts).then(setInstalled);
+  }, [state.open, installed, platform.listSystemFonts]);
   const options = useMemo(() => {
     const term = state.query.trim().toLowerCase();
     if (!term) return available;
@@ -157,7 +157,7 @@ export const FontPicker: Component<{
       const viewport = scroller.current.getBoundingClientRect();
       if (row.top < viewport.top) scroller.current.scrollTop -= viewport.top - row.top;else if (row.bottom > viewport.bottom) scroller.current.scrollTop += row.bottom - viewport.bottom;
     });
-  }, []);
+  }, [state.open, state.active]);
   useEffect(() => {
     if (!state.open) return;
     place();
@@ -176,7 +176,9 @@ export const FontPicker: Component<{
       window.removeEventListener("scroll", reposition, true);
       document.removeEventListener("pointerdown", dismiss, true);
     };
-  }, []);
+    // Only opening places the panel and installs the listeners; closing tears them down.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.open]);
   const keydown = (event: React.KeyboardEvent) => {
     const items = options;
     if (event.key === "ArrowDown") {
@@ -213,13 +215,13 @@ export const FontPicker: Component<{
     if (event.key === "Tab") close(false);
   };
   return <>
-      <button ref={(el) => { trigger.current = el ?? undefined }} type="button" data-component="font-picker" data-action={props.action} data-expanded={state.open ? "" : undefined} aria-haspopup="listbox" aria-expanded={state.open} aria-label={props.label} onClick={() => state.open ? close() : openPanel()} onKeyDown={event => {
+      <button ref={trigger} type="button" data-component="font-picker" data-action={props.action} data-expanded={state.open ? "" : undefined} aria-haspopup="listbox" aria-expanded={state.open} aria-label={props.label} onClick={() => state.open ? close() : openPanel()} onKeyDown={event => {
       if (event.key !== "ArrowDown" && event.key !== "Enter" && event.key !== " ") return;
       event.preventDefault();
       openPanel();
     }}>
         <span data-slot="font-picker-value" style={{
-        "font-family": props.family
+        fontFamily: props.family
       }}>
           {currentLabel()}
         </span>
@@ -228,23 +230,23 @@ export const FontPicker: Component<{
         </svg>
       </button>
 
-      {state.open && createPortal(<div ref={(el) => { panel.current = el ?? undefined }} data-slot="font-picker-panel" style={{
+      {state.open && createPortal(<div ref={panel} data-slot="font-picker-panel" style={{
       top: state.top === undefined ? undefined : `${state.top}px`,
       bottom: state.bottom === undefined ? undefined : `${state.bottom}px`,
       left: `${state.left}px`,
       width: `${state.width}px`,
-      "max-height": `${state.maxHeight}px`
+      maxHeight: `${state.maxHeight}px`
     }}>
-            <input ref={(el) => { search.current = el ?? undefined }} data-slot="font-picker-search" role="combobox" aria-label={props.label} aria-expanded="true" aria-controls={listID} aria-activedescendant={options[state.active] ? `${listID}-${state.active}` : undefined} aria-autocomplete="list" value={state.query} placeholder={language.t("common.search.placeholder")} spellCheck={false} autocorrect="off" autoComplete="off" autocapitalize="off" onInput={event => setState({
+            <input ref={search} data-slot="font-picker-search" role="combobox" aria-label={props.label} aria-expanded="true" aria-controls={listID} aria-activedescendant={options[state.active] ? `${listID}-${state.active}` : undefined} aria-autocomplete="list" value={state.query} placeholder={language.t("common.search.placeholder")} spellCheck={false} autoCorrect="off" autoComplete="off" autoCapitalize="off" onInput={event => setState({
         query: event.currentTarget.value,
         active: 0
       })} onKeyDown={keydown} />
 
             <MenuScroll viewportRef={(element) => { scroller.current = element }}>
-              <div ref={(el) => { list.current = el ?? undefined }} data-slot="font-picker-list" id={listID} role="listbox" aria-label={props.label}>
-                <SelectionIndicator container={() => list.current} selector={'[data-slot="font-picker-option"][data-active]'} attribute="data-active" />
+              <div ref={list} data-slot="font-picker-list" id={listID} role="listbox" aria-label={props.label}>
+                <SelectionIndicator container={() => list.current ?? undefined} selector={'[data-slot="font-picker-option"][data-active]'} attribute="data-active" />
                 {options.map((option, index) => <div id={`${listID}-${index}`} role="option" aria-selected={option.family === currentFamily()} data-slot="font-picker-option" data-active={state.active === index ? "" : undefined} data-current={option.family === currentFamily() ? "" : undefined} data-monospace={option.monospace ? "" : undefined} style={{
-            "font-family": option.family === DEFAULT_FAMILY ? props.family : quoteFamily(option.family)
+            fontFamily: option.family === DEFAULT_FAMILY ? props.family : quoteFamily(option.family)
           }} onPointerDown={event => {
             event.preventDefault();
             choose(option);

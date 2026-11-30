@@ -157,7 +157,7 @@ export const DialogManageModels: Component = () => {
       </DialogHeader>
       <DialogBody className="flex min-h-0 flex-1 flex-col">
         <div className="manage-models-search search-dialog-search">
-          <TextInput type="search" appearance="base" className="!w-full self-stretch" leadingIcon={<Icon name="magnifying-glass" />} value={list.filter} onInput={event => list.onInput(event.currentTarget.value)} placeholder={language.t("common.search.placeholder")} spellCheck={false} autocorrect="off" autoComplete="off" autocapitalize="off" autoFocus aria-label={language.t("dialog.model.search.placeholder")} showClearButton={!!list.filter} clearIcon="circle-xmark" clearLabel={language.t("common.clear")} onClearClick={() => list.clear()} />
+          <TextInput type="search" appearance="base" className="!w-full self-stretch" leadingIcon={<Icon name="magnifying-glass" />} value={list.filter} onInput={event => list.onInput(event.currentTarget.value)} placeholder={language.t("common.search.placeholder")} spellCheck={false} autoCorrect="off" autoComplete="off" autoCapitalize="off" autoFocus aria-label={language.t("dialog.model.search.placeholder")} showClearButton={!!list.filter} clearIcon="circle-xmark" clearLabel={language.t("common.clear")} onClearClick={() => list.clear()} />
         </div>
         <div className="relative flex min-h-0 flex-1 flex-col">
           <MenuScroll className="min-h-0 flex-1" viewportClass="settings-panel settings-models settings-manage-models-viewport">

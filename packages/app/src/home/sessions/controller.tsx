@@ -4,7 +4,6 @@ import { useDialog } from "@aicraft/ui/context/dialog";
 import { ConfirmDialog } from "@aicraft/ui/confirm-dialog";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { JSX, startTransition, useEffect, useMemo, useState } from "react";
-import { Accessor } from "@aicraft/ui/react";
 import { usePinnedSessions } from "@/session/pins";
 import { notifySessionTabsRemoved } from "@/shell/titlebar/session-events";
 import { useCommand } from "@/shell/commands/command";
@@ -45,32 +44,37 @@ export function createHomeSessionsController(home: HomeController) {
   const queryClient = useQueryClient();
   const pins = usePinnedSessions();
   const pinnedIDs = pins.ids;
-  const projectDirectories = useMemo(() => {
+  // Both reads are live store values, so this is derived per render instead of memoized on an empty dependency list.
+  const projectDirectories = (() => {
     const selected = home.selection.value.directory;
-    if (!selected) return;
+    if (!selected) return undefined;
     const project = home.project.selected;
     return project ? directories(project) : [selected];
-  }, []);
-  const sessionLoad = useQuery(() => {
-    const ctx = home.server.focusedContext();
-    const conn = home.server.focused;
-    return {
-      ...homeSessionsQuery(conn, ctx),
-      enabled: !!ctx && ctx.sdk.connection.status() === "connected"
-    };
+  })();
+  const sessionContext = home.server.focusedContext();
+  const sessionLoad = useQuery({
+    ...homeSessionsQuery(home.server.focused, sessionContext),
+    enabled: !!sessionContext && sessionContext.sdk.connection.status() === "connected"
   });
+  // The fetched index, the live session store and the connection are all read during render: the memo tracks the
+  // fetched value and the connection, and the live list is folded in on every pass.
   const indexedSessions = useMemo(() => {
     const ctx = home.server.focusedContext();
     const conn = home.server.focused;
     if (!ctx || !conn) return [];
-    return retainHomeSessions(ctx.data.session.apply(mergeHomeSessionIndex(sessionLoad.isPending ? [] : sessionLoad.data?.() ?? [], ctx.data.session.list())), HOME_SESSION_LIMIT, Date.now());
-  }, []);
+    const indexed = sessionLoad.isPending ? [] : (sessionLoad.data ?? []);
+    return retainHomeSessions(
+      ctx.data.session.apply(mergeHomeSessionIndex(indexed, ctx.data.session.list())),
+      HOME_SESSION_LIMIT,
+      Date.now(),
+    );
+  }, [sessionLoad.data, sessionLoad.isPending, sessionContext]);
   const allRecords = useMemo(() => buildHomeSessionRecords({
     sessions: indexedSessions,
     projectDirectories,
     projects: home.project.list,
     resolveProject: session => home.server.focusedContext()?.projects.forSession(session)
-  }), []);
+  }), [indexedSessions, projectDirectories, home.project.list]);
   const records = useMemo(() => {
     const list = allRecords;
     const pinned = new Set(pinnedIDs());
@@ -283,9 +287,10 @@ export function createHomeSessionsController(home: HomeController) {
       sync: syncLocations
     },
     session: {
-      showProjectName: () => !home.project.selected,
-      server: () => home.selection.value.server,
-      canCreate: () => !!home.project.newSession,
+      // Read during render by the Home region, so each one is a value, not an accessor.
+      showProjectName: !home.project.selected,
+      server: home.selection.value.server,
+      canCreate: !!home.project.newSession,
       lookup: async (sessionID: string) => {
         const ctx = home.server.focusedContext();
         if (!ctx) return;
@@ -294,7 +299,7 @@ export function createHomeSessionsController(home: HomeController) {
         });
         if (result.time.archived) return;
         return buildHomeSessionRecords({
-          sessions: () => [result],
+          sessions: [result],
           projectDirectories,
           projects: home.project.list,
           resolveProject: ctx.projects.forSession
@@ -464,18 +469,18 @@ export function HomeSessionStatusController(props: {
   server: ServerConnection.Key;
   record: HomeSessionRecord;
   isOpenTab: (record: HomeSessionRecord) => boolean;
-  render: (state: {
-    unread: Accessor<boolean>;
-    loading: Accessor<boolean>;
-    open: Accessor<boolean>;
-  }) => JSX.Element;
+  render: (state: { unread: boolean; loading: boolean; open: boolean }) => JSX.Element;
 }) {
-  const avatar = useSessionTabAvatarState(() => props.server, () => props.record.session.id, () => true,
-  // Home rows can come from the fetched index before the session is loaded.
-  () => props.record.session);
+  const avatar = useSessionTabAvatarState(
+    () => props.server,
+    () => props.record.session.id,
+    () => true,
+    // Home rows can come from the fetched index before the session is loaded.
+    () => props.record.session,
+  );
   return props.render({
     unread: avatar.unread,
     loading: avatar.loading,
-    open: () => props.isOpenTab(props.record)
+    open: props.isOpenTab(props.record),
   });
 }

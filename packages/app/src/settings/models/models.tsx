@@ -2,6 +2,7 @@ import { mutate } from "@aicraft/ui/state";
 /** @jsxImportSource react */
 import { Button } from "@aicraft/ui/button";
 import { useFilteredList } from "@aicraft/ui/hooks";
+import { useStore } from "@aicraft/ui/state/react";
 import { Loader } from "@aicraft/ui/loader";
 import { Switch } from "@aicraft/ui/switch";
 import { useEffect, useMemo, useState, ReactNode } from "react";
@@ -16,12 +17,12 @@ import { popularProviders, useProviders } from "@/providers/catalog/providers";
 import { Persist, persisted } from "@/runtime/persistence/storage";
 import { SettingsList } from "@/settings/list";
 import { SettingsRow } from "@/settings/row";
-import { consoleModelGroup, ProviderModelSections } from "@/providers/models/provider-group";
+import { CONSOLE_GROUP_KEY, consoleModelGroup, ProviderModelSections } from "@/providers/models/provider-group";
 import { SettingsSearchEmpty } from "@/settings/search-empty";
 import { SettingsSearchField } from "@/settings/search-field";
 import { settingsScroller } from "@/settings/scroller";
 import { SettingsPageHeader } from "@/settings/page-header";
-type ModelItem = ReturnType<ReturnType<typeof useModels>["list"]>[number];
+type ModelItem = ReturnType<typeof useModels>["list"][number];
 export const ModelProvidersSchema = Schema.Struct({
   collapsed: Persistence.record(Persistence.fallback(Schema.Boolean, () => false))
 });
@@ -39,13 +40,15 @@ export const SettingsModels: Component<{
   const [store] = persisted(Persist.serverGlobal(serverSdk.scope, "settings-v2.models.providers"), ModelProvidersSchema, {
     collapsed: {}
   });
-  const sections = new Map<string, HTMLElement>();
+  // Subscribed, because collapsing a provider writes through `mutate` and the groups must re-render.
+  const collapsed = useStore(store, state => state.collapsed);
+  const sections = useRef(new Map<string, HTMLElement>());
 
   // The page header is sticky and opaque, so group headers pinned at 0 would stay hidden behind it. They pin just
   // below its measured height instead of a fixed offset that drifts when the description wraps. CSS keeps `top` at
   // `auto` until this value lands (`onMount` runs before the first paint), so no band ever pins behind the header.
   const body = useRef<HTMLDivElement>(null);
-  const [stickyTop, setStickyTop] = useState<number>(undefined);
+  const [stickyTop, setStickyTop] = useState<number | undefined>(undefined);
   useEffect(() => {
     const header = body.current?.closest<HTMLElement>(".settings-panel")?.querySelector<HTMLElement>(".settings-tab-header");
     if (!header) return;
@@ -55,8 +58,9 @@ export const SettingsModels: Component<{
     observer.observe(header);
     return () => observer.disconnect();
   }, []);
+  // `useFilteredList` reloads whenever `items` changes identity, so the catalog array is handed over as-is.
   const list = useFilteredList<ModelItem>({
-    items: _filter => models.list,
+    items: models.list,
     key: x => `${x.provider.id}:${x.id}`,
     filterKeys: ["provider.name", "name", "id"],
     sortBy: (a, b) => a.name.localeCompare(b.name),
@@ -76,7 +80,7 @@ export const SettingsModels: Component<{
   });
   const managed = useMemo(() => consoleModelGroup(models.list), []);
   const searching = () => list.filter.length > 0;
-  const expanded = (key: string) => searching() || !store.collapsed[key];
+  const expanded = (key: string) => searching() || !collapsed[key];
   const setProviderVisibility = (providerID: string, visible: boolean) => models.list.filter(item => item.provider.id === providerID).forEach(item => models.setVisibility({
     providerID,
     modelID: item.id
@@ -95,6 +99,7 @@ export const SettingsModels: Component<{
           // the row's accessible name already comes from `aria-labelledby`.
           // The ellipsis lives on the title slot, not on this inline box: an inline element has no layout
           // box, so both clientWidth and scrollWidth read zero and no name would ever get a tooltip.
+          if (!element) return;
           requestAnimationFrame(() => {
             const target = element.parentElement ?? element;
             target.title = target.scrollWidth > target.clientWidth ? item.name : "";
@@ -119,15 +124,15 @@ export const SettingsModels: Component<{
       return;
     }
     if (!list.grouped.latest.some(group => group.category === provider)) return;
-    const section = sections.get(provider);
+    const section = sections.current.get(provider);
     if (!section?.isConnected) return;
 
     // Expand only the path to the target so the saved layout of other providers is kept.
     if (managed?.providers.some(item => item.id === provider)) mutate(store, d => {
-      d.collapsed = false;
+      d.collapsed[CONSOLE_GROUP_KEY] = false;
     });
     mutate(store, d => {
-      d.collapsed = false;
+      d.collapsed[provider] = false;
     });
     requestAnimationFrame(() => {
       const panel = section.closest<HTMLElement>(".settings-panel");
@@ -152,15 +157,17 @@ export const SettingsModels: Component<{
         <SettingsSearchField value={list.filter} active={props.active ?? true} onInput={list.onInput} placeholder={language.t("dialog.model.search.placeholder")} />
       </SettingsPageHeader>
 
-      <div ref={body} className="settings-tab-body settings-models" style={stickyTop === undefined ? undefined : {
-      "--settings-models-sticky-top": `${stickyTop}px`
-    }}>
+      <div ref={body} className="settings-tab-body settings-models" style={stickyTop === undefined ? undefined : ({
+        "--settings-models-sticky-top": `${stickyTop}px`
+      } as React.CSSProperties)}>
         {/* `list` reads a synchronous array, so its own loading flag never shows. Wait for both provider catalogs
             instead, or the first paint reports "No model results" while they are still syncing. A failed sync leaves
             both lists undefined for good, so the failure owns this branch and keeps the retry reachable. */}
         {providers.error() === undefined ? providers.ready() ? list.flat.length > 0 ? <ProviderModelSections groups={list.grouped.latest} managed={managed} expanded={expanded} disabled={searching()} onExpandedChange={(key, value) => mutate(store, d => {
-        d.collapsed = !value;
-      })} onSetVisibility={setProviderVisibility} ref={(providerID, element) => sections.set(providerID, element)} rows={items => <ModelRows items={items} />} /> : list.filter ? <div className="settings-tab-search-empty">
+        d.collapsed[key] = !value;
+      })} onSetVisibility={setProviderVisibility} ref={(providerID, element) => {
+        sections.current.set(providerID, element);
+      }} rows={items => <ModelRows items={items} />} /> : list.filter ? <div className="settings-tab-search-empty">
                 <SettingsSearchEmpty query={list.filter} />
               </div> : <div className="settings-models-status">{language.t("dialog.model.empty")}</div> : <div className="settings-models-status">
               <Loader className="size-4" />

@@ -7,8 +7,8 @@ const HOME_SESSION_HEADER_STICKY_TOP = 12;
 const HOME_SESSION_HEADER_TEXT_HEIGHT = 16;
 const HOME_SESSION_HEADER_FADE_DISTANCE = 16;
 export function createHomeScrollController(groups: Accessor<HomeSessionGroup[]>) {
-  const [thumbTrack, setThumbTrack] = useState<HTMLDivElement>(undefined);
-  const [hoverTarget, setHoverTarget] = useState<HTMLElement>(undefined);
+  const [thumbTrack, setThumbTrack] = useState<HTMLDivElement | undefined>(undefined);
+  const [hoverTarget, setHoverTarget] = useState<HTMLElement | undefined>(undefined);
   const [state, setState] = useStoreState({
     titleOpacity: {} as Partial<Record<HomeSessionGroup["id"], number>>
   });
@@ -93,10 +93,10 @@ export function createHomeScrollController(groups: Accessor<HomeSessionGroup[]>)
     viewport: {
       thumbTrack,
       hoverTarget,
-      setThumbTrack,
-      setHoverTarget,
-      setViewport: (element: HTMLDivElement) => {
-        viewport = element;
+      setThumbTrack: (element: HTMLDivElement | null) => setThumbTrack(element ?? undefined),
+      setHoverTarget: (element: HTMLElement | null) => setHoverTarget(element ?? undefined),
+      setViewport: (element: HTMLDivElement | null) => {
+        viewport = element ?? undefined;
         bindResizeObserver();
         queuePositionUpdate();
       },
@@ -104,13 +104,14 @@ export function createHomeScrollController(groups: Accessor<HomeSessionGroup[]>)
       containWheel
     },
     header: {
-      setContent: (element: HTMLDivElement) => {
-        content = element;
+      setContent: (element: HTMLDivElement | null) => {
+        content = element ?? undefined;
         bindResizeObserver();
         queuePositionUpdate();
       },
-      setHeader: (id: HomeSessionGroup["id"], element: HTMLDivElement) => {
-        headerRefs.set(id, element);
+      setHeader: (id: HomeSessionGroup["id"], element: HTMLDivElement | null) => {
+        if (element) headerRefs.set(id, element);
+        else headerRefs.delete(id);
         queuePositionUpdate();
       },
       titleOpacity: (id: HomeSessionGroup["id"]) => state.titleOpacity[id] ?? 1

@@ -1,12 +1,9 @@
 /** @jsxImportSource react */
-import type { SessionInfo } from "@aicraft/client/promise"
 import { queryOptions, skipToken } from "@tanstack/react-query"
 import type { ServerConnection } from "@/runtime/server/registry"
 import type { ServerCtx } from "@/runtime/server/runtime"
 import { loadHomeSessionIndex } from "./index"
 
-// Keep the immutable result opaque so the query cache does not deeply compare every session on mount.
-const selectSessions = (sessions: SessionInfo[]) => () => sessions
 export function homeSessionsQuery(conn: ServerConnection.Any | undefined, ctx: ServerCtx | undefined) {
   return queryOptions({
     queryKey: ["home-sessions", conn] as const,
@@ -19,6 +16,7 @@ export function homeSessionsQuery(conn: ServerConnection.Any | undefined, ctx: S
     gcTime: Infinity,
     refetchOnMount: true,
     refetchOnReconnect: true,
-    select: selectSessions,
+    // The index is one immutable snapshot: skip the deep compare the cache would otherwise run on every mount.
+    structuralSharing: false,
   })
 }

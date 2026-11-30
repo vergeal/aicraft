@@ -1,5 +1,4 @@
 /** @jsxImportSource react */
-import { useMemo } from "react"
 import { Accessor } from "@aicraft/ui/react"
 import type { SessionInfo } from "@aicraft/client/promise"
 import { useGlobal, useServerCtx, type ServerCtx } from "@/runtime/server/runtime"
@@ -20,32 +19,22 @@ export function useSessionTabAvatarState(
   const settings = useSettings()
   const connection = () =>
     global.servers.list().find((item) => ServerConnection.key(item) === server())
-  const serverCtx = useServerCtx(connection)
-  const needsAttention = useMemo(() => {
-    const ctx = serverCtx()
-    if (!ctx) return false
-    const project = projectSettingsKey(ctx.sdk.scope, ctx.data.session.get(sessionId())?.projectID)
-    const requests = sessionRequests(ctx, sessionId(), !!root?.(), settings.permissions.autoApproves(project))
-    return !!requests.permission || !!requests.form
-  }, [])
-  const unread = useMemo(
-    () => needsAttention || (serverCtx()?.notification.session.unread(sessionId(), snapshot?.()) ?? false),
-    [needsAttention],
-  )
-  const loading = useMemo(() => {
-    const data = serverCtx()?.data
-    if (!data) return false
-    if (needsAttention) return false
-    if (root?.())
-      return data.session
-        .list()
-        .some((session) => data.session.root(session.id) === sessionId() && sessionBusy(data, session.id))
-    return sessionBusy(data, sessionId())
-  }, [needsAttention])
+  const ctx = useServerCtx(connection)()
+  // Every value below reads the server's live session store, so it is derived on each render rather than memoized:
+  // a memo keyed on the props would freeze the row's unread and busy state at its first paint.
+  const attention = ctx
+    ? (() => {
+        const project = projectSettingsKey(ctx.sdk.scope, ctx.data.session.get(sessionId())?.projectID)
+        const requests = sessionRequests(ctx, sessionId(), !!root?.(), settings.permissions.autoApproves(project))
+        return !!requests.permission || !!requests.form
+      })()
+    : false
+  const unread = attention || (ctx?.notification.session.unread(sessionId(), snapshot?.()) ?? false)
+  const loading = !ctx || attention ? false : sessionLoading(ctx.data, sessionId(), !!root?.())
   return {
     unread,
     loading,
-    attention: needsAttention,
+    attention,
   }
 }
 
@@ -67,6 +56,15 @@ export function sessionRequests(ctx: ServerCtx, sessionId: string, root: boolean
   }
 }
 export type SessionRequests = ReturnType<typeof sessionRequests>
+
+/** A root session reads busy while any session in its family is, so one row's ring covers the whole tree. */
+function sessionLoading(data: ServerData, sessionId: string, root: boolean) {
+  if (root)
+    return data.session
+      .list()
+      .some((session) => data.session.root(session.id) === sessionId && sessionBusy(data, session.id))
+  return sessionBusy(data, sessionId)
+}
 
 // Like the TUI, work waiting in the inbox counts as busy; parked synthetic context does not.
 export function sessionBusy(data: ServerData, sessionId: string) {

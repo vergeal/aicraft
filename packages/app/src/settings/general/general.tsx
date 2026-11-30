@@ -325,8 +325,9 @@ export const SettingsGeneral: Component = () => {
     void update.catch(() => setPinchZoom(!checked))
   }
   const [spellcheck, setSpellcheck] = useState(true)
-  const [readSpellcheck] = useResource(desktop && "getSpellcheckEnabled" in platform ? true : undefined, () =>
-    platform.getSpellcheckEnabled?.().catch(() => true) ?? true,
+  const [readSpellcheck] = useResource(
+    desktop && "getSpellcheckEnabled" in platform ? true : undefined,
+    () => platform.getSpellcheckEnabled?.().catch(() => true) ?? Promise.resolve(true),
   )
   useEffect(() => {
     if (readSpellcheck.latest === undefined) return

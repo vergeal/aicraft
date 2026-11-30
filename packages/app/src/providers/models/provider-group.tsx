@@ -1,5 +1,4 @@
 /** @jsxImportSource react */
-import { createPortal } from "react-dom";
 import { clsx } from "clsx";
 import { Badge } from "@aicraft/ui/badge";
 import { Icon } from "@aicraft/ui/icon";
@@ -75,23 +74,14 @@ export function ProviderModelSections<T extends ModelItem>(props: {
     const managed = props.managed;
     const ids = new Set(managed?.providers.map(provider => provider.id));
     const nested = props.groups.filter(group => ids.has(group.category));
-    if (!managed || nested.length === 0) return props.groups.map(group => ({
-      group
-    }));
+    if (!managed || nested.length === 0) return props.groups.map(group => ({ group }));
     const first = props.groups.findIndex(group => ids.has(group.category));
     return props.groups.flatMap((group, index): Section[] => {
-      if (!ids.has(group.category)) return [{
-        group
-      }];
+      if (!ids.has(group.category)) return [{ group }];
       if (index !== first) return [];
-      return [{
-        managed: {
-          group: managed,
-          providers: nested
-        }
-      }];
+      return [{ managed: { group: managed, providers: nested } }];
     });
-  }, []);
+  }, [props.groups, props.managed]);
 
   // Only the keyless catalog is free; a Zen key or Console account keeps the provider's own name.
   const name = (group: ModelGroup<T>) => group.category === "opencode" && group.items.every(item => !item.cost?.input) ? language.t("provider.connect.aicraft.freeName") : group.items[0].provider.name;
@@ -129,17 +119,29 @@ export function ProviderModelSections<T extends ModelItem>(props: {
         {input.action}
       </h3>;
   }
-  return sections.map(section => section.managed ? <section className="settings-section" data-component="settings-models-console" data-expanded={props.expanded(CONSOLE_GROUP_KEY) ? "" : undefined}>
-        <Header id={CONSOLE_GROUP_KEY} icon={<AicraftLogo className="size-4 shrink-0" />} title={language.t("provider.connect.aicraft.name")} titleText={language.t("provider.connect.aicraft.name")} badge={section.managed.group.workspace} count={section.managed.providers.reduce((total, group) => total + group.items.length, 0)} />
+  const setProviderVisibility = props.onSetVisibility;
+  return sections.map(section => {
+    const managed = section.managed;
+    if (managed) return <section className="settings-section" data-component="settings-models-console" data-expanded={props.expanded(CONSOLE_GROUP_KEY) ? "" : undefined}>
+        <Header id={CONSOLE_GROUP_KEY} icon={<AicraftLogo className="size-4 shrink-0" />} title={language.t("provider.connect.aicraft.name")} titleText={language.t("provider.connect.aicraft.name")} badge={managed.group.workspace} count={managed.providers.reduce((total, group) => total + group.items.length, 0)} />
         {props.expanded(CONSOLE_GROUP_KEY) && <div className="provider-model-groups settings-models-console-groups">
-            {section.managed.providers.map(group => <ProviderModelGroup ref={element => props.ref?.(group.category, element)} provider={group.items[0].provider} name={consoleProviderName(section.managed.group, group.items[0].provider.name)} count={group.items.length} expanded={props.expanded(group.category)} disabled={props.disabled} onSetVisibility={props.onSetVisibility ? visible => props.onSetVisibility?.(group.category, visible) : undefined} onExpandedChange={value => props.onExpandedChange(group.category, value)}>
+            {managed.providers.map(group => <ProviderModelGroup ref={element => {
+          if (element) props.ref?.(group.category, element);
+        }} provider={group.items[0].provider} name={consoleProviderName(managed.group, group.items[0].provider.name)} count={group.items.length} expanded={props.expanded(group.category)} disabled={props.disabled} onSetVisibility={setProviderVisibility ? visible => setProviderVisibility(group.category, visible) : undefined} onExpandedChange={value => props.onExpandedChange(group.category, value)}>
                 {props.rows(group.items)}
               </ProviderModelGroup>)}
           </div>}
-      </section> : section.group && <section ref={element => props.ref?.(section.group.category, element)} className="settings-section" data-component="settings-models-provider" data-expanded={props.expanded(section.group.category) ? "" : undefined}>
-          <Header id={section.group.category} icon={<ProviderModelIcon provider={section.group.items[0].provider} className="shrink-0" />} title={name(section.group)} titleText={name(section.group)} count={section.group.items.length} action={props.action?.(section.group)} />
-          {props.expanded(section.group.category) && props.rows(section.group.items)}
-        </section>);
+      </section>;
+
+    const group = section.group;
+    if (!group) return null;
+    return <section ref={element => {
+      if (element) props.ref?.(group.category, element);
+    }} className="settings-section" data-component="settings-models-provider" data-expanded={props.expanded(group.category) ? "" : undefined}>
+          <Header id={group.category} icon={<ProviderModelIcon provider={group.items[0].provider} className="shrink-0" />} title={name(group)} titleText={name(group)} count={group.items.length} action={props.action?.(group)} />
+          {props.expanded(group.category) && props.rows(group.items)}
+        </section>;
+  });
 }
 export function ProviderModelGroup(props: {
   provider: ModelProvider;
@@ -154,6 +156,8 @@ export function ProviderModelGroup(props: {
   onExpandedChange: (expanded: boolean) => void;
 }) {
   const language = useLanguage();
+  // Radix's Content already portals, so the extra `createPortal` the Kobalte version needed is gone.
+  const setVisibility = props.onSetVisibility;
   return <section ref={props.ref} className="provider-model-group" data-component="provider-model-group" data-provider={props.provider.id} data-expanded={props.expanded ? "" : undefined}>
       <h3 className="provider-model-group-header">
         <button type="button" className="provider-model-group-trigger" aria-expanded={props.expanded} disabled={props.disabled} onClick={() => props.onExpandedChange(!props.expanded)}>
@@ -171,17 +175,17 @@ export function ProviderModelGroup(props: {
           })} />
           </span>
         </button>
-        {props.onSetVisibility && <div className="provider-model-group-actions">
+        {setVisibility && <div className="provider-model-group-actions">
             <Menu gutter={4} modal={false} placement="bottom-end">
               <Menu.Trigger as={IconButton} variant="ghost-muted" size="small" icon={<Icon name="outline-dots" />} disabled={props.disabled} aria-label={language.t("common.moreOptions")} />
-              {createPortal(<Menu.Content>
-                  <Menu.Item onSelect={() => props.onSetVisibility(true)}>
-                    {language.t("settings.models.enableAll")}
-                  </Menu.Item>
-                  <Menu.Item onSelect={() => props.onSetVisibility(false)}>
-                    {language.t("settings.models.disableAll")}
-                  </Menu.Item>
-                </Menu.Content>, document.body)}
+              <Menu.Content>
+                <Menu.Item onSelect={() => setVisibility(true)}>
+                  {language.t("settings.models.enableAll")}
+                </Menu.Item>
+                <Menu.Item onSelect={() => setVisibility(false)}>
+                  {language.t("settings.models.disableAll")}
+                </Menu.Item>
+              </Menu.Content>
             </Menu>
           </div>}
       </h3>

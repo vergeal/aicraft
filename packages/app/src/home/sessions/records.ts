@@ -16,17 +16,17 @@ export function homeSessionLocation(directory: string, branch?: string) {
 }
 
 export function buildHomeSessionRecords(input: {
-  sessions: () => SessionInfo[]
-  projectDirectories: () => string[] | undefined
-  projects: () => LocalProject[]
+  sessions: SessionInfo[]
+  projectDirectories: string[] | undefined
+  projects: LocalProject[]
   resolveProject?: (session: SessionInfo) => LocalProject | undefined
 }) {
-  const selected = input.projectDirectories()
+  const selected = input.projectDirectories
   const directories = selected ? new Set(selected.map(pathKey)) : undefined
 
   const sessions = directories
-    ? input.sessions().filter((session) => directories.has(pathKey(session.location.directory)))
-    : input.sessions()
+    ? input.sessions.filter((session) => directories.has(pathKey(session.location.directory)))
+    : input.sessions
 
   const sorted = [...new Map(sessions.map((session) => [session.id, session] as const)).values()].sort(
     compareSessionTime,
@@ -34,7 +34,7 @@ export function buildHomeSessionRecords(input: {
 
   return (directories ? promoteAwaitingReview(sorted, (session) => session) : sorted).map((session) => {
       const project = input.resolveProject?.(session) ??
-        homeProjectForSession(session, input.projects()) ?? {
+        homeProjectForSession(session, input.projects) ?? {
           id: session.projectID,
           worktree: session.location.directory,
         }

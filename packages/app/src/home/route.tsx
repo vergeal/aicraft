@@ -50,7 +50,7 @@ export function Home() {
             scroll={scroll}
             projectCount={projects.project.list.length}
             onAddProject={() => {
-              const key = sessions.session.server()
+              const key = sessions.session.server
               const server = projects.server.list().find((item) => ServerConnection.key(item) === key)
               if (server) projects.project.choose(server)
             }}

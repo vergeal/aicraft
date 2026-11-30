@@ -5,7 +5,7 @@ import { useLanguage } from "@/runtime/i18n/language";
 import { useServers } from "@/runtime/server/registry";
 import { displayName } from "@aicraft/ui/project-avatar";
 import { sessionLabel } from "@/session/title";
-import { useEffect, useMemo } from "react";
+import { useEffect, useRef } from "react";
 import type { HomeController } from "../model";
 import { homeSessionSearchKey, type HomeSessionRecord, type HomeSessionsController } from "./controller";
 import { looksLikeSessionID } from "@/session/search";
@@ -29,49 +29,52 @@ export function createHomeSessionSearchController(home: HomeController, sessions
     exact: undefined,
     lookingUp: false
   });
-  let lookup = 0;
-  let root: HTMLDivElement | undefined;
-  let input: HTMLInputElement | undefined;
-  let list: HTMLDivElement | undefined;
-  const query = useMemo(() => state.value.trim(), []);
-  const results = useMemo(() => {
+  // A lookup is dropped when its sequence number is no longer current, so the counter must survive renders.
+  const lookup = useRef(0);
+  const root = useRef<HTMLDivElement | null>(null);
+  const input = useRef<HTMLInputElement | null>(null);
+  const list = useRef<HTMLDivElement | null>(null);
+  // Each of these reads the component's own state or the live session list, so it is derived per render. Memoizing
+  // them on the wrong dependencies is what froze the query and the placeholder at their first value.
+  const query = state.value.trim();
+  const results = (() => {
     const value = query.toLowerCase();
     if (!value) return [];
-    const records = sessions.data.searchRecords.filter(record => `${sessionLabel(record.session)} ${record.projectName}`.toLowerCase().includes(value));
+    const records = sessions.data.searchRecords.filter(record =>
+      `${sessionLabel(record.session)} ${record.projectName}`.toLowerCase().includes(value),
+    );
     if (!state.exact || records.some(record => record.session.id === state.exact?.session.id)) return records;
     return [state.exact, ...records];
-  }, [query]);
-  const active = useMemo(() => {
-    const records = results;
-    if (records.some(record => homeSessionSearchKey(record) === state.highlighted)) return state.highlighted;
-    return records[0] ? homeSessionSearchKey(records[0]) : "";
-  }, [results]);
-  const open = useMemo(() => state.focused && query.length > 0, [query]);
-  const placeholder = useMemo(() => {
+  })();
+  const active = results.some(record => homeSessionSearchKey(record) === state.highlighted)
+    ? state.highlighted
+    : results[0]
+      ? homeSessionSearchKey(results[0])
+      : "";
+  const open = state.focused && query.length > 0;
+  const placeholder = (() => {
     const project = home.project.selected;
-    if (project) return language.t("home.sessions.search.placeholder.scoped", {
-      scope: displayName(project)
-    });
+    if (project) return language.t("home.sessions.search.placeholder.scoped", { scope: displayName(project) });
     if (home.server.list().length > 1) {
       const conn = home.server.focused;
-      if (conn) return language.t("home.sessions.search.placeholder.scoped", {
-        scope: servers.label(conn)
-      });
+      if (conn) return language.t("home.sessions.search.placeholder.scoped", { scope: servers.label(conn) });
     }
     return language.t("home.sessions.search.placeholder");
-  }, []);
+  })();
   useEffect(() => {
     const listen = (event: PointerEvent) => {
       if (!open) return;
       const target = event.target;
-      if (!(target instanceof Node) || root?.contains(target)) return;
+      if (!(target instanceof Node) || root.current?.contains(target)) return;
       close();
     };
     document.addEventListener("pointerdown", listen);
     return () => document.removeEventListener("pointerdown", listen);
   }, [open]);
   useEffect(() => {
-    return () => lookup++;
+    return () => {
+      lookup.current++;
+    };
   }, []);
   useEffect(() => {
     if (layout.home.searchFocus.take()) focus();
@@ -86,11 +89,11 @@ export function createHomeSessionSearchController(home: HomeController, sessions
     onSelect: focus
   }]);
   function focus() {
-    input?.focus();
+    input.current?.focus();
     setState("focused", true);
   }
   function close() {
-    lookup++;
+    lookup.current++;
     setState({
       value: "",
       focused: false,
@@ -99,7 +102,7 @@ export function createHomeSessionSearchController(home: HomeController, sessions
     });
   }
   function update(value: string) {
-    const current = ++lookup;
+    const current = ++lookup.current;
     const sessionID = value.trim();
     setState({
       value,
@@ -110,13 +113,13 @@ export function createHomeSessionSearchController(home: HomeController, sessions
     if (!looksLikeSessionID(sessionID)) return;
     setState("lookingUp", true);
     void sessions.session.lookup(sessionID).then(record => {
-      if (current !== lookup) return;
+      if (current !== lookup.current) return;
       setState({
         exact: record,
         lookingUp: false
       });
     }, () => {
-      if (current !== lookup) return;
+      if (current !== lookup.current) return;
       setState("lookingUp", false);
     });
   }
@@ -128,7 +131,7 @@ export function createHomeSessionSearchController(home: HomeController, sessions
   }
   return {
     query: {
-      value: () => state.value,
+      value: state.value,
       placeholder,
       open,
       focus,
@@ -136,12 +139,10 @@ export function createHomeSessionSearchController(home: HomeController, sessions
       close
     },
     result: {
-      loading: () => sessions.data.state.status === "loading" || state.lookingUp,
+      loading: sessions.data.state.status === "loading" || state.lookingUp,
       list: results,
       active,
-      noResultsLabel: () => language.t("home.sessions.search.noResults", {
-        query: query
-      }),
+      noResultsLabel: language.t("home.sessions.search.noResults", { query }),
       highlight: (record: HomeSessionRecord) => setState("highlighted", homeSessionSearchKey(record)),
       move: (delta: number) => {
         const records = results;
@@ -149,7 +150,7 @@ export function createHomeSessionSearchController(home: HomeController, sessions
         const index = records.findIndex(record => homeSessionSearchKey(record) === active);
         const next = ((index === -1 ? 0 : index) + delta + records.length) % records.length;
         setState("highlighted", homeSessionSearchKey(records[next]));
-        list?.querySelector<HTMLElement>(`[data-key="${state.highlighted}"]`)?.scrollIntoView({
+        list.current?.querySelector<HTMLElement>(`[data-key="${state.highlighted}"]`)?.scrollIntoView({
           block: "nearest"
         });
       },
@@ -160,9 +161,15 @@ export function createHomeSessionSearchController(home: HomeController, sessions
       }
     },
     element: {
-      setRoot: (element: HTMLDivElement) => root = element,
-      setInput: (element: HTMLInputElement) => input = element,
-      setList: (element: HTMLDivElement) => list = element
+      setRoot: (element: HTMLDivElement | null) => {
+        root.current = element;
+      },
+      setInput: (element: HTMLInputElement | null) => {
+        input.current = element;
+      },
+      setList: (element: HTMLDivElement | null) => {
+        list.current = element;
+      }
     }
   };
 }

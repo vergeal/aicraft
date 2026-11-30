@@ -9,7 +9,7 @@ import { Database } from "../database/database.js"
 import { KV } from "../kv.js"
 import { MemoryEmbedding } from "./embedding.js"
 import { migrateKv } from "./migrate.js"
-import { createSqlStore, absentIDs, insertTurnLog } from "./store.js"
+import { createSqlStore, absentIDs, insertTurnLog, topicsOf } from "./store.js"
 
 /**
  * The Effect service that wires the `@aicraft/memory` decision core to the host: the SQL store
@@ -32,6 +32,14 @@ export interface Interface {
    * `supersede` that pointed the id at a replacement retires it the same way the retrieval rules do.
    */
   readonly absent: (ids: readonly string[]) => Effect.Effect<ReadonlyArray<string>>
+  /**
+   * The exact surface forms that pull each of `ids` into a turn, keyed by id.
+   *
+   * This is what a settled memory is filed under. `topic` in the transcript has to be the word the user
+   * actually says — that is how a later turn finds the record by matching what was typed, and it is the same
+   * string the trigger channel already uses to retrieve it.
+   */
+  readonly topics: (ids: readonly string[]) => Effect.Effect<ReadonlyMap<string, ReadonlyArray<string>>>
   /** One `memory_log` row per real retrieval; never fails the caller. */
   readonly logTurn: (decision: TurnDecision, sessionID: string | undefined) => Effect.Effect<void>
 }
@@ -63,7 +71,7 @@ const layer = Layer.effect(
     // The kv import runs once per boot. Ids carry over, so a half-applied import finishes on the
     // next one; failures only warn because the old kernel's rows remain readable by the migrator
     // even while the tools already write to SQL.
-    yield* migrateKv(kv, store).pipe(
+    yield* migrateKv(kv, store, db).pipe(
       Effect.tap((result) => Effect.logInfo("memory kv import", { imported: result.imported, skipped: result.skipped })),
       Effect.catchCause((cause) => Effect.logWarning("memory kv import failed", { cause })),
     )
@@ -74,6 +82,7 @@ const layer = Layer.effect(
       settings,
       vectorChannel: embedding !== undefined,
       absent: (ids) => absentIDs(db, ids).pipe(Effect.orDie),
+      topics: (ids) => topicsOf(db, ids).pipe(Effect.orDie),
       logTurn: (decision, sessionID) =>
         Effect.tryPromise(() => insertTurnLog(db, decision, sessionID)).pipe(
           Effect.catch((cause) => Effect.logWarning("memory turn log failed", { cause })),

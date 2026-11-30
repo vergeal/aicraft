@@ -1,6 +1,6 @@
 export * as L6Settlement from "./l6-settlement.js"
 
-import { and, eq, gte } from "drizzle-orm"
+import { and, asc, eq } from "drizzle-orm"
 import { Effect } from "effect"
 import type { Message } from "@aicraft/ai/effect"
 import { UserMessage } from "@aicraft/ai/effect"
@@ -35,6 +35,14 @@ import type { SessionSchema } from "./schema.js"
 export interface Delivered {
   readonly name: string
   readonly text: string
+  /** The exact surface forms that pull it in, so a later turn can find it by what the user typed. */
+  readonly topic?: ReadonlyArray<string>
+}
+
+/** What an earlier row settled, read back from that row. */
+export interface SettledRow {
+  readonly hash: string
+  readonly topic?: ReadonlyArray<string>
 }
 
 export interface Settled {
@@ -46,103 +54,129 @@ export interface Settled {
   /** The entries this turn still had to state, for the panel's per-record view. */
   readonly items: ReadonlyArray<Delivered>
   /** The ids whose removal this row states, so the row can retire them when a later turn reads it back. */
-  readonly removed: ReadonlyArray<string>
+  readonly removed: ReadonlyArray<Delivered>
 }
 
 const encoder = new TextEncoder()
 
-/** FNV-1a over the delivered text: the same bytes must produce the same key. */
+/** FNV-1a over the body: the same bytes must produce the same key. */
 const hash = (text: string) => {
   let value = 0x811c9dc5
   for (const byte of encoder.encode(text)) value = Math.imul(value ^ byte, 0x01000193)
   return (value >>> 0).toString(16)
 }
 
-/** What a settled row carries, so a later turn can recognize it without re-reading the block. */
-export const marker = { kind: "memory", removed: "removed", updated: "updated" } as const
+/**
+ * How a row is recognized when it is read back, and the `op` it renders under.
+ *
+ * `update` is the value a revised memory is stated with; `delete` is also the tombstone a settled entry
+ * carries once removed, so reading a row back retires the id by the same rule that renders it.
+ */
+export const marker = { kind: "memory", updated: "update", removed: "delete" } as const
 
 /**
- * The transcript row for memories this turn settled.
+ * One settled block.
  *
- * The heading and the `[memory <id>]` tag are what tell the model that this is not something the user said.
- * A settled memory is a fact the session now holds, with the id that `memory_update` and `memory_forget` take,
- * and the connector word states why the row is here: first delivery, a body that changed, or one the user
- * removed. Without the id the model could not act on the memory by name later, and without the tag the lines
- * would read as user text — which is the failure that makes an injected fact get argued with.
+ * The wrapper appears once, not on every line: the block is appended to the tail of a user message, so it
+ * has to be distinguishable from what the user typed, but repeating a per-line prefix would cost that
+ * distinction on every memory instead of once per block. One memory per line keeps it scannable — the model
+ * reads `topic` to know it is the relevant record and `seq` to know which of several is newest.
  */
-export const render = (lines: ReadonlyArray<string>) => ["## Memory", ...lines].join("\n")
+export const render = (lines: ReadonlyArray<string>) =>
+  lines.length === 0 ? "" : ["<memory>", ...lines, "</memory>"].join("\n")
 
-const deliveredLine = (entry: Delivered) => `[memory ${entry.name}] ${entry.text}`
-const updatedLine = (entry: Delivered) => `[memory ${entry.name} ${marker.updated}] ${entry.text}`
-const removedLine = (name: string) =>
-  `[memory ${name} ${marker.removed}] No longer available. The user deleted this memory; do not rely on it.`
+/** A body with its line breaks folded, so one memory stays one line and the structure cannot be broken. */
+const oneLine = (text: string) => text.replaceAll(/\s*\n\s*/g, " ").trim()
+
+const topicAttr = (topic: ReadonlyArray<string> | undefined) =>
+  topic === undefined || topic.length === 0 ? "" : ` topic="${topic.join(",")}"`
+
+const memLine = (entry: Delivered, seq: number, op?: string) =>
+  `<mem id="${entry.name}"${topicAttr(entry.topic)} seq="${seq}"${op === undefined ? "" : ` op="${op}"`}>${oneLine(entry.text)}</mem>`
+
+/** A removal states itself: the record is gone, so there is no body to carry and the tag closes empty. */
+const tombstone = (entry: Delivered, seq: number) =>
+  `<mem id="${entry.name}"${topicAttr(entry.topic)} seq="${seq}" op="${marker.removed}"/>`
 
 /**
  * Works out what this turn has to add to the conversation.
  *
- * `known` is what earlier turns settled into this epoch's transcript, keyed by memory id. One thing can
- * differ per id — the body — and everything else is either new or already known.
+ * `known` is what earlier turns settled, keyed by memory id. One thing can differ per id — the body — and
+ * everything else is either new or already known. `seq` orders the rows written in this Session: a memory
+ * stated more than once is resolved by the highest `seq`, so the newest statement wins regardless of where in
+ * the transcript it sits.
  */
 export const settle = (input: {
-  readonly known: ReadonlyMap<string, string>
+  readonly known: ReadonlyMap<string, SettledRow>
   readonly delivered: ReadonlyArray<Delivered>
   readonly absent: ReadonlyArray<string>
+  readonly seq: number
 }): Settled => {
   const fresh = input.delivered.filter((entry) => !input.known.has(entry.name))
   const changed = input.delivered.filter((entry) => {
     const before = input.known.get(entry.name)
-    return before !== undefined && before !== hash(entry.text)
+    return before !== undefined && before.hash !== hash(entry.text)
   })
   // Only ids this conversation settled can be reported as removed; one that was never delivered was never
-  // the model's to lose, and stating it would invent a fact about a memory it never saw.
-  const removed = input.absent.filter((id) => input.known.has(id))
-  if (fresh.length === 0 && changed.length === 0 && removed.length === 0) return { items: [], removed: [] }
+  // the model's to lose, and stating it would invent a fact about a memory it never saw. The topic comes from
+  // the settled row, because by the time a memory is deleted its triggers are gone too.
+  const removed = input.absent.flatMap((id) => {
+    const before = input.known.get(id)
+    return before === undefined ? [] : [{ name: id, text: "", topic: before.topic }]
+  })
+  if (fresh.length === 0 && changed.length === 0 && removed.length === 0)
+    return { items: [], removed: [] }
   return {
-    append: render([...fresh.map(deliveredLine), ...changed.map(updatedLine), ...removed.map(removedLine)]),
+    append: render([
+      ...fresh.map((entry) => memLine(entry, input.seq)),
+      ...changed.map((entry) => memLine(entry, input.seq, marker.updated)),
+      ...removed.map((entry) => tombstone(entry, input.seq)),
+    ]),
     items: [...fresh, ...changed],
     removed,
   }
 }
 
 /**
- * What this epoch's transcript already settled: `memory_id -> text hash`, read back from the rows themselves.
+ * Reads back this Session's settled memory rows.
  *
- * `epochStart` is the sequence the current epoch begins at. A compaction advances it, which is exactly the
- * point where the rows that carried the memories stop being readable line by line, so starting there needs no
- * separate invalidation: the same cutoff that hides the transcript hides the settled state with it.
+ * `rows` is every row this file wrote, oldest first, so `nextSeq` counts them: a Session's order is stable
+ * across compactions because the counting never resets, which a per-epoch count would. `known` keeps only the
+ * rows from `epochStart` on — a compaction advances the epoch at exactly the point where those rows stop being
+ * readable line by line, so the same cutoff that hides the transcript hides the settled state with it, and no
+ * separate invalidation is needed.
  */
 export const known = (input: {
   readonly db: Database.Interface["db"]
   readonly sessionID: SessionSchema.ID
   readonly epochStart: number
-}): Effect.Effect<ReadonlyMap<string, string>> =>
+}): Effect.Effect<{ known: ReadonlyMap<string, SettledRow>; nextSeq: number }> =>
   input.db
-    .select({ data: SessionMessageTable.data })
+    .select({ seq: SessionMessageTable.seq, data: SessionMessageTable.data })
     .from(SessionMessageTable)
-    .where(
-      and(
-        eq(SessionMessageTable.session_id, input.sessionID),
-        eq(SessionMessageTable.type, "synthetic"),
-        gte(SessionMessageTable.seq, input.epochStart),
-      ),
-    )
+    .where(and(eq(SessionMessageTable.session_id, input.sessionID), eq(SessionMessageTable.type, "synthetic")))
+    .orderBy(asc(SessionMessageTable.seq))
     .all()
     .pipe(
       Effect.orDie,
       Effect.map((rows) => {
-        const settled = new Map<string, string>()
+        const known = new Map<string, SettledRow>()
+        let count = 0
         for (const row of rows) {
           const metadata = (row.data as { metadata?: { memories?: unknown } }).metadata
           const memories = metadata?.memories
           if (!Array.isArray(memories)) continue
-          for (const entry of memories as ReadonlyArray<{ id?: unknown; hash?: unknown }>) {
+          count += 1
+          if (row.seq < input.epochStart) continue
+          for (const entry of memories as ReadonlyArray<{ id?: unknown; hash?: unknown; topic?: unknown }>) {
             if (typeof entry?.id !== "string" || typeof entry.hash !== "string") continue
-            // A removal tombstone retires the id: later turns must settle it again if it comes back.
-            if (entry.hash === marker.removed) settled.delete(entry.id)
-            else settled.set(entry.id, entry.hash)
+            const topic = Array.isArray(entry.topic) ? entry.topic.filter((item) => typeof item === "string") : undefined
+            // A tombstone retires the id: later turns must settle it again if it comes back.
+            if (entry.hash === marker.removed) known.delete(entry.id)
+            else known.set(entry.id, { hash: entry.hash, topic })
           }
         }
-        return settled
+        return { known, nextSeq: count + 1 }
       }),
     )
 
@@ -152,11 +186,11 @@ export const known = (input: {
  */
 export const record = (input: {
   readonly settled: ReadonlyArray<Delivered>
-  readonly removed: ReadonlyArray<string>
+  readonly removed: ReadonlyArray<Delivered>
 }) => ({
   memories: [
-    ...input.settled.map((entry) => ({ id: entry.name, hash: hash(entry.text) })),
-    ...input.removed.map((id) => ({ id, hash: marker.removed })),
+    ...input.settled.map((entry) => ({ id: entry.name, hash: hash(entry.text), topic: entry.topic })),
+    ...input.removed.map((entry) => ({ id: entry.name, hash: marker.removed, topic: entry.topic })),
   ],
 })
 

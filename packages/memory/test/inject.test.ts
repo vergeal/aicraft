@@ -61,7 +61,9 @@ describe("renderBlock", () => {
   })
 
   test("short protocol stays a compact fixed section", () => {
-    expect(MemoryInject.PROTOCOL_SHORT.length).toBeLessThan(450)
-    expect(MemoryInject.PROTOCOL_SHORT).toContain("Memory protocol")
+    expect(MemoryInject.PROTOCOL_SHORT.length).toBeLessThan(620)
+    // The policy is one fixed block: a save rule and the three steps that read a settled memory back.
+    expect(MemoryInject.PROTOCOL_SHORT).toContain("<memory-policy>")
+    expect(MemoryInject.PROTOCOL_SHORT).toContain("highest seq")
   })
 })

@@ -350,14 +350,22 @@ const layer = Layer.effect(
         const epochStart = (yield* InstructionState.epochOf(db, sessionID)) ?? 0
         const memory = (prepared.injected ?? []).filter((entry) => entry.layer === "L6" && entry.key === "memory")
         const settled = yield* Effect.gen(function* () {
-          const known = yield* L6Settlement.known({ db, sessionID, epochStart })
-          const absent = known.size === 0 ? [] : yield* memoryService.absent([...known.keys()])
+          const state = yield* L6Settlement.known({ db, sessionID, epochStart })
+          const delivered = memory.flatMap((entry) =>
+            (entry.items ?? []).map((item) => ({ name: item.name, text: item.text })),
+          )
+          // `topic` is what a later turn matches what the user typed against, so it comes from the trigger
+          // table — the same exact surface forms the retrieval channel already keys on — rather than from the
+          // memory's tags, which describe the subject instead of naming it.
+          const topics = yield* memoryService.topics([
+            ...new Set([...delivered.map((item) => item.name), ...state.known.keys()]),
+          ])
+          const withTopic = delivered.map((item) => ({ ...item, topic: topics.get(item.name) }))
           return L6Settlement.settle({
-            known,
-            absent,
-            delivered: memory.flatMap((entry) =>
-              (entry.items ?? []).map((item) => ({ name: item.name, text: item.text })),
-            ),
+            known: state.known,
+            seq: state.nextSeq,
+            absent: state.known.size === 0 ? [] : yield* memoryService.absent([...state.known.keys()]),
+            delivered: withTopic,
           })
         })
         const messages = L6Settlement.rewrite({

@@ -9,8 +9,8 @@ import { L6Settlement } from "@aicraft/core/session/l6-settlement"
 import { Project } from "@aicraft/core/project"
 import { ProjectTable } from "@aicraft/core/project/sql"
 import { AbsolutePath } from "@aicraft/core/schema"
-import { SessionMessage } from "@aicraft/core/session/message"
 import { SessionSchema } from "@aicraft/core/session/schema"
+import { SessionMessage } from "@aicraft/core/session/message"
 import { SessionMessageTable } from "@aicraft/core/session/sql"
 import { SessionTable } from "@aicraft/core/session/sql"
 import { testEffect } from "./lib/effect"
@@ -42,17 +42,17 @@ const setup = (sessionID: SessionSchema.ID) =>
   })
 
 const BLOCK = "## Relevant memory (retrieved for this turn)\n- 用户说 pp 表示提交并推送"
-const record = { name: "mem_1", text: "用户说 pp 表示提交并推送" }
+const record = { name: "mem_ec4aec2f", text: "用户说 pp 表示提交并推送", topic: ["pp"] }
 
 /** Writes the row settlement would append, so a later turn reads it back out of the transcript. */
 const settleInto = (input: {
   db: Database.Interface["db"]
   sessionID: SessionSchema.ID
   seq: number
-  settled: ReadonlyArray<{ name: string; text: string }>
-  removed: ReadonlyArray<string>
+  text: string
+  settled: ReadonlyArray<{ name: string; text: string; topic?: ReadonlyArray<string> }>
+  removed: ReadonlyArray<{ name: string; text: string; topic?: ReadonlyArray<string> }>
 }) => {
-  const text = L6Settlement.render(input.settled.map((entry) => `[memory ${entry.name}] ${entry.text}`))
   const id = SessionMessage.ID.make(`msg_memory_${input.seq}`)
   return input.db
     .insert(SessionMessageTable)
@@ -66,7 +66,7 @@ const settleInto = (input: {
         time_updated: input.seq,
         data: {
           time: { created: input.seq },
-          text,
+          text: input.text,
           description: L6Settlement.marker.kind,
           metadata: L6Settlement.record({ settled: input.settled, removed: input.removed }),
         },
@@ -77,69 +77,79 @@ const settleInto = (input: {
 }
 
 describe("L6Settlement", () => {
-  it.effect("folds a memory into the transcript the first time and nothing the second", () =>
+  it.effect("folds a memory into the transcript once, in the structured form the policy reads", () =>
     Effect.gen(function* () {
       const sessionID = SessionSchema.ID.make("ses_l6_fold")
       const db = yield* setup(sessionID)
 
-      const first = L6Settlement.settle({ known: new Map(), absent: [], delivered: [record] })
-      expect(first.append).toBe(L6Settlement.render([`[memory mem_1] ${record.text}`]))
-      expect(first.items).toEqual([record])
-
-      yield* settleInto({ db, sessionID, seq: 1, settled: first.items, removed: [] })
+      const first = L6Settlement.settle({ known: new Map(), absent: [], delivered: [record], seq: 1 })
+      expect(first.append).toBe(
+        '<memory>\n<mem id="mem_ec4aec2f" topic="pp" seq="1">用户说 pp 表示提交并推送</mem>\n</memory>',
+      )
+      yield* settleInto({ db, sessionID, seq: 2, text: first.append!, settled: first.items, removed: [] })
 
       // The transcript now carries it, so a second retrieval has nothing to add.
-      const second = L6Settlement.settle({
-        known: yield* L6Settlement.known({ db, sessionID, epochStart: 0 }),
-        absent: [],
-        delivered: [record],
-      })
+      const state = yield* L6Settlement.known({ db, sessionID, epochStart: 0 })
+      const second = L6Settlement.settle({ known: state.known, absent: [], delivered: [record], seq: state.nextSeq })
       expect(second.append).toBeUndefined()
-      expect(second.items).toEqual([])
+      // The count never resets, so the next statement is ordered after this one.
+      expect(state.nextSeq).toBe(2)
     }),
   )
 
-  it.effect("states an edited memory once, marked as an update", () =>
+  it.effect("states an edited memory under op=update, keeping the id and topic", () =>
     Effect.gen(function* () {
       const sessionID = SessionSchema.ID.make("ses_l6_edit")
       const db = yield* setup(sessionID)
-      const first = L6Settlement.settle({ known: new Map(), absent: [], delivered: [record] })
-      yield* settleInto({ db, sessionID, seq: 1, settled: first.items, removed: [] })
+      const first = L6Settlement.settle({ known: new Map(), absent: [], delivered: [record], seq: 1 })
+      yield* settleInto({ db, sessionID, seq: 2, text: first.append!, settled: first.items, removed: [] })
 
-      const edited = { name: "mem_1", text: "用户说 pp 表示提交并推送，且只提交自己的改动" }
-      const next = L6Settlement.settle({
-        known: yield* L6Settlement.known({ db, sessionID, epochStart: 0 }),
-        absent: [],
-        delivered: [edited],
-      })
+      const edited = { name: "mem_ec4aec2f", text: "用户说 pp 表示提交并推送，且只提自己的改动", topic: ["pp"] }
+      const state = yield* L6Settlement.known({ db, sessionID, epochStart: 0 })
+      const next = L6Settlement.settle({ known: state.known, absent: [], delivered: [edited], seq: state.nextSeq })
 
-      expect(next.append).toContain(`[memory mem_1 ${L6Settlement.marker.updated}]`)
-      expect(next.append).toContain(edited.text)
+      expect(next.append).toBe(
+        '<memory>\n<mem id="mem_ec4aec2f" topic="pp" seq="2" op="update">用户说 pp 表示提交并推送，且只提自己的改动</mem>\n</memory>',
+      )
       expect(next.items).toEqual([edited])
     }),
   )
 
-  it.effect("states a removal once, only for a memory this conversation settled", () =>
+  it.effect("states a removal as a self-closing row, once, and only for a settled memory", () =>
     Effect.gen(function* () {
       const sessionID = SessionSchema.ID.make("ses_l6_removed")
       const db = yield* setup(sessionID)
-      const first = L6Settlement.settle({ known: new Map(), absent: [], delivered: [record] })
-      yield* settleInto({ db, sessionID, seq: 1, settled: first.items, removed: [] })
-      const known = yield* L6Settlement.known({ db, sessionID, epochStart: 0 })
+      const first = L6Settlement.settle({ known: new Map(), absent: [], delivered: [record], seq: 1 })
+      yield* settleInto({ db, sessionID, seq: 2, text: first.append!, settled: first.items, removed: [] })
+      const state = yield* L6Settlement.known({ db, sessionID, epochStart: 0 })
 
-      const next = L6Settlement.settle({ known, absent: ["mem_1", "mem_never_delivered"], delivered: [] })
-      expect(next.append).toContain(`[memory mem_1 ${L6Settlement.marker.removed}]`)
-      expect(next.removed).toEqual(["mem_1"])
-      expect(JSON.stringify(next)).not.toContain("mem_never_delivered")
+      const next = L6Settlement.settle({
+        known: state.known,
+        absent: ["mem_ec4aec2f", "mem_never_sent"],
+        delivered: [],
+        seq: state.nextSeq,
+      })
+      expect(next.append).toBe('<memory>\n<mem id="mem_ec4aec2f" topic="pp" seq="2" op="delete"/>\n</memory>')
+      expect(next.removed.map((entry) => entry.name)).toEqual(["mem_ec4aec2f"])
 
       // Written down, it stops repeating: the tombstone retires the id.
-      yield* settleInto({ db, sessionID, seq: 2, settled: [], removed: next.removed })
-      const after = L6Settlement.settle({
-        known: yield* L6Settlement.known({ db, sessionID, epochStart: 0 }),
-        absent: ["mem_1"],
-        delivered: [],
-      })
-      expect(after.append).toBeUndefined()
+      yield* settleInto({ db, sessionID, seq: 3, text: next.append!, settled: [], removed: next.removed })
+      const after = yield* L6Settlement.known({ db, sessionID, epochStart: 0 })
+      expect(after.known.has("mem_ec4aec2f")).toBe(false)
+      expect(
+        L6Settlement.settle({ known: after.known, absent: ["mem_ec4aec2f"], delivered: [], seq: after.nextSeq }).append,
+      ).toBeUndefined()
+    }),
+  )
+
+  it.effect("keeps one memory on one line so the structure cannot be broken by its body", () =>
+    Effect.gen(function* () {
+      const multiline = { name: "mem_23007a67", text: "第一行\n第二行\n\n  第三行", topic: ["pp", "push"] }
+      const settled = L6Settlement.settle({ known: new Map(), absent: [], delivered: [multiline], seq: 1 })
+      expect(settled.append).toBe(
+        '<memory>\n<mem id="mem_23007a67" topic="pp,push" seq="1">第一行 第二行 第三行</mem>\n</memory>',
+      )
+      expect(settled.append!.split("\n")).toHaveLength(3)
     }),
   )
 
@@ -147,16 +157,23 @@ describe("L6Settlement", () => {
     Effect.gen(function* () {
       const sessionID = SessionSchema.ID.make("ses_l6_epoch")
       const db = yield* setup(sessionID)
-      const first = L6Settlement.settle({ known: new Map(), absent: [], delivered: [record] })
-      yield* settleInto({ db, sessionID, seq: 1, settled: first.items, removed: [] })
+      const first = L6Settlement.settle({ known: new Map(), absent: [], delivered: [record], seq: 1 })
+      yield* settleInto({ db, sessionID, seq: 2, text: first.append!, settled: first.items, removed: [] })
 
-      // A compaction folded the row that carried it into a summary, so the new epoch starts past it.
+      // A compaction folded the row into a summary, so the new epoch starts past it — but the count does not
+      // rewind, because `seq` orders every statement this Session ever made, not just this epoch's.
+      const state = yield* L6Settlement.known({ db, sessionID, epochStart: 3 })
+      expect(state.known.size).toBe(0)
+      expect(state.nextSeq).toBe(2)
       const compacted = L6Settlement.settle({
-        known: yield* L6Settlement.known({ db, sessionID, epochStart: 2 }),
+        known: state.known,
         absent: [],
         delivered: [record],
+        seq: state.nextSeq,
       })
-      expect(compacted.append).toBe(L6Settlement.render([`[memory mem_1] ${record.text}`]))
+      expect(compacted.append).toBe(
+        '<memory>\n<mem id="mem_ec4aec2f" topic="pp" seq="2">用户说 pp 表示提交并推送</mem>\n</memory>',
+      )
     }),
   )
 
@@ -169,14 +186,15 @@ describe("L6Settlement", () => {
           content: [Message.text("pp 是什么意思"), Message.text(block)],
         }),
       ]
+
       // L6 is a live injection channel: the step that first learns a memory is the step that has to read it.
-      const first = L6Settlement.settle({ known: new Map(), absent: [], delivered: [record] })
+      const first = L6Settlement.settle({ known: new Map(), absent: [], delivered: [record], seq: 1 })
       const kept = L6Settlement.rewrite({
         messages: plain(BLOCK),
         blocked: new Set([BLOCK]),
         replacement: first.append ?? "",
       })
-      expect(JSON.stringify(kept)).toContain(`[memory mem_1] ${record.text}`)
+      expect(JSON.stringify(kept)).toContain('<mem id=\\"mem_ec4aec2f\\"')
       expect(JSON.stringify(kept)).not.toContain("Relevant memory")
 
       // Once the transcript carries it, the request keeps only what the user typed.

@@ -76,6 +76,7 @@ import m73 from "./migration/20261127124727_chubby_nightshade.js"
 import m74 from "./migration/20261128120320_context_snapshot_baseline.js"
 import m75 from "./migration/20261128150251_lumpy_magik.js"
 import m76 from "./migration/20261128194412_spicy_the_enforcers.js"
+import m77 from "./migration/20261130120000_short_memory_ids.js"
 
 export const migrations = [
   m00,
@@ -155,4 +156,5 @@ export const migrations = [
   m74,
   m75,
   m76,
+  m77,
 ] satisfies DatabaseMigration.Migration[]

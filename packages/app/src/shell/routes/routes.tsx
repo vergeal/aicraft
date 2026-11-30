@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { Route, Routes, useParams } from "react-router"
-import { Suspense, lazy, useMemo } from "react"
+import { Suspense, lazy } from "react"
 import { ParentProps } from "@aicraft/ui/react"
 import { Home } from "@/home/route"
 import { ServerProvider } from "@/runtime/server/current"
@@ -80,13 +80,11 @@ function TargetServerRoute(props: ParentProps) {
   }>()
   const global = useGlobal()
 
-  // The registry merges stored and provided connections into fresh objects whenever any of its inputs are written,
-  // including writes that leave this server's connection unchanged (a session switch touches the store). The keyed
-  // Show below remounts the whole routed subtree on an identity change, which would throw away the cached timelines,
-  // so the memo only moves on a content change.
-  const connection = useMemo(
-    () => global.servers.list().find((item) => ServerConnection.key(item) === routeServerKey(params.serverKey)),
-    [],
+  // Read the entry during render: freezing it on the first render kept a session on the server it was first opened
+  // against. A fresh identity from the registry only re-renders the provider below; the context key is unchanged, so
+  // the cached timelines survive.
+  const connection = global.servers.list().find(
+    (item) => ServerConnection.key(item) === routeServerKey(params.serverKey),
   )
   return (
     connection && (

@@ -89,7 +89,7 @@ export function DirectoryPickerDialog(props: DirectoryPickerDialogProps) {
   // Read every render: the home directory and the project list are fetched after the first render, and freezing
   // them left the picker without `~`, without recent projects, and with a selection it could not resolve.
   const home = sync.data.path.home || inferHomeDirectory(props.location?.directory ?? "");
-  const subtitle = useMemo(() => servers.local(props.server) ? undefined : serverName(props.server), []);
+  const subtitle = servers.local(props.server) ? undefined : serverName(props.server);
   // Memoized on the two sources it reads so its identity only changes when the directory does; effects and the
   // directory search key on it.
   const location = useMemo(() => {

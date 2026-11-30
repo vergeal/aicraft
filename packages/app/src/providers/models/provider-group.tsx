@@ -97,14 +97,14 @@ export function ProviderModelSections<T extends ModelItem>(props: {
   const name = (group: ModelGroup<T>) => group.category === "opencode" && group.items.every(item => !item.cost?.input) ? language.t("provider.connect.aicraft.freeName") : group.items[0].provider.name;
   function Header(input: {
     id: string;
-    icon: JSX.Element;
-    title: JSX.Element;
+    icon: ReactNode;
+    title: ReactNode;
     /** The title's plain text, for the native tooltip a truncated title needs. */
     titleText: string;
     badge?: string;
     /** Omitted where the caller shows no model count, such as the connect dialog's provider list. */
     count?: number;
-    action?: JSX.Element;
+    action?: ReactNode;
   }) {
     return <h3 className={clsx("settings-models-group-header", {
       "justify-between": !!input.action

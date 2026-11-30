@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
-import { JSX, useMemo } from "react"
+import { JSX, useMemo, ReactNode } from "react"
 import { SessionElicitationDock } from "@/session/requests/session-elicitation-dock"
 import { SessionPermissionDock } from "@/session/requests/session-permission-dock"
 import { SessionQuestionDock } from "@/session/requests/session-question-dock"
@@ -27,9 +27,9 @@ export type SessionComposerRegionViewController = Pick<
 }
 export function SessionComposerRegion(props: {
   controller: SessionComposerRegionViewController
-  above?: JSX.Element
-  composer: JSX.Element
-  subagent: JSX.Element
+  above?: ReactNode
+  composer: ReactNode
+  subagent: ReactNode
 }) {
   const controller = props.controller
   const settings = useSettings()

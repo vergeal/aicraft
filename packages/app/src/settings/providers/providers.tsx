@@ -17,7 +17,7 @@ import { useProviders } from "@/providers/catalog/providers";
 import { isPopularProvider, providerRank } from "@/providers/catalog/order";
 import { consoleProviderGroup } from "@/providers/catalog/console";
 import { useIntegrations } from "@/providers/catalog/integrations";
-import { JSX, useEffect, useMemo, useState } from "react";
+import { JSX, useEffect, useMemo, useState, ReactNode } from "react";
 import { Component } from "@aicraft/ui/react";
 import { createStore } from "@aicraft/ui/state";
 import { useLanguage } from "@/runtime/i18n/language";
@@ -77,7 +77,7 @@ const PROVIDER_NOTES = [{
 export const SettingsProviders: Component<{
   directory: string | undefined;
   onSelectProvider?: (providerID: string) => void;
-  headerAction?: JSX.Element;
+  headerAction?: ReactNode;
 }> = props => {
   const dialog = useDialog();
   const language = useLanguage();

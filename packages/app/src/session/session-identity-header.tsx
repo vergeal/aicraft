@@ -10,7 +10,7 @@ import { Tooltip } from "@aicraft/ui/tooltip";
 import { displayName } from "@aicraft/ui/project-avatar";
 import { ProjectFolder } from "@aicraft/ui/project-folder";
 import { useNavigate } from "react-router";
-import { ComponentProps, JSX, createContext, useContext, useMemo } from "react";
+import { ComponentProps, JSX, createContext, useContext, useMemo, ReactNode } from "react";
 import { ParentProps } from "@aicraft/ui/react";
 
 import { PluginSlot } from "@/runtime/plugin/render";
@@ -55,7 +55,7 @@ export function SessionTitleHeader(props: ParentProps) {
 }
 export function SessionHeaderLayout(props: ParentProps<{
   title: string | undefined;
-  location: JSX.Element;
+  location: ReactNode;
   /** Receives the fit: `compact` while the title needs the room the actions' details take. */
   actions?: (fit: {
     readonly compact: boolean;

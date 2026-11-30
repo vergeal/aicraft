@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { JSX, useContext } from "react"
+import { JSX, useContext, ReactNode } from "react"
 import { ParentProps } from "@aicraft/ui/react"
 import { createSimpleContext } from "@aicraft/ui/context"
 import { ServerConnection } from "./registry"
@@ -33,7 +33,7 @@ export const useServerOptional = () => useContext(context.context)
 export function ServerProvider(
   props: ParentProps<{
     conn: ServerConnection.Any
-    signedOut?: JSX.Element
+    signedOut?: ReactNode
   }>,
 ) {
   const global = useGlobal()

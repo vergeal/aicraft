@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { JSX, useEffect, useState } from "react";
+import { JSX, useEffect, useState, ReactNode } from "react";
 import { Option, Schema, SchemaGetter } from "effect";
 import { createSimpleContext } from "@aicraft/ui/context";
 import { I18nProvider, type UiI18n, pluralCategory, resolveTemplate, type UiI18nPluralLookupKey, type UiI18nPluralKey, type UiPluralCategory } from "@aicraft/ui/context/i18n";
@@ -249,7 +249,7 @@ export const {
       return subagents ?? shells ?? "";
     };
     const tDynamic = <Key extends Extract<keyof Dictionary, string>,>(key: TranslationKey<Key>, source: string, params?: Record<string, string | number | boolean>) => intl.toLowerCase().split("-")[0] === "en" ? resolveTemplate(source, params) : t(key, params);
-    const rich = <Key extends Extract<keyof Dictionary, string>,>(key: TranslationKey<Key>, params: Record<string, JSX.Element>) => {
+    const rich = <Key extends Extract<keyof Dictionary, string>,>(key: TranslationKey<Key>, params: Record<string, ReactNode>) => {
       // SAFETY: every dictionary value is a string (`language.test.ts`).
       const current = (loading ? base : dictionary) as Record<string, string>;
       return richTemplateParts(current[key] ?? key, params);
@@ -270,7 +270,7 @@ export const {
         }))
       });
     };
-    const list = (items: readonly JSX.Element[]) => localizedListParts(intl, items);
+    const list = (items: readonly ReactNode[]) => localizedListParts(intl, items);
     const label = (value: Locale) => DESKTOP_NATIVE_LABELS[value];
     useEffect(() => {
       // oxlint-disable-next-line anti-slop/no-runtime-typeof -- probing for a browser global
@@ -312,7 +312,7 @@ export const {
   }
 });
 export function UiI18nBridge(props: {
-  children?: JSX.Element;
+  children?: ReactNode;
 }) {
   const language = useLanguage();
   // The UI package's i18n contract takes accessors, so the bridge hands it reads of

@@ -21,7 +21,7 @@ function pathOf(dialog: DialogState) {
 function DialogShell(props: {
   title: string;
   children: ReactNode;
-  footer: JSX.Element;
+  footer: ReactNode;
 }) {
   const ws = useWorkspace();
   const language = useLanguage();

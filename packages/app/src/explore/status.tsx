@@ -1,12 +1,12 @@
 /** @jsxImportSource react */
 import { Icon, type IconProps } from "@aicraft/ui/icon"
-import { JSX } from "react"
+import { JSX, ReactNode } from "react"
 /** A quiet empty or error state shared by the catalog pages. */
 export function ExploreStatus(props: {
   icon: IconProps["name"]
   title: string
   description: string
-  action?: JSX.Element
+  action?: ReactNode
 }) {
   return (
     <div className="explore-status">

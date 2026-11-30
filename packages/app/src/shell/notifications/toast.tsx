@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { Icon, type IconProps } from "@aicraft/ui/icon"
 import { Toast, showToast, type ToastOptions } from "@aicraft/ui/toast"
-import { JSX, useEffect } from "react"
+import { JSX, useEffect, ReactNode } from "react"
 import { Predicate } from "effect"
 import { useLanguage } from "@/runtime/i18n/language"
 import { acknowledgeLocalStorageNotice, localStorageNoticePending } from "@/runtime/persistence/storage"
@@ -47,5 +47,5 @@ function resolveIcon(icon: AppToastIcon | undefined, variant: ToastOptions["vari
   // SAFETY: the toast library resolves a function child during its own render, not this imperative
   // call site, so the accessor stands in for the element.
   // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- see SAFETY above
-  return (() => <Icon name={name} />) as unknown as JSX.Element
+  return (() => <Icon name={name} />) as unknown as ReactNode
 }

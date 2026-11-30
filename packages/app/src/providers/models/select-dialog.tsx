@@ -656,7 +656,7 @@ export function DialogSelectModel(props: {
                 <Tooltip placement="top" gutter={4} value={language.t("dialog.model.manage")} ignoreSafeArea={false}>
                   <IconButton variant="ghost-muted" icon={<Icon name="outline-sliders" size="small" />} aria-label={language.t("dialog.model.manage")} onClick={manage} />
                 </Tooltip>
-              </>} items={rows} key={row => row.id} section={row => row.group.category} header={row => <span data-slot="model-dialog-header-label" className="flex min-w-0 items-center gap-1.5">
+              </>} items={rows} itemKey={row => row.id} section={row => row.group.category} header={row => <span data-slot="model-dialog-header-label" className="flex min-w-0 items-center gap-1.5">
                 {!row.group.title && <ProviderModelIcon provider={row.item.provider} className="shrink-0" />}
                 <span className="min-w-0 truncate">{row.group.title ?? labels.name(row.item.provider)}</span>
                 {!row.group.title && labels.workspace(row.item.provider) && <Badge className="shrink-0">{!row.group.title && labels.workspace(row.item.provider)}</Badge>}

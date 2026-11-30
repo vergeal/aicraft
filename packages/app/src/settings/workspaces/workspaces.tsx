@@ -1,7 +1,7 @@
 import { produce } from "immer";
 /** @jsxImportSource react */
 import { createPortal } from "react-dom";
-import { JSX, useState } from "react";
+import { JSX, useState, ReactNode } from "react";
 import { Component, useResizeObserver } from "@aicraft/ui/react";
 import { useEffect, useMemo } from "react";
 import type { SessionInfo } from "@aicraft/client/promise";
@@ -43,7 +43,7 @@ export const SettingsWorkspaces: Component<{
   activeDirectory?: string;
   resetProjectFilter?: () => number;
   projectID?: string;
-  headerAction?: JSX.Element;
+  headerAction?: ReactNode;
 }> = props => {
   const dialog = useDialog();
   const language = useLanguage();

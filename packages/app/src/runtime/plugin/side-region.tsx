@@ -2,7 +2,7 @@
 import { useMediaQuery } from "@aicraft/ui/use-media-query"
 import { createPortal } from "react-dom"
 import { clsx } from "clsx"
-import { JSX, useEffect, useRef } from "react"
+import { JSX, useEffect, useRef, ReactNode } from "react"
 import { useMemo } from "react"
 import { Accessor, useResizeObserver } from "@aicraft/ui/react"
 import { createStore } from "@aicraft/ui/state"
@@ -227,7 +227,7 @@ export function PaneTabs(props: {
   /** The side pane: it renders the review toggle's leading slot and the plugins' strip actions. */
   actions?: boolean
   /** Controls after the strip, e.g. the bottom pane's hide button. */
-  end?: JSX.Element
+  end?: ReactNode
 }) {
   const language = useLanguage()
   const { tabs } = useSessionLayout()

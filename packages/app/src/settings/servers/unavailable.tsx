@@ -2,7 +2,7 @@
 import { Button } from "@aicraft/ui/button";
 import { useDialog } from "@aicraft/ui/context/dialog";
 import { Icon } from "@aicraft/ui/icon";
-import { JSX, useState } from "react";
+import { JSX, useState, ReactNode } from "react";
 import { useLanguage } from "@/runtime/i18n/language";
 import { useGlobal } from "@/runtime/server/runtime";
 import { ServerConnection } from "@/runtime/server/registry";
@@ -16,7 +16,7 @@ export function SettingsServerUnavailable(props: {
   entry: SettingsServer;
   title: string;
   description: string;
-  headerAction?: JSX.Element;
+  headerAction?: ReactNode;
   /** Opens the Servers page, for servers this page cannot edit. */
   onManage: () => void;
   onServerChange: (server: ServerConnection.Any) => void;

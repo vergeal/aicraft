@@ -861,13 +861,14 @@ function ProviderConnection(props: {
                 {field.description}
               </div>}
           </div>
-          {external() ? external => <div className="flex flex-wrap items-center gap-2">
-                <Button variant="neutral" icon="arrow-up-right" onClick={() => void openLink(external().url)}>
+          {external() ? <div className="flex flex-wrap items-center gap-2">
+                <Button variant="neutral" icon="arrow-up-right" onClick={() => void openLink(external()!.url)}>
                   {language.t(formStore.opened ? "provider.connect.form.openAgain" : "provider.connect.form.open")}
                 </Button>
-              </div> : multiselect() ? multi => {
-        const options = () => optionRows(multi());
-        const custom = () => multi().custom;
+              </div> : multiselect() ? (() => {
+        const multi = multiselect()!;
+        const options = () => optionRows(multi);
+        const custom = () => multi.custom;
         return <div className="flex w-full flex-col gap-4">
                   <div className="flex flex-col gap-2">
                     {[...options(), ...formStore.picked.filter(item => !options().some(option => option.value === item)).map(value => ({
@@ -893,7 +894,7 @@ function ProviderConnection(props: {
                     </div>}
                   {multiselectError() && <div className="text-xs text-v2-text-text-muted">{multiselectError()}</div>}
                 </div>;
-      } : field.type === "boolean" || field.type === "string" && optionRows(field).length > 0 ? <div className="flex w-full flex-col gap-4">
+      })() : field.type === "boolean" || field.type === "string" && optionRows(field).length > 0 ? <div className="flex w-full flex-col gap-4">
               <RadioGroup label={title(field)} hideLabel value={formStore.customOn ? "custom" : formStore.choice} onChange={value => {
           if (value === "custom") return setFormStore({
             customOn: true,

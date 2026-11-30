@@ -21,7 +21,7 @@ type SettingsNavItem = {
 };
 export type SettingsNavGroup = {
   label?: string;
-  action?: JSX.Element;
+  action?: ReactNode;
   items: readonly SettingsNavItem[];
 };
 export function SettingsNavigation(props: {
@@ -30,7 +30,7 @@ export function SettingsNavigation(props: {
   backLabel: string;
   onBack: () => void;
   onChange: (value: string) => void;
-  mobileAction?: JSX.Element;
+  mobileAction?: ReactNode;
   children: ReactNode;
 }) {
   const surface = useSettingsSurface();

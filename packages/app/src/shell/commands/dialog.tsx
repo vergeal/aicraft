@@ -5,7 +5,7 @@ import { Icon } from "@aicraft/ui/icon";
 import { Keybind } from "@aicraft/ui/keybind";
 import { Loader } from "@aicraft/ui/loader";
 import { SearchHighlight, SearchList, type SearchListRow } from "@aicraft/ui/search-list";
-import { JSX } from "react"
+import { JSX, ReactNode } from "react"
 import { mutate } from "@aicraft/ui/state";
 import { createStore } from "@aicraft/ui/state"
 import { liveStore } from "@/runtime/persistence/live-store";
@@ -73,14 +73,14 @@ export function CommandPaletteView(props: {
       <DialogBody className="command-palette-body" flush>
         <SearchList query={store.query} onQuery={(query) => mutate(store, (d) => {
         d.query = query;
-      })} placeholder={props.placeholder} items={search.items} key={(entry) => entry.id} section={groupKey} header={(entry) => (entry.category ? <>{entry.category}</> : null)} empty={empty()} onActive={props.highlight} onSelect={props.select} onClose={props.close}>
+      })} placeholder={props.placeholder} items={search.items} itemKey={(entry) => entry.id} section={groupKey} header={(entry) => (entry.category ? <>{entry.category}</> : null)} empty={empty()} onActive={props.highlight} onSelect={props.select} onClose={props.close}>
           {(item, row) => <PaletteRow row={row} item={item()} language={language} sessionOpen={sessionOpen(item())} />}
         </SearchList>
       </DialogBody>
     </Dialog>;
 }
 function CommandPaletteState(props: {
-  icon: JSX.Element;
+  icon: ReactNode;
   text: string;
 }) {
   return <div className="command-palette-state">
@@ -114,7 +114,7 @@ function PaletteRow(props: {
             </div>
           </div>
           {props.item.keybind && <Keybind keys={formatKeybindParts(props.item.keybind ?? "", props.language.t)} variant="neutral" />}
-        </> : props.item.type === "session" && session() ? session => <PaletteSessionRow item={props.item} server={session().server} directory={session().directory} sessionID={session().sessionID} language={props.language} sessionOpen={props.sessionOpen} /> : null}
+        </> : props.item.type === "session" && session() ? <PaletteSessionRow item={props.item} server={session().server} directory={session().directory} sessionID={session().sessionID} language={props.language} sessionOpen={props.sessionOpen} /> : null}
     </button>;
 }
 function PaletteSessionRow(props: {

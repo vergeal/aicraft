@@ -122,9 +122,10 @@ export function McpDialog(props: {
   };
 
   // A successful retry or a removed server leaves nothing to show, so return to the list.
-  useEffect(on(failure, current => {
-    if (store.detail && loaded() && !current) back();
-  }));
+  // A server that recovered or got removed leaves the detail error with nothing to show.
+  useEffect(() => {
+    if (store.detail && loaded() && !failure) back();
+  }, [failure]);
   const copy = (current: {
     name: string;
     error: string;
@@ -184,7 +185,7 @@ export function McpDialog(props: {
         <DialogBody className="command-palette-body">
           <SearchList query={store.query} onQuery={query => setStore(__prev => produce(__prev, d => {
             d.query = query;
-          }))} placeholder={language.t("dialog.mcp.search.placeholder")} items={results} key={item => item.name} empty={language.t(items.length > 0 ? "dialog.mcp.search.empty" : "dialog.mcp.empty")} onSelect={item => select(item.name)}>
+          }))} placeholder={language.t("dialog.mcp.search.placeholder")} items={results} itemKey={item => item.name} empty={language.t(items.length > 0 ? "dialog.mcp.search.empty" : "dialog.mcp.empty")} onSelect={item => select(item.name)}>
             {(item, row) => {
               const server = () => servers.find(entry => entry.name === item().name);
               const status = () => server()?.status;

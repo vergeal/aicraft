@@ -11,7 +11,7 @@ import { SearchProvider } from "@aicraft/aix/gui";
 import { SearchHighlight, SearchList, type SearchListRow } from "@aicraft/ui/search-list";
 import { getDirectory, getFilename } from "@aicraft/util/path";
 import { useNavigate } from "react-router";
-import { JSX, startTransition, useEffect, useMemo, useState } from "react";
+import { JSX, startTransition, useEffect, useMemo, useState, ReactNode } from "react";
 import { createStore } from "@aicraft/ui/state"
 import { liveStore } from "@/runtime/persistence/live-store"
 import { mutate } from "@aicraft/ui/state"
@@ -392,7 +392,7 @@ export function Spotlight() {
           mutate(store, (d) => {
             d.query = text
           })
-        }} placeholder={language.t("spotlight.search.placeholder")} open={!!query} items={items} key={item => item.id} section={item => item.category} header={item => item.category} empty={empty()} footer={<span>{language.t("spotlight.hint")}</span>} onSelect={open} onClose={() => dialog.close()} onKeyDown={event => {
+        }} placeholder={language.t("spotlight.search.placeholder")} open={!!query} items={items} itemKey={item => item.id} section={item => item.category} header={item => item.category} empty={empty()} footer={<span>{language.t("spotlight.hint")}</span>} onSelect={open} onClose={() => dialog.close()} onKeyDown={event => {
         if (event.defaultPrevented || event.key !== "Escape") return;
         event.preventDefault();
         dialog.close();
@@ -425,7 +425,7 @@ function SpotlightRow(props: {
     </button>;
 }
 function SpotlightState(props: {
-  icon: JSX.Element;
+  icon: ReactNode;
   text: string;
 }) {
   return <div className="spotlight-state">

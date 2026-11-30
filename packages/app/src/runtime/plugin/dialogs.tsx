@@ -114,7 +114,7 @@ export function PluginSelectDialog<T>(props: {
       <DialogBody flush className="command-palette-body">
         <SearchList query={store.query} onQuery={query => mutate(store, d => {
         d.query = query;
-      })} placeholder={props.options.placeholder ?? language.t("common.search.placeholder")} label={props.options.title} items={results} key={row => row.key} section={row => row.option.group ?? ""} header={row => row.option.group || undefined} empty={language.t("palette.empty")} ref={handle => {
+      })} placeholder={props.options.placeholder ?? language.t("common.search.placeholder")} label={props.options.title} items={results} itemKey={row => row.key} section={row => row.option.group ?? ""} header={row => row.option.group || undefined} empty={language.t("palette.empty")} ref={handle => {
         const current = rows.find(row => row.option.value === props.options.current);
         if (current) handle.setActive(current.key);
       }} onSelect={row => props.done(row.option.value)} onClose={() => props.done(undefined)}>

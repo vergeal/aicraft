@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { JSX } from "react"
+import { JSX, ReactNode } from "react"
 import { Component } from "@aicraft/ui/react"
 import { useLanguage } from "@/runtime/i18n/language"
 type InputKey = "text" | "image" | "audio" | "video" | "pdf"
@@ -22,7 +22,7 @@ type ModelInfo = {
     context: number
   }
 }
-function ModelTooltipRow(props: { name: JSX.Element; value: JSX.Element }) {
+function ModelTooltipRow(props: { name: ReactNode; value: ReactNode }) {
   return (
     <div className="flex min-w-0 items-center gap-4">
       <span className="shrink-0 text-v2-text-text-muted">{props.name}</span>

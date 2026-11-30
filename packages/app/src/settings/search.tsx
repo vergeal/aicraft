@@ -105,7 +105,7 @@ export function SettingsSearch() {
     input.current?.focus();
   };
   return <div ref={root} className="settings-search" data-empty={!search.state.query.trim()}>
-      <SearchList query={search.state.query} onQuery={query => search.input(query)} placeholder={language.t("settings.search.placeholder")} label={language.t("settings.search.results")} open={expanded()} popover={state.narrow} items={shown} key={item => item.id} section={item => `${category(item)}\u0000${group(item)}`} header={item => <>
+      <SearchList query={search.state.query} onQuery={query => search.input(query)} placeholder={language.t("settings.search.placeholder")} label={language.t("settings.search.results")} open={expanded()} popover={state.narrow} items={shown} itemKey={item => item.id} section={item => `${category(item)}\u0000${group(item)}`} header={item => <>
             <span className="shrink-0">{language.t(category(item))}</span>
             {group(item) && <>
                 <Slash gap={0} />

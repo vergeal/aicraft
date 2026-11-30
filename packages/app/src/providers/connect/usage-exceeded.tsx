@@ -4,14 +4,14 @@ import { useLanguage } from "@/runtime/i18n/language"
 import { Button } from "@aicraft/ui/button"
 import { useDialog } from "@aicraft/ui/context/dialog"
 import { Dialog, DialogBody, DialogHeader, DialogTitleGroup } from "@aicraft/ui/dialog"
-import { JSX } from "react"
+import { JSX, ReactNode } from "react"
 export type DialogGoUpsellProps = {
   title: string
-  description: JSX.Element
+  description: ReactNode
   link?: string
   actionLabel: string
   /** Art above the title, under the close button. */
-  hero?: JSX.Element
+  hero?: ReactNode
   onClose?: (dontShowAgain?: boolean) => void
 }
 export function DialogUsageExceeded(props: DialogGoUpsellProps) {

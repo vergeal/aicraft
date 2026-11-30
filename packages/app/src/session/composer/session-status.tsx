@@ -6,7 +6,7 @@ import { TokenUsage } from "@aicraft/schema/token-usage"
 import { Icon } from "@aicraft/ui/icon"
 import { Popover } from "@aicraft/ui/popover"
 import { ProgressCircle } from "@aicraft/ui/progress-circle"
-import { JSX, useMemo } from "react"
+import { JSX, useMemo, ReactNode } from "react"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useData } from "@/runtime/server/current"
 import type { SessionModel } from "../model"
@@ -347,7 +347,7 @@ const contextPartLabels = {
 } as const
 
 /** The composer line's trigger: the mark and its value, opening a card shaped like the other composer popovers. */
-function StatusButton(props: { icon: JSX.Element; openLabel: string; label: JSX.Element; children: JSX.Element }) {
+function StatusButton(props: { icon: ReactNode; openLabel: string; label: ReactNode; children: ReactNode }) {
   return (
     <Popover
       placement="top"
@@ -371,7 +371,7 @@ function StatusButton(props: { icon: JSX.Element; openLabel: string; label: JSX.
     </Popover>
   )
 }
-function Head(props: { title: string; value: JSX.Element }) {
+function Head(props: { title: string; value: ReactNode }) {
   return (
     <div data-slot="session-status-head">
       <span>{props.title}</span>
@@ -379,7 +379,7 @@ function Head(props: { title: string; value: JSX.Element }) {
     </div>
   )
 }
-function Row(props: { label: string; value: JSX.Element }) {
+function Row(props: { label: string; value: ReactNode }) {
   return (
     <div data-slot="session-status-row">
       <span className="text-v2-text-text-muted">{props.label}</span>

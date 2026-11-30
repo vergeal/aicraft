@@ -1,7 +1,7 @@
 import { produce } from "immer";
 /** @jsxImportSource react */
 import { clsx } from "clsx";
-import { JSX, useEffect, useMemo, useState } from "react";
+import { JSX, useEffect, useMemo, useState, ReactNode } from "react";
 import { Component } from "@aicraft/ui/react";
 import { Button } from "@aicraft/ui/button";
 import { Icon } from "@aicraft/ui/icon";
@@ -23,7 +23,7 @@ export const SettingsProjects: Component<{
   server: ServerConnection.Any;
   active: boolean;
   onOpenProject: (project: LocalProject) => void;
-  headerAction?: JSX.Element;
+  headerAction?: ReactNode;
 }> = props => {
   const language = useLanguage();
   // The server provider mounts this page again for a new controller.

@@ -2,7 +2,7 @@
 import { PluginGlyph } from "@/explore/plugin-icon"
 import { Icon } from "@aicraft/ui/icon"
 import { Loader } from "@aicraft/ui/loader"
-import { JSX } from "react"
+import { JSX, ReactNode } from "react"
 /** Where an entry comes from; the row's accessible label names it. */
 export type MarketSource = {
   kind: "builtin" | "package" | "local" | "sdk" | "project" | "available"
@@ -97,7 +97,7 @@ export function ExploreMarket(props: {
   groups: readonly MarketGroup[]
   emptyTitle: string
   emptyHint: string
-  alert?: JSX.Element
+  alert?: ReactNode
 }) {
   return (
     <div className="explore-market">

@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { Predicate } from "effect"
-import { JSX, useEffect, useMemo } from "react"
+import { JSX, useEffect, useMemo, ReactNode } from "react"
 import { Component } from "@aicraft/ui/react"
 import { useDialog } from "@aicraft/ui/context/dialog"
 import { Button } from "@aicraft/ui/button"
@@ -27,7 +27,7 @@ export const SettingsExtensions: Component<{
   directory?: string
   subtab?: SettingsView["subtab"]
   onSubtab: (value: SettingsView["subtab"]) => void
-  headerAction?: JSX.Element
+  headerAction?: ReactNode
 }> = (props) => {
   const language = useLanguage()
   const serverSdk = useServerSDK()

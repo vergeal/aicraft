@@ -4,7 +4,7 @@ import { Button } from "@aicraft/ui/button";
 import { useFilteredList } from "@aicraft/ui/hooks";
 import { Loader } from "@aicraft/ui/loader";
 import { Switch } from "@aicraft/ui/switch";
-import { JSX, useEffect, useMemo, useState } from "react";
+import { JSX, useEffect, useMemo, useState, ReactNode } from "react";
 import { Component } from "@aicraft/ui/react"
 import { useRef } from "react";
 import { Schema } from "effect";
@@ -29,7 +29,7 @@ export const SettingsModels: Component<{
   active?: boolean;
   provider?: string;
   onReveal?: () => void;
-  headerAction?: JSX.Element;
+  headerAction?: ReactNode;
 }> = props => {
   const language = useLanguage();
   const models = useModels();

@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { JSX } from "react"
+import { JSX, ReactNode } from "react"
 import { ParentProps } from "@aicraft/ui/react"
 /**
  * The shared surface every full-page screen sits on: one flat white panel that fills the shell.
@@ -27,8 +27,8 @@ export function PagePanel(
 export function PageHeader(props: {
   title: string
   description?: string
-  breadcrumb?: JSX.Element
-  actions?: JSX.Element
+  breadcrumb?: ReactNode
+  actions?: ReactNode
   /** Keep the contents on the session reading measure while the rule spans the whole panel. */
   inset?: boolean
 }) {

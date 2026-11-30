@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
-import { JSX, useMemo } from "react"
+import { JSX, useMemo, ReactNode } from "react"
 import { Tabs } from "@aicraft/ui/tabs"
 import { Icon } from "@aicraft/ui/icon"
 import { IconButton } from "@aicraft/ui/icon-button"
@@ -51,7 +51,7 @@ export function PanelTrigger(props: {
     return <Contribution plugin={props.plugin}>{() => (() => render(state))()}</Contribution>
   }, [label])
   const content = () => rendered ?? props.tab.title
-  const tooltip = (button: JSX.Element) => (
+  const tooltip = (button: ReactNode) => (
     <Tooltip
       value={
         <>
@@ -93,7 +93,7 @@ export function PanelTrigger(props: {
 
   // Built from the current closable mode; a refreshed RegionEntry keeps the same mode, so the
   // button is not recreated mid-click.
-  const close: JSX.Element | undefined = (() => {
+  const close: ReactNode | undefined = (() => {
     const mode = closable
     if (mode === false) return undefined
     if (mode === "compact") return compactClose()

@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
-import { useState } from "react"
+import { useState, ReactNode } from "react"
 import type { ModelSelection } from "@/providers/models/selection"
 import { Composer } from "@/composer/composer"
 import { createMemoryComposerState } from "@/composer/state"
@@ -149,7 +149,7 @@ export type SessionPreviewProps = {
   }
   timelineDetail?: TimelineDetail
   /** Content for the side panel, shown beside the timeline while present. */
-  side?: JSX.Element
+  side?: ReactNode
 }
 export function SessionPreview(props: SessionPreviewProps) {
   const [state, setState] = useState({

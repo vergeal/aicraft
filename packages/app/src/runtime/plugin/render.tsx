@@ -57,7 +57,7 @@ function ContributionFailure(props: {
 export function PluginSlot<At extends keyof BuiltinSlotMap>(props: {
   at: At
   input: BuiltinSlotMap[At]
-  fallback?: JSX.Element
+  fallback?: ReactNode
 }) {
   const host = usePluginHost()
   const items = useMemo(

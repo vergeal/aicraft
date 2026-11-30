@@ -39,7 +39,7 @@ function SearchListStory(props: {
       <style>{`[data-static-headers] [data-slot="search-list-header"] { position: static; }`}</style>
       <SearchList query={snapshot(store).query} onQuery={query => mutate(store, d => {
       d.query = query;
-    })} placeholder="Search files, commands, and sessions" items={visible} key={row => row.id} section={row => row.section} header={row => row.section} empty="No results" onSelect={row => mutate(store, d => {
+    })} placeholder="Search files, commands, and sessions" items={visible} itemKey={row => row.id} section={row => row.section} header={row => row.section} empty="No results" onSelect={row => mutate(store, d => {
       d.selected = row.id;
     })}>
         {(row, attrs) => <button type="button" {...attrs}>

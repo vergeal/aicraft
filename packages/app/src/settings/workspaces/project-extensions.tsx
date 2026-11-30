@@ -22,8 +22,8 @@ const ExtensionCard: Component<{
 const ExtensionRow: Component<{
   icon: "mcp" | "code";
   name: string;
-  description?: JSX.Element;
-  children?: JSX.Element;
+  description?: ReactNode;
+  children?: ReactNode;
 }> = props => <div className="settings-extension-row project-settings-extension-row">
     <div className="settings-extension-lead">
       <Icon name={props.icon} className="project-settings-extension-row-icon" />
@@ -36,7 +36,7 @@ const ExtensionRow: Component<{
   </div>;
 const ProjectSectionHeader: Component<{
   empty: boolean;
-  action: JSX.Element;
+  action: ReactNode;
 }> = props => {
   const language = useLanguage();
   return <div className="project-settings-extension-section-header">

@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { Fragment, JSX, createContext, useContext, useEffect, useMemo, useRef } from "react"
+import { Fragment, JSX, createContext, useContext, useEffect, useMemo, useRef, ReactNode } from "react"
 import { Icon } from "@aicraft/ui/icon"
 import { useResizeObserver } from "../../react"
 import { MenuScroll } from "../../components/menu-scroll"
@@ -50,22 +50,22 @@ export function SearchList<T>(props: {
   /** Controls after the field, such as icon buttons. */
   trailing?: JSX.Element
   /** A search field of the page's own in place of the built-in one. */
-  field?: (field: SearchListField) => JSX.Element
+  field?: (field: SearchListField) => ReactNode
   /** Whether the results show. Closed, only the field remains and the list leaves keys to the page. On by default. */
   open?: boolean
   /** Float the results beneath the field on a raised surface, over what follows it. */
   popover?: boolean
   items: T[]
-  key: (item: T) => string
+  itemKey: (item: T) => string
   section?: (item: T) => string
   /** Rows that show the same thing in two sections. ↑/↓ step past a copy, so the highlight always lands somewhere new. */
   same?: (a: T, b: T) => boolean
   /** A section's header, from its first row. */
-  header?: (item: T) => JSX.Element
+  header?: (item: T) => ReactNode
   /** Shown in place of the rows when there are none. */
-  empty: JSX.Element
+  empty: ReactNode
   /** A note beneath the rows, such as a hint that more results are hidden. */
-  footer?: JSX.Element
+  footer?: ReactNode
   /** Where the results start scrolled each time they mount, such as a position kept from an earlier visit. */
   scrollTop?: number
   onScroll?: (scrollTop: number) => void
@@ -79,7 +79,7 @@ export function SearchList<T>(props: {
   /** A row's contents. `item` is a getter because the same row element outlives the item object it shows while results
    * for one key replace each other. The caller renders the element and spreads `row` onto it, so the listbox has no
    * wrapper between itself and its options. */
-  children: (item: () => T, row: SearchListRow) => JSX.Element
+  children: (item: () => T, row: SearchListRow) => ReactNode
 }) {
   const open = props.open ?? true
   const viewport = useRef<HTMLDivElement>(null)
@@ -97,15 +97,15 @@ export function SearchList<T>(props: {
     return all
   }, [props.items])
   const rows = useMemo(() => [...groups.values()].flat(), [groups])
-  const byKey = useMemo(() => new Map(rows.map((item) => [props.key(item), item] as const)), [rows])
+  const byKey = useMemo(() => new Map(rows.map((item) => [props.itemKey(item), item] as const)), [rows])
   const sectionKeys = [...groups.keys()]
   const typeahead = createTypeahead<T>({
     items: rows,
-    key: (item) => props.key(item),
+    key: (item) => props.itemKey(item),
     onSelect: (item) => props.onSelect(item),
     onClose: props.onClose ? () => props.onClose?.() : undefined,
   })
-  const activeKey = typeahead.activeItem === undefined ? undefined : props.key(typeahead.activeItem)
+  const activeKey = typeahead.activeItem === undefined ? undefined : props.itemKey(typeahead.activeItem)
   const sections = useRef<{ top: number; bottom: number; header: number }[]>([])
 
   // The first row shows from the top, so its header is never hidden; any other row scrolls in only as far as needed.
@@ -194,7 +194,7 @@ export function SearchList<T>(props: {
     }
     const target = rows[step(from)]
     if (target === undefined) return
-    typeahead.setActive(props.key(target))
+    typeahead.setActive(props.itemKey(target))
     reveal()
   }
   useEffect(() => {
@@ -276,7 +276,7 @@ export function SearchList<T>(props: {
                 attribute="data-active"
               />
               {sectionKeys.map((section) => {
-                const keys = (groups.get(section) ?? []).map(props.key)
+                const keys = (groups.get(section) ?? []).map(props.itemKey)
                 const first = byKey.get(keys[0] ?? "")
                 const header = props.header && first !== undefined ? props.header(first) : undefined
                 const id = `${typeahead.listID}-section-${encodeURIComponent(section)}`

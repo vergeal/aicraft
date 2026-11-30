@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { JSX, useEffect } from "react";
+import { JSX, useEffect, ReactNode } from "react";
 import { ParentProps } from "@aicraft/ui/react";
 import { createStore, mutate } from "@aicraft/ui/state"
 import { liveStore } from "@/runtime/persistence/live-store";
@@ -9,7 +9,7 @@ import { DrawerContext } from "@aicraft/aix/gui/host"
 import { MobileDrawer, MobileDrawerClose, MobileDrawerContent, MobileDrawerLabel } from "./mobile-drawer";
 type DrawerView = {
   title: string;
-  content: JSX.Element;
+  content: ReactNode;
   trigger: HTMLElement;
 };
 export function MobilePanelDrawer(props: ParentProps<{

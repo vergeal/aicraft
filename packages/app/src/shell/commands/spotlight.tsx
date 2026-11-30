@@ -406,21 +406,22 @@ function SpotlightRow(props: {
   row: SearchListRow;
   item: SpotlightItem;
 }) {
+  const file = props.item.type === "file" ? props.item : undefined
   return <button type="button" className="spotlight-row" {...props.row}>
-      {(props.item.type === "file" ? props.item : undefined) ? item => <>
+      {file && <>
               <FileIcon node={{
-        path: item().path,
+        path: file.path,
         type: "file"
       }} className="spotlight-row-icon size-4" />
               <span className="spotlight-file-path" dir="ltr">
                 <span className="spotlight-file-dir">
-                  <SearchHighlight text={getDirectory(item().path)} />
+                  <SearchHighlight text={getDirectory(file.path)} />
                 </span>
                 <span className="spotlight-file-name">
-                  <SearchHighlight text={getFilename(item().path)} />
+                  <SearchHighlight text={getFilename(file.path)} />
                 </span>
               </span>
-            </> : null}
+            </>}
       {props.item.meta && <span className="spotlight-row-meta">{props.item.meta}</span>}
     </button>;
 }

@@ -22,24 +22,29 @@ import type { Store } from "@aicraft/ui/state"
  * `setStore("sessionView", session, "closed", entries)` form the app uses.
  */
 export interface SetStoreFunction<T> {
-  /** A path of any depth: `setStore("field", value)`, `setStore("a", b, "c", v)`. */
-  /** A path one level in whose slot is an updater: \`setStore("pinned", current => next)\`. */
-  <K extends keyof T>(
-    key: K,
-    update: T[K] extends readonly (infer Item)[] ? (previous: Item[]) => Item[] : never,
-  ): void
-  <K extends keyof T, R extends readonly unknown[]>(
-    key: K,
-    ...pathAndValue: R | [value: unknown]
-  ): void
-  <K extends keyof T>(key: K, value: T[K] | ((previous: T[K]) => T[K])): void
-  /** A whole value, or an updater receiving the previous one. */
-  (value: Partial<T> | ((previous: T) => T)): void
   /**
    * A predicate over the rows of an array store, plus the value to write on
    * every row it matches.
    */
   (predicate: (item: T extends readonly (infer Item)[] ? Item : never, index: number) => boolean, value: unknown): void
+  /** A whole value, or an updater receiving the previous one. */
+  (value: Partial<T> | ((previous: T) => T)): void
+  /** One key: a value, or an updater receiving the previous one. */
+  <K extends keyof T>(key: K, value: T[K] | ((previous: T[K]) => T[K])): void
+  /**
+   * A nested path whose last argument is the value or an updater.
+   *
+   * Deeper paths follow `rest`, and only the last argument is checked: a path
+   * four levels in cannot name its leaf's type through two type parameters.
+   */
+  <K extends keyof T, N extends keyof T[K]>(
+    key: K,
+    nested: N,
+    value: T[K][N] | ((previous: T[K][N]) => T[K][N]),
+    ...rest: unknown[]
+  ): void
+  /** A deeper path, or an array index, whose leaf type the parameters above cannot express. */
+  (key: keyof T, ...rest: unknown[]): void
 }
 
 /** Writes `next` into an external store and returns the setter callers use. */

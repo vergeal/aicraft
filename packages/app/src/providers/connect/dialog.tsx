@@ -1221,7 +1221,7 @@ setState(prev => ({
     }, undefined, selection);
   };
   function ConnectionModelList(listProps: {
-    items: ReturnType<typeof connectionModels>;
+    items: (typeof connectionModels)[number][];
   }) {
     return <SettingsList>
         {listProps.items.map(model => {

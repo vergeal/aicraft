@@ -29,7 +29,7 @@ export function useMcpToggle(directory?: Accessor<string | undefined>, onSuccess
         }
       : undefined
   }
-  return useMutation(() => ({
+  return useMutation({
     mutationFn: async (
       input:
         | string
@@ -138,5 +138,5 @@ export function useMcpToggle(directory?: Accessor<string | undefined>, onSuccess
         title: language.t("common.requestFailed"),
         description: error instanceof Error ? error.message : String(error),
       }),
-  }))
+  })
 }

@@ -71,7 +71,7 @@ export function ProviderModelSections<T extends ModelItem>(props: {
     };
   };
   const language = useLanguage();
-  const sections = useMemo(() => {
+  const sections = useMemo((): Section[] => {
     const managed = props.managed;
     const ids = new Set(managed?.providers.map(provider => provider.id));
     const nested = props.groups.filter(group => ids.has(group.category));
@@ -79,7 +79,7 @@ export function ProviderModelSections<T extends ModelItem>(props: {
       group
     }));
     const first = props.groups.findIndex(group => ids.has(group.category));
-    return props.groups.flatMap<Section>((group, index) => {
+    return props.groups.flatMap((group, index): Section[] => {
       if (!ids.has(group.category)) return [{
         group
       }];

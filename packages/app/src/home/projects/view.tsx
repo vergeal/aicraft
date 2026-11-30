@@ -307,14 +307,20 @@ function HomeProjectList(props: HomeProjectListProps) {
 
   // The server orders projects by recent activity. While the pointer is over the list, rows keep their places so
   // nothing moves under the cursor; new projects join at the end and the server order returns on leave.
-  const worktrees = useMemo(previous => {
+  // `previous` is the last list this component produced: Solid read it from the memo's argument, React has to
+  // keep it, because a project that drops out of `props.items` mid-hover must keep its row until the pointer leaves.
+  const previousWorktrees = useRef<string[]>([]);
+  const worktrees = useMemo(() => {
     const next = props.items.map(project => project.worktree);
-    if (!hover.active) return next;
-    const present = new Set(next);
-    const kept = previous.filter(worktree => present.has(worktree));
-    const known = new Set(kept);
-    return [...kept, ...next.filter(worktree => !known.has(worktree))];
-  }, []);
+    const keptBefore = hover.active ? (() => {
+      const present = new Set(next);
+      const kept = previousWorktrees.current.filter(worktree => present.has(worktree));
+      const known = new Set(kept);
+      return [...kept, ...next.filter(worktree => !known.has(worktree))];
+    })() : next;
+    previousWorktrees.current = keptBefore;
+    return keptBefore;
+  }, [props.items, hover.active]);
   return <div className="flex min-w-0 flex-col gap-1" onPointerEnter={() => setHover("active", true)} onPointerLeave={() => setHover("active", false)}>
       {/* Keyed on worktree strings: the project objects are recreated on every sync update, so iterating them
           directly would remount every row. */}
@@ -324,9 +330,13 @@ function HomeProjectList(props: HomeProjectListProps) {
 function HomeProjectSlot(props: HomeProjectListProps & {
   worktree: string;
 }) {
-  const initial = props.items.find(item => item.worktree === props.worktree);
-  if (!initial) return;
-  const project = useMemo(previous => props.items.find(item => item.worktree === props.worktree) ?? previous, []);
+  // The row keeps the last project object it saw, so a sync that omits it for a moment does not blank it. The ref
+  // is declared before the early return because hooks must run in the same order on every render.
+  const found = props.items.find(item => item.worktree === props.worktree);
+  const latestProject = useRef(found);
+  if (found) latestProject.current = found;
+  const project = found ?? latestProject.current;
+  if (!project) return;
   return <HomeProjectRow {...props} project={project} server={props.server} selected={props.selection.server === ServerConnection.key(props.server) && props.selection.directory === props.worktree} unread={props.hasUnread(props.server, project)} />;
 }
 function HomeProjectEmpty(props: HomeProjectsViewProps & {

@@ -67,7 +67,7 @@ export const ProjectKnowledge: Component<{
     title,
     description: error.message
   });
-  const toggle = useMutation(() => ({
+  const toggle = useMutation({
     mutationFn: async (input: {
       library: KnowledgeLibrary;
       enabled: boolean;
@@ -88,8 +88,8 @@ export const ProjectKnowledge: Component<{
     },
     onSuccess: () => void queried.refetch(),
     onError: failed(language.t("project.settings.knowledge.linkFailed"))
-  }));
-  const sync = useMutation(() => ({
+  });
+  const sync = useMutation({
     mutationFn: (library: KnowledgeLibrary) => syncKnowledgeLibrary({
       api: sdk.api,
       platform,
@@ -97,7 +97,7 @@ export const ProjectKnowledge: Component<{
     }),
     onSuccess: () => void queried.refetch(),
     onError: failed(language.t("project.settings.knowledge.syncFailed"))
-  }));
+  });
   return <>
       {libraries.libraries().length > 0 ? !(queried.isError && sdk.connection.status() === "connected") ? libraries.libraries().map(library => {
       const info = () => assigned.get(library.id);

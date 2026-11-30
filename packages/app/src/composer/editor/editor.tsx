@@ -1223,7 +1223,7 @@ function ComposerEditorTouchBar(props: {
   const i18n = useI18n();
   const state = props.controller.state;
   const view = props.controller.view;
-  const keep = (event) => event.preventDefault();
+  const keep = (event: React.SyntheticEvent) => event.preventDefault();
 
   // Docked, the bar is the bottom edge and pads itself for the home indicator, so the shell's main area and a bottom
   // titlebar stop doing so.

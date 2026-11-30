@@ -353,17 +353,15 @@ function SessionScreenContent(props: {
           ))}
         {!isDesktop && mobileEntry?.mobile.cached ? (
           <></>
-        ) : (!isDesktop && session.identity.params.id ? mobileEntry : undefined) ? (
-          (entry) => (
-            <MobilePanel
-              screen={props.screen}
-              entry={entry()}
-              view={props.view}
-              sidebar={sidebar}
-              visible
-              open={() => region.openFor(entry().plugin)}
-            />
-          )
+        ) : !isDesktop && session.identity.params.id && mobileEntry ? (
+          <MobilePanel
+            screen={props.screen}
+            entry={mobileEntry}
+            view={props.view}
+            sidebar={sidebar}
+            visible
+            open={() => region.openFor(mobileEntry.plugin)}
+          />
         ) : session.identity.params.id ? (
           messagesReady ? (
             timelineView

@@ -5,7 +5,7 @@ import { normalizeProviderList } from "@/runtime/server/global-sync/utils";
 import { isServiceUnavailableError } from "@aicraft/client/promise";
 import { retry } from "@aicraft/util/retry";
 import { Iterable, pipe } from "effect";
-import { useEffect, useMemo } from "react";
+import { useEffect } from "react";
 import { Accessor } from "@aicraft/ui/react";
 import type { ProviderListResponse } from "@/runtime/server/types";
 import { useIntegrations } from "./integrations";
@@ -49,19 +49,26 @@ export function useProviders(directory: Accessor<string | undefined>) {
     setLoad("failed", undefined);
     return sync().catch((cause: unknown) => setLoad("failed", cause));
   };
+  const directoryKey = directory();
   useEffect(() => {
     if (sdk.connection.status() !== "connected") return;
-    location();
     void reload();
-  }, []);
+    // The catalog belongs to one directory: opening a session elsewhere has to sync that one, not the one this hook
+    // first mounted on.
+  }, [directoryKey]);
   const integrations = useIntegrations(directory);
-  const providers = useMemo(() => {
+  /*
+   * Read during render, not memoised: `useData` subscribes to the data store, so this render is how a catalog that
+   * arrives after the first one reaches the picker. Frozen on an empty dependency list it stayed the first render's
+   * empty catalog, which is why every model list in the app was empty.
+   */
+  const providers = (() => {
     const ref = location();
     const provider = data.location.provider.list(ref);
     const model = data.location.model.list(ref);
     if (!provider || !model) return emptyProviderCatalog;
     return normalizeProviderList(provider, model);
-  }, []);
+  })();
   const ready = () => {
     const ref = location();
     return data.location.provider.list(ref) !== undefined && data.location.model.list(ref) !== undefined;

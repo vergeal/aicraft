@@ -93,15 +93,29 @@ function ItemBody(props: {
     </>
   )
 }
+/**
+ * Kobalte's `closeOnSelect` has no Radix equivalent: a Radix item closes the menu unless the selection is prevented,
+ * so the opt-out is expressed on the handler instead of as a separate prop.
+ */
+function keepMenuOpen(closeOnSelect: boolean | undefined, onSelect: ((event: Event) => void) | undefined) {
+  if (closeOnSelect !== false) return onSelect
+  return (event: Event) => {
+    event.preventDefault()
+    onSelect?.(event)
+  }
+}
+
 export interface MenuItemProps extends ComponentProps<typeof DropdownMenu.Item> {
   shortcut?: JSX.Element | string
   badge?: JSX.Element | string
+  closeOnSelect?: boolean
 }
-function MenuItem({ className, children, shortcut, badge, ...rest }: MenuItemProps) {
+function MenuItem({ className, children, shortcut, badge, onSelect, closeOnSelect, ...rest }: MenuItemProps) {
   const ctx = useMenuContext()
   return (
     <DropdownMenu.Item
       {...rest}
+      onSelect={keepMenuOpen(closeOnSelect, onSelect)}
       data-component="menu-v2-item"
       data-appearance={ctx.appearance}
       className={clsx(className)}
@@ -115,12 +129,14 @@ function MenuItem({ className, children, shortcut, badge, ...rest }: MenuItemPro
 export interface MenuCheckboxItemProps extends ComponentProps<typeof DropdownMenu.CheckboxItem> {
   shortcut?: JSX.Element | string
   badge?: JSX.Element | string
+  closeOnSelect?: boolean
 }
-function MenuCheckboxItem({ className, children, shortcut, badge, ...rest }: MenuCheckboxItemProps) {
+function MenuCheckboxItem({ className, children, shortcut, badge, onSelect, closeOnSelect, ...rest }: MenuCheckboxItemProps) {
   const ctx = useMenuContext()
   return (
     <DropdownMenu.CheckboxItem
       {...rest}
+      onSelect={keepMenuOpen(closeOnSelect, onSelect)}
       data-component="menu-v2-item"
       data-appearance={ctx.appearance}
       className={clsx(className)}
@@ -142,12 +158,14 @@ function MenuCheckboxItem({ className, children, shortcut, badge, ...rest }: Men
 export interface MenuRadioItemProps extends ComponentProps<typeof DropdownMenu.RadioItem> {
   shortcut?: JSX.Element | string
   badge?: JSX.Element | string
+  closeOnSelect?: boolean
 }
-function MenuRadioItem({ className, children, shortcut, badge, ...rest }: MenuRadioItemProps) {
+function MenuRadioItem({ className, children, shortcut, badge, onSelect, closeOnSelect, ...rest }: MenuRadioItemProps) {
   const ctx = useMenuContext()
   return (
     <DropdownMenu.RadioItem
       {...rest}
+      onSelect={keepMenuOpen(closeOnSelect, onSelect)}
       data-component="menu-v2-item"
       data-appearance={ctx.appearance}
       className={clsx(className)}

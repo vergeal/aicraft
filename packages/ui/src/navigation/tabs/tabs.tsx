@@ -14,11 +14,11 @@ export interface TabsTriggerProps extends Omit<ComponentProps<typeof TabsPrimiti
   classes?: {
     button?: string
   }
-  closeButton?: JSX.Element
+  closeButton?: ReactNode
   hideCloseButton?: boolean
   onMiddleClick?: () => void
-  subtext?: JSX.Element | string
-  children?: JSX.Element
+  subtext?: ReactNode
+  children?: ReactNode
 }
 export interface TabsCloseButtonProps extends ComponentProps<"button"> {}
 export interface TabsContentProps extends ComponentProps<typeof TabsPrimitive.Content> {}

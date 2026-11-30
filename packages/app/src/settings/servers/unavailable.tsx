@@ -28,10 +28,7 @@ export function SettingsServerUnavailable(props: {
     status: "idle"
   });
   const retrying = () => retryState.status === "retrying";
-  const retryError = () => {
-    const current = retryState;
-    return current.status === "failed" ? current.message : undefined;
-  };
+  const retryMessage = retryState.status === "failed" ? retryState.message : undefined;
   const http = () => props.entry.connection?.type === "http" && !ServerConnection.builtin(props.entry.connection) ? props.entry.connection : undefined;
   const retry = () => {
     if (retrying()) return;
@@ -66,9 +63,9 @@ export function SettingsServerUnavailable(props: {
               server: props.entry.name
             })}
             </div>
-            {retryError() && <div className="settings-server-unavailable-error" role="alert">
+            {retryMessage && <div className="settings-server-unavailable-error" role="alert">
                   {language.t("settings.server.unreachable.retryFailed", {
-              error: retryError()
+              error: retryMessage
             })}
                 </div>}
             <div className="settings-server-unavailable-actions">

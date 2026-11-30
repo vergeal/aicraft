@@ -15,12 +15,6 @@ import type { Discovery } from "./machine";
 
 /** The four rows a read leaves behind while it runs, so the list keeps its height instead of collapsing. */
 const SKELETON_ROWS = 4;
-type ModelRow = {
-  readonly id: string;
-  readonly name: string;
-  readonly manual: boolean;
-};
-
 /**
  * Picking the models one endpoint offers. The list is the only place a model is chosen or dropped, so the page never
  * grows a second surface that repeats what the checkboxes already say.
@@ -84,7 +78,7 @@ export function ProviderModelPicker(props: {
       preventScroll: true
     });
   };
-  const addManual = (event: SubmitEvent) => {
+  const addManual = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const id = store.manual.trim();
     if (!id || props.models.includes(id) || props.disabled) return;
@@ -155,8 +149,9 @@ export function ProviderModelPicker(props: {
       element.addEventListener("focusin", event => {
         // SAFETY: focusin targets are always elements; closest ignores anything that is not a model row.
         const row = (event.target as HTMLElement).closest<HTMLElement>("[data-model-id]");
-        if (row?.dataset.modelId) setStore(__prev => produce(__prev, d => {
-          d.active = row.dataset.modelId;
+        const id = row?.dataset.modelId;
+        if (id) setStore(__prev => produce(__prev, d => {
+          d.active = id;
         }));
       });
     }} onKeyDown={(event: React.KeyboardEvent) => {
@@ -165,7 +160,7 @@ export function ProviderModelPicker(props: {
       moveActive(event.key === "ArrowDown" ? 1 : -1);
     }}>
           <SelectionIndicator container={content} selector={"[data-model-id][data-active]"} attribute="data-active" className="settings-provider-editor-models-marker" />
-          {rows.map(row => <Checkbox appearance="compact" className="settings-provider-editor-model" data-model-id={row.id} data-active={store.active === row.id || undefined} checked={props.models.includes(row.id)} disabled={props.disabled} onChange={checked => props.onToggle(row.id, checked)}>
+          {rows.map(row => <Checkbox appearance="compact" className="settings-provider-editor-model" data-model-id={row.id} data-active={store.active === row.id || undefined} checked={props.models.includes(row.id)} disabled={props.disabled} onCheckedChange={checked => props.onToggle(row.id, checked === true)}>
               <span className="settings-provider-editor-model-id">{row.name}</span>
               {row.manual && <span className="settings-provider-editor-model-tag">
                   {language.t("settings.providers.custom.models.manual.tag")}

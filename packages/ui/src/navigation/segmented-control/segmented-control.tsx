@@ -208,7 +208,7 @@ export function SegmentedControl({
 export type SegmentedControlItemProps = Omit<ComponentProps<"button">, "type" | "children"> &
   ParentProps<{
     value: string
-    children: JSX.Element
+    children: ReactNode
   }>
 export function SegmentedControlItem({
   className,

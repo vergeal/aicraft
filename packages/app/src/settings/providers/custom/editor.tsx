@@ -280,7 +280,7 @@ export function CustomProviderEditor(props: {
 
   // Accounts save as they are changed: they are not part of the form, whose Cancel leaves them untouched.
   const accountActions = useProviderAccountActions(() => props.directory);
-  const [accountBusy, setAccountBusy] = useState<string>(undefined);
+  const [accountBusy, setAccountBusy] = useState<string | undefined>(undefined);
   const [closeWhenEmpty, setCloseWhenEmpty] = useState(false);
   const providerName = () => props.provider?.name ?? props.provider?.id ?? "";
   useEffect(() => {
@@ -478,7 +478,7 @@ function EditorField(props: {
       if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
       event.preventDefault();
       props.onEnter?.();
-    }} trailing={props.password && <IconButton variant="ghost-muted" size="small" icon={<Icon name={revealed ? "outline-eye-slash" : "outline-eye"} />} aria-label={language.t(revealed ? "settings.providers.custom.apiKey.hide" : "settings.providers.custom.apiKey.reveal")} aria-pressed={revealed} disabled={props.disabled} onClick={() => setRevealed(value => !value)} />} />
+    }} trailing={props.password ? <IconButton variant="ghost-muted" size="small" icon={<Icon name={revealed ? "outline-eye-slash" : "outline-eye"} />} aria-label={language.t(revealed ? "settings.providers.custom.apiKey.hide" : "settings.providers.custom.apiKey.reveal")} aria-pressed={revealed} disabled={props.disabled} onClick={() => setRevealed(value => !value)} /> : undefined} />
       {props.error && <p className="settings-provider-editor-error" id={description()} role="alert">
           <Icon name="circle-exclamation" size="small" />
           <span>{props.error}</span>

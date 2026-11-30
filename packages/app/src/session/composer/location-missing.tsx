@@ -37,10 +37,12 @@ export function SessionLocationMissing(props: { sessionID: string; projectID: st
   const project = () => data.project.get(props.projectID)
   // The worktrees are fetched when the picker opens; the list starts empty so the first open never suspends.
   const [worktrees, setWorktrees] = useState<Awaited<ReturnType<typeof server.ctx.sync.worktrees.list>>>([])
+  const [worktreesLoading, setWorktreesLoading] = useState(false)
   const worktreesOpen = state.worktreesOpen
   useEffect(() => {
     if (!worktreesOpen) return
     let abandoned = false
+    setWorktreesLoading(true)
     void (async () => {
       await server.ctx.sync.worktrees.refresh(props.projectID)
       const items = await server.ctx.sync.worktrees.list(props.projectID)
@@ -51,6 +53,7 @@ export function SessionLocationMissing(props: { sessionID: string; projectID: st
           title: language.t("session.location.worktreesFailed"),
         })
       setWorktrees(items ?? [])
+      setWorktreesLoading(false)
     })()
     return () => {
       abandoned = true
@@ -58,8 +61,7 @@ export function SessionLocationMissing(props: { sessionID: string; projectID: st
   }, [worktreesOpen, props.projectID, server, language])
   const otherWorktrees = () =>
     (worktrees ?? []).filter(
-      (item: { strategy: string; directory: string }) =>
-        item.strategy && !sameDirectory(item.directory, props.directory),
+      (item) => item.strategy && !sameDirectory(item.directory, props.directory),
     )
   const searchable = () => otherWorktrees().length >= 10
   const visibleWorktrees = () => {
@@ -69,7 +71,9 @@ export function SessionLocationMissing(props: { sessionID: string; projectID: st
       : otherWorktrees()
     return matches.slice(0, 10)
   }
-  const button = useRef<HTMLButtonElement | undefined>(undefined);let searchInput: HTMLInputElement | undefined
+  const button = useRef<HTMLButtonElement | undefined>(undefined)
+  // Holds the loaded list's field; a plain local would be reset on every render.
+  const searchInput = useRef<HTMLInputElement | null>(null)
   const move = useMutation({
     mutationFn: async (input: { source: "worktree" | "directory"; directory?: string }) => {
       // The missing worktree cannot resolve its own Location, so create from the project's saved checkout.
@@ -173,12 +177,13 @@ export function SessionLocationMissing(props: { sessionID: string; projectID: st
               <Menu.Content
                 onKeyDownCapture={(event) => {
                   // Hovering an item moves focus to it, so send typing back to the search field before type-ahead runs.
-                  if (!searchInput || event.target === searchInput) return
+                  const field = searchInput.current
+                  if (!field || event.target === field) return
                   if (event.ctrlKey || event.metaKey || event.altKey) return
                   if (event.key.length !== 1 && event.key !== "Backspace") return
                   if (event.key === " " && !state.search) return
                   event.stopPropagation()
-                  searchInput.focus({
+                  field.focus({
                     preventScroll: true,
                   })
                 }}
@@ -196,8 +201,8 @@ export function SessionLocationMissing(props: { sessionID: string; projectID: st
                     <Icon name="plus" />
                     <span className="min-w-0 flex-1 truncate">{language.t("workspace.new")}</span>
                   </Menu.Item>
-                  {(worktrees.loading || otherWorktrees().length > 0) && <Menu.Separator className="h-[0.5px]" />}
-                  {worktrees.loading && otherWorktrees().length === 0 && (
+                  {(worktreesLoading || otherWorktrees().length > 0) && <Menu.Separator className="h-[0.5px]" />}
+                  {worktreesLoading && otherWorktrees().length === 0 && (
                     <Menu.Item disabled>{language.t("common.loading")}</Menu.Item>
                   )}
                   {searchable() && (
@@ -206,7 +211,8 @@ export function SessionLocationMissing(props: { sessionID: string; projectID: st
                       <input
                         // Worktrees load after the menu opens, so focus the field once it mounts.
                         ref={(element) => {
-                          searchInput = element
+                          searchInput.current = element
+                          if (!element) return
                           requestAnimationFrame(() =>
                             requestAnimationFrame(() =>
                               element.focus({

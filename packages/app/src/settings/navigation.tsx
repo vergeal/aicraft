@@ -66,7 +66,7 @@ export function SettingsNavigation(props: {
   useEffect(() => {
     content.current?.scrollTo({ top: 0 });
   }, [props.value]);
-  return <Tabs orientation="vertical" variant="settings" value={props.value} onChange={change} className="settings">
+  return <Tabs orientation="vertical" variant="settings" value={props.value} onValueChange={change} className="settings">
       <div className="settings-mobile-nav">
         <div className="flex min-w-0 items-center">
           {/* Starts after the shell's 8px inset and this row's 16px padding. Its 32px height makes the row 48px tall,
@@ -85,12 +85,12 @@ export function SettingsNavigation(props: {
               <Icon name="chevron-down" size="small" />
             </Menu.Trigger>
             {createPortal(<Menu.Content className="settings-mobile-menu" onEscapeKeyDown={event => event.stopPropagation()}>
-                <Menu.RadioGroup value={props.value} onChange={change}>
+                <Menu.RadioGroup value={props.value} onValueChange={change}>
                   {props.groups.map((group, index) => <Menu.Group>
                       {index > 0 && <Menu.Separator />}
                       {/* The menu names each group, since its items mean different things in each one. */}
                       {group.label && <Menu.GroupLabel>{group.label}</Menu.GroupLabel>}
-                      {group.items.map(item => <Menu.RadioItem value={item.value} disabled={item.disabled} closeOnSelect onPointerEnter={(event: PointerEvent) => {
+                      {group.items.map(item => <Menu.RadioItem value={item.value} disabled={item.disabled} closeOnSelect onPointerEnter={(event: React.PointerEvent) => {
                   if (item.disabled || event.pointerType === "touch") return;
                   item.onPrefetch?.();
                 }} onFocus={() => !item.disabled && item.onPrefetch?.()}>
@@ -121,7 +121,7 @@ export function SettingsNavigation(props: {
                       {group.action}
                     </div>}
                   {group.items.map(item => <Tooltip value={item.label} placement="right" inactive={!compact} triggerTabIndex={-1} className="settings-nav-tooltip">
-                      <Tabs.Trigger value={item.value} disabled={item.disabled} aria-label={item.label} onPointerEnter={(event: PointerEvent) => {
+                      <Tabs.Trigger value={item.value} disabled={item.disabled} aria-label={item.label} onPointerEnter={(event: React.PointerEvent) => {
                 if (item.disabled || event.pointerType === "touch") return;
                 item.onPrefetch?.();
               }} onFocus={() => !item.disabled && item.onPrefetch?.()}>

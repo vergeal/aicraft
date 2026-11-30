@@ -25,6 +25,7 @@ export const SettingsServerGeneral: Component<{
   const language = useLanguage()
   const controller = useServerCollectionController()
   const health = useMemo(() => controller.collection.health()[props.entry.key], [])
+  const shell = props.entry.connection && !isServerFailed(health) ? props.entry.connection : undefined
   return (
     <>
       <SettingsServersHeader title={language.t("settings.section.server")} onAddServer={props.onAddServer} />
@@ -43,15 +44,13 @@ export const SettingsServerGeneral: Component<{
           </SettingsList>
         </section>
 
-        {(props.entry.connection && !isServerFailed(health) ? props.entry.connection : undefined) && (
+        {shell && (
           <section className="settings-section" aria-labelledby="settings-server-preferences-title">
             <h3 id="settings-server-preferences-title" className="settings-section-title">
               {language.t("settings.tab.preferences")}
             </h3>
             <SettingsList>
-              <ServerShell
-                server={props.entry.connection && !isServerFailed(health) ? props.entry.connection : undefined}
-              />
+              <ServerShell server={shell} />
             </SettingsList>
           </section>
         )}
@@ -75,7 +74,11 @@ export const SettingsServerList: Component<{
       <SettingsServersHeader title={language.t("settings.tab.servers")} onAddServer={props.onAddServer} />
 
       <div className="settings-tab-body settings-tab-body--sectioned">
-        {props.servers.map((entry) => (
+        {props.servers.map((entry) => {
+          const shell = entry.connection && !isServerFailed(controller.collection.health()[entry.key])
+            ? entry.connection
+            : undefined
+          return (
           <section
             className="settings-section settings-server-connection"
             data-component="settings-server-connection"
@@ -92,21 +95,16 @@ export const SettingsServerList: Component<{
                 showName={false}
                 onServerChange={props.onServerChange}
               />
-              {(entry.connection && !isServerFailed(controller.collection.health()[entry.key])
-                ? entry.connection
-                : undefined) && (
+              {shell && (
                 <ServerShell
-                  server={
-                    entry.connection && !isServerFailed(controller.collection.health()[entry.key])
-                      ? entry.connection
-                      : undefined
-                  }
+                  server={shell}
                   action={entry.key === props.selected ? undefined : `settings-shell:${entry.key}`}
                 />
               )}
             </SettingsList>
           </section>
-        ))}
+          )
+        })}
       </div>
     </>
   )
@@ -136,12 +134,13 @@ function ServerConnectionRow(props: {
     void dialog.push(() => <DialogServer mode="edit" server={server} onSave={props.onServerChange} />)
 
   // An HTTP server that rejects its saved credentials signs in again through the edit dialog.
-  const signedOut = (server: ServerConnection.Any) =>
-    server.type === "http" && isServerUnauthorized(health) ? server : undefined
-  return (props.entry.source?.entry.row ? props.entry.key : undefined) ? (
-    <PluginServerRow server={props.entry.source?.entry.row ? props.entry.key : undefined} controller={controller} />
-  ) : (
-    props.entry.connection && (
+  const connection = props.entry.connection
+  const http = connection ? ServerConnection.http(connection) : undefined
+  const signedOut = connection && connection.type === "http" && isServerUnauthorized(health) ? connection : undefined
+  const pluginKey = props.entry.source?.entry.row ? props.entry.key : undefined
+  if (pluginKey) return <PluginServerRow server={pluginKey} controller={controller} />
+  if (!connection) return null
+  return (
       <div className="settings-servers-row">
         <div className="settings-servers-lead">
           <ServerHealthIndicator health={health} />
@@ -158,27 +157,22 @@ function ServerConnectionRow(props: {
                 )}
               </div>
             )}
-            {ServerConnection.http(props.entry.connection)?.url && (
-              <bdi
-                className="settings-servers-meta"
-                dir="ltr"
-                title={ServerConnection.http(props.entry.connection)?.url}
-              >
-                {ServerConnection.http(props.entry.connection)?.url}
+            {http?.url && (
+              <bdi className="settings-servers-meta" dir="ltr" title={http.url}>
+                {http.url}
               </bdi>
             )}
           </div>
         </div>
         <div className="settings-servers-actions">
-          {signedOut(props.entry.connection) && (
-            <Button size="small" variant="neutral" onClick={() => edit(signedOut(props.entry.connection))}>
+          {signedOut && (
+            <Button size="small" variant="neutral" onClick={() => edit(signedOut)}>
               {language.t("server.action.authenticate")}
             </Button>
           )}
-          <ServerRowMenu server={props.entry.connection} domain={controller} onEdit={edit} />
+          <ServerRowMenu server={connection} domain={controller} onEdit={edit} />
         </div>
       </div>
-    )
   )
 }
 function ServerShell(props: { server: ServerConnection.Any; action?: string }) {

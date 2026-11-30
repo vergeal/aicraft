@@ -22,7 +22,6 @@ type CodeBlocksHost = ReturnType<typeof mountCodeBlocks>
 
 /** What the scoped-registration case keeps from inside its plugin. */
 type Scope = {
-  owner?: Owner | null
   end: () => void
   ctx?: Context
 }
@@ -32,10 +31,10 @@ type Kept = {
   ctx?: Context
 }
 
-/** What the asking case keeps from inside its plugin: its dialogs, the end of its scope, and that scope's prompt. */
+/** What the asking case keeps from inside its plugin: its dialogs, and a prompt the plugin leaves unanswered. */
 type Asked = {
   dialogs?: Dialogs
-  end?: () => void
+  show?: () => Promise<string | undefined>
   prompt?: Promise<string | undefined>
 }
 
@@ -70,7 +69,7 @@ story("a plugin that finishes loading after the host unmounts is never set up", 
 })
 story("async work from synchronous setup cannot register after the host unmounts", async ({ page }) => {
   const result = await page.evaluate(async (fixture) => {
-    const { mountPluginHost, onCleanup } = await import(fixture)
+    const { mountPluginHost } = await import(fixture)
     const host = mountPluginHost()
     const started = Promise.withResolvers<void>()
     const resume = Promise.withResolvers<void>()
@@ -85,16 +84,15 @@ story("async work from synchronous setup cannot register after the host unmounts
     }
     host.load((ctx: Context) => {
       ctx.add(registry, "before")
-      useEffect(() => {
-        return () => void cleaned.push("owner")
-      }, [])
       started.resolve()
       void resume.promise.then(() => {
-        // A promise callback has no owner; the signal says the work outlived the instance.
+        // A promise callback runs after setup returned; the signal says the work outlived the instance.
         resumed.aborted = ctx.signal.aborted
         ctx.add(registry, "after")
         done.resolve()
       })
+      // A cleanup setup returns runs when the plugin goes away, which is what an owner used to give it.
+      return () => void cleaned.push("owner")
     })
     await started.promise
     const before = host.entries(registry.id)
@@ -141,14 +139,11 @@ story("older loads neither set up nor fail over the replacement after reloads", 
 })
 story("a dialog service kept from before a reload opens and closes nothing under the replacement", async ({ page }) => {
   const result = await page.evaluate(async (fixture) => {
-    const { mountPluginHost } = await import(fixture)
+    const { mountPluginHost, createElement } = await import(fixture)
     const host = mountPluginHost()
     const dialogs: Dialogs[] = []
     const setup = (ctx: Context) => void dialogs.push(ctx.dialogs)
-    const text = (value: string) => () =>
-      Object.assign(document.createElement("p"), {
-        textContent: value,
-      })
+    const text = (value: string) => () => createElement("p", null, value)
     const shown = (value: string) => !!document.body.textContent?.includes(value)
     const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
     host.load(setup, 0)
@@ -174,35 +169,24 @@ story("a dialog service kept from before a reload opens and closes nothing under
     fresh: true,
   })
 })
-story("a dialog handle closes its own dialog, and a dialog closes with the scope that opened it", async ({ page }) => {
+story("a dialog handle closes its own dialog, and a dialog closes with the plugin that opened it", async ({ page }) => {
   const result = await page.evaluate(async (fixture) => {
-    const { mountPluginHost, createKeyed, createSignal } = await import(fixture)
+    const { mountPluginHost, createElement } = await import(fixture)
     const host = mountPluginHost()
-    const text = (value: string) => () =>
-      Object.assign(document.createElement("p"), {
-        textContent: value,
-      })
+    const text = (value: string) => () => createElement("p", null, value)
     const shown = () =>
-      ["below", "middle", "scoped", "cancelled", "brief"].filter((value) => document.body.textContent?.includes(value))
+      ["below", "middle", "cancelled", "brief"].filter((value) => document.body.textContent?.includes(value))
     const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
-    const scope = {
-      end: () => {},
-    }
     const handles: DialogHandle[] = []
     host.load((ctx: Context) => {
-      const [on, set] = createSignal(true)
-      scope.end = () => set(false)
       handles.push(ctx.dialogs.open(text("below")), ctx.dialogs.open(text("middle")))
-      createKeyed(on, () => void ctx.dialogs.open(text("scoped")))
-      // Ended in the tick they open, before the deferred opening: neither shows, and the replacing one replaces nothing.
+      // Closed in the tick they open, before the deferred opening: neither shows, and the replacing one replaces nothing.
       ctx.dialogs
         .open(text("cancelled"), {
           replace: true,
         })
         .close()
-      const [brief, end] = createSignal(true)
-      createKeyed(brief, () => void ctx.dialogs.open(text("brief")))
-      end(false)
+      ctx.dialogs.open(text("brief")).close()
     }, 0)
     await wait(100)
     const opened = shown()
@@ -210,10 +194,9 @@ story("a dialog handle closes its own dialog, and a dialog closes with the scope
     handles[1]?.close()
     await wait(300)
     const closed = shown()
-    scope.end()
+    host.unmount()
     await wait(300)
     const ended = shown()
-    host.unmount()
     return {
       opened,
       closed,
@@ -221,24 +204,20 @@ story("a dialog handle closes its own dialog, and a dialog closes with the scope
     }
   }, fixture)
   expect(result).toEqual({
-    opened: ["below", "middle", "scoped"],
-    closed: ["below", "scoped"],
-    ended: ["below"],
+    opened: ["below", "middle"],
+    closed: ["below"],
+    ended: [],
   })
 })
 story("a dialog pushed in the same tick as a reload never mounts", async ({ page }) => {
   const shown = await page.evaluate(async (fixture) => {
-    const { mountPluginHost } = await import(fixture)
+    const { mountPluginHost, createElement } = await import(fixture)
     const host = mountPluginHost()
     const dialogs: Dialogs[] = []
     const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
     host.load((ctx: Context) => void dialogs.push(ctx.dialogs), 0)
     await wait(20)
-    dialogs[0].open(() =>
-      Object.assign(document.createElement("p"), {
-        textContent: "same tick dialog",
-      }),
-    )
+    dialogs[0].open(() => createElement("p", null, "same tick dialog"))
     host.reload()
     await wait(300)
     const outcome = !!document.body.textContent?.includes("same tick dialog")
@@ -251,28 +230,17 @@ story(
   "confirm, alert, prompt and select answer once: with the user's pick, else when their dialog or plugin goes away",
   async ({ page }) => {
     const result = await page.evaluate(async (fixture) => {
-      const { mountPluginHost, createKeyed, createSignal, until } = await import(fixture)
+      const { mountPluginHost, until } = await import(fixture)
       const host = mountPluginHost()
       const kept: Asked = {}
       const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
       const button = (label: string) =>
         Array.from(document.querySelectorAll("button")).find((element) => element.textContent?.trim() === label)
       host.load((ctx: Context) => {
-        const [on, set] = createSignal(true)
         kept.dialogs = ctx.dialogs
-        kept.end = () => set(false)
-        createKeyed(
-          on,
-          () =>
-            void (kept.prompt = ctx.dialogs.prompt({
-              title: "Scoped prompt",
-            })),
-        )
+        kept.show = () => ctx.dialogs.prompt({ title: "Scoped prompt" })
       }, 0)
-      await until(() => !!document.body.textContent?.includes("Scoped prompt"))
-      // The scope that asked ends: its prompt closes and answers undefined.
-      kept.end?.()
-      const scoped = await kept.prompt
+      await until(() => !!kept.show)
       const dialogs = kept.dialogs
       if (!dialogs) throw new Error("The fixture plugin never set up")
       const confirmed = dialogs.confirm({
@@ -319,17 +287,23 @@ story(
         }),
       )
       const outcome = {
-        scoped,
         confirmed: await confirmed,
         alerted: await alerted,
         picked: await picked,
         dismissed: await dismissed,
       }
       await wait(300)
+
+      // A prompt left open when the plugin goes away closes and answers undefined.
+      const open = kept.show?.()
+      if (!open) throw new Error("The fixture plugin went away early")
+      await until(() => !!document.body.textContent?.includes("Scoped prompt"))
       host.unmount()
+      const scoped = await open
 
       // Asked of a plugin that went away: nothing opens, and the fallback answers at once.
       return {
+        scoped,
         ...outcome,
         late: await dialogs.prompt({
           title: "Late",
@@ -398,7 +372,7 @@ story("a plugin's toasts close when it goes away, and a handle closes only its o
 })
 story("ctx.ui renders the app's components in a contribution, a host menu and a dialog", async ({ page }) => {
   await page.evaluate(async (fixture) => {
-    const { mountSessionRegion, until, createComponent, createSignal, Slot } = await import(fixture)
+    const { mountSessionRegion, until, createElement, Fragment, useState, Slot } = await import(fixture)
 
     // What the components' handlers received, for the test to read.
     const record = (value: string) => {
@@ -412,48 +386,47 @@ story("ctx.ui renders the app's components in a contribution, a host menu and a 
           windowEntry: async () => ({
             default: (ctx: Context) => {
               const ui = ctx.ui
-              const [on, setOn] = createSignal(false)
-              const [name, setName] = createSignal("")
-              const [period, setPeriod] = createSignal("day")
-              const dialog = () =>
-                ctx.dialogs.open((handle) =>
-                  createComponent(ui.Dialog, {
-                    title: "Fixture dialog",
-                    children: "Fixture body",
-                    get footer() {
-                      return createComponent(ui.Button, {
+
+              // React keeps state in the component that renders it, so each control and its value live together.
+              function Panel() {
+                const [on, setOn] = useState(false)
+                const [name, setName] = useState("")
+                const [period, setPeriod] = useState("day")
+                const dialog = () =>
+                  ctx.dialogs.open((handle) =>
+                    createElement(ui.Dialog, {
+                      title: "Fixture dialog",
+                      footer: createElement(ui.Button, {
                         onClick: handle.close,
                         children: "Close fixture",
-                      })
-                    },
-                  }),
-                )
-              ctx.add(Slot, {
-                at: "session.panel.end",
-                render: () => [
-                  createComponent(ui.Icon, {
+                      }),
+                      children: "Fixture body",
+                    }),
+                  )
+                return createElement(
+                  Fragment,
+                  null,
+                  createElement(ui.Icon, {
                     name: "branch",
                   }),
-                  createComponent(ui.Button, {
+                  createElement(ui.Button, {
                     icon: "check",
                     onClick: () => record("button"),
                     children: "Apply",
                   }),
-                  createComponent(ui.Button, {
+                  createElement(ui.Button, {
                     onClick: dialog,
                     children: "Open dialog",
                   }),
-                  createComponent(ui.Tooltip, {
+                  createElement(ui.Tooltip, {
                     value: "Reload tip",
                     keys: ["R"],
-                    get children() {
-                      return createComponent(ui.IconButton, {
-                        icon: "outline-rotate-clockwise",
-                        label: "Reload",
-                      })
-                    },
+                    children: createElement(ui.IconButton, {
+                      icon: "outline-rotate-clockwise",
+                      label: "Reload",
+                    }),
                   }),
-                  createComponent(ui.Menu, {
+                  createElement(ui.Menu, {
                     label: "Options",
                     items: [
                       {
@@ -477,101 +450,93 @@ story("ctx.ui renders the app's components in a contribution, a host menu and a 
                       },
                     ],
                   }),
-                  createComponent(ui.Loader, {
+                  createElement(ui.Loader, {
                     size: "large",
                   }),
-                  createComponent(ui.Switch, {
+                  createElement(ui.Switch, {
                     label: "Wrap",
-                    get checked() {
-                      return on
-                    },
+                    checked: on,
                     onChange: setOn,
                   }),
-                  createComponent(ui.TextInput, {
+                  createElement(ui.TextInput, {
                     label: "Name",
-                    get value() {
-                      return name
-                    },
+                    value: name,
                     onInput: setName,
                     onSubmit: (value: string) => record(`submit ${value}`),
                   }),
-                  createComponent(ui.Keybind, {
+                  createElement(ui.Keybind, {
                     keys: ["Ctrl", "K"],
                   }),
-                  createComponent(ui.Markdown, {
+                  createElement(ui.Markdown, {
                     text: "# Fixture heading\n\nSome *text*.",
                   }),
-                  createComponent(ui.Code, {
+                  createElement(ui.Code, {
                     content: "const fence = `\n```\n`",
                     language: "ts",
                   }),
-                  createComponent(ui.SettingsLayout, {
+                  createElement(ui.SettingsLayout, {
                     title: "Fixture settings",
                     description: "Fixture page description",
-                    get children() {
-                      return createComponent(ui.SettingsSection, {
-                        title: "Fixture section",
-                        footer: "Fixture footer",
-                        get children() {
-                          return createComponent(ui.SettingsRow, {
-                            id: "fixture-period",
-                            title: "Period",
-                            description: "How far back to count",
-                            get children() {
-                              return createComponent(ui.Select<"day" | "month">, {
-                                label: "Period",
-                                options: [
-                                  {
-                                    value: "day",
-                                    label: "Day",
-                                  },
-                                  {
-                                    value: "month",
-                                    label: "Month",
-                                  },
-                                ],
-                                get value() {
-                                  return period
-                                },
-                                onChange: (value: "day" | "month") => {
-                                  setPeriod(value)
-                                  record(`select ${value}`)
-                                },
-                              })
+                    children: createElement(ui.SettingsSection, {
+                      title: "Fixture section",
+                      footer: "Fixture footer",
+                      children: createElement(ui.SettingsRow, {
+                        id: "fixture-period",
+                        title: "Period",
+                        description: "How far back to count",
+                        children: createElement(ui.Select, {
+                          label: "Period",
+                          options: [
+                            {
+                              value: "day",
+                              label: "Day",
                             },
-                          })
-                        },
-                      })
-                    },
+                            {
+                              value: "month",
+                              label: "Month",
+                            },
+                          ],
+                          value: period,
+                          onChange: (value: string) => {
+                            setPeriod(value)
+                            record(`select ${value}`)
+                          },
+                        }),
+                      }),
+                    }),
                   }),
-                ],
+                )
+              }
+
+              ctx.add(Slot, {
+                at: "session.panel.end",
+                render: () => createElement(Panel, {}),
               })
               ctx.add(Slot, {
                 at: "session.location.menu",
-                render: () => [
-                  createComponent(ui.MenuSeparator, {}),
-                  createComponent(ui.MenuItem, {
-                    label: "Usage",
-                    icon: "status",
-                    keys: ["U"],
-                    onSelect: () => record("usage"),
-                  }),
-                  createComponent(ui.MenuGroup, {
-                    label: "Fixture menu group",
-                    get children() {
-                      return createComponent(ui.MenuSub, {
+                render: () =>
+                  createElement(
+                    Fragment,
+                    null,
+                    createElement(ui.MenuSeparator, {}),
+                    createElement(ui.MenuItem, {
+                      label: "Usage",
+                      icon: "status",
+                      keys: ["U"],
+                      onSelect: () => record("usage"),
+                    }),
+                    createElement(ui.MenuGroup, {
+                      label: "Fixture menu group",
+                      children: createElement(ui.MenuSub, {
                         label: "Open in",
                         onOpenChange: (open: boolean) => record(`sub ${open}`),
-                        get children() {
-                          return createComponent(ui.MenuItem, {
-                            label: "Editor",
-                            onSelect: () => record("editor"),
-                          })
-                        },
-                      })
-                    },
-                  }),
-                ],
+                        children: createElement(ui.MenuItem, {
+                          label: "Editor",
+                          onSelect: () => record("editor"),
+                        }),
+                      }),
+                    }),
+                  ),
               })
             },
           }),
@@ -865,14 +830,11 @@ story(
   "before the app interface mounts, host APIs read their defaults and keep writes and dialogs until it mounts",
   async ({ page }) => {
     const result = await page.evaluate(async (fixture) => {
-      const { mountHostApis, until, createMemo, Schema } = await import(fixture)
+      const { mountHostApis, until, createElement, Schema } = await import(fixture)
       const Prefs = Schema.Struct({
         count: Schema.Number,
       })
-      const text = (value: string) => () =>
-        Object.assign(document.createElement("p"), {
-          textContent: value,
-        })
+      const text = (value: string) => () => createElement("p", null, value)
       const shown = () => ["kept", "cancelled"].filter((value) => document.body.textContent?.includes(value))
       const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
       const fake = {
@@ -910,8 +872,9 @@ story(
                 prefs.update((draft) => {
                   draft.count++
                 })
-                reads.state = useMemo(() => ctx.layout.state("fixture:main", session), [])
-                reads.font = useMemo(() => ctx.appearance.font("mono"), [])
+                // Both reads are reactive in the host; setup keeps the reader, not the value.
+                reads.state = () => ctx.layout.state("fixture:main", session)
+                reads.font = () => ctx.appearance.font("mono")
                 reads.prefs = prefs
               },
             }),
@@ -1139,10 +1102,10 @@ story("a plugin reloaded while disabled starts when it is enabled again", async 
   })
 })
 story(
-  "a registration is withdrawn with the scope that made it, and at once when that scope already ended",
+  "a registration is withdrawn with the plugin that made it, and at once once that plugin ended",
   async ({ page }) => {
     const result = await page.evaluate(async (fixture) => {
-      const { mountPlugins, until, createKeyed, createSignal, getOwner, runWithOwner } = await import(fixture)
+      const { mountPlugins, until } = await import(fixture)
       const registry = {
         kind: "registry" as const,
         id: "fixture-scoped",
@@ -1156,46 +1119,42 @@ story(
             id: "fixture",
             windowEntry: async () => ({
               default: (ctx: Context) => {
-                const [on, set] = createSignal(true)
-                scope.end = () => set(false)
                 scope.ctx = ctx
-                createKeyed(on, () => {
-                  scope.owner = getOwner()
-                  ctx.add(registry, "during")
-                })
+                scope.end = ctx.add(registry, "during")
               },
             }),
           },
         ],
       })
       await until(() => host.status("fixture") === "active")
+      await until(() => host.entries(registry.id) === 1)
       const during = host.entries(registry.id)
+      // Withdrawing early removes it.
       scope.end()
-      const ended = host.entries(registry.id)
-      // A captured owner of a generation that ended, as async work resuming late would hold.
-      runWithOwner(scope.owner, () => scope.ctx?.add(registry, "late"))
-      const late = host.entries(registry.id)
+      const withdrawn = host.entries(registry.id)
+      // Async work outliving the instance finds its signal aborted, and what it registers is dropped at once.
       host.unmount()
+      scope.ctx?.add(registry, "late")
+      const late = host.entries(registry.id)
       return {
         during,
-        ended,
+        withdrawn,
         late,
+        aborted: scope.ctx?.signal.aborted,
       }
     }, fixture)
     expect(result).toEqual({
       during: 1,
-      ended: 0,
+      withdrawn: 0,
       late: 0,
+      aborted: true,
     })
   },
 )
 story("a contribution that throws renders nothing and records the error; the others stay", async ({ page }) => {
   const result = await page.evaluate(async (fixture) => {
-    const { mountPlugins, until, Slot } = await import(fixture)
-    const text = (value: string) => () =>
-      Object.assign(document.createElement("p"), {
-        textContent: value,
-      })
+    const { mountPlugins, until, createElement, Slot } = await import(fixture)
+    const text = (value: string) => () => createElement("p", null, value)
     const host = mountPlugins({
       definitions: [
         {
@@ -1328,13 +1287,10 @@ story(
     })
   },
 )
-story("a throwing effect or state reader fails only its own plugin; later plugins still activate", async ({ page }) => {
+story("a plugin whose instance cannot be created fails only itself; later plugins still activate", async ({ page }) => {
   const result = await page.evaluate(async (fixture) => {
-    const { mountPlugins, until, createMemo, createRoot } = await import(fixture)
+    const { mountPlugins, until } = await import(fixture)
     const later = Promise.withResolvers<void>()
-    const thrown = {
-      count: 0,
-    }
     const host = mountPlugins({
       // Creating the broken plugin's instance throws.
       plugin: (id: string) => {
@@ -1366,14 +1322,7 @@ story("a throwing effect or state reader fails only its own plugin; later plugin
       ],
     })
 
-    // A reader with no error boundary: its throw reaches the write that woke it, here acme becoming active.
-    const dispose = createRoot((dispose: () => void) => {
-      useMemo(() => {
-        if (host.status("acme") === "active" && thrown.count++ === 0) throw new Error("reader broke")
-      }, [])
-      return dispose
-    })
-    await until(() => thrown.count > 0 && host.status("broken") === "failed")
+    await until(() => host.status("acme") === "active" && host.status("broken") === "failed")
     later.resolve()
     await until(() => host.status("later") === "active")
     const outcome = {
@@ -1383,7 +1332,6 @@ story("a throwing effect or state reader fails only its own plugin; later plugin
       // In the app, an error that reaches the boundary above the host replaces the whole window.
       escaped: host.escaped(),
     }
-    dispose()
     host.unmount()
     return outcome
   }, fixture)

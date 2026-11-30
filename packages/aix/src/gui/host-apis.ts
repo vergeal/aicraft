@@ -1516,7 +1516,7 @@ export interface ToastOptions {
    * An icon before the title. Omit it for none, or the variant's own. Pass an element to show the plugin's own mark,
    * such as its manifest `display.icon`, instead of an icon from the app's catalog.
    */
-  readonly icon?: IconName | ReactNode
+  readonly icon?: IconName | JSX.Element
   /** Milliseconds before the toast closes itself. Ignored when `persistent` is true. Defaults to the app's 5 seconds. */
   readonly duration?: number
   /** Stays until the user or `dismiss` closes it, instead of closing after `duration`. Defaults to false. */

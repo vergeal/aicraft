@@ -6,7 +6,7 @@ import { createStore } from "@aicraft/ui/state"
 import { createSetStore as nativeSetStore } from "@/runtime/persistence/set-store"
 import { liveStore } from "@/runtime/persistence/live-store"
 import { ErrorBoundary } from "@aicraft/ui/react"
-import { LifetimeContext, liveAccessor, PluginContext, type Bridge, type Entry } from "@aicraft/aix/gui/host"
+import { liveAccessor, PluginContext, type Bridge, type Entry } from "@aicraft/aix/gui/host"
 import type { BuiltinCatalog, BuiltinContext } from "@aicraft/aix/gui/builtin"
 import { Predicate } from "effect"
 import { useDialog } from "@aicraft/ui/context/dialog"
@@ -241,17 +241,16 @@ function createHost(input: HostInput) {
     servers: input.servers ?? false,
   })
 
-  // Undefined while startup waits for the enable settings: nothing activates before then.
-  const disabled = useMemo(
-    () =>
-      input.disabled?.() ??
-      selectDisabled(
-        startup.state,
-        all().map((definition) => definition.id),
-        input.builtins ?? new Set<string>(),
-      ),
-    [],
-  )
+  // Undefined while startup waits for the enable settings: nothing activates before then. Re-read every render,
+  // because main pushes the enable settings and the startup gate resolves later; caching the first read froze
+  // both, so a plugin the user turned off kept running and one they turned on never started.
+  const disabled =
+    input.disabled?.() ??
+    selectDisabled(
+      startup.state,
+      all().map((definition) => definition.id),
+      input.builtins ?? new Set<string>(),
+    )
   const providerOf = (id: string) => {
     const current = providers.get(id)
     if (current) return current
@@ -681,8 +680,10 @@ function createHost(input: HostInput) {
       return cleanup
     }
 
-    // The plugin went away, or the scope registering (e.g. through a captured owner) already ended.
-    const late = () => controller.signal.aborted || !!useContext(LifetimeContext)?.ended
+    // Registrations made through this API belong to the instance. A contribution that renders inside a scope
+    // that already ended is not a host concern: it holds the cleanup it was given, and the scope's own unmount
+    // disposes it.
+    const late = () => controller.signal.aborted
 
     // Every registration belongs to the plugin instance: there is no per-registration
     // owner to tie it to, and a contribution that goes away holds the cleanup it was
@@ -982,16 +983,19 @@ function createHost(input: HostInput) {
       cause,
     })
 
-  // A memo, so every disabled status publishes before render effects read it.
-  useMemo(
-    () =>
-      dispatch({
-        type: "reconcile",
-        definitions: all(),
-        disabled: disabled,
-      }),
-    [disabled],
-  )
+  // Reconciles before the render's effects read the machine, so a status change publishes ahead of them.
+  // `definitions` is read at that moment rather than listed as a dependency: the host receives it as a getter
+  // whose identity never changes, so comparing it would miss a list the app replaced. `disabled` is a fresh set
+  // each render, which is what runs this every time; `reconcile` compares first and returns the same state when
+  // nothing changed, so a repeated pass costs one walk and re-renders nothing.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useMemo(() => {
+    dispatch({
+      type: "reconcile",
+      definitions: all(),
+      disabled: disabled,
+    })
+  }, [disabled])
 
   // Tells the startup gate as each plugin it waits for settles.
   useEffect(() => {
@@ -1014,12 +1018,14 @@ function createHost(input: HostInput) {
   }, [])
   return {
     state,
+    // Derived during render, not memoized: the startup gate resolves after the first render, and a value frozen at
+    // the enclosure would leave the interface waiting on a gate that already opened.
     /** The app interface renders. Once open it stays open, so enabling or reloading a plugin never unmounts it. */
-    ready: useMemo(() => selectHostReady(startup.state), []),
+    ready: selectHostReady(startup.state),
     /** The contributed servers are known too, which the desktop app waits for. */
-    serversReady: useMemo(() => selectServersReady(startup.state), []),
+    serversReady: selectServersReady(startup.state),
     /** The plugins main lists; empty on the web and until main answers. */
-    installed: useMemo(() => selectInstalled(startup.state), []),
+    installed: selectInstalled(startup.state),
     /** A plugin's main entry cannot answer. Reactive. */
     mainFailed: (id: string) => selectMainFailed(startup.state, id),
     /** Reports what the startup gate waits for. */

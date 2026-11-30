@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useLayout } from "@/shell/state/layout"
 import { useGlobal } from "@/runtime/server/runtime"
 import { useTabs } from "@/shell/tabs/tabs"
@@ -22,13 +22,17 @@ export function createRouteTabSync() {
   const global = useGlobal()
   const tabs = useTabs()
   const [routeState, setRouteState] = useState(INITIAL_ROUTE_TAB_STATE)
-  const lookups = new Map<
-    number,
-    {
-      controller: AbortController
-      timer: ReturnType<typeof setTimeout>
-    }
-  >()
+  // The in-flight root lookups outlive a render: this is the only handle on a lookup's abort controller, so a map
+  // rebuilt here would make `attempt.abort` unable to cancel anything and leave every timeout running.
+  const lookups = useRef(
+    new Map<
+      number,
+      {
+        controller: AbortController
+        timer: ReturnType<typeof setTimeout>
+      }
+    >(),
+  ).current
   // Derived from the route on every render; the routed tab state is the input.
   const preparing = (() => {
     const route = layout.route

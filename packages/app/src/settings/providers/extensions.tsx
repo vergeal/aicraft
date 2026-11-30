@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { Predicate } from "effect"
-import { useEffect, useMemo, ReactNode } from "react"
+import { useEffect, ReactNode } from "react"
 import { Component } from "@aicraft/ui/react"
 import { useDialog } from "@aicraft/ui/context/dialog"
 import { Button } from "@aicraft/ui/button"
@@ -50,12 +50,14 @@ export const SettingsExtensions: Component<{
     void data.location.mcp.server.sync(data.location.default()).catch(() => undefined)
     if (props.directory) void data.location.mcp.server.sync(location()).catch(() => undefined)
   }, [])
-  const mcps = useMemo(() => {
+  // Read during render: the query settles after mount, so a memo kept the empty answer and the tab listed no MCP
+  // server at all.
+  const mcps = (() => {
     const active = data.location.mcp.server.list(location())
     return (data.location.mcp.server.list(data.location.default()) ?? [])
       .map((server) => active?.find((item) => item.name === server.name) ?? server)
       .toSorted((a, b) => a.name.localeCompare(b.name))
-  }, [])
+  })()
   const toggle = (name: string) => {
     if (toggleMcp.isPending) return
     toggleMcp.mutate(name)
@@ -72,12 +74,9 @@ export const SettingsExtensions: Component<{
         location: undefined,
       }),
   })
-  const configuredLanguageServersState = useMemo(
-    () =>
-      configuredLanguageServers(
-        languageServers.isPending || languageServers.isError ? [] : (languageServers.data ?? []),
-      ),
-    [],
+  // Read during render: the config query settles after mount, so a memo kept the empty answer.
+  const configuredLanguageServersState = configuredLanguageServers(
+    languageServers.isPending || languageServers.isError ? [] : (languageServers.data ?? []),
   )
   useEffect(() => {
     return serverSdk.event.on("config.updated", () => void languageServers.refetch())

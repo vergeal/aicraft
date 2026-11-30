@@ -1,7 +1,7 @@
 import { produce } from "immer";
 /** @jsxImportSource react */
 import { clsx } from "clsx";
-import { useEffect, useMemo, useState, ReactNode } from "react";
+import { useEffect, useRef, useState, ReactNode } from "react";
 import { Component } from "@aicraft/ui/react";
 import { Button } from "@aicraft/ui/button";
 import { Icon } from "@aicraft/ui/icon";
@@ -33,15 +33,19 @@ export const SettingsProjects: Component<{
     filter: "",
     others: false
   });
-  let focus: string | undefined;
-  const projects = useMemo(() => context.projects.unique, []);
-  const used = useMemo(() => new Set(context.projects.used.map(project => project.id)), []);
-  const others = useMemo(() => projects.filter(project => !used.has(project.id)), [projects, used]);
-  const searchable = useMemo(() => projects.length > 7 || others.length > 0, [projects, others]);
-  const query = useMemo(() => searchable ? store.filter.trim().toLowerCase() : "", [searchable]);
-  const filtered = useMemo(() => projects.filter(project => !query || [displayName(project), project.worktree].some(value => value.toLowerCase().includes(query))), [projects, query]);
-  const added = useMemo(() => filtered.filter(project => used.has(project.id)), [filtered, used]);
-  const otherResults = useMemo(() => filtered.filter(project => !used.has(project.id)), [filtered, used]);
+  // A row's button does not exist yet when it is added: the flag has to survive the render that mounts the row, so it
+  // is a ref, not a variable the body resets each time it runs.
+  const focus = useRef<string | undefined>(undefined);
+  // Read during render: projects arrive from the server after mount, so a memo froze the empty list and a project
+  // added elsewhere never appeared.
+  const projects = context.projects.unique;
+  const used = new Set(context.projects.used.map(project => project.id));
+  const others = projects.filter(project => !used.has(project.id));
+  const searchable = projects.length > 7 || others.length > 0;
+  const query = searchable ? store.filter.trim().toLowerCase() : "";
+  const filtered = projects.filter(project => !query || [displayName(project), project.worktree].some(value => value.toLowerCase().includes(query)));
+  const added = filtered.filter(project => used.has(project.id));
+  const otherResults = filtered.filter(project => !used.has(project.id));
   useEffect(() => {
     if (!searchable) setStore(__prev => produce(__prev, d => {
       d.filter = "";
@@ -74,8 +78,8 @@ export const SettingsProjects: Component<{
         {filtered.length > 0 ? <div className="settings-section-stack">
             {added.length > 0 && <SettingsList>
                 {added.map(project => <SettingsProjectRow key={project.worktree} project={project} server={props.server} onOpen={props.onOpenProject} onMount={button => {
-              if (focus !== project.worktree) return;
-              focus = undefined;
+              if (focus.current !== project.worktree) return;
+              focus.current = undefined;
               requestAnimationFrame(() => button.focus());
             }} />)}
               </SettingsList>}
@@ -92,7 +96,7 @@ export const SettingsProjects: Component<{
                     <span className="settings-section-count">{others.length}</span>
                   </button> : <h3 className="settings-section-title">{language.t("settings.projects.other")}</h3>}
                 {(store.others || query) && <SettingsList>
-                    {otherResults.map(project => <SettingsProjectRow key={project.worktree} project={project} server={props.server} onOpen={props.onOpenProject} onAdd={() => focus = project.worktree} />)}
+                    {otherResults.map(project => <SettingsProjectRow key={project.worktree} project={project} server={props.server} onOpen={props.onOpenProject} onAdd={() => focus.current = project.worktree} />)}
                   </SettingsList>}
               </section>}
           </div> : !store.filter.trim() && projects.length === 0 ? <div className="settings-project-empty-card">

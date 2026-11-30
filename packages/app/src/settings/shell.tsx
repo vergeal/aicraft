@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { useDialog } from "@aicraft/ui/context/dialog";
-import { useEffect, useMemo } from "react";
+import { useEffect } from "react";
 import { Accessor } from "@aicraft/ui/react";
 import { useRef, useState } from "react";
 import { useLanguage } from "@/runtime/i18n/language";
@@ -139,15 +139,17 @@ export function SettingsScreen() {
   const loaded = useSettingsServersLoaded();
   const global = useGlobal();
   const root = useRef<HTMLDivElement>(null);
-  let viewType = surface.view().type;
-  let activation = 0;
+  // The last view type and search activation the effects handled. They must survive a render, so they are refs: a
+  // variable in the body is reset on every pass, and the activation guard then never recognised its own pick.
+  const viewType = useRef(surface.view().type);
+  const activation = useRef(0);
   useEffect(() => {
     root.current?.focus({ preventScroll: true });
   }, []);
   useEffect(() => {
     const next = surface.view().type;
-    if (next === viewType) return;
-    viewType = next;
+    if (next === viewType.current) return;
+    viewType.current = next;
     queueMicrotask(() => {
       const target = surface.search.state.query.trim() && surface.search.state.expanded ? root.current?.querySelector<HTMLInputElement>(".settings-search input") : root.current;
       target?.focus({
@@ -160,24 +162,26 @@ export function SettingsScreen() {
   const selectedResult = surface.search.state.selected;
   useEffect(() => {
     const view = surface.view();
-    if (!root.current || !selectedResult || !view.searchActivation || view.searchActivation !== surface.search.state.activation || view.searchActivation === activation) return;
-    activation = view.searchActivation;
+    if (!root.current || !selectedResult || !view.searchActivation || view.searchActivation !== surface.search.state.activation || view.searchActivation === activation.current) return;
+    activation.current = view.searchActivation;
     return revealSettingsSearch(root.current, view);
   }, [selectedResult]);
   const connection = (key: string) => servers().find(item => item.key === key);
   const language = useLanguage();
   const project = (server: ServerConnection.Any, directory: string) => global.serverCtx(ServerConnection.key(server))?.projects.list.find(item => item.worktree === directory);
-  const targetServer = useMemo(() => {
+  // Read during render: the view comes from the router and the server list arrives after mount, so a memo kept the
+  // first answer and a project page never resolved its server.
+  const targetServer = (() => {
     const view = surface.view();
     if (view.type !== "project") return undefined;
     return connection(view.server);
-  }, []);
-  const targetProject = useMemo(() => {
+  })();
+  const targetProject = (() => {
     const view = surface.view();
     const server = targetServer;
     if (view.type !== "project" || !server) return undefined;
     return server.connection && project(server.connection, view.project);
-  }, [targetServer]);
+  })();
   useEffect(() => {
     const next = settingsViewRedirect({
       view: surface.view(),
@@ -247,7 +251,9 @@ function RootSettings() {
     icon: item.value.icon ?? pageIcons.extensions,
     label: item.value.title
   }));
-  const groups = useMemo(() => [{
+  // Read during render: plugin pages and the translated labels arrive after mount, so a memo kept the first (empty)
+  // navigation.
+  const groups = [{
     label: language.t("settings.nav.group.server"),
     items: [
     // The server list belongs with the per-server pages it switches between, not under Preferences.
@@ -275,7 +281,7 @@ function RootSettings() {
       ...item,
       label: language.t(item.label)
     }))]
-  }], [multiple]);
+  }];
   const change = (value: string) => {
     if (value === "workspaces") setState((d) => ({ ...d, worktreeFilterReset: d.worktreeFilterReset + 1 }));
     surface.select(value);
@@ -368,14 +374,14 @@ function useSettingsDirectory(server: Accessor<ServerConnection.Any | undefined>
   const surface = useSettingsSurface();
   const tabs = useTabs();
   const serverCtx = useServerCtx(server);
-  return useMemo(() => {
-    const current = server();
-    if (!current) return undefined;
-    const key = ServerConnection.key(current);
-    const route = surface.route();
-    if (route.type === "session" && route.server === key) return serverCtx()?.data.session.get(route.sessionId)?.location.directory;
-    if (route.type !== "draft") return undefined;
-    const draft = tabs.store.find(item => item.type === "draft" && item.draftID === route.draftID);
-    return draft?.type === "draft" && draft.server === key ? draft.directory : undefined;
-  }, []);
+  // Read during render: the route, the open tabs and the synced sessions all change after mount, so a memo kept the
+  // first answer and the directory never followed the session the user opened.
+  const current = server();
+  if (!current) return undefined;
+  const key = ServerConnection.key(current);
+  const route = surface.route();
+  if (route.type === "session" && route.server === key) return serverCtx()?.data.session.get(route.sessionId)?.location.directory;
+  if (route.type !== "draft") return undefined;
+  const draft = tabs.store.find(item => item.type === "draft" && item.draftID === route.draftID);
+  return draft?.type === "draft" && draft.server === key ? draft.directory : undefined;
 }

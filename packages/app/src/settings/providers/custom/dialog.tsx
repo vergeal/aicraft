@@ -9,7 +9,7 @@ import { Loader } from "@aicraft/ui/loader";
 import { MenuScroll } from "@aicraft/ui/menu-scroll";
 import { TextField } from "@aicraft/ui/text-field";
 import { Predicate } from "effect";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useLanguage } from "@/runtime/i18n/language";
 import { useServerSDK } from "@/runtime/server/client";
 import { formatServerError } from "@/runtime/server/errors";
@@ -250,19 +250,21 @@ export function DialogCustomProvider(props: {
     id: false,
     baseURL: false
   });
-  const models = useMemo(() => draft()?.models ?? [], []);
-  const discovered = useMemo(() => {
+  // Read during render: the draft and its discovery change as the user toggles models and a fetch settles, so a memo
+  // kept the first answer and the checkboxes could never follow a click.
+  const models = draft()?.models ?? [];
+  const discovered = (() => {
     const result = discovery();
     return result.type === "ready" ? result.models : [];
-  }, []);
+  })();
 
   // The search only narrows what the endpoint returned; it never hides a selection the user already made.
   const [query, setQuery] = useState("");
-  const visible = useMemo(() => {
+  const visible = (() => {
     const needle = query.trim().toLowerCase();
     if (!needle) return discovered;
     return discovered.filter(model => model.id.toLowerCase().includes(needle) || model.name?.toLowerCase().includes(needle));
-  }, [query, discovered]);
+  })();
   const toggleModel = (id: string, checked: boolean) => {
     const value = draft();
     if (!value) return;
@@ -273,7 +275,7 @@ export function DialogCustomProvider(props: {
 
   // Select all speaks about the list the user can see, so a search narrows what one click selects and a manual model
   // that the endpoint never returned is never removed by it. Kobalte keeps the third state on its own prop.
-  const pickedVisible = useMemo(() => visible.filter(model => models.includes(model.id)).length, [visible, models]);
+  const pickedVisible = visible.filter(model => models.includes(model.id)).length;
   const allSelected = () => visible.length > 0 && pickedVisible === visible.length;
   const someSelected = () => pickedVisible > 0 && pickedVisible < visible.length;
   const setAllModels = (checked: boolean) => {

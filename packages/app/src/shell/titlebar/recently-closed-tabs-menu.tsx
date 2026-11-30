@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { createPortal } from "react-dom"
-import { useMemo, useRef, ReactNode } from "react"
+import { useRef, ReactNode } from "react"
 import { createStore } from "@aicraft/ui/state"
 import { useStoreOnce } from "@aicraft/ui/state/react"
 import { liveStore } from "@/runtime/persistence/live-store"
@@ -64,7 +64,9 @@ export function RecentlyClosedTabsMenu(props: {
       }
     }),
   })
-  const other = useMemo(() => {
+  // Derived every render: it folds the react-query pages (`sessions`), the live session store and the tab store,
+  // none of which the old `[recent, servers]` dependencies covered, so loaded pages never reached the list.
+  const other = (() => {
     if (!state.open || recent.length === 10) return []
     const query = state.query.trim().toLocaleLowerCase()
     return servers
@@ -88,7 +90,7 @@ export function RecentlyClosedTabsMenu(props: {
       })
       .sort((a, b) => compareSessionTime(a.session, b.session))
       .slice(0, 10 - recent.length)
-  }, [recent, servers])
+  })()
   return (
     <Menu.Context
       modal={false}
@@ -226,9 +228,12 @@ export function RecentlyClosedTabsMenu(props: {
 function RecentlyClosedTabItem(props: { entry: Pick<ClosedTab, "tab" | "info">; onSelect: () => void }) {
   const global = useGlobal()
   const language = useLanguage()
-  const stateStore = createStore({
-    truncated: false,
-  })
+  // Once per component: a store created in the body would be replaced on every render, resetting `truncated`.
+  const stateStore = useStoreOnce(() =>
+    createStore({
+      truncated: false,
+    }),
+  )
   const state = liveStore(stateStore)
   const setState = createSetStore(stateStore)
   const placement = language.direction === "rtl" ? "left-start" : "right-start"

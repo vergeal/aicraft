@@ -1036,7 +1036,6 @@ function createHost(input: HostInput) {
   // Tells the startup gate as each plugin it waits for settles.
   useEffect(() => {
     const gate = startup.state
-    console.log("[debug] gate", JSON.stringify({ status: gate.status, pending: "pending" in gate ? gate.pending : null, inventory: "inventory" in gate ? gate.inventory : null }), "statuses:", JSON.stringify(all().map((d) => [d.id, selectPluginStatus(machineRef.current, d.id), selectPluginSettled(machineRef.current, d.id)])))
     if (gate.status !== "activating") return
     const current = machine
     gate.pending.forEach((id) => {

@@ -5,7 +5,7 @@ import { Switch } from "@aicraft/ui/switch";
 import { Tabs } from "@aicraft/ui/tabs";
 import { Button } from "@aicraft/ui/button";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useState, ReactNode } from "react";
+import { useEffect, useState, ReactNode } from "react";
 import { Component } from "@aicraft/ui/react";
 import { useLanguage } from "@/runtime/i18n/language";
 import { useMcpToggle } from "@/providers/connect/mcp";
@@ -86,7 +86,8 @@ const ProjectLanguageServers: Component = () => {
       }
     })
   });
-  const configured = useMemo(() => configuredLanguageServers(config.isPending || config.isError ? [] : config.data ?? []), []);
+  // Read during render: the config query settles after mount, so a memo kept the empty answer.
+  const configured = configuredLanguageServers(config.isPending || config.isError ? [] : config.data ?? []);
   const empty = () => !config.isPending && !config.isError && configured.servers.length === 0;
   useEffect(() => {
     return server.event.on("config.updated", event => {
@@ -144,13 +145,14 @@ export const ProjectSettingsExtensions: Component<{
     };
     void Promise.all([data.location.mcp.server.sync(), data.location.mcp.server.sync(ref)]).catch(() => undefined);
   }, []);
-  const globalMcpNames = useMemo(() => [...new Set((data.location.mcp.server.list() ?? []).map(server => server.name))].sort(), []);
-  const projectMcpNames = useMemo(() => {
+  // Read during render: the MCP lists are synced after mount, so a memo kept the empty answer and no server showed.
+  const globalMcpNames = [...new Set((data.location.mcp.server.list() ?? []).map(server => server.name))].sort();
+  const projectMcpNames = (() => {
     const shared = new Set(globalMcpNames);
     return (data.location.mcp.server.list({
       directory: directorySDK().directory
     }) ?? []).map(server => server.name).filter(name => !shared.has(name)).sort();
-  }, [globalMcpNames]);
+  })();
   const mcpEnabled = (name: string) => data.location.mcp.server.list({
     directory: directorySDK().directory
   })?.find(server => server.name === name)?.status.status === "connected";

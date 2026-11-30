@@ -547,7 +547,9 @@ export function createPluginAttachment(apis: HostApis) {
     serverRefs.set(id, ref);
     return ref;
   };
-  const sessions = useMemo(() => {
+  // 渲染期求值：会话引用表跟着打开的标签走，冻结首轮会让插件永远看不到之后打开的会话。
+  // 这里顺带回收已关闭标签的引用，所以在渲染期同步该表即可，无需订阅。
+  const sessions = (() => {
     const owned = new Set(tabs.store.filter(tab => tab.type === "session").map(tabKey));
     Array.from(refs).forEach(([key, ref]) => {
       if (!owned.has(ref.tab)) refs.delete(key);
@@ -574,7 +576,7 @@ export function createPluginAttachment(apis: HostApis) {
       });
     });
     return Array.from(refs.values());
-  }, []);
+  })();
   const routed = (() => {
     const value = route;
     return value.type === "session" ? `${value.server}\n${value.sessionId}` : undefined;
@@ -898,7 +900,8 @@ export function createPluginAttachment(apis: HostApis) {
     if (value.type !== "draft") return;
     return tabs.store.find(tab => tab.type === "draft" && tab.draftID === value.draftID);
   };
-  const shellTabs = useMemo((): readonly ShellTab[] => {
+  // 依赖 sessions 与当前路由，两者都会变，所以在渲染期直接求值。
+  const shellTabs: readonly ShellTab[] = (() => {
     const refs = new Map(sessions.map(ref => [ref.key, ref]));
     const active = routedTab();
     return tabs.store.map(tab => ({
@@ -906,7 +909,7 @@ export function createPluginAttachment(apis: HostApis) {
       session: tab.type === "session" ? refs.get(`${tab.server}\n${tab.sessionId}`) : undefined,
       active: tab === active
     }));
-  }, [sessions]);
+  })();
   const findTab = (key: string) => tabs.store.find(tab => tabKey(tab) === key);
 
   // Opens a session as the session list and the app's notifications do; an unlisted server opens nothing.

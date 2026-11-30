@@ -11,7 +11,7 @@ import { SearchProvider } from "@aicraft/aix/gui";
 import { SearchHighlight, SearchList, type SearchListRow } from "@aicraft/ui/search-list";
 import { getDirectory, getFilename } from "@aicraft/util/path";
 import { useNavigate } from "react-router";
-import { startTransition, useEffect, useMemo, useState, ReactNode } from "react";
+import { startTransition, useEffect, useRef, useState, ReactNode } from "react";import { useQueryClient } from "@tanstack/react-query";
 import { createStore } from "@aicraft/ui/state"
 import { useStoreOnce } from "@aicraft/ui/state/react"
 import { liveStore } from "@/runtime/persistence/live-store"
@@ -20,7 +20,7 @@ import { useInbox } from "@/inbox/context";
 import { useKnowledgeLibraries } from "@/knowledge/store";
 import { useLanguage } from "@/runtime/i18n/language";
 import { usePluginAttachment } from "@/runtime/plugin/host-apis";
-import { usePluginHost } from "@/runtime/plugin/host";
+import { usePluginItems } from "@/runtime/plugin/host";
 import { isServerFailed } from "@/runtime/server/health-machine";
 import { ServerConnection, useServers } from "@/runtime/server/registry";
 import { useGlobal } from "@/runtime/server/runtime";
@@ -102,7 +102,7 @@ export function Spotlight() {
   const scheduled = useScheduled();
   const libraries = useKnowledgeLibraries();
   const attachment = usePluginAttachment();
-  const host = usePluginHost();
+  const queryClient = useQueryClient();
   const openFile = createCommandPaletteFileOpener();
   const storeRef = useStoreOnce(() =>
     createStore({
@@ -132,7 +132,9 @@ export function Spotlight() {
     loader: createServerSessionEntries({
       server: key,
       archived,
-      known: archived ? () => ctx.data.session.list().filter(session => !session.subagent) : createKnownServerSessions(() => ctx),
+      known: archived
+        ? () => ctx.data.session.list().filter((session) => !session.subagent)
+        : createKnownServerSessions(() => ctx, queryClient),
       projects: () => ctx.projects.list,
       load: (search, signal) => ctx.sdk.api.session.list({
         subagent: false,
@@ -152,46 +154,9 @@ export function Spotlight() {
       recentCategory: () => language.t("spotlight.group.sessions")
     })
   })));
-  const messages = targets.map(({
-    key,
-    ctx
-  }) => createQueryResource(query, (text, signal) => ctx.sdk.api.experimental.search.messages({
-    query: text,
-    limit: MESSAGE_LIMIT
-  }, {
-    signal
-  }).then(hits => hits.map((hit): SpotlightItem => ({
-    id: `message:${key}:${hit.messageID}`,
-    type: "message",
-    category: language.t("spotlight.group.messages"),
-    title: hit.sessionTitle || language.t("command.session.new"),
-    snippet: hit.snippet,
-    meta: getRelativeTime(new Date(hit.time).toISOString(), language.t),
-    server: key,
-    sessionID: hit.sessionID,
-    directory: hit.directory,
-    archived: hit.archived
-  })))));
-  const knowledge = targets.map(({
-    key,
-    ctx
-  }) => createQueryResource(query, (text, signal) => ctx.sdk.api.experimental["server.knowledge"].search({
-    query: text,
-    limit: KNOWLEDGE_LIMIT
-  }, {
-    signal
-  }).then(hits => hits.map((hit): SpotlightItem => ({
-    id: `knowledge:${key}:${hit.libraryID}:${hit.path}:${hit.ordinal}`,
-    type: "knowledge",
-    category: language.t("spotlight.group.knowledge"),
-    title: hit.name || hit.path,
-    snippet: hit.text,
-    meta: hit.libraryName,
-    libraryID: hit.libraryID
-  })))));
-
   // Files open in the side panel of the session on screen, so the group exists only while one is routed.
-  const fileTarget = useMemo(() => {
+  // Read every render: `attachment.current` is a live value, and a frozen copy pinned the very first render.
+  const fileTarget = (() => {
     const session = attachment.current;
     if (!session) return;
     const key = ServerConnection.Key.make(session.server.id);
@@ -202,61 +167,101 @@ export function Spotlight() {
       ctx,
       directory: session.directory
     };
-  }, []);
-  const files = createQueryResource(query, (text, signal) => {
-    const target = fileTarget;
-    if (!target) return Promise.resolve([]);
-    return target.ctx.sdk.api.file.find({
-      location: {
-        directory: target.directory
-      },
-      query: text,
-      type: "file",
-      limit: FILE_LIMIT
-    }, {
-      signal
-    }).then(result => result.data.map((entry): SpotlightItem => ({
-      id: `file:${target.key}:${entry.path}`,
-      type: "file",
-      category: language.t("spotlight.group.files"),
-      title: getFilename(entry.path),
-      snippet: getDirectory(entry.path) || entry.path,
-      path: entry.path,
-      directory: target.directory,
-      server: target.key
-    })));
-  });
-  const fileItems = useMemo(() => {
-    const target = fileTarget;
-    if (!target || !query) return [];
-
-    // A result fetched for another workspace stays out of the list while the next directory loads.
-    return files.flatMap(item => item.type === "file" && item.server === target.key && item.directory === target.directory ? [item] : []);
-  }, [fileTarget, query]);
+  })();
 
   // Plugin sources answer beside the app's own groups: each one searches its own content and opens its own result.
-  const providers = useMemo(() => host.items(SearchProvider).slice().sort((left, right) => (left.value.order ?? 0) - (right.value.order ?? 0)), []);
-  const pluginSearch = createQueryResource(useMemo(() => ({
-    text: query,
-    providers: providers
-  }), [query, providers]), (input, signal) => {
-    if (!input.text) return Promise.resolve([]);
-    return Promise.all(input.providers.map(item => Promise.resolve().then(() => item.value.search({
-      query: input.text,
-      signal
-    })).then(results => results.slice(0, PLUGIN_LIMIT).map((result): SpotlightItem => ({
-      id: `plugin:${item.plugin}:${item.value.id}:${result.id}`,
-      type: "plugin",
-      category: item.value.title,
-      title: result.title,
-      snippet: result.description,
-      icon: result.icon ?? item.value.icon,
-      run: () => result.run()
-    })))
-    // One provider's failure drops only its own results from this query.
-    .catch((): SpotlightItem[] => []))).then(groups => groups.flat());
-  }, input => !input.text);
-  const libraryItems = useMemo(() => {
+  // Subscribed, not snapshotted: a provider that registers while Spotlight is open has to answer too.
+  const providers = usePluginItems(SearchProvider).slice().sort((left, right) => (left.value.order ?? 0) - (right.value.order ?? 0));
+
+  // Every remote group in one hook call. The directory is part of the file key, so a result fetched for another
+  // workspace is never shown while the next directory loads.
+  const remote = useRemoteQueries<SpotlightItem>(query, [
+    ...targets.flatMap(({
+      key,
+      ctx
+    }) => [{
+      key: `messages:${key}`,
+      load: (text: string, signal: AbortSignal) => ctx.sdk.api.experimental.search.messages({
+        query: text,
+        limit: MESSAGE_LIMIT
+      }, {
+        signal
+      }).then(hits => hits.map((hit): SpotlightItem => ({
+        id: `message:${key}:${hit.messageID}`,
+        type: "message",
+        category: language.t("spotlight.group.messages"),
+        title: hit.sessionTitle || language.t("command.session.new"),
+        snippet: hit.snippet,
+        meta: getRelativeTime(new Date(hit.time).toISOString(), language.t),
+        server: key,
+        sessionID: hit.sessionID,
+        directory: hit.directory,
+        archived: hit.archived
+      }))),
+    }, {
+      key: `knowledge:${key}`,
+      load: (text: string, signal: AbortSignal) => ctx.sdk.api.experimental["server.knowledge"].search({
+        query: text,
+        limit: KNOWLEDGE_LIMIT
+      }, {
+        signal
+      }).then(hits => hits.map((hit): SpotlightItem => ({
+        id: `knowledge:${key}:${hit.libraryID}:${hit.path}:${hit.ordinal}`,
+        type: "knowledge",
+        category: language.t("spotlight.group.knowledge"),
+        title: hit.name || hit.path,
+        snippet: hit.text,
+        meta: hit.libraryName,
+        libraryID: hit.libraryID
+      }))),
+    }]),
+    ...(fileTarget ? [{
+      key: `files:${fileTarget.key}:${fileTarget.directory}`,
+      load: (text: string, signal: AbortSignal) => fileTarget.ctx.sdk.api.file.find({
+        location: {
+          directory: fileTarget.directory
+        },
+        query: text,
+        type: "file",
+        limit: FILE_LIMIT
+      }, {
+        signal
+      }).then(result => result.data.map((entry): SpotlightItem => ({
+        id: `file:${fileTarget.key}:${entry.path}`,
+        type: "file",
+        category: language.t("spotlight.group.files"),
+        title: getFilename(entry.path),
+        snippet: getDirectory(entry.path) || entry.path,
+        path: entry.path,
+        directory: fileTarget.directory,
+        server: fileTarget.key
+      }))),
+    }] : []),
+    ...(providers.length ? [{
+      key: "plugins",
+      load: (text: string, signal: AbortSignal) => Promise.all(providers.map(item => Promise.resolve().then(() => item.value.search({
+        query: text,
+        signal
+      })).then(results => results.slice(0, PLUGIN_LIMIT).map((result): SpotlightItem => ({
+        id: `plugin:${item.plugin}:${item.value.id}:${result.id}`,
+        type: "plugin",
+        category: item.value.title,
+        title: result.title,
+        snippet: result.description,
+        icon: result.icon ?? item.value.icon,
+        run: () => result.run()
+      })))
+      // One provider's failure drops only its own results from this query.
+      .catch((): SpotlightItem[] => []))).then(groups => groups.flat()),
+    }] : []),
+  ]);
+  const messages = targets.flatMap(({ key }) => remote[`messages:${key}`] ?? []);
+  const knowledge = targets.flatMap(({ key }) => remote[`knowledge:${key}`] ?? []);
+  const fileItems = fileTarget ? (remote[`files:${fileTarget.key}:${fileTarget.directory}`] ?? []) : [];
+  const pluginSearch = remote.plugins ?? [];
+  // Every group below is derived during render: the live stores they read (inbox, schedules, projects, the tab
+  // session index) change after the first render, and an empty-dependency memo froze the first render's empty lists.
+  const libraryItems = (() => {
     const text = query;
     if (!text) return [];
     return libraries.libraries().filter(library => matches([library.name, library.summary, library.description], text)).map((library): SpotlightItem => ({
@@ -267,8 +272,8 @@ export function Spotlight() {
       snippet: library.summary || library.description,
       libraryID: library.id
     }));
-  }, [query]);
-  const inboxItems = useMemo(() => {
+  })();
+  const inboxItems = (() => {
     const text = query;
     if (!text) return [];
     return inbox.items.filter((item) => matches([item.title, item.summary, item.source.name], text)).map((item): SpotlightItem => ({
@@ -279,8 +284,8 @@ export function Spotlight() {
       snippet: item.summary,
       key: item.key
     }));
-  }, [query]);
-  const scheduleItems = useMemo(() => {
+  })();
+  const scheduleItems = (() => {
     const text = query;
     if (!text) return [];
     return scheduled.tasks.filter(task => matches([taskName(task, language), promptOf(task)], text)).map((task): SpotlightItem => ({
@@ -291,8 +296,8 @@ export function Spotlight() {
       snippet: promptOf(task),
       taskID: task.id
     }));
-  }, [query]);
-  const projectItems = useMemo(() => {
+  })();
+  const projectItems = (() => {
     const text = query;
     if (!text) return [];
     return targets.flatMap(({
@@ -312,8 +317,10 @@ export function Spotlight() {
         directory: project.worktree
       }];
     }));
-  }, [query]);
-  const items = useMemo(() => {
+  })();
+  // Derived every render: the session loaders' own indexes fill in as sessions load, so a memo would keep the
+  // first keystroke's (empty) list.
+  const items = (() => {
     const text = query;
     if (!text) return [];
     const sessionItems = sessions.flatMap(({
@@ -321,7 +328,7 @@ export function Spotlight() {
       archived
     }) => loader.items(text).flatMap(entry => toSessionItem(entry, archived, language))).slice(0, SESSION_LIMIT);
     return [...sessionItems, ...messages.flat().slice(0, MESSAGE_LIMIT), ...fileItems.slice(0, FILE_LIMIT), ...knowledge.flat().slice(0, KNOWLEDGE_LIMIT), ...libraryItems, ...inboxItems, ...scheduleItems, ...projectItems, ...pluginSearch];
-  }, [query, fileItems, libraryItems, inboxItems, scheduleItems, projectItems]);
+  })();
   const openSession = (target: SessionTarget) => {
     const ctx = global.serverCtx(target.server);
     if (!ctx) return;
@@ -463,36 +470,49 @@ function promptOf(task: ScheduleInfo) {
   return task.action.type === "prompt" ? task.action.prompt : "";
 }
 /**
- * One remote source: cancels the previous request and waits for a pause before asking the
- * server again. The value is a plain read, so the caller passes what this render sees and the
- * effect re-runs only when it changes.
+ * The remote groups of one keystroke: every source in `sources` is asked in parallel, and each answer goes under
+ * its own key.
+ *
+ * This is one hook at the top of the component on purpose. It used to be one `createQueryResource` per source
+ * built inside a `flatMap` over the visible servers, which is a hook call inside a loop: the hook count then
+ * followed the server count, and React threw as soon as a server connected or disconnected. The source list is
+ * still derived per render (`load` closures capture the live clients), so the effect keys on the source keys and
+ * the query instead of on the closures' identity.
  */
-function createQueryResource<S, T>(
-  value: S,
-  load: (value: S, signal: AbortSignal) => Promise<T[]>,
-  skip: (value: S) => boolean = (candidate) => !candidate,
-) {
-  const [items, setItems] = useState<T[]>([])
+function useRemoteQueries<T>(query: string, sources: readonly { key: string; load: (query: string, signal: AbortSignal) => Promise<T[]> }[]) {
+  const [results, setResults] = useState<Record<string, T[]>>({})
+  // A stable dependency for the effect: recomputed from the keys, so a new `load` closure does not refetch.
+  const sourceKey = sources.map((source) => source.key).join("\n")
+  const sourcesRef = useRef(sources)
+  sourcesRef.current = sources
   useEffect(() => {
     const current = new AbortController()
     let cancelled = false
     void (async () => {
+      // Typed searches wait for a pause before asking the server again.
       await pause(current.signal)
-      if (current.signal.aborted) return
-      if (skip(value)) {
-        setItems([])
+      if (cancelled || current.signal.aborted) return
+      if (!query) {
+        setResults({})
         return
       }
-      const next = await load(value, current.signal).catch(() => undefined)
-      if (cancelled || current.signal.aborted || next === undefined) return
-      setItems(next)
+      const next = await Promise.all(
+        sourcesRef.current.map((source) =>
+          source
+            .load(query, current.signal)
+            .catch((): T[] => [])
+            .then((items) => [source.key, items] as const),
+        ),
+      )
+      if (cancelled || current.signal.aborted) return
+      setResults(Object.fromEntries(next))
     })()
     return () => {
       cancelled = true
       current.abort()
     }
-  }, [value, load, skip])
-  return items
+  }, [query, sourceKey])
+  return results
 }
 function pause(signal: AbortSignal) {
   return new Promise<void>(resolve => {

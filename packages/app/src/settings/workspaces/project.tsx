@@ -5,7 +5,6 @@ import { TextInput } from "@aicraft/ui/text-input"
 import { Button } from "@aicraft/ui/button"
 import { Icon } from "@aicraft/ui/icon"
 import { Loader } from "@aicraft/ui/loader"
-import { useMemo } from "react"
 import { Component } from "@aicraft/ui/react"
 import { useLanguage } from "@/runtime/i18n/language"
 import type { LocalProject } from "@/shell/state/layout"
@@ -194,8 +193,7 @@ const AutoAcceptPermissionsSetting: Component<{
 }> = (props) => {
   const language = useLanguage()
   const settings = useSettings()
-  const options = useMemo(
-    () => [
+  const options = [
       {
         value: undefined,
         label: settings.permissions.autoApproveDefault
@@ -210,9 +208,7 @@ const AutoAcceptPermissionsSetting: Component<{
         value: false,
         label: language.t("project.settings.autoAccept.off"),
       },
-    ],
-    [],
-  )
+    ]
   return (
     <SettingsRow
       title={language.t("command.permissions.autoaccept.enable")}

@@ -148,23 +148,6 @@ function DesktopShell(props: {
   const pluginServers = usePluginServers()
   // A startup failure is thrown during render so the error boundary above catches it.
   const failure = selectStartupFailure(startup.state())
-  {
-    const st = startup.state()
-    console.log(
-      "[debug] shell",
-      st.status,
-      "sidecar:",
-      st.status === "failed" || st.status === "disposed" ? "n/a" : !!st.sidecar,
-      "firstLaunch:",
-      "firstLaunch" in st ? st.firstLaunch : "n/a",
-      "locale:",
-      "locale" in st ? st.locale.settled : "n/a",
-      "pluginServers:",
-      "pluginServersReady" in st ? st.pluginServersReady : "n/a",
-      "failure:",
-      !!failure,
-    )
-  }
   // `ready` turns true after the first render, so this has to re-run on it; an empty dependency list reported a
   // still-unready gate once and the interface never mounted.
   const serversReady = pluginServers.ready

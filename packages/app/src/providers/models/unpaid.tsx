@@ -6,7 +6,7 @@ import { Loader } from "@aicraft/ui/loader";
 import { SelectionIndicator } from "@aicraft/ui/selection-indicator";
 import { ProviderModelIcon } from "@/providers/models/provider-group";
 import { useDialog } from "@aicraft/ui/context/dialog";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Component } from "@aicraft/ui/react";
 import { useLocal, type ModelSelection } from "@/providers/models/selection";
 import { providerRank } from "@/providers/catalog/order";
@@ -43,14 +43,14 @@ export const DialogSelectModelUnpaid: Component<{
   // taken; the sheet links there instead of carrying a second copy of that plumbing.
   const openSettings = useSettingsDialog("providers");
 
-  // Pinned providers in their own order, then every remaining provider by name. Nothing is filtered: a provider the
-  // server reports is always reachable from here.
-  const providers = useMemo(() => integrations.list().toSorted((a, b) => {
+  // Read during render: the integration list arrives after mount, so a memo froze the empty list and the sheet had
+  // nothing to offer. Pinned providers in their own order, then every remaining provider by name.
+  const providers = integrations.list().toSorted((a, b) => {
     const byRank = providerRank(a.id) - providerRank(b.id);
 
     // Two unpinned providers share `MAX_SAFE_INTEGER`, so the names decide; two pinned ones use their rank.
     return byRank === 0 ? a.name.localeCompare(b.name) : byRank;
-  }), []);
+  });
 
   // Design 11 §7 shows nothing at all under 150ms, so a catalog that resolves in one frame never flashes an
   // indicator. `pending` is that first band; `loading` is the reserved box the indicator sits in.

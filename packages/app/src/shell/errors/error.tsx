@@ -6,6 +6,7 @@ import { Button } from "@aicraft/ui/button";
 import { useEffect, useState } from "react";
 import { Component } from "@aicraft/ui/react";
 import { createStore } from "@aicraft/ui/state";
+import { useStoreOnce } from "@aicraft/ui/state/react";
 import { liveStore } from "@/runtime/persistence/live-store";
 import { createSetStore } from "@/runtime/persistence/set-store";
 import { Predicate } from "effect";
@@ -213,13 +214,14 @@ export const ErrorPage: Component<ErrorPageProps> = props => {
   const formattedError = () => formatError(props.error, language.t);
   const status = () => errorStatus(props.error);
   let recordedFatalError: Promise<void> | undefined;
-  const storeRef = createStore<{
+  // 渲染体每次都会重跑，裸 createStore 会把错误页的状态清零；useStoreOnce 只在挂载时创建一次。
+  const storeRef = useStoreOnce(() => createStore<{
     actionError: string | undefined;
     captureException: typeof captureException | undefined;
   }>({
     actionError: undefined,
     captureException: undefined
-  });
+  }));
   const store = liveStore(storeRef);
   const setStore = createSetStore(storeRef);
   function ensureFatalErrorRecorded() {
@@ -244,10 +246,11 @@ export const ErrorPage: Component<ErrorPageProps> = props => {
 
   // A crash can take the plugin root down with the app, so the page reaches the updater's
   // main-process Ipc over the bridge itself.
-  const ipcs = createIpcClients(platform.plugins);
+  // Ipc 客户端持有计时器、状态机与主进程桥接监听器：每渲染新建会丢掉上一轮的订阅，而卸载时只清理第一个。
+  const [ipcs] = useState(() => createIpcClients(platform.plugins));
   useEffect(() => {
     return ipcs.dispose;
-  }, []);
+  }, [ipcs]);
   const updater = () => ipcs.typed(Updater);
   async function checkForUpdates() {
     const state = await updater()?.check();

@@ -2,6 +2,7 @@ import { mutate } from "@aicraft/ui/state";
 /** @jsxImportSource react */
 import { useMemo } from "react";
 import { Accessor } from "@aicraft/ui/react";
+import { useStore } from "@aicraft/ui/state/react";
 import { createSimpleContext } from "@aicraft/ui/context";
 import { useProviders } from "@/providers/catalog/providers";
 import { useGlobal } from "@/runtime/server/runtime";
@@ -57,10 +58,12 @@ const createModelsController = (directory: Accessor<string | undefined>) => {
   const providers = useProviders(() => directory());
   const models = useGlobal().models;
   const store = models.store;
-  const available = useMemo(() => providers.connected().flatMap(p => Object.values(p.models).map(m => ({
+  // Read during render: the provider catalog arrives after mount, so a memo froze the empty list and the picker
+  // never listed a model.
+  const available = providers.connected().flatMap(p => Object.values(p.models).map(m => ({
     ...m,
     provider: p
-  }))), []);
+  })));
 
   // Release dates as epoch ms; an unparseable date is NaN and never counts as recent.
   const release = useMemo(() => new Map(available.map(model => [modelKey({
@@ -82,11 +85,14 @@ const createModelsController = (directory: Accessor<string | undefined>) => {
     providerID: x.provider.id,
     modelID: x.id
   }))), [available]);
-  const visibility = useMemo(() => {
+  // Read during render: visibility is written through `mutate`, and the subscription is what re-renders this
+  // provider so a toggle reaches the lists; a memo kept the first (empty) map and every model stayed at its default.
+  const user = useStore(store, state => state.user);
+  const visibility = (() => {
     const map = new Map<string, Visibility>();
-    for (const item of store.user) map.set(`${item.providerID}:${item.modelID}`, item.visibility);
+    for (const item of user) map.set(`${item.providerID}:${item.modelID}`, item.visibility);
     return map;
-  }, []);
+  })();
   const list = useMemo(() => available.map(m => ({
     ...m,
     name: m.name.replace("(latest)", "").trim(),

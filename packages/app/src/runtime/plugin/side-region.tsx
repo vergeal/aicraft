@@ -3,7 +3,6 @@ import { useMediaQuery } from "@aicraft/ui/use-media-query"
 import { createPortal } from "react-dom"
 import { clsx } from "clsx"
 import { JSX, useEffect, useRef, ReactNode } from "react"
-import { useMemo } from "react"
 import { Accessor, useResizeObserver } from "@aicraft/ui/react"
 import { createStore } from "@aicraft/ui/state"
 import { useStoreOnce } from "@aicraft/ui/state/react"
@@ -530,7 +529,7 @@ export function PaneTabs(props: {
 }
 function AddButton(props: { item: SessionPanelMenuItem; onChoose: () => void }): JSX.Element {
   const command = useCommand()
-  const keybind = useMemo(() => (props.item.keybind ? command.keybindParts(props.item.keybind) : []), [])
+  const keybind = props.item.keybind ? command.keybindParts(props.item.keybind) : []
   return (
     <Tooltip
       value={
@@ -558,8 +557,8 @@ function AddButton(props: { item: SessionPanelMenuItem; onChoose: () => void }):
 function AddMenu(props: { items: readonly SessionPanelMenuEntry[]; onChoose: () => void }): JSX.Element {
   const language = useLanguage()
   const command = useCommand()
-  const keys = useMemo(() => props.items.map((entry) => entry.key), [])
-  const byKey = useMemo(() => new Map(props.items.map((entry) => [entry.key, entry.item])), [])
+  const keys = props.items.map((entry) => entry.key)
+  const byKey = new Map(props.items.map((entry) => [entry.key, entry.item]))
   // A chosen item runs once the closing menu has returned focus to "+", and the tab strip has passed it on to the
   // selected tab. Releasing that focus first lets the item move it where its tab needs it, e.g. into a new terminal,
   // without the strip taking it back for the tab it remembers.
@@ -625,8 +624,8 @@ function Launchers(props: {
     onReopen: (key: string) => void
   }
 }): JSX.Element {
-  const keys = useMemo(() => props.items.map((entry) => entry.key), [])
-  const byKey = useMemo(() => new Map(props.items.map((entry) => [entry.key, entry.item])), [])
+  const keys = props.items.map((entry) => entry.key)
+  const byKey = new Map(props.items.map((entry) => [entry.key, entry.item]))
   return (
     <div className="flex-1 min-h-0 overflow-y-auto px-6">
       <div className="mx-auto flex max-w-[560px] flex-col gap-3 pt-12 pb-10">
@@ -641,7 +640,7 @@ function Launchers(props: {
 }
 function LauncherRow(props: { item: SessionPanelMenuItem; onChoose: () => void }): JSX.Element {
   const command = useCommand()
-  const keybind = useMemo(() => (props.item.keybind ? command.keybindParts(props.item.keybind) : []), [])
+  const keybind = props.item.keybind ? command.keybindParts(props.item.keybind) : []
   return (
     <button
       type="button"

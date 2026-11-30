@@ -9,7 +9,7 @@ import { MenuScroll } from "@aicraft/ui/menu-scroll";
 import { SegmentedControl, SegmentedControlItem } from "@aicraft/ui/segmented-control";
 import { SelectionIndicator } from "@aicraft/ui/selection-indicator";
 import { TextInput } from "@aicraft/ui/text-input";
-import { useMemo, useState } from "react";
+import { useRef, useState } from "react";
 import { useLanguage } from "@/runtime/i18n/language";
 import type { Discovery } from "./machine";
 
@@ -41,18 +41,20 @@ export function ProviderModelPicker(props: {
     manual: "",
     active: ""
   });
-  let viewport: HTMLDivElement | undefined;
+  // The viewport the ref callback records has to survive a render: a local variable is reset on every pass, and the
+  // indicator would lose the content box it draws over.
+  const viewport = useRef<HTMLDivElement | undefined>(undefined);
   // The indicator is laid into the content box, which scrolls with the rows, not into the viewport around it.
   // SAFETY: MenuScroll always renders the content box as the viewport's only child element.
-  const content = () => viewport?.firstElementChild as HTMLElement | undefined;
-  const discovered = useMemo(() => props.discovery.type === "ready" ? props.discovery.models : [], []);
+  const content = () => viewport.current?.firstElementChild as HTMLElement | undefined;
+  // Read during render: a discovery that finishes after mount must fill the list, and a memo kept the first answer.
+  const discovered = props.discovery.type === "ready" ? props.discovery.models : [];
 
   // A model Id typed by hand is not in the endpoint's list, but it is still one of this provider's models: it belongs
   // in the same list, marked, rather than in a separate row of chips above it.
-  const all = useMemo(() => {
-    const read = discovered;
-    const known = new Set(read.map(model => model.id));
-    return [...read.map(model => ({
+  const all = (() => {
+    const known = new Set(discovered.map(model => model.id));
+    return [...discovered.map(model => ({
       id: model.id,
       name: model.name ?? model.id,
       manual: false
@@ -61,11 +63,11 @@ export function ProviderModelPicker(props: {
       name: id,
       manual: true
     }))];
-  }, [discovered]);
-  const rows = useMemo(() => {
+  })();
+  const rows = (() => {
     const needle = store.query.trim().toLowerCase();
     return all.filter(row => (store.scope === "all" || props.models.includes(row.id)) && (!needle || row.id.toLowerCase().includes(needle) || row.name.toLowerCase().includes(needle)));
-  }, [all]);
+  })();
   const moveActive = (step: 1 | -1) => {
     const ids = rows.map(row => row.id);
     if (ids.length === 0) return;
@@ -74,7 +76,7 @@ export function ProviderModelPicker(props: {
     setStore(__prev => produce(__prev, d => {
       d.active = next;
     }));
-    viewport?.querySelector<HTMLInputElement>(`[data-model-id="${CSS.escape(next)}"] input`)?.focus({
+    viewport.current?.querySelector<HTMLInputElement>(`[data-model-id="${CSS.escape(next)}"] input`)?.focus({
       preventScroll: true
     });
   };
@@ -143,7 +145,7 @@ export function ProviderModelPicker(props: {
         length: SKELETON_ROWS
       }).map(() => <span />)}
         </div> : rows.length > 0 ? <MenuScroll className="settings-provider-editor-models-list" viewportClass="settings-provider-editor-models-viewport" viewportRef={element => {
-      viewport = element;
+      viewport.current = element;
       // MenuScroll owns the viewport's focusin for scroll-into-view; this observes the same bubbling
       // event to track which row holds focus, so the selection indicator follows keyboard and clicks.
       element.addEventListener("focusin", event => {

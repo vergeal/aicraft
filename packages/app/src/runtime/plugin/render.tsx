@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { createPortal } from "react-dom"
 import { createRoot } from "react-dom/client"
-import { JSX, ReactNode, useEffect, useMemo } from "react"
+import { JSX, ReactNode, useEffect } from "react"
 import { PluginContext } from "@aicraft/aix/gui/host"
 import { Component, ErrorBoundary, ParentProps } from "@aicraft/ui/react"
 import {
@@ -17,7 +17,7 @@ import { useTheme } from "@aicraft/ui/theme/context"
 import type { DesktopTheme } from "@aicraft/ui/theme/types"
 import { CodeBlock, CodeBlockAction, Style, Theme, type CodeBlockProps, type MountedSession } from "@aicraft/aix/gui"
 import { BuiltinSlot, type BuiltinSlotMap } from "@aicraft/aix/gui/builtin"
-import { usePluginHost, type Item } from "./host"
+import { usePluginHost, usePluginItems, type Item } from "./host"
 import { createLinkCheck } from "./link-check"
 
 /**
@@ -59,15 +59,10 @@ export function PluginSlot<At extends keyof BuiltinSlotMap>(props: {
   input: BuiltinSlotMap[At]
   fallback?: ReactNode
 }) {
-  const host = usePluginHost()
-  const items = useMemo(
-    () =>
-      host
-        .items(BuiltinSlot)
-        .filter((item) => item.value.at === props.at)
-        .toSorted((a, b) => (a.value.order ?? 0) - (b.value.order ?? 0)),
-    [],
-  )
+  // 订阅注册表：槽位贡献随插件激活才出现，冻结首轮会让窗口底部等槽位永远为空。
+  const items = usePluginItems(BuiltinSlot)
+    .filter((item) => item.value.at === props.at)
+    .toSorted((a, b) => (a.value.order ?? 0) - (b.value.order ?? 0))
   return items.map((item) => (
     <Contribution plugin={item.plugin}>
       {() =>
@@ -78,9 +73,9 @@ export function PluginSlot<At extends keyof BuiltinSlotMap>(props: {
   ))
 }
 export function PluginStyles() {
-  const host = usePluginHost()
+  // 订阅注册表：样式随插件激活才贡献，读一次快照会让首次渲染之后的样式全部丢失。
   return createPortal(
-    host.items(Style).map((item) => <style data-plugin={item.plugin}>{item.value}</style>),
+    usePluginItems(Style).map((item) => <style data-plugin={item.plugin}>{item.value}</style>),
     document.head,
   )
 }
@@ -93,33 +88,38 @@ export function PluginStyles() {
 export function PluginThemes(props: { loaded: () => boolean }) {
   const host = usePluginHost()
   const theme = useTheme()
-  const settled = useMemo(
-    () =>
-      props.loaded() &&
-      host.ready &&
-      host.definitions().every((definition) => {
-        if (!definition.windowEntry) return true
-        const status = host.status(definition.id)
-        return status === "active" || status === "failed" || status === "disabled"
-      }),
-    [],
-  )
+  // 渲染期求值：插件列表、host.ready 与各插件状态都在首轮之后才稳定，冻结首轮会让主题永远等不到 settle。
+  const settled =
+    props.loaded() &&
+    host.ready &&
+    host.definitions().every((definition) => {
+      if (!definition.windowEntry) return true
+      const status = host.status(definition.id)
+      return status === "active" || status === "failed" || status === "disabled"
+    })
 
   // Hands the settled plugin set to the theme provider, outside the plugin host.
   useEffect(() => {
     if (settled) theme.settle()
   }, [settled])
-  return host.items(Theme).map((item) => {
-    // SAFETY: an SDK theme has the bundled themes' shape with colors typed as plain strings; the resolver parses
-    // any string without throwing (a malformed color resolves to black), so the narrower color types add nothing.
-    useEffect(() => {
-      return theme.registerTheme({
-        ...item.value,
-        id: `${item.plugin}:${item.value.id}`,
-      } as DesktopTheme)
-    }, [])
-    return null
-  })
+  // 订阅注册表：主题随插件激活才贡献；每个主题交给自己的组件注册，hook 不能写在 map 回调里。
+  return usePluginItems(Theme).map((item) => <PluginTheme key={`${item.plugin}:${item.value.id}`} item={item} />)
+}
+
+/**
+ * One contributed theme, listed while its plugin provides it. The cast is the SAFETY note the map used to carry: an SDK
+ * theme has the bundled themes' shape with colors typed as plain strings, and the resolver parses any string without
+ * throwing (a malformed color resolves to black), so the narrower color types add nothing.
+ */
+function PluginTheme(props: { item: Item<Theme> }) {
+  const theme = useTheme()
+  useEffect(() => {
+    return theme.registerTheme({
+      ...props.item.value,
+      id: `${props.item.plugin}:${props.item.value.id}`,
+    } as DesktopTheme)
+  }, [props.item])
+  return null
 }
 
 /**
@@ -198,27 +198,28 @@ function createCodeBlocks(
     }>
   >,
 ): MarkdownCodeBlocks {
-  const host = usePluginHost()
+  // 订阅两个注册表：代码块贡献随插件激活才注册，读快照会让 markdown 永远不交给插件的渲染器。
+  const codeBlockItems = usePluginItems(CodeBlock)
+  const actionItems = usePluginItems(CodeBlockAction)
   const wrapped = new WeakMap<Item<CodeBlockAction>, MarkdownCodeAction>()
 
-  // The renderer each language goes to and the action buttons; a new value only when one of them changes, so markdown
-  // decorates its blocks again only then.
-  const current = useMemo(() => {
+  // The renderer each language goes to and the action buttons, rebuilt on every render from the subscribed items.
+  const current = (() => {
     const renderers = new Map<string, Item<CodeBlock>>()
-    host.items(CodeBlock).forEach((item) =>
+    codeBlockItems.forEach((item) =>
       item.value.languages.forEach((language) => {
         const key = language.toLowerCase()
         if (!renderers.has(key)) renderers.set(key, item)
       }),
     )
-    const actions = host.items(CodeBlockAction).toSorted((a, b) => (a.value.order ?? 0) - (b.value.order ?? 0))
+    const actions = actionItems.toSorted((a, b) => (a.value.order ?? 0) - (b.value.order ?? 0))
     return {
       renderers,
       items: actions,
       render: new Set(renderers.keys()),
       actions: new Set(actions.flatMap((item) => item.value.languages.map((language) => language.toLowerCase()))),
     }
-  }, [])
+  })()
   const input = (block: MarkdownCodeBlock): CodeBlockProps => ({
     code: block.code,
     language: block.language,

@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 import { useEffect } from "react"
 import { createStore } from "@aicraft/ui/state"
+import { useStoreOnce } from "@aicraft/ui/state/react"
 import { liveStore } from "@/runtime/persistence/live-store"
 import { createSetStore } from "@/runtime/persistence/set-store"
 import { useLocation, useNavigate } from "react-router"
@@ -13,29 +14,33 @@ import { applyPath, backPath, forwardPath, type HistoryLocation } from "./histor
 export function createTitlebarHistory() {
   const navigate = useNavigate()
   const location = useLocation()
-  const historyStore = createStore<{
-    stack: HistoryLocation[]
-    index: number
-    action: "back" | "forward" | undefined
-  }>({
-    stack: [],
-    index: 0,
-    action: undefined,
-  })
+  // Once per component: a store created in the body would be replaced on every render, wiping the entries the back
+  // and forward controls move through and leaving both permanently disabled.
+  const historyStore = useStoreOnce(() =>
+    createStore<{
+      stack: HistoryLocation[]
+      index: number
+      action: "back" | "forward" | undefined
+    }>({
+      stack: [],
+      index: 0,
+      action: undefined,
+    }),
+  )
   const history = liveStore(historyStore)
   const setHistory = createSetStore(historyStore)
   const path = () => `${location.pathname}${location.search}${location.hash}`
+  // Keyed on the router location: the empty-dependency version recorded only the first address, so the stack never
+  // grew past the page the window opened on.
   useEffect(() => {
     const current = {
       url: path(),
       state: location.state,
     }
-    ;(() => {
-      const next = applyPath(history, current)
-      if (next === history) return
-      setHistory(next)
-    })()
-  }, [])
+    const next = applyPath(history, current)
+    if (next === history) return
+    setHistory(next)
+  }, [location])
   const back = () => {
     const next = backPath(history)
     if (!next) return

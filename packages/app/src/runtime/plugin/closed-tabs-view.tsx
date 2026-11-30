@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { createPortal } from "react-dom"
-import { JSX, useId, useMemo } from "react"
+import { JSX, useId } from "react"
 import { createStore } from "@aicraft/ui/state"
 import { useStoreOnce } from "@aicraft/ui/state/react"
 import { liveStore } from "@/runtime/persistence/live-store"
@@ -52,7 +52,8 @@ function ClosedTabVisual(props: { entry: ClosedSideTab }): JSX.Element {
 }
 function useReopenKeybind() {
   const command = useCommand()
-  return useMemo(() => command.keybindParts("file.tab.reopen"), [])
+  // 渲染期求值：键位可被用户改，语言也可切换，冻结首轮会一直显示旧键位。
+  return command.keybindParts("file.tab.reopen")
 }
 
 /**

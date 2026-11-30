@@ -3,7 +3,6 @@ import { Button } from "@aicraft/ui/button";
 import { Icon } from "@aicraft/ui/icon";
 import { Switch } from "@aicraft/ui/switch";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useMemo } from "react";
 import { Component } from "@aicraft/ui/react";
 import type { KnowledgeInfo } from "@aicraft/client/promise";
 import { useLanguage } from "@/runtime/i18n/language";
@@ -36,10 +35,11 @@ export const ProjectKnowledge: Component<{
     // Indexing finishes in the background, so poll while a server copy is still being built.
     refetchInterval: query => query.state.data?.some(row => row.status === "indexing") ? 3_000 : false
   });
-  const assigned = useMemo(() => {
+  // Read during render: the knowledge query polls while indexing, so a memo kept the first (empty) assignment map.
+  const assigned = (() => {
     const rows = queried.data ?? [];
     return new Map(rows.map(row => [row.id, row]));
-  }, []);
+  })();
   const formatIndexedAt = (at: number) => new Intl.DateTimeFormat(language.intl, {
     month: "short",
     day: "numeric",

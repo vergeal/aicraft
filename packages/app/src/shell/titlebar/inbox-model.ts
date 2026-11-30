@@ -5,6 +5,7 @@ import { createStore } from "@aicraft/ui/state"
 import { liveStore } from "@/runtime/persistence/live-store"
 import { createSetStore } from "@/runtime/persistence/set-store"
 import { startTransition, useEffect, useMemo, useRef } from "react"
+import { useStoreOnce } from "@aicraft/ui/state/react"
 import { useGlobal, type ServerCtx } from "@/runtime/server/runtime"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
 import { canUseServer } from "@/runtime/server/health-machine"
@@ -62,17 +63,22 @@ export function createSessionInbox(
   const tabs = useTabs()
   const language = useLanguage()
   const queryClient = useQueryClient()
-  const clockStore = createStore({
-    second: Date.now(),
-    minute: Date.now(),
-  })
+  // Every store below outlives a render. This factory is called from component bodies, so a bare `createStore` here
+  // would be replaced on each pass and reset the clock, the paging cursor, the checked requests and the settled
+  // locations — the last one re-synced every branch on every render.
+  const clockStore = useStoreOnce(() =>
+    createStore({
+      second: Date.now(),
+      minute: Date.now(),
+    }),
+  )
   const clock = liveStore(clockStore)
   const setClock = createSetStore(clockStore)
   useEffect(() => {
     const timer = setInterval(() => setClock("minute", Date.now()), 60_000)
     return () => clearInterval(timer)
   }, [setClock])
-  const requestTimesStore = createStore<Record<string, number | undefined>>({})
+  const requestTimesStore = useStoreOnce(() => createStore<Record<string, number | undefined>>({}))
   const requestTimes = liveStore(requestTimesStore)
   const setRequestTimes = createSetStore(requestTimesStore)
 
@@ -83,17 +89,20 @@ export function createSessionInbox(
     return ctx ? [{ conn, ctx }] : []
   })
 
-  // Sessions loaded past the first page, and where the next page starts, per server.
-  const pagesStore = createStore<Record<string, SessionInfo[] | undefined>>({})
+  // Sessions loaded past the first page, and where the next page starts, per server. Kept across renders: the
+  // cursor is what makes the next scroll load the next page instead of the first one again.
+  const pagesStore = useStoreOnce(() => createStore<Record<string, SessionInfo[] | undefined>>({}))
   const pages = liveStore(pagesStore)
   const setPages = createSetStore(pagesStore)
-  const pagingStore = createStore<{
-    cursor: Record<string, string | undefined>
-    loading: Record<string, boolean>
-  }>({
-    cursor: {},
-    loading: {},
-  })
+  const pagingStore = useStoreOnce(() =>
+    createStore<{
+      cursor: Record<string, string | undefined>
+      loading: Record<string, boolean>
+    }>({
+      cursor: {},
+      loading: {},
+    }),
+  )
   const paging = liveStore(pagingStore)
   const setPaging = createSetStore(pagingStore)
 
@@ -109,37 +118,31 @@ export function createSessionInbox(
       current?.filter((session: SessionInfo) => session.id !== sessionID),
     )
   }
+  // One subscription effect for every server's session events. The Solid version nested one effect per server
+  // inside a `forEach`, which is a hook call in a loop in React: the hook count would follow the server count.
+  // `connections` is rebuilt each render, so the effect keys on the server keys it actually spans.
+  const connectionKey = connections.map((item) => ServerConnection.key(item.conn)).join("\n")
+  const connectionsRef = useRef(connections)
+  connectionsRef.current = connections
   useEffect(() => {
-    connections.forEach((item) => {
-      useEffect(() => {
-        return item.ctx.data.on("session.deleted", (event) => forget(item.conn, event.data.sessionID))
-      }, [])
+    const cleanups = connectionsRef.current.flatMap((item) => {
       const server = ServerConnection.key(item.conn)
-
-      // Request snapshots have no timestamp; live events let newly waiting rows show their actual waiting age.
-      useEffect(() => {
-        return item.ctx.data.on("permission.asked", (event) =>
+      return [
+        item.ctx.data.on("session.deleted", (event) => forget(item.conn, event.data.sessionID)),
+        // Request snapshots have no timestamp; live events let newly waiting rows show their actual waiting age.
+        item.ctx.data.on("permission.asked", (event) =>
           setRequestTimes(`${server}\0${event.data.id}`, event.created),
-        )
-      }, [])
-      useEffect(() => {
-        return item.ctx.data.on("form.created", (event) =>
-          setRequestTimes(`${server}\0${event.data.form.id}`, event.created),
-        )
-      }, [])
-      useEffect(() => {
-        return item.ctx.data.on("permission.replied", (event) =>
+        ),
+        item.ctx.data.on("form.created", (event) => setRequestTimes(`${server}\0${event.data.form.id}`, event.created)),
+        item.ctx.data.on("permission.replied", (event) =>
           setRequestTimes(`${server}\0${event.data.requestID}`, undefined),
-        )
-      }, [])
-      useEffect(() => {
-        return item.ctx.data.on("form.replied", (event) => setRequestTimes(`${server}\0${event.data.id}`, undefined))
-      }, [])
-      useEffect(() => {
-        return item.ctx.data.on("form.cancelled", (event) => setRequestTimes(`${server}\0${event.data.id}`, undefined))
-      }, [])
+        ),
+        item.ctx.data.on("form.replied", (event) => setRequestTimes(`${server}\0${event.data.id}`, undefined)),
+        item.ctx.data.on("form.cancelled", (event) => setRequestTimes(`${server}\0${event.data.id}`, undefined)),
+      ]
     })
-  }, [connections])
+    return () => cleanups.forEach((cleanup) => cleanup())
+  }, [connectionKey])
 
   // Keep this cache separate from Home's paginated index so changing interface modes cannot reuse a partial index.
   // One page of the newest root sessions: what needs a person is recent, and paging the whole history first made the
@@ -263,18 +266,19 @@ export function createSessionInbox(
     if (!hasWorking) return
     setClock("second", Date.now())
     const interval = setInterval(() => setClock("second", Date.now()), 1_000)
-    useEffect(() => {
-      return () => clearInterval(interval)
-    }, [])
+    // Return the cleanup from this effect; a nested effect is an illegal hook call in React.
+    return () => clearInterval(interval)
   }, [hasWorking])
 
   // The index can arrive before the active-session snapshot. Check unfinished runs too so pending requests
   // settle before the first paint.
-  const requestsStore = createStore<{
-    checked: Record<string, true>
-  }>({
-    checked: {},
-  })
+  const requestsStore = useStoreOnce(() =>
+    createStore<{
+      checked: Record<string, true>
+    }>({
+      checked: {},
+    }),
+  )
   const requests = liveStore(requestsStore)
   const setRequests = createSetStore(requestsStore)
   useEffect(() => {
@@ -317,24 +321,29 @@ export function createSessionInbox(
 
   // Git info is not stored on the session, so load it for the rows a view shows and mark each location settled once
   // its load ends.
-  const vcsStore = createStore<{
-    settled: Record<string, true>
-  }>({
-    settled: {},
-  })
+  const vcsStore = useStoreOnce(() =>
+    createStore<{
+      settled: Record<string, true>
+    }>({
+      settled: {},
+    }),
+  )
   const vcs = liveStore(vcsStore)
   const setVcs = createSetStore(vcsStore)
-  const queued = new Set<string>()
-  const queue: InboxEntry[] = []
-  const drain = {
+  // The work queue outlives a render too: it is the in-flight de-duplication, so rebuilding it here would put every
+  // visible location back in front of the next batch and re-sync the same branches continuously.
+  const branchJob = useRef({
+    queued: new Set<string>(),
+    queue: [] as InboxEntry[],
     running: false,
-  }
+  })
   const run = async () => {
-    if (drain.running) return
-    drain.running = true
-    while (queue.length) {
+    const job = branchJob.current
+    if (job.running) return
+    job.running = true
+    while (job.queue.length) {
       await Promise.all(
-        queue.splice(0, BRANCH_BATCH).map((entry) => {
+        job.queue.splice(0, BRANCH_BATCH).map((entry) => {
           const location = entry.ctx.data.location
           return (location.info(entry.session.location) ? Promise.resolve() : location.syncInfo(entry.session.location))
             .then(() => location.vcs.sync(entry.session.location))
@@ -343,14 +352,15 @@ export function createSessionInbox(
         }),
       )
     }
-    drain.running = false
+    job.running = false
   }
   const loadBranches = (list: InboxEntry[]) => {
+    const job = branchJob.current
     list.forEach((entry) => {
       const key = locationKey(entry)
-      if (queued.has(key)) return
-      queued.add(key)
-      queue.push(entry)
+      if (job.queued.has(key)) return
+      job.queued.add(key)
+      job.queue.push(entry)
     })
     void run()
   }

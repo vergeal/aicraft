@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
-import { useMemo } from "react";
-import { createStore, mutate } from "@aicraft/ui/state"
+import { createStore, mutate } from "@aicraft/ui/state";
+import { useStoreOnce } from "@aicraft/ui/state/react";
 import { liveStore } from "@/runtime/persistence/live-store";
 import fuzzysort from "fuzzysort";
 import type { AlertOptions, ConfirmOptions, PromptOptions, SelectOptions } from "@aicraft/aix/gui";
@@ -44,11 +44,14 @@ export function PluginPromptDialog(props: {
   done: (value: string | undefined) => void;
 }) {
   const language = useLanguage();
+  // 渲染体每次都会重跑：裸 createStore 会把用户已输入的值清零，store 必须只创建一次。
   const store = liveStore(
-    createStore({
-      value: props.options.value ?? "",
-      selected: false,
-    }),
+    useStoreOnce(() =>
+      createStore({
+        value: props.options.value ?? "",
+        selected: false,
+      }),
+    ),
   );
   return <Dialog fit>
       <DialogHeader hideClose>
@@ -89,24 +92,28 @@ export function PluginSelectDialog<T>(props: {
   done: (value: T | undefined) => void;
 }) {
   const language = useLanguage();
+  // 同 PluginPromptDialog：查询值不能随重渲染清零。
   const store = liveStore(
-    createStore({
-      query: "",
-    }),
+    useStoreOnce(() =>
+      createStore({
+        query: "",
+      }),
+    ),
   );
-  const rows = useMemo(() => props.options.options.map((option, index) => ({
+  const rows = props.options.options.map((option, index) => ({
     key: String(index),
     option,
     title: option.title,
     description: option.description ?? ""
-  })), []);
-  const results = useMemo(() => {
+  }));
+  // 渲染期求值：结果跟着输入框的值走，memo 依赖 rows 会漏掉 query 的变化。
+  const results = (() => {
     const query = store.query.trim();
     if (!query) return rows;
     return fuzzysort.go(query, rows, {
       keys: ["title", "description"]
     }).map(result => result.obj);
-  }, [rows]);
+  })();
   return <Dialog className="command-palette command-palette-compact" size="large" fit>
       <div className="sr-only">
         <DialogTitle>{props.options.title}</DialogTitle>

@@ -1,11 +1,11 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
 import { usePlatform } from "@/runtime/platform/platform"
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useResizeObserver } from "@aicraft/ui/react"
-import { liveStore } from "@/runtime/persistence/live-store"
 import { createSetStore } from "@/runtime/persistence/set-store"
 import { createStore } from "@aicraft/ui/state"
+import { useStoreValue } from "@aicraft/ui/state/react"
 import { DragDropProvider, PointerSensor } from "@dnd-kit/react"
 import { isSortable, useSortable } from "@dnd-kit/react/sortable"
 import { Accessibility, AutoScroller, Feedback, PointerActivationConstraints } from "@dnd-kit/dom"
@@ -178,10 +178,9 @@ function SessionTabEntry(
   }, [want?.id, want?.ctx])
   const session = pending ? undefined : (cachedSession ?? loadedSession)
   const missingSession = !pending && !!props.serverCtx && !loadingSession && !session
-  const visible = useMemo(
-    () => !!pending || !!session || missingSession || !!persisted?.title,
-    [pending, session, missingSession, persisted],
-  )
+  // Derived every render: all four inputs are live reads (the session store, the load state, the persisted title),
+  // so a memo buys nothing and risks holding a stale answer.
+  const visible = !!pending || !!session || missingSession || !!persisted?.title
   const rename = async (title: string) => {
     const value = session
     const ctx = props.serverCtx
@@ -273,22 +272,22 @@ function SessionTabEntry(
         ]),
       300 + props.index * 50,
     )
-    useEffect(() => {
-      return () => window.clearTimeout(timer)
-    }, [])
+    // Cancel the pending sync when the deps change or the row unmounts; a nested effect cannot be returned from.
+    return () => window.clearTimeout(timer)
   }, [pending, session, persisted])
 
   // A pointer resting on a tab usually clicks it next, so its transcript loads during the dwell. Passing over loads nothing.
-  let intent: number | undefined
+  // The timer outlives a render: a plain `let` reset it on every pass, so the unmount cleanup cancelled nothing.
+  const intent = useRef<number | undefined>(undefined)
   const hover = (hovered: boolean) => {
-    window.clearTimeout(intent)
+    window.clearTimeout(intent.current)
     const ctx = props.serverCtx
     const value = session
     if (!hovered || !ctx || !value || props.active || ctx.sdk.connection.status() !== "connected") return
-    intent = window.setTimeout(() => void ctx.data.session.message.sync(value.id).catch(() => undefined), 100)
+    intent.current = window.setTimeout(() => void ctx.data.session.message.sync(value.id).catch(() => undefined), 100)
   }
   useEffect(() => {
-    return () => window.clearTimeout(intent)
+    return () => window.clearTimeout(intent.current)
   }, [])
   useEffect(() => {
     const value = session
@@ -414,8 +413,95 @@ function DraftTabSlot(
     </div>
   )
 }
-export function TitlebarTabStrip(props: {
-  orientation?: "horizontal" | "vertical"
+/**
+ * One row of the tab strip.
+ *
+ * It is a component of its own because the strip used to call `useServerCtx` (and an effect registering the tab's
+ * element) inside `props.tabs.map(...)`. A hook inside a loop follows the tab count, so opening or closing a tab
+ * changed the hook count and React threw. Each row now owns its own hook slots.
+ */
+function TitlebarTabRow(props: {
+  tab: Tab
+  id: string
+  active: boolean
+  currentTab: Tab | undefined
+  highlightActive: boolean | undefined
+  orientation: "horizontal" | "vertical"
+  visibleTabs: Tab[]
+  tabRefs: Map<string, () => HTMLDivElement | undefined>
+  onVisibleChange: (visible: boolean) => void
+  onUnreadChange: (unread: boolean) => void
+  onSessionSettings: (server: ServerConnection.Key, session: SessionInfo) => void
+  onNavigate: (tab: Tab, el?: HTMLDivElement) => void
+  onClose: (tab: Tab) => void
+  onCloseTabs: (tabs: Tab[], keep: Tab) => void
+}) {
+  const language = useLanguage()
+  const global = useGlobal()
+  const tab = props.tab
+  const id = props.id
+  const visibleIndex = () => props.visibleTabs.findIndex((item) => tabKey(item) === id)
+  const others = () => props.visibleTabs.filter((item) => tabKey(item) !== id)
+  const after = () => props.visibleTabs.slice(visibleIndex() + 1)
+  const closeOthers = () => props.onCloseTabs(others(), tab)
+  const closeAfter = () => props.onCloseTabs(after(), tab)
+  // Registered once per render pass, before the rows mount: the map is stable, so the lookup written here stays.
+  const element = () => props.tabRefs.get(id)?.() ?? undefined
+  props.tabRefs.set(id, element)
+  // Drop this row's element lookup when it unmounts, so a closed tab's key cannot resolve a stale element. The id
+  // belongs to this row, so the delete is unconditional: `element` is a fresh closure each render and comparing
+  // against it would never match the one the map holds.
+  useEffect(() => {
+    const refs = props.tabRefs
+    return () => {
+      refs.delete(id)
+    }
+  }, [props.tabRefs, id])
+  const serverCtx = useServerCtx(() => {
+    if (tab.type !== "session") return
+    return global.servers.list().find((item) => ServerConnection.key(item) === tab.server)
+  })
+  if (tab.type === "session") {
+    return (
+      <SessionTabEntry
+        tab={tab}
+        currentTab={props.currentTab}
+        id={id}
+        index={visibleIndex()}
+        active={props.active}
+        highlightActive={props.highlightActive}
+        orientation={props.orientation}
+        serverCtx={serverCtx()}
+        onVisibleChange={props.onVisibleChange}
+        onUnreadChange={props.onUnreadChange}
+        onSessionSettings={props.onSessionSettings}
+        onNavigate={(element) => {
+          props.onNavigate(tab, element)
+        }}
+        onClose={() => props.onClose(tab)}
+        onCloseOthers={others().length ? closeOthers : undefined}
+        onCloseAfter={after().length ? closeAfter : undefined}
+      />
+    )
+  }
+  return (
+    <DraftTabSlot
+      tab={tab}
+      id={id}
+      index={visibleIndex()}
+      active={props.active && props.highlightActive !== false}
+      orientation={props.orientation}
+      title={language.t("session.tab.session")}
+      onNavigate={(element) => {
+        props.onNavigate(tab, element)
+      }}
+      onClose={() => props.onClose(tab)}
+      onCloseOthers={others().length ? closeOthers : undefined}
+      onCloseAfter={after().length ? closeAfter : undefined}
+    />
+  )
+}
+export function TitlebarTabStrip(props: {  orientation?: "horizontal" | "vertical"
   highlightActive?: boolean
   tabs: Tab[]
   currentTab: Tab | undefined
@@ -425,7 +511,6 @@ export function TitlebarTabStrip(props: {
   onCloseTabs: (tabs: Tab[], keep: Tab) => void
   onReorder: (keys: string[]) => void
 }) {
-  const global = useGlobal()
   const language = useLanguage()
   const command = useCommand()
   const vertical = () => props.orientation === "vertical"
@@ -445,8 +530,10 @@ export function TitlebarTabStrip(props: {
       visibility: createStore<Record<string, boolean>>({}),
       unread: createStore<Record<string, boolean>>({}),
     }
+  // Subscribed, not read: `liveStore` hands back the current value without subscribing, so a measurement written here
+  // never repainted the edges, and a row's `visible` report never reached `visibleTabs` below — new tabs stayed hidden.
   const fadeStore = stores.current.fade
-  const fade = liveStore(fadeStore)
+  const fade = useStoreValue(fadeStore)
   const setFade = createSetStore(fadeStore)
   const measureFade = () => {
     const scroll = scrollRef.current
@@ -458,30 +545,33 @@ export function TitlebarTabStrip(props: {
   }
   useResizeObserver(() => [scrollRef.current, listRef.current], measureFade)
   const visibilityStore = stores.current.visibility
-  const visibility = liveStore(visibilityStore)
+  const visibility = useStoreValue(visibilityStore)
   const setVisibility = createSetStore(visibilityStore)
   const unreadStore = stores.current.unread
-  const unread = liveStore(unreadStore)
+  const unread = useStoreValue(unreadStore)
   const setUnread = createSetStore(unreadStore)
   const pins = usePinnedSessions()
-  const visibleTabs = useMemo(() => {
+  // Derived every render: `visibility` is a live store read (a tab paints once its row reports visible) and pins
+  // change as the user pins. An empty-dependency memo froze the first render's list, so new tabs never appeared.
+  const visibleTabs = (() => {
     const items = props.tabs.filter((tab) => tab.type === "draft" || visibility[tabKey(tab)])
     if (!vertical()) return items
     const pinned = new Set(pins.ids())
     if (pinned.size === 0) return items
     const isPinned = (tab: Tab) => tab.type === "session" && pinned.has(tab.sessionId)
     return [...items.filter(isPinned), ...items.filter((tab) => !isPinned(tab))]
-  }, [])
+  })()
   const visibleTabIds = () => visibleTabs.map(tabKey)
 
   // Tells the closed sidebar's toggle whether any row here shows its unread dot, which the current tab never does.
+  // The answer is computed during render so the effect keys on the boolean: Solid tracked `unread[key]` inside the
+  // effect, and a bare `[]` here only ever reported the first render's dots.
+  const showSidebarUnread = vertical() && props.tabs.some((tab) => tab !== props.currentTab && !!unread[tabKey(tab)])
   useEffect(() => {
     if (!vertical()) return
-    setSidebarUnread(props.tabs.some((tab) => tab !== props.currentTab && !!unread[tabKey(tab)]))
-    useEffect(() => {
-      return () => setSidebarUnread(false)
-    }, [])
-  }, [])
+    setSidebarUnread(showSidebarUnread)
+    return () => setSidebarUnread(false)
+  }, [showSidebarUnread])
   command.register("titlebar-tab-cycle", () => [
     {
       id: `tab.prev`,
@@ -529,7 +619,9 @@ export function TitlebarTabStrip(props: {
 
   // One registration numbers the visible tabs, so a reorder, a close or a tab coming into view never leaves two tabs
   // holding the same number while their owners update.
-  const tabRefs = new Map<string, () => HTMLDivElement | undefined>()
+  // One map for the life of the strip: rows register their element lookup here, and a map rebuilt on each render
+  // made every row's registration effect re-run and drop/re-add its entry.
+  const tabRefs = useRef(new Map<string, () => HTMLDivElement | undefined>()).current
   command.register("titlebar-tab-numbers", () =>
     visibleTabs.slice(0, 9).map((tab, index) => ({
       id: `tab.${index + 1}`,
@@ -656,59 +748,23 @@ export function TitlebarTabStrip(props: {
           >
             {props.tabs.map((tab) => {
               const id = tabKey(tab)
-              const visibleIndex = () => visibleTabs.findIndex((item) => tabKey(item) === id)
-              const others = () => visibleTabs.filter((item) => tabKey(item) !== id)
-              const after = () => visibleTabs.slice(visibleIndex() + 1)
-              const closeOthers = () => props.onCloseTabs(others(), tab)
-              const closeAfter = () => props.onCloseTabs(after(), tab)
-              const element = () => tabRefs.get(id)?.() ?? undefined
-              tabRefs.set(id, element)
-              useEffect(() => {
-                return () => {
-                  if (tabRefs.get(id) === element) tabRefs.delete(id)
-                }
-              }, [])
-              const serverCtx = useServerCtx(() => {
-                if (tab.type !== "session") return
-                return global.servers.list().find((item) => ServerConnection.key(item) === tab.server)
-              })
-              if (tab.type === "session") {
-                return (
-                  <SessionTabEntry
-                    tab={tab}
-                    currentTab={props.currentTab}
-                    id={id}
-                    index={visibleIndex()}
-                    active={props.currentTab === tab}
-                    highlightActive={props.highlightActive}
-                    orientation={vertical() ? "vertical" : "horizontal"}
-                    serverCtx={serverCtx()}
-                    onVisibleChange={(visible) => setVisibility(id, visible)}
-                    onUnreadChange={(value) => setUnread(id, value)}
-                    onSessionSettings={props.onSessionSettings}
-                    onNavigate={(element) => {
-                      props.onNavigate(tab, element)
-                    }}
-                    onClose={() => props.onClose(tab)}
-                    onCloseOthers={others().length ? closeOthers : undefined}
-                    onCloseAfter={after().length ? closeAfter : undefined}
-                  />
-                )
-              }
               return (
-                <DraftTabSlot
+                <TitlebarTabRow
+                  key={id}
                   tab={tab}
+                  currentTab={props.currentTab}
                   id={id}
-                  index={visibleIndex()}
-                  active={props.currentTab === tab && props.highlightActive !== false}
+                  active={props.currentTab === tab}
+                  highlightActive={props.highlightActive}
                   orientation={vertical() ? "vertical" : "horizontal"}
-                  title={language.t("session.tab.session")}
-                  onNavigate={(element) => {
-                    props.onNavigate(tab, element)
-                  }}
-                  onClose={() => props.onClose(tab)}
-                  onCloseOthers={others().length ? closeOthers : undefined}
-                  onCloseAfter={after().length ? closeAfter : undefined}
+                  visibleTabs={visibleTabs}
+                  tabRefs={tabRefs}
+                  onVisibleChange={(visible) => setVisibility(id, visible)}
+                  onUnreadChange={(value) => setUnread(id, value)}
+                  onSessionSettings={props.onSessionSettings}
+                  onNavigate={props.onNavigate}
+                  onClose={props.onClose}
+                  onCloseTabs={props.onCloseTabs}
                 />
               )
             })}

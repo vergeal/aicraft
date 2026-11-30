@@ -1,5 +1,4 @@
 /** @jsxImportSource react */
-import { useMemo } from "react"
 import { useLanguage } from "@/runtime/i18n/language"
 import type { CommandPaletteEntry } from "@/shell/commands/palette"
 import { createSettingsSearchCatalog } from "./search"
@@ -12,8 +11,9 @@ export function createSettingsPaletteEntries() {
   const language = useLanguage()
   const surface = useSettingsSurface()
   const catalog = createSettingsSearchCatalog()
-  // Servers and projects already have their own palette rows.
-  const settings = useMemo(() => catalog.filter((item) => !item.entity), [])
+  // Servers and projects already have their own palette rows. Read during render: the catalog fills after mount,
+  // and a memo left the palette offering no setting at all.
+  const settings = catalog.filter((item) => !item.entity)
   return {
     items(query: string): CommandPaletteEntry[] {
       const value = query.trim().toLocaleLowerCase()

@@ -25,8 +25,8 @@ export function createEditProjectModel(props: { project: LocalProject; server: S
   const language = useLanguage()
   const serverCtx = useServer().ctx
   const settings = useSettings()
-  const folderName = useMemo(() => getFilename(props.project.worktree), [])
-  const defaultName = useMemo(() => props.project.name || folderName, [folderName])
+  const folderName = useMemo(() => getFilename(props.project.worktree), [props.project.worktree])
+  const defaultName = useMemo(() => props.project.name || folderName, [folderName, props.project.name])
   const autoApproveKey = () => projectSettingsKey(serverCtx.sdk.scope, props.project.id)
   const saved: ProjectDraft = {
     name: props.project.name?.trim() ?? "",

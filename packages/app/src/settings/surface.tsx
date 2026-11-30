@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { useLocation, useNavigate } from "react-router";
-import { useEffect, useMemo } from "react";
+import { useEffect, useRef } from "react";
 import { createSimpleContext } from "@aicraft/ui/context";
 import { useLayout, type LayoutRoute } from "@/shell/state/layout";
 import { draftHref, useTabs } from "@/shell/tabs/tabs";
@@ -60,17 +60,18 @@ export const {
     const view = () => parseSettingsView(location.search, originState.settings?.view, plugins.tabs);
 
     // The server of the tab settings opened from, which per-server pages show until another is selected.
-    const sourceServer = useMemo(() => {
+    // Read during render: the layout route and open tabs change after mount, so a memo kept the first answer.
+    const sourceServer = (() => {
       const route = source();
       if (route.type === "session") return route.server;
       if (route.type === "draft") return tabs.store.find(item => item.type === "draft" && item.draftID === route.draftID)?.server;
       return layout.home.selection.server;
-    }, []);
-    const server = useMemo(() => {
+    })();
+    const server = (() => {
       const list = servers();
       const key = view().server ?? sourceServer;
       return list.find(item => item.key === key) ?? list.find(item => !!item.connection && registry.local(item.connection)) ?? list[0];
-    }, [sourceServer]);
+    })();
     const [search, setSearch] = useStoreState<{
       query: string;
       origin: SettingsView | undefined;
@@ -88,10 +89,11 @@ export const {
       activation: 0,
       expanded: true
     });
-    let focus: HTMLElement | undefined;
+    // The element to hand focus back to may not be the one the previous render saw, so the ref outlives the render.
+    const focus = useRef<HTMLElement | undefined>(undefined);
     const show = (view: SettingsView) => {
       const route = layout.route;
-      if (route.type !== "settings" && document.activeElement instanceof HTMLElement) focus = document.activeElement;
+      if (route.type !== "settings" && document.activeElement instanceof HTMLElement) focus.current = document.activeElement;
       navigate(settingsViewUrl(view), {
         replace: route.type === "settings",
         state: {
@@ -117,8 +119,8 @@ export const {
         scrollTop: 0,
         expanded: true
       });
-      if (focus?.isConnected) focus.focus({ preventScroll: true });
-      focus = undefined;
+      if (focus.current?.isConnected) focus.current.focus({ preventScroll: true });
+      focus.current = undefined;
     }, [open]);
 
     // Desktop windows render the app with a memory router, so `window.history` holds no entry to return through.

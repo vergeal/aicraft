@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import type { PluginInfo } from "@aicraft/client"
 import { Predicate } from "effect"
-import { useId, useMemo, useState } from "react"
+import { useId, useState } from "react"
 import { Badge } from "@aicraft/ui/badge"
 import { Button } from "@aicraft/ui/button"
 import { Icon } from "@aicraft/ui/icon"
@@ -133,7 +133,8 @@ function OwnServerPlugins(props: {
   }
 
   // Plugins main reports that the server list does not name, for example while that list loads or after it failed.
-  const unnamed = useMemo(() => {
+  // 定义表与已安装列表都在首次渲染之后才填满，所以在渲染期直接求值，不能冻结首轮结果。
+  const unnamed = (() => {
     const named = new Set(props.plugins.flatMap((plugin) => (plugin.id ? [plugin.id] : [])))
     return [
       ...new Set([
@@ -142,22 +143,18 @@ function OwnServerPlugins(props: {
         ...reserved(),
       ]),
     ].filter((id) => !named.has(id))
-  }, [])
+  })()
 
   // Why the window entry or main's entry failed; either fails the plugin.
   const errorOf = (id: string, kind: "builtin" | "config") => host.failure(id)?.error ?? itemOf(id, kind)?.error
 
   // The server reports plugins in discovery order; the page reads as an index, so sort by the name a user sees.
-  const listed = useMemo(() => props.plugins.toSorted((a, b) => pluginLabel(a).localeCompare(pluginLabel(b))), [])
-  const failedBuiltins = useMemo(
-    () =>
-      host
-        .definitions()
-        .flatMap((definition) =>
-          builtin(definition.id) && errorOf(definition.id, "builtin") !== undefined ? [definition.id] : [],
-        ),
-    [],
-  )
+  const listed = props.plugins.toSorted((a, b) => pluginLabel(a).localeCompare(pluginLabel(b)))
+  const failedBuiltins = host
+    .definitions()
+    .flatMap((definition) =>
+      builtin(definition.id) && errorOf(definition.id, "builtin") !== undefined ? [definition.id] : [],
+    )
 
   // The switch already shows whether a plugin runs; only the states it cannot show get a label.
   const status = (id: string, kind: "builtin" | "config") => {

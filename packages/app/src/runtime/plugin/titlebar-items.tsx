@@ -1,17 +1,16 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
-import { useMemo } from "react"
 import { syncSpinPhase } from "@aicraft/ui/hooks"
 import { Icon } from "@aicraft/ui/icon"
 import { TitlebarItem } from "@aicraft/aix/gui"
-import { usePluginHost } from "./host"
+import { usePluginItems } from "./host"
 /** TitlebarItem contributions shown in the titlebar. */
 export function useTitlebarItems() {
-  const host = usePluginHost()
-  const items = useMemo(() => host.list(TitlebarItem), [])
+  // 订阅注册表而不是读一次快照：插件在首次渲染之后才注册贡献，冻结首轮会把它们全部漏掉。
+  const items = usePluginItems(TitlebarItem).map((item) => item.value)
 
   // Keyed by id so a pill keeps its element (and hover state) while its item changes.
-  const ids = useMemo(() => items.map((item) => item.id), [items])
+  const ids = items.map((item) => item.id)
   return {
     ids,
     item: (id: string) => items.find((item) => item.id === id),

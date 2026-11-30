@@ -5,7 +5,7 @@ import { useFilteredList } from "@aicraft/ui/hooks";
 import { useStore } from "@aicraft/ui/state/react";
 import { Loader } from "@aicraft/ui/loader";
 import { Switch } from "@aicraft/ui/switch";
-import { useEffect, useMemo, useState, ReactNode } from "react";
+import { useEffect, useState, ReactNode } from "react";
 import { Component } from "@aicraft/ui/react"
 import { useRef } from "react";
 import { Schema } from "effect";
@@ -78,7 +78,7 @@ export const SettingsModels: Component<{
       return aName.localeCompare(bName);
     }
   });
-  const managed = useMemo(() => consoleModelGroup(models.list), []);
+  const managed = consoleModelGroup(models.list);
   const searching = () => list.filter.length > 0;
   const expanded = (key: string) => searching() || !collapsed[key];
   const setProviderVisibility = (providerID: string, visible: boolean) => models.list.filter(item => item.provider.id === providerID).forEach(item => models.setVisibility({

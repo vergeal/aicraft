@@ -89,9 +89,6 @@ export function PerfMonitor() {
         seconds: size.seconds,
       })
     })
-    useEffect(() => {
-      return unsubscribe
-    }, [])
 
     // The state section reads the live route and session through a getter, so installing it once is
     // enough: every dump sees the state at export time, and consecutive dumps can be diffed.
@@ -106,9 +103,12 @@ export function PerfMonitor() {
         sessions: ctx?.data.session.list().length,
       }
     })
-    useEffect(() => {
-      return dispose
-    }, [])
+    // 两者都在同一个 effect 里收尾；原来把 useEffect 套在 effect 里返回，既是在 effect 调 hook，
+    // 也让订阅永远没人取消。
+    return () => {
+      unsubscribe()
+      dispose()
+    }
   }, [])
   const tone = (value: number, good: number, warn: number) =>
     value <= good

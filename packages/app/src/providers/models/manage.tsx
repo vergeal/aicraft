@@ -71,7 +71,7 @@ export const DialogManageModels: Component = () => {
       return a.items[0].provider.name.localeCompare(b.items[0].provider.name);
     }
   });
-  const managed = useMemo(() => consoleModelGroup(local.model.list), []);
+  const managed = consoleModelGroup(local.model.list);
   const searching = () => list.filter.length > 0;
   const expanded = (key: string) => searching() || !store.collapsed[key];
 

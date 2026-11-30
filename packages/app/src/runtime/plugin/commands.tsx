@@ -1,5 +1,4 @@
 /** @jsxImportSource react */
-import { useMemo } from "react"
 import { BuiltinCommand } from "@aicraft/aix/gui/builtin"
 import { useCommand, type CommandSource } from "@/shell/commands/command"
 import { useSettings } from "@/settings/model"
@@ -12,10 +11,11 @@ export function PluginCommands() {
   const command = useCommand()
   migrateKeybinds(useSettings())
   // Plugins activate in whatever order their entries load; list them in definition order, then registration order.
-  const rank = useMemo(() => new Map(host.definitions().map((definition, index) => [definition.id, index])), [])
-  const order = (plugin: string) => rank.get(plugin) ?? rank.size
-  command.register("plugins", () =>
-    pluginCommandItems(host.items(BuiltinCommand))
+  // 注册函数只挂载一次，所以顺序表必须在每次取命令列表时重读定义，否则冻结在插件尚未激活的首轮。
+  command.register("plugins", () => {
+    const rank = new Map(host.definitions().map((definition, index) => [definition.id, index]))
+    const order = (plugin: string) => rank.get(plugin) ?? rank.size
+    return pluginCommandItems(host.items(BuiltinCommand))
       .toSorted((a, b) => order(a.plugin) - order(b.plugin))
       .map((item) => ({
         id: `${item.plugin}.${item.value.id}`,
@@ -37,8 +37,8 @@ export function PluginCommands() {
         editable: item.value.editable,
         when: item.value.scope ? scopedTo(item.value.scope) : undefined,
         onSelect: (_source?: CommandSource, input?: string) => item.value.run(input),
-      })),
-  )
+      }))
+  })
   return null
 }
 

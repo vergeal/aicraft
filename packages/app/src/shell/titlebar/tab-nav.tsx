@@ -91,7 +91,9 @@ export function TabNavItem(
   const [titleOverflowing, setTitleOverflowing] = useState(false)
   const tabRoot = useRef<HTMLDivElement | null>(null)
   const titleEl = useRef<HTMLSpanElement | null>(null)
-  let measureFrame: number | undefined
+  // The pending frame outlives a render: a plain `let` here reset the handle on every pass, so the unmount cleanup
+  // could never cancel the frame a previous render had scheduled.
+  const measureFrame = useRef<number | undefined>(undefined)
   const closeTab = (event: MouseEvent) => {
     event.preventDefault()
     event.stopPropagation()
@@ -142,20 +144,20 @@ export function TabNavItem(
   })()
 
   // Like the TUI, a prompt sent to a background tab's session pulses the tab once.
+  // The subscription depends on the session and its server controller, both live reads, so the effect keys on
+  // them instead of the Solid version's nested empty-dependency effect (an illegal hook call in React).
   useEffect(() => {
     const data = serverCtx()?.data
     const sessionID = props.session?.id
     if (!data || !sessionID) return
-    useEffect(() => {
-      return data.on("session.inbox.enqueued", (event) => {
-        if (props.active || event.data.item.type !== "user" || data.session.root(event.data.sessionID) !== sessionID)
-          return
-        dispatch({
-          type: "pulse",
-        })
+    return data.on("session.inbox.enqueued", (event) => {
+      if (props.active || event.data.item.type !== "user" || data.session.root(event.data.sessionID) !== sessionID)
+        return
+      dispatch({
+        type: "pulse",
       })
-    }, [])
-  }, [])
+    })
+  }, [props.session?.id, props.active])
   const previewOpen = () => nav.overlay === "preview"
   const previewBlocked = () => !!props.dragging || editing() || menuOpen() || !!props.pressed || !props.session
   const measureTitleOverflow = () => {
@@ -167,25 +169,23 @@ export function TabNavItem(
     setTitleOverflowing(element.scrollWidth > element.clientWidth)
   }
   const scheduleTitleOverflow = () => {
-    if (measureFrame !== undefined) return
-    measureFrame = requestAnimationFrame(() => {
-      measureFrame = undefined
+    if (measureFrame.current !== undefined) return
+    measureFrame.current = requestAnimationFrame(() => {
+      measureFrame.current = undefined
       measureTitleOverflow()
     })
   }
+  // The Solid version read `props.active`, the orientation and the editing flag inside the effect to track them;
+  // React needs them named here, and the two expression statements that stood in for tracking are gone.
   useEffect(() => {
-    title
-    props.active
-    props.orientation
-    editing()
     scheduleTitleOverflow()
-  }, [title])
+  }, [title, props.active, props.orientation, editing()])
 
   // The overflow fade changes title padding; observe the stable tab box, not that feedback.
   useResizeObserver(() => [tabRoot.current], scheduleTitleOverflow)
   useEffect(() => {
     return () => {
-      if (measureFrame !== undefined) cancelAnimationFrame(measureFrame)
+      if (measureFrame.current !== undefined) cancelAnimationFrame(measureFrame.current)
     }
   }, [])
   const selectTitle = () => {

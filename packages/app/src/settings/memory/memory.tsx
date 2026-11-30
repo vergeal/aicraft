@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useMemo, ReactNode } from "react";
+import { ReactNode } from "react";
 import { Component } from "@aicraft/ui/react"
 import { Select } from "@aicraft/ui/select"
 import { useLanguage } from "@/runtime/i18n/language"
@@ -33,11 +33,10 @@ const tiers = (values: number[], current: number) =>
 export const SettingsMemory: Component = () => {
   const language = useLanguage()
   const memory = createMemorySettingsController()
-  const modes = useMemo(
-    (): {
+  const modes: {
       value: MemoryInjectionMode
       label: string
-    }[] => [
+    }[] = [
       {
         value: "off",
         label: language.t("settings.memory.mode.off"),
@@ -50,9 +49,7 @@ export const SettingsMemory: Component = () => {
         value: "vector",
         label: language.t("settings.memory.mode.vector"),
       },
-    ],
-    [],
-  )
+    ]
   // Derived per render: `current()` is the live config after an optimistic write, not something to freeze.
   const current = memory.current()
   const budgets = tiers(injectionBudgetTiers, current.max_injected_chars)

@@ -1,7 +1,8 @@
 /** @jsxImportSource react */
 import { Button } from "@aicraft/ui/button"
-import { useEffect, useMemo } from "react"
+import { useEffect } from "react"
 import { createStore } from "@aicraft/ui/state"
+import { useStoreOnce } from "@aicraft/ui/state/react"
 import { liveStore } from "@/runtime/persistence/live-store"
 import { createSetStore } from "@/runtime/persistence/set-store"
 import { InboxSessionCard, InboxSessionList } from "./inbox"
@@ -31,14 +32,17 @@ function SessionListStory(props: {
   neverRun: boolean
 }) {
   const language = useLanguage()
-  const stateStore = createStore({
-    selected: props.selectedSession,
-    expanded: props.workingExpanded,
-    archived: props.archived,
-    removed: new Array<string>(),
-    action: "",
-    recentExpanded: false,
-  })
+  // Once per component: a store created in the body would be replaced on every render and lose the story's state.
+  const stateStore = useStoreOnce(() =>
+    createStore({
+      selected: props.selectedSession,
+      expanded: props.workingExpanded,
+      archived: props.archived,
+      removed: new Array<string>(),
+      action: "",
+      recentExpanded: false,
+    }),
+  )
   const state = liveStore(stateStore)
   const setState = createSetStore(stateStore)
   useEffect(() => setState("selected", props.selectedSession), [])
@@ -68,12 +72,13 @@ function SessionListStory(props: {
         }
       },
     ).filter((session) => !state.removed.includes(session.id))
-  const current = useMemo(() => sessions("current", props.currentCount), [])
-  const needs = useMemo(() => sessions("needs", props.needsCount), [])
-  const recent = useMemo(() => sessions("recent", props.recentCount), [])
-  const unread = useMemo(() => sessions("unread", props.unreadCount), [])
-  const visibleRecent = useMemo(() => (state.recentExpanded ? recent : recent.slice(0, 10)), [recent])
-  const working = useMemo(() => sessions("working", props.workingCount), [])
+  // Derived every render: the session rows read the store's `removed` list and the counts come from props.
+  const current = sessions("current", props.currentCount)
+  const needs = sessions("needs", props.needsCount)
+  const recent = sessions("recent", props.recentCount)
+  const unread = sessions("unread", props.unreadCount)
+  const visibleRecent = state.recentExpanded ? recent : recent.slice(0, 10)
+  const working = sessions("working", props.workingCount)
   const remove = (id: string, action: string) => {
     setState("removed", (removed: string[]) => [...removed, id])
     setState("action", action)

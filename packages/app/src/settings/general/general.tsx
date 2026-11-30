@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useState } from "react"
 import { useResource } from "@aicraft/ui/use-resource"
 import { Component } from "@aicraft/ui/react"
 import { useMediaQuery } from "@/settings/media-query"
@@ -42,11 +42,10 @@ const AutoApprovePermissionsSetting: Component = () => {
 const WorkspaceDestinationSetting: Component = () => {
   const language = useLanguage()
   const settings = useSettings()
-  const options = useMemo(
-    (): {
+  const options: {
       value: WorkspaceDefaultDestination
       label: string
-    }[] => [
+    }[] = [
       {
         value: "local",
         label: language.t("settings.workspaces.default.local"),
@@ -55,9 +54,7 @@ const WorkspaceDestinationSetting: Component = () => {
         value: "new",
         label: language.t("settings.workspaces.default.new"),
       },
-    ],
-    [],
-  )
+    ]
   return (
     <SettingsRow
       title={language.t("settings.workspaces.default.title")}
@@ -82,14 +79,11 @@ export const ShellSetting: Component<{
   action?: string
 }> = (props) => {
   const language = useLanguage()
-  const options = useMemo(
-    () =>
-      createShellOptions({
-        shells: props.controller.shells(),
-        current: props.controller.current(),
-      }),
-    [],
-  )
+  // Read during render: the shell list arrives from the platform after mount, so a memo kept the first, empty one.
+  const options = createShellOptions({
+    shells: props.controller.shells(),
+    current: props.controller.current(),
+  })
   return (
     <SettingsRow
       title={language.t("settings.general.row.shell.title")}
@@ -115,11 +109,10 @@ export const ShellSetting: Component<{
 const FollowUpBehaviorSetting: Component = () => {
   const language = useLanguage()
   const settings = useSettings()
-  const options = useMemo(
-    (): {
+  const options: {
       value: FollowUpBehavior
       label: string
-    }[] => [
+    }[] = [
       {
         value: "queue",
         label: language.t("settings.general.row.followUpBehavior.queue"),
@@ -128,9 +121,7 @@ const FollowUpBehaviorSetting: Component = () => {
         value: "steer",
         label: language.t("settings.general.row.followUpBehavior.steer"),
       },
-    ],
-    [],
-  )
+    ]
   return (
     <SettingsRow
       title={language.t("settings.general.row.followUpBehavior.title")}
@@ -154,11 +145,10 @@ const FollowUpBehaviorSetting: Component = () => {
 const TranscriptViewSetting: Component = () => {
   const language = useLanguage()
   const settings = useSettings()
-  const options = useMemo(
-    (): {
+  const options: {
       value: TranscriptViewMode
       label: string
-    }[] => [
+    }[] = [
       {
         value: "compact",
         label: language.t("settings.general.row.transcriptView.compact"),
@@ -175,9 +165,7 @@ const TranscriptViewSetting: Component = () => {
         value: "verbose",
         label: language.t("settings.general.row.transcriptView.verbose"),
       },
-    ],
-    [],
-  )
+    ]
   return (
     <SettingsRow
       title={language.t("settings.general.row.transcriptView.title")}
@@ -199,11 +187,10 @@ const TranscriptViewSetting: Component = () => {
 const TimelineWidthSetting: Component = () => {
   const language = useLanguage()
   const settings = useSettings()
-  const options = useMemo(
-    (): {
+  const options: {
       value: TimelineWidth
       label: string
-    }[] => [
+    }[] = [
       {
         value: "focused",
         label: language.t("settings.timeline.row.width.focused"),
@@ -216,9 +203,7 @@ const TimelineWidthSetting: Component = () => {
         value: "wide",
         label: language.t("settings.timeline.row.width.wide"),
       },
-    ],
-    [],
-  )
+    ]
   return (
     <SettingsRow
       title={language.t("settings.timeline.row.width.title")}
@@ -240,11 +225,10 @@ const TimelineWidthSetting: Component = () => {
 const CollapseTimingSetting: Component = () => {
   const language = useLanguage()
   const settings = useSettings()
-  const options = useMemo(
-    (): {
+  const options: {
       value: CollapseTiming
       label: string
-    }[] => [
+    }[] = [
       {
         value: "completion",
         label: language.t("settings.general.row.collapseTiming.completion"),
@@ -253,9 +237,7 @@ const CollapseTimingSetting: Component = () => {
         value: "next-input",
         label: language.t("settings.general.row.collapseTiming.nextInput"),
       },
-    ],
-    [],
-  )
+    ]
   return (
     <SettingsRow
       title={language.t("settings.general.row.collapseTiming.title")}
@@ -276,14 +258,11 @@ const CollapseTimingSetting: Component = () => {
 }
 const LanguageSetting = () => {
   const language = useLanguage()
-  const options = useMemo(
-    () =>
-      language.locales.map((locale) => ({
-        value: locale,
-        label: language.label(locale),
-      })),
-    [],
-  )
+  // Read during render: a dictionary that finishes loading must reach the labels, and a memo froze the English fallback.
+  const options = language.locales.map((locale) => ({
+    value: locale,
+    label: language.label(locale),
+  }))
   return (
     <SettingsRow
       title={language.t("settings.general.row.language.title")}
@@ -307,7 +286,7 @@ export const SettingsGeneral: Component = () => {
   const platform = usePlatform()
   const settings = useSettings()
   const mobile = useMediaQuery("(max-width: 767px)")
-  const desktop = useMemo(() => platform.platform === "desktop", [])
+  const desktop = platform.platform === "desktop"
   // The platform owns these two toggles. Each starts from its reading and keeps
   // the value the reader just chose, so a failed write can be rolled back.
   const [pinchZoom, setPinchZoom] = useState(false)

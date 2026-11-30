@@ -3,7 +3,7 @@ import { produce } from "immer";
 import { createPortal } from "react-dom";
 import { ReactNode, useRef, useState } from "react";
 import { Component, useResizeObserver } from "@aicraft/ui/react";
-import { useEffect, useMemo } from "react";
+import { useEffect } from "react";
 import type { SessionInfo } from "@aicraft/client/promise";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@aicraft/ui/button";
@@ -82,19 +82,21 @@ export const SettingsWorkspaces: Component<{
     enabled: serverSDK.connection.status() === "connected",
     refetchOnMount: true
   });
-  const inventory = useMemo(() => projectQuery.isPending ? [] : projectQuery.data ?? [], []);
-  const workspaces = useMemo(() => workspaceInventory(inventory), [inventory]);
-  const projects = useMemo(() => inventory.filter(project => managedWorkspaceDirectories(project).length > 0), [inventory]);
+  // Read during render: the inventory query settles after mount, so a memo kept the empty list and the page showed
+  // no workspace at all.
+  const inventory = projectQuery.isPending ? [] : projectQuery.data ?? [];
+  const workspaces = workspaceInventory(inventory);
+  const projects = inventory.filter(project => managedWorkspaceDirectories(project).length > 0);
   const projectName = (project: Project) => project.name || getFilename(project.worktree);
-  const projectOptions = useMemo(() => [{
+  const projectOptions = [{
     id: "all",
     label: language.t("settings.workspaces.filter.all")
   }, ...projects.map(project => ({
     id: project.id,
     label: projectName(project)
-  }))], [projects]);
-  const selectedProject = useMemo(() => props.projectID ? props.projectID : store.project === "all" || projects.some(project => project.id === store.project) ? store.project : "all", [projects]);
-  const filtered = useMemo(() => filterWorkspaceInventory(workspaces, selectedProject), [workspaces, selectedProject]);
+  }))];
+  const selectedProject = props.projectID ? props.projectID : store.project === "all" || projects.some(project => project.id === store.project) ? store.project : "all";
+  const filtered = filterWorkspaceInventory(workspaces, selectedProject);
   const captureDeleteContext = () => {
     const sdk = serverSDK;
     return {
@@ -114,7 +116,7 @@ export const SettingsWorkspaces: Component<{
     const sessions = fetched.flat();
     return mergeWorkspaceSessionInventory(sessions, context.data.session.list());
   };
-  const workspaceDirectories = useMemo(() => workspaces.map(workspace => workspace.directory), [workspaces]);
+  const workspaceDirectories = workspaces.map(workspace => workspace.directory);
   const sessionQuery = useQuery({
     queryKey: [serverSDK.scope, null, "settings-workspace-sessions", workspaceDirectories.map(directory => String(pathKey(directory)))] as const,
     queryFn: () => loadSessions(workspaceDirectories),
@@ -122,15 +124,17 @@ export const SettingsWorkspaces: Component<{
     placeholderData: previous => previous,
     refetchOnMount: "always"
   });
-  const sessionsByWorkspace = useMemo(() => {
+  // Read during render: the session query settles after mount, so a memo froze the first (empty) answer and every
+  // workspace kept reporting no session.
+  const sessionsByWorkspace = (() => {
     const sessions = mergeWorkspaceSessionInventory(sessionQuery.isPending ? [] : sessionQuery.data ?? [], data.session.list());
     return new Map(workspaces.map(workspace => [pathKey(workspace.directory), sessionsForWorkspace(sessions, workspace.directory)]));
-  }, [workspaces]);
+  })();
   const workspaceSessions = (workspace: Workspace) => sessionsByWorkspace.get(pathKey(workspace.directory)) ?? [];
-  const workspacesWithoutSessions = useMemo(() => {
+  const workspacesWithoutSessions = (() => {
     if (sessionQuery.isPending || sessionQuery.isError || sessionQuery.isPlaceholderData) return [];
     return filtered.filter(workspace => workspaceSessions(workspace).length === 0);
-  }, [filtered]);
+  })();
   const sessionCount = (workspace: Workspace) => {
     const count = workspaceSessions(workspace).length;
     if (!count && sessionQuery.isPending) return language.t("session.messages.loading");
@@ -256,7 +260,9 @@ export const SettingsWorkspaces: Component<{
       }));
     }
   };
-  let inspectionID = 0;
+  // The counter has to outlive a render: a variable in the body restarts at zero, so the second confirmation could
+  // reuse the first one's id and its cached status.
+  const inspectionID = useRef(0);
   const releaseConfirmation = () => {
     if (store.transaction === "confirm") setStore(__prev => produce(__prev, d => {
       d.transaction = undefined;
@@ -284,7 +290,7 @@ export const SettingsWorkspaces: Component<{
   const confirmDelete = (workspace: Workspace) => {
     if (store.transaction) return;
     const context = captureDeleteContext();
-    const current = ++inspectionID;
+    const current = ++inspectionID.current;
     setStore(__prev => produce(__prev, d => {
       d.transaction = "confirm";
     }));

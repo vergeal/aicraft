@@ -82,7 +82,9 @@ export const FontPicker: Component<{
       label: language.t("settings.appearance.font.default")
     };
     return [system, ...ordered];
-  }, [installed]);
+    // `props.value` is a dependency: the stored family decides whether the chosen but missing face stays listed,
+    // and a picker opened again after a change would otherwise show the previous selection.
+  }, [installed, props.value, props.monospaceFirst, language.locale]);
   useEffect(() => {
     if (!state.open || installed || requested.current) return;
     requested.current = true;

@@ -1,4 +1,5 @@
 /** @jsxImportSource react */
+import { useQueryClient } from "@tanstack/react-query";
 import { useDialog } from "@aicraft/ui/context/dialog"
 import { startTransition } from "react"
 import { useGlobal } from "@/runtime/server/runtime"
@@ -17,6 +18,7 @@ export function DialogSessionSearch(props: { archived?: boolean }) {
   const language = useLanguage()
   const tabs = useTabs()
   const registry = useServers()
+  const queryClient = useQueryClient()
   const servers = registry.visible.filter((conn) => !isServerFailed(global.servers.health[ServerConnection.key(conn)]))
   const loaders = servers.flatMap((conn) => {
     const ctx = global.serverCtx(ServerConnection.key(conn))
@@ -26,7 +28,7 @@ export function DialogSessionSearch(props: { archived?: boolean }) {
       archived: props.archived,
       known: props.archived
         ? () => ctx.data.session.list().filter((session) => !session.subagent)
-        : createKnownServerSessions(() => ctx),
+        : createKnownServerSessions(() => ctx, queryClient),
       apply: ctx.data.session.apply,
       projects: () => ctx.projects.list,
       load: (search, signal) =>

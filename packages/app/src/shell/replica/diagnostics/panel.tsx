@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useEffect, useMemo } from "react"
+import { useEffect, useRef } from "react"
 import { createStore } from "@aicraft/ui/state"
 import { useStoreOnce } from "@aicraft/ui/state/react"
 import { liveStore } from "@/runtime/persistence/live-store"
@@ -55,12 +55,14 @@ export function DiagnosticsTimeline(props: { open: boolean }) {
   )
   const view = liveStore(viewStore)
   const setView = createSetStore(viewStore)
-  let refreshedAt = 0
-  let timer: ReturnType<typeof setTimeout> | undefined
+  // 这两个值必须跨渲染保留：let 在渲染体里每次重建，订阅回调读到的是本轮渲染的 0 和 undefined，
+  // 会让节流失效、卸载时也清不掉计时器。
+  const refreshedAt = useRef(0)
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const refresh = () => {
     const preview = diagnostics.preview()
     const findings = summarize(preview)
-    refreshedAt = performance.now()
+    refreshedAt.current = performance.now()
     setView({
       timeline: findings.timeline,
       generatedAt: preview.generatedAt,
@@ -75,32 +77,29 @@ export function DiagnosticsTimeline(props: { open: boolean }) {
   }, [props.open])
 
   // `metrics` publishes every frame report (~250ms), which is too often for a summary over thousands of
-  // events, so the listener only marks the second as spent and skips the rest.
-  useEffect(
-    () =>
-      useEffect(() => {
-        return diagnostics.subscribe(() => {
-          if (!props.open) return
-          if (performance.now() - refreshedAt < REFRESH_MS) return
-          refresh()
-        })
-      }, []),
-    [],
-  )
+  // events, so the listener only marks the second as spent and skips the rest. 订阅在 effect 里建立：
+  // 之前把 useEffect 当返回值套在另一个 useEffect 里，那是在 effect 中调 hook。
   useEffect(() => {
-    return () => clearTimeout(timer)
+    return diagnostics.subscribe(() => {
+      if (!props.open) return
+      if (performance.now() - refreshedAt.current < REFRESH_MS) return
+      refresh()
+    })
+  }, [props.open])
+  useEffect(() => {
+    return () => clearTimeout(timer.current)
   }, [])
   const mark = () => {
     diagnostics.mark(language.t("perf.monitor.markLabel"))
     refresh()
     setView("marked", true)
-    clearTimeout(timer)
-    timer = setTimeout(() => setView("marked", false), 1_600)
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => setView("marked", false), 1_600)
   }
-  const matched = useMemo(() => filterTimeline(view.timeline, view.filter), [])
-  const visible = useMemo(() => matched.slice(0, VISIBLE_LIMIT), [matched])
-  const hidden = useMemo(() => Math.max(0, matched.length - VISIBLE_LIMIT), [matched])
-  const now = useMemo(() => Date.parse(view.generatedAt), [])
+  const matched = filterTimeline(view.timeline, view.filter)
+  const visible = matched.slice(0, VISIBLE_LIMIT)
+  const hidden = Math.max(0, matched.length - VISIBLE_LIMIT)
+  const now = Date.parse(view.generatedAt)
   const relative = (wall: number) => (Number.isFinite(now) ? formatRelativeSeconds(wall - now) : "")
   return (
     <div className="flex flex-col gap-2">

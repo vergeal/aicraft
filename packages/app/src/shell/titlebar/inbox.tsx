@@ -4,7 +4,7 @@ import { clsx } from "clsx"
 import { Schema } from "effect"
 import { useNavigate } from "react-router"
 import { Persistence } from "@/runtime/persistence/schema"
-import { JSX, createContext, useContext, useEffect, useId, useMemo, useRef } from "react"
+import { JSX, createContext, useContext, useEffect, useId, useRef } from "react"
 import { Accessor } from "@aicraft/ui/react"
 import { createStore } from "@aicraft/ui/state"
 import { useStoreOnce } from "@aicraft/ui/state/react"
@@ -77,12 +77,16 @@ export function SidebarInbox() {
   })
   const pins = usePinnedSessions()
   // Drags stay inside the scrolling list, so a row never floats over the Working shelf.
-  let scrollRef!: HTMLDivElement
+  // A ref, not a `let`: the binding has to survive the render that the drop target's callback reads it in.
+  const scrollRef = useRef<HTMLDivElement | null>(null)
   const [state, setState, , ready] = usePersisted(Persist.global("sidebar.inbox"), InboxState, {
     workingExpanded: true,
     order: {},
   })
-  const sections = useMemo(() => {
+  // Derived on every render. In Solid this memo tracked `inbox.entries`, the pins store and the persisted state;
+  // React would need those as dependencies, and an empty list froze the first render's empty shelves, so the
+  // sidebar never filled.
+  const sections = (() => {
     const list = inbox.entries
     const pinnedIDs = new Set(pins.ids())
     const pinned = pins.ids().flatMap((id) => {
@@ -110,7 +114,7 @@ export function SidebarInbox() {
       inbox: finished.filter((entry) => !inboxArchived(entry)),
       working: rest.filter((entry) => entry.status === "working"),
     }
-  }, [])
+  })()
 
   // Project headers replace the flat session list: each session stays under the project it belongs to, while the
   // pinned, needs-attention and working sections above keep their own state-based order.
@@ -154,21 +158,23 @@ export function SidebarInbox() {
   }
 
   // Working and needs-attention rows live in their own shelves, so the project folders and Recent list leave them out.
-  const projectEntries = useMemo(() => [...sections.pinned, ...sections.inbox], [sections])
-  const groupedInbox = useMemo(() => projectGroups(projectEntries), [projectEntries])
+  // Project headers replace the flat session list: each session stays under the project it belongs to, while the
+  // pinned, needs-attention and working sections above keep their own state-based order.
+  const projectEntries = [...sections.pinned, ...sections.inbox]
+  const groupedInbox = projectGroups(projectEntries)
 
   // The Recent list is the shortcut for everything that is neither pinned nor archived.
-  const recent = useMemo(() => applyOrder(state.order, RECENT, sections.recent), [sections])
+  const recent = applyOrder(state.order, RECENT, sections.recent)
 
   // The rows each container holds, in the order they are drawn: reordering and cross-container drops both need it.
-  const containers = useMemo(() => {
+  const containers = (() => {
     const map = new Map<string, InboxEntry[]>()
     map.set(NEEDS, sections.needs)
     map.set(WORKING, sections.working)
     map.set(RECENT, recent)
     groupedInbox.forEach((group) => map.set(projectContainer(group.key), group.entries))
     return map
-  }, [sections, recent, groupedInbox])
+  })()
   const writeOrder = (container: string, keys: string[]) =>
     setState("order", (current: Record<string, string[]>) => ({
       ...current,
@@ -218,6 +224,13 @@ export function SidebarInbox() {
     void dropInto(entry, to)
   }
 
+  // `sections` is rebuilt every render, so the effects key on the row identities they act on instead; otherwise
+  // every render would re-ask the server for the same metadata.
+  const workingKey = sections.working.map((entry) => entry.key).join("\n")
+  const shelfKey = [...sections.pinned, ...sections.needs, ...sections.recent, ...sections.inbox]
+    .map((entry) => entry.key)
+    .join("\n")
+
   // The client only refreshes `time.idle` for loaded sessions when a run ends, so load every working one.
   useEffect(() => {
     ;[...sections.pinned, ...sections.working]
@@ -226,18 +239,19 @@ export function SidebarInbox() {
         if (entry.ctx.data.session.get(entry.session.id)) return
         void entry.ctx.data.session.sync(entry.session.id).catch(() => undefined)
       })
-  }, [sections])
+  }, [workingKey])
 
   // Git info is not stored on the session, so load it for the rows the list currently shows.
   useEffect(() => {
     const visible = sections
     inbox.loadBranches([...visible.pinned, ...visible.needs, ...visible.recent, ...visible.inbox, ...visible.working])
-  }, [sections])
+  }, [shelfKey, workingKey])
 
-  // The inbox starts empty and fills as sessions finish runs.
+  // The inbox starts empty and fills as sessions finish runs. Keyed on the hydration flag: `[]` ran before the
+  // persisted state had loaded, when `state.since` was still the schema default and `ready()` was false.
   useEffect(() => {
     if (ready() && state.since === undefined) setState("since", Date.now())
-  }, [])
+  }, [ready()])
   const deleteDialog = (entry: InboxEntry) => {
     const children = sessionTreeIDs(entry.ctx.data.session.list(), entry.session.id).length - 1
     return dialog.show(() => (
@@ -330,7 +344,7 @@ export function SidebarInbox() {
       modifiers={[
         RestrictToVerticalAxis,
         RestrictToElement.configure({
-          element: () => scrollRef,
+          element: () => scrollRef.current,
         }),
       ]}
       plugins={(defaults) => [
@@ -350,7 +364,9 @@ export function SidebarInbox() {
     >
       <div data-slot="sidebar-inbox" className="flex min-h-0 flex-1 flex-col">
         <div
-          ref={(el) => { if (el) scrollRef = el }}
+          ref={(el) => {
+            scrollRef.current = el
+          }}
           data-slot="sidebar-inbox-scroll"
           data-scrollable
           className="-me-2.5 flex min-h-0 flex-1 flex-col gap-[2px] overflow-y-auto pb-1 pe-2.5"
@@ -530,7 +546,8 @@ function InboxRow(props: InboxRowProps) {
   const dialog = useDialog()
   const settings = useSettingsSurface()
   const nativeMenu = () => !!platform.showContextMenu
-  const project = useMemo(() => props.entry.ctx.projects.forSession(props.entry.session), [])
+  // Derived every render: the project list and the entry's session are live reads.
+  const project = props.entry.ctx.projects.forSession(props.entry.session)
   const servers = useServers()
   const title = () => sessionTabTitle(props.entry.session.title, language.t("session.tab.session"))
 

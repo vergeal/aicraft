@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useResizeObserver } from "@aicraft/ui/react";
 import { useMediaQuery } from "@/settings/media-query";
 import { Icon } from "@aicraft/ui/icon";
@@ -69,16 +69,17 @@ export function SettingsSearch() {
     }
   }]);
   const catalog = createSettingsSearchCatalog();
-  const matches = useMemo(() => rankSettings(search.state.query, catalog), []);
+  // Read during render: the query arrives from the search store after mount, so a memo answered the first, empty one.
+  const matches = rankSettings(search.state.query, catalog);
   const category = (item: SettingsSearchResult) => item.topLevel ? "settings.search.group.pages" : !item.entity ? "settings.search.group.settings" : item.project ? "settings.search.group.projects" : "settings.search.group.servers";
 
   // A category's rows stay together, whichever of its groups ranks first, so its header shows once.
-  const shown = useMemo(() => {
+  const shown = (() => {
     const top = matches.slice(0, 60);
     const order = [...new Set(top.map(category))];
     return order.flatMap(key => top.filter(item => category(item) === key));
-  }, [matches]);
-  const iconGroups = useMemo(() => new Set(shown.filter(item => item.topLevel || item.projectInfo).map(category)), [shown]);
+  })();
+  const iconGroups = new Set(shown.filter(item => item.topLevel || item.projectInfo).map(category));
   const group = (item: SettingsSearchResult) => {
     if (item.entity && !item.project) return "";
     if (!item.server || servers().length > 1) return item.owner;
@@ -162,15 +163,16 @@ export function createSettingsSearchCatalog() {
   const servers = useSettingsServers();
   const surface = useSettingsSurface();
   const mobile = useMediaQuery("(max-width: 767px)");
-  const inventory = useMemo(() => servers().map(server => {
+  // Read during render: connections and projects arrive from the server after mount, so a memo froze an empty index.
+  const inventory = servers().map(server => {
     const context = server.connection ? global.serverCtx(server.key) : undefined;
     return {
       ...server,
       connected: context?.sdk.connection.status() === "connected",
       projects: context ? context.projects.list : []
     };
-  }), []);
-  return useMemo(() => settingsSearchIndex({
+  });
+  return settingsSearchIndex({
     servers: inventory,
     selected: surface.server?.key,
     desktop: platform.platform === "desktop",
@@ -178,5 +180,5 @@ export function createSettingsSearchCatalog() {
     mobile: mobile,
     translate: language.t,
     plugins: surface.plugins.items
-  }), [inventory]);
+  });
 }

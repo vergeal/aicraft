@@ -2,7 +2,7 @@ import { produce } from "immer";
 /** @jsxImportSource react */
 import { clsx } from "clsx";
 import * as Popover from "@radix-ui/react-popover";
-import { ComponentProps, JSX, Suspense, lazy, useEffect, useMemo, useState, useRef } from "react";
+import { ComponentProps, JSX, Suspense, lazy, useEffect, useState, useRef } from "react";
 import { Component, useEventListener } from "@aicraft/ui/react";
 import { useLocal, type ModelSelection } from "@/providers/models/selection";
 import { isFreeModel } from "@/providers/models/models";
@@ -327,10 +327,11 @@ function createModelSelectorController(input: {
   onSelect: () => void;
 }) {
   const model = input.model ?? useLocal().model;
-  const allModels = useMemo(() => model.list.filter(item => model.visible({
+  // Read during render: the catalog and the visibility settings arrive after mount, so a memo froze the empty list.
+  const allModels = model.list.filter(item => model.visible({
     modelID: item.id,
     providerID: item.provider.id
-  })).filter(item => input.provider() ? item.provider.id === input.provider() : true), []);
+  })).filter(item => input.provider() ? item.provider.id === input.provider() : true);
   return {
     all: () => model.list.filter(item => input.provider() ? item.provider.id === input.provider() : true),
     models: (search: string) => {
@@ -375,10 +376,12 @@ function createModelSelectorController(input: {
   };
 }
 function createProviderLabels(all: () => ModelItem[]) {
-  const managed = useMemo(() => consoleModelGroup(all()), []);
-  const managedIDs = useMemo(() => new Set(managed?.providers.map(provider => provider.id)), [managed]);
+  // Read during render: the provider catalog arrives after mount, so a memo froze the empty group and no Console
+  // provider ever folded under its workspace.
+  const managed = consoleModelGroup(all());
+  const managedIDs = new Set(managed?.providers.map(provider => provider.id));
   const canonical = (provider: ModelItem["provider"]) => provider.canonical ?? provider.id.replace(/^console-/, "");
-  const direct = useMemo(() => new Set(all().filter(item => !managedIDs.has(item.provider.id)).map(item => canonical(item.provider))), [managedIDs]);
+  const direct = new Set(all().filter(item => !managedIDs.has(item.provider.id)).map(item => canonical(item.provider)));
   return {
     name: (provider: ModelItem["provider"]) => {
       const group = managed;

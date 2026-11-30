@@ -1,7 +1,6 @@
 /** @jsxImportSource react */
 import { Button } from "@aicraft/ui/button"
 import { useDialog } from "@aicraft/ui/context/dialog"
-import { useMemo } from "react"
 import { Component } from "@aicraft/ui/react"
 import { ServerRowMenu } from "@/servers/registry/row-menu"
 import { ServerHealthIndicator } from "@/servers/registry/row"
@@ -24,7 +23,8 @@ export const SettingsServerGeneral: Component<{
 }> = (props) => {
   const language = useLanguage()
   const controller = useServerCollectionController()
-  const health = useMemo(() => controller.collection.health()[props.entry.key], [])
+  // Read during render: a health check reports after mount, so a memo froze the first (usually unknown) result.
+  const health = controller.collection.health()[props.entry.key]
   const shell = props.entry.connection && !isServerFailed(health) ? props.entry.connection : undefined
   return (
     <>
@@ -129,7 +129,8 @@ function ServerConnectionRow(props: {
   const dialog = useDialog()
   const language = useLanguage()
   const controller = useServerCollectionController()
-  const health = useMemo(() => controller.collection.health()[props.entry.key], [])
+  // Read during render: a health check reports after mount, so a memo froze the first (usually unknown) result.
+  const health = controller.collection.health()[props.entry.key]
   const edit = (server: ServerConnection.Http) =>
     void dialog.push(() => <DialogServer mode="edit" server={server} onSave={props.onServerChange} />)
 

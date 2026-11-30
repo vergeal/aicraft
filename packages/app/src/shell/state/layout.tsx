@@ -5,7 +5,7 @@ import { createSetStore as nativeSetStore } from "@/runtime/persistence/set-stor
 import { liveStore } from "@/runtime/persistence/live-store";
 import { produce } from "immer"
 import { Predicate, Schema, SchemaGetter } from "effect";
-import { useEffect, useMemo } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Accessor } from "@aicraft/ui/react";
 import { useLocation } from "react-router";
 import { createSimpleContext } from "@aicraft/ui/context";
@@ -408,19 +408,21 @@ export const {
     });
 
     // Opening Home with its shortcut focuses session search, so typing filters immediately.
-    let homeSearchFocus = false;
-
-    // Search projects outside a draft opens a new draft, which then opens its project picker.
-    let draftProjectSearch = false;
+    // 两个一次性的焦点请求必须跨渲染保留；渲染体的 let 每次重建，request 后紧接的一次重渲染就会把请求吞掉。
+    const pendingFocus = useRef({
+      homeSearch: false,
+      draftProjectSearch: false
+    });
 
     // Names of other session-scoped stores, e.g. plugin storage, so pruning drops them with the layout state.
     const [scoped, setScoped,, scopedReady] = usePersisted(Persist.global("layout.scoped"), Persistence.array(Schema.String), []);
     const MAX_SESSION_KEYS = 50;
-    const usage: SessionKeyUsage = {
+    // 用量表跨渲染保留：每渲染重建会丢掉「本轮已剪枝」标记并重复剪枝，也会丢掉已用时间戳。
+    const usage = useRef<SessionKeyUsage>({
       active: undefined,
       pruned: false,
       used: new Map<string, number>()
-    };
+    }).current;
     const dropSessionState = (keys: string[]) => {
       const names = ["prompt", "file-view", ...scoped];
       for (const key of keys) {
@@ -468,26 +470,30 @@ export const {
       usage.pruned = true;
       prune(sessionKey);
     }
-    const scroll = createScrollPersistence({
-      debounceMs: 250,
-      getSnapshot: sessionKey => store.sessionView[sessionKey]?.scroll,
-      onFlush: (sessionKey, next) => {
-        const current = store.sessionView[sessionKey];
-        const keep = usage.active ?? sessionKey;
-        if (!current) {
-          setStore("sessionView", sessionKey, {
-            scroll: next
-          });
+    // 滚动的持久化（缓存、去抖计时器、机器状态）必须跨渲染保留：每渲染新建会清空缓存，
+    // 已记录的滚动位置随之回弹；effect 的清理也会依赖一个新对象，每次渲染都 dispose 一次。
+    const [scroll] = useState(() =>
+      createScrollPersistence({
+        debounceMs: 250,
+        getSnapshot: sessionKey => store.sessionView[sessionKey]?.scroll,
+        onFlush: (sessionKey, next) => {
+          const current = store.sessionView[sessionKey];
+          const keep = usage.active ?? sessionKey;
+          if (!current) {
+            setStore("sessionView", sessionKey, {
+              scroll: next
+            });
+            prune(keep);
+            return;
+          }
+          setStore("sessionView", sessionKey, "scroll", (prev: SessionScroll) => ({
+            ...prev,
+            ...next
+          }));
           prune(keep);
-          return;
-        }
-        setStore("sessionView", sessionKey, "scroll", (prev: SessionScroll) => ({
-          ...prev,
-          ...next
-        }));
-        prune(keep);
-      }
-    });
+        },
+      }),
+    )
     const ensureKey = (key: string) => ensureSessionKey(key, touch, sessionKey => scroll.seed(sessionKey));
     useEffect(() => {
       if (!ready() || !scopedReady()) return;
@@ -517,33 +523,33 @@ export const {
       /** Per-destination navigation state, shared by the sidebar and the destination page. */
       destination: {
         inbox: {
-          filter: useMemo(() => destination.inbox.filter, []),
+          filter: destination.inbox.filter,
           setFilter(filter: InboxFilter) {
             setDestination("inbox", "filter", filter);
           },
-          selected: useMemo(() => destination.inbox.selected, []),
+          selected: destination.inbox.selected,
           setSelected(key: string | undefined) {
             setDestination("inbox", "selected", key);
           }
         },
         scheduled: {
-          filter: useMemo(() => destination.scheduled.filter, []),
+          filter: destination.scheduled.filter,
           setFilter(filter: ScheduledFilter) {
             setDestination("scheduled", "filter", filter);
           },
-          selected: useMemo(() => destination.scheduled.selected, []),
+          selected: destination.scheduled.selected,
           setSelected(id: string | undefined) {
             setDestination("scheduled", "selected", id);
           }
         },
         knowledge: {
-          library: useMemo(() => destination.knowledge.library, []),
+          library: destination.knowledge.library,
           setLibrary(id: string | undefined) {
             setDestination("knowledge", "library", id);
           }
         },
         explore: {
-          section: useMemo(() => destination.explore.section, []),
+          section: destination.explore.section,
           setSection(section: ExploreSection) {
             setDestination("explore", "section", section);
             // A row from the other shelf is not in this list, so keep the pane from showing a stale detail.
@@ -551,7 +557,7 @@ export const {
             setDestination("explore", "catalog", undefined);
           },
           /** The installed entry the navigation column opened. */
-          selected: useMemo(() => destination.explore.selected, []),
+          selected: destination.explore.selected,
           setSelected(id: string | undefined) {
             setDestination("explore", "selected", id);
             // A catalog page and an installed entry are two different details, never one showing through the other.
@@ -559,7 +565,7 @@ export const {
             if (id) setDestination("explore", "catalog", undefined);
           },
           /** The catalog entry the plugin list opened. */
-          catalog: useMemo(() => destination.explore.catalog, []),
+          catalog: destination.explore.catalog,
           setCatalog(id: string | undefined) {
             setDestination("explore", "catalog", id);
             if (id) setDestination("explore", "selected", undefined);
@@ -567,17 +573,17 @@ export const {
         }
       },
       home: {
-        selection: useMemo(() => store.home.selection, []),
+        selection: store.home.selection,
         setSelection(selection: HomeProjectSelection) {
           setStore("home", "selection", selection);
         },
         searchFocus: {
           request() {
-            homeSearchFocus = true;
+            pendingFocus.current.homeSearch = true;
           },
           take() {
-            const requested = homeSearchFocus;
-            homeSearchFocus = false;
+            const requested = pendingFocus.current.homeSearch;
+            pendingFocus.current.homeSearch = false;
             return requested;
           }
         }
@@ -585,11 +591,11 @@ export const {
       draft: {
         projectSearch: {
           request() {
-            draftProjectSearch = true;
+            pendingFocus.current.draftProjectSearch = true;
           },
           take() {
-            const requested = draftProjectSearch;
-            draftProjectSearch = false;
+            const requested = pendingFocus.current.draftProjectSearch;
+            pendingFocus.current.draftProjectSearch = false;
             return requested;
           }
         }
@@ -606,7 +612,7 @@ export const {
         }
       },
       session: {
-        width: useMemo(() => store.session?.width ?? DEFAULT_SESSION_WIDTH, []),
+        width: store.session?.width ?? DEFAULT_SESSION_WIDTH,
         resize(width: number) {
           if (!store.session) {
             setStore("session", {
@@ -633,7 +639,7 @@ export const {
         }
       },
       mobileSidebar: {
-        opened: useMemo(() => store.mobileSidebar?.opened ?? false, []),
+        opened: store.mobileSidebar?.opened ?? false,
         hide() {
           setStore("mobileSidebar", "opened", false);
         },
@@ -642,7 +648,7 @@ export const {
         }
       },
       perfMonitor: {
-        enabled: useMemo(() => store.perfMonitor, []),
+        enabled: store.perfMonitor,
         setEnabled(enabled: boolean) {
           setStore("perfMonitor", enabled);
         }
@@ -667,18 +673,18 @@ export const {
           bottom: {
             opened: regions.bottomOpened,
             setOpened: regions.setBottomOpened,
-            height: useMemo(() => regions.bottomHeight() ?? DEFAULT_DOCK_HEIGHT, []),
+            height: regions.bottomHeight() ?? DEFAULT_DOCK_HEIGHT,
             resize: regions.setBottomHeight
           },
           /** The share of the side region's height the side pane takes while a pane is split below it. */
           split: {
-            ratio: useMemo(() => regions.splitRatio() ?? 0.5, []),
+            ratio: regions.splitRatio() ?? 0.5,
             resize: regions.setSplitRatio
           },
           session: {
-            width: useMemo(() => regions.sessionWidth() ?? DEFAULT_SESSION_WIDTH, []),
+            width: regions.sessionWidth() ?? DEFAULT_SESSION_WIDTH,
             /** The user has dragged the divider, so the width is theirs rather than the default. */
-            resized: useMemo(() => regions.sessionWidth() !== undefined, []),
+            resized: regions.sessionWidth() !== undefined,
             resize: regions.setSessionWidth
           }
         };
@@ -776,14 +782,14 @@ export const {
       },
       tabs(sessionKey: string | Accessor<string>) {
         const key = createSessionKeyReader(sessionKey, ensureKey);
-        const tabs = useMemo(() => store.sessionTabs[key()] ?? {
+        const tabs = store.sessionTabs[key()] ?? {
           all: []
-        }, []);
+        };
         return {
           tabs,
-          active: useMemo(() => tabs.active, [tabs]),
-          all: useMemo(() => tabs.all, [tabs]),
-          preview: useMemo(() => ephemeral.sessionTabPreview[key()], []),
+          active: tabs.active,
+          all: tabs.all,
+          preview: ephemeral.sessionTabPreview[key()],
           setActive(tab: string | undefined) {
             const session = key();
             writeTabs(session, {

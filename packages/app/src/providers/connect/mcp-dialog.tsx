@@ -71,8 +71,9 @@ export function McpDialog(props: {
     copied: false,
     query: ""
   });
-  const loaded = () => props.servers;
-  const servers = useMemo(() => loaded() ?? [], []);
+  // Read every render: `props.servers` arrives from the synced MCP list after the first render, and a memo with an
+  // empty dependency list kept the list — and its error detail — permanently empty.
+  const servers = props.servers ?? [];
   const items = useMemo(() => servers.map(server => ({
     name: server.name,
     status: server.status.status
@@ -124,7 +125,7 @@ export function McpDialog(props: {
   // A successful retry or a removed server leaves nothing to show, so return to the list.
   // A server that recovered or got removed leaves the detail error with nothing to show.
   useEffect(() => {
-    if (store.detail && loaded() && !failure) back();
+    if (store.detail && props.servers && !failure) back();
   }, [failure]);
   const copy = (current: {
     name: string;

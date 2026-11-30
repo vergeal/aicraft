@@ -46,7 +46,9 @@ export function TabPreviewPopover(props: {
   const open = props.open && !mobile
   const close = () => props.onOpenChange(false)
 
-  // Observe accepted, controlled state, including drag/menu suppression in TabNav.
+  // Observe accepted, controlled state, including drag/menu suppression in TabNav. Keyed on `open`: with an empty
+  // list this ran only on mount, where `open` is almost always false, so a preview never registered itself and the
+  // skip window never activated.
   useEffect(() => {
     if (open) {
       if (activePreview !== close) activePreview?.()
@@ -56,7 +58,7 @@ export function TabPreviewPopover(props: {
     if (activePreview !== close) return
     activePreview = undefined
     lastClosedAt = Date.now()
-  }, [])
+  }, [open])
   // A preview that closes releases the card it was following.
   const previousOpen = useRef(false)
   useEffect(() => {

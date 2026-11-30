@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { createPortal } from "react-dom"
-import { useEffect } from "react"
+import { useEffect, useRef } from "react"
 import { Menu } from "@aicraft/ui/menu"
 import { Icon } from "@aicraft/ui/icon"
 import { IconButton } from "@aicraft/ui/icon-button"
@@ -40,7 +40,9 @@ type MenuSources = {
 
 /** The behaviour both menu shapes share: reading the entries, focusing the prior target, and running one. */
 function useMenuRunner(props: MenuSources) {
-  let lastFocused: HTMLElement | undefined
+  // The element to hand focus back to survives a render: the menu closes after an action the previous render
+  // scheduled, and a plain `let` here lost the target the moment the menu re-rendered.
+  const lastFocused = useRef<HTMLElement | undefined>(undefined)
   const language = useLanguage()
   const menubar = useMenubarItems()
   const layout = useLayout()
@@ -56,7 +58,7 @@ function useMenuRunner(props: MenuSources) {
     )
   const rememberFocus = () => {
     const active = document.activeElement
-    lastFocused = active instanceof HTMLElement ? active : undefined
+    lastFocused.current = active instanceof HTMLElement ? active : undefined
   }
   const commandDisabled = (id: string) => {
     const option = props.command.options.find((option) => option.id === id)
@@ -68,8 +70,8 @@ function useMenuRunner(props: MenuSources) {
     props.command.trigger(id)
   }
   const runAction = (action: DesktopMenuAction) => {
-    if (action.startsWith("edit.") && lastFocused?.isConnected)
-      lastFocused.focus({
+    if (action.startsWith("edit.") && lastFocused.current?.isConnected)
+      lastFocused.current.focus({
         preventScroll: true,
       })
     void props.platform.runDesktopMenuAction?.(action)

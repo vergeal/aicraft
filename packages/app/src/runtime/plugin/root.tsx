@@ -114,7 +114,6 @@ export function PluginAttachment(props: ParentProps) {
   const host = usePluginHost()
   const attachment = createPluginAttachment(useHostApis())
   const plugins = useContext(PluginsContext)
-  console.log("[debug] attach", host.ready, host.serversReady, !!plugins)
   return (
     <PluginAttachmentProvider value={attachment}>
       <PluginCommands />

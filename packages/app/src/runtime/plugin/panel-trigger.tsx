@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
-import { JSX, useMemo, ReactNode } from "react"
+import { JSX, ReactNode } from "react"
 import { Tabs } from "@aicraft/ui/tabs"
 import { Icon } from "@aicraft/ui/icon"
 import { IconButton } from "@aicraft/ui/icon-button"
@@ -29,7 +29,8 @@ export function PanelTrigger(props: {
 }): JSX.Element {
   const language = useLanguage()
   const command = useCommand()
-  const closeKeybind = useMemo(() => command.keybindParts("file.close"), [])
+  // 键位可被用户改、语言可切换，冻结首轮会一直显示旧键位。
+  const closeKeybind = command.keybindParts("file.close")
 
   // The label renders once per label function; state is read through getters so neither selection nor a session
   // switch remounts it.
@@ -44,12 +45,11 @@ export function PanelTrigger(props: {
       return props.session
     },
   }
-  const label = useMemo(() => props.tab.label, [])
-  const rendered = useMemo(() => {
-    const render = label
-    if (!render) return
-    return <Contribution plugin={props.plugin}>{() => (() => render(state))()}</Contribution>
-  }, [label])
+  // props.tab 来自当前的面板注册项：插件重载会换成新的 tab 对象和 label 函数，所以每次都按当前 tab 求值。
+  const label = props.tab.label
+  const rendered = label ? (
+    <Contribution plugin={props.plugin}>{() => (() => label(state))()}</Contribution>
+  ) : undefined
   const content = () => rendered ?? props.tab.title
   const tooltip = (button: ReactNode) => (
     <Tooltip
@@ -89,7 +89,7 @@ export function PanelTrigger(props: {
     )
   const compactClose = () =>
     tooltip(<Tabs.CloseButton onClick={() => props.onClose(props.value)} aria-label={language.t("common.closeTab")} />)
-  const closable = useMemo(() => props.tab.closable, [])
+  const closable = props.tab.closable
 
   // Built from the current closable mode; a refreshed RegionEntry keeps the same mode, so the
   // button is not recreated mid-click.

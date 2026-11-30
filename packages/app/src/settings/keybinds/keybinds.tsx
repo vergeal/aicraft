@@ -208,12 +208,11 @@ export function createKeybindSettingsController(input: {
   }>({
     active: null
   });
-  const overrides = useMemo(() => input.settings.current.keybinds ?? {}, []);
-  const list = useMemo(() => {
-    language.locale;
-    return listFor(input.command, overrides, language.t("command.palette"), input.plugins?.());
-  }, [overrides]);
-  const grouped = useMemo(() => groupedFor(list), [list]);
+  // Read during render: settings and the command catalog arrive through the store, and a memo kept the first
+  // (usually empty) answer, so a saved override never reached the list.
+  const overrides = input.settings.current.keybinds ?? {};
+  const list = listFor(input.command, overrides, language.t("command.palette"), input.plugins?.());
+  const grouped = groupedFor(list);
   const title = (id: string) => list.get(id)?.title ?? "";
   const effective = (id: string) => {
     if (id === PALETTE_ID) return input.settings.keybinds.get(id) ?? DEFAULT_PALETTE_KEYBIND;
@@ -385,8 +384,8 @@ function SettingsKeybindsView(props: {
   const [store, setStore] = useState({
     filter: ""
   });
-  const filtered = useMemo(() => props.filtered(store.filter), []);
-  const hasResults = useMemo(() => props.groups.some(group => (filtered.get(group)?.length ?? 0) > 0), [filtered]);
+  const filtered = props.filtered(store.filter);
+  const hasResults = props.groups.some(group => (filtered.get(group)?.length ?? 0) > 0);
   return <>
       <SettingsPageHeader stacked title={language.t("settings.shortcuts.title")} description={language.t("settings.shortcuts.description")} actions={<Button variant="ghost" onClick={props.onReset} disabled={!props.hasOverrides}>
             {language.t("settings.shortcuts.reset.button")}

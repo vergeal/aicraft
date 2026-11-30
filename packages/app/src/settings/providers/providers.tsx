@@ -130,12 +130,13 @@ export const SettingsProviders: Component<{
     const entry = credentials.data?.find(credential => credential.integrationID === provider.id && credential.active);
     if (entry?.value.type === "key") return entry.value.key;
   };
-  const custom = useMemo(() => customProvidersFrom(config.isPending || config.isError ? [] : config.data ?? []), []);
+  // Read during render: the configuration query settles after mount, so a memo kept the list empty.
+  const custom = customProvidersFrom(config.isPending || config.isError ? [] : config.data ?? []);
   const customProvider = (id: string) => custom.find(item => item.id === id);
 
   // A provider the page cannot edit because only a read-only document declares it still gets a row, so it says why
   // instead of simply losing its actions.
-  const readOnly = useMemo(() => readOnlyProvidersFrom(config.isPending || config.isError ? [] : config.data ?? []), []);
+  const readOnly = readOnlyProvidersFrom(config.isPending || config.isError ? [] : config.data ?? []);
   const dispatch = (event: ProviderDisconnectEvent) => {
     const result = transitionProviderDisconnect(disconnects, event);
     setDisconnects(result.state);
@@ -242,13 +243,15 @@ export const SettingsProviders: Component<{
 
   // An environment variable is the provider's only source, so offering to store a key there would contradict the row.
   const canStoreKey = (item: ProviderItem) => source(item) !== "env";
-  const available = useMemo((): ProviderItem[] => {
+  // Read during render: the provider catalog and integration list arrive after mount, so a memo froze the empty
+  // catalog and the page never listed a provider. `state.held` keeps the rows while a removal is being confirmed.
+  const available = ((): ProviderItem[] => {
     if (state.held) return state.held;
     const connected: ProviderItem[] = providers.connected();
     const managedConsole = consoleProviderGroup(connected);
     const consoleConnected = integrations.list().find(item => item.id === CONSOLE_INTEGRATION)?.connections.some(connection => connection.type === "credential" || connection.type === "env");
     return connected.filter(provider => provider.id !== "opencode" || managedConsole !== undefined || consoleConnected || Object.values(provider.models).some(model => model.cost.input > 0)).toSorted((a, b) => Number(b.id === "opencode-go") - Number(a.id === "opencode-go"));
-  }, []);
+  })();
 
   // Tells the machine which providers the server catalog lists, so a confirmed removal stops hiding a
   // provider once the server drops it and shows it again if it is later reconnected.
@@ -323,10 +326,11 @@ export const SettingsProviders: Component<{
     setState((d) => ({ ...d, editor: undefined }));
     void config.refetch();
   };
-  const editingProvider = useMemo(() => {
+  // Read during render: the editor id lives in this page's state, so a memo could never see the editor open or close.
+  const editingProvider = (() => {
     const target = state.editor;
     return target?.mode === "edit" ? customProvider(target.id) : undefined;
-  }, []);
+  })();
 
   // A provider deleted elsewhere — from another window, or by editing the configuration file — takes its page with it.
   useEffect(() => {

@@ -77,7 +77,6 @@ function createPluginServers() {
   // Startup waits once for every source to report or for its main entry to fail; one that reloads later does not hide
   // the app again.
   useEffect(() => {
-    console.log("[debug] servers", JSON.stringify({ ready: host.ready, known: knownReady(), sources: sources.map((i) => [i.plugin, i.value.ready, host.mainFailed(i.plugin)]) }))
     if (host.ready && sources.every((item) => item.value.ready || host.mainFailed(item.plugin)))
       host.gate({
         type: "sources.settled",
@@ -271,26 +270,17 @@ function snapshot(entry: ServerEntry): PluginEntrySnapshot {
 
 /** MenuItem "server.row" contributions that apply to a server. */
 export function useServerRowItems(server: () => string) {
-  const host = usePluginHost()
-  return useMemo(
-    () =>
-      host
-        .list(MenuItem)
-        .flatMap((item) => (item.menu === "server.row" && (item.when?.(server()) ?? true) ? [item] : []))
-        .toSorted((a, b) => (a.order ?? 0) - (b.order ?? 0)),
-    [],
-  )
+  // 订阅注册表并在渲染期求值：插件在首轮之后才注册菜单项，冻结的 useMemo 会永远读不到它们。
+  const items = usePluginItems(MenuItem).map((item) => item.value)
+  return items
+    .flatMap((item) => (item.menu === "server.row" && (item.when?.(server()) ?? true) ? [item] : []))
+    .toSorted((a, b) => (a.order ?? 0) - (b.order ?? 0))
 }
 
 /** MenuItem "server.add" contributions, in order. */
 export function useServerAddItems() {
-  const host = usePluginHost()
-  return useMemo(
-    () =>
-      host
-        .list(MenuItem)
-        .flatMap((item) => (item.menu === "server.add" ? [item] : []))
-        .toSorted((a, b) => (a.order ?? 0) - (b.order ?? 0)),
-    [],
-  )
+  const items = usePluginItems(MenuItem).map((item) => item.value)
+  return items
+    .flatMap((item) => (item.menu === "server.add" ? [item] : []))
+    .toSorted((a, b) => (a.order ?? 0) - (b.order ?? 0))
 }

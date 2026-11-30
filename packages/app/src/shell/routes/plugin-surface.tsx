@@ -1,12 +1,12 @@
 /** @jsxImportSource react */
 import { useNavigate, useParams } from "react-router"
-import { useMemo, useState } from "react"
+import { useState } from "react"
 import { Button } from "@aicraft/ui/button"
 import { Icon } from "@aicraft/ui/icon"
 import { Loader } from "@aicraft/ui/loader"
 import { MainSurface } from "@aicraft/aix/gui"
 import { useLanguage } from "@/runtime/i18n/language"
-import { usePluginHost } from "@/runtime/plugin/host"
+import { usePluginHost, usePluginItems } from "@/runtime/plugin/host"
 import { findMainSurface, type MainSurfaceEntry } from "@/runtime/plugin/main-surface"
 import { Contribution } from "@/runtime/plugin/render"
 import { ModulePage } from "@/shell/module-page"
@@ -24,7 +24,9 @@ export function PluginSurfaceScreen() {
   const host = usePluginHost()
   const plugin = () => decodeURIComponent(params.plugin ?? "")
   const id = () => decodeURIComponent(params.surface ?? "")
-  const surface = useMemo(() => findMainSurface(host.items(MainSurface), plugin(), id()), [])
+  // Subscribed, not snapshotted: the plugin registers its surface while this page is already mounted, and an
+  // empty-dependency memo kept the first render's `undefined` and left the page unavailable forever.
+  const surface = findMainSurface(usePluginItems(MainSurface), plugin(), id())
   return surface ? (
     <ModulePage label={surface.value.title} full>
       <Surface entry={surface} />

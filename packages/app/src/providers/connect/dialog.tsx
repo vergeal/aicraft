@@ -242,14 +242,16 @@ function ProviderPicker(props: {
     filter: ""
   });
   const custom = useCustomProviders(() => props.directory);
-  const customIDs = useMemo(() => new Set(custom.list().map(item => item.id)), []);
+  // Both read sources that arrive after the first render — the custom-provider query and the synced integration
+  // catalog. Frozen, the picker listed nothing and every provider looked non-custom, so the "Custom" group was empty.
+  const customIDs = new Set(custom.list().map(item => item.id));
 
   // MCP servers are connected and managed from the MCP dialog, not here. Every other integration is listed: the
   // pinned set stays on top, and the rest of the catalog follows by name rather than being hidden.
-  const all = useMemo(() => {
+  const all = (() => {
     const query = store.filter.trim().toLowerCase();
     return integrations.list().filter(row => row.metadata?.source !== "mcp").filter(row => !query || `${row.id} ${row.name}`.toLowerCase().includes(query));
-  }, []);
+  })();
   const connected = useMemo(() => all.filter(row => row.connections.length > 0).toSorted((a, b) => a.name.localeCompare(b.name)), [all]);
   const unconnected = useMemo(() => all.filter(row => row.connections.length === 0), [all]);
   const popular = useMemo(() => unconnected.filter(row => isPopularProvider(row.id) && !customIDs.has(row.id)).toSorted((a, b) => providerRank(a.id) - providerRank(b.id)), [unconnected, customIDs]);
@@ -532,7 +534,9 @@ setState(prev => ({
     }
     dialog.close();
   }
-  const connectionProviders = useMemo(() => (data.location.provider.list(location()) ?? []).filter(provider => provider.id === props.provider || provider.integrationID === integrationID), []);
+  // Read every render: the provider and model catalogs are synced after the first render. Frozen, the dialog
+  // always reported a connection with no models.
+  const connectionProviders = (data.location.provider.list(location()) ?? []).filter(provider => provider.id === props.provider || provider.integrationID === integrationID);
   const connectionModels = useMemo(() => {
     const ids = new Set(connectionProviders.map(provider => provider.id));
     return (data.location.model.list(location()) ?? []).filter(model => ids.has(model.providerID) && model.enabled && model.status !== "deprecated");
@@ -587,10 +591,9 @@ setState(prev => ({
       ...d,
       claudeAgent: "timeout"
     })), 65_000);
-    useEffect(() => {
-      return () => clearTimeout(timer);
-    }, []);
-  }, []);
+    // Returned here rather than from a nested `useEffect`: a hook inside an effect is an invalid hook call.
+    return () => clearTimeout(timer);
+  }, [state.claudeAgent]);
 
   // Connecting again is what makes the server check `claude` again.
   const checkClaudeAgent = () => {
@@ -641,7 +644,9 @@ setState(prev => ({
       copyFailed: !copied
     }));
   };
-  const attemptID = useMemo(() => view.authorization?.attemptID, []);
+  // Read every render: it is the key of the reset below, and frozen it never changed, so a new authorization kept
+  // the previous attempt's copied/failed state.
+  const attemptID = view.authorization?.attemptID;
   useEffect(() => {
     attemptID;
 setState(prev => ({
@@ -651,11 +656,13 @@ setState(prev => ({
     }));
   }, [attemptID]);
   useEffect(() => props.onAuthorization(view.authorizing), []);
-  const provider = useMemo(() => ({
+  const provider = {
     id: props.provider,
     name: integrations.list().find(item => item.id === props.provider)?.name ?? providers.all().get(props.provider)?.name ?? view.integration?.name ?? props.provider
-  }), []);
+  };
   const methodLabel = (value: ProviderConnectMethod) => value.type === "key" ? value.label ?? language.t("provider.connect.method.apiKey") : value.label;
+  // Derived from the current authorization: frozen on the first render, when none had arrived, the confirmation
+  // code never appeared.
   const code = useMemo(() => {
     const authorization = view.authorization;
     if (!authorization) return;
@@ -664,7 +671,7 @@ setState(prev => ({
     const instructions = authorization.instructions;
     if (instructions?.includes(":")) return instructions.split(":").pop()?.trim();
     return instructions;
-  }, []);
+  }, [view.authorization]);
   const consoleSignIn = () => isConsole && !state.noModels && view.screen === "browser";
   useEffect(() => {
     if (showAccounts() && !claudeAgentSetup()) return props.onTitle(provider.name);
@@ -674,7 +681,9 @@ setState(prev => ({
     props.onTitle(language.t("provider.connect.title", {
       provider: props.provider === "opencode" ? language.t("provider.connect.aicraft.name") : provider.name
     }));
-  }, [provider]);
+    // Keyed on the name it reports: the object is rebuilt every render, and depending on it re-ran the title on
+    // each one; the other branches read state that re-renders this component anyway.
+  }, [provider.name]);
 
   // Asks one visible field at a time, like the TUI, so `when` conditions see every earlier answer.
   function AuthFormView() {
@@ -710,7 +719,9 @@ setState(prev => ({
       });
     };
     const asked = (field: FormField) => field.type === "external" || !field.hidden;
-    const field = useMemo(() => formStore.index < 0 ? undefined : fields[formStore.index], []);
+    // Read every render: the index changes as the form advances, and a frozen first read pinned the visible field
+    // to the empty first render.
+    const field = formStore.index < 0 ? undefined : fields[formStore.index];
     const external = () => {
       const current = field;
       return current?.type === "external" ? current : undefined;

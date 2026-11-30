@@ -25,6 +25,10 @@ import { useGlobal } from "@/runtime/server/runtime";
 import { useCommand } from "@/shell/commands/command";
 import { workspaceSelectionDirectories } from "@/workspaces/paths";
 import "./picker.css"
+import "@/new-session/card.css"
+import "@/new-session/location/picker.css"
+import "@/shell/commands/dialog.css"
+import "@/shell/palette-menu.css"
 type LocationEntry = {
   id: string;
   type: "project";

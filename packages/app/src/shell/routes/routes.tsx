@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { Route, Routes, useParams } from "react-router"
+import { Outlet, Route, Routes, useParams } from "react-router"
 import { Suspense, lazy } from "react"
 import { ParentProps } from "@aicraft/ui/react"
 import { Home } from "@/home/route"
@@ -103,7 +103,7 @@ function TargetServerRoute(props: ParentProps) {
     )
   )
 }
-function AppLayout(props: ParentProps) {
+function AppLayout() {
   const servers = useServers()
   const global = useGlobal()
 
@@ -117,7 +117,10 @@ function AppLayout(props: ParentProps) {
     <LayoutProvider>
       <SettingsSurfaceProvider>
         <PluginAttachment>
-          <Shell>{props.children}</Shell>
+          {/* React Router renders the matched child route here; Solid's router passed it as `children`. */}
+          <Shell>
+            <Outlet />
+          </Shell>
         </PluginAttachment>
       </SettingsSurfaceProvider>
     </LayoutProvider>

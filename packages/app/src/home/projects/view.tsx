@@ -21,6 +21,7 @@ import { ServerHealthIndicator } from "@/servers/registry/row";
 import { isServerFailed, isServerHealthy, isServerIncompatible, isServerUnauthorized, selectServerVersion, type ServerHealth } from "@/runtime/server/health-machine";
 import { ProjectMenuItems, projectMenuItems } from "./menu";
 import { CollapsedSidebarToggleSpace } from "@/shell/sidebar-toggle";
+import "./view.css"
 const HOME_PROJECT_NAV_LABEL = "min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap";
 const serverContextMenuID = (server: ServerConnection.Any) => `server:${ServerConnection.key(server)}`;
 

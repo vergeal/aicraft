@@ -21,6 +21,7 @@ import {
   type UsageView,
   usageView,
 } from "./limits"
+import "./dialog.css"
 /** The Usage dialog: the location's AI Craft Go allowance and Console budgets, refreshed when it opens. */
 export function DialogUsage(props: {
   location: LocationRef

@@ -37,6 +37,7 @@ import { settingsViewRedirect } from "./route";
 import { pageIcons, pageLabels } from "./pages";
 import { revealSettingsSearch } from "./search-reveal";
 import { PluginSettingsPages } from "@/runtime/plugin/settings-page-view";
+import "@/settings/settings.css"
 const rootClientTabs = [{
   value: "general",
   icon: pageIcons.general,

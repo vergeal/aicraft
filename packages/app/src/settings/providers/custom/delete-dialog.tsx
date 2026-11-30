@@ -10,6 +10,7 @@ import { useServerSDK } from "@/runtime/server/client";
 import { formatServerError } from "@/runtime/server/errors";
 import { showToast } from "@/shell/notifications/toast";
 import { busy, closed, transition, type CustomProviderEffect, type CustomProviderState } from "./machine";
+import "./editor.css"
 /**
  * Removes a custom provider from the configuration and deletes any key stored for it. The confirmation owns its own
  * request: a failed delete keeps the sheet open and reports inside it, so the page never pairs a closed dialog with a

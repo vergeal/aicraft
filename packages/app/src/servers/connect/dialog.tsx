@@ -18,6 +18,7 @@ import { cameraHint, createCameraAvailability } from "./camera"
 import { createServerConnectController } from "./controller"
 import type { ServerConnectField, ServerOriginal } from "./machine"
 import { ConnectMethodSwitch } from "./method"
+import "@/settings/settings.css"
 const PairingScanner = lazy(() =>
   import("./scanner").then((module) => ({
     default: module.PairingScanner,

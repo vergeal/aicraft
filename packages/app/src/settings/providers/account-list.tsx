@@ -9,6 +9,7 @@ import { useLanguage } from "@/runtime/i18n/language";
 import { AccountNameInput } from "./account-name";
 import type { ProviderAccount } from "./accounts";
 import { useStoreState } from "@/runtime/persistence/set-store";
+import "@/settings/providers/providers.css"
 /** `sk-…abcd`: enough to tell two accounts apart without putting the secret on screen. */
 export function maskSecret(value: string) {
   if (value.length <= 8) return "•".repeat(Math.max(value.length, 4));

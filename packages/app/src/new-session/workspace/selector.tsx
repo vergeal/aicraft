@@ -12,6 +12,7 @@ import { Typeahead } from "@aicraft/ui/typeahead";
 import { useLanguage } from "@/runtime/i18n/language";
 import { useCommand } from "@/shell/commands/command";
 import type { NewSessionWorkspaceController } from "./controller";
+import "@/new-session/card.css"
 export function NewSessionBranch(props: {
   workspace: NewSessionWorkspaceController;
   onDone: () => void;

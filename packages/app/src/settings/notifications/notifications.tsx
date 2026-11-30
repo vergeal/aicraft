@@ -14,6 +14,7 @@ import { createSoundSettingsController, soundOptions, type SoundSelectOption, ty
 import { SOUND_SERIES } from "@/shell/notifications/sound";
 import { SettingsPageHeader } from "@/settings/page-header";
 import { useStoreState } from "@/runtime/persistence/set-store";
+import "@/settings/settings.css"
 /** The numbered part of a sound id, so a row under its series label reads "01" rather than "Alert 01". */
 const number = (option: SoundSelectOption) => option.id.split("-").at(-1) ?? option.id;
 const series = (option: SoundSelectOption) => SOUND_SERIES.find(entry => option.id.startsWith(`${entry.prefix}-`));

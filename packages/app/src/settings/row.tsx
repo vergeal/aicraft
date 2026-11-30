@@ -1,5 +1,6 @@
 /** @jsxImportSource react */
 import { ReactNode, useEffect, useId, useRef } from "react"
+import "@/settings/settings.css"
 
 export interface SettingsRowProps {
   title: string | ReactNode

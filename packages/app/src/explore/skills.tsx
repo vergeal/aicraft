@@ -16,6 +16,7 @@ import { useServerSDK } from "@/runtime/server/client"
 import { useData } from "@/runtime/server/current"
 import { showToast } from "@/shell/notifications/toast"
 import type { CatalogSkill } from "./catalog"
+import "./explore.css"
 export const isBuiltinSkill = (skill: SkillInfo) =>
   skill.path.startsWith("skill://") || skill.path.startsWith("/builtin/")
 

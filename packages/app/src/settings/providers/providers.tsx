@@ -31,6 +31,7 @@ import { useProviderAccountActions } from "./account-actions";
 import { SettingsPageHeader } from "@/settings/page-header";
 import { connectedProviders, createProviderDisconnectState, transitionProviderDisconnect, type ProviderDisconnectEffect, type ProviderDisconnectEvent } from "./machine";
 import "./providers.css"
+import "@/settings/settings.css"
 type ProviderSource = "env" | "api" | "account" | "config" | "custom";
 type ProviderItem = ReturnType<ReturnType<typeof useProviders>["connected"]>[number];
 

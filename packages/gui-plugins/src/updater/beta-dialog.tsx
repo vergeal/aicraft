@@ -160,9 +160,7 @@ export function Visual(props: { visual: NonNullable<BetaNote["visual"]>; label?:
     observer.observe(document.documentElement, {
       attributes: true,
     })
-    useEffect(() => {
-      return () => observer.disconnect()
-    }, [])
+    return () => observer.disconnect()
   }, [])
   return (
     <span

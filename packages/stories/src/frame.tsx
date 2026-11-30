@@ -9,6 +9,7 @@ import { LanguageProvider, UiI18nBridge, useLanguage } from "@/runtime/i18n/lang
 import { SettingsProvider } from "@/settings/model"
 import { findStory } from "virtual:story-index"
 import { PluginStory } from "./plugin"
+import "../../app/src/index.css"
 type Args = {
   [key: string]: unknown
 }

@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { useMediaQuery } from "@aicraft/ui/use-media-query"
-import { Suspense, lazy, useEffect, useMemo, useRef, useState, ReactNode } from "react"
+import { Suspense, lazy, useEffect, useRef, useState } from "react"
 import { ParentProps } from "@aicraft/ui/react"
 import { useDialog } from "@aicraft/ui/context/dialog"
 import { ToastRegion } from "@/shell/notifications/toast"
@@ -16,7 +16,7 @@ import { useGlobal } from "@/runtime/server/runtime"
 import { ServerConnection } from "@/runtime/server/registry"
 import { useTabs, type DraftTab } from "@/shell/tabs/tabs"
 import { useLayout } from "@/shell/state/layout"
-import { useLocation, useNavigate } from "react-router"
+import { useNavigate } from "react-router"
 import { ResizeHandle } from "@aicraft/ui/resize-handle"
 import { DestinationToggle } from "@/shell/titlebar/destination-toggle"
 import { createSessionInbox } from "@/shell/titlebar/inbox-model"
@@ -114,31 +114,6 @@ function ReplicaLayer(props: ParentProps) {
   const dialog = useDialog()
   const layout = useLayout()
   const navigate = useNavigate()
-  const location = useLocation()
-  /**
-   * The routed page, resolved once per URL.
-   *
-   * `props.children` is a getter: every read re-runs the route's JSX and hands back new nodes. `Suspense`
-   * reads that getter inside its own effect, so any signal the route touches — including a plugin pushing
-   * its own state while opening another conversation — made the boundary drop the current page, wait, and
-   * mount the new one: a visible blank frame on every switch. Resolving the nodes once and handing `Suspense`
-   * a plain reference keeps the page it already has, and the URL key still rebuilds it on real navigation.
-   */
-  const pageKey = `${location.pathname}${location.search}${location.hash}`
-  const pageCache = useRef<{
-    key: string
-    node: ReactNode
-  } | undefined>(undefined)
-  const page = useMemo(() => {
-    if (pageCache.current?.key === pageKey) return pageCache.current.node
-    const content = (() => props.children)()
-    const node = <Suspense>{content}</Suspense>
-    pageCache.current = {
-      key: pageKey,
-      node,
-    }
-    return node
-  }, [pageKey])
   const mobile = useMediaQuery("(max-width: 767px)")
   const sessionInbox = createSessionInbox()
   const pendingInbox = sessionInbox.entries.filter(
@@ -384,7 +359,7 @@ function ReplicaLayer(props: ParentProps) {
           data-empty={empty() ? "" : undefined}
           className="relative flex min-h-0 min-w-0 flex-col"
         >
-          {welcome() ? <HomeNewChat /> : <PluginServerCover>{page}</PluginServerCover>}
+          {welcome() ? <HomeNewChat /> : <PluginServerCover>{props.children}</PluginServerCover>}
         </main>
       </div>
 

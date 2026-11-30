@@ -16,6 +16,7 @@ import { ProjectFolderMissing } from "./project-folder-missing";
 import { configuredLanguageServers } from "./project-lsp";
 import { SettingsList } from "@/settings/list";
 import { SettingsPageHeader } from "@/settings/page-header";
+import "./project.css"
 const ExtensionCard: Component<{
   children: ReactNode;
 }> = props => <SettingsList variant="catalog">{props.children}</SettingsList>;

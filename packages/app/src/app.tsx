@@ -38,7 +38,8 @@ class ErrorBoundary extends ReactComponent<{ fallback: (error: unknown) => React
     return { error }
   }
 
-  componentDidCatch(error: unknown) {
+  componentDidCatch(error: unknown, info: { componentStack?: string | null }) {
+    console.error("[DIAG-BOUNDARY]", error instanceof Error ? error.message : String(error), info?.componentStack ?? "")
     void import("@sentry/react").then(({ captureException }) => captureException(error))
   }
 

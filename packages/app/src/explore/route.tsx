@@ -27,6 +27,8 @@ import {
   isBuiltinSkill,
   SkillReferenceButton,
 } from "./skills"
+import "./explore.css"
+import "@/settings/settings.css"
 /** Plugins and skills live here instead of Settings, so both are one click from the rail. */
 export function ExploreScreen() {
   const servers = useServers()

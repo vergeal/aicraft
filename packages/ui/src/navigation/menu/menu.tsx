@@ -5,6 +5,7 @@ import * as ContextMenu from "@radix-ui/react-context-menu"
 import { ComponentProps, ElementType, JSX, ReactNode, createContext, createElement, useContext, useRef } from "react"
 import { useEventListener } from "../../react"
 import { SelectionIndicator } from "../../components/selection-indicator"
+import "./menu.css"
 const MENU_ITEM_SELECTOR = '[data-component="menu-v2-item"][data-highlighted]'
 const ChevronRight = () => (
   <svg

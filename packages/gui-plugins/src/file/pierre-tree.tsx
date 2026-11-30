@@ -357,17 +357,13 @@ export default function PierreFileTree(props: {
         widthHost?.style.setProperty("--file-tree-min-width", `${width}px`)
       })
       widen.observe(list)
-      useEffect(() => {
-        return () => widen.disconnect()
-      }, [])
+      return () => widen.disconnect()
     }
     setReady(true)
-    useEffect(() => {
-      return () => {
-        tree?.cleanUp()
-        tree = undefined
-      }
-    }, [])
+    return () => {
+      tree?.cleanUp()
+      tree = undefined
+    }
   }, [])
 
   // The live tree lists the root whenever it is not loaded, e.g. again after the workspace's tree resets.

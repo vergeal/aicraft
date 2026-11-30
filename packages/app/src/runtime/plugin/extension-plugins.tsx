@@ -15,6 +15,7 @@ import { showToast } from "@/shell/notifications/toast"
 import { builtins } from "./builtins"
 import { usePluginHost } from "./host"
 import { useReservedPlugins } from "./root"
+import "@/settings/settings.css"
 
 /**
  * The plugins a server lists, for the Plugins tab of Extensions. Only the desktop app's own server (`own`) runs its

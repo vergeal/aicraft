@@ -3,6 +3,7 @@ import { clsx } from "clsx"
 import { ComponentProps, createContext, useContext, useEffect, useId, useRef, useState } from "react"
 import { ParentProps } from "@aicraft/ui/react"
 import { Tooltip } from "@aicraft/ui/tooltip"
+import "./field.css"
 type FieldContextValue = {
   controlId: string
   labelId: string
@@ -149,9 +150,7 @@ function FieldPrefix({ className, children, ...rest }: ParentProps<ComponentProp
   const field = useField()
   useEffect(() => {
     field.registerPrefix()
-    useEffect(() => {
-      return () => field.unregisterPrefix()
-    }, [])
+    return () => field.unregisterPrefix()
   }, [])
   return (
     <div
@@ -168,9 +167,7 @@ function FieldSuffix({ className, children, ...rest }: ParentProps<ComponentProp
   const field = useField()
   useEffect(() => {
     field.registerSuffix()
-    useEffect(() => {
-      return () => field.unregisterSuffix()
-    }, [])
+    return () => field.unregisterSuffix()
   }, [])
   return (
     <div

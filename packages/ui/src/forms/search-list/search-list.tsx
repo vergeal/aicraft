@@ -159,9 +159,12 @@ export function SearchList<T>(props: {
     edges()
   }
   useResizeObserver(() => [viewport.current, results.current], measure, rows)
+  // The activity notice follows the row's key, not the item object: results are rebuilt on every render, so depending
+  // on the item re-announced the same row forever and sent an owner that stores the highlight into a loop.
+  const announced = activeKey === undefined ? undefined : byKey.get(activeKey)
   useEffect(() => {
-    props.onActive?.(typeahead.activeItem)
-  }, [typeahead.activeItem])
+    props.onActive?.(announced)
+  }, [activeKey])
 
   // A new query starts from the top. Results that arrive later for the same query bring a chosen row back into view,
   // but leave the list where the wheel put it while the first row is still the default.
@@ -173,10 +176,17 @@ export function SearchList<T>(props: {
     const frame = requestAnimationFrame(reveal)
     return () => cancelAnimationFrame(frame)
   }, [rows])
-  props.ref?.({
-    active: () => typeahead.activeItem,
+  // A ref callback runs once per element in React, matching what Solid did with `ref`: the owner keeps the handle for
+  // imperative access. Calling it during render is what React forbids, so it runs from an effect instead.
+  const activeItem = useRef<T | undefined>(typeahead.activeItem)
+  activeItem.current = typeahead.activeItem
+  const handle = useRef<SearchListHandle<T>>({
+    active: () => activeItem.current,
     setActive: typeahead.setActive,
   })
+  useEffect(() => {
+    props.ref?.(handle.current)
+  }, [])
   const onKeyDown = (event: React.KeyboardEvent) => {
     if (event.nativeEvent.isComposing) return
     props.onKeyDown?.(event, typeahead.activeItem)

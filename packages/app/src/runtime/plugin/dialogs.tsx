@@ -10,6 +10,8 @@ import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitle, DialogTitl
 import { SearchHighlight, SearchList } from "@aicraft/ui/search-list";
 import { TextInput } from "@aicraft/ui/text-input";
 import { useLanguage } from "@/runtime/i18n/language";
+import "@/shell/commands/dialog.css"
+import "@/shell/palette-menu.css"
 // The dialogs behind `Dialogs.confirm`, `alert`, `prompt` and `select`. Each answers through `done`; the host closes
 // the dialog and settles the plugin's promise.
 

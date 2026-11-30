@@ -19,6 +19,8 @@ import type { ServerConnection } from "@/runtime/server/registry";
 import { getRelativeTime } from "@/shell/time";
 import { createCommandPaletteFileEntry, createCommandPaletteModel, type CommandPaletteEntry } from "./palette";
 import { createCommandPaletteSearch, matchesCommandPaletteEntry } from "./search";
+import "../palette-menu.css"
+import "./dialog.css"
 export { matchesCommandPaletteEntry };
 function groupKey(entry: CommandPaletteEntry) {
   return entry.type === "session" ? "session" : `${entry.type}:${entry.category}`;

@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
 import { ComponentProps } from "react"
+import "./badge.css"
 export interface BadgeProps extends ComponentProps<"span"> {
   appearance?: "standard" | "compact"
   variant?: "neutral" | "accent" | "subtle"

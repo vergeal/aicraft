@@ -15,6 +15,7 @@ import { useSettingsDialog } from "@/settings/command";
 import { decode64 } from "@/runtime/persistence/base64";
 import { useLanguage } from "@/runtime/i18n/language";
 import "./unpaid.css"
+import "@/providers/models/unpaid.css"
 type ModelState = ModelSelection;
 
 /**

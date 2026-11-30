@@ -18,6 +18,8 @@ import { useLanguage } from "@/runtime/i18n/language";
 import { useMcpToggle } from "@/providers/connect/mcp";
 import { usePlatform } from "@/runtime/platform/platform";
 import { showToast } from "@/shell/notifications/toast";
+import "@/shell/commands/dialog.css"
+import "@/shell/search-list.css"
 const statusLabels = {
   connected: "mcp.status.connected",
   failed: "mcp.status.failed",

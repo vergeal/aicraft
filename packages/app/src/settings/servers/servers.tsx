@@ -16,6 +16,7 @@ import { ShellSetting } from "@/settings/general/general"
 import { createServerShellController } from "@/settings/general/controllers"
 import type { SettingsServer } from "./inventory"
 import { SettingsPageHeader } from "@/settings/page-header"
+import "@/settings/settings.css"
 /** The only server's connection and preferences. */
 export const SettingsServerGeneral: Component<{
   entry: SettingsServer

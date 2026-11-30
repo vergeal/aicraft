@@ -22,6 +22,7 @@ import { busy, canSubmit, closed, dirty, transition, type CustomProviderEffect, 
 import { ProviderModelPicker } from "./models";
 import type { CustomProvider } from "./record";
 import { useStoreState } from "@/runtime/persistence/set-store";
+import "./editor.css"
 type ProviderPatch = NonNullable<NonNullable<import("@aicraft/client/promise").ExperimentalConfigUpdateInput["providers"]>[string]>;
 
 /**

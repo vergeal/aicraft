@@ -6,6 +6,7 @@ import { JSX } from "react"
 import { usePlugin, type IpcClient } from "../../../aix/src/gui/index"
 import type { Pairing } from "../../../gui-plugins/src/pairing/contract"
 import type { PairingServer } from "../../../gui-plugins/src/pairing/page"
+import "@/settings/settings.css"
 // The pairing page renders inside the app's settings page, which brings these styles.
 
 /**

@@ -11,6 +11,7 @@ import { consoleProviderGroup, consoleProviderName } from "@/providers/catalog/c
 import { AicraftLogo } from "@/providers/aicraft-logo";
 import { useLanguage } from "@/runtime/i18n/language";
 import customManagedProvider from "@/providers/custom-managed-provider.svg";
+import "@/settings/settings.css"
 type ModelProvider = {
   id: string;
   canonical?: string;

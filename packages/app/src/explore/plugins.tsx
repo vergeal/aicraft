@@ -15,6 +15,8 @@ import { showToast } from "@/shell/notifications/toast"
 import { ExternalLink } from "@/runtime/platform/external-link"
 import { usePlatform } from "@/runtime/platform/platform"
 import type { CatalogPlugin } from "./catalog"
+import "./explore.css"
+import "@/settings/settings.css"
 const featureLabels = {
   server: "explore.plugins.feature.server",
   tui: "explore.plugins.feature.tui",

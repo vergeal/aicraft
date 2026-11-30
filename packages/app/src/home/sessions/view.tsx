@@ -30,6 +30,7 @@ import type { HomeSessionsState } from "./machine";
 import { createAltHold } from "./alt-hold";
 import { HomeSessionStatusController, homeSessionSearchKey, type HomeSessionGroup, type HomeSessionRecord, type OpenSessionOptions } from "./controller";
 import { useStoreState } from "@/runtime/persistence/set-store";
+import "./view.css"
 const SHOW_HOME_SESSION_ARCHIVE = true;
 const HOME_SECTION_LABEL = "text-[11px] leading-4 font-semibold uppercase tracking-[0.05em] text-v2-text-text-faint";
 const HOME_SESSION_SEARCH_RESULTS_ID = "home-session-search-results";

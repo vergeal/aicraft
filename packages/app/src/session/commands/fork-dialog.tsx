@@ -11,6 +11,9 @@ import { SelectionIndicator } from "@aicraft/ui/selection-indicator"
 import { TextInput } from "@aicraft/ui/text-input"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useSessionFork } from "@/session/fork"
+import "@/shell/commands/dialog.css"
+import "@/shell/palette-menu.css"
+import "@/shell/search-list.css"
 interface ForkableMessage {
   id: string
   text: string

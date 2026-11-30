@@ -2,6 +2,7 @@
 import { clsx } from "clsx"
 import { ComponentProps, forwardRef } from "react"
 import { Icon, type IconProps } from "@aicraft/ui/icon"
+import "./button.css"
 export interface ButtonProps extends Omit<ComponentProps<"button">, "type"> {
   size?: "small" | "normal" | "large"
   variant?:

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react"
 import { useResizeObserver } from "@aicraft/ui/react"
 import { Icon } from "@aicraft/ui/icon"
 import { TextInput } from "@aicraft/ui/text-input"
+import "@/settings/search.css"
 
 export function SettingsSearchField(props: {
   value: string

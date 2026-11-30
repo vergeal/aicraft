@@ -18,6 +18,8 @@ import { SettingsList } from "@/settings/list"
 import { configuredLanguageServers } from "@/settings/workspaces/project-lsp"
 import type { SettingsView } from "@/settings/surface"
 import { SettingsPageHeader } from "@/settings/page-header"
+import "@/settings/settings.css"
+import "@/shell/search-list.css"
 const statusLabels = {
   connected: "mcp.status.connected",
   failed: "mcp.status.failed",

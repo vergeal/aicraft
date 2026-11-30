@@ -3,6 +3,7 @@ import { clsx } from "clsx"
 import { ComponentProps, JSX, MouseEventHandler } from "react"
 import { Icon } from "@aicraft/ui/icon"
 import { useI18n } from "../../context/i18n"
+import "./text-input.css"
 export interface TextInputProps extends Omit<ComponentProps<"input">, "type"> {
   /** Icon or adornment shown before the field value. */
   leadingIcon?: JSX.Element

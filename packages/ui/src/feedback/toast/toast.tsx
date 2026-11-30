@@ -5,6 +5,8 @@ import { boundToastDescription } from "./description"
 import { ComponentProps, CSSProperties, JSX, ReactNode, createContext, useContext, useEffect, useRef } from "react"
 import { useI18n } from "../../context/i18n"
 import { prefersReducedMotion } from "../../motion"
+import "../../actions/button/button.css"
+import "./toast.css"
 export interface ToastRegionProps extends ToasterProps {}
 function ToastRegion({ className, style, toastOptions, swipeDirections, ...rest }: ToastRegionProps) {
   const i18n = useI18n()

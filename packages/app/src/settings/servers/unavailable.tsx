@@ -11,6 +11,7 @@ import { SettingsList } from "@/settings/list";
 import { SettingsPageHeader } from "@/settings/page-header";
 import type { SettingsServer } from "./inventory";
 import { transition, type RetryState } from "./unavailable-machine";
+import "@/settings/settings.css"
 /** A per-server page while its server is unreachable. */
 export function SettingsServerUnavailable(props: {
   entry: SettingsServer;

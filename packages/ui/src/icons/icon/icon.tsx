@@ -2,6 +2,7 @@
 import { ComponentProps, useEffect, useSyncExternalStore } from "react"
 import { iconNames, isIconName, getIcon, type IconName } from "../catalog"
 import { getNewIcon, newIconViewBox } from "../new-icons"
+import "./icon.css"
 const spriteID = "aicraft-v2-icon-sprite"
 const symbol = (name: IconName) => `aicraft-v2-icon-${name}`
 const newSymbol = (name: IconName) => `aicraft-v2-icon-new-${name}`

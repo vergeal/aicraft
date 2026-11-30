@@ -44,6 +44,8 @@ import { providerAccounts, type ProviderAccount } from "@/settings/providers/acc
 import { ProviderAccountList } from "@/settings/providers/account-list";
 import { useProviderAccountActions } from "@/settings/providers/account-actions";
 import { useStoreState } from "@/runtime/persistence/set-store";
+import "./models.css"
+import "@/shell/search-list.css"
 export function useProviderConnectController() {
   const [store, setStore] = useState<{
     selected?: string;

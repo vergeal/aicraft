@@ -38,12 +38,10 @@ export function SettingsAbout(props: {
     if (!copy.copied) return;
     const close = setTimeout(() => setCopy((d) => ({ ...d, forceCopied: false })), 2000);
     const reset = setTimeout(() => setCopy((d) => ({ ...d, copied: false })), 2120);
-    useEffect(() => {
-      return () => {
-        clearTimeout(close);
-        clearTimeout(reset);
-      };
-    }, []);
+    return () => {
+      clearTimeout(close);
+      clearTimeout(reset);
+    };
   }, []);
   const copyVersion = async () => {
     if (copy.pending) return;

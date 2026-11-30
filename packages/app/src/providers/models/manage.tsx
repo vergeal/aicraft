@@ -18,6 +18,9 @@ import { DialogConnectProvider } from "@/providers/connect/dialog";
 import { decode64 } from "@/runtime/persistence/base64";
 import { CONSOLE_GROUP_KEY, consoleModelGroup, ProviderModelSections } from "@/providers/models/provider-group";
 import { useProviders } from "@/providers/catalog/providers";
+import "./manage.css"
+import "@/settings/settings.css"
+import "@/shell/search-list.css"
 type ModelItem = ReturnType<typeof useLocal>["model"]["list"][number];
 const modelKey = (item: ModelItem) => `${item.provider.id}:${item.id}`;
 export const DialogManageModels: Component = () => {

@@ -22,6 +22,7 @@ import { SettingsSearchEmpty } from "@/settings/search-empty";
 import { SettingsSearchField } from "@/settings/search-field";
 import { settingsScroller } from "@/settings/scroller";
 import { SettingsPageHeader } from "@/settings/page-header";
+import "@/settings/settings.css"
 type ModelItem = ReturnType<typeof useModels>["list"][number];
 export const ModelProvidersSchema = Schema.Struct({
   collapsed: Persistence.record(Persistence.fallback(Schema.Boolean, () => false))

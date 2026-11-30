@@ -33,6 +33,7 @@ import type { ServerScope } from "@/runtime/server/scope";
 import { workspaceInventoryQuery } from "./queries";
 import { SettingsPageHeader } from "@/settings/page-header";
 import { useSettingsSurface } from "@/settings/surface";
+import "@/settings/settings.css"
 /** Sessions shown in a card before the expand control appears. */
 const SESSION_PREVIEW = 5;
 type Workspace = {

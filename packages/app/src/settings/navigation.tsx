@@ -12,6 +12,7 @@ import { ErrorPage } from "@/shell/errors/error";
 import { CollapsedSidebarToggleSpace } from "@/shell/sidebar-toggle";
 import { useSettingsSurface } from "./surface";
 import { SettingsSearch } from "./search";
+import "./search.css"
 type SettingsNavItem = {
   value: string;
   label: string;
@@ -44,9 +45,7 @@ export function SettingsNavigation(props: {
     const sync = () => setCompact(window.matchMedia("(max-width: 1024px)").matches);
     sync();
     window.addEventListener("resize", sync);
-    useEffect(() => {
-      return () => window.removeEventListener("resize", sync);
-    }, []);
+    return () => window.removeEventListener("resize", sync);
   }, []);
   const back = () => {
     if (!searchable() && surface.search.back()) return;

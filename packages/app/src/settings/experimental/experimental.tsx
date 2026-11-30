@@ -6,6 +6,7 @@ import { SettingsList } from "@/settings/list"
 import { useSettings } from "@/settings/model"
 import { SettingsRow } from "@/settings/row"
 import { SettingsPageHeader } from "@/settings/page-header"
+import "@/settings/settings.css"
 export const experimentalSettingsAvailable = true
 export const SettingsExperimental: Component = () => {
   const language = useLanguage()

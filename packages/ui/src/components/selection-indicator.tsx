@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 import { useEffect, useState } from "react"
 import { Accessor } from "@aicraft/ui/react"
+import "./selection-indicator.css"
 type Bounds = {
   x: number
   y: number
@@ -83,14 +84,12 @@ export function SelectionIndicator(props: {
     // every scrolling ancestor as well as the list; capture covers a viewport nested inside the list.
     const scrollers = scrollAncestors(host)
     for (const scroller of scrollers) scroller.addEventListener("scroll", measure, true)
-    useEffect(() => {
-      return () => {
-        mutations.disconnect()
-        resizes.disconnect()
-        clearTimeout(hide)
-        for (const scroller of scrollers) scroller.removeEventListener("scroll", measure, true)
-      }
-    }, [])
+    return () => {
+      mutations.disconnect()
+      resizes.disconnect()
+      clearTimeout(hide)
+      for (const scroller of scrollers) scroller.removeEventListener("scroll", measure, true)
+    }
   }, [])
   useEffect(() => {
     const row = target
@@ -98,9 +97,7 @@ export function SelectionIndicator(props: {
     if (!row) return
     const resizes = new ResizeObserver(measure)
     resizes.observe(row)
-    useEffect(() => {
-      return () => resizes.disconnect()
-    }, [])
+    return () => resizes.disconnect()
   }, [target])
 
   // The first position snaps into place with the list; only later moves animate.

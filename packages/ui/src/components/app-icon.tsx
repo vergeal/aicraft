@@ -68,9 +68,7 @@ export const AppIcon: Component<AppIconProps> = ({ id, className, alt, draggable
       attributeFilter: ["data-color-scheme"],
     })
     sync()
-    useEffect(() => {
-      return () => observer.disconnect()
-    }, [])
+    return () => observer.disconnect()
   }, [])
   return (
     <img

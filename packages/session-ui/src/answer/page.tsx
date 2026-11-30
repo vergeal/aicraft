@@ -783,12 +783,10 @@ export function AnswerPage(props: AnswerPageProps) {
     root.addEventListener("scroll", onScroll, {
       passive: true
     });
-    useEffect(() => {
-      return () => {
-        root.removeEventListener("scroll", onScroll);
-        if (frame !== undefined) cancelAnimationFrame(frame);
-      };
-    }, []);
+    return () => {
+      root.removeEventListener("scroll", onScroll);
+      if (frame !== undefined) cancelAnimationFrame(frame);
+    };
   }, [restoreState]);
 
   // A page-in adds keys; the remembered row may be among them, so give the restore another chance once rows exist.
@@ -806,9 +804,7 @@ export function AnswerPage(props: AnswerPageProps) {
     if (!running) return;
     setNow(Date.now());
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
-    useEffect(() => {
-      return () => window.clearInterval(timer);
-    }, []);
+    return () => window.clearInterval(timer);
   }, [running]);
   const renderEntry = (key: string) => {
     const position = () => rowIndex.get(key) ?? 0;

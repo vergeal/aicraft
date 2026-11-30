@@ -22,6 +22,7 @@ import { SettingsRow } from "@/settings/row"
 import { createShellOptions } from "./behavior"
 import type { ShellSettingsController } from "./controllers"
 import { SettingsPageHeader } from "@/settings/page-header"
+import "@/settings/settings.css"
 const AutoApprovePermissionsSetting: Component = () => {
   const language = useLanguage()
   const settings = useSettings()

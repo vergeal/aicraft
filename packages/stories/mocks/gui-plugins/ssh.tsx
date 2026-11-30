@@ -18,6 +18,7 @@ import type { Ssh, SshConfig, SshHttp, SshItem, SshStart } from "../../../gui-pl
 import { DialogSsh } from "../../../gui-plugins/src/ssh/dialog"
 import { createSshController } from "../../../gui-plugins/src/ssh/state"
 import { createStoryHostApis } from "../../src/plugin"
+import "@/settings/settings.css"
 // Settings rows render inside the app's settings page, which brings these styles.
 
 // The app API the SSH dialog stories were written against, before SSH moved into its GUI plugin. The SSH

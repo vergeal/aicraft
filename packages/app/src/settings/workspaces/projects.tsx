@@ -19,6 +19,9 @@ import { SettingsSearchField } from "../search-field";
 import { SettingsProjectRow } from "./project-row";
 import { SettingsList } from "@/settings/list";
 import { SettingsPageHeader } from "@/settings/page-header";
+import "./project.css"
+import "@/settings/search.css"
+import "@/settings/settings.css"
 export const SettingsProjects: Component<{
   server: ServerConnection.Any;
   active: boolean;

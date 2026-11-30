@@ -6,6 +6,7 @@ import oc2 from "../../theme/themes/oc-2.json"
 import type { DesktopTheme } from "../../theme/types"
 import { resolveThemeV2, themeV2ToCss } from "../../theme/v2/resolve"
 import { PROJECT_ICON_FAMILIES, PROJECT_ICON_STYLES, projectIconStyle, type ProjectIconStyle } from "./procedural"
+import "./project-avatar.css"
 const docs = `### Overview
 Candidate procedural styles for the generated default project avatar, next to James's mesh. Each style resolves its
 params once from a key, like the mesh, and draws on a 2D canvas clipped to the avatar's rounded tile.

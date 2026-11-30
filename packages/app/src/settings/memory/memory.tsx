@@ -8,6 +8,7 @@ import { SettingsRow } from "@/settings/row"
 import { SettingsPageHeader } from "@/settings/page-header"
 import { PluginSettingsSections } from "@/runtime/plugin/settings-page-view"
 import { MEMORY_DEFAULTS, createMemorySettingsController, type MemoryInjectionMode } from "./controllers"
+import "@/settings/settings.css"
 const injectionBudgetTiers = [600, 1200, 1500, 3000, 6000]
 const listingLimitTiers = [50, 100, 200, 500, 2000]
 const Section: Component<{

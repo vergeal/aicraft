@@ -171,9 +171,7 @@ export function OfficePages(props: {
         state.timer = setTimeout(grow)
       }
       state.timer = setTimeout(grow)
-      useEffect(() => {
-        return () => clearTimeout(state.timer)
-      }, [])
+      return () => clearTimeout(state.timer)
     },
   )
 
@@ -189,12 +187,10 @@ export function OfficePages(props: {
     )
     watched.set(element, change)
     observer.value.observe(element)
-    useEffect(() => {
-      return () => {
-        watched.delete(element)
-        observer.value?.unobserve(element)
-      }
-    }, [])
+    return () => {
+      watched.delete(element)
+      observer.value?.unobserve(element)
+    }
   }
   const fit = (available: number, page: number) => Math.max(0, (available - view.gutter * 2) / page) * view.zoom
   return (

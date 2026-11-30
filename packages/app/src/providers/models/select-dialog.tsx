@@ -28,6 +28,8 @@ import { SettingsList } from "@/settings/list";
 import { CONSOLE_GROUP_KEY, consoleModelGroup, ProviderModelIcon, ProviderModelSections } from "@/providers/models/provider-group";
 import { consoleProviderName } from "@/providers/catalog/console";
 import "./select-dialog.css"
+import "@/settings/settings.css"
+import "@/shell/commands/dialog.css"
 const MobilePanelDrawer = lazy(async () => {
   const {
     MobilePanelDrawer

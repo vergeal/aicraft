@@ -3,6 +3,7 @@ import { clsx } from "clsx"
 import * as SelectPrimitive from "@radix-ui/react-select"
 import { useEffect, useMemo, useRef, type ReactNode } from "react"
 import { MenuScroll } from "../../components/menu-scroll"
+import "./select.css"
 
 function groupOptions<T>(
   options: T[],

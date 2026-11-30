@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
 import { ReactNode } from "react"
+import "@/settings/settings.css"
 
 /** The heading of a settings page: one title, one short description, and any page-level actions. */
 export function SettingsPageHeader(props: {

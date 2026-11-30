@@ -14,7 +14,7 @@ export default {
 
 export const InlineMoveHint = {
   render: () => (
-    <div class="flex w-[696px] max-w-full flex-col items-start gap-4">
+    <div className="flex w-[696px] max-w-full flex-col items-start gap-4">
       <BackgroundMoveHint keybind={["Ctrl", "B"]} />
     </div>
   ),

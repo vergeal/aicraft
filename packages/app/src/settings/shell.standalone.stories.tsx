@@ -1,29 +1,21 @@
 /** @jsxImportSource react */
-import { MemoryRouter, Route } from "react-router"
-import { createMemoryHistory } from "@aicraft/ui/react"
+import { MemoryRouter, Route, Routes } from "react-router"
 import { DialogStoryRuntime } from "@/components-lab/dialog-story-runtime"
 import { SettingsScreen } from "@/settings/shell"
 import { SettingsSurfaceProvider, type SettingsRootTab } from "@/settings/surface"
 import { LayoutProvider } from "@/shell/state/layout"
 function SettingsStory(props: { tab: SettingsRootTab; fonts?: readonly string[] }) {
-  const history = createMemoryHistory()
-  history.set({
-    value: `/settings?tab=${props.tab}`,
-    replace: true,
-    scroll: false,
-  })
   return (
     <DialogStoryRuntime fonts={props.fonts}>
       <div className="flex h-full min-h-[640px] w-full flex-col overflow-hidden bg-v2-background-bg-base">
-        <MemoryRouter
-          history={history}
-          root={(rootProps) => (
-            <LayoutProvider>
-              <SettingsSurfaceProvider>{rootProps.children}</SettingsSurfaceProvider>
-            </LayoutProvider>
-          )}
-        >
-          <Route path="*all" component={SettingsScreen} />
+        <MemoryRouter initialEntries={[`/settings?tab=${props.tab}`]}>
+          <LayoutProvider>
+            <SettingsSurfaceProvider>
+              <Routes>
+                <Route path="*" element={<SettingsScreen />} />
+              </Routes>
+            </SettingsSurfaceProvider>
+          </LayoutProvider>
         </MemoryRouter>
       </div>
     </DialogStoryRuntime>

@@ -1,7 +1,6 @@
 /** @jsxImportSource react */
-import { replace } from "@aicraft/ui/state";
 import { expect, test } from "bun:test"
-import { Virtualizer } from "@aicraft/ui/react";
+import { Virtualizer } from "@tanstack/react-virtual";
 import { observeElementOffsetReconnectAware } from "./observe-element-offset"
 test("restores a view observed before its first attachment", async () => {
   const frame = openFrame()

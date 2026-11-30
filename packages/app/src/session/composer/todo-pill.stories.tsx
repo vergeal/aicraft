@@ -130,16 +130,15 @@ type PreviewArgs = {
 }
 function Preview(props: PreviewArgs) {
   const value = useMemo(() => document(todosAt(props.progress, props.scenario)), [])
-  useEffect(
-    () =>
-      setTimeout(() => {
-        const timeline = window.document.querySelector('[data-slot="story-timeline"]')
-        timeline?.scrollTo({
-          top: timeline.scrollHeight,
-        })
-      }, 150),
-    [],
-  )
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const timeline = window.document.querySelector('[data-slot="story-timeline"]')
+      timeline?.scrollTo({
+        top: timeline.scrollHeight,
+      })
+    }, 150)
+    return () => clearTimeout(timer)
+  }, [])
   return (
     <SessionPreview
       title="Bring back the todo dock"

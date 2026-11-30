@@ -26,7 +26,7 @@ export default {
   title: "AI Craft/Session/Queue panel",
   id: "session-queue-panel",
   render: (args: { count: number }) => (
-    <div class="w-[560px]">
+    <div className="w-[560px]">
       <SessionQueuePanel queue={view(() => args.count)} />
     </div>
   ),
@@ -48,7 +48,7 @@ export const Scrolling = { args: { count: 6 } }
 
 export const WithContext = {
   render: () => (
-    <div class="w-full max-w-[560px]">
+    <div className="w-full max-w-[560px]">
       <SessionQueuePanel
         queue={{
           ...view(() => 0),

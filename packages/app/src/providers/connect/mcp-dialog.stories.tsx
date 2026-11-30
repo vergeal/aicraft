@@ -1,16 +1,15 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 /** @jsxImportSource react */
 import { Button } from "@aicraft/ui/button";
 import { useDialog } from "@aicraft/ui/context/dialog";
 import type { McpServer } from "@aicraft/client/promise";
 import { Predicate } from "effect";
-import { createStore } from "@aicraft/ui/state";
 import { McpDialog } from "./mcp-dialog";
 function McpDialogStory(props: {
   server?: string;
 }) {
   const dialog = useDialog();
-  const [servers, setServers] = createStore<McpServer[]>([{
+  const [servers, setServers] = useState<McpServer[]>([{
     name: "figma-remote",
     integrationID: "figma-oauth",
     status: {
@@ -44,9 +43,12 @@ function McpDialogStory(props: {
       name: input,
       enabled: servers.find(server => server.name === input)?.status.status !== "connected"
     } : input;
-    setServers(server => server.name === action.name, "status", {
-      status: action.enabled ? "connected" : "disabled"
-    });
+    setServers(previous => previous.map(server => server.name === action.name ? {
+      ...server,
+      status: {
+        status: action.enabled ? "connected" : "disabled"
+      }
+    } : server));
   }} />);
   useEffect(open, []);
   return <Button variant="neutral" onClick={open}>

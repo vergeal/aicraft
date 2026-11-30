@@ -1,5 +1,4 @@
 /** @jsxImportSource react */
-import { createStore } from "@aicraft/ui/state";
 import type { SessionMessageAssistantTool, SessionMessageInfo } from "@aicraft/client/promise"
 import type { SessionDocument } from "@aicraft/session-ui/document"
 import {
@@ -10,7 +9,7 @@ import {
   largeCompletedDocument,
 } from "@aicraft/session-ui/storybook"
 import { timelinePresets } from "@aicraft/session-ui/timeline/detail"
-import { useEffect, useMemo, useRef } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 
 import { SessionPreview } from "@/session/story-model"
 import type { SessionActivityItem } from "./activity-chips"
@@ -109,7 +108,10 @@ function Preview(props: PreviewArgs) {
     }),
     [],
   )
-  useEffect(() => pin("auto"), [])
+  useEffect(() => {
+    const timer = pin("auto")
+    return () => clearTimeout(timer)
+  }, [])
   // `defer` meant "skip the first run": follow initial growth automatically, keep later growth pinned.
   const pinnedOnGrowth = useRef(false)
   useEffect(() => {
@@ -319,22 +321,18 @@ function liveDocument(stage: Stage): SessionDocument {
 
 // Scripted with `activity-story-stage` events on `document` so a recording can step through the work.
 function LiveActivity() {
-  const [story, setStory] = createStore({
-    stage: 0,
-  })
-  const stage = useMemo(() => stages[story.stage], [])
+  const [story, setStory] = useState(0)
+  const stage = stages[story] ?? stages[0]
   const value = useMemo(() => liveDocument(stage), [stage])
   useEffect(() => {
     const step = (event: Event) => {
       if (!(event instanceof CustomEvent)) return
-      setStory("stage", Number(event.detail))
+      setStory(Number(event.detail))
       pin("smooth")
     }
     document.addEventListener("activity-story-stage", step)
-    useEffect(() => {
-      return () => document.removeEventListener("activity-story-stage", step)
-    }, [])
     pin("auto")
+    return () => document.removeEventListener("activity-story-stage", step)
   }, [])
   return (
     <SessionPreview

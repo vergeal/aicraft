@@ -1,5 +1,4 @@
 /** @jsxImportSource react */
-import { createStore } from "@aicraft/ui/state";
 import type { SessionMessageAssistant, SessionMessageAssistantTool, SessionMessageInfo } from "@aicraft/client/promise"
 import { SourcesProvider } from "@aicraft/session-ui/context/sources"
 import type { SessionDocument } from "@aicraft/session-ui/document"
@@ -12,7 +11,7 @@ import { timelinePresets } from "@aicraft/session-ui/timeline/detail"
 import { Icon } from "@aicraft/ui/icon"
 import { IconButton } from "@aicraft/ui/icon-button"
 import { Tabs } from "@aicraft/ui/tabs"
-import { useEffect, useMemo, useRef } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { ParentProps } from "@aicraft/ui/react";
 import { useLanguage } from "@/runtime/i18n/language"
 import { SessionPreview } from "@/session/story-model"
@@ -273,27 +272,23 @@ function document(turn: Turn): SessionDocument {
   }
 }
 function Sources(props: SourcesArgs) {
-  const [state, setState] = createStore({
-    panel: props.panel,
-  })
+  const [panel, setPanel] = useState(props.panel)
   const value = useMemo(() => document(props.turn), [])
   const sources = useMemo(() => turnSources(turnMessages(value.messages, user)), [value])
-  // The story controls the panel from outside; mirror its changes into the local store.
+  // The story controls the panel from outside; mirror its changes into local state.
   useEffect(() => {
-    setState(d => {
-      d.panel = props.panel
-    })
+    setPanel(props.panel)
   }, [props.panel])
   return (
-    <SourcesProvider enabled icons={props.icons} onOpen={() => setState("panel", true)}>
+    <SourcesProvider enabled icons={props.icons} onOpen={() => setPanel(true)}>
       <SessionPreview
         title="Who makes the 10,000 checkboxes thing?"
         description="aicraft · sources"
         document={value}
         timelineDetail={timelineDetail}
         side={
-          state.panel && (
-            <Side expand={props.expand} count={sources.sources.length} onClose={() => setState("panel", false)}>
+          panel && (
+            <Side expand={props.expand} count={sources.sources.length} onClose={() => setPanel(false)}>
               <SourcesPanel sources={sources} icons={props.icons} onOpen={() => {}} />
             </Side>
           )

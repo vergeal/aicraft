@@ -116,15 +116,15 @@ describe("visibleTimelineMessages", () => {
     expect(source.map((message) => message.id)).toEqual(["msg_1", "msg_2", "msg_3", "msg_5"])
     expect(visible[2]).toBe(work)
     const input: Parameters<typeof createTimelineProjection>[0] = {
-      sessionMessages: () => visible,
-      status: () => ({
+      sessionMessages: visible,
+      status: {
         type: "busy",
-      }),
-      reasoningMode: () => "compact",
-      shellToolDefaultOpen: () => false,
-      editToolDefaultOpen: () => false,
-      timelineDetail: () => timelinePresets[2].value,
-      pendingInputIDs: () => new Set([steer.id]),
+      },
+      reasoningMode: "compact",
+      shellToolDefaultOpen: false,
+      editToolDefaultOpen: false,
+      timelineDetail: timelinePresets[2].value,
+      pendingInputIDs: new Set([steer.id]),
     }
     renderProjection(input, (projection) => {
       expect(projection.activeMessageID).toBe("msg_1")

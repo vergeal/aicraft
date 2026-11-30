@@ -1,5 +1,6 @@
 /** @jsxImportSource react */
 import { Project } from "@aicraft/schema/project"
+import { Menu } from "@aicraft/ui/menu"
 import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
 import type { ServerConnection } from "@/runtime/server/registry"

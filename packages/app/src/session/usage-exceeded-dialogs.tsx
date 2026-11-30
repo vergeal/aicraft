@@ -1,4 +1,5 @@
 /** @jsxImportSource react */
+import { useEffect } from "react"
 import { useWorkspaceLocation } from "@/workspaces/location"
 import { Persist, persisted } from "@/runtime/persistence/storage"
 import type { SessionStepFailed } from "@aicraft/client/promise"

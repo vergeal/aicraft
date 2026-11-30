@@ -85,7 +85,7 @@ export const {
     const write = (previous: FileContentState, next: FileContentState) => {
       if (previous.status !== "active" || next.status !== "active" || previous.directory !== next.directory) {
         mutate(store, d => {
-          d.machine = reconcile(next);
+          d.machine = next;
         });
         return;
       }

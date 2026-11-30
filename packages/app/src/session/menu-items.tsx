@@ -1,5 +1,6 @@
 /** @jsxImportSource react */
 import { Component } from "@aicraft/ui/react";
+import { Menu } from "@aicraft/ui/menu"
 import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
 import { showToast } from "@/shell/notifications/toast"

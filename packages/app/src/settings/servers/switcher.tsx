@@ -82,7 +82,7 @@ export function SettingsServerSwitcher() {
 function ServerDot(props: { health: ServerHealth | undefined; unreachable: boolean }) {
   return (
     <span className="settings-server-switcher-icon">
-      <ServerHealthIndicator health={health} />
+      <ServerHealthIndicator health={props.health} />
     </span>
   )
 }

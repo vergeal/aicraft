@@ -1,12 +1,14 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
 import { useEffect, useMemo, useRef, useState } from "react"
+import { ErrorBoundary } from "@aicraft/ui/react"
 import { ResizeHandle } from "@aicraft/ui/resize-handle"
 import type { BackgroundTask, MountedSession, SessionScreen } from "@aicraft/aix/gui"
 import { MessageTimeline } from "@/session/timeline/message-timeline"
 import { ComposerDropzone } from "@/composer/dropzone"
 import { useSettings } from "@/settings/model"
 import type { SessionModel } from "@/session/model"
+import { SessionErrorFallback } from "@/session/route-error"
 import { SESSION_PANEL_WIDTH_MIN } from "@/session/session-panel-width"
 import { useLayout } from "@/shell/state/layout"
 import { SessionPanelFrame } from "@/session/session-frame"
@@ -418,7 +420,7 @@ function SessionScreenContent(props: {
           >
             {!!session.identity.params.id && (
               <SessionPanelFrame raised>
-                <ErrorBoundary fallback={sessionErrorFallback}>{sessionPanelContent()}</ErrorBoundary>
+                <ErrorBoundary fallback={(cause) => <SessionErrorFallback error={cause} sessionID={session.identity.params.id} />}>{sessionPanelContent()}</ErrorBoundary>
               </SessionPanelFrame>
             )}
             {windowDragEnabled(platform) && <SessionHeaderDrag pane={chat} gap={headerGap} />}

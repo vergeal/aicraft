@@ -1,5 +1,6 @@
 /** @jsxImportSource react */
-import { Virtualizer } from "@aicraft/ui/react";
+import type { Virtualizer } from "@tanstack/react-virtual"
+import { observeElementOffset } from "@tanstack/virtual-core"
 export function observeElementOffsetReconnectAware<TScrollElement extends Element, TItemElement extends Element>(
   instance: Virtualizer<TScrollElement, TItemElement>,
   callback: (offset: number, isScrolling: boolean) => void,

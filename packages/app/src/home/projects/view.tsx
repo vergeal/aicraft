@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { createPortal } from "react-dom";
 import { clsx } from "clsx";
-import { JSX, useMemo, useEffect } from "react";
+import { JSX, useMemo, useEffect, useRef, useState } from "react";
 import { createStore } from "@aicraft/ui/state";
 import * as Popover from "@radix-ui/react-popover";
 import { displayName } from "@aicraft/ui/project-avatar";

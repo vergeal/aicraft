@@ -416,15 +416,15 @@ function WorkspaceRow(props: {
                             <div className="settings-workspaces-main">
                               <WorkspacePath directory={workspace.directory} />
                             </div>
-                            <span className="settings-workspaces-meta">{sessionCount(workspace)}</span>
+                            <span className="settings-workspaces-meta">{props.sessionCount(workspace)}</span>
                           </div>
                           <div className="settings-workspaces-row-actions">
                             {deleting() ? <span className="settings-workspaces-active">
                                 {language.t("workspace.lifecycle.deleting")}
                               </span> : <>
-                                {lastActive(workspace) && <Tooltip value={language.t("settings.workspaces.lastActiveSession")} placement="top-end">
+                                {props.lastActive(workspace) && <Tooltip value={language.t("settings.workspaces.lastActiveSession")} placement="top-end">
                                     <span tabIndex={0} className="settings-workspaces-active">
-                                      {lastActive(workspace)}
+                                      {props.lastActive(workspace)}
                                     </span>
                                   </Tooltip>}
                                 <IconButton type="button" variant="ghost-muted" size="small" className="settings-workspaces-delete" aria-label={language.t("workspace.delete.confirm", {
@@ -436,8 +436,8 @@ function WorkspaceRow(props: {
                         {linked().length > 0 && <div className="settings-workspaces-sessions">
                             {visibleSessions().map(session => <div className="settings-workspaces-session">
                                 <span>{sessionLabel(session)}</span>
-                                {(linked().length > 1 ? sessionTime(session) : undefined) && <span className="settings-workspaces-session-time">
-                                    {linked().length > 1 ? sessionTime(session) : undefined}
+                                {(linked().length > 1 ? props.sessionTime(session) : undefined) && <span className="settings-workspaces-session-time">
+                                    {linked().length > 1 ? props.sessionTime(session) : undefined}
                                   </span>}
                               </div>)}
                             {linked().length > SESSION_PREVIEW && <Button type="button" size="small" variant="ghost-muted" className="settings-workspaces-more" onClick={() => setSessionsExpanded(value => !value)}>

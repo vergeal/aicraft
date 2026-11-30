@@ -4,6 +4,7 @@ import { clsx } from "clsx";
 import type { SessionInfo } from "@aicraft/client/promise";
 import { useEffect, useMemo, useState } from "react";
 import { createStore } from "@aicraft/ui/state";
+import type { SetStoreFunction } from "@/runtime/persistence/set-store";
 import { InlineInput } from "@aicraft/ui/inline-input";
 import { Loader } from "@aicraft/ui/loader";
 import { ActivityRing } from "@aicraft/ui/activity-ring";

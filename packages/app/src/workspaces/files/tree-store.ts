@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { createStore, snapshot } from "@aicraft/ui/state";
+import { createStore, setValue, snapshot } from "@aicraft/ui/state";
 import type { FileNode } from "@/runtime/server/types";
 import { canRefreshDirectory, createFileTreeState, isDirectoryBusy, isDirectoryExpanded, isDirectoryLoaded, isDirectoryLoading, selectDirectoryChildren, selectDirectoryError, selectTreeNode, transitionFileTree, type FileTreeEffect, type FileTreeEvent } from "./tree-machine";
 type TreeStoreOptions = {
@@ -17,10 +17,8 @@ export function createFileTreeStore(options: TreeStoreOptions) {
     const previous = snapshot(tree.current);
     const result = transitionFileTree(previous, event);
     if (result.state !== previous) {
-      // Keyless reconcile writes only the fields that changed, so unchanged nodes and directories notify no reader.
-      setTree("current", reconcile(result.state, {
-        key: null
-      }));
+      // A whole-value write; consumers select the fields they read, so an unchanged subtree renders the same.
+      setValue(tree, { ...snapshot(tree), current: result.state });
       waiters.forEach((resolve, dir) => {
         if (isDirectoryBusy(result.state, dir)) return;
         waiters.delete(dir);
@@ -55,17 +53,15 @@ export function createFileTreeStore(options: TreeStoreOptions) {
       error: error instanceof Error ? error.message : String(error)
     }));
   };
-  if (getOwner()) {
-    useEffect(() => {
-      return () => {
-        dispatch({
-          type: "disposed"
-        });
-        timers.forEach(timer => clearTimeout(timer));
-        timers.clear();
-      };
-    }, []);
-  }
+  useEffect(() => {
+    return () => {
+      dispatch({
+        type: "disposed"
+      });
+      timers.forEach(timer => clearTimeout(timer));
+      timers.clear();
+    };
+  }, []);
 
   // Resolves once the directory has no listing in flight, so a forced reload resolves after its follow-up listing.
   const listDir = (input: string, opts?: {

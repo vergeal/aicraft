@@ -45,9 +45,9 @@ export function ComposerDropzone(props: {
     return language.t("ui.promptInput.dropFiles.imagePdf")
   }, [props.input?.image, props.input?.pdf, language])
   const presence = createAnimatedPresence(
-    () => (props.active ? label : undefined),
-    () => dropzone,
-    props.identity,
+    props.active ? label : undefined,
+    dropzone,
+    props.identity?.(),
   )
   return (
     <>

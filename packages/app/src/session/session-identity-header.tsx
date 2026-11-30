@@ -10,7 +10,7 @@ import { Tooltip } from "@aicraft/ui/tooltip";
 import { displayName } from "@aicraft/ui/project-avatar";
 import { ProjectFolder } from "@aicraft/ui/project-folder";
 import { useNavigate } from "react-router";
-import { ComponentProps, JSX, createContext, useContext, useMemo, ReactNode } from "react";
+import { type ComponentProps, createContext, useContext, useMemo, type ReactNode } from "react";
 import { ParentProps } from "@aicraft/ui/react";
 
 import { PluginSlot } from "@/runtime/plugin/render";
@@ -59,7 +59,7 @@ export function SessionHeaderLayout(props: ParentProps<{
   /** Receives the fit: `compact` while the title needs the room the actions' details take. */
   actions?: (fit: {
     readonly compact: boolean;
-  }) => JSX.Element;
+  }) => ReactNode;
 }>) {
   const fit = useSessionHeaderFit();
   return <SessionHeaderCollapse.Provider value={() => fit.collapse}>
@@ -392,7 +392,7 @@ export function SessionAncestorTrail(props: {
   return <div className="flex min-w-0 max-w-full items-center">
       <div data-slot="session-title-ancestors" className="flex min-w-0 items-center overflow-x-auto whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {ancestors.map((ancestor, index) => <>
-            <button type="button" data-slot={ancestor.direct ? "session-title-parent" : "session-title-ancestor"} data-session-id={ancestor.id} title={ancestor.title} className="max-w-[min(200px,40vw)] shrink-0 truncate text-[15px] font-[530] leading-4 tracking-[-0.04px] text-v2-text-text-faint transition-colors hover:text-v2-text-text-muted" className={clsx({
+            <button type="button" data-slot={ancestor.direct ? "session-title-parent" : "session-title-ancestor"} data-session-id={ancestor.id} title={ancestor.title} className={clsx("max-w-[min(200px,40vw)] shrink-0 truncate text-[15px] font-[530] leading-4 tracking-[-0.04px] text-v2-text-text-faint transition-colors hover:text-v2-text-text-muted", {
           "ps-1": index === 0
         })} onClick={() => open(props.sessionID, ancestor.id)}>
               <bdi dir="auto">{ancestor.title}</bdi>
@@ -464,7 +464,7 @@ export function SessionIdentityHeader(props: {
               {parentID && <SessionAncestorTrail sessionID={props.sessionID} parentID={parentID} parentTitle={parentTitle} trailing={!!title} />}
             </>}>
           <SessionWorkingIndicator sessionID={props.sessionID} />
-          {title && <h1 data-slot={parentID ? "session-title-child" : undefined} dir="auto" className="w-fit truncate rounded-[6px] px-1 py-1.5 text-[13.5px] font-semibold leading-[18px] tracking-[-0.02em] text-v2-text-text-base" className={clsx({
+          {title && <h1 data-slot={parentID ? "session-title-child" : undefined} dir="auto" className={clsx("w-fit truncate rounded-[6px] px-1 py-1.5 text-[13.5px] font-semibold leading-[18px] tracking-[-0.02em] text-v2-text-text-base", {
         "max-w-[45%] shrink-0": !!parentID
       })}>
               {title}

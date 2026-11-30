@@ -74,12 +74,12 @@ function SessionScreenContent(props: {
   const region = createRegion({
     region: "side",
     // The region still reads its inputs through accessors; this view is a plain value.
-    view: () => props.view,
+    view: props.view,
     screen: props.screen,
     tabs: session.layout.tabs,
     closed: attachment.closed,
     open: (key) => attachment.openTab(key, props.view),
-    side: () => session.layout.view.side,
+    side: session.layout.view.side,
     // Closing the last tab closes the side region, which opens with a new tab next time. The user's own hand closed
     // it, so it goes at once.
     onEmptied: () => {
@@ -93,11 +93,11 @@ function SessionScreenContent(props: {
     return attachment.region(region)
   }, [])
   const mobile = createMobileViews()
-  const bottomTabs = useMemo(() => region.pane("bottom").keys().length > 0, [])
+  const bottomTabs = useMemo(() => region.pane("bottom").keys.length > 0, [])
   const bottomOpen = useMemo(() => bottomTabs && session.layout.view.bottom.opened, [bottomTabs])
   const drag = createPaneDrag({
     identity: session.layout.tabKey,
-    shown: (pane) => (pane === "bottom" ? bottomOpen : region.pane(pane).keys().length > 0),
+    shown: (pane) => (pane === "bottom" ? bottomOpen : region.pane(pane).keys.length > 0),
     drop: (key, target) =>
       (() => {
         session.layout.tabs.move(key, target.pane, target.before)
@@ -139,7 +139,7 @@ function SessionScreenContent(props: {
 
   // A panel that reads as its own screen takes the whole content area instead of sharing the row with the
   // conversation: the chat beside it is hidden and the region drops its card edge.
-  const fullSide = useMemo(() => sideVisible && !!region.pane("side").selected()?.provider.full, [sideVisible])
+  const fullSide = useMemo(() => sideVisible && !!region.pane("side").selected?.provider.full, [sideVisible])
   const sessionInfo = session.data.info
   const location = {
     directory: () => sessionInfo?.location.directory,

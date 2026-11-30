@@ -2,7 +2,6 @@
 import { createPortal } from "react-dom"
 import { clsx } from "clsx"
 import { useEffect, useMemo, useState, type ReactElement } from "react"
-import { Accessor } from "@aicraft/ui/react";
 import { Predicate } from "effect"
 import { abort } from "@aicraft/util/abort"
 import { createAnimatedPresence } from "@/runtime/animated-presence"
@@ -44,8 +43,8 @@ type BlockingTask = {
   label?: string
 }
 type SessionBackground = {
-  blocking: Accessor<BlockingTask[]>
-  tasks: Accessor<readonly BackgroundTask[]>
+  blocking: readonly BlockingTask[]
+  tasks: readonly BackgroundTask[]
   move: () => Promise<void>
 }
 export function BackgroundMoveHint(props: { keybind?: string[]; onMove?: () => void }) {
@@ -243,7 +242,7 @@ function MessageTimelineView(
     })
   }, [])
   const backgroundHintPartID = useMemo(() => {
-    const blocking = new Set(props.background.blocking().map((task: { partID: string }) => task.partID))
+    const blocking = new Set(props.background.blocking.map((task: { partID: string }) => task.partID))
     if (blocking.size === 0) return
     return projection.rows
       .flatMap((row) =>
@@ -253,12 +252,7 @@ function MessageTimelineView(
   }, [])
   const [backgroundHintRef, setBackgroundHintRef] = useState<HTMLDivElement | null>(null)
   // `createAnimatedPresence` still takes readers (runtime lane); the values below are resolved with those readers.
-  const backgroundHintPresence = createAnimatedPresence(
-    () => backgroundHintPartID,
-    () => backgroundHintRef,
-    () => sessionID,
-    1000,
-  )
+  const backgroundHintPresence = createAnimatedPresence(backgroundHintPartID, backgroundHintRef, sessionID, 1000)
 
   // The bottom lane keeps the background hint in place without competing with the task-level Working header.
   const activity = () => (
@@ -318,7 +312,7 @@ function MessageTimelineView(
           </>
         }
         actions={(fit) =>
-          sessionID && (
+          sessionID ? (
             <>
               {props.search}
               <PluginSlot
@@ -340,7 +334,7 @@ function MessageTimelineView(
               />
               <SessionHeaderSpacer visible={props.reserveReviewToggle} />
             </>
-          )
+          ) : undefined
         }
       >
         {parentID && childTitle && (
@@ -360,7 +354,7 @@ function MessageTimelineView(
           (title.editing ? (
             <InlineInput
               ref={(el) => {
-                titleRef = el
+                titleRef = el ?? undefined
               }}
               data-slot="session-title-child"
               dir="auto"
@@ -419,7 +413,7 @@ function MessageTimelineView(
               <Menu.Content
                 className="session-options-menu w-max"
                 style={{
-                  "min-width": "0",
+                  minWidth: "0",
                 }}
                 onCloseAutoFocus={(event) => {
                   if (!title.pendingRename) return
@@ -436,11 +430,11 @@ function MessageTimelineView(
                 >
                   {language.t("common.rename")}
                 </Menu.Item>
-                <Menu.Item onSelect={() => void props.action.export(!parentID && sessionID)}>
+                <Menu.Item onSelect={() => sessionID && void props.action.export(sessionID)}>
                   {language.t("common.export")}…
                 </Menu.Item>
                 <Menu.Separator />
-                <Menu.Item onSelect={() => props.action.showDelete(!parentID && sessionID)}>
+                <Menu.Item onSelect={() => sessionID && props.action.showDelete(sessionID)}>
                   {language.t("common.delete")}…
                 </Menu.Item>
               </Menu.Content>,
@@ -457,7 +451,7 @@ function MessageTimelineView(
       header={header}
       showHeader={showHeader}
       activity={activity()}
-      messages={() => props.data.messages}
+      messages={props.data.messages}
       pendingInputIDs={props.data.pendingInputIDs}
       sessionID={sessionID}
       actions={props.actions}
@@ -465,8 +459,8 @@ function MessageTimelineView(
       collapseTiming={props.data.collapseTiming}
       foldedReplies={props.data.foldedReplies}
       bottomInset={props.bottomInset ?? 0}
-      positionKey={() => props.data.sessionKey}
-      active={() => props.active !== false}
+      positionKey={props.data.sessionKey}
+      active={props.active !== false}
       follow={props.follow}
       setScrollRef={props.setScrollRef}
       setVisibleRef={props.setVisibleRef}

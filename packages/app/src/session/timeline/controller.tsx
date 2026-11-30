@@ -179,15 +179,15 @@ export function useTimelineController(input: { session: TimelineSessionSource; a
   // changed, which is what keeps a streaming reply cheap. The values here are already resolved, so each accessor
   // returns its constant.
   const projection = createTimelineProjection({
-    sessionMessages: () => displayedMessages,
-    status: () => input.session.data.status,
-    reasoningMode: () => reasoningMode(),
-    shellToolDefaultOpen: () => shellToolPartsExpanded(),
-    editToolDefaultOpen: () => editToolPartsExpanded(),
-    timelineDetail: () => timelineDetail,
-    pendingInputIDs: () => pendingInputIDs,
-    queuedCompactionIDs: () => queuedCompactionIDs,
-    turnDiffs: () => settings.general.showTurnDiffs,
+    sessionMessages: displayedMessages,
+    status: input.session.data.status,
+    reasoningMode: reasoningMode(),
+    shellToolDefaultOpen: shellToolPartsExpanded(),
+    editToolDefaultOpen: editToolPartsExpanded(),
+    timelineDetail,
+    pendingInputIDs,
+    queuedCompactionIDs,
+    turnDiffs: settings.general.showTurnDiffs,
   })
   const [pending, setPending] = useState({
     rename: false,

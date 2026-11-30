@@ -19,15 +19,15 @@ import { Contribution } from "./render";
 import { usePluginAttachment } from "./attachment";
 import { legacyKeys, panelKey } from "./panel-keys";
 import { closedEntry, createSideFocus, type ClosedTabs } from "./closed-tabs";
-type Tabs = Accessor<{
-  tabs(): SessionTabs;
-  all(): string[];
-  active(): string | undefined;
+type Tabs = {
+  tabs: SessionTabs;
+  all: string[];
+  active: string | undefined;
   setAll(all: string[]): void;
   setActive(tab: string | undefined): void;
   close(tab: string): void;
   remap(rewrite: (tab: string) => string): void;
-}>;
+};
 /** The three panes a region splits into, in strip order. */
 const PANES = ["side", "split", "bottom"] as const;
 
@@ -42,11 +42,11 @@ export type RegionEntry = {
 export type RegionPane = {
   readonly id: SessionPane;
   /** Every tab listed in the pane, stored or not. */
-  readonly entries: Accessor<RegionEntry[]>;
+  readonly entries: RegionEntry[];
   /** Drawn strip order by key. Renders iterate keys so a provider's fresh tab objects never remount a trigger. */
-  readonly keys: Accessor<string[]>;
-  readonly active: Accessor<string | undefined>;
-  readonly selected: Accessor<RegionEntry | undefined>;
+  readonly keys: string[];
+  readonly active: string | undefined;
+  readonly selected: RegionEntry | undefined;
   /** A plugin's tab ids stored in this pane. */
   readonly openFor: (plugin: string) => string[];
   readonly lead: () => boolean;
@@ -93,17 +93,17 @@ export function createPanelSidebar(): PanelSidebar {
  */
 export function createRegion(input: {
   region: BuiltinPanel["region"];
-  view: Accessor<MountedSession>;
+  view: MountedSession;
   screen: SessionScreen;
   tabs: Tabs;
   closed: ClosedTabs;
   /** Opens and selects a stored tab by key, as a reopened tab whose panel has no `restore` comes back. */
   open: (key: string) => void;
   /** Whether the side region is open, and the user's toggle for it. */
-  side: Accessor<{
+  side: {
     opened(): boolean;
     toggle(): void;
-  }>;
+  };
   /** Runs when a close leaves no stored tab and no New tab, in the same batch as the close. */
   onEmptied?: () => void;
   /** Runs work that forces a layout, like moving focus, once the region's open motion lands. */
@@ -113,7 +113,7 @@ export function createRegion(input: {
   // The text field focus left when the user opened the side region, which a close from inside it returns to.
   let returnFocus: HTMLElement | undefined;
   const host = usePluginHost();
-  const stored = () => input.tabs().all();
+  const stored = () => input.tabs.all;
   const providers = host.items(BuiltinPanel).filter(item => item.value.region === input.region);
 
   // Reuses the previous row object while the panel returns the same tab and the same
@@ -161,7 +161,7 @@ export function createRegion(input: {
     };
 
     // remap reads the stored tabs and writes nothing once every key is canonical, so this settles in one rerun.
-    input.tabs().remap(rewrite);
+    input.tabs.remap(rewrite);
   }, [providers]);
 
   // Transient panels are not restored: their stored keys leave once the panel stops listing them.
@@ -171,7 +171,7 @@ export function createRegion(input: {
     if (transient.length === 0) return;
     const all = stored();
     const next = all.filter(key => listed.has(key) || !transient.some(prefix => key.startsWith(prefix)));
-    if (next.length !== all.length) input.tabs().setAll(next);
+    if (next.length !== all.length) input.tabs.setAll(next);
   }, [entries, providers]);
   const strip = (() => {
     const listed = stored().flatMap(key => {
@@ -184,7 +184,7 @@ export function createRegion(input: {
   // A pinned tab shows in the side pane. A listed tab the strip does not store, e.g. a terminal another session opened,
   // belongs with its plugin's last stored tab, so a grouped render stays in one pane.
   const paneOf = (entry: RegionEntry): SessionPane => {
-    const tabs = input.tabs().tabs();
+    const tabs = input.tabs.tabs;
     if (entry.tab.pinned) return "side";
     if (tabs.all.includes(entry.key)) return sessionTabPane(tabs, entry.key);
     const sibling = tabs.all.findLast(key => key.startsWith(`${entry.plugin}:`));
@@ -192,13 +192,13 @@ export function createRegion(input: {
   };
   const paneOfKey = (key: string) => {
     const entry = byKey.get(key);
-    return entry ? paneOf(entry) : sessionTabPane(input.tabs().tabs(), key);
+    return entry ? paneOf(entry) : sessionTabPane(input.tabs.tabs, key);
   };
 
   // Narrow screens never select a transient tab: a stored one falls back like a missing tab.
   const desktop = useMediaQuery("(min-width: 768px)");
   const active = (() => {
-    const value = input.tabs().active();
+    const value = input.tabs.active;
     if (value && strip.some(entry => entry.key === value && (desktop || !entry.tab.transient))) return value;
     const eligible = strip.filter(entry => paneOf(entry) === "side" && entry.tab.fallback && (desktop || !entry.tab.transient));
     return [...eligible.filter(entry => !entry.tab.pinned && !entry.tab.first), ...eligible.filter(entry => !entry.tab.pinned && entry.tab.first), ...eligible.filter(entry => entry.tab.pinned)][0]?.key;
@@ -218,7 +218,7 @@ export function createRegion(input: {
     const drawn = paneStrip.filter(entry => !entry.tab.hidden)
     const paneActive = (() => {
       if (active && paneStrip.some(entry => entry.key === active)) return active
-      const shown = input.tabs().tabs().selected?.[pane]
+      const shown = input.tabs.tabs.selected?.[pane]
       if (shown && paneStrip.some(entry => entry.key === shown && (desktop || !entry.tab.transient))) return shown
       if (pane !== "side") return paneStrip[0]?.key
       const eligible = paneStrip.filter(entry => entry.tab.fallback && (desktop || !entry.tab.transient))
@@ -226,13 +226,13 @@ export function createRegion(input: {
     })()
     return {
       id: pane,
-      entries: () => paneStrip,
-      keys: () => drawn.map(entry => entry.key),
-      active: () => paneActive,
-      selected: () => (paneActive ? byKey.get(paneActive) : undefined),
+      entries: paneStrip,
+      keys: drawn.map(entry => entry.key),
+      active: paneActive,
+      selected: paneActive ? byKey.get(paneActive) : undefined,
       openFor: (plugin: string) =>
         stored().flatMap(key =>
-          key.startsWith(`${plugin}:`) && sessionTabPane(input.tabs().tabs(), key) === pane
+          key.startsWith(`${plugin}:`) && sessionTabPane(input.tabs.tabs, key) === pane
             ? [key.slice(plugin.length + 1)]
             : [],
         ),
@@ -268,7 +268,7 @@ export function createRegion(input: {
   const state = liveStore(stateStore);
   const setState = nativeSetStore(stateStore);
   let serial = 0;
-  const live = (value: NewTab) => value.session === input.view().key && (value.pane === "side" || panes[value.pane].keys().length > 0);
+  const live = (value: NewTab) => value.session === input.view.key && (value.pane === "side" || panes[value.pane].keys.length > 0);
   const newTabs = (pane: SessionPane) => state.adding.filter(value => value.pane === pane && live(value));
 
   // A pane with no tab of its own shows its newest New tab.
@@ -276,7 +276,7 @@ export function createRegion(input: {
     const list = newTabs(pane);
     const chosen = list.find(value => value.id === state.chosen[pane]);
     if (chosen) return chosen;
-    if (panes[pane].active() !== undefined) return undefined;
+    if (panes[pane].active !== undefined) return undefined;
     return list.at(-1);
   };
   useEffect(() => {
@@ -289,8 +289,8 @@ export function createRegion(input: {
   // after its selected tab closes or moves away keeps it.
   const paneSnapshots = PANES.map(pane => ({
     pane,
-    key: panes[pane].active(),
-    keys: panes[pane].keys(),
+    key: panes[pane].active,
+    keys: panes[pane].keys,
     chosen: state.chosen[pane],
     shown: shownNewTab(pane)?.id,
   }))
@@ -341,7 +341,7 @@ export function createRegion(input: {
     focus: createSideFocus(),
     entries,
     /** The drawn strip of the pane that holds the selected tab, by key. */
-    keys: () => panes[activePane].keys(),
+    keys: panes[activePane].keys,
     /** The strip holds no tab, hidden ones included. */
     empty,
     entry: (key: string) => byKey.get(key),
@@ -357,7 +357,7 @@ export function createRegion(input: {
       ;
       (() => {
         setState("chosen", paneOfKey(key), undefined);
-        input.tabs().setActive(key);
+        input.tabs.setActive(key);
       })();
     },
     /** The live new tab views of a pane, in strip order. */
@@ -375,7 +375,7 @@ export function createRegion(input: {
         setState("adding", (list: NewTab[]) => [...list, {
           id,
           pane,
-          session: input.view().key
+          session: input.view.key
         }]);
         setState("chosen", pane, id);
       })();
@@ -390,7 +390,7 @@ export function createRegion(input: {
     },
     /** Opens or closes the side region for the user. Opening moves focus into it once it lands; closing gives focus back. */
     toggle() {
-      const side = input.side();
+      const side = input.side;
       const focused = document.activeElement;
       if (side.opened()) {
         giveBackFocus();
@@ -418,11 +418,11 @@ export function createRegion(input: {
       const closed = entry && closedEntry(key, entry.provider, panelInput(input.view, input.screen, {
         tab: entry.tab
       }));
-      if (closed) input.closed.push(input.view(), closed)
+      if (closed) input.closed.push(input.view, closed)
       // New tabs left in the strip keep the region open.
       ;
       (() => {
-        input.tabs().close(key);
+        input.tabs.close(key);
         if (last && !state.adding.some(live)) emptied();
       })();
       if (entry) entry.provider.close?.(panelInput(input.view, input.screen, {
@@ -435,17 +435,17 @@ export function createRegion(input: {
      */
     recent: (() => {
       const open = new Set(stored());
-      return input.closed.list(input.view()).filter(entry => !!entry.file && !open.has(entry.key));
+      return input.closed.list(input.view).filter(entry => !!entry.file && !open.has(entry.key));
     })(),
     /** Brings back the closed tab under `key`, or the newest one. */
     reopen(key?: string) {
-      const entry = input.closed.take(input.view(), key);
+      const entry = input.closed.take(input.view, key);
       if (!entry) return;
       const plugin = entry.key.slice(0, entry.key.indexOf(":"));
       const provider = providers.find(item => item.plugin === plugin)?.value;
       if (!provider?.restore) return input.open(entry.key);
       provider.restore({
-        session: input.view(),
+        session: input.view,
         screen: input.screen,
         id: entry.key.slice(plugin.length + 1),
         data: entry.data
@@ -467,19 +467,19 @@ export function RegionContent(props: {
     shown: Accessor<boolean>;
   };
 }) {
-  const groups = Array.from(new Set(props.pane.entries().flatMap(entry => (entry.tab.group ? [groupKey(entry)] : []))))
+  const groups = Array.from(new Set(props.pane.entries.flatMap(entry => (entry.tab.group ? [groupKey(entry)] : []))))
 
   // A switch to a session with nothing open in this pane keeps the last tab, so switching back shows it again instead of
   // tearing down and building a panel such as the review, its file tree and diffs, on every switch. Closing a tab in
   // the same session still unmounts it.
   const kept = useRef<{ key: string | undefined; session: string } | undefined>(undefined)
-  const selected = props.pane.selected()
+  const selected = props.pane.selected
   const entry = selected && !selected.tab.group ? selected : undefined
   if (!(entry === undefined && kept.current?.session !== props.view.key)) {
     kept.current = { key: entry?.key, session: props.view.key }
   }
   const single = kept.current?.key
-  const shown = props.pane.selected()?.key === single
+  const shown = props.pane.selected?.key === single
 
   return (
     <>
@@ -509,8 +509,8 @@ function PanelGroup(props: {
   screen: SessionScreen
   frame: Omit<PanelFrame, "visible" | "open"> & { shown: Accessor<boolean> }
 }) {
-  const selected = props.pane.selected()
-  const members = props.pane.entries().filter(entry => groupKey(entry) === props.group)
+  const selected = props.pane.selected
+  const members = props.pane.entries.filter(entry => groupKey(entry) === props.group)
   const member = (selected && groupKey(selected) === props.group ? selected : undefined) ?? members[0]
   const active = !!selected && groupKey(selected) === props.group
   if (!member) return null
@@ -533,7 +533,7 @@ function PanelGroup(props: {
         <Contribution plugin={member.plugin}>
           {() =>
             member.provider.render(
-              panelInput(() => props.view, props.screen, {
+              panelInput(props.view, props.screen, {
                 get tab() {
                   return member.tab
                 },
@@ -558,7 +558,7 @@ function SinglePanel(props: {
   frame: Omit<PanelFrame, "visible" | "open"> & { shown: Accessor<boolean> }
   shown: boolean
 }) {
-  const entry = props.pane.entries().find(item => item.key === props.pane.selected()?.key)
+  const entry = props.pane.entries.find(item => item.key === props.pane.selected?.key)
   if (!entry) return null
   return (
     <div
@@ -582,7 +582,7 @@ function SinglePanel(props: {
         <Contribution plugin={entry.plugin}>
           {() =>
             entry.provider.render(
-              panelInput(() => props.view, props.screen, {
+              panelInput(props.view, props.screen, {
                 get tab() {
                   return entry.tab
                 },
@@ -599,14 +599,12 @@ function groupKey(entry: RegionEntry) {
 }
 
 /** Keeps session and tab getters live while the owning screen stays constant. Spreading would snapshot getters. */
-function panelInput<T extends object>(view: Accessor<MountedSession>, screen: SessionScreen, fields: T): T & {
+function panelInput<T extends object>(view: MountedSession, screen: SessionScreen, fields: T): T & {
   session: MountedSession
   screen: SessionScreen
 } {
   return {
-    get session() {
-      return view();
-    },
+    session: view,
     screen,
     ...fields,
   }
@@ -631,7 +629,7 @@ export function MobilePanel(props: {
     open: props.open
   }}>
       <Contribution plugin={props.entry.plugin}>
-        {() => props.entry.provider.render(panelInput(() => props.view, props.screen, {
+        {() => props.entry.provider.render(panelInput(props.view, props.screen, {
         get tab() {
           return props.entry.tab;
         }

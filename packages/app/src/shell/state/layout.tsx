@@ -30,15 +30,16 @@ export type LocalProject = Partial<Project> & {
 };
 export type HomeProjectSelection = typeof layoutSchema.Type.home.selection;
 export type TabRegions = {
-  sideOpened: Accessor<boolean>;
+  /** Reads the user's pane state, which is stored per session tab. */
+  sideOpened(): boolean;
   setSideOpened(opened: boolean): void;
-  bottomOpened: Accessor<boolean>;
+  bottomOpened(): boolean;
   setBottomOpened(opened: boolean): void;
-  sessionWidth: Accessor<number | undefined>;
+  sessionWidth(): number | undefined;
   setSessionWidth(width: number): void;
-  bottomHeight: Accessor<number | undefined>;
+  bottomHeight(): number | undefined;
   setBottomHeight(height: number): void;
-  splitRatio: Accessor<number | undefined>;
+  splitRatio(): number | undefined;
   setSplitRatio(ratio: number): void;
 };
 export type LayoutRoute = {

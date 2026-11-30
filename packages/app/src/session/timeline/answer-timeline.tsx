@@ -1,6 +1,5 @@
 /** @jsxImportSource react */
-import { snapshot } from "@aicraft/ui/state";
-import { useEffect, useState, type ReactElement } from "react"
+import { useEffect, useState, type CSSProperties, type ReactElement } from "react"
 import type { SessionMessageInfo } from "@aicraft/client/promise"
 import { Icon } from "@aicraft/ui/icon"
 import { ScrollView } from "@aicraft/ui/scroll-view"
@@ -53,23 +52,23 @@ export function AnswerTimeline(props: {
   header: ReactElement
   showHeader: boolean
   activity: ReactElement
-  messages: () => readonly SessionMessageInfo[]
+  messages: readonly SessionMessageInfo[]
   /** Inputs still queued behind the active turn, so a delivered-only wake can split its own block. */
-  pendingInputIDs?: () => ReadonlySet<string> | undefined
+  pendingInputIDs?: ReadonlySet<string>
   /** The session these messages belong to, so a message action addresses the right session. */
-  sessionID?: () => string | undefined
+  sessionID?: string
   actions?: SessionUserActions
   view?: TranscriptView
   collapseTiming?: CollapseTiming
   foldedReplies?: FoldedReplies
   bottomInset: number
   /** Session identity for the remembered reading position. */
-  positionKey?: () => string
+  positionKey?: string
   /**
    * The view is the routed session. A cached view keeps its scope but loses its DOM node on a session switch, so every
    * activation re-reads the remembered position and re-arms the landing instead of trusting first-mount state.
    */
-  active?: () => boolean
+  active?: boolean
   /** The single source of truth for "follow the newest content". */
   follow: TimelineFollow
   /** The page is about to restore a mid-transcript position, so the host must not scroll to the end. */
@@ -95,7 +94,7 @@ export function AnswerTimeline(props: {
   let viewport: HTMLDivElement | undefined
   // Where the reader stopped last time. Re-read on each activation: the cached view outlives its DOM node, so a value
   // captured at first mount would describe a session the reader has long since left.
-  const savedPosition = () => readPosition(props.positionKey?.())
+  const savedPosition = () => readPosition(props.positionKey)
   let saveTimer: ReturnType<typeof setTimeout> | undefined
   let lastPosition: SavedPosition | undefined
   // A restore that could not find its row leaves the view at the newest content, not where the reader stopped. Hold the
@@ -118,7 +117,7 @@ export function AnswerTimeline(props: {
   let restorePlaced = false
   let restorePlacedAt = 0
   let lastRowsChange = 0
-  const messageCount = props.messages().length
+  const messageCount = props.messages.length
   useEffect(() => {
     lastRowsChange = performance.now()
   }, [messageCount])
@@ -180,7 +179,7 @@ export function AnswerTimeline(props: {
   }
   const flushPosition = () => {
     if (!lastPosition) return
-    writePosition(props.positionKey?.(), lastPosition)
+    writePosition(props.positionKey, lastPosition)
   }
   const rememberPosition = (position: { key: string; offset: number }) => {
     if (holdPosition) return
@@ -318,12 +317,12 @@ export function AnswerTimeline(props: {
     // Whatever the page and the fetch decide downstream, the gate opens by this deadline: a placed attempt reveals,
     // an undecided one lands at the newest content. The view is never left hidden.
     armRestoreDeadline()
-    const sessionID = props.sessionID?.()
+    const sessionID = props.sessionID
     const messageID = anchorMessageID(saved.key)
     if (!sessionID || !messageID) return
     // The anchor row is in the transcript already (a hot session): the page places it without waiting on anything,
     // so skip the fetch and let the reveal take the short settle instead of the quiet window.
-    restoreLocal = props.messages().some((item) => item.id === messageID)
+    restoreLocal = props.messages.some((item) => item.id === messageID)
     if (restoreLocal) {
       // The row is in this window already: nothing pages in, so a placement miss is decided at once. Undo a
       // synchronous seek claim that raced a message write between the claim and here.
@@ -431,7 +430,7 @@ export function AnswerTimeline(props: {
   // recently that the serial leading-turn enrich loop is almost certainly between pages. Revealing mid-claim
   // shows the reader the following page pulls as jumps, so those keep the gate shut.
   const growthClaimed = () => {
-    const landingSession = props.sessionID?.()
+    const landingSession = props.sessionID
     return (
       (landingSession !== undefined && data.session.message.loading(landingSession)) ||
       performance.now() - lastRowsChange < LEADING_PAGE_GAP
@@ -451,7 +450,7 @@ export function AnswerTimeline(props: {
     const snapshot = viewport
       ? {
           height: viewport.scrollHeight,
-          rows: props.messages().length,
+          rows: props.messages.length,
         }
       : undefined
     settleTimer = setTimeout(() => {
@@ -465,7 +464,7 @@ export function AnswerTimeline(props: {
           scheduleReveal()
           return
         }
-        if (snapshot && (viewport.scrollHeight !== snapshot.height || props.messages().length !== snapshot.rows)) {
+        if (snapshot && (viewport.scrollHeight !== snapshot.height || props.messages.length !== snapshot.rows)) {
           scheduleReveal()
           return
         }
@@ -494,7 +493,7 @@ export function AnswerTimeline(props: {
     if (!saved || saved.bottom || !viewport) return
     const messageID = anchorMessageID(saved.key)
     if (!messageID) return
-    const inWindow = props.messages().some((item) => item.id === messageID)
+    const inWindow = props.messages.some((item) => item.id === messageID)
     const rowMissing = !viewport.querySelector(`[data-answer-key="${CSS.escape(saved.key)}"]`)
     if (anchorGone || (inWindow && rowMissing)) {
       lastPosition = {
@@ -513,7 +512,18 @@ export function AnswerTimeline(props: {
 
   // A session switch moves this cached view out of the document and back. Re-arm the landing here: the rows measure
   // again on the next activation, so the view must not keep the settled state it reached before leaving.
-  const isActive = props.active?.() !== false
+  // The page reads its inputs through accessors so a streaming row recomputes only itself. This component receives
+  // already-resolved values, so each reader returns its constant.
+  const messagesReader = () => props.messages
+  const pendingReader = () => props.pendingInputIDs
+  const activeReader = () => props.active !== false
+  const viewportReader = () => viewportElement
+  const followingReader = () => props.follow.following()
+  const restorePendingReader = () => restorePending
+  const restoreSeekingReader = () => restoreSeeking
+  const restoreSettledReader = () => restoreSettled
+  const restoreTickReader = () => restoreTick
+  const isActive = props.active !== false
   // A session switch moves this cached view out of the document and back, which re-arms the landing below.
   useEffect(() => {
         if (!isActive) return
@@ -529,7 +539,7 @@ export function AnswerTimeline(props: {
           // observer, ahead of the queued `beginRestore`, and an unclaimed fetch would read as "nobody is fetching",
           // missing an anchor that the page-in is about to deliver.
           const messageID = anchorMessageID(armed.key)
-          if (messageID && !props.messages().some((item) => item.id === messageID)) setRestoreSeeking(true)
+          if (messageID && !props.messages.some((item) => item.id === messageID)) setRestoreSeeking(true)
         }
 
         // Same timing as the page's restore: decide the landing after the DOM insert, before the reinsertion's scroll
@@ -859,30 +869,32 @@ export function AnswerTimeline(props: {
           })
         }
         className="relative h-full w-full min-w-0"
-        style={{
-          "--sticky-accordion-top": props.showHeader ? "var(--session-header-height, 48px)" : "0px",
-        }}
+        style={
+          {
+            "--sticky-accordion-top": props.showHeader ? "var(--session-header-height, 48px)" : "0px",
+          } as CSSProperties
+        }
       >
         {props.showHeader ? props.header : <div aria-hidden="true" className="h-4 md:hidden" />}
         <AnswerPage
-          messages={props.messages}
-          pendingInputIDs={props.pendingInputIDs}
-          sessionID={props.sessionID?.()}
+          messages={messagesReader}
+          pendingInputIDs={pendingReader}
+          sessionID={props.sessionID}
           actions={props.actions}
           view={props.view}
           collapseTiming={props.collapseTiming}
           foldedReplies={props.foldedReplies}
-          viewport={viewportElement}
-          following={following}
-          active={props.active}
+          viewport={viewportReader}
+          following={followingReader}
+          active={activeReader}
           restore={() => {
             const saved = savedPosition()
             return saved?.bottom ? undefined : saved
           }}
-          restorePending={restorePending}
-          restoreSeeking={restoreSeeking}
-          restoreSettled={restoreSettled}
-          restoreTick={restoreTick}
+          restorePending={restorePendingReader}
+          restoreSeeking={restoreSeekingReader}
+          restoreSettled={restoreSettledReader}
+          restoreTick={restoreTickReader}
           onRestorePlaced={(target) => {
             restorePlaced = true
             restorePlacedAt = performance.now()
@@ -933,8 +945,8 @@ export function AnswerTimeline(props: {
       </ScrollView>
       <div
         ref={(element) => {
-          setVisible(element)
-          props.setVisibleRef?.(element)
+          setVisible(element ?? undefined)
+          props.setVisibleRef?.(element ?? undefined)
         }}
         data-slot="session-timeline-visible"
         className="pointer-events-none absolute inset-x-0 top-0"
@@ -950,9 +962,9 @@ export function AnswerTimeline(props: {
           className="absolute left-1/2 z-[8] flex size-7 -translate-x-1/2 items-center justify-center rounded-full transition-opacity hover:opacity-90 active:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-v2-border-border-focus"
           style={{
             bottom: `${props.bottomInset + 16}px`,
-            "background-color": "#000",
-            color: "#fff",
-            "box-shadow": "var(--v2-elevation-raised)",
+            backgroundColor: "var(--v2-background-bg-base)",
+            color: "var(--v2-text-text-base)",
+            boxShadow: "var(--v2-elevation-raised)",
           }}
           onClick={jumpToLatest}
         >

@@ -1,7 +1,6 @@
 /** @jsxImportSource react */
 import { useMemo, useState } from "react"
 import { useResizeObserver } from "@aicraft/ui/react"
-import type { Accessor } from "@aicraft/ui/react"
 import { useSizing } from "./helpers"
 import type { SessionModel } from "./model"
 import type { RegionEntry } from "@/runtime/plugin/panels"
@@ -27,8 +26,8 @@ export type PanelWidths = {
 export function useSessionScreenLayout(
   session: SessionModel,
   input: {
-    wide: Accessor<boolean>
-    panel: Accessor<RegionEntry | undefined>
+    wide: boolean
+    panel: RegionEntry | undefined
     widths: PanelWidths
   },
 ) {
@@ -37,7 +36,7 @@ export function useSessionScreenLayout(
   const [row, setRow] = useState<HTMLDivElement | undefined>(undefined)
   const [rowSize, setRowSize] = useState<{ width?: number; gap?: number }>({})
   const tabsOpen = session.isDesktop && view.side.opened() && !!session.identity.params.id
-  const panel = input.panel()
+  const panel = input.panel
   const sized = useMemo(() => {
     if (!panel) return
     const key = panelKey(panel.plugin, panel.provider.id)
@@ -64,7 +63,7 @@ export function useSessionScreenLayout(
 
   const gap = rowSize.gap ?? 0
   const available = rowSize.width === undefined ? undefined : rowSize.width - gap
-  const splitSide = tabsOpen && input.wide()
+  const splitSide = tabsOpen && input.wide
   const resizedWidth =
     sized && available !== undefined
       ? clampSessionPanelWidth({
@@ -74,7 +73,7 @@ export function useSessionScreenLayout(
           resized: true,
         })
       : clampSessionPanelWidth({
-          width: view.session.width(),
+          width: view.session.width,
           available,
           split: splitSide,
           resized: view.session.resized,
@@ -84,7 +83,7 @@ export function useSessionScreenLayout(
     : sized
       ? sidePanelWidthCss(sized.width, gap)
       : sessionPanelWidthCss({
-          width: view.session.width(),
+          width: view.session.width,
           split: splitSide,
           resized: view.session.resized,
           gap,

@@ -10,16 +10,11 @@ export function SessionWorkingIndicator(props: { sessionID?: string }) {
   const language = useLanguage()
   const server = useServer()
   const [indicator, setIndicator] = useState<HTMLSpanElement | null>(null)
-  const presence = createAnimatedPresence(
-    () => {
-      const id = props.sessionID
-      return id && server.ctx.data.session.get(id)?.parentID && server.ctx.data.session.status(id) === "running"
-        ? true
-        : undefined
-    },
-    () => indicator,
-    () => props.sessionID,
-  )
+  const parentRunning = props.sessionID
+    ? !!server.ctx.data.session.get(props.sessionID)?.parentID &&
+      server.ctx.data.session.status(props.sessionID) === "running"
+    : false
+  const presence = createAnimatedPresence(parentRunning ? true : undefined, indicator, props.sessionID)
   return (
     presence.present() && (
       <span

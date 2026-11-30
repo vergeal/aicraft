@@ -34,7 +34,7 @@ export function ComposerDropzone(props: {
     image?: boolean
     pdf?: boolean
   }
-  identity?: () => string | undefined
+  identity?: string
 }) {
   const language = useLanguage()
   const [dropzone, setDropzone] = useState<HTMLDivElement | null>(null)
@@ -47,7 +47,7 @@ export function ComposerDropzone(props: {
   const presence = createAnimatedPresence(
     props.active ? label : undefined,
     dropzone,
-    props.identity?.(),
+    props.identity,
   )
   return (
     <>

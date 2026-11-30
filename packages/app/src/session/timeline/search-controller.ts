@@ -95,7 +95,7 @@ function applyHighlights(
   CSS.highlights.set(HIGHLIGHT_ACTIVE, new Highlight(...active))
 }
 export function createTimelineSearchController(input: {
-  sessionID: () => string | undefined
+  sessionID: string | undefined
   scrollRef: () => HTMLDivElement | undefined
   revealMessage: (id: string, partID?: string) => void
   pauseAutoScroll: () => void
@@ -123,7 +123,7 @@ export function createTimelineSearchController(input: {
   // streams, and typing reuses the lowercased parts.
   const corpus = useMemo(() => {
     if (!visible) return CLOSED_CORPUS
-    const sessionID = input.sessionID()
+    const sessionID = input.sessionID
     return {
       sessionID,
       parts: searching ? searchableParts(sessionID) : NO_PARTS,

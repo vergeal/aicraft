@@ -1,6 +1,5 @@
 /** @jsxImportSource react */
 import { useEffect, useRef, useState } from "react"
-import { Accessor } from "@aicraft/ui/react"
 import type {
   BackgroundTask,
   Comments,
@@ -41,7 +40,7 @@ export function createMountedSession(session: SessionModel) {
   const attachment = usePluginAttachment()
   // The composer region owns background tasks and is created after the view, so the view
   // reads whatever the region registers.
-  const background = useRef<Accessor<readonly BackgroundTask[]> | undefined>(undefined)
+  const background = useRef<readonly BackgroundTask[] | undefined>(undefined)
   // The screen's composer view, created after this object, says whether it takes quotes and
   // focuses its prompt.
   const prompt = useRef<
@@ -276,7 +275,7 @@ export function createMountedSession(session: SessionModel) {
       },
       // The composer region serves the routed session only.
       get background() {
-        return mounted === view ? (background.current?.() ?? noTasks) : noTasks
+        return mounted === view ? (background.current ?? noTasks) : noTasks
       },
     })
     return view
@@ -322,7 +321,7 @@ export function createMountedSession(session: SessionModel) {
     screen,
     view: mounted,
     bindBackground: (tasks: readonly BackgroundTask[]) => {
-      background.current = () => tasks
+      background.current = tasks
     },
     bindPrompt: (value: { quotable: boolean; focus: () => void; focused: () => boolean }) => {
       prompt.current = value

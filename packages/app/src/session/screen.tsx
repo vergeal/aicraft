@@ -69,7 +69,7 @@ function SessionScreenContent(props: {
   const settings = useSettings()
   const server = useServer()
   const isDesktop = session.isDesktop
-  const bottomMobileTabs = () => settings.general.mobileTitlebarPosition === "bottom"
+  const bottomMobileTabs = settings.general.mobileTitlebarPosition === "bottom"
   const sidebar = createPanelSidebar()
   const region = createRegion({
     region: "side",
@@ -94,7 +94,7 @@ function SessionScreenContent(props: {
   }, [])
   const mobile = createMobileViews()
   const bottomTabs = useMemo(() => region.pane("bottom").keys.length > 0, [])
-  const bottomOpen = useMemo(() => bottomTabs && session.layout.view.bottom.opened, [bottomTabs])
+  const bottomOpen = useMemo(() => bottomTabs && session.layout.view.bottom.opened(), [bottomTabs])
   const drag = createPaneDrag({
     identity: session.layout.tabKey,
     shown: (pane) => (pane === "bottom" ? bottomOpen : region.pane(pane).keys.length > 0),
@@ -178,7 +178,7 @@ function SessionScreenContent(props: {
     element: sidePresence.current,
     distance: screen.side.width,
   })
-  const revealTimelineScrollbar = (event: Event) => {
+  const revealTimelineScrollbar = (event: { target: EventTarget | null }) => {
     if (!store.timelineScrollbarHidden) return
     if (!(event.target instanceof Element) || !event.target.closest('[data-slot="session-timeline-scroll"]')) return
     update("timelineScrollbarHidden", false)
@@ -209,7 +209,7 @@ function SessionScreenContent(props: {
   })
   props.bindBackground(composer.requests.background.tasks)
   props.bindPrompt({
-    quotable: composer.quote.available,
+    quotable: composer.quote.available(),
     focus: composer.quote.focus,
     focused: composer.focused,
   })
@@ -220,13 +220,13 @@ function SessionScreenContent(props: {
   const quote = createTimelineQuote({
     root: timeline.scroller,
     sessionKey: session.identity.sessionKey,
-    enabled: () => conversationVisible && composer.quote.available,
+    enabled: () => conversationVisible && composer.quote.available(),
     add: composer.quote.add,
   })
   createTimelineQuoteHighlight({
     root: timeline.scroller,
     source: composer.quote.source,
-    enabled: () => conversationVisible && composer.quote.available,
+    enabled: () => conversationVisible && composer.quote.available(),
   })
   const platform = usePlatform()
   const headerGap = useRef<HTMLElement | undefined>(undefined)
@@ -245,9 +245,11 @@ function SessionScreenContent(props: {
       // last view that belonged to this source, and only a selected timeline writes a new one.
       const own = active ? (props.view.id === source.identity.sessionID ? props.view : cachedView.current) : cachedView.current
       if (active && props.view.id === source.identity.sessionID) cachedView.current = own
+      // A cached timeline whose session has never been routed has no view to render against yet.
+      if (!own) return null
       const actions = composer.actions.timeline({
         sessionID: source.identity.sessionID,
-        isChild: () => source.data.info?.subagent === true,
+        isChild: source.data.info?.subagent === true,
       })
       return (
         <PluginLinks session={own} active={active}>
@@ -267,7 +269,7 @@ function SessionScreenContent(props: {
             centered={screen.centered}
             reserveReviewToggle={!sideVisible}
             onContentResize={timeline.view.contentResized}
-            bottomInset={timeline.inset}
+            bottomInset={timeline.inset()}
             setVisibleRef={timeline.view.setVisibleRef}
             anchor={timeline.view.anchor}
             setRevealMessage={timeline.view.setRevealMessage}
@@ -275,14 +277,14 @@ function SessionScreenContent(props: {
             reveal={timeline.view.reveal}
             setScrollToEnd={timeline.view.setScrollToEnd}
             setPage={timeline.view.setPage}
-            search={active && <TimelineSearchBar controller={timelineSearch} />}
+            search={active ? <TimelineSearchBar controller={timelineSearch} /> : undefined}
           />
         </PluginLinks>
       )
     },
     // The route view cache swaps the selected session through this signal: a view that is mounted again has
     // to know it stopped being the one on screen, or its landing never re-arms after the DOM moves back in.
-    () => conversationVisible && messagesReady && selectedSessionKey === session.identity.sessionKey,
+    conversationVisible && messagesReady && selectedSessionKey === session.identity.sessionKey,
     (sessionID) => server.ctx.data.session.message.list(sessionID),
   )
   const mobileTabs = () =>

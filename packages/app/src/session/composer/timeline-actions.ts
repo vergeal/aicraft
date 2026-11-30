@@ -1,12 +1,11 @@
 /** @jsxImportSource react */
-import { Accessor } from "@aicraft/ui/react";
 import type { SessionUserActions } from "@aicraft/session-ui/actions"
 type PendingActions = NonNullable<SessionUserActions["pending"]>
 
 /** The timeline's own session, which a kept timeline holds while another session is routed. */
 export type TimelineActionsView = {
-  sessionID: Accessor<string | undefined>
-  isChild: Accessor<boolean>
+  sessionID: string | undefined
+  isChild: boolean
 }
 
 /** Pending input actions, for any session. */
@@ -23,7 +22,7 @@ export function createTimelineActions(
 ): SessionUserActions {
   const pending: PendingActions = {
     status: (messageID) => {
-      const id = view.sessionID()
+      const id = view.sessionID
       return id ? actions.pending.status(id, messageID) : undefined
     },
     queue: actions.pending.queue,
@@ -31,19 +30,19 @@ export function createTimelineActions(
   }
   return {
     get revert() {
-      return view.isChild() ? undefined : actions.revert
+      return view.isChild ? undefined : actions.revert
     },
     get fork() {
-      return view.isChild() ? undefined : actions.fork
+      return view.isChild ? undefined : actions.fork
     },
     get forkAfter() {
-      return view.isChild() ? undefined : actions.forkAfter
+      return view.isChild ? undefined : actions.forkAfter
     },
     get pending() {
-      return view.isChild() ? undefined : pending
+      return view.isChild ? undefined : pending
     },
     get chooseModel() {
-      return view.isChild() ? undefined : actions.chooseModel
+      return view.isChild ? undefined : actions.chooseModel
     },
     openAttachment: actions.openAttachment,
   }

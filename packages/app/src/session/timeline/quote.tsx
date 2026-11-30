@@ -37,7 +37,7 @@ type Extent = Rect & {
 /** Offers to quote text selected in the session timeline into the composer. */
 export function createTimelineQuote(input: {
   root: () => HTMLElement | undefined
-  sessionKey: () => string
+  sessionKey: string
   enabled: () => boolean
   add: (text: string, source: QuoteSource, anchor?: ComposerQuoteAnchor) => void
 }) {
@@ -294,7 +294,7 @@ export function createTimelineQuote(input: {
       const source = captureQuoteSource(ranges)
       const selection = selected
       const root = input.root()
-      const sessionKey = input.sessionKey()
+      const sessionKey = input.sessionKey
       let horizontalBounds = horizontal
       let layout = state.layout
       const initial = root && selection ? measureQuote(root, selection, horizontalBounds) : undefined
@@ -302,7 +302,7 @@ export function createTimelineQuote(input: {
       const anchor: ComposerQuoteAnchor = (size) => {
         // Keep the source anchor reactive when a divider resizes the timeline after selection is cleared.
         void state.layout
-        if (!root?.isConnected || input.sessionKey() !== sessionKey || !input.enabled()) return
+        if (!root?.isConnected || input.sessionKey !== sessionKey || !input.enabled()) return
         if (layout !== state.layout) {
           // Only quoted glyphs determine the width; the enclosing selection also includes block boxes and chrome.
           const rects = ranges
@@ -414,7 +414,7 @@ export function TimelineQuote(props: { controller: TimelineQuoteController }) {
             variant="ghost"
             icon="outline-quote"
             disabled={quote.state.truncated}
-            onClick={(event: MouseEvent) => quote.add(event.altKey)}
+            onClick={(event) => quote.add(event.altKey)}
           >
             {language.t("session.quote.add")}
           </Button>

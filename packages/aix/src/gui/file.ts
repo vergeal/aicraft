@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import type { JSX } from "react"
+import type { ReactNode } from "react"
 import type { Component } from "@aicraft/ui/react"
 import type { ArtifactKind } from "@aicraft/util/artifact"
 import type { ChangeKind } from "./review.js"
@@ -58,14 +58,14 @@ export interface FileTree {
    * @param props - What to show.
    * @returns The tree.
    */
-  Tree(props: FileTreeProps): JSX.Element
+  Tree(props: FileTreeProps): ReactNode
   /**
    * Renders the files as a flat list.
    *
    * @param props - What to list.
    * @returns The list.
    */
-  List(props: FileListProps): JSX.Element
+  List(props: FileListProps): ReactNode
 }
 
 /** The file plugin provides this. */
@@ -87,7 +87,7 @@ export interface OpenInApp {
    * @param props - The workspace to open.
    * @returns The button.
    */
-  Button(props: OpenInAppProps): JSX.Element
+  Button(props: OpenInAppProps): ReactNode
 }
 
 /** The file plugin provides this. */

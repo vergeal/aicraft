@@ -41,7 +41,7 @@ export default function SessionMobileFiles(props: { session: MountedSession; scr
         </Button>
         <Tabs
           value={browsing() ? OPEN_FILE_TAB : activeFileTab}
-          onChange={(id) => {
+          onValueChange={(id) => {
             // Kobalte falls back to a file tab when the browse view has no trigger.
             if (browsing()) return
             if (id === OPEN_FILE_TAB) return

@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // The window host's internals that the public SDK's helpers read. `gui/host` re-exports them for the hosts; the
 // public `@aicraft/aix/gui` does not.
-import { createContext, type JSX } from "react"
+import { createContext, type ReactNode } from "react"
 import type { Accessor } from "@aicraft/ui/react"
 import type { Context } from "./context.js"
 import type { Live } from "./core.js"
@@ -31,7 +31,7 @@ export const DrawerContext = createContext<{
     /** The drawer's title while the content shows. */
     readonly title: string
     /** The content to show. */
-    readonly content: JSX.Element
+    readonly content: ReactNode
     /** The element that receives focus when the back control returns to the drawer's view. */
     readonly trigger: HTMLElement
   }) => void

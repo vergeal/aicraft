@@ -26,7 +26,7 @@ const loaderSize = {
  * a plugin renders exactly what the app renders. The components keep no state of their own.
  */
 export const ui: Ui = {
-  Icon: (props) => <Icon name={props.name} size={props.size} className={props.class} />,
+  Icon: (props) => <Icon name={props.name} size={props.size} className={props.className} />,
   Button: (props) => (
     <Button
       type={props.type ?? "button"}
@@ -36,7 +36,7 @@ export const ui: Ui = {
       disabled={props.disabled || props.busy}
       aria-busy={props.busy || undefined}
       autoFocus={props.autofocus}
-      className={props.class}
+      className={props.className}
       onClick={(event: React.MouseEvent<HTMLButtonElement>) => props.onClick?.(event.nativeEvent)}
     >
       {props.busy && <Loader width={14} height={14} />}
@@ -53,7 +53,7 @@ export const ui: Ui = {
       aria-label={props.label}
       aria-pressed={props.pressed}
       aria-busy={props.busy || undefined}
-      className={props.class}
+      className={props.className}
       onClick={(event: React.MouseEvent<HTMLButtonElement>) => props.onClick?.(event.nativeEvent)}
       icon={props.busy ? <Loader /> : <Icon name={props.icon} />}
     />
@@ -135,7 +135,7 @@ export const ui: Ui = {
     <Loader
       width={loaderSize[props.size ?? "normal"]}
       height={loaderSize[props.size ?? "normal"]}
-      className={props.class}
+      className={props.className}
     />
   ),
   Dialog: (props) => {
@@ -186,7 +186,7 @@ export const ui: Ui = {
       disabled={props.disabled}
       invalid={props.invalid}
       autoFocus={props.autofocus}
-      className={props.class}
+      className={props.className}
       onInput={(event) => props.onInput(event.currentTarget.value)}
       onKeyDown={(event) => {
         if (event.key !== "Enter" || event.nativeEvent.isComposing || !props.onSubmit) return
@@ -207,18 +207,18 @@ export const ui: Ui = {
       invalid={props.invalid}
       placement={props.placement ?? "bottom-end"}
       gutter={6}
-      className={props.class}
+      className={props.className}
       onSelect={(option) => option && props.onChange(option.value)}
     />
   ),
   Keybind: (props) =>
-    props.keys.length > 0 ? <Keybind keys={[...props.keys]} variant="neutral" className={props.class} /> : <></>,
-  Markdown: (props) => <Markdown text={props.text} className={props.class} />,
+    props.keys.length > 0 ? <Keybind keys={[...props.keys]} variant="neutral" className={props.className} /> : <></>,
+  Markdown: (props) => <Markdown text={props.text} className={props.className} />,
   // The timeline's code block: a fenced block in Markdown, highlighted by the same worker. It shows the code as it is,
   // never a plugin's code block content, so a CodeBlock render can show its own source through it.
   Code: (props) => (
     <MarkdownProvider codeBlocks={false}>
-      <Markdown text={fence(props.content, props.language)} className={props.class} />
+      <Markdown text={fence(props.content, props.language)} className={props.className} />
     </MarkdownProvider>
   ),
   // The settings screen's markup. Its stylesheet loads with that screen, where every `SettingsPage` renders, so the

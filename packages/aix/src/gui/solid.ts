@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { createElement, useContext } from "react"
+import { createElement, useContext, type ReactElement } from "react"
 import type { Accessor, Component } from "@aicraft/ui/react"
 import type { Context, SetupContext } from "./context.js"
 import type { Declarations } from "./declarations.js"
@@ -39,7 +39,7 @@ export function usePlugin<D extends Declarations = never>() {
  * ctx.provide(FileTree, { Tree: bindPlugin((props) => <Tree {...props} />) })
  * ```
  */
-export function bindPlugin<P extends object>(component: Component<P>): Component<P> {
+export function bindPlugin<P extends object>(component: Component<P>): (props: P) => ReactElement {
   const context = usePlugin()
   return (props) => createElement(PluginContext.Provider, { value: context }, createElement(component, props))
 }

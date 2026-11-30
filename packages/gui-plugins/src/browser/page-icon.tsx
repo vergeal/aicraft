@@ -5,7 +5,7 @@ import { Icon } from "@aicraft/ui/icon"
  * A page's icon, or the globe while it has none or its image fails to decode. Clicks pass through to what holds it, so
  * the address field focuses from its icon too.
  */
-export function PageIcon(props: { icon: string | undefined; class?: string }) {
+export function PageIcon(props: { icon: string | undefined; className?: string }) {
   // The icon that failed; a new icon for the page is tried again.
   const [broken, setBroken] = useState<string>()
   return (props.icon !== broken ? props.icon : undefined) ? (
@@ -16,6 +16,6 @@ export function PageIcon(props: { icon: string | undefined; class?: string }) {
       onError={() => setBroken(props.icon !== broken ? props.icon : undefined)}
     />
   ) : (
-    <Icon name="outline-globe" className={`pointer-events-none size-4 shrink-0 ${props.class ?? ""}`} />
+    <Icon name="outline-globe" className={`pointer-events-none size-4 shrink-0 ${props.className ?? ""}`} />
   )
 }

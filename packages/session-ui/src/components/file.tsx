@@ -65,7 +65,7 @@ type SharedProps<T> = {
   commentedLines?: SelectedLineRange[]
   onLineNumberSelectionEnd?: (selection: SelectedLineRange | null) => void
   onRendered?: () => void
-  class?: string
+  className?: string
   media?: FileMediaOptions
   search?: FileSearchControl
 }
@@ -736,7 +736,7 @@ function ViewerShell(props: { mode: "text" | "diff"; viewer: Viewer; className: 
 // ---------------------------------------------------------------------------
 
 function TextViewer<T>(props: TextFileProps<T>) {
-  const { file, annotations, selectedLines, commentedLines, search, onRendered, class: className } = props
+  const { file, annotations, selectedLines, commentedLines, search, onRendered, className } = props
   // Every option Pierre takes is passed through untouched; the named props above are the ones this component reads.
   const { mode, media, onLineNumberSelectionEnd, onLineSelected, onLineSelectionEnd, preloadedDiff, ...others } = props
   const instance = useRef<PierreFile<T> | VirtualizedFile<T> | undefined>(undefined)
@@ -958,7 +958,7 @@ function DiffViewer<T>(props: DiffFileProps<T>) {
     commentedLines,
     search,
     onRendered,
-    class: className,
+    className,
   } = props
   const { mode, media, onLineNumberSelectionEnd, onLineSelected, onLineSelectionEnd, preloadedDiff, ...others } = props
   const instance = useRef<FileDiff<T> | undefined>(undefined)

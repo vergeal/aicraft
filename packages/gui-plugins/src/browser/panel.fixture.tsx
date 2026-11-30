@@ -1,4 +1,4 @@
-import { useState, JSX } from "react"
+import { type JSX, type ReactNode, useState } from "react"
 import { produce } from "immer"
 import { createStore, mutate, setValue, snapshot } from "@aicraft/ui/state"
 import { createPortal } from "react-dom"
@@ -1035,7 +1035,7 @@ type RegionHost = {
   /** The real host wrapper that renders a plugin in its context. */
   Contribution: Component<{
     plugin: string
-    children: () => JSX.Element
+    children: () => ReactNode
   }>
 }
 type RegionFixtureState = {

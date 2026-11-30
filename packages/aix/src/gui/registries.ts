@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import type { JSX, ReactNode } from "react"
+import type { ReactNode } from "react"
 import type { IconName } from "./icon-name.js"
 import { Registry } from "./core.js"
 import type { SessionRef, MountedSession, SessionScreen } from "./host-apis.js"
@@ -171,7 +171,7 @@ export interface PanelTab {
     readonly preview: boolean
     /** The routed session the strip shows; a new object when another session is routed. */
     readonly session: MountedSession
-  }) => JSX.Element
+  }) => ReactNode
   /** Listed without being opened, before every other tab, never closed or dragged. */
   readonly pinned?: boolean
   /** The user can drag the tab to reorder it. Defaults to true. */
@@ -328,7 +328,7 @@ export interface Panel {
    *
    * @param props - The tab and session as reactive getters, and the constant owning screen.
    */
-  render(props: PanelProps): JSX.Element
+  render(props: PanelProps): ReactNode
   /**
    * Runs after the host removes the tab from the strip.
    *
@@ -430,7 +430,7 @@ export interface SettingsPage {
   render(input: {
     /** The `SettingEntry.id` search is revealing, if any. */
     readonly target?: string
-  }): JSX.Element
+  }): ReactNode
 }
 
 /**
@@ -470,11 +470,11 @@ export interface ServerRow {
     readonly connecting?: boolean
     /** Shows the lock. */
     readonly auth?: boolean
-  }) => JSX.Element
+  }) => ReactNode
   /** Runs the entry's `remove`, then closes the server's tabs. */
   remove(): Promise<void>
   /** MenuItem "server.row" items for this server, rendered as items of the row's own menu. */
-  readonly Items: () => JSX.Element
+  readonly Items: () => ReactNode
 }
 
 /** A server a plugin contributes through a `Server` source. */
@@ -517,7 +517,7 @@ export interface ServerEntry {
    *
    * @param row - Host parts for the row.
    */
-  row?(row: ServerRow): JSX.Element
+  row?(row: ServerRow): ReactNode
   /**
    * Covers the routed session or draft while the entry is not ready; the route stays mounted underneath.
    * `tab` identifies the routed tab and changes when another one is routed.
@@ -527,7 +527,7 @@ export interface ServerEntry {
   cover?(input: {
     /** The routed tab's key. */
     readonly tab: string
-  }): JSX.Element
+  }): ReactNode
 }
 
 /** A source of servers, e.g. SSH hosts or WSL distributions. */
@@ -695,7 +695,7 @@ export interface ComposerPill {
    *
    * @param input - The session, its screen, and `close`. Do not destructure.
    */
-  menu?(input: ComposerPillMenuProps): JSX.Element
+  menu?(input: ComposerPillMenuProps): ReactNode
 }
 
 /**
@@ -928,7 +928,7 @@ export type Slot = {
      *
      * @param input - The slot's input.
      */
-    render(input: SlotMap[At]): JSX.Element
+    render(input: SlotMap[At]): ReactNode
   }
 }[keyof SlotMap]
 
@@ -1157,7 +1157,7 @@ export interface MainSurface {
    * Renders the page in the main workspace, as its whole content area. A throw renders the host's unavailable page and
    * records the error under your plugin; the plugin keeps running.
    */
-  render(): JSX.Element
+  render(): ReactNode
 }
 
 /**
@@ -1171,7 +1171,7 @@ export interface InboxContent {
    *
    * @param record - The message, including the read state the user controls.
    */
-  render(record: InboxRecord): JSX.Element | undefined
+  render(record: InboxRecord): ReactNode | undefined
 }
 
 /**

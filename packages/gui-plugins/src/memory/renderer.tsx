@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { JSX, KeyboardEvent, useMemo, useState } from "react"
+import { type JSX, type KeyboardEvent, type ReactNode, useMemo, useState } from "react"
 import { useKeyed, useLatest, SearchProvider, SettingsPage, Style, type Plugin } from "@aicraft/aix/gui"
 import { Memory } from "@aicraft/schema/memory"
 import type definition from "./index"
@@ -743,7 +743,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
     action?: JSX.Element
   }) => (
     <div className="settings-project-empty-card">
-      <ctx.ui.Icon name={props.icon} size="large" class="mb-1 !size-6 text-v2-icon-icon-muted" />
+      <ctx.ui.Icon name={props.icon} size="large" className="mb-1 !size-6 text-v2-icon-icon-muted" />
       <div className="text-13-medium text-v2-text-text-base">{props.title}</div>
       <div className="text-13-regular text-v2-text-text-muted">{props.hint}</div>
       {props.action && <div className="mt-4">{props.action}</div>}
@@ -783,7 +783,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
       {<span>{label}</span>}
     </ctx.ui.Button>
   )
-  const SectionHead = (props: { title: string; count: number; actions?: JSX.Element }) => (
+  const SectionHead = (props: { title: string; count: number; actions?: ReactNode }) => (
     <div className="flex items-center justify-between gap-3">
       <h3 className="settings-section-title">
         <span>{props.title}</span>
@@ -1072,7 +1072,7 @@ const setup: Plugin.Setup<typeof definition> = (ctx) => {
       ]
     },
     render: () => (
-      <ctx.ui.SettingsSection title={<span>{ctx.t("content.section")}</span>}>
+      <ctx.ui.SettingsSection title={ctx.t("content.section")}>
         <ctx.ui.SettingsRow id="memory-content" title={<span>{ctx.t("content.row")}</span>} description={updatedLine()}>
           <ctx.ui.Button variant="neutral" size="small" onClick={openBrowser}>
             <span>{ctx.t("content.browse")}</span>

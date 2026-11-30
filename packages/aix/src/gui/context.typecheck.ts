@@ -182,9 +182,7 @@ export const unknownIcon: IconName = "not-an-icon"
 export const bound = bindPlugin((props: { readonly label: string }) => props.label)
 
 // @ts-expect-error bound components preserve the original props
-bound({
-  wrong: "field",
-})
+bound({ wrong: "field" })
 const NoInput = Ipc.define({
   id: "fixture.no-input",
   methods: {

@@ -204,7 +204,7 @@ export default function TerminalPanel(props: {
               <Tabs
                 variant="panel"
                 value={terminal.active()}
-                onChange={(id) => terminal.select(id)}
+                onValueChange={(id) => terminal.select(id)}
                 className="!h-full min-w-0 !flex-1"
               >
                 <Tabs.List

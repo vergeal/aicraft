@@ -1,4 +1,4 @@
-import { useId, useMemo, useEffect, useRef, useState } from "react"
+import { type KeyboardEventHandler, useId, useMemo, useEffect, useRef, useState } from "react"
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { produce } from "immer"
 import { Accessor } from "@aicraft/ui/react"
@@ -113,18 +113,14 @@ export function SessionFileBrowserTab(props: {
       equals: (previous, next) => previous.input === next.input && previous.request === next.request,
     },
   )
-  const onFilterKeyDown = (
-    event: KeyboardEvent & {
-      currentTarget: HTMLInputElement
-    },
-  ) => {
+  const onFilterKeyDown: KeyboardEventHandler<HTMLInputElement> = (event) => {
     if (event.key === "Escape" && query) {
       event.preventDefault()
       setFilter("")
       return
     }
     if (!query) return
-    applyFileListKeyDown(event, files, highlighted, {
+    applyFileListKeyDown(event.nativeEvent, files, highlighted, {
       onHighlight: setExplicitHighlight,
       onSelect: props.onSelectPermanent,
     })

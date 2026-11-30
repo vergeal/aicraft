@@ -8,7 +8,7 @@ import { Registry, type Catalog, type Messages, type Persisted, type StoreDeclar
 import type { Desktop, Layout, Locale, StorageScope, StoreOptions } from "./host-apis.js"
 import type { MainContext } from "./main.js"
 import type { Command, IconName, Panel, PanelTab, SlotMap } from "./registries.js"
-import type { JSX } from "react"
+import type { ReactNode } from "react"
 /**
  * Runs fn when the main thread is idle (a short timeout where requestIdleCallback is missing, e.g. Safari). Load lazy
  * chunks this way from setup, so they are compiled before a session first opens.
@@ -123,7 +123,7 @@ export type BuiltinSlot = {
      *
      * @param input - The slot's input.
      */
-    render(input: BuiltinSlotMap[At]): JSX.Element
+    render(input: BuiltinSlotMap[At]): ReactNode
   }
 }[keyof BuiltinSlotMap]
 

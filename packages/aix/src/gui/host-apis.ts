@@ -2,7 +2,7 @@
 import type { Data } from "@aicraft/client/solid"
 import type { LocationRef, AicraftClient, ProjectListOutput, WorktreeDirectory } from "@aicraft/client/promise"
 import type { Schema } from "effect"
-import type { JSX } from "react"
+import type { JSX, ReactNode } from "react"
 import type { Store } from "@aicraft/ui/state"
 import type { Cleanup, Json, OS, Persisted, StoreFrom } from "./core.js"
 import type { IconName, Link, SessionPanelMenuItem } from "./registries.js"
@@ -1516,7 +1516,7 @@ export interface ToastOptions {
    * An icon before the title. Omit it for none, or the variant's own. Pass an element to show the plugin's own mark,
    * such as its manifest `display.icon`, instead of an icon from the app's catalog.
    */
-  readonly icon?: IconName | JSX.Element
+  readonly icon?: IconName | ReactNode
   /** Milliseconds before the toast closes itself. Ignored when `persistent` is true. Defaults to the app's 5 seconds. */
   readonly duration?: number
   /** Stays until the user or `dismiss` closes it, instead of closing after `duration`. Defaults to false. */
@@ -1741,9 +1741,9 @@ export interface EmbedProps {
   /** CSS color the rounded corners show; defaults to the app backdrop behind the panel. */
   readonly background?: string
   /** Classes of the box. */
-  readonly class?: string
+  readonly className?: string
   /** Rendered inside the box, under the embed. */
-  readonly children?: JSX.Element
+  readonly children?: ReactNode
 }
 
 /** Web pages (Electron WebContentsViews) the plugin's main entry placed in the window layout. */
@@ -1776,13 +1776,13 @@ export interface UiIconProps {
    */
   readonly size?: "small" | "normal" | "large"
   /** Classes of the `svg`, for layout and color: the icon draws in `currentColor`. */
-  readonly class?: string
+  readonly className?: string
 }
 
 /** Props of `Ui.Button`. */
 export interface UiButtonProps {
   /** The button's text. */
-  readonly children: JSX.Element
+  readonly children: ReactNode
   /** Runs when the user clicks the button, or presses Enter or Space on it. Not called while it is disabled or busy. */
   readonly onClick?: (event: MouseEvent) => void
   /**
@@ -1815,7 +1815,7 @@ export interface UiButtonProps {
   /** Takes focus when its dialog opens, as the app's own dialogs focus their main button. Defaults to false. */
   readonly autofocus?: boolean
   /** Classes of the button, for layout. The app's styles give it its look. */
-  readonly class?: string
+  readonly className?: string
 }
 
 /** Props of `Ui.IconButton`. */
@@ -1850,19 +1850,19 @@ export interface UiIconButtonProps {
    */
   readonly busy?: boolean
   /** Classes of the button, for layout. The app's styles give it its look. */
-  readonly class?: string
+  readonly className?: string
 }
 
 /** Props of `Ui.Tooltip`. */
 export interface UiTooltipProps {
   /** What the tooltip shows: usually translated text. */
-  readonly value: JSX.Element
+  readonly value: ReactNode
   /** Keys shown after `value`, such as `ctx.keybinds.keybind(command)`. Omit it, or pass an empty list, for none. */
   readonly keys?: readonly string[]
   /** Where the tooltip opens from the element. Defaults to `top`; it flips when there is no room. */
   readonly placement?: "top" | "bottom" | "left" | "right"
   /** The element that shows the tooltip while the pointer rests on it or it has keyboard focus. */
-  readonly children: JSX.Element
+  readonly children: ReactNode
 }
 
 /** An action in `UiMenuProps.items`, and the props of `Ui.MenuItem`. */
@@ -1925,7 +1925,7 @@ export interface UiMenuGroupProps {
   /** The group's heading. Pass translated copy. */
   readonly label: string
   /** The group's rows, such as `Ui.MenuItem` and `Ui.MenuSub`. */
-  readonly children: JSX.Element
+  readonly children: ReactNode
 }
 
 /** Props of `Ui.MenuSub`. */
@@ -1939,7 +1939,7 @@ export interface UiMenuSubProps {
   /** Runs with true when the submenu opens and false when it closes, for example to load its rows only while open. */
   readonly onOpenChange?: (open: boolean) => void
   /** The submenu's rows, such as `Ui.MenuItem`, `Ui.MenuSeparator` and `Ui.MenuGroup`. */
-  readonly children: JSX.Element
+  readonly children: ReactNode
 }
 
 /** Props of `Ui.Loader`. */
@@ -1952,7 +1952,7 @@ export interface UiLoaderProps {
    */
   readonly size?: "small" | "normal" | "large"
   /** Classes of the indicator, for layout and color. */
-  readonly class?: string
+  readonly className?: string
 }
 
 /** Props of `Ui.Dialog`. */
@@ -1962,9 +1962,9 @@ export interface UiDialogProps {
   /** Text under the title. Omit it for none. */
   readonly description?: string
   /** The dialog's content, with the app's dialog padding. It scrolls when it is taller than the dialog. */
-  readonly children?: JSX.Element
+  readonly children?: ReactNode
   /** The dialog's buttons, aligned to the end of its last row. Omit it for none. */
-  readonly footer?: JSX.Element
+  readonly footer?: ReactNode
   /**
    * The dialog's size. Defaults to `fit`.
    * - `fit`: 480px wide and as tall as its content.
@@ -2041,7 +2041,7 @@ export interface UiTextInputProps {
   /** Takes focus when its dialog opens. Defaults to false. */
   readonly autofocus?: boolean
   /** Classes of the field, for layout. The app's styles give it its look. */
-  readonly class?: string
+  readonly className?: string
 }
 
 /** Props of `Ui.Keybind`. */
@@ -2049,7 +2049,7 @@ export interface UiKeybindProps {
   /** The keys, one chip each, as `Keybinds.keybind` and `Keybinds.keys` return them. Empty shows nothing. */
   readonly keys: readonly string[]
   /** Classes of the chips' row, for layout. */
-  readonly class?: string
+  readonly className?: string
 }
 
 /** Props of `Ui.Markdown`. */
@@ -2057,7 +2057,7 @@ export interface UiMarkdownProps {
   /** The Markdown source. */
   readonly text: string
   /** Classes of the rendered block, such as a text size. */
-  readonly class?: string
+  readonly className?: string
 }
 
 /** Props of `Ui.Code`. */
@@ -2071,7 +2071,7 @@ export interface UiCodeProps {
    */
   readonly language?: string
   /** Classes of the code block, for layout. */
-  readonly class?: string
+  readonly className?: string
 }
 
 /** One choice in `UiSelectProps.options`. */
@@ -2107,7 +2107,7 @@ export interface UiSelectProps<T extends string = string> {
    */
   readonly placement?: "bottom-start" | "bottom-end" | "top-start" | "top-end"
   /** Classes of the select, for layout. The app's styles give it its look. */
-  readonly class?: string
+  readonly className?: string
 }
 
 /** Props of `Ui.SettingsLayout`. */
@@ -2117,9 +2117,9 @@ export interface UiSettingsLayoutProps {
   /** Text under the title. Omit it for none. */
   readonly description?: string
   /** Controls at the end of the title row, such as a `Ui.Button` that opens a website. Omit it for none. */
-  readonly actions?: JSX.Element
+  readonly actions?: ReactNode
   /** The page's sections, usually `Ui.SettingsSection`s. */
-  readonly children: JSX.Element
+  readonly children: ReactNode
 }
 
 /** Props of `Ui.SettingsSection`. */
@@ -2127,24 +2127,24 @@ export interface UiSettingsSectionProps {
   /** The section's heading, which also names it for screen readers. Omit it for a section without a heading. */
   readonly title?: string
   /** The section's rows, usually `Ui.SettingsRow`s, in the app's bordered list. */
-  readonly children: JSX.Element
+  readonly children: ReactNode
   /** Content under the list, outside its border, such as an error that concerns the rows. Omit it for none. */
-  readonly footer?: JSX.Element
+  readonly footer?: ReactNode
 }
 
 /** Props of `Ui.SettingsRow`. */
 export interface UiSettingsRowProps {
   /** The setting's name. Pass translated copy. */
-  readonly title: JSX.Element
+  readonly title: ReactNode
   /** Text under the title that says what the setting does. Omit it for none. */
-  readonly description?: JSX.Element
+  readonly description?: ReactNode
   /**
    * The `SettingEntry.id` that reveals this row: when the user picks the entry in settings search, the host scrolls
    * to the row and highlights it. Omit it for a row that search does not list.
    */
   readonly id?: string
   /** The row's control at its end, such as a `Ui.Switch`, `Ui.Select` or `Ui.Button`. Omit it for none. */
-  readonly children?: JSX.Element
+  readonly children?: ReactNode
 }
 
 /**

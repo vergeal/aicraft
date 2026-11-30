@@ -36,7 +36,7 @@ export function createEmbeds(input: Input): Embeds {
       const bridge = input.bridge;
 
       // Without the desktop bridge there is no embed; the box still renders its children.
-      if (!bridge) return <div className={props.class}>{props.children}</div>;
+      if (!bridge) return <div className={props.className}>{props.children}</div>;
       return <EmbedView {...props} input={input} bridge={bridge} />;
     },
     capture: id => input.bridge?.capture(id) ?? Promise.resolve(undefined)
@@ -449,7 +449,7 @@ function EmbedView(props: EmbedProps & {
   const snapshot: { id: string; url: string; presented: boolean } | undefined = store.snapshot
   const shownStill = store.flying && still !== undefined && still.id === props.id && still.page === props.page ? still : undefined
   return (
-    <div ref={(node) => { element = node ?? undefined }} className={props.class}>
+    <div ref={(node) => { element = node ?? undefined }} className={props.className}>
       {shownStill && (
         <div className="absolute inset-0 overflow-hidden pointer-events-none">
           <img src={shownStill.url} alt="" className="absolute inset-0 size-full" />

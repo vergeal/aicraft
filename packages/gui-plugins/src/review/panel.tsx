@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { JSX, useMemo, createElement, useState } from "react"
+import { type JSX, type KeyboardEventHandler, useMemo, createElement, useState } from "react"
 import type { FileDiffInfo } from "@aicraft/client/promise"
 import {
   SESSION_REVIEW_V2_SIDEBAR_WIDTH_MAX,
@@ -278,13 +278,9 @@ function ReviewPanelSidebar(props: {
     if (explicit && files.includes(explicit)) return explicit
     return files[0]
   }, [explicitHighlight])
-  const onFilterKeyDown = (
-    event: KeyboardEvent & {
-      currentTarget: HTMLInputElement
-    },
-  ) => {
+  const onFilterKeyDown: KeyboardEventHandler<HTMLInputElement> = (event) => {
     if (!props.searching) return
-    applyFileListKeyDown(event, props.filteredFiles, highlightedPath, {
+    applyFileListKeyDown(event.nativeEvent, props.filteredFiles, highlightedPath, {
       onHighlight: setExplicitHighlight,
       onSelect: props.onSelectFile,
     })

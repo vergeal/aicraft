@@ -268,7 +268,7 @@ export function OfficePages(props: {
   )
 }
 function OfficePage(props: {
-  ref: (element: HTMLDivElement) => void
+  ref: (element: HTMLDivElement | null) => void
   watch: Watch
   index: number
   page: PageSize
@@ -288,7 +288,7 @@ function OfficePage(props: {
   }, [])
   return (
     <DocumentSurface
-      ref={(element: HTMLDivElement | null) => {
+      ref={(element) => {
         if (element) frame = element
         props.ref(element)
       }}
@@ -303,7 +303,9 @@ function OfficePage(props: {
       }}
     >
       <canvas
-        ref={canvas}
+        ref={(element) => {
+          canvas = element ?? undefined
+        }}
         role={props.text ? undefined : "img"}
         aria-label={props.text ? undefined : props.label}
         aria-hidden={props.text ? "true" : undefined}

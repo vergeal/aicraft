@@ -29,7 +29,8 @@ export type Store<T> = StoreApi<T>
 
 /** Creates a store whose mutations can run through immer. */
 export function createStore<T extends object>(initial: T): Store<T> {
-  return createVanillaStore<T>()(() => initial)
+  const store = createVanillaStore<T>()(() => initial)
+  return store
 }
 
 /**

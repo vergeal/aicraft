@@ -110,6 +110,11 @@ export function createEarlyWindow() {
 
   manageWindowState(win, file, state, displays)
 
+  // Opens DevTools before the page loads, so a renderer that stalls on its first render still has its console and
+  // profiler attached when it happens.
+  if (process.env.AICRAFT_DESKTOP_DEVTOOLS === "1")
+    win.webContents.openDevTools({ mode: process.platform === "win32" ? "detach" : "right" })
+
   if (deferReveal) win.show()
 
   const entry: EarlyWindow = { id, win, state, shownAt: Date.now() }

@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { useResizeObserver } from "@aicraft/ui/react"
 import { useSizing } from "./helpers"
 import type { SessionModel } from "./model"
@@ -56,10 +56,13 @@ export function useSessionScreenLayout(
     // row's gap, so assuming 8px left the panel's contents 8px narrower than the box a panel flight measured, and
     // the panel's head shifted when the flight landed.
     const box = row.getBoundingClientRect()
-    setRowSize({
+    const next = {
       width: box.width,
       gap: Number.parseFloat(getComputedStyle(row).columnGap) || 0,
-    })
+    }
+    // A fresh object re-rendered the screen on every observation even when the row had not changed, which fed the
+    // panel flight's own paint back into this observer.
+    setRowSize((current) => (current.width === next.width && current.gap === next.gap ? current : next))
   })
 
   const gap = rowSize.gap ?? 0
@@ -100,8 +103,13 @@ export function useSessionScreenLayout(
 
   // The side panel's open width, kept through a close as the far end of its travel.
   const [lastSideWidth, setLastSideWidth] = useState<number | undefined>(undefined)
-  const sideWidth = tabsOpen && available !== undefined ? Math.max(0, available - resizedWidth) : lastSideWidth
-  if (tabsOpen && available !== undefined && sideWidth !== lastSideWidth) setLastSideWidth(sideWidth)
+  const measuredSideWidth = tabsOpen && available !== undefined ? Math.max(0, available - resizedWidth) : undefined
+  const sideWidth = measuredSideWidth ?? lastSideWidth
+  // Recorded after the commit: writing the state that this render just read during the render itself is the
+  // render-phase update React warns about, and a value that keeps changing never converges.
+  useEffect(() => {
+    if (measuredSideWidth !== undefined) setLastSideWidth(measuredSideWidth)
+  }, [measuredSideWidth])
 
   return {
     centered: session.isDesktop,

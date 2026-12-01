@@ -16,6 +16,7 @@ import { SelectionIndicator } from "@aicraft/ui/selection-indicator";
 import { Tooltip } from "@aicraft/ui/tooltip";
 import { prefersReducedMotion } from "@aicraft/ui/motion";
 import { useDialog } from "@aicraft/ui/context/dialog";
+import { useElementCallback } from "@aicraft/ui/react";
 import { useLanguage } from "@/runtime/i18n/language";
 import { usePlatform } from "@/runtime/platform/platform";
 import { ServerConnection } from "@/runtime/server/registry";
@@ -405,7 +406,10 @@ function HomeSessionGroupHeader(props: {
   onSetRef: (element: HTMLDivElement | null) => void;
   elevated?: boolean;
 }) {
-  return <div ref={props.onSetRef} className={clsx(`
+  // The parent builds this ref per render inside a map, so keeping the callback identity here is what stops React
+  // from detaching and re-attaching every header, which re-measures the whole group list on each commit.
+  const attach = useElementCallback((element: HTMLDivElement) => props.onSetRef(element));
+  return <div ref={attach} className={clsx(`
         pointer-events-none sticky top-[68px] flex h-7 min-w-0 items-center justify-between gap-3
         bg-v2-background-bg-base ps-1.5 pe-6 md:ps-3 md:top-[84px] lg:top-[108px]
       `, {

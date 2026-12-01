@@ -5,7 +5,7 @@ import { useLanguage } from "@/runtime/i18n/language";
 import { useServers } from "@/runtime/server/registry";
 import { displayName } from "@aicraft/ui/project-avatar";
 import { sessionLabel } from "@/session/title";
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import type { HomeController } from "../model";
 import { homeSessionSearchKey, type HomeSessionRecord, type HomeSessionsController } from "./controller";
 import { looksLikeSessionID } from "@/session/search";
@@ -161,15 +161,16 @@ export function createHomeSessionSearchController(home: HomeController, sessions
       }
     },
     element: {
-      setRoot: (element: HTMLDivElement | null) => {
+      // Stable ref callbacks: a fresh arrow per render makes React detach and re-attach the node each commit.
+      setRoot: useCallback((element: HTMLDivElement | null) => {
         root.current = element;
-      },
-      setInput: (element: HTMLInputElement | null) => {
+      }, []),
+      setInput: useCallback((element: HTMLInputElement | null) => {
         input.current = element;
-      },
-      setList: (element: HTMLDivElement | null) => {
+      }, []),
+      setList: useCallback((element: HTMLDivElement | null) => {
         list.current = element;
-      }
+      }, [])
     }
   };
 }

@@ -14,7 +14,7 @@
  *
  * All three are hooks: they must be called during render, not in `setup`.
  */
-import { useEffect, useMemo, useReducer, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react"
 import type { Accessor } from "@aicraft/ui/react"
 import type { Live } from "./core.js"
 import { isLiveAccessor } from "./internal.js"
@@ -203,7 +203,9 @@ export function useVisitState<T>(initial: T) {
   })
 
   const value = state.visit !== undefined && state.visit === visit ? state.value : initial
-  const set = (next: T) => setState({ visit, value: next })
+  // The setter keeps its identity: a component that registers work in an effect keyed on this setter would
+  // re-register on every render otherwise, and each re-registration notifies every other subscriber.
+  const set = useCallback((next: T) => setState({ visit, value: next }), [visit])
   return [value, set] as const
 }
 

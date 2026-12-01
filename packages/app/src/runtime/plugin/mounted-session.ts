@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import type {
   BackgroundTask,
   Comments,
@@ -38,6 +38,11 @@ export function createMountedSession(session: SessionModel) {
   const servers = useServers()
   const location = useWorkspaceLocation()
   const attachment = usePluginAttachment()
+  // The attachment is a hook result, so it is a new object every render. The registration effects below run once per
+  // mount and read it through this ref: depending on the object made them clean up and register again on every render,
+  // which wrote `undefined` and the screen back into the host and re-rendered it without end.
+  const attachmentRef = useRef(attachment)
+  attachmentRef.current = attachment
   // The composer region owns background tasks and is created after the view, so the view
   // reads whatever the region registers.
   const background = useRef<readonly BackgroundTask[] | undefined>(undefined)
@@ -287,6 +292,25 @@ export function createMountedSession(session: SessionModel) {
     comment,
     composer: composerRef,
   })
+
+  // One stable handle for the whole mount, forwarding to the screen of the current render. The host registers this
+  // object once, so a fresh `screen` each render no longer re-registers it and re-rendered the tree in a loop.
+  const screenRef = useRef(screen)
+  screenRef.current = screen
+  const screenHandle = useMemo<SessionScreen>(
+    () => ({
+      get file() {
+        return screenRef.current.file
+      },
+      get comment() {
+        return screenRef.current.comment
+      },
+      get composer() {
+        return screenRef.current.composer
+      },
+    }),
+    [],
+  )
   // One object per routed session, and a new one once that session moves to another
   // directory or its shell tab is known: its fields never change. A moment without an
   // id keeps the last object. A move is the same routing visit.
@@ -315,8 +339,8 @@ export function createMountedSession(session: SessionModel) {
   }, [mounted, attachment])
   // Publish both after render, with the original session-mount timing. Renders receive their own screen directly;
   // only global observers need this attachment. One batch prevents exposing a view on another screen.
-  useEffect(() => attachment.screen(screen), [attachment, screen])
-  useEffect(() => attachment.mount(() => mounted), [attachment, mounted])
+  useEffect(() => attachmentRef.current.screen(screenHandle), [screenHandle])
+  useEffect(() => attachmentRef.current.mount(() => mounted), [mounted])
   return {
     screen,
     view: mounted,

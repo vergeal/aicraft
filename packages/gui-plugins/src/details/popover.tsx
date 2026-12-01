@@ -53,10 +53,14 @@ function DetailsPopover(
   // How the popover last opened: a pointer open focuses the popover itself, so its first row shows no focus ring
   // beside the row the pointer opens.
   const opening = useRef({ pointer: false })
+  // Latest open state, read by the stable toggle below: the effect that registers the command must not re-run every
+  // time the popover opens or closes, because each registration notifies every contribution subscriber.
+  const latest = useRef({ open: props.open, onOpenChange: props.onOpenChange })
+  latest.current = { open: props.open, onOpenChange: props.onOpenChange }
   const toggle = useCallback(() => {
     opening.current.pointer = false
-    props.onOpenChange(!props.open)
-  }, [props.onOpenChange, props.open])
+    latest.current.onOpenChange(!latest.current.open)
+  }, [])
   useEffect(() => {
     const self = {
       trigger: () => trigger.current ?? undefined,

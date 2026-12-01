@@ -274,8 +274,10 @@ function createHost(input: HostInput) {
   // Instances and definitions are plain values, not store proxies, so the state machine
   // reads them by identity. A transition replaces the state whole.
   const [machine, setMachine] = useState(() => createPluginHostState<Instance>())
+  // The ref is the authority the queue transitions from, and only `drain` advances it. Assigning `machine` here on
+  // every render instead rolled it back whenever React rendered between a transition and its `setMachine`, so the next
+  // reconcile started from a stale state, rebuilt every entry, and re-rendered without end.
   const machineRef = useRef(machine)
-  machineRef.current = machine
   // The instances whose setup is waiting to run in a component. A setup is a plugin's component body and needs a real
   // render context, so the machine hands it here instead of calling it during a transition.
   const [starting, setStarting] = useState<readonly PendingSetup[]>([])

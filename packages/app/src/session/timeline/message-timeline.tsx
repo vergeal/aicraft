@@ -326,8 +326,10 @@ function MessageTimelineView(
   // The reader's own input drives follow; growth only pins the view while it is following.
   const gestures = useFollowGestures(props.follow)
   const [content, setContent] = useState<HTMLDivElement | undefined>(undefined)
+  // A ref detach is not a state change: writing `undefined` there setState during the commit that removed the
+  // node, and the duplicate-keyed rows above turned that write into its own re-render.
   const attachContent = useCallback((element: HTMLDivElement | null) => {
-    setContent(element ?? undefined)
+    if (element) setContent(element)
   }, [])
   useResizeObserver(
     () => [content],
@@ -540,7 +542,7 @@ function MessageTimelineView(
   // The scrollbar thumb draws in an external track, which excludes the composer's inset.
   const [thumbContainer, setThumbContainer] = useState<HTMLDivElement | undefined>(undefined)
   const attachThumb = useCallback((element: HTMLDivElement | null) => {
-    setThumbContainer(element ?? undefined)
+    if (element) setThumbContainer(element)
   }, [])
   const timelineStyle = useMemo(
     () =>

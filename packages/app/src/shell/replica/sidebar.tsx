@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { createPortal } from "react-dom"
 import { clsx } from "clsx"
-import { useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { Accessor } from "@aicraft/ui/react"
 import { Schema } from "effect"
 import { useNavigate } from "react-router"
@@ -639,6 +639,16 @@ function ProjectRow(props: {
   const [draft, setDraft] = useState("")
   const [saving, setSaving] = useState(false)
   const row = useRef<HTMLDivElement | null>(null)
+  // One identity for the row's ref. React calls a ref again with `null` whenever the callback it was given last
+  // commit is not the one it renders now, so a fresh arrow per render detached the row and re-attached it; dnd-kit's
+  // `ref` writes its reactive element on every attach, which re-rendered the row again and never settled.
+  const attachRow = useCallback(
+    (element: HTMLDivElement | null) => {
+      row.current = element
+      sortable.ref(element)
+    },
+    [sortable.ref],
+  )
   const input = useRef<HTMLInputElement | null>(null)
   const startRename = () => {
     if (renaming) return
@@ -738,10 +748,7 @@ function ProjectRow(props: {
       <Menu.Context.Trigger
         as="div"
         data-replica-control
-        ref={(element: HTMLDivElement | null) => {
-          row.current = element
-          sortable.ref(element)
-        }}
+        ref={attachRow}
         data-slot="replica-project-row"
         data-state={props.active() ? "active" : undefined}
         data-sortable-key={`project:${props.project().key}`}

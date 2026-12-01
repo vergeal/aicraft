@@ -1095,7 +1095,17 @@ export function createPluginAttachment(apis: HostApis) {
     },
     /** A screen started rendering: `Screen.current` returns it only while its session matches the route. */
     screen(value: SessionScreen) {
-      setScreen(() => value);
+      // Compare the fields, not the object: the caller builds a fresh screen every render, so an unconditional
+      // write re-rendered the tree, rebuilt this object, and ran the caller's effect again — the same loop `mount`
+      // below avoids.
+      setScreen((previous) =>
+        previous &&
+        previous.file === value.file &&
+        previous.comment === value.comment &&
+        previous.composer === value.composer
+          ? previous
+          : value,
+      );
       return () => {
         if (screen === value) setScreen(undefined);
       };

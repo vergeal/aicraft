@@ -100,6 +100,7 @@ export function useSessionForkAfter() {
     })?.project
 
     let worktree: string | undefined
+    let forked: Awaited<ReturnType<typeof serverSDK.api.session.fork>> | undefined
 
     try {
       // The checkout is created before the fork: a directory that cannot hold a worktree fails while there is still
@@ -111,7 +112,7 @@ export function useSessionForkAfter() {
         project,
       })
 
-      const forked = await serverSDK.api.session.fork(
+      forked = await serverSDK.api.session.fork(
         next
           ? {
               sessionID: input.sessionID,
@@ -140,6 +141,9 @@ export function useSessionForkAfter() {
             force: false,
           })
           .catch(() => undefined)
+
+      // The fork exists but never moved: remove it too, so a failed fork leaves no session behind in the old directory.
+      if (forked) void serverSDK.api.session.remove({ sessionID: forked.id }).catch(() => undefined)
       const message = cause instanceof Error ? cause.message : String(cause)
       showToast({
         title: language.t(worktree ? "common.requestFailed" : "prompt.toast.worktreeCreateFailed.title"),

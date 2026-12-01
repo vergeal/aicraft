@@ -284,6 +284,12 @@ const layer = () =>
         yield* hooks.trigger("shell", "create.before", invocation)
         if (before) yield* before(invocation)
 
+        // The layer creates the output directory once, but a long-lived service can outlive it (an
+        // external cleanup, a moved data directory). Recreate it per command: a missing directory
+        // makes the capture stream fail, which otherwise degrades silently to "(no output)" while
+        // the exit code still looks healthy.
+        yield* Effect.promise(() => mkdir(outputDir, { recursive: true }))
+
         const id = Shell.ID.ascending()
         const args = ShellSelect.args(invocation.shell, invocation.command)
         const file = path.join(outputDir, `${id}.out`)

@@ -15,6 +15,7 @@ import { preloadRoute, preloadRoutes } from "@/shell/routes/preload"
 import { useTabs } from "@/shell/tabs/tabs"
 import { useLayout } from "@/shell/state/layout"
 import { createSessionInbox } from "@/shell/titlebar/inbox-model"
+
 type Destination = {
   id: "inbox" | "scheduled" | "explore" | "knowledge"
   icon: IconName
@@ -56,6 +57,7 @@ const DESTINATIONS: readonly Destination[] = [
  * pages come after them, one chunk at a time, in the order the rail lists them.
  */
 const WARM_DELAY_MS = 1800
+
 const ROW =
   "flex h-8 w-full items-center gap-1.5 rounded-[var(--radius-row)] px-2 text-start text-[13px] leading-5 text-[var(--color-text-secondary)] hover:bg-[var(--color-hover)] hover:text-[var(--color-text-primary)] data-[state=pressed]:bg-[var(--color-selected)] data-[state=pressed]:text-[var(--color-text-primary)]"
 
@@ -70,13 +72,17 @@ const BADGE =
 export function useNewSessionDraft() {
   const global = useGlobal()
   const tabs = useTabs()
+
   return () => {
     const conn = global.servers.list()[0]
+
     if (!conn) return
     const key = ServerConnection.key(conn)
     const ctx = global.serverCtx(key)
+
     if (!ctx) return
     const directory = ctx.projects.last()?.worktree ?? ctx.projects.list[0]?.worktree
+
     if (!directory) return
     void tabs.openDraft({
       server: key,
@@ -92,9 +98,11 @@ export function ReplicaPrimaryNav() {
   const navigate = useNavigate()
   const inbox = createSessionInbox()
   const host = usePluginHost()
+
   const pending = inbox.entries.filter(
     (entry) => entry.status === "approval" || entry.status === "input",
   ).length
+
   const surfaces = mainSurfaceEntries(host.items(MainSurface))
 
   // Warming an already warm route is a cached promise, so the rows below can call this on every pointer entry.
@@ -104,6 +112,7 @@ export function ReplicaPrimaryNav() {
   // opens on the click rather than on the download.
   useEffect(() => {
     const timer = setTimeout(() => void preloadRoutes(DESTINATIONS.map((item) => item.path)), WARM_DELAY_MS)
+
     return () => clearTimeout(timer)
   }, [])
 
@@ -114,10 +123,13 @@ export function ReplicaPrimaryNav() {
     if (firstSurface) warm(mainSurfacePath(firstSurface.plugin, firstSurface.value.id))
   }, [firstSurface])
   const active = (id: Destination["id"]) => layout.route.type === id
+
   const pluginActive = (plugin: string, id: string) => {
     const route = layout.route
+
     return route.type === "plugin" && route.plugin === plugin && route.surface === id
   }
+
   return (
     <nav
       data-slot="replica-primary-nav"
@@ -127,6 +139,7 @@ export function ReplicaPrimaryNav() {
     >
       {DESTINATIONS.map((item) => (
         <button
+          key={item.id}
           type="button"
           data-replica-control
           data-state={active(item.id) ? "pressed" : undefined}
@@ -147,6 +160,7 @@ export function ReplicaPrimaryNav() {
       ))}
       {surfaces.map((item) => (
         <button
+          key={`${item.plugin}:${item.value.id}`}
           type="button"
           data-replica-control
           data-state={pluginActive(item.plugin, item.value.id) ? "pressed" : undefined}
@@ -176,15 +190,21 @@ export function ReplicaPrimaryFooter() {
   const servers = useServers()
   const openSettings = useSettingsDialog()
   const conn = () => servers.list[0]
+
   const healthy = () => {
     const item = conn()
+
     return !!item && global.servers.health[ServerConnection.key(item)]?.type === "healthy"
   }
+
   const status = () => {
     const item = conn()
+
     if (!item || !healthy()) return language.t("replica.account.reconnecting")
+
     return language.t("replica.account.connected")
   }
+
   return (
     <div data-slot="replica-primary-footer" className="flex shrink-0 items-center px-2 pb-2">
       <button

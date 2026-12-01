@@ -518,14 +518,14 @@ function SettingsKeybindsView(props: {
       </SettingsPageHeader>
       <div className="settings-tab-body">
         <div className="settings-shortcuts settings-section-stack">
-          {props.groups.map(group => (filtered.get(group) ?? []).length > 0 && <div className="settings-section">
+          {props.groups.map(group => (filtered.get(group) ?? []).length > 0 && <div className="settings-section" key={group}>
                   <h3 className="settings-section-title">{language.t(groupKey[group])}</h3>
                   <SettingsList>
                     {(filtered.get(group) ?? []).map(id => {
               const combos = () => props.combos(id);
               const recording = () => props.active === id;
 
-              return <div className="settings-shortcut-row flex items-center justify-between gap-4" data-recording={recording() ? "" : undefined} onClick={() => props.onCapture(id)}>
+              return <div className="settings-shortcut-row flex items-center justify-between gap-4" key={id} data-recording={recording() ? "" : undefined} onClick={() => props.onCapture(id)}>
                           <span className="settings-shortcut-name">{props.title(id)}</span>
                           <div className="settings-shortcut-keys">
                             {recording() && combos().length > 0 && <Button type="button" size="small" variant="ghost-danger" onClick={(event: React.MouseEvent) => {
@@ -542,7 +542,7 @@ function SettingsKeybindsView(props: {
                   })}>
                               {recording() ? <span className="settings-shortcut-press-keys">
                                   {language.t("settings.shortcuts.pressKeys")}
-                                </span> : combos().length > 0 ? combos().map(parts => <Keybind keys={parts} variant="outline" />) : <span className="settings-shortcut-unassigned">
+                                </span> : combos().length > 0 ? combos().map(parts => <Keybind key={parts.join("+")} keys={parts} variant="outline" />) : <span className="settings-shortcut-unassigned">
                                   {language.t("settings.shortcuts.unassigned")}
                                 </span>}
                             </button>

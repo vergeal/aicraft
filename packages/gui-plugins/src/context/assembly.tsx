@@ -7,6 +7,7 @@ import { SegmentedControl, SegmentedControlItem } from "@aicraft/ui/segmented-co
 import { createResizeObserver } from "@solid-primitives/resize-observer"
 import { Treemap } from "./treemap.js"
 import { RowKey } from "./row-key.js"
+import { LayerSplit } from "./layer-split.js"
 
 /**
  * What the assembly endpoint reports. Kept structural instead of importing the generated client types:
@@ -292,32 +293,15 @@ export default function ContextAssembly(props: { session: MountedSession }) {
               .map((message) => ({ id: message.id, type: message.type, text: liveText(message) })),
           ]
         : store.map((message) => ({ id: message.id, type: message.type, text: liveText(message) }))
-    // A live group per user message, mirroring the server's grouping so the two never disagree.
-    return messages.reduce<
-      Array<{ id: string; label: string; messages: Array<{ id: string; type: string; text: string }> }>
-    >((groups, message) => {
-      const entry = { id: message.id, type: message.type, text: message.text }
-      if (message.type === "user") {
-        groups.push({ id: message.id, label: entry.text, messages: [entry] })
-        return groups
-      }
-      const current = groups.at(-1)
-      if (!current) {
-        groups.push({ id: message.id, label: entry.text, messages: [entry] })
-        return groups
-      }
-      current.messages.push(entry)
-      return groups
-    }, [])
+    return messages
   })
 
   /**
-   * The newest live turn is the one still being built, so it is L7 — this turn's input, which at the
-   * turn's end folds into L3. Listing it under L3 as well would count its bytes twice and make a long
-   * running turn look like settled history.
+   * L3 is the cached prefix, L7 is what the next request reads for the first time. The split is per
+   * message: a turn's earlier steps were each sent once, and that is exactly what makes them cached.
    */
-  const currentTurn = createMemo(() => liveTurns().at(-1))
-  const settledTurns = createMemo(() => liveTurns().slice(0, -1))
+  const settledTurns = createMemo(() => LayerSplit.group(LayerSplit.split(liveTurns()).settled))
+  const currentTurn = createMemo(() => LayerSplit.group(LayerSplit.split(liveTurns()).latest)[0])
 
   /** A turn as one row. Named by the prompt that opened it: ten rows all reading "Turn" says nothing. */
   const turnRow = (group: { id: string; label: string; messages: Array<{ type: string; text: string }> }): Row => ({
@@ -400,9 +384,9 @@ export default function ContextAssembly(props: { session: MountedSession }) {
 
       if (layer === "L3") {
         // Newest turn first, and rows that produce no request content are left out: this is the
-        // transcript as the model reads it. The turns come from the live message store, so a new
-        // message appears as it arrives instead of at the next manual refresh. The newest turn belongs
-        // to L7 until it settles, so it is excluded here.
+        // transcript as the model reads it. Every message here has already been sent, so it is cached
+        // prefix; only the newest message belongs to L7. The turns come from the live message store, so a
+        // new message appears as it arrives instead of at the next manual refresh.
         return {
           layer,
           churn: "frozen" as const,
@@ -459,15 +443,15 @@ export default function ContextAssembly(props: { session: MountedSession }) {
         }
 
       if (layer === "L7") {
-        // This turn's input as the request sees it: the prompt that opened the turn plus everything the
-        // turn has produced since. It is not the user's text alone — the tool calls and results belong
-        // here too, because at the turn's end the whole group folds into L3.
-        const turn = currentTurn()
+        // The newest message, which the next request reads for the first time — everything else has
+        // already been sent and is cached prefix under L3. It is one message, not one turn: a turn's
+        // earlier steps were each sent once, and that is exactly what makes them cached.
+        const latest = currentTurn()
 
         return {
           layer,
           churn: "hot" as const,
-          rows: turn ? [turnRow(turn)] : [],
+          rows: latest ? [turnRow(latest)] : [],
         }
       }
 

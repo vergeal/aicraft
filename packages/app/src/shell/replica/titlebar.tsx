@@ -18,7 +18,10 @@ import { usePluginHost } from "@/runtime/plugin/host"
 import { findMainSurface } from "@/runtime/plugin/main-surface"
 import { SidebarToggle } from "@/shell/sidebar-toggle"
 import { WindowsMenuBar } from "@/shell/titlebar/windows-menu"
+import { newTabCommand } from "@/shell/titlebar/titlebar"
+import { useNewSessionDraft } from "./primary-nav"
 import { ReplicaTitlebarActions } from "./titlebar-actions"
+
 const BUTTON =
   "flex size-7 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-[var(--color-icon-secondary)] hover:bg-[var(--color-hover)] hover:text-[var(--color-icon-primary)] focus-visible:outline-none focus-visible:[box-shadow:inset_0_0_0_1px_var(--color-icon-secondary)] disabled:opacity-40 disabled:pointer-events-none"
 
@@ -40,7 +43,9 @@ export function ReplicaTitleBar(props: { sidebarOpen: boolean; width: number; em
   // surface. Leaving the page restores the app's chrome.
   const pluginTitlebar = (() => {
     const route = layout.route
+
     if (route.type !== "plugin") return
+
     return findMainSurface(pluginHost.items(MainSurface), route.plugin, route.surface)?.value.titlebar?.()
   })()
 
@@ -48,6 +53,9 @@ export function ReplicaTitleBar(props: { sidebarOpen: boolean; width: number; em
   useEffect(() => void platform.setTitlebarControls?.(pluginTitlebar?.foreground), [pluginTitlebar])
   const back = history.back
   const forward = history.forward
+  // The window menu's File > New session reads this registry, and the replica bar is the desktop's only titlebar, so
+  // the command has to be registered here; the sidebar's primary button calls the same hook.
+  const newSession = useNewSessionDraft()
   command.register(() => [
     {
       ...goBackCommand,
@@ -61,43 +69,59 @@ export function ReplicaTitleBar(props: { sidebarOpen: boolean; width: number; em
       category: language.t("command.category.view"),
       onSelect: forward,
     },
+    {
+      ...newTabCommand,
+      category: language.t("command.category.session"),
+      title: language.t("command.session.new"),
+      hidden: true,
+      onSelect: newSession,
+    },
   ])
 
   /** The open conversation's title, the only thing the topbar says about where the window is. */
   const conversation = () => {
     const route = layout.route
+
     if (route.type !== "session") return
     const session = global.serverCtx(route.server)?.data.session.get(route.sessionId)
+
     return session?.title
   }
 
   // The conversation title is edited in place, the way session rows and tab titles do it: double-click opens
   // the editor, Enter or an outside click saves, Escape restores.
   const titleElement = useRef<HTMLSpanElement | null>(null)
+
   const titleStateStore = useStoreOnce(() =>
     createStore({
       editing: false,
     }),
   )
+
   const titleState = liveStore(titleStateStore)
   const setTitleState = createSetStore(titleStateStore)
   useEffect(() => {
     const element = titleElement.current
+
     if (!element || titleState.editing) return
     element.textContent = conversation() ?? ""
   }, [titleState.editing, conversation])
+
   const beginRename = (event: React.MouseEvent<HTMLSpanElement>) => {
     event.preventDefault()
     event.stopPropagation()
+
     if (titleState.editing) return
     const current = conversation()
     const element = titleElement.current
+
     if (!element || !current) return
     element.textContent = current
     setTitleState("editing", true)
     requestAnimationFrame(() => {
       titleElement.current?.focus()
       const element = titleElement.current
+
       if (!element) return
       const range = document.createRange()
       range.selectNodeContents(element)
@@ -106,17 +130,22 @@ export function ReplicaTitleBar(props: { sidebarOpen: boolean; width: number; em
       selection?.addRange(range)
     })
   }
+
   const commitRename = async (save: boolean) => {
     if (!titleState.editing) return
     const original = conversation() ?? ""
     const next = (titleElement.current?.textContent ?? "").trim()
     setTitleState("editing", false)
+
     if (titleElement.current) titleElement.current.textContent = original
+
     if (!save || !next || next === original) return
     const route = layout.route
+
     if (route.type !== "session") return
     const ctx = global.serverCtx(route.server)
     const session = ctx?.data.session.get(route.sessionId)
+
     if (!ctx || !session) return
     await ctx.sdk.api.session
       .update({
@@ -134,11 +163,15 @@ export function ReplicaTitleBar(props: { sidebarOpen: boolean; width: number; em
       })
       .catch(() => undefined)
   }
+
   useEffect(() => {
     if (!titleState.editing) return
+
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target
+
       if (!(target instanceof Node)) return
+
       if (titleElement.current?.contains(target)) return
 
       // A pointer that lands before the editor took focus belongs to whatever is still closing, not to
@@ -146,9 +179,14 @@ export function ReplicaTitleBar(props: { sidebarOpen: boolean; width: number; em
       if (document.activeElement !== titleElement.current) return
       void commitRename(true)
     }
+
     document.addEventListener("pointerdown", onPointerDown, { capture: true })
+
     return () => document.removeEventListener("pointerdown", onPointerDown, { capture: true })
   }, [titleState.editing])
+  // SAFETY: the tint is a map of `--color-*` custom properties, which React's `CSSProperties` omits but the browser applies as declared.
+  const mainStyle = titlebarColors(pluginTitlebar) as React.CSSProperties
+
   return (
     <header data-slot="replica-titlebar" data-ui="content-topbar" data-empty={props.empty ? "" : undefined}>
       {/* The navigation column's own head. It carries the column's width and surface so the window bar and the
@@ -169,7 +207,7 @@ export function ReplicaTitleBar(props: { sidebarOpen: boolean; width: number; em
         )}
       </div>
 
-      <div data-slot="replica-titlebar-main" data-ui="titlebar-main" style={titlebarColors(pluginTitlebar) as React.CSSProperties}>
+      <div data-slot="replica-titlebar-main" data-ui="titlebar-main" style={mainStyle}>
         {/* Collapsed, the column's head is gone, so the workspace bar offers the way back in and the menu bar that
             otherwise sits beside it. Kept in its own group so the empty state can hide the rest of the bar while
             the way back to the column stays available. */}
@@ -221,11 +259,14 @@ export function ReplicaTitleBar(props: { sidebarOpen: boolean; width: number; em
             onKeyDown={(event) => {
               if (!titleState.editing) return
               event.stopPropagation()
+
               if (event.key === "Enter") {
                 event.preventDefault()
                 void commitRename(true)
+
                 return
               }
+
               if (event.key !== "Escape") return
               event.preventDefault()
               void commitRename(false)
@@ -257,6 +298,7 @@ export function ReplicaTitleBar(props: { sidebarOpen: boolean; width: number; em
 function titlebarColors(tint: MainSurfaceTitlebar | undefined) {
   if (!tint) return
   const faded = (percent: number) => `color-mix(in srgb, ${tint.foreground} ${percent}%, transparent)`
+
   return {
     "--color-main": tint.background,
     "--color-text-main": tint.foreground,

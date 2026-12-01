@@ -244,29 +244,40 @@ export const {
     // override, so an override is expressed as the locale that carries that direction.
     const layoutLocale = directionOverride === undefined ? intl : directionOverride === "rtl" ? "ar" : "en";
 
-    // The dictionary for the active locale. It starts as the dictionary already in
-    // memory so the first paint is translated, and swaps in when the locale's own
-    // module finishes loading.
-    const [dictionary, setDictionary] = useState<Dictionary>(() => dicts.get(locale) ?? base);
-    const loading = dictionary !== (dicts.get(locale) ?? base);
+    // The dictionary the UI paints with, and the locale it was loaded for. Storing the locale beside it keeps
+    // `loading` a fact about which language is on screen. Comparing the dictionary object against `dicts` by
+    // identity went stale the moment a concurrent `loadDict` replaced the map's entry with its own merge, which
+    // left `t` on the painted dictionary while `plural` and `rich` fell back to English for good.
+    const [translation, setTranslation] = useState<{ locale: Locale; dictionary: Dictionary }>(() => ({
+      locale,
+      dictionary: dicts.get(locale) ?? base
+    }));
+
+    const dictionary = translation.dictionary;
+    const loading = translation.locale !== locale;
     useEffect(() => {
+      const settle = (next: Dictionary) => setTranslation(current => current.locale === locale && current.dictionary === next ? current : {
+        locale,
+        dictionary: next
+      });
+
       const cached = dicts.get(locale);
 
       if (cached) {
-        setDictionary(cached);
+        settle(cached);
 
         return;
       }
 
       if (locale === "en") {
-        setDictionary(base);
+        settle(base);
 
         return;
       }
 
       let cancelled = false;
       void loadDict(locale).then((next) => {
-        if (!cancelled) setDictionary(next);
+        if (!cancelled) settle(next);
       });
 
       return () => {

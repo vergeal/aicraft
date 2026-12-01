@@ -20,12 +20,25 @@ import type { SettingsView } from "@/settings/surface"
 import { SettingsPageHeader } from "@/settings/page-header"
 import "@/settings/settings.css"
 import "@/shell/search-list.css"
+
 const statusLabels = {
   connected: "mcp.status.connected",
   failed: "mcp.status.failed",
   needs_auth: "mcp.status.needs_auth",
   disabled: "mcp.status.disabled",
 } as const
+
+function SectionHeading(props: { description: string }) {
+  const language = useLanguage()
+
+  return (
+    <div className="flex items-center justify-between">
+      <span className="settings-extension-heading">{props.description}</span>
+      <span className="settings-extension-note">{language.t("settings.extensions.manageConfig")}</span>
+    </div>
+  )
+}
+
 export const SettingsExtensions: Component<{
   directory?: string
   subtab?: SettingsView["subtab"]
@@ -36,6 +49,7 @@ export const SettingsExtensions: Component<{
   const serverSdk = useServerSDK()
   const data = useData()
   const dialog = useDialog()
+
   // MCP connections are per Location, so read and toggle them where the active session runs, as the TUI does. The
   // names come from the default Location so this page lists only the servers available to all projects.
   const location = () =>
@@ -44,22 +58,27 @@ export const SettingsExtensions: Component<{
           directory: props.directory,
         }
       : data.location.default()
+
   const toggleMcp = useMcpToggle(() => props.directory)
 
   // The synced lists follow mcp.status.changed, so a finished sign-in shows up without a refetch.
   useEffect(() => {
     if (serverSdk.connection.status() !== "connected") return
     void data.location.mcp.server.sync(data.location.default()).catch(() => undefined)
+
     if (props.directory) void data.location.mcp.server.sync(location()).catch(() => undefined)
   }, [])
+
   // Read during render: the query settles after mount, so a memo kept the empty answer and the tab listed no MCP
   // server at all.
   const mcps = (() => {
     const active = data.location.mcp.server.list(location())
+
     return (data.location.mcp.server.list(data.location.default()) ?? [])
       .map((server) => active?.find((item) => item.name === server.name) ?? server)
       .toSorted((a, b) => a.name.localeCompare(b.name))
   })()
+
   const toggle = (name: string) => {
     if (toggleMcp.isPending) return
     toggleMcp.mutate(name)
@@ -68,6 +87,7 @@ export const SettingsExtensions: Component<{
   // Language servers come from the same document the MCP note points at, and they are read-only here: enabling or
   // disabling one belongs to aicraft.json, so this tab reports what is configured instead of editing it.
   const connected = serverSdk.connection.status() === "connected"
+
   const languageServers = useQuery({
     queryKey: [serverSdk.scope, "settings-extensions-language-servers"],
     enabled: connected,
@@ -76,21 +96,16 @@ export const SettingsExtensions: Component<{
         location: undefined,
       }),
   })
+
   // Read during render: the config query settles after mount, so a memo kept the empty answer.
   const configuredLanguageServersState = configuredLanguageServers(
     languageServers.isPending || languageServers.isError ? [] : (languageServers.data ?? []),
   )
+
   useEffect(() => {
     return serverSdk.event.on("config.updated", () => void languageServers.refetch())
   }, [])
-  function SectionHeading(props: { description: string }) {
-    return (
-      <div className="flex items-center justify-between">
-        <span className="settings-extension-heading">{props.description}</span>
-        <span className="settings-extension-note">{language.t("settings.extensions.manageConfig")}</span>
-      </div>
-    )
-  }
+
   return (
     <>
       <SettingsPageHeader
@@ -118,15 +133,22 @@ export const SettingsExtensions: Component<{
             <div className="settings-section">
               <SectionHeading description={language.t("settings.extensions.availableAll")} />
               <SettingsList variant="catalog">
+                {mcps.length === 0 && (
+                  <p className="settings-extension-state">
+                    {language.t("project.settings.extensions.empty.mcps.title")}
+                  </p>
+                )}
                 {mcps.map((item) => {
                   const busy = () => {
                     const target = toggleMcp.isPending ? toggleMcp.variables : undefined
+
                     return (Predicate.isString(target) ? target : target?.name) === item.name
                   }
 
                   // The dot shows the status, as in the MCPs dialog; the words stay for assistive technology.
                   const label = () =>
                     item.status.status === "pending" ? undefined : language.t(statusLabels[item.status.status])
+
                   return (
                     <div className="settings-extension-row settings-mcp-row" data-status={item.status.status}>
                       <div className="settings-extension-lead">

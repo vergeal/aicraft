@@ -8,6 +8,10 @@
     {
       "name": "anti-slop-effect",
       "specifier": "./script/oxlint/anti-slop/effect/index.ts"
+    },
+    {
+      "name": "react-migration",
+      "specifier": "./script/oxlint/react-migration/index.ts"
     }
   ],
   "categories": {
@@ -84,7 +88,9 @@
         "anti-slop/no-unsafe-dictionary-type": "warn",
         "anti-slop/no-widen-then-assert": "warn",
         "anti-slop/require-readable-spacing": "warn",
-        "anti-slop/require-safety-comment-for-type-assertion": "warn"
+        "anti-slop/require-safety-comment-for-type-assertion": "warn",
+        "react-migration/no-nested-component": "warn",
+        "react-migration/no-snapshot-in-render": "warn"
       }
     },
     {
@@ -246,6 +252,7 @@
     ".pi/**",
     ".roo/**",
     ".windsurf/**",
-    "script/oxlint/anti-slop/**"
+    "script/oxlint/anti-slop/**",
+    "script/oxlint/react-migration/**"
   ]
 }

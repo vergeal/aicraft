@@ -5,21 +5,80 @@
  * store inside a memo or effect: the selector narrows the subscription to the
  * values the caller actually reads, so unrelated updates do not re-render it.
  *
- * Pass a stable selector (a module-level function or `useCallback`) when the
- * selection derives a new object; an inline selector that builds an object on
- * every call re-renders on every store change. When the derived value is
- * genuinely new each time, compare with `shallow` so only real changes
- * subscribe.
+ * The third argument compares a freshly computed selection with the previous
+ * one. It matters because a selector that builds an object or an array returns
+ * a new reference on every store write; without the comparison
+ * `useSyncExternalStore` sees a changed snapshot and renders every time. Pass
+ * `shallow` for those selectors.
  */
-import { useRef, useSyncExternalStore } from "react"
+import { useEffect, useMemo, useRef, useSyncExternalStore } from "react"
 import type { Store } from "./store"
 
-export function useStore<T, U>(store: Store<T>, selector: (state: T) => U): U {
-  return useSyncExternalStore(
-    store.subscribe,
-    () => selector(store.getState()),
-    () => selector(store.getState()),
-  )
+/**
+ * The selection handed out last time. React keeps it across renders so a
+ * selector rebuilt on every render still compares against the previous result
+ * instead of forcing a render, which is the same cache
+ * `useSyncExternalStoreWithSelector` keeps.
+ */
+type Selection<U> = { hasValue: false } | { hasValue: true; value: U }
+
+export function useStore<T, U>(
+  store: Store<T>,
+  selector: (state: T) => U,
+  isEqual: (a: U, b: U) => boolean = Object.is,
+): U {
+  const selected = useRef<Selection<U>>({ hasValue: false })
+
+  const [getSelection, getServerSelection] = useMemo(() => {
+    let hasMemo = false
+    let memoizedSnapshot: T
+    let memoizedSelection: U
+
+    const select = (nextSnapshot: T): U => {
+      if (!hasMemo) {
+        hasMemo = true
+        memoizedSnapshot = nextSnapshot
+
+        const nextSelection = selector(nextSnapshot)
+        const previous = selected.current
+
+        if (previous.hasValue && isEqual(previous.value, nextSelection)) {
+          memoizedSelection = previous.value
+
+          return previous.value
+        }
+
+        memoizedSelection = nextSelection
+
+        return nextSelection
+      }
+
+      if (Object.is(memoizedSnapshot, nextSnapshot)) return memoizedSelection
+
+      const nextSelection = selector(nextSnapshot)
+
+      if (isEqual(memoizedSelection, nextSelection)) {
+        memoizedSnapshot = nextSnapshot
+
+        return memoizedSelection
+      }
+
+      memoizedSnapshot = nextSnapshot
+      memoizedSelection = nextSelection
+
+      return nextSelection
+    }
+
+    return [() => select(store.getState()), () => select(store.getState())] as const
+  }, [store, selector, isEqual])
+
+  const value = useSyncExternalStore(store.subscribe, getSelection, getServerSelection)
+
+  useEffect(() => {
+    selected.current = { hasValue: true, value }
+  }, [selected, value])
+
+  return value
 }
 
 /** The whole state, for components that read most of it. */
@@ -36,14 +95,20 @@ export function useStoreValue<T>(store: Store<T>): T {
  */
 export function useStoreOnce<T extends object>(create: () => Store<T>): Store<T> {
   const owned = useRef<Store<T> | undefined>(undefined)
+
   if (!owned.current) owned.current = create()
+
   return owned.current
 }
 
 /** Reference equality over one level, for selectors that build a small object. */
-export function shallow<U extends object>(next: U, previous: U | undefined) {
-  if (previous === undefined) return false
-  const nextKeys = Object.keys(next)
-  if (nextKeys.length !== Object.keys(previous).length) return false
-  return nextKeys.every((key) => Object.is(next[key as keyof U], previous[key as keyof U]))
+export function shallow<U extends object>(a: U, b: U): boolean {
+  if (Object.is(a, b)) return true
+
+  const aKeys = Object.keys(a)
+
+  if (aKeys.length !== Object.keys(b).length) return false
+
+  // SAFETY: `Object.keys(a)` returns a's own enumerable keys, so each of them is a property both values carry.
+  return aKeys.every((key) => Object.is(a[key as keyof U], b[key as keyof U]))
 }

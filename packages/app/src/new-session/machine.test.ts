@@ -206,20 +206,31 @@ test("ignores results from an earlier attempt", () => {
   })
 })
 
-test("accepts a start only while the draft is idle", () => {
-  const states = [
-    replay([start(fresh)]).state,
-    replay([start(main, { figma: true })]).state,
-    replay([start(main)]).state,
-    replay([start(main), { type: "session.created", attempt: 1 }]).state,
-    replay([{ type: "dispose" }]).state,
-  ]
+test("accepts a start only while no attempt is live", () => {
+  const states = [replay([start(fresh)]).state, replay([start(main, { figma: true })]).state, replay([start(main)]).state]
 
   states.forEach((state) => {
     const result = transitionNewSessionStart(state, start(main))
     expect(result.state).toBe(state)
     expect(result.effects).toEqual([])
   })
+})
+
+test("a finished or disposed draft starts a new attempt", () => {
+  const finished = replay([start(main), { type: "session.created", attempt: 1 }]).state
+  const disposed = replay([start(main), { type: "dispose" }]).state
+
+  for (const state of [finished, disposed]) {
+    const result = transitionNewSessionStart(state, start(main))
+    expect(result.state).toMatchObject({ type: "session", attempt: 2 })
+    expect(result.effects).toEqual([{ type: "session.create", attempt: 2, sessionID, directory: "/repo" }])
+  }
+
+  // The finished attempt's late results cannot advance the new one.
+  const restarted = transitionNewSessionStart(finished, start(main)).state
+  const late = transitionNewSessionStart(restarted, { type: "session.created", attempt: 1 })
+  expect(late.state).toBe(restarted)
+  expect(late.effects).toEqual([])
 })
 
 test("disposing aborts only an active attempt and ends the machine", () => {

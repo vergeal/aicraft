@@ -29,7 +29,8 @@ export type NewSessionStartState =
       readonly mcp: McpStates
     }
   | { readonly type: "started"; readonly attempt: number }
-  | { readonly type: "disposed" }
+  // The store outlives its screen, so a later screen starts a new attempt instead of staying ended.
+  | { readonly type: "disposed"; readonly attempt: number }
 
 export type NewSessionStartEvent =
   | {
@@ -89,10 +90,11 @@ export function transitionNewSessionStart(
   state: NewSessionStartState,
   event: NewSessionStartEvent,
 ): NewSessionStartTransition {
-  if (state.type === "disposed") return unchanged(state)
-
   if (event.type === "dispose")
-    return changed({ type: "disposed" }, active(state) ? [{ type: "attempt.abort", attempt: state.attempt }] : [])
+    return changed(
+      { type: "disposed", attempt: state.attempt },
+      active(state) ? [{ type: "attempt.abort", attempt: state.attempt }] : [],
+    )
 
   if (event.type === "start") return start(state, event)
 
@@ -142,7 +144,9 @@ function start(
   state: NewSessionStartState,
   event: Extract<NewSessionStartEvent, { type: "start" }>,
 ): NewSessionStartTransition {
-  if (state.type !== "idle") return unchanged(state)
+  // Only a live attempt refuses a second start. A draft that finished one, or whose screen went away, sends again as a
+  // new attempt; the bumped attempt number keeps the finished attempt's late results out.
+  if (active(state)) return unchanged(state)
   const attempt = state.attempt + 1
 
   if (event.workspace.type === "new") {

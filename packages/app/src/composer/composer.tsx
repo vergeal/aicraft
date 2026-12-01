@@ -23,6 +23,7 @@ import type { ComposerModel } from "./model";
 import type { ComposerModelLabel } from "./model-label";
 import "./model-card.css"
 import "./overlay.css"
+
 export function Composer(props: {
   className?: string;
   model: ComposerModel;
@@ -35,27 +36,36 @@ export function Composer(props: {
   const dialog = useDialog();
   const command = useCommand();
   const language = useLanguage();
+
   const modelName = () => {
     const preview = props.model.model.preview;
+
     if (preview) return preview.model;
     const selection = props.model.model.selection;
     const model = selection.current;
+
     if (model) return model.name;
     const key = selection.key;
+
     if (key) return language.t("dialog.model.unavailable", {
       model: key.modelID
     });
+
     return language.t("dialog.model.select.title");
   };
+
   const modelLabel = () => {
     const preview = props.model.model.preview;
     const label = preview ? preview.label : props.model.model.label;
+
     if (label) return label;
+
     return {
       provider: preview ? preview.provider : props.model.model.providerName,
       model: modelName()
     };
   };
+
   return <div data-ui="composer" className="flex flex-col">
       {props.context && <div data-slot="composer-context" className="shrink-0">
           {props.context}
@@ -63,6 +73,7 @@ export function Composer(props: {
       <ComposerEditor controller={props.model} borderUnderlay={props.borderUnderlay} readOnly={props.readOnly} className={props.className} modelControlsVisible={!props.model.model.loading || !!props.model.model.preview} attachKeybind={command.keybindParts("file.attach")} attachShortcut={command.keybind("file.attach")} exitShellKeybind={[formatKeybind("esc", language.t)]} suggestionBoundary={props.suggestionBoundary} modelControl={variant => <ComposerModelControl loading={props.model.model.loading} preview={!!props.model.model.preview} paid={props.model.model.paid} title={language.t("command.model.choose")} variantTitle={language.t("ui.promptInput.chooseVariant")} keybind={command.keybindParts("model.choose")} model={props.model.model.selection} label={modelLabel()} variant={variant} onClose={props.model.restoreFocus} onUnpaidClick={() => dialog.show(() => <DialogSelectModelUnpaid model={props.model.model.selection} />)} />} />
     </div>;
 }
+
 function ComposerModelControl(props: {
   loading: boolean;
   preview: boolean;
@@ -81,15 +92,20 @@ function ComposerModelControl(props: {
   const cardHeightRef = useElementCallback<HTMLDivElement>(element => {
     const observer = new ResizeObserver((entries) => {
       const height = entries[0]?.borderBoxSize[0]?.blockSize
+
       if (height !== undefined) element.parentElement?.style.setProperty("height", `${height}px`)
     })
+
     observer.observe(element)
+
     return () => observer.disconnect()
   })
+
   // A preview paints the chip in its resting state, and the loaded names replace it in place.
   const shouldAnimate = props.loading && !props.preview
   const mobile = useMediaQuery("(max-width: 767px)");
   const language = useLanguage();
+
   const [store, setStore] = useState<{
     open: boolean;
     page: "main" | "models";
@@ -97,16 +113,20 @@ function ComposerModelControl(props: {
     open: false,
     page: "main",
   });
+
   // The card's own state: whether it is open, and which of its two pages it shows.
   const mutate = (recipe: (draft: typeof store) => void) =>
     setStore((current) => {
       const draft = { ...current }
       recipe(draft)
+
       return draft
     });
+
   const hasVariant = () => !!props.variant && props.variant.options().length > 1;
   // A model without effort options has nothing to show on a first page, so the card opens straight on the list.
   const list = () => !hasVariant() || store.page === "models";
+
   const reveal = () => {
     if (!props.paid) return props.onUnpaidClick();
     mutate((d) => {
@@ -122,12 +142,16 @@ function ComposerModelControl(props: {
     setDeferred(false);
     reveal();
   }, [deferred]);
+
   const variantLabel = () => {
     const control = props.variant;
+
     if (!control || !hasVariant()) return;
     const option = control.options().find(item => item.id === control.current());
+
     return option?.label ?? control.current();
   };
+
   const content = () => <>
       <span className="flex min-w-0 whitespace-nowrap leading-4">
         {props.label.provider && <>
@@ -141,6 +165,7 @@ function ComposerModelControl(props: {
         <Icon name="chevron-down" />
       </span>
     </>;
+
   return (!props.loading || props.preview) && <Tooltip inactive={mobile} placement="top" value={<>
             {props.title}
             <Keybind keys={props.keybind} variant="neutral" />
@@ -157,10 +182,11 @@ function ComposerModelControl(props: {
         return mutate((d) => {
           d.open = false;
         });
+
       if (props.loading) return setDeferred(true);
       reveal();
     }} placement="top-start" gutter={6} triggerAs={Button} trigger={content()} triggerProps={{
-      class: `me-1.5 min-w-0 max-w-[calc(100cqw-140px)] justify-start ![font-weight: 400] ${shouldAnimate ? "animate-in fade-in" : ""}`,
+      className: `me-1.5 min-w-0 max-w-[calc(100cqw-140px)] justify-start ![font-weight: 400] ${shouldAnimate ? "animate-in fade-in" : ""}`,
       style: {
         height: "28px"
       },

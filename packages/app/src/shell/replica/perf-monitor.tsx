@@ -37,6 +37,7 @@ const EMPTY: DiagnosticsMetrics = {
   viewport: "",
   trend: [],
 }
+
 export function PerfMonitor() {
   const language = useLanguage()
   const platform = usePlatform()
@@ -44,6 +45,7 @@ export function PerfMonitor() {
   const servers = useServers()
   const layout = useLayout()
   const navigate = useNavigate()
+
   const panelStore = useStoreOnce(() => createStore<{
     open: boolean
     busy: boolean
@@ -53,18 +55,23 @@ export function PerfMonitor() {
     busy: false,
     depth: "hot",
   }))
+
   const panel = liveStore(panelStore)
   const setPanel = createSetStore(panelStore)
+
   const metricsStore = useStoreOnce(() => createStore({
     ...EMPTY,
   }))
+
   const metrics = liveStore(metricsStore)
   const setMetrics = createSetStore(metricsStore)
+
   const captureStore = useStoreOnce(() => createStore({
     events: 0,
     dropped: 0,
     seconds: 60,
   }))
+
   const capture = liveStore(captureStore)
   const setCapture = createSetStore(captureStore)
   useEffect(() => {
@@ -78,6 +85,7 @@ export function PerfMonitor() {
       dropped: size.dropped,
       seconds: size.seconds,
     })
+
     const unsubscribe = diagnostics.subscribe((next) => {
       setMetrics({
         ...next,
@@ -96,6 +104,7 @@ export function PerfMonitor() {
       const key = server()
       const ctx = key ? global.serverCtx(key) : undefined
       const route = layout.route
+
       return {
         route,
         server: key,
@@ -103,6 +112,7 @@ export function PerfMonitor() {
         sessions: ctx?.data.session.list().length,
       }
     })
+
     // 两者都在同一个 effect 里收尾；原来把 useEffect 套在 effect 里返回，既是在 effect 调 hook，
     // 也让订阅永远没人取消。
     return () => {
@@ -110,40 +120,52 @@ export function PerfMonitor() {
       dispose()
     }
   }, [])
+
   const tone = (value: number, good: number, warn: number) =>
     value <= good
       ? "var(--v2-state-fg-success)"
       : value <= warn
         ? "var(--v2-state-fg-warning)"
         : "var(--v2-state-fg-danger)"
+
   const fpsTone = () =>
     metrics.fps >= 55
       ? "var(--v2-state-fg-success)"
       : metrics.fps >= 40
         ? "var(--v2-state-fg-warning)"
         : "var(--v2-state-fg-danger)"
+
   const server = () => {
     const route = layout.route
+
     if (route.type === "session") return route.server
     const connection = servers.visible.find((item) => servers.current(item)) ?? servers.visible[0]
+
     return connection ? ServerConnection.key(connection) : undefined
   }
+
   const routeLabel = () => {
     const route = layout.route
+
     return route.type === "session" ? `session:${route.sessionId}` : route.type
   }
+
   const diagnose = () => {
     if (panel.busy) return
     const key = server()
     const ctx = key ? global.serverCtx(key) : undefined
+
     if (!key || !ctx) {
       showToast({
         title: language.t("perf.monitor.failed"),
         description: language.t("perf.monitor.noServer"),
       })
+
       return
     }
+
     const route = layout.route
+
     const session =
       route.type === "session"
         ? ((current) =>
@@ -154,10 +176,12 @@ export function PerfMonitor() {
                 }
               : undefined)(ctx.data.session.get(route.sessionId))
         : undefined
+
     const time = new Date().toLocaleTimeString(language.intl, {
       hour: "2-digit",
       minute: "2-digit",
     })
+
     setPanel("busy", true)
     runAgentDiagnosis({
       platform,
@@ -180,6 +204,7 @@ export function PerfMonitor() {
       )
       .finally(() => setPanel("busy", false))
   }
+
   const triggerProps = {
     type: "button" as const,
     "data-replica-control": "",
@@ -190,6 +215,7 @@ export function PerfMonitor() {
       "flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-[12px] leading-4 text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--color-selected)] hover:text-[var(--color-text-main)] active:bg-[var(--color-selected)] focus-visible:outline-none",
 
   } satisfies ComponentProps<typeof Popover>["triggerProps"]
+
   return (
     <Popover
       open={panel.open}
@@ -309,6 +335,7 @@ export function PerfMonitor() {
     </Popover>
   )
 }
+
 function Row(props: { label: string; value: string; color?: string }) {
   return (
     <div className="flex items-baseline justify-between gap-3">
@@ -324,13 +351,17 @@ function Row(props: { label: string; value: string; color?: string }) {
     </div>
   )
 }
+
 function Sparkline(props: { values: number[] }) {
   const points = () => {
     const values = props.values
+
     if (values.length < 2) return ""
     const max = Math.max(60, ...values)
+
     return values.map((value, index) => `${(index / (values.length - 1)) * 100},${28 - (value / max) * 26}`).join(" ")
   }
+
   return (
     <svg
       viewBox="0 0 100 28"
@@ -344,7 +375,7 @@ function Sparkline(props: { values: number[] }) {
         stroke="currentColor"
         strokeWidth="1.2"
         strokeLinejoin="round"
-        vector-effect="non-scaling-stroke"
+        vectorEffect="non-scaling-stroke"
       />
     </svg>
   )

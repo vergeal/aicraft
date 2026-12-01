@@ -11,6 +11,7 @@ import { useLanguage } from "@/runtime/i18n/language"
 import { useData } from "@/runtime/server/current"
 import type { SessionModel } from "../model"
 import "./session-status.css"
+
 type Summary = {
   turns: number
   steps: number
@@ -34,6 +35,7 @@ type Split = {
 export function SessionComposerStatus(props: { session: SessionModel }) {
   const data = useData()
   const language = useLanguage()
+
   // 数字格式跟语言绑定，语言切换后必须重建。
   const number = useMemo(
     () =>
@@ -42,6 +44,7 @@ export function SessionComposerStatus(props: { session: SessionModel }) {
       }),
     [language],
   )
+
   const compact = useMemo(
     () =>
       new Intl.NumberFormat(language.intl, {
@@ -50,11 +53,15 @@ export function SessionComposerStatus(props: { session: SessionModel }) {
       }),
     [language],
   )
+
   const messages = () => props.session.history.messages
+
   // 统计与用量随会话事件更新；冻结首渲染会永远显示旧值（通常还是空的）。
   const summary = ((): Summary | undefined => {
     const stats = props.session.data.info?.stats
+
     if (!stats || (stats.turns === 0 && stats.steps === 0)) return
+
     return {
       turns: stats.turns,
       steps: stats.steps,
@@ -63,12 +70,16 @@ export function SessionComposerStatus(props: { session: SessionModel }) {
       rate: stats.modelTime > 0 ? (stats.outputTokens / stats.modelTime) * 1000 : undefined,
     }
   })()
+
   const usage = (() => {
     const tokens = props.session.data.info?.tokens
+
     if (!tokens) return
     const total = TokenUsage.total(tokens)
+
     if (total <= 0) return
     const prompt = tokens.input + tokens.cache.read + tokens.cache.write
+
     return {
       total,
       input: tokens.input,
@@ -78,10 +89,13 @@ export function SessionComposerStatus(props: { session: SessionModel }) {
       cacheHit: prompt > 0 ? Math.round((tokens.cache.read / prompt) * 100) : 0,
     }
   })()
+
   const context = (() => {
     const info = props.session.data.info
     const stats = info?.stats
+
     if (!info || !stats || stats.contextTokens === 0) return
+
     const model = info.model
       ? data.location.model
           .list(info.location)
@@ -90,12 +104,15 @@ export function SessionComposerStatus(props: { session: SessionModel }) {
               item.providerID === info.model!.providerID && item.id === info.model!.id && item.status !== "deprecated",
           )
       : undefined
+
     const limit = model?.limit.context
+
     if (!limit) return
     // The window is a budget, not just the used share: the prompt takes what it takes, the reply keeps room for
     // the model's output, and everything left is the buffer the request stays under.
     const prompt = Math.min(stats.contextTokens, limit)
     const output = Math.min(model?.limit.output ?? 0, limit - prompt)
+
     return {
       limit,
       percent: Math.round((stats.contextTokens / limit) * 100),
@@ -104,24 +121,29 @@ export function SessionComposerStatus(props: { session: SessionModel }) {
       safety: limit - prompt - output,
     }
   })()
+
   const formatDuration = (milliseconds: number) => {
     const seconds = Math.round(milliseconds / 100) / 10
+
     if (seconds < 60)
       return language.t("session.status.duration.seconds", {
         seconds: String(seconds),
       })
     const whole = Math.round(milliseconds / 1000)
     const minutes = Math.floor(whole / 60)
+
     if (minutes < 60)
       return language.t("session.status.duration.minutes", {
         minutes: String(minutes),
         seconds: String(whole % 60),
       })
+
     return language.t("session.status.duration.hours", {
       hours: String(Math.floor(minutes / 60)),
       minutes: String(minutes % 60),
     })
   }
+
   return (
     <div
       data-component="session-composer-status"
@@ -256,6 +278,7 @@ function ContextBreakdown(props: {
   messages: () => SessionMessageInfo[]
 }) {
   const language = useLanguage()
+
   const number = useMemo(
     () =>
       new Intl.NumberFormat(language.intl, {
@@ -263,15 +286,18 @@ function ContextBreakdown(props: {
       }),
     [language],
   )
+
   // 卡片体只在弹层打开时挂载，但前提也来自当前用量与提示词；用当前值求值，别冻结首帧的估算。
   const parts = (() => {
     const list = props.messages()
     const last = lastAssistantWithUsage(list)
+
     const weight: Split = {
       system: 0,
       history: 0,
       toolResults: 0,
     }
+
     if (last) {
       const split = splitPrompt(list, last)
       const tokens = composition(split, props.prompt)
@@ -279,6 +305,7 @@ function ContextBreakdown(props: {
       weight.history = tokens.history
       weight.toolResults = tokens.toolResults
     }
+
     const entries = [
       {
         key: "system" as const,
@@ -301,13 +328,16 @@ function ContextBreakdown(props: {
         tokens: props.safety,
       },
     ]
+
     const percents = percentages(entries, props.limit)
+
     return entries.map((part, index) => ({
       ...part,
       share: (part.tokens / props.limit) * 100,
       percent: percents[index],
     }))
   })()
+
   return (
     <div data-slot="session-status-card-body" aria-label={language.t("session.status.context.windowLabel")}>
       <div data-slot="session-status-budget">
@@ -342,6 +372,7 @@ function ContextBreakdown(props: {
     </div>
   )
 }
+
 const contextPartLabels = {
   system: "session.status.context.system",
   history: "session.status.context.history",
@@ -361,7 +392,7 @@ function StatusButton(props: { icon: ReactNode; openLabel: string; label: ReactN
       triggerProps={{
         type: "button",
         "aria-label": props.openLabel,
-        class:
+        className:
           "pointer-events-auto flex h-6 min-w-0 items-center gap-1.5 rounded-full px-1.5 tabular-nums text-[12px] leading-[18px] text-v2-text-text-faint transition-colors hover:bg-v2-overlay-simple-overlay-hover hover:text-v2-text-text-muted focus-visible:bg-v2-overlay-simple-overlay-hover focus-visible:text-v2-text-text-base focus-visible:outline-none data-[expanded]:bg-v2-overlay-simple-overlay-hover data-[expanded]:text-v2-text-text-base",
       }}
       trigger={
@@ -375,6 +406,7 @@ function StatusButton(props: { icon: ReactNode; openLabel: string; label: ReactN
     </Popover>
   )
 }
+
 function Head(props: { title: string; value: ReactNode }) {
   return (
     <div data-slot="session-status-head">
@@ -383,6 +415,7 @@ function Head(props: { title: string; value: ReactNode }) {
     </div>
   )
 }
+
 function Row(props: { label: string; value: ReactNode }) {
   return (
     <div data-slot="session-status-row">
@@ -399,11 +432,13 @@ function Row(props: { label: string; value: ReactNode }) {
 function splitPrompt(list: ReadonlyArray<SessionMessageInfo>, last: SessionMessageInfo): Split {
   const index = list.findIndex((message) => message.id === last.id)
   const upTo = index === -1 ? list : list.slice(0, index + 1)
+
   const weight: Split = {
     system: 0,
     history: 0,
     toolResults: 0,
   }
+
   for (const message of upTo) {
     if (message.type === "system") weight.system += message.text.length
     else if (message.type === "user" || message.type === "skill") weight.history += message.text.length
@@ -419,15 +454,19 @@ function splitPrompt(list: ReadonlyArray<SessionMessageInfo>, last: SessionMessa
   // The loaded transcript page often starts after the system messages, so their text is missing here. Every
   // assistant step echoes the system prompt it sent, and that size is what the window actually holds.
   const sent = systemChars(last)
+
   if (sent > 0) weight.system = sent
+
   return weight
 }
 
 /** The system prompt size the provider saw on this step, from the sources the step echoed. */
 function systemChars(message: SessionMessageInfo) {
   const sources = Option.getOrUndefined(decodeContextSources(message.metadata?.context))
+
   return sources?.reduce((sum, source) => sum + source.chars, 0) ?? 0
 }
+
 const decodeContextSources = Schema.decodeUnknownOption(
   Schema.Array(
     Schema.Struct({
@@ -439,6 +478,7 @@ const decodeContextSources = Schema.decodeUnknownOption(
 /** Split the measured prompt by each part's character share; the last part takes the rounding remainder. */
 function composition(weight: Split, prompt: number) {
   const total = weight.system + weight.history + weight.toolResults
+
   if (total <= 0)
     return {
       system: prompt,
@@ -447,6 +487,7 @@ function composition(weight: Split, prompt: number) {
     }
   const system = Math.round((weight.system / total) * prompt)
   const history = Math.round((weight.history / total) * prompt)
+
   return {
     system,
     history,
@@ -463,6 +504,8 @@ function percentages(
 ) {
   const values = parts.map((part) => Math.round((part.tokens / total) * 100))
   const drift = 100 - values.reduce((sum, value) => sum + value, 0)
+
   if (drift !== 0) values[values.indexOf(Math.max(...values))] += drift
+
   return values
 }

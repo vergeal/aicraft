@@ -599,6 +599,18 @@ function ExplorePage() {
   // A row's page is only missing after the catalog that could provide it has finished loading.
   const detailLoading = catalogLoading
 
+  // A detail page replaces the market, tabs included, so it carries its own way back to the shelf.
+  const backTo = (target: ExploreSection) => (
+    <Button
+      size="small"
+      variant="ghost-muted"
+      icon="outline-arrow-left"
+      onClick={() => navigate(`/explore/${target}`)}
+    >
+      {language.t(target === "plugins" ? "explore.plugins.back" : "explore.skills.back")}
+    </Button>
+  )
+
   const detailPage = () => {
     const item = detail
 
@@ -621,7 +633,11 @@ function ExplorePage() {
       case "plugin":
         return (
           <ModulePage label={pluginLabel(item.plugin)}>
-            <ModuleHeader title={pluginLabel(item.plugin)} description={item.plugin.display?.description} />
+            <ModuleHeader
+              title={pluginLabel(item.plugin)}
+              description={item.plugin.display?.description}
+              actions={backTo("plugins")}
+            />
             <InstalledPluginDetail
               plugin={item.plugin}
               skills={installed.skills}
@@ -634,7 +650,11 @@ function ExplorePage() {
       case "catalog-plugin":
         return (
           <ModulePage label={item.entry.name}>
-            <ModuleHeader title={item.entry.name} description={item.entry.description} />
+            <ModuleHeader
+              title={item.entry.name}
+              description={item.entry.description}
+              actions={backTo("plugins")}
+            />
             <CatalogPluginDetail entry={item.entry} onInstall={() => installCatalogPlugin(item.entry)} />
           </ModulePage>
         )
@@ -644,7 +664,12 @@ function ExplorePage() {
             <ModuleHeader
               title={item.skill.name}
               description={item.skill.description}
-              actions={<SkillReferenceButton skill={item.skill} />}
+              actions={
+                <>
+                  {backTo("skills")}
+                  <SkillReferenceButton skill={item.skill} />
+                </>
+              }
             />
             <InstalledSkillDetail skill={item.skill} />
           </ModulePage>
@@ -652,7 +677,11 @@ function ExplorePage() {
       case "catalog-skill":
         return (
           <ModulePage label={item.entry.title}>
-            <ModuleHeader title={item.entry.title} description={item.entry.description} />
+            <ModuleHeader
+              title={item.entry.title}
+              description={item.entry.description}
+              actions={backTo("skills")}
+            />
             <CatalogSkillDetail entry={item.entry} />
           </ModulePage>
         )

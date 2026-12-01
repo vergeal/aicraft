@@ -10,17 +10,29 @@ import { timelinePresets, type TimelineCategory } from "@aicraft/session-ui/time
 import { usePersisted } from "@/runtime/persistence/storage";
 import { Persistence } from "@/runtime/persistence/schema";
 import { ScopedKey, type ServerScope } from "@/runtime/server/scope";
+
 export type Settings = typeof settingsSchema.Type;
+
 export type WorkspaceDefaultDestination = Settings["workspaces"]["defaultDestination"];
+
 export type FollowUpBehavior = Settings["general"]["followUpBehavior"];
+
 export type TranscriptViewMode = Settings["general"]["transcriptView"];
+
 export type CollapseTiming = Settings["general"]["collapseTiming"];
+
 export type FoldedReplies = Settings["general"]["foldedReplies"];
+
 export type BackgroundActivity = Settings["general"]["backgroundActivity"];
+
 export type TimelineWidth = Settings["general"]["timelineWidth"];
+
 export type TabLayout = Settings["appearance"]["tabLayout"];
+
 export type ReduceMotion = Settings["appearance"]["reduceMotion"];
+
 export type NotificationSettings = Settings["notifications"];
+
 export type SoundSettings = Settings["sounds"];
 
 // Names a project for per-project settings: project IDs are only unique within one server.
@@ -48,31 +60,41 @@ const genericFamilies = new Set(["serif", "sans-serif", "monospace", "cursive", 
 export function normalizeFontFamily(value: string) {
   return value.split(",").map(name => name.replace(/["'\\<>\u0000-\u001f\u007f]/gu, "").replace(/\s+/gu, " ").trim()).filter(name => name !== "").map(name => genericFamilies.has(name.toLowerCase()) ? name : `"${name}"`).join(", ");
 }
+
 function stack(font: string | undefined, base: string) {
   const list = normalizeFontFamily(font ?? "");
 
   // `system-ui` was the picker's "System" sentinel: an empty override, not a requested face.
   if (list === "" || list === "system-ui") return base;
+
   return `${list}, ${base}`;
 }
+
 export function monoFontFamily(font: string | undefined) {
   return stack(font, codeFamily);
 }
+
 export function sansFontFamily(font: string | undefined) {
   return stack(font, uiFamily);
 }
+
 export function terminalFontFamily(font: string | undefined) {
   return stack(font, terminalFamily);
 }
+
 const placementSchema = Schema.Literals(["separate", "grouped", "hidden"]);
+
 const detailsSchema = Schema.Literals(["collapsed", "expanded"]);
+
 const activitySchema = Persistence.struct({
   placement: placementSchema,
   details: detailsSchema
 });
+
 const placementOnlySchema = Persistence.struct({
   placement: placementSchema
 });
+
 const generalSchema = Persistence.struct({
   // Retired preferences without readers; kept so stored values still decode and round-trip.
   autoSave: Persistence.optional(Schema.Boolean),
@@ -110,6 +132,7 @@ const generalSchema = Persistence.struct({
   collapseTiming: Schema.Literals(["completion", "next-input"]),
   foldedReplies: Schema.Literals(["all", "final"])
 });
+
 const appearanceSchema = Persistence.struct({
   fontSize: Schema.Number,
   mono: Schema.String,
@@ -123,21 +146,25 @@ const appearanceSchema = Persistence.struct({
   // "always" and "never" replaced the old "on" and "off", which `settingsPersistence` still reads.
   reduceMotion: Schema.Literals(["system", "always", "never"])
 });
+
 const permissionsSchema = Persistence.struct({
   // The default for every project.
   autoApprove: Schema.Boolean,
   // Projects that override the default, keyed by server scope and project ID. Absent projects use the default.
   autoApproveProjects: Persistence.record(Schema.Boolean.pipe(Schema.catchDecoding(() => Effect.succeed(Option.none()))))
 });
+
 const workspacesSchema = Persistence.struct({
   defaultDestination: Schema.Literals(["local", "new"])
 });
+
 const notificationsSchema = Persistence.struct({
   agent: Schema.Boolean,
   permissions: Schema.Boolean,
   questions: Schema.Boolean,
   errors: Schema.Boolean
 });
+
 const soundsSchema = Persistence.struct({
   agentEnabled: Schema.Boolean,
   agent: Schema.String,
@@ -148,6 +175,7 @@ const soundsSchema = Persistence.struct({
   errorsEnabled: Schema.Boolean,
   errors: Schema.String
 });
+
 export const settingsSchema = Persistence.struct({
   general: generalSchema,
   // Owned by the details plugin, which copies it out once; kept so settings rewrites cannot drop it first.
@@ -162,6 +190,7 @@ export const settingsSchema = Persistence.struct({
   notifications: notificationsSchema,
   sounds: soundsSchema
 });
+
 function storedTimelineCategory(category: TimelineCategory) {
   return Persistence.optional(Schema.Union([Persistence.legacy({
     placement: Persistence.optional(placementSchema),
@@ -169,6 +198,7 @@ function storedTimelineCategory(category: TimelineCategory) {
   }), Schema.Literals(["expanded", "collapsed", "hidden", "visible"])]).pipe(Schema.decode({
     decode: SchemaGetter.transform(value => {
       if (!Predicate.isString(value)) return value;
+
       return {
         placement: value === "hidden" ? "hidden" : category === "subagents" ? "separate" : category === "tools" ? "grouped" : value === "expanded" ? "separate" : value === "collapsed" ? "grouped" : undefined,
         details: value === "expanded" ? "expanded" : "collapsed"
@@ -177,9 +207,11 @@ function storedTimelineCategory(category: TimelineCategory) {
     encode: SchemaGetter.passthrough()
   })));
 }
+
 function legacyTimelineActivity(value: boolean | "hidden" | "compact" | "full" | null | undefined) {
   if (value === undefined || value === null) return;
   const expanded = value === true || value === "full";
+
   return {
     placement: value === "hidden" ? "hidden" : expanded ? "separate" : "grouped",
     details: expanded ? "expanded" : "collapsed"
@@ -190,9 +222,12 @@ function legacyTimelineActivity(value: boolean | "hidden" | "compact" | "full" |
 // oxlint-disable-next-line anti-slop/no-unknown-parameters -- a migration reads any persisted value; unrecognized ones pass through untouched
 function legacyReduceMotion(value: unknown) {
   if (value === "on") return "always";
+
   if (value === "off") return "never";
+
   return value;
 }
+
 export const settingsPersistence = Persistence.migrate(settingsSchema, Persistence.legacy({
   general: Persistence.optional(Persistence.legacy({
     // Keep invalid explicit values distinct from absent values so legacy preferences cannot replace them.
@@ -213,17 +248,21 @@ export const settingsPersistence = Persistence.migrate(settingsSchema, Persisten
   decode: SchemaGetter.transform(value => {
     const general = value.general;
     const appearance = value.appearance;
+
     const mapped = Predicate.isObject(appearance) ? {
       ...appearance,
       // Inter shipped as the UI face until it was removed from the bundle; an empty value selects the default.
       sans: appearance.sans === "Inter" ? "" : appearance.sans,
       reduceMotion: legacyReduceMotion(appearance.reduceMotion)
     } : appearance;
+
     const base = {
       ...value,
       appearance: mapped
     };
+
     if (!general || general.timelineDetail !== undefined) return base;
+
     return {
       ...base,
       general: {
@@ -238,6 +277,7 @@ export const settingsPersistence = Persistence.migrate(settingsSchema, Persisten
   }),
   encode: SchemaGetter.transform(value => value)
 })));
+
 export const defaultSettings: Settings = {
   general: {
     // The settings page no longer offers timeline detail presets; the timeline ships text only.
@@ -290,6 +330,7 @@ export const defaultSettings: Settings = {
     errors: "nope-03"
   }
 };
+
 // A setting is read through a subscription: the store is external, and a memo would freeze the value
 // this render saw, so a change made anywhere else would never reach a component.
 function settingReader(store: Store<Settings>) {
@@ -300,6 +341,7 @@ function settingReader(store: Store<Settings>) {
 function isDesktopRuntime() {
   return typeof window !== "undefined" && "electron" in window;
 }
+
 export const {
   use: useSettings,
   provider: SettingsProvider
@@ -310,14 +352,17 @@ export const {
     const [store, , , ready] = usePersisted({
       key: "settings.v3"
     }, settingsPersistence, defaultSettings);
+
     const withDefault = settingReader(store);
     const showCustomAgents = withDefault((state) => state.general?.showCustomAgents, defaultSettings.general.showCustomAgents);
     const fontSize = withDefault((state) => state.appearance?.fontSize, defaultSettings.appearance.fontSize);
+    const monoFont = withDefault((state) => state.appearance?.mono, defaultSettings.appearance.mono);
+    const sansFont = withDefault((state) => state.appearance?.sans, defaultSettings.appearance.sans);
     useEffect(() => {
       if (typeof document === "undefined") return;
       const root = document.documentElement;
-      root.style.setProperty("--font-family-mono", monoFontFamily(store.appearance?.mono));
-      root.style.setProperty("--font-family-sans", sansFontFamily(store.appearance?.sans));
+      root.style.setProperty("--font-family-mono", monoFontFamily(monoFont));
+      root.style.setProperty("--font-family-sans", sansFontFamily(sansFont));
       // UI chrome keeps the design scale (14px) so menus, lists and controls stay stable;
       // only the conversation body follows the reader's size setting.
       const px = (value: number) => `${Math.round(value * fontSize / 14 * 100) / 100}px`;
@@ -326,9 +371,9 @@ export const {
       root.style.setProperty("--font-size-large", "18px");
       root.style.setProperty("--font-size-x-large", "20px");
       root.style.setProperty("--content-font-size", px(14));
-    }, []);
+    }, [monoFont, sansFont, fontSize]);
     const newIcons = withDefault((state) => state.general?.newIcons, defaultSettings.general.newIcons);
-    useEffect(() => setNewIcons(newIcons), []);
+    useEffect(() => setNewIcons(newIcons), [newIcons]);
     const reduceMotion = withDefault((state) => state.appearance?.reduceMotion, defaultSettings.appearance.reduceMotion);
     const systemReducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
 
@@ -337,18 +382,19 @@ export const {
       if (typeof document === "undefined") return;
       const reduce = reduceMotion === "system" ? systemReducedMotion : reduceMotion === "always";
       document.documentElement.dataset.motion = reduce ? "reduce" : "full";
-    }, []);
+    }, [reduceMotion, systemReducedMotion]);
     const timelineWidth = withDefault((state) => state.general?.timelineWidth, defaultSettings.general.timelineWidth);
 
     // The session column's width token keys off this attribute, so every surface sharing it follows the setting.
     useEffect(() => {
       if (typeof document === "undefined") return;
       document.documentElement.dataset.timelineWidth = timelineWidth;
-    }, []);
+    }, [timelineWidth]);
     const autoApproveDefault = withDefault((state) => state.permissions?.autoApprove, defaultSettings.permissions.autoApprove);
 
     // A project's explicit choice, or undefined when it uses the default.
     const autoApproveOverride = (project: ScopedKey | undefined) => project ? store.permissions?.autoApproveProjects?.[project] : undefined;
+
     return {
       ready,
       get current() {
@@ -494,6 +540,7 @@ export const {
           const projects = {
             ...store.permissions?.autoApproveProjects
           };
+
           if (value === undefined) delete projects[project];else projects[project] = value;
           mutate(store, d => {
             d.permissions.autoApproveProjects = projects;
@@ -505,6 +552,7 @@ export const {
         autoApprovesOnServer(scope: ServerScope) {
           if (autoApproveDefault) return true;
           const prefix = ScopedKey.prefix(scope);
+
           return Object.entries(store.permissions?.autoApproveProjects ?? {}).some(([key, value]) => value && key.startsWith(prefix));
         }
       },

@@ -34,12 +34,16 @@ import "./spotlight.css"
 
 /** Per-group caps: Spotlight answers a query, it does not page through a whole history. */
 const SESSION_LIMIT = 8;
+
 const MESSAGE_LIMIT = 8;
+
 const KNOWLEDGE_LIMIT = 6;
+
 const FILE_LIMIT = 8;
 
 /** Every plugin provider answers with at most this many results, so one source cannot push the rest out of view. */
 const PLUGIN_LIMIT = 6;
+
 type SessionTarget = {
   server: ServerConnection.Key;
   sessionID: string;
@@ -47,6 +51,7 @@ type SessionTarget = {
   project?: CommandPaletteEntry["project"];
   archived: boolean;
 };
+
 type SpotlightItem = {
   id: string;
   category: string;
@@ -103,11 +108,13 @@ export function Spotlight() {
   const attachment = usePluginAttachment();
   const queryClient = useQueryClient();
   const openFile = createCommandPaletteFileOpener();
+
   const storeRef = useStoreOnce(() =>
     createStore({
       query: "",
     }),
   );
+
   // Subscribed, not read: the search box renders `store.query`, and `liveStore` hands back the value without
   // subscribing, so typing updated the store and repainted nothing.
   const store = useStoreValue(storeRef);
@@ -115,16 +122,20 @@ export function Spotlight() {
 
   // A tag tells same-named results apart only when there is more than one server to tell apart.
   const tagOf = (conn: ServerConnection.Any) => registry.visible.length < 2 ? undefined : registry.tag(conn);
+
   const targets = registry.visible.flatMap(conn => {
     const key = ServerConnection.key(conn);
     const ctx = global.serverCtx(key);
+
     if (!ctx || isServerFailed(global.servers.health[key])) return [];
+
     return [{
       key,
       ctx,
       tag: tagOf(conn)
     }];
   });
+
   const sessions = targets.flatMap(({
     key,
     ctx
@@ -155,14 +166,18 @@ export function Spotlight() {
       recentCategory: () => language.t("spotlight.group.sessions")
     })
   })));
+
   // Files open in the side panel of the session on screen, so the group exists only while one is routed.
   // Read every render: `attachment.current` is a live value, and a frozen copy pinned the very first render.
   const fileTarget = (() => {
     const session = attachment.current;
+
     if (!session) return;
     const key = ServerConnection.Key.make(session.server.id);
     const ctx = global.serverCtx(key);
+
     if (!ctx) return;
+
     return {
       key,
       ctx,
@@ -256,15 +271,19 @@ export function Spotlight() {
       .catch((): SpotlightItem[] => []))).then(groups => groups.flat()),
     }] : []),
   ]);
+
   const messages = targets.flatMap(({ key }) => remote[`messages:${key}`] ?? []);
   const knowledge = targets.flatMap(({ key }) => remote[`knowledge:${key}`] ?? []);
   const fileItems = fileTarget ? (remote[`files:${fileTarget.key}:${fileTarget.directory}`] ?? []) : [];
   const pluginSearch = remote.plugins ?? [];
+
   // Every group below is derived during render: the live stores they read (inbox, schedules, projects, the tab
   // session index) change after the first render, and an empty-dependency memo froze the first render's empty lists.
   const libraryItems = (() => {
     const text = query;
+
     if (!text) return [];
+
     return libraries.libraries().filter(library => matches([library.name, library.summary, library.description], text)).map((library): SpotlightItem => ({
       id: `library:${library.id}`,
       type: "library",
@@ -274,9 +293,12 @@ export function Spotlight() {
       libraryID: library.id
     }));
   })();
+
   const inboxItems = (() => {
     const text = query;
+
     if (!text) return [];
+
     return inbox.items.filter((item) => matches([item.title, item.summary, item.source.name], text)).map((item): SpotlightItem => ({
       id: `inbox:${item.key}`,
       type: "inbox",
@@ -286,9 +308,12 @@ export function Spotlight() {
       key: item.key
     }));
   })();
+
   const scheduleItems = (() => {
     const text = query;
+
     if (!text) return [];
+
     return scheduled.tasks.filter(task => matches([taskName(task, language), promptOf(task)], text)).map((task): SpotlightItem => ({
       id: `schedule:${task.id}`,
       type: "schedule",
@@ -298,15 +323,19 @@ export function Spotlight() {
       taskID: task.id
     }));
   })();
+
   const projectItems = (() => {
     const text = query;
+
     if (!text) return [];
+
     return targets.flatMap(({
       key,
       ctx,
       tag
     }) => ctx.projects.list.flatMap((project): SpotlightItem[] => {
       if (!matches([project.name, project.worktree], text)) return [];
+
       return [{
         id: `project:${key}:${project.worktree}`,
         type: "project",
@@ -319,20 +348,27 @@ export function Spotlight() {
       }];
     }));
   })();
+
   // Derived every render: the session loaders' own indexes fill in as sessions load, so a memo would keep the
   // first keystroke's (empty) list.
   const items = (() => {
     const text = query;
+
     if (!text) return [];
+
     const sessionItems = sessions.flatMap(({
       loader,
       archived
     }) => loader.items(text).flatMap(entry => toSessionItem(entry, archived, language))).slice(0, SESSION_LIMIT);
+
     return [...sessionItems, ...messages.flat().slice(0, MESSAGE_LIMIT), ...fileItems.slice(0, FILE_LIMIT), ...knowledge.flat().slice(0, KNOWLEDGE_LIMIT), ...libraryItems, ...inboxItems, ...scheduleItems, ...projectItems, ...pluginSearch];
   })();
+
   const openSession = (target: SessionTarget) => {
     const ctx = global.serverCtx(target.server);
+
     if (!ctx) return;
+
     const open = () => {
       ctx.projects.touch(target.project?.worktree ?? target.directory);
       void startTransition(() => tabs.select(tabs.addSessionTab({
@@ -340,6 +376,7 @@ export function Spotlight() {
         sessionId: target.sessionID
       })));
     };
+
     if (!target.archived) return open();
 
     // An archived Session rejoins the sidebar once it is active again.
@@ -356,8 +393,10 @@ export function Spotlight() {
       description: errorMessage(cause, language.t("common.requestFailed"))
     }));
   };
+
   const open = (item: SpotlightItem) => {
     dialog.close();
+
     switch (item.type) {
       case "session":
       case "message":
@@ -367,12 +406,15 @@ export function Spotlight() {
       case "knowledge":
       case "library":
         layout.destination.knowledge.setLibrary(item.libraryID);
+
         return navigate("/knowledge");
       case "inbox":
         layout.destination.inbox.setSelected(item.key);
+
         return navigate("/inbox");
       case "schedule":
         layout.destination.scheduled.setSelected(item.taskID);
+
         return navigate("/scheduled");
       case "project":
         global.serverCtx(item.server)?.projects.touch(item.directory);
@@ -380,6 +422,7 @@ export function Spotlight() {
           server: item.server,
           directory: item.directory
         });
+
         return navigate("/");
       case "plugin":
         // A provider's own result cannot break the dialog: report it like any other contribution failure.
@@ -388,12 +431,15 @@ export function Spotlight() {
         } catch (cause) {
           console.error("[plugin] search result", cause);
         }
+
         return;
     }
   };
+
   const empty = () => false ? <SpotlightState icon={<Loader className="size-4" />} text={language.t("common.loading")} /> : <SpotlightState icon={<Icon name="magnifying-glass" className="size-4" />} text={language.t("spotlight.empty", {
     query: query
   })} />;
+
   return <Dialog className="spotlight" size="normal" fit>
       <div className="sr-only">
         <DialogTitle>{language.t("spotlight.search.placeholder")}</DialogTitle>
@@ -411,11 +457,13 @@ export function Spotlight() {
       </DialogBody>
     </Dialog>;
 }
+
 function SpotlightRow(props: {
   row: SearchListRow;
   item: SpotlightItem;
 }) {
   const file = props.item.type === "file" ? props.item : undefined
+
   return <button type="button" className="spotlight-row" {...props.row}>
       {file && <>
               <FileIcon node={{
@@ -431,9 +479,14 @@ function SpotlightRow(props: {
                 </span>
               </span>
             </>}
+      {!file && <span className="spotlight-row-text">
+          <span className="spotlight-row-title">{props.item.title}</span>
+          {props.item.snippet && <span className="spotlight-row-snippet">{props.item.snippet}</span>}
+        </span>}
       {props.item.meta && <span className="spotlight-row-meta">{props.item.meta}</span>}
     </button>;
 }
+
 function SpotlightState(props: {
   icon: ReactNode;
   text: string;
@@ -445,8 +498,10 @@ function SpotlightState(props: {
       <span>{props.text}</span>
     </div>;
 }
+
 function toSessionItem(entry: CommandPaletteEntry, archived: boolean, language: ReturnType<typeof useLanguage>): SpotlightItem[] {
   if (!entry.server || !entry.sessionID || !entry.directory) return [];
+
   return [{
     id: entry.id,
     type: "session",
@@ -461,13 +516,17 @@ function toSessionItem(entry: CommandPaletteEntry, archived: boolean, language: 
     archived
   }];
 }
+
 function matches(values: Array<string | undefined>, query: string) {
   const needle = query.toLocaleLowerCase();
+
   return values.some(value => value?.toLocaleLowerCase().includes(needle));
 }
+
 function promptOf(task: ScheduleInfo) {
   return task.action.type === "prompt" ? task.action.prompt : "";
 }
+
 /**
  * The remote groups of one keystroke: every source in `sources` is asked in parallel, and each answer goes under
  * its own key.
@@ -490,11 +549,15 @@ function useRemoteQueries<T>(query: string, sources: readonly { key: string; loa
     void (async () => {
       // Typed searches wait for a pause before asking the server again.
       await pause(current.signal)
+
       if (cancelled || current.signal.aborted) return
+
       if (!query) {
         setResults({})
+
         return
       }
+
       const next = await Promise.all(
         sourcesRef.current.map((source) =>
           source
@@ -503,16 +566,20 @@ function useRemoteQueries<T>(query: string, sources: readonly { key: string; loa
             .then((items) => [source.key, items] as const),
         ),
       )
+
       if (cancelled || current.signal.aborted) return
       setResults(Object.fromEntries(next))
     })()
+
     return () => {
       cancelled = true
       current.abort()
     }
   }, [query, sourceKey])
+
   return results
 }
+
 function pause(signal: AbortSignal) {
   return new Promise<void>(resolve => {
     const timer = setTimeout(resolve, 120);

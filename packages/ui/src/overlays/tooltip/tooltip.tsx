@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import * as TooltipPrimitive from "@radix-ui/react-tooltip"
-import { CSSProperties, ComponentProps, ReactNode, useRef, useState } from "react"
+import { useCallback, useState, type CSSProperties, type ComponentProps, type ReactNode } from "react"
 import "./tooltip.css"
 
 /** Where the tooltip sits relative to its trigger, in the vocabulary the call sites use. */
@@ -18,7 +18,7 @@ export type TooltipPlacement =
   | "right-start"
   | "right-end"
 
-export interface TooltipProps extends Omit<ComponentProps<typeof TooltipPrimitive.Root>, "children"> {
+export interface TooltipProps extends Omit<ComponentProps<typeof TooltipPrimitive.Root>, "children" | "open" | "onOpenChange"> {
   children?: ReactNode
   /** What the bubble shows. A string is the common case; a node allows inline emphasis. */
   value: ReactNode
@@ -30,10 +30,15 @@ export interface TooltipProps extends Omit<ComponentProps<typeof TooltipPrimitiv
   placement?: TooltipPlacement
   /** Distance in pixels between the trigger and the bubble. */
   gutter?: number
-  /** Whether the tooltip never opens, such as a hint for content that is not truncated. */
-  disabled?: boolean
+  /** Render only the trigger. Radix never mounts, so no listener or popper state exists. */
   inactive?: boolean
+  /** Never open, but keep the trigger mounted. Use it when the hint is useful only sometimes. */
+  disabled?: boolean
+  /** Hold the bubble open regardless of pointer and focus. */
   forceOpen?: boolean
+  /** Take the bubble open state. Always honoured in controlled mode, never mixed with `forceOpen`. */
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
   triggerTabIndex?: number
   /**
    * Whether the bubble may extend over the window edges. Radix keeps it inside the viewport's padding always, so this
@@ -45,49 +50,60 @@ export interface TooltipProps extends Omit<ComponentProps<typeof TooltipPrimitiv
 /**
  * A tooltip on the element it wraps.
  *
- * The open state belongs to Radix alone. The component keeps a single uncontrolled-with-override model: `forceOpen`
- * wins when a caller supplies it, `open` wins over the tooltip's own pointer and focus handling, and otherwise Radix
- * decides. Keeping a second `visible` flag meant the component rendered `open` on every pass, so Radix could never
- * close a bubble it had opened, and the trigger's menu state had to be mirrored by a mutation observer whose callback
- * re-entered this render through fresh state.
+ * The open state is always controlled: the component owns `hovered`/`focused` and hands Radix one boolean. The
+ * translated Solid version let Radix hold the state while the component passed `open` only sometimes, so a caller
+ * whose hint appeared conditionally — `forceOpen={collapsed ? false : undefined}`, driven by a resize measurement —
+ * flipped the primitive between controlled and uncontrolled on every measurement, and each flip re-entered that
+ * measurement through a state write.
  *
- * The content mounts on the first interaction that could need it: most triggers (an action on every timeline row, a
- * copy button on every code block) are never hovered, and a Radix tooltip is dozens of computations and listeners per
- * trigger. A controlled caller mounts it at once.
+ * Nothing here decides to open because a menu or a disclosure inside the trigger is expanded. A trigger that wraps a
+ * popup keeps the hint quiet by sharing the same `open` flag through `open`/`onOpenChange`.
  */
 export function Tooltip({
   children,
-  appearance,
+  appearance = "compact",
   className,
   contentClass,
   contentStyle,
-  placement,
+  placement = "top",
   gutter,
-  disabled,
   inactive,
+  disabled,
   forceOpen,
+  open,
+  onOpenChange,
   triggerTabIndex,
   ignoreSafeArea,
   value,
-  open,
-  onOpenChange,
   delayDuration,
   ...others
 }: TooltipProps) {
-  const trigger = useRef<HTMLDivElement>(null)
-  const [touched, setTouched] = useState(false)
+  const [hovered, setHovered] = useState(false)
+  const [focused, setFocused] = useState(false)
 
-  const controlled = forceOpen !== undefined || open !== undefined
-  const shown = forceOpen ?? open
-  // An unopened tooltip pays for no portal. A controlled one has to be there for the first open to be instant.
-  const shouldMount = touched || (controlled && shown !== false)
+  // A controlled caller wins over the pointer; a forced open wins over everything. Every branch is a boolean, so the
+  // primitive stays in its controlled mode for the component's whole life.
+  const shown = forceOpen ?? open ?? (hovered || focused)
 
-  const change = (next: boolean) => {
-    if (next) setTouched(true)
-    onOpenChange?.(next)
-  }
+  const change = useCallback(
+    (next: boolean) => {
+      if (next) {
+        // Radix reports a pointer-driven open; mirror it only while nobody else owns the state.
+        if (open === undefined && forceOpen === undefined) setHovered(true)
+      } else {
+        setHovered(false)
+        setFocused(false)
+      }
+      if (!next) onOpenChange?.(false)
+    },
+    [open, forceOpen, onOpenChange],
+  )
 
-  if (inactive || disabled) return <>{children}</>
+  // A disabled tooltip keeps its trigger in place but never opens: no portal is mounted, so the trigger's layout is
+  // untouched and a measurement that watches it cannot be fed back.
+  const enabled = !inactive && !disabled
+
+  if (!enabled) return <>{children}</>
 
   return (
     <TooltipPrimitive.Root
@@ -98,25 +114,26 @@ export function Tooltip({
     >
       <TooltipPrimitive.Trigger asChild>
         <div
-          ref={trigger}
           tabIndex={triggerTabIndex}
           data-component="tooltip-v2-trigger"
           className={className}
-          onPointerEnter={() => setTouched(true)}
-          onFocus={() => setTouched(true)}
+          onPointerEnter={() => setHovered(true)}
+          onPointerLeave={() => setHovered(false)}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
         >
           {children}
         </div>
       </TooltipPrimitive.Trigger>
-      {shouldMount && (
+      {shown && (
         <TooltipPrimitive.Portal>
           <TooltipPrimitive.Content
             side={side(placement)}
             align={align(placement)}
             sideOffset={gutter ?? 4}
             data-component="tooltip-v2"
-            data-appearance={appearance ?? "compact"}
-            data-placement={placement ?? "top"}
+            data-appearance={appearance}
+            data-placement={placement}
             data-force-open={forceOpen}
             data-ignore-safe-area={ignoreSafeArea ? "" : undefined}
             className={contentClass}
@@ -131,14 +148,14 @@ export function Tooltip({
 }
 
 /** The two axes Radix positions on, narrowed to its own unions. */
-function side(placement: TooltipPlacement | undefined): ComponentProps<typeof TooltipPrimitive.Content>["side"] {
-  const value = placement?.split("-")[0]
+function side(placement: TooltipPlacement): ComponentProps<typeof TooltipPrimitive.Content>["side"] {
+  const value = placement.split("-")[0]
   if (value === "top" || value === "bottom" || value === "left" || value === "right") return value
   return "top"
 }
 
-function align(placement: TooltipPlacement | undefined): ComponentProps<typeof TooltipPrimitive.Content>["align"] {
-  const value = placement?.split("-")[1]
+function align(placement: TooltipPlacement): ComponentProps<typeof TooltipPrimitive.Content>["align"] {
+  const value = placement.split("-")[1]
   if (value === "start" || value === "end") return value
   return "center"
 }

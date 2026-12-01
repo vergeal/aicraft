@@ -714,6 +714,7 @@ export const dict = {
   "session.status.duration.minutes": "{{minutes}}m {{seconds}}s",
   "session.status.duration.seconds": "{{seconds}}s",
   "session.todo.title": "To-dos",
+  "session.todo.progress": "{{done}}/{{total}}",
   "session.todo.moreInProgress": "+{{count}}",
   "session.todo.label.one": "{{done}} of {{count}} todo done",
   "session.todo.label.other": "{{done}} of {{count}} todos done",

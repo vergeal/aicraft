@@ -285,11 +285,17 @@ export const {
       };
     }, [locale]);
 
-    // `Dictionary` indexes every key it knows to a string, so `t` always returns one.
+    // `Dictionary` is typed wide enough to accept any string, so a missing key is only visible at runtime. Fall back to
+    // the English base, then to the key itself, rather than handing `resolveTemplate` an undefined template (which
+    // blanks the page when a call passes parameters).
     const t = <Key extends Extract<keyof Dictionary, string>,>(
       key: TranslationKey<Key>,
       params?: Record<string, string | number | boolean>,
-    ) => resolveTemplate(dictionary[key], params);
+    ) =>
+      resolveTemplate(
+        Object.hasOwn(dictionary, key) ? dictionary[key] : Object.hasOwn(base, key) ? base[key] : key,
+        params,
+      );
 
     const pluralForm = (key: PluralKey, category: UiPluralCategory, params?: Record<string, string | number | boolean>) => {
       // SAFETY: every dictionary value is a string (`language.test.ts`).

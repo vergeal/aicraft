@@ -344,7 +344,7 @@ function ContextBreakdown(props: {
         <div data-slot="session-status-budget-head">
           <span>{language.t("session.status.context.windowLabel")}</span>
           <span data-slot="session-status-budget-total">
-            {language.t("session.status.windowTokens", {
+            {language.t("session.status.context.windowTokens", {
               tokens: number.format(props.limit),
             })}
           </span>

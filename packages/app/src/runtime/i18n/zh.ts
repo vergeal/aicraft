@@ -2405,6 +2405,7 @@ export const dict = {
   "session.status.duration.minutes": "{{minutes}} 分 {{seconds}} 秒",
   "session.status.duration.seconds": "{{seconds}} 秒",
   "session.todo.title": "待办事项",
+  "session.todo.progress": "{{done}}/{{total}}",
   "session.todo.moreInProgress": "+{{count}}",
   "session.todo.label.one": "{{count}} 项待办已完成 {{done}} 项",
   "session.todo.label.other": "{{count}} 项待办已完成 {{done}} 项",

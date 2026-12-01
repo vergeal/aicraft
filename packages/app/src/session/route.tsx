@@ -40,6 +40,7 @@ import "./session-pending.css"
 const PENDING_SKELETON_DELAY_MS = 400
 
 export function TargetSessionRouteContent() {
+
   const params = useParams<{ serverKey: string; id: string }>()
   const data = useData()
   const server = useServer()
@@ -171,13 +172,20 @@ function ResetOnTargetChange(props: {
   children: ReactNode
 }) {
   const reset = props.reset
+  const target = `${props.serverKey ?? ""}\0${props.sessionID ?? ""}`
+  // The first fallback mount is the catch itself, not a target change: resetting there retried the crash it just caught,
+  // and that retry threw again, so the subtree remounted about once a second.
+  const caught = useRef(target)
   useEffect(() => {
+    if (caught.current === target) return
+    caught.current = target
     reset()
-  }, [props.serverKey, props.sessionID, reset])
+  }, [target, reset])
   return <>{props.children}</>
 }
 
 function ResolvedTargetSessionRoute() {
+
   const params = useParams<{ id: string }>()
   const server = useServer()
   const tabs = useTabs()
@@ -252,6 +260,7 @@ function ResolvedTargetSessionRoute() {
 // subtree to the route view cache: the first mount renders it into a detached root, later switches to the same session
 // just move that DOM back in.
 function ReadySessionRouteView(props: { directory: string; serverKey: ServerConnection.Key }) {
+
   const { sessionKey } = useSessionKey()
 
   // Announce the activation after the DOM is in the document: landing that starts before insertion reads zero scroll
@@ -318,6 +327,7 @@ function SessionStatePanel(props: ParentProps) {
 }
 
 function TargetSessionPage() {
+
   const location = useWorkspaceLocation()
   return (
     // These providers select their scoped state through retained inputs and bounded caches, so keep their owners alive
@@ -335,6 +345,7 @@ function TargetSessionPage() {
 }
 
 function SessionPage() {
+
   const session = useSessionModel()
   return <SessionScreenView session={session} />
 }

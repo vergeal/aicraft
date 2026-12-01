@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { createPortal } from "react-dom";
 import { clsx } from "clsx";
-import { Suspense, lazy, useEffect, useId, useRef, useState, type CSSProperties, type ReactElement } from "react";
+import { Suspense, lazy, useCallback, useEffect, useId, useRef, useState, type CSSProperties, type ReactElement } from "react";
 import { useResizeObserver } from "@aicraft/ui/react";
 import { useMediaQuery } from "@aicraft/ui/use-media-query";
 import { useResource } from "@aicraft/ui/use-resource";
@@ -86,6 +86,22 @@ export function ComposerEditor(props: ComposerEditorProps) {
   const controlsViewport = useRef<HTMLDivElement | null>(null);
   const controlsContent = useRef<HTMLDivElement | null>(null);
   const decoration = useRef<ReturnType<typeof createCodeDecoration> | undefined>(undefined);
+  // The element `decoration` was built for. A callback ref keeps its identity across renders, so React only calls it
+  // when the node really changes; an inline one is detached and reattached on every render, which rebuilt the
+  // decoration each time an ancestor re-rendered.
+  const decoratedElement = useRef<HTMLDivElement | null>(null);
+  const controllerRef = useRef(props.controller);
+  controllerRef.current = props.controller;
+  const attachEditor = useCallback((element: HTMLDivElement | null) => {
+    editor.current = element;
+    if (decoratedElement.current === element) return;
+    decoration.current?.dispose();
+    decoration.current = undefined;
+    decoratedElement.current = element;
+    if (!element) return;
+    controllerRef.current.setEditor(element);
+    decoration.current = createCodeDecoration(element);
+  }, []);
   const [overflow, setOverflow] = useState({ start: false, end: false });
   const [historyHeight, setHistoryHeight] = useState<number | undefined>(undefined);
   // The placeholder follows what the editor visibly holds, not just the synced draft: an IME's
@@ -212,7 +228,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
   };
   const buttons = {
     opacity: state.mode === "normal" ? 1 : 0,
-    "pointer-events": state.mode === "normal" ? "auto" as const : "none" as const,
+    pointerEvents: state.mode === "normal" ? "auto" as const : "none" as const,
     transition: "opacity 200ms ease"
   };
   // The draft store is a plain snapshot, so nothing subscribes to it: this runs after every render and compares
@@ -305,13 +321,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
             "max-h-[var(--composer-text-max-height)]": historyHeight === undefined
           })} onScroll={updateScroll} ref={viewport}>
               <div
-                ref={(element) => {
-                  editor.current = element
-                  if (!element) return
-                  props.controller.setEditor(element)
-                  decoration.current?.dispose()
-                  decoration.current = createCodeDecoration(element)
-                }}
+                ref={attachEditor}
                 data-component="composer-editor" data-lines="single" role="textbox" aria-multiline="true" aria-label={i18n.t("ui.promptInput.label")} aria-controls={state.popover.type === "history" ? suggestionsID : undefined} dir={state.mode === "normal" ? "auto" : "ltr"} contentEditable={!props.disabled && !props.readOnly} autoCapitalize={state.mode === "normal" ? "sentences" : "off"} autoCorrect={state.mode === "normal" ? "on" : "off"} enterKeyHint={touch ? "enter" : undefined} spellCheck={state.mode === "normal"}
             className={clsx("relative z-10 block w-full whitespace-pre-wrap bg-transparent ps-5 pe-[var(--composer-scroll-end)] pt-2.5 pb-1 text-[15px] font-[400] leading-[22px] text-v2-text-text-base focus:outline-none [&_[data-mention=file]]:text-syntax-property [&_[data-mention=agent]]:text-syntax-type [&_[data-mention=reference]]:text-syntax-primitive [&_[data-mention=skill]]:text-syntax-constant", {
               "font-mono! tracking-[-0.04px]": state.mode === "shell",

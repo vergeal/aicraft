@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
-import { useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { ErrorBoundary } from "@aicraft/ui/react"
 import { ResizeHandle } from "@aicraft/ui/resize-handle"
 import type { BackgroundTask, MountedSession, SessionScreen } from "@aicraft/aix/gui"
@@ -112,6 +112,15 @@ function SessionScreenContent(props: {
     widths: useLayout().panelWidth,
   })
   const timeline = useSessionTimelineInteraction(session)
+  // `screen.panel.ref` is a state setter, and React detaches a callback ref whose identity changed since the last
+  // render by calling it with null. An inline callback therefore wrote `undefined` on every render and re-rendered
+  // this screen without end. One stable callback, reading the setter through a ref, ends the loop.
+  const panelRowRef = useRef(screen.panel.ref)
+  panelRowRef.current = screen.panel.ref
+  const attachPanelRow = useCallback((element: HTMLDivElement | null) => {
+    // Detaching is not a layout change: writing `undefined` here only re-rendered the screen that is being removed.
+    if (element) panelRowRef.current(element)
+  }, [])
   const timelineSearch = createTimelineSearchController({
     sessionID: session.identity.sessionID,
     scrollRef: timeline.scroller,
@@ -401,7 +410,7 @@ function SessionScreenContent(props: {
         })}
       >
         <div
-          ref={(element) => screen.panel.ref(element ?? undefined)}
+          ref={attachPanelRow}
           data-pane-row
           className={clsx("relative flex-1 min-h-0 flex flex-col md:flex-row gap-2", {
             "gap-0": fullSide,

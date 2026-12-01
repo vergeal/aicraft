@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useEffect, useRef, useState, type CSSProperties, type ReactElement } from "react"
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactElement } from "react"
 import type { SessionMessageInfo } from "@aicraft/client/promise"
 import { Icon } from "@aicraft/ui/icon"
 import { ScrollView } from "@aicraft/ui/scroll-view"
@@ -90,6 +90,18 @@ export function AnswerTimeline(props: {
   const attachment = usePluginAttachment()
   const data = useData()
   const [visible, setVisible] = useState<HTMLDivElement | undefined>(undefined)
+  // React detaches a callback ref by calling it with null whenever the callback's identity changed since the last
+  // render. An inline callback therefore detaches and re-attaches on every render, and the detach's
+  // `setVisible(undefined)` re-rendered this component forever. Keep one stable callback and read the prop through a
+  // ref so a new prop object cannot re-open the loop.
+  const notifyVisible = useRef(props.setVisibleRef)
+  notifyVisible.current = props.setVisibleRef
+  const attachVisible = useCallback((element: HTMLDivElement | null) => {
+    // A detach only means this element is leaving; writing state for it re-rendered the view being removed.
+    if (!element) return
+    setVisible(element)
+    notifyVisible.current?.(element)
+  }, [])
   const [viewportElement, setViewportElement] = useState<HTMLDivElement | undefined>(undefined)
   let viewport: HTMLDivElement | undefined
   // Where the reader stopped last time. Re-read on each activation: the cached view outlives its DOM node, so a value
@@ -948,10 +960,7 @@ export function AnswerTimeline(props: {
         />
       </ScrollView>
       <div
-        ref={(element) => {
-          setVisible(element ?? undefined)
-          props.setVisibleRef?.(element ?? undefined)
-        }}
+        ref={attachVisible}
         data-slot="session-timeline-visible"
         className="pointer-events-none absolute inset-x-0 top-0"
         style={{

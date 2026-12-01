@@ -360,19 +360,32 @@ function createStartupDriver(input: {
 function DesktopStartupReady(props: { dispatch: (event: StartupEvent) => void }) {
   const tabs = useTabs()
   const route = useCurrentRoute()
-  useEffect(
-    () =>
-      props.dispatch({
-        type: "route.changed",
-        route,
-      }),
-    [],
-  )
+  // Derived on every render, so the effect depends on the route's contents rather than on the object.
+  const routeKey = JSON.stringify(route)
   useEffect(() => {
-    if (!tabs.ready() || !tabs.infoReady()) return
     props.dispatch({
-      type: "tabs.ready",
+      type: "route.changed",
+      route,
     })
+  }, [routeKey])
+  useEffect(() => {
+    // `ready` and `infoReady` are live getters on the persisted stores, not React state: they turn true
+    // asynchronously and nothing re-runs this effect when they do. Solid re-ran it because reading them tracked.
+    // Wait for each stored value, and also check now in case it was already applied before this effect ran.
+    let cancelled = false
+    const settle = () => {
+      if (cancelled || !tabs.ready() || !tabs.infoReady()) return
+      props.dispatch({
+        type: "tabs.ready",
+      })
+    }
+    settle()
+    // `allSettled`, not `all`: a read that fails still settles the store (`init.failed` sets `ready`), and a rejected
+    // promise must not leave the splash covering the window forever.
+    void Promise.allSettled([tabs.ready.promise, tabs.infoReady.promise]).then(settle)
+    return () => {
+      cancelled = true
+    }
   }, [])
   return null
 }

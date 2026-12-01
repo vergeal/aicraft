@@ -17,6 +17,7 @@ import { ClientError, isUnauthorizedError, Aicraft } from "@aicraft/client"
 import { useEffect, useRef, useState } from "react"
 import { Accessor } from "@aicraft/ui/react"
 import { createStore, mutate, type Store } from "@aicraft/ui/state"
+import { useStore } from "@aicraft/ui/state/react"
 import { liveStore } from "@/runtime/persistence/live-store"
 interface CheckServerHealthOptions {
   timeoutMs?: number
@@ -176,21 +177,28 @@ export function createServerHealth(
   check: (http: ServerConnection.HttpBase) => Promise<ServerProbeResult>,
   onProbe?: (probe: ServerProbe) => void,
 ) {
-  const [machine, setMachine] = useState(createServerHealthState())
+  const [machine, setMachine] = useState(() => createServerHealthState())
+  // A probe answers after the render that started it, so the callback must read the machine as it is now: the render's
+  // `machine` is a snapshot taken before this very event. `dispatch` writes both, so the ref never goes backwards.
+  const current = useRef(machine)
   // The status store outlives a render: it is the read side of the machine, and a provider that re-renders would
   // otherwise publish an empty one and lose every server's health.
   const statusStore = useRef<Store<Record<ServerConnection.Key, ServerHealth | undefined>> | undefined>(undefined)
   if (!statusStore.current) statusStore.current = createStore<Record<ServerConnection.Key, ServerHealth | undefined>>({})
   const status = liveStore(statusStore.current)
   const store = statusStore.current
+  // Readers reach the status as `global.servers.health[key]`. A live view would hand them a value that changes without
+  // a render, so the provider subscribes here instead: one subscription for every reader of the record.
+  const health = useStore(store, (current) => current)
   let timer: ReturnType<typeof setInterval> | undefined
   const dispatch = (event: ServerHealthEvent) =>
     (() => {
-      const prev = machine
+      const prev = current.current
       const result = transitionServerHealth(prev, event)
 
       // The selector builds new objects, which the store adopts and later updates in place.
       if (result.state.entries !== prev.entries) mutate(store, (d) => Object.assign(d, selectServerHealthRecord(result.state)))
+      current.current = result.state
       setMachine(result.state)
       result.effects.forEach((effect) => {
         if (effect.type === "probe") {
@@ -220,16 +228,15 @@ export function createServerHealth(
       })
     })()
 
-  // Runs during updates, so a server's health is known on the render that lists it. Reading the endpoint here tracks a
-  // saved password and a plugin server's stage and endpoint.
+  // Solid read this accessor inside the effect and re-ran when a server appeared. React has no such tracking, so the
+  // list's own signature is the dependency: a server arriving after the first render must start its probe.
+  const synced = servers().map((conn) => `${ServerConnection.key(conn)}\0${healthInput(conn).type}`).join("\n")
   useEffect(() => {
-    const list = servers().map(healthInput)
-    ;(() =>
-      dispatch({
-        type: "servers.synced",
-        servers: list,
-      }))()
-  }, [])
+    dispatch({
+      type: "servers.synced",
+      servers: servers().map(healthInput),
+    })
+  }, [synced])
   useEffect(() => {
     return () =>
       dispatch({
@@ -238,6 +245,8 @@ export function createServerHealth(
   }, [])
   return {
     status,
+    /** The same record, read through a subscription so a render sees the answer that arrives after it. */
+    health,
     /** Probes every server now instead of at the next poll; resolves when each has answered or left the list. */
     retry: () =>
       new Promise<void>((resolve) =>

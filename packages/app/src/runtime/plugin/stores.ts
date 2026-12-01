@@ -1,5 +1,4 @@
 /** @jsxImportSource react */
-import { useEffect, useRef, useState } from "react"
 import { Accessor } from "@aicraft/ui/react"
 import { produce, type Draft } from "immer"
 import type { SetStoreFunction } from "@/runtime/persistence/set-store"
@@ -142,28 +141,33 @@ export function whenLoaded<T>(handle: Persisted<T>) {
 
 /**
  * A `Persisted` over a store that opens later: `value` is undefined and `ready()` false until `store` returns one, and
- * changes made before then wait and apply in order. Call it inside an owner, which ends the hand-over.
+ * changes made before then wait and apply in order.
+ *
+ * No hook: a plugin reads its stores from its setup body, from effects and from event handlers alike, and React only
+ * allows a hook inside a render.
  */
 export function deferredHandle<T>(store: Accessor<Persisted<T> | undefined>): Persisted<T> {
   const queue: ((current: Persisted<T>) => void)[] = []
 
-  // Hands changes made before the store opened to it, which applies them once it has loaded.
-  useEffect(() => {
+  // Hands changes made before the store opened to it, which applies them once it has loaded. The next write is the
+  // first moment the store is known to be open, so that is where the backlog lands.
+  const flush = () => {
     const current = store()
-    if (current && queue.length > 0) (() => queue.splice(0).forEach((apply) => apply(current)))()
-  }, [])
+    if (current && queue.length > 0) queue.splice(0).forEach((apply) => apply(current))
+    return current
+  }
   return {
     get value() {
       return store()?.value
     },
     ready: () => store()?.ready() ?? false,
     update(mutate) {
-      const current = store()
+      const current = flush()
       if (current) return current.update(mutate)
       queue.push((opened) => opened.update(mutate))
     },
     set(next) {
-      const current = store()
+      const current = flush()
       if (current) return current.set(next)
       queue.push((opened) => opened.set(next))
     },
@@ -173,19 +177,50 @@ export function deferredHandle<T>(store: Accessor<Persisted<T> | undefined>): Pe
 /**
  * A store of one session, which needs the session's location: it opens once the location is known, and again in a
  * new directory. The session is one session's ref or `MountedSession`, so it never reads another session's location.
+ *
+ * No hook, because a session store is also reached from `preload`, which runs outside a render. Each directory gets
+ * its own store, opened on first read and kept, so going back to a directory resumes the store it already had.
  */
-export function locatedHandle<T>(session: SessionRef, open: () => Persisted<T>) {
-  // A new directory opens the store again; the store from the old one disposes with the previous run.
-  const directory = session.location?.directory
-  const [handle, setHandle] = useState<Persisted<T> | undefined>(() =>
-    directory === undefined ? undefined : open(),
-  )
-  const seen = useRef(directory)
-  if (seen.current !== directory) {
-    seen.current = directory
-    setHandle(directory === undefined ? undefined : open())
+export function locatedHandle<T>(session: SessionRef, open: () => Persisted<T>): Persisted<T> {
+  const stores = new Map<string, Persisted<T>>()
+  const queue: ((current: Persisted<T>) => void)[] = []
+  let shown: Persisted<T> | undefined
+
+  const current = () => {
+    const directory = session.location?.directory
+    const next =
+      directory === undefined
+        ? undefined
+        : (stores.get(directory) ??
+          (() => {
+            const created = open()
+            stores.set(directory, created)
+            return created
+          })())
+    // A store that replaces the previous one takes the writes made before it existed.
+    if (next && next !== shown) {
+      shown = next
+      if (queue.length > 0) queue.splice(0).forEach((apply) => apply(next))
+    }
+    return next
   }
-  return deferredHandle(() => handle)
+
+  return {
+    get value() {
+      return current()?.value
+    },
+    ready: () => current()?.ready() ?? false,
+    update(mutate) {
+      const store = current()
+      if (store) return store.update(mutate)
+      queue.push((opened) => opened.update(mutate))
+    },
+    set(next) {
+      const store = current()
+      if (store) return store.set(next)
+      queue.push((opened) => opened.set(next))
+    },
+  }
 }
 
 /**

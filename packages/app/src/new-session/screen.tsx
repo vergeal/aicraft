@@ -5,6 +5,7 @@ import { useTabs, type DraftTab } from "@/shell/tabs/tabs"
 import { useLayout } from "@/shell/state/layout"
 import { useSearchParams } from "react-router"
 import { useEffect, useState } from "react"
+import { useStore } from "@aicraft/ui/state/react"
 import { createComposerModel } from "@/composer/model"
 import { useComposerCommands } from "@/composer/commands"
 import { createNewSessionComposerAdapter, createNewSessionStartStore } from "./composer-adapter"
@@ -14,37 +15,44 @@ import { useNewSessionCommands } from "./commands"
 import { createDraftMcpControls } from "./mcp"
 
 /** The draft-only Session page. Submitting promotes the draft into a real Session. */
-export default function NewSessionPage(props: { draftId: string }) {
+export default function NewSessionPage(props: { draft: DraftTab }) {
+  // The route's snapshot, not a store lookup: a promoted draft leaves the store one frame before this page unmounts,
+  // and reading it again during that frame threw "Draft not found" out of the render.
+  const draftId = props.draft.draftID
   // react-router hands back a plain URLSearchParams; the route's keys are read by name below.
   const [search, setSearch] = useSearchParams()
   const tabs = useTabs()
   const layout = useLayout()
   // 标签列表随打开/关闭变化，选择的工作区分支也就跟着变；冻结首帧会让页面永远读旧的分支与工作区。
-  const draftTab = tabs.store.find((tab): tab is DraftTab => tab.type === "draft" && tab.draftID === props.draftId)
+  const draftTab = tabs.store.find((tab): tab is DraftTab => tab.type === "draft" && tab.draftID === draftId)
   const workspace = createNewSessionWorkspaceController({
     selectedWorktree: () => draftTab?.worktree,
     selectedBranch: () => draftTab?.branch,
     setSelectedWorktree: (worktree) => {
-      if (props.draftId)
-        tabs.updateDraft(props.draftId, {
+      if (draftId)
+        tabs.updateDraft(draftId, {
           worktree,
         })
     },
     setSelectedBranch: (branch) => {
-      if (props.draftId)
-        tabs.updateDraft(props.draftId, {
+      if (draftId)
+        tabs.updateDraft(draftId, {
           branch,
         })
     },
   })
-  const start = tabs.state(tabs.draft(props.draftId), "new-session-start", createNewSessionStartStore)
+  const start = tabs.state(props.draft, "new-session-start", createNewSessionStartStore)
+  // The start store outlives this screen, so it cannot hold hooks itself; subscribe here and release the attempt
+  // when the screen goes away.
+  useStore(start.store, (state) => state)
+  useEffect(() => () => start.dispose(), [start])
   const mcp = createDraftMcpControls({
-    draftID: props.draftId,
+    draftID: draftId,
     worktree: () => workspace.selection.value,
     preparing: () => start.view.preparingMcp,
   })
   const composer = createNewSessionComposerAdapter({
-    draftID: props.draftId,
+    draftID: draftId,
     worktree: () => workspace.selection.value,
     branch: () => workspace.bar.branch,
     submitted: workspace.selection.remember,

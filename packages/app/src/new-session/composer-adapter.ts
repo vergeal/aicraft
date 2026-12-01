@@ -2,7 +2,8 @@
 import { Predicate } from "effect";
 import { base64Encode } from "@aicraft/util/encode";
 import { Session } from "@aicraft/schema/session";
-import { startTransition, useState, useEffect } from "react";
+import { startTransition } from "react";
+import { createStore } from "@aicraft/ui/state";
 import type { ComposerSession, NewSessionComposerAdapter } from "@/composer/adapter";
 import { useComposerState } from "@/composer/persistence";
 import { createComposerControls, createComposerModelSelection } from "@/composer/selection";
@@ -18,11 +19,16 @@ import { showToast } from "@/shell/notifications/toast";
 import { SessionRouteKey, SessionStateKey } from "@/runtime/server/scope";
 import { createSessionMessageHandoff } from "@/session/handoff";
 import type { DraftMcpControls } from "./mcp";
-import { createNewSessionStartState, transitionNewSessionStart, viewNewSessionStart, type NewSessionStartEffect, type NewSessionStartEvent, type NewSessionStartTransition } from "./machine";
+import { createNewSessionStartState, transitionNewSessionStart, viewNewSessionStart, type NewSessionStartEffect, type NewSessionStartEvent, type NewSessionStartState, type NewSessionStartTransition } from "./machine";
 
 // Lives in the draft's tab memory, so an attempt outlives the draft screen that the pending tab replaces.
+//
+// No hooks here on purpose: this runs from `tabs.state(...)`, which only calls its factory when the tab has no entry
+// yet. A `useState`/`useEffect` inside it would register two hooks on the first render and none afterwards, which
+// moves every later hook in the caller's list. The store is the React form of the same state, and the screen
+// subscribes to it.
 export function createNewSessionStartStore() {
-  const [state, setState] = useState(createNewSessionStartState());
+  const store = createStore<NewSessionStartState>(createNewSessionStartState());
   const runners = new Map<number, (effect: NewSessionStartEffect) => Promise<void>>();
   const run = (result: NewSessionStartTransition) => {
     result.effects.forEach(effect => void runners.get(effect.attempt)?.(effect));
@@ -30,28 +36,33 @@ export function createNewSessionStartStore() {
     // Only one attempt is active at a time, and one that has settled runs no further effects.
     if (result.state.type !== "worktree" && result.state.type !== "mcp" && result.state.type !== "session") runners.clear();
   };
-  const dispatch = (event: NewSessionStartEvent) => {
-    const result = transitionNewSessionStart(state, event);
-    setState(result.state);
+  const commit = (result: NewSessionStartTransition) => {
+    store.setState(result.state, true);
     run(result);
   };
-  useEffect(() => {
-    return () => dispatch({
-      type: "dispose"
-    });
-  }, []);
   return {
-    view: viewNewSessionStart(state),
-    dispatch,
+    store,
+    // Read live so a handler always sees the current phase; the screen re-renders through its subscription.
+    get view() {
+      return viewNewSessionStart(store.getState());
+    },
+    dispatch(event: NewSessionStartEvent) {
+      commit(transitionNewSessionStart(store.getState(), event));
+    },
+    dispose() {
+      commit(transitionNewSessionStart(store.getState(), {
+        type: "dispose"
+      }));
+    },
     // Opens the attempt's runner, which shows the pending tab, only when the machine accepts the start.
     start(event: Extract<NewSessionStartEvent, {
       type: "start";
     }>, open: (attempt: number) => (effect: NewSessionStartEffect) => Promise<void>) {
-      const result = transitionNewSessionStart(state, event);
-      if (result.state === state || result.state.type === "disposed") return false;
-      setState(result.state);
+      const current = store.getState();
+      const result = transitionNewSessionStart(current, event);
+      if (result.state === current || result.state.type === "disposed") return false;
       runners.set(result.state.attempt, open(result.state.attempt));
-      run(result);
+      commit(result);
       return true;
     }
   };
@@ -97,6 +108,7 @@ export function createNewSessionComposerAdapter(props: {
       const directory = worktree === "main" ? projectDirectory : worktree;
       const sessionID = Session.ID.create();
       const settled = Promise.withResolvers<Started>();
+      console.error("[NS-START] calling store.start, sessionID=", sessionID)
       const accepted = props.start.start({
         type: "start",
         sessionID,

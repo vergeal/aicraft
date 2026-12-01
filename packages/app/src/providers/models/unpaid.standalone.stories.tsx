@@ -44,7 +44,7 @@ function SelectModelWithoutProviders(props: { count: number }) {
       cycle() {},
     },
   } satisfies ModelSelection;
-  const open = () => dialog.show(() => <DialogSelectModelUnpaid model={model} />);
+  const open = () => dialog.show(() => <DialogSelectModelUnpaid model={model} directory="/project" />);
   useEffect(open, []);
   return <Button variant="neutral" onClick={open}>
       Open select model dialog

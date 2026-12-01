@@ -171,7 +171,8 @@ function useGlobalValue() {
   return {
     servers: {
       list: () => server.list,
-      health: serverHealth.status,
+      // The subscribed record, not the live view: a reader renders again when an answer lands.
+      health: serverHealth.health,
       retry: serverHealth.retry
     },
     models,

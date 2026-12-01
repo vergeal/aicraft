@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
-import { JSX, KeyboardEvent as ReactKeyboardEvent, useEffect, useRef, useState } from "react"
+import { JSX, KeyboardEvent as ReactKeyboardEvent, useCallback, useEffect, useRef, useState } from "react"
 import { FilteredListProps, useFilteredList } from "@aicraft/ui/hooks"
 import { listActive, listScrollTarget } from "../hooks/list-machine"
 import { useI18n } from "../context/i18n"
@@ -52,6 +52,13 @@ export function List<T>(
   const inputRef = useRef<HTMLInputElement | HTMLTextAreaElement>(null)
   const [scrollRef, setScrollRef] = useState<HTMLDivElement>()
   const scrollElement = useRef<HTMLDivElement>(null)
+  // A callback ref must keep one identity: React detaches a changed one by calling it with null before attaching the
+  // next, and that detach's `setScrollRef(undefined)` re-rendered the list on every render.
+  const attachScroll = useCallback((element: HTMLDivElement | null) => {
+    scrollElement.current = element
+    // A detach only means this element is leaving; writing state for it re-rendered the list being removed.
+    if (element) setScrollRef(element)
+  }, [])
   const scrollIntoView = (container: HTMLDivElement, node: HTMLElement, block: "center" | "nearest") => {
     const containerRect = container.getBoundingClientRect()
     const nodeRect = node.getBoundingClientRect()
@@ -184,10 +191,7 @@ export function List<T>(
         </div>
       )}
       <div
-        ref={(element) => {
-          scrollElement.current = element
-          setScrollRef(element ?? undefined)
-        }}
+        ref={attachScroll}
         data-slot="list-scroll"
       >
         {list.flat.length > 0 || showAdd ? (

@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
-import { ReactNode } from "react"
+import { ReactNode, useCallback, useRef } from "react"
 import { SessionElicitationDock } from "@/session/requests/session-elicitation-dock"
 import { SessionPermissionDock } from "@/session/requests/session-permission-dock"
 import { SessionQuestionDock } from "@/session/requests/session-question-dock"
@@ -32,6 +32,14 @@ export function SessionComposerRegion(props: {
   subagent: ReactNode
 }) {
   const controller = props.controller
+  // `setDockRef` writes state, and React detaches a callback ref whose identity changed by calling it with null. Bound
+  // straight to the ref, that detach wrote `null` beside the element and re-rendered the dock forever. Hold one
+  // stable callback and ignore the detach, which only means the element is leaving.
+  const dockRef = useRef(controller.setDockRef)
+  dockRef.current = controller.setDockRef
+  const attachDock = useCallback((element: HTMLDivElement | null) => {
+    if (element) dockRef.current(element)
+  }, [])
   const settings = useSettings()
   // 这一组请求来自 data 快照，随响应与事件变化；冻结首渲染会让面板永远停在 composer 面。
   const face = (() => {
@@ -51,7 +59,7 @@ export function SessionComposerRegion(props: {
   })()
   return (
     <div
-      ref={controller.setDockRef}
+      ref={attachDock}
       data-component="session-composer-dock"
       data-face={face.key}
       className={clsx("w-full shrink-0 flex flex-col justify-center items-center pointer-events-none", {

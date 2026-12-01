@@ -1,9 +1,10 @@
 /** @jsxImportSource react */
-import { useContext, useSyncExternalStore, type ReactNode } from "react"
+import { useContext, type ReactNode } from "react"
 import { ParentProps } from "@aicraft/ui/react"
 import { createSimpleContext } from "@aicraft/ui/context"
 import { ServerConnection } from "./registry"
 import { useGlobal, type ServerCtx } from "./runtime"
+import { useStore } from "@aicraft/ui/state/react"
 const context = createSimpleContext({
   name: "Server",
   init: (props: { conn: ServerConnection.Any; ctx: ServerCtx }) => {
@@ -61,6 +62,8 @@ export function ServerProvider(
 export const useData = () => {
   const server = useServer()
   const data = server.ctx.data
-  useSyncExternalStore(data.subscribe, data.getState, data.getState)
+  // `data` is a plain reader over the controller's store and has no `subscribe` of its own. Solid re-ran a reader
+  // because every getter tracked; React needs the store behind it, so subscribe here on the caller's behalf.
+  useStore(server.ctx.sync.state, (state) => state)
   return data
 }

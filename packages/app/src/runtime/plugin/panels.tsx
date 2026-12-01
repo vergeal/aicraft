@@ -65,6 +65,9 @@ const SidebarState = Persistence.struct({
  * the session screen that created it is mounted.
  */
 export function createPanelSidebar(): PanelSidebar {
+  // Resolved once per render, not inside the effect: a hook call there is an invalid hook call, and the sidebar
+  // registration is what threw out of `SessionScreenContent`.
+  const attachment = usePluginAttachment();
   const [store, setStore, , ready] = usePersisted(Persist.global("review-panel-v2"), SidebarState, {
     sidebarOpened: true,
     sidebarWidth: SESSION_REVIEW_V2_SIDEBAR_WIDTH_DEFAULT,
@@ -82,7 +85,7 @@ export function createPanelSidebar(): PanelSidebar {
     toggle: () => setStore("sidebarOpened", (opened: boolean) => !opened)
   };
   useEffect(() => {
-    return usePluginAttachment().sidebar(sidebar);
+    return attachment.sidebar(sidebar);
   }, []);
   return sidebar;
 }

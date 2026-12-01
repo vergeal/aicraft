@@ -707,6 +707,7 @@ export function createData(config: CreateDataInput) {
             const key = locationKey(location);
             mutate(store, (d) => {
               d.location[key] = {
+                ...d.location[key],
                 info: location
               };
             });
@@ -1447,6 +1448,7 @@ export function createData(config: CreateDataInput) {
           const key = locationKey(location);
           const data = d.location[key];
           d.location[key] = {
+            ...data,
             shell: {
               ...data?.shell,
               [event.data.info.id]: { ...event.data.info, location },
@@ -1461,6 +1463,7 @@ export function createData(config: CreateDataInput) {
           const key = locationKey(location);
           const data = d.location[key];
           d.location[key] = {
+            ...data,
             shell: Object.fromEntries(Object.entries(data?.shell ?? {}).filter(([id]) => id !== event.data.id)),
           };
         });
@@ -1528,8 +1531,11 @@ export function createData(config: CreateDataInput) {
   }>, options?: {
     alias?: boolean;
   }) {
+    // Shallow-merge into the location: every resource (provider, model, agent, vcs, …) shares one entry, so replacing
+    // the object would drop whatever another resource already published and leave `ready()` false forever.
     const publish = (key: string, value: LocationData[Field]) => mutate(store, (d) => {
       d.location[key] = {
+        ...d.location[key],
         [field]: value
       };
     });
@@ -2353,6 +2359,7 @@ export function createData(config: CreateDataInput) {
           const key = locationKey(providers.location);
           mutate(store, (d) => {
             d.location[key] = {
+              ...d.location[key],
               websearch: providers.data
             };
           });

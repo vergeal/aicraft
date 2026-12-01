@@ -164,7 +164,7 @@ export function SessionComposerStatus(props: { session: SessionModel }) {
                   {" "}
                   ·{" "}
                   {language.t("session.status.speed", {
-                    summary: number.format(summary.rate),
+                    value: number.format(summary.rate),
                   })}
                 </>
               )}
@@ -187,7 +187,7 @@ export function SessionComposerStatus(props: { session: SessionModel }) {
               value={
                 summary.rate &&
                 language.t("session.status.speed", {
-                  summary: number.format(summary.rate),
+                  value: number.format(summary.rate),
                 })
               }
             />

@@ -12,6 +12,7 @@ import { SettingsPageHeader } from "@/settings/page-header";
 import type { SettingsServer } from "./inventory";
 import { transition, type RetryState } from "./unavailable-machine";
 import "@/settings/settings.css"
+
 /** A per-server page while its server is unreachable. */
 export function SettingsServerUnavailable(props: {
   entry: SettingsServer;
@@ -25,12 +26,15 @@ export function SettingsServerUnavailable(props: {
   const language = useLanguage();
   const dialog = useDialog();
   const global = useGlobal();
+
   const [retryState, setRetryState] = useState<RetryState>({
     status: "idle"
   });
+
   const retrying = () => retryState.status === "retrying";
   const retryMessage = retryState.status === "failed" ? retryState.message : undefined;
   const http = () => props.entry.connection?.type === "http" && !ServerConnection.builtin(props.entry.connection) ? props.entry.connection : undefined;
+
   const retry = () => {
     if (retrying()) return;
     setRetryState(current => transition(current, {
@@ -43,11 +47,14 @@ export function SettingsServerUnavailable(props: {
       message: error instanceof Error ? error.message : String(error)
     })));
   };
+
   const edit = () => {
     const server = http();
+
     if (!server) return props.onManage();
     void dialog.push(() => <DialogServer mode="edit" server={server} onSave={props.onServerChange} />);
   };
+
   return <>
       <SettingsPageHeader title={props.title} description={props.description} actions={props.headerAction} />
       <div className="settings-tab-body">
@@ -66,7 +73,7 @@ export function SettingsServerUnavailable(props: {
             </div>
             {retryMessage && <div className="settings-server-unavailable-error" role="alert">
                   {language.t("settings.server.unreachable.retryFailed", {
-              error: retryMessage
+              message: retryMessage
             })}
                 </div>}
             <div className="settings-server-unavailable-actions">

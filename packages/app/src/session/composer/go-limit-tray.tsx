@@ -20,14 +20,17 @@ const decodeGoLimitBody = Schema.decodeUnknownOption(Schema.fromJsonString(Schem
     limitName: Schema.optional(Schema.String)
   })
 })));
+
 type GoLimit = {
   name?: string;
   reset?: string;
   link: string;
 };
+
 function goLimit(locale: string, event: SessionStepFailed): GoLimit {
   const metadata = Option.getOrUndefined(decodeGoLimitBody(event.data.error.response?.body))?.metadata;
   const workspace = metadata?.workspace;
+
   return {
     name: metadata?.limitName,
     reset: formatLimitReset(locale, event.created, event.data.error.retryAfterMs),
@@ -56,6 +59,7 @@ export function SessionGoLimitTray(props: {
   useEffect(() => {
     return location().event.on("session.step.failed", event => {
       if (!props.sessionID || event.data.sessionID !== props.sessionID) return;
+
       if (event.data.error.type === "provider.go-limit") setLimit(goLimit(language.locale, event));
     });
   }, [props.sessionID, language.locale]);
@@ -66,15 +70,20 @@ export function SessionGoLimitTray(props: {
       if (event.data.sessionID === props.sessionID) setLimit(undefined);
     });
   }, [props.sessionID]);
+
   const title = () => {
     const name = limit?.name;
+
     return name ? language.t("session.goLimit.titleNamed", {
       name
     }) : language.t("session.goLimit.title");
   };
+
   const freeModel = () => props.selection()?.list.find(isFreeModel);
+
   const switchToFree = () => {
     const model = freeModel();
+
     if (!model) return;
     props.selection()?.set({
       providerID: model.provider.id,
@@ -84,12 +93,13 @@ export function SessionGoLimitTray(props: {
     });
     setLimit(undefined);
   };
+
   return <Grow when={limit} fade className="relative z-0">
       {current => <div data-component="session-go-limit-tray" role="status" className="relative z-0 -mb-3 flex items-center gap-2.5 rounded-xl bg-v2-background-bg-base ps-3 pe-1.5 pt-1.5 pb-[18px] shadow-[inset_0_0_0_0.5px_var(--v2-border-border-base)]">
           <div className="min-w-0 flex-1 truncate text-[13px] font-[440] leading-[var(--line-height-compact)] text-v2-text-text-muted [font-variant-numeric:tabular-nums]">
             <span className="font-[530] text-v2-text-text-base">{title()}</span>
             {current.reset && <> {language.t("session.goLimit.reset", {
-            reset: current.reset
+            time: current.reset
           })}</>}
           </div>
           <div className="flex shrink-0 items-center gap-1">

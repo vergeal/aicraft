@@ -304,7 +304,8 @@ export const { use: useTheme, provider: ThemeProvider } = createSimpleContext({
       if (knownThemes().has(active)) return
       // A registered theme may still arrive: the colors cached from the last run stay on screen meanwhile.
       props.onThemeApplied?.(snapshot(store).mode, snapshot(store).colorScheme)
-    }, [active])
+      // `mode` is a dependency too: a light/dark switch repaints the same theme with its other variant.
+    }, [active, state.mode])
 
     /** Resolves false and keeps the previous theme when the selection cannot be applied. */
     const setTheme = async (id: string) => {

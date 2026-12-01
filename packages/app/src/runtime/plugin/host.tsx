@@ -115,6 +115,8 @@ type Instance = {
   prepare(): Promise<readonly void[]>
   /** Starts loading the declared session stores for a mounted session. */
   preload(session: SessionRef): void
+  /** Loads the plugin's own catalog for the app's language and re-renders what reads it. */
+  follow(locale: string): void
 }
 
 /** What a plugin's GUI reads of its plugin: its options, and the client of the server that runs it, read each time. */
@@ -305,6 +307,8 @@ function createHost(input: HostInput) {
   // Instances and definitions are plain values, not store proxies, so the state machine
   // reads them by identity. A transition replaces the state whole.
   const [machine, setMachine] = useState(() => createPluginHostState<Instance>())
+  // Bumped when a plugin's catalog reloads for a new language, since contributions read `ctx.t` without subscribing.
+  const [, setCatalogVersion] = useState(0)
   // The ref is the authority the queue transitions from, and only `drain` advances it. Assigning `machine` here on
   // every render instead rolled it back whenever React rendered between a transition and its `setMachine`, so the next
   // reconcile started from a stale state, rebuilt every entry, and re-rendered without end.
@@ -792,10 +796,21 @@ function createHost(input: HostInput) {
     const plugin = definition.id
     const controller = new AbortController()
     const cleanups = new Set<Cleanup>()
-    // The plugin's catalog follows the app language: the app already loaded it, so the
-    // first render is translated and a language change swaps the map in place.
+    // The plugin's own catalog, loaded for the language it started in. `ctx.t` reads it as a plain function with
+    // nothing to subscribe to, so a language change loads the catalog again and re-renders the host, which is what
+    // makes the contributions reading it paint the new language.
     let catalog: Messages = initial
     const messages = () => catalog
+
+    const follow = (locale: string) =>
+      void loadMessages(definition.i18n, locale).then(
+        (next) => {
+          if (controller.signal.aborted || next === catalog) return
+          catalog = next
+          setCatalogVersion((version) => version + 1)
+        },
+        () => undefined,
+      )
 
     // Promise.try runs the cleanup synchronously and isolates a throw from the others.
     const release = (fn: Cleanup) =>
@@ -1156,6 +1171,7 @@ function createHost(input: HostInput) {
         return Promise.all(loaded)
       },
       preload: (session) => sessions.forEach((store) => store.get(session)),
+      follow,
       dispose() {
         abort(controller)
         // One batch: every contribution and contract of the plugin disappears in the same frame.
@@ -1196,6 +1212,12 @@ function createHost(input: HostInput) {
       disabled: disabled,
     })
   }, [disabled])
+
+  // A plugin's own catalog loads once, when its instance starts. Switching the language therefore reloads it for
+  // every live instance; `machineRef` holds the newest state, including instances created since this render.
+  useEffect(() => {
+    selectPluginInstances(machineRef.current).forEach((instance) => instance.follow(language.locale))
+  }, [language.locale])
 
   // Tells the startup gate as each plugin it waits for settles.
   useEffect(() => {

@@ -12,23 +12,35 @@ import { DEFAULT_PALETTE_KEYBIND, formatKeybind, formatKeybindParts, keyFromKeyb
 import { useLanguage } from "@/runtime/i18n/language";
 import { usePluginHost } from "@/runtime/plugin/host";
 import { useSettings } from "@/settings/model";
+import { keybindRenames } from "@/settings/keybinds/migration";
 import { SettingsList } from "@/settings/list";
 import { SettingsSearchEmpty } from "@/settings/search-empty";
 import { SettingsSearchField } from "@/settings/search-field";
 import { SettingsPageHeader } from "@/settings/page-header";
+
 const IS_MAC = typeof navigator !== "undefined" && /(Mac|iPod|iPhone|iPad)/.test(navigator.platform);
+
 const PALETTE_ID = "command.palette";
+
 type KeybindGroup = "General" | "Session" | "Navigation" | "Model and agent" | "Terminal" | "Prompt";
+
 type KeybindMeta = {
   title: string;
   group: KeybindGroup;
 };
+
 type KeybindMap = Record<string, string | undefined>;
+
 type CommandContext = ReturnType<typeof useCommand>;
+
 type LanguageContext = ReturnType<typeof useLanguage>;
+
 type SettingsContext = ReturnType<typeof useSettings>;
+
 const GROUPS: KeybindGroup[] = ["General", "Session", "Navigation", "Model and agent", "Terminal", "Prompt"];
+
 type GroupKey = "settings.shortcuts.group.general" | "settings.shortcuts.group.session" | "settings.shortcuts.group.navigation" | "settings.shortcuts.group.modelAndAgent" | "settings.shortcuts.group.terminal" | "settings.shortcuts.group.prompt";
+
 const groupKey: Record<KeybindGroup, GroupKey> = {
   General: "settings.shortcuts.group.general",
   Session: "settings.shortcuts.group.session",
@@ -37,6 +49,7 @@ const groupKey: Record<KeybindGroup, GroupKey> = {
   Terminal: "settings.shortcuts.group.terminal",
   Prompt: "settings.shortcuts.group.prompt"
 };
+
 const sectionGroup: Record<CommandSection, KeybindGroup> = {
   general: "General",
   session: "Session",
@@ -45,18 +58,27 @@ const sectionGroup: Record<CommandSection, KeybindGroup> = {
   terminal: "Terminal",
   prompt: "Prompt"
 };
+
 function groupFor(id: string, section?: CommandSection): KeybindGroup {
   if (section) return sectionGroup[section];
+
   if (id === PALETTE_ID) return "General";
+
   if (id.startsWith("model.") || id.startsWith("agent.") || id.startsWith("mcp.")) return "Model and agent";
+
   if (id.startsWith("file.") || id.startsWith("fileTree.")) return "Navigation";
+
   if (id.startsWith("prompt.")) return "Prompt";
+
   if (id.startsWith("session.") || id.startsWith("message.") || id.startsWith("permissions.") || id.startsWith("steps.") || id.startsWith("review.")) return "Session";
+
   return "General";
 }
+
 function isModifier(key: string) {
   return key === "Shift" || key === "Control" || key === "Alt" || key === "Meta";
 }
+
 function recordKeybind(event: KeyboardEvent) {
   if (isModifier(event.key)) return;
 
@@ -65,110 +87,160 @@ function recordKeybind(event: KeyboardEvent) {
   if (event.key === "Tab") return;
   const parts: string[] = [];
   const mod = IS_MAC ? event.metaKey : event.ctrlKey;
+
   if (mod) parts.push("mod");
+
   if (IS_MAC && event.ctrlKey) parts.push("ctrl");
+
   if (!IS_MAC && event.metaKey) parts.push("meta");
+
   if (event.altKey) parts.push("alt");
+
   if (event.shiftKey) parts.push("shift");
   const key = keyFromKeyboardEvent(event);
+
   if (!key) return;
   parts.push(key);
+
   return parts.join("+");
 }
+
 function signatures(config: string | undefined) {
   if (!config) return [];
   const sigs: string[] = [];
+
   for (const kb of parseKeybind(config)) {
     const parts: string[] = [];
+
     if (kb.ctrl) parts.push("ctrl");
+
     if (kb.alt) parts.push("alt");
+
     if (kb.shift) parts.push("shift");
+
     if (kb.meta) parts.push("meta");
+
     if (kb.key) parts.push(kb.key);
+
     if (parts.length === 0) continue;
     sigs.push(parts.join("+"));
   }
+
   return sigs;
 }
+
 function listFor(command: Pick<CommandContext, "catalog" | "options">, map: KeybindMap, palette: string, plugins: ReadonlySet<string> | undefined) {
   const out = new Map<string, KeybindMeta>();
   out.set(PALETTE_ID, {
     title: palette,
     group: "General"
   });
+
   // A command that shares another's shortcut is set through that command, unless it already has its own.
   const follower = (opt: {
     id: string;
     follows?: string;
   }) => !!opt.follows && !Predicate.isString(map[opt.id]);
+
   for (const opt of command.catalog) {
     if (opt.id.startsWith("suggested.")) continue;
 
     // The catalog remembers commands that are not registered right now; a removed or renamed plugin's never return.
     if (opt.plugin && plugins && !plugins.has(opt.plugin)) continue;
+
     if (opt.hidden) continue;
+
     if (follower(opt)) continue;
     out.set(opt.id, {
       title: opt.title,
       group: groupFor(opt.id, opt.section)
     });
   }
+
   for (const opt of command.options) {
     if (opt.id.startsWith("suggested.")) continue;
+
     if (opt.hidden) continue;
+
     if (follower(opt)) continue;
     out.set(opt.id, {
       title: opt.title,
       group: groupFor(opt.id, opt.section)
     });
   }
+
   for (const [id, value] of Object.entries(map)) {
     if (!Predicate.isString(value)) continue;
+
     if (out.has(id)) continue;
+
+    // A renamed id is dead: its override belongs to the current id, and a row built from the map alone showed the raw
+    // id with a key no registered command listens for.
+    if (id in keybindRenames) continue;
     out.set(id, {
       title: id,
       group: groupFor(id)
     });
   }
+
   return out;
 }
+
 function groupedFor(list: Map<string, KeybindMeta>) {
   const out = new Map<KeybindGroup, string[]>();
+
   for (const group of GROUPS) out.set(group, []);
+
   for (const [id, item] of list) {
     const ids = out.get(item.group);
+
     if (!ids) continue;
     ids.push(id);
   }
+
   for (const group of GROUPS) {
     const ids = out.get(group);
+
     if (!ids) continue;
     ids.sort((a, b) => (list.get(a)?.title ?? "").localeCompare(list.get(b)?.title ?? ""));
   }
+
   return out;
 }
 
 /* The display form is glyphs on macOS (⌘⇧P) and localized words elsewhere, so a search for the key's own name
    ("cmd", "command", "option") never matched. These aliases are searchable text only; the row still renders the
    localized display form. */
-const KEY_SEARCH_ALIASES: Record<string, string> = {
+const KEY_SEARCH_ALIASES = {
   mod: "cmd command ctrl control",
   meta: "cmd command meta",
   ctrl: "ctrl control",
   alt: "option alt",
   shift: "shift"
-};
+} satisfies Record<string, string>;
+
 function searchAliases(config: string | undefined) {
   if (!config) return "";
-  return config.split(/[^a-z0-9]+/i).flatMap(part => KEY_SEARCH_ALIASES[part.toLowerCase()] ?? []).join(" ");
+
+  return config.split(/[^a-z0-9]+/i).flatMap(part => {
+    const key = part.toLowerCase();
+
+    // SAFETY: `in` proved the key is one of the dictionary's own, whose values are all strings.
+    return key in KEY_SEARCH_ALIASES ? [KEY_SEARCH_ALIASES[key as keyof typeof KEY_SEARCH_ALIASES]] : [];
+  }).join(" ");
 }
+
 function filteredFor(query: string, list: Map<string, KeybindMeta>, grouped: Map<KeybindGroup, string[]>, keybind: (id: string) => string, aliases: (id: string) => string) {
   const value = query.toLowerCase().trim();
+
   if (!value) return grouped;
   const out = new Map<KeybindGroup, string[]>();
+
   for (const group of GROUPS) out.set(group, []);
+
   const items = Array.from(list.entries()).map(([id, meta]) => {
     const display = keybind(id);
+
     return {
       id,
       title: meta.title,
@@ -176,17 +248,22 @@ function filteredFor(query: string, list: Map<string, KeybindMeta>, grouped: Map
       search: `${display} ${aliases(id)}`
     };
   });
+
   const results = fuzzysort.go(value, items, {
     keys: ["title", "search"],
     threshold: -10000
   });
+
   for (const result of results) {
     const ids = out.get(result.obj.group);
+
     if (!ids) continue;
     ids.push(result.obj.id);
   }
+
   return out;
 }
+
 export function createKeybindSettingsController(input: {
   command: Pick<CommandContext, "catalog" | "options" | "keybinds">;
   /** The ids of the installed GUI plugins; remembered commands of any other plugin are not listed. */
@@ -208,28 +285,36 @@ export function createKeybindSettingsController(input: {
   }>({
     active: null
   });
+
   // Read during render: settings and the command catalog arrive through the store, and a memo kept the first
   // (usually empty) answer, so a saved override never reached the list.
   const overrides = input.settings.current.keybinds ?? {};
   const list = listFor(input.command, overrides, language.t("command.palette"), input.plugins?.());
   const grouped = groupedFor(list);
   const title = (id: string) => list.get(id)?.title ?? "";
+
   const effective = (id: string) => {
     if (id === PALETTE_ID) return input.settings.keybinds.get(id) ?? DEFAULT_PALETTE_KEYBIND;
     const custom = input.settings.keybinds.get(id);
+
     if (Predicate.isString(custom)) return custom;
     const live = input.command.options.find(item => item.id === id);
+
     if (live?.keybind) return live.keybind;
+
     return input.command.catalog.find(item => item.id === id)?.keybind;
   };
+
   const used = useMemo(() => {
     const value = new Map<string, {
       id: string;
       title: string;
     }[]>();
+
     for (const id of list.keys()) {
       for (const signature of signatures(effective(id))) {
         const items = value.get(signature);
+
         if (items) {
           items.push({
             id,
@@ -237,14 +322,17 @@ export function createKeybindSettingsController(input: {
           });
           continue;
         }
+
         value.set(signature, [{
           id,
           title: title(id)
         }]);
       }
     }
+
     return value;
   }, [list]);
+
   const stop = () => {
     if (!store.active) return;
     setStore(__prev => produce(__prev, d => {
@@ -252,56 +340,74 @@ export function createKeybindSettingsController(input: {
     }));
     input.command.keybinds(true);
   };
+
   const toggle = (id: string) => {
     if (store.active === id) {
       stop();
+
       return;
     }
+
     if (store.active) stop();
     setStore(__prev => produce(__prev, d => {
       d.active = id;
     }));
     input.command.keybinds(false);
   };
+
   const unbind = (id: string) => {
     input.settings.keybinds.set(id, "none");
     stop();
   };
+
   const notify = input.notify ?? ((toast: {
     title: string;
     description: string;
   }) => showToast(toast));
+
   const handle = (event: KeyboardEvent) => {
     const id = store.active;
+
     if (!id) return;
 
     // Tab belongs to the keyboard, not the recorder: it leaves the row instead of binding, and `recordKeybind`
     // never binds it. Swallowing it trapped keyboard users in the recorder with only Escape to get out.
     if (event.key === "Tab" && !event.ctrlKey && !event.metaKey && !event.altKey) {
       stop();
+
       return;
     }
+
     event.preventDefault();
     event.stopPropagation();
     event.stopImmediatePropagation();
+
     if (event.key === "Escape") {
       stop();
+
       return;
     }
+
     const clear = (event.key === "Backspace" || event.key === "Delete") && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey;
+
     if (clear) {
       unbind(id);
+
       return;
     }
+
     const next = recordKeybind(event);
+
     if (!next) return;
     const conflicts = new Map<string, string>();
+
     for (const signature of signatures(next)) {
       for (const item of used.get(signature) ?? []) {
         if (item.id === id) continue;
         conflicts.set(item.id, item.title);
       }
     }
+
     if (conflicts.size > 0) {
       notify({
         title: language.t("settings.shortcuts.conflict.title"),
@@ -310,12 +416,16 @@ export function createKeybindSettingsController(input: {
           titles: [...conflicts.values()].join(", ")
         })
       });
+
       return;
     }
+
     input.settings.keybinds.set(id, next);
     stop();
   };
+
   const target = input.target ?? (typeof document !== "undefined" ? document : undefined);
+
   if (target) useEventListener(target, "keydown", handle, {
     capture: true
   });
@@ -324,6 +434,7 @@ export function createKeybindSettingsController(input: {
       if (store.active) input.command.keybinds(true);
     };
   }, []);
+
   return {
     catalog: {
       groups: GROUPS,
@@ -352,6 +463,7 @@ export function createKeybindSettingsController(input: {
     }
   };
 }
+
 export function SettingsKeybinds(props: {
   active?: boolean;
 }) {
@@ -360,13 +472,16 @@ export function SettingsKeybinds(props: {
   const host = usePluginHost();
   // The installed set changes when a plugin is enabled, so it is read on each list build instead of frozen.
   const plugins = () => new Set(host.definitions().map((definition) => definition.id));
+
   const controller = createKeybindSettingsController({
     command,
     plugins,
     settings
   });
+
   return <SettingsKeybindsView visible={props.active} groups={controller.catalog.groups} filtered={controller.catalog.filtered} title={controller.catalog.title} combos={controller.catalog.keybindCombos} keybindText={controller.catalog.keybindText} active={controller.capture.active()} onCapture={controller.capture.toggle} onUnbind={controller.capture.unbind} hasOverrides={controller.settings.hasOverrides()} onReset={controller.settings.reset} />;
 }
+
 function SettingsKeybindsView(props: {
   visible?: boolean;
   groups: KeybindGroup[];
@@ -381,11 +496,14 @@ function SettingsKeybindsView(props: {
   onReset: () => void;
 }) {
   const language = useLanguage();
+
   const [store, setStore] = useState({
     filter: ""
   });
+
   const filtered = props.filtered(store.filter);
   const hasResults = props.groups.some(group => (filtered.get(group)?.length ?? 0) > 0);
+
   return <>
       <SettingsPageHeader stacked title={language.t("settings.shortcuts.title")} description={language.t("settings.shortcuts.description")} actions={<Button variant="ghost" onClick={props.onReset} disabled={!props.hasOverrides}>
             {language.t("settings.shortcuts.reset.button")}
@@ -402,6 +520,7 @@ function SettingsKeybindsView(props: {
                     {(filtered.get(group) ?? []).map(id => {
               const combos = () => props.combos(id);
               const recording = () => props.active === id;
+
               return <div className="settings-shortcut-row flex items-center justify-between gap-4" data-recording={recording() ? "" : undefined} onClick={() => props.onCapture(id)}>
                           <span className="settings-shortcut-name">{props.title(id)}</span>
                           <div className="settings-shortcut-keys">

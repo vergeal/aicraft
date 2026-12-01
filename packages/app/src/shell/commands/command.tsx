@@ -383,6 +383,9 @@ export const {
     // v2 drops the pre-migration snapshot, whose ids (`file.browse`, `review.open`, `terminal.*`) no longer exist in
     // the command list. Re-registering every starting command rebuilds it with current titles and keybinds.
     const [catalog, setCatalog, _, catalogReady] = usePersisted(Persist.global("command.catalog.v2"), CommandCatalog, {});
+    // Subscribe: the catalog hydrates over IPC after the first render, and reading the live view without a
+    // subscription froze the first, empty snapshot, so Settings › Shortcuts never listed a remembered command.
+    const catalogState = useStore(catalog, (state) => state);
     // `ready()` reads without subscribing, and desktop loads this store over IPC. Without a render once it settles, a
     // registration that lands before the load finished is dropped and the catalog keeps its older snapshot forever.
     const [catalogLoaded, setCatalogLoaded] = useState(() => catalogReady());
@@ -449,12 +452,12 @@ export const {
       const stale = Object.keys(keybindRenames).filter(id => id in catalog);
 
       if (stale.length) setCatalog(produce(draft => stale.forEach(id => delete draft[id])));
-    }, [catalogLoaded]);
+    }, [catalogLoaded, catalogState]);
 
-    const catalogOptions = useMemo(() => Object.entries(catalog).map(([id, meta]) => ({
+    const catalogOptions = useMemo(() => Object.entries(catalogState).map(([id, meta]) => ({
       id,
       ...meta
-    })), []);
+    })), [catalogState]);
 
     const options = useMemo(() => {
       const resolved = registered.map(opt => ({

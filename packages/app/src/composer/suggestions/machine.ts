@@ -123,6 +123,7 @@ function inputChanged(
   // and trims only its leading space, so a space an IME inserts before the name does not close the list while the
   // filter still sees the name. A tab, a line break, or a run of two spaces ends the mention there.
   const open = state.popover.type === "context"
+
   const context = value
     .slice(0, cursor ?? value.length)
     .match(open ? /(?:^|\s)@([^@]*)$/ : /(?:^|\s)@([^\s@]*)$/)
@@ -201,12 +202,15 @@ function openContext(state: ComposerInteractionState): ComposerEditorTransition 
 function queryChanged(state: ComposerInteractionState, query: string): ComposerEditorTransition {
   if (state.popover.type === "closed") return unchanged(state)
 
+  // The highlight is left alone: `resultsChanged` already moves it to the first row whenever the results change, and
+  // keeping it while they stay put is what stops a keystroke that narrows to the same list from dropping the highlight
+  // on a row that is still there.
   if (state.popover.type === "history")
-    return changed({ ...state, popover: { ...state.popover, query, activeID: undefined, chosen: undefined } })
+    return changed({ ...state, popover: { ...state.popover, query, chosen: undefined } })
 
   const popover = state.popover.type === "context" ? "context" : "command"
 
-  return changed({ ...state, popover: { ...state.popover, query, activeID: undefined, chosen: undefined } }, [
+  return changed({ ...state, popover: { ...state.popover, query, chosen: undefined } }, [
     { type: "popover.filter", popover, query },
   ])
 }

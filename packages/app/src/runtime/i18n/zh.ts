@@ -112,6 +112,7 @@ export const dict = {
   "command.commands.search": "搜索命令",
 
   "command.session.new": "新建会话",
+  "command.session.new.description": "开始一个新会话",
   "command.session.import": "导入会话",
   "command.session.search": "搜索会话",
   "command.session.rename": "重命名会话",

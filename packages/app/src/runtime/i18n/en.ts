@@ -74,6 +74,7 @@ export const dict = {
   "command.commands.search": "Search commands",
 
   "command.session.new": "New session",
+  "command.session.new.description": "Start a new session",
   "command.session.search": "Search sessions",
   "command.session.previous": "Previous session",
   "command.session.next": "Next session",

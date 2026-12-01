@@ -3,6 +3,7 @@ import { Component, useEffect, useRef, useState, type ReactNode } from "react"
 import { useParams } from "react-router"
 import type { ParentProps } from "@aicraft/ui/react"
 import { DataProvider } from "@aicraft/session-ui/context"
+import { DialogHost } from "@aicraft/ui/context/dialog"
 import { SessionUserMessage } from "@aicraft/session-ui/message"
 import { TextShimmer } from "@aicraft/ui/text-shimmer"
 import { isFallbackTitle } from "@aicraft/util/session-title-fallback"
@@ -255,11 +256,15 @@ function TargetSessionPage() {
   // These providers select scoped state through retained inputs and bounded caches, so their owners stay
   // alive while navigating between sessions on this server. Keyed by the directory, because the file
   // tree, the read cache and the comment context are bound to one directory.
+  // The dialog host sits inside them: a dialog opened from this page reads the file tree (the command
+  // palette's file search), and the outer host only reaches the providers above this page.
   return (
     <FileProvider key={directory}>
       <ComposerPersistenceProvider>
         <CommentsProvider>
-          <SessionPage />
+          <DialogHost>
+            <SessionPage />
+          </DialogHost>
         </CommentsProvider>
       </ComposerPersistenceProvider>
     </FileProvider>

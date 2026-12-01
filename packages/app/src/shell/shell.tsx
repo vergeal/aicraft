@@ -250,7 +250,7 @@ function ReplicaLayer(props: ParentProps) {
     }
   }, [])
   const sidebarOpen = () => preferences.appearance.sidebarOpen
-  const toggleSidebar = () => preferences.appearance.setSidebarOpen(!sidebarOpen())
+  const toggleSidebar = () => preferences.appearance.toggleSidebarOpen()
   // Settings ships its own category column and search, so the navigation sidebar would duplicate it.
   const showSidebar = () => !mobile && sidebarOpen() && layout.route.type !== "settings"
   const welcome = () => layout.route.type === "home"

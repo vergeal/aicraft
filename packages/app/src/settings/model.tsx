@@ -495,6 +495,13 @@ export const {
             d.appearance.sidebarOpen = value;
           });
         },
+        // A command keeps the closure from the render that registered it, so its toggle has to read the stored value
+        // rather than a snapshot captured at mount.
+        toggleSidebarOpen() {
+          mutate(store, d => {
+            d.appearance.sidebarOpen = !(d.appearance.sidebarOpen ?? true);
+          });
+        },
         sidebarWidth: withDefault((state) => state.appearance?.sidebarWidth, 300),
         setSidebarWidth(value: number) {
           mutate(store, d => {

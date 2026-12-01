@@ -29,12 +29,14 @@ import {
 } from "./skills"
 import "./explore.css"
 import "@/settings/settings.css"
+
 /** Plugins and skills live here instead of Settings, so both are one click from the rail. */
 export function ExploreScreen() {
   const servers = useServers()
 
   // Explore manages the first configured server, the one Home opens with.
   const connection = servers.list[0]
+
   return connection ? (
     <ServerProvider conn={connection}>
       <ExplorePage />
@@ -43,6 +45,7 @@ export function ExploreScreen() {
     <div className="min-h-0 flex-1" aria-busy="true" />
   )
 }
+
 type ExploreItem =
   | {
       kind: "plugin"
@@ -63,6 +66,7 @@ type ExploreItem =
 
 /** The two shelves of the catalog; the page's top tabs switch between them. */
 export const EXPLORE_SECTIONS = ["plugins", "skills"] as const
+
 export type ExploreSection = (typeof EXPLORE_SECTIONS)[number]
 
 /** A stable colour bucket per entry, so a tile keeps its identity across renders and restarts. */
@@ -80,6 +84,7 @@ const sourceKindOf = (item: ExploreItem): MarketSource["kind"] => {
       return "available"
   }
 }
+
 const SOURCE_LABELS = {
   builtin: "explore.plugins.source.builtin",
   package: "explore.plugins.source.package",
@@ -88,6 +93,7 @@ const SOURCE_LABELS = {
   project: "explore.plugins.source.local",
   available: "explore.market.source.available",
 } as const
+
 const isPluginItem = (item: ExploreItem) => item.kind === "plugin" || item.kind === "catalog-plugin"
 
 /** The id a detail URL carries. An installed plugin without an id is named by its label, as the list does. */
@@ -103,7 +109,9 @@ const itemID = (item: ExploreItem) => {
       return item.entry.id
   }
 }
+
 const sectionOf = (item: ExploreItem): ExploreSection => (isPluginItem(item) ? "plugins" : "skills")
+
 const itemText = (item: ExploreItem) => {
   switch (item.kind) {
     case "plugin":
@@ -131,9 +139,12 @@ const SKILL_SHELVES = [
 
 /** Built-in skills ship with the app; they end their category section and carry a badge instead of a shelf of their own. */
 const isBuiltinItem = (item: ExploreItem) => item.kind === "skill" && isBuiltinSkill(item.skill)
+
 const skillShelfOf = (item: ExploreItem) => {
   if (item.kind === "catalog-skill") return "available"
+
   if (item.kind === "skill") return "installed"
+
   return undefined
 }
 
@@ -147,10 +158,12 @@ function ExplorePage() {
   const data = useData()
   const dialog = useDialog()
   const installed = useExploreInstalled()
+
   const params = useParams<{
     section?: string
     id?: string
   }>()
+
   const navigate = useNavigate()
   const [query, setQuery] = useState("")
   const [syncing, setSyncing] = useState(true)
@@ -163,6 +176,7 @@ function ExplorePage() {
   const [skillCatalog, setSkillCatalog] = useState<CatalogSource["skills"]>([])
   const [catalogLoading, setCatalogLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(0)
+
   const loadCatalogEntries = async () => {
     setCatalogLoading(true)
     const [plugins, skills] = await Promise.allSettled([loadLocalCatalog(server), loadCatalog(server)])
@@ -170,6 +184,7 @@ function ExplorePage() {
     setSkillCatalog(skills.status === "fulfilled" ? skills.value.skills : [])
     setCatalogLoading(false)
   }
+
   useEffect(() => {
     void loadCatalogEntries()
   }, [refreshing])
@@ -185,12 +200,15 @@ function ExplorePage() {
   const ownSkills = installed.skills.filter((skill) => !skill.plugin || !contributed.has(skill.plugin))
   // Before the server reports its skills, every entry would look uninstalled, so wait instead of flashing the list.
   const knownSkills = new Set(installed.skills.map((skill) => skill.id))
+
   const discoverableSkills = installed.skillsLoaded
     ? skillCatalogEntries.filter((entry) => !knownSkills.has(entry.id))
     : []
+
   const syncSkills = async (target: string) => {
     setSyncing(true)
     setSyncError("")
+
     try {
       await data.location.skill.sync({
         directory: target,
@@ -206,34 +224,44 @@ function ExplorePage() {
   const connectionStatus = server.connection.status()
   useEffect(() => {
     const target = installed.directory
+
     if (!target) return
+
     if (connectionStatus !== "connected") {
       setSyncing(false)
+
       return
     }
+
     void syncSkills(target)
   }, [installed.directory, connectionStatus])
   const section = (): ExploreSection => (params.section === "skills" ? "skills" : "plugins")
   const detailID = () => params.id
   const needle = query.trim().toLocaleLowerCase()
+
   const matches = (item: ExploreItem) =>
     sectionOf(item) === section() && (!needle || itemText(item).toLocaleLowerCase().includes(needle))
 
   // The page keeps its search field; the platform shortcut focuses it instead of opening a separate overlay.
   let searchField: HTMLInputElement | undefined
+
   const focusSearch = () => {
     searchField?.focus()
     searchField?.select()
   }
+
   useEffect(() => {
     const listener = (event: KeyboardEvent) => {
       if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "f") return
       event.preventDefault()
       focusSearch()
     }
+
     document.addEventListener("keydown", listener)
+
     return () => document.removeEventListener("keydown", listener)
   }, [])
+
   const installedItems: ExploreItem[] = [
     ...installed.plugins.map((plugin) => ({
       kind: "plugin" as const,
@@ -244,6 +272,7 @@ function ExplorePage() {
       skill,
     })),
   ]
+
   const availableItems: ExploreItem[] = [
     ...pluginCatalogEntries
       .filter((entry) => !installedIDs.has(entry.id))
@@ -256,15 +285,18 @@ function ExplorePage() {
       entry,
     })),
   ]
+
   const installedMatches = installedItems.filter(matches)
   const availableMatches = availableItems.filter(matches)
   const results = [...installedMatches, ...availableMatches]
   const openSection = (next: ExploreSection) => navigate(`/explore/${next}`)
   const openItem = (item: ExploreItem) => navigate(`/explore/${sectionOf(item)}/${encodeURIComponent(itemID(item))}`)
+
   const uninstallPlugin = (plugin: PluginInfo) =>
     void dialog.show(() => (
       <UninstallPluginDialog plugin={plugin} onUninstalled={() => installed.refetchPlugins()} />
     ))
+
   const installCatalogPlugin = (entry: CatalogPlugin) =>
     void dialog.show(() => (
       <PluginInstallDialog
@@ -278,6 +310,7 @@ function ExplorePage() {
         onInstalled={() => installed.refetchPlugins()}
       />
     ))
+
   const reloadPlugin = async (plugin: PluginInfo) => {
     if (!plugin.id) return
     await server.api.experimental.plugin.reload({
@@ -285,6 +318,7 @@ function ExplorePage() {
     })
     installed.refetchPlugins()
   }
+
   const retryRuntime = async (plugin: PluginInfo) => {
     if (!plugin.id) return
     await server.api.experimental.plugin.runtime.retry({
@@ -292,13 +326,16 @@ function ExplorePage() {
     })
     installed.refetchPlugins()
   }
+
   const refresh = () => {
     void refetchCatalog()
     installed.refetchPlugins()
     void syncSkills(installed.directory)
   }
+
   const installPlugin = () =>
     void dialog.show(() => <PluginInstallDialog onInstalled={() => installed.refetchPlugins()} />)
+
   const installCatalogSkill = (entry: CatalogSkill) =>
     void dialog.show(() => (
       <InstallSkillDialog
@@ -324,6 +361,7 @@ function ExplorePage() {
     const id = itemID(item)
     const source = sourceKindOf(item)
     const sourceLabel = language.t(SOURCE_LABELS[source])
+
     const base = {
       key: `${item.kind}:${id}`,
       tone: toneOf(id),
@@ -332,10 +370,12 @@ function ExplorePage() {
         label: sourceLabel,
       },
     }
+
     switch (item.kind) {
       case "plugin": {
         const name = pluginLabel(item.plugin)
         const failed = item.plugin.state.status === "failed"
+
         return {
           ...base,
           name,
@@ -352,9 +392,11 @@ function ExplorePage() {
           open: () => openItem(item),
         }
       }
+
       case "skill": {
         const name = item.skill.name
         const description = item.skill.description ?? ""
+
         return {
           ...base,
           // A skill without its own mark gets a generated colour, so one skill keeps one tile across restarts.
@@ -372,8 +414,10 @@ function ExplorePage() {
           open: () => openItem(item),
         }
       }
+
       case "catalog-plugin": {
         const name = item.entry.name
+
         return {
           ...base,
           name,
@@ -392,8 +436,10 @@ function ExplorePage() {
           }),
         }
       }
+
       case "catalog-skill": {
         const name = item.entry.title
+
         return {
           ...base,
           tone: toneOf(`${name}\n${item.entry.description}`),
@@ -418,6 +464,7 @@ function ExplorePage() {
 
   /** The category a plugin with this id declares, used when a plugin-contributed skill does not carry its own. */
   const pluginCategory = (id: string) => installed.plugins.find((plugin) => plugin.id === id)?.display?.category
+
   const categoryOfItem = (item: ExploreItem): Catalog.Category | undefined => {
     switch (item.kind) {
       case "plugin":
@@ -438,7 +485,9 @@ function ExplorePage() {
   const sectionsOf = (items: readonly ExploreItem[]): MarketSection[] =>
     [...Catalog.Categories, undefined].flatMap((category): MarketSection[] => {
       const group = items.filter((item) => categoryOfItem(item) === category)
+
       if (group.length === 0) return []
+
       return [
         {
           key: category ?? "other",
@@ -451,6 +500,7 @@ function ExplorePage() {
   // A shelf is one installed state; each shelf is split into the client's categories in reading order.
   const groups = (() => {
     const items = results
+
     if (section() === "plugins") {
       const shelves = [
         {
@@ -464,9 +514,12 @@ function ExplorePage() {
           items: items.filter((item) => item.kind === "catalog-plugin"),
         },
       ] as const
+
       return shelves.flatMap((shelf) => {
         const sections = sectionsOf(shelf.items)
+
         if (sections.length === 0) return []
+
         return [
           {
             key: `plugin:${shelf.key}`,
@@ -477,8 +530,10 @@ function ExplorePage() {
         ]
       })
     }
+
     return SKILL_SHELVES.flatMap((shelf) => {
       const group = items.filter((item) => skillShelfOf(item) === shelf.key)
+
       if (group.length === 0) return []
 
       // The app's own skills trail their category section, so the project's work reads first inside the shelf.
@@ -486,6 +541,7 @@ function ExplorePage() {
         shelf.key === "installed"
           ? [...group.filter((item) => !isBuiltinItem(item)), ...group.filter(isBuiltinItem)]
           : group
+
       return [
         {
           key: `skill:${shelf.key}`,
@@ -496,20 +552,25 @@ function ExplorePage() {
       ]
     })
   })()
+
   const loading = !installed.skillsLoaded && installed.plugins.length === 0
 
   // The detail URL names one entry; an installed one wins over a catalog entry that shares its id.
   const detail: ExploreItem | undefined = (() => {
     const target = detailID()
+
     if (!target) return undefined
+
     if (section() === "plugins") {
       const plugin = installed.plugins.find((plugin) => (plugin.id ?? pluginLabel(plugin)) === target)
+
       if (plugin)
         return {
           kind: "plugin",
           plugin,
         }
       const entry = pluginCatalogEntries.find((entry) => entry.id === target)
+
       return entry
         ? {
             kind: "catalog-plugin",
@@ -517,13 +578,16 @@ function ExplorePage() {
           }
         : undefined
     }
+
     const skill = installed.skills.find((skill) => skill.id === target)
+
     if (skill)
       return {
         kind: "skill",
         skill,
       }
     const entry = skillCatalogEntries.find((entry) => entry.id === target)
+
     return entry
       ? {
           kind: "catalog-skill",
@@ -534,8 +598,10 @@ function ExplorePage() {
 
   // A row's page is only missing after the catalog that could provide it has finished loading.
   const detailLoading = catalogLoading
+
   const detailPage = () => {
     const item = detail
+
     if (!item) {
       return (
         <ModulePage label={language.t("explore.title")}>
@@ -550,6 +616,7 @@ function ExplorePage() {
         </ModulePage>
       )
     }
+
     switch (item.kind) {
       case "plugin":
         return (
@@ -591,6 +658,7 @@ function ExplorePage() {
         )
     }
   }
+
   const listPage = () => (
     <ModulePage label={language.t("explore.title")} wide>
       <ExploreMarket
@@ -619,9 +687,21 @@ function ExplorePage() {
         loading={loading}
         groups={groups}
         emptyTitle={language.t(
-          section() === "plugins" ? "explore.market.empty.plugins" : "explore.market.empty.skills",
+          query.trim()
+            ? section() === "plugins"
+              ? "explore.market.empty.plugins"
+              : "explore.market.empty.skills"
+            : section() === "plugins"
+              ? "explore.plugins.empty.title"
+              : "explore.skills.empty.title",
         )}
-        emptyHint={language.t("explore.market.empty.hint")}
+        emptyHint={language.t(
+          query.trim()
+            ? "explore.market.empty.hint"
+            : section() === "plugins"
+              ? "explore.plugins.empty.description"
+              : "explore.skills.empty.description",
+        )}
         alert={
           syncError ? (
             <div className="explore-error" role="alert">
@@ -636,5 +716,6 @@ function ExplorePage() {
       />
     </ModulePage>
   )
+
   return detailID() ? detailPage() : listPage()
 }

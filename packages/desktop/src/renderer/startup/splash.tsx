@@ -2,34 +2,60 @@
 import { clsx } from "clsx"
 import { BrandMark } from "@aicraft/ui/brand-mark"
 import type { Platform } from "@aicraft/app/desktop"
-import { useEffect } from "react"
+import { useEffect, useRef } from "react"
 import "./splash.css"
-export function LoadingSplash(props: {
+
+export type LoadingSplashProps = {
   deep: boolean
   firstLaunch: boolean
   platform: Platform
+  /** The first-launch wordmark waits for a visible, focused window before it draws. */
   drawingPaused: boolean
   onDrawStart: () => void
   onDrawEnd: () => void
-}) {
+}
+
+/**
+ * The splash the window shows until the app is ready.
+ *
+ * The draw gate is an input, not a mount-time fact: it turns false once the window is visible and focused, and the
+ * wordmark animation only starts then. Subscribing on mount alone — which is what the empty dependency list did —
+ * captured the pause state of the first render, so a window that was hidden at boot never started its animation and
+ * the splash never reported `drawing.ended`, leaving the reveal gate shut.
+ */
+export function LoadingSplash(props: LoadingSplashProps) {
+  // The callbacks are read from refs so the listeners below stay attached for the window's life instead of being
+  // rebound whenever a parent re-renders and hands over new arrow functions.
+  const startRef = useRef(props.onDrawStart)
+  const endRef = useRef(props.onDrawEnd)
+  startRef.current = props.onDrawStart
+  endRef.current = props.onDrawEnd
+  const paused = props.drawingPaused
+
   useEffect(() => {
-    if (!props.drawingPaused) return
-    const motion = window.matchMedia("(prefers-reduced-motion: reduce)")
+    if (!paused) return
+    // A window that is already visible and focused when this effect attaches draws at once.
+    if (document.visibilityState === "visible" && document.hasFocus()) {
+      startRef.current()
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) endRef.current()
+      return
+    }
+    // Otherwise the first moment it becomes both visible and focused starts the animation, once.
+    let done = false
     const start = () => {
-      if (document.visibilityState !== "visible" || !document.hasFocus()) return
-      props.onDrawStart()
-      if (motion.matches) props.onDrawEnd()
+      if (done || document.visibilityState !== "visible" || !document.hasFocus()) return
+      done = true
+      startRef.current()
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) endRef.current()
     }
     window.addEventListener("focus", start)
     document.addEventListener("visibilitychange", start)
-    motion.addEventListener("change", start)
-    start()
     return () => {
       window.removeEventListener("focus", start)
       document.removeEventListener("visibilitychange", start)
-      motion.removeEventListener("change", start)
     }
-  }, [])
+  }, [paused])
+
   const titlebarHeight = () => {
     const zoom = props.platform.webviewZoom?.() ?? 1
     if (props.platform.os === "macos") return `max(36px, ${36 / zoom}px)`
@@ -37,10 +63,13 @@ export function LoadingSplash(props: {
       return `max(36px, env(titlebar-area-height, ${48 / Math.min(Math.max(zoom, 0.25), 1)}px))`
     return "36px"
   }
+
+  const end = () => endRef.current()
+
   return props.firstLaunch ? (
     <div
       data-component="first-launch-splash"
-      data-drawing={props.drawingPaused ? "pending" : "running"}
+      data-drawing={paused ? "pending" : "running"}
       aria-hidden="true"
       className="h-dvh w-screen bg-v2-background-bg-base"
       style={{
@@ -50,7 +79,7 @@ export function LoadingSplash(props: {
         paddingInline: "32px",
       }}
       onAnimationEnd={(event) => {
-        if (event.animationName === "first-launch-logo-in") props.onDrawEnd()
+        if (event.animationName === "first-launch-logo-in") end()
       }}
     >
       {/*

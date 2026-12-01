@@ -8,20 +8,25 @@ import { useStoreValue } from "@aicraft/ui/state/react"
 import { useEffect, useRef, useState } from "react"
 import type { ServerReadyData } from "../shared/ipc-contract"
 
-type Progress = Extract<
-  ExperimentalMigrationV1StatusOutput,
-  {
-    status: "running"
-  }
->["progress"]
+type Progress = Extract<ExperimentalMigrationV1StatusOutput, { status: "running" }>["progress"]
 
 type Language = ReturnType<typeof useLanguage>
 
+/**
+ * Watches the v1 migration and reports it through a persistent toast.
+ *
+ * The poll is keyed on the server URL: a window whose sidecar moves to a new origin has to watch the new one, and the
+ * mount-only subscription kept polling the old address after it went away.
+ */
 export function MigrationStatus(props: { server: ServerReadyData }) {
   const language = useLanguage()
   // The toast renders in its own root, so progress reaches it through a store both sides read.
   const [progressStore] = useState(() => createStore<{ progress: Progress | undefined }>({ progress: undefined }))
   const toastID = useRef<number | undefined>(undefined)
+  const url = props.server.url
+  // The toast copy is read when a failure happens, not when the poll was armed.
+  const languageRef = useRef(language)
+  languageRef.current = language
 
   const hide = () => {
     if (toastID.current !== undefined) toaster.dismiss(toastID.current)
@@ -30,7 +35,7 @@ export function MigrationStatus(props: { server: ServerReadyData }) {
   const show = () => {
     if (toastID.current !== undefined) return
     toastID.current = toaster.show(
-      ({ toastId }) => <MigrationToast toastId={toastId} store={progressStore} language={language} />,
+      ({ toastId }) => <MigrationToast toastId={toastId} store={progressStore} languageRef={languageRef} />,
       { persistent: true },
     )
   }
@@ -38,16 +43,12 @@ export function MigrationStatus(props: { server: ServerReadyData }) {
   useEffect(() => {
     const abort = new AbortController()
     // The main process credentials sidecar requests; see `wireRendererHeaders`.
-    const client = Aicraft.make({
-      baseUrl: props.server.url,
-    })
+    const client = Aicraft.make({ baseUrl: url })
     void (async () => {
       await wait(1_000, abort.signal)
       if (abort.signal.aborted) return
       while (true) {
-        const status = await client.experimental.migration.v1.status({
-          signal: abort.signal,
-        })
+        const status = await client.experimental.migration.v1.status({ signal: abort.signal })
         progressStore.setState({ progress: status.status === "running" ? status.progress : undefined })
         if (status.status === "running") show()
         else hide()
@@ -55,12 +56,12 @@ export function MigrationStatus(props: { server: ServerReadyData }) {
         if (status.status === "error") throw new Error(status.error)
         await wait(1_000, abort.signal)
       }
-    })().catch((error) => {
+    })().catch((error: unknown) => {
       if (abort.signal.aborted) return
       hide()
       showToast({
         variant: "error",
-        title: language.t("toast.migration.failed.title"),
+        title: languageRef.current.t("toast.migration.failed.title"),
         description: error instanceof Error ? error.message : String(error),
         duration: 10_000,
       })
@@ -69,11 +70,15 @@ export function MigrationStatus(props: { server: ServerReadyData }) {
       abort.abort()
       hide()
     }
-  }, [])
+  }, [url, progressStore])
   return null
 }
 
-function MigrationToast(props: { toastId: number; store: Store<{ progress: Progress | undefined }>; language: Language }) {
+function MigrationToast(props: {
+  toastId: number
+  store: Store<{ progress: Progress | undefined }>
+  languageRef: { current: Language }
+}) {
   const { progress } = useStoreValue(props.store)
   return (
     <Toast toastId={props.toastId}>
@@ -82,7 +87,7 @@ function MigrationToast(props: { toastId: number; store: Store<{ progress: Progr
           <Loader />
         </Toast.Icon>
         <Toast.Content>
-          <Toast.Title dir="auto">{formatProgress(progress, props.language)}</Toast.Title>
+          <Toast.Title dir="auto">{formatProgress(progress, props.languageRef.current)}</Toast.Title>
         </Toast.Content>
       </div>
     </Toast>
@@ -120,10 +125,9 @@ function formatProgress(progress: Progress | undefined, language: Language) {
 
 function wait(delay: number, signal: AbortSignal) {
   return new Promise<void>((resolve) => {
+    if (signal.aborted) return resolve()
     const timer = setTimeout(done, delay)
-    signal.addEventListener("abort", done, {
-      once: true,
-    })
+    signal.addEventListener("abort", done, { once: true })
     function done() {
       clearTimeout(timer)
       signal.removeEventListener("abort", done)

@@ -2,16 +2,17 @@ import { Tooltip } from "./tooltip"
 import { Keybind } from "@aicraft/ui/keybind"
 
 const docs = `### Overview
-Floating tooltip built on Kobalte's tooltip primitive.
+Floating tooltip built on Radix's tooltip primitive.
 
 ### API
 - \`value\`: Content rendered inside the floating tooltip.
 - \`children\`: The trigger element that activates the tooltip on hover/focus.
-- \`placement\`: Kobalte placement string (e.g. "top", "bottom", "left", "right").
+- \`placement\`: Placement string (e.g. "top", "bottom", "left", "right", or a \`-start\`/\`-end\` variant).
 - \`appearance\`: \`compact\` (default), \`standard\`, or \`large\`.
 - \`inactive\`: When true, renders only the trigger without tooltip behavior.
-- \`forceOpen\`: Forces the tooltip to stay open.
-- Inherits Kobalte Tooltip root props.
+- \`forceOpen\`: Forces the tooltip to stay open; it wins over the tooltip's own pointer and focus handling.
+- \`open\` / \`onOpenChange\`: Control the bubble, and outrank \`forceOpen\` only when \`forceOpen\` is absent.
+- Inherits Radix Tooltip root props.
 `
 
 export default {

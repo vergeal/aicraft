@@ -68,6 +68,20 @@ export const clientSettings: Entry<SettingsRootTab>[] = [
     target: "settings-show-custom-agents",
   },
   {
+    tab: "general",
+    label: "settings.general.row.transcriptView.title",
+    target: "settings-transcript-view",
+    description: "settings.general.row.transcriptView.description",
+    keywords: "work details transcript detail reasoning tools 工作详情 详略 工具 推理",
+  },
+  {
+    tab: "general",
+    label: "settings.timeline.row.width.title",
+    target: "settings-timeline-width",
+    description: "settings.timeline.row.width.description",
+    keywords: "timeline width 时间轴 宽度",
+  },
+  {
     tab: "experimental",
     label: "settings.experimental.row.newIcons.title",
     target: "settings-new-icons",

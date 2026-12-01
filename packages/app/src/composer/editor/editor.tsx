@@ -34,6 +34,7 @@ import "../attachments/attachments.css"
 import "../overlay.css"
 import "./editor.css"
 import "@/shell/palette-menu.css"
+
 // Only the platform's own command modifier reaches the alternate delivery: Cmd on macOS, Ctrl elsewhere.
 const IS_MAC = typeof navigator !== "undefined" && /(Mac|iPod|iPhone|iPad)/.test(navigator.platform);
 
@@ -44,21 +45,31 @@ const IS_MAC = typeof navigator !== "undefined" && /(Mac|iPod|iPhone|iPad)/.test
  * bring the button back.
  */
 const SHOW_REASONING_REPLAY = false;
+
 const MobilePanelDrawer = lazy(async () => {
   const {
     MobilePanelDrawer
   } = await import("@/shell/mobile-panel-drawer");
+
   return {
     default: MobilePanelDrawer
   };
 });
+
 type ComposerMode = "normal" | "shell";
+
 const COMPOSER_SUGGESTION_MAX_HEIGHT = 320;
+
 const COMPOSER_SUGGESTION_ROW_HEIGHT = 30;
+
 const COMPOSER_SUGGESTION_ROW_PEEK = 0;
+
 const COMPOSER_SUGGESTION_TOP_PADDING = 4;
+
 const COMPOSER_SUGGESTION_SEARCH_HEIGHT = 30;
+
 const COMPOSER_SUGGESTION_CONTEXT_RESERVE = 80;
+
 export type ComposerEditorProps = {
   controller: ComposerEditorModel;
   disabled?: boolean;
@@ -73,6 +84,7 @@ export type ComposerEditorProps = {
   exitShellKeybind?: string[];
   suggestionBoundary?: () => HTMLElement | undefined;
 };
+
 export function ComposerEditor(props: ComposerEditorProps) {
   const i18n = useI18n();
   const state = props.controller.state;
@@ -92,16 +104,20 @@ export function ComposerEditor(props: ComposerEditorProps) {
   const decoratedElement = useRef<HTMLDivElement | null>(null);
   const controllerRef = useRef(props.controller);
   controllerRef.current = props.controller;
+
   const attachEditor = useCallback((element: HTMLDivElement | null) => {
     editor.current = element;
+
     if (decoratedElement.current === element) return;
     decoration.current?.dispose();
     decoration.current = undefined;
     decoratedElement.current = element;
+
     if (!element) return;
     controllerRef.current.setEditor(element);
     decoration.current = createCodeDecoration(element);
   }, []);
+
   const [overflow, setOverflow] = useState({ start: false, end: false });
   const [historyHeight, setHistoryHeight] = useState<number | undefined>(undefined);
   // The placeholder follows what the editor visibly holds, not just the synced draft: an IME's
@@ -122,64 +138,84 @@ export function ComposerEditor(props: ComposerEditorProps) {
   const [fadeBottom, setFadeBottom] = useState(0);
   // The top fade only exists once text has scrolled under the edge: a resting draft must not sit behind a gradient.
   const [fadeTop, setFadeTop] = useState(0);
+
   const updateScroll = () => {
     const scroller = historyHeight !== undefined ? content.current : viewport.current;
+
     if (!scroller) return;
     setFadeBottom(Math.min(16, Math.max(0, scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop)));
     setFadeTop(scroller.scrollTop > 1 ? 16 : 0);
   };
+
   useEffect(() => {
     const preview = historyHeight !== undefined;
+
     if (preview) props.controller.parts();
 
     // Show the beginning of each prompt; attachments remain accessible above it in the same viewport.
     const frame = requestAnimationFrame(() => {
       const editorElement = editor.current;
       const contentElement = content.current;
+
       if (preview && contentElement && editorElement) contentElement.scrollTop += editorElement.getBoundingClientRect().top - contentElement.getBoundingClientRect().top;
       updateScroll();
     });
+
     return () => cancelAnimationFrame(frame);
   }, [historyHeight]);
+
   const updateOverflow = () => {
     const viewportElement = controlsViewport.current;
     const contentElement = controlsContent.current;
+
     if (!viewportElement || !contentElement) return;
     const offset = Math.abs(viewportElement.scrollLeft);
+
     const next = {
       start: offset > 1,
       end: viewportElement.scrollWidth - viewportElement.clientWidth - offset > 1
     };
+
     // 每次 ResizeObserver 回调都造新对象会让 React 认为状态变了，动画期间每帧重渲染一次；值相同就复用旧对象。
     setOverflow((current) => (current.start === next.start && current.end === next.end ? current : next));
   };
+
   useEffect(() => {
     const viewportElement = controlsViewport.current;
     const contentElement = controlsContent.current;
+
     if (!viewportElement || !contentElement) return;
     const observer = new ResizeObserver(updateOverflow);
     observer.observe(viewportElement);
     observer.observe(contentElement);
     updateOverflow();
+
     // Typing and width changes both resize the editor, so it is the only element that needs watching. The content
     // box also grows for attachments and a history preview, and both make the card more than one line tall.
-    const markShape = () => {
+    const markLineCount = () => {
       const editorElement = editor.current;
       const contentBox = content.current;
+
       if (!editorElement || !contentBox) return;
       const style = getComputedStyle(editorElement);
       const singleLine = parseFloat(style.lineHeight) + parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
       const lines = contentBox.scrollHeight <= singleLine + 1 ? "single" : "multi";
+
       if (editorElement.dataset.lines !== lines) editorElement.dataset.lines = lines;
     };
+
     const scrollObserver = new ResizeObserver(() => {
       updateScroll();
-      markShape();
+      markLineCount();
     });
+
     scrollObserver.observe(viewportElement);
+
     if (editor.current) scrollObserver.observe(editor.current);
+
     if (content.current) scrollObserver.observe(content.current);
-    markShape();
+    markLineCount();
+
     return () => {
       observer.disconnect();
       scrollObserver.disconnect();
@@ -196,21 +232,29 @@ export function ComposerEditor(props: ComposerEditorProps) {
       caretFrame.current = undefined;
       const editorElement = editor.current;
       const viewportElement = viewport.current;
+
       if (!editorElement || !viewportElement) return;
       const selection = window.getSelection();
+
       if (!selection?.rangeCount || selection.isCollapsed) return;
       const range = selection.getRangeAt(0);
+
       if (!editorElement.contains(range.startContainer)) return;
       const caret = range.getBoundingClientRect();
+
       if (!caret.height) return;
       const bounds = viewportElement.getBoundingClientRect();
+
       // Both branches match the viewport's 16px scroll-padding, which keeps the caret clear of the fades.
       if (caret.bottom > bounds.bottom - 16) viewportElement.scrollTop += caret.bottom - bounds.bottom + 16;
+
       if (caret.top < bounds.top + 16) viewportElement.scrollTop += caret.top - bounds.top - 16;
     });
   };
+
   const updateCursor = () => {
     const editorElement = editor.current;
+
     if (!editorElement || !window.getSelection()?.isCollapsed) return;
     props.controller.onCursor(composerCursor(editorElement));
     keepCaretInView();
@@ -224,28 +268,36 @@ export function ComposerEditor(props: ComposerEditorProps) {
       ...part,
       content: part.content.replaceAll("\u200B", "")
     }));
+
     const attachments = props.controller.parts().filter(isAttachment);
     localInput.current = true;
     props.controller.onInput(prompt.map(part => part.content).join(""), [...prompt, ...attachments], cursor);
   };
+
   const buttons = {
     opacity: state.mode === "normal" ? 1 : 0,
     pointerEvents: state.mode === "normal" ? "auto" as const : "none" as const,
     transition: "opacity 200ms ease"
   };
+
   // The draft store is a plain snapshot, so nothing subscribes to it: this runs after every render and compares
   // against what is already in the DOM. Re-rendering unchanged parts would move the caret on every unrelated render.
   const renderedParts = useRef<string | undefined>(undefined);
   useEffect(() => {
     const editorElement = editor.current;
+
     if (!editorElement) return;
+
     if (localInput.current) {
       localInput.current = false;
       renderedParts.current = partsSignature(props.controller.parts());
+
       return;
     }
+
     const parts = props.controller.parts();
     const signature = partsSignature(parts);
+
     if (signature === renderedParts.current) return;
     renderedParts.current = signature;
     renderComposerEditor(editorElement, parts);
@@ -256,8 +308,10 @@ export function ComposerEditor(props: ComposerEditorProps) {
   // search from a ResizeObserver callback, where that memo has no owner and is never disposed.
   // The debug reasoning-replay toggle; hidden unless its build flag is on.
   const replay = SHOW_REASONING_REPLAY ? view.reasoningReplay : undefined;
+
   const search = () => {
     if (state.popover.type !== "history" && state.popover.type !== "command-menu") return;
+
     return {
       value: state.popover.query,
       label: i18n.t(state.popover.type === "history" ? "ui.promptInput.history" : "ui.promptInput.commands"),
@@ -268,9 +322,11 @@ export function ComposerEditor(props: ComposerEditorProps) {
       }
     };
   };
+
   return <div className={`relative size-full flex flex-col gap-0 ${props.className ?? ""}`}>
       <input ref={props.controller.setFileInput} type="file" multiple className="hidden" onChange={event => {
       const list = event.currentTarget.files;
+
       if (list) props.controller.addAttachments(Array.from(list));
       event.currentTarget.value = "";
     }} />
@@ -295,14 +351,19 @@ export function ComposerEditor(props: ComposerEditorProps) {
         }}
         onSubmit={(event) => {
       event.preventDefault();
+
       if (!props.disabled) props.controller.submit();
     }} onDragEnter={props.controller.onDragEnter} onDragOver={props.controller.onDragOver} onDrop={props.controller.onDrop}>
         <div ref={content} data-slot="composer-content" data-history-preview={historyHeight !== undefined ? "" : undefined} data-scrollable className={clsx("min-h-0", {
         "flex-1 overflow-y-auto no-scrollbar": historyHeight !== undefined
-      })} style={{
-        "--composer-fade-bottom": `${fadeBottom}px`,
-        "--composer-fade-top": `${fadeTop}px`,
-      } as CSSProperties} onScroll={updateScroll}>
+      })} style={
+        // SAFETY: CSSProperties declares no custom properties; these two are the fade offsets the stylesheet reads,
+        // and both values are strings.
+        {
+          "--composer-fade-bottom": `${fadeBottom}px`,
+          "--composer-fade-top": `${fadeTop}px`,
+        } as CSSProperties
+      } onScroll={updateScroll}>
           {/* Nothing is measured or written here: the card is exactly as tall as the draft it holds, so the text
               and the card cannot end up a frame apart. A height written from JS always trails the content it was
               measured from — measured in the layout pass that already moved, then tweened toward a value the
@@ -334,6 +395,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
             }} onInput={event => {
               const element = event.currentTarget;
               setEmpty(!element.textContent);
+
               if (event.nativeEvent instanceof InputEvent && event.nativeEvent.isComposing) return;
               sync(element, composerCursor(element));
               keepCaretInView();
@@ -353,15 +415,19 @@ export function ComposerEditor(props: ComposerEditorProps) {
 
               // Capture the opening footprint before the controller applies its first history preview.
               const height = state.popover.type === "closed" && event.shiftKey && event.key === "ArrowUp" ? composer.current?.getBoundingClientRect().height : undefined;
+
               if (!view.draftOnly && props.controller.onKeyDown(event.nativeEvent)) {
                 if (height !== undefined && state.popover.type === "history") setHistoryHeight(height);
+
                 return;
               }
 
               // Cmd on macOS, Ctrl elsewhere: no other modifier may switch to the alternate delivery.
               const mod = IS_MAC ? event.metaKey : event.ctrlKey;
+
               if (mod && event.key === "ArrowUp" && !event.shiftKey && !event.altKey) {
                 if (view.submit.queue?.editFirst()) event.preventDefault();
+
                 return;
               }
 
@@ -369,11 +435,13 @@ export function ComposerEditor(props: ComposerEditorProps) {
               // third tick swallowed a language tag and split a longer nested run.
               if (event.key === "Enter" && event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) {
                 const completed = completeCodeFence(event.currentTarget);
+
                 if (completed !== undefined) {
                   event.preventDefault();
                   sync(event.currentTarget, completed);
                   keepCaretInView();
                 }
+
                 return;
               }
 
@@ -381,6 +449,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
               // keyCode 229 shows it belongs to the composition.
               if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) {
                 event.preventDefault();
+
                 if (event.repeat) return;
                 // On touch, Cmd+Return is the touch bar's primary action, since plain Return cannot send.
                 props.controller.submit(mod && !event.altKey && !touch ? {
@@ -402,8 +471,10 @@ export function ComposerEditor(props: ComposerEditorProps) {
               if (completed !== undefined) {
                 sync(element, completed);
                 keepCaretInView();
+
                 return;
               }
+
               document.execCommand("insertLineBreak");
             }} onKeyUp={updateCursor} onPointerUp={updateCursor} onPaste={event => {
               props.controller.onPaste(event);
@@ -412,14 +483,18 @@ export function ComposerEditor(props: ComposerEditorProps) {
                 const editorElement = editor.current;
                 const viewportElement = viewport.current;
                 const selection = window.getSelection();
+
                 if (!editorElement || !viewportElement || !selection?.isCollapsed || !selection.rangeCount) return;
+
                 if (!editorElement.contains(selection.anchorNode)) return;
                 const caret = selection.getRangeAt(0).getBoundingClientRect();
+
                 if (!caret.height) return;
                 const bounds = viewportElement.getBoundingClientRect();
 
                 // Matches the viewport's 16px scroll-padding, which keeps the caret clear of the fades.
                 if (caret.bottom > bounds.bottom - 16) viewportElement.scrollTop += caret.bottom - bounds.bottom + 16;
+
                 if (caret.top < bounds.top + 16) viewportElement.scrollTop += caret.top - bounds.top - 16;
               });
             }} onFocus={() => props.controller.dispatch({
@@ -483,17 +558,21 @@ export function ComposerEditor(props: ComposerEditorProps) {
       {touch && (dock ? createPortal(<ComposerEditorTouchBar controller={props.controller} docked />, dock) : <ComposerEditorTouchBar controller={props.controller} />)}
     </div>;
 }
+
 const mentionParts = new WeakMap<HTMLElement, Exclude<ComposerPrompt[number], ComposerAttachment | {
   type: "text";
 }>>();
+
 /** What the editor shows for a draft, so an unchanged draft can skip the DOM write. */
 function partsSignature(prompt: ComposerPrompt) {
   return prompt.map((part) => isAttachment(part) ? `a:${part.id}` : `${part.type}:${part.content}`).join("\u0000");
 }
+
 function renderComposerEditor(editor: HTMLDivElement, prompt: ComposerPrompt) {
   const active = document.activeElement === editor;
   editor.replaceChildren(...prompt.flatMap<Node>(part => {
     if (isAttachment(part)) return [];
+
     if (part.type === "text") return [document.createTextNode(part.content)];
     const mention = document.createElement("span");
     mentionParts.set(mention, part);
@@ -502,17 +581,24 @@ function renderComposerEditor(editor: HTMLDivElement, prompt: ComposerPrompt) {
     mention.dir = "auto";
     mention.style.unicodeBidi = "isolate";
     mention.dataset.mention = part.type === "file" && part.mime === "application/x-directory" ? "reference" : part.type;
+
     if (part.type === "session") mention.title = part.id;
+
     if (part.type === "agent") mention.dataset.name = part.name;
+
     if (part.type === "skill") {
       mention.dataset.id = part.id;
       mention.dataset.name = part.name;
     }
+
     if (part.type === "file") {
       mention.dataset.path = part.path;
+
       if (part.mime) mention.dataset.mime = part.mime;
+
       if (part.filename) mention.dataset.filename = part.filename;
     }
+
     return [mention];
   }));
 
@@ -526,10 +612,12 @@ function renderComposerEditor(editor: HTMLDivElement, prompt: ComposerPrompt) {
   selection?.removeAllRanges();
   selection?.addRange(range);
 }
+
 function parseComposerEditor(editor: HTMLDivElement) {
   const parts: Exclude<ComposerPrompt[number], ComposerAttachment>[] = [];
   let buffer = "";
   let position = 0;
+
   const flush = () => {
     if (!buffer) return;
     parts.push({
@@ -541,10 +629,12 @@ function parseComposerEditor(editor: HTMLDivElement) {
     position += buffer.length;
     buffer = "";
   };
+
   const mention = (element: HTMLElement) => {
     flush();
     const content = element.textContent ?? "";
     const original = mentionParts.get(element);
+
     if (original?.type === "session") {
       parts.push({
         ...original,
@@ -553,8 +643,10 @@ function parseComposerEditor(editor: HTMLDivElement) {
         end: position + content.length
       });
       position += content.length;
+
       return;
     }
+
     if (element.dataset.mention === "agent") {
       const agent: ComposerAgentPart = {
         type: "agent",
@@ -563,13 +655,16 @@ function parseComposerEditor(editor: HTMLDivElement) {
         start: position,
         end: position + content.length
       };
+
       parts.push(original?.type === "agent" ? {
         ...original,
         ...agent
       } : agent);
       position += content.length;
+
       return;
     }
+
     if (element.dataset.mention === "skill") {
       const skill: ComposerSkillPart = {
         type: "skill",
@@ -579,13 +674,16 @@ function parseComposerEditor(editor: HTMLDivElement) {
         start: position,
         end: position + content.length
       };
+
       parts.push(original?.type === "skill" ? {
         ...original,
         ...skill
       } : skill);
       position += content.length;
+
       return;
     }
+
     const parsed: ComposerFilePart = {
       type: "file",
       path: element.dataset.path ?? content.slice(1),
@@ -593,36 +691,50 @@ function parseComposerEditor(editor: HTMLDivElement) {
       start: position,
       end: position + content.length
     };
+
     const file: ComposerFilePart = original?.type === "file" ? {
       ...original,
       ...parsed
     } : parsed;
+
     if (element.dataset.mime) file.mime = element.dataset.mime;
+
     if (element.dataset.filename) file.filename = element.dataset.filename;
     parts.push(file);
     position += content.length;
   };
+
   const visit = (node: Node) => {
     if (node.nodeType === Node.TEXT_NODE) {
       buffer += node.textContent ?? "";
+
       return;
     }
+
     if (!(node instanceof HTMLElement)) return;
+
     if (node.dataset.mention) {
       mention(node);
+
       return;
     }
+
     if (node.tagName === "BR") {
       buffer += "\n";
+
       return;
     }
+
     Array.from(node.childNodes).forEach(visit);
   };
+
   Array.from(editor.childNodes).forEach((node, index, nodes) => {
     visit(node);
+
     if (node instanceof HTMLElement && ["DIV", "P"].includes(node.tagName) && index < nodes.length - 1) buffer += "\n";
   });
   flush();
+
   if (parts.every(part => part.type === "text") && parts.every(part => part.content.replace(/[\n\u200B]/g, "") === "")) {
     return [{
       type: "text" as const,
@@ -631,7 +743,9 @@ function parseComposerEditor(editor: HTMLDivElement) {
       end: 0
     }];
   }
+
   if (parts.length > 0) return parts;
+
   return [{
     type: "text" as const,
     content: "",
@@ -639,12 +753,15 @@ function parseComposerEditor(editor: HTMLDivElement) {
     end: 0
   }];
 }
+
 function composerCursor(editor: HTMLDivElement) {
   const selection = window.getSelection();
+
   if (!selection?.rangeCount || !editor.contains(selection.anchorNode)) return editor.textContent?.length ?? 0;
   const range = selection.getRangeAt(0).cloneRange();
   range.selectNodeContents(editor);
   range.setEnd(selection.anchorNode!, selection.anchorOffset);
+
   return range.toString().length;
 }
 
@@ -656,7 +773,9 @@ function composerCursor(editor: HTMLDivElement) {
  */
 function completeCodeFence(editor: HTMLDivElement) {
   const selection = window.getSelection();
+
   if (!selection?.rangeCount || !selection.isCollapsed) return;
+
   if (!selection.anchorNode || !editor.contains(selection.anchorNode)) return;
   const text = editor.textContent ?? "";
   const cursor = composerCursor(editor);
@@ -665,6 +784,7 @@ function completeCodeFence(editor: HTMLDivElement) {
 
   // A language tag or trailing text means the user is opening the block themselves.
   if (!line) return;
+
   if (text.slice(cursor).split("\n")[0].trim() !== "") return;
 
   // Inside an open fence this line closes it, so the block already exists.
@@ -681,8 +801,10 @@ function completeCodeFence(editor: HTMLDivElement) {
   caret.collapse(true);
   selection.removeAllRanges();
   selection.addRange(caret);
+
   return composerCursor(editor);
 }
+
 /**
  * One image attachment: its bytes load through the composer's preview reader, and nothing renders until they arrive, so
  * a restored draft whose image id no longer resolves reads as missing rather than as a broken image.
@@ -694,20 +816,28 @@ function AttachmentPreview(props: {
 }) {
   const [url] = useResource(
     props.attachment.id,
+    // SAFETY: `preview` types its argument as never, which no value satisfies; it receives this component's own
+    // attachment, the shape its reader was written for.
     () => props.preview?.(props.attachment as never) ?? Promise.resolve(undefined),
   )
+
   // Read state rather than the resource's value so loading never suspends: the route boundary would detach the screen
   // and drop editor focus.
   const src = url.state === "ready" ? url.latest : undefined
   const missing = url.state === "errored" || (url.state === "ready" && !url.latest)
+
   if (missing) return <div data-slot="composer-attachment-file" />
+
   if (!src) return <div data-slot="composer-attachment-placeholder" className="bg-v2-background-bg-layer-02" />
+
   return (
     <>
       <img
         data-slot="composer-attachment-image"
         src={src}
         alt={props.attachment.filename}
+        // SAFETY: `onAttachmentClick` types its argument as never, which no value satisfies; it receives this
+        // component's own attachment, the shape its handler was written for.
         onClick={(event) => props.onAttachmentClick?.(props.attachment as never, event.currentTarget)}
       />
       <div
@@ -755,21 +885,27 @@ function ComposerAttachments(props: {
   // Each quoted comment's chip element, which an open comment editor is positioned against. Written by ref callbacks
   // during render, so it is a plain map rather than state: a write here must not schedule another render.
   const anchors = useRef<Record<string, HTMLElement | undefined>>({});
+
   const setAnchor = (key: string, element: HTMLElement | null) => {
     if (element) anchors.current[key] = element;
     else delete anchors.current[key];
   };
+
   const [stripViewport, setStripViewport] = useState<HTMLDivElement | null>(null);
+
   const updateStrip = () => {
     if (!stripViewport) return;
     const offset = Math.abs(stripViewport.scrollLeft);
+
     const next = {
       start: offset > 1,
       end: stripViewport.scrollWidth - stripViewport.clientWidth - offset > 1
     };
+
     // Unchanged edges must not schedule a render, or the effect that re-measures would loop.
     setStrip((current) => current.start === next.start && current.end === next.end ? current : next);
   };
+
   useResizeObserver(() => [stripViewport], updateStrip);
   // A lone attachment reads as a preview; every extra one steps the frame down, so four still sit in a single row.
   // Pictures, context files and uploads share this count, so a file chip is never smaller than the picture beside it.
@@ -789,16 +925,21 @@ function ComposerAttachments(props: {
     type: "file";
   }>) => {
     if (!file.selection) return file.path;
+
     const {
       startLine,
       endLine
     } = file.selection;
+
     return `${file.path}:${startLine === endLine ? startLine : `${startLine}-${endLine}`}`;
   };
+
   const commentActive = (comment: ComposerComment) => comment.key === props.activeCommentID || comment.key === props.editingQuote;
+
   const editing = props.comments?.find((comment): comment is Extract<ComposerComment, {
     type: "quote";
   }> => comment.type === "quote" && comment.key === props.editingQuote);
+
   return (props.attachments.length > 0 || (props.uploads?.length ?? 0) > 0 || (props.comments?.length ?? 0) > 0 || (props.files?.length ?? 0) > 0) && <div data-component="composer-attachments" data-slot="composer-attachments" className="relative">
         <div ref={setStripViewport} data-slot="composer-attachments-scroll" data-overflow-start={strip.start} data-overflow-end={strip.end} onScroll={updateStrip} className="flex flex-nowrap items-center gap-2 overflow-x-auto no-scrollbar ps-5 pe-2 pt-3 pb-0">
           {(props.comments ?? []).map(comment => <div
@@ -839,6 +980,7 @@ function ComposerAttachments(props: {
               </div>)}
           {props.attachments.map(attachment => {
         const image = attachment.mime.startsWith("image/");
+
         return <div data-slot="composer-attachment-frame" data-frame={frame} className="relative group shrink-0" key={attachment.id}>
                   <Tooltip value={attachment.type === "path" ? attachment.path : attachment.filename} placement="top" contentClass="break-all">
                     {image ? <AttachmentPreview attachment={attachment} preview={props.preview} onAttachmentClick={props.onAttachmentClick} /> : <div data-slot="composer-attachment-file">
@@ -882,10 +1024,12 @@ function ComposerAttachments(props: {
       props.onQuoteFocus?.();
     }} onClose={focus => {
       props.onEditQuote?.();
+
       if (focus) props.onQuoteFocus?.();
     }} />}
       </div>;
 }
+
 function ComposerEditorAddMenu(props: {
   disabled?: boolean;
   title: string;
@@ -901,6 +1045,7 @@ function ComposerEditorAddMenu(props: {
   onShell: () => void;
 }) {
   const focus = pointerFocusReturn();
+
   return <Tooltip placement="top" value={<>
           {props.title}
           <Keybind keys={props.keybind ?? []} variant="neutral" />
@@ -934,6 +1079,7 @@ function ComposerEditorAddMenu(props: {
  */
 function pointerFocusReturn() {
   let pointer: HTMLElement | undefined;
+
   return {
     trigger: {
       onPointerDown: (event: React.PointerEvent<HTMLElement>) => {
@@ -957,6 +1103,7 @@ function pointerFocusReturn() {
     }
   };
 }
+
 function ComposerEditorConfiguredSelect(props: {
   mobileDrawer?: boolean;
   fitMenuToOptions?: boolean;
@@ -970,16 +1117,20 @@ function ComposerEditorConfiguredSelect(props: {
   const providerID = () => props.control.options().find(option => option.id === current())?.providerID;
   // The provider icon only exists for a model choice, and only once the provider is known.
   const provider = props.model ? providerID() : undefined
+
   return <ComposerEditorSelect mobileDrawer={props.mobileDrawer} fitMenuToOptions={props.fitMenuToOptions} title={props.title} className={props.className} keybind={props.control.keybind?.() ?? props.keybind} options={props.control.options()} current={current()} currentIcon={provider ? <ProviderModelIcon provider={{
     id: provider,
     name: provider
   }} className="shrink-0 opacity-60" /> : undefined} onSelect={props.control.onSelect} />;
 }
+
 /** The selected option's icon, when it has one and no caller-provided icon overrides it. */
 function selectionIcon(option: ComposerOption | undefined) {
   if (!option?.icon) return undefined
+
   return <Icon name={option.icon} className="shrink-0 opacity-60" />
 }
+
 function ComposerEditorSelect(props: {
   mobileDrawer?: boolean;
   /** Size the menu to its longest option instead of the shared 160px minimum, with room before the check. */
@@ -994,25 +1145,31 @@ function ComposerEditorSelect(props: {
   onSelect: (id: string) => void;
 }) {
   const mobile = useMediaQuery("(max-width: 767px)");
+
   const [store, setStore] = useState({
     open: false,
     loaded: false,
   });
+
   const focus = pointerFocusReturn();
   const trigger = useRef<HTMLButtonElement | null>(null);
+
   const setOpen = (open: boolean) => {
     // Once the drawer has loaded it stays mounted, so reopening it does not reload the list.
     setStore((current) => ({ open, loaded: current.loaded || open }));
     props.onOpenChange?.(open);
   };
+
   useEffect(() => {
     if (!mobile && store.open) setOpen(false);
   }, [mobile, store.open]);
   const selected = () => props.options.find(option => option.id === props.current);
+
   const content = () => <>
       {props.currentIcon ?? selectionIcon(selected())}
       <span className="truncate capitalize leading-5">{selected()?.label ?? props.current}</span>
     </>;
+
   return <Tooltip inactive={props.mobileDrawer && mobile} placement="top" value={<>
           {props.title}
           <Keybind keys={props.keybind ?? []} variant="neutral" />
@@ -1047,6 +1204,7 @@ function ComposerEditorSelect(props: {
           </Menu>}
     </Tooltip>;
 }
+
 function ComposerEditorPopover(props: {
   id?: string;
   emptyLabel: string;
@@ -1074,11 +1232,13 @@ function ComposerEditorPopover(props: {
   const historyList = useRef<HTMLDivElement | null>(null);
   // Destructured so the narrowed type survives into the inline handlers below.
   const search = props.search;
+
   const [store, setStore] = useState({
     maxHeight: COMPOSER_SUGGESTION_MAX_HEIGHT,
     // A height transition interpolates pixels, not `auto`, so the panel tracks its content and stays capped.
     contentHeight: 0,
   });
+
   const resize = (height: number) =>
     setStore((current) => ({
       ...current,
@@ -1089,19 +1249,24 @@ function ComposerEditorPopover(props: {
   const panelHeight = () => Math.min(store.contentHeight + COMPOSER_SUGGESTION_TOP_PADDING * 2, store.maxHeight);
   useEffect(() => {
     if (!props.history || !props.activeID) return;
+
     const frame = requestAnimationFrame(() => container.current?.querySelector("[data-active]")?.scrollIntoView({
       block: "nearest"
     }));
+
     return () => cancelAnimationFrame(frame);
   }, [props.history, props.activeID]);
   useEffect(() => {
     if (!props.history) return;
+
     const dismiss = (event: Event) => {
       if (!(event.target instanceof Node) || container.current?.contains(event.target)) return;
       props.onClose?.();
     };
+
     document.addEventListener("pointerdown", dismiss);
     document.addEventListener("focusin", dismiss);
+
     return () => {
       document.removeEventListener("pointerdown", dismiss);
       document.removeEventListener("focusin", dismiss);
@@ -1111,13 +1276,16 @@ function ComposerEditorPopover(props: {
   // A detached boundary (e.g. the previous session's timeline while the next one loads) measures 0px.
   const boundary = () => {
     const element = props.boundary?.();
+
     return element?.isConnected ? element : undefined;
   };
+
   useEffect(() => {
     resize(boundary()?.clientHeight ?? COMPOSER_SUGGESTION_MAX_HEIGHT * 2)
   }, [props.boundary]);
   useResizeObserver(() => [boundary()], () => {
     const element = boundary()
+
     if (element) resize(element.clientHeight)
   });
   // The suggestion list reports its own height so the panel can open exactly as tall as its rows.
@@ -1130,6 +1298,7 @@ function ComposerEditorPopover(props: {
     },
     content,
   );
+
   return <div ref={container} data-component="composer-suggestions" className={clsx("composer-overlay-surface absolute inset-x-0 -top-2 z-40 flex -translate-y-full scroll-pb-[18px] flex-col p-1 no-scrollbar", {
     "overflow-y-auto": !props.history,
     "overflow-hidden": !!props.history,
@@ -1183,7 +1352,7 @@ function ComposerEditorPopover(props: {
                           {item.description}
                         </span>}
                     </div>
-                    {item.keybind?.length && <span className="shrink-0 text-[11px] leading-4 tracking-[0.02em] text-v2-text-text-muted">
+                    {!!item.keybind?.length && <span className="shrink-0 text-[11px] leading-4 tracking-[0.02em] text-v2-text-text-muted">
                         {item.keybind?.join("+")}
                       </span>}
                   </button>)}
@@ -1193,6 +1362,7 @@ function ComposerEditorPopover(props: {
       </div>
     </div>;
 }
+
 function composerSuggestionMaxHeight(boundaryHeight: number, search: boolean, history = false) {
   const reserve = Math.min(COMPOSER_SUGGESTION_CONTEXT_RESERVE, boundaryHeight / 4);
   const limit = Math.min(COMPOSER_SUGGESTION_MAX_HEIGHT, boundaryHeight - reserve);
@@ -1201,9 +1371,12 @@ function composerSuggestionMaxHeight(boundaryHeight: number, search: boolean, hi
   const chrome = COMPOSER_SUGGESTION_TOP_PADDING * 2 + (search ? COMPOSER_SUGGESTION_SEARCH_HEIGHT : 0);
   const row = COMPOSER_SUGGESTION_ROW_HEIGHT;
   const peek = history ? 0 : COMPOSER_SUGGESTION_ROW_PEEK;
+
   if (limit < chrome + row + peek) return limit;
+
   return chrome + Math.floor((limit - chrome - peek) / row) * row + peek;
 }
+
 function ComposerEditorSubmitButton(props: {
   mode: ComposerMode;
   stopping: boolean;
@@ -1231,10 +1404,13 @@ function ComposerEditorSubmitButton(props: {
           </span>} aria-busy={props.busy && !props.stopping} variant="submit" className="size-8 rounded-full p-2" aria-label={props.stopping ? props.stopLabel : props.sendLabel} onClick={event => {
       event.preventDefault();
       event.stopPropagation();
+
       if (props.stopping) {
         props.onStop();
+
         return;
       }
+
       props.onSubmit();
     }} />
     </Tooltip>;
@@ -1258,6 +1434,7 @@ function ComposerEditorTouchBar(props: {
     if (!props.docked) return;
     const root = document.documentElement;
     root.style.setProperty("--shell-safe-area-bottom", "0px");
+
     return () => {
       root.style.removeProperty("--shell-safe-area-bottom");
     };
@@ -1266,20 +1443,29 @@ function ComposerEditorTouchBar(props: {
   // The delivery the desktop toolbar offers on Mod+Enter. Read during render, so it follows the draft and the queue.
   const alternate = (() => {
     const queue = view.submit.queue;
+
     if (state.mode !== "normal" || !queue || !props.controller.canSubmit()) return undefined;
+
     if (queue.editing()) return "steer" as const;
+
     return queue.alternate();
   })();
+
   const label = () => {
     const queue = view.submit.queue;
+
     if (state.mode !== "normal" || !queue) return i18n.t("ui.promptInput.send");
 
     // A submit while editing puts the prompt back in the queue; the alternate steers it.
     if (queue.editing()) return i18n.t("ui.promptInput.queue");
+
     if (!queue.alternate()) return i18n.t("ui.promptInput.send");
+
     return queue.delivery() === "queue" ? i18n.t("ui.promptInput.queue") : i18n.t("ui.promptInput.steer");
   };
+
   const busy = () => (view.submit.busy?.() ?? false) && !view.submit.stopping();
+
   return <div data-slot="composer-touch-bar" className={clsx("flex shrink-0 items-center gap-1 bg-v2-background-bg-base", {
     "mt-2 h-14 rounded-xl border-[0.5px] border-v2-border-border-base px-1.5": !props.docked,
     "box-content h-14 border-t-[0.5px] border-v2-border-border-base px-2 pb-[var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px))]": !!props.docked
@@ -1321,13 +1507,18 @@ function ComposerEditorTouchBar(props: {
           </Button>}
     </div>;
 }
+
 function ComposerSuggestionIcon(props: {
   item: ComposerSuggestion;
 }) {
   if (props.item.kind === "session") return <Icon name="speech-bubble" size="small" className="shrink-0" />;
+
   if (props.item.kind === "agent") return <Icon name="brain" size="small" className="shrink-0 text-icon-info-active" />;
+
   if (props.item.kind === "skill") return <Icon name="post-skill" size="small" className="shrink-0" />;
+
   if (props.item.kind === "command") return <Icon name="code-slash" size="small" className="shrink-0 text-v2-icon-icon-muted" />;
+
   return <FileIcon node={{
     path: props.item.path ?? props.item.label,
     type: props.item.kind === "reference" ? "directory" : "file"

@@ -4,6 +4,10 @@ import type Review from "./index"
 /** The narrow-screen diff wrap row of the host's General settings section. */
 export default function WrapLinesRow() {
   const ctx = usePlugin<typeof Review>()
+
+  // The toggle drives the narrow-screen diff viewer, which the desktop app never shows; hiding it here keeps a
+  // mobile-only preference out of the desktop General section.
+  if (!ctx.layout.narrow()) return null
   const ui = ctx.ui
   const mobileDiff = ctx.stores.mobileDiff
 

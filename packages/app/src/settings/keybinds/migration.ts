@@ -30,17 +30,27 @@ export function migrateKeybinds(settings: Pick<ReturnType<typeof useSettings>, "
   }
 
   useEffect(() => {
-    if (state.done || !settings.ready()) return
-    state.done = true
-    ;(() =>
-      (() =>
-        Object.entries(keybindRenames).forEach(([from, to]) => {
-          const value = settings.keybinds.get(from)
+    const run = () => {
+      if (state.done || !settings.ready()) return
+      state.done = true
+      ;(() =>
+        (() =>
+          Object.entries(keybindRenames).forEach(([from, to]) => {
+            const value = settings.keybinds.get(from)
 
-          if (!Predicate.isString(value)) return
+            if (!Predicate.isString(value)) return
 
-          if (settings.keybinds.get(to) === undefined) settings.keybinds.set(to, value)
-          settings.keybinds.reset(from)
-        }))())()
+            if (settings.keybinds.get(to) === undefined) settings.keybinds.set(to, value)
+            settings.keybinds.reset(from)
+          }))())()
+    }
+
+    run()
+
+    // `ready()` reads without subscribing, and desktop loads settings over IPC: an effect that ran before the load
+    // finished returned here and never moved a single override.
+    if (state.done) return
+
+    void Promise.resolve(settings.ready.promise).then(run, run)
   }, [])
 }

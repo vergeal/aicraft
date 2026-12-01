@@ -150,6 +150,8 @@ function listFor(command: Pick<CommandContext, "catalog" | "options">, map: Keyb
 
     if (opt.hidden) continue;
 
+    if (opt.id in keybindRenames) continue;
+
     if (follower(opt)) continue;
     out.set(opt.id, {
       title: opt.title,
@@ -161,6 +163,8 @@ function listFor(command: Pick<CommandContext, "catalog" | "options">, map: Keyb
     if (opt.id.startsWith("suggested.")) continue;
 
     if (opt.hidden) continue;
+
+    if (opt.id in keybindRenames) continue;
 
     if (follower(opt)) continue;
     out.set(opt.id, {

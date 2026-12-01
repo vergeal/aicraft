@@ -71,9 +71,23 @@ const projectTransport = createWorkerTransport<Extract<MarkdownWorkerRequest, { 
   },
 })
 
+// A worker that cannot start must reject the request, not throw from the caller: every call site treats a
+// rejected request as a reason to fall back, while an exception raised inside render or an effect takes the
+// whole timeline down with an empty shell.
+function available(): Worker | Error {
+  try {
+    return getWorker()
+  } catch (error) {
+    return error instanceof Error ? error : new Error(String(error))
+  }
+}
+
 export function parseMarkdown(text: string, signal: AbortSignal) {
   if (signal.aborted) return Promise.reject(markdownWorkerDisposed)
-  const instance = getWorker()
+  const instance = available()
+
+  if (instance instanceof Error) return Promise.reject(instance)
+
   const id = ++nextID
 
   const abort = () => {
@@ -92,7 +106,10 @@ export function parseMarkdown(text: string, signal: AbortSignal) {
 }
 
 export function projectMarkdown(key: string, text: string, live: boolean) {
-  getWorker()
+  const instance = available()
+
+  if (instance instanceof Error) return Promise.reject(instance)
+
   const id = ++nextID
 
   return new Promise<Projection>((resolve, reject) => {
@@ -113,7 +130,10 @@ export function disposeMarkdownProjection(key: string) {
 }
 
 export function highlightStreamingCode(key: string, text: string, language: string, complete = false) {
-  getWorker()
+  const instance = available()
+
+  if (instance instanceof Error) return Promise.reject(instance)
+
   const id = ++nextID
   latest.set(key, id)
   keys.delete(key)

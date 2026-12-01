@@ -968,10 +968,16 @@ export function Markdown({
     if (live) state.streamed = true
     if (!live && !state.streamed) return
     let active = true
-    void projectMarkdown(owner, text, live).then((next) => {
-      if (!active) return
-      setProjection(next)
-    })
+    void projectMarkdown(owner, text, live)
+      .then((next) => {
+        if (!active) return
+        setProjection(next)
+      })
+      .catch((error) => {
+        // A worker that cannot start must not blank the timeline: the local projection keeps the message readable.
+        if (!active || !(error instanceof MarkdownWorkerUnavailableError)) return
+        setProjection(completedProjection(text))
+      })
     return () => {
       active = false
     }

@@ -4,7 +4,7 @@ import { Icon } from "@aicraft/ui/icon"
 import { IconButton } from "@aicraft/ui/icon-button"
 import { Keybind } from "@aicraft/ui/keybind"
 import { Tooltip } from "@aicraft/ui/tooltip"
-import { Suspense, useEffect, useState } from "react"
+import { Suspense, useCallback, useEffect, useRef } from "react"
 import { Component, ParentProps } from "@aicraft/ui/react"
 import { Command, useVisitState, usePlugin, type MountedSession } from "@aicraft/aix/gui"
 import type { DetailsPanelProps } from "./panel"
@@ -46,40 +46,41 @@ function DetailsPopover(
   const ctx = usePlugin()
   const keybinds = ctx.keybinds
 
-  // Cached timelines remain mounted; only the visible details own the command. It leaves with this component.
-  // A shortcut opens the popover without clicking its trigger.
-  const [trigger, setTrigger] = useState<HTMLButtonElement | null>(null)
+  // Cached timelines remain mounted; only the visible details own the command, and it leaves with this component.
+  // A shortcut opens the popover without clicking its trigger. Both registrations live in an effect: this body runs
+  // once in Solid and on every render in React, where registering from the body notifies the registry each time.
+  const trigger = useRef<HTMLButtonElement | null>(null)
   // How the popover last opened: a pointer open focuses the popover itself, so its first row shows no focus ring
   // beside the row the pointer opens.
-  const opening = {
-    pointer: false,
-  }
-  const self = {
-    trigger: () => trigger ?? undefined,
-    toggle: () => {
-      opening.pointer = false
-      props.onOpenChange(!props.open)
-    },
-  }
-  props.menus.add(self)
+  const opening = useRef({ pointer: false })
+  const toggle = useCallback(() => {
+    opening.current.pointer = false
+    props.onOpenChange(!props.open)
+  }, [props.onOpenChange, props.open])
   useEffect(() => {
+    const self = {
+      trigger: () => trigger.current ?? undefined,
+      toggle,
+    }
+    props.menus.add(self)
+    const remove = ctx.add(Command, (): Command | undefined =>
+      props.active
+        ? {
+            id: "toggle",
+            title: ctx.t("command.toggle"),
+            group: ctx.t("command.category.view"),
+            section: "session",
+            bind: "mod+shift+y",
+            // A detached timeline can stay active, so the shortcut toggles the popover whose trigger is on screen.
+            run: () => [...props.menus].find((menu) => menu.trigger()?.isConnected)?.toggle(),
+          }
+        : undefined,
+    )
     return () => {
       props.menus.delete(self)
+      remove()
     }
-  }, [])
-  ctx.add(Command, (): Command | undefined =>
-    props.active
-      ? {
-          id: "toggle",
-          title: ctx.t("command.toggle"),
-          group: ctx.t("command.category.view"),
-          section: "session",
-          bind: "mod+shift+y",
-          // A detached timeline can stay active, so the shortcut toggles the popover whose trigger is on screen.
-          run: () => [...props.menus].find((menu) => menu.trigger()?.isConnected)?.toggle(),
-        }
-      : undefined,
-  )
+  }, [ctx, props.active, props.menus, toggle])
   const keybind = () => [...keybinds.keybind(`${ctx.id}.toggle`)]
   return (
     <Popover.Root open={props.open} onOpenChange={props.onOpenChange}>
@@ -95,15 +96,15 @@ function DetailsPopover(
       >
         <Popover.Trigger asChild>
           <IconButton
-            ref={setTrigger}
+            ref={trigger}
             icon={<Icon name="window-analytics" />}
             variant="ghost-muted"
             size="large"
             state={props.open ? "pressed" : undefined}
             aria-label={ctx.t("title")}
             aria-expanded={props.open}
-            onPointerDown={() => (opening.pointer = true)}
-            onKeyDown={() => (opening.pointer = false)}
+            onPointerDown={() => (opening.current.pointer = true)}
+            onKeyDown={() => (opening.current.pointer = false)}
           />
         </Popover.Trigger>
       </Tooltip>
@@ -120,7 +121,7 @@ function DetailsPopover(
             // Keys pressed in the popover, Escape included, stay out of the session view's shortcuts.
             data-prevent-autofocus
             onOpenAutoFocus={(event) => {
-              if (!opening.pointer) return
+              if (!opening.current.pointer) return
               event.preventDefault()
               const content = event.currentTarget
 

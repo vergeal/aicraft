@@ -64,7 +64,7 @@ export function PluginSlot<At extends keyof BuiltinSlotMap>(props: {
     .filter((item) => item.value.at === props.at)
     .toSorted((a, b) => (a.value.order ?? 0) - (b.value.order ?? 0))
   return items.map((item) => (
-    <Contribution plugin={item.plugin}>
+    <Contribution key={item.plugin} plugin={item.plugin}>
       {() =>
         // SAFETY: items are filtered to `at === props.at`, and a slot's render takes that slot's input.
         (item.value.render as (input: BuiltinSlotMap[At]) => JSX.Element)(props.input)
@@ -75,7 +75,7 @@ export function PluginSlot<At extends keyof BuiltinSlotMap>(props: {
 export function PluginStyles() {
   // 订阅注册表：样式随插件激活才贡献，读一次快照会让首次渲染之后的样式全部丢失。
   return createPortal(
-    usePluginItems(Style).map((item) => <style data-plugin={item.plugin}>{item.value}</style>),
+    usePluginItems(Style).map((item) => <style key={item.plugin} data-plugin={item.plugin}>{item.value}</style>),
     document.head,
   )
 }

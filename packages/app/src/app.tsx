@@ -6,7 +6,6 @@ import { DialogProvider } from "@aicraft/ui/context/dialog"
 import { FileComponentProvider } from "@aicraft/ui/context/file"
 import { Font } from "@aicraft/ui/font"
 import { ThemeProvider } from "@aicraft/ui/theme/context"
-import * as TooltipPrimitive from "@radix-ui/react-tooltip"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { Component as ReactComponent, useEffect, createElement, type ComponentType as ReactComponentType, type ReactNode } from "react"
 import { ParentProps } from "@aicraft/ui/react"
@@ -82,8 +81,6 @@ export function AppBaseProviders(
   return (
     <>
       <Font />
-      {/* Radix's tooltip needs a provider above every trigger; the Solid build got that from Kobalte for free. */}
-      <TooltipPrimitive.Provider delayDuration={400}>
         <ThemeProvider onThemeApplied={(mode, scheme) => props.onThemeApplied?.(mode, scheme)}>
         <LanguageProvider locale={props.locale} onNativeTranslations={props.onNativeTranslations}>
           <UiI18nBridge>
@@ -99,7 +96,6 @@ export function AppBaseProviders(
           </UiI18nBridge>
         </LanguageProvider>
         </ThemeProvider>
-      </TooltipPrimitive.Provider>
     </>
   )
 }

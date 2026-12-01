@@ -104,7 +104,10 @@ export function SegmentedControl({
     }
     const next = measureOffset(root, button)
     if (next.width === 0) return
-    setBox(next)
+    // The layout effect measures after every commit, and writing a fresh object here — even one with the same
+    // numbers — scheduled another commit from the layout phase, which React runs synchronously for the whole tree.
+    // A measurement that agrees with the box already on screen has nothing to say.
+    setBox(previous => (previous.x === next.x && previous.width === next.width ? previous : next))
     setReady(true)
   }
 

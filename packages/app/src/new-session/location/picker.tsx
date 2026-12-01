@@ -13,6 +13,7 @@ import { TextInput } from "@aicraft/ui/text-input";
 import { createTypeahead } from "@aicraft/ui/typeahead";
 import { getFilename } from "@aicraft/util/path";
 import { useEffect, useRef, useState } from "react";
+import { useElementCallback } from "@aicraft/ui/react";
 import { useResource } from "@aicraft/ui/use-resource";
 import { createStore, mutate } from "@aicraft/ui/state";
 import { useStoreOnce } from "@aicraft/ui/state/react";
@@ -252,6 +253,15 @@ export function NewSessionLocationCard(props: {
   });
   const activeEntry = typeahead.activeItem;
   const resultsRef = useRef<HTMLDivElement>(null);
+  // The wrapper reserves the result list's height so the 200ms transition has a start and an end. One observer per
+  // node, disconnected with it: an inline callback rebuilt it on every parent render and leaked the previous one.
+  const heightRef = useElementCallback<HTMLDivElement>(element => {
+    const observer = new ResizeObserver(() =>
+      element.parentElement?.style.setProperty("height", `${element.getBoundingClientRect().height}px`),
+    )
+    observer.observe(element)
+    return () => observer.disconnect()
+  });
   const resultsList = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement | undefined>(undefined);
 
@@ -357,14 +367,7 @@ export function NewSessionLocationCard(props: {
       "transition-[height]": searched,
       "transition-none": !searched
     })}>
-        <div ref={(element) => {
-          if (!element) return
-          const target = element
-          const observer = new ResizeObserver(() =>
-            target.parentElement?.style.setProperty("height", `${target.getBoundingClientRect().height}px`),
-          )
-          observer.observe(element)
-        }}>
+        <div ref={heightRef}>
           <MenuScroll className="new-session-location-scroll" viewportClass="command-palette-scroll" viewportRef={(element) => { resultsRef.current = element }}>
             <div ref={resultsList} id={typeahead.listID} className="command-palette-results" role="listbox">
               <SelectionIndicator container={() => resultsList.current ?? undefined} selector={".palette-menu-row[data-active]"} attribute="data-active" />

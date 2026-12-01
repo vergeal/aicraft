@@ -6,7 +6,6 @@
   "license": "MIT",
   "exports": {
     "./actions": "./src/actions.ts",
-    "./answer": "./src/answer/index.ts",
     "./document": "./src/document.ts",
     "./message": "./src/message/current-message.tsx",
     "./timeline/projection": "./src/timeline/projection.ts",

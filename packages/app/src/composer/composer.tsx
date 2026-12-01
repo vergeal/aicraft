@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx";
 import { useEffect, useState, type ReactElement } from "react";
+import { useElementCallback } from "@aicraft/ui/react";
 import { useMediaQuery } from "@aicraft/ui/use-media-query";
 
 import { Button } from "@aicraft/ui/button";
@@ -18,7 +19,6 @@ import { ModelList, ModelSelectorDrawer } from "@/providers/models/select-dialog
 import { DialogSelectModelUnpaid } from "@/providers/models/unpaid";
 import { formatKeybind, useCommand } from "@/shell/commands/command";
 import { useLanguage } from "@/runtime/i18n/language";
-import { useWorkspaceLocation } from "@/workspaces/location";
 import type { ComposerModel } from "./model";
 import type { ComposerModelLabel } from "./model-label";
 import "./model-card.css"
@@ -35,9 +35,6 @@ export function Composer(props: {
   const dialog = useDialog();
   const command = useCommand();
   const language = useLanguage();
-  // Read here rather than in the dialog: the dialog stack renders above the session providers, so a dialog opened from
-  // this composer only sees what it is handed.
-  const location = useWorkspaceLocation();
   const modelName = () => {
     const preview = props.model.model.preview;
     if (preview) return preview.model;
@@ -63,7 +60,7 @@ export function Composer(props: {
       {props.context && <div data-slot="composer-context" className="shrink-0">
           {props.context}
         </div>}
-      <ComposerEditor controller={props.model} borderUnderlay={props.borderUnderlay} readOnly={props.readOnly} className={props.className} modelControlsVisible={!props.model.model.loading || !!props.model.model.preview} attachKeybind={command.keybindParts("file.attach")} attachShortcut={command.keybind("file.attach")} exitShellKeybind={[formatKeybind("esc", language.t)]} suggestionBoundary={props.suggestionBoundary} modelControl={variant => <ComposerModelControl loading={props.model.model.loading} preview={!!props.model.model.preview} paid={props.model.model.paid} title={language.t("command.model.choose")} variantTitle={language.t("ui.promptInput.chooseVariant")} keybind={command.keybindParts("model.choose")} model={props.model.model.selection} label={modelLabel()} variant={variant} onClose={props.model.restoreFocus} onUnpaidClick={() => dialog.show(() => <DialogSelectModelUnpaid model={props.model.model.selection} directory={location().directory} />)} />} />
+      <ComposerEditor controller={props.model} borderUnderlay={props.borderUnderlay} readOnly={props.readOnly} className={props.className} modelControlsVisible={!props.model.model.loading || !!props.model.model.preview} attachKeybind={command.keybindParts("file.attach")} attachShortcut={command.keybind("file.attach")} exitShellKeybind={[formatKeybind("esc", language.t)]} suggestionBoundary={props.suggestionBoundary} modelControl={variant => <ComposerModelControl loading={props.model.model.loading} preview={!!props.model.model.preview} paid={props.model.model.paid} title={language.t("command.model.choose")} variantTitle={language.t("ui.promptInput.chooseVariant")} keybind={command.keybindParts("model.choose")} model={props.model.model.selection} label={modelLabel()} variant={variant} onClose={props.model.restoreFocus} onUnpaidClick={() => dialog.show(() => <DialogSelectModelUnpaid model={props.model.model.selection} />)} />} />
     </div>;
 }
 function ComposerModelControl(props: {
@@ -79,6 +76,16 @@ function ComposerModelControl(props: {
   onClose: () => void;
   onUnpaidClick: () => void;
 }) {
+  // The card follows its content height; the wrapper reserves that height for the transition. One observer per node,
+  // disconnected with it: an inline callback rebuilt it on every parent render and leaked the previous one.
+  const cardHeightRef = useElementCallback<HTMLDivElement>(element => {
+    const observer = new ResizeObserver((entries) => {
+      const height = entries[0]?.borderBoxSize[0]?.blockSize
+      if (height !== undefined) element.parentElement?.style.setProperty("height", `${height}px`)
+    })
+    observer.observe(element)
+    return () => observer.disconnect()
+  })
   // A preview paints the chip in its resting state, and the loaded names replace it in place.
   const shouldAnimate = props.loading && !props.preview
   const mobile = useMediaQuery("(max-width: 767px)");
@@ -166,17 +173,7 @@ function ComposerModelControl(props: {
     }}>
             {/* The card resizes with its search; the height transition matches the branch card's list. */}
             <div className="overflow-hidden transition-[height] duration-[200ms] ease-[cubic-bezier(0.645,0.045,0.355,1)] motion-reduce:transition-none">
-              <div
-                ref={(element) => {
-                  if (!element) return
-                  // The card follows its content height; the wrapper reserves that height for the transition.
-                  const observer = new ResizeObserver((entries) => {
-                    const height = entries[0]?.borderBoxSize[0]?.blockSize
-                    if (height !== undefined) element.parentElement?.style.setProperty("height", `${height}px`)
-                  })
-                  observer.observe(element)
-                }}
-              >
+              <div ref={cardHeightRef}>
                 <div data-slot="composer-model-panel" className={clsx("flex w-[264px] flex-col", {
             "gap-3 p-3": !list(),
           })}>

@@ -30,8 +30,6 @@ import { ServerUnavailablePanel } from "./server-unavailable-panel"
 import { SessionErrorFallback, SessionNotFoundPanel } from "./route-error"
 import { sessionRouteView } from "./resolution-machine"
 import { useSessionResolution } from "./session-resolution"
-import { useSessionKey } from "./session-layout"
-import { CachedSessionRouteView, setSelectedSessionKey } from "./route-view-cache"
 import { SessionScreenView } from "./screen"
 import { PreparingComposer } from "./preparing-composer"
 import "./session-pending.css"
@@ -39,26 +37,28 @@ import "./session-pending.css"
 // Design 17: a resolution faster than this shows the session directly, without flashing the skeleton.
 const PENDING_SKELETON_DELAY_MS = 400
 
+/**
+ * The routed session. Every session tab on one server shares this component, so `params.id` changes in
+ * place; each change is a new target for the resolution machine below.
+ */
 export function TargetSessionRouteContent() {
-
   const params = useParams<{ serverKey: string; id: string }>()
   const data = useData()
   const server = useServer()
   const tabs = useTabs()
-  const directory = data.session.get(params.id ?? "")?.location.directory
-  const pending = params.id ? tabs.pendingSession(server.key, params.id) : undefined
+  const sessionID = params.id
+  const directory = sessionID ? data.session.get(sessionID)?.location.directory : undefined
+  const pending = sessionID ? tabs.pendingSession(server.key, sessionID) : undefined
+  const serverKey = params.serverKey ? requireServerKey(params.serverKey) : undefined
   return (
     <>
-      <MarkSessionViewed sessionID={params.id} />
-      <SessionDocumentTitle sessionID={params.id} />
+      <MarkSessionViewed sessionID={sessionID} />
+      <SessionDocumentTitle sessionID={sessionID} />
       <ModelsProvider directory={directory}>
         <TargetSessionSettingsCommand />
-        <SessionRouteErrorBoundary
-          sessionID={params.id}
-          serverKey={params.serverKey ? requireServerKey(params.serverKey) : undefined}
-        >
-          {params.id && pending ? (
-            <PreparingSession sessionID={params.id} pending={pending} />
+        <SessionRouteErrorBoundary sessionID={sessionID} serverKey={serverKey}>
+          {sessionID && pending ? (
+            <PreparingSession sessionID={sessionID} pending={pending} />
           ) : (
             <ResolvedTargetSessionRoute />
           )}
@@ -125,8 +125,12 @@ function TargetSessionSettingsCommand() {
   return null
 }
 
-// Session resolution never throws; this only catches render crashes. Every session tab on a server shares the route,
-// so a crash belongs to one target and clears when the tab changes.
+/**
+ * Catches render crashes only; resolution never throws.
+ *
+ * Every session tab on a server shares the route, so a crash belongs to one target and clears when the
+ * tab changes.
+ */
 function SessionRouteErrorBoundary(
   props: ParentProps<{
     sessionID?: string
@@ -173,8 +177,8 @@ function ResetOnTargetChange(props: {
 }) {
   const reset = props.reset
   const target = `${props.serverKey ?? ""}\0${props.sessionID ?? ""}`
-  // The first fallback mount is the catch itself, not a target change: resetting there retried the crash it just caught,
-  // and that retry threw again, so the subtree remounted about once a second.
+  // The first fallback mount is the catch itself, not a target change: resetting there retried the
+  // crash it just caught, which threw again, so the subtree remounted about once a second.
   const caught = useRef(target)
   useEffect(() => {
     if (caught.current === target) return
@@ -185,32 +189,20 @@ function ResetOnTargetChange(props: {
 }
 
 function ResolvedTargetSessionRoute() {
-
   const params = useParams<{ id: string }>()
   const server = useServer()
   const tabs = useTabs()
   const data = useData()
-  const resolution = useSessionResolution(
-    params.id,
-    () => data.session,
-    {
-      children: true,
-      connected: () => server.ctx.sdk.connection.status() === "connected",
-    },
-  )
+  const resolution = useSessionResolution(params.id, () => data.session, {
+    children: true,
+    connected: () => server.ctx.sdk.connection.status() === "connected",
+  })
   const view = sessionRouteView(resolution.state, server.health)
-
-  // Kept once the session leaves `ready`: the session providers can still read it while the route swaps them out.
-  const lastDirectory = useRef<string>(undefined)
-  if (view.type === "ready") lastDirectory.current = view.session.location.directory
-  const directory = lastDirectory.current
+  const sessionID = params.id
 
   const closeTab = () => {
-    if (!params.id) return
-    tabs.removeSessionTab({
-      server: server.key,
-      sessionId: params.id,
-    })
+    if (!sessionID) return
+    tabs.removeSessionTab({ server: server.key, sessionId: sessionID })
   }
 
   if (view.type === "incompatible")
@@ -220,21 +212,20 @@ function ResolvedTargetSessionRoute() {
       </SessionStatePanel>
     )
 
-  // Not keyed inside the cached view: the screen and its providers survive tab switches through the route view cache
-  // below, which reads each session through retained inputs instead of remounting.
-  if (view.type === "ready") {
-    if (directory === undefined) return null
+  // The providers read the directory, so the ready branch is the only one that mounts them.
+  if (view.type === "ready")
     return (
-      <LocationProvider directory={directory}>
-        <ReadySessionRouteView directory={directory} serverKey={server.key} />
+      <LocationProvider directory={view.session.location.directory}>
+        <SessionUIProvider directory={view.session.location.directory} server={server.key}>
+          <TargetSessionPage />
+        </SessionUIProvider>
       </LocationProvider>
     )
-  }
 
-  if (view.type === "not-found" && params.id)
+  if (view.type === "not-found" && sessionID)
     return (
       <SessionStatePanel>
-        <SessionNotFoundPanel sessionID={params.id} serverKey={server.key} onRetry={resolution.retry} />
+        <SessionNotFoundPanel sessionID={sessionID} serverKey={server.key} onRetry={resolution.retry} />
       </SessionStatePanel>
     )
 
@@ -252,34 +243,30 @@ function ResolvedTargetSessionRoute() {
       </SessionStatePanel>
     )
 
-  if (view.type === "resolving" && params.id) return <PendingSessionState sessionID={params.id} />
+  if (view.type === "resolving" && sessionID) return <PendingSessionState sessionID={sessionID} />
   return null
 }
 
-// The router keys its outlet by path, so this component itself is rebuilt on every session switch. It hands the heavy
-// subtree to the route view cache: the first mount renders it into a detached root, later switches to the same session
-// just move that DOM back in.
-function ReadySessionRouteView(props: { directory: string; serverKey: ServerConnection.Key }) {
-
-  const { sessionKey } = useSessionKey()
-
-  // Announce the activation after the DOM is in the document: landing that starts before insertion reads zero scroll
-  // heights from the detached tree, which placed the view wrong and jumped it after the move. Clearing on cleanup makes
-  // a return to the same session re-arm its restore.
-  useEffect(() => {
-    setSelectedSessionKey(sessionKey)
-    return () => setSelectedSessionKey(undefined)
-  }, [sessionKey])
+function TargetSessionPage() {
+  const location = useWorkspaceLocation()
+  const directory = location().directory
+  // These providers select scoped state through retained inputs and bounded caches, so their owners stay
+  // alive while navigating between sessions on this server. Keyed by the directory, because the file
+  // tree, the read cache and the comment context are bound to one directory.
   return (
-    <CachedSessionRouteView
-      key={sessionKey}
-      render={() => (
-        <SessionUIProvider directory={props.directory} server={props.serverKey}>
-          <TargetSessionPage />
-        </SessionUIProvider>
-      )}
-    />
+    <FileProvider key={directory}>
+      <ComposerPersistenceProvider>
+        <CommentsProvider>
+          <SessionPage />
+        </CommentsProvider>
+      </ComposerPersistenceProvider>
+    </FileProvider>
   )
+}
+
+function SessionPage() {
+  const session = useSessionModel()
+  return <SessionScreenView session={session} />
 }
 
 function PendingSessionState(props: { sessionID: string }) {
@@ -293,8 +280,7 @@ function PendingSessionState(props: { sessionID: string }) {
   )
 }
 
-// The deep-linked session is still resolving: show the timeline's shape instead of an empty panel, so the wait reads as
-// loading rather than a black screen.
+/** The deep-linked session is still resolving: show the timeline's shape, not an empty panel. */
 function SessionPendingSkeleton() {
   const [revealed, setRevealed] = useState(false)
   useEffect(() => {
@@ -326,30 +312,6 @@ function SessionStatePanel(props: ParentProps) {
   )
 }
 
-function TargetSessionPage() {
-
-  const location = useWorkspaceLocation()
-  return (
-    // These providers select their scoped state through retained inputs and bounded caches, so keep their owners alive
-    // while navigating between sessions on this server. Keyed by the directory, because the file tree, the read
-    // cache and the comment context are all bound to one directory: a session in another workspace must not browse
-    // the one the panel happened to open with.
-    <FileProvider key={location().directory}>
-      <ComposerPersistenceProvider>
-        <CommentsProvider>
-          <SessionPage />
-        </CommentsProvider>
-      </ComposerPersistenceProvider>
-    </FileProvider>
-  )
-}
-
-function SessionPage() {
-
-  const session = useSessionModel()
-  return <SessionScreenView session={session} />
-}
-
 /** Reports the session as viewed, but only from a focused window. */
 function MarkSessionViewed(props: { sessionID?: string }) {
   const notification = useNotification()
@@ -366,8 +328,7 @@ function MarkSessionViewed(props: { sessionID?: string }) {
     }
   }, [])
 
-  // Viewed state is shared by every client, so only a focused window reports what its user has seen. markViewed reads
-  // the session's idle watermark, so a turn finishing while it stays open re-runs this.
+  // Viewed state is shared by every client, so only a focused window reports what its user has seen.
   useEffect(() => {
     if (!props.sessionID || !focused) return
     notification.session.markViewed(props.sessionID)
@@ -375,7 +336,7 @@ function MarkSessionViewed(props: { sessionID?: string }) {
   return null
 }
 
-// Browser tabs and desktop windows are otherwise indistinguishable, so name them after the open session.
+/** Browser tabs and desktop windows are otherwise indistinguishable, so name them after the open session. */
 function SessionDocumentTitle(props: { sessionID?: string }) {
   const data = useData()
   const title = props.sessionID ? data.session.get(props.sessionID)?.title : undefined

@@ -6,7 +6,14 @@
  * no built-in equivalent live. A value is never wrapped in a function to keep an
  * old call site working — see docs/react-migration/architecture.md.
  */
-import { Component as ReactComponent, useEffect, useRef, type ComponentType, type ReactNode } from "react"
+import {
+  Component as ReactComponent,
+  useCallback,
+  useEffect,
+  useRef,
+  type ComponentType,
+  type ReactNode,
+} from "react"
 
 /** `ParentProps<T>` — props that may carry children. */
 export type ParentProps<T = object> = T & { children?: ReactNode }
@@ -85,6 +92,23 @@ export function useResizeObserver(
     list.forEach((element) => observer.observe(element))
     return () => observer.disconnect()
   }, [version])
+}
+
+/**
+ * A stable callback ref.
+ *
+ * React calls a callback ref with `null` and the node again whenever the ref's identity changes, so an inline arrow
+ * rebuilds its work — an observer, a decoration, a state write — on every render. This keeps one identity for the
+ * component's lifetime, so `attach` runs once per node, from the commit where the node really mounted, and the cleanup
+ * it returns runs when that node goes away.
+ */
+export function useElementCallback<T extends Element>(attach: (element: T) => void | (() => void)) {
+  const latest = useRef(attach)
+  latest.current = attach
+  return useCallback((element: T | null) => {
+    if (!element) return
+    return latest.current(element)
+  }, [])
 }
 
 /** Renders `fallback` for a subtree that throws while rendering. React has no hook form of this. */

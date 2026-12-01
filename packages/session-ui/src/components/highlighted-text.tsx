@@ -76,13 +76,13 @@ export function HighlightedText(props: {
     if (last < props.text.length) pushText(props.text.slice(last))
     return result
   }, [props.text, props.files, props.agents, props.skills])
-  return segments.map((segment) =>
+  return segments.map((segment, index) =>
     segment.type === "link" ? (
-      <a data-slot="user-message-link" href={segment.text} target="_blank" rel="noopener noreferrer">
+      <a key={index} data-slot="user-message-link" href={segment.text} target="_blank" rel="noopener noreferrer">
         {segment.text}
       </a>
     ) : (
-      <span data-highlight={segment.type}>
+      <span key={index} data-highlight={segment.type}>
         {segment.type && segment.text.startsWith("@") ? (
           <>
             <span data-slot="user-message-mention-prefix">@</span>

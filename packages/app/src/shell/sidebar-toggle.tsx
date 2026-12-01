@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { useMediaQuery } from "@aicraft/ui/use-media-query"
 import { clsx } from "clsx"
-import { useEffect, useRef } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 
 import { Icon } from "@aicraft/ui/icon"
 import { IconButton } from "@aicraft/ui/icon-button"
@@ -85,7 +85,10 @@ export function SidebarToggle(props: { handoff?: "out" | "in" }) {
       if (outline.current) outline.current.style.opacity = `${closed}`
     },
   }
-  const ref = side ? (collapsedRef(paints[side]) as React.Ref<HTMLButtonElement>) : undefined
+  // Both paints are hooks, so both run every render; only the one this toggle is hands its ref.
+  const outRef = useCollapsedRef(paints.out)
+  const inRef = useCollapsedRef(paints.in)
+  const ref = side ? (side === "out" ? outRef : inRef) as React.Ref<HTMLButtonElement> : undefined
   return (
     <Tooltip
       className="shrink-0 [app-region:no-drag]"
@@ -199,30 +202,37 @@ export function measureSidebarToggles(offset: number) {
   travel.y = header.top - (toggle.top - travel.dy)
 }
 
-/** A ref whose element `paint` styles from how far closed the sidebar is, now and on every frame of its motion. */
-function collapsedRef(paint: (element: HTMLElement, closed: number) => void) {
-  let target: HTMLElement | undefined
-  const repaint = () => {
-    if (target) paint(target, collapsed.closed)
-  }
-  collapsed.slots.add(repaint)
+/**
+ * A ref whose element `paint` styles from how far closed the sidebar is, now and on every frame of its motion.
+ *
+ * The ref has one identity for the component's lifetime. Solid assigned the element to a plain variable at mount, so a
+ * fresh callback per render cost nothing; React compares a callback ref by identity, so a new one every render detaches
+ * and re-attaches the same node, and each attach painted again from the observers that watch it.
+ */
+function useCollapsedRef(paint: (element: HTMLElement, closed: number) => void) {
+  const latest = useRef(paint)
+  latest.current = paint
+  const [target, setTarget] = useState<HTMLElement | undefined>(undefined)
+  const repaint = useCallback(() => {
+    if (target) latest.current(target, collapsed.closed)
+  }, [target])
   useEffect(() => {
+    collapsed.slots.add(repaint)
     return () => {
       collapsed.slots.delete(repaint)
     }
-  }, [])
+  }, [repaint])
   useEffect(() => {
     repaint()
-  }, [collapsed.closed])
-  return (element: HTMLElement | null) => {
-    target = element ?? undefined
-    repaint()
-  }
+  }, [repaint])
+  return useCallback((element: HTMLElement | null) => {
+    setTarget(element ?? undefined)
+  }, [])
 }
 
 /** A ref for a slot that is `width` wide while the sidebar is closed. */
-function slotRef(width: () => number) {
-  return collapsedRef((slot, closed) => (slot.style.width = `${width() * closed}px`))
+function useSlotRef(width: () => number) {
+  return useCollapsedRef((slot, closed) => (slot.style.width = `${width() * closed}px`))
 }
 
 // Floats over the top of every screen, centered on the session header's 48px row, where the content starts once the
@@ -251,6 +261,6 @@ export function CollapsedSidebarToggle() {
 // the space begins, in pixels from the content area's start edge, so every header's contents line up after the toggle.
 export function CollapsedSidebarToggleSpace(props: { start?: number; className?: string }) {
   const slot = useCollapsedSlot()
-  const ref = slotRef(() => slot.width() + contentStart - (props.start ?? contentStart))
+  const ref = useSlotRef(() => slot.width() + contentStart - (props.start ?? contentStart))
   return slot.visible() && <div ref={ref as React.Ref<HTMLDivElement>} aria-hidden="true" className={`${slotClass} ${props.className ?? ""}`} />
 }

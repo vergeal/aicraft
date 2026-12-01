@@ -5,6 +5,7 @@ import { createSimpleContext } from "@aicraft/ui/context"
 import { ServerConnection } from "./registry"
 import { useGlobal, type ServerCtx } from "./runtime"
 import { useStore } from "@aicraft/ui/state/react"
+import { DialogHost } from "@aicraft/ui/context/dialog"
 const context = createSimpleContext({
   name: "Server",
   init: (props: { conn: ServerConnection.Any; ctx: ServerCtx }) => {
@@ -43,7 +44,8 @@ export function ServerProvider(
   if (ctx) {
     return (
       <context.provider conn={props.conn} ctx={ctx}>
-        {props.children}
+        {/* `useData`, `useServerSDK` and `useGlobal` all resolve here, so a dialog that reads one belongs to it. */}
+        <DialogHost>{props.children}</DialogHost>
       </context.provider>
     )
   }

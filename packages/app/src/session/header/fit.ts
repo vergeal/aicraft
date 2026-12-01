@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 /** Fits the location names, then the actions' details, before allowing the session title to truncate. */
 export function useSessionHeaderFit() {
@@ -10,7 +10,12 @@ export function useSessionHeaderFit() {
   // The fit reads the latest result while measuring, so it also lives in a ref.
   const latest = useRef(fit);
   latest.current = fit;
-  let root: HTMLDivElement | undefined;
+  let root: HTMLDivElement | undefined
+  // One identity for the component's lifetime. An inline callback ref is detached and re-attached on every render,
+  // because React compares the ref by identity.
+  const attach = useCallback((element: HTMLDivElement | null) => {
+    root = element ?? undefined
+  }, []);
   // Compact actions drop their details, so their last expanded width is what expanding them again takes back.
   let expandedActions = 0;
   useEffect(() => {
@@ -50,10 +55,14 @@ export function useSessionHeaderFit() {
       const available = location.getBoundingClientRect().width + title.getBoundingClientRect().width - titleWidth - (latest.current.compact ? Math.max(0, expandedActions - actionsWidth) : 0);
       const fits = (width: number) => Math.min(width, limit) <= available;
       const collapse = fits(expanded) ? 0 : worktree && fits(expanded - worktreeWidth) ? 1 : 2;
-      setFit({
+      const next = {
         collapse,
         compact: !!actions && collapse === 2 && !fits(expanded - worktreeWidth - projectWidth),
-      });
+      };
+      // Solid's store compared values, so setting the same fit was a no-op. `useState` compares references, and this
+      // runs from the observers that watch the header, so a fresh object on every pass would re-render the header,
+      // mutate it, and feed its own observers again.
+      setFit(current => current.collapse === next.collapse && current.compact === next.compact ? current : next);
     };
     const resize = new ResizeObserver(queueFit);
     const observe = () => {
@@ -97,9 +106,7 @@ export function useSessionHeaderFit() {
     };
   }, []);
   return {
-    ref: (element: HTMLDivElement | null) => {
-      root = element ?? undefined
-    },
+    ref: attach,
     collapse: fit.collapse,
     /** The title does not fit even with the location collapsed, so the actions show without their details. */
     compact: fit.compact,

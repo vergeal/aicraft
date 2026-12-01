@@ -8,7 +8,8 @@ import { ProviderModelIcon } from "@/providers/models/provider-group";
 import { useDialog } from "@aicraft/ui/context/dialog";
 import { useEffect, useState } from "react";
 import { Component } from "@aicraft/ui/react";
-import type { ModelSelection } from "@/providers/models/selection";
+import { useLocal, type ModelSelection } from "@/providers/models/selection";
+import { decode64 } from "@/runtime/persistence/base64";
 import { providerRank } from "@/providers/catalog/order";
 import { useIntegrations } from "@/providers/catalog/integrations";
 import { useSettingsDialog } from "@/settings/command";
@@ -31,17 +32,13 @@ type ModelState = ModelSelection;
  *
  * Copy follows design 16 §4: name the next step, never a number or a tier the product cannot back.
  */
-/**
- * Rendered into the dialog stack, which sits above the session providers, so it reads nothing from them: the caller
- * passes the directory and the selection it already holds.
- */
 export const DialogSelectModelUnpaid: Component<{
   model?: ModelState;
-  directory: string;
 }> = props => {
-  const model = props.model;
+  const local = useLocal();
+  const model = props.model ?? local.model;
   const dialog = useDialog();
-  const directory = () => props.directory;
+  const directory = () => decode64(local.slug);
   const integrations = useIntegrations(directory);
   const language = useLanguage();
   // Creating a custom provider belongs to Settings, which owns the form, the credential store and the ids already

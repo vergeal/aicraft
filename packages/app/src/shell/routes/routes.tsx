@@ -4,6 +4,7 @@ import { Suspense, lazy } from "react"
 import { ParentProps } from "@aicraft/ui/react"
 import { Home } from "@/home/route"
 import { ServerProvider } from "@/runtime/server/current"
+import { DialogHost } from "@aicraft/ui/context/dialog"
 import { useGlobal } from "@/runtime/server/runtime"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
 import { isServerUnauthorized } from "@/runtime/server/health-machine"
@@ -118,9 +119,12 @@ function AppLayout() {
       <SettingsSurfaceProvider>
         <PluginAttachment>
           {/* React Router renders the matched child route here; Solid's router passed it as `children`. */}
-          <Shell>
-            <Outlet />
-          </Shell>
+          {/* Inside the global, tabs and settings providers, so a dialog opened from a page reads them. */}
+          <DialogHost>
+            <Shell>
+              <Outlet />
+            </Shell>
+          </DialogHost>
         </PluginAttachment>
       </SettingsSurfaceProvider>
     </LayoutProvider>

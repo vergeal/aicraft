@@ -13,6 +13,7 @@ import { useData } from "@/runtime/server/current"
 import { useGlobal } from "@/runtime/server/runtime"
 import { pathKey } from "@/workspaces/path-key"
 import { useServerSDK } from "@/runtime/server/client"
+import { DialogHost } from "@aicraft/ui/context/dialog"
 import { findSessionTab, useTabs } from "@/shell/tabs/tabs"
 import { readLocalImage } from "@/runtime/server/image"
 import { useLanguage } from "@/runtime/i18n/language"
@@ -178,7 +179,8 @@ export function SessionUIProvider(
               ?.projects.list.some((item) => pathKey(item.worktree) === pathKey(directory))
           }
         >
-          {props.children}
+          {/* Inside `DataProvider` and `MarkdownProvider`, because a dialog of this layer reads both. */}
+          <DialogHost>{props.children}</DialogHost>
         </MarkdownProvider>
       </DataProvider>
     </LocalProvider>

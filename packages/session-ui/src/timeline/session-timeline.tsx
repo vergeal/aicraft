@@ -22,6 +22,11 @@ export type SessionTimelineProps = {
   editToolDefaultOpen?: boolean
   timelineDetail?: TimelineDetail
   turnDiffs?: boolean
+  /** The element id a user message renders with, so `#message-<id>` and navigation can land on it. */
+  anchor?: (messageID: string) => string | undefined
+  /** Reveals a tool part and returns whether it was found; rows use it to jump to a backgrounded shell call. */
+  revealPart?: (target: string) => boolean
+  centered?: boolean
   class?: string
 }
 
@@ -46,6 +51,9 @@ export function SessionTimeline(props: SessionTimelineProps) {
       shellToolDefaultOpen: props.shellToolDefaultOpen ?? false,
       editToolDefaultOpen: props.editToolDefaultOpen ?? false,
       timelineDetail: props.timelineDetail,
+      anchor: props.anchor,
+      revealPart: props.revealPart,
+      centered: props.centered,
       padding: "px-4 md:px-6",
     }),
     [
@@ -59,6 +67,9 @@ export function SessionTimeline(props: SessionTimelineProps) {
       props.editToolDefaultOpen,
       props.timelineDetail,
       props.turnDiffs,
+      props.anchor,
+      props.revealPart,
+      props.centered,
     ],
   )
   // Every open tool body is a disclosure keyed by its part; the timeline owns them so a re-projected row keeps its

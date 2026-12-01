@@ -1,5 +1,4 @@
 /** @jsxImportSource react */
-// @refresh reload
 import "./diagnostics"
 import "./styles.css"
 import { createRoot } from "react-dom/client"

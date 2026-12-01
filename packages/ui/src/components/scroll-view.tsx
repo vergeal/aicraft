@@ -1,8 +1,16 @@
-import { ComponentProps, KeyboardEvent, PointerEvent, useEffect, useRef, useState } from "react"
+import { ComponentProps, KeyboardEvent, PointerEvent, useCallback, useEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 /** @jsxImportSource react */
 import { useI18n } from "../context/i18n"
 export type ScrollViewThumbVisibility = "hover" | "scroll"
+
+type ThumbAxis = { show: boolean; size: number; start: number }
+type Thumb = { vertical: ThumbAxis; horizontal: ThumbAxis }
+
+const EMPTY_THUMB: Thumb = {
+  vertical: { show: false, size: 0, start: 0 },
+  horizontal: { show: false, size: 0, start: 0 },
+}
 
 export interface ScrollViewProps extends ComponentProps<"div"> {
   viewportRef?: (el: HTMLDivElement) => void
@@ -155,17 +163,27 @@ export function ScrollView({
   const i18n = useI18n()
   const rootRef = useRef<HTMLDivElement>(null)
   const viewport = useRef<HTMLDivElement>(null)
+  // React calls a callback ref with `null` and the node again whenever the ref's identity changes, so an inline arrow
+  // below detached and re-attached the viewport on every render. Each attach reported the element back to the caller,
+  // whose scroll state write re-rendered this view: an endless detach/attach loop. One identity, attached once per
+  // node, keeps that write to the commit where the node really mounted.
+  const viewportRefLatest = useRef(viewportRef)
+  viewportRefLatest.current = viewportRef
+  const attachViewportElement = useCallback((element: HTMLDivElement | null) => {
+    viewport.current = element
+    if (element) viewportRefLatest.current?.(element)
+  }, [])
   const verticalThumb = useRef<HTMLDivElement>(null)
   const horizontalThumb = useRef<HTMLDivElement>(null)
   const [isHovered, setIsHovered] = useState(false)
   const [dragging, setDragging] = useState<"vertical" | "horizontal" | undefined>(undefined)
   const [isScrolling, setIsScrolling] = useState(false)
-  const [verticalThumbSize, setVerticalThumbSize] = useState(0)
-  const [verticalThumbStart, setVerticalThumbStart] = useState(0)
-  const [showVerticalThumb, setShowVerticalThumb] = useState(false)
-  const [horizontalThumbSize, setHorizontalThumbSize] = useState(0)
-  const [horizontalThumbStart, setHorizontalThumbStart] = useState(0)
-  const [showHorizontalThumb, setShowHorizontalThumb] = useState(false)
+  // One record for the whole thumb geometry. Measured values are floats derived from `scrollTop`, so a streaming
+  // transcript nudges the start position on nearly every observation; separate setters re-rendered on each of them,
+  // and the three re-renders per measurement fed the observer that produced the measurement.
+  const [thumb, setThumb] = useState<Thumb>(EMPTY_THUMB)
+  // The published record, so a measurement can be compared before it becomes a render.
+  const thumbRef = useRef<Thumb>(EMPTY_THUMB)
   const scrollIdleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const vertical = orientation === "vertical" || orientation === "both"
   const horizontal = orientation === "horizontal" || orientation === "both"
@@ -202,18 +220,27 @@ export function ScrollView({
 
       const maxScroll = scrollHeight - element.clientHeight
       const maxStart = trackSize - size
-      setShowVerticalThumb(maxScroll > 0)
-      setVerticalThumbSize(size)
-      setVerticalThumbStart(
-        trackPadding + (maxScroll > 0 ? ((element.scrollTop + adjustment) / maxScroll) * maxStart : 0),
-      )
-    } else {
-      setShowVerticalThumb(false)
-    }
-    if (!horizontal) {
-      setShowHorizontalThumb(false)
+      const measured = {
+        show: maxScroll > 0,
+        size,
+        start: trackPadding + (maxScroll > 0 ? ((element.scrollTop + adjustment) / maxScroll) * maxStart : 0),
+      }
+      if (!horizontal) {
+        writeThumb({ vertical: measured, horizontal: EMPTY_THUMB.horizontal })
+        return
+      }
+      writeThumb({ vertical: measured, horizontal: thumbRef.current.horizontal })
+      measureHorizontal(element, trackPadding, minThumbSize)
       return
     }
+    if (!horizontal) {
+      writeThumb({ vertical: EMPTY_THUMB.vertical, horizontal: EMPTY_THUMB.horizontal })
+      return
+    }
+    measureHorizontal(element, trackPadding, minThumbSize)
+  }
+
+  const measureHorizontal = (element: HTMLDivElement, trackPadding: number, minThumbSize: number) => {
     const trackSize = Math.max(0, (thumbContainer?.clientWidth || element.clientWidth) - trackPadding * 2)
 
     const size = trackSize
@@ -225,9 +252,26 @@ export function ScrollView({
     const rtl = getComputedStyle(element).direction === "rtl"
     const offset = Math.max(0, Math.min(rtl ? -element.scrollLeft : element.scrollLeft, maxScroll))
     const start = maxScroll > 0 ? (offset / maxScroll) * maxStart : 0
-    setShowHorizontalThumb(maxScroll > 0)
-    setHorizontalThumbSize(size)
-    setHorizontalThumbStart(trackPadding + (rtl ? maxStart - start : start))
+    writeThumb({
+      vertical: thumbRef.current.vertical,
+      horizontal: { show: maxScroll > 0, size, start: trackPadding + (rtl ? maxStart - start : start) },
+    })
+  }
+
+  /** Publishes the geometry, unless it is the record already on screen. */
+  const writeThumb = (next: Thumb) => {
+    const current = thumbRef.current
+    if (
+      current.vertical.show === next.vertical.show &&
+      current.vertical.size === next.vertical.size &&
+      current.vertical.start === next.vertical.start &&
+      current.horizontal.show === next.horizontal.show &&
+      current.horizontal.size === next.horizontal.size &&
+      current.horizontal.start === next.horizontal.start
+    )
+      return
+    thumbRef.current = next
+    setThumb(next)
   }
 
   // The observer reports every target once when it starts observing (including a thumb mount that appears later),
@@ -310,7 +354,7 @@ export function ScrollView({
         clientSize: isVertical ? track.clientHeight : track.clientWidth,
         scrollClientSize: isVertical ? element.clientHeight : element.clientWidth,
         scrollSize: isVertical ? element.scrollHeight : element.scrollWidth,
-        thumbSize: isVertical ? verticalThumbSize : horizontalThumbSize,
+        thumbSize: isVertical ? thumbRef.current.vertical.size : thumbRef.current.horizontal.size,
         reverse: rtl,
       })
 
@@ -400,8 +444,8 @@ export function ScrollView({
       data-visible={thumbVisible}
       data-dragging={dragging === "vertical"}
       style={{
-        height: `${verticalThumbSize}px`,
-        transform: `translateY(${verticalThumbStart}px)`,
+        height: `${thumb.vertical.size}px`,
+        transform: `translateY(${thumb.vertical.start}px)`,
         zIndex: 100,
       }}
     />
@@ -415,8 +459,8 @@ export function ScrollView({
       data-visible={thumbVisible}
       data-dragging={dragging === "horizontal"}
       style={{
-        width: `${horizontalThumbSize}px`,
-        transform: `translateX(${horizontalThumbStart}px)`,
+        width: `${thumb.horizontal.size}px`,
+        transform: `translateX(${thumb.horizontal.start}px)`,
         zIndex: 100,
       }}
     />
@@ -437,10 +481,7 @@ export function ScrollView({
     >
       {/* Viewport */}
       <div
-        ref={(element) => {
-          viewport.current = element
-          if (element) viewportRef?.(element)
-        }}
+        ref={attachViewportElement}
         className="scroll-view__viewport"
         data-scrollable
         onScroll={(event) => {
@@ -471,9 +512,9 @@ export function ScrollView({
       </div>
 
       {/* Thumb Overlay — optionally portaled into an external track */}
-      {showVerticalThumb &&
+      {thumb.vertical.show &&
         (thumbContainer ? createPortal(renderVerticalThumb(), thumbContainer) : renderVerticalThumb())}
-      {showHorizontalThumb &&
+      {thumb.horizontal.show &&
         (thumbContainer ? createPortal(renderHorizontalThumb(), thumbContainer) : renderHorizontalThumb())}
     </div>
   )

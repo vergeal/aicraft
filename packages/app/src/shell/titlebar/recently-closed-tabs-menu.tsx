@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 import { createPortal } from "react-dom"
 import { useRef, ReactNode } from "react"
+import { useElementCallback } from "@aicraft/ui/react"
 import { createStore } from "@aicraft/ui/state"
 import { useStoreOnce, useStoreValue } from "@aicraft/ui/state/react"
 import { createSetStore } from "@/runtime/persistence/set-store"
@@ -239,6 +240,15 @@ function RecentlyClosedTabItem(props: { entry: Pick<ClosedTab, "tab" | "info">; 
   const state = useStoreValue(stateStore)
   const setState = createSetStore(stateStore)
   const placement = language.direction === "rtl" ? "left-start" : "right-start"
+  // One observer per node, disconnected with it. An inline callback ref rebuilt it on every render and leaked the old
+  // one, which also made the store write from a commit React was already running.
+  const truncationRef = useElementCallback<HTMLSpanElement>(element => {
+    const observer = new ResizeObserver(() =>
+      setState("truncated", element.scrollWidth > element.clientWidth),
+    )
+    observer.observe(element)
+    return () => observer.disconnect()
+  })
   const serverCtx = useServerCtx(() =>
     global.servers.list().find((item) => ServerConnection.key(item) === props.entry.tab.server),
   )
@@ -268,13 +278,7 @@ function RecentlyClosedTabItem(props: { entry: Pick<ClosedTab, "tab" | "info">; 
         contentClass="max-w-[min(480px,calc(100vw-32px))] break-words"
       >
         <span
-          ref={(element) => {
-            if (!element) return
-            const observer = new ResizeObserver(() =>
-              setState("truncated", element.scrollWidth > element.clientWidth),
-            )
-            observer.observe(element)
-          }}
+          ref={truncationRef}
           dir="auto"
           className="block min-w-0 truncate text-start"
         >

@@ -1,6 +1,16 @@
 /** @jsxImportSource react */
 import { createPortal } from "react-dom"
-import { JSX, createContext, startTransition, useCallback, useContext, useEffect, useRef, useState } from "react"
+import {
+  JSX,
+  createContext,
+  startTransition,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
 import { ParentProps } from "../react"
 import * as DialogPrimitive from "@radix-ui/react-dialog"
 type DialogElement = () => JSX.Element
@@ -9,9 +19,24 @@ type FocusReturn = {
   visible: boolean
   range?: Range
 }
+/**
+ * The provider layer a dialog belongs to.
+ *
+ * Solid opened a dialog with `runWithOwner(owner, createRoot(...))`, so its content read the providers of whoever
+ * opened it. React reads context from where a node renders, so the equivalent is a host created where those providers
+ * live: `useDialog` records the host of its caller, and that host renders the dialogs opened through it. Without one
+ * shared stack, every dialog rendered at the provider element and could not see the server or the session below it.
+ */
+type DialogHost = {
+  readonly id: symbol
+}
+const createHost = (): DialogHost => ({
+  id: Symbol("dialog-host"),
+})
 type Active = {
   id: string
   node: JSX.Element
+  host: DialogHost
   onClose?: () => void
   /** Where focus was before this dialog opened, or before the dialogs it replaced opened. */
   focus?: FocusReturn
@@ -33,6 +58,10 @@ type Layer = {
   container?: HTMLElement
 }
 const Context = createContext<ReturnType<typeof init> | undefined>(undefined)
+/** The host a dialog opened by this subtree belongs to. */
+const HostContext = createContext<DialogHost | undefined>(undefined)
+/** Where a contained stack renders; a preview sets it, the app leaves it unset and dialogs mount on `document.body`. */
+const ContainerContext = createContext<HTMLElement | undefined>(undefined)
 
 // Lets the dialog rendered in a layer opt out of closing on a backdrop click, or ask for a longer exit animation. A
 // contained layer also says which element holds it, so presses outside that element leave the dialog open.
@@ -139,6 +168,9 @@ function init() {
   const state = useRef({
     disposed: false,
   })
+  // The host of the provider element itself, for a caller above every explicit host.
+  const root = useRef<DialogHost | undefined>(undefined)
+  const rootHost = () => (root.current ??= createHost())
 
   // Detach the stack before disposing, so cleanups that close dialogs find nothing to admit. Every dialog is
   // drained even when one throws. A replaced dialog that was not already closing still hears onClose.
@@ -191,6 +223,7 @@ function init() {
 
   const mount = (
     element: DialogElement,
+    host: DialogHost,
     onClose: (() => void) | undefined,
     key: string | undefined,
     focus: FocusReturn | undefined,
@@ -201,21 +234,22 @@ function init() {
     const active: Active = {
       id,
       node: element(),
+      host,
       onClose,
       focus,
     }
     setStack((items) => [...items, active])
   }
-  const push = (element: DialogElement, onClose?: () => void, id?: string) => {
+  const push = (element: DialogElement, host: DialogHost, onClose?: () => void, id?: string) => {
     lock.current.value = false
-    mount(element, onClose, id, captureFocus())
+    mount(element, host, onClose, id, captureFocus())
   }
-  const show = (element: DialogElement, onClose?: () => void, id?: string) => {
+  const show = (element: DialogElement, host: DialogHost, onClose?: () => void, id?: string) => {
     // A replacement returns focus to where the dialogs it replaces would have, not to their now-removed content.
     const focus = stack.length > 0 ? stack[0].focus : captureFocus()
     disposeAll(stack, true)
     lock.current.value = false
-    mount(element, onClose, id, focus)
+    mount(element, host, onClose, id, focus)
   }
   return {
     stack,
@@ -224,6 +258,7 @@ function init() {
     close,
     show,
     push,
+    rootHost,
   }
 }
 
@@ -279,21 +314,85 @@ function returnFocus(focus: FocusReturn | undefined, layer: HTMLElement | undefi
  */
 export function DialogProvider(props: ParentProps<{ container?: HTMLElement }>) {
   const ctx = init()
-  const handle = useCallback((id: string, layer: LayerHandle | undefined) => {
-    if (layer) ctx.layers.set(id, layer)
-    else ctx.layers.delete(id)
-  }, [ctx])
+  const root = useMemo(() => ctx.rootHost(), [ctx])
+  useEscapeClose(ctx, props.container)
+  return (
+    <ContainerContext.Provider value={props.container}>
+      <Context.Provider value={ctx}>
+        <HostContext.Provider value={root}>
+          {props.children}
+          <DialogStack ctx={ctx} host={root} container={props.container} />
+        </HostContext.Provider>
+      </Context.Provider>
+    </ContainerContext.Provider>
+  )
+}
+
+/**
+ * Renders the dialogs opened inside this provider layer.
+ *
+ * Solid opened a dialog in whoever opened it, so its content read that layer's providers. Place this below the
+ * providers a dialog of that layer reads — the server, the session — and it renders them there instead of at the
+ * dialog stack, which sits above every one of them.
+ */
+export function DialogHost(props: ParentProps) {
+  const ctx = useContext(Context)
+  const host = useMemo(createHost, [])
+  const container = useContext(ContainerContext)
+  // Outside a provider there is no stack to add to; the children still render.
+  if (!ctx) return <>{props.children}</>
+  return (
+    <HostContext.Provider value={host}>
+      {props.children}
+      <DialogStack ctx={ctx} host={host} container={container} />
+    </HostContext.Provider>
+  )
+}
+
+function DialogStack(props: {
+  ctx: ReturnType<typeof init>
+  host: DialogHost
+  container: HTMLElement | undefined
+}) {
+  const ctx = props.ctx
+  const handle = useCallback(
+    (id: string, layer: LayerHandle | undefined) => {
+      if (layer) ctx.layers.set(id, layer)
+      else ctx.layers.delete(id)
+    },
+    [ctx],
+  )
+  return (
+    <div data-component="dialog-stack">
+      {ctx.stack
+        .filter((item) => item.host === props.host)
+        .map((item) => (
+          <DialogLayer
+            key={item.id}
+            active={item}
+            handle={(layer) => handle(item.id, layer)}
+            container={props.container}
+            layer={ctx.stack.indexOf(item)}
+            modal={!props.container && ctx.top?.id === item.id}
+            onDismiss={() => ctx.close(item.id)}
+          />
+        ))}
+    </div>
+  )
+}
+
+function useEscapeClose(ctx: ReturnType<typeof init>, container: HTMLElement | undefined) {
+  const { stack, close } = ctx
   // Escape in the page around a contained stack belongs to the page.
   useEffect(() => {
-    if (ctx.stack.length === 0) return
+    if (stack.length === 0) return
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return
-      const within = props.container
-      if (within && event.target instanceof Node && !within.contains(event.target)) return
+      if (container && event.target instanceof Node && !container.contains(event.target)) return
 
       // A control that cancels its own edit on Escape, such as an inline rename, keeps the dialog open.
       if (event.target instanceof Element && event.target.closest("[data-owns-escape]")) return
-      ctx.close()
+      close()
       event.preventDefault()
       event.stopPropagation()
     }
@@ -303,31 +402,17 @@ export function DialogProvider(props: ParentProps<{ container?: HTMLElement }>) 
     return () => window.removeEventListener("keydown", onKeyDown, {
       capture: true,
     })
-  }, [ctx, props.container])
-  return (
-    <Context.Provider value={ctx}>
-      {props.children}
-      <div data-component="dialog-stack">
-        {ctx.stack.map((item, index) => (
-          <DialogLayer
-            key={item.id}
-            active={item}
-            handle={(layer) => handle(item.id, layer)}
-            container={props.container}
-            layer={index}
-            modal={!props.container && ctx.top?.id === item.id}
-            onDismiss={() => ctx.close(item.id)}
-          />
-        ))}
-      </div>
-    </Context.Provider>
-  )
+  }, [close, container, stack.length])
 }
+
 export function useDialog() {
   const ctx = useContext(Context)
+  const outer = useContext(HostContext)
   if (!ctx) {
     throw new Error("useDialog must be used within a DialogProvider")
   }
+  // A caller above every host opens into the provider's own layer.
+  const host = outer ?? ctx.rootHost()
   return {
     /** The top dialog that is open. One that has started closing no longer counts, though it waits to be disposed. */
     get active() {
@@ -340,13 +425,13 @@ export function useDialog() {
     show(element: DialogElement, onClose?: () => void, id?: string, signal?: AbortSignal) {
       return startTransition(() => {
         if (signal?.aborted) return isolate(() => onClose?.())
-        ctx.show(element, onClose, id)
+        ctx.show(element, host, onClose, id)
       })
     },
     push(element: DialogElement, onClose?: () => void, id?: string, signal?: AbortSignal) {
       return startTransition(() => {
         if (signal?.aborted) return isolate(() => onClose?.())
-        ctx.push(element, onClose, id)
+        ctx.push(element, host, onClose, id)
       })
     },
     close(id?: string) {

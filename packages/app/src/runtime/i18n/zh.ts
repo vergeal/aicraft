@@ -163,7 +163,7 @@ export const dict = {
   "command.usage.view.description": "查看 AI Craft Go 额度与 Console 预算",
 
   "command.prompt.mode.shell": "Shell",
-  "command.prompt.mode.normal": "Prompt",
+  "command.prompt.mode.normal": "提示词",
   "command.prompt.mode.toggle": "切换 shell 模式",
 
   "command.permissions.autoaccept.enable": "自动接受权限",
@@ -321,7 +321,7 @@ export const dict = {
   "prompt.placeholder.shell": "输入 shell 命令… {{example}}",
   "prompt.placeholder.normal": '随便问点什么… "{{example}}"',
   "prompt.mode.shell": "Shell",
-  "prompt.mode.normal": "Prompt",
+  "prompt.mode.normal": "提示词",
   "session.child.backToParent": "返回主会话。",
   "prompt.action.attachFile": "附加文件",
   "prompt.toast.attachmentDuplicate.title": "此文件已上传",

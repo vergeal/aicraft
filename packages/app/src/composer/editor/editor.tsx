@@ -108,15 +108,23 @@ export function ComposerEditor(props: ComposerEditorProps) {
   const attachEditor = useCallback((element: HTMLDivElement | null) => {
     editor.current = element;
 
+    if (element) controllerRef.current.setEditor(element);
+
     if (decoratedElement.current === element) return;
     decoration.current?.dispose();
     decoration.current = undefined;
     decoratedElement.current = element;
 
     if (!element) return;
-    controllerRef.current.setEditor(element);
     decoration.current = createCodeDecoration(element);
   }, []);
+
+  // The controller is rebuilt on every render, so the callback ref only ever ran for the first one and the guard
+  // above kept it from handing the element to later controllers. Those are the ones the event handlers close over,
+  // so attachment capture, paste and focus restore all saw no editor. Bind each new controller to the mounted node.
+  useEffect(() => {
+    if (editor.current) props.controller.setEditor(editor.current);
+  }, [props.controller]);
 
   const [overflow, setOverflow] = useState({ start: false, end: false });
   const [historyHeight, setHistoryHeight] = useState<number | undefined>(undefined);

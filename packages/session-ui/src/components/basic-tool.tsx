@@ -7,6 +7,7 @@ import { Collapsible } from "@aicraft/ui/collapsible"
 import type { IconProps } from "@aicraft/ui/icon"
 import { TextShimmer } from "@aicraft/ui/text-shimmer"
 import { createDisclosure } from "./disclosure"
+
 export type TriggerTitle = {
   title: string
   titleClass?: string
@@ -16,8 +17,10 @@ export type TriggerTitle = {
   argsClass?: string
   action?: JSX.Element
 }
+
 const isTriggerTitle = (value: TriggerTitle | JSX.Element): value is TriggerTitle =>
   value instanceof Object && !("nodeType" in value) && "title" in value
+
 export interface BasicToolProps {
   icon: IconProps["name"]
   trigger: TriggerTitle | JSX.Element | ((open: boolean) => JSX.Element)
@@ -44,9 +47,11 @@ export interface BasicToolProps {
   /** Rendered beside the trigger rather than inside it, so it can be its own button. Shown on hover or focus. */
   action?: JSX.Element
 }
+
 export function BasicTool(props: BasicToolProps) {
   const pending = props.status === "streaming" || props.status === "running"
   const hasChildren = props.hasContent ?? (props.defer ? "children" in props : props.children)
+
   const disclosure = createDisclosure({
     open: props.open,
     defaultOpen: props.defaultOpen,
@@ -58,10 +63,12 @@ export function BasicTool(props: BasicToolProps) {
     allowOpenWhilePending: props.allowOpenWhilePending,
     onOpenChange: props.onOpenChange,
   })
+
   const open = disclosure.open
   const triggerContent = props.trigger instanceof Function ? props.trigger(open) : props.trigger
   const triggerTitle = isTriggerTitle(triggerContent) ? triggerContent : undefined
   const triggerNode = isTriggerTitle(triggerContent) ? undefined : triggerContent
+
   const trigger = (
     <div
       data-component="tool-trigger"
@@ -95,7 +102,7 @@ export function BasicTool(props: BasicToolProps) {
                         {triggerTitle.subtitle}
                       </span>
                     )}
-                    {triggerTitle.args?.length &&
+                    {!!triggerTitle.args?.length &&
                       triggerTitle.args.map((arg) => (
                         <span
                           key={arg}
@@ -118,6 +125,7 @@ export function BasicTool(props: BasicToolProps) {
       {hasChildren && !props.hideDetails && disclosure.canToggle && <Collapsible.Arrow />}
     </div>
   )
+
   return (
     <Collapsible
       open={open}
@@ -171,21 +179,29 @@ export function BasicTool(props: BasicToolProps) {
 // SAFETY: tool input is an open per-tool record. GenericTool shows arbitrary keys and decodes each value it reads.
 // oxlint-disable-next-line anti-slop/no-unsafe-dictionary-type -- see SAFETY above
 type GenericToolInput = Record<string, unknown>
+
 const labelKeys = ["description", "query", "url", "path", "pattern", "name"]
+
 const labelValue = Schema.decodeUnknownOption(Schema.NonEmptyString)
+
 const argValue = Schema.decodeUnknownOption(Schema.Union([Schema.String, Schema.Number, Schema.Boolean]))
+
 function label(input: GenericToolInput | undefined) {
   return labelKeys.flatMap((key) => Option.toArray(labelValue(input?.[key])))[0]
 }
+
 function args(input: GenericToolInput | undefined) {
   if (!input) return []
+
   return Object.entries(input)
     .filter(([key]) => !labelKeys.includes(key))
     .flatMap(([key, value]) => Option.toArray(argValue(value)).map((arg) => `${key}=${arg}`))
     .slice(0, 3)
 }
+
 export function GenericTool(props: { tool: string; status?: string; hideDetails?: boolean; input?: GenericToolInput }) {
   const i18n = useI18n()
+
   return (
     <BasicTool
       icon="mcp"

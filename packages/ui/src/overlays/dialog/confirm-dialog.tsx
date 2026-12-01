@@ -4,6 +4,7 @@ import { Button } from "../../actions/button/button"
 import { useDialog } from "../../context/dialog"
 import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitleGroup } from "./dialog"
 import "./confirm-dialog.css"
+
 export interface ConfirmDialogProps {
   title: ReactNode
   description?: ReactNode
@@ -22,20 +23,23 @@ export interface ConfirmDialogProps {
  */
 export function ConfirmDialog(props: ConfirmDialogProps) {
   const dialog = useDialog()
+
   const cancel = () => {
     dialog.close()
     props.onCancel?.()
   }
+
   const confirm = () => {
     dialog.close()
     props.onConfirm()
   }
+
   return (
     <Dialog fit>
       <DialogHeader hideClose>
         <DialogTitleGroup title={props.title} description={props.description} />
       </DialogHeader>
-      {props.details?.length && (
+      {!!props.details?.length && (
         <DialogBody flush>
           <ul data-component="confirm-dialog-details">
             {props.details.map((detail) => (

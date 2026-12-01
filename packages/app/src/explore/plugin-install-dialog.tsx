@@ -42,13 +42,17 @@ export function PluginInstallDialog(props: {
   const dialog = useDialog()
   const server = useServerSDK()
   const [state, setState] = useReducer(formReducer, { package: "", busy: false, error: "" })
+
   if (props.bundle && props.entry)
     return <BundleInstallDialog entry={props.entry} versions={props.versions} onInstalled={props.onInstalled} />
   const target = () => (props.package ?? state.package ?? "").trim()
+
   const submit = async () => {
     if (state.busy) return
+
     if (!target()) return setState({ type: "failed", message: language.t("explore.plugins.install.required") })
     setState({ type: "started" })
+
     try {
       await server.api.experimental.config.update({
         plugins: [target()],
@@ -65,6 +69,7 @@ export function PluginInstallDialog(props: {
       setState({ type: "failed", message: error instanceof Error ? error.message : String(error) })
     }
   }
+
   return (
     <Dialog fit>
       <DialogHeader hideClose>
@@ -142,14 +147,17 @@ function BundleInstallDialog(props: {
   const language = useLanguage()
   const dialog = useDialog()
   const server = useServerSDK()
+
   const [state, setState] = useReducer(formReducer, {
     version: props.entry.version ?? props.versions?.[0]?.version ?? "",
     busy: false,
     error: "",
   })
+
   const submit = async () => {
     if (state.busy) return
     setState({ type: "started" })
+
     try {
       await server.api.experimental.plugin.bundle({
         id: props.entry.id,
@@ -185,7 +193,9 @@ function BundleInstallDialog(props: {
       })
     }
   }
+
   const skills = () => props.entry.skills?.map((skill) => skill.name).join("、") ?? ""
+
   return (
     <Dialog fit>
       <DialogHeader hideClose>
@@ -233,7 +243,7 @@ function BundleInstallDialog(props: {
               </dd>
             </div>
           )}
-          {props.entry.tools?.length && (
+          {!!props.entry.tools?.length && (
             <div>
               <dt>{language.t("explore.plugins.facts.tools")}</dt>
               <dd dir="ltr">{props.entry.tools?.join("、")}</dd>
@@ -276,6 +286,7 @@ function unsupported(message: string) {
  * One reducer keeps "start" and "fail" from writing two pieces of state separately.
  */
 type FormState = { package?: string; version?: string; busy: boolean; error: string }
+
 type FormEvent =
   | { type: "package"; package: string }
   | { type: "version"; version: string }

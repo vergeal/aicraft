@@ -17,13 +17,16 @@ import { usePlatform } from "@/runtime/platform/platform"
 import type { CatalogPlugin } from "./catalog"
 import "./explore.css"
 import "@/settings/settings.css"
+
 const featureLabels = {
   server: "explore.plugins.feature.server",
   tui: "explore.plugins.feature.tui",
   rpc: "explore.plugins.feature.rpc",
   gui: "explore.plugins.feature.gui",
 } as const
+
 const featureKeys: Array<keyof typeof featureLabels> = ["server", "tui", "rpc", "gui"]
+
 const featuresOf = (plugin: PluginInfo) => featureKeys.filter((key) => plugin.features[key])
 
 /** The interpreter environment a plugin's manifest declares, as the host reports it. */
@@ -38,6 +41,7 @@ const phaseLabels = {
   runtime: "explore.plugins.runtime.phase.runtime",
   dependencies: "explore.plugins.runtime.phase.dependencies",
 } as const
+
 export const categoryLabels = {
   automation: "explore.plugins.category.automation",
   productivity: "explore.plugins.category.productivity",
@@ -45,9 +49,12 @@ export const categoryLabels = {
   "developer-tools": "explore.plugins.category.developer-tools",
   data: "explore.plugins.category.data",
 } as const satisfies Record<Catalog.Category, string>
+
 const sourceDetail = (plugin: PluginInfo) => {
   if (plugin.source.type === "package") return plugin.source.target
+
   if (plugin.source.type === "local") return plugin.source.path
+
   return undefined
 }
 
@@ -72,9 +79,12 @@ export function InstalledPluginDetail(props: {
     description?: string
   }> => {
     const runtime = props.plugin.id ? (props.skills ?? []).filter((skill) => skill.plugin === props.plugin.id) : []
+
     if (runtime.length > 0) return runtime
+
     return props.plugin.display?.skills ?? []
   }
+
   return (
     <div className="explore-detail">
       <dl className="explore-catalog-facts">
@@ -122,7 +132,7 @@ export function InstalledPluginDetail(props: {
         <p className="explore-catalog-about">{props.plugin.display?.description}</p>
       )}
 
-      {contributedSkills().length && (
+      {!!contributedSkills().length && (
         <section className="explore-catalog-section">
           <h2 className="explore-catalog-section-title">
             {language.t("explore.plugins.detail.skills")}
@@ -144,7 +154,7 @@ export function InstalledPluginDetail(props: {
         </section>
       )}
 
-      {props.plugin.display?.tools?.length && (
+      {!!props.plugin.display?.tools?.length && (
         <section className="explore-catalog-section">
           <h2 className="explore-catalog-section-title">
             {language.t("explore.plugins.detail.tools")}
@@ -200,6 +210,7 @@ export function InstalledPluginDetail(props: {
 export function CatalogPluginDetail(props: { entry: CatalogPlugin; onInstall?: () => void }) {
   const language = useLanguage()
   const versions = props.entry.versions?.length ? props.entry.versions : undefined
+
   return (
     <div className="explore-detail">
       <p className="explore-catalog-about">{props.entry.details ?? props.entry.description}</p>
@@ -288,20 +299,25 @@ function PluginFailure(props: {
   const language = useLanguage()
   const platform = usePlatform()
   const [state, setState] = useReducer(exportErrorReducer, { exportError: "" })
+
   const summary = () => {
     const reason = props.reason
+
     if (reason?.kind === "transform-failed")
       return language.t("explore.plugins.error.reason.transformFailed", {
         state: reason.state,
       })
+
     if (reason?.kind === "activation-timeout")
       return language.t("explore.plugins.error.reason.activationTimeout", {
         seconds: reason.seconds,
       })
+
     if (reason?.kind === "load-timeout")
       return language.t("explore.plugins.error.reason.loadTimeout", {
         seconds: reason.seconds,
       })
+
     if (reason?.kind === "load-failed") return language.t("explore.plugins.error.reason.loadFailed")
 
     // A stack starts with the message; an untranslated server error is a single fixed sentence.
@@ -312,8 +328,10 @@ function PluginFailure(props: {
         ?.trim() || props.error
     )
   }
+
   const copyReference = async () => {
     if (!props.reference) return
+
     try {
       await (platform.writeClipboardText?.(props.reference) ?? navigator.clipboard.writeText(props.reference))
       showToast({
@@ -327,9 +345,11 @@ function PluginFailure(props: {
       })
     }
   }
+
   const exportLogs = async () => {
     if (!platform.exportDebugLogs) return
     setState({ type: "cleared" })
+
     try {
       const exported = await platform.exportDebugLogs()
       showToast({
@@ -343,6 +363,7 @@ function PluginFailure(props: {
       setState({ type: "failed", message: message || language.t("explore.plugins.error.exportLogs.failed") })
     }
   }
+
   return (
     <div className="explore-plugin-error">
       <p className="explore-plugin-error-summary" role="alert">
@@ -394,9 +415,11 @@ function PluginFailure(props: {
 function PluginRetry(props: { retry: () => Promise<void> }) {
   const language = useLanguage()
   const [state, setState] = useReducer(retryReducer, { busy: false, error: "" })
+
   const retry = async () => {
     if (state.busy) return
     setState({ type: "started" })
+
     try {
       await props.retry()
       setState({ type: "succeeded" })
@@ -406,6 +429,7 @@ function PluginRetry(props: { retry: () => Promise<void> }) {
       setState({ type: "failed", message: message || language.t("explore.plugins.error.retryFailed") })
     }
   }
+
   return (
     <div className="explore-plugin-retry">
       <Button
@@ -432,9 +456,11 @@ function PluginRetry(props: { retry: () => Promise<void> }) {
 function PluginRuntimeRetry(props: { retry: () => Promise<void> }) {
   const language = useLanguage()
   const [state, setState] = useReducer(retryReducer, { busy: false, error: "" })
+
   const retry = async () => {
     if (state.busy) return
     setState({ type: "started" })
+
     try {
       await props.retry()
       setState({ type: "succeeded" })
@@ -444,6 +470,7 @@ function PluginRuntimeRetry(props: { retry: () => Promise<void> }) {
       setState({ type: "failed", message: message || language.t("explore.plugins.runtime.retryFailed") })
     }
   }
+
   return (
     <div className="explore-plugin-retry">
       <Button
@@ -470,15 +497,19 @@ export function UninstallPluginDialog(props: { plugin: PluginInfo; onUninstalled
   const server = useServerSDK()
   const [state, setState] = useReducer(retryReducer, { busy: false, error: "" })
   const name = () => pluginLabel(props.plugin)
+
   const submit = async () => {
     if (state.busy) return
 
     // A plugin that never loaded may have reported no id. Fail visibly instead of leaving the button inert.
     if (!props.plugin.id) {
       setState({ type: "failed", message: language.t("explore.plugins.uninstall.unknownId") })
+
       return
     }
+
     setState({ type: "started" })
+
     try {
       await server.api.experimental.plugin.uninstall({
         id: props.plugin.id,
@@ -503,6 +534,7 @@ export function UninstallPluginDialog(props: { plugin: PluginInfo; onUninstalled
       })
     }
   }
+
   return (
     <Dialog fit>
       <DialogHeader hideClose>
@@ -552,6 +584,8 @@ function retryReducer(
   event: { type: "started" } | { type: "succeeded" } | { type: "failed"; message: string },
 ) {
   if (event.type === "started") return { busy: true, error: "" }
+
   if (event.type === "succeeded") return { busy: false, error: "" }
+
   return { busy: false, error: event.message }
 }

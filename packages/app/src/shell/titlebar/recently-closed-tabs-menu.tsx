@@ -24,6 +24,7 @@ import { listClosedTabs, type ClosedTab } from "@/shell/tabs/closed"
 import { sessionIDHasOpenTab, useTabs } from "@/shell/tabs/tabs"
 import { sessionTabTitle } from "./tab-title"
 import "./recently-closed-tabs-menu.css"
+
 export function RecentlyClosedTabsMenu(props: {
   onNewTab: () => void
   tooltip?: ReactNode
@@ -33,50 +34,62 @@ export function RecentlyClosedTabsMenu(props: {
   const language = useLanguage()
   const tabs = useTabs()
   const global = useGlobal()
+
   const stateStore = useStoreOnce(() =>
     createStore({
       query: "",
       open: false,
     }),
   )
+
   // Subscribed, not read: the menu body renders `state.open` and `state.query`, and `liveStore` returns the value
   // without subscribing, so opening the menu or typing in its search repainted nothing.
   const state = useStoreValue(stateStore)
   const setState = createSetStore(stateStore)
   const search = useRef<HTMLInputElement | null>(null)
+
   const recent = (() => {
     const query = state.query.trim().toLocaleLowerCase()
+
     return listClosedTabs(tabs.closed, tabs.store)
       .filter((entry) => entry.info?.prompted === true)
       .filter((entry) => {
         if (!query) return true
         const title = global.serverCtx(entry.tab.server)?.data.session.get(entry.tab.sessionId)?.title
+
         return sessionTabTitle(title ?? entry.info?.title, language.t("session.tab.session"))
           .toLocaleLowerCase()
           .includes(query)
       })
       .slice(0, 10)
   })()
+
   const servers = global.servers.list()
+
   const sessions = useQueries({
     queries: servers.map((conn) => {
       const ctx = global.serverCtx(ServerConnection.key(conn))
+
       return {
         ...homeSessionsQuery(conn, ctx),
         enabled: state.open && recent.length < 10 && ctx?.sdk.connection.status() === "connected",
       }
     }),
   })
+
   // Derived every render: it folds the react-query pages (`sessions`), the live session store and the tab store,
   // none of which the old `[recent, servers]` dependencies covered, so loaded pages never reached the list.
   const other = (() => {
     if (!state.open || recent.length === 10) return []
     const query = state.query.trim().toLocaleLowerCase()
+
     return servers
       .flatMap((conn, index) => {
         const server = ServerConnection.key(conn)
         const ctx = global.serverCtx(server)
+
         if (!ctx) return []
+
         return ctx.data.session
           .apply(mergeHomeSessionIndex(sessions[index]?.data ?? [], ctx.data.session.list()))
           .filter((session) => !sessionIDHasOpenTab(tabs.store, server, session.id))
@@ -94,6 +107,7 @@ export function RecentlyClosedTabsMenu(props: {
       .sort((a, b) => compareSessionTime(a.session, b.session))
       .slice(0, 10 - recent.length)
   })()
+
   return (
     <Menu.Context
       modal={false}
@@ -169,7 +183,7 @@ export function RecentlyClosedTabsMenu(props: {
                 }}
               />
             </div>
-            {recent.length && (
+            {!!recent.length && (
               <Menu.Group>
                 <Menu.GroupLabel>{language.t("home.recentlyClosed")}</Menu.GroupLabel>
                 {recent.map((entry) => (
@@ -184,7 +198,7 @@ export function RecentlyClosedTabsMenu(props: {
                 ))}
               </Menu.Group>
             )}
-            {other.length && (
+            {!!other.length && (
               <Menu.Group>
                 <Menu.GroupLabel>{language.t("sidebar.project.recentSessions")}</Menu.GroupLabel>
                 {other.map((item) => (
@@ -228,43 +242,57 @@ export function RecentlyClosedTabsMenu(props: {
     </Menu.Context>
   )
 }
+
 function RecentlyClosedTabItem(props: { entry: Pick<ClosedTab, "tab" | "info">; onSelect: () => void }) {
   const global = useGlobal()
   const language = useLanguage()
+
   // Once per component: a store created in the body would be replaced on every render, resetting `truncated`.
   const stateStore = useStoreOnce(() =>
     createStore({
       truncated: false,
     }),
   )
+
   const state = useStoreValue(stateStore)
   const setState = createSetStore(stateStore)
   const placement = language.direction === "rtl" ? "left-start" : "right-start"
+
   // One observer per node, disconnected with it. An inline callback ref rebuilt it on every render and leaked the old
   // one, which also made the store write from a commit React was already running.
   const truncationRef = useElementCallback<HTMLSpanElement>(element => {
     const observer = new ResizeObserver(() =>
       setState("truncated", element.scrollWidth > element.clientWidth),
     )
+
     observer.observe(element)
+
     return () => observer.disconnect()
   })
+
   const serverCtx = useServerCtx(() =>
     global.servers.list().find((item) => ServerConnection.key(item) === props.entry.tab.server),
   )
+
   const session = serverCtx()?.data.session.get(props.entry.tab.sessionId)
   const directory = () => props.entry.info?.directory ?? session?.location.directory ?? ""
+
   const project = (() => {
     const value = session
+
     if (value) return serverCtx()?.projects.forSession(value)
+
     if (!directory()) return
+
     return (
       serverCtx()?.projects.forDirectory(directory()) ?? {
         worktree: directory(),
       }
     )
   })()
+
   const title = () => sessionTabTitle(session?.title ?? props.entry.info?.title, language.t("session.tab.session"))
+
   return (
     <Menu.Item className="max-w-56" onSelect={props.onSelect}>
       <span className="flex size-4 shrink-0 items-center justify-center">

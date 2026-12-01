@@ -26,13 +26,17 @@ import { Persist, usePersisted } from "@/runtime/persistence/storage";
 import { Persistence } from "@/runtime/persistence/schema";
 import type { NewSessionWorkspaceController } from "./workspace/controller";
 import { NewSessionBranch } from "./workspace/selector";
+
 const providerTipDismissalDuration = 30 * 24 * 60 * 60 * 1000;
+
 export const WorkspaceOnboardingSchema = Persistence.struct({
   used: Schema.Boolean
 });
+
 export const ProviderTipSchema = Persistence.struct({
   dismissedAt: Schema.Finite
 });
+
 export function NewSessionView(props: {
   composer: ComposerModel;
   project: PromptProjectController;
@@ -42,13 +46,16 @@ export function NewSessionView(props: {
   const [onboarding, setOnboarding,, onboardingReady] = usePersisted(Persist.global("workspace-onboarding"), WorkspaceOnboardingSchema, {
     used: false
   });
+
   const language = useLanguage();
+
   const location = (project?: PromptProject) => props.location.open({
     project,
     onWorkspace: value => {
       if (value !== "main") setOnboarding("used", true);
     }
   });
+
   return <div className="@container relative flex flex-col min-h-0 h-full flex-1">
       <div data-component="new-session" className="relative isolate flex-1 min-h-0 overflow-hidden rounded-[var(--shell-panel-radius,10px)] bg-v2-background-bg-base shadow-[var(--v2-elevation-raised)]">
         <ComposerDropzone active={props.composer.state.drag === "active"} input={props.composer.model.selection?.current?.capabilities.input} />
@@ -91,6 +98,7 @@ export function NewSessionView(props: {
       </div>
     </div>;
 }
+
 function NewSessionTips(props: {
   selection: ComposerModel["model"]["selection"];
   onDone: () => void;
@@ -99,17 +107,21 @@ function NewSessionTips(props: {
   const dialog = useDialog();
   const sdk = useWorkspaceLocation();
   const providers = useProviders(() => sdk().directory);
+
   const [providerState, setProviderState,, providerReady] = usePersisted(Persist.global("new-session.provider-tip"), ProviderTipSchema, {
     dismissedAt: 0
   });
+
   // 引导提示的前提（持久化就绪、provider 目录加载完）都是异步到位的；冻结首渲染会让它永远不出现。
   const providerVisible = providerReady() && providers.anyConnection() === false && Date.now() - providerState.dismissedAt >= providerTipDismissalDuration;
   const tip = providerVisible;
   const [ref, setRef] = useState<HTMLDivElement | null>(null);
+
   const presence = createPresence({
     show: tip,
     element: ref
   });
+
   const open = () => {
     if (!tip) return;
     void import("@/providers/connect/dialog").then(({
@@ -118,10 +130,12 @@ function NewSessionTips(props: {
       void dialog.show(() => <DialogConnectProvider directory={sdk().directory} selection={props.selection} onDone={props.onDone} />);
     });
   };
+
   const dismiss = () => {
     if (!tip) return;
     setProviderState("dismissedAt", Date.now());
   };
+
   return presence.present() && <div className="pointer-events-none absolute inset-x-0 bottom-4 flex justify-center px-10">
         <div ref={setRef} data-component="new-session-tip" data-visible={tip} className={clsx("group/new-session-tip pointer-events-auto relative flex h-6 max-w-full items-center transition-[opacity,transform] duration-[250ms] ease-[cubic-bezier(0.215,0.61,0.355,1)] motion-reduce:transition-none", {
       "data-[visible=false]:animate-out fade-out slide-out-to-bottom-4": true
@@ -140,6 +154,7 @@ function NewSessionTips(props: {
         </div>
       </div>;
 }
+
 const TRIGGER = "flex h-[30px] items-center gap-1.5 rounded-full text-start ps-2.5 pe-2 text-[13px] text-v2-text-text-tertiary transition-colors hover:bg-v2-overlay-simple-overlay-hover hover:text-v2-text-text-base focus-visible:bg-v2-overlay-simple-overlay-hover focus-visible:text-v2-text-text-base focus-visible:outline-none";
 
 /** The composer tray: project and worktree pickers, Git context, and the session's directory. */
@@ -166,15 +181,19 @@ function NewSessionLocation(props: {
     disabled: !props.onWorktree,
     onSelect: props.onWorktree
   }]);
+
   const worktree = () => {
     if (props.workspace === "main") return;
+
     if (props.workspace === "create") return language.t("workspace.new");
+
     return getFilename(props.workspace);
   };
 
   // The chips toggle their card: the chip that opened it closes it, the other one switches to its own view.
   const toggle = (open: () => void, isOpen: boolean) => isOpen ? props.picker.setOpen(false) : open();
   const chips = useRef<HTMLDivElement | undefined>(undefined);
+
   return <Popover.Root open={picker.open} onOpenChange={open => props.picker.setOpen(open)}>
       <Popover.Anchor className="relative flex min-h-[30px] min-w-0 items-center gap-3 text-[13px] font-[400] leading-[var(--line-height-compact)] tracking-[-0.04px]">
         <div className="flex min-w-0 max-w-full flex-wrap items-center gap-x-3 gap-y-1">
@@ -193,7 +212,7 @@ function NewSessionLocation(props: {
               "font-[400] text-v2-text-text-muted": props.onboarding
             })}>
                       {language.t("session.location.worktree")}
-                      {command.keybindParts("session.location.select").length && <Keybind keys={command.keybindParts("session.location.select")} variant="neutral" />}
+                      {!!command.keybindParts("session.location.select").length && <Keybind keys={command.keybindParts("session.location.select")} variant="neutral" />}
                     </span>
                   </div>} contentClass={props.onboarding ? "max-w-[280px]" : undefined} className="flex min-w-0 shrink-[1000]">
                 <button type="button" data-action="prompt-worktree" aria-haspopup="dialog" aria-expanded={picker.open && !!props.onWorktree} aria-description={language.t("session.location.worktree")} className={`${TRIGGER} min-w-0`} onClick={() => props.onWorktree && toggle(props.onWorktree, picker.open && !!picker.drilled)}>
@@ -206,7 +225,7 @@ function NewSessionLocation(props: {
               </Tooltip>}
             <Tooltip placement="top" delayDuration={800} value={<span className="flex items-center gap-2">
                   {language.t("session.new.project.trigger.tooltip")}
-                  {command.keybindParts("project.select").length && <Keybind keys={command.keybindParts("project.select")} variant="neutral" />}
+                  {!!command.keybindParts("project.select").length && <Keybind keys={command.keybindParts("project.select")} variant="neutral" />}
                 </span>} className="flex min-w-0">
               <button type="button" data-action="prompt-project" aria-haspopup="dialog" aria-expanded={picker.open && !picker.drilled} aria-description={language.t("session.new.project.trigger.tooltip")} className={`${TRIGGER} min-w-0`} onClick={() => toggle(props.onClick, picker.open && !picker.drilled)}>
                 <ProjectFolder className="shrink-0" />
@@ -219,6 +238,7 @@ function NewSessionLocation(props: {
       </Popover.Anchor>
       {createPortal(picker.open && <Popover.Content side="bottom" align="start" sideOffset={8} data-component="new-session-card" data-slot="new-session-location-card" className="z-50 w-[min(320px,calc(100vw-32px))] overflow-hidden rounded-lg bg-v2-background-bg-layer-01 shadow-[var(--v2-elevation-floating)] outline-none" onInteractOutside={event => {
       // The chips themselves toggle the card; without this the pointerdown would close it before the click.
+      // SAFETY: an interact-outside event always carries the DOM node it hit, and the chips are real elements.
       if (chips.current?.contains(event.target as Node)) event.preventDefault();
     }} onOpenAutoFocus={(event: Event) => event.preventDefault()} onCloseAutoFocus={(event: Event) => event.preventDefault()}>
             <NewSessionLocationCard picker={props.picker} drilled={picker.drilled} />

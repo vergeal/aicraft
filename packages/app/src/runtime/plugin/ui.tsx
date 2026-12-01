@@ -65,7 +65,7 @@ export const ui: Ui = {
       value={
         <div className="flex items-center gap-2">
           <span>{props.value}</span>
-          {props.keys?.length && <Keybind keys={[...(props.keys ?? [])]} variant="neutral" />}
+          {!!props.keys?.length && <Keybind keys={[...(props.keys ?? [])]} variant="neutral" />}
         </div>
       }
     >

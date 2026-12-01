@@ -30,6 +30,7 @@ import "@/new-session/card.css"
 import "@/new-session/location/picker.css"
 import "@/shell/commands/dialog.css"
 import "@/shell/palette-menu.css"
+
 type LocationEntry = {
   id: string;
   type: "project";
@@ -62,18 +63,15 @@ export function useNewSessionLocationPicker(input: {
   const state = useStoreOnce(() => createStore<PickerStore>({
     open: false
   }));
+
   // Solid's store setter, kept as one call: the picker writes one field at a
   // time, and a partial object merges.
-  const setState = (next: Partial<PickerStore> | "open", value?: unknown) => {
+  const setState = (next: Partial<PickerStore>) => {
     mutate(state, d => {
-      if (typeof next === "string") {
-        // SAFETY: the one path call sets `open`, a boolean.
-        d.open = value as boolean;
-        return;
-      }
       Object.assign(d, next);
     });
   };
+
   return {
     state,
     project: input.project,
@@ -89,7 +87,7 @@ export function useNewSessionLocationPicker(input: {
       });
     },
     setOpen(open: boolean) {
-      if (open) return setState("open", true);
+      if (open) return setState({ open: true });
       setState({
         open: false,
         drilled: undefined,
@@ -108,13 +106,16 @@ export function useNewSessionLocationPicker(input: {
     }
   };
 }
+
 type PickerStore = {
   open: boolean;
   /** The project the card opens on, when the worktree chip opened it. */
   drilled?: PromptProject;
   onWorkspace?: (value: string) => void;
 };
+
 export type NewSessionLocationPicker = ReturnType<typeof useNewSessionLocationPicker>;
+
 export function NewSessionLocationCard(props: {
   picker: NewSessionLocationPicker;
   drilled?: PromptProject;
@@ -124,6 +125,7 @@ export function NewSessionLocationCard(props: {
   const global = useGlobal();
   const servers = useServers();
   const serverSDK = useServerSDK();
+
   const [store, setStore] = useState<{
     /** The project whose worktrees the card lists; only the worktree chip opens the card with it. */
     drilled?: PromptProject;
@@ -138,17 +140,22 @@ export function NewSessionLocationCard(props: {
     query: "",
     drilled: props.drilled
   });
+
   const [searched, setSearched] = useState(false);
   const connection = (project: PromptProject) => project.server ? servers.list.find(item => ServerConnection.key(item) === project.server!.key) : serverSDK.server;
+
   const context = (project: PromptProject) => {
     const target = connection(project);
+
     return target ? global.serverCtx(ServerConnection.key(target)) : undefined;
   };
+
   const [listed, listedActions] = useResource(store.drilled, async project => {
     if (!project) return {
       projectID: "",
       items: []
     };
+
     return {
       projectID: project.id,
       items: (await context(project)?.sdk.api.worktree.list({
@@ -162,17 +169,22 @@ export function NewSessionLocationCard(props: {
   const listedItems = (project: PromptProject) => {
     if (listed.state !== "ready" && listed.state !== "refreshing") return project.worktrees ?? [];
     const loaded = listed.latest;
+
     if (!loaded) return project.worktrees ?? [];
+
     return loaded.projectID === project.id ? loaded.items : project.worktrees ?? [];
   };
+
   // 监听器绑定的是挂载时的 drilled，依赖写空会让钻进项目后再也不刷新工作区；drilled 变化时重挂。
   useEffect(() => {
     return serverSDK.event.listen(event => {
       if (event.type === "worktree.updated" && event.data.projectID === store.drilled?.id) void listedActions.refetch();
     });
   }, [serverSDK.event, listedActions, store.drilled]);
+
   const matches = (...values: (string | undefined)[]) => {
     const query = store.query.trim().toLowerCase();
+
     return !query || values.some(value => value?.toLowerCase().includes(query));
   };
 
@@ -186,15 +198,19 @@ export function NewSessionLocationCard(props: {
     id: "add",
     type: "add" as const
   }];
+
   const serverEntries = props.picker.project.servers().filter(server => matches(server.name)).map(server => ({
     id: `server:${server.key}`,
     type: "server" as const,
     server
   }));
+
   const workspaceEntries = (() => {
     const project = store.drilled;
+
     if (!project) return [];
     const directories = workspaceSelectionDirectories(project, listedItems(project));
+
     return [{
       id: "main",
       type: "workspace" as const,
@@ -212,17 +228,25 @@ export function NewSessionLocationCard(props: {
       directory
     }))].filter(entry => matches(workspaceTitle(entry.value), entry.directory));
   })();
+
   const entries = () => {
     if (store.drilled) return workspaceEntries;
+
     if (store.picking) return serverEntries;
+
     return projectEntries;
   };
+
   const title = () => store.picking ? language.t("session.new.location.servers") : undefined;
+
   const placeholder = () => {
     if (store.drilled) return language.t("session.new.workspace.search.placeholder");
+
     if (store.picking) return language.t("session.new.location.servers.search");
+
     return language.t("session.new.project.search");
   };
+
   const choosesServer = () => props.picker.project.servers().length > 1;
   command.register("new-session-location", () => [{
     id: "project.open",
@@ -241,7 +265,9 @@ export function NewSessionLocationCard(props: {
       event.stopPropagation();
       command.trigger("project.open", "keybind");
     };
+
     document.addEventListener("keydown", listen);
+
     return () => document.removeEventListener("keydown", listen);
   }, [command]);
 
@@ -251,17 +277,22 @@ export function NewSessionLocationCard(props: {
     key: entry => entry.id,
     onSelect: choose
   });
+
   const activeEntry = typeahead.activeItem;
   const resultsRef = useRef<HTMLDivElement>(null);
+
   // The wrapper reserves the result list's height so the 200ms transition has a start and an end. One observer per
   // node, disconnected with it: an inline callback rebuilt it on every parent render and leaked the previous one.
   const heightRef = useElementCallback<HTMLDivElement>(element => {
     const observer = new ResizeObserver(() =>
       element.parentElement?.style.setProperty("height", `${element.getBoundingClientRect().height}px`),
     )
+
     observer.observe(element)
+
     return () => observer.disconnect()
   });
+
   const resultsList = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement | undefined>(undefined);
 
@@ -270,17 +301,23 @@ export function NewSessionLocationCard(props: {
   // 活动行变了才滚动；依赖写死成空数组会让列表永远停在首帧那一行，且内层 useEffect 是非法调用。
   useEffect(() => {
     if (!activeEntry) return;
+
     const frame = requestAnimationFrame(() => resultsRef.current?.querySelector("[data-active]")?.scrollIntoView({
       block: "nearest"
     }));
+
     return () => cancelAnimationFrame(frame);
   }, [activeEntry]);
+
   function workspaceTitle(value: string) {
     // The local row is the current checkout, named by place rather than by the project above it.
     if (value === "main") return language.t("session.new.workspace.triggerLocal");
+
     if (value === "create") return language.t("workspace.new");
+
     return getFilename(value);
   }
+
   function pick() {
     setStore(__prev => produce(__prev, d => {
       d.picking = true;
@@ -292,6 +329,7 @@ export function NewSessionLocationCard(props: {
     }));
     inputRef.current?.focus();
   }
+
   function back() {
     const active = store.back?.active ?? "add";
     setStore(__prev => produce(__prev, d => {
@@ -302,34 +340,48 @@ export function NewSessionLocationCard(props: {
     typeahead.setActive(active);
     inputRef.current?.focus();
   }
+
   function choose(entry: LocationEntry | undefined) {
     if (!entry) return;
+
     if (entry.type === "add" && choosesServer()) {
       pick();
+
       return;
     }
+
     if (entry.type === "add") {
       props.picker.finish();
       props.picker.project.add();
+
       return;
     }
+
     if (entry.type === "server") {
       props.picker.finish();
       props.picker.project.add(entry.server.key);
+
       return;
     }
+
     if (entry.type === "project") {
       props.picker.project.select(entry.project);
       props.picker.finish();
+
       return;
     }
+
     const project = store.drilled;
+
     if (!project) return;
+
     if (props.picker.project.isSelected(project)) props.picker.workspace.selection.set(entry.value);
+
     if (!props.picker.project.isSelected(project)) props.picker.project.select(project, entry.value);
     props.picker.state.getState().onWorkspace?.(entry.value);
     props.picker.finish();
   }
+
   const handleKeyDown = (event: React.KeyboardEvent) => {
     // SAFETY: this handler is only attached to the search TextInput's <input>, so currentTarget is that element.
     const target = event.currentTarget as HTMLInputElement;
@@ -338,20 +390,27 @@ export function NewSessionLocationCard(props: {
     const active = activeEntry;
     const forward = language.direction === "rtl" ? "ArrowLeft" : "ArrowRight";
     const backward = language.direction === "rtl" ? "ArrowRight" : "ArrowLeft";
+
     if (!store.picking) return typeahead.onKeyDown(event.nativeEvent);
+
     if (event.key === forward && atEnd && active?.type === "add") {
       event.preventDefault();
       pick();
+
       return;
     }
+
     if (event.key === backward && atStart || event.key === "Backspace" && !target.value || event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
       back();
+
       return;
     }
+
     typeahead.onKeyDown(event.nativeEvent);
   };
+
   return <div className="new-session-location">
       <div className="palette-menu-search">
         <TextInput ref={(el) => { inputRef.current = el ?? undefined }} value={store.query} autoFocus autoComplete="off" spellCheck={false} appearance="large" aria-label={placeholder()} placeholder={placeholder()} leadingIcon={<Icon name="magnifying-glass" />} role="combobox" aria-expanded="true" data-owns-escape={store.picking ? "" : undefined} aria-controls={typeahead.listID} aria-activedescendant={typeahead.activeID} onInput={event => {
@@ -392,7 +451,7 @@ export function NewSessionLocationCard(props: {
                                 </span>
                               </div>
                             </div>
-                            {command.keybindParts("project.open").length && <Keybind keys={command.keybindParts("project.open")} variant="neutral" className="shrink-0" />}
+                            {!!command.keybindParts("project.open").length && <Keybind keys={command.keybindParts("project.open")} variant="neutral" className="shrink-0" />}
                           </> : entry.type === "server" ? <div className="command-palette-row-main">
                               <Icon name={serverIcon(entry.server)} className="command-palette-row-icon" />
                               <div className="command-palette-row-text">
@@ -415,6 +474,7 @@ export function NewSessionLocationCard(props: {
       </div>
     </div>;
 }
+
 function ProjectRow(props: {
   project: PromptProject;
   path: string;
@@ -438,17 +498,23 @@ function ServerTag(props: {
   server?: PromptServer;
 }) {
   const server = tagged(props.server)
+
   if (!server) return null
+
   return <Badge className="new-session-location-tag" variant="subtle" title={server.label}>
         <Icon name={serverIcon(server)} size="small" />
         <span>{server.name}</span>
       </Badge>;
 }
+
 function workspaceIcon(value: string) {
   if (value === "main") return "monitor";
+
   if (value === "create") return "plus";
+
   return "outline-worktree";
 }
+
 function WorkspaceRow(props: {
   title: string;
   value: string;
@@ -466,13 +532,17 @@ function WorkspaceRow(props: {
       </div>
     </>;
 }
+
 function projectEntryID(project: PromptProject) {
   return `project:${project.server?.key ?? ""}:${project.worktree}`;
 }
+
 function tagged(server?: PromptServer) {
   return server?.kind === "current" ? undefined : server;
 }
+
 function serverIcon(server: PromptServer) {
   if (server.kind === "current") return "monitor";
+
   return server.kind === "plugin" ? "terminal" : "globe";
 }

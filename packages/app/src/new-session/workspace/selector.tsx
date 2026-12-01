@@ -13,16 +13,19 @@ import { useLanguage } from "@/runtime/i18n/language";
 import { useCommand } from "@/shell/commands/command";
 import type { NewSessionWorkspaceController } from "./controller";
 import "@/new-session/card.css"
+
 export function NewSessionBranch(props: {
   workspace: NewSessionWorkspaceController;
   onDone: () => void;
 }) {
   const language = useLanguage();
   const command = useCommand();
+
   const [state, setState] = useState({
     open: false,
     truncated: false
   });
+
   // An outside click closes the popover without handing focus back to the trigger.
   const outside = useRef(false);
   const trigger = useRef<HTMLButtonElement | null>(null);
@@ -44,17 +47,21 @@ export function NewSessionBranch(props: {
       failed: true
     })))
   }));
+
   const initial = () => {
     if (branches.state !== "ready" && branches.state !== "refreshing") return;
     const result = branches.latest;
+
     return result?.directory === props.workspace.project.root ? result : undefined;
   };
+
   const changeOpen = (open: boolean) => {
     setState((d) => ({ ...d, open }));
 
     // Revalidate on every open; the loaded list stays on screen meanwhile.
     if (open && initial()) branchActions.refetch();
   };
+
   command.register("new-session-branch", () => [{
     id: "session.branch.choose",
     title: language.t("command.session.branch.choose"),
@@ -75,17 +82,21 @@ export function NewSessionBranch(props: {
   // Until content mounts, Kobalte has no dismissable layer to cancel a pending open.
   useEffect(() => {
     if (!state.open || initial()) return;
+
     const close = (event: Event) => {
       if (event.target instanceof Node && trigger.current?.contains(event.target)) return;
       setState((d) => ({ ...d, open: false }));
     };
+
     const onKeydown = (event: KeyboardEvent) => {
       if (event.key === "Escape") setState((d) => ({ ...d, open: false }));
     };
+
     document.addEventListener("pointerdown", close, { capture: true });
     document.addEventListener("focusin", close);
     window.addEventListener("blur", close);
     window.addEventListener("keydown", onKeydown, { capture: true });
+
     return () => {
       document.removeEventListener("pointerdown", close, { capture: true });
       document.removeEventListener("focusin", close);
@@ -93,20 +104,25 @@ export function NewSessionBranch(props: {
       window.removeEventListener("keydown", onKeydown, { capture: true });
     };
   }, [state.open, initial()]);
+
   const label = () => isCreating ? language.t("session.new.workspace.fromBranch", {
     branch: branch ?? ""
   }) : branch ?? "";
+
   // Measured after layout: the label ellipsizes, so its tooltip only repeats what the row cut off.
   useResizeObserver(() => [labelRef.current], () => {
     const element = labelRef.current;
+
     if (!element) return;
     setState((d) => ({ ...d, truncated: element.scrollWidth > element.clientWidth }));
   });
+
   if (!branch) return null;
+
   return <Tooltip placement="top" delayDuration={800} value={<div className="flex flex-col gap-1">
             <span className="flex items-center gap-2">
               {language.t("command.session.branch.choose")}
-              {command.keybindParts("session.branch.choose").length && <Keybind keys={command.keybindParts("session.branch.choose")} variant="neutral" />}
+              {!!command.keybindParts("session.branch.choose").length && <Keybind keys={command.keybindParts("session.branch.choose")} variant="neutral" />}
             </span>
             {state.truncated && label()}
           </div>} disabled={false} className="flex min-w-0 max-w-[220px]" contentClass="max-w-[calc(100vw-32px)] break-all">
@@ -122,8 +138,10 @@ export function NewSessionBranch(props: {
         // An outside click keeps focus where the user put it.
         if (event.defaultPrevented || outside.current) {
           outside.current = false;
+
           return;
         }
+
         event.preventDefault();
         props.onDone();
       }}>
@@ -131,7 +149,9 @@ export function NewSessionBranch(props: {
           // An empty query is the opening list, which the panel already holds; refresh it so a branch created
           // elsewhere shows up without reopening.
           const items = await props.workspace.branches(query, signal);
+
           if (!query) branchActions.refetch();
+
           return items;
         }} match={(item, query) => item.toLowerCase().includes(query.toLowerCase())} delay={100} itemKey={(item) => item} selected={branch} onSelect={(item) => {
           // Picking a branch is how a workspace starts: choosing a worktree clears the pending

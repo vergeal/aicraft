@@ -92,7 +92,10 @@ export function DesktopApp(props: { api: ElectronAPI; version: string }) {
   // is a new type on every render, and React would unmount and remount the whole window under it. The shell's
   // unmount cleanup reports a tripped boundary, which dispatched back into the driver and looped.
   const [router] = useState<ComponentType<{ children?: ReactNode }>>(
-    () => (routerProps) => <DesktopMemoryRouter {...routerProps} windowID={windowState.id} />,
+    () =>
+      function WindowRouter(routerProps: { children?: ReactNode }) {
+        return <DesktopMemoryRouter {...routerProps} windowID={windowState.id} />
+      },
   )
 
   const onNativeTranslations = useCallback(
@@ -242,18 +245,21 @@ function useStartupDriver(input: {
   const runtimeRef = useRef<StartupRuntime | undefined>(undefined)
   if (!runtimeRef.current) runtimeRef.current = createStartupRuntime(setPublished, input)
   const runtime = runtimeRef.current
-  // The first render has nothing published yet; the runtime already holds the initial state.
-  const state = published ?? runtime.state()
 
   useEffect(() => {
     return runtime.start()
   }, [runtime])
 
-  return runtime.driver
+  // The runtime owns the state; publishing it as React state is what re-renders the window on a transition. The very
+  // first render runs before any transition, so it reads the runtime's initial state directly.
+  return {
+    state: () => published ?? runtime.state(),
+    dispatch: runtime.dispatch,
+  }
 }
 
 type StartupRuntime = {
-  readonly driver: StartupDriver
+  readonly dispatch: (event: StartupEvent) => void
   readonly state: () => StartupState
   readonly start: () => () => void
 }
@@ -270,7 +276,7 @@ function createStartupRuntime(
   const url = new URL(input.initialUrl, "http://localhost")
   const initial = createStartupState({
     initialUrl: input.initialUrl,
-    route: currentRoute(url.pathname, url.search),
+    route: startupRoute(url.pathname, url.search),
     firstLaunch: input.firstLaunch,
     preview: import.meta.env.AICRAFT_TEST_ONBOARDING,
     reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
@@ -367,9 +373,25 @@ function createStartupRuntime(
   }
 
   return {
-    driver: { state, dispatch },
+    dispatch,
     state,
     start,
+  }
+}
+
+/**
+ * The route the window boots into.
+ *
+ * The remembered URL is untrusted input (see `acceptedLastActiveUrl`), and resolving a session route throws on a
+ * server segment it cannot decode. That throw would land during `DesktopApp`'s own render, above every error
+ * boundary, and blank the window; a route this process cannot resolve is not worth a dead window, so it falls back
+ * to home.
+ */
+function startupRoute(pathname: string, search: string): LayoutRoute {
+  try {
+    return currentRoute(pathname, search)
+  } catch {
+    return currentRoute("/", "")
   }
 }
 

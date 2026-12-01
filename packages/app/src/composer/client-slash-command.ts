@@ -17,9 +17,12 @@ export function parseClientSlashCommand(options: readonly ClientSlashCommand[], 
   const command = parseSlashCommand(text)
 
   if (!command) return
-  const option = options.find((item) => item.type === "builtin" && item.arguments && item.trigger === command.name)
+  const option = options.find((item) => item.type === "builtin" && item.trigger === command.name)
 
   if (!option) return
+
+  // A command that takes no arguments runs on its own; text after it is ordinary prose, not a discarded argument.
+  if (!option.arguments && command.input) return
 
   return {
     id: option.id,

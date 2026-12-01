@@ -13,6 +13,7 @@ test.each([
   { text: "/btw", result: { id: "btw.ask", input: "" } },
   { text: "/btwx nope", result: undefined },
   { text: "/custom nope", result: undefined },
+  { text: "/model", result: { id: "model.choose", input: "" } },
   { text: "/model opus", result: undefined },
   { text: "ask /btw later", result: undefined },
 ])("parses $text as a client argument command", (row) => {

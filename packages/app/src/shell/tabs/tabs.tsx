@@ -23,9 +23,13 @@ import { appendPrompt, promptLength } from "@/composer/prompt-parts";
 import { TabStorage } from "./schema";
 import { useCurrentRoute, type LayoutRoute } from "@/shell/state/layout";
 import { INITIAL_TAB_PROMOTION_STATE, pendingPromotion, promotionHoldsDraft, runsAfterCommit, transitionTabPromotion, type ComposerTarget, type TabPromotionCommit, type TabPromotionEffect, type TabPromotionEvent } from "./promotion-machine";
+
 export type SessionTab = typeof TabStorage.Session.Type;
+
 export type DraftTab = typeof TabStorage.Draft.Type;
+
 export type Tab = typeof TabStorage.Tab.Type;
+
 export type PendingSession = {
   draft: DraftTab;
   message: SessionMessageUser;
@@ -33,18 +37,27 @@ export type PendingSession = {
   composer: ComposerState;
   view: Accessor<NewSessionStartView>;
 };
+
 export type TabInfo = typeof TabStorage.Info.Type;
+
 export type TabRegion = "side" | "bottom";
+
 export type TabRegionSize = "sessionWidth" | "bottomHeight" | "splitRatio";
+
 export const draftHref = (draftID: string) => `/new-session?draftId=${encodeURIComponent(draftID)}`;
+
 export const tabHref = (tab: Tab) => tab.type === "draft" ? draftHref(tab.draftID) : sessionHref(tab.server, tab.routeSessionId ?? tab.sessionId);
+
 export const tabKey = (tab: Tab) => tab.type === "draft" ? `draft:${tab.draftID}` : `${tab.server}\n${sessionHref(tab.server, tab.sessionId)}`;
+
 export function sessionHasOpenTab(tabs: Tab[], server: ServerConnection.Key, session: SessionInfo) {
   return sessionIDHasOpenTab(tabs, server, session.id);
 }
+
 export function findSessionTab(tabs: Tab[], server: ServerConnection.Key, sessionID: string) {
   return tabs.find(tab => tab.type === "session" && tab.server === server && (tab.sessionId === sessionID || tab.routeSessionId === sessionID));
 }
+
 export function sessionIDHasOpenTab(tabs: Tab[], server: ServerConnection.Key, sessionID: string) {
   return !!findSessionTab(tabs, server, sessionID);
 }
@@ -57,8 +70,10 @@ export function findDraftTab(tabs: Tab[], draft: Omit<DraftTab, "type" | "draftI
 /** Whether the route shows this tab, including a session tab that shows one of its child sessions. */
 export function tabMatchesRoute(tab: Tab, route: LayoutRoute) {
   if (route.type === "draft") return tab.type === "draft" && tab.draftID === route.draftID;
+
   return route.type === "session" && sessionIDHasOpenTab([tab], route.server, route.sessionId);
 }
+
 export const {
   use: useTabs,
   provider: TabsProvider
@@ -70,18 +85,25 @@ export const {
     const pluginServers = usePluginServers();
     const platform = usePlatform();
     const [store, setStore, _, ready] = usePersisted(Persist.window("tabs"), TabStorage.Tabs, []);
+
     const [recent, setRecent,, recentReady] = usePersisted(Persist.window("tabs.recent"), TabStorage.Recent, {
       key: undefined
     });
+
     const [info, setInfo,, infoReady] = usePersisted(Persist.window("tabs.info"), TabStorage.Infos, {});
     const [regions, setRegions,, regionsReady] = usePersisted(Persist.window("tabs.panes"), TabStorage.Regions, {});
     const [closed, setClosed,, closedReady] = usePersisted(Persist.window("tabs.closed"), TabStorage.Closed, []);
     const [promotion, setPromotion] = useState(INITIAL_TAB_PROMOTION_STATE);
+    // Handlers must read the state the last transition produced, not this render's snapshot: a dispatch runs before
+    // React commits `setPromotion`, so reading `promotion` gave `prepare`'s caller the pre-dispatch state and its
+    // attempt never matched the entry, leaving the pending session in place forever.
+    const promotionRef = useRef(promotion);
     const navigate = useNavigate();
     const location = useLocation();
     // Composer state per tab lives here for the window's lifetime; rebuilding it dropped every draft's editor state
     // and detached the unmount disposal from the memory that actually holds it.
     const memoryRef = useRef<ReturnType<typeof createTabMemory> | undefined>(undefined);
+
     if (!memoryRef.current) memoryRef.current = createTabMemory();
     const memory = memoryRef.current;
     const currentRoute = useCurrentRoute();
@@ -89,49 +111,64 @@ export const {
     // Only the newest write made before the persisted value loads applies once it does.
     let recentWrite = 0;
     const recentKey = () => recent.key;
+
     const setRecentKey = (key: string | undefined) => {
       const write = ++recentWrite;
+
       if (recentReady()) {
         setRecent("key", key);
+
         return;
       }
+
       void recentReady.promise?.then(() => {
         if (write === recentWrite) setRecent("key", key);
       });
     };
+
     const updateClosed = (update: (stack: ClosedTab[]) => ClosedTab[]) => {
       const apply = () => setClosed(stack => update(stack));
+
       if (closedReady()) {
         apply();
+
         return;
       }
+
       void closedReady.promise?.then(apply);
     };
+
     const removeDraftPersisted = (draftID: string) => {
       for (const key of draftPersistedKeys()) {
         const target = Persist.draft(draftID, key);
         removePersisted(key === "prompt" ? Persist.prompt(target) : target, platform);
       }
     };
+
     const removeInfo = (key: string) => {
       if (!info[key]) return;
       setInfo(produce(draft => {
         delete draft[key];
       }));
     };
+
     const removeRegions = (key: string) => {
       if (!regions[key]) return;
       setRegions(produce(draft => {
         delete draft[key];
       }));
     };
+
     const dispatchPromotion = (event: Exclude<TabPromotionEvent, TabPromotionCommit>) => {
-      const previous = promotion;
+      const previous = promotionRef.current;
       const result = transitionTabPromotion(previous, event);
-      if (result.state === previous) return false;
+
+      if (result.state === previous) return undefined;
+      promotionRef.current = result.state;
       setPromotion(result.state);
       result.effects.forEach(runPromotionEffect);
-      return true;
+
+      return result.state;
     };
 
     // Commits a promotion event in one transition with the tab strip and route change `update` makes. Disposal waits
@@ -140,54 +177,72 @@ export const {
       const after: TabPromotionEffect[] = [];
       await startTransition(() => {
         update?.();
-        const previous = promotion;
+        const previous = promotionRef.current;
         const result = transitionTabPromotion(previous, event());
+
         if (result.state === previous) return;
+        promotionRef.current = result.state;
         setPromotion(result.state);
         result.effects.forEach(effect => {
           if (runsAfterCommit(effect)) {
             after.push(effect);
+
             return;
           }
+
           runPromotionEffect(effect);
         });
       });
       after.forEach(runPromotionEffect);
     };
+
     const runPromotionEffect = (effect: TabPromotionEffect) => {
       if (effect.type === "composer.transfer") {
         if (promptLength(effect.composer.current())) effect.target.set(effect.composer.current(), effect.composer.cursor());
+
         return;
       }
+
       if (effect.type === "composer.recover") {
         const original = memory.get<ComposerState>(tabKey(effect.draft), "prompt");
+
         if (!original || !promptLength(effect.composer.current())) return;
         // Nothing was submitted: recover both inputs in the original draft.
         const restored = appendPrompt(original.current(), effect.composer.current());
         original.set(restored, promptLength(restored));
+
         return;
       }
+
       if (effect.type === "tab.restore") {
         const index = store.findIndex(tab => tabKey(tab) === effect.key);
+
         if (index === -1) return;
         const route = currentRoute;
         mutate(store, (tabs: Tab[]) => {
           tabs[index] = effect.draft;
         });
+
         if (recentKey() === effect.key) setRecentKey(tabKey(effect.draft));
+
         if (route.type === "session" && tabMatchesRoute(effect.session, route)) navigateTab(effect.draft);
+
         return;
       }
+
       if (effect.type === "session.cleanup") {
         updateClosed(stack => removeClosedTabs(stack, effect.session.server, [effect.session.sessionId]));
         memory.remove(effect.key);
         removeInfo(effect.key);
         removeRegions(effect.key);
+
         return;
       }
+
       memory.remove(tabKey(effect.draft));
       removeDraftPersisted(effect.draft.draftID);
     };
+
     useEffect(() => {
       return () => memory.dispose();
     }, []);
@@ -210,6 +265,7 @@ export const {
         type: "keep.servers",
         servers: serversSet
       });
+
       if (next.length !== store.length) {
         for (const tab of store) {
           if (!serversSet.has(tab.server)) {
@@ -219,16 +275,22 @@ export const {
             removeRegions(key);
           }
         }
+
         setStore(() => next);
       }
+
       if (recent.key && !next.some(tab => tabKey(tab) === recent.key)) setRecentKey(undefined);
       const keys = new Set(next.map(tabKey));
       const previewTab = preview.current();
+
       if (previewTab) keys.add(tabKey(previewTab));
+
       for (const key of Object.keys(info)) {
         if (!keys.has(key)) removeInfo(key);
       }
+
       if (!regionsReady()) return;
+
       for (const key of Object.keys(regions)) {
         if (!keys.has(key)) removeRegions(key);
       }
@@ -238,8 +300,10 @@ export const {
       if (!closedReady()) return;
       const serversSet = known();
       const next = closed.filter(entry => serversSet.has(entry.tab.server));
+
       if (next.length !== closed.length) setClosed(() => next);
     }, [closedReady()]);
+
     const navigateTab = (tab: Tab) => {
       if (preview.current()) {
         void startTransition(() => {
@@ -247,40 +311,50 @@ export const {
           setRecentKey(tabKey(tab));
           navigate(tabHref(tab));
         });
+
         return;
       }
+
       const href = tabHref(tab);
       setRecentKey(tabKey(tab));
       navigate(href);
     };
+
     const disposeTab = (tab: Tab) => {
       const key = tabKey(tab);
       memory.remove(key);
       removeInfo(key);
       removeRegions(key);
+
       if (tab.type === "draft") removeDraftPersisted(tab.draftID);
     };
+
     const preview = createSessionPreview({
       tabs: () => store,
       onKeep: (tab): SessionTab => actions.addSessionTab(tab),
       onNavigate: (tab, isPreview) => {
         if (isPreview) {
           navigate(tabHref(tab));
+
           return;
         }
+
         navigateTab(tab);
       },
       onDiscard: disposeTab
     });
+
     const previewRoute = () => {
       const current = preview.current();
       const route = currentRoute;
+
       return !!current && route.type === "session" && current.server === route.server && (current.sessionId === route.sessionId || current.routeSessionId === route.sessionId);
     };
 
     // `abandon` names pending sessions that go with the tab for good, rather than staying revisitable after a close.
     const removeTab = (index: number, abandon: readonly string[] = []) => {
       const tab = store[index];
+
       if (!tab) return;
 
       // Closing the tab the route shows always moves the route, so nothing re-adds the tab for it.
@@ -292,14 +366,17 @@ export const {
         mutate(store, (tabs: Tab[]) => {
           tabs.splice(index, 1);
         });
+
         if (nextTab === null) {
           setRecentKey(undefined);
           navigate("/");
         }
+
         if (nextTab) navigateTab(nextTab);
       });
       disposeTab(tab);
     };
+
     const actions = {
       preview: preview.current,
       previewSession(tab: Omit<SessionTab, "type">) {
@@ -317,15 +394,19 @@ export const {
         void startTransition(() => {
           preview.clear();
           const next = store.find(tab => tabKey(tab) === recentKey()) ?? store.at(-1);
+
           if (next) {
             navigateTab(next);
+
             return;
           }
+
           navigate("/");
         });
       },
       sessionTab(server: ServerConnection.Key, sessionID: string) {
         const current = preview.current();
+
         return findSessionTab(store, server, sessionID) ?? (current ? findSessionTab([current], server, sessionID) : undefined);
       },
       addSessionTab: (tab: Omit<SessionTab, "type">) => {
@@ -333,8 +414,10 @@ export const {
           type: "session" as const,
           ...tab
         };
+
         const current = preview.current();
         const existing = store.find((item): item is SessionTab => item.type === "session" && tabKey(item) === tabKey(next));
+
         if (existing) {
           if (current && current.server === next.server && current.sessionId === next.sessionId) preview.release();
 
@@ -347,10 +430,13 @@ export const {
               item.routeParentId = undefined;
             }));
             const reopened = store[index];
+
             return reopened?.type === "session" ? reopened : existing;
           }
+
           return existing;
         }
+
         startTransition(() => {
           if (current && current.server === next.server && current.sessionId === next.sessionId) preview.release();
           mutate(store, (tabs: Tab[]) => {
@@ -358,33 +444,41 @@ export const {
             tabs.push(next);
           });
         });
+
         return next;
       },
       reorder(keys: string[]) {
         mutate(store, (tabs: Tab[]) => {
           const byKey = new Map(tabs.map(tab => [tabKey(tab), tab]));
+
           const next = keys.flatMap((key) => {
             const tab = byKey.get(key);
+
             return tab ? [tab] : [];
           });
+
           if (next.length !== tabs.length) return;
           tabs.splice(0, tabs.length, ...next);
         });
       },
       draft(draftID: string) {
         const tab = store.find(item => item.type === "draft" && item.draftID === draftID);
+
         if (!tab || tab.type !== "draft") throw new Error(`Draft not found: ${draftID}`);
+
         return tab;
       },
       async newDraft(draft: Omit<DraftTab, "type" | "draftID">, prompt?: string, model?: PromptModel, options?: {
         navigate?: boolean;
       }) {
         const draftID = uuid();
+
         const tab = {
           type: "draft" as const,
           draftID,
           ...draft
         };
+
         memory.ensure(tabKey(tab), "prompt", () => createDraftComposerState(draftID, {
           initial: {
             prompt,
@@ -397,8 +491,10 @@ export const {
           mutate(store, (tabs: Tab[]) => {
             tabs.push(tab);
           });
+
           if (options?.navigate !== false) navigate(draftHref(draftID));
         });
+
         return tab;
       },
       // "New session" returns to the draft already open for that place: unsent text lives in that tab, and
@@ -407,8 +503,11 @@ export const {
         navigate?: boolean;
       }) {
         const existing = findDraftTab(store, draft);
+
         if (!existing) return actions.newDraft(draft, prompt, model, options);
+
         if (options?.navigate !== false) navigateTab(existing);
+
         return existing;
       },
       updateDraft(draftID: string, draft: Partial<Omit<DraftTab, "type" | "draftID">>) {
@@ -436,15 +535,18 @@ export const {
         const draft = {
           ...actions.draft(draftID)
         };
+
         const next = {
           type: "session" as const,
           ...session
         };
+
         const key = tabKey(next);
         const composer = createMemoryComposerState();
         let attempt = 0;
+
         const ready = startTransition(() => {
-          dispatchPromotion({
+          const prepared = dispatchPromotion({
             type: "prepare",
             key,
             session: next,
@@ -454,27 +556,35 @@ export const {
               composer
             }
           });
-          const state = promotion;
-          attempt = state.status === "active" ? state.attempt : 0;
+
+          const state = prepared ?? promotionRef.current;
+          attempt = state.status === "active" ? (state.entries[key]?.attempt ?? 0) : 0;
           const index = store.findIndex(tab => tab.type === "draft" && tab.draftID === draftID);
+
           if (index === -1) {
             void commitPromotion(() => ({
               type: "abandon",
               keys: [key]
             }));
+
             return;
           }
+
           const active = location.pathname === "/new-session" && new URLSearchParams(location.search).get("draftId") === draftID;
           mutate(store, (tabs: Tab[]) => {
             tabs[index] = next;
           });
+
           if (recentKey() === tabKey(draft)) setRecentKey(key);
+
           if (active) navigateTab(next);
         });
+
         return {
           ready,
           async complete(target: ComposerTarget) {
             await ready;
+
             if (!dispatchPromotion({
               type: "complete.start",
               key,
@@ -490,6 +600,7 @@ export const {
           },
           async rollback(worktree?: string) {
             await ready;
+
             if (!dispatchPromotion({
               type: "rollback.start",
               key,
@@ -511,12 +622,15 @@ export const {
       // removeTab and friends directly and are not recorded.
       closeTab(index: number) {
         const tab = store[index];
+
         if (!tab) return;
+
         if (tab.type === "session") updateClosed(stack => pushClosedTab(stack, tab, index, info[tabKey(tab)]));
         removeTab(index);
       },
       closeTabs(keys: string[], keep: Tab) {
         const removed = new Set(keys);
+
         const entries = store.flatMap((tab, index) => removed.has(tabKey(tab)) ? [{
           tab,
           index
@@ -529,10 +643,13 @@ export const {
         const remembered = recentKey();
         void startTransition(() => {
           setStore(tabs => tabs.filter(tab => !removed.has(tabKey(tab))));
+
           if (shown) {
             navigateTab(keep);
+
             return;
           }
+
           if (remembered && removed.has(remembered)) setRecentKey(tabKey(keep));
         });
         entries.forEach(entry => disposeTab(entry.tab));
@@ -542,14 +659,19 @@ export const {
       }) {
         if (!closedReady()) {
           void closedReady.promise?.then(() => actions.reopenClosedTab(target, options));
+
           return;
         }
+
         const result = takeClosedTab(closed, store, target);
+
         if (result.stack.length === closed.length) return;
         setClosed(() => result.stack);
         const entry = result.entry;
+
         if (!entry) return;
         const index = options?.append ? store.length : Math.min(entry.index, store.length);
+
         if (entry.info) setInfo(tabKey(entry.tab), entry.info);
         void startTransition(() => {
           mutate(store, (tabs: Tab[]) => {
@@ -561,17 +683,23 @@ export const {
       },
       removeSessionTab(input: Omit<SessionTab, "type">) {
         const current = preview.current();
+
         if (current?.server === input.server && (current.sessionId === input.sessionId || current.routeSessionId === input.sessionId)) actions.closePreview();
         updateClosed(stack => removeClosedTabs(stack, input.server, [input.sessionId]));
+
         const abandon = [tabKey({
           type: "session",
           ...input
         })];
+
         const index = store.findIndex(tab => tab.type === "session" && tab.server === input.server && (tab.sessionId === input.sessionId || tab.routeSessionId === input.sessionId));
+
         if (index !== -1) {
           removeTab(index, abandon);
+
           return;
         }
+
         void commitPromotion(() => ({
           type: "abandon",
           keys: abandon
@@ -586,23 +714,31 @@ export const {
         const drafts = store.flatMap(tab => tab.type === "draft" && tab.server === key ? [tab.draftID] : []);
         const removed = store.filter(tab => tab.server === key).map(tabKey);
         setStore(tabs => tabs.filter(tab => tab.server !== key));
+
         if (preview.current()?.server === key) actions.closePreview();
+
         for (const key of removed) memory.remove(key);
+
         for (const key of removed) removeInfo(key);
+
         if (recent.key && removed.includes(recent.key)) setRecentKey(undefined);
+
         for (const draftID of drafts) removeDraftPersisted(draftID);
       },
       removeSessions: (input: SessionTabsRemovedDetail) => {
         const targetServer = input.server;
         const current = preview.current();
+
         if (current?.server === targetServer && input.sessionIDs.includes(current.sessionId)) actions.closePreview();
         updateClosed(stack => removeClosedTabs(stack, targetServer, input.sessionIDs));
         const removed = store.filter(tab => tab.type === "session" && tab.server === targetServer && input.sessionIDs.includes(tab.sessionId)).map(tabKey);
+
         const abandon = input.sessionIDs.map(sessionId => tabKey({
           type: "session",
           server: targetServer,
           sessionId
         }));
+
         void commitPromotion(() => ({
           type: "abandon",
           keys: abandon
@@ -613,14 +749,20 @@ export const {
             const currentIndex = route.type === "session" ? tabs.findIndex(tab => tabMatchesRoute(tab, route)) : -1;
             const currentTab = currentIndex >= 0 ? tabs[currentIndex] : undefined;
             const removedCurrent = currentTab?.type === "session" && currentTab.server === targetServer && sessionIDs.has(currentTab.sessionId);
+
             for (let i = tabs.length - 1; i >= 0; i--) {
               const tab = tabs[i];
+
               if (!tab || tab.type !== "session") continue;
+
               if (tab.server !== targetServer) continue;
+
               if (!sessionIDs.has(tab.sessionId)) continue;
               tabs.splice(i, 1);
             }
+
             if (!removedCurrent) return;
+
             const nextTab =
               tabs
                 .slice(Math.max(0, currentIndex))
@@ -628,22 +770,28 @@ export const {
               tabs
                 .slice(0, Math.max(0, currentIndex))
                 .findLast((tab): tab is SessionTab => tab?.type === "session");
+
             if (nextTab) navigateTab(nextTab);
             else navigate("/");
           });
+
           if (recent.key && removed.includes(recent.key)) setRecentKey(undefined);
         });
+
         for (const key of removed) memory.remove(key);
+
         for (const key of removed) removeInfo(key);
       },
       rememberSessionInfo(tab: SessionTab, session: SessionInfo, prompted: boolean) {
         const key = tabKey(tab);
         const current = info[key];
+
         const next = {
           title: session.title,
           directory: session.location.directory,
           prompted: current?.prompted === true || prompted
         };
+
         if (current && current.title === next.title && current.directory === next.directory && current.prompted === next.prompted) return;
         console.debug("[tabs] update persisted session info", {
           key,
@@ -657,14 +805,18 @@ export const {
       remember(tab: Tab) {
         preview.activate(tab);
         const key = tabKey(tab);
+
         if (recentKey() !== key) setRecentKey(key);
       },
       rememberSessionRoute(tab: SessionTab, sessionId: string, parentId?: string) {
         const index = store.findIndex(item => tabKey(item) === tabKey(tab));
+
         if (index === -1) {
           if (preview.current() === tab) preview.setRoute(sessionId, parentId);
+
           return;
         }
+
         setStore(index, produce(item => {
           if (item.type !== "session") return;
           item.routeSessionId = sessionId === item.sessionId ? undefined : sessionId;
@@ -677,19 +829,27 @@ export const {
       }) {
         if (input.home) {
           const current = preview.current();
+
           if (current) {
             navigate(tabHref(current));
+
             return;
           }
+
           const tab = store.find(tab => tabKey(tab) === recentKey());
+
           if (tab) navigateTab(tab);
+
           return;
         }
+
         if (input.current) {
           if (input.current !== preview.current()) setRecentKey(tabKey(input.current));
           navigate("/");
+
           return;
         }
+
         navigate("/");
       },
       state<T>(tab: Tab, name: string, init: () => T) {
@@ -700,39 +860,50 @@ export const {
       },
       region(tab: Tab | undefined, region: TabRegion, fallback = false) {
         if (!tab) return fallback;
+
         return regions[tabKey(tab)]?.[region] ?? fallback;
       },
       setRegion(tab: Tab | undefined, region: TabRegion, opened: boolean) {
         if (!tab) return;
         const key = tabKey(tab);
         const current = regions[key];
+
         if (current?.[region] === opened) return;
+
         if (!current) {
           setRegions(key, {
             [region]: opened
           });
+
           return;
         }
+
         setRegions(key, region, opened);
       },
       regionSize(tab: Tab | undefined, size: TabRegionSize) {
         if (!tab) return;
+
         return regions[tabKey(tab)]?.[size];
       },
       setRegionSize(tab: Tab | undefined, size: TabRegionSize, value: number) {
         if (!tab) return;
         const key = tabKey(tab);
         const current = regions[key];
+
         if (current?.[size] === value) return;
+
         if (!current) {
           setRegions(key, {
             [size]: value
           });
+
           return;
         }
+
         setRegions(key, size, value);
       }
     };
+
     return {
       ...actions,
       store,

@@ -33,7 +33,7 @@ import type { SessionMessage } from "./message.js"
 import { SessionModelRequest } from "./model-request.js"
 import { SessionRunnerModel } from "./runner/model.js"
 import { SessionRunnerRetry } from "./runner/retry.js"
-import { toLLMMessages } from "./runner/to-llm-message.js"
+import { REPLAY_REASONING, toLLMMessages } from "./runner/to-llm-message.js"
 import { SessionRecentText } from "./recent-text.js"
 import { contentFilterError, toSessionError } from "./to-session-error.js"
 import { SessionUsage } from "./usage.js"
@@ -1075,13 +1075,8 @@ const oldestToDrop = <T>(items: ReadonlyArray<T>, size: (item: T) => number, bud
   return start
 }
 
-/**
- * One request message as transcript lines at a shortening level. Empty for what that level leaves out.
- *
- * Exported for its own test: the levels are what decide how much of a long turn a summary ever sees, and going
- * through a whole compaction to assert one line would hide a regression in them.
- */
-export const flattenMessage = (message: Message, level: number) => {
+/** One request message as transcript lines at a shortening level. Empty for what that level leaves out. */
+const flattenMessage = (message: Message, level: number) => {
   if (message.role === "system" || level === OMITTED) return ""
   if (level >= USER_ONLY && message.role !== "user") return ""
   return message.content
@@ -1094,10 +1089,9 @@ export const flattenMessage = (message: Message, level: number) => {
       if (level >= USER_ONLY) return []
       if (part.type === "media") return [`[${part.media.mediaType} omitted]`]
       if (part.type === "reasoning") {
-        // Thinking is what a summary most needs: the reason a path was taken or dropped often lives there and
-        // nowhere else. It is also the largest single part of a long turn, so it shortens on the same level as
-        // tool output rather than being carried whole to the last resort.
-        if (!part.text) return []
+        // Only reachable under the debug replay. With it off, thinking never leaves the durable message, so the
+        // transcript carries text and tool output exactly as the request does.
+        if (!REPLAY_REASONING || !part.text) return []
         if (level >= OUTPUTS_REMOVED) return [`[Assistant thinking omitted]`]
         return [`[Assistant thinking]: ${level >= OUTPUTS_CLIPPED ? clip(part.text) : part.text}`]
       }

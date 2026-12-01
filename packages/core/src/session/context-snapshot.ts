@@ -9,7 +9,7 @@ import type { Database } from "../database/database.js"
 import { SessionSchema } from "./schema.js"
 import { ContextLineageTable, ContextSnapshotTable, InstructionBlobTable, InstructionStateTable } from "./sql.js"
 import { SessionHistory } from "./history.js"
-import { replays } from "./runner/to-llm-message.js"
+import { REPLAY_REASONING, replays, turnCompleted } from "./runner/to-llm-message.js"
 import { Instructions } from "../instructions/index.js"
 import { ModelIdentity } from "../instructions/model-identity.js"
 import { ProjectInstructions } from "./project-instructions.js"
@@ -292,9 +292,9 @@ const messageText = (message: SessionMessage.Info): string => {
     return message.content
       .map((part) => {
         if (part.type === "tool") return toolText(part)
-        // The debug replay keeps a completed turn's thinking too, which is the whole point of turning it on.
-        // Reasoning rides every request, finished turn or not, so it counts toward what the model reads.
-        if (part.type === "reasoning") return part.text
+        // Follows the debug switch the request itself follows: with replay off, only a cut turn's thinking
+        // reaches the model, and the list must not show more than the model reads.
+        if (part.type === "reasoning") return REPLAY_REASONING || !turnCompleted(message) ? part.text : ""
         return part.text
       })
       .filter((text) => text !== "")

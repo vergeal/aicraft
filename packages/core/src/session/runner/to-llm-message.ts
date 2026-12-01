@@ -141,10 +141,25 @@ const toolResult = (tool: SessionMessage.AssistantTool, providerMetadata: Provid
 }
 
 /**
- * L3 replay rules (DESIGN §1.1, packages/context/DESIGN.md): thinking never
- * travels in requests for completed turns, and an unfinished turn replays its reasoning the same way, so the
- * model keeps its break-point; a turn that left no text and no reasoning is replaced by a termination note.
+ * Debug switch, off in every build: whether a settled turn's thinking travels in later requests.
+ *
+ * Thinking is written to the durable message either way; this only decides whether the next step reads it
+ * back. Off, a completed turn's thinking stays out of the request (and out of the compaction transcript),
+ * while a cut turn still replays as one annotated note so the model can continue from its break-point. On,
+ * every segment travels as the reasoning part the model produced, which re-sends the whole context and is
+ * only useful for measuring that difference. It is not a product setting: no UI, no session metadata, no API.
  */
+export const REPLAY_REASONING = false
+
+/**
+ * L3 replay rules (DESIGN §1.1, packages/context/DESIGN.md): thinking never
+ * travels in requests for completed turns, and an unfinished turn replays its reasoning as one annotated
+ * note, so the model keeps its break-point; a turn that left no text and no reasoning is replaced by a
+ * termination note.
+ */
+const INTERRUPTED_REASONING_NOTE =
+  "Note: the following is the assistant's private reasoning from an interrupted turn, not part of its final answer."
+
 /**
  * User-initiated aborts are the only non-error distinction the projection
  * keeps: step.ts records STEP_INTERRUPTED / TOOLS_INTERRUPTED and llm.ts the
@@ -166,7 +181,7 @@ const terminationNote = (message: SessionMessage.Assistant) =>
  * break-point replay of DESIGN §1.1 rule 2.
  */
 const NORMAL_FINISHES = new Set(["stop", "length", "tool-calls", "content-filter"])
-const turnCompleted = (message: SessionMessage.Assistant) =>
+export const turnCompleted = (message: SessionMessage.Assistant) =>
   message.error === undefined &&
   (message.finish === undefined
     ? message.time.completed !== undefined
@@ -181,14 +196,17 @@ const assistant = (
   const sameModel = sameProvider && message.model.id === model.id
   const reuseProviderMetadata = sameModel && message.error === undefined
   const completed = turnCompleted(message)
-  // An empty reasoning segment still counts when it carries provider state: a redacted-thinking block has no text
-  // but is itself the content the model must get back, so the turn did produce output.
-  const hasVisibleOutput = message.content.some(
-    (item) =>
-      (item.type === "reasoning" && (item.text !== "" || item.native !== undefined)) ||
-      (item.type === "text" && item.text !== "") ||
-      item.type === "tool",
-  )
+  // Segments with text only: an orphan "started" fragment committed empty by a hard kill reads as no reasoning.
+  const reasoningTexts = completed
+    ? []
+    : message.content.flatMap((item) => (item.type === "reasoning" && item.text !== "" ? [item.text] : []))
+  const firstReasoning =
+    reasoningTexts.length === 0
+      ? undefined
+      : message.content.find((item) => item.type === "reasoning" && item.text !== "")
+  const hasVisibleOutput =
+    reasoningTexts.length > 0 ||
+    message.content.some((item) => (item.type === "text" && item.text !== "") || item.type === "tool")
   const content = message.content.flatMap((item): Array<AssistantMessage["content"][number]> => {
     if (item.type === "text")
       return [
@@ -201,20 +219,24 @@ const assistant = (
         },
       ]
     if (item.type === "reasoning") {
-      // Every segment replays as the reasoning part the model produced. Thinking is part of the transcript it
-      // wrote: dropping it made the next step re-derive conclusions this one had already reached.
-      //
-      // A signature is model-scoped proof of generation, so only the producing model gets it back. An empty
-      // segment survives solely when it carries that state (Anthropic redacted thinking) — empty text alone
-      // says nothing, but the block itself must reach the model that signed it.
-      if (item.text === "" && !(reuseProviderMetadata && item.native !== undefined)) return []
-      return [
-        {
-          type: "reasoning" as const,
-          text: item.text,
-          providerMetadata: reuseProviderMetadata ? providerMetadata(providerMetadataKey, item.native) : undefined,
-        },
-      ]
+      if (REPLAY_REASONING) {
+        // Debug replay: every segment travels as the reasoning part the model produced. A signature is
+        // model-scoped proof of generation, so only the producing model gets it back; an empty segment
+        // survives solely when it carries that state (Anthropic redacted thinking).
+        if (item.text === "" && !(reuseProviderMetadata && item.native !== undefined)) return []
+        return [
+          {
+            type: "reasoning" as const,
+            text: item.text,
+            providerMetadata: reuseProviderMetadata ? providerMetadata(providerMetadataKey, item.native) : undefined,
+          },
+        ]
+      }
+      // Completed turns drop thinking entirely. A cut turn folds every segment into one annotated text part,
+      // placed where the model's own break-point was, so it can continue rather than start over.
+      return item === firstReasoning
+        ? [{ type: "text", text: [INTERRUPTED_REASONING_NOTE, reasoningTexts.join("\n\n")].join("\n\n") }]
+        : []
     }
     // Call-side metadata is model-scoped proof of generation (Gemini thought
     // signatures, OpenAI encrypted reasoning): only the producing model may

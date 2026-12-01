@@ -21,6 +21,10 @@ const id = (value: string) => SessionMessage.ID.make(`msg_${value}`)
 const model = Model.Ref.make({ id: Model.ID.make("model"), providerID: Provider.ID.make("provider") })
 const build = Agent.defaultID
 
+// Model-visible replay note from to-llm-message (DESIGN §1.1 rule 2).
+const REASONING_NOTE =
+  "Note: the following is the assistant's private reasoning from an interrupted turn, not part of its final answer."
+
 describe("toLLMMessages", () => {
   test("background user shells enter model context only through their completion notification", () => {
     const shell = SessionMessage.Shell.make({
@@ -81,8 +85,8 @@ describe("toLLMMessages", () => {
       model,
     )
 
-    // An empty segment carries nothing even with a signature, so it stays out; the rest replay.
-    expect(messages.map((message) => message.id)).toEqual([id("text"), id("reasoning")])
+    // Completed turns drop every reasoning segment, signed or empty (DESIGN §1.1 rule 1).
+    expect(messages.map((message) => message.id)).toEqual([id("text")])
   })
 
   test("maps every top-level Session message type", () => {
@@ -809,9 +813,8 @@ Earlier work
 
     expect(messages.map((message) => message.role)).toEqual(["assistant", "tool"])
     expect(messages[0]?.content).toEqual([
-      { type: "text", text: "Checking", providerMetadata: undefined },
-      // Replay is the default: the turn's thinking travels as its own part, signature included.
-      { type: "reasoning", text: "Think", providerMetadata: { provider: { signature: "sig_1" } } },
+      { type: "text", text: "Checking" },
+      // Completed turns never replay reasoning, even signed (DESIGN §1.1 rule 1).
       { type: "tool-call", id: "pending", name: "read", input: { path: "README.md" } },
       { type: "tool-call", id: "running", name: "read", input: { path: "README.md" } },
       {
@@ -872,7 +875,7 @@ Earlier work
     ])
   })
 
-  test("replays completed-turn encrypted reasoning with its provider state", () => {
+  test("omits completed-turn encrypted reasoning from requests", () => {
     const messages = toLLMMessages(
       [
         SessionMessage.Assistant.make({
@@ -893,13 +896,11 @@ Earlier work
       model,
     )
 
-    // Replay is the default; same-model proof of generation travels with it.
-    expect(messages[0]?.content).toEqual([
-      { type: "reasoning", text: "Think", providerMetadata: expect.anything() },
-    ])
+    // DESIGN §1.1 rule 1: reasoning is durable-only, never replayed for a settled turn.
+    expect(messages).toEqual([])
   })
 
-  test("replays interrupted hosted-model reasoning without foreign provider state", () => {
+  test("replays interrupted hosted-model reasoning as annotated text without provider state", () => {
     const aicraft = Model.Ref.make({ id: Model.ID.make("claude-fable-5"), providerID: Provider.ID.aicraft })
     const messages = toLLMMessages(
       [
@@ -924,8 +925,7 @@ Earlier work
       "anthropic",
     )
 
-    // A signature only replays against the model that produced it, so a different provider gets the text alone.
-    expect(messages[0]?.content).toEqual([{ type: "reasoning", text: "Think", providerMetadata: undefined }])
+    expect(messages[0]?.content).toEqual([{ type: "text", text: `${REASONING_NOTE}\n\nThink` }])
   })
 
   test("replays failed assistant reasoning annotated while preserving settled hosted tools", () => {
@@ -978,8 +978,9 @@ Earlier work
     )
 
     expect(messages[0]?.content).toEqual([
-      // Replay is the default, so the interrupted turn's reasoning travels as its own part.
-      { type: "reasoning", text: "Partial thought", providerMetadata: undefined },
+      // DESIGN §1.1 rule 2: the interrupted turn's reasoning merges into one
+      // annotated text part; provider-native payloads never travel with it.
+      { type: "text", text: `${REASONING_NOTE}\n\nPartial thought` },
       {
         type: "tool-call",
         id: "hosted-completed",
@@ -1051,74 +1052,10 @@ Earlier work
       model,
     )
 
-    // The empty open segment contributes nothing; the finished segment replays as its own part.
+    // The empty open segment contributes nothing (DESIGN §1.1 rule 4); the finished
+    // segment replays merged with the note.
     expect(messages.map((message) => message.role)).toEqual(["assistant"])
-    // Both segments replay with the producing model's state: the finished one carries its text, and the open
-    // one survives only because it holds redacted-thinking proof — that block has no text but must travel.
-    expect(messages[0]?.content).toEqual([
-      {
-        type: "reasoning",
-        text: "Completed summary part",
-        providerMetadata: { provider: { itemId: "rs_interrupted", reasoningEncryptedContent: null } },
-      },
-      {
-        type: "reasoning",
-        text: "",
-        providerMetadata: { provider: { itemId: "rs_interrupted", reasoningEncryptedContent: null } },
-      },
-    ])
-  })
-
-  describe("reasoning replay", () => {
-    const completedTurn = (text: string, native?: Record<string, unknown>) =>
-      SessionMessage.Assistant.make({
-        id: id(`assistant-${text}`),
-        type: "assistant",
-        agent: build,
-        model,
-        content: [
-          SessionMessage.AssistantReasoning.make({ type: "reasoning", text, native, time: { created, completed: created } }),
-          SessionMessage.AssistantText.make({ type: "text", text: "Answer" }),
-        ],
-        finish: "stop",
-        time: { created, completed: created },
-      })
-
-    test("keeps a completed turn's reasoning as a reasoning part", () => {
-      const messages = toLLMMessages([completedTurn("Worked it out")], model, model.providerID)
-
-      // The reasoning travels as its own part, not merged into the text: the provider puts it back in the
-      // thinking channel where the model produced it.
-      expect(messages[0]?.content).toEqual([
-        { type: "reasoning", text: "Worked it out", providerMetadata: undefined },
-        { type: "text", text: "Answer", providerMetadata: undefined },
-      ])
-    })
-
-    test("replays provider state only to the model that produced it", () => {
-      const other = Model.Ref.make({ id: Model.ID.make("other-model"), providerID: Provider.ID.make("provider") })
-      const turn = completedTurn("Signed thought", { signature: "sig_1" })
-      const providerMetadata = { provider: { signature: "sig_1" } }
-
-      expect(toLLMMessages([turn], model, "provider")[0]?.content[0]).toMatchObject({
-        type: "reasoning",
-        providerMetadata,
-      })
-      // A different model never receives another model's signature, but plain thinking text still replays.
-      expect(toLLMMessages([turn], other, "provider")[0]?.content[0]).toMatchObject({
-        type: "reasoning",
-        providerMetadata: undefined,
-      })
-    })
-
-    test("replays completed-turn reasoning by default", () => {
-      // Replay is the default now: dropping it made the next step re-derive what this one had already found.
-      expect(toLLMMessages([completedTurn("Worked it out")], model)[0]?.content).toEqual([
-        { type: "reasoning", text: "Worked it out", providerMetadata: undefined },
-        { type: "text", text: "Answer", providerMetadata: undefined },
-      ])
-    })
-
+    expect(messages[0]?.content).toEqual([{ type: "text", text: `${REASONING_NOTE}\n\nCompleted summary part` }])
   })
 
   test("drops model-scoped continuation metadata after a model switch but keeps hosted result payloads", () => {
@@ -1169,9 +1106,7 @@ Earlier work
     )
 
     expect(messages[0]?.content).toEqual([
-      // The thinking itself still replays — it is part of what the turn established — but the old model's
-      // signature is proof of generation for that model alone, so it does not travel.
-      { type: "reasoning", text: "Visible thought", providerMetadata: undefined },
+      // Completed turn: reasoning never replays after a model switch either.
       {
         type: "tool-call",
         id: "hosted-old-model",
@@ -1213,7 +1148,7 @@ Earlier work
     ])
   })
 
-  test("replays reasoning for a catalog alias turn like any other completed turn", () => {
+  test("drops reasoning for a catalog alias turn like any other completed turn", () => {
     const messages = toLLMMessages(
       [
         SessionMessage.Assistant.make({
@@ -1234,10 +1169,8 @@ Earlier work
       Model.Ref.make({ id: Model.ID.make("fast"), providerID: Provider.ID.make("provider") }),
     )
 
-    // Replay is the default; same-model generation proof travels with the text.
-    expect(messages[0]?.content).toEqual([
-      { type: "reasoning", text: "Visible thought", providerMetadata: expect.anything() },
-    ])
+    // DESIGN §1.1 rule 1: no replay window remains for signed reasoning, alias or not.
+    expect(messages).toEqual([])
   })
 
   test("drops assistant text provider state across model changes and failures", () => {

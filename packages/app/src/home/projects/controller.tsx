@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { useDirectoryPicker } from "@/workspaces/selection/picker"
 import { useServerActionsController } from "@/servers/registry/controller"
-import { useSettingsCommand } from "@/settings/command"
+import { useSettingsDialog } from "@/settings/command"
 import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
 import { ServerConnection } from "@/runtime/server/registry"
@@ -12,23 +12,28 @@ import { Schema } from "effect"
 import { Persistence } from "@/runtime/persistence/schema"
 import type { HomeController } from "../model"
 import { createProjectActions } from "./actions"
+
 export const HomeServersSchema = Schema.Struct({
   collapsed: Persistence.record(Persistence.fallback(Schema.Boolean, () => false)),
 })
+
 export function createHomeProjectsController(home: HomeController) {
   const platform = usePlatform()
   const pickDirectory = useDirectoryPicker()
   const language = useLanguage()
-  const openSettings = useSettingsCommand()
+  const openSettings = useSettingsDialog()
   const serverManagement = useServerActionsController()
   const actions = createProjectActions()
+
   const [_state, setState, _, ready] = usePersisted(Persist.global("home.servers"), HomeServersSchema, {
     collapsed: {},
   })
+
   // `persisted` reads its stored value live, so the state is already current here; `ready` only
   // reports when hydration finished and callers use it to await that.
   const state = _state
   void ready
+
   function choose(conn: ServerConnection.Any) {
     pickDirectory({
       server: conn,
@@ -37,6 +42,7 @@ export function createHomeProjectsController(home: HomeController) {
       onSelect: (result) => void home.project.add(conn, homeProjectDirectories(result)),
     })
   }
+
   return {
     copy: {
       language,
@@ -80,6 +86,7 @@ export function createHomeProjectsController(home: HomeController) {
       clearNotifications: actions.clearNotifications,
       choose: (conn: ServerConnection.Any) => {
         if (actions.authenticate(conn, (next) => choose(next))) return
+
         if (isServerFailed(home.server.health(conn))) return
         choose(conn)
       },
@@ -94,4 +101,5 @@ export function createHomeProjectsController(home: HomeController) {
     },
   }
 }
+
 export type HomeProjectsController = ReturnType<typeof createHomeProjectsController>

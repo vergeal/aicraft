@@ -17,7 +17,6 @@ import { useNotification } from "@/shell/notifications/notification"
 import { ComposerPersistenceProvider } from "@/composer/persistence"
 import { useData, useServer } from "@/runtime/server/current"
 import { ServerConnection } from "@/runtime/server/registry"
-import { useSettingsCommand } from "@/settings/command"
 import { useSettings } from "@/settings/model"
 import { SessionUIProvider } from "@/shell/routes/session-ui-provider"
 import { useTabs, type PendingSession } from "@/shell/tabs/tabs"
@@ -50,12 +49,12 @@ export function TargetSessionRouteContent() {
   const directory = sessionID ? data.session.get(sessionID)?.location.directory : undefined
   const pending = sessionID ? tabs.pendingSession(server.key, sessionID) : undefined
   const serverKey = params.serverKey ? requireServerKey(params.serverKey) : undefined
+
   return (
     <>
       <MarkSessionViewed sessionID={sessionID} />
       <SessionDocumentTitle sessionID={sessionID} />
       <ModelsProvider directory={directory}>
-        <TargetSessionSettingsCommand />
         <SessionRouteErrorBoundary sessionID={sessionID} serverKey={serverKey}>
           {sessionID && pending ? (
             <PreparingSession sessionID={sessionID} pending={pending} />
@@ -73,6 +72,7 @@ function PreparingSession(props: { sessionID: string; pending: PendingSession })
   const providers = useProviders(() => props.pending.draft.directory)
   const settings = useSettings()
   const { status, preparingMcp } = props.pending.view()
+
   return (
     <SessionStatePanel>
       <DataProvider
@@ -120,11 +120,6 @@ function PreparingSession(props: { sessionID: string; pending: PendingSession })
   )
 }
 
-function TargetSessionSettingsCommand() {
-  useSettingsCommand()
-  return null
-}
-
 /**
  * Catches render crashes only; resolution never throws.
  *
@@ -154,16 +149,18 @@ function SessionRouteErrorBoundary(
 
 /** React's error boundary: a class, because only a class component can catch a render error. */
 class RenderErrorBoundary extends Component<
-  { fallback: (error: unknown, reset: () => void) => ReactNode; children?: ReactNode },
-  { error: unknown }
+  { fallback: (error: Error, reset: () => void) => ReactNode; children?: ReactNode },
+  { error: Error | undefined }
 > {
-  state = { error: undefined as unknown }
-  static getDerivedStateFromError(error: unknown) {
+  // SAFETY: the state starts empty; React writes the caught error before the first fallback render.
+  state = { error: undefined as Error | undefined }
+  static getDerivedStateFromError(error: Error) {
     return { error }
   }
   reset = () => this.setState({ error: undefined })
   render() {
     if (this.state.error === undefined) return this.props.children
+
     return this.props.fallback(this.state.error, this.reset)
   }
 }
@@ -185,6 +182,7 @@ function ResetOnTargetChange(props: {
     caught.current = target
     reset()
   }, [target, reset])
+
   return <>{props.children}</>
 }
 
@@ -193,10 +191,12 @@ function ResolvedTargetSessionRoute() {
   const server = useServer()
   const tabs = useTabs()
   const data = useData()
+
   const resolution = useSessionResolution(params.id, () => data.session, {
     children: true,
     connected: () => server.ctx.sdk.connection.status() === "connected",
   })
+
   const view = sessionRouteView(resolution.state, server.health)
   const sessionID = params.id
 
@@ -244,12 +244,14 @@ function ResolvedTargetSessionRoute() {
     )
 
   if (view.type === "resolving" && sessionID) return <PendingSessionState sessionID={sessionID} />
+
   return null
 }
 
 function TargetSessionPage() {
   const location = useWorkspaceLocation()
   const directory = location().directory
+
   // These providers select scoped state through retained inputs and bounded caches, so their owners stay
   // alive while navigating between sessions on this server. Keyed by the directory, because the file
   // tree, the read cache and the comment context are bound to one directory.
@@ -266,6 +268,7 @@ function TargetSessionPage() {
 
 function SessionPage() {
   const session = useSessionModel()
+
   return <SessionScreenView session={session} />
 }
 
@@ -285,8 +288,10 @@ function SessionPendingSkeleton() {
   const [revealed, setRevealed] = useState(false)
   useEffect(() => {
     const timer = setTimeout(() => setRevealed(true), PENDING_SKELETON_DELAY_MS)
+
     return () => clearTimeout(timer)
   }, [])
+
   return (
     <div
       aria-hidden="true"
@@ -321,6 +326,7 @@ function MarkSessionViewed(props: { sessionID?: string }) {
     window.addEventListener("focus", update)
     window.addEventListener("blur", update)
     document.addEventListener("visibilitychange", update)
+
     return () => {
       window.removeEventListener("focus", update)
       window.removeEventListener("blur", update)
@@ -333,6 +339,7 @@ function MarkSessionViewed(props: { sessionID?: string }) {
     if (!props.sessionID || !focused) return
     notification.session.markViewed(props.sessionID)
   }, [props.sessionID, focused, notification])
+
   return null
 }
 
@@ -343,9 +350,11 @@ function SessionDocumentTitle(props: { sessionID?: string }) {
   const name = isFallbackTitle(title) ? undefined : title
   useEffect(() => {
     document.title = name ? `${name} · AI Craft` : "AI Craft"
+
     return () => {
       document.title = "AI Craft"
     }
   }, [name])
+
   return null
 }

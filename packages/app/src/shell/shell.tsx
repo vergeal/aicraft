@@ -6,6 +6,7 @@ import { DialogHost, useDialog } from "@aicraft/ui/context/dialog"
 import { ToastRegion } from "@/shell/notifications/toast"
 import { UploadToastHost } from "@/composer/attachments/uploads"
 import { useSettings } from "@/settings/model"
+import { useSettingsCommand } from "@/settings/command"
 import { preloadSettings } from "@/settings/preload"
 import { PluginServerCover } from "@/runtime/plugin/server-shell"
 import { PluginSlot } from "@/runtime/plugin/render"
@@ -45,6 +46,9 @@ export const sidebarToggleCommand = {
  * new-conversation welcome.
  */
 export default function Layout(props: ParentProps) {
+  // Settings opens from every route, so its command belongs to the shell rather than to a page that happens to mount.
+  useSettingsCommand()
+
   return (
     <InboxProvider>
       <ScheduledProvider>

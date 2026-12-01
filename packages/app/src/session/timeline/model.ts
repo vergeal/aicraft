@@ -17,17 +17,25 @@ export function useTimelineModel(input: {
   const sessionID = input.session.identity.sessionID
   const profile = input.session.identity.sessionKey
   const [failure, setFailure] = useState<unknown>(undefined)
+  // The session whose first transcript load has settled. A session with no delivered messages is still ready once
+  // its load answers; without this it stayed on the loading row forever.
+  const [loadedFor, setLoadedFor] = useState<string | undefined>(undefined)
   const abandoned = useRef(false)
 
   useEffect(() => {
     abandoned.current = false
     setFailure(undefined)
+
     if (!sessionID) return
-    void Promise.all([data.session.message.sync(sessionID), data.session.pending.sync(sessionID)]).catch(
+    void Promise.all([data.session.message.sync(sessionID), data.session.pending.sync(sessionID)]).then(
+      () => {
+        if (!abandoned.current) setLoadedFor(sessionID)
+      },
       (cause: unknown) => {
         if (!abandoned.current) setFailure(cause)
       },
     )
+
     return () => {
       abandoned.current = true
     }
@@ -38,9 +46,12 @@ export function useTimelineModel(input: {
   // no tail; a first prompt shows through its handoff.
   const ready =
     !sessionID ||
+    loadedFor === sessionID ||
     data.session.message.list(sessionID).some((message) => !data.session.input.has(sessionID, message.id)) ||
     !!getSessionMessageHandoff(profile)
+
   const more = () => (sessionID ? data.session.message.more(sessionID) : false)
+
   return {
     history: {
       loadMore: (id: string, signal: AbortSignal) =>
@@ -58,4 +69,5 @@ export function useTimelineModel(input: {
     visibleUserMessages: input.session.history.visibleUserMessages,
   }
 }
+
 export type TimelineModel = ReturnType<typeof useTimelineModel>

@@ -8,7 +8,7 @@ import { SearchHighlight, SearchList, type SearchListRow } from "@aicraft/ui/sea
 import { ReactNode } from "react"
 import { mutate } from "@aicraft/ui/state";
 import { createStore } from "@aicraft/ui/state"
-import { liveStore } from "@/runtime/persistence/live-store";
+import { useStoreOnce, useStoreValue } from "@aicraft/ui/state/react";
 import { formatKeybindParts } from "@/shell/commands/command";
 import { useLanguage } from "@/runtime/i18n/language";
 import { useTabs } from "@/shell/tabs/tabs";
@@ -21,27 +21,37 @@ import { createCommandPaletteFileEntry, createCommandPaletteModel, type CommandP
 import { createCommandPaletteSearch, matchesCommandPaletteEntry } from "./search";
 import "../palette-menu.css"
 import "./dialog.css"
+
 export { matchesCommandPaletteEntry };
+
 function groupKey(entry: CommandPaletteEntry) {
   return entry.type === "session" ? "session" : `${entry.type}:${entry.category}`;
 }
+
 export function DialogCommandPalette(props: {
   onOpenFile?: (path: string) => void;
 }) {
   const palette = createCommandPaletteModel(props);
+
   const items = (q: string) => {
     if (!q) return [...palette.preferredCommandEntries, ...palette.recentFileEntries, ...palette.sessions.items("")];
+
     return [...palette.commandEntries.filter((entry) => matchesCommandPaletteEntry(entry, q)), ...palette.sessions.items(q), ...palette.settings.items(q)];
   };
+
   return <CommandPaletteView placeholder={palette.language.t("palette.search.placeholder")} items={items} sources={[palette.sessions.search, async (query, signal) => {
     if (!query) return palette.recentFileEntries;
+
     const files = await palette.file.searchFiles(query, {
       signal
     });
+
     const category = palette.language.t("palette.group.files");
+
     return files.map(path => createCommandPaletteFileEntry(path, category));
   }]} highlight={palette.highlight} select={palette.select} close={palette.close} />;
 }
+
 export function CommandPaletteView(props: {
   placeholder: string;
   items: (query: string) => CommandPaletteEntry[];
@@ -52,28 +62,38 @@ export function CommandPaletteView(props: {
 }) {
   const language = useLanguage();
   const tabs = useTabs();
-  const store = liveStore(
+
+  // Subscribed, not read: the search box renders `store.query`, and a plain `liveStore` hands back the value without
+  // subscribing, so typing updated the store and repainted nothing.
+  const storeRef = useStoreOnce(() =>
     createStore({
       query: "",
     }),
   );
+
+  const store = useStoreValue(storeRef);
+
   const openSessions = new Set(
     tabs.store.flatMap((tab) => (tab.type === "session" ? [`${tab.server}\0${tab.sessionId}`] : [])),
   );
+
   const sessionOpen = (entry: CommandPaletteEntry) => !!entry.server && !!entry.sessionID && openSessions.has(`${entry.server}\0${entry.sessionID}`);
+
   const search = createCommandPaletteSearch({
     query: () => store.query,
     items: props.items,
     sources: props.sources,
     open: sessionOpen
   });
+
   const empty = () => search.loading ? <CommandPaletteState icon={<Loader className="size-4" />} text={language.t("common.loading")} /> : search.failed() ? <CommandPaletteState icon={<Icon name="circle-ban-sign" className="size-4 text-v2-state-fg-danger" />} text={language.t("common.requestFailed")} /> : <CommandPaletteState icon={<Icon name="magnifying-glass" className="size-4" />} text={language.t("palette.empty")} />;
+
   return <Dialog className="command-palette command-palette-compact" size="normal" fit>
       <div className="sr-only">
         <DialogTitle>{props.placeholder}</DialogTitle>
       </div>
       <DialogBody className="command-palette-body" flush>
-        <SearchList query={store.query} onQuery={(query) => mutate(store, (d) => {
+        <SearchList query={store.query} onQuery={(query) => mutate(storeRef, (d) => {
         d.query = query;
       })} placeholder={props.placeholder} items={search.items} itemKey={(entry) => entry.id} section={groupKey} header={(entry) => (entry.category ? <>{entry.category}</> : null)} empty={empty()} onActive={props.highlight} onSelect={props.select} onClose={props.close}>
           {(item, row) => <PaletteRow row={row} item={item()} language={language} sessionOpen={sessionOpen(item())} />}
@@ -81,6 +101,7 @@ export function CommandPaletteView(props: {
       </DialogBody>
     </Dialog>;
 }
+
 function CommandPaletteState(props: {
   icon: ReactNode;
   text: string;
@@ -92,6 +113,7 @@ function CommandPaletteState(props: {
       <span>{props.text}</span>
     </div>;
 }
+
 function PaletteRow(props: {
   row: SearchListRow;
   item: CommandPaletteEntry;
@@ -103,6 +125,7 @@ function PaletteRow(props: {
     directory: props.item.directory,
     sessionID: props.item.sessionID
   } : undefined;
+
   return <button type="button" className="command-palette-row group" data-size="compact" {...props.row}>
       {props.item.type === "command" || props.item.type === "setting" ? <>
           <div className="command-palette-row-main">
@@ -116,9 +139,12 @@ function PaletteRow(props: {
             </div>
           </div>
           {props.item.keybind && <Keybind keys={formatKeybindParts(props.item.keybind ?? "", props.language.t)} variant="neutral" />}
-        </> : props.item.type === "session" && session() ? (() => { const found = session()!; return <PaletteSessionRow item={props.item} server={found.server} directory={found.directory} sessionID={found.sessionID} language={props.language} sessionOpen={props.sessionOpen} /> })() : null}
+        </> : props.item.type === "session" && session() ? (() => { const found = session()!;
+
+ return <PaletteSessionRow item={props.item} server={found.server} directory={found.directory} sessionID={found.sessionID} language={props.language} sessionOpen={props.sessionOpen} /> })() : null}
     </button>;
 }
+
 function PaletteSessionRow(props: {
   item: CommandPaletteEntry;
   server: ServerConnection.Key;
@@ -128,6 +154,7 @@ function PaletteSessionRow(props: {
   sessionOpen: boolean;
 }) {
   const status = useSessionTabAvatarState(() => props.server, () => props.sessionID, () => true);
+
   return <>
       <div className="command-palette-row-main">
         <div className="relative shrink-0">

@@ -1,17 +1,18 @@
 /** @jsxImportSource react */
-import { useContext, type ReactNode } from "react"
+import { useSyncExternalStore, useContext, type ReactNode } from "react"
 import { ParentProps } from "@aicraft/ui/react"
 import { createSimpleContext } from "@aicraft/ui/context"
 import { ServerConnection } from "./registry"
 import { useGlobal, type ServerCtx } from "./runtime"
-import { useStore } from "@aicraft/ui/state/react"
 import { DialogHost } from "@aicraft/ui/context/dialog"
+
 const context = createSimpleContext({
   name: "Server",
   init: (props: { conn: ServerConnection.Any; ctx: ServerCtx }) => {
     const conn = props.conn
     const key = ServerConnection.key(conn)
     const global = useGlobal()
+
     return {
       conn,
       key,
@@ -25,6 +26,7 @@ const context = createSimpleContext({
     }
   },
 })
+
 export const useServer = context.use
 
 /** The current server context, or undefined outside a `ServerProvider` (the window shell above the routes). */
@@ -41,6 +43,7 @@ export function ServerProvider(
   const global = useGlobal()
   const key = ServerConnection.key(props.conn)
   const ctx = global.serverCtx(key)
+
   if (ctx) {
     return (
       <context.provider conn={props.conn} ctx={ctx}>
@@ -49,8 +52,10 @@ export function ServerProvider(
       </context.provider>
     )
   }
+
   return <>{global.serverSignedOut(key) && props.signedOut}</>
 }
+
 /**
  * The current server's data layer.
  *
@@ -64,8 +69,11 @@ export function ServerProvider(
 export const useData = () => {
   const server = useServer()
   const data = server.ctx.data
-  // `data` is a plain reader over the controller's store and has no `subscribe` of its own. Solid re-ran a reader
-  // because every getter tracked; React needs the store behind it, so subscribe here on the caller's behalf.
-  useStore(server.ctx.sync.state, (state) => state)
+  // `data` is a plain reader over the controller's data store, so a component that renders one has to
+  // subscribe to that store to be told when the snapshot changed. Subscribing to `sync.state` only followed
+  // projects, path and config: a provider or model catalog published later never reached its readers, which
+  // left the model picker on the demo model while every catalog request succeeded.
+  useSyncExternalStore(data.subscribe, data.getState)
+
   return data
 }

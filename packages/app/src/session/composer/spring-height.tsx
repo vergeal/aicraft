@@ -276,11 +276,16 @@ export function ComposerMorph<T extends { key: string }>(props: {
           ref={(el) => {
             item.el = el ?? undefined
             if (!el) return
+            // 诊断修复：内联 ref 在 React 下每次渲染都会执行，原先每次都 new 一个 ResizeObserver 且从不
+            // disconnect，不断累积。按元素只建一次。
+            const target = el as Element & { __aicraftFaceObserver?: ResizeObserver }
+            if (target.__aicraftFaceObserver) return
             const observer = new ResizeObserver((entries) => {
               const size = entries[0]?.borderBoxSize[0]?.blockSize
               if (size !== undefined) item.height = size
             })
             observer.observe(el)
+            target.__aicraftFaceObserver = observer
             if (height.current) paintFaces(facesRef.current, snap(height.current.value))
           }}
           data-slot="composer-face"

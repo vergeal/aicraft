@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import type { PluginOptions } from "@aicraft/aix/gui"
 import type { Bridge, BridgePluginGui, BridgePluginGuis, Entry } from "@aicraft/aix/gui/host"
 import type { AicraftClient } from "@aicraft/client/promise"
@@ -43,22 +43,23 @@ export function PluginGuiLoader(props: {
   })()
 
   // One evaluation per plugin revision, so an unchanged plugin keeps its definition and the host does not reload it.
-  const cache = new Map<string, Loaded>()
+  const cache = useRef(new Map<string, Loaded>()).current
   const [guis, setGuis] = useState<BridgePluginGuis | undefined>(undefined)
   useEffect(() => {
-    return props.bridge.on((message) => {
+    const stop = props.bridge.on((message) => {
       if (message.type === "pluginGuis")
         setGuis({
           plugins: message.plugins,
           reserved: message.reserved,
         })
     })
-  }, [])
-  // A change main pushed while this request was in flight is newer than its reply.
-  void props.bridge.pluginGuis().then(
-    (initial) => setGuis((current) => current ?? initial),
-    () => undefined,
-  )
+    // A change main pushed while this request was in flight is newer than its reply.
+    void props.bridge.pluginGuis().then(
+      (initial) => setGuis((current) => current ?? initial),
+      () => undefined,
+    )
+    return stop
+  }, [props.bridge])
   const [found, setFound] = useState<{ plugins: Loaded[]; reserved: readonly string[] } | undefined>(undefined)
   useEffect(() => {
     if (!guis) {
@@ -93,7 +94,7 @@ export function PluginGuiLoader(props: {
       })),
       latest.reserved,
     )
-  }, [controller])
+  }, [controller, found])
   return null
 }
 

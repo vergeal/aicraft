@@ -711,10 +711,15 @@ function indexGroupContents(ctx: RowContextValue, refs: PartRef[]) {
 
 function Frame(props: { row: FramedTimelineRow; grow?: boolean; children: ReactNode }) {
   const ctx = useRow()
+  // Solid ran this ref once, at mount. React re-invokes an inline ref on every render, and replaying the entrance
+  // animation resets the row to `height: 0` each time, which re-measures and re-renders forever.
+  const grew = useRef(false)
   return (
     <div
       ref={(el) => {
-        if (props.grow && el) growIn(el)
+        if (!props.grow || !el || grew.current) return
+        grew.current = true
+        growIn(el)
       }}
       id={Predicate.isTagged(props.row, "UserMessage") ? ctx.anchor?.(props.row.userMessageID) : undefined}
       data-message-id={props.row.userMessageID}

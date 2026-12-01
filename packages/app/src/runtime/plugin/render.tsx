@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 import { createPortal } from "react-dom"
 import { createRoot } from "react-dom/client"
-import { JSX, ReactNode, useEffect } from "react"
+import { JSX, ReactNode, useEffect, useRef } from "react"
 import { PluginContext } from "@aicraft/aix/gui/host"
 import { Component, ErrorBoundary, ParentProps } from "@aicraft/ui/react"
 import {
@@ -145,26 +145,29 @@ export function PluginLinks(
         session: props.session,
       }),
   )
-  const Links = (
-    inner: ParentProps<{
-      codeBlocks: MarkdownCodeBlocks | false
-    }>,
-  ) => (
+  // 组件类型必须在渲染之间保持同一个引用：React 以类型身份决定卸载还是复用。每次渲染新建一个组件函数，
+  // `<Links>` 的类型就会变，它的整棵子树（也就是整个会话页）被卸载重挂，其 effect 每秒重跑一次。
+  // 闭包里读 ref 的最新值，类型本身只建一次。
+  const latest = useRef({ session: props.session, host, markdown, localFileExists })
+  latest.current = { session: props.session, host, markdown, localFileExists }
+  const LinksRef = useRef<Component<ParentProps<{ codeBlocks: MarkdownCodeBlocks | false }>> | null>(null)
+  LinksRef.current ??= (inner) => (
     <MarkdownProvider
-      readImage={markdown?.readImage}
+      readImage={latest.current.markdown?.readImage}
       openLocalFile={(href, alternate) =>
-        void host.links.open({
+        void latest.current.host.links.open({
           href,
           alternate,
-          session: props.session,
+          session: latest.current.session,
         })
       }
-      localFileExists={localFileExists}
+      localFileExists={latest.current.localFileExists}
       codeBlocks={inner.codeBlocks}
     >
       {inner.children}
     </MarkdownProvider>
   )
+  const Links = LinksRef.current
   const codeBlocks = createCodeBlocks(() => props.session, Links)
   return (
     <Links codeBlocks={codeBlocks}>
@@ -194,7 +197,7 @@ function createCodeBlocks(
   session: () => MountedSession,
   Provider: Component<
     ParentProps<{
-      codeBlocks: false
+      codeBlocks: MarkdownCodeBlocks | false
     }>
   >,
 ): MarkdownCodeBlocks {

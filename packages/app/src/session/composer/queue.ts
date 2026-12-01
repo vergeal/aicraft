@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import type { Accessor } from "@aicraft/ui/react"
 import type { PromptAttachment } from "@aicraft/client/promise"
 import { SessionMessage } from "@aicraft/schema/session-message"
@@ -43,9 +43,14 @@ export function useSessionQueue(input: {
   const server = useServerSDK()
   const location = useWorkspaceLocation()
   const language = useLanguage()
-  const queued = data.session.pending
-    .list(input.sessionID)
-    .filter((item): item is QueuedPrompt => item.type === "user" && item.delivery === "queue")
+  const pending = data.session.pending.list(input.sessionID)
+  const queued = useMemo(
+    () => pending.filter((item): item is QueuedPrompt => item.type === "user" && item.delivery === "queue"),
+    [pending],
+  )
+  // The machine decides "nothing changed" by reference. A fresh filter result every render would make the sync
+  // effect dispatch forever, so key the effect on the queued ids instead of the array identity.
+  const queuedKey = queued.map((item) => item.id).join("\u0000")
   const [state, setState] = useState(() => createQueueState(queued))
   // The machine takes its current state as input and handlers dispatch several events in a row, so the latest state is
   // read from a ref rather than through React's asynchronous render.
@@ -422,12 +427,11 @@ export function useSessionQueue(input: {
     }
   }
   useEffect(() => {
-    const items = queued
     dispatch({
       type: "inbox.synced",
-      items,
+      items: queued,
     })
-  }, [queued])
+  }, [queuedKey])
   useEffect(() => {
     return () =>
       dispatch({

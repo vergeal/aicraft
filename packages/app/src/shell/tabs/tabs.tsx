@@ -191,10 +191,13 @@ export const {
     useEffect(() => {
       return () => memory.dispose();
     }, []);
+    // Solid's `onCleanup`: the promotion machine is torn down when this provider goes away, not when it mounts.
     useEffect(() => {
-      dispatchPromotion({
-        type: "dispose"
-      })
+      return () => {
+        dispatchPromotion({
+          type: "dispose"
+        });
+      };
     }, []);
 
     // A contributed server that is unlisted or whose plugin is down is still known: only its removal drops its tabs.

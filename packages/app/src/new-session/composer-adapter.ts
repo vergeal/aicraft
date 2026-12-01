@@ -108,7 +108,6 @@ export function createNewSessionComposerAdapter(props: {
       const directory = worktree === "main" ? projectDirectory : worktree;
       const sessionID = Session.ID.create();
       const settled = Promise.withResolvers<Started>();
-      console.error("[NS-START] calling store.start, sessionID=", sessionID)
       const accepted = props.start.start({
         type: "start",
         sessionID,

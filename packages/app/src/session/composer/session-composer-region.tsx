@@ -1,10 +1,10 @@
 /** @jsxImportSource react */
 import { clsx } from "clsx"
-import { ReactNode, useCallback, useRef } from "react"
+import { ReactNode, useCallback, useMemo, useRef } from "react"
 import { SessionElicitationDock } from "@/session/requests/session-elicitation-dock"
 import { SessionPermissionDock } from "@/session/requests/session-permission-dock"
 import { SessionQuestionDock } from "@/session/requests/session-question-dock"
-import { questionMotion } from "@/session/requests/question-motion"
+import { questionMotion, useQuestionMotion } from "@/session/requests/question-motion"
 import { useSettings } from "@/settings/model"
 import { SessionWebSearchDock } from "@/session/requests/session-websearch-dock"
 import type { SessionComposerRegionController } from "./session-composer-region-controller"
@@ -41,22 +41,30 @@ export function SessionComposerRegion(props: {
     if (element) dockRef.current(element)
   }, [])
   const settings = useSettings()
+  const questionMotionOn = useQuestionMotion()
   // 这一组请求来自 data 快照，随响应与事件变化；冻结首渲染会让面板永远停在 composer 面。
-  const face = (() => {
-    const websearch = controller.state.websearch.request
-    const question = controller.state.questionRequest
-    const elicitation = controller.state.elicitationRequest
-    const permission = controller.state.permissionRequest
-    const composer = controller.showComposer && !controller.child && !controller.state.blocked
-    return {
+  // ComposerMorph 以这个对象的身份为变化信号，所以每次渲染都新建一个字面量会让它的 effect 每帧重跑并
+  // setFaces，形成渲染死循环。只有字段真的变化时才产生新对象。
+  const websearch = controller.state.websearch.request
+  const question = controller.state.questionRequest
+  const elicitation = controller.state.elicitationRequest
+  const permission = controller.state.permissionRequest
+  const composer = controller.showComposer && !controller.child && !controller.state.blocked
+  const face = useMemo(
+    () => ({
       key: composer ? "composer" : "docks",
       websearch,
       question,
       elicitation,
       permission,
       composer,
-    }
-  })()
+    }),
+    [websearch, question, elicitation, permission, composer],
+  )
+  const instant = useCallback(
+    (face: { question?: unknown }) => !!face.question && (!settings.general.newQuestionUI || !questionMotionOn),
+    [settings.general.newQuestionUI, questionMotionOn],
+  )
   return (
     <div
       ref={attachDock}
@@ -77,7 +85,7 @@ export function SessionComposerRegion(props: {
           {props.above}
           <ComposerMorph
             face={face}
-            instant={(face) => !!face.question && (!settings.general.newQuestionUI || !questionMotion())}
+            instant={instant}
           >
             {(current) => (
               <div className="flex flex-col">

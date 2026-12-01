@@ -146,10 +146,12 @@ export function ComposerEditor(props: ComposerEditorProps) {
     const contentElement = controlsContent.current;
     if (!viewportElement || !contentElement) return;
     const offset = Math.abs(viewportElement.scrollLeft);
-    setOverflow({
+    const next = {
       start: offset > 1,
       end: viewportElement.scrollWidth - viewportElement.clientWidth - offset > 1
-    });
+    };
+    // 每次 ResizeObserver 回调都造新对象会让 React 认为状态变了，动画期间每帧重渲染一次；值相同就复用旧对象。
+    setOverflow((current) => (current.start === next.start && current.end === next.end ? current : next));
   };
   useEffect(() => {
     const viewportElement = controlsViewport.current;

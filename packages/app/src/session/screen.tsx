@@ -380,6 +380,7 @@ function SessionScreenContent(props: {
             onReveal={timeline.actions.revealPart}
           />
         )}
+
       </div>
       {!isDesktop && !!session.identity.params.id && bottomMobileTabs && mobileTabs()}
     </>

@@ -3,57 +3,82 @@ import { JSX, useEffect, useState, ReactNode } from "react";
 import { Option, Schema, SchemaGetter } from "effect";
 import { createSimpleContext } from "@aicraft/ui/context";
 import { I18nProvider, type UiI18n, pluralCategory, resolveTemplate, type UiI18nPluralLookupKey, type UiI18nPluralKey, type UiPluralCategory } from "@aicraft/ui/context/i18n";
+import { useStore } from "@aicraft/ui/state/react";
 import { Persist, usePersisted } from "@/runtime/persistence/storage";
 import { Persistence } from "@/runtime/persistence/schema";
 import en from "@/runtime/i18n/en";
 import { dict } from "@aicraft/ui/i18n/en";
 import { createDesktopNativeBundle, detectDesktopNativeLocale, DESKTOP_NATIVE_ENGLISH, DESKTOP_NATIVE_LABELS, DESKTOP_NATIVE_LOCALES, DESKTOP_NATIVE_LOCALE_TAGS, type DesktopNativeBundle, type DesktopNativeLocale } from "@/runtime/i18n/desktop-native";
+
 export type Locale = DesktopNativeLocale;
+
 export type Direction = "ltr" | "rtl";
+
 const RTL_LOCALES: ReadonlySet<Locale> = new Set(["ar", "he", "ur", "pa", "fa", "dv"]);
+
 function localeDirection(locale: Locale): Direction {
   return RTL_LOCALES.has(locale) ? "rtl" : "ltr";
 }
+
 type RawDictionary = typeof en & typeof dict;
+
 type Dictionary = RawDictionary;
+
 type AppI18nKey = Extract<keyof typeof en, string>;
+
 type AppI18nPluralKey = { [Key in AppI18nKey]: Key extends `${infer Base}.other` ? (`${Base}.one` extends AppI18nKey ? Base : never) : never }[AppI18nKey];
+
 type PluralKey = AppI18nPluralKey | UiI18nPluralKey;
+
 type AppI18nPluralLookupKey = `${AppI18nPluralKey}.${UiPluralCategory}`;
+
 type TranslationKey<Key extends Extract<keyof Dictionary, string>> = Key extends AppI18nPluralLookupKey | UiI18nPluralLookupKey ? never : Key;
+
 type Source = {
   dict: Record<string, string>;
 };
+
 export function richTemplateParts<Value>(template: string, params: Record<string, Value>) {
   return template.split(/({{\s*[^}]+?\s*}})/g).filter(Boolean).map(part => {
     const match = part.match(/^{{\s*([^}]+?)\s*}}$/);
+
     if (!match) return part;
+
     return params[match[1]] ?? "";
   });
 }
+
 export function localizedListParts<Value>(locale: string, items: readonly Value[]) {
   return new Intl.ListFormat(locale, {
     style: "long",
     type: "conjunction"
   }).formatToParts(items.map((_, index) => String(index))).map(part => part.type === "element" ? items[Number(part.value)] : part.value);
 }
+
 function cookie(locale: Locale) {
   return `oc_locale=${encodeURIComponent(locale)}; Path=/; Max-Age=31536000; SameSite=Lax`;
 }
+
 const LOCALES: readonly Locale[] = DESKTOP_NATIVE_LOCALES;
+
 const LocaleSchema = Schema.Literals(DESKTOP_NATIVE_LOCALES);
+
 const StoredLocaleSchema = Schema.Struct({
   locale: Schema.String.pipe(Schema.decodeTo(LocaleSchema, {
     decode: SchemaGetter.transform(normalizeLocale),
     encode: SchemaGetter.transform(locale => locale)
   }))
 });
+
 const INTL = DESKTOP_NATIVE_LOCALE_TAGS;
+
 const base: Dictionary = {
   ...en,
   ...dict
 };
+
 const dicts = new Map<Locale, Dictionary>([["en", base]]);
+
 const merge = (app: Promise<Source>, ui: Promise<Source>) =>
 // SAFETY: a locale module exports a flat string map for the keys of the English dictionaries (`language.test.ts`).
 Promise.all([app, ui]).then(([a, b]) => ({
@@ -61,6 +86,7 @@ Promise.all([app, ui]).then(([a, b]) => ({
   ...a.dict,
   ...b.dict
 }) as Dictionary);
+
 const loaders: Record<Exclude<Locale, "en">, () => Promise<Dictionary>> = {
   zh: () => merge(import("@/runtime/i18n/zh"), import("@aicraft/ui/i18n/zh")),
   zht: () => merge(import("@/runtime/i18n/zht"), import("@aicraft/ui/i18n/zht")),
@@ -125,51 +151,70 @@ const loaders: Record<Exclude<Locale, "en">, () => Promise<Dictionary>> = {
   tk: () => merge(import("@/runtime/i18n/tk"), import("@aicraft/ui/i18n/tk")),
   uz: () => merge(import("@/runtime/i18n/uz"), import("@aicraft/ui/i18n/uz"))
 };
+
 function loadDict(locale: Locale) {
   const hit = dicts.get(locale);
+
   if (hit) return Promise.resolve(hit);
+
   if (locale === "en") return Promise.resolve(base);
   const load = loaders[locale];
+
   return load().then((next: Dictionary) => {
     dicts.set(locale, next);
+
     return next;
   });
 }
+
 export function loadLocaleDict(locale: Locale) {
   return loadDict(locale).then(() => undefined);
 }
+
 function detectLocale(): Locale {
   // Chinese is the product's first language: with no stored choice the UI starts in Simplified
   // Chinese, and only a system that explicitly asks for Traditional Chinese overrides it.
   // oxlint-disable-next-line anti-slop/no-runtime-typeof -- probing for a browser global
   if (typeof navigator !== "object") return "zh";
   const languages = navigator.languages?.length ? navigator.languages : [navigator.language];
+
   return detectDesktopNativeLocale(languages) === "zht" ? "zht" : "zh";
 }
+
 export function normalizeLocale(value: string): Locale {
   return Option.getOrElse(Schema.decodeUnknownOption(LocaleSchema)(value), () => "en");
 }
+
 export const languageSchema = Persistence.struct({
   locale: StoredLocaleSchema.fields.locale
 });
+
 function readStoredLocale() {
   // oxlint-disable-next-line anti-slop/no-runtime-typeof -- probing for a browser global
   if (typeof localStorage !== "object") return;
+
   try {
     const raw = localStorage.getItem("aicraft.global.dat:language");
+
     if (!raw) return;
     const next = Schema.decodeUnknownOption(Schema.fromJsonString(StoredLocaleSchema))(raw);
+
     if (Option.isNone(next)) return;
+
     return next.value.locale;
   } catch {
     return;
   }
 }
+
 const warm = readStoredLocale() ?? detectLocale();
+
 const initialLocale = warm === "en" ? Promise.resolve(warm) : loadDict(warm).then(() => warm, () => "en" as const);
+
 export function loadInitialLocale() {
   return initialLocale;
 }
+
 export const {
   use: useLanguage,
   provider: LanguageProvider
@@ -181,10 +226,14 @@ export const {
     onNativeTranslations?: (bundle: DesktopNativeBundle) => void;
   }) => {
     const initial = props.locale ?? readStoredLocale() ?? detectLocale();
+
     const [store, setStore, _, ready] = usePersisted(Persist.global("language"), languageSchema, {
       locale: initial
     });
-    const locale = store.locale;
+
+    // The live view never subscribes, so the stored locale has to be read through `useStore`: a pick made in
+    // Settings must re-render the provider (and every consumer) instead of waiting for the next reload.
+    const locale = useStore(store, (state) => state.locale);
     const intl = INTL[locale];
 
     // The document direction the user picked, when it differs from the locale's own.
@@ -202,34 +251,44 @@ export const {
     const loading = dictionary !== (dicts.get(locale) ?? base);
     useEffect(() => {
       const cached = dicts.get(locale);
+
       if (cached) {
         setDictionary(cached);
+
         return;
       }
+
       if (locale === "en") {
         setDictionary(base);
+
         return;
       }
+
       let cancelled = false;
       void loadDict(locale).then((next) => {
         if (!cancelled) setDictionary(next);
       });
+
       return () => {
         cancelled = true;
       };
     }, [locale]);
+
     // `Dictionary` indexes every key it knows to a string, so `t` always returns one.
     const t = <Key extends Extract<keyof Dictionary, string>,>(
       key: TranslationKey<Key>,
       params?: Record<string, string | number | boolean>,
     ) => resolveTemplate(dictionary[key], params);
+
     const pluralForm = (key: PluralKey, category: UiPluralCategory, params?: Record<string, string | number | boolean>) => {
       // SAFETY: every dictionary value is a string (`language.test.ts`).
       const current = (loading ? base : dictionary) as Record<string, string>;
       const candidate = `${key}.${category}`;
       const fallback = `${key}.other`;
+
       return resolveTemplate(current[candidate] ?? current[fallback] ?? fallback, params);
     };
+
     const plural = (key: PluralKey, count: number, params?: Record<string, string | number | boolean>) => pluralForm(key, pluralCategory(intl, count), {
       ...params,
       count
@@ -242,23 +301,30 @@ export const {
     }) => {
       const subagents = counts.subagents ? plural("session.activity.subagents", counts.subagents) : undefined;
       const shells = counts.shells ? plural("session.activity.shells", counts.shells) : undefined;
+
       if (subagents && shells) return t("session.activity.summary", {
         subagents,
         shells
       });
+
       return subagents ?? shells ?? "";
     };
+
     const tDynamic = <Key extends Extract<keyof Dictionary, string>,>(key: TranslationKey<Key>, source: string, params?: Record<string, string | number | boolean>) => intl.toLowerCase().split("-")[0] === "en" ? resolveTemplate(source, params) : t(key, params);
+
     const rich = <Key extends Extract<keyof Dictionary, string>,>(key: TranslationKey<Key>, params: Record<string, ReactNode>) => {
       // SAFETY: every dictionary value is a string (`language.test.ts`).
       const current = (loading ? base : dictionary) as Record<string, string>;
+
       return richTemplateParts(current[key] ?? key, params);
     };
+
     const activitySummaryRich = (counts: {
       subagents: number;
       shells: number;
     }, render: (label: string) => JSX.Element) => {
       if (!counts.subagents || !counts.shells) return render(activitySummary(counts));
+
       return rich("session.activity.summary", {
         subagents: render(activitySummary({
           subagents: counts.subagents,
@@ -270,6 +336,7 @@ export const {
         }))
       });
     };
+
     const list = (items: readonly ReactNode[]) => localizedListParts(intl, items);
     const label = (value: Locale) => DESKTOP_NATIVE_LABELS[value];
     useEffect(() => {
@@ -286,6 +353,7 @@ export const {
         createDesktopNativeBundle(locale, (key) => dictionary[key] ?? DESKTOP_NATIVE_ENGLISH[key]),
       );
     }, [locale, dictionary, loading, props.onNativeTranslations]);
+
     return {
       ready,
       locale,
@@ -311,10 +379,12 @@ export const {
     };
   }
 });
+
 export function UiI18nBridge(props: {
   children?: ReactNode;
 }) {
   const language = useLanguage();
+
   // The UI package's i18n contract takes accessors, so the bridge hands it reads of
   // the values this provider already holds.
   return <I18nProvider value={{

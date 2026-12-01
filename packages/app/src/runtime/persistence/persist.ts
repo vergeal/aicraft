@@ -13,7 +13,9 @@ import type { AsyncStorage, PersistenceSyncAPI, SyncStorage } from "./driver"
 import type { SetStoreFunction } from "./set-store"
 
 const persistSaveDelay = 100
+
 const pending = new Set<() => void>()
+
 const EDITED: PersistStoreEvent = Object.freeze({
   type: "edited",
   baseline: undefined,
@@ -58,6 +60,7 @@ export function persistStore<T extends object>(input: {
 }) {
   const delay = input.delay ?? persistSaveDelay
   const init = input.storage.getItem(input.name)
+
   const initial = createPersistStoreState(
     init instanceof Promise
       ? {
@@ -74,35 +77,57 @@ export function persistStore<T extends object>(input: {
   let persistState: PersistStoreState = initial.state
   let disposed = false
   const listeners = new Set<() => void>()
+
   const setPersistState = (next: PersistStoreState) => {
     if (next === persistState) return
     persistState = next
     listeners.forEach((listener) => listener())
   }
+
   let timer: ReturnType<typeof setTimeout> | undefined
+
   const stopSave = () => {
     clearTimeout(timer)
     timer = undefined
     pending.delete(flush)
   }
+
   const dispatch = (event: PersistStoreEvent) => {
     if (disposed) return
     const prev = persistState
     const next = transitionPersistStore(prev, event)
+
     if (next.state === prev && next.effects.length === 0) return
 
     // The state is set before effects run so a write that fails synchronously transitions from it.
     setPersistState(next.state)
     next.effects.forEach(run)
   }
+
+  // The store held this when the load started; it is the baseline of the first edit made while loading.
+  // Written only here and after a hydrate, so the subscription below never serializes per change.
+  let loadingBaseline = input.serialize(input.store.getState())
+  let hydrating = false
+
   const run = (effect: PersistStoreEffect) => {
-    if (effect.type === "hydrate") return setValue(input.store, input.deserialize(effect.raw))
+    if (effect.type === "hydrate") {
+      hydrating = true
+      setValue(input.store, input.deserialize(effect.raw))
+      hydrating = false
+      loadingBaseline = input.serialize(input.store.getState())
+
+      return
+    }
+
     if (effect.type === "schedule-save") {
       pending.add(flush)
       timer ??= setTimeout(flush, delay)
+
       return
     }
+
     input.sync?.[1](input.name, effect.serialized)
+
     const failed = () =>
       dispatch({
         type: "write.failed",
@@ -114,7 +139,9 @@ export function persistStore<T extends object>(input: {
     const result: unknown = input.write
       ? input.write(input.store.getState(), effect.serialized)
       : input.storage.setItem(input.name, effect.serialized)
+
     if (result === false) return failed()
+
     if (result instanceof Promise) {
       result.catch((error) => {
         console.error(`[persistence] write failed for ${input.name}`, error)
@@ -122,32 +149,34 @@ export function persistStore<T extends object>(input: {
       })
     }
   }
+
   const flush = () => {
     stopSave()
+
     if (!needsPersistFlush(persistState)) return
     dispatch({
       type: "flushed",
       serialized: input.serialize(input.store.getState()),
     })
   }
-  const setStore = ((...values: Parameters<SetStoreFunction<T>>) => {
-    // The first edit while loading records what the store held, so a save can
-    // tell a no-op edit apart.
-    const baseline =
-      persistState.status === "hydrating" && !persistState.edit
-        ? input.serialize(input.store.getState())
-        : undefined
-    input.setStore(...values)
+
+  // Every write marks the store dirty, whether it goes through the setter below or straight to the store
+  // (`mutate` on the live view). Marking only through `setStore` silently dropped those edits on reload.
+  const unsubscribe = input.store.subscribe(() => {
+    // A hydrate is the load itself, not an edit; its serialized form is recorded as the new baseline.
+    if (hydrating) return
     dispatch(
-      baseline === undefined
-        ? EDITED
-        : {
+      persistState.status === "hydrating" && !persistState.edit
+        ? {
             type: "edited",
-            baseline,
-          },
+            baseline: loadingBaseline,
+          }
+        : EDITED,
     )
-  }) as SetStoreFunction<T>
+  })
+
   initial.effects.forEach(run)
+
   if (init instanceof Promise) {
     void init.then(
       (raw) =>
@@ -161,8 +190,10 @@ export function persistStore<T extends object>(input: {
         }),
     )
   }
+
   input.sync?.[0]((data) => {
     if (data.key !== input.name || (data.url ?? location.href) !== location.href) return
+
     if (!data.newValue) return
     dispatch({
       type: "remote.received",
@@ -171,16 +202,18 @@ export function persistStore<T extends object>(input: {
   })
 
   return {
-    setStore,
+    setStore: input.setStore,
     init,
     flush,
     subscribe(listener: () => void) {
       listeners.add(listener)
+
       return () => listeners.delete(listener)
     },
     /** Flushes an unsaved edit, then stops the timer and every subscription this store opened. */
     dispose() {
       const serialized = needsPersistFlush(persistState) ? input.serialize(input.store.getState()) : undefined
+      unsubscribe()
       stopSave()
       dispatch({
         type: "disposed",

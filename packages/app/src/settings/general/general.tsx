@@ -23,9 +23,11 @@ import { createShellOptions } from "./behavior"
 import type { ShellSettingsController } from "./controllers"
 import { SettingsPageHeader } from "@/settings/page-header"
 import "@/settings/settings.css"
+
 const AutoApprovePermissionsSetting: Component = () => {
   const language = useLanguage()
   const settings = useSettings()
+
   return (
     <SettingsRow
       title={language.t("command.permissions.autoaccept.enable")}
@@ -33,6 +35,7 @@ const AutoApprovePermissionsSetting: Component = () => {
     >
       <div data-action="settings-auto-accept-permissions">
         <Switch
+          aria-label={language.t("command.permissions.autoaccept.enable")}
           checked={settings.permissions.autoApproveDefault}
           onChange={(checked) => settings.permissions.setAutoApproveDefault(checked)}
         />
@@ -40,9 +43,11 @@ const AutoApprovePermissionsSetting: Component = () => {
     </SettingsRow>
   )
 }
+
 const WorkspaceDestinationSetting: Component = () => {
   const language = useLanguage()
   const settings = useSettings()
+
   const options: {
       value: WorkspaceDefaultDestination
       label: string
@@ -56,6 +61,7 @@ const WorkspaceDestinationSetting: Component = () => {
         label: language.t("settings.workspaces.default.new"),
       },
     ]
+
   return (
     <SettingsRow
       title={language.t("settings.workspaces.default.title")}
@@ -74,17 +80,20 @@ const WorkspaceDestinationSetting: Component = () => {
     </SettingsRow>
   )
 }
+
 export const ShellSetting: Component<{
   controller: ShellSettingsController
   /** Search reveals the row with the default action; the Servers page names the other servers' rows apart. */
   action?: string
 }> = (props) => {
   const language = useLanguage()
+
   // Read during render: the shell list arrives from the platform after mount, so a memo kept the first, empty one.
   const options = createShellOptions({
     shells: props.controller.shells(),
     current: props.controller.current(),
   })
+
   return (
     <SettingsRow
       title={language.t("settings.general.row.shell.title")}
@@ -99,7 +108,9 @@ export const ShellSetting: Component<{
         value={(option) => option.id}
         label={(option) => {
           if (option.id === "auto") return language.t("settings.general.row.shell.autoDefault")
+
           if (!option.terminalOnly) return option.name
+
           return `${option.name} (${language.t("settings.general.row.shell.terminalOnly")})`
         }}
         onSelect={(option) => option && props.controller.select(option.value)}
@@ -107,9 +118,11 @@ export const ShellSetting: Component<{
     </SettingsRow>
   )
 }
+
 const FollowUpBehaviorSetting: Component = () => {
   const language = useLanguage()
   const settings = useSettings()
+
   const options: {
       value: FollowUpBehavior
       label: string
@@ -123,6 +136,7 @@ const FollowUpBehaviorSetting: Component = () => {
         label: language.t("settings.general.row.followUpBehavior.steer"),
       },
     ]
+
   return (
     <SettingsRow
       title={language.t("settings.general.row.followUpBehavior.title")}
@@ -143,9 +157,11 @@ const FollowUpBehaviorSetting: Component = () => {
     </SettingsRow>
   )
 }
+
 const TranscriptViewSetting: Component = () => {
   const language = useLanguage()
   const settings = useSettings()
+
   const options: {
       value: TranscriptViewMode
       label: string
@@ -167,6 +183,7 @@ const TranscriptViewSetting: Component = () => {
         label: language.t("settings.general.row.transcriptView.verbose"),
       },
     ]
+
   return (
     <SettingsRow
       title={language.t("settings.general.row.transcriptView.title")}
@@ -185,9 +202,11 @@ const TranscriptViewSetting: Component = () => {
     </SettingsRow>
   )
 }
+
 const TimelineWidthSetting: Component = () => {
   const language = useLanguage()
   const settings = useSettings()
+
   const options: {
       value: TimelineWidth
       label: string
@@ -205,6 +224,7 @@ const TimelineWidthSetting: Component = () => {
         label: language.t("settings.timeline.row.width.wide"),
       },
     ]
+
   return (
     <SettingsRow
       title={language.t("settings.timeline.row.width.title")}
@@ -223,9 +243,11 @@ const TimelineWidthSetting: Component = () => {
     </SettingsRow>
   )
 }
+
 const CollapseTimingSetting: Component = () => {
   const language = useLanguage()
   const settings = useSettings()
+
   const options: {
       value: CollapseTiming
       label: string
@@ -239,6 +261,7 @@ const CollapseTimingSetting: Component = () => {
         label: language.t("settings.general.row.collapseTiming.nextInput"),
       },
     ]
+
   return (
     <SettingsRow
       title={language.t("settings.general.row.collapseTiming.title")}
@@ -257,13 +280,16 @@ const CollapseTimingSetting: Component = () => {
     </SettingsRow>
   )
 }
+
 const LanguageSetting = () => {
   const language = useLanguage()
+
   // Read during render: a dictionary that finishes loading must reach the labels, and a memo froze the English fallback.
   const options = language.locales.map((locale) => ({
     value: locale,
     label: language.label(locale),
   }))
+
   return (
     <SettingsRow
       title={language.t("settings.general.row.language.title")}
@@ -282,6 +308,7 @@ const LanguageSetting = () => {
     </SettingsRow>
   )
 }
+
 export const SettingsGeneral: Component = () => {
   const language = useLanguage()
   const platform = usePlatform()
@@ -291,89 +318,41 @@ export const SettingsGeneral: Component = () => {
   // The platform owns these two toggles. Each starts from its reading and keeps
   // the value the reader just chose, so a failed write can be rolled back.
   const [pinchZoom, setPinchZoom] = useState(false)
+
   const [readPinchZoom] = useResource(desktop && "getPinchZoomEnabled" in platform ? true : undefined, () =>
     Promise.resolve(platform.getPinchZoomEnabled?.() ?? false).catch(() => false),
   )
+
   useEffect(() => {
     if (readPinchZoom.latest === undefined) return
     setPinchZoom(readPinchZoom.latest)
   }, [readPinchZoom.latest])
+
   const onPinchZoomChange = (checked: boolean) => {
     setPinchZoom(checked)
     const update = platform.setPinchZoomEnabled?.(checked)
+
     if (!update) return
     void update.catch(() => setPinchZoom(!checked))
   }
+
   const [spellcheck, setSpellcheck] = useState(true)
+
   const [readSpellcheck] = useResource(
     desktop && "getSpellcheckEnabled" in platform ? true : undefined,
     () => platform.getSpellcheckEnabled?.().catch(() => true) ?? Promise.resolve(true),
   )
+
   useEffect(() => {
     if (readSpellcheck.latest === undefined) return
     setSpellcheck(readSpellcheck.latest)
   }, [readSpellcheck.latest])
+
   const onSpellcheckChange = (checked: boolean) => {
     setSpellcheck(checked)
     void platform.setSpellcheckEnabled?.(checked).catch(() => setSpellcheck(!checked))
   }
-  const GeneralSection = () => (
-    <div className="settings-section">
-      <SettingsList>
-        <LanguageSetting />
-        <WorkspaceDestinationSetting />
-        <PluginSettingsSections page="general" section="general" />
-      </SettingsList>
-    </div>
-  )
-  const BehaviorSection = () => (
-    <div className="settings-section">
-      <h3 className="settings-section-title">{language.t("settings.general.group.behavior")}</h3>
-      <SettingsList>
-        <AutoApprovePermissionsSetting />
 
-        <SettingsRow
-          title={language.t("settings.general.row.showCustomAgents.title")}
-          description={language.t("settings.general.row.showCustomAgents.description")}
-        >
-          <div data-action="settings-show-custom-agents">
-            <Switch
-              checked={settings.general.showCustomAgents}
-              onChange={(checked) => settings.general.setShowCustomAgents(checked)}
-            />
-          </div>
-        </SettingsRow>
-
-        <FollowUpBehaviorSetting />
-        <TranscriptViewSetting />
-        <TimelineWidthSetting />
-        <CollapseTimingSetting />
-      </SettingsList>
-    </div>
-  )
-  const DesktopSection = () => (
-    <div className="settings-section">
-      <h3 className="settings-section-title">{language.t("settings.general.group.desktop")}</h3>
-      <SettingsList>
-        <SettingsRow
-          title={language.t("settings.general.row.pinchZoom.title")}
-          description={language.t("settings.general.row.pinchZoom.description")}
-        >
-          <div data-action="settings-pinch-zoom">
-            <Switch checked={pinchZoom} onChange={onPinchZoomChange} />
-          </div>
-        </SettingsRow>
-        <SettingsRow
-          title={language.t("settings.general.row.spellcheck.title")}
-          description={language.t("settings.general.row.spellcheck.description")}
-        >
-          <div data-action="settings-spellcheck">
-            <Switch checked={spellcheck} onChange={onSpellcheckChange} />
-          </div>
-        </SettingsRow>
-      </SettingsList>
-    </div>
-  )
   return (
     <>
       <SettingsPageHeader
@@ -382,9 +361,17 @@ export const SettingsGeneral: Component = () => {
       />
       <div className="settings-tab-body">
         <GeneralSection />
-        <BehaviorSection />
+        <BehaviorSection language={language} settings={settings} />
 
-        {desktop && <DesktopSection />}
+        {desktop && (
+          <DesktopSection
+            language={language}
+            pinchZoom={pinchZoom}
+            onPinchZoomChange={onPinchZoomChange}
+            spellcheck={spellcheck}
+            onSpellcheckChange={onSpellcheckChange}
+          />
+        )}
 
         {mobile && (
           <div className="settings-section">
@@ -395,6 +382,7 @@ export const SettingsGeneral: Component = () => {
               >
                 <div data-action="settings-mobile-titlebar-bottom">
                   <Switch
+                    aria-label={language.t("settings.general.row.mobileTitlebarBottom.title")}
                     checked={settings.general.mobileTitlebarPosition === "bottom"}
                     onChange={(checked) => settings.general.setMobileTitlebarPosition(checked ? "bottom" : "top")}
                   />
@@ -407,5 +395,89 @@ export const SettingsGeneral: Component = () => {
         <PluginSettingsSections page="general" />
       </div>
     </>
+  )
+}
+
+function GeneralSection() {
+  return (
+    <div className="settings-section">
+      <SettingsList>
+        <LanguageSetting />
+        <WorkspaceDestinationSetting />
+        <PluginSettingsSections page="general" section="general" />
+      </SettingsList>
+    </div>
+  )
+}
+
+function BehaviorSection(props: {
+  language: ReturnType<typeof useLanguage>
+  settings: ReturnType<typeof useSettings>
+}) {
+  return (
+    <div className="settings-section">
+      <h3 className="settings-section-title">{props.language.t("settings.general.group.behavior")}</h3>
+      <SettingsList>
+        <AutoApprovePermissionsSetting />
+
+        <SettingsRow
+          title={props.language.t("settings.general.row.showCustomAgents.title")}
+          description={props.language.t("settings.general.row.showCustomAgents.description")}
+        >
+          <div data-action="settings-show-custom-agents">
+            <Switch
+              aria-label={props.language.t("settings.general.row.showCustomAgents.title")}
+              checked={props.settings.general.showCustomAgents}
+              onChange={(checked) => props.settings.general.setShowCustomAgents(checked)}
+            />
+          </div>
+        </SettingsRow>
+
+        <FollowUpBehaviorSetting />
+        <TranscriptViewSetting />
+        <TimelineWidthSetting />
+        <CollapseTimingSetting />
+      </SettingsList>
+    </div>
+  )
+}
+
+function DesktopSection(props: {
+  language: ReturnType<typeof useLanguage>
+  pinchZoom: boolean
+  onPinchZoomChange: (checked: boolean) => void
+  spellcheck: boolean
+  onSpellcheckChange: (checked: boolean) => void
+}) {
+  return (
+    <div className="settings-section">
+      <h3 className="settings-section-title">{props.language.t("settings.general.group.desktop")}</h3>
+      <SettingsList>
+        <SettingsRow
+          title={props.language.t("settings.general.row.pinchZoom.title")}
+          description={props.language.t("settings.general.row.pinchZoom.description")}
+        >
+          <div data-action="settings-pinch-zoom">
+            <Switch
+              aria-label={props.language.t("settings.general.row.pinchZoom.title")}
+              checked={props.pinchZoom}
+              onChange={props.onPinchZoomChange}
+            />
+          </div>
+        </SettingsRow>
+        <SettingsRow
+          title={props.language.t("settings.general.row.spellcheck.title")}
+          description={props.language.t("settings.general.row.spellcheck.description")}
+        >
+          <div data-action="settings-spellcheck">
+            <Switch
+              aria-label={props.language.t("settings.general.row.spellcheck.title")}
+              checked={props.spellcheck}
+              onChange={props.onSpellcheckChange}
+            />
+          </div>
+        </SettingsRow>
+      </SettingsList>
+    </div>
   )
 }

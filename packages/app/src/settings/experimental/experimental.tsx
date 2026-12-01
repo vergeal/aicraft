@@ -7,10 +7,13 @@ import { useSettings } from "@/settings/model"
 import { SettingsRow } from "@/settings/row"
 import { SettingsPageHeader } from "@/settings/page-header"
 import "@/settings/settings.css"
+
 export const experimentalSettingsAvailable = true
+
 export const SettingsExperimental: Component = () => {
   const language = useLanguage()
   const settings = useSettings()
+
   return (
     <>
       <SettingsPageHeader
@@ -27,6 +30,7 @@ export const SettingsExperimental: Component = () => {
             >
               <div data-action="settings-new-icons">
                 <Switch
+                  aria-label={language.t("settings.experimental.row.newIcons.title")}
                   checked={settings.general.newIcons}
                   onChange={(checked) => settings.general.setNewIcons(checked)}
                 />
@@ -38,6 +42,7 @@ export const SettingsExperimental: Component = () => {
             >
               <div data-action="settings-fold-user-messages">
                 <Switch
+                  aria-label={language.t("settings.experimental.row.foldUserMessages.title")}
                   checked={settings.general.foldUserMessages}
                   onChange={(checked) => settings.general.setFoldUserMessages(checked)}
                 />

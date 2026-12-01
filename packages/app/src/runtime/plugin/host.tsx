@@ -251,6 +251,14 @@ export function PluginHostProvider(props: ParentProps<HostInput>) {
 function createHost(input: HostInput) {
   const language = useLanguage()
 
+  // Setup runs once and keeps the i18n it was created with. A non-English dictionary loads asynchronously, so a
+  // plugin created before it landed would answer the app's shared keys (`common.*`) in English forever. `ctx.t`
+  // therefore reads the language live instead of capturing this render's copy.
+  const languageRef = useRef(language)
+  useEffect(() => {
+    languageRef.current = language
+  }, [language])
+
   // Everything below that outlives a render lives in one container: Solid's component body ran once, so these were
   // module-lifetime values by accident; React runs it on every render, which would empty the contribution table on
   // each one. The machine's state stays in `useState` because a transition must re-render its readers.
@@ -1054,12 +1062,15 @@ function createHost(input: HostInput) {
 
         if (template !== undefined) return resolveTemplate(template, params)
 
+        const live = languageRef.current
+
         // SAFETY: a key the plugin's catalog lacks is one of the app's shared keys, such as `common.*`.
-        return language.t(key as Parameters<typeof language.t>[0], params)
+        return live.t(key as Parameters<typeof live.t>[0], params)
       },
       plural(key: string, count: number, params?: Record<string, string | number | boolean>) {
+        const live = languageRef.current
         const current = messages()
-        const template = current[`${key}.${pluralCategory(language.intl, count)}`] ?? current[`${key}.other`]
+        const template = current[`${key}.${pluralCategory(live.intl, count)}`] ?? current[`${key}.other`]
 
         if (template !== undefined)
           return resolveTemplate(template, {
@@ -1068,7 +1079,7 @@ function createHost(input: HostInput) {
           })
 
         // SAFETY: a key the plugin's catalog lacks is one of the app's shared keys, such as `common.*`.
-        return language.plural(key as Parameters<typeof language.plural>[0], count, params)
+        return live.plural(key as Parameters<typeof live.plural>[0], count, params)
       },
     }
 

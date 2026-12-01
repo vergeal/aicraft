@@ -393,7 +393,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
           })} onScroll={updateScroll} ref={viewport}>
               <div
                 ref={attachEditor}
-                data-component="composer-editor" data-lines="single" role="textbox" aria-multiline="true" aria-label={i18n.t("ui.promptInput.label")} aria-controls={state.popover.type === "history" ? suggestionsID : undefined} dir={state.mode === "normal" ? "auto" : "ltr"} contentEditable={!props.disabled && !props.readOnly} autoCapitalize={state.mode === "normal" ? "sentences" : "off"} autoCorrect={state.mode === "normal" ? "on" : "off"} enterKeyHint={touch ? "enter" : undefined} spellCheck={state.mode === "normal"}
+                data-component="composer-editor" data-lines="single" role="textbox" aria-multiline="true" aria-label={i18n.t("ui.promptInput.label")} aria-controls={state.popover.type === "closed" ? undefined : suggestionsID} aria-expanded={state.popover.type !== "closed"} aria-autocomplete="list" aria-activedescendant={state.popover.type !== "closed" && state.popover.activeID ? `${suggestionsID}-${state.popover.activeID}` : undefined} dir={state.mode === "normal" ? "auto" : "ltr"} contentEditable={!props.disabled && !props.readOnly} autoCapitalize={state.mode === "normal" ? "sentences" : "off"} autoCorrect={state.mode === "normal" ? "on" : "off"} enterKeyHint={touch ? "enter" : undefined} spellCheck={state.mode === "normal"}
             className={clsx("relative z-10 block w-full whitespace-pre-wrap bg-transparent ps-5 pe-[var(--composer-scroll-end)] pt-2.5 pb-1 text-[15px] font-[400] leading-[22px] text-v2-text-text-base focus:outline-none [&_[data-mention=file]]:text-syntax-property [&_[data-mention=agent]]:text-syntax-type [&_[data-mention=reference]]:text-syntax-primitive [&_[data-mention=skill]]:text-syntax-constant", {
               "font-mono! tracking-[-0.04px]": state.mode === "shell",
               "opacity-50": props.disabled
@@ -1346,9 +1346,9 @@ function ComposerEditorPopover(props: {
           </MenuScroll></>}
         {!props.history && <>{search && <div className="flex h-[30px] shrink-0 items-center px-2">
                 <input ref={(element) => { requestAnimationFrame(() => element?.focus()) }} value={search.value} aria-label={search.label} placeholder={search.placeholder} className="w-full bg-transparent text-[13px] leading-5 text-v2-text-text-base outline-none placeholder:text-v2-text-text-faint" onInput={event => search.onValueChange(event.currentTarget.value)} onKeyDown={(event) => search.onKeyDown(event.nativeEvent)} onMouseDown={event => event.stopPropagation()} />
-              </div>}{props.items.length > 0 ? <div ref={list} className="relative flex flex-col">
+              </div>}{props.items.length > 0 ? <div ref={list} id={listID} role="listbox" aria-label={i18n.t("ui.promptInput.suggestions")} className="relative flex flex-col">
               <SelectionIndicator container={() => list.current ?? undefined} selector={'[data-suggestion-id][data-active]'} attribute="data-active" />
-              {props.items.map(item => <button type="button" data-suggestion-id={item.id} data-active={props.activeID === item.id ? "" : undefined} className="flex h-[30px] w-full shrink-0 items-center gap-2 rounded-lg px-2 text-start text-[13px] leading-5" onPointerMove={event => {
+              {props.items.map(item => <button id={`${listID}-${item.id}`} type="button" role="option" aria-selected={props.activeID === item.id} tabIndex={-1} data-suggestion-id={item.id} data-active={props.activeID === item.id ? "" : undefined} className="flex h-[30px] w-full shrink-0 items-center gap-2 rounded-lg px-2 text-start text-[13px] leading-5" onPointerMove={event => {
             if (event.movementX || event.movementY) props.onActiveChange(item);
           }} onClick={() => props.onSelect(item)}>
                     <div className="flex min-w-0 flex-1 items-center gap-2">

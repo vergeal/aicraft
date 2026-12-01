@@ -357,6 +357,7 @@ const source = {
 
   "ui.promptInput.noMatchingItems": "No matching items",
   "ui.promptInput.commands": "Commands",
+  "ui.promptInput.suggestions": "Suggestions",
   "ui.promptInput.history": "Prompt history",
   "ui.promptInput.history.search": "Search prompt history…",
   "ui.promptInput.history.contextOnly": "Prompt with context",

@@ -54,6 +54,7 @@ export const SettingsExperimental: Component = () => {
             >
               <div data-action="settings-new-question-ui">
                 <Switch
+                  aria-label={language.t("settings.experimental.row.newQuestionUI.title")}
                   checked={settings.general.newQuestionUI}
                   onChange={(checked) => settings.general.setNewQuestionUI(checked)}
                   hideLabel

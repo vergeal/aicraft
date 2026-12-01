@@ -15,6 +15,7 @@ import { Select } from "@aicraft/ui/select"
 import { Switch } from "@aicraft/ui/switch"
 import { TextInput } from "@aicraft/ui/text-input"
 import { Tooltip } from "@aicraft/ui/tooltip"
+
 const loaderSize = {
   small: 14,
   normal: 16,
@@ -90,6 +91,7 @@ export const ui: Ui = {
         <Menu.Content>
           {props.items.map((entry) => {
             if (entry.type === "separator") return <Menu.Separator />
+
             if (entry.type === "group")
               return (
                 <Menu.Group>
@@ -99,6 +101,7 @@ export const ui: Ui = {
                   ))}
                 </Menu.Group>
               )
+
             return <MenuItem {...entry} />
           })}
         </Menu.Content>,
@@ -140,6 +143,7 @@ export const ui: Ui = {
   ),
   Dialog: (props) => {
     const footer = props.footer
+
     return (
       <Dialog
         fit={(props.size ?? "fit") === "fit"}
@@ -172,6 +176,8 @@ export const ui: Ui = {
       hideLabel={props.hideLabel}
       description={props.description}
       aria-busy={props.busy || undefined}
+      /* The label renders as a sibling span, not a `<label>`, so Radix has no accessible name without this. */
+      aria-label={props.label}
     >
       {props.label}
     </Switch>
@@ -259,6 +265,7 @@ export const ui: Ui = {
     )
   },
 }
+
 function MenuItem(props: UiMenuItem) {
   return (
     <Menu.Item
@@ -278,5 +285,6 @@ function fence(content: string, language: string | undefined) {
   const longest = Array.from(content.matchAll(/`+/g)).reduce((most, run) => Math.max(most, run[0].length), 0)
   const ticks = "`".repeat(Math.max(3, longest + 1))
   const info = (language ?? "").replace(/[^\w#+.-]/g, "")
+
   return `${ticks}${info}\n${content.endsWith("\n") ? content : `${content}\n`}${ticks}`
 }

@@ -225,7 +225,13 @@ function ExplorePage() {
   useEffect(() => {
     const target = installed.directory
 
-    if (!target) return
+    // A page with no project has nothing to read, and leaving `syncing` set would keep the refresh button disabled so
+    // the page could never recover once a project appears.
+    if (!target) {
+      setSyncing(false)
+
+      return
+    }
 
     if (connectionStatus !== "connected") {
       setSyncing(false)
@@ -553,7 +559,9 @@ function ExplorePage() {
     })
   })()
 
-  const loading = !installed.skillsLoaded && installed.plugins.length === 0
+  // A read that never ran leaves `syncing` false, so a page without a project shows its empty state instead of a
+  // skeleton that can never resolve.
+  const loading = syncing && !installed.skillsLoaded && installed.plugins.length === 0
 
   // The detail URL names one entry; an installed one wins over a catalog entry that shares its id.
   const detail: ExploreItem | undefined = (() => {

@@ -5,7 +5,9 @@ import { useCallback, useEffect, useState } from "react"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
 import { useGlobal } from "@/runtime/server/runtime"
 import { useLayout } from "@/shell/state/layout"
+
 export type ExploreStatusKind = "offline" | "loading" | "error" | "ready"
+
 type PluginList = {
   plugins: PluginInfo[]
   loading: boolean
@@ -28,13 +30,17 @@ export function createExploreInstalled() {
   // Explore works on one project. The Home selection names it while it has a directory; a restored selection can
   // carry only a server, so fall back to the server's last used project instead of the empty default directory,
   // which would read an empty skill list.
+  // An empty default directory is as unusable as a missing one, so the fallback chain treats it as absent instead of
+  // letting `??` return it and stop before a real project.
   const directory = (() => {
     const selected = layout.home.selection.directory
+
     if (selected) return selected
+
     return (
-      ctx?.data.location.default().directory ??
-      ctx?.projects.last()?.worktree ??
-      ctx?.projects.used[0]?.worktree ??
+      ctx?.data.location.default().directory ||
+      ctx?.projects.last()?.worktree ||
+      ctx?.projects.used[0]?.worktree ||
       ""
     )
   })()
@@ -51,6 +57,7 @@ export function createExploreInstalled() {
   const [refreshing, setRefreshing] = useState(0)
   useEffect(() => {
     if (!ctx) return
+
     if (!active || !connected) return
     let cancelled = false
     setPluginList((current) => ({ ...current, loading: true, error: undefined }))
@@ -59,9 +66,10 @@ export function createExploreInstalled() {
       .then((result) => {
         if (!cancelled) setPluginList({ plugins: result.data, loading: false, error: undefined })
       })
-      .catch((error: unknown) => {
+      .catch((error) => {
         if (!cancelled) setPluginList({ plugins: [], loading: false, error })
       })
+
     return () => {
       cancelled = true
     }
@@ -78,6 +86,7 @@ export function createExploreInstalled() {
     // A plugin that failed to load contributes nothing and cannot be used. The server removes the bundles it
     // installed itself; anything left failed here (a configured source, a timeout) stays out of the browser too.
     if (plugin.state.status === "failed") return false
+
     return true
   })
 
@@ -87,29 +96,38 @@ export function createExploreInstalled() {
     if (!ctx) return
     const offConfig = ctx.sdk.event.on("config.updated", refetch)
     const offPlugin = ctx.sdk.event.on("plugin.updated", refetch)
+
     return () => {
       offConfig()
       offPlugin()
     }
   }, [ctx, refetch])
+
   const skillList = active
     ? ctx?.data.location.skill.list({
         directory,
       })
     : undefined
+
   const skills: readonly SkillInfo[] = skillList ?? []
+
   const pluginStatus = (): ExploreStatusKind => {
     if (!connected) return "offline"
+
     if (pluginList.loading && plugins.length === 0) return "loading"
+
     if (pluginList.error) return "error"
+
     return "ready"
   }
+
   const pluginError = () =>
     pluginList.error instanceof Error
       ? pluginList.error.message
       : pluginList.error
         ? String(pluginList.error)
         : undefined
+
   return {
     directory,
     plugins,
@@ -121,6 +139,7 @@ export function createExploreInstalled() {
     skillsLoaded: skillList !== undefined,
   }
 }
+
 export const { use: useExploreInstalled, provider: ExploreInstalledProvider } = createSimpleContext({
   name: "ExploreInstalled",
   gate: false,

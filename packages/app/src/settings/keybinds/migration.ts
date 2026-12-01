@@ -18,6 +18,9 @@ export const keybindRenames = {
   // The details plugin's earlier id, then the command before plugins.
   "summary.toggle": "details.toggle",
   "session.summary.toggle": "details.toggle",
+  // The session's file and review commands were published under these ids before this fork's client migration.
+  "file.browse": "file.open",
+  "review.open": "review.toggle",
 } satisfies Readonly<Record<string, string>>
 
 /** Moves renamed overrides once settings load. An override already stored under the new id wins. */
@@ -25,6 +28,7 @@ export function migrateKeybinds(settings: Pick<ReturnType<typeof useSettings>, "
   const state = {
     done: false,
   }
+
   useEffect(() => {
     if (state.done || !settings.ready()) return
     state.done = true
@@ -32,7 +36,9 @@ export function migrateKeybinds(settings: Pick<ReturnType<typeof useSettings>, "
       (() =>
         Object.entries(keybindRenames).forEach(([from, to]) => {
           const value = settings.keybinds.get(from)
+
           if (!Predicate.isString(value)) return
+
           if (settings.keybinds.get(to) === undefined) settings.keybinds.set(to, value)
           settings.keybinds.reset(from)
         }))())()

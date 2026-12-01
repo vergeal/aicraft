@@ -380,7 +380,9 @@ export const {
     // Each duplicate id warns once for the provider's lifetime, not once per render.
     const warnedDuplicates = useRef(new Set<string>());
     const registrations = useStore(storeRef, (state) => state.registrations);
-    const [catalog, setCatalog, _, catalogReady] = usePersisted(Persist.global("command.catalog.v1"), CommandCatalog, {});
+    // v2 drops the pre-migration snapshot, whose ids (`file.browse`, `review.open`, `terminal.*`) no longer exist in
+    // the command list. Re-registering every starting command rebuilds it with current titles and keybinds.
+    const [catalog, setCatalog, _, catalogReady] = usePersisted(Persist.global("command.catalog.v2"), CommandCatalog, {});
     // `ready()` reads without subscribing, and desktop loads this store over IPC. Without a render once it settles, a
     // registration that lands before the load finished is dropped and the catalog keeps its older snapshot forever.
     const [catalogLoaded, setCatalogLoaded] = useState(() => catalogReady());

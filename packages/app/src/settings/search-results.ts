@@ -70,6 +70,8 @@ export function rankSettings(query: string, items: SettingsSearchResult[]) {
     .map((result) => result.item)
 }
 
-function normalize(value: string) {
-  return value.normalize("NFKC").toLowerCase().trim().replace(/\s+/g, " ")
+// `translate` is typed as returning a string, but a key missing from the dictionary
+// yields undefined at runtime, and a plugin's own settings entry can name such a key.
+function normalize(value: string | undefined) {
+  return (value ?? "").normalize("NFKC").toLowerCase().trim().replace(/\s+/g, " ")
 }

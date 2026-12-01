@@ -204,7 +204,7 @@ const streaming: SessionMessageInfo[] = [
 export const Settled = {
   render: () => (
     <div className="h-dvh">
-      <AnswerPage messages={() => settled} />
+      <AnswerPage messages={settled} />
     </div>
   ),
 }
@@ -236,7 +236,7 @@ const codePrompt: SessionMessageInfo[] = [
 export const CodePrompt = {
   render: () => (
     <div className="h-dvh">
-      <AnswerPage messages={() => codePrompt} />
+      <AnswerPage messages={codePrompt} />
     </div>
   ),
 }
@@ -393,7 +393,7 @@ const runningPhase: SessionMessageInfo[] = [
 export const RunningPhase = {
   render: () => (
     <div className="h-dvh">
-      <AnswerPage messages={() => runningPhase} />
+      <AnswerPage messages={runningPhase} />
     </div>
   ),
 }
@@ -452,7 +452,7 @@ const steered: SessionMessageInfo[] = [
 export const Steered = {
   render: () => (
     <div className="h-dvh">
-      <AnswerPage messages={() => steered} />
+      <AnswerPage messages={steered} />
     </div>
   ),
 }
@@ -473,7 +473,7 @@ const steerRunning: SessionMessageInfo[] = steered
 export const SteerRunning = {
   render: () => (
     <div className="h-dvh">
-      <AnswerPage messages={() => steerRunning} />
+      <AnswerPage messages={steerRunning} />
     </div>
   ),
 }
@@ -534,7 +534,7 @@ const steerWork: SessionMessageInfo[] = [
 export const SteerWork = {
   render: () => (
     <div className="h-dvh">
-      <AnswerPage messages={() => steerWork} />
+      <AnswerPage messages={steerWork} />
     </div>
   ),
 }
@@ -575,7 +575,7 @@ const retrying: SessionMessageInfo[] = [
 export const Retrying = {
   render: () => (
     <div className="h-dvh">
-      <AnswerPage messages={() => retrying} />
+      <AnswerPage messages={retrying} />
     </div>
   ),
 }
@@ -614,7 +614,7 @@ const longDetail: SessionMessageInfo[] = [
 export const LongDetail = {
   render: () => (
     <div className="h-dvh">
-      <AnswerPage messages={() => longDetail} />
+      <AnswerPage messages={longDetail} />
     </div>
   ),
 }
@@ -667,7 +667,7 @@ const injectedContext: SessionMessageInfo[] = [
 export const InjectedContext = {
   render: () => (
     <div className="h-dvh">
-      <AnswerPage messages={() => injectedContext} />
+      <AnswerPage messages={injectedContext} />
     </div>
   ),
 }
@@ -720,7 +720,7 @@ const injectedContextMultiple: SessionMessageInfo[] = [
 export const InjectedContextMultiple = {
   render: () => (
     <div className="h-dvh">
-      <AnswerPage messages={() => injectedContextMultiple} />
+      <AnswerPage messages={injectedContextMultiple} />
     </div>
   ),
 }
@@ -814,7 +814,7 @@ const memoryFlow: SessionMessageInfo[] = [
 export const MemoryFlow = {
   render: () => (
     <div className="h-dvh">
-      <AnswerPage messages={() => memoryFlow} />
+      <AnswerPage messages={memoryFlow} />
     </div>
   ),
 }
@@ -858,7 +858,7 @@ const skillMention: SessionMessageInfo[] = [
 export const SkillMention = {
   render: () => (
     <div className="h-dvh">
-      <AnswerPage messages={() => skillMention} />
+      <AnswerPage messages={skillMention} />
     </div>
   ),
 }
@@ -942,21 +942,21 @@ const contextChanges: SessionMessageInfo[] = (() => {
 export const ContextChanges = {
   render: () => (
     <div className="h-dvh">
-      <AnswerPage messages={() => contextChanges} />
+      <AnswerPage messages={contextChanges} />
     </div>
   ),
 }
 export const Lists = {
   render: () => (
     <div className="h-dvh">
-      <AnswerPage messages={() => lists} />
+      <AnswerPage messages={lists} />
     </div>
   ),
 }
 export const FlowSequence = {
   render: () => (
     <div className="h-dvh">
-      <AnswerPage messages={() => flowSequence} />
+      <AnswerPage messages={flowSequence} />
     </div>
   ),
 }
@@ -964,21 +964,21 @@ const foldedDefault: SessionMessageInfo[] = withPhase
 export const FoldedDefault = {
   render: () => (
     <div className="h-dvh">
-      <AnswerPage messages={() => foldedDefault} />
+      <AnswerPage messages={foldedDefault} />
     </div>
   ),
 }
 export const SettledFinal = {
   render: () => (
     <div className="h-dvh">
-      <AnswerPage messages={() => withPhase} foldedReplies="final" />
+      <AnswerPage messages={withPhase} foldedReplies="final" />
     </div>
   ),
 }
 export const SettledAll = {
   render: () => (
     <div className="h-dvh">
-      <AnswerPage messages={() => withPhase} foldedReplies="all" />
+      <AnswerPage messages={withPhase} foldedReplies="all" />
     </div>
   ),
 }
@@ -1027,7 +1027,7 @@ const twoKinds: SessionMessageInfo[] = [
 export const TwoKinds = {
   render: () => (
     <div className="h-dvh">
-      <AnswerPage messages={() => twoKinds} />
+      <AnswerPage messages={twoKinds} />
     </div>
   ),
 }
@@ -1088,7 +1088,7 @@ const repeatedEdits: SessionMessageInfo[] = [
 export const RepeatedEdits = {
   render: () => (
     <div className="h-dvh">
-      <AnswerPage messages={() => repeatedEdits} />
+      <AnswerPage messages={repeatedEdits} />
     </div>
   ),
 }
@@ -1141,7 +1141,7 @@ const repeatedReads: SessionMessageInfo[] = [
 export const ReadsAcrossFiles = {
   render: () => (
     <div className="h-dvh">
-      <AnswerPage messages={() => repeatedReads} />
+      <AnswerPage messages={repeatedReads} />
     </div>
   ),
 }
@@ -1284,7 +1284,7 @@ const manyReads: SessionMessageInfo[] = [
 export const CappedPanel = {
   render: () => (
     <div className="h-dvh">
-      <AnswerPage messages={() => manyReads} />
+      <AnswerPage messages={manyReads} />
     </div>
   ),
 }
@@ -1384,7 +1384,7 @@ const liveRun: SessionMessageInfo[] = [
 export const LiveCapped = {
   render: () => (
     <div className="h-dvh">
-      <AnswerPage messages={() => liveRun} />
+      <AnswerPage messages={liveRun} />
     </div>
   ),
 }
@@ -1422,7 +1422,7 @@ const thinkingRun: SessionMessageInfo[] = [
 export const LongThinking = {
   render: () => (
     <div className="h-dvh">
-      <AnswerPage messages={() => thinkingRun} />
+      <AnswerPage messages={thinkingRun} />
     </div>
   ),
 }
@@ -1442,7 +1442,7 @@ const liveThinkingRun: SessionMessageInfo[] = [
 export const LiveThinking = {
   render: () => (
     <div className="h-dvh">
-      <AnswerPage messages={() => liveThinkingRun} />
+      <AnswerPage messages={liveThinkingRun} />
     </div>
   ),
 }
@@ -1477,14 +1477,14 @@ const liveThinkingGroup: SessionMessageInfo[] = [
 export const LiveThinkingGroup = {
   render: () => (
     <div className="h-dvh">
-      <AnswerPage messages={() => liveThinkingGroup} />
+      <AnswerPage messages={liveThinkingGroup} />
     </div>
   ),
 }
 export const LongOutput = {
   render: () => (
     <div className="h-dvh">
-      <AnswerPage messages={() => longOutput} />
+      <AnswerPage messages={longOutput} />
     </div>
   ),
 }
@@ -1566,7 +1566,7 @@ const editingLive = editedFile.slice(0, -1)
 export const EditRunning = {
   render: () => (
     <div className="h-dvh">
-      <AnswerPage messages={() => editingLive} />
+      <AnswerPage messages={editingLive} />
     </div>
   ),
 }
@@ -1575,7 +1575,7 @@ export const EditDiff = {
     const [opened, setOpened] = useState("")
     return (
       <div className="h-dvh">
-        <AnswerPage messages={() => editedFile} onOpenFile={setOpened} />
+        <AnswerPage messages={editedFile} onOpenFile={setOpened} />
         <div
           data-slot="opened-file"
           aria-hidden="true"
@@ -1592,28 +1592,28 @@ export const EditDiff = {
 export const Compact = {
   render: () => (
     <div className="h-dvh">
-      <AnswerPage messages={() => streaming} view="compact" />
+      <AnswerPage messages={streaming} view="compact" />
     </div>
   ),
 }
 export const Detailed = {
   render: () => (
     <div className="h-dvh">
-      <AnswerPage messages={() => streaming} view="detailed" />
+      <AnswerPage messages={streaming} view="detailed" />
     </div>
   ),
 }
 export const Verbose = {
   render: () => (
     <div className="h-dvh">
-      <AnswerPage messages={() => streaming} view="verbose" />
+      <AnswerPage messages={streaming} view="verbose" />
     </div>
   ),
 }
 export const Streaming = {
   render: () => (
     <div className="h-dvh">
-      <AnswerPage messages={() => streaming} />
+      <AnswerPage messages={streaming} />
     </div>
   ),
 }
@@ -1650,7 +1650,7 @@ const foldedPrompt: SessionMessageInfo[] = [
 export const FoldedPrompt = {
   render: () => (
     <div className="h-dvh">
-      <AnswerPage messages={() => foldedPrompt} />
+      <AnswerPage messages={foldedPrompt} />
     </div>
   ),
 }
@@ -1715,7 +1715,7 @@ export const Windowed = {
     return (
       <div ref={setViewport} data-testid="answer-window" className="h-dvh overflow-y-auto">
         <AnswerPage
-          messages={() => longSession}
+          messages={longSession}
           viewport={viewport}
           active={active}
           restore={() => saved}
@@ -1738,7 +1738,7 @@ export const WindowedRestore = {
     }
     return (
       <div ref={setViewport} data-testid="answer-window" className="h-dvh overflow-y-auto">
-        <AnswerPage messages={() => longSession} viewport={viewport} restore={() => restore} following={() => false} />
+        <AnswerPage messages={longSession} viewport={viewport} restore={() => restore} following={() => false} />
       </div>
     )
   },
@@ -1765,7 +1765,7 @@ export const WindowedRestoreUnreachable = {
     return (
       <div ref={setViewport} data-testid="answer-window" className="h-dvh overflow-y-auto">
         <AnswerPage
-          messages={() => longSession}
+          messages={longSession}
           viewport={viewport}
           restore={() => restore}
           following={() => false}
@@ -1832,7 +1832,7 @@ export const ReaderOpenedStep = {
     ).__finishAnswerTurn = () => setFinished(true)
     return (
       <div ref={setViewport} data-testid="answer-window" className="h-dvh overflow-y-auto">
-        <AnswerPage messages={() => (finished ? readingFinished : readingSteps)} viewport={viewport} />
+        <AnswerPage messages={finished ? readingFinished : readingSteps} viewport={viewport} />
       </div>
     )
   },
@@ -1893,7 +1893,7 @@ const capturedScreenshot: SessionMessageInfo[] = [
 export const ToolScreenshot = {
   render: () => (
     <div className="h-dvh">
-      <AnswerPage messages={() => capturedScreenshot} />
+      <AnswerPage messages={capturedScreenshot} />
     </div>
   ),
 }
@@ -2010,7 +2010,7 @@ export const ReadPictureStripped = {
       readImage={(path) => Promise.resolve(path.endsWith("packages/app/before.svg") ? pictureBytes : undefined)}
     >
       <div className="h-dvh">
-        <AnswerPage messages={() => strippedPicture} />
+        <AnswerPage messages={strippedPicture} />
       </div>
     </MarkdownProvider>
   ),
@@ -2019,7 +2019,7 @@ export const ReadPicture = {
   render: () => (
     <MarkdownProvider readImage={() => Promise.resolve(pictureBytes)}>
       <div className="h-dvh">
-        <AnswerPage messages={() => readPicture} />
+        <AnswerPage messages={readPicture} />
       </div>
     </MarkdownProvider>
   ),
@@ -2089,7 +2089,7 @@ export const ReadPictureRef = {
       readMedia={() => Promise.resolve(URL.createObjectURL(pictureBytes))}
     >
       <div className="h-dvh">
-        <AnswerPage messages={() => readPictureRef} />
+        <AnswerPage messages={readPictureRef} />
       </div>
     </DataProvider>
   ),
@@ -2155,7 +2155,7 @@ const stoppedMidTool: SessionMessageInfo[] = [
 export const StoppedMidTool = {
   render: () => (
     <div className="h-dvh">
-      <AnswerPage messages={() => stoppedMidTool} />
+      <AnswerPage messages={stoppedMidTool} />
     </div>
   ),
 }

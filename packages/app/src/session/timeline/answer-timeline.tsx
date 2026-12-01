@@ -524,10 +524,9 @@ export function AnswerTimeline(props: {
 
   // A session switch moves this cached view out of the document and back. Re-arm the landing here: the rows measure
   // again on the next activation, so the view must not keep the settled state it reached before leaving.
-  // The page reads its inputs through accessors so a streaming row recomputes only itself. This component receives
-  // already-resolved values, so each reader returns its constant.
-  const messagesReader = () => props.messages
-  const pendingReader = () => props.pendingInputIDs
+  // The page projects the messages and the pending set during render, so those two go in by value: a streaming row
+  // then re-projects only where it changed. Everything else stays an accessor, because the page registers its
+  // listeners once and must read the current value rather than the one captured at mount.
   const activeReader = () => props.active !== false
   const viewportReader = () => viewportElement
   const followingReader = () => props.follow.following()
@@ -893,8 +892,8 @@ export function AnswerTimeline(props: {
       >
         {props.showHeader ? props.header : <div aria-hidden="true" className="h-4 md:hidden" />}
         <AnswerPage
-          messages={messagesReader}
-          pendingInputIDs={pendingReader}
+          messages={props.messages}
+          pendingInputIDs={props.pendingInputIDs}
           sessionID={props.sessionID}
           actions={props.actions}
           view={props.view}

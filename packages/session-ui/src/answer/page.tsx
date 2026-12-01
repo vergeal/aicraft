@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-import { Fragment, JSX, createContext, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
+import { Fragment, JSX, createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Predicate } from "effect";
 import { mediaHashFromUri, type PromptAgentAttachment, type PromptAttachment, type PromptSkillAttachment, type SessionMessageAssistant, type SessionMessageInfo } from "@aicraft/client/promise";
 import { DiffChanges } from "@aicraft/ui/diff-changes";
@@ -27,7 +27,7 @@ import { DataContext } from "../context/data";
 import { useMarkdown } from "../context/markdown";
 import { flowGapPx, projectTimeline } from "./project";
 import { toolActivity, toolDescription, toolError, toolImagePath, toolImages, toolInput, toolLabel, toolMark, toolOutput } from "./tool";
-import { createRestoreState, transitionRestore, type RestoreEvent, type RestoreState } from "./restore-machine";
+import { createRestoreState, transitionRestore, type RestoreState } from "./restore-machine";
 import type { ChangedFile, ContextSource, GroupItem, NodePayload, ProcessActivity, Snapshot, TimelineChild, TimelineEntry, TimelineGroup, TimelineNode, TimelineTurn } from "./types";
 import "./answer.css"
 export type TranscriptView = "compact" | "standard" | "detailed" | "verbose";
@@ -59,12 +59,12 @@ const ReplyMetaContext = createContext<ReplyMeta>({
   closingReply: () => undefined
 });
 export interface AnswerPageProps {
-  readonly messages: () => readonly SessionMessageInfo[];
+  readonly messages: readonly SessionMessageInfo[];
   /**
    * Inputs still waiting behind the active turn. A background wake that has not been delivered yet
    * keeps riding the turn above instead of opening its block, as the row path does.
    */
-  readonly pendingInputIDs?: () => ReadonlySet<string> | undefined;
+  readonly pendingInputIDs?: ReadonlySet<string>;
   readonly view?: TranscriptView;
   readonly collapseTiming?: CollapseTiming;
   readonly foldedReplies?: FoldedReplies;
@@ -472,39 +472,33 @@ function measureTopRow(root: HTMLDivElement): {
     row
   };
 }
-export function AnswerPage(props: AnswerPageProps) {
-  // A streamed delta arrives many times a second, and every one of them would reproject the whole transcript. The
-  // projection is linear in the transcript, so a long session would spend the frame budget on snapshots nobody sees.
-  // Fold the deltas into one projection per animation frame; the reader still gets every new state, just once per paint.
-  const [messages, setMessages] = useState<readonly SessionMessageInfo[]>(props.messages());
-  let latestMessages = props.messages();
-  let messagesQueued = false;
-  useEffect(() => {
-    latestMessages = props.messages();
-    if (messagesQueued) return;
-    messagesQueued = true;
-    requestAnimationFrame(() => {
-      messagesQueued = false;
-      setMessages(latestMessages);
-    });
-  }, []);
+/** The identity of a top-level row: a fold is keyed by its own key, a standalone node by its message node. */
+const entryKey = (entry: TimelineEntry) => entry.kind === "fold" ? entry.key : `node:${entry.key}`;
 
-  // The previous projection is passed back in so unchanged rows keep their payload object: a streamed
-  // delta then only invalidates the row it touched instead of every memo in the transcript.
+/** How long a restore waits for the remembered row before it gives up and lands at the newest content. */
+const RESTORE_LOAD_MS = 1500;
+/** The poll the miss check uses while the host's anchor request is still in flight. */
+const RESTORE_SEEK_POLL_MS = 250;
+
+export function AnswerPage(props: AnswerPageProps) {
+  // The transcript is the projection of the messages the host passes in, computed during render. It is deliberately
+  // not mirrored into state: an effect that copied `messages` only ever sees the array it captured at mount, so every
+  // streamed delta afterwards would be dropped. The projection reuses the previous payload objects, so a delta that
+  // touches one row leaves every other row's payload identical.
   const previousSnapshot = useRef<Snapshot | undefined>(undefined);
   const snapshot = useMemo(() => {
-    const next = projectTimeline(messages, previousSnapshot.current, props.pendingInputIDs?.());
+    const next = projectTimeline(props.messages, previousSnapshot.current, props.pendingInputIDs);
     previousSnapshot.current = next;
     return next;
-  }, [messages, props.pendingInputIDs]);
+  }, [props.messages, props.pendingInputIDs]);
 
   // The footer reports facts the projection leaves out: the model and agent that produced a reply, and when it
   // finished. Keep them keyed by message so each row reads only its own.
   const assistantByID = useMemo(() => {
     const index = new Map<string, SessionMessageAssistant>();
-    for (const message of messages) if (message.type === "assistant") index.set(message.id, message);
+    for (const message of props.messages) if (message.type === "assistant") index.set(message.id, message);
     return index;
-  }, [messages]);
+  }, [props.messages]);
 
   // Only a settled turn's closing reply carries the footer: while the model still works, its text is progress, not an
   // answer with a model to name.
@@ -513,124 +507,101 @@ export function AnswerPage(props: AnswerPageProps) {
     for (const turn of snapshot.turns.values()) if (turn.status !== "open" && turn.answer) index.set(turn.turn, turn.answer);
     return index;
   }, [snapshot]);
-  const replyMeta = useMemo(
-    () => ({
-      assistant: (messageID: string) => assistantByID.get(messageID),
-      closingReply: (turn: number) => closingReplyKey.get(turn),
-    }),
-    [assistantByID, closingReplyKey],
-  );
+  const replyMeta = useMemo(() => ({
+    assistant: (messageID: string) => assistantByID.get(messageID),
+    closingReply: (turn: number) => closingReplyKey.get(turn)
+  }), [assistantByID, closingReplyKey]);
+
   // Disclosure state of the transcript's own rows. It lives here rather than in the rows: a streamed projection
   // rebuilds them, and their local state would come back closed.
   const [folded, setFolded] = useState<Record<string, boolean | undefined>>({});
   const [openGroups, setOpenGroups] = useState<Record<string, boolean | undefined>>({});
   const [openRows, setOpenRows] = useState<Record<string, boolean | undefined>>({});
-  const [now, setNow] = useState(Date.now());
   // A mode change resets the transcript layout, including the groups the reader opened.
   useEffect(() => {
     setOpenGroups({});
   }, [props.view]);
-  const entryKey = (entry: TimelineEntry) => entry.kind === "fold" ? entry.key : `node:${entry.key}`;
-  const entries = useMemo(() => snapshot.entries, [snapshot]);
+
+  const entries = snapshot.entries;
   const keys = useMemo(() => entries.map(entryKey), [entries]);
   const index = useMemo(() => new Map(entries.map(entry => [entryKey(entry), entry] as const)), [entries]);
-  const running = useMemo(() => [...snapshot.turns.values()].findLast(turn => turn.status === "open"), [snapshot]);
-  const rowIndex = useMemo(() => new Map(keys.map((key, position) => [key, position] as const)), [keys]);
-
-  // Gaps depend on the entry kinds, not on their text, so a streamed delta keeps the previous array and every
-  // row keeps its `padding-top` without re-running.
-  const previousRowGaps = useRef<number[] | undefined>(undefined);
-  const rowGaps = useMemo(() => {
-    const next = entries.map((_, position) => flowGapPx(snapshot, entries, position));
-    const previous = previousRowGaps.current;
-    const reused = previous && previous.length === next.length && previous.every((gap, index) => gap === next[index]) ? previous : next;
-    previousRowGaps.current = reused;
-    return reused;
-  }, [entries, snapshot]);
-
-  // Every loaded row renders its content. A row that scrolled in therefore never swapped a guessed height for its real
-  // one, so the transcript holds its final height from the first frame and switching sessions cannot shift it.
-
-  const lastTurn = () => Math.max(...[...snapshot.turns.keys()]);
 
   // Turns are numbered by their position in the loaded window, so paging an older page in shifts every existing
-  // number. The disclosure state has to be keyed by the row's own key, which survives that shift.
-  // The stretch a run is still working in is its turn's last fold: only that one carries the live status and the
-  // elapsed time. Earlier stretches were cut off by a steered prompt, so their work is already done.
+  // number. The disclosure state is keyed by the row's own key, which survives that shift.
   const foldKeys = useMemo(() => {
     const map = new Map<number, string>();
     for (const entry of entries) if (entry.kind === "fold") map.set(entry.turn, entry.key);
     return map;
   }, [entries]);
 
-  // A steered turn holds one fold per stretch of work, so which stretch a row belongs to, and what has to open to
-  // reveal it, comes from the stretches themselves rather than from the turn.
+  // A steered turn holds one fold per stretch of work, so which stretch a row belongs to comes from the stretches.
   const foldOfChild = useMemo(() => {
     const map = new Map<string, string>();
     for (const entry of entries) if (entry.kind === "fold") for (const child of entry.children) map.set(child.key, entry.key);
     return map;
   }, [entries]);
-  const isFolded = (key: string | undefined) => {
-    const entry = key ? index.get(key) : undefined;
-    if (!entry || entry.kind !== "fold" || !key) return false;
-    const value = snapshot.turns.get(entry.turn);
+  const lastTurn = useMemo(() => {
+    let value = 0;
+    for (const turn of snapshot.turns.keys()) if (turn > value) value = turn;
+    return value;
+  }, [snapshot]);
+
+  // Gaps depend on the entry kinds, not on their text, so a streamed delta keeps the previous array and every row
+  // keeps its `padding-top` without re-running.
+  const previousRowGaps = useRef<number[] | undefined>(undefined);
+  const rowGaps = useMemo(() => {
+    const next = entries.map((_, position) => flowGapPx(snapshot, entries, position));
+    const previous = previousRowGaps.current;
+    const reused = previous && previous.length === next.length && previous.every((gap, at) => gap === next[at]) ? previous : next;
+    previousRowGaps.current = reused;
+    return reused;
+  }, [entries, snapshot]);
+
+  const running = useMemo(() => [...snapshot.turns.values()].findLast(turn => turn.status === "open"), [snapshot]);
+
+  // Whether a fold's rows are hidden. Read during render for the row's own `open` prop, so a toggle re-renders the
+  // transcript and nothing else.
+  const foldStatus = (turn: number, key: string) => {
+    const value = snapshot.turns.get(turn);
     if (!value || value.status !== "closed" || props.view === "verbose") return false;
     const explicit = folded[key];
     if (explicit !== undefined) return explicit;
-    if ((props.collapseTiming ?? "completion") === "next-input" && entry.turn === lastTurn()) return false;
+    if ((props.collapseTiming ?? "completion") === "next-input" && turn === lastTurn) return false;
     return true;
   };
-
-  // This page never holds a scroll position. `AnswerTimeline` owns that: its follow state decides when the newest
-  // content is kept in view, and the browser's own anchoring keeps a reader's row while content above it changes
-  // height. What this page contributes is the reader's place, so the next activation can put them back there.
-  const reportPosition = () => {
-    const root = props.viewport?.();
-    const measured = root ? measureTopRow(root) : undefined;
-    if (measured) props.onPositionChange?.({
-      key: measured.key,
-      offset: measured.offset
-    });
+  const isFolded = (key: string | undefined) => {
+    if (!key) return false;
+    const entry = index.get(key);
+    if (!entry || entry.kind !== "fold") return false;
+    return foldStatus(entry.turn, key);
   };
+
+  // The only state the timer drives: a running turn shows its elapsed time, and the page stops re-rendering once no
+  // turn is open. Streamed text arrives through `messages`, never through this clock.
+  const [now, setNow] = useState(() => Date.now());
+  const runningOpen = running !== undefined;
+  useEffect(() => {
+    if (!runningOpen) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [runningOpen]);
+
+  // --- Reading position ------------------------------------------------------------------------------------------
+  // A cached view outlives its DOM node: a session switch takes the element out of the document, which zeroes its
+  // scroll offset, and it comes back on the next activation. Every activation therefore starts a fresh attempt
+  // instead of trusting anything read at first mount.
+  const restoreState = useRef<RestoreState>(createRestoreState());
+  const restoreTarget = useRef<{ key: string; offset: number } | undefined>(undefined);
+  const missTimer = useRef<number | undefined>(undefined);
+
+  const clearMiss = useCallback(() => {
+    if (missTimer.current !== undefined) window.clearTimeout(missTimer.current);
+    missTimer.current = undefined;
+  }, []);
   const findRow = (root: HTMLElement, key: string) => [...root.querySelectorAll<HTMLElement>("[data-answer-key]")].find(node => node.dataset.answerKey === key);
-
-  // A settle folds everything the turn did: no row in view and no step the reader opened keeps it open past the answer
-  // they were waiting for. The next input still opens the newest turn when the reader chose "on next message".
-
-  // A restore attempt belongs to one activation: it waits for the DOM insert, then places the remembered row once.
-  let pendingRestore: {
-    key: string;
-    offset: number;
-  } | undefined;
-  const [restoreState, setRestoreState] = useState<RestoreState>(createRestoreState());
-  // How long a restore waits for the remembered row to appear before it gives up and lands at the end. A row already
-  // in the DOM never comes here: it lands at once, clamped or not, and the host holds its screen position through
-  // every later height change. The watchdog only bounds a hung anchor fetch or a row that never arrived.
-  const RESTORE_LOAD_MS = 1500;
-  // The poll the miss check uses while the host's anchor request is still in flight.
-  const RESTORE_SEEK_POLL_MS = 250;
-  let missTimer: ReturnType<typeof setTimeout> | undefined;
-  const cancelMiss = () => {
-    if (missTimer !== undefined) clearTimeout(missTimer);
-    missTimer = undefined;
-  };
-  const dispatchRestore = (event: RestoreEvent) => {
-    const current = restoreState;
-    const next = transitionRestore(current, event);
-    if (next !== current) setRestoreState(next);
-
-    // A miss is final for this activation: the host lands on the newest content and holds the remembered row.
-    if (next === "missed") props.onRestoreMiss?.();
-  };
-
-  // Where the remembered row's box puts the top edge, clamped into the range the loaded height can scroll. A clamp
-  // is accepted only when it is final: a box that cannot scroll at all (an attaching view, a spacer still to come)
-  // has not been measured yet, and placing from it would park the reader above content that is about to arrive.
-  // Once the box scrolls, the closest position is the real landing and the host's anchor correction holds it.
-  const placement = (root: HTMLDivElement, target: {
-    key: string;
-    offset: number;
-  }) => {
+  // Where the remembered row's box puts the top edge, clamped into the range the loaded height can scroll. A box that
+  // cannot scroll at all has not been measured yet, and placing from it would park the reader above arriving content.
+  const placement = (root: HTMLDivElement, target: { key: string; offset: number }) => {
     const row = findRow(root, target.key);
     if (!row) return undefined;
     const wanted = root.scrollTop + row.getBoundingClientRect().top - root.getBoundingClientRect().top + target.offset;
@@ -639,277 +610,235 @@ export function AnswerPage(props: AnswerPageProps) {
     return Math.min(Math.max(wanted, 0), max);
   };
 
-  // One write per activation, the moment the remembered row is in the DOM. Whether the loaded height can reach the
-  // remembered offset is not the page's question: the row is placed at its closest position and the host's anchor
-  // correction holds that screen position while anything above it keeps settling. Waiting for quiet height is what
-  // made a short transcript idle on the watchdog and a folding one on the settle window.
-  const attemptRestore = () => {
-    const root = props.viewport?.();
-
-    // A cached view reinserted for activation is not attached while the first attempt runs, and detached rows
-    // measure zero: any placement decided from that geometry is a lie. The observer frame that attaches the view
-    // bumps the tick and retries; the host deadline bounds the wait and still reveals.
-    if (!root || !root.isConnected || root.scrollHeight === 0) return;
-    if (keys.length === 0) return;
-    if (restoreState !== "idle") return;
-
-    // The host settled this activation's landing without a row placement; writing now would jump a revealed view.
-    if (props.restoreSettled?.()) return;
-    const target = pendingRestore;
-    if (!target) {
-      dispatchRestore({
-        type: "activate"
-      });
-
-      // No remembered row: the view opens at the newest content, and the timeline's own landing keeps the end in view.
-      // This page writes no position here.
-
-      return;
-    }
-
-    // Gate ownership: until the host raises its gate this activation's landing has no cover, so writing the row's
-    // offset here would be a visible jump the placement then moves again. The pending effect retries on gate-up.
-    if (props.restorePending && !props.restorePending()) return;
-    const placed = placement(root, target);
-
-    // The row is on an older page the host is fetching (or will page in by hand), or the box has not been laid out
-    // yet and any placement would be a guess: only here does the miss get a chance to decide, bounded by the watchdog
-    // and closed by `decideMiss` when the row is in view but nothing can scroll.
-    if (placed === undefined) {
-      // A row that is not in the document can only still arrive from a page the host is fetching; every loaded row
-      // renders its content, so with no fetch in flight the remembered anchor is gone for good (a re-fold rewrote
-      // its key, or the message was replaced). Deciding now skips the watchdog the landing would only repeat.
-      if (!findRow(root, target.key) && !props.restoreSeeking?.()) {
-        decideMiss(target);
+  // The attempt is rebuilt every render so its closure always reads the current props and keys, and invocation goes
+  // through a ref: the effects that trigger it are registered once and must never run a closure from an earlier
+  // render. Nothing here is React state; every value the attempt decides on lives in a ref.
+  const runRestore = useRef<() => void>(() => {});
+  {
+    // The deadline only judges while nobody is fetching: the host's anchor request can still land the row, so the
+    // check defers by one poll until it clears. Reaching the end of a fetch without a row is the real miss.
+    const decideMiss = (target: { key: string; offset: number }) => {
+      if (restoreState.current !== "idle" || props.restoreSettled?.()) return;
+      if (props.restoreSeeking?.()) {
+        missTimer.current = window.setTimeout(() => {
+          missTimer.current = undefined;
+          decideMiss(target);
+        }, RESTORE_SEEK_POLL_MS);
         return;
       }
-      missTimer ??= setTimeout(() => {
-        missTimer = undefined;
-        decideMiss(target);
-      }, RESTORE_LOAD_MS);
-      return;
-    }
-    dispatchRestore({
-      type: "activate"
-    });
-    if (Math.abs(placed - root.scrollTop) > 1) root.scrollTop = placed;
+      const root = props.viewport?.();
+      if (root && findRow(root, target.key)) {
+        // The row is here but its box still cannot scroll: a transcript that fits its window holds every row in view,
+        // so the closest position to the reader's memory is what the screen already shows.
+        if (placement(root, target) !== undefined) {
+          attemptRestore();
+          return;
+        }
+        restoreState.current = transitionRestore(restoreState.current, { type: "activate" });
+        props.onPositionChange?.(target);
+        props.onRestorePlaced?.(target);
+        return;
+      }
+      // A miss is final for this activation: the host lands on the newest content.
+      restoreState.current = transitionRestore(restoreState.current, { type: "miss" });
+      props.onRestoreMiss?.();
+    };
 
-    // Record the row the reader was put back on, so the next activation restores the same place.
-    props.onPositionChange?.(target);
-    props.onRestorePlaced?.(target);
-  };
-
-  // The deadline only judges while nobody is fetching: the host's anchor request can still land the row, so the
-  // check defers by one poll until it clears. Reaching the end of a fetch without a row is the real miss.
-  function decideMiss(target: {
-    key: string;
-    offset: number;
-  }) {
-    if (restoreState !== "idle" || props.restoreSettled?.()) return;
-    if (props.restoreSeeking?.()) {
-      missTimer = setTimeout(() => {
-        missTimer = undefined;
-        decideMiss(target);
-      }, RESTORE_SEEK_POLL_MS);
-      return;
-    }
-    const current = props.viewport?.();
-    if (current && findRow(current, target.key)) {
-      // The row is here but its box still cannot scroll: a transcript that fits its window holds every row in view,
-      // so the closest position to the reader's memory is what the screen already shows. Land on it without a write
-      // (the re-check through `attemptRestore` still prefers a real placement if one became possible).
-      if (placement(current, target) !== undefined) return attemptRestore();
-      dispatchRestore({
-        type: "activate"
-      });
+    // One write per activation, the moment the remembered row is in the DOM. Whether the loaded height can reach the
+    // remembered offset is not this page's question: the row is placed at its closest position and the host's anchor
+    // correction holds that screen position while anything above it keeps settling.
+    function attemptRestore() {
+      const root = props.viewport?.();
+      // A cached view reinserted for activation is not attached while the first attempt runs, and detached rows
+      // measure zero: any placement decided from that geometry is a lie. The host bumps the tick and retries.
+      if (!root || !root.isConnected || root.scrollHeight === 0) return;
+      if (keys.length === 0) return;
+      if (restoreState.current !== "idle") return;
+      // The host settled this activation's landing without a row placement; writing now would jump a revealed view.
+      if (props.restoreSettled?.()) return;
+      const target = restoreTarget.current;
+      if (!target) {
+        // No remembered row: the view opens at the newest content, and the timeline's own landing keeps the end in view.
+        restoreState.current = transitionRestore(restoreState.current, { type: "activate" });
+        return;
+      }
+      // Gate ownership: until the host raises its gate this activation's landing has no cover, so writing the row's
+      // offset here would be a visible jump the placement then moves again. The gate effect retries on gate-up.
+      if (props.restorePending?.()) return;
+      const placed = placement(root, target);
+      if (placed === undefined) {
+        // A row that is not in the document can only still arrive from a page the host is fetching; every loaded row
+        // renders its content, so with no fetch in flight the remembered anchor is gone for good.
+        if (!findRow(root, target.key) && !props.restoreSeeking?.()) {
+          decideMiss(target);
+          return;
+        }
+        if (missTimer.current === undefined) {
+          missTimer.current = window.setTimeout(() => {
+            missTimer.current = undefined;
+            decideMiss(target);
+          }, RESTORE_LOAD_MS);
+        }
+        return;
+      }
+      clearMiss();
+      restoreState.current = transitionRestore(restoreState.current, { type: "activate" });
+      if (Math.abs(placed - root.scrollTop) > 1) root.scrollTop = placed;
+      // Record the row the reader was put back on, so the next activation restores the same place.
       props.onPositionChange?.(target);
       props.onRestorePlaced?.(target);
-      return;
     }
-    dispatchRestore({
-      type: "miss"
-    });
+
+    runRestore.current = attemptRestore;
   }
+  const attemptRestore = useCallback(() => runRestore.current(), []);
 
-  // The host bumps the tick on every content resize while its gate hides the transcript: a remembered row that only
-  // just made it into the DOM lands on this activation instead of idling on the watchdog. A placed row needs no
-  // re-judgement; the host corrects its screen position, and the attempt is over.
+  // A new activation invalidates the previous attempt: its decision and its remembered row.
+  const active = props.active?.() !== false;
   useEffect(() => {
-    const tick = props.restoreTick?.() ?? 0;
-    if (tick === 0) return;
-    if (restoreState !== "idle" || !pendingRestore || props.restoreSettled?.()) return;
-    attemptRestore;
-  }, [props.restoreTick?.() ?? 0]);
-  useEffect(() => {
-    const isActive = props.active?.() !== false;
-    if (!isActive) return;
-
-    // A new activation invalidates the previous attempt: its decision and its remembered row.
-    cancelMiss();
-    dispatchRestore({
-      type: "reset"
-    });
-    pendingRestore = props.restore?.();
-    // Run after the DOM insert this activation triggers but before the browser paints and dispatches the scroll
-    // event the reinsertion causes. That event reports the clamped offset as "arrived at the end", which would
-    // otherwise pull a restored middle row back to the bottom.
+    if (!active) return;
+    clearMiss();
+    restoreState.current = createRestoreState();
+    restoreTarget.current = props.restore?.();
+    // Run after the DOM insert this activation triggers but before the browser paints and dispatches the scroll event
+    // the reinsertion causes. That event reports the clamped offset as "arrived at the end", which would otherwise
+    // pull a restored middle row back to the bottom.
     queueMicrotask(attemptRestore);
-  }, [props.active?.() !== false]);
+  }, [active, attemptRestore, clearMiss]);
+
+  // A page-in adds keys; the remembered row may be among them, so give the restore another chance once rows exist.
+  useEffect(() => {
+    attemptRestore();
+  }, [keys.length, attemptRestore]);
+
+  // The host bumps the tick on content growth while its gate hides the transcript, and raising the gate is another
+  // reason to retry: the activation pass may have run before the gate existed and been skipped by its guard.
+  const restoreTick = props.restoreTick?.() ?? 0;
+  const restorePending = props.restorePending?.() === true;
+  useEffect(() => {
+    if (restoreTick === 0 && !restorePending) return;
+    attemptRestore();
+  }, [restoreTick, restorePending, attemptRestore]);
 
   // Only the reader's own movement is recorded here. Every write belongs to the timeline, so nothing in this page can
   // fight its landing or drag a reader who did not move.
+  const viewport = props.viewport?.();
+  const propsRef = useRef(props);
+  propsRef.current = props;
+  const reportPositionRef = useRef<() => void>(() => {});
+  reportPositionRef.current = () => {
+    const root = propsRef.current.viewport?.();
+    const measured = root ? measureTopRow(root) : undefined;
+    if (measured) propsRef.current.onPositionChange?.({ key: measured.key, offset: measured.offset });
+  };
   useEffect(() => {
-    const root = props.viewport?.();
-    if (!root) return;
+    if (!viewport) return;
     let frame: number | undefined;
-
-    // Detaching zeroes scrollTop, which is not the reader scrolling to the top.
     const onScroll = () => {
       if (frame !== undefined) return;
       frame = requestAnimationFrame(() => {
         frame = undefined;
-        if (!root.isConnected) return;
-
+        if (!viewport.isConnected) return;
         // A following view sits at the end, and that place is already remembered as the end. Measuring its top row on
         // every streamed frame would force a layout per frame for a position nothing reads.
-        if (props.following?.() === true) return;
-
+        if (propsRef.current.following?.() === true) return;
         // An activation that still waits for its remembered row has not decided where the reader belongs. The
         // reinsertion clamps the view to the top, and saving that would replace the position the restore needs.
-        if (pendingRestore && restoreState === "idle") return;
-        reportPosition();
+        if (restoreTarget.current && restoreState.current === "idle") return;
+        reportPositionRef.current();
       });
     };
-    root.addEventListener("scroll", onScroll, {
-      passive: true
-    });
+    viewport.addEventListener("scroll", onScroll, { passive: true });
     return () => {
-      root.removeEventListener("scroll", onScroll);
+      viewport.removeEventListener("scroll", onScroll);
       if (frame !== undefined) cancelAnimationFrame(frame);
+      clearMiss();
     };
-  }, [restoreState]);
+  }, [viewport, clearMiss]);
 
-  // A page-in adds keys; the remembered row may be among them, so give the restore another chance once rows exist.
-  useEffect(() => {
-    keys;
-    attemptRestore;
-  }, [keys]);
-
-  // The host raising its gate is another reason to retry: the activation pass may have run before the gate existed
-  // and been skipped by the ownership guard in `attemptRestore`.
-  useEffect(() => {
-    if (props.restorePending?.()) attemptRestore;
-  }, []);
-  useEffect(() => {
-    if (!running) return;
-    setNow(Date.now());
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, [running]);
-  const renderEntry = (key: string) => {
-    const position = () => rowIndex.get(key) ?? 0;
-    const entry = useMemo(() => index.get(key), [index]);
-    const node = useMemo(() => {
-      const value = entry;
-      return value?.kind === "node" ? snapshot.nodes.get(value.key) : undefined;
-    }, [entry, snapshot]);
-
-    // The answer row closes the turn, so the files this turn changed belong under it: one entry per file,
-    // summed across every step that touched it. A running turn still shows its steps, so the list waits for
-    // the answer that closes them.
-    const answerTurn = useMemo(() => {
-      const value = node;
-      if (!value || value.payload.kind !== "assistant") return undefined;
-      const owner = snapshot.turns.get(value.turn);
-      if (!owner || owner.status !== "closed") return undefined;
-      return owner.answer === value.key ? owner : undefined;
-    }, [node, snapshot]);
-    const visibleNode = useMemo(() => {
-      const value = node;
-      if (!value) return undefined;
-      if (value.payload.kind !== "assistant") return value;
-      const owner = snapshot.turns.get(value.turn);
-      const folded = owner !== undefined && isFolded(foldOfChild.get(value.key));
-
-      // The stretch lays its rows out in message order, so this standalone entry is needed only while a closed
-      // folded stretch hides them; otherwise the stretch renders the reply at its own position.
-      if (!folded || owner.status !== "closed") return undefined;
-      if ((props.foldedReplies ?? "final") !== "final" || value.key === owner.answer) return value;
-      return undefined;
-    }, [node, snapshot, foldOfChild]);
-    const turn = useMemo(() => {
-      const value = entry;
-      return value?.kind === "fold" ? snapshot.turns.get(value.turn) : undefined;
-    }, [entry, snapshot]);
-
-    // The stretch this fold lays out, and whether it is the one the run is still working in: a steered turn splits
-    // into several, and only the last still carries the turn's status and elapsed time.
-    const stretch = useMemo(() => {
-      const value = entry;
-      return value?.kind === "fold" ? value.children : [];
-    }, [entry]);
-    const closing = useMemo(() => {
-      const value = entry;
-      return value?.kind === "fold" && foldKeys.get(value.turn) === value.key;
-    }, [entry, foldKeys]);
-
-    // The gap is the row's own memos so a streamed row that grows re-runs only the row it belongs to. There is no
-    // placeholder height: the row's box is its content, so nothing on this page is an estimate.
-    const gap = useMemo(() => `${rowGaps[position()] ?? 0}px`, [rowGaps]);
-    const rowStyle = { paddingTop: gap };
-    return <div data-answer-key={key} className="select-text" style={rowStyle}>
-        {visibleNode && <NodeRow node={visibleNode} view={props.view ?? "standard"} live={snapshot.turns.get(visibleNode.turn)?.status === "open"} />}
-        {answerTurn && <TurnChanges snapshot={snapshot} turn={answerTurn} onOpenFile={props.onOpenFile} />}
-        {turn && <FoldRow turn={turn} stretch={stretch} closing={closing} open={!isFolded(key)} snapshot={snapshot} view={props.view ?? "standard"} foldedReplies={props.foldedReplies ?? "final"} now={now} groupOpen={key => openGroups[key] === true} toggleGroup={(key, next) => setOpenGroups(current => ({ ...current, [key]: next }))} onToggle={() => setFolded(current => ({ ...current, [key]: !isFolded(key) }))} />}
-      </div>;
-  };
-
-  // A search hit or a jump to a prompt names a message. The row is already in the document, so expand whatever hides it
-  // and scroll to it once the opening frame has laid out.
+  // A search hit or a jump to a prompt names a message. Expand whatever hides it, then scroll to it once the opening
+  // frame has laid out.
   const reveal = (id: string, partID?: string) => {
     const root = props.viewport?.();
     if (!root) return false;
     const node = [...snapshot.nodes.values()].find(value => partID ? value.partID === partID : value.messageID === id);
     if (!node) return false;
     const group = [...snapshot.groups].find(([, value]) => value.members.includes(node.key));
-
     // A top-level row is its own entry; a step lives in the fold that lays its stretch of the turn out, which a
     // steered turn splits into several.
     const entry = keys.find(key => key === `node:${node.key}`) ?? foldOfChild.get(group?.[0] ?? node.key) ?? foldKeys.get(node.turn);
     if (!entry) return false;
     setFolded(current => ({ ...current, [entry]: false }));
-    if (group) setOpenGroups(current => ({ ...current, [group[0]!]: true }));
+    if (group) setOpenGroups(current => ({ ...current, [group[0] ?? ""]: true }));
     setOpenRows(current => ({ ...current, [node.key]: true }));
     requestAnimationFrame(() => requestAnimationFrame(() => {
       const row = [...root.querySelectorAll<HTMLElement>("[data-timeline-part-id], [data-message-id]")].find(element => partID ? element.dataset.timelinePartId === partID : element.dataset.messageId === id);
-      row?.scrollIntoView?.({
-        block: "center"
-      });
+      row?.scrollIntoView?.({ block: "center" });
     }));
     return true;
   };
-  useEffect(() => props.setReveal?.(reveal), []);
+  // The host registers this reveal once, so it goes through a ref rather than capturing one render's projection.
+  const revealRef = useRef(reveal);
+  revealRef.current = reveal;
+  const registerReveal = useCallback((id: string, partID?: string) => revealRef.current(id, partID), []);
+  const setRevealRef = useRef(props.setReveal);
+  setRevealRef.current = props.setReveal;
   useEffect(() => {
-    return () => props.setReveal?.(undefined);
-  }, []);
+    setRevealRef.current?.(registerReveal);
+    return () => setRevealRef.current?.(undefined);
+  }, [registerReveal]);
+
+  const messageActions = useMemo(() => ({ sessionID: props.sessionID, actions: props.actions }), [props.sessionID, props.actions]);
+  // The context value follows the disclosure record, so a toggle re-renders the rows rather than every streamed frame.
+  const rowDisclosure = useMemo(() => ({
+    open: (key: string) => openRows[key],
+    toggle: (key: string, next: boolean) => setOpenRows(current => ({ ...current, [key]: next }))
+  }), [openRows]);
+
   return <ReplyMetaContext.Provider value={replyMeta}>
-      <MessageActionsContext.Provider value={{
-      sessionID: props.sessionID,
-      actions: props.actions
-    }}>
-        <RowDisclosureContext.Provider value={{
-        open: key => openRows[key],
-        toggle: (key, next) => setOpenRows(current => ({ ...current, [key]: next }))
-      }}>
+      <MessageActionsContext.Provider value={messageActions}>
+        <RowDisclosureContext.Provider value={rowDisclosure}>
           <div className={`answer-scope flex flex-col ${props.class ?? ""}`} data-component="answer-page">
             <div className="mx-auto flex w-full max-w-[var(--container-session,840px)] flex-col px-4 pt-4 pb-10">
-              {keys.map(key => renderEntry(key))}
+              {keys.map((key, position) => {
+          const entry = index.get(key);
+          if (!entry) return null;
+          const gap = rowGaps[position] ?? 0;
+
+          // A standalone node row. Its answer closes the turn, so the files the turn changed belong under it.
+          if (entry.kind === "node") {
+            const node = snapshot.nodes.get(entry.key);
+            if (!node) return null;
+            const owner = snapshot.turns.get(node.turn);
+            const answerTurn = node.payload.kind === "assistant" && owner !== undefined && owner.status === "closed" && owner.answer === entry.key ? owner : undefined;
+            // The stretch lays its rows out in message order, so this standalone entry is needed only while a closed
+            // folded stretch hides them; otherwise the stretch renders the reply at its own position.
+            let visibleNode: TimelineNode | undefined = node;
+            if (node.payload.kind === "assistant") {
+              const collapse = owner !== undefined && owner.status === "closed" && isFolded(foldOfChild.get(node.key));
+              visibleNode = collapse && ((props.foldedReplies ?? "final") !== "final" || node.key === owner.answer) ? node : undefined;
+            }
+            return <div key={key} data-answer-key={key} className="select-text" style={{ paddingTop: `${gap}px` }}>
+                    {visibleNode && <NodeRow node={visibleNode} view={props.view ?? "standard"} live={snapshot.turns.get(visibleNode.turn)?.status === "open"} />}
+                    {answerTurn && <TurnChanges snapshot={snapshot} turn={answerTurn} onOpenFile={props.onOpenFile} />}
+                  </div>;
+          }
+
+          // A fold lays out one stretch of a turn's process, and only the stretch the run still works in speaks for
+          // the turn.
+          const turn = snapshot.turns.get(entry.turn);
+          if (!turn) return null;
+          return <div key={key} data-answer-key={key} className="select-text" style={{ paddingTop: `${gap}px` }}>
+                  <FoldRow turn={turn} stretch={entry.children} closing={foldKeys.get(entry.turn) === key} open={!isFolded(key)} snapshot={snapshot} view={props.view ?? "standard"} foldedReplies={props.foldedReplies ?? "final"} now={now} groupOpen={groupKey => openGroups[groupKey] === true} toggleGroup={(groupKey, next) => setOpenGroups(current => ({ ...current, [groupKey]: next }))} onToggle={() => setFolded(current => ({ ...current, [key]: !isFolded(key) }))} />
+                </div>;
+        })}
             </div>
           </div>
         </RowDisclosureContext.Provider>
       </MessageActionsContext.Provider>
     </ReplyMetaContext.Provider>;
 }
+
 function RunningStatus(props: {
   elapsedMs?: number;
 }) {
@@ -1107,9 +1036,11 @@ function GroupSeat(props: {
     return live() ? liveTitle(i18n, props.group) : processTitle(i18n, props.group);
   };
   const bodyID = useId();
-  let body: HTMLDivElement | undefined;
-  let scrolled: HTMLDivElement | undefined;
-  let observer: ResizeObserver | undefined;
+  // The body and its observer live in refs, and the callback ref below keeps one identity. A callback ref declared
+  // inline is detached and re-attached on every render, which re-arms the observer on each pass; its callback then
+  // writes state, so an inline ref alone is enough to make the page re-render itself without end.
+  const body = useRef<HTMLDivElement | undefined>(undefined);
+  const observer = useRef<ResizeObserver | undefined>(undefined);
   const [edges, setEdges] = useState({
     up: false,
     down: false
@@ -1126,76 +1057,86 @@ function GroupSeat(props: {
   // Follow intent, not an animation: a running group stays at its newest row while content grows, and the reader
   // takes it over simply by scrolling away from the bottom. A settled group never moves on its own.
   const [following, setFollowing] = useState(!props.group.closed);
+  // Every callback the observer runs reads the current props through this ref: the observer is armed once per
+  // attachment, so a closure from the render that armed it would keep reporting the state at mount.
+  const latest = useRef({ props, capped: capped(), following });
+  latest.current = { props, capped: capped(), following };
+
   const stick = () => {
-    const element = body;
-    if (!element || !following) return;
+    const element = body.current;
+    if (!element || !latest.current.following) return;
     element.scrollTop = element.scrollHeight;
   };
   const reportEdges = () => {
-    const element = body;
+    const element = body.current;
     if (!element) return;
     const floor = Math.max(0, element.scrollHeight - element.clientHeight);
     const next = {
       up: element.scrollTop > 1,
       down: element.scrollTop < floor - 1
     };
-    setOverflowing(floor > 0);
+    setOverflowing(previous => previous === (floor > 0) ? previous : floor > 0);
     setEdges(previous => previous.up === next.up && previous.down === next.down ? previous : next);
-    if (props.group.closed && capped()) groupScrollTops.set(props.group.key, element.scrollTop);
+    if (latest.current.props.group.closed && latest.current.capped) groupScrollTops.set(latest.current.props.group.key, element.scrollTop);
   };
 
   // Intent follows the position: the same rule reads a programmatic stick and the reader's own scrolling, so no
   // source flag can be left stale by a wheel event that moved nothing.
   const onScroll = () => {
-    const element = body;
+    const element = body.current;
     if (!element) return;
     const floor = Math.max(0, element.scrollHeight - element.clientHeight);
     setFollowing(element.scrollTop >= floor - 1);
     reportEdges();
   };
   const bind = (element: HTMLDivElement) => {
-    if (scrolled === element && observer) return;
-    observer?.disconnect();
-    scrolled = element;
+    observer.current?.disconnect();
     if (typeof ResizeObserver === "undefined") return;
-    observer = new ResizeObserver(() => {
+    const next = new ResizeObserver(() => {
       // Writing the scroll position and the edge state straight from the callback re-lays-out the box that was
       // just measured and re-arms the observer (`ResizeObserver loop completed`). Defer a frame so the callback
       // only reads, and skip it if the body was rebound meanwhile.
       requestAnimationFrame(() => {
-        if (body !== element) return;
+        if (body.current !== element) return;
         // Settle at the bottom before reporting, so the edge fades describe the position the reader ends up at.
         stick();
         reportEdges();
       });
     });
-    observer.observe(element);
+    observer.current = next;
+    next.observe(element);
     // The body is the scrollport; growth happens in the uncapped content box inside it.
-
-    if (element.firstElementChild) observer.observe(element.firstElementChild);
+    if (element.firstElementChild) next.observe(element.firstElementChild);
     reportEdges();
   };
-  const attach = (element: HTMLDivElement) => {
-    body = element;
+  const attach = useCallback((element: HTMLDivElement | null) => {
+    // A detach must not clear the ref: React calls this with null before the next attach, and writing state from a
+    // detach is what turns a re-render into a loop. The identity is empty-dependency, so a re-render never re-arms
+    // the observer; the values it reads come from the ref below.
+    if (!element) return;
+    body.current = element;
     // Read the stored offset before binding: the first measurement would otherwise report 0 and overwrite it.
-    const saved = groupScrollTops.get(props.group.key);
+    const saved = groupScrollTops.get(latest.current.props.group.key);
     bind(element);
 
     // A running group opens at its newest row (the observer sticks it once laid out); a settled one resumes where
     // the reader left it, since its content no longer changes.
-    if (!props.group.closed || saved === undefined) return;
+    if (!latest.current.props.group.closed || saved === undefined) return;
     requestAnimationFrame(() => {
-      if (body !== element || !capped()) return;
+      if (body.current !== element || !latest.current.capped) return;
       element.scrollTop = Math.min(saved, Math.max(0, element.scrollHeight - element.clientHeight));
       reportEdges();
     });
-  };
-  useEffect(() => {
-    // The body is already mounted when the cap first applies; rebind so the observer follows the current element.
-    if (body?.isConnected) bind(body);
   }, []);
+  // The cap can apply after the body mounted, and closing the group changes which offset is remembered: rebind so the
+  // observer follows the current element under the current rule.
+  const cappedNow = capped();
   useEffect(() => {
-    return () => observer?.disconnect();
+    const element = body.current;
+    if (element?.isConnected) bind(element);
+  }, [cappedNow]);
+  useEffect(() => {
+    return () => observer.current?.disconnect();
   }, []);
   return <section data-slot="answer-group" data-state={props.open ? "open" : "closed"} data-process-activity={activity()} className="flex flex-col">
       <button type="button" data-process-activity={activity()} aria-expanded={props.open} aria-controls={bodyID} hidden={props.flat} className="group/heading flex min-w-0 w-full items-center gap-[6px] text-start text-[length:var(--content-font-size,14px)] leading-[24px] hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-v2-border-border-focus" style={{
@@ -1586,17 +1527,17 @@ function RetryRow(props: {
 }) {
   const i18n = useI18n();
   const [copied, setCopied] = useState(false);
-  let copyTimer: number | undefined;
+  const copyTimer = useRef<number | undefined>(undefined);
   useEffect(() => {
     return () => {
-      if (copyTimer !== undefined) window.clearTimeout(copyTimer);
+      if (copyTimer.current !== undefined) window.clearTimeout(copyTimer.current);
     };
   }, []);
   const copy = async () => {
     if (!(await writeClipboard(props.text))) return;
     setCopied(true);
-    if (copyTimer !== undefined) window.clearTimeout(copyTimer);
-    copyTimer = window.setTimeout(() => setCopied(false), 1200);
+    if (copyTimer.current !== undefined) window.clearTimeout(copyTimer.current);
+    copyTimer.current = window.setTimeout(() => setCopied(false), 1200);
   };
   return <div role="status" data-slot="answer-retry" className="flex min-w-0 items-center gap-[6px] text-[length:var(--content-font-size,14px)] leading-[calc(var(--content-font-size,14px)+6px)]" style={{
     color: "var(--answer-ink-secondary)"
@@ -1914,57 +1855,66 @@ function ReasoningRow(props: {
   // An expanded thought caps at ten lines and scrolls in place, so a long one cannot stretch the turn. A finished
   // thought opens at its first line; while it streams the box keeps its newest paragraph in view and yields as soon
   // as the reader scrolls away from the bottom, the same intent rule a step panel uses.
-  let reasoningBody: HTMLDivElement | undefined;
-  let reasoningObserver: ResizeObserver | undefined;
+  // The body and its observer live in refs and the callback ref keeps one identity. An inline callback ref is
+  // detached and re-attached on every render, so the observer re-armed on every pass and its callback writes state:
+  // that alone re-renders the row forever.
+  const reasoningBody = useRef<HTMLDivElement | undefined>(undefined);
+  const reasoningObserver = useRef<ResizeObserver | undefined>(undefined);
   const [reasoningFollowing, setReasoningFollowing] = useState(streaming());
   const [reasoningEdges, setReasoningEdges] = useState({
     up: false,
     down: false
   });
   const reportReasoningEdges = () => {
-    const element = reasoningBody;
+    const element = reasoningBody.current;
     if (!element) return;
     const floor = Math.max(0, element.scrollHeight - element.clientHeight);
-    setReasoningEdges({
+    const next = {
       up: element.scrollTop > 1,
       down: element.scrollTop < floor - 1
-    });
+    };
+    // Writing a fresh object on every measurement re-renders on a value that did not move.
+    setReasoningEdges(previous => previous.up === next.up && previous.down === next.down ? previous : next);
   };
   const stickReasoning = () => {
-    const element = reasoningBody;
+    const element = reasoningBody.current;
     if (!element || !reasoningFollowing) return;
     element.scrollTop = element.scrollHeight;
   };
-  const bindReasoning = (element: HTMLDivElement) => {
-    reasoningBody = element;
-    reasoningObserver?.disconnect();
+  const attachReasoning = useCallback((element: HTMLDivElement | null) => {
+    // A detach must not clear the ref: React calls this with null before the next attach, and writing state from a
+    // detach is what turns a re-render into a loop.
+    if (!element) return;
+    reasoningBody.current = element;
+    reasoningObserver.current?.disconnect();
     if (typeof ResizeObserver === "undefined") return;
-    reasoningObserver = new ResizeObserver(() => {
+    const observer = new ResizeObserver(() => {
       // Same reasoning as the step body: defer so the callback does not re-lay-out what it just measured.
       requestAnimationFrame(() => {
-        if (reasoningBody !== element) return;
+        if (reasoningBody.current !== element) return;
         stickReasoning();
         reportReasoningEdges();
       });
     });
-    reasoningObserver.observe(element);
-    if (element.firstElementChild) reasoningObserver.observe(element.firstElementChild);
+    reasoningObserver.current = observer;
+    observer.observe(element);
+    if (element.firstElementChild) observer.observe(element.firstElementChild);
     reportReasoningEdges();
-  };
+  }, [reasoningFollowing]);
   const onReasoningScroll = () => {
-    const element = reasoningBody;
+    const element = reasoningBody.current;
     if (!element) return;
     const floor = Math.max(0, element.scrollHeight - element.clientHeight);
     setReasoningFollowing(element.scrollTop >= floor - 1);
     reportReasoningEdges();
   };
   useEffect(() => {
-    return () => reasoningObserver?.disconnect();
+    return () => reasoningObserver.current?.disconnect();
   }, []);
   return <DisclosureRow title={i18n.t("ui.answer.thinking")} summary={expanded ? undefined : preview()} state={streaming() ? "running" : "ok"} expanded={expanded} leading={streaming() ? <span data-slot="answer-reasoning-spinner" className="grid size-[18px] shrink-0 place-items-center overflow-hidden [&_svg]:size-[18px] [&_svg]:translate-y-[0.5px]">
             <Spinner width={18} height={18} className="size-[18px]" />
           </span> : <FlowIcon name="answer-thinking" />} onToggle={() => props.onToggleRow?.(!expanded)}>
-      <div data-slot="answer-reasoning-body" data-can-scroll-up={reasoningEdges.up ? "" : undefined} data-can-scroll-down={reasoningEdges.down ? "" : undefined} ref={bindReasoning} onScroll={onReasoningScroll}>
+      <div data-slot="answer-reasoning-body" data-can-scroll-up={reasoningEdges.up ? "" : undefined} data-can-scroll-down={reasoningEdges.down ? "" : undefined} ref={attachReasoning} onScroll={onReasoningScroll}>
         <Markdown text={props.text} cacheKey={props.text.length.toString()} streaming={streaming()} deferUntilReady className="answer-markdown ps-[30px] py-1 [overflow-wrap:anywhere]" />
       </div>
     </DisclosureRow>;
@@ -2015,7 +1965,7 @@ function ToolRow(props: {
   // Kept outside the component so a streamed rebuild does not close the row the reader opened.
   const expanded = props.rowOpen ?? false;
   const [copied, setCopied] = useState(false);
-  let copyTimer: number | undefined;
+  const copyTimer = useRef<number | undefined>(undefined);
 
   // The tool declares its own mark; parts recorded before that field resolve by name, and only an unknown one falls back.
   const icon = (): IconName => {
@@ -2035,14 +1985,14 @@ function ToolRow(props: {
   };
   useEffect(() => {
     return () => {
-      if (copyTimer !== undefined) window.clearTimeout(copyTimer);
+      if (copyTimer.current !== undefined) window.clearTimeout(copyTimer.current);
     };
   }, []);
   const copy = async (text: string) => {
     if (!(await writeClipboard(text))) return;
     setCopied(true);
-    if (copyTimer !== undefined) window.clearTimeout(copyTimer);
-    copyTimer = window.setTimeout(() => setCopied(false), 1200);
+    if (copyTimer.current !== undefined) window.clearTimeout(copyTimer.current);
+    copyTimer.current = window.setTimeout(() => setCopied(false), 1200);
   };
   const input = () => {
     const value = toolInput(props.tool);

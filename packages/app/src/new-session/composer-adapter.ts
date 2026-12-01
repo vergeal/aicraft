@@ -30,16 +30,19 @@ import { createNewSessionStartState, transitionNewSessionStart, viewNewSessionSt
 export function createNewSessionStartStore() {
   const store = createStore<NewSessionStartState>(createNewSessionStartState());
   const runners = new Map<number, (effect: NewSessionStartEffect) => Promise<void>>();
+
   const run = (result: NewSessionStartTransition) => {
     result.effects.forEach(effect => void runners.get(effect.attempt)?.(effect));
 
     // Only one attempt is active at a time, and one that has settled runs no further effects.
     if (result.state.type !== "worktree" && result.state.type !== "mcp" && result.state.type !== "session") runners.clear();
   };
+
   const commit = (result: NewSessionStartTransition) => {
     store.setState(result.state, true);
     run(result);
   };
+
   return {
     store,
     // Read live so a handler always sees the current phase; the screen re-renders through its subscription.
@@ -60,15 +63,20 @@ export function createNewSessionStartStore() {
     }>, open: (attempt: number) => (effect: NewSessionStartEffect) => Promise<void>) {
       const current = store.getState();
       const result = transitionNewSessionStart(current, event);
+
       if (result.state === current || result.state.type === "disposed") return false;
       runners.set(result.state.attempt, open(result.state.attempt));
       commit(result);
+
       return true;
     }
   };
 }
+
 export type NewSessionStartStore = ReturnType<typeof createNewSessionStartStore>;
+
 type Started = Awaited<ReturnType<NewSessionComposerAdapter["start"]>>;
+
 export function createNewSessionComposerAdapter(props: {
   draftID: string;
   worktree: () => string;
@@ -86,12 +94,15 @@ export function createNewSessionComposerAdapter(props: {
   const tabs = useTabs();
   const location = useWorkspaceLocation();
   const language = useLanguage();
+
   const model = createComposerModelSelection({
     agent: () => local.agent.current()
   });
+
   const controls = createComposerControls({
     model
   });
+
   const adapter: NewSessionComposerAdapter = {
     kind: "new-session",
     state,
@@ -101,13 +112,16 @@ export function createNewSessionComposerAdapter(props: {
     submitted: props.submitted,
     start(selection, submission, message) {
       const currentDirectory = location().directory;
+
       const projectDirectory = data.location.info({
         directory: currentDirectory
       })?.project.canonical ?? currentDirectory;
+
       const worktree = props.worktree();
       const directory = worktree === "main" ? projectDirectory : worktree;
       const sessionID = Session.ID.create();
       const settled = Promise.withResolvers<Started>();
+
       const accepted = props.start.start({
         type: "start",
         sessionID,
@@ -130,8 +144,10 @@ export function createNewSessionComposerAdapter(props: {
           selection,
           view: () => props.start.view
         });
+
         return async effect => {
           await pending.ready;
+
           if (effect.type === "worktree.create") {
             props.start.dispatch(await createWorktree({
               api: serverSDK.api,
@@ -150,16 +166,20 @@ export function createNewSessionComposerAdapter(props: {
               attempt,
               message: errorMessage(language, error)
             }) as const));
+
             return;
           }
+
           if (effect.type === "mcp.prepare") {
             const prepared = await props.mcp.prepare(effect.directory, effect.mcp);
             props.start.dispatch({
               type: prepared ? "mcp.prepared" : "mcp.failed",
               attempt
             });
+
             return;
           }
+
           if (effect.type === "session.create") {
             props.start.dispatch(await data.session.create({
               id: effect.sessionID,
@@ -180,8 +200,10 @@ export function createNewSessionComposerAdapter(props: {
               attempt,
               message: errorMessage(language, error)
             }) as const));
+
             return;
           }
+
           if (effect.type === "session.promote") {
             // React applies a transition synchronously, so there is no boundary to await: `ready` settles at once.
             const cleanupReady = Promise.resolve(startTransition(() => {
@@ -201,6 +223,7 @@ export function createNewSessionComposerAdapter(props: {
                 preserveDraft: true
               });
             }));
+
             settled.resolve({
               cleanupReady,
               complete: async () => {
@@ -208,30 +231,48 @@ export function createNewSessionComposerAdapter(props: {
               },
               session: createdSession(effect.sessionID, effect.directory)
             });
+
             return;
           }
+
           if (effect.type === "toast") {
             showToast({
               title: language.t(effect.title),
               description: effect.message
             });
+
             return;
           }
+
           if (effect.type === "tab.rollback") {
             if (effect.worktree) {
               data.project.invalidate();
               await data.project.sync().catch(() => undefined);
             }
+
             await pending.rollback(effect.worktree?.directory);
+
             if (effect.worktree) props.mcp.remember(effect.worktree.directory, effect.worktree.mcp);
           }
+
           settled.resolve(undefined);
         };
       });
-      if (!accepted) return Promise.resolve(undefined);
+
+      if (!accepted) {
+        // A start is refused only while an earlier attempt is still live. Say so instead of dropping the send without
+        // a request, a busy state or a message, which reads as a dead button.
+        showToast({
+          title: language.t("prompt.toast.promptSendFailed.title")
+        });
+
+        return Promise.resolve(undefined);
+      }
+
       return settled.promise;
     }
   };
+
   const createdSession = (id: Session.ID, directory: string): ComposerSession => ({
     id,
     directory,
@@ -241,6 +282,7 @@ export function createNewSessionComposerAdapter(props: {
     current: () => data.session.get(id),
     admitted: messageID => data.session.input.has(id, messageID) || !!data.session.message.get(id, messageID)
   });
+
   return {
     adapter,
     project: createComposerProjectControls({
@@ -251,8 +293,11 @@ export function createNewSessionComposerAdapter(props: {
     ready: prompt.ready
   };
 }
+
 function errorMessage(language: ReturnType<typeof useLanguage>, cause: unknown) {
   if (Predicate.hasProperty(cause, "message") && Predicate.isString(cause.message)) return cause.message;
+
   if (Predicate.hasProperty(cause, "data") && Predicate.hasProperty(cause.data, "message") && Predicate.isString(cause.data.message) && cause.data.message) return cause.data.message;
+
   return language.t("common.requestFailed");
 }

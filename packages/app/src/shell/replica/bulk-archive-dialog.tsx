@@ -15,6 +15,7 @@ import { sessionLabel } from "@/session/title"
 import { inboxArchived, type InboxEntry } from "@/shell/titlebar/inbox-model"
 import { StatusMark } from "./session-status-mark"
 import "./bulk-archive-dialog.css"
+
 /** One project folder in the picker: the sessions that sit under it, keyed the way the sidebar groups them. */
 type BulkArchiveGroup = {
   key: string
@@ -37,29 +38,35 @@ export function BulkArchiveDialog(props: { entries: InboxEntry[]; onConfirm: (se
   const candidates = props.entries.filter((entry) => !inboxArchived(entry))
   const groups: BulkArchiveGroup[] = []
   const byKey = new Map<string, BulkArchiveGroup>()
+
   for (const entry of candidates) {
     const project = entry.ctx.projects.forSession(entry.session)
     const directory = project?.worktree ?? entry.session.location.directory
     const key = `${entry.server}\0${project?.id ?? directory}`
     const existing = byKey.get(key)
+
     if (existing) {
       existing.entries.push(entry)
       continue
     }
+
     const name = project
       ? displayName(project)
       : directory
           .replace(/[\\/]+$/, "")
           .split(/[\\/]/)
           .pop() || key
+
     const group = {
       key,
       name,
       entries: [entry],
     }
+
     byKey.set(key, group)
     groups.push(group)
   }
+
   const pickedStore = useStoreOnce(() => createStore<Record<string, boolean>>({}))
   const picked = liveStore(pickedStore)
   const setPicked = createSetStore(pickedStore)
@@ -69,17 +76,21 @@ export function BulkArchiveDialog(props: { entries: InboxEntry[]; onConfirm: (se
   // One read of a folder's ticks drives its header checkbox.
   const tickState = (list: InboxEntry[]) => {
     const on = list.filter((entry) => picked[entry.key]).length
+
     return {
       checked: list.length > 0 && on === list.length,
       indeterminate: on > 0 && on < list.length,
     }
   }
+
   const confirm = () => {
     const chosen = selected
+
     if (chosen.length === 0) return
     dialog.close()
     props.onConfirm(chosen)
   }
+
   return (
     <Dialog fit>
       <DialogHeader hideClose>
@@ -112,7 +123,7 @@ export function BulkArchiveDialog(props: { entries: InboxEntry[]; onConfirm: (se
                       checked={picked[entry.key] === true}
                       onCheckedChange={(value) => setPicked(entry.key, value === true)}
                     >
-                      <span className="bulk-archive-name">{sessionLabel(entry.session)}</span>
+                      <span className="bulk-archive-name">{sessionLabel(entry.session, language.t)}</span>
                       <StatusMark status={entry.status} />
                     </Checkbox>
                   ))}

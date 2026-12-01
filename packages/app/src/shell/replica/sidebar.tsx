@@ -511,7 +511,7 @@ function ConversationNav() {
           <DialogTitleGroup
             title={language.t("session.delete.title")}
             description={language.t("session.delete.confirm", {
-              name: sessionLabel(entry.session),
+              name: sessionLabel(entry.session, language.t),
             })}
           />
         </DialogHeader>

@@ -26,15 +26,19 @@ import { homeSessionsQuery } from "./queries";
 import { transition, type HomeSessionsState } from "./machine";
 import type { HomeController } from "../model";
 import { buildHomeSessionRecords, homeProjectForSession, homeSessionLocation, type HomeSessionRecord } from "./records";
+
 export type { HomeSessionRecord } from "./records";
+
 export type HomeSessionGroup = {
   id: "pinned" | "today" | "yesterday" | "older";
   title: string;
   sessions: HomeSessionRecord[];
 };
+
 export type OpenSessionOptions = {
   background?: boolean;
 };
+
 export function createHomeSessionsController(home: HomeController) {
   const tabs = useTabs();
   const command = useCommand();
@@ -44,38 +48,48 @@ export function createHomeSessionsController(home: HomeController) {
   const queryClient = useQueryClient();
   const pins = usePinnedSessions();
   const pinnedIDs = pins.ids;
+
   // Both reads are live store values, so this is derived per render instead of memoized on an empty dependency list.
   const projectDirectories = (() => {
     const selected = home.selection.value.directory;
+
     if (!selected) return undefined;
     const project = home.project.selected;
+
     return project ? directories(project) : [selected];
   })();
+
   const sessionContext = home.server.focusedContext();
+
   const sessionLoad = useQuery({
     ...homeSessionsQuery(home.server.focused, sessionContext),
     enabled: !!sessionContext && sessionContext.sdk.connection.status() === "connected"
   });
+
   // The fetched index, the live session store, the pins and the connection are all read during render. All four
   // derived values below are computed on every pass: the memo dependencies could not name the live store reads
   // (`ctx.data.session.list()`, `pinnedIDs()`), so a memo kept a stale list after a pin, a rename or an update.
   const indexedSessions = (() => {
     const ctx = home.server.focusedContext();
     const conn = home.server.focused;
+
     if (!ctx || !conn) return [];
     const indexed = sessionLoad.isPending ? [] : (sessionLoad.data ?? []);
+
     return retainHomeSessions(
       ctx.data.session.apply(mergeHomeSessionIndex(indexed, ctx.data.session.list())),
       HOME_SESSION_LIMIT,
       Date.now(),
     );
   })();
+
   const allRecords = buildHomeSessionRecords({
     sessions: indexedSessions,
     projectDirectories,
     projects: home.project.list,
     resolveProject: session => home.server.focusedContext()?.projects.forSession(session)
   });
+
   const records = (() => {
     const list = allRecords;
     const pinned = new Set(pinnedIDs());
@@ -83,10 +97,13 @@ export function createHomeSessionsController(home: HomeController) {
 
     const promoted = pinnedIDs().flatMap(id => {
       const record = list.find(item => item.session.id === id);
+
       return record ? [record] : [];
     });
+
     return [...promoted, ...list.filter(record => !pinned.has(record.session.id))].slice(0, HOME_SESSION_LIMIT);
   })();
+
   const groups = groupSessions(records, pinnedIDs(), language);
 
   // The server owns whether a session is pinned so tools can report it, while the client keeps
@@ -96,16 +113,20 @@ export function createHomeSessionsController(home: HomeController) {
   useEffect(() => {
     const ctx = home.server.focusedContext();
     const conn = home.server.focused;
+
     if (!ctx || !conn) return;
     const pinned = new Set(pinnedIDs());
+
     for (const record of allRecords) {
       const sessionID = record.session.id;
       const key = `${ServerConnection.key(conn)}\0${sessionID}`;
       const next = pinned.has(sessionID);
+
       if (next === (record.session.time.pinned !== undefined)) {
         mirroredPins.current.delete(key);
         continue;
       }
+
       if (mirroredPins.current.get(key) === next) continue;
       mirroredPins.current.set(key, next);
       void ctx.sdk.api.session.update({
@@ -114,9 +135,11 @@ export function createHomeSessionsController(home: HomeController) {
       }).catch(() => mirroredPins.current.delete(key));
     }
   }, [allRecords]);
+
   const [state, setState] = useState<HomeSessionsState>({
     status: "loading"
   });
+
   // The load result becomes home state. Solid's `on(..., defer)` ran this only when the read values changed,
   // which is what an effect keyed on them does here.
   const loadError = sessionLoad.isError && !sessionLoad.isFetching ? errorMessage(sessionLoad.error, language.t("common.requestFailed")) : undefined
@@ -126,46 +149,60 @@ export function createHomeSessionsController(home: HomeController) {
         type: "failed",
         message: loadError
       });
+
       if (sessionLoad.isPending || sessionLoad.isFetching) return transition(current, {
         type: "refresh"
       });
+
       return transition(current, {
         type: "loaded",
         count: records.length
       });
     })
   }, [sessionLoad.isPending, sessionLoad.isFetching, loadError, records.length, language]);
+
   const retry = () => {
     setState(transition(state, {
       type: "reset"
     }));
     void sessionLoad.refetch();
   };
+
   // Same for the prefetch set: it remembers what this component already asked for across renders, and the effect
   // below re-runs on every new record list.
   const prefetched = useRef(new Set<string>());
+
   const location = (record: HomeSessionRecord) => {
     const branch = home.server.focusedContext()?.data.location.vcs.info(record.session.location)?.branch.current;
+
     return homeSessionLocation(record.session.location.directory, branch);
   };
+
   const syncLocations = (record?: HomeSessionRecord) => {
     if (platform.platform !== "desktop") return;
     const ctx = home.server.focusedContext();
+
     if (!ctx) return;
+
     if (record) {
       if (!ctx.data.location.info(record.session.location)) return;
       void ctx.data.location.vcs.sync(record.session.location).catch(() => undefined);
+
       return;
     }
+
     const locations = new Map(records.filter(record => !!ctx.data.location.info(record.session.location)).map(record => [pathKey(record.session.location.directory), record.session.location] as const));
     void Promise.allSettled(Array.from(locations.values(), location => ctx.data.location.vcs.sync(location)));
   };
+
   useEffect(() => {
     const ctx = home.server.focusedContext();
     const conn = home.server.focused;
+
     if (!ctx || !conn) return;
     records.slice(0, 2).forEach(record => {
       const key = `${ServerConnection.key(conn)}\0${record.session.id}`;
+
       if (prefetched.current.has(key)) return;
       prefetched.current.add(key);
       void (() => ctx.data.session.sync(record.session.id))().catch(() => {});
@@ -179,15 +216,20 @@ export function createHomeSessionsController(home: HomeController) {
       const {
         Spotlight
       } = await import("@/shell/commands/spotlight");
+
       void dialog.show(() => <Spotlight />);
     }
   }]);
+
   const rename = async (server: ServerConnection.Key, session: SessionInfo, title: string) => {
     const conn = home.server.list().find(item => ServerConnection.key(item) === server);
     const ctx = conn ? home.server.context(conn) : undefined;
+
     if (!conn || !ctx) return false;
     const next = title.trim();
-    if (!next || next === sessionLabel(session)) return true;
+
+    if (!next || next === sessionLabel(session, language.t)) return true;
+
     return ctx.sdk.api.session.update({
       sessionID: session.id,
       title: next
@@ -204,25 +246,32 @@ export function createHomeSessionsController(home: HomeController) {
         ...item,
         title: next
       } : item));
+
       return true;
     }).catch(cause => {
       showToast({
         title: language.t("common.requestFailed"),
         description: errorMessage(cause, language.t("common.requestFailed"))
       });
+
       return false;
     });
   };
+
   const exportSession = async (server: ServerConnection.Key, session: SessionInfo) => {
     const conn = home.server.list().find(item => ServerConnection.key(item) === server);
     const ctx = conn ? home.server.context(conn) : undefined;
+
     if (!ctx) return;
+
     try {
       const data = await fetchSessionExport({
         sessionID: session.id,
         api: ctx.sdk.api
       });
+
       const filename = sessionExportFilename(data.info);
+
       if (!(await saveSessionExport(filename, data, platform))) return;
       showToast({
         variant: "success",
@@ -240,9 +289,11 @@ export function createHomeSessionsController(home: HomeController) {
       });
     }
   };
+
   const remove = async (server: ServerConnection.Key, session: SessionInfo) => {
     const conn = home.server.list().find(item => ServerConnection.key(item) === server);
     const ctx = conn ? home.server.context(conn) : undefined;
+
     if (!conn || !ctx) return false;
     const ids = sessionTreeIDs(ctx.data.session.list(), session.id);
     const rows = homeRowTops();
@@ -251,6 +302,7 @@ export function createHomeSessionsController(home: HomeController) {
     queryClient.setQueryData<SessionInfo[]>(["home-sessions", conn], current => current?.filter(item => item.id !== session.id));
     const request = ctx.data.session.remove(session.id);
     animateHomeRowsUp(rows);
+
     return request.then(() => {
       pins.remove(ids);
       notifySessionTabsRemoved({
@@ -258,12 +310,14 @@ export function createHomeSessionsController(home: HomeController) {
         directory: session.location.directory,
         sessionIDs: ids
       });
+
       return true;
     }).catch(cause => {
       showToast({
         title: language.t("session.delete.failed.title"),
         description: errorMessage(cause, language.t("session.delete.failed.title"))
       });
+
       return false;
     }).finally(() => {
       void queryClient.invalidateQueries({
@@ -272,6 +326,7 @@ export function createHomeSessionsController(home: HomeController) {
       });
     });
   };
+
   return {
     copy: {
       language
@@ -297,11 +352,15 @@ export function createHomeSessionsController(home: HomeController) {
       canCreate: !!home.project.newSession,
       lookup: async (sessionID: string) => {
         const ctx = home.server.focusedContext();
+
         if (!ctx) return;
+
         const result = await ctx.sdk.api.session.get({
           sessionID
         });
+
         if (result.time.archived) return;
+
         return buildHomeSessionRecords({
           sessions: [result],
           projectDirectories,
@@ -313,11 +372,14 @@ export function createHomeSessionsController(home: HomeController) {
       open: (session: SessionInfo, options?: OpenSessionOptions) => {
         const project = homeProjectForSession(session, home.project.list);
         const conn = home.server.focused;
+
         if (!conn) return;
         const connKey = ServerConnection.key(conn);
         const directory = project?.worktree ?? session.location.directory;
         const ctx = home.server.focusedContext();
+
         if (!ctx) return;
+
         if (!options?.background) void ctx.data.session.message.sync(session.id).catch(() => undefined);
         // Commit cache/project changes with navigation instead of rebuilding
         // the outgoing Home list before leaving it.
@@ -326,14 +388,17 @@ export function createHomeSessionsController(home: HomeController) {
             server: connKey,
             sessionId: session.id
           });
+
           if (!options?.background) tabs.select(tab);
           ctx.data.session.remember(session);
+
           if (!options?.background) ctx.projects.touch(directory);
         });
       },
       archive: async (session: SessionInfo) => {
         const conn = home.server.focused;
         const ctx = home.server.focusedContext();
+
         if (!conn || !ctx) return;
         await archiveHomeSession({
           server: ServerConnection.key(conn),
@@ -364,6 +429,7 @@ export function createHomeSessionsController(home: HomeController) {
       unarchive: async (session: SessionInfo) => {
         const conn = home.server.focused;
         const ctx = home.server.focusedContext();
+
         if (!conn || !ctx) return;
         await ctx.sdk.api.session.update({
           sessionID: session.id,
@@ -389,6 +455,7 @@ export function createHomeSessionsController(home: HomeController) {
         const conn = home.server.list().find(item => ServerConnection.key(item) === server);
         const ctx = conn ? home.server.context(conn) : undefined;
         const children = ctx ? sessionTreeIDs(ctx.data.session.list(), session.id).length - 1 : 0;
+
         return dialog.show(() => <ConfirmDialog title={language.t("session.delete.title")} description={language.t("session.delete.confirm", {
           name: sessionTitle(session.title) ?? language.t("command.session.new")
         })} details={children > 0 ? [language.plural("session.delete.details.sessions", children)] : undefined} confirmLabel={language.t("session.delete.button")} cancelLabel={language.t("common.cancel")} tone="danger" onConfirm={() => void remove(server, session)} />);
@@ -398,15 +465,19 @@ export function createHomeSessionsController(home: HomeController) {
     tab: {
       isOpen: (record: HomeSessionRecord) => {
         const server = home.selection.value.server;
+
         return !!server && sessionHasOpenTab(tabs.store, server, record.session);
       }
     }
   };
 }
+
 function directories(project: LocalProject) {
   return [project.worktree, ...(project.sandboxes ?? [])];
 }
+
 const HOME_ROW_SELECTOR = '[data-component="home-session-row-container"]';
+
 function homeRowTops() {
   return new Map(Array.from(document.querySelectorAll<HTMLElement>(HOME_ROW_SELECTOR), row => {
     return [row.dataset.sessionId, row.getBoundingClientRect().top] as const;
@@ -419,6 +490,7 @@ function animateHomeRowsUp(tops: Map<string | undefined, number>) {
   document.querySelectorAll<HTMLElement>(HOME_ROW_SELECTOR).forEach(row => {
     const before = tops.get(row.dataset.sessionId);
     const delta = before === undefined ? 0 : before - row.getBoundingClientRect().top;
+
     if (delta === 0) return;
     row.animate([{
       transform: `translateY(${delta}px)`
@@ -430,6 +502,7 @@ function animateHomeRowsUp(tops: Map<string | undefined, number>) {
     });
   });
 }
+
 export function homeSessionSearchKey(record: HomeSessionRecord) {
   return `${pathKey(record.session.location.directory)}:${record.session.id}`;
 }
@@ -438,6 +511,7 @@ export function homeSessionSearchKey(record: HomeSessionRecord) {
 function localDay(date: Date) {
   return date.getFullYear() * 10_000 + date.getMonth() * 100 + date.getDate();
 }
+
 function groupSessions(records: HomeSessionRecord[], pinnedIDs: readonly string[], language: ReturnType<typeof useLanguage>): HomeSessionGroup[] {
   const pinnedSet = new Set(pinnedIDs);
   const pinned = records.filter(record => pinnedSet.has(record.session.id));
@@ -450,6 +524,7 @@ function groupSessions(records: HomeSessionRecord[], pinnedIDs: readonly string[
   const yesterdaySessions = remaining.filter(record => day(record) === yesterday);
   const olderSessions = remaining.filter(record => day(record) !== today && day(record) !== yesterday);
   const olderTitle = todaySessions.length === 0 && yesterdaySessions.length === 0 ? language.t("sidebar.project.recentSessions") : language.t("home.sessions.group.older");
+
   return [{
     id: "pinned" as const,
     title: language.t("home.sessions.group.pinned"),
@@ -468,7 +543,9 @@ function groupSessions(records: HomeSessionRecord[], pinnedIDs: readonly string[
     sessions: olderSessions
   }].filter(group => group.sessions.length > 0);
 }
+
 export type HomeSessionsController = ReturnType<typeof createHomeSessionsController>;
+
 export function HomeSessionStatusController(props: {
   server: ServerConnection.Key;
   record: HomeSessionRecord;
@@ -482,6 +559,7 @@ export function HomeSessionStatusController(props: {
     // Home rows can come from the fetched index before the session is loaded.
     () => props.record.session,
   );
+
   return props.render({
     unread: avatar.unread,
     loading: avatar.loading,

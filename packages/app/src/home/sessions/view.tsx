@@ -32,10 +32,15 @@ import { createAltHold } from "./alt-hold";
 import { HomeSessionStatusController, homeSessionSearchKey, type HomeSessionGroup, type HomeSessionRecord, type OpenSessionOptions } from "./controller";
 import { useStoreState } from "@/runtime/persistence/set-store";
 import "./view.css"
+
 const SHOW_HOME_SESSION_ARCHIVE = true;
+
 const HOME_SECTION_LABEL = "text-[11px] leading-4 font-semibold uppercase tracking-[0.05em] text-v2-text-text-faint";
+
 const HOME_SESSION_SEARCH_RESULTS_ID = "home-session-search-results";
+
 const HOME_SESSION_LONG_PRESS_MS = 500;
+
 const HOME_SESSION_PLACEHOLDER_DELAY_MS = 250;
 
 // Matches the list's reveal animation in view.css.
@@ -56,6 +61,7 @@ function isBackgroundOpen(event: MouseEvent) {
     alt: event.altKey
   });
 }
+
 export type HomeSessionsViewProps = {
   language: ReturnType<typeof useLanguage>;
   groups: HomeSessionGroup[];
@@ -125,16 +131,19 @@ type HomeSessionRowUI = {
     renaming: boolean;
   } | undefined;
 };
+
 export function HomeSessionsView(props: HomeSessionsViewProps) {
   const [rowUI, setRowUI] = useStoreState<HomeSessionRowUI>({
     menu: undefined,
     editor: undefined
   });
+
   const [hover, setHover] = useState<{
     sessionID: string | undefined;
   }>({
     sessionID: undefined
   });
+
   const dialog = useDialog();
   const openProjectSettings = useSettingsDialog("projects");
   const showLocations = createAltHold(props.desktop, props.onRevealLocations);
@@ -145,8 +154,10 @@ export function HomeSessionsView(props: HomeSessionsViewProps) {
     const timer = props.state.status === "loading"
       ? setTimeout(() => setPlaceholder(true), HOME_SESSION_PLACEHOLDER_DELAY_MS)
       : setTimeout(() => setPlaceholder(false), prefersReducedMotion() ? 0 : HOME_SESSION_REVEAL_MS);
+
     return () => clearTimeout(timer);
   }, [props.state.status]);
+
   return <section ref={props.onSetHoverTarget} className="min-h-0 min-w-0 flex-1 flex flex-col" aria-label={props.language.t("sidebar.project.recentSessions")}>
       <div className="sticky top-0 z-30 shrink-0 bg-v2-background-bg-base pb-1 pt-6 md:pb-3 lg:pt-12" onWheel={(event) => props.onWheel(event.nativeEvent)}>
         <div className="flex items-center gap-2">
@@ -209,6 +220,7 @@ function HomeSessionIndicators(props: {
           {state.loading && <ActivityRing className="order-last ms-auto" />}
         </>} />;
 }
+
 function HomeSessionLeading(props: {
   record: HomeSessionRecord;
   open: boolean;
@@ -224,6 +236,7 @@ function HomeSessionLeading(props: {
       <SessionTabAvatarView project={props.record.project} directory={props.record.session.location.directory} unread={props.unread} />
     </div>;
 }
+
 function HomeSessionSearch(props: HomeSessionsViewProps & {
   showLocations: boolean;
   hoveredSession: string | undefined;
@@ -232,6 +245,7 @@ function HomeSessionSearch(props: HomeSessionsViewProps & {
   // The node has to outlive a render: `SelectionIndicator` asks for it through a closure that runs after the
   // ref callback, and a plain `let` was reset to undefined on every pass.
   const searchList = useRef<HTMLDivElement | undefined>(undefined);
+
   return <div className="w-full max-w-[420px]">
       <div ref={props.onSetSearchRoot} data-component="home-session-search" className="relative z-30 w-full">
         {props.searchOpen && <div data-component="home-session-search-panel" className={`
@@ -287,20 +301,28 @@ function HomeSessionSearch(props: HomeSessionsViewProps & {
             event.preventDefault();
             props.onSearchClose();
             event.currentTarget.blur();
+
             return;
           }
+
           if (!props.searchOpen || props.searchResults.length === 0) return;
+
           if (event.altKey || event.metaKey) return;
+
           if (event.key === "ArrowDown") {
             event.preventDefault();
             props.onSearchMove(1);
+
             return;
           }
+
           if (event.key === "ArrowUp") {
             event.preventDefault();
             props.onSearchMove(-1);
+
             return;
           }
+
           if (event.key === "Enter" && !event.nativeEvent.isComposing) {
             event.preventDefault();
             props.onSearchSelectActive();
@@ -314,6 +336,7 @@ function HomeSessionSearch(props: HomeSessionsViewProps & {
       </div>
     </div>;
 }
+
 function HomeSessionSearchResultRow(props: HomeSessionsViewProps & {
   record: HomeSessionRecord;
   selected: boolean;
@@ -323,10 +346,12 @@ function HomeSessionSearchResultRow(props: HomeSessionsViewProps & {
 }) {
   // Derived every render: the record and the location lookup both change (a rename, a branch that switches), and
   // an empty-dependency memo pinned the first render's values.
-  const title = sessionLabel(props.record.session);
+  const language = useLanguage();
+  const title = sessionLabel(props.record.session, language.t);
   const location = props.location(props.record);
   const showProjectName = () => props.showProjectName && props.record.projectName;
   const key = () => homeSessionSearchKey(props.record);
+
   return <button type="button" id={`home-session-search-option-${key()}`} data-key={key()} data-component="home-session-search-row" data-project-name={!!showProjectName()} data-active={props.selected ? "" : undefined} role="option" aria-selected={props.selected} className={clsx(`
         flex h-10 w-full shrink-0 cursor-default items-center border-0 py-3 pl-[18px] pr-6 text-left
         transition-[background-color] duration-[120ms] ease-in-out
@@ -357,6 +382,7 @@ function HomeSessionSearchResultRow(props: HomeSessionsViewProps & {
       </div>
     </button>;
 }
+
 function HomeTodaySummary(props: {
   groups: HomeSessionGroup[];
   projectCount: number;
@@ -367,17 +393,23 @@ function HomeTodaySummary(props: {
   const today = props.groups.find(group => group.id === "today");
   const recent = props.groups.reduce((count, group) => count + group.sessions.length, 0);
   const pinned = props.groups.find(group => group.id === "pinned")?.sessions.length ?? 0;
+
   const date = new Intl.DateTimeFormat(props.language.intl, {
     month: "long",
     day: "numeric",
     weekday: "long"
   }).format(new Date());
+
   const greeting = (() => {
     const hour = new Date().getHours();
+
     if (hour < 12) return props.language.t("home.today.greeting.morning");
+
     if (hour < 18) return props.language.t("home.today.greeting.afternoon");
+
     return props.language.t("home.today.greeting.evening");
   })();
+
   return recent > 0 && <div className="flex flex-col pb-1">
         <h1 className="text-[20px] leading-[26px] font-semibold tracking-[-0.02em]">{greeting}</h1>
         <p className="mt-1 text-[13px] leading-[var(--line-height-base)] text-v2-text-text-muted">{date}</p>
@@ -390,6 +422,7 @@ function HomeTodaySummary(props: {
         </div>
       </div>;
 }
+
 function HomeTodayStat(props: {
   label: string;
   value: number;
@@ -399,6 +432,7 @@ function HomeTodayStat(props: {
       <b className="font-medium tabular-nums text-v2-text-text-muted">{props.value}</b>
     </span>;
 }
+
 function HomeSessionGroupHeader(props: {
   title: string;
   count: number;
@@ -409,6 +443,7 @@ function HomeSessionGroupHeader(props: {
   // The parent builds this ref per render inside a map, so keeping the callback identity here is what stops React
   // from detaching and re-attaching every header, which re-measures the whole group list on each commit.
   const attach = useElementCallback((element: HTMLDivElement) => props.onSetRef(element));
+
   return <div ref={attach} className={clsx(`
         pointer-events-none sticky top-[68px] flex h-7 min-w-0 items-center justify-between gap-3
         bg-v2-background-bg-base ps-1.5 pe-6 md:ps-3 md:top-[84px] lg:top-[108px]
@@ -428,6 +463,7 @@ function HomeSessionGroupHeader(props: {
       </span>
     </div>;
 }
+
 function HomeSessionRow(props: HomeSessionsViewProps & {
   record: HomeSessionRecord;
   rowUI: HomeSessionRowUI;
@@ -436,7 +472,8 @@ function HomeSessionRow(props: HomeSessionsViewProps & {
   hoveredSession: string | undefined;
   onHoverSession: (sessionID: string | undefined) => void;
 }) {
-  const title = sessionLabel(props.record.session);
+  const language = useLanguage();
+  const title = sessionLabel(props.record.session, language.t);
   const location = props.location(props.record);
   const platform = usePlatform();
   const settings = useSettingsSurface();
@@ -445,9 +482,12 @@ function HomeSessionRow(props: HomeSessionsViewProps & {
   const sessionID = () => props.record.session.id;
   const menu = () => props.rowUI.menu?.id === sessionID() ? props.rowUI.menu : undefined;
   const editor = () => props.rowUI.editor?.id === sessionID() ? props.rowUI.editor : undefined;
+
   // Gesture and menu state has to outlive a render: the long-press timer writes it and the handlers of later
   // events read it. A plain `let` gave every render its own copy, so a long press could not suppress the click that
   // followed it, and `clearLongPress` cancelled a handle from a render that no longer owned one.
+  // SAFETY: a fresh gesture has neither a timer nor a pointer origin; the casts widen the fields to the values the
+  // handlers later store in them.
   const gesture = useRef({
     timer: undefined as ReturnType<typeof setTimeout> | undefined,
     start: undefined as {
@@ -464,22 +504,27 @@ function HomeSessionRow(props: HomeSessionsViewProps & {
   const rowSelector = () => `[data-component="home-session-row-container"][data-session-id="${sessionID()}"]`;
   const rowButton = () => document.querySelector<HTMLButtonElement>(`${rowSelector()} [data-component="home-session-row"]`);
   const renameInput = () => document.querySelector<HTMLInputElement>(`${rowSelector()} [data-component="home-session-rename"]`);
+
   const clearLongPress = () => {
     if (gesture.current.timer !== undefined) clearTimeout(gesture.current.timer);
     gesture.current.timer = undefined;
     gesture.current.start = undefined;
   };
+
   useEffect(() => {
     return clearLongPress;
   }, []);
+
   const openMenu = (element: HTMLElement, clientX: number, clientY: number) => {
     if (platform.showContextMenu) {
       void showNativeMenu({
         x: clientX,
         y: clientY
       });
+
       return;
     }
+
     const bounds = element.getBoundingClientRect();
     props.setRowUI("menu", {
       id: sessionID(),
@@ -487,6 +532,7 @@ function HomeSessionRow(props: HomeSessionsViewProps & {
       y: clientY - bounds.top
     });
   };
+
   const openEditor = () => {
     props.setRowUI("editor", {
       id: sessionID(),
@@ -499,6 +545,7 @@ function HomeSessionRow(props: HomeSessionsViewProps & {
       input?.select();
     });
   };
+
   const openProjectSettingsForSession = () => settings.openProject({
     server: props.server,
     project: props.record.project.worktree
@@ -510,8 +557,10 @@ function HomeSessionRow(props: HomeSessionsViewProps & {
     y: number;
   }) => {
     const show = platform.showContextMenu;
+
     if (!show) return;
     const session = props.record.session;
+
     const chosen = await show([{
       id: "open",
       label: props.language.t("menu.action.open")
@@ -548,14 +597,18 @@ function HomeSessionRow(props: HomeSessionsViewProps & {
       id: "delete",
       label: `${props.language.t("common.delete")}…`
     }], position);
+
     if (chosen === "open") props.onOpenSession(session);else if (chosen === "pin") props.onTogglePin(session);else if (chosen === "rename") openEditor();else if (chosen === "archive") void (session.time.archived !== undefined ? props.onUnarchiveSession(session) : props.onArchiveSession(session));else if (chosen === "copyID") void copySessionID(session.id);else if (chosen === "export") void props.onExportSession(props.server, session);else if (chosen === "settings") props.onSessionSettings(props.server, session);else if (chosen === "projectSettings") openProjectSettingsForSession();else if (chosen === "delete") props.onDeleteSession(props.server, session);
   };
+
   const closeEditor = () => {
     if (editor()?.renaming) return;
     props.setRowUI("editor", value => value?.id === sessionID() ? undefined : value);
   };
+
   const saveEditor = async () => {
     const current = editor();
+
     if (!current || current.renaming) return;
     props.setRowUI("editor", {
       ...current,
@@ -567,20 +620,27 @@ function HomeSessionRow(props: HomeSessionsViewProps & {
     const restore = document.activeElement === document.body || document.activeElement === renameInput();
     props.setRowUI("editor", value => {
       if (value?.id !== sessionID()) return value;
+
       return saved ? undefined : {
         ...value,
         renaming: false
       };
     });
+
     if (!restore) return;
     requestAnimationFrame(() => {
       if (saved) {
         rowButton()?.focus();
+
         return;
       }
+
       renameInput()?.focus();
     });
   };
+
+  // SAFETY: React passes a `--*` style key through untouched; the cast widens the literal to `CSSProperties`, which
+  // types standard properties only.
   return <div data-component="home-session-row-container" data-project-name={!!showProjectName()} data-session-id={props.record.session.id} className="group/session relative flex h-10 min-w-0 items-center rounded-[9px] outline-none focus:outline-none focus-visible:outline-none" onContextMenu={event => {
     // While renaming, keep the native menu so paste and spelling work.
     if (editor()) return;
@@ -603,6 +663,7 @@ function HomeSessionRow(props: HomeSessionsViewProps & {
       props.onRevealLocations(props.record);
     }} onMouseLeave={() => props.onHoverSession(undefined)} onPointerDown={event => {
       gesture.current.suppressClick = false;
+
       if (event.pointerType !== "touch") return;
       clearLongPress();
       const element = event.currentTarget;
@@ -619,7 +680,9 @@ function HomeSessionRow(props: HomeSessionsViewProps & {
       }, HOME_SESSION_LONG_PRESS_MS);
     }} onPointerMove={event => {
       const start = gesture.current.start;
+
       if (!start) return;
+
       if (Math.abs(event.clientX - start.x) <= 8 && Math.abs(event.clientY - start.y) <= 8) return;
       clearLongPress();
     }} onPointerUp={clearLongPress} onPointerCancel={() => {
@@ -636,11 +699,14 @@ function HomeSessionRow(props: HomeSessionsViewProps & {
       // never that click and passes through.
       if (gesture.current.suppressClick) {
         gesture.current.suppressClick = false;
+
         if (event.detail !== 0) {
           event.preventDefault();
+
           return;
         }
       }
+
       props.onOpenSession(props.record.session, {
         background: isBackgroundOpen(event)
       });
@@ -688,11 +754,14 @@ function HomeSessionRow(props: HomeSessionsViewProps & {
           // composition-confirming keydown with isComposing false but
           // keyCode 229.
           if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+
           if (event.key === "Enter") {
             event.preventDefault();
             void saveEditor();
+
             return;
           }
+
           if (event.key !== "Escape") return;
           event.preventDefault();
           closeEditor();
@@ -719,6 +788,7 @@ function HomeSessionRow(props: HomeSessionsViewProps & {
         event.preventDefault();
         const outside = gesture.current.menuInteractedOutside;
         gesture.current.menuInteractedOutside = false;
+
         if (outside || editor()) return;
         requestAnimationFrame(() => rowButton()?.focus());
       }}>
@@ -780,6 +850,7 @@ function HomeSessionRow(props: HomeSessionsViewProps & {
         </div>}
     </div>;
 }
+
 function HomeSessionTitle(props: {
   title: string;
   showProjectName: boolean;
@@ -793,6 +864,7 @@ function HomeSessionTitle(props: {
       {props.title}
     </span>;
 }
+
 function HomeSessionLocation(props: {
   location: {
     worktree: string;
@@ -803,6 +875,7 @@ function HomeSessionLocation(props: {
   desktop: boolean;
 }) {
   if (!props.desktop) return null;
+
   return <span dir="ltr" aria-hidden={!props.show || undefined} className={clsx("flex min-w-0 shrink-0 items-center gap-1.5 overflow-hidden whitespace-nowrap ease-out motion-reduce:transition-none", {
     "-ms-1.5 max-w-0 opacity-0": !props.show,
     "max-w-[60%] opacity-100": props.show,
@@ -817,6 +890,7 @@ function HomeSessionLocation(props: {
         </>}
     </span>;
 }
+
 function HomeSessionProjectName(props: {
   name: string;
   search?: boolean;
@@ -830,6 +904,7 @@ function HomeSessionProjectName(props: {
       {props.name}
     </span>;
 }
+
 function HomeSessionsEmpty(props: {
   onNewSession?: () => void;
   onAddProject?: () => void;
@@ -859,6 +934,7 @@ function HomeSessionsEmpty(props: {
         </Button>}
     </div>;
 }
+
 function HomeSessionSkeleton(props: {
   visible: boolean;
   showProjectName: boolean;

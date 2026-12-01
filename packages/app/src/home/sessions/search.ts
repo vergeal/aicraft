@@ -10,12 +10,15 @@ import type { HomeController } from "../model";
 import { homeSessionSearchKey, type HomeSessionRecord, type HomeSessionsController } from "./controller";
 import { looksLikeSessionID } from "@/session/search";
 import { useStoreState } from "@/runtime/persistence/set-store";
+
 type HomeSessionSearchSource = Pick<HomeSessionsController, "data" | "session">;
+
 export function createHomeSessionSearchController(home: HomeController, sessions: HomeSessionSearchSource) {
   const command = useCommand();
   const language = useLanguage();
   const layout = useLayout();
   const servers = useServers();
+
   const [state, setState] = useStoreState<{
     value: string;
     focused: boolean;
@@ -29,6 +32,7 @@ export function createHomeSessionSearchController(home: HomeController, sessions
     exact: undefined,
     lookingUp: false
   });
+
   // A lookup is dropped when its sequence number is no longer current, so the counter must survive renders.
   const lookup = useRef(0);
   const root = useRef<HTMLDivElement | null>(null);
@@ -37,38 +41,54 @@ export function createHomeSessionSearchController(home: HomeController, sessions
   // Each of these reads the component's own state or the live session list, so it is derived per render. Memoizing
   // them on the wrong dependencies is what froze the query and the placeholder at their first value.
   const query = state.value.trim();
+
   const results = (() => {
     const value = query.toLowerCase();
+
     if (!value) return [];
+
     const records = sessions.data.searchRecords.filter(record =>
-      `${sessionLabel(record.session)} ${record.projectName}`.toLowerCase().includes(value),
+      `${sessionLabel(record.session, language.t)} ${record.projectName}`.toLowerCase().includes(value),
     );
+
     if (!state.exact || records.some(record => record.session.id === state.exact?.session.id)) return records;
+
     return [state.exact, ...records];
   })();
+
   const active = results.some(record => homeSessionSearchKey(record) === state.highlighted)
     ? state.highlighted
     : results[0]
       ? homeSessionSearchKey(results[0])
       : "";
+
   const open = state.focused && query.length > 0;
+
   const placeholder = (() => {
     const project = home.project.selected;
+
     if (project) return language.t("home.sessions.search.placeholder.scoped", { scope: displayName(project) });
+
     if (home.server.list().length > 1) {
       const conn = home.server.focused;
+
       if (conn) return language.t("home.sessions.search.placeholder.scoped", { scope: servers.label(conn) });
     }
+
     return language.t("home.sessions.search.placeholder");
   })();
+
   useEffect(() => {
     const listen = (event: PointerEvent) => {
       if (!open) return;
       const target = event.target;
+
       if (!(target instanceof Node) || root.current?.contains(target)) return;
       close();
     };
+
     document.addEventListener("pointerdown", listen);
+
     return () => document.removeEventListener("pointerdown", listen);
   }, [open]);
   useEffect(() => {
@@ -88,10 +108,12 @@ export function createHomeSessionSearchController(home: HomeController, sessions
     hidden: true,
     onSelect: focus
   }]);
+
   function focus() {
     input.current?.focus();
     setState("focused", true);
   }
+
   function close() {
     lookup.current++;
     setState({
@@ -101,6 +123,7 @@ export function createHomeSessionSearchController(home: HomeController, sessions
       lookingUp: false
     });
   }
+
   function update(value: string) {
     const current = ++lookup.current;
     const sessionID = value.trim();
@@ -110,6 +133,7 @@ export function createHomeSessionSearchController(home: HomeController, sessions
       exact: undefined,
       lookingUp: false
     });
+
     if (!looksLikeSessionID(sessionID)) return;
     setState("lookingUp", true);
     void sessions.session.lookup(sessionID).then(record => {
@@ -123,12 +147,15 @@ export function createHomeSessionSearchController(home: HomeController, sessions
       setState("lookingUp", false);
     });
   }
+
   function select(record: HomeSessionRecord, options?: {
     background?: boolean;
   }) {
     sessions.session.open(record.session, options);
+
     if (!options?.background) close();
   }
+
   return {
     query: {
       value: state.value,
@@ -146,6 +173,7 @@ export function createHomeSessionSearchController(home: HomeController, sessions
       highlight: (record: HomeSessionRecord) => setState("highlighted", homeSessionSearchKey(record)),
       move: (delta: number) => {
         const records = results;
+
         if (records.length === 0) return;
         const index = records.findIndex(record => homeSessionSearchKey(record) === active);
         const next = ((index === -1 ? 0 : index) + delta + records.length) % records.length;
@@ -157,6 +185,7 @@ export function createHomeSessionSearchController(home: HomeController, sessions
       select,
       selectActive: () => {
         const record = results.find(item => homeSessionSearchKey(item) === active);
+
         if (record) select(record);
       }
     },
@@ -174,4 +203,5 @@ export function createHomeSessionSearchController(home: HomeController, sessions
     }
   };
 }
+
 export type HomeSessionSearchController = ReturnType<typeof createHomeSessionSearchController>;

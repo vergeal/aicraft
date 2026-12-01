@@ -114,14 +114,14 @@ export function SessionRow(props: {
     const node = label.current
 
     if (!node || renaming) return
-    node.textContent = sessionLabel(props.entry().session)
+    node.textContent = sessionLabel(props.entry().session, language.t)
   }, [renaming, props.entry])
 
   const startRename = () => {
     const node = label.current
 
     if (renaming || !node) return
-    node.textContent = sessionLabel(props.entry().session)
+    node.textContent = sessionLabel(props.entry().session, language.t)
     setRenaming(true)
     requestAnimationFrame(() => {
       node.focus()
@@ -142,7 +142,7 @@ export function SessionRow(props: {
   const commit = async (save: boolean) => {
     if (!renaming) return
     const entry = props.entry()
-    const original = sessionLabel(entry.session)
+    const original = sessionLabel(entry.session, language.t)
     const node = label.current
     const next = (node?.textContent ?? "").trim()
     setRenaming(false)

@@ -22,6 +22,7 @@ import { fetchSessionExport, sessionExportFilename } from "./export"
 import { createSessionContextFormatter } from "./format"
 import { CompactionChart } from "./compaction-chart"
 import ContextAssembly from "./assembly"
+import { CopyButton } from "./copy-button"
 
 /** A finished step carries the usage the ledger prices; steps still streaming are left out. */
 type Assistant = SessionMessageAssistant & { tokens: NonNullable<SessionMessageAssistant["tokens"]> }
@@ -1471,6 +1472,9 @@ export default function SessionContextTab(props: { session: MountedSession }) {
               <span class="rounded bg-v2-state-bg-warning px-1 text-[10.5px] text-v2-state-fg-warning">
                 {ctx.t("diag.sensitive")}
               </span>
+              <span class="ms-auto">
+                <CopyButton text={() => systemPrompt()} />
+              </span>
             </div>
             <Show when={systemPrompt()}>
               {(prompt) => (
@@ -1484,6 +1488,9 @@ export default function SessionContextTab(props: { session: MountedSession }) {
               <span>{ctx.t("diag.rawMessages")}</span>
               <span class="text-[11.5px] text-v2-text-text-faint">
                 {ctx.t("diag.loaded", { loaded: counts().loaded })}
+              </span>
+              <span class="ms-auto">
+                <CopyButton text={() => JSON.stringify(messages(), null, 2)} />
               </span>
             </div>
             <Show when={rawOpen()}>

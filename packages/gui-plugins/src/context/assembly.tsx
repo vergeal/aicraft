@@ -8,6 +8,7 @@ import { createResizeObserver } from "@solid-primitives/resize-observer"
 import { Treemap } from "./treemap.js"
 import { RowKey } from "./row-key.js"
 import { LayerSplit } from "./layer-split.js"
+import { CopyButton } from "./copy-button"
 
 /**
  * What the assembly endpoint reports. Kept structural instead of importing the generated client types:
@@ -636,6 +637,7 @@ export default function ContextAssembly(props: { session: MountedSession }) {
         >
           {inspection.loading ? ctx.t("assembly.loading") : ctx.t("assembly.refresh")}
         </button>
+        <CopyButton text={() => (inspection() ? JSON.stringify(inspection(), null, 2) : undefined)} />
       </div>
 
       <Show

@@ -14,12 +14,15 @@ function groupOptions<T>(
 }[] {
   if (!groupBy) return [{ category: "", options }]
   const map = new Map<string, T[]>()
+
   for (const opt of options) {
     const key = groupBy(opt)
     const arr = map.get(key)
+
     if (arr) arr.push(opt)
     else map.set(key, [opt])
   }
+
   return [...map.entries()].map(([category, opts]) => ({ category, options: opts }))
 }
 
@@ -111,13 +114,17 @@ export function Select<T>({
   // by key so moving within the same row does not tear the work down.
   const move = (item: T | undefined) => {
     if (!onHighlight) return
+
     if (!item) {
       cleanup.current?.()
       cleanup.current = undefined
       lastKey.current = undefined
+
       return
     }
+
     const key = keyFor(item)
+
     if (lastKey.current === key) return
     cleanup.current?.()
     cleanup.current = onHighlight(item)
@@ -140,6 +147,7 @@ export function Select<T>({
       disabled={disabled}
       onOpenChange={(open) => {
         onOpenChange?.(open)
+
         if (!open) move(undefined)
       }}
       onValueChange={(next) => {
@@ -176,6 +184,7 @@ export function Select<T>({
               {grouped.map((group) => {
                 const items = group.options.map((option) => {
                   const key = keyFor(option)
+
                   return (
                     <SelectPrimitive.Item
                       key={key}
@@ -185,14 +194,16 @@ export function Select<T>({
                       onPointerMove={() => move(option)}
                       onFocus={() => move(option)}
                     >
-                      <span data-slot="menu-v2-item-content">{children ? children(option) : String(option)}</span>
+                      <span data-slot="menu-v2-item-content">{children ? children(option) : (label?.(option) ?? String(option))}</span>
                       <SelectPrimitive.ItemIndicator>
                         <CheckSmall />
                       </SelectPrimitive.ItemIndicator>
                     </SelectPrimitive.Item>
                   )
                 })
+
                 if (!group.category) return items
+
                 return (
                   <SelectPrimitive.Group key={group.category}>
                     <SelectPrimitive.Label className="menu-v2-group-label">{group.category}</SelectPrimitive.Label>

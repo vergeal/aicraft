@@ -2,7 +2,7 @@
 import { useMediaQuery } from "@aicraft/ui/use-media-query"
 import { Suspense, lazy, useEffect, useRef, useState } from "react"
 import { ParentProps } from "@aicraft/ui/react"
-import { useDialog } from "@aicraft/ui/context/dialog"
+import { DialogHost, useDialog } from "@aicraft/ui/context/dialog"
 import { ToastRegion } from "@/shell/notifications/toast"
 import { UploadToastHost } from "@/composer/attachments/uploads"
 import { useSettings } from "@/settings/model"
@@ -27,11 +27,13 @@ import { ScheduledProvider } from "@/scheduled/context"
 import { ReplicaSidebar } from "./replica/sidebar"
 import { ReplicaTitleBar } from "./replica/titlebar"
 import "./replica/replica.css"
+
 const DraftPage = lazy(() =>
   import("@/new-session/route").then((module) => ({
     default: module.DraftPage,
   })),
 )
+
 export const sidebarToggleCommand = {
   id: "sidebar.toggle",
   keybind: "mod+shift+b",
@@ -48,7 +50,12 @@ export default function Layout(props: ParentProps) {
       <ScheduledProvider>
         <KnowledgeProvider>
           <ExploreInstalledProvider>
-            <ReplicaLayer {...props} />
+            {/* A dialog opened anywhere in the shell renders in this layer, so the host sits inside the providers its
+                content reads. The shell-wide host used to wrap this component from the route, which put the command
+                palette outside the inbox, scheduled and knowledge contexts and threw on `useInbox`. */}
+            <DialogHost>
+              <ReplicaLayer {...props} />
+            </DialogHost>
           </ExploreInstalledProvider>
         </KnowledgeProvider>
       </ScheduledProvider>
@@ -65,13 +72,16 @@ function HomeNewChat() {
   const global = useGlobal()
   const [draft, setDraft] = useState<DraftTab | undefined>(undefined)
   const first = global.servers.list()[0]
+
   // Read during render so the effect below re-runs when the controller appears, not on every render.
   const directory = first
     ? (() => {
         const ctx = global.serverCtx(ServerConnection.key(first))
+
         return ctx?.projects.last()?.worktree ?? ctx?.projects.list[0]?.worktree
       })()
     : undefined
+
   /*
    * Both a hydrated tab list and a running server are needed, and either can arrive after the first render; a
    * mount-only effect would return before them and never open the new-chat draft.
@@ -79,10 +89,13 @@ function HomeNewChat() {
   useEffect(() => {
     if (!tabs.ready) return
     const open = tabs.store.findLast((tab): tab is DraftTab => tab.type === "draft")
+
     if (open) {
       setDraft(open)
+
       return
     }
+
     if (!first || !directory) return
     void tabs
       .newDraft(
@@ -98,6 +111,7 @@ function HomeNewChat() {
       )
       .then((tab) => setDraft(tab))
   }, [tabs.ready, first === undefined, directory])
+
   return (
     draft && (
       <Suspense>
@@ -106,6 +120,7 @@ function HomeNewChat() {
     )
   )
 }
+
 function ReplicaLayer(props: ParentProps) {
   const preferences = useSettings()
   const command = useCommand()
@@ -116,6 +131,7 @@ function ReplicaLayer(props: ParentProps) {
   const navigate = useNavigate()
   const mobile = useMediaQuery("(max-width: 767px)")
   const sessionInbox = createSessionInbox()
+
   const pendingInbox = sessionInbox.entries.filter(
     (entry) => entry.status === "approval" || entry.status === "input" || entry.status === "failed",
   ).length
@@ -163,6 +179,7 @@ function ReplicaLayer(props: ParentProps) {
   useEffect(() => {
     const draft = setTimeout(() => void import("@/new-session/route"), 200)
     const settings = setTimeout(preloadSettings, 1500)
+
     return () => {
       clearTimeout(draft)
       clearTimeout(settings)
@@ -180,25 +197,32 @@ function ReplicaLayer(props: ParentProps) {
   // changing an inherited custom property invalidates the whole tree's style, which is the cost this avoids.
   const writeSidebarWidth = (width: number) => {
     const next = Math.round(width / 2) * 2
+
     if (next === draggingWidth) return
     draggingWidth = next
+
     if (frame) return
     frame = requestAnimationFrame(() => {
       frame = 0
+
       if (draggingWidth === undefined) return
       const slot = root.current?.querySelector<HTMLElement>('[data-slot="replica-sidebar-slot"]')
+
       if (slot) slot.style.flexBasis = showSidebar() ? `${draggingWidth}px` : "0px"
 
       // The window bar's left segment shares the column's width, so it follows the same frame write.
       const bar = root.current?.querySelector<HTMLElement>('[data-slot="replica-titlebar-side"]')
+
       if (bar) bar.style.flexBasis = draggingWidth ? `${draggingWidth}px` : "0px"
     })
   }
+
   const commitSidebarWidth = () => {
     if (frame) {
       cancelAnimationFrame(frame)
       frame = 0
     }
+
     const width = draggingWidth
     draggingWidth = undefined
 
@@ -212,8 +236,10 @@ function ReplicaLayer(props: ParentProps) {
   // lives inside the content column and follows it for free.
   const onDraggingChange = (value: boolean) => {
     setResizing(value)
+
     if (!value) commitSidebarWidth()
   }
+
   useEffect(() => {
     return () => {
       if (frame) cancelAnimationFrame(frame)
@@ -236,6 +262,7 @@ function ReplicaLayer(props: ParentProps) {
       onSelect: toggleSidebar,
     },
   ])
+
   const destinations = [
     {
       id: "destination.home",
@@ -262,6 +289,7 @@ function ReplicaLayer(props: ParentProps) {
       keybind: "mod+4",
     },
   ] as const
+
   command.register("destinations", () =>
     destinations.map((item) => ({
       id: item.id,
@@ -293,6 +321,8 @@ function ReplicaLayer(props: ParentProps) {
       },
     },
   ])
+
+  // SAFETY: a CSS custom property set is a valid inline style; React passes `--*` keys through untouched.
   return (
     <div
       ref={root}

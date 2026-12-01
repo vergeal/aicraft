@@ -4,7 +4,6 @@ import { Suspense, lazy } from "react"
 import { ParentProps } from "@aicraft/ui/react"
 import { Home } from "@/home/route"
 import { ServerProvider } from "@/runtime/server/current"
-import { DialogHost } from "@aicraft/ui/context/dialog"
 import { useGlobal } from "@/runtime/server/runtime"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
 import { isServerUnauthorized } from "@/runtime/server/health-machine"
@@ -25,6 +24,7 @@ import {
   SettingsScreen,
   TargetSessionRouteContent,
 } from "./preload"
+
 const ConnectServerScreen = lazy(() =>
   import("@/servers/connect/screen").then((module) => ({
     default: module.ConnectServerScreen,
@@ -37,6 +37,7 @@ const ComponentsLab =
   import.meta.env.DEV || import.meta.env.VITE_AICRAFT_CHANNEL === "beta"
     ? lazy(() => import("@/components-lab/lab"))
     : undefined
+
 export function AppRoutes() {
   // `Routes` owns the matching: a bare `<Route>` rendered on its own throws, which is what blanked the whole window.
   return (
@@ -75,10 +76,12 @@ export function AppRoutes() {
     </Routes>
   )
 }
+
 function TargetServerRoute(props: ParentProps) {
   const params = useParams<{
     serverKey: string
   }>()
+
   const global = useGlobal()
 
   // Read the entry during render: freezing it on the first render kept a session on the server it was first opened
@@ -87,6 +90,7 @@ function TargetServerRoute(props: ParentProps) {
   const connection = global.servers.list().find(
     (item) => ServerConnection.key(item) === routeServerKey(params.serverKey),
   )
+
   return (
     connection && (
       <ServerProvider
@@ -104,6 +108,7 @@ function TargetServerRoute(props: ParentProps) {
     )
   )
 }
+
 function AppLayout() {
   const servers = useServers()
   const global = useGlobal()
@@ -111,20 +116,21 @@ function AppLayout() {
   // A lone server that rejects our credentials (e.g. the web app before pairing) has nothing else to show.
   const signedOut = () => {
     const only = servers.list.length === 1 ? servers.list[0] : undefined
+
     if (only?.type !== "http") return
+
     return isServerUnauthorized(global.servers.health[ServerConnection.key(only)]) ? only : undefined
   }
+
   return servers.list.length > 0 && !signedOut() ? (
     <LayoutProvider>
       <SettingsSurfaceProvider>
         <PluginAttachment>
           {/* React Router renders the matched child route here; Solid's router passed it as `children`. */}
-          {/* Inside the global, tabs and settings providers, so a dialog opened from a page reads them. */}
-          <DialogHost>
-            <Shell>
-              <Outlet />
-            </Shell>
-          </DialogHost>
+          {/* The shell owns its dialog host, inside the providers its dialogs read. */}
+          <Shell>
+            <Outlet />
+          </Shell>
         </PluginAttachment>
       </SettingsSurfaceProvider>
     </LayoutProvider>

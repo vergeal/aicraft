@@ -1503,6 +1503,18 @@ html[data-os="windows"] [data-ui="titlebar-side"] .-top-px {
   top: 0;
 }
 
+/* The side panel's head ends on the same rule as the workspace head beside it. A border would add its own 1px to the
+   bar's auto height and drop the line below the conversation's, and an inset shadow is covered by the tab row that
+   fills the bar. The line is drawn on the bar's bottom edge instead, above its own content. */
+html[data-os="windows"] [data-replica] #review-panel .session-review-v2-tabs-bar::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 1px;
+  background: var(--v2-border-border-base);
+  pointer-events: none;
+}
+
 /* The workspace head and the side panel's tab bar are one row, so they share one height: 50px gives the conversation
    title room under the caption strip. */
 html[data-os="windows"] [data-replica] {

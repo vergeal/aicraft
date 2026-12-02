@@ -1062,13 +1062,11 @@ html[data-os="macos"] [data-slot="replica-titlebar-side"][data-collapsed] + [dat
 }
 
 /* The head keeps its trailing actions on the window edge while the panel animates open. A head narrower than its
-   content would otherwise push them right, past the edge, and they would slide back as the panel widens. The strip's
-   0.5px foot rides inside the bar as an inset shadow instead of a border: a border adds its thickness below the 48px
-   head, so the panel's edge lands a hair past the workspace's and the two heads stop lining up. */
+   content would otherwise push them right, past the edge, and they would slide back as the panel widens. */
 :root body [data-replica] #review-panel .session-review-v2-tabs-bar {
   justify-content: end;
   border-bottom: none;
-  box-shadow: inset 0 -0.5px 0 var(--v2-border-border-base);
+  box-shadow: none;
 }
 
 :root [data-replica] #review-panel [data-slot="session-side-pane"]:first-child [data-component="tabs"]

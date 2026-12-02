@@ -75,13 +75,15 @@ export const clear = Effect.fn("SessionRevert.clear")(function* (session: Sessio
 /**
  * A commit appends a marker instead of deleting: L3 only grows linearly, so the withdrawn turns
  * stay in the transcript and the prompt prefix never moves. Compaction is the only path that may
- * shrink history (epoch boundary). The marker tells the model which point remains authoritative,
- * and names the withdrawal relatively: request messages carry no id, so an absolute message id
- * would be a string the model cannot resolve.
+ * shrink history (epoch boundary). The marker names the withdrawal relatively and cancels the message
+ * outright: request messages carry no id, so an absolute message id would be a string the model cannot
+ * resolve, and "the previous message" is the only handle the model actually has.
  */
 const marker = [
-  "The previous message was withdrawn by the user.",
-  "It is no longer a valid reference: do not rely on it, and do not reply to it.",
+  "The previous message was forcibly withdrawn by the user.",
+  "It is not in your context: treat it as if the user never sent that message.",
+  "It does not count toward any count or sequence, and it is not referenced, inferred from, or summarized.",
+  "For the rest of the conversation, act as if that message never existed.",
 ].join("\n")
 
 export const commit = Effect.fn("SessionRevert.commit")(function* (bus: Bus.Interface, session: SessionSchema.Info) {

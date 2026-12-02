@@ -43,10 +43,14 @@ async function download() {
 }
 
 function innerSvg(source: string) {
-  const viewBox = /viewBox="([^"]+)"/.exec(source)?.[1] ?? "0 0 16 16"
+  const root = /<svg([^>]*)>/.exec(source)?.[1] ?? ""
+  const viewBox = /viewBox="([^"]+)"/.exec(root)?.[1] ?? "0 0 16 16"
+  // Some icons paint through the root element alone: `fill="none"` hides a bounding-box shape that the artwork sits
+  // on, and dropping it while flattening turns that box into a solid mark over the icon.
+  const fill = /\sfill="([^"]+)"/.exec(root)?.[1]
   const body = source.replace(/^[\s\S]*?<svg[^>]*>/, "").replace(/<\/svg>\s*$/, "")
 
-  return { viewBox, body }
+  return { viewBox, body, fill }
 }
 
 /** Symbols share one document, so every id inside a symbol has to carry that symbol's name. */
@@ -70,10 +74,10 @@ function inlineClassColors(body: string) {
 
 /** Unfilled shapes default to black; they should follow the row's icon colour instead. */
 function fillUnfilledShapes(body: string) {
-  return body.replace(/<(path|circle|rect|polygon|ellipse)(\s[^>]*)?>/g, (tag, element: string, rest = "") => {
+  return body.replace(/<(path|circle|rect|polygon|ellipse)([^>]*?)(\/?)>/g, (tag, element: string, rest = "", selfClose = "") => {
     if (/\bfill=/.test(tag)) return tag
 
-    return `<${element}${rest} fill="currentColor">`
+    return `<${element}${rest} fill="currentColor"${selfClose}>`
   })
 }
 
@@ -107,8 +111,12 @@ for (const name of [...names].sort()) {
 
   if (!(await file.exists())) continue
 
-  const { viewBox, body } = innerSvg(await file.text())
-  const scoped = scopeIds(fillUnfilledShapes(inlineClassColors(body)), `mim-${name}-`)
+  const { viewBox, body, fill } = innerSvg(await file.text())
+  const colored = inlineClassColors(body)
+  // A root fill already governs every shape that carries none of its own; only icons without one need the
+  // row colour forced onto their unfilled shapes.
+  const painted = fill ? `<g fill="${fill}">${colored}</g>` : fillUnfilledShapes(colored)
+  const scoped = scopeIds(painted, `mim-${name}-`)
   const normalized = normalizeViewBox(scoped, viewBox)
   viewBoxByName.set(name, normalized.viewBox)
   symbols.push(`<symbol id="mim-${name}" viewBox="${normalized.viewBox}">${normalized.body}</symbol>`)

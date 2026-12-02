@@ -140,6 +140,16 @@ html[data-os="windows"] [data-replica] {
   --titlebar-axis-gutter: 0px;
 }
 
+/* The dialog layer portals to the document body, outside the replica root, so a full-window layer there cannot inherit
+   the band's height from the app tree. Publish it on the document as well: both resolve the same native overlay. */
+html[data-os="windows"] {
+  --titlebar-height: env(titlebar-area-height, 40px);
+  /* Every full-window layer takes its origin from here instead of the viewport: a dialog's dim, its stack layer, a
+     modal sheet and any viewer all start under the caption strip, so nothing paints over the window buttons. The
+     components read this variable, never the platform, so a new overlay inherits the lock without knowing about it. */
+  --overlay-inset-block-start: var(--titlebar-height);
+}
+
 /* Dark mode follows the design system's neutral implementation: the canvas is a near-black (#111111) and the
    navigation column lifts one quiet step above it (#1a1a1a). Both are pure neutral greys: the previous
    cool-blue canvas beside a blue-violet sidebar made the split read as two different materials. */
@@ -1510,6 +1520,10 @@ html[data-os="windows"] [data-slot="workspace-sheet"] [data-slot="home-panel"] {
   background: transparent;
   border-radius: 0;
 }
+
+/* Full-window layers are locked by the mechanism, not by a component list: they read `--overlay-inset-block-start`
+   (documented on the Windows document block above). Menus, tooltips and toasts are deliberately outside it — they open
+   from a control the user already aimed at, and pushing them under the bar would move their first row. */
 
 /* The caption strip belongs to the window buttons on Windows, so the side panel stops lifting its own head into it:
    it starts under the strip, level with the workspace panel beside it, and leaves the top row to the system. */

@@ -200,6 +200,9 @@ function init(container: () => HTMLElement | undefined) {
                 style={{
                   position: "fixed",
                   inset: "0",
+                  // The layer is a full-window surface, so it honours the same content origin as the dim and the
+                  // dialogs it stacks: under a platform's window band, at the viewport otherwise.
+                  "inset-block-start": "var(--overlay-inset-block-start, 0px)",
                   "z-index": zIndex(),
                   display: "flex",
                   "align-items": "center",

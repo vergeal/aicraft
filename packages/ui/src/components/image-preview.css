@@ -1,6 +1,9 @@
 [data-component="image-preview"] {
   position: fixed;
   inset: 0;
+  /* The viewer is a full-window surface like a dialog: it starts under the platform's window band, so its floating
+     toolbar and its image never reach the window buttons. */
+  inset-block-start: var(--overlay-inset-block-start, 0px);
   z-index: 50;
   /* Only the open preview takes clicks, so nothing left on screen while it closes blocks the page. */
   pointer-events: none;
@@ -12,6 +15,8 @@
   [data-slot="image-preview-scrim"] {
     position: fixed;
     inset: 0;
+    /* The dim is its own fixed surface, so it takes the same origin instead of inheriting the viewer's box. */
+    inset-block-start: var(--overlay-inset-block-start, 0px);
     background-color: var(--v2-overlay-simple-overlay-scrim);
     pointer-events: none;
   }

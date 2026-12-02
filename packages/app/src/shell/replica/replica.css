@@ -1465,8 +1465,11 @@ html[data-os="windows"] [data-slot="replica-titlebar-side"]::after {
 /* The panel paints the answer surface itself, the way the reference's centre column paints its own base colour, so
    the head that lives at its top shares the conversation's colour instead of the navigation fill behind the shell.
    Only the top-left corner is rounded: the panel fills the other three window edges, and the reference apps square
-   those off. */
-html[data-os="windows"] [data-slot="replica-main"] [data-slot="session-panel"] {
+   those off. The empty state and the home page are the same sheet, so they take the same fill and corner instead of
+   letting the canvas's light field show through them. */
+html[data-os="windows"] [data-slot="replica-main"] [data-slot="session-panel"],
+html[data-os="windows"] [data-slot="replica-main"] [data-component="new-session"],
+html[data-os="windows"] [data-slot="replica-main"] [data-slot="home-panel"] {
   background: var(--color-main);
   border-radius: var(--radius-card) 0 0 0;
 }

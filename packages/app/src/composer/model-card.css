@@ -1,6 +1,6 @@
-/* The model card opens its list on a second page instead of a dialog. The settings list is built for a full-width
-   page, so this file brings it down to picker metrics inside the 264px card: no section cards, no 44px group bands,
-   and rows that highlight as one rounded block. */
+/* The model card is a picker, not a settings page. One column of rows sits under quiet provider bands: the band names
+   the group, the rows carry the choices, and only the row under the pointer or the keyboard gets a surface. Every block
+   stays 8px inside the card so a highlight never runs into the rounded edge. */
 
 [data-slot="composer-model-panel"] {
   /* The list scrolls inside the card; the panel never outgrows the window and the popover stays anchored. */
@@ -8,7 +8,7 @@
 }
 
 [data-slot="composer-model-panel"] [data-slot="model-selector-search"] {
-  padding: 0 6px 6px;
+  padding: 4px 8px 8px;
 }
 
 /* The search field keeps the pill shape on the settings page, where it sits in a wide column. In a 264px card the
@@ -32,7 +32,7 @@
   min-height: 0;
   overflow-y: auto;
   scrollbar-width: none;
-  padding: 0 6px 6px;
+  padding: 0 8px 8px;
   gap: 4px;
 }
 
@@ -66,22 +66,33 @@
 [data-slot="composer-model-panel"] [data-component="settings-list"][data-variant="catalog"] {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
 }
 
-/* A provider header becomes a quiet label: a shorter band, and the chevron on the trailing edge so the title starts
-   on the same 8px column as a row title. */
+/* The settings card insets its rows by 16px, which makes a highlighted row narrower than the group band above it. In
+   the card both are full-width blocks, and the indent lives on the row's own text instead. */
+[data-slot="composer-model-panel"] .provider-model-group-models {
+  padding-inline: 0;
+}
+
+/* Groups need air between them; two pixels read as one continuous column of twelve names. */
+[data-slot="composer-model-panel"] .provider-model-groups {
+  gap: 12px;
+}
+
+/* A provider band is a quiet group name: 32px tall with an 8px gutter and the meta type step. The height, the gap
+   between groups and the muted tone give it presence; the type stays at row scale so the models remain the content. */
 [data-slot="composer-model-panel"] .settings-models-group-header,
 [data-slot="composer-model-panel"] .provider-model-group-header {
-  min-height: 24px;
+  min-height: 32px;
   padding: 0 8px;
   border-radius: 0;
 }
 
 [data-slot="composer-model-panel"] .settings-models-group-trigger,
 [data-slot="composer-model-panel"] .provider-model-group-trigger {
-  height: 24px;
-  gap: 6px;
+  height: 32px;
+  gap: 8px;
   padding: 0;
   border-radius: 6px;
 }
@@ -94,18 +105,21 @@
 }
 
 [data-slot="composer-model-panel"] .settings-models-group-label {
-  gap: 6px;
+  gap: 8px;
 }
 
 [data-slot="composer-model-panel"] .settings-models-group-title,
 [data-slot="composer-model-panel"] .provider-model-group-title {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
+  line-height: 18px;
+  letter-spacing: 0.01em;
 }
 
 [data-slot="composer-model-panel"] .settings-models-group-count,
 [data-slot="composer-model-panel"] .provider-model-group-count {
-  font-size: 10px;
+  font-size: 11px;
+  line-height: 16px;
 }
 
 /* A Console group nests behind a hairline in Settings; in a 264px card that indent costs a truncation letter, so it
@@ -115,18 +129,15 @@
   padding-inline-start: 8px;
 }
 
-[data-slot="composer-model-panel"] .provider-model-groups {
-  gap: 2px;
-}
-
-/* A row is a picker row: one rounded block that highlights whole, no divider, and 30px tall so more than a handful
-   of models stay in view. */
+/* A row is a picker row: one rounded block that highlights whole, no divider, 28px tall so a provider's models fit
+   above the fold. Its text sits 8px right of the group title's column, which is enough to read as "this model, under
+   that provider" now that the block itself is inset from the card edge. */
 [data-slot="composer-model-panel"] [data-component="settings-row"] {
   width: 100%;
   margin-inline: 0;
   gap: 8px;
-  min-height: 30px;
-  padding: 4px 8px;
+  min-height: 28px;
+  padding: 4px 8px 4px 40px;
   border-radius: 8px;
 }
 

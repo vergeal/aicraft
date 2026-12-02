@@ -362,32 +362,46 @@ export function LibraryView() {
             onDrop={(event) => void drop(event)}
           >
             <div class="kb-page">
-              <button class="kb-back" type="button" onClick={() => ws.ui.closeLibrary()}>
-                <Icon name="outline-arrow-left" class="ico ico-sm" />
-                {language.t("knowledge.workspace.title")}
-              </button>
-
               <header class="kb-head">
                 <div>
+                  <button class="kb-crumb" type="button" onClick={() => ws.ui.closeLibrary()}>
+                    <Icon name="outline-arrow-left" class="ico" aria-hidden="true" />
+                    {language.t("knowledge.workspace.title")}
+                  </button>
                   <h1>{current().name}</h1>
-                  <p>{current().summary || current().description || language.t("knowledge.summary.empty")}</p>
+                  <Show when={current().summary || current().description}>
+                    <p>{current().summary || current().description}</p>
+                  </Show>
+                  <p class="kb-meta">
+                    <span>{language.plural("knowledge.files", own().length, { count: own().length })}</span>
+                    <span>{language.plural("knowledge.workspace.chunks", chunks(), { count: chunks() })}</span>
+                    <span>
+                      {language.t("knowledge.workspace.library.meta.updated", {
+                        time: formatWhen(libraryUpdatedAt(current()), language),
+                      })}
+                    </span>
+                  </p>
                 </div>
                 <div class="kb-tools">
-                  <label class="kb-search">
-                    <Icon name="magnifying-glass" class="ico ico-sm" />
-                    <input
-                      type="search"
-                      placeholder={language.t("knowledge.workspace.library.search")}
-                      aria-label={language.t("knowledge.workspace.library.search")}
-                      autocomplete="off"
-                      value={ws.ui.store.query}
-                      onInput={(event) => ws.ui.setStore("query", event.currentTarget.value)}
-                    />
-                  </label>
-                  <button class="kb-neutral" type="button" onClick={() => void upload()}>
-                    <Icon name="outline-square-arrow" class="ico ico-sm" />
-                    {language.t("knowledge.workspace.library.addFiles")}
-                  </button>
+                  <Show when={own().length > 3}>
+                    <label class="kb-search">
+                      <Icon name="magnifying-glass" class="ico ico-sm" />
+                      <input
+                        type="search"
+                        placeholder={language.t("knowledge.workspace.library.search")}
+                        aria-label={language.t("knowledge.workspace.library.search")}
+                        autocomplete="off"
+                        value={ws.ui.store.query}
+                        onInput={(event) => ws.ui.setStore("query", event.currentTarget.value)}
+                      />
+                    </label>
+                  </Show>
+                  <Show when={own().length > 0}>
+                    <button class="kb-neutral" type="button" onClick={() => void upload()}>
+                      <Icon name="outline-square-arrow" class="ico ico-sm" />
+                      {language.t("knowledge.workspace.library.addFiles")}
+                    </button>
+                  </Show>
                   <button
                     class="kb-icon-btn"
                     type="button"
@@ -398,16 +412,6 @@ export function LibraryView() {
                   </button>
                 </div>
               </header>
-
-              <p class="kb-meta">
-                <span>{language.plural("knowledge.files", own().length, { count: own().length })}</span>
-                <span>{language.plural("knowledge.workspace.chunks", chunks(), { count: chunks() })}</span>
-                <span>
-                  {language.t("knowledge.workspace.library.meta.updated", {
-                    time: formatWhen(libraryUpdatedAt(current()), language),
-                  })}
-                </span>
-              </p>
 
               <Show when={own().length > 0}>
                 <div class="kb-breakdown">

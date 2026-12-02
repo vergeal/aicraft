@@ -90,30 +90,20 @@ export function JobsView() {
     <View name="jobs">
       <div class="kb-scroll" data-scrollable>
         <div class="kb-page">
-          <button class="kb-back" type="button" onClick={() => ws.ui.go("libraries")}>
-            <Icon name="outline-arrow-left" class="ico ico-sm" />
-            {language.t("knowledge.workspace.title")}
-          </button>
-
           <header class="kb-head">
             <div>
               <h1>{language.t("knowledge.workspace.jobs.title")}</h1>
               <p>{language.t("knowledge.workspace.jobs.description")}</p>
             </div>
-            <div class="kb-tools">
-              <button class="kb-neutral" type="button" disabled={failed().length === 0} onClick={() => void retryAll()}>
-                <Icon name="refresh" class="ico ico-sm" />
-                {language.t("knowledge.workspace.jobs.retryAll")}
-              </button>
-            </div>
+            <Show when={failed().length > 0}>
+              <div class="kb-tools">
+                <button class="kb-neutral" type="button" onClick={() => void retryAll()}>
+                  <Icon name="refresh" class="ico ico-sm" />
+                  {language.t("knowledge.workspace.jobs.retryAll")}
+                </button>
+              </div>
+            </Show>
           </header>
-
-          <p class="kb-meta">
-            <span>{language.t("knowledge.workspace.jobs.summary.running", { count: active().length })}</span>
-            <span>{language.t("knowledge.workspace.jobs.summary.failed", { count: failed().length })}</span>
-            <span>{language.t("knowledge.workspace.jobs.summary.done", { count: done().length })}</span>
-            <span>{language.t("knowledge.workspace.jobs.summary.local")}</span>
-          </p>
 
           <div class="kb-toolbar">
             <div class="kb-segments" role="tablist" aria-label={language.t("knowledge.workspace.jobs.tabs")}>

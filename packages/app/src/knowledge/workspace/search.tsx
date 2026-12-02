@@ -108,21 +108,10 @@ export function SearchView() {
     <View name="search">
       <div class="kb-scroll" data-scrollable>
         <div class="kb-page">
-          <button class="kb-back" type="button" onClick={() => ws.ui.go("libraries")}>
-            <Icon name="outline-arrow-left" class="ico ico-sm" />
-            {language.t("knowledge.workspace.title")}
-          </button>
-
           <header class="kb-head">
             <div>
               <h1>{language.t("knowledge.workspace.search.title")}</h1>
               <p>{language.t("knowledge.workspace.search.description")}</p>
-            </div>
-            <div class="kb-tools">
-              <button class="kb-neutral" type="button" onClick={() => ws.ui.go("jobs")}>
-                <Icon name="outline-list-changelog" class="ico ico-sm" />
-                {language.t("knowledge.workspace.search.jobs")}
-              </button>
             </div>
           </header>
 

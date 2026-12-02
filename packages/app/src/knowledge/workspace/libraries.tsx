@@ -14,7 +14,7 @@ import {
   libraryUpdatedAt,
   typeLabelKey,
 } from "./format"
-import type { LibraryCollection, MenuItem } from "./state"
+import type { MenuItem } from "./state"
 
 const RECENT_LIMIT = 5
 
@@ -58,8 +58,6 @@ export function LibrariesView() {
       .filter((group) => group.files.length > 0),
   )
 
-  const trashCount = createMemo(() => trash().reduce((total, group) => total + group.files.length, 0))
-
   const recent = createMemo(() => {
     const needle = query()
 
@@ -72,29 +70,13 @@ export function LibrariesView() {
       .slice(0, RECENT_LIMIT)
   })
 
-  const pending = createMemo(
-    () => ws.documents().filter((entry) => (entry.file.processing?.status ?? "ready") !== "ready").length,
-  )
-
-  const collectionTabs = createMemo(
-    (): ReadonlyArray<{ id: LibraryCollection; label: string; count: number }> => [
-      { id: "libraries", label: language.t("knowledge.workspace.collections.all"), count: rows().length },
-      {
-        id: "favorites",
-        label: language.t("knowledge.workspace.collections.favorites"),
-        count: favorites().length + favoriteDocuments().length,
-      },
-      { id: "trash", label: language.t("knowledge.workspace.collections.trash"), count: trashCount() },
-    ],
-  )
-
   const live = (files: ReadonlyArray<KnowledgeFile>) => files.filter((file) => !file.deletedAt)
 
   const chunks = (files: ReadonlyArray<KnowledgeFile>) =>
     live(files).reduce((total, file) => total + fileChunks(file), 0)
 
   const summaryOf = (library: { summary?: string; description?: string }) =>
-    library.summary || library.description || language.t("knowledge.summary.empty")
+    library.summary || library.description || ""
 
   const openRow = (event: KeyboardEvent, run: () => void) => {
     if (event.key !== "Enter" && event.key !== " ") return
@@ -207,7 +189,9 @@ export function LibrariesView() {
       </span>
       <span class="kb-copy">
         <span class="kb-name">{library.name}</span>
-        <span class="kb-desc">{summaryOf(library)}</span>
+        <Show when={summaryOf(library)}>
+          <span class="kb-desc">{summaryOf(library)}</span>
+        </Show>
       </span>
       <span class="kb-index">
         <span>{live(library.files).length}</span>
@@ -223,61 +207,47 @@ export function LibrariesView() {
         <div class="kb-page">
           <header class="kb-head">
             <div>
-              <h1>{language.t("knowledge.workspace.title")}</h1>
-              <p>{language.t("knowledge.workspace.libraries.description")}</p>
+              <h1>
+                {language.t(
+                  ws.ui.store.collection === "favorites"
+                    ? "knowledge.workspace.collections.favorites"
+                    : ws.ui.store.collection === "trash"
+                      ? "knowledge.workspace.collections.trash"
+                      : "knowledge.workspace.title",
+                )}
+              </h1>
+              <p>
+                {language.t(
+                  ws.ui.store.collection === "favorites"
+                    ? "knowledge.workspace.collections.favoritesNote"
+                    : ws.ui.store.collection === "trash"
+                      ? "knowledge.workspace.collections.trashNote"
+                      : "knowledge.workspace.libraries.description",
+                )}
+              </p>
             </div>
             <div class="kb-tools">
-              <label class="kb-search">
-                <Icon name="magnifying-glass" class="ico ico-sm" />
-                <input
-                  type="search"
-                  placeholder={language.t("knowledge.workspace.libraries.search")}
-                  aria-label={language.t("knowledge.workspace.libraries.search")}
-                  autocomplete="off"
-                  value={ws.ui.store.libraryQuery}
-                  onInput={(event) => ws.ui.setStore("libraryQuery", event.currentTarget.value)}
-                />
-              </label>
-              <button
-                class="kb-icon-btn"
-                type="button"
-                aria-label={language.t("knowledge.workspace.nav.jobs")}
-                onClick={() => ws.ui.go("jobs")}
-              >
-                <Icon name="outline-list-changelog" class="ico" />
-                <Show when={pending() > 0}>
-                  <span class="kb-badge">{pending()}</span>
-                </Show>
-              </button>
-              <button
-                class="kb-icon-btn"
-                type="button"
-                aria-label={language.t("knowledge.workspace.nav.agents")}
-                onClick={() => ws.ui.go("agents")}
-              >
-                <Icon name="outline-brain" class="ico" />
-              </button>
-              <button class="kb-primary" type="button" onClick={() => ws.ui.openDialog({ type: "new-library" })}>
-                <Icon name="plus" class="ico ico-sm" />
-                {language.t("knowledge.new")}
-              </button>
+              <Show when={libraries().length > 3}>
+                <label class="kb-search">
+                  <Icon name="magnifying-glass" class="ico ico-sm" />
+                  <input
+                    type="search"
+                    placeholder={language.t("knowledge.workspace.libraries.search")}
+                    aria-label={language.t("knowledge.workspace.libraries.search")}
+                    autocomplete="off"
+                    value={ws.ui.store.libraryQuery}
+                    onInput={(event) => ws.ui.setStore("libraryQuery", event.currentTarget.value)}
+                  />
+                </label>
+              </Show>
+              <Show when={ws.ui.store.collection === "libraries" && libraries().length > 0}>
+                <button class="kb-primary" type="button" onClick={() => ws.ui.openDialog({ type: "new-library" })}>
+                  <Icon name="plus" class="ico ico-sm" />
+                  {language.t("knowledge.new")}
+                </button>
+              </Show>
             </div>
           </header>
-
-          <div class="kb-tabs" role="tablist" aria-label={language.t("knowledge.workspace.nav.label")}>
-            <For each={collectionTabs()}>
-              {(tab) => (
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={ws.ui.store.collection === tab.id}
-                  onClick={() => ws.ui.setStore("collection", tab.id)}
-                >
-                  {tab.label} <span class="n">{tab.count}</span>
-                </button>
-              )}
-            </For>
-          </div>
 
           <Show when={ws.ui.store.collection === "libraries"}>
             <Show
@@ -514,7 +484,6 @@ export function LibrariesView() {
                   </section>
                 )}
               </For>
-              <p class="kb-foot">{language.t("knowledge.workspace.collections.trashNote")}</p>
               <button
                 class="kb-neutral"
                 type="button"

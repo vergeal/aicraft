@@ -33,6 +33,14 @@ export function WorkspaceScreen() {
     return id && ws.knowledge.libraries.get(id) ? id : undefined
   }
 
+  const pending = () =>
+    ws.documents().filter((entry) => (entry.file.processing?.status ?? "ready") !== "ready").length
+
+  const openCollection = (collection: "libraries" | "favorites" | "trash") => {
+    ws.ui.setStore("collection", collection)
+    ws.ui.go("libraries")
+  }
+
   onMount(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLocaleLowerCase() === "k") {
@@ -118,12 +126,87 @@ export function WorkspaceScreen() {
         onDrop={(event) => void drop(event)}
       >
         <main class="work">
-          <LibrariesView />
-          <LibraryView />
-          <DocView />
-          <SearchView />
-          <JobsView />
-          <AgentsView />
+          <div class="kb-body">
+            <nav class="kb-side" aria-label={language.t("knowledge.workspace.nav.label")}>
+              <button
+                class="kb-side-item"
+                type="button"
+                data-search
+                aria-current={ws.ui.store.view === "search" ? "page" : undefined}
+                onClick={() => ws.ui.openSearch()}
+              >
+                <Icon name="magnifying-glass" class="ico" />
+                <span>{language.t("knowledge.workspace.search.title")}</span>
+                <kbd class="kb-side-key">⌘K</kbd>
+              </button>
+              <div class="kb-side-group">
+                <button
+                  class="kb-side-item"
+                  type="button"
+                  aria-current={
+                    ws.ui.store.view === "libraries" && ws.ui.store.collection === "libraries" ? "page" : undefined
+                  }
+                  onClick={() => openCollection("libraries")}
+                >
+                  <Icon name="library" class="ico" />
+                  <span>{language.t("knowledge.workspace.nav.libraries")}</span>
+                </button>
+                <button
+                  class="kb-side-item"
+                  type="button"
+                  aria-current={
+                    ws.ui.store.view === "libraries" && ws.ui.store.collection === "favorites" ? "page" : undefined
+                  }
+                  onClick={() => openCollection("favorites")}
+                >
+                  <Icon name="pin" class="ico" />
+                  <span>{language.t("knowledge.workspace.nav.favorites")}</span>
+                </button>
+                <button
+                  class="kb-side-item"
+                  type="button"
+                  aria-current={
+                    ws.ui.store.view === "libraries" && ws.ui.store.collection === "trash" ? "page" : undefined
+                  }
+                  onClick={() => openCollection("trash")}
+                >
+                  <Icon name="outline-trash" class="ico" />
+                  <span>{language.t("knowledge.workspace.nav.trash")}</span>
+                </button>
+              </div>
+              <div class="kb-side-group" data-sep>
+                <button
+                  class="kb-side-item"
+                  type="button"
+                  aria-current={ws.ui.store.view === "jobs" ? "page" : undefined}
+                  onClick={() => ws.ui.go("jobs")}
+                >
+                  <Icon name="outline-list-changelog" class="ico" />
+                  <span>{language.t("knowledge.workspace.nav.jobs")}</span>
+                  <Show when={pending() > 0}>
+                    <span class="kb-side-count">{pending()}</span>
+                  </Show>
+                </button>
+                <button
+                  class="kb-side-item"
+                  type="button"
+                  aria-current={ws.ui.store.view === "agents" ? "page" : undefined}
+                  onClick={() => ws.ui.go("agents")}
+                >
+                  <Icon name="outline-brain" class="ico" />
+                  <span>{language.t("knowledge.workspace.nav.agents")}</span>
+                </button>
+              </div>
+            </nav>
+            <div class="kb-views">
+              <LibrariesView />
+              <LibraryView />
+              <DocView />
+              <SearchView />
+              <JobsView />
+              <AgentsView />
+            </div>
+          </div>
           <WorkspaceDialog />
           <JobDrawer />
           <WorkspaceMenu />

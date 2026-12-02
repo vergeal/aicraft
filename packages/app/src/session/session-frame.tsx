@@ -18,7 +18,7 @@ export function SessionPanelFrame(props: ParentProps<{ raised?: boolean }>) {
   return (
     <div
       data-slot="session-panel"
-      class="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-[var(--shell-panel-radius,10px)] bg-v2-background-bg-base"
+      class="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-[var(--shell-panel-radius,10px)]"
       classList={{
         "shadow-[var(--v2-elevation-raised)]": props.raised,
       }}

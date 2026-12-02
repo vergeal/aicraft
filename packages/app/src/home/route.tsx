@@ -24,7 +24,6 @@ export function Home() {
       data-slot="home-panel"
       class={`
         flex min-h-0 flex-1 flex-col self-stretch overflow-hidden
-        bg-v2-background-bg-base
       `}
     >
       <Show when={mobile()}>

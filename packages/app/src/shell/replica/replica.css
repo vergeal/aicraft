@@ -1511,13 +1511,13 @@ html[data-os="windows"] [data-slot="workspace-sheet"] {
   overflow: hidden;
 }
 
-/* The screens inside only lay their content out now: whatever they used to paint as their own card would cover the
-   workspace's fill and square off its corner. */
+/* The route panels draw no surface of their own (see `PagePanel` and the three route frames), so the workspace's
+   fill, light and corner arrive intact. Windows only takes their card radius away: a panel flush on the window's
+   edges cannot also be a card. */
 html[data-os="windows"] [data-slot="workspace-sheet"] [data-slot="session-panel"],
 html[data-os="windows"] [data-slot="workspace-sheet"] [data-slot="page-panel"],
 html[data-os="windows"] [data-slot="workspace-sheet"] [data-component="new-session"],
 html[data-os="windows"] [data-slot="workspace-sheet"] [data-slot="home-panel"] {
-  background: transparent;
   border-radius: 0;
 }
 

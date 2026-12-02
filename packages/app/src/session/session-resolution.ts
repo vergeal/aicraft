@@ -14,6 +14,7 @@ type SessionStore<T> = {
   }
   pending: {
     sync: (id: string) => Promise<void>
+    invalidate: (id: string) => void
   }
 }
 
@@ -39,6 +40,10 @@ export function createSessionResolution<T>(
 
     if (effect.type === "sync.transcript") {
       void store.message.sync(id).catch(() => undefined)
+      // The queue changes while the session is off screen, and the delivery event that carried the
+      // change is not replayed when the view returns. Drop the settled snapshot so the read below
+      // reconciles against the server instead of leaving the stale rows up until a full reload.
+      store.pending.invalidate(id)
       void store.pending.sync(id).catch(() => undefined)
 
       return

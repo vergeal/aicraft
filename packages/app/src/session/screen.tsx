@@ -371,7 +371,11 @@ function SessionScreenContent(props: {
   const sessionPanelContent = () => (
     <>
       <Show when={isDesktop()}>
-        <SessionPanelHead title={session.data.info()?.title} />
+        <SessionPanelHead
+          title={session.data.info()?.title}
+          directory={location.directory()}
+          project={location.project()}
+        />
       </Show>
       <ComposerDropzone
         active={composer.drop.active()}

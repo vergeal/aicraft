@@ -416,6 +416,44 @@ html[data-replica-window="translucent"] [data-slot="replica-titlebar"][data-empt
   max-inline-size: min(60%, 560px);
 }
 
+/* The workspace the conversation runs in, named beside its title: its directory first, then the branch checked out
+   there. It keeps the bar's own scale and never widens past its share, so the title is what gives way and truncates. */
+.replica-workspace-badge {
+  display: inline-flex;
+  flex: none;
+  min-width: 0;
+  max-width: min(40%, 360px);
+  height: 22px;
+  align-items: center;
+  gap: 5px;
+  padding-inline: 8px;
+  border-radius: var(--radius-control);
+  background: var(--color-hover);
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  line-height: var(--line-height-compact);
+}
+
+.replica-workspace-badge-icon {
+  flex: none;
+  width: 12px;
+  height: 12px;
+}
+
+.replica-workspace-badge-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.replica-workspace-badge-divider {
+  flex: none;
+  width: 1px;
+  height: 10px;
+  background: var(--color-divider);
+}
+
 [data-slot="replica-shell"] {
   position: relative;
   display: flex;

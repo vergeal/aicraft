@@ -1108,49 +1108,6 @@ html:not([data-color-scheme="dark"]) :is(.settings-surface, .settings-screen) {
   color: var(--v2-text-text-base);
 }
 
-/* The title keeps the page's workspace beside it: one quiet pill naming the directory Settings was opened from and
-   the branch checked out there, so a project page never hides which worktree it acts on. */
-.settings-tab-header-title-row {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: 10px;
-}
-
-.settings-location-badge {
-  display: inline-flex;
-  min-width: 0;
-  height: 20px;
-  align-items: center;
-  gap: 5px;
-  padding-inline: 8px;
-  border-radius: var(--radius-control);
-  background: var(--v2-overlay-simple-overlay-hover);
-  color: var(--v2-text-text-muted);
-  font-size: 12px;
-  line-height: 20px;
-}
-
-.settings-location-badge-icon {
-  flex: none;
-  width: 12px;
-  height: 12px;
-}
-
-.settings-location-badge-label {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.settings-location-badge-divider {
-  flex: none;
-  width: 1px;
-  height: 10px;
-  background: var(--v2-border-border-muted);
-}
-
 .settings-tab-description {
   margin: 0;
   color: var(--v2-text-text-muted);

@@ -1,8 +1,8 @@
 import { Component, For, Show } from "solid-js"
+import { Icon } from "@aicraft/ui/icon"
 import { Select } from "@aicraft/ui/select"
 import { FontPicker } from "./font-picker"
 import { useLanguage } from "@/runtime/i18n/language"
-import { ExternalLink } from "@/runtime/platform/external-link"
 import { SettingsList } from "@/settings/list"
 import { SettingsRow } from "@/settings/row"
 import { createAppearanceSettingsController, type AppearanceSettingsController } from "@/settings/general/controllers"
@@ -10,7 +10,12 @@ import { SettingsPageHeader } from "@/settings/page-header"
 import "@/settings/settings.css"
 import "./appearance.css"
 
-const schemeOptions: ("system" | "light" | "dark")[] = ["system", "light", "dark"]
+// The scheme is one choice, so each option shows the light it stands for instead of naming it in a menu.
+const schemeOptions = [
+  { value: "light", label: "theme.scheme.light", icon: "sun" },
+  { value: "dark", label: "theme.scheme.dark", icon: "moon" },
+  { value: "system", label: "theme.scheme.system", icon: "monitor" },
+] as const
 
 const reduceMotionOptions = [
   { value: "system" as const, label: "settings.appearance.row.reduceMotion.system" as const },
@@ -75,67 +80,28 @@ export const SettingsAppearance: Component = () => {
 
       <div class="settings-tab-body">
         <div class="settings-section">
-          <h3 class="settings-section-title">{language.t("settings.appearance.section.theme")}</h3>
-          <SettingsList>
-            <SettingsRow
-              title={language.t("settings.general.row.colorScheme.title")}
-              description={language.t("settings.general.row.colorScheme.description")}
-            >
-              <Select
-                data-action="settings-color-scheme"
-                options={schemeOptions}
-                current={schemeOptions.find((option) => option === appearance.scheme.current())}
-                placement="bottom-end"
-                gutter={6}
-                label={(option) => {
-                  if (option === "system") return language.t("theme.scheme.system")
-
-                  if (option === "light") return language.t("theme.scheme.light")
-
-                  return language.t("theme.scheme.dark")
-                }}
-                onSelect={(option) => option && appearance.scheme.select(option)}
-              />
-            </SettingsRow>
-
-            <SettingsRow
-              title={language.t("settings.general.row.theme.title")}
-              description={
-                <>
-                  {language.t("settings.general.row.theme.description")}{" "}
-                  <ExternalLink class="settings-link" href="https://opencode.ai/v2/docs/themes">
-                    {language.t("common.learnMore")}
-                  </ExternalLink>
-                </>
-              }
-            >
-              <Select
-                data-action="settings-theme"
-                options={appearance.theme.options()}
-                current={appearance.theme.current()}
-                placement="bottom-end"
-                gutter={6}
-                value={(option) => option.id}
-                label={(option) => option.name}
-                onSelect={appearance.theme.select}
-                // A name list says little; three swatches show what each theme looks like.
-                children={(option) => (
-                  <span class="settings-theme-option">
-                    <span class="settings-theme-option-name">{option.name}</span>
-                    <Show when={appearance.theme.swatches(option.id)}>
-                      {(colors) => (
-                        <span class="settings-theme-swatches" aria-hidden="true">
-                          <For each={colors()}>
-                            {(color) => <span class="settings-theme-swatch" style={{ background: color }} />}
-                          </For>
-                        </span>
-                      )}
-                    </Show>
-                  </span>
-                )}
-              />
-            </SettingsRow>
-          </SettingsList>
+          <h3 class="settings-section-title">{language.t("settings.general.section.appearance")}</h3>
+          <div
+            class="settings-scheme-cards"
+            role="radiogroup"
+            aria-label={language.t("settings.general.section.appearance")}
+            data-action="settings-color-scheme"
+          >
+            <For each={schemeOptions}>
+              {(option) => (
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={appearance.scheme.current() === option.value ? "true" : "false"}
+                  class="settings-scheme-card"
+                  onClick={() => appearance.scheme.select(option.value)}
+                >
+                  <Icon name={option.icon} />
+                  <span>{language.t(option.label)}</span>
+                </button>
+              )}
+            </For>
+          </div>
         </div>
 
         <div class="settings-section">

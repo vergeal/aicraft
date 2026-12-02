@@ -200,11 +200,13 @@ export const { use: useTheme, provider: ThemeProvider } = createSimpleContext({
   name: "Theme",
   init: (props: {
     defaultTheme?: string
+    /** The only theme the window shows: neither a stored choice nor a registered one replaces it. */
+    lockTheme?: string
     /** The window shows the theme: its colors, or until a registered theme arrives, those cached from the last run. */
     onThemeApplied?: (mode: "light" | "dark", scheme: ColorScheme) => void
   }) => {
     // An id no theme has yet stays selected until `settle`: a registered theme can arrive after startup.
-    const themeId = read(STORAGE_KEYS.THEME_ID) || props.defaultTheme || "oc-2"
+    const themeId = props.lockTheme ?? (read(STORAGE_KEYS.THEME_ID) || props.defaultTheme || "oc-2")
     const colorScheme = readScheme()
     const mode = colorScheme === "system" ? getSystemMode() : colorScheme
 
@@ -275,7 +277,7 @@ export const { use: useTheme, provider: ThemeProvider } = createSimpleContext({
     const loadThemes = () => Promise.all(themeIDs().map(load)).then(() => store.themes)
 
     const onStorage = (e: StorageEvent) => {
-      if (e.key === STORAGE_KEYS.THEME_ID && e.newValue) {
+      if (e.key === STORAGE_KEYS.THEME_ID && e.newValue && !props.lockTheme) {
         const next = e.newValue
         setStore("themeId", next)
 
@@ -299,6 +301,8 @@ export const { use: useTheme, provider: ThemeProvider } = createSimpleContext({
     }
 
     onMount(() => {
+      // The next start's preload reads this key, so store the locked theme once instead of leaving an older choice.
+      if (props.lockTheme) write(STORAGE_KEYS.THEME_ID, props.lockTheme)
       makeEventListener(window, "storage", onStorage)
 
       const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)")
@@ -310,7 +314,7 @@ export const { use: useTheme, provider: ThemeProvider } = createSimpleContext({
 
       makeEventListener(mediaQuery, "change", onMedia)
 
-      const savedTheme = read(STORAGE_KEYS.THEME_ID) || props.defaultTheme || "oc-2"
+      const savedTheme = props.lockTheme ?? (read(STORAGE_KEYS.THEME_ID) || props.defaultTheme || "oc-2")
       const savedScheme = readScheme()
 
       if (savedTheme !== store.themeId) setStore("themeId", savedTheme)
@@ -344,6 +348,7 @@ export const { use: useTheme, provider: ThemeProvider } = createSimpleContext({
 
     /** Resolves false and keeps the previous theme when the selection cannot be applied. */
     const setTheme = async (id: string) => {
+      if (props.lockTheme) return id === props.lockTheme
       const next = id
       const previous = store.themeId
 

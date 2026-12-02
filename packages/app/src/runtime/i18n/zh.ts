@@ -89,7 +89,7 @@ export const dict = {
   "command.category.settings": "设置",
   "command.logs.export": "导出日志",
 
-  "theme.scheme.system": "系统",
+  "theme.scheme.system": "跟随系统",
   "theme.scheme.light": "浅色",
   "theme.scheme.dark": "深色",
 

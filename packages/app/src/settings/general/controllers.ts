@@ -1,4 +1,4 @@
-import { createMemo, createResource, onMount, type Accessor } from "solid-js"
+import { createMemo, createResource, type Accessor } from "solid-js"
 import type { ColorScheme } from "@aicraft/ui/theme/context"
 import { useTheme } from "@aicraft/ui/theme/context"
 import {
@@ -70,40 +70,11 @@ export function createAppearanceSettingsController() {
   const platform = usePlatform()
   const language = useLanguage()
   const theme = useTheme()
-  const themes = createMemo(() => theme.ids().map((id) => ({ id, name: theme.name(id) })))
-
-  onMount(() => void theme.loadThemes())
 
   return {
     scheme: {
       current: theme.colorScheme,
       select: (value: ColorScheme) => theme.setColorScheme(value),
-    },
-    theme: {
-      options: themes,
-      current: createMemo(() => themes().find((option) => option.id === theme.themeId())),
-      /** Three colours that stand for a theme in the picker; undefined until its definition has loaded. */
-      swatches: (id: string) => {
-        const variant = theme.themes()[id]?.[theme.mode()] ?? theme.themes()[id]?.light
-
-        if (variant?.seeds) return [variant.seeds.neutral, variant.seeds.primary, variant.seeds.interactive]
-
-        if (!variant?.palette) return undefined
-
-        return [
-          variant.palette.neutral,
-          variant.palette.primary,
-          variant.palette.interactive ?? variant.palette.accent ?? variant.palette.primary,
-        ]
-      },
-      // The picker reads `themeId`, so a rejected selection snaps back to the theme still on screen.
-      select: async (option: { id: string } | null) => {
-        if (!option) return
-
-        if (await theme.setTheme(option.id)) return
-
-        showToast({ variant: "error", title: language.t("common.requestFailed") })
-      },
     },
     zoom: {
       available: () => platform.zoomLevel !== undefined,

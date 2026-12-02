@@ -14,6 +14,9 @@
   opacity: 1;
 }
 
+/* 选项过渡动画（option transition animation）——已停用，恢复时取消整段注释即可。
+   这是共享选中背景块在选项之间滑动的动画。 */
+/*
 [data-slot="selection-indicator"][data-animated] {
   transition:
     transform 160ms ease-out,
@@ -30,3 +33,4 @@
     transition: none;
   }
 }
+*/

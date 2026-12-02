@@ -591,49 +591,6 @@
   background-color: var(--v2-background-bg-base);
 }
 
-/* The side region's leading slot owns the strip's start. The bar's own 8px gap is dropped here so the slot can place
-   its rule 6px before the first pill; the "+" keeps 8px after the last pill so its hover surface clears it, and its
-   28px surface is a rounded square. The pills and the "+" stay centred on the 48px strip, matching the leading slot
-   and the trailing actions. */
-:root
-  body
-  #review-panel
-  [data-component="tabs"]
-  .session-review-v2-tabs-bar:has([data-slot="session-panel-lead"]) {
-  gap: 0;
-}
-
-:root
-  body
-  #review-panel
-  [data-component="tabs"]
-  .session-review-v2-tabs-bar:has([data-slot="session-panel-lead"])
-  [data-slot="session-panel-lead"] {
-  margin-inline-end: 6px;
-}
-
-:root
-  body
-  #review-panel
-  [data-component="tabs"]
-  .session-review-v2-tabs-bar:has([data-slot="session-panel-lead"])
-  [data-slot="tabs-list"] {
-  padding-inline-start: 0;
-  gap: 4px;
-}
-
-/* The "+" keeps a little air after the last pill: the strip's 4px gap plus 4px, so its hover surface does not crowd
-   the pill beside it. */
-:root
-  body
-  #review-panel
-  [data-component="tabs"]
-  .session-review-v2-tabs-bar:has([data-slot="session-panel-lead"])
-  [data-slot="tabs-list"]
-  > .sticky {
-  margin-inline-start: 4px;
-}
-
 /* The "+" button's 28px hover surface is a rounded square rather than a circle, so it reads with the pills beside it. */
 :root
   body

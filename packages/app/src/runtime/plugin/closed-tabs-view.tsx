@@ -31,13 +31,13 @@ function ClosedTabVisual(props: { entry: ClosedSideTab }): JSX.Element {
     <span class="flex min-w-0 items-center gap-1.5">
       <Show
         when={props.entry.file}
-        fallback={<Icon name={icon()} size="small" class="shrink-0 text-v2-icon-icon-muted" />}
+        fallback={<Icon name={icon()} size="small" class="shrink-0 translate-y-px text-v2-icon-icon-muted" />}
       >
         {(file) => (
           <FileIcon
             node={{ path: file(), type: "file" }}
             mono
-            class="size-4 shrink-0 text-v2-icon-icon-faint group-hover/closed-tab:text-v2-icon-icon-muted"
+            class="size-4 shrink-0 translate-y-px text-v2-icon-icon-faint group-hover/closed-tab:text-v2-icon-icon-muted"
           />
         )}
       </Show>

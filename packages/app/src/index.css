@@ -106,37 +106,29 @@
     container-type: inline-size;
   }
 
-  /* Like the composer toolbar, fade only clipped content without reserving layout space.
-     The fade contracts as overflow clears; the second mask preserves the header divider. */
-  #review-panel .session-review-v2-tabs-bar {
+  /* Like the composer toolbar, fade only the strip's clipped end without reserving layout space. The mask belongs to
+     the scrolling strip alone: the side panel's trailing actions sit beside it in the same bar, and compositing them
+     through this fade would erase the toggle at exactly the edge it now occupies. */
+  #review-panel [data-slot="tabs-list"] {
     --session-review-header-fade: clamp(0px, calc(100% - 100cqi), 24px);
-    mask-image:
-      linear-gradient(
-        to right,
-        #000 calc(100cqi - 40px - var(--session-review-header-fade)),
-        transparent calc(100cqi - 40px)
-      ),
-      linear-gradient(to top, #000 1px, transparent 1px);
+    mask-image: linear-gradient(
+      to right,
+      #000 calc(100% - 40px - var(--session-review-header-fade)),
+      transparent calc(100% - 40px)
+    );
 
     &:dir(rtl) {
-      mask-image:
-        linear-gradient(
-          to left,
-          #000 calc(100cqi - 40px - var(--session-review-header-fade)),
-          transparent calc(100cqi - 40px)
-        ),
-        linear-gradient(to top, #000 1px, transparent 1px);
+      mask-image: linear-gradient(
+        to left,
+        #000 calc(100% - 40px - var(--session-review-header-fade)),
+        transparent calc(100% - 40px)
+      );
     }
   }
 
-  /* The inbox row's Working label is only a few characters, so TextShimmer's default 5.2ch sweep covers all of
-     it at once and reads as a faint tint. Narrow it, speed it up, and sweep a dimmed status colour up to the
-     full one, so a running row is visible at a glance. */
+  /* A running inbox row reads in the status colour. The shimmer sweep that used to carry it is gone. */
   [data-slot="sidebar-inbox-working-status"] [data-component="text-shimmer"] {
-    --text-shimmer-base-color: color-mix(in oklch, var(--v2-state-fg-info) 45%, transparent);
-    --text-shimmer-peak-color: var(--v2-state-fg-info);
-    --text-shimmer-spread: 2.2ch;
-    --text-shimmer-duration: 900ms;
+    color: var(--v2-state-fg-info);
   }
 
   /* Root rules reach every element where highlights inherit; see quote-highlight.css in session-ui. */

@@ -1,7 +1,6 @@
 import { lazy, Show, Suspense } from "solid-js"
 import { Button } from "@aicraft/ui/button"
 import { TextInput } from "@aicraft/ui/text-input"
-import { ChanghongLogo } from "@aicraft/ui/changhong-logo"
 import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
 import { cameraHint, createCameraAvailability } from "./camera"
@@ -22,9 +21,6 @@ export function ConnectServerScreen(props: { url?: string } = {}) {
   return (
     <main data-component="connect-server" aria-labelledby="server-connect-title">
       <div class="server-connect-content">
-        <div class="server-connect-brand">
-          <ChanghongLogo sweep />
-        </div>
         <header>
           <h1 id="server-connect-title">{language.t("server.connect.title")}</h1>
           <p>

@@ -1,98 +1,67 @@
-# AIX 插件子系统规范
+# AGENTS.md
 
-状态：正式（`subsystem/aix` 分支落地基线）
-前身：`.exc` 插件系统（本规范生效后一律以 AIX 指代）
-开发手册：`docs/aix-dev/index.html`（面向插件作者）；本文是面向平台开发者的规范事实来源。
+## 生成与依赖
 
-## 1. 目标与统管原则
+- 改公共 Protocol 或 Server 的 `HttpApi` 后，从 `packages/client` 运行 `bun run generate`。不要手改生成文件。
+- 运行时依赖方向：Schema → Core / Protocol → Server。客户端运行时代码可依赖 Schema 和 Protocol，不可依赖 Core 或 Server；`sdk` 负责组合 Client、Core、Server。
 
-AIX 是 AI Craft 客户端唯一的插件子系统。统管的含义按以下不变量约束，任何新增插件能力都必须落在其中：
+## 项目形态
 
-1. **能力定义走 SDK**：插件可见的全部 API（服务端 Promise/Effect API、GUI SDK、RPC 契约、TUI SDK）只从 `@aicraft/aix` 包导出。宿主不为单个插件另开私有接口通道。
-2. **分发走 `.aix` 包**：第三方插件的分发单位是单文件 `.aix` bundle（gzip tar + 包内 `METAINF`）。发现、校验、解包、externals 链接、卸载的契约由 aix 子系统的安装/发现层定义，其他包不得复制这套逻辑。
-3. **安装契约走协议端点**：安装、卸载、本地列表、重试、运行环境准备只经 `experimental.plugin.*` HTTP 端点暴露，描述与实际行为以本规范为准。
-4. **目录布局走 `PluginPaths`**：插件的 data / cache / runtime / log / 安装根 / 暂存根路径只在 aix 子系统的 `paths.ts` 与 `local.ts` 里定义，消费方（core 运行时、desktop、server）一律导入，不自拼路径。
-5. **例外必须显式登记**：内置插件（编译进 core）、`aicraft.json` 的 `plugins` 配置项（npm 包 / 本地目录）沿用同一 SDK 与入口契约，属于同一子系统内的加载源，不是绕开。除此之外出现的新插件路径都视为违例。
+- 这是 AI Craft（`vergeal/aicraft`）的二次开发 fork，上游是 `anomalyco/opencode`。产品是 Electron 桌面客户端（`packages/desktop` + `packages/app`），不是 TUI。
+- 默认启动：仓库根目录 `bun run dev:desktop`。只改客户端时，不动 TUI、CLI 交互和上游发布流程。
+- 开发基线是 `origin/master`，不是落后的 `origin/dev`。差异和变基都对比 `origin/master`。
+- 不向上游提 PR，成果落在本 fork。
 
-## 2. 命名规范（正式改名）
+## 桌面实时诊断
 
-| 项 | 旧（.exc 时代） | 新（AIX） |
-| --- | --- | --- |
-| bundle 扩展名 | `.exc` | `.aix` |
-| bundle 格式名 | `exc` | `aix` |
-| 安装根 | `~/.aicraft/exc/` | `~/.aicraft/aix/` |
-| 解包暂存根 | `~/.aicraft/exc-staging/` | `~/.aicraft/aix-staging/` |
-| 本地发现根 | `~/.distribution/plugins/` | 不变（插件与技能共用分发根） |
-| 打包输出环境变量 | `EXC_OUT` | `AIX_OUT` |
-| SDK 包名 | `@aicraft/plugin` | `@aicraft/aix` |
-| SDK 目录 | `packages/plugin` | `packages/aix` |
-| 开发手册 | `docs/exc-dev/index.html` | `docs/aix-dev/index.html` |
-| HTTP 端点路径/identifier | `experimental.plugin.bundle` 等 | 不变（路径本就不含 exc 字样） |
+- Playwright 连接运行中的桌面应用：`chromium.connectOverCDP(endpoint, { noDefaults: true })`。不加 `noDefaults` 会在连接期间模拟浅色模式，导致跟随系统主题的应用闪一下浅色。
+- 除非明确要求，不要对用户实时窗口模拟配色或减少动态效果；这些场景用隔离测试上下文。
 
-**硬切换**：宿主只认 `.aix`。`.exc` 文件不再被发现有、安装查找或解包接受；旧包必须由作者用更新后的 `script/pack.ts` 重新打包。安装根目录不做自动迁移，旧 `~/.aicraft/exc/` 下的已安装插件需重装。
+## 客户端 UI
 
-## 3. 包格式（apiVersion 1，结构不变）
+- 遵循 `docs/standard/design/`，它优先于一般样式习惯和 `packages/app/AGENTS.md`；冲突时以设计规范为准，并修正另一份文件。先读 `README.md`、`01-principles.md`，交付前对照 `checklist.md`。
+- 不硬编码颜色、字号、间距、圆角。用已有语义变量（`--v2-*`、`--font-*`、`--line-height-*`、`color-mix()` 等）。`tokens.css` 里的 `--p-*`、`--c-*`、`--density-*` 是设计侧参考，映射到已有变量，不要引入未定义 token；新 token 须通过 `19-governance.md` 的四问门槛。
+- 状态样式由可访问状态（`aria-*`、`data-state`）驱动，不用 `.is-active` 这类无关类名表达状态。
+- 所有用户可见文案走 i18n：加 key 时同时写 `zh.ts` 的简体中文；UI 不硬编码英文。
+- 每个 UI 改动都要在 Electron 客户端验证，只在 Web 或 TUI 确认不够。
 
-`.aix` 仍是 gzip 压缩的 tar：根目录必须有 `METAINF`（JSON 清单），`files[].sha256` 逐项校验；确定性打包要求路径排序、mtime 归零。清单字段、入口标准（`entry` 以 `/main` 结尾、按部件扩展名顺序解析）、`runtime`、`configuration`、`display` 语义与 apiVersion 1 现行定义完全一致，本次改名不改结构，`apiVersion` 仍为 `1`。
+## 分支与提交
 
-### 3.1 externals 与旧名映射
+- 分支名最多三个词、连字符分隔，不用斜杠或 `feat/`、`fix/` 前缀。例：`session-recovery`、`fix-scroll-state`。
+- 提交用 `type(scope): summary`。type 为 `feat`、`fix`、`docs`、`chore`、`refactor`、`test`。scope 可选，用受影响的包或区域（`app`、`desktop`、`session-ui`、`ui`、`core`、`server`、`sdk`、`plugin`）。
+- 不加 `.changeset`、上游发布 SVG 或 beta "What's new" 条目；本 fork 不发布到上游 beta。
 
-- 新 bundle 的 `externals` 声明宿主注入的包名，标准集合：`effect`、`@aicraft/aix`、`@aicraft/schema`、`@aicraft/util`、`@aicraft/client`。
-- **唯一保留的旧名兼容**：安装期 `linkExternals` 把清单里遗留的 `@aicraft/plugin` 映射到 `@aicraft/aix` 包目录再做软链，并打一条 deprecation 警告（`console.warn`，与旧入口路径同风格）。这是迁移窗口内的兼容点，不属于统管面的扩大；移除条件见 §7。
-- GUI bundle 的运行时模块白名单同步收录 `@aicraft/aix/gui*` 等新路径，同时继续接受 `@aicraft/plugin/gui*` 旧路径（解析到同一宿主模块），保证旧界面 bundle 求值不炸；白名单文档以新路径为准。
+## 代码风格
 
-## 4. 代码归属
+- 一个函数能放完就放完，除非需要复用或确实复杂。不要预先抽取一次性 helper；只在复用、隐藏复杂边界或命名了真实概念时才抽。
+- 未知值在拥有它的边界验证一次，向内传有类型的值。不要对 schema、构造函数或内部类型已保证的值重复验证。
+- 为推测性竞态或安全边界增加复杂度前，先说明具体失败模式、可能性和成本并获用户认可；不要为理论健壮性悄悄扩范围。
+- 避免 `try`/`catch`、`any`、`else`（用提前返回）、不必要的解构（用点号）。优先 `const`、三元、函数式数组方法、类型推断。用 Bun API（如 `Bun.file()`）。
+- 导入：不别名、不星号、不用类型位置的 `import("...")`。需要命名空间时按名称导入模块自身的导出命名空间。大型模块优先动态导入，在需要它的最窄作用域顶部解构。
+- 只用一个值就内联，减少变量数。
+- 在 `src/config` 新增配置模块时，遵循文件顶部的自导出模式（如 `export * as ConfigAgent from "./agent.js"`）。
+- Effect generator 中先绑定服务到命名变量再调用，不用 `yield* (yield* Foo.Service).bar()`。
+- Drizzle 字段用 snake_case，不重定义列名字符串。
+- 复杂逻辑让主函数走 happy path，细节放下面小 helper；helper 不返回 `Effect`，除非真有副作用。解析不可信 JSON 优先用 `Schema.UnknownFromJsonString`、`Schema.decodeUnknownOption`。
+- 注释只写非显然约束和意外行为，不写显而易见的赋值和控制流。
 
-### 4.1 `packages/aix`（`@aicraft/aix`）
+## 实验性 API
 
-原 `packages/plugin` 全部内容 + 从 core 迁入的 bundle 安装/发现层：
+- 路径 `/api/experimental/<group>/...`，OpenAPI 标识 `experimental.<group>.<method>`，SDK 为 `client.experimental.<group>.<method>`；描述写 "Experimental: may change without compatibility guarantees."
+- 稳定端点上的实验性字段/参数放 `experimental` key 下（`experimental.<name>`）。
+- 新端点和新的默认行为从实验性开始。毕业时移出 `/api/experimental`、去掉前缀、在 `CHANGELOG.md` 注明。
+- 实验性 HTTP 路由不保留别名，直接改名/移除并更新调用方。
+- 已发布 SDK/插件 API 的破坏性移动保留旧路径和类型名，标记 `@deprecated` 并注明替代项和 "Removed in the next minor"。生成的 SDK 移动由 `packages/client/script/generate.ts` 的 `compile(..., { aliases: true })` 提供，不手写。
+- 实验性插件钩子命名 `experimental.*`。
 
-| 模块 | 内容 |
-| --- | --- |
-| `src/promise/`、`src/effect/`、`src/tui/`、`src/gui/` | 四套插件 SDK（Promise/Effect/TUI/GUI），子路径与旧包一致 |
-| `src/host.ts`、`src/runtime.ts`、`src/runtime-modules.ts`、`src/source*.ts` | 入口解析、宿主模块运行时、加载器支撑 |
-| `src/storage.ts`、`src/worktree.ts`、`src/skill-package.ts`、`src/rpc.ts`、`src/options.ts`、`src/permission.ts`、`src/app.ts` | SDK 域模块 |
-| `src/bundle.ts` | `.aix` 安装/卸载/校验/externals 链接（原 `core/src/plugin/bundle.ts`） |
-| `src/local.ts` | 本地发现根列举、安装根与暂存根常量、版本比较（原 `core/src/plugin/local.ts`） |
-| `src/configuration.ts` | 声明式配置校验与读写（原 `core/src/plugin/configuration.ts`） |
-| `src/paths.ts` | 插件 data/cache/runtime/log 目录布局与 Windows D 盘判定（原 `core/src/plugin/paths.ts`） |
+## 测试
 
-导出约定延续旧包：`gui/host`、`gui/builtin`、`gui/updater` 仍是 workspace-only（`dist` 排除）；`files` 发布产物名与 `repository.directory` 同步改为 aix。
+- 尽量不用 mock，不用 `globalThis.*`（除非唯一选择）。测实际实现，不把逻辑复制进测试。
+- 测试不能从仓库根目录跑；从包目录跑，一次一个文件（如 `packages/core` 下 `bun test test/session-runner.test.ts`）。单命令超时 ≤30s，目标 5s；超时后重跑而非等待。
+- 写或改测试前读对应 `AGENTS.md`：`packages/app/e2e/AGENTS.md`、`packages/session-ui`、`packages/desktop/AGENTS.md`。`.aicraft/skills` 是项目技能，不是测试技能。
 
-依赖方向：aix 只依赖 schema/util/client/protocol/ai 与 effect 等既有下层包，不依赖 core/server/app；core 的插件运行时（`runtime.ts` 服务、`module.ts`、`supervisor.ts`、`service.ts`、hooks）留在 core，从 `@aicraft/aix/*` 导入契约与安装层。
+## 检查
 
-### 4.2 消费方
-
-- `packages/core/src/plugin/*`：加载运行时，改 import 来源；对 bundle/local/configuration/paths 的引用全部指向 aix。
-- `packages/server`、`packages/protocol`：端点描述文本改 `.aix`；行为不变。
-- `packages/app`：Explore 目录 `bundle.format` 从 `"exc"` 改为 `"aix"`，文案与 i18n 中的目录字样同步。
-- `packages/desktop`：`distribution.ts` 用 `AIX_OUT`。
-- `plugins/*`：`METAINF.externals`、`script/pack.ts`（产物名 `.aix`）、`script/build.ts` external 列表、`dev-link.ts` 安装目录同步；包名 `@aicraft/plugin-*` 是产物 npm 名，不随 SDK 改名。
-- `services/www`、`packages/tui`、`gui-plugins`、`cli`、`sdk`、`latex`、`merman`、`plugin-browser`、`simulation`、`stories`：仅 import 来源改名。
-
-## 5. 接口同步清单（对外可见面）
-
-1. `experimental.plugin.bundle` / `experimental.plugin.uninstall` 的 OpenAPI description：`.exc bundle` → `.aix bundle`。路径与 identifier 不变。
-2. `packages/protocol/openapi.json` 经 `bun run generate`（protocol 包）重生成。
-3. 客户端 SDK 从 `packages/client` 跑 `bun run generate` 重生成；本仓库不手改生成物。
-4. i18n：`explore.plugins.install.bundle.note` 等提到 `~/.aicraft/exc` 的 key 值改为 `~/.aicraft/aix`；用户可见文案不含 “exc” 一词。
-5. 插件能力文档 `docs/skill-plugin-standard.md`、`docs/README.md`、`plugins/README.md` 及各插件 README 同步改名。
-6. `packages/core/src/plugin/skill/creator.md`（creator 技能正文）同步：产出 `.aix`、externals 用 `@aicraft/aix`、手册路径 `docs/aix-dev`。技能加载器留在 core（文本资源 import 与技能注册是 core 运行时职责）。
-
-## 6. 已知文档缺陷修正
-
-- 手册 2.12 引用的 `packages/create-exc` 脚手架在仓库中不存在。本次迁移把手册该节改为 `create-aix` 并明确标注「计划中的脚手架，当前不存在；工程骨架以 creator 技能（`packages/core/src/plugin/skill/creator.md`）为准」，不再描述不存在的命令。
-- 手册 METAINF 示例中 `"requires": { "opencode": ... }` 与实现读取的 `requires.aicraft` 不一致，同步修正为 `aicraft`。
-
-## 7. 兼容窗口的退出条件
-
-以下两项是改名后仅存的 `@aicraft/plugin` 字符串，满足条件后删除：
-
-1. `linkExternals` 旧名映射：`plugins/*` 与对外分发的所有 bundle 的 `METAINF.externals` 全部改写为 `@aicraft/aix`，且真实加载日志中不再出现该 deprecation 警告。
-2. GUI 白名单旧路径：桌面端不再加载引用 `@aicraft/plugin/gui*` 的旧 bundle（同上，以日志为准）。
-
-移除时在 `CHANGELOG.md` 记录，并与手册对应小节同一次改动完成。
-
-## 8. 验收
-
-实现必须通过 `docs/aix/test-plan.md` 列出的用例清单；文档一致性用其中的 grep 守卫命令验收（允许清单里显式登记的例外）。
+- 迭代时只验证改动的包：包目录下 `bun typecheck` 和 `bun run lint:changed`。`bun run check`（完整 lint + typecheck）是提交前最终验证，不要每改一点就跑。
+- 不直接运行 `tsc`。本地 `typecheck` 用 `bun check`；CI 和发布用 `typecheck:tsc`（`@typescript/native`）。两者不一致以 `tsc` 为准，用 `bun run typecheck:tsc` 复现。
+- `bun check` 目标 TypeScript 7.1，不是 `process.versions.typescript` 报的 `7.0.2`（oven-sh/bun#46536）。两者报错不同时，向 oven-sh/bun 提最小无依赖复现并附双方输出。TS5088、TS2883 这类声明生成错误只应出现在 `tsc`，不要上报。

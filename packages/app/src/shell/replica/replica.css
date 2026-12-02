@@ -70,8 +70,7 @@
   --color-accent-orange: #ed641b;
   --color-send-bg: #929596;
   --color-send-fg: #ffffff;
-  /* The chrome is acrylic rather than a flat tint: it keeps the surface behind it soft instead of a hard copy. */
-  --color-material-blur: blur(30px) saturate(180%);
+  /* The chrome reads as one material: a flat tint on the window's opaque surface. */
 
   /* The window has one light source: the mark's green head at the top edge and its blue tail at the bottom. The
      navigation column and the canvas read the same pair, so the two halves are lit by one lamp instead of each
@@ -248,15 +247,8 @@ html[data-replica-window="translucent"][data-color-scheme="dark"] [data-slot="re
   background-color: transparent;
 }
 
-/* Every chrome surface is one acrylic sheet: it blurs and saturates the desktop behind it, so the window reads as
-   soft colour instead of a hard copy of the wallpaper. Only the translucent window has a material underneath to
-   blur; an opaque window (web) would pay for a filter that has nothing behind it to soften. */
-html[data-replica-window="translucent"] [data-slot="replica-sidebar"],
-html[data-replica-window="translucent"] [data-slot="replica-titlebar-side"],
-html[data-replica-window="translucent"] [data-slot="destination-bar"] {
-  -webkit-backdrop-filter: var(--color-material-blur);
-  backdrop-filter: var(--color-material-blur);
-}
+/* The chrome surfaces paint their own tint on the window's opaque background: no backdrop filter, so nothing
+   pays for blurring a material that is no longer behind the frame. */
 
 /* The window bar spans the whole window, split at the sidebar boundary: the left segment heads the navigation column
    and shares its surface, the right segment heads the workspace on the canvas. A 0.5px hairline closes the bar off
@@ -1067,6 +1059,12 @@ html[data-os="macos"] [data-slot="replica-titlebar-side"][data-collapsed] + [dat
    taller strip of an inner tab row. The strip's own rule in the tabs stylesheet pins 52px, so this one outranks it. */
 [data-replica] #review-panel [data-slot="session-side-pane"]:first-child [data-component="tabs"] {
   --tabs-bar-height: var(--titlebar-height);
+}
+
+/* The head keeps its trailing actions on the window edge while the panel animates open. A head narrower than its
+   content would otherwise push them right, past the edge, and they would slide back as the panel widens. */
+[data-replica] #review-panel .session-review-v2-tabs-bar {
+  justify-content: end;
 }
 
 :root [data-replica] #review-panel [data-slot="session-side-pane"]:first-child [data-component="tabs"]

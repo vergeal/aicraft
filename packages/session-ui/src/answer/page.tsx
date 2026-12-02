@@ -428,6 +428,10 @@ function measureTopRow(
   return { key, offset: frame.top - row.getBoundingClientRect().top, row }
 }
 
+function sameMessageRefs(a: readonly SessionMessageInfo[], b: readonly SessionMessageInfo[]) {
+  return a.length === b.length && a.every((message, index) => message === b[index])
+}
+
 export function AnswerPage(props: AnswerPageProps) {
   // A streamed delta arrives many times a second, and every one of them would reproject the whole transcript. The
   // projection is linear in the transcript, so a long session would spend the frame budget on snapshots nobody sees.
@@ -435,23 +439,63 @@ export function AnswerPage(props: AnswerPageProps) {
   const [messages, setMessages] = createSignal<readonly SessionMessageInfo[]>(props.messages())
   let latestMessages = props.messages()
   let messagesQueued = false
+  // A projection that overruns the frame budget cannot keep up with one flush per frame: the queue only grows and
+  // the main thread never idles. Once a projection is that expensive, flush on a cadence longer than its own cost,
+  // so the reader still sees progress while input and scrolling get the gap between projections.
+  let projectionCost = 0
+  let flushTimer: ReturnType<typeof setTimeout> | undefined
+  let flushed: readonly SessionMessageInfo[] | undefined
 
   createEffect(() => {
-    latestMessages = props.messages()
+    const next = props.messages()
 
-    if (messagesQueued) return
-    messagesQueued = true
-    requestAnimationFrame(() => {
+    // An inactive view keeps its messages current but does not project them: a hidden timeline that
+    // reprojects the whole transcript on every server update is what makes an unrelated page stutter.
+    if (props.active?.() === false) {
+      if (flushTimer !== undefined) clearTimeout(flushTimer)
+      flushTimer = undefined
       messagesQueued = false
+      latestMessages = next
+
+      return
+    }
+
+    // The store reconciles by value, so an update that changes nothing hands back the same message objects.
+    // Reprojecting them would cost the whole transcript for a frame that renders identically.
+    const unchanged = flushed !== undefined && sameMessageRefs(next, flushed)
+    latestMessages = next
+
+    if (unchanged || messagesQueued) return
+    messagesQueued = true
+
+    const flush = () => {
+      messagesQueued = false
+      flushTimer = undefined
+      flushed = latestMessages
       setMessages(latestMessages)
-    })
+    }
+
+    if (projectionCost <= 16) {
+      requestAnimationFrame(flush)
+      return
+    }
+
+    flushTimer = setTimeout(flush, Math.min(1000, projectionCost))
+  })
+
+  onCleanup(() => {
+    if (flushTimer !== undefined) clearTimeout(flushTimer)
   })
 
   // The previous projection is passed back in so unchanged rows keep their payload object: a streamed
   // delta then only invalidates the row it touched instead of every memo in the transcript.
-  const snapshot = createMemo<Snapshot>((previous) =>
-    projectTimeline(messages(), previous, props.pendingInputIDs?.()),
-  )
+  const snapshot = createMemo<Snapshot>((previous) => {
+    const started = performance.now()
+    const result = projectTimeline(messages(), previous, props.pendingInputIDs?.())
+    projectionCost = performance.now() - started
+
+    return result
+  })
 
   // The footer reports facts the projection leaves out: the model and agent that produced a reply, and when it
   // finished. Keep them keyed by message so each row reads only its own.

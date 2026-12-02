@@ -898,18 +898,30 @@ export function reuseTimelineRows(previous: TimelineRow.TimelineRow[] | undefine
 
 type UserSelection = { agent: string; model: ModelRef }
 
+const selectionByMetadata = new WeakMap<object, Partial<UserSelection>>()
+
 /** The agent and model a user message's metadata names, when it names them. */
 function localSelection(message: SessionMessageUser): Partial<UserSelection> {
-  const localModel = Option.getOrUndefined(decodeLocalModel(message.metadata))?.model
-  const localModelID = localModel?.id ?? localModel?.modelID
+  const metadata = message.metadata
 
-  return {
-    agent: Option.getOrUndefined(decodeLocalAgent(message.metadata))?.agent,
+  if (!metadata || typeof metadata !== "object") return {}
+
+  const cached = selectionByMetadata.get(metadata)
+
+  if (cached) return cached
+
+  const localModel = Option.getOrUndefined(decodeLocalModel(metadata))?.model
+  const localModelID = localModel?.id ?? localModel?.modelID
+  const selection: Partial<UserSelection> = {
+    agent: Option.getOrUndefined(decodeLocalAgent(metadata))?.agent,
     model:
       localModel && localModelID
         ? { id: localModelID, providerID: localModel.providerID, variant: localModel.variant }
         : undefined,
   }
+  selectionByMetadata.set(metadata, selection)
+
+  return selection
 }
 
 function indexUserContext(messages: SessionMessageInfo[]) {

@@ -1,67 +1,27 @@
-import { createEffect, createMemo, createSignal, onCleanup, type ValidComponent } from "solid-js"
+import { type ValidComponent } from "solid-js"
 import { Dynamic } from "solid-js/web"
 import "./text-shimmer.css"
 
+// The sweep, its mask and both travelling layers are gone: a mask-backed layer cannot run on the compositor, so
+// every frame of it repainted on the main thread, which on a long transcript cost more than the label was worth.
+// The component keeps its name and data attributes because layout and tests key on them; it now renders the label.
 export const TextShimmer = <T extends ValidComponent = "span">(props: {
   text: string
   class?: string
   as?: T
   active?: boolean
+  /** Kept for callers that stagger characters; the staggered layers no longer exist. */
   offset?: number
-}) => {
-  const text = createMemo(() => props.text ?? "")
-  const active = createMemo(() => props.active ?? true)
-  const offset = createMemo(() => props.offset ?? 0)
-  const [run, setRun] = createSignal(active())
-  const swap = 220
-  let timer: ReturnType<typeof setTimeout> | undefined
-
-  createEffect(() => {
-    if (timer) {
-      clearTimeout(timer)
-      timer = undefined
-    }
-
-    if (active()) {
-      setRun(true)
-
-      return
-    }
-
-    timer = setTimeout(() => {
-      timer = undefined
-      setRun(false)
-    }, swap)
-  })
-
-  onCleanup(() => {
-    if (!timer) return
-    clearTimeout(timer)
-  })
-
-  return (
-    <Dynamic
-      component={props.as ?? "span"}
-      data-component="text-shimmer"
-      data-active={active() ? "true" : "false"}
-      class={props.class}
-      aria-label={text()}
-      style={{
-        "--text-shimmer-swap": `${swap}ms`,
-        "--text-shimmer-index": `${offset()}`,
-      }}
-    >
-      <span data-slot="text-shimmer-char">
-        <span data-slot="text-shimmer-char-base" aria-hidden="true">
-          {text()}
-        </span>
-        <span data-slot="text-shimmer-char-shimmer" data-run={run() ? "true" : "false"} aria-hidden="true">
-          {text()}
-          <span data-slot="text-shimmer-sweep">
-            <span data-slot="text-shimmer-sweep-text">{text()}</span>
-          </span>
-        </span>
-      </span>
-    </Dynamic>
-  )
-}
+}) => (
+  <Dynamic
+    component={props.as ?? "span"}
+    data-component="text-shimmer"
+    data-active={(props.active ?? true) ? "true" : "false"}
+    class={props.class}
+    aria-label={props.text}
+  >
+    <span data-slot="text-shimmer-char" aria-hidden="true">
+      {props.text}
+    </span>
+  </Dynamic>
+)

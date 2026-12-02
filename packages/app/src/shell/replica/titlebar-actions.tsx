@@ -11,7 +11,7 @@ import { useServers } from "@/runtime/server/registry"
 import { SessionRouteKey, SessionStateKey } from "@/runtime/server/scope"
 import { useLayout } from "@/shell/state/layout"
 import { findSessionTab, useTabs } from "@/shell/tabs/tabs"
-import { PerfMonitor } from "./perf-monitor"
+import { FpsMeter } from "./fps-meter"
 
 const BUTTON =
   "flex shrink-0 items-center justify-center rounded-[var(--radius-control)] text-[var(--color-icon-secondary)] hover:bg-[var(--color-hover)] hover:text-[var(--color-icon-primary)] focus-visible:outline-none focus-visible:[box-shadow:inset_0_0_0_1px_var(--color-icon-secondary)] disabled:opacity-40 disabled:pointer-events-none"
@@ -26,8 +26,9 @@ function reviewTarget(layout: ReturnType<typeof useLayout>, tabs: ReturnType<typ
 }
 
 /**
- * The review toggle that opens and closes the side region. It lives in the workspace bar while the region is
- * closed, and in the region's own head at its leading edge once it opens, so it always sits where the region is.
+ * The review toggle that opens and closes the side region. It rides the same trailing edge whether the region is
+ * open or closed — the workspace bar while closed, the region's own head once it opens — so it never leaves the spot
+ * the user just clicked.
  */
 export function ReviewToggle() {
   const language = useLanguage()
@@ -200,12 +201,10 @@ export function ReplicaTitlebarActions(props: { placement: "workspace" | "panel"
           </Tooltip>
         )}
       </Show>
-      {/* Only the workspace bar carries the toggle while the region is closed; the region draws it in its own head. */}
-      <Show when={props.placement === "workspace"}>
-        <ReviewToggle />
-      </Show>
+      {/* One head carries the toggle at a time: the workspace bar while the region is closed, the region's head after. */}
+      <ReviewToggle />
       <Show when={props.fps !== false && layout.perfMonitor.enabled()}>
-        <PerfMonitor />
+        <FpsMeter />
       </Show>
     </Show>
   )

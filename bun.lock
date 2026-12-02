@@ -102,7 +102,6 @@
       "dependencies": {
         "@aicraft/aix": "workspace:*",
         "@aicraft/client": "workspace:*",
-        "@aicraft/diagnostics": "workspace:*",
         "@aicraft/gui-plugins": "workspace:*",
         "@aicraft/schema": "workspace:*",
         "@aicraft/session-ui": "workspace:*",

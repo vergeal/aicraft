@@ -43,6 +43,13 @@
   cursor: default !important;
 }
 
+/* Transcript steps open and fold on click, so they read as clickable even though desktop controls keep the arrow. */
+[data-slot="answer-run-header"] > button:not(:disabled),
+[data-slot="answer-group"] > button:not(:disabled),
+[data-slot="answer-disclosure"] > [data-disclosure-row] {
+  cursor: pointer !important;
+}
+
 .settings-extension-link {
   cursor: pointer;
 }

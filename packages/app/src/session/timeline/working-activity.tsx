@@ -1,6 +1,5 @@
 import { Icon } from "@aicraft/ui/icon"
 import type { IconName } from "@aicraft/ui/icons/catalog"
-import { TextShimmer } from "@aicraft/ui/text-shimmer"
 import { Show, createEffect, createSignal, onCleanup } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
 import { formatWorkingDuration, type WorkingStep } from "./working-step"
@@ -39,10 +38,11 @@ export function SessionWorkingHeader(props: { started: number }) {
   return (
     <div data-component="session-working" role="status" class="min-w-0 w-full">
       <div class="flex items-center gap-1.5 whitespace-nowrap text-[15px] leading-text-base text-v2-text-text-faint">
-        <TextShimmer
-          text={showDuration() ? language.t("session.working.for") : language.t("session.timeline.working")}
-          active
-        />
+        {/* The worked header sits in the transcript for the whole run. A shimmer here repaints through its mask on
+            every frame, which on a long session costs most of the main thread; the label reads the same still. */}
+        <span>
+          {showDuration() ? language.t("session.working.for") : language.t("session.timeline.working")}
+        </span>
         <Show when={showDuration()}>
           <span data-slot="session-working-duration" class="tabular-nums">
             {formatWorkingDuration(elapsed())}
@@ -196,11 +196,9 @@ function WorkingStepText(props: { step: WorkingStep; onOpenFile: (path: string) 
 
   const expandable = () => !!props.step.detail && (props.step.kind === "command" || props.step.kind === "thinking")
 
-  const content = () => (
-    <Show when={props.step.running} fallback={<span>{label()}</span>}>
-      <TextShimmer text={label()} active />
-    </Show>
-  )
+  // A running step shows its label still. The sweep only decorated it, and a mask-backed sweep per row is another
+  // full repaint every frame on top of the header's.
+  const content = () => <span>{label()}</span>
 
   return (
     <span class="flex min-w-0 flex-1 flex-col">

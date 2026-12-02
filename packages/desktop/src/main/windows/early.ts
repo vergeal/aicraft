@@ -95,7 +95,6 @@ export function createEarlyWindow() {
     autoHideMenuBar: true,
     title: "AI Craft",
     icon: path.join(icons, `icon.${process.platform === "win32" ? "ico" : "png"}`),
-    backgroundColor: "#00000000",
     ...platformFrame(tone(), zoom),
     webPreferences: {
       preload: path.join(root, "../preload/index.cjs"),

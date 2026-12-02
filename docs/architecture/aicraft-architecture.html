@@ -1,0 +1,1160 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AI Craft · 全模块架构与 Agent 工具执行链</title>
+<style>
+  :root {
+    --bg: #08090c;
+    --bg-2: #0d0f14;
+    --panel: #111319;
+    --panel-2: #151821;
+    --line: #23262f;
+    --line-2: #2e323d;
+    --ink: #e8eaf0;
+    --ink-2: #a5abb8;
+    --ink-3: #6f7686;
+    --cyan: #4fd1c5;
+    --violet: #a78bfa;
+    --amber: #f0b45a;
+    --rose: #f2717f;
+    --green: #7ddc9a;
+    --blue: #6ea8ff;
+    --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    --r: 10px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--sans); }
+  body {
+    background-image:
+      radial-gradient(900px 500px at 12% -10%, rgba(79, 209, 197, .09), transparent 60%),
+      radial-gradient(800px 480px at 92% 0%, rgba(167, 139, 250, .08), transparent 60%),
+      linear-gradient(rgba(255,255,255,.018) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,.018) 1px, transparent 1px);
+    background-size: auto, auto, 40px 40px, 40px 40px;
+    font-size: 13px;
+    line-height: 1.6;
+  }
+
+  /* ---------- 顶栏 ---------- */
+  header.top {
+    position: sticky; top: 0; z-index: 50;
+    display: flex; align-items: center; gap: 22px;
+    padding: 12px 24px;
+    background: rgba(8,9,12,.86);
+    backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--line);
+  }
+  .brand { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+  .brand h1 { margin: 0; font-size: 14px; font-weight: 650; letter-spacing: .2px; }
+  .brand p { margin: 0; font-size: 11px; color: var(--ink-3); font-family: var(--mono); }
+  .tabs { display: flex; gap: 4px; margin-left: auto; flex-wrap: wrap; }
+  .tab {
+    border: 1px solid transparent; background: transparent; color: var(--ink-2);
+    padding: 6px 13px; border-radius: 8px; font-size: 12.5px; cursor: pointer;
+    font-family: var(--sans); transition: .15s;
+  }
+  .tab:hover { color: var(--ink); background: #181b23; }
+  .tab[aria-selected="true"] {
+    color: var(--ink); background: #1b1f29; border-color: var(--line-2);
+    box-shadow: inset 0 0 0 1px rgba(79,209,197,.12);
+  }
+  .tab .dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--ink-3); margin-right: 7px; vertical-align: 1px; }
+  .tab[aria-selected="true"] .dot { background: var(--cyan); box-shadow: 0 0 8px var(--cyan); }
+
+  main { padding: 22px 24px 80px; max-width: 1560px; margin: 0 auto; }
+  .view { display: none; }
+  .view.on { display: block; animation: fade .2s ease; }
+  @keyframes fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+  .lede { color: var(--ink-2); font-size: 12.5px; margin: 0 0 18px; max-width: 1000px; }
+  .lede b { color: var(--ink); font-weight: 600; }
+  .lede code, code { font-family: var(--mono); font-size: 11.5px; color: var(--cyan); }
+
+  /* ---------- 总览网格 ---------- */
+  .overview { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 18px; align-items: start; }
+  @media (max-width: 1180px) { .overview { grid-template-columns: 1fr; } }
+
+  .lanes { display: flex; flex-direction: column; gap: 0; }
+  .lane {
+    position: relative;
+    border: 1px solid var(--line);
+    border-radius: var(--r);
+    background: linear-gradient(180deg, rgba(255,255,255,.022), rgba(255,255,255,.006));
+    padding: 12px 14px 14px;
+  }
+  .lane::before {
+    content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 2px;
+    border-radius: 2px; background: var(--lane-color, var(--line-2)); opacity: .9;
+  }
+  .lane-head { display: flex; align-items: baseline; gap: 10px; margin: 0 0 10px 4px; flex-wrap: wrap; }
+  .lane-head h2 { margin: 0; font-size: 12px; letter-spacing: .4px; color: var(--lane-color, var(--ink)); font-weight: 650; }
+  .lane-head span { font-size: 11px; color: var(--ink-3); }
+  .lane-head .badge { margin-left: auto; font-family: var(--mono); font-size: 10px; color: var(--ink-3); border: 1px solid var(--line); border-radius: 99px; padding: 1px 8px; }
+
+  .nodes { display: flex; flex-wrap: wrap; gap: 7px; }
+  .node {
+    --c: var(--line-2);
+    display: flex; flex-direction: column; gap: 1px;
+    padding: 7px 10px; border-radius: 8px;
+    background: #171a22;
+    border: 1px solid #262a34;
+    border-left: 2px solid var(--c);
+    cursor: pointer; transition: .14s ease;
+    min-width: 0;
+  }
+  .node:hover { background: #1d212b; border-color: #39404d; transform: translateY(-1px); box-shadow: 0 6px 18px rgba(0,0,0,.35); }
+  .node:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+  .node .n { font-family: var(--mono); font-size: 11.5px; color: var(--ink); white-space: nowrap; }
+  .node .d { font-size: 10.5px; color: var(--ink-3); white-space: nowrap; }
+  .node.hot { --c: var(--cyan); background: #14201f; border-color: #24403d; }
+  .node.core { --c: var(--violet); }
+  .node.warn { --c: var(--amber); }
+  .node.io { --c: var(--green); }
+  .node.danger { --c: var(--rose); }
+  .node .d.stat { color: var(--cyan); font-family: var(--mono); font-size: 10px; }
+
+  .flow-down { display: flex; align-items: center; justify-content: center; gap: 10px; height: 28px; color: var(--ink-3); font-size: 10.5px; font-family: var(--mono); }
+  .flow-down .bar { width: 1px; height: 28px; background: linear-gradient(180deg, var(--line-2), transparent); position: relative; }
+  .flow-down .bar::after { content: ""; position: absolute; left: -3px; bottom: 0; border: 3.5px solid transparent; border-top-color: var(--line-2); }
+
+  .side { display: flex; flex-direction: column; gap: 14px; position: sticky; top: 76px; }
+  .card { border: 1px solid var(--line); border-radius: var(--r); background: var(--panel); padding: 13px 14px; }
+  .card h3 { margin: 0 0 8px; font-size: 11.5px; color: var(--ink-2); font-weight: 600; letter-spacing: .3px; }
+  .card p, .card li { font-size: 11.5px; color: var(--ink-3); margin: 0; }
+  .card ul { margin: 0; padding-left: 15px; display: flex; flex-direction: column; gap: 5px; }
+  .card li b { color: var(--ink-2); font-weight: 500; }
+  .dep { display: flex; flex-direction: column; gap: 5px; font-family: var(--mono); font-size: 10.5px; color: var(--ink-3); }
+  .dep .row { display: flex; align-items: center; gap: 7px; }
+  .dep .ar { color: var(--ink-3); }
+
+  /* ---------- 管线 ---------- */
+  .pipeline { display: flex; flex-direction: column; gap: 0; }
+  .stage {
+    position: relative;
+    display: grid; grid-template-columns: 54px minmax(0, 1fr);
+    gap: 14px;
+  }
+  .stage .rail { display: flex; flex-direction: column; align-items: center; }
+  .stage .idx {
+    width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center;
+    font-family: var(--mono); font-size: 11.5px; color: var(--ink);
+    background: #191d26; border: 1px solid var(--line-2); flex: none; z-index: 1;
+  }
+  .stage .wire { width: 1px; flex: 1; background: var(--line); min-height: 18px; }
+  .stage:last-child .wire { display: none; }
+  .stage .body {
+    border: 1px solid var(--line); border-radius: var(--r); background: var(--panel);
+    padding: 12px 15px; margin-bottom: 10px;
+  }
+  .stage.accent .idx { border-color: #31504c; background: #14201f; color: var(--cyan); }
+  .stage.warn .idx { border-color: #4a3a1f; background: #201a10; color: var(--amber); }
+  .stage .title { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 5px; }
+  .stage .title h3 { margin: 0; font-size: 13px; font-weight: 600; }
+  .stage .title .src { font-family: var(--mono); font-size: 10.5px; color: var(--ink-3); }
+  .stage .desc { color: var(--ink-2); font-size: 12px; }
+  .stage .desc code { color: var(--cyan); }
+  .stage .chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 9px; }
+  .chip {
+    font-family: var(--mono); font-size: 10.5px; color: var(--ink-2);
+    border: 1px solid var(--line); background: #14171e; border-radius: 5px; padding: 2px 7px;
+  }
+  .chip.c { color: var(--cyan); border-color: #26403d; background: #121d1c; }
+  .chip.v { color: var(--violet); border-color: #322a4a; background: #181528; }
+  .chip.a { color: var(--amber); border-color: #44361f; background: #1d1810; }
+  .chip.r { color: var(--rose); border-color: #45262b; background: #1e1517; }
+
+  .split { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 6px; }
+  @media (max-width: 900px) { .split { grid-template-columns: 1fr; } }
+  .callout { border: 1px solid var(--line); border-left: 2px solid var(--rose); border-radius: 8px; background: #121318; padding: 10px 13px; }
+  .callout.amber { border-left-color: var(--amber); }
+  .callout h4 { margin: 0 0 4px; font-size: 12px; font-weight: 600; }
+  .callout p { margin: 0; font-size: 11.5px; color: var(--ink-3); }
+  .callout + .callout { margin-top: 8px; }
+
+  /* ---------- 时序 ---------- */
+  .seq { display: grid; grid-template-columns: minmax(0, 1fr) 310px; gap: 18px; align-items: start; }
+  @media (max-width: 1180px) { .seq { grid-template-columns: 1fr; } }
+  .timeline { display: flex; flex-direction: column; }
+  .tstep { display: grid; grid-template-columns: 40px minmax(0,1fr); gap: 12px; }
+  .tstep .rail { display: flex; flex-direction: column; align-items: center; }
+  .tstep .num {
+    width: 24px; height: 24px; border-radius: 7px; display: grid; place-items: center; flex: none;
+    font-family: var(--mono); font-size: 10.5px; background: #191d26; border: 1px solid var(--line-2); color: var(--ink-2);
+  }
+  .tstep.key .num { color: var(--cyan); border-color: #31504c; background: #14201f; }
+  .tstep .line { width: 1px; flex: 1; background: var(--line); min-height: 14px; }
+  .tstep:last-child .line { display: none; }
+  .tstep .content { padding-bottom: 12px; }
+  .tstep h3 { margin: 1px 0 3px; font-size: 12.5px; font-weight: 600; }
+  .tstep p { margin: 0; font-size: 11.5px; color: var(--ink-3); }
+  .tstep p code { color: var(--ink-2); }
+  .tstep .tags { display: flex; gap: 5px; margin-top: 6px; flex-wrap: wrap; }
+  .tag { font-size: 10px; font-family: var(--mono); padding: 1px 6px; border-radius: 4px; color: var(--ink-3); border: 1px solid var(--line); }
+  .tag.ev { color: var(--violet); border-color: #322a4a; }
+  .tag.db { color: var(--green); border-color: #26402f; }
+  .tag.ui { color: var(--blue); border-color: #233449; }
+
+  .seq-side { display: flex; flex-direction: column; gap: 12px; position: sticky; top: 76px; }
+  .legend-row { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--ink-3); }
+  .swatch { width: 8px; height: 8px; border-radius: 2px; flex: none; }
+
+  /* ---------- 模块表 ---------- */
+  .toolbar { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
+  .search {
+    flex: 1; min-width: 220px; max-width: 420px;
+    background: #12141a; border: 1px solid var(--line); border-radius: 8px;
+    padding: 7px 11px; color: var(--ink); font-size: 12px; outline: none; font-family: var(--sans);
+  }
+  .search:focus { border-color: #3a4544; box-shadow: 0 0 0 3px rgba(79,209,197,.08); }
+  .count { font-family: var(--mono); font-size: 11px; color: var(--ink-3); }
+  .filter-btns { display: flex; gap: 4px; flex-wrap: wrap; }
+  .fbtn {
+    font-size: 11px; padding: 4px 9px; border-radius: 6px; border: 1px solid var(--line);
+    background: transparent; color: var(--ink-3); cursor: pointer; font-family: var(--sans);
+  }
+  .fbtn[aria-pressed="true"] { color: var(--ink); background: #1b1f29; border-color: var(--line-2); }
+
+  table.mods { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 11.5px; }
+  table.mods th {
+    text-align: left; font-weight: 500; color: var(--ink-3); font-size: 10.5px; letter-spacing: .4px;
+    padding: 7px 10px; border-bottom: 1px solid var(--line); position: sticky; top: 57px; background: var(--bg); z-index: 2;
+  }
+  table.mods td { padding: 7px 10px; border-bottom: 1px solid #171a20; vertical-align: top; color: var(--ink-2); }
+  table.mods tr:hover td { background: #10131a; }
+  table.mods td.pkg { font-family: var(--mono); color: var(--ink); white-space: nowrap; font-size: 11px; }
+  table.mods td.mod { font-family: var(--mono); color: var(--ink-3); font-size: 10.5px; max-width: 380px; }
+  .pill { display: inline-block; font-size: 10px; padding: 1px 7px; border-radius: 99px; border: 1px solid var(--line); color: var(--ink-3); white-space: nowrap; font-family: var(--mono); }
+  .pill.client { color: var(--blue); border-color: #233449; }
+  .pill.kernel { color: var(--violet); border-color: #322a4a; }
+  .pill.tool { color: var(--amber); border-color: #44361f; }
+  .pill.infra { color: var(--green); border-color: #26402f; }
+  .pill.svc { color: var(--cyan); border-color: #26403d; }
+
+  /* ---------- 弹窗 ---------- */
+  dialog.detail {
+    width: min(720px, calc(100vw - 40px)); max-height: 78vh;
+    background: var(--panel-2); color: var(--ink); border: 1px solid var(--line-2);
+    border-radius: 14px; padding: 0; box-shadow: 0 30px 80px rgba(0,0,0,.6);
+  }
+  dialog.detail::backdrop { background: rgba(4,5,8,.7); backdrop-filter: blur(3px); }
+  .dhead { display: flex; align-items: flex-start; gap: 12px; padding: 16px 18px 12px; border-bottom: 1px solid var(--line); }
+  .dhead h2 { margin: 0; font-size: 15px; font-family: var(--mono); font-weight: 600; }
+  .dhead p { margin: 2px 0 0; font-size: 11.5px; color: var(--ink-3); }
+  .dclose { margin-left: auto; background: transparent; border: 1px solid var(--line); color: var(--ink-3); border-radius: 6px; padding: 3px 9px; cursor: pointer; font-size: 11px; }
+  .dclose:hover { color: var(--ink); border-color: var(--line-2); }
+  .dbody { padding: 14px 18px 18px; overflow: auto; max-height: 60vh; font-size: 12px; color: var(--ink-2); }
+  .dbody h4 { margin: 14px 0 5px; font-size: 11px; color: var(--ink-3); font-weight: 600; letter-spacing: .3px; text-transform: uppercase; }
+  .dbody h4:first-child { margin-top: 0; }
+  .dbody ul { margin: 0; padding-left: 16px; }
+  .dbody li { margin: 2px 0; }
+  .dbody code { font-size: 11px; }
+  .dbody .kv { display: grid; grid-template-columns: 92px 1fr; gap: 3px 10px; }
+  .dbody .kv dt { color: var(--ink-3); font-size: 11px; }
+  .dbody .kv dd { margin: 0; }
+
+  .footnote { margin-top: 26px; color: var(--ink-3); font-size: 11px; border-top: 1px solid var(--line); padding-top: 12px; }
+  .footnote code { color: var(--ink-3); }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="brand">
+    <h1>AI Craft · 全模块架构与 Agent 工具执行链</h1>
+    <p>v2.2.5 · 31 packages · Electron 桌面为主产品</p>
+  </div>
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" aria-selected="true" data-view="overview"><span class="dot"></span>全局分层</button>
+    <button class="tab" role="tab" aria-selected="false" data-view="tool"><span class="dot"></span>工具执行管线</button>
+    <button class="tab" role="tab" aria-selected="false" data-view="session"><span class="dot"></span>会话组合流程</button>
+    <button class="tab" role="tab" aria-selected="false" data-view="modules"><span class="dot"></span>模块目录</button>
+  </div>
+</header>
+
+<main>
+
+  <!-- ============ 1. 全局分层 ============ -->
+  <section class="view on" id="view-overview">
+    <p class="lede">
+      读法：<b>自上而下是调用方向</b>，自下而上是依赖方向（<code>schema → core/protocol → server</code>，<code>client</code> 只依赖 schema 与 protocol）。
+      每个方块是一个包或子系统，点开可看职责与关键文件。橙色＝工具相关热点，紫色＝内核，绿色＝基础设施。
+    </p>
+
+    <div class="overview">
+      <div class="lanes">
+
+        <div class="lane" style="--lane-color: var(--blue)">
+          <div class="lane-head"><h2>① 入口层 · 运行宿主</h2><span>用户从哪里进来</span><span class="badge">5 个宿主</span></div>
+          <div class="nodes">
+            <button class="node" data-open="desktop"><span class="n">packages/desktop</span><span class="d">Electron 主进程 + 预加载 + 渲染进程</span></button>
+            <button class="node" data-open="app"><span class="n">packages/app</span><span class="d">Solid 桌面/Web 应用外壳与路由</span></button>
+            <button class="node" data-open="cli"><span class="n">packages/cli</span><span class="d">服务管理、sidecar 启动、SSH</span></button>
+            <button class="node" data-open="tui"><span class="n">packages/tui</span><span class="d">终端界面（非主战场）</span></button>
+            <button class="node" data-open="sdk"><span class="n">packages/sdk</span><span class="d">进程内宿主，不开端口</span></button>
+          </div>
+        </div>
+
+        <div class="flow-down"><div class="bar"></div><span>IPC / HTTP / 进程内调用</span><div class="bar" style="transform: rotate(180deg)"></div></div>
+
+        <div class="lane" style="--lane-color: var(--blue)">
+          <div class="lane-head"><h2>② 客户端层 · 界面与连接</h2><span>UI 组件、状态、事件订阅</span><span class="badge">7 个包</span></div>
+          <div class="nodes">
+            <button class="node" data-open="sessionui"><span class="n">session-ui</span><span class="d">消息、时间线、工具卡片、输入框</span></button>
+            <button class="node" data-open="ui"><span class="n">ui</span><span class="d">设计系统：组件/图标/主题/i18n</span></button>
+            <button class="node" data-open="theme"><span class="n">theme</span><span class="d">主题令牌</span></button>
+            <button class="node" data-open="guplugins"><span class="n">gui-plugins</span><span class="d">终端/浏览器/文件/审查/更新等内建插件</span></button>
+            <button class="node" data-open="client"><span class="n">client</span><span class="d">SDK：effect / promise / solid 三套 API</span></button>
+            <button class="node" data-open="web"><span class="n">web</span><span class="d">官网与文档站</span></button>
+            <button class="node" data-open="stories"><span class="n">stories</span><span class="d">组件故事与演示</span></button>
+          </div>
+        </div>
+
+        <div class="flow-down"><div class="bar"></div><span>HTTP + SSE / RPC / WebSocket / PTY 套接字</span><div class="bar" style="transform: rotate(180deg)"></div></div>
+
+        <div class="lane" style="--lane-color: var(--cyan)">
+          <div class="lane-head"><h2>③ 协议与接入层</h2><span>类型契约、路由、鉴权、位置解析</span><span class="badge">2 个包 · 34 组</span></div>
+          <div class="nodes">
+            <button class="node" data-open="protocol"><span class="n">protocol</span><span class="d">HttpApi 分组、错误、中间件、事件帧</span></button>
+            <button class="node hot" data-open="server"><span class="n">server</span><span class="d">39 个 handler、Location 中间件、event-feed</span></button>
+            <button class="node" data-open="auth"><span class="n">server/auth</span><span class="d">口令、配对、CORS</span></button>
+          </div>
+        </div>
+
+        <div class="flow-down"><div class="bar"></div><span>LocationServiceMap.get(location)</span><div class="bar" style="transform: rotate(180deg)"></div></div>
+
+        <div class="lane" style="--lane-color: var(--violet)">
+          <div class="lane-head"><h2>④ 内核层 · 一次请求的生命</h2><span>Session / Execution / Runner / Context / Permission</span><span class="badge">core · 70+ 子系统</span></div>
+          <div class="nodes">
+            <button class="node core hot" data-open="session"><span class="n">core/session</span><span class="d">prompt·inbox·message·compaction·transfer</span></button>
+            <button class="node core" data-open="execution"><span class="n">session/execution</span><span class="d">进程内所有权、中断、重启恢复</span></button>
+            <button class="node core" data-open="runner"><span class="n">session/runner</span><span class="d">drain 循环：step / llm / retry / max-steps</span></button>
+            <button class="node core" data-open="context"><span class="n">session/context</span><span class="d">上下文装配、预算、快照</span></button>
+            <button class="node core" data-open="modelreq"><span class="n">model-request</span><span class="d">组装请求、注入 hook、执行工具</span></button>
+            <button class="node core" data-open="agent"><span class="n">core/agent</span><span class="d">Agent 定义、模型、工具白名单</span></button>
+            <button class="node core" data-open="permission"><span class="n">core/permission</span><span class="d">规则集、询问、持久化授权</span></button>
+            <button class="node core" data-open="tool"><span class="n">core/tool</span><span class="d">注册表、快照、执行边界、CodeMode 聚合</span></button>
+            <button class="node core" data-open="hook"><span class="n">plugin/hooks</span><span class="d">tool.execute.before/after 等事件总线</span></button>
+            <button class="node core" data-open="mcp"><span class="n">core/mcp</span><span class="d">MCP 客户端池、stdio/socket、OAuth</span></button>
+            <button class="node core" data-open="bus"><span class="n">core/bus</span><span class="d">进程内事件总线 + 持久事件日志</span></button>
+          </div>
+        </div>
+
+        <div class="flow-down"><div class="bar"></div><span>Tool.Snapshot.execute(call)</span><div class="bar" style="transform: rotate(180deg)"></div></div>
+
+        <div class="lane" style="--lane-color: var(--amber)">
+          <div class="lane-head"><h2>⑤ 工具层 · 模型的手脚</h2><span>内建 29 · CodeMode · MCP · 插件 · GUI 工具</span><span class="badge">3 种来源</span></div>
+          <div class="nodes">
+            <button class="node warn hot" data-open="builtin"><span class="n">tool/plugin ×29</span><span class="d">read·write·edit·shell·grep·glob·webfetch…</span></button>
+            <button class="node warn hot" data-open="codemode"><span class="n">codemode</span><span class="d">受限 JS 解释器，把工具聚合成 execute</span></button>
+            <button class="node warn" data-open="mcptools"><span class="n">mcp 工具</span><span class="d">远端 server 描述的 JSON Schema 工具</span></button>
+            <button class="node warn" data-open="plugintools"><span class="n">插件工具</span><span class="d">Effect / Promise 两套注册 API</span></button>
+            <button class="node warn" data-open="browsertool"><span class="n">plugin-browser</span><span class="d">桌面浏览器经 CodeMode 暴露</span></button>
+            <button class="node warn" data-open="tooloutput"><span class="n">tool-output</span><span class="d">输出截断与落盘</span></button>
+          </div>
+        </div>
+
+        <div class="flow-down"><div class="bar"></div><span>权限断言 / 子进程 / 网络 / 文件</span><div class="bar" style="transform: rotate(180deg)"></div></div>
+
+        <div class="lane" style="--lane-color: var(--green)">
+          <div class="lane-head"><h2>⑥ 能力与基础设施</h2><span>模型、存储、进程、能力包</span><span class="badge">本地 + 远端</span></div>
+          <div class="nodes">
+            <button class="node io hot" data-open="ai"><span class="n">ai</span><span class="d">LLM/图像/语音/决策客户端与 provider</span></button>
+            <button class="node io" data-open="provider"><span class="n">core/provider</span><span class="d">provider·模型解析·重试·用量</span></button>
+            <button class="node io" data-open="database"><span class="n">core/database</span><span class="d">Drizzle + SQLite，迁移</span></button>
+            <button class="node io" data-open="fs"><span class="n">core/filesystem</span><span class="d">读、写、监听、ripgrep 搜索</span></button>
+            <button class="node io" data-open="pty"><span class="n">core/pty · shell</span><span class="d">终端会话、进程管理</span></button>
+            <button class="node io" data-open="processdaemon"><span class="n">process-daemon</span><span class="d">独立 PTY 守护进程</span></button>
+            <button class="node io" data-open="snapshot"><span class="n">core/snapshot · vcs</span><span class="d">文件快照、diff、回滚</span></button>
+            <button class="node io" data-open="memorypkg"><span class="n">memory</span><span class="d">跨会话长期记忆</span></button>
+            <button class="node io" data-open="knowledge"><span class="n">core/knowledge</span><span class="d">项目知识库检索</span></button>
+            <button class="node io" data-open="aix"><span class="n">aix</span><span class="d">插件 SDK 与运行时装载器</span></button>
+          </div>
+        </div>
+
+        <div class="flow-down"><div class="bar"></div><span>外部进程与网络</span><div class="bar" style="transform: rotate(180deg)"></div></div>
+
+        <div class="lane" style="--lane-color: var(--ink-3)">
+          <div class="lane-head"><h2>⑦ 外部世界</h2><span>不在本仓库内</span><span class="badge">边界</span></div>
+          <div class="nodes">
+            <span class="node"><span class="n">LLM Provider</span><span class="d">OpenAI / Anthropic / Google / 本地</span></span>
+            <span class="node"><span class="n">MCP Server</span><span class="d">stdio / socket 子进程</span></span>
+            <span class="node"><span class="n">Git / Worktree</span><span class="d">版本控制与分支隔离</span></span>
+            <span class="node"><span class="n">models.dev</span><span class="d">模型能力目录</span></span>
+            <span class="node"><span class="n">SSH / WSL</span><span class="d">远程工作区</span></span>
+            <span class="node"><span class="n">CDP 浏览器</span><span class="d">桌面内嵌浏览器标签</span></span>
+          </div>
+        </div>
+
+      </div>
+
+      <aside class="side">
+        <div class="card">
+          <h3>依赖方向（硬约束）</h3>
+          <div class="dep">
+            <div class="row"><span>schema</span><span class="ar">→</span><span>core, protocol</span></div>
+            <div class="row"><span>core</span><span class="ar">→</span><span>protocol, server</span></div>
+            <div class="row"><span>protocol</span><span class="ar">→</span><span>server</span></div>
+            <div class="row"><span>client</span><span class="ar">→</span><span>schema, protocol</span></div>
+            <div class="row"><span>client</span><span class="ar">✕</span><span>core, server</span></div>
+            <div class="row"><span>sdk</span><span class="ar">→</span><span>client + core + server</span></div>
+          </div>
+          <p style="margin-top:9px">client 运行时代码永远不进 core/server，这是分层红线。</p>
+        </div>
+
+        <div class="card">
+          <h3>两个"位置"概念</h3>
+          <ul>
+            <li><b>Location</b>：一个工作目录＝一套独立服务实例（工具注册表、权限、文件系统、插件都可能不同）。</li>
+            <li><b>Session</b>：一次对话，绑定 Location；执行所有权是 <b>进程内</b> 的。</li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <h3>工具的三种来源</h3>
+          <ul>
+            <li><b>内建</b>：<code>core/tool/plugin</code>，29 个，Location 级注册。</li>
+            <li><b>MCP</b>：一个稳定的 transform，发现结果变化时 reload，不重排优先级。</li>
+            <li><b>插件</b>：Effect / Promise API 注册，与内建走同一个编辑器。</li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <h3>颜色</h3>
+          <div class="legend-row"><span class="swatch" style="background: var(--cyan)"></span>接入/协议</div>
+          <div class="legend-row"><span class="swatch" style="background: var(--violet)"></span>内核</div>
+          <div class="legend-row"><span class="swatch" style="background: var(--amber)"></span>工具执行</div>
+          <div class="legend-row"><span class="swatch" style="background: var(--green)"></span>基础设施</div>
+          <div class="legend-row"><span class="swatch" style="background: var(--blue)"></span>客户端/入口</div>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ============ 2. 工具执行管线 ============ -->
+  <section class="view" id="view-tool">
+    <p class="lede">
+      一次 <code>tool-call</code> 从模型输出到结果回写，中间经过 9 个明确阶段。关键设计：<b>注册表不做授权</b>，授权在叶子工具自己手里；
+      <b>用户拒绝以 defect 抛出</b>，防止工具把"不"变成模型可见文本；<b>每个工具调用独立 fiber</b>，可单独中断。
+    </p>
+
+    <div class="split" style="margin-bottom:16px">
+      <div class="card" style="margin:0">
+        <h3>阶段总览</h3>
+        <p>① 事件进入 → ② 快照解析 → ③ 输入解码 → ④ 叶子执行（权限） → ⑤ 输出规范化 → ⑥ 钩子 → ⑦ 截断 → ⑧ 持久化与广播 → ⑨ 回写历史</p>
+      </div>
+      <div class="card" style="margin:0">
+        <h3>代码入口</h3>
+        <p><code>core/src/session/runner/step.ts</code> · <code>core/src/session/model-request.ts</code> · <code>core/src/tool.ts</code> · <code>core/src/tool/runtime.ts</code> · <code>core/src/codemode/tool.ts</code> · <code>core/src/plugin/hooks.ts</code></p>
+      </div>
+    </div>
+
+    <div class="pipeline">
+
+      <div class="stage accent">
+        <div class="rail"><div class="idx">01</div><div class="wire"></div></div>
+        <div class="body">
+          <div class="title"><h3>模型流里出现 tool-call</h3><span class="src">session/runner/step.ts</span></div>
+          <div class="desc">
+            <code>llm.stream</code> 的每个事件先交给 <code>publisher.publish</code>，派发 <code>session.tool.called</code>。
+            只有 <code>event.type === "tool-call"</code> 且 <code>!event.providerExecuted</code> 才由本地执行；
+            provider 已执行的（如内置 web search）直接作为结果。
+          </div>
+          <div class="chips"><span class="chip c">LLMClient.stream</span><span class="chip v">Bus 事件</span><span class="chip">providerExecuted 分流</span></div>
+        </div>
+      </div>
+
+      <div class="stage accent">
+        <div class="rail"><div class="idx">02</div><div class="wire"></div></div>
+        <div class="body">
+          <div class="title"><h3>并行启动独立 fiber</h3><span class="src">step.ts · uninterruptibleMask</span></div>
+          <div class="desc">
+            每个调用 <code>forkScoped</code> 一个 fiber，互不阻塞；主流程继续读 provider 流。
+            工具执行被 <code>uninterruptibleMask</code> 包住，但 fiber 可被 <code>interruptAll</code> 统一取消（用户中止 / 步骤中断）。
+            进度通过 <code>publisher.progress</code> 实时回传。
+          </div>
+          <div class="chips"><span class="chip">forkScoped</span><span class="chip">Fiber.interruptAll</span><span class="chip c">progress → 事件</span></div>
+        </div>
+      </div>
+
+      <div class="stage">
+        <div class="rail"><div class="idx">03</div><div class="wire"></div></div>
+        <div class="body">
+          <div class="title"><h3>快照解析：这次请求允许哪些工具</h3><span class="src">tool.ts · Tool.Snapshot</span></div>
+          <div class="desc">
+            <code>Tool.Snapshot</code> 在 <b>模型请求时</b>捕获 effective definitions 与 executors。
+            之后的 reload / dispose 只影响后续快照，正在跑的请求保持稳定。
+            整个工具不可用（<code>resource: "*", deny</code>）的条目在这里直接不出现。
+          </div>
+          <div class="chips"><span class="chip">captured definitions</span><span class="chip">captured executors</span><span class="chip a">可见性 ≠ 授权</span></div>
+        </div>
+      </div>
+
+      <div class="stage warn">
+        <div class="rail"><div class="idx">04</div><div class="wire"></div></div>
+        <div class="body">
+          <div class="title"><h3>CodeMode 分流：模型看到的是 execute，还是具体工具</h3><span class="src">tool.ts · codemode/tool.ts</span></div>
+          <div class="desc">
+            默认 <code>codemode: true</code> 的工具被收进一个名为 <code>execute</code> 的聚合工具；
+            <code>codemode: false</code> 的保持直连。内建 29 个里 22 个显式直连，只有
+            <code>aicraft / artifact / file-diff / mcp-resource / schedule / session-target / timestamp</code> 默认进 CodeMode。
+            若 <code>execute</code> 被整组禁用，CodeMode 工具会自动降级为直连工具，避免不可达。
+          </div>
+          <div class="chips"><span class="chip a">execute 聚合</span><span class="chip">codemode: false → 直连</span><span class="chip">命名空间 aicraft_xxx</span></div>
+        </div>
+      </div>
+
+      <div class="stage">
+        <div class="rail"><div class="idx">05</div><div class="wire"></div></div>
+        <div class="body">
+          <div class="title"><h3>钩子：execute.before</h3><span class="src">tool.ts · PluginHooks</span></div>
+          <div class="desc">
+            触发 <code>tool.execute.before</code>，这是唯一允许失败的钩子：插件抛 <code>Tool.Error</code> 就能在工具真正运行前拒绝这次调用。
+            事件携带 tool / sessionID / agent / messageID / callID / input。
+          </div>
+          <div class="chips"><span class="chip v">hook: tool.execute.before</span><span class="chip r">可失败 → 拒绝调用</span></div>
+        </div>
+      </div>
+
+      <div class="stage">
+        <div class="rail"><div class="idx">06</div><div class="wire"></div></div>
+        <div class="body">
+          <div class="title"><h3>输入解码：不可信 JSON 变类型化参数</h3><span class="src">tool/runtime.ts</span></div>
+          <div class="desc">
+            依次支持 Effect Schema、Standard Schema（Zod / ArkType）、MCP 的原始 JSON Schema（draft-07 / 2020-12，按对象缓存 codec）。
+            失败 → <code>Tool.Error</code>，消息里直接给出 <b>问题路径 + 收到的参数 + "改完再调一次"</b>，让模型自愈。
+          </div>
+          <div class="chips"><span class="chip">decodeInput</span><span class="chip">Effect / Standard / JSON Schema</span><span class="chip r">Tool.Error</span></div>
+        </div>
+      </div>
+
+      <div class="stage accent">
+        <div class="rail"><div class="idx">07</div><div class="wire"></div></div>
+        <div class="body">
+          <div class="title"><h3>叶子执行：权限、副作用、用户交互</h3><span class="src">tool/plugin/*.ts</span></div>
+          <div class="desc">
+            每个工具自己决定顺序：<code>Permission.assert({ action, resources, save, ...Permission.invocation(context) })</code> →
+            真实动作（读文件 / 起 shell / 打 HTTP / 调 MCP）→ 返回 content + metadata + 声明的 output。
+            注册表<b>不</b>在这里插手授权；<code>edit/write/patch</code> 共用 <code>edit</code> 动作，其余用工具名。
+          </div>
+          <div class="chips"><span class="chip a">Permission.assert</span><span class="chip">question 工具阻塞等待</span><span class="chip c">decline 以 defect 抛出</span></div>
+        </div>
+      </div>
+
+      <div class="stage">
+        <div class="rail"><div class="idx">08</div><div class="wire"></div></div>
+        <div class="body">
+          <div class="title"><h3>输出规范化 + 钩子 + 图像处理</h3><span class="src">runtime.ts encodeOutput / tool.ts normalizeImages</span></div>
+          <div class="desc">
+            有 output schema 必须返回并校验编码；文本/图片内容统一 normalize；base64 图片按尺寸上限压缩或替换为省略说明。
+            随后触发 <code>tool.execute.after</code>（status: completed / error），<b>钩子可以改写 result</b>，改写结果再走一次 normalize。
+          </div>
+          <div class="chips"><span class="chip">encodeOutput</span><span class="chip v">hook: tool.execute.after</span><span class="chip">图像压缩</span></div>
+        </div>
+      </div>
+
+      <div class="stage">
+        <div class="rail"><div class="idx">09</div><div class="wire"></div></div>
+        <div class="body">
+          <div class="title"><h3>截断、持久化、广播</h3><span class="src">tool-output.ts · publish-llm-event.ts</span></div>
+          <div class="desc">
+            <code>ToolOutput.truncate</code> 按上限裁剪（shell 保留完整输出文件并给出尾部 + 路径）。
+            结果写入消息（tool part），以 <code>session.tool.success / failure</code> 等事件进入 Bus，经 event-feed 以 SSE 推给客户端。
+            所有 fiber join 完成后，runner 决定继续下一步还是收尾。
+          </div>
+          <div class="chips"><span class="chip">ToolOutput.truncate</span><span class="chip db">消息落库</span><span class="chip c">SSE → UI</span></div>
+        </div>
+      </div>
+
+    </div>
+
+    <div class="split" style="margin-top:18px">
+      <div class="callout">
+        <h4>拒绝路径（不能变成文本）</h4>
+        <p>
+          用户拒绝 <code>Permission.DeclinedError</code> 与问题取消 <code>QuestionTool.CancelledError</code> 都以 <b>defect</b> 形式抛出，
+          穿过叶子工具的 <code>mapError</code> 毯，最后在 <code>SessionModelRequest.executeTool</code> 用 <code>catchCauseFilter</code> 捞回来
+          转成工具失败。带反馈的拒绝是 <code>CorrectedError</code>（typed），叶子转成 <code>ToolFailure</code>，模型可以继续。
+        </p>
+      </div>
+      <div class="callout amber">
+        <h4>错误契约</h4>
+        <p>
+          <code>tool.execute</code> 的失败在 <code>tool/runtime.ts</code> 被强制收敛成 <code>Tool.Error</code>——
+          插件可能抛任意类型，若不收敛会绕过所有 <code>catchTag("Tool.Error")</code>，让调用永远悬空。
+          中断与 defect 不碰。
+        </p>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:14px">
+      <h3>工具调用在模型上下文里的形态</h3>
+      <div class="desc" style="font-size:12px;color:var(--ink-2)">
+        每一步都是一次独立的 <code>llm.stream</code>，从重新加载的历史继续；没有内存里的工具循环。
+        一次工具结果 = 一条 message part，下一步把整段历史重新发一遍——所以<b>减少步数比缩小单个结果更划算</b>。
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 3. 会话组合流程 ============ -->
+  <section class="view" id="view-session">
+    <p class="lede">
+      这是把上面所有模块串起来的完整链路：用户输入 → 入队 → 唤醒 →
+      <code>drain</code> 循环 → 上下文装配 → 模型请求 → 工具扇出 → 续跑 / 压缩 / 重试 → 空闲。
+      注意"准入"与"执行"是分离的：<code>prompt</code> 只负责持久化到 inbox 并 wake，真正跑不跑由执行器决定。
+    </p>
+
+    <div class="seq">
+      <div class="timeline">
+
+        <div class="tstep key">
+          <div class="rail"><div class="num">1</div><div class="line"></div></div>
+          <div class="content">
+            <h3>客户端提交 prompt</h3>
+            <p>app / session-ui → client SDK → <code>POST /session/:id/prompt</code> → server handler。</p>
+            <div class="tags"><span class="tag ui">session-ui</span><span class="tag">client</span><span class="tag">protocol/session</span></div>
+          </div>
+        </div>
+
+        <div class="tstep">
+          <div class="rail"><div class="num">2</div><div class="line"></div></div>
+          <div class="content">
+            <h3>准入：写入 inbox</h3>
+            <p><code>Session.prompt</code> 发布 <code>session.inbox.enqueued</code>，投影在同一事务里插入 <code>session_inbox</code> 行。
+               消息此刻<b>还不可见</b>。复用同一用户消息 ID 是幂等的：先到者赢。</p>
+            <div class="tags"><span class="tag ev">session.inbox.enqueued</span><span class="tag db">session_inbox</span></div>
+          </div>
+        </div>
+
+        <div class="tstep">
+          <div class="rail"><div class="num">3</div><div class="line"></div></div>
+          <div class="content">
+            <h3>唤醒执行器（除非 resume:false）</h3>
+            <p><code>SessionExecution.wake(sessionID)</code>。执行器按 Session ID 路由，通过 <code>SessionStore</code> +
+               <code>LocationServiceMap.get(session.location)</code> 发现实例，层里不带 Session ID。</p>
+            <div class="tags"><span class="tag">SessionExecution</span><span class="tag">run-coordinator</span></div>
+          </div>
+        </div>
+
+        <div class="tstep">
+          <div class="rail"><div class="num">4</div><div class="line"></div></div>
+          <div class="content">
+            <h3>协调器合并 / 加入</h3>
+            <p><code>SessionRunCoordinator</code> 合并同 Session 的重复唤醒，显式 resume 则加入已有执行；不同 Session 可并发。
+               写前执行声明（write-ahead claim）标记本进程的忙碌区间，供重启恢复用——它<b>不是</b>集群所有权或恰好一次保证。</p>
+            <div class="tags"><span class="tag db">execution claim</span><span class="tag">不同 Session 并发</span></div>
+          </div>
+        </div>
+
+        <div class="tstep key">
+          <div class="rail"><div class="num">5</div><div class="line"></div></div>
+          <div class="content">
+            <h3>drain：一个 turn 开始</h3>
+            <p>检查 <code>SessionInbox.nextPromotable</code>；等待插件激活完成；结算遗留的压缩与悬空工具调用。</p>
+            <div class="tags"><span class="tag ev">插件 activation</span><span class="tag">settleStale*</span></div>
+          </div>
+        </div>
+
+        <div class="tstep">
+          <div class="rail"><div class="num">6</div><div class="line"></div></div>
+          <div class="content">
+            <h3>投递与升格</h3>
+            <p><code>session.inbox.delivered</code>：消费 inbox 行，并在同一事务插入可见消息。
+               steer 优先，compaction / move 等控制项按各自规则插队。</p>
+            <div class="tags"><span class="tag ev">session.inbox.delivered</span><span class="tag db">message</span></div>
+          </div>
+        </div>
+
+        <div class="tstep">
+          <div class="rail"><div class="num">7</div><div class="line"></div></div>
+          <div class="content">
+            <h3>上下文装配 + 系统提示</h3>
+            <p>历史、上下文快照、指令、技能、记忆、工具定义、Agent 提示合成请求；<code>session.context</code> 钩子可改写草稿；
+               预算裁剪后产出 <code>Prepared</code>（request + options + executeTool）。</p>
+            <div class="tags"><span class="tag">SessionContext</span><span class="tag ev">hook: session.context</span><span class="tag ui">skills/memory</span></div>
+          </div>
+        </div>
+
+        <div class="tstep key">
+          <div class="rail"><div class="num">8</div><div class="line"></div></div>
+          <div class="content">
+            <h3>一步 = 一次 llm.stream</h3>
+            <p><code>SessionStep.attempt</code>：请求发出前不阻塞快照；流式事件边解析边发布（text / reasoning / tool-call）；
+               HTTP 与 WebSocket 两条传输都套 <code>session.http.*</code> 钩子。</p>
+            <div class="tags"><span class="tag">LLMClient</span><span class="tag ev">session.llm.*</span><span class="tag">snapshot.capture</span></div>
+          </div>
+        </div>
+
+        <div class="tstep">
+          <div class="rail"><div class="num">9</div><div class="line"></div></div>
+          <div class="content">
+            <h3>工具扇出</h3>
+            <p>回到「工具执行管线」：并行 fiber、快照、解码、权限、执行、钩子、截断、落库。任何子调用可单独中断。</p>
+            <div class="tags"><span class="tag">Tool.Snapshot</span><span class="tag">CodeMode</span><span class="tag">权限询问</span></div>
+          </div>
+        </div>
+
+        <div class="tstep">
+          <div class="rail"><div class="num">10</div><div class="line"></div></div>
+          <div class="content">
+            <h3>判定：续跑 / 压缩 / 重试 / 收尾</h3>
+            <p>有工具结果或未完成输出 → 下一步；上下文溢出 → 压缩后重来；可重试错误 → <code>retry</code> 钩子决定；
+               达到 max-steps → <code>toolChoice: none</code> 强制收口。</p>
+            <div class="tags"><span class="tag a">compaction</span><span class="tag">retry 决策</span><span class="tag">max-steps</span></div>
+          </div>
+        </div>
+
+        <div class="tstep">
+          <div class="rail"><div class="num">11</div><div class="line"></div></div>
+          <div class="content">
+            <h3>空闲与等待</h3>
+            <p>没有可提升的输入 → <code>DrainResult.Complete</code>，执行声明释放，触发 <code>session.idle</code> 相关钩子与标题生成。</p>
+            <div class="tags"><span class="tag ev">idle</span><span class="tag">title 生成</span></div>
+          </div>
+        </div>
+
+        <div class="tstep">
+          <div class="rail"><div class="num">12</div><div class="line"></div></div>
+          <div class="content">
+            <h3>事件回流到界面</h3>
+            <p>Bus → <code>server/event-feed</code> → SSE 帧 → client <code>solid/connection</code>（批量刷新、断线重连、45s 空闲超时）→ session-ui 时间线。</p>
+            <div class="tags"><span class="tag ui">session-ui</span><span class="tag c">SSE</span><span class="tag">重连</span></div>
+          </div>
+        </div>
+
+      </div>
+
+      <aside class="seq-side">
+        <div class="card">
+          <h3>执行所有权（关键约束）</h3>
+          <ul>
+            <li><b>进程内</b>：drain 在本进程跑，不跨集群。</li>
+            <li><b>中断</b>只针对本进程的活动链；空闲或异地 Session 是无操作。</li>
+            <li><b>重启恢复</b>：启动时恢复仍带 claim 的顶层 Session，按次计费式尝试次数。</li>
+            <li><b>prompt 准入 ≠ 模型执行</b>，两者分开持久化。</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>事件与持久化</h3>
+          <ul>
+            <li><code>session.inbox.enqueued</code> / <code>delivered</code>：唯一的工作队列事实。</li>
+            <li>消息、工具结果、快照、用量各自投影落库。</li>
+            <li>事件回放所有权与执行所有权分离。</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>一步 vs 一轮</h3>
+          <ul>
+            <li><b>step</b>：一次 LLM 调用，持久记录只覆盖模型可见的跨度。</li>
+            <li><b>turn</b>：从输入升格到会话将要空闲之间的全部 step。</li>
+            <li>历史每步重发，一步 = 一份完整上下文成本。</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>跨进程拓扑</h3>
+          <ul>
+            <li>Electron main 管理 <b>sidecar server</b>（<code>desktop/src/main/service</code>）。</li>
+            <li>渲染进程经 IPC 拿 URL / 凭据，再走 HTTP + SSE。</li>
+            <li>PTY 走独立套接字；<code>process-daemon</code> 可独立存活。</li>
+            <li>插件有 host 进程边界，GUI 插件跑两套（窗口 + 主进程）。</li>
+          </ul>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ============ 4. 模块目录 ============ -->
+  <section class="view" id="view-modules">
+    <p class="lede">全部一级模块及其职责。搜索框支持包名、模块名与中文职责关键字。</p>
+    <div class="toolbar">
+      <input class="search" id="mod-search" placeholder="搜索：session / 工具 / 权限 / 数据库…" />
+      <div class="filter-btns" id="mod-filters">
+        <button class="fbtn" data-f="*" aria-pressed="true">全部</button>
+        <button class="fbtn" data-f="client" aria-pressed="false">客户端</button>
+        <button class="fbtn" data-f="kernel" aria-pressed="false">内核</button>
+        <button class="fbtn" data-f="tool" aria-pressed="false">工具</button>
+        <button class="fbtn" data-f="svc" aria-pressed="false">服务/协议</button>
+        <button class="fbtn" data-f="infra" aria-pressed="false">基础设施</button>
+      </div>
+      <span class="count" id="mod-count"></span>
+    </div>
+    <table class="mods">
+      <thead>
+        <tr><th style="width:200px">包 / 模块</th><th style="width:90px">层</th><th>职责</th><th style="width:34%">关键子模块</th></tr>
+      </thead>
+      <tbody id="mod-body"></tbody>
+    </table>
+  </section>
+
+  <p class="footnote">
+    基于仓库 <code>origin/master</code> 当前代码结构绘制（v2.2.5）。节点与职责以源码目录为准；
+    修改协议或服务端 HttpApi 后需在 <code>packages/client</code> 执行 <code>bun run generate</code>，不要手改生成文件。
+  </p>
+</main>
+
+<dialog class="detail" id="detail">
+  <div class="dhead">
+    <div>
+      <h2 id="d-title">—</h2>
+      <p id="d-sub">—</p>
+    </div>
+    <button class="dclose" id="d-close">关闭 ESC</button>
+  </div>
+  <div class="dbody" id="d-body"></div>
+</dialog>
+
+<script>
+/* ---------------- 视图切换 ---------------- */
+const tabs = [...document.querySelectorAll(".tab")];
+const views = { overview: "view-overview", tool: "view-tool", session: "view-session", modules: "view-modules" };
+function show(name) {
+  tabs.forEach(t => t.setAttribute("aria-selected", String(t.dataset.view === name)));
+  Object.entries(views).forEach(([k, id]) => {
+    document.getElementById(id).classList.toggle("on", k === name);
+  });
+  window.scrollTo({ top: 0, behavior: "instant" });
+  if (name === "modules") renderModules();
+}
+tabs.forEach(t => t.addEventListener("click", () => show(t.dataset.view)));
+
+/* ---------------- 模块详情 ---------------- */
+const DETAIL = {
+  desktop: {
+    title: "packages/desktop",
+    sub: "Electron 主进程 · 预加载 · 渲染进程",
+    rows: {
+      "角色": "桌面产品外壳。管理 sidecar 服务、窗口、原生能力、存储、IPC 桥、深度链接、更新。",
+      "主进程": "src/main/{service, storage, windows, lifecycle, native, files, knowledge, plugin, ipc, diagnostics, deep-links}",
+      "渲染": "src/renderer/{entry, desktop-app, ipc-client, startup, onboarding, window}",
+      "预加载": "src/preload/index.ts 暴露 ElectronAPI；渲染侧 api.ts 只做类型与桥接。",
+      "要点": "服务地址变化通过 SidecarChanged 事件推给窗口；凭据单独走 sidecar-credentials。"
+    },
+    list: [
+      "sidecar 生命周期：desktop-cli → background-service → sidecar-probe",
+      "诊断快照独立于 server 诊断",
+      "GUI 插件在主进程与窗口两侧各跑一套"
+    ]
+  },
+  app: {
+    title: "packages/app",
+    sub: "Solid 应用外壳",
+    rows: {
+      "角色": "桌面与 Web 共用的应用层：路由、页面、运行时数据、i18n。",
+      "页面": "home · session · new-session · workspaces · settings · servers · shell · explore · inbox · knowledge · scheduled · usage · voice",
+      "运行时": "runtime/{server, plugin, platform, persistence, i18n}",
+      "状态": "依赖 client/solid 的连接与事件批处理，不直接碰 core。"
+    },
+    list: [
+      "会话页把消息交给 session-ui 渲染",
+      "所有用户可见文案走 i18n，英文键必须在 zh.ts 有中文值"
+    ]
+  },
+  cli: {
+    title: "packages/cli",
+    sub: "命令入口与服务管理",
+    rows: {
+      "角色": "启动 server、管理后台服务、版本与环境、SSH askpass、mini 模式。",
+      "关键": "server-process.ts · server-lock.ts · services/ · database-path.ts · app-assets.ts"
+    },
+    list: ["dev 脚本跑的就是 packages/cli/src/index.ts", "desktop 通过它启动 sidecar"]
+  },
+  tui: {
+    title: "packages/tui",
+    sub: "终端界面",
+    rows: { "角色": "基于 OpenTUI 的终端客户端。本 fork 明确不投入 TUI 开发。" },
+    list: ["只作为既有消费者存在，不要在 TUI 里加功能或测试"]
+  },
+  sdk: {
+    title: "packages/sdk",
+    sub: "进程内宿主",
+    rows: {
+      "角色": "在内存里执行 Server 组装好的 HTTP router，不开监听、不加网络跳。",
+      "入口": "Aicraft.from(...)；同时提供 Promise 与 Effect 两套 surface。"
+    },
+    list: ["组合 Client + Core + Server", "用于测试、脚本与嵌入式集成"]
+  },
+  sessionui: {
+    title: "session-ui",
+    sub: "会话界面组件包",
+    rows: {
+      "角色": "消息气泡、时间线、工具调用卡片、审批/提问、composer、diff 呈现。",
+      "子模块": "message/ · timeline/ · tools/ · composer/ · v2/ · pierre/ · document.ts · actions.ts"
+    },
+    list: ["只依赖 ui 与 client 类型，不依赖 core"]
+  },
+  ui: { title: "ui", sub: "设计系统", rows: { "角色": "组件、图标、动效、主题、i18n、表单与数据展示。", "约束": "遵守 docs/standard/design；禁止硬编码颜色/字号/间距。" }, list: ["--v2-* 等语义变量是唯一出口"] },
+  theme: { title: "theme", sub: "主题令牌", rows: { "角色": "TUI 侧主题定义与令牌。" }, list: [] },
+  guplugins: {
+    title: "gui-plugins",
+    sub: "内建 GUI 插件",
+    rows: { "角色": "桌面/Web 中除核心外壳外的一切功能都做成内建插件。", "成员": "terminal · review · files · browser · ssh · wsl · updater · memory · knowledge · goal · context · sources · details · debug · pairing · env · icon-name" },
+    list: ["只使用 @aicraft/aix/gui 与 /gui/main 两个 SDK", "与第三方插件同权，避免特权路径"]
+  },
+  client: {
+    title: "client",
+    sub: "客户端 SDK",
+    rows: {
+      "角色": "把 Protocol 的 HTTP 契约包装成可调用客户端，并管理事件流连接。",
+      "三套 API": "effect/ · promise/ · solid/",
+      "能力": "generated API、RPC、MCP、PTY 交接、服务探活、trace、共享事件"
+    },
+    list: ["运行时绝不依赖 core / server", "改 Protocol 或 Server HttpApi 后跑 bun run generate"]
+  },
+  web: { title: "web", sub: "官网与文档", rows: { "角色": "Astro/Starlight 文档站与营销页。" }, list: [] },
+  stories: { title: "stories", sub: "组件演示", rows: { "角色": "组件故事、视觉回归素材。" }, list: [] },
+  protocol: {
+    title: "protocol",
+    sub: "HTTP API 契约",
+    rows: {
+      "角色": "用 Effect HttpApi 描述全部端点、错误与中间件，是 server 与 client 的唯一共同真相。",
+      "分组": "约 34 个：session · message · permission · agent · model · provider · fs · pty · shell · mcp · event · plugin · project · worktree · vcs · config · knowledge · usage · websearch · credential · integration · location · rpc · debug · server · migration · experimental · voice · generate · form · command · skill · reference · artifact"
+    },
+    list: ["错误统一走 errors.ts 与 schema-error 中间件", "experimental 路由标识必须与路径一致，有测试强制"]
+  },
+  server: {
+    title: "server",
+    sub: "组装与执行",
+    rows: {
+      "角色": "把 Protocol 的每组端点绑到 Core 服务上，并负责鉴权、位置解析、事件流。",
+      "核心": "api.ts（组装）· routes.ts（依赖层）· location.ts（LocationMiddleware）· event-feed.ts · auth.ts · pairing.ts · cors.ts",
+      "handlers": "39 个：agent · artifact · command · config · credential · debug · diagnostics · event · form · fs · generate · integration · job · knowledge · location · mcp · media · message · migration · model · permission · persistent-pty · plugin · project · provider · pty · pty-socket · reference · rpc · schedule · search · server · session · session-error · shell · skill · usage · vcs · voice · websearch · worktree"
+    },
+    list: [
+      "LocationMiddleware 把 directory 解析成一套 Layer，再提供给 handler",
+      "awaitPlugins 有 5 秒超时，插件没激活完返回 ServiceUnavailable",
+      "event-feed 每 15s 写 keepalive 注释"
+    ]
+  },
+  auth: { title: "server/auth + pairing", sub: "鉴权", rows: { "角色": "口令校验、Authorization 中间件、设备配对、CORS。" }, list: [] },
+  session: {
+    title: "core/session",
+    sub: "会话内核",
+    rows: {
+      "角色": "会话的事实来源：prompt 准入、inbox、消息、历史、压缩、标题、用量、转移、回滚。",
+      "关键文件": "prompt.ts · inbox.ts · message.ts · history.ts · compaction.ts · context.ts · model-request.ts · store.ts · projector.ts · transfer.ts · revert.ts"
+    },
+    list: [
+      "durable 事件只记不可再推导的新事实",
+      "inbox 只存尚未消费的工作",
+      "复用 Session ID 表示采纳已有会话"
+    ]
+  },
+  execution: {
+    title: "core/session/execution",
+    sub: "执行所有权",
+    rows: { "角色": "进程内的 Session 执行协调器：active / isActive / resume / wake / interrupt / awaitIdle，以及重启恢复。", "契约": "按 Session ID 路由；layers 不接收 Session ID；中断空闲会话是 no-op。" },
+    list: ["terminal() 把 Exit 归一为 succeeded / interrupted / failed", "write-ahead claim 只是恢复标记"]
+  },
+  runner: {
+    title: "core/session/runner",
+    sub: "drain 循环",
+    rows: { "角色": "真正跑模型的地方：每一步一次 llm.stream，从重载历史继续。", "文件": "index.ts · llm.ts · step.ts · retry.ts · max-steps.ts · model.ts · to-llm-message.ts · publish-llm-event.ts · prompt/" },
+    list: ["无内存工具循环", "温度/思考等按 model 路由决定", "输出上限与不完整流有续写提示"]
+  },
+  context: {
+    title: "core/session/context + packages/context",
+    sub: "上下文装配",
+    rows: { "角色": "八层上下文模型、前缀快照、L4 账本、双时钟、供给者注册与预算。", "标准": "docs/standard/context/DESIGN.md" },
+    list: ["prefixVersion / epoch 控制缓存失效", "hook 尾部校验"]
+  },
+  modelreq: {
+    title: "core/session/model-request",
+    sub: "请求组装与工具执行入口",
+    rows: { "角色": "拼 request、注入 session.context/compaction 钩子、提供 Prepared.executeTool。", "要点": "在这里把 Permission.DeclinedError / QuestionTool.CancelledError 从 defect 里捞出来转成失败。" },
+    list: []
+  },
+  agent: { title: "core/agent", sub: "Agent 定义", rows: { "角色": "Agent 的模型、提示、工具白名单、步数上限、权限预设。" }, list: ["Agent 决定了快照过滤与 max-steps"] },
+  permission: {
+    title: "core/permission",
+    sub: "权限",
+    rows: { "角色": "规则集（action → resource → allow/deny）、询问事件、持久化授权、通配匹配。", "关键": "Permission.invocation(context) 让请求者字段来自规范调用上下文；saved.ts / sql.ts 存已授权规则。" },
+    list: ["assert 由叶子工具调用，注册表不授权", "asked → UI 审批 → 允许/拒绝/修改"]
+  },
+  tool: {
+    title: "core/tool.ts",
+    sub: "工具注册表与执行边界",
+    rows: {
+      "角色": "Location 级注册表：注册、命名空间、有效查找、快照、执行、结果规范化。",
+      "关键": "State 重放同步 transform；reload 从捕获源重建；注册有 idempotent dispose；MCP 用稳定 transform。",
+      "CodeMode": "snapshot 时把 codemode !== false 的工具聚成 execute；execute 被禁用则全部降级直连。"
+    },
+    list: [
+      "类型安全止于注册边界，之后运行时校验",
+      "工具名保留字 execute 只能给 CodeMode",
+      "命名空间把模型名压平为 namespace_tool"
+    ]
+  },
+  hook: {
+    title: "core/plugin/hooks",
+    sub: "插件钩子总线",
+    rows: { "域": "aisdk · session · permission · shell · tool", "工具钩子": "tool.execute.before（可失败）· tool.execute.after（可改写结果）", "会话钩子": "session.model.request · http.request/response · ws.handshake/send/receive · retry · context · compaction · title" },
+    list: ["按 model/provider 过滤的注册选项", "只有 tool 域有失败通道"]
+  },
+  mcp: {
+    title: "core/mcp",
+    sub: "MCP 客户端",
+    rows: { "角色": "连接池、stdio / socket 传输、OAuth、指令注入、工具发现。", "文件": "pool.ts · client.ts · connection.ts · stdio.ts · socket-client.ts · oauth.ts · instructions.ts" },
+    list: ["MCP 用一个稳定 transform，发现变化后 reload", "刷新不改变后续插件的覆盖优先级"]
+  },
+  bus: { title: "core/bus + event", sub: "事件", rows: { "角色": "进程内发布订阅 + 持久事件日志 + 投影。", "链路": "Bus → server/event-feed → SSE → 客户端" }, list: ["durable 事件最小化"] },
+  builtin: {
+    title: "core/tool/plugin",
+    sub: "29 个内建工具",
+    rows: {
+      "文件": "read · write · edit · glob · grep · file-diff",
+      "执行": "shell · todo · question · skill · webfetch · websearch",
+      "协作": "subagent · session-create · sessions · fork · deliver · steer · queue · recall · transcript · session-target · timestamp",
+      "其他": "aicraft · artifact · image-generate · knowledge · mcp-resource · schedule"
+    },
+    list: [
+      "22 个显式 codemode:false，直接出现在模型工具列表",
+      "edit / write 共用 edit 权限动作",
+      "shell 把完整输出落文件，返回尾部与路径"
+    ]
+  },
+  codemode: {
+    title: "core/codemode + packages/codemode",
+    sub: "受限 JS 解释器",
+    rows: { "角色": "把多次工具调用压缩成一段程序，减少模型步数。", "成员": "packages/codemode：interpreter · namespace · tool-schema · scan · stdlib；core/codemode：catalog · tool · execution · fetch" },
+    list: ["execute 工具内没有 fetch", "tool.before / tool.after 钩子", "单次 check 可在无模型步的情况下试跑"]
+  },
+  mcptools: { title: "MCP 工具", sub: "远端工具", rows: { "角色": "JSON Schema 输入，运行时转 codec；作为 MCP transform 的一部分注册。" }, list: [] },
+  plugintools: { title: "插件工具", sub: "第三方注册", rows: { "角色": "Effect API (@aicraft/aix/effect) 与 Promise API (@aicraft/aix) 注册；同一编辑器、同一执行边界。" }, list: ["Promise 工具执行器有适配层", "插件只能用宿主提供的 effect / @aicraft/aix"] },
+  browsertool: { title: "plugin-browser", sub: "浏览器能力", rows: { "角色": "server 管工具、调用作用域、权限；desktop 管标签、CDP、流量、求值与捕获文件。", "边界": "两端互不 import 对方实现，core 只注册插件。" }, list: [] },
+  tooloutput: { title: "core/tool-output", sub: "输出约束", rows: { "角色": "会话 runner 在执行后统一做输出上限裁剪。" }, list: [] },
+  ai: {
+    title: "ai",
+    sub: "模型与媒体客户端",
+    rows: { "角色": "Schema-first 的文本/图像/语音/决策 API，Effect 版与 Promise 版；LLMClient 是 step 的调用对象。", "子模块": "llm.ts · loop.ts · generation.ts · providers/ · protocols/ · route/ · *-client.ts" },
+    list: ["provider 协议适配在 protocols/", "决策客户端用于分类/判断类小模型任务"]
+  },
+  provider: { title: "core/provider + model", sub: "模型层", rows: { "角色": "provider 配置、凭据、模型解析、重试策略、用量限制、models.dev 目录。" }, list: [] },
+  database: { title: "core/database", sub: "持久化", rows: { "角色": "Drizzle + SQLite（bun/node/workerd 三套驱动），迁移、v1 数据迁移。" }, list: ["schema 字段用 snake_case"] },
+  fs: { title: "core/filesystem", sub: "文件系统", rows: { "角色": "读取、写入、监视、ripgrep 搜索、文件保留策略。" }, list: [] },
+  pty: { title: "core/pty + shell", sub: "终端", rows: { "角色": "PTY 会话、持久 PTY、shell 选择与创建钩子。" }, list: ["PTY 走独立 ticket / socket"] },
+  processdaemon: { title: "process-daemon", sub: "PTY 守护进程", rows: { "角色": "独立于主进程存活的伪终端守护，避免窗口关闭杀掉长任务。" }, list: [] },
+  snapshot: { title: "core/snapshot · vcs · worktree", sub: "快照与版本", rows: { "角色": "每步开始抓文件快照，支持 diff、回滚、分支隔离。" }, list: ["step 开始时 fork 快照，与 provider 请求并行"] },
+  memorypkg: { title: "memory", sub: "长期记忆", rows: { "角色": "跨会话记忆的查询、注入、评估、token 预算与生命周期。", "成员": "query.ts · inject.ts · evaluate.ts · lifecycle.ts · settings.ts · subsystem.ts" }, list: [] },
+  knowledge: { title: "core/knowledge", sub: "知识库", rows: { "角色": "项目知识检索与注入，对应 knowledge 工具与页面。" }, list: [] },
+  aix: {
+    title: "aix",
+    sub: "插件 SDK 与装载器",
+    rows: { "角色": "V2 插件作者接口：Promise API 与 Effect API；运行时模块装载、bundle、配置、权限、宿主边界。", "子模块": "effect/（agent, tool, session, mcp, permission, provider…）· promise/ · gui/ · runtime.ts · bundle.ts · paths.ts" },
+    list: ["插件不能从自己的 node_modules 载入 effect 或 @aicraft/aix", "GUI 插件两套 SDK：窗口侧与主进程侧"]
+  }
+};
+
+const dlg = document.getElementById("detail");
+const dTitle = document.getElementById("d-title");
+const dSub = document.getElementById("d-sub");
+const dBody = document.getElementById("d-body");
+const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+function openDetail(key) {
+  const d = DETAIL[key];
+  if (!d) return;
+  dTitle.textContent = d.title;
+  dSub.textContent = d.sub || "";
+  let html = "";
+  if (d.rows && Object.keys(d.rows).length) {
+    html += "<h4>职责</h4><dl class='kv'>";
+    for (const [k, v] of Object.entries(d.rows)) html += `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`;
+    html += "</dl>";
+  }
+  if (d.list && d.list.length) {
+    html += "<h4>要点</h4><ul>" + d.list.map(x => `<li>${esc(x)}</li>`).join("") + "</ul>";
+  }
+  dBody.innerHTML = html;
+  dlg.showModal();
+}
+document.querySelectorAll("[data-open]").forEach(n => n.addEventListener("click", () => openDetail(n.dataset.open)));
+document.getElementById("d-close").addEventListener("click", () => dlg.close());
+dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
+
+/* ---------------- 模块表 ---------------- */
+const MODULES = [
+  ["packages/desktop", "client", "Electron 主进程/预加载/渲染：sidecar 管理、窗口、IPC、存储、原生能力、更新", "src/main/*, src/renderer/*, src/preload/*"],
+  ["packages/app", "client", "Solid 应用外壳：路由、页面、运行时服务器连接、i18n", "src/session, src/runtime, src/settings, src/home"],
+  ["packages/session-ui", "client", "会话渲染：消息、时间线、工具卡片、审批、composer", "message/, timeline/, tools/, composer/, v2/"],
+  ["packages/ui", "client", "设计系统：组件、图标、动效、主题、i18n", "components/, icons/, theme/, i18n/"],
+  ["packages/theme", "client", "主题令牌", "tui/"],
+  ["packages/gui-plugins", "client", "内建 GUI 插件：终端、审查、文件、浏览器、SSH、WSL、更新", "browser/, terminal/, review/, files/, ssh/, updater/"],
+  ["packages/client", "client", "客户端 SDK：HTTP 生成客户端、事件流、RPC、PTY 交接", "effect/, promise/, solid/, generated/"],
+  ["packages/stories", "client", "组件故事与演示", "—"],
+  ["packages/web", "client", "官网与文档站（Astro/Starlight）", "pages/, content/, styles/"],
+  ["packages/sdk", "client", "进程内宿主：内存执行 server router，无监听端口", "aicraft.ts, tool.ts, effect/, promise/"],
+  ["packages/tui", "client", "终端界面（本 fork 不投入）", "app.tsx, routes/, component/"],
+  ["packages/cli", "client", "命令行：server 启动、服务管理、数据库路径、SSH askpass", "server-process, services/, app-assets"],
+  ["packages/protocol", "svc", "HTTP API 契约：分组、错误、中间件、事件帧", "groups/ ×34, api.ts, errors.ts, middleware/"],
+  ["packages/server", "svc", "端点实现与组装：handlers、Location 中间件、鉴权、事件流", "handlers/ ×39, location.ts, event-feed.ts, auth.ts"],
+  ["packages/schema", "svc", "共享数据契约：事件、消息、工具、配置、模型、权限…", "event/, tool/, session/, config/, durable-event-manifest"],
+  ["packages/core", "kernel", "内核服务集合：Session、Tool、Agent、Permission、Plugin、MCP、Provider…", "session/, tool/, plugin/, mcp/, permission/"],
+  ["packages/core/session", "kernel", "会话事实来源：prompt、inbox、消息、历史、压缩、标题", "prompt, inbox, message, history, compaction, model-request"],
+  ["packages/core/session/runner", "kernel", "drain 循环：每步一次 llm.stream，续写/重试/压缩", "step, llm, retry, max-steps, publish-llm-event"],
+  ["packages/core/session/execution", "kernel", "进程内执行所有权、中断、wake、重启恢复", "execution.ts, execution/restart.ts"],
+  ["packages/context", "kernel", "上下文装配内核：八层模型、前缀快照、预算", "plan, budget, suppliers, journal, snapshot"],
+  ["packages/core/tool", "tool", "工具注册表、命名空间、快照、执行边界", "tool.ts, tool/runtime.ts, tool/plugin/"],
+  ["packages/core/tool/plugin", "tool", "29 个内建工具", "read, write, edit, shell, grep, glob, webfetch, subagent…"],
+  ["packages/codemode", "tool", "受限 JS 解释器：把工具调用聚合成程序", "interpreter/, namespace.ts, tool-schema.ts"],
+  ["packages/core/codemode", "tool", "CodeMode 与工具注册表的桥接：catalog、execute 工具", "catalog.ts, tool.ts, fetch.ts"],
+  ["packages/core/plugin/hooks", "tool", "插件钩子：tool.execute.*、session.*、permission.*、shell.create.*", "hooks.ts"],
+  ["packages/core/mcp", "tool", "MCP 客户端池、stdio/socket、OAuth、工具发现", "pool, client, connection, stdio, oauth"],
+  ["packages/aix", "tool", "插件 SDK（Promise + Effect + GUI）与运行时装载器", "effect/, promise/, gui/, runtime.ts, bundle.ts"],
+  ["packages/plugin-browser", "tool", "桌面浏览器经 CodeMode 暴露；server 与 desktop 分权", "src/（server 侧）+ desktop 侧"],
+  ["packages/memory", "tool", "跨会话长期记忆：检索、注入、评估、预算", "query, inject, evaluate, lifecycle"],
+  ["packages/ai", "infra", "模型/图像/语音/决策客户端与 provider 协议", "llm.ts, providers/, protocols/, route/"],
+  ["packages/core/provider", "infra", "Provider 与模型解析、重试、用量限制", "provider.ts, model.ts, model-resolver"],
+  ["packages/core/database", "infra", "Drizzle + SQLite，迁移，v1 迁移", "database.ts, sqlite.*.ts"],
+  ["packages/core/filesystem", "infra", "文件读写、监视、ripgrep 搜索、保留策略", "filesystem/, search/, watcher"],
+  ["packages/core/pty + shell", "infra", "PTY 会话、持久 PTY、shell 选择", "pty/, persistent-pty/"],
+  ["packages/process-daemon", "infra", "独立 PTY 守护进程", "src/"],
+  ["packages/core/snapshot · vcs", "infra", "文件快照、diff、回滚、Git 与 worktree", "snapshot.ts, vcs/, worktree/"],
+  ["packages/core/knowledge", "infra", "项目知识检索与注入", "knowledge/"],
+  ["packages/util", "infra", "Effect 工具、路径/进程/文件/时间基础函数", "effect/, fs-util, cross-spawn-spawner"],
+  ["packages/diagnostics", "infra", "诊断采集：缓冲、采样、冻结、报告", "collector, buffer, findings, report"],
+  ["packages/simulation", "infra", "模拟后端/前端，用于测试与录制回放", "backend, frontend, protocol"],
+  ["packages/merman", "infra", "Mermaid 渲染与布局", "flowchart/, sequence/, timeline/"],
+  ["packages/patchmark", "infra", "流式文本/HTML 增量解析与修复", "blocks, stream, html, heal"],
+  ["packages/http-recorder", "infra", "HTTP 录制与回放（测试夹具）", "src/"],
+  ["packages/httpapi-codegen", "infra", "从 HttpApi 生成客户端与类型", "src/"],
+  ["packages/effect-drizzle-sqlite", "infra", "Effect 与 Drizzle/SQLite 适配", "src/"],
+  ["packages/identity", "infra", "身份与安装标识", "src/"],
+  ["packages/latex", "infra", "LaTeX 渲染支持", "src/"],
+  ["packages/script", "infra", "仓库脚本：打包、代码生成、lint 辅助", "src/"]
+];
+
+const tbody = document.getElementById("mod-body");
+const search = document.getElementById("mod-search");
+const count = document.getElementById("mod-count");
+let activeFilter = "*";
+
+function renderModules() {
+  const q = search.value.trim().toLowerCase();
+  const rows = MODULES.filter(([pkg, layer, desc, mods]) => {
+    if (activeFilter !== "*" && layer !== activeFilter) return false;
+    if (!q) return true;
+    return (pkg + " " + desc + " " + mods + " " + layer).toLowerCase().includes(q);
+  });
+  const names = { client: "客户端", kernel: "内核", tool: "工具", svc: "服务/协议", infra: "基础设施" };
+  tbody.innerHTML = rows.map(([pkg, layer, desc, mods]) =>
+    `<tr><td class="pkg">${esc(pkg)}</td><td><span class="pill ${layer}">${names[layer]}</span></td><td>${esc(desc)}</td><td class="mod">${esc(mods)}</td></tr>`
+  ).join("") || `<tr><td colspan="4" style="color:var(--ink-3);padding:18px 10px">没有匹配的模块。</td></tr>`;
+  count.textContent = `${rows.length} / ${MODULES.length} 个模块`;
+}
+
+search.addEventListener("input", renderModules);
+document.querySelectorAll("#mod-filters .fbtn").forEach(b => b.addEventListener("click", () => {
+  activeFilter = b.dataset.f;
+  document.querySelectorAll("#mod-filters .fbtn").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+  renderModules();
+}));
+renderModules();
+
+/* 支持 #tool / #session / #modules 直达 */
+const hash = location.hash.replace("#", "");
+if (views[hash]) show(hash);
+</script>
+</body>
+</html>

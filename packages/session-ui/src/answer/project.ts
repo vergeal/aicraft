@@ -62,11 +62,26 @@ const decodeContext = Schema.decodeUnknownOption(
   }),
 )
 
+const EMPTY_CONTEXT: readonly ContextSource[] = []
+// Decoding every history message on each re-projection is the transcript's dominant cost on a long
+// session. The decoded context lives on `metadata`, which a streamed delta never replaces, so one
+// WeakMap entry per metadata object removes the repeated work without holding anything alive.
+const contextByMetadata = new WeakMap<object, readonly ContextSource[]>()
+
 /** Context the Step injected ahead of the conversation, as its assistant message recorded it. */
 function injectedContext(message: SessionMessageInfo) {
-  const sources = Option.getOrUndefined(decodeContext(message))?.metadata.context
+  const metadata = message.metadata
 
-  return sources && sources.length > 0 ? sources : undefined
+  if (!metadata || typeof metadata !== "object") return undefined
+
+  const cached = contextByMetadata.get(metadata)
+
+  if (cached) return cached === EMPTY_CONTEXT ? undefined : cached
+
+  const sources = Option.getOrUndefined(decodeContext(message))?.metadata.context ?? EMPTY_CONTEXT
+  contextByMetadata.set(metadata, sources)
+
+  return sources === EMPTY_CONTEXT ? undefined : sources
 }
 
 function sameContextSource(a: ContextSource | undefined, b: ContextSource) {
@@ -82,12 +97,27 @@ function sameContextItem(a: ContextItem, b: ContextItem) {
   return a.name === b.name && a.chars === b.chars && a.text === b.text
 }
 
+type NoticeCopy = { text: string; detail?: string; notice?: "instructions-updated" | "system-reminder" }
+
+const noticeByMessage = new WeakMap<SessionMessageInfo, NoticeCopy | null>()
+
 /**
  * Notice copy, or undefined when the message carries none (so its type tag never reaches the reader).
  * An injected context carries a one-line description and the full body in `text`; the body is what the
  * reader expands, so the row keeps it instead of flattening it into the truncated summary.
  */
 function noticeCopy(message: SessionMessageInfo) {
+  const cached = noticeByMessage.get(message)
+
+  if (cached !== undefined) return cached ?? undefined
+
+  const copy = computeNoticeCopy(message)
+  noticeByMessage.set(message, copy ?? null)
+
+  return copy
+}
+
+function computeNoticeCopy(message: SessionMessageInfo): NoticeCopy | undefined {
   const value = Option.getOrUndefined(decodeNotice(message))
   const body = value?.text?.trim()
 

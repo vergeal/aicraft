@@ -7,7 +7,6 @@ import { Tabs } from "@aicraft/ui/tabs"
 import { IconButton } from "@aicraft/ui/icon-button"
 import { Icon } from "@aicraft/ui/icon"
 import { ResizeHandle } from "@aicraft/ui/resize-handle"
-import { ChanghongLogo } from "@aicraft/ui/changhong-logo"
 import { Keybind } from "@aicraft/ui/keybind"
 import { Tooltip } from "@aicraft/ui/tooltip"
 import { Menu } from "@aicraft/ui/menu"
@@ -18,13 +17,13 @@ import {
   type SessionPanelMenuItem,
 } from "@aicraft/aix/gui"
 import { useCommand } from "@/shell/commands/command"
-import { guardClosingFocus, panelsMoving, setPanelResizing } from "@/shell/panel-motion"
+import { guardClosingFocus, setPanelResizing } from "@/shell/panel-motion"
 import { useLanguage } from "@/runtime/i18n/language"
 import { same } from "@/runtime/persistence/equality"
 import { useLayout } from "@/shell/state/layout"
 import { useSessionLayout } from "@/session/session-layout"
 import type { Sizing } from "@/session/helpers"
-import { ReplicaTitlebarActions, ReviewToggle } from "@/shell/replica/titlebar-actions"
+import { ReplicaTitlebarActions } from "@/shell/replica/titlebar-actions"
 import { PanelTrigger } from "./panel-trigger"
 import { createSessionPanelMenuEntries, type SessionPanelMenuEntry } from "./panel-menu"
 import { RegionContent, type Region, type RegionPane } from "./panels"
@@ -96,12 +95,16 @@ export function SideRegion(props: {
   createResizeObserver(root, ({ width }) => {
     const bar = titlebarPanel()
 
-    if (bar) bar.style.flexBasis = `${props.full ? 0 : Math.round(width)}px`
+    // A closing panel keeps its last width for the frames it shrinks over, and writing it back would slide the bar's
+    // trailing actions the whole way. The closed segment is 0, which the effect below already writes.
+    if (!bar || !tabsOpen()) return
+
+    bar.style.flexBasis = `${props.full ? 0 : Math.round(width)}px`
   })
   // A closed region is skipped by content-visibility, so the observer stops reporting it and the segment would keep the
   // last open width. Hand it back explicitly once the region is out of the row.
   createEffect(() => {
-    if (tabsVisible()) return
+    if (tabsOpen()) return
     titlebarPanel()?.style.setProperty("flex-basis", "0px")
   })
   onCleanup(() => titlebarPanel()?.style.removeProperty("flex-basis"))
@@ -123,12 +126,11 @@ export function SideRegion(props: {
         aria-label={language.t("session.panel.reviewAndFiles")}
         aria-hidden={!tabsOpen()}
         data-focused={props.region.focus.focused() || undefined}
-        class="relative h-full shrink-0 min-w-0 flex overflow-hidden bg-v2-background-bg-base outline-none"
+        // Anchoring the content to the right keeps the header's trailing actions on the window edge for the whole
+        // flight, opening and closing: laid out by its own width, the content is narrower than the travelling box,
+        // so without it the actions jump to the content's end for a frame before the panel finishes shrinking.
+        class="relative h-full shrink-0 min-w-0 flex justify-end overflow-hidden bg-v2-background-bg-base outline-none"
         classList={{
-          // While the panel travels, its content is laid out at the width it will land at, wider than the panel's
-          // current box. Anchoring that overflow to the left keeps the header's right end, where the actions sit,
-          // against the panel's own right edge instead of being clipped by it.
-          "justify-end": panelsMoving(),
           "flex-1": tabsVisible(),
           "rounded-[var(--shell-panel-radius,10px)] shadow-[var(--v2-elevation-raised)]": !props.full,
         }}
@@ -282,16 +284,6 @@ export function PaneTabs(props: {
       }}
     >
       <div class="session-review-v2-tabs-bar sticky top-0 shrink-0 flex items-center">
-        {/* The review toggle's own leading slot, with a rule marking where it ends and the tabs begin. */}
-        <Show when={props.actions && props.present()}>
-          <div
-            data-slot="session-panel-lead"
-            class="h-[var(--tabs-bar-height)] shrink-0 flex items-center gap-2 ps-2"
-          >
-            <ReviewToggle />
-            <div class="h-4 w-px shrink-0 bg-v2-border-border-base" aria-hidden />
-          </div>
-        </Show>
         <Tabs.List
           data-pane-strip={props.pane.id}
           ref={(el: HTMLDivElement) => {
@@ -431,7 +423,7 @@ export function PaneTabs(props: {
         </Menu>
         <div
           data-slot="session-side-panel-actions"
-          class="session-review-v2-open-in-app-slot h-[var(--tabs-bar-height)] shrink-0 flex items-center gap-2 pe-[var(--session-header-inset-end,12px)]"
+          class="session-review-v2-open-in-app-slot h-[var(--tabs-bar-height)] shrink-0 flex items-center gap-2 pe-5"
           onPointerDown={(event) => event.stopPropagation()}
           onClick={(event) => event.stopPropagation()}
         >
@@ -467,7 +459,6 @@ export function PaneTabs(props: {
           <Show when={!primary()}>
             <div class="relative pt-2 flex-1 min-h-0 overflow-hidden">
               <div class="h-full px-6 pb-42 -mt-4 flex flex-col items-center justify-center text-center gap-6">
-                <ChanghongLogo class="w-32 opacity-10" />
                 <div class="text-14-regular text-text-weak max-w-56">{language.t("session.files.selectToOpen")}</div>
               </div>
             </div>

@@ -2,11 +2,15 @@
 // leaves behind. Instead of capping the chat panel at a fraction of the window
 // (which forces the review pane to grow with the monitor), reserve a fixed
 // minimum for the review pane and let the chat panel take everything else.
-// Until the user drags the divider, the default width keeps roomier minimums
-// (wider still for split diffs); a drag can take either side down to the hard
+// Until the user drags the divider, the chat panel keeps most of the row and the
+// review pane takes about a fifth of it: opening the review must read as a side
+// panel, not as most of the window. A drag can take either side down to the hard
 // minimum. The chat minimum leaves the session header room for its title beside
 // its controls, macOS traffic lights included.
 export const SESSION_PANEL_WIDTH_MIN = 400
+
+/** The conversation's share of the row until the user drags the divider, as a percentage. */
+export const DEFAULT_CHAT_WIDTH_PERCENT = 80
 
 export const SIDE_PANE_WIDTH_MIN = 320
 
@@ -29,9 +33,12 @@ export function sessionPanelWidthMax(input: { available: number; split: boolean;
 export function sessionPanelWidthCss(input: { width: number; split: boolean; resized: boolean; gap: number }) {
   const minimum = input.resized ? SESSION_PANEL_WIDTH_MIN : SESSION_PANEL_WIDTH_FIT
   const pane = input.resized ? SIDE_PANE_WIDTH_MIN : input.split ? REVIEW_PANE_WIDTH_FIT_SPLIT : REVIEW_PANE_WIDTH_FIT
+  // Until a drag, the width is a share of the row rather than a pixel count, so a monitor change cannot open the
+  // review at whatever width happened to be stored.
+  const fit = input.resized ? `${input.width}px` : `${DEFAULT_CHAT_WIDTH_PERCENT}%`
 
   // The outer floor raises a width stored below the minimum, e.g. dragged before it rose.
-  return `max(${SESSION_PANEL_WIDTH_MIN}px, min(${input.width}px, max(${minimum}px, 100% - ${pane + input.gap}px)))`
+  return `max(${SESSION_PANEL_WIDTH_MIN}px, min(${fit}, max(${minimum}px, 100% - ${pane + input.gap}px)))`
 }
 
 // A panel with a side width of its own: the chat panel takes the rest of the row, keeping at least its minimum.

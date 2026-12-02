@@ -70,12 +70,10 @@ export function platformFrame(mode: "light" | "dark", factor: number) {
   if (process.platform === "darwin") {
     frame.titleBarStyle = "hidden"
     frame.trafficLightPosition = { x: 14, y: 14 }
-    // The replica shell draws its own translucent window frame, so the desktop shows through it. The sidebar
-    // material desaturates the wallpaper instead of letting its colours bleed into the chrome. The effect stays
-    // active while the window is unfocused: following focus washed the column out over a bright wallpaper, which
-    // read as a grey film rather than as a window that merely lost focus.
-    frame.vibrancy = "sidebar"
-    frame.visualEffectState = "active"
+    // The replica shell paints its own opaque surface. A window-level vibrancy material made WindowServer
+    // composite a full-window blur on every frame, which cost more than the chrome gained from showing the
+    // wallpaper through it.
+    frame.backgroundColor = mode === "dark" ? "#141414" : "#f7f7f7"
   }
 
   if (process.platform === "win32") {
@@ -90,9 +88,9 @@ export function platformFrame(mode: "light" | "dark", factor: number) {
   }
 
   if (process.platform === "linux") {
-    // Linux ships no system material, so the window leaves its backdrop transparent and the compositor's own blur
-    // — when the desktop has one — shows the chrome sitting on the wallpaper.
-    frame.transparent = true
+    // Linux ships no system material: a transparent window would show the desktop unfiltered through the chrome,
+    // so the shell gets the same opaque surface the other platforms use.
+    frame.backgroundColor = mode === "dark" ? "#141414" : "#f7f7f7"
   }
 
   return frame

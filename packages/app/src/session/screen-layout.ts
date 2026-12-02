@@ -7,6 +7,7 @@ import type { RegionEntry } from "@/runtime/plugin/panels"
 import { panelKey } from "@/runtime/plugin/panel-keys"
 import {
   clampSessionPanelWidth,
+  DEFAULT_CHAT_WIDTH_PERCENT,
   SIDE_PANE_WIDTH_MIN,
   sessionPanelWidthCss,
   sessionPanelWidthMax,
@@ -78,11 +79,17 @@ export function createSessionScreenLayout(
         resized: true,
       })
 
+    const resized = view().session.resized()
+
     return clampSessionPanelWidth({
-      width: view().session.width(),
+      // Until a drag, the conversation keeps its share of the row instead of a pixel width stored for another monitor.
+      width:
+        !resized && width !== undefined
+          ? Math.round((width * DEFAULT_CHAT_WIDTH_PERCENT) / 100)
+          : view().session.width(),
       available: width,
       split: splitSide(),
-      resized: view().session.resized(),
+      resized,
     })
   })
 

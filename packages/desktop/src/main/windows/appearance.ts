@@ -37,9 +37,7 @@ export function windowAppearance(path: Path.Path, paths: DesktopPaths.Resolved) 
   return {
     title: "AI Craft",
     icon: iconPath(path, paths),
-    // Every platform keeps the window transparent so the replica chrome draws over the system material: macOS
-    // vibrancy, Windows acrylic, and on Linux the compositor's own blur.
-    backgroundColor: "#00000000",
+    // The replica chrome paints an opaque surface; `platformFrame` sets the window background for each platform.
     ...platformFrame(tone(), storedZoomFactor()),
     webPreferences: {
       preload: paths.preloadPath,
@@ -64,9 +62,8 @@ export function setBackgroundColor(color: string) {
   // settings file on each set, so only persist a change.
   if (getBackgroundColor() !== color) getStore().set(BACKGROUND_COLOR_KEY, color)
   backgroundColor = color
-  // Every window stays transparent so the system material shows through the replica chrome, so the reported colour
-  // is kept for the next opaque fallback (reduced transparency, or a window the renderer never painted) rather than
-  // painted onto the frame now.
+  // The window paints its own opaque background, so this value is only the fallback for a renderer that never
+  // painted its theme surface.
 }
 
 export function getBackgroundColor() {

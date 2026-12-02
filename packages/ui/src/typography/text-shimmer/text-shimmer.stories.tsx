@@ -1,21 +1,22 @@
 import { TextShimmer } from "./text-shimmer"
 
 const docs = `### Overview
-Animated shimmer effect for loading text placeholders.
+Loading label. It used to carry an animated shimmer sweep; the sweep was removed because its mask-backed layers
+repainted on the main thread every frame.
 
 ### API
 - Required: \`text\` string.
 - Optional: \`as\`, \`active\`, \`offset\`, \`class\`.
 
 ### Behavior
-- Uses a moving gradient sweep clipped to text.
-- \`offset\` lets multiple shimmers run out-of-phase.
+- Renders the label with the shared typography metrics.
+- \`active\` still reports the run state through \`data-active\`; \`offset\` is accepted and ignored.
 
 ### Accessibility
 - Uses \`aria-label\` with the full text.
 
 ### Theming
-- Uses \`data-component="text-shimmer"\` and CSS custom properties for timing and colors.
+- Uses \`data-component="text-shimmer"\`.
 `
 
 export default {

@@ -2350,7 +2350,7 @@ test("quotes plain timeline text into the composer, with or without a comment", 
         "> compile",
         "> bundle",
         "",
-        "The user made the following comment regarding this quote: Why two?",
+        "用户对这段引用做出了以下评论：Why two?",
       ].join("\n"),
     ])
   expect(metadata).toEqual([

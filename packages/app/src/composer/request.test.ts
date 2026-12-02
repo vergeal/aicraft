@@ -224,7 +224,7 @@ describe("buildPromptRequest", () => {
         "The user quoted the following from earlier in the conversation:",
         "> Second",
         "",
-        "The user made the following comment regarding this quote: Compare @src/a.ts",
+        "用户对这段引用做出了以下评论：Compare @src/a.ts",
         "The user quoted the following from the terminal:",
         "> $ make",
         "> error",

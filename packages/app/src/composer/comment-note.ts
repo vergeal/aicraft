@@ -71,7 +71,7 @@ export function formatQuoteComment(input: QuoteComment) {
 
   if (!input.comment) return quote
 
-  return `${quote}\n\nThe user made the following comment regarding this quote: ${input.comment}`
+  return `${quote}\n\n用户对这段引用做出了以下评论：${input.comment}`
 }
 
 /** Restores a sent comment to the composer, for example after a revert or fork. */

@@ -201,6 +201,23 @@ html:not([data-color-scheme="dark"]) :is(.settings-surface, .settings-screen) {
   background-attachment: fixed;
 }
 
+/* The page head hands off to the list with a fade rather than a hairline: the strip below the header repeats the same
+   window-anchored canvas and gives it up through a mask, so the seam disappears into the field and only content that
+   is actually scrolling under the head softens. With no hairline the two tones have to meet, so the mask starts from
+   the exact tone the page has at that height instead of a second flat fill. */
+.settings-tab-header::after {
+  content: "";
+  position: absolute;
+  inset-block-start: 100%;
+  inset-inline: 0;
+  height: 20px;
+  background: var(--settings-canvas);
+  background-attachment: fixed;
+  -webkit-mask-image: linear-gradient(to bottom, #000, transparent);
+  mask-image: linear-gradient(to bottom, #000, transparent);
+  pointer-events: none;
+}
+
 /* Dark's deep step is the window bottom rather than a lit canvas, so the page keeps its own fill and eases into the
    first raised step at the bottom. This overrides the canvas token, not the property, so the heading above takes the
    same fall and never draws a seam across the top of the page. */
@@ -1062,10 +1079,9 @@ html:not([data-color-scheme="dark"]) :is(.settings-surface, .settings-screen) {
   top: 0;
   z-index: 10;
   /* The header opens the page: 24px above the title and 16px under it, so the title reads as the page heading
-     rather than a toolbar label. */
+     rather than a toolbar label. No hairline here: the fade below the head separates it from the list. */
   padding: var(--settings-space-6) var(--settings-content-inset) var(--settings-space-4);
   background: var(--v2-background-bg-base);
-  border-bottom: var(--settings-hairline) solid var(--v2-border-border-muted);
 }
 
 .settings-tab-header-row {

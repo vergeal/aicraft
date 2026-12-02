@@ -1492,3 +1492,9 @@ html[data-os="windows"] [data-replica] #review-panel [data-slot="tabs-list"] {
 html[data-os="windows"] [data-slot="replica-titlebar-panel"] {
   background: var(--color-sidebar);
 }
+
+/* The toggle's glyph carries a one-pixel lift that suits the macOS header; on the Windows caption row it leaves the
+   icon above the menu text's centre line, so the lift goes. */
+html[data-os="windows"] [data-ui="titlebar-side"] .-top-px {
+  top: 0;
+}

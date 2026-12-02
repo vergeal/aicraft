@@ -1,6 +1,6 @@
 import { GlobalRegistrator } from "@happy-dom/global-registrator"
 import { afterAll, beforeAll, expect, test } from "bun:test"
-import { markSessionLinks, setupSessionLinks } from "./markdown-session-links"
+import { markSessionLinks, sessionReferenceText, setupSessionLinks } from "./markdown-session-links"
 
 const first = "ses_0123456789abcdefghijklmnop"
 
@@ -23,6 +23,14 @@ test("keeps the label and tooltip of a link written as [label](@session:…)", (
   expect(button?.title).toBe(`@Auth middleware (${first}) · build`)
   expect(button?.getAttribute("type")).toBe("button")
   expect(root.querySelector("a")).toBeNull()
+})
+
+test("keeps the label written into a session link when the session is no longer cached", () => {
+  const root = document.createElement("div")
+  root.append(sessionReferenceText(`from [@Auth](@session:${first})`, () => undefined))
+
+  expect(root.querySelector("button")?.textContent).toBe("@Auth")
+  expect(root.querySelector("code")).toBeNull()
 })
 
 test("links complete IDs in prose and inline code without changing fenced code or existing links", () => {

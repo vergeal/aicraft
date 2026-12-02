@@ -1,4 +1,4 @@
-import { parseSessionMention, sessionMentions, type SessionMention } from "@aicraft/util/session-mention"
+import { parseSessionMention, sessionLinks, sessionMentions, type SessionMention } from "@aicraft/util/session-mention"
 
 export type SessionTitle = (id: string) => string | undefined
 
@@ -12,6 +12,7 @@ export function markSessionLinks(root: HTMLElement, title: SessionTitle) {
     button.type = "button"
     button.className = "markdown-session-link"
     button.dataset.sessionId = mention.id
+    button.dataset.sessionLabel = button.textContent ?? `@session:${mention.id}`
     button.title = anchor.title
     button.textContent = anchor.textContent ?? `@session:${mention.id}`
     anchor.replaceWith(button)
@@ -23,7 +24,8 @@ export function markSessionLinks(root: HTMLElement, title: SessionTitle) {
     const mention = parseSessionMention(source)
 
     if (!mention) return
-    const label = title(mention.id)
+    // A label written into the message outlives the session cache; only a bare token follows the live title.
+    const label = element.dataset.sessionLabel || title(mention.id)
 
     if (element.textContent === (label ?? source) && (element.tagName === "BUTTON") === (label !== undefined)) return
     element.replaceWith(sessionReference(mention, source, label))
@@ -64,17 +66,32 @@ export function markSessionLinks(root: HTMLElement, title: SessionTitle) {
 export function sessionReferenceText(text: string, title: SessionTitle) {
   const fragment = document.createDocumentFragment()
   let start = 0
-  sessionMentions(text).forEach((mention) => {
-    fragment.append(text.slice(start, mention.start), sessionReference(mention, mention.text, title(mention.id)))
-    start = mention.end
-  })
-  fragment.append(text.slice(start))
+
+  // A written label wins over the live title: it is what the prompt showed when it was sent.
+  for (const link of sessionLinks(text)) {
+    appendMentions(fragment, text.slice(start, link.start), title)
+    fragment.append(sessionReference({ id: link.id }, link.source, link.label))
+    start = link.end
+  }
+
+  appendMentions(fragment, text.slice(start), title)
 
   return fragment
 }
 
-function sessionReference(mention: SessionMention, source: string, title: string | undefined) {
-  if (title === undefined) {
+function appendMentions(fragment: DocumentFragment, text: string, title: SessionTitle) {
+  let start = 0
+
+  sessionMentions(text).forEach((mention) => {
+    fragment.append(text.slice(start, mention.start), sessionReference(mention, mention.text, title(mention.id)))
+    start = mention.end
+  })
+
+  fragment.append(text.slice(start))
+}
+
+function sessionReference(mention: SessionMention, source: string, label: string | undefined) {
+  if (label === undefined) {
     const code = document.createElement("code")
     code.className = "markdown-session-id"
     code.dataset.sessionReference = source
@@ -89,7 +106,7 @@ function sessionReference(mention: SessionMention, source: string, title: string
   button.dataset.sessionId = mention.id
   button.dataset.sessionReference = source
   button.title = mention.id
-  button.textContent = title
+  button.textContent = label
 
   return button
 }

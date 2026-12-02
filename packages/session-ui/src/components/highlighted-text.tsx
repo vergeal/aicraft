@@ -1,5 +1,6 @@
 import { For, Show, createEffect, createMemo, onCleanup } from "solid-js"
 import type { PromptAgentAttachment, PromptAttachment, PromptSkillAttachment } from "@aicraft/client/promise"
+import { fileMentionType, MentionKinds, type MentionType } from "@aicraft/util/mention"
 import { linkSegments } from "./link-segments"
 import { sessionReferenceText, setupSessionLinks } from "./markdown-session-links"
 import { useMarkdown } from "../context/markdown"
@@ -20,14 +21,18 @@ export function HighlightedText(props: {
     const references = [
       ...props.files.flatMap((file) =>
         file.mention
-          ? [{ start: file.mention.start, end: file.mention.end, type: fileMentionType(file), file }]
+          ? [{ start: file.mention.start, end: file.mention.end, type: fileMentionType(file.mime), file }]
           : [],
       ),
       ...props.agents.flatMap((agent) =>
-        agent.mention ? [{ start: agent.mention.start, end: agent.mention.end, type: "agent" as const }] : [],
+        agent.mention
+          ? [{ start: agent.mention.start, end: agent.mention.end, type: MentionKinds.agent.answer }]
+          : [],
       ),
       ...props.skills.flatMap((skill) =>
-        skill.mention ? [{ start: skill.mention.start, end: skill.mention.end, type: "skill" as const }] : [],
+        skill.mention
+          ? [{ start: skill.mention.start, end: skill.mention.end, type: MentionKinds.skill.answer }]
+          : [],
       ),
     ].sort((a, b) => a.start - b.start)
 
@@ -105,13 +110,8 @@ export function HighlightedText(props: {
 
 type HighlightSegment = {
   text: string
-  type?: "file" | "reference" | "agent" | "skill" | "link"
+  type?: MentionType | "link"
   file?: PromptAttachment
-}
-
-/** A pasted directory reads as a reference, matching the composer's mention kind. */
-function fileMentionType(file: PromptAttachment) {
-  return file.mime === "application/x-directory" ? ("reference" as const) : ("file" as const)
 }
 
 function SessionReferenceText(props: { text: string }) {

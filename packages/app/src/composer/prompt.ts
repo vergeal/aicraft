@@ -7,7 +7,7 @@ import { contextItemKey, type FileContextItem } from "./schema"
 import { createPathHelpers, decodeFilePath, stripFileProtocol, stripQueryAndHash } from "@/workspaces/files/path"
 import { Skill } from "@aicraft/schema/skill"
 import { Session } from "@aicraft/schema/session"
-import { sessionMentions } from "@aicraft/util/session-mention"
+import { sessionLinks, sessionMentions } from "@aicraft/util/session-mention"
 
 type Inline =
   | { type: "session"; start: number; end: number; value: string; id: Session.ID; title?: string }
@@ -91,16 +91,37 @@ export function extractPromptFromMessage(
     return path
   }
 
-  const inline: Inline[] = sessionMentions(text)
-    .filter((mention) => mention.text.startsWith("@session:"))
-    .map((mention) => ({
-      type: "session",
-      start: mention.start,
-      end: mention.end,
-      value: mention.text,
-      id: Session.ID.make(mention.id),
-      title: opts?.sessionTitle?.(mention.id),
-    }))
+  const links = sessionLinks(text)
+
+  // A sent session reference carries its written title; a bare token from an older message follows the live title.
+  const inline: Inline[] = [
+    ...links.map((link) => {
+      const label = link.label.startsWith("@") ? link.label.slice(1) : link.label
+
+      return {
+        type: "session" as const,
+        start: link.start,
+        end: link.end,
+        value: text.slice(link.start, link.end),
+        id: Session.ID.make(link.id),
+        title: label,
+      }
+    }),
+    ...sessionMentions(text)
+      .filter(
+        (mention) =>
+          mention.text.startsWith("@session:") &&
+          !links.some((link) => mention.start >= link.start && mention.end <= link.end),
+      )
+      .map((mention) => ({
+        type: "session" as const,
+        start: mention.start,
+        end: mention.end,
+        value: mention.text,
+        id: Session.ID.make(mention.id),
+        title: opts?.sessionTitle?.(mention.id),
+      })),
+  ].sort((a, b) => a.start - b.start)
 
   const trailing: Inline[] = []
   const attachments: (ImageAttachmentPart | PathAttachmentPart)[] = []

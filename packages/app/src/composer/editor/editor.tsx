@@ -33,6 +33,7 @@ import type { Upload } from "../attachments/uploads"
 import { CommentCard, commentCardTarget, quoteTooltip } from "@aicraft/session-ui/comment-card"
 import { typeLabel } from "@aicraft/session-ui/message-file"
 import { Skill } from "@aicraft/schema/skill"
+import { mentionType } from "@aicraft/util/mention"
 import type {
   ComposerAgentPart,
   ComposerAttachment,
@@ -396,7 +397,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
                 spellcheck={state.mode === "normal"}
                 // @ts-expect-error
                 autocomplete="off"
-                class="relative z-10 block w-full whitespace-pre-wrap bg-transparent ps-5 pe-[var(--composer-scroll-end)] pt-2.5 pb-1 text-[15px] font-[400] leading-[22px] text-v2-text-text-base focus:outline-none [&_[data-mention=file]]:text-syntax-property [&_[data-mention=agent]]:text-syntax-type [&_[data-mention=reference]]:text-syntax-property [&_[data-mention=skill]]:text-syntax-constant"
+                class="relative z-10 block w-full whitespace-pre-wrap bg-transparent ps-5 pe-[var(--composer-scroll-end)] pt-2.5 pb-1 text-[15px] font-[400] leading-[22px] text-v2-text-text-base focus:outline-none"
                 classList={{ "font-mono! tracking-[-0.04px]": state.mode === "shell", "opacity-50": props.disabled }}
                 style={{
                   "unicode-bidi": state.mode === "normal" ? "plaintext" : undefined,
@@ -666,8 +667,7 @@ function renderComposerEditor(editor: HTMLDivElement, prompt: ComposerPrompt) {
       mention.contentEditable = "false"
       mention.dir = "auto"
       mention.style.unicodeBidi = "isolate"
-      mention.dataset.mention =
-        part.type === "file" && part.mime === "application/x-directory" ? "reference" : part.type
+      mention.dataset.mention = mentionType(part) ?? part.type
 
       if (part.type === "session") mention.title = part.id
 

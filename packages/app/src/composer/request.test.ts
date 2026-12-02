@@ -24,9 +24,9 @@ describe("buildPromptRequest", () => {
       sessionDirectory: "/repo",
     })
 
-    expect(result.text).toBe("@session:ses_0123456789abcdefghijklmnop @a.ts")
+    expect(result.text).toBe("[@Auth](@session:ses_0123456789abcdefghijklmnop) @a.ts")
     expect(result.displayText).toBe(result.text)
-    expect(result.files[0]?.mention).toEqual({ start: 40, end: 45, text: "@a.ts" })
+    expect(result.files[0]?.mention).toEqual({ start: 49, end: 54, text: "@a.ts" })
   })
 
   test("builds text, files, and agents from the prompt", () => {

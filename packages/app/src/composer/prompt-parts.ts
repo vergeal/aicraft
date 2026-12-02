@@ -1,5 +1,5 @@
 import type { ContentPart, ImageAttachmentPart, PathAttachmentPart, Prompt } from "./state"
-import { parseSessionMention, serializeSessionMention } from "@aicraft/util/session-mention"
+import { parseSessionMention } from "@aicraft/util/session-mention"
 
 export function serializePrompt(prompt: Prompt): Prompt {
   // Editor offsets measure titles; wire offsets measure stable session tokens.
@@ -8,7 +8,8 @@ export function serializePrompt(prompt: Prompt): Prompt {
   return prompt.map((part) => {
     if (!("content" in part)) return part
     const mention = part.type === "session" ? parseSessionMention(part.id) : undefined
-    const content = mention ? serializeSessionMention(mention) : part.content
+    // Keep the title the prompt was sent with, so the bubble reads it even when the session is no longer cached.
+    const content = mention ? `[${part.content}](@session:${mention.id})` : part.content
 
     const next = {
       ...part,

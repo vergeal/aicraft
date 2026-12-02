@@ -6,6 +6,33 @@ import { buildPromptRequest } from "./request"
 import { contextItemKey, Prompt } from "./schema"
 
 describe("extractPromptFromMessage", () => {
+  test("restores the title a session link was written with", () => {
+    const id = "ses_0123456789abcdefghijklmnop"
+    const text = `[@Auth](@session:${id}) @a.ts`
+
+    const prompt = extractPromptFromMessage(
+      {
+        id: "msg_mention",
+        text,
+        files: [
+          {
+            data: "",
+            mime: "text/plain",
+            source: { type: "uri", uri: "file:///repo/a.ts" },
+            mention: { text: "@a.ts", start: 49, end: 54 },
+          },
+        ],
+      },
+      { directory: "/repo" },
+    )
+
+    expect(prompt).toMatchObject([
+      { type: "session", id, content: "@Auth", start: 0, end: 5 },
+      { type: "text", content: " ", start: 5, end: 6 },
+      { type: "file", content: "@a.ts", start: 6, end: 11 },
+    ])
+  })
+
   test("restores a renamed session and preserves file offsets when resubmitted", () => {
     const id = "ses_0123456789abcdefghijklmnop"
     const text = `@session:${id} @a.ts`
@@ -40,8 +67,8 @@ describe("extractPromptFromMessage", () => {
       sessionDirectory: "/repo",
     })
 
-    expect(result.text).toBe(text)
-    expect(result.files[0]?.mention).toEqual({ text: "@a.ts", start: 40, end: 45 })
+    expect(result.text).toBe(`[@Renamed](@session:${id}) @a.ts`)
+    expect(result.files[0]?.mention).toEqual({ text: "@a.ts", start: 52, end: 57 })
   })
 
   test("restores uploaded attachments in order, optimistic data URLs, and review comments", () => {
@@ -153,7 +180,7 @@ describe("extractPromptFromMessage", () => {
       type: "user",
       text: "model text",
       metadata: {
-        displayText: "日本 @main.ts",
+        displayText: "閺冦儲婀?@main.ts",
         comments: [
           {
             path: "/repo/app.ts",
@@ -202,7 +229,7 @@ describe("extractPromptFromMessage", () => {
     } satisfies SessionMessageUser
 
     expect(extractPromptFromMessage(message, { directory: "/repo" })).toMatchObject([
-      { type: "text", content: "日本 " },
+      { type: "text", content: "閺冦儲婀?" },
       { type: "file", content: "@main.ts", url: "file:///repo/main.ts" },
       { type: "text", content: " " },
       { type: "agent", content: "@plan", name: "plan" },

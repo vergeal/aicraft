@@ -124,6 +124,13 @@
   font-optical-sizing: auto;
 }
 
+/* Windows has no traffic lights: the reference harness gives its caption row 40px and centres the controls on it,
+   so the bar and its axis shrink together and `--titlebar-axis-gutter` still resolves to a positive step. */
+html:not([data-os="macos"]) [data-replica] {
+  --titlebar-height: 40px;
+  --titlebar-axis: 20px;
+}
+
 /* Dark mode follows the design system's neutral implementation: the canvas is a near-black (#111111) and the
    navigation column lifts one quiet step above it (#1a1a1a). Both are pure neutral greys: the previous
    cool-blue canvas beside a blue-violet sidebar made the split read as two different materials. */
@@ -406,8 +413,11 @@ html[data-replica-window="translucent"] [data-slot="replica-titlebar"][data-empt
   overflow: hidden;
 }
 
-/* Only the glass shell needs the darker divider: an opaque sheet still shows #eeeeee against #ffffff. */
-html[data-replica-window="translucent"] [data-slot="replica-sidebar-slot"] {
+/* Only the glass shell needs the darker divider: an opaque sheet still shows #eeeeee against #ffffff. The window
+   bar's navigation segment carries the same divider so its hairline reads as one continuous seam with the column
+   below, which the reference harness draws as a single 0.5px rule between the sidebar and the centre. */
+html[data-replica-window="translucent"] [data-slot="replica-sidebar-slot"],
+html[data-replica-window="translucent"] [data-slot="replica-titlebar-side"] {
   --color-divider: var(--color-divider-glass);
 }
 
@@ -459,12 +469,6 @@ html[data-color-scheme="dark"] [data-slot="replica-sidebar"] {
   width: 0.5px;
   background: linear-gradient(to bottom, var(--color-divider), var(--color-divider) 88%, transparent);
   pointer-events: none;
-}
-
-/* The workspace panel already sits on its own tint inside a gutter, so the dividing hairline only reads as a groove
-   between the navigation column and the panel. Every desktop window drops it; web keeps the seam. */
-html[data-replica-window="translucent"] [data-slot="replica-sidebar-slot"]::after {
-  display: none;
 }
 
 /* The workspace's own panels paint at z-index 10 and come later in the DOM than this handle, so they covered the
@@ -1088,8 +1092,10 @@ html[data-replica-window="translucent"][data-os="windows"]
   [data-component="tabs"]
   [data-slot="tabs-trigger-wrapper"]:has([data-selected]) {
   border-color: transparent;
-  border-radius: 999px;
-  background-color: var(--color-selected);
+  /* The reference harness fills a selected tab with its markdown-tag step (#f1f3f5 / #2c2c2e) on an 8px corner,
+     not a full capsule: the strip reads as tabs, not as pills. */
+  border-radius: 8px;
+  background-color: var(--v2-background-bg-layer-02);
 }
 
 [data-replica]
@@ -1100,7 +1106,9 @@ html[data-replica-window="translucent"][data-os="windows"]
 }
 
 [data-replica] #review-panel:not([aria-hidden="true"]) {
-  border-inline-start: 1px solid var(--color-divider);
+  /* The reference harness marks the panel's edge at its l4 step (16% ink in light, 20% in dark), which the border
+     system stores as `strong`; the 10% `base` step reads as a smudge on the opaque sheet. */
+  border-inline-start: 0.5px solid var(--v2-border-border-strong);
 }
 
 @media (max-width: 767px) {

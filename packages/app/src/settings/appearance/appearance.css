@@ -28,9 +28,9 @@
     color-mix(in srgb, var(--settings-card-border), var(--v2-border-border-strong) 60%);
 }
 
-/* The chosen card is an outline brighter than the card's own hairline, not a heavier one. */
+/* The chosen card is outlined in the system accent, one step heavier than the card's own hairline. */
 .settings-scheme-card[aria-checked="true"] {
-  box-shadow: inset 0 0 0 var(--settings-hairline) var(--v2-border-border-strong);
+  box-shadow: inset 0 0 0 1px var(--v2-system-accent);
 }
 
 .settings-scheme-card:focus-visible {

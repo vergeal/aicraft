@@ -25,6 +25,7 @@ import { SourcesChip } from "../sources/sources-chip"
 import type { TurnSources } from "../sources/sources"
 import { ImagePreview } from "@aicraft/ui/image-preview"
 import { getFilename } from "@aicraft/util/path"
+import { localImagePath } from "../components/markdown-image"
 import { AttachmentCard } from "./attachment-card"
 import { CommentCard, commentCardTarget, quoteTooltip } from "./comment-card"
 import { TimelineSeparator } from "../components/timeline-separator"
@@ -315,6 +316,15 @@ export function CurrentUserMessageDisplay(props: {
   const files = createMemo(() => (props.message.files ?? []) as PromptAttachment[])
   const attachments = createMemo(() => files().filter(attached))
   const references = createMemo(() => props.references ?? [])
+
+  const openMention = (file: PromptAttachment) => {
+    const path = file.source.type === "uri" ? localImagePath(file.source.uri) : undefined
+
+    if (!path) return
+
+    props.actions?.openReference?.({ name: file.name ?? getFilename(path), mime: file.mime, path })
+  }
+
   const pictures = createMemo(() => attachments().filter((file) => file.mime.startsWith("image/")).length)
   const inlineFiles = createMemo(() => files().filter((file) => !!file.mention))
   const agents = createMemo(() => props.message.agents ?? [])
@@ -413,7 +423,13 @@ export function CurrentUserMessageDisplay(props: {
       <div data-slot="user-message-attachments" data-pictures={pictures()}>
         <For each={references()}>
           {(file) => (
-            <AttachmentCard title={file.name} hover={file.path}>
+            <AttachmentCard
+              title={file.name}
+              hover={file.path}
+              clickable={!!props.actions?.openReference}
+              underline
+              onClick={() => props.actions?.openReference?.(file)}
+            >
               {typeLabel(file.name, file.mime, i18n.t("ui.common.file"))}
             </AttachmentCard>
           )}
@@ -552,6 +568,7 @@ export function CurrentUserMessageDisplay(props: {
                       files={inlineFiles()}
                       agents={agents()}
                       skills={skills()}
+                      onOpenFile={props.actions?.openReference ? openMention : undefined}
                     />
                   }
                 >
@@ -573,6 +590,7 @@ export function CurrentUserMessageDisplay(props: {
                       files={inlineFiles()}
                       agents={agents()}
                       skills={skills()}
+                      onOpenFile={props.actions?.openReference ? openMention : undefined}
                     />
                   }
                 >

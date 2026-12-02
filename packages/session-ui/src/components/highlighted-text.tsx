@@ -13,11 +13,15 @@ export function HighlightedText(props: {
   files: readonly PromptAttachment[]
   agents: readonly PromptAgentAttachment[]
   skills: readonly PromptSkillAttachment[]
+  /** Opens the file or directory a mention names, when the host can. */
+  onOpenFile?: (file: PromptAttachment) => void
 }) {
   const segments = createMemo(() => {
     const references = [
       ...props.files.flatMap((file) =>
-        file.mention ? [{ start: file.mention.start, end: file.mention.end, type: "file" as const }] : [],
+        file.mention
+          ? [{ start: file.mention.start, end: file.mention.end, type: fileMentionType(file), file }]
+          : [],
       ),
       ...props.agents.flatMap((agent) =>
         agent.mention ? [{ start: agent.mention.start, end: agent.mention.end, type: "agent" as const }] : [],
@@ -45,7 +49,11 @@ export function HighlightedText(props: {
       if (reference.start < last) return
 
       if (reference.start > last) pushText(props.text.slice(last, reference.start))
-      result.push({ text: props.text.slice(reference.start, reference.end), type: reference.type })
+      result.push({
+        text: props.text.slice(reference.start, reference.end),
+        type: reference.type,
+        file: "file" in reference ? reference.file : undefined,
+      })
       last = reference.end
     })
 
@@ -60,7 +68,22 @@ export function HighlightedText(props: {
         <Show
           when={segment.type === "link"}
           fallback={
-            <span data-highlight={segment.type}>
+            <span
+              data-highlight={segment.type}
+              data-clickable={segment.file && props.onOpenFile ? "true" : undefined}
+              role={segment.file && props.onOpenFile ? "button" : undefined}
+              tabIndex={segment.file && props.onOpenFile ? 0 : undefined}
+              onClick={() => {
+                if (segment.file) props.onOpenFile?.(segment.file)
+              }}
+              onKeyDown={(event) => {
+                if (!segment.file || !props.onOpenFile) return
+
+                if (event.key !== "Enter" && event.key !== " ") return
+                event.preventDefault()
+                props.onOpenFile(segment.file)
+              }}
+            >
               <Show
                 when={segment.type && segment.text.startsWith("@")}
                 fallback={<SessionReferenceText text={segment.text} />}
@@ -80,7 +103,16 @@ export function HighlightedText(props: {
   )
 }
 
-type HighlightSegment = { text: string; type?: "file" | "agent" | "skill" | "link" }
+type HighlightSegment = {
+  text: string
+  type?: "file" | "reference" | "agent" | "skill" | "link"
+  file?: PromptAttachment
+}
+
+/** A pasted directory reads as a reference, matching the composer's mention kind. */
+function fileMentionType(file: PromptAttachment) {
+  return file.mime === "application/x-directory" ? ("reference" as const) : ("file" as const)
+}
 
 function SessionReferenceText(props: { text: string }) {
   const markdown = useMarkdown()

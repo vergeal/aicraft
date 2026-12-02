@@ -50,6 +50,8 @@ import { useProviders } from "@/providers/catalog/providers"
 import { SubagentBar } from "./subagent-bar"
 import { createSessionRequestModel } from "../requests/model"
 import type { Region } from "@/runtime/plugin/panels"
+import { usePluginHost } from "@/runtime/plugin/host"
+import { usePluginAttachment } from "@/runtime/plugin/attachment"
 import { SessionLocationMissing } from "./location-missing"
 import { SessionPluginPills } from "./plugin-pills"
 import { createTimelineActions, type TimelineActionsView, type TimelinePendingActions } from "./timeline-actions"
@@ -72,6 +74,8 @@ export function createActiveSessionRegion(input: {
   const navigate = useNavigate()
   const platform = usePlatform()
   const prompt = useComposerState()
+  const links = usePluginHost().links
+  const attachment = usePluginAttachment()
   const state = createSessionRequestModel()
   const controls = createComposerControls()
   let promptRef: HTMLDivElement | undefined
@@ -140,6 +144,21 @@ export function createActiveSessionRegion(input: {
     void platform.revealPath(path).then((revealed) => {
       if (!revealed) download()
     }, download)
+  }
+
+  const openReference: NonNullable<SessionUserActions["openReference"]> = (reference) => {
+    // A directory has no in-app view, so it opens in the system file manager.
+    if (reference.mime === "application/x-directory") {
+      if (platform.openPath) return void platform.openPath(reference.path)
+
+      void platform.revealPath?.(reference.path)
+
+      return
+    }
+
+    if (links.open({ href: reference.path, origin: "file", exact: true, session: attachment.current() })) return
+
+    void platform.openPath?.(reference.path)
   }
 
   const focus = () => {
@@ -438,6 +457,7 @@ export function createActiveSessionRegion(input: {
           pending: pendingSteer,
           chooseModel: () => command.trigger("model.choose"),
           openAttachment,
+          openReference,
         }),
     },
     requests: state,

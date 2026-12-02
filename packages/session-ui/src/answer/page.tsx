@@ -1775,6 +1775,14 @@ function InputBubble(props: {
   const skills = () => props.skills ?? NO_SKILLS
   const hasText = () => props.text.trim().length > 0 || links().length > 0
 
+  const openMention = (file: PromptAttachment) => {
+    const path = file.source.type === "uri" ? localImagePath(file.source.uri) : undefined
+
+    if (!path) return
+
+    messageActions.actions?.openReference?.({ name: file.name ?? getFilename(path), mime: file.mime, path })
+  }
+
   let content: HTMLDivElement | undefined
 
   // The prompt is laid out whole and clipped, so its own height is the measure at any width.
@@ -1834,6 +1842,7 @@ function InputBubble(props: {
                       files={inlineFiles()}
                       agents={agents()}
                       skills={skills()}
+                      onOpenFile={messageActions.actions?.openReference ? openMention : undefined}
                     />
                   }
                 >

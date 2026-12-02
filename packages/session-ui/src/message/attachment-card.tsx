@@ -6,6 +6,8 @@ export function AttachmentCard(props: {
   title: string
   active?: boolean
   clickable?: boolean
+  /** Underlines the title on hover, the way a hyperlink reads. */
+  underline?: boolean
   wide?: boolean
   surface?: "base"
   /** native title attribute */
@@ -19,6 +21,7 @@ export function AttachmentCard(props: {
       data-component="attachment-card"
       data-active={props.active ? "true" : undefined}
       data-clickable={props.clickable ? "true" : undefined}
+      data-underline={props.underline ? "true" : undefined}
       data-wide={props.wide ? "true" : undefined}
       data-surface={props.surface}
       role={props.clickable ? "button" : undefined}

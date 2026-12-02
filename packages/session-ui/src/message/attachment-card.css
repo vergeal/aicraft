@@ -30,6 +30,11 @@
     cursor: pointer;
   }
 
+  &[data-clickable][data-underline]:hover [data-slot="attachment-card-title"] {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
   [data-slot="attachment-card-title"],
   [data-slot="attachment-card-subtitle"] {
     max-width: 100%;

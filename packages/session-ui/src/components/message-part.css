@@ -219,7 +219,15 @@
       transition: none;
     }
 
+    /* A pasted path keeps the color the composer gives it, so the bubble reads the same as the input. */
     [data-highlight="file"],
+    [data-highlight="reference"] {
+      color: var(--syntax-property);
+      font-weight: 400;
+      direction: ltr;
+      unicode-bidi: isolate;
+    }
+
     [data-highlight="agent"],
     [data-highlight="skill"] {
       color: var(--v2-text-text-accent);
@@ -228,8 +236,17 @@
       unicode-bidi: isolate;
     }
 
+    [data-highlight][data-clickable] {
+      cursor: pointer;
+
+      &:hover {
+        text-decoration: underline;
+        text-underline-offset: 2px;
+      }
+    }
+
     [data-slot="user-message-mention-prefix"] {
-      color: var(--v2-text-text-accent);
+      color: inherit;
     }
 
     [data-slot="user-message-link"] {

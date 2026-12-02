@@ -17,6 +17,7 @@ import {
   createSignal,
   For,
   Match,
+  on,
   onCleanup,
   onMount,
   Show,
@@ -100,6 +101,10 @@ export function NewSessionLocationCard(props: { picker: NewSessionLocationPicker
   })
 
   const [searched, setSearched] = createSignal(false)
+
+  // The chips share one card, so switching from the project chip to the worktree chip keeps it mounted: the prop has
+  // to reach the store, not only seed it at mount, or the card stays on the list it opened with.
+  createEffect(on(() => props.drilled, (drilled) => setStore("drilled", drilled)))
 
   const connection = (project: PromptProject) =>
     project.server ? servers.list.find((item) => ServerConnection.key(item) === project.server!.key) : serverSDK.server

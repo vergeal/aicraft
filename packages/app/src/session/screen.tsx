@@ -45,6 +45,7 @@ import { createTimelineQuote, TimelineQuote } from "./timeline/quote"
 import { createTimelineQuoteHighlight } from "./timeline/quote-highlight"
 import { ActiveSessionComposerRegion, createActiveSessionRegion } from "./composer/region"
 import { SessionLocation } from "./session-identity-header"
+import { SessionPanelHead } from "./session-panel-head"
 import { SessionHeaderDrag, windowDragEnabled } from "./header/drag-area"
 import { usePlatform } from "@/runtime/platform/platform"
 import { useServer } from "@/runtime/server/current"
@@ -355,6 +356,9 @@ function SessionScreenContent(props: {
 
   const sessionPanelContent = () => (
     <>
+      <Show when={isDesktop()}>
+        <SessionPanelHead title={session.data.info()?.title} />
+      </Show>
       <ComposerDropzone
         active={composer.drop.active()}
         input={composer.drop.input()}

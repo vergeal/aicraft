@@ -49,6 +49,10 @@ export function ReplicaTitleBar(props: { sidebarOpen: boolean; width: number; em
   const back = history.back
   const forward = history.forward
 
+  // Windows keeps the bar for the caption strip and the navigation column's controls; the conversation's actions
+  // live in the workspace panel's head, so they are rendered there instead of here.
+  const windows = () => platform.platform === "desktop" && platform.os === "windows"
+
   command.register(() => [
     {
       ...goBackCommand,
@@ -253,9 +257,13 @@ export function ReplicaTitleBar(props: { sidebarOpen: boolean; width: number; em
           />
         </span>
 
-        <div class="ms-auto flex shrink-0 items-center gap-2">
-          <ReplicaTitlebarActions placement="workspace" fps={!props.empty} />
-        </div>
+        {/* Windows gives the three window buttons the caption row, so the conversation's controls head the panel
+            instead: the bar keeps only the menu, centred on the same 40px band as the buttons. */}
+        <Show when={!windows()}>
+          <div class="ms-auto flex shrink-0 items-center gap-2">
+            <ReplicaTitlebarActions placement="workspace" fps={!props.empty} />
+          </div>
+        </Show>
 
         {/* Closes the workspace's head off against the page below. The navigation column and the side panel keep
             their own continuous surfaces, so the rule stops at this segment's edges instead of running across the

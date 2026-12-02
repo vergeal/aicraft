@@ -8,7 +8,7 @@
      the window's top edge, not the bar's 24px geometric centre. Every segment of the bar centres its contents on
      that line, and `--titlebar-axis-gutter` is what is left below it. */
   --titlebar-axis: 22px;
-  --titlebar-axis-gutter: calc(var(--titlebar-height) - 2 * var(--titlebar-axis));
+  --titlebar-axis-gutter: max(0px, calc(var(--titlebar-height) - 2 * var(--titlebar-axis)));
 
   --navigation-sidebar-width: 280px;
   --sidebar-header-height: 32px;
@@ -128,6 +128,16 @@
 html:not([data-os="macos"]) [data-replica] {
   --titlebar-height: 40px;
   --titlebar-axis: 20px;
+}
+
+/* The Windows caption row is the reference desktop app's 40px band, and the native overlay that draws the three window
+   buttons is set to the same 40, so the menu and the buttons share one band and centre on it. Reading the height back
+   from `env(titlebar-area-height)` keeps the strip from drifting away from the buttons if the overlay changes. */
+html[data-os="windows"] [data-replica] {
+  --titlebar-height: env(titlebar-area-height, 40px);
+  /* Windows has no traffic lights to clear, so the bar's content centres on the whole band instead of sitting above
+     a control row that is not there. */
+  --titlebar-axis-gutter: 0px;
 }
 
 /* Dark mode follows the design system's neutral implementation: the canvas is a near-black (#111111) and the
@@ -1409,4 +1419,76 @@ html[data-replica-window="translucent"] [data-slot="replica-titlebar"] {
   [data-slot="replica-sidebar-slot"]::after {
     background: CanvasText !important;
   }
+}
+
+/* Windows: the caption strip is the navigation surface. The bar keeps only the column's own controls and the native
+   window buttons; the conversation's title and actions live in the workspace panel's head, and the panel begins under
+   the strip with only its top-left corner rounded, the way the reference apps draw it. */
+html[data-os="windows"] [data-slot="replica-titlebar-main"] {
+  background: var(--color-sidebar);
+}
+
+/* A new chat keeps the same strip instead of painting the canvas wash across it. */
+html[data-os="windows"] [data-slot="replica-titlebar"][data-empty] [data-slot="replica-titlebar-main"] {
+  background-color: var(--color-sidebar);
+  background-image: none;
+}
+
+/* The collapse control and the menu bar stay: they head the navigation column. Everything that describes the
+   conversation moves into the panel, so the bar does not repeat it. */
+html[data-os="windows"] [data-slot="replica-titlebar-main"] > [data-slot="replica-titlebar-nav"],
+html[data-os="windows"] [data-slot="replica-titlebar-main"] > span[data-session-only],
+html[data-os="windows"] [data-slot="replica-titlebar-main"] > div.ms-auto,
+html[data-os="windows"] [data-slot="replica-titlebar-main"] > [data-slot="replica-titlebar-rule"] {
+  display: none;
+}
+
+/* The window's controls lead the strip beside the column's toggle instead of trailing the column's width. */
+html[data-os="windows"] [data-slot="replica-titlebar-side"] {
+  justify-content: flex-start;
+}
+
+/* The workspace sits on the navigation surface, so the panel's rounded corner reads against it instead of against a
+   second canvas tint. */
+html[data-os="windows"] [data-slot="replica-main"] {
+  background: var(--color-sidebar);
+}
+
+/* The panel's own fill and its top-left corner already close it off against the column, so the column's hairline would
+   only cut across that corner and draw a second edge beside it. The caption strip above continues the same column, so
+   its hairline goes too: the two surfaces run into each other without a seam. */
+html[data-os="windows"] [data-slot="replica-sidebar-slot"]::after,
+html[data-os="windows"] [data-slot="replica-titlebar-side"]::after {
+  display: none;
+}
+
+/* The panel paints the answer surface itself, the way the reference's centre column paints its own base colour, so
+   the head that lives at its top shares the conversation's colour instead of the navigation fill behind the shell.
+   Only the top-left corner is rounded: the panel fills the other three window edges, and the reference apps square
+   those off. */
+html[data-os="windows"] [data-slot="replica-main"] [data-slot="session-panel"] {
+  background: var(--color-main);
+  border-radius: var(--radius-card) 0 0 0;
+}
+
+/* The caption strip belongs to the window buttons on Windows, so the side panel stops lifting its own head into it:
+   it starts under the strip, level with the workspace panel beside it, and leaves the top row to the system. */
+html[data-os="windows"] [data-replica] #review-panel {
+  margin-block-start: 0;
+  height: 100%;
+}
+
+/* Sitting level with the workspace panel, the side panel takes that panel's fill too: the theme's own base step is a
+   shade darker, which showed as a seam along the top row the two panels share. */
+html[data-os="windows"] [data-replica] #review-panel,
+html[data-os="windows"] [data-replica] #review-panel [data-slot="session-side-pane"],
+html[data-os="windows"] [data-replica] #review-panel [data-component="tabs"],
+html[data-os="windows"] [data-replica] #review-panel [data-slot="tabs-list"] {
+  background: var(--color-main);
+}
+
+/* The bar segment that reserves the side panel's width is still part of the caption strip, so it wears the strip's
+   fill instead of the panel's darker base: the window buttons sit on one unbroken band across the whole window. */
+html[data-os="windows"] [data-slot="replica-titlebar-panel"] {
+  background: var(--color-sidebar);
 }

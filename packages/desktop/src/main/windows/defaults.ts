@@ -13,9 +13,10 @@ import { getStore } from "../storage/store"
 // SAFETY: oc-2.json is the bundled default theme, which the UI package loads as a DesktopTheme too.
 const oc2Theme = oc2ThemeJson as DesktopTheme
 
-// The Windows overlay that draws the caption buttons. Taller than the system's 32px caption so the buttons centre on
-// the app's own 48px titlebar instead of the top band of it.
-export const titlebarHeight = 48
+// The Windows overlay that draws the caption buttons: 40px tall on screen, the band the reference desktop app gives
+// its caption row. It is a screen measurement, not a CSS one, so `titlebarOverlay` divides it by the window zoom; the
+// renderer reads the same band back through `env(titlebar-area-height)` and draws its strip at exactly that height.
+export const titlebarHeight = 40
 
 export function tone() {
   return nativeTheme.shouldUseDarkColors ? "dark" : "light"
@@ -59,11 +60,14 @@ export function titlebarOverlay(mode: "light" | "dark" = tone(), factor = 1) {
     // nothing behind the chrome shows through.
     color: "#00000000",
     symbolColor: mode === "dark" ? "white" : "black",
-    height: Math.max(titlebarHeight, Math.round(titlebarHeight * factor)),
+    // Chromium scales the overlay by the window zoom, so the request is divided by it: a 135% window would otherwise
+    // stretch the three buttons into a 54px band. The floor keeps the symbols inside the band.
+    height: Math.max(24, Math.round(titlebarHeight / factor)),
   }
 }
 
-// macOS and Windows hide the titlebar; Windows draws its window controls in an overlay sized to the zoom factor.
+// macOS and Windows hide the titlebar; Windows draws its window controls in an overlay sized to the window zoom so
+// the band stays 40px tall on screen.
 export function platformFrame(mode: "light" | "dark", factor: number) {
   const frame: BrowserWindowConstructorOptions = {}
 

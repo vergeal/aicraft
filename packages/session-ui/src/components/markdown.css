@@ -75,7 +75,7 @@
     --markdown-code-ink: #eeeeee;
     --markdown-inline-code-ink: #eeeeee;
     --markdown-inline-code-surface: rgb(50, 50, 50);
-    --markdown-code-block-surface: rgb(47, 47, 47);
+    --markdown-code-block-surface: rgb(36, 36, 36);
   }
 
   /* Reset & Base Typography */

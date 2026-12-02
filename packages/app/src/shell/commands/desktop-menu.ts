@@ -230,8 +230,8 @@ export const DESKTOP_MENU: DesktopMenu[] = [
       {
         type: "item",
         labelKey: "desktop.menu.perfMonitor",
+        command: "perfMonitor.toggle",
         toggle: "perfMonitor",
-        platforms: ["windows"],
       },
       { type: "separator" },
       {

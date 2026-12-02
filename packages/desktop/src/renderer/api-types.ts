@@ -1,4 +1,4 @@
-import type { DesktopMenuAction, DesktopZoomLevel } from "@aicraft/app/desktop-menu"
+import type { DesktopMenuAction, DesktopMenuToggle, DesktopZoomLevel } from "@aicraft/app/desktop-menu"
 import type { DesktopNativeBundle } from "@aicraft/app/i18n/desktop-native"
 import type { WindowBootstrap } from "../shared/window-bootstrap"
 import type { DiagnosticsMainSnapshot } from "../shared/diagnostics"
@@ -150,6 +150,7 @@ export type ElectronAPI = {
   setTitlebarControls(color: string | undefined): Promise<void>
   setTrafficLightsPosition(position: { x: number; y: number }): Promise<void>
   runDesktopMenuAction(action: DesktopMenuAction): Promise<void>
+  setMenuToggle(toggle: DesktopMenuToggle, enabled: boolean): Promise<void>
   showContextMenu(items: ContextMenuItem[], position?: { x: number; y: number }): Promise<string | undefined>
   pickKnowledgeSources(): Promise<{ paths: string[] }>
   importKnowledgePaths(input: { libraryID: string; paths: string[] }): Promise<KnowledgeImportResult>

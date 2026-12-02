@@ -186,8 +186,6 @@ export const layoutSchema = Persistence.struct({
   // The side region's width per panel (`${plugin}:${panel id}`) that sizes itself, app-wide.
   panelWidths: Schema.optional(Persistence.record(Schema.Finite)),
   mobileSidebar: Persistence.struct({ opened: Schema.Boolean }),
-  /** Shows the development FPS/diagnostics meter in the titlebar. */
-  perfMonitor: Schema.Boolean,
   sessionTabs: Persistence.record(Persistence.fallback(sessionTabsSchema, () => ({ all: [] }))),
   sessionView: Persistence.record(Persistence.fallback(sessionViewSchema, () => ({ scroll: {} }))),
   home: Persistence.struct({
@@ -260,7 +258,6 @@ export function initialLayout(server?: ServerConnection.Key): typeof layoutSchem
     fileTree: { opened: false, width: DEFAULT_FILE_TREE_WIDTH, tab: "changes" },
     session: { width: DEFAULT_SESSION_WIDTH },
     mobileSidebar: { opened: false },
-    perfMonitor: Boolean(import.meta.env.DEV),
     sessionTabs: {},
     sessionView: {},
     home: { selection: server ? { server } : {} },
@@ -278,6 +275,14 @@ export const { use: useLayout, provider: LayoutProvider } = createSimpleContext(
       { ...Persist.global("layout"), previousKey: "layout.v6" },
       layoutPersistence,
       initialLayout(servers.list[0] ? ServerConnection.key(servers.list[0]) : undefined),
+    )
+
+    // The FPS meter is a debug view, so it stays out of the layout: a profile written while it was on by
+    // default must not keep it showing now that the View menu turns it on.
+    const [perfMonitor, setPerfMonitor] = persisted(
+      Persist.global("perfMonitor"),
+      Persistence.struct({ enabled: Schema.Boolean }),
+      { enabled: false },
     )
 
     const [ephemeral, setEphemeral] = createStore<{
@@ -617,9 +622,9 @@ export const { use: useLayout, provider: LayoutProvider } = createSimpleContext(
         },
       },
       perfMonitor: {
-        enabled: createMemo(() => store.perfMonitor),
+        enabled: createMemo(() => perfMonitor.enabled),
         setEnabled(enabled: boolean) {
-          setStore("perfMonitor", enabled)
+          setPerfMonitor("enabled", enabled)
         },
       },
       /** The side region of a shell tab, and the session panel width beside it. */

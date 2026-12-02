@@ -6,6 +6,7 @@ import { IpcPortHandoff } from "../ipc-transport"
 import { ApplicationLifecycle } from "../lifecycle"
 import { MENU_ICONS } from "../native/menu-icons"
 import { runDesktopMenuAction } from "../native/menu-actions"
+import { setMenuToggle } from "../native/menu"
 import { sender } from "./context"
 
 const menuIcons = new Map<string, Electron.NativeImage>()
@@ -76,6 +77,7 @@ export const menuHandlers = MenuRpcs.toLayer(
             relaunch: lifecycle.relaunch,
           }),
         ),
+      MenuSetToggle: ({ toggle, enabled }) => Effect.sync(() => setMenuToggle(toggle, enabled)),
       MenuShowContext: ({ items, x, y }, context) =>
         Effect.promise(() => {
           const win = BrowserWindow.fromWebContents(sender(handoff, context))

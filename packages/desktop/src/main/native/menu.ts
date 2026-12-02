@@ -8,6 +8,7 @@ import {
   type DesktopMenu,
   type DesktopMenuEntry,
   type DesktopMenuRole,
+  type DesktopMenuToggle,
 } from "@aicraft/app/desktop-menu"
 import { MenuCommandTriggered } from "../../shared/ipc-rpc/events"
 import { emitIpcEvent } from "../ipc-events"
@@ -37,6 +38,22 @@ export type MenubarEntry = {
 let menubar: () => readonly MenubarEntry[] = () => []
 
 let installed: Deps | undefined
+
+/** The checkbox state each native toggle row shows, mirrored from the renderer that owns it. */
+const toggles = new Map<DesktopMenuToggle, boolean>()
+
+let installedMenu: Menu | undefined
+
+const toggleItemID = (toggle: DesktopMenuToggle) => `menu-toggle:${toggle}`
+
+/** A renderer toggle changed; the View row showing it follows without rebuilding the menu. */
+export function setMenuToggle(toggle: DesktopMenuToggle, enabled: boolean) {
+  toggles.set(toggle, enabled)
+
+  const item = installedMenu?.getMenuItemById(toggleItemID(toggle))
+
+  if (item) item.checked = enabled
+}
 
 /** Contributions are read on every build; setting a provider rebuilds an installed menu. */
 export function setMenubarProvider(provider: () => readonly MenubarEntry[]) {
@@ -76,6 +93,7 @@ export function createMenu(deps: Deps) {
 
   if (extra.length) built.items.forEach((item) => item.submenu?.on("menu-will-show", refresh))
   Menu.setApplicationMenu(built)
+  installedMenu = built
 }
 
 export function sendMenuCommand(win: BrowserWindow, id: string) {
@@ -118,6 +136,23 @@ function nativeItem(entry: DesktopMenuEntry, deps: Deps): MenuItemConstructorOpt
       label: entry.labelKey ? nativeT(entry.labelKey) : undefined,
       accelerator: entry.accelerator?.macos,
     }
+
+  if (entry.toggle) {
+    const toggle = entry.toggle
+
+    return {
+      id: toggleItemID(toggle),
+      type: "checkbox",
+      label: entry.labelKey ? nativeT(entry.labelKey) : undefined,
+      checked: toggles.get(toggle) ?? false,
+      // Electron flips the row itself; the renderer owns the state and reports it back through setMenuToggle.
+      click: (item) => {
+        toggles.set(toggle, item.checked)
+
+        if (entry.command) deps.trigger(entry.command)
+      },
+    }
+  }
 
   const item: MenuItemConstructorOptions = {
     label: entry.labelKey ? nativeT(entry.labelKey) : undefined,

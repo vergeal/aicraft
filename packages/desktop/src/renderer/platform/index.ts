@@ -65,6 +65,7 @@ export function createDesktopPlatform(api: ElectronAPI, windowState: DesktopWind
       return () => window.removeEventListener(DragCancelEvent, callback)
     },
     runDesktopMenuAction: createDesktopMenuAction(api),
+    setDesktopMenuToggle: (toggle, enabled) => api.setMenuToggle(toggle, enabled),
     showContextMenu: (items, position) => api.showContextMenu(items, position),
     pickKnowledgeSources: () => api.pickKnowledgeSources(),
     importKnowledgePaths: (input) => api.importKnowledgePaths(input),

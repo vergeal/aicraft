@@ -42,6 +42,9 @@ const DraftPage = lazy(() => import("@/new-session/route").then((module) => ({ d
 
 export const sidebarToggleCommand = { id: "sidebar.toggle", keybind: "mod+shift+b" }
 
+/** The native View menu's FPS checkbox sends this to flip the same layout flag the titlebar meter reads. */
+export const perfMonitorToggleCommand = { id: "perfMonitor.toggle" }
+
 /**
  * The replica frame is two full-height columns: the navigation sidebar on the left and the content on the right,
  * separated by a hairline instead of a card edge. Pages keep their routes and data; the empty home route shows the
@@ -268,6 +271,18 @@ function ReplicaLayer(props: ParentProps) {
       title: language.t("command.sidebar.toggle"),
       category: language.t("command.category.view"),
       onSelect: toggleSidebar,
+    },
+  ])
+
+  // A native menu cannot read the store, so a checked View row only happens by sending every change back.
+  createEffect(() => void platform.setDesktopMenuToggle?.("perfMonitor", layout.perfMonitor.enabled()))
+
+  command.register("perf-monitor", () => [
+    {
+      ...perfMonitorToggleCommand,
+      title: language.t("desktop.menu.perfMonitor"),
+      hidden: true,
+      onSelect: () => layout.perfMonitor.setEnabled(!layout.perfMonitor.enabled()),
     },
   ])
 

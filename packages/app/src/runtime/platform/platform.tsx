@@ -1,7 +1,7 @@
 import { createSimpleContext } from "@aicraft/ui/context"
 import type { AsyncStorage, SyncStorage } from "@solid-primitives/storage"
 import type { Accessor } from "solid-js"
-import type { DesktopMenuAction, DesktopZoomLevel } from "@/shell/commands/desktop-menu"
+import type { DesktopMenuAction, DesktopMenuToggle, DesktopZoomLevel } from "@/shell/commands/desktop-menu"
 import type { DraftStore } from "@/runtime/persistence/drafts"
 import type { Bridge } from "@aicraft/aix/gui/host"
 
@@ -200,6 +200,9 @@ type PlatformBase = {
 
   /** Run a desktop-only menu action from the app chrome */
   runDesktopMenuAction?(action: DesktopMenuAction): Promise<void> | void
+
+  /** Keep a native menu's checkbox in step with the UI toggle it mirrors (desktop only) */
+  setDesktopMenuToggle?(toggle: DesktopMenuToggle, enabled: boolean): Promise<void> | void
 
   /** Show a native context menu at the pointer and resolve the chosen entry's id (desktop only) */
   showContextMenu?(items: ContextMenuItem[], position?: { x: number; y: number }): Promise<string | undefined>

@@ -27,6 +27,11 @@ export const MenuRunAction = Rpc.make("MenuRunAction", {
   payload: { action: DesktopMenuAction },
 })
 
+/** Mirrors a renderer UI toggle into a native menu checkbox; the click itself arrives as a menu command. */
+export const MenuSetToggle = Rpc.make("MenuSetToggle", {
+  payload: { toggle: Schema.Literals(["perfMonitor"]), enabled: Schema.Boolean },
+})
+
 export type ContextMenuEntry = {
   readonly id?: string
   readonly label?: string
@@ -63,4 +68,4 @@ export const MenuShowContext = Rpc.make("MenuShowContext", {
   success: Schema.Struct({ id: Schema.optionalKey(Schema.String) }),
 })
 
-export const MenuRpcs = RpcGroup.make(MenuRunAction, MenuShowContext)
+export const MenuRpcs = RpcGroup.make(MenuRunAction, MenuSetToggle, MenuShowContext)

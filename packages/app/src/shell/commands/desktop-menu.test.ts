@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import { terminalToggleCommand } from "@aicraft/gui-plugins/terminal"
 import { settingsOpenCommand } from "@/settings/command"
-import { sidebarToggleCommand } from "@/shell/shell"
+import { perfMonitorToggleCommand, sidebarToggleCommand } from "@/shell/shell"
 import { previousSessionCommand, nextSessionCommand } from "@/shell/titlebar/tab-strip"
 import { goBackCommand, goForwardCommand, newTabCommand } from "@/shell/titlebar/titlebar"
 import { exportLogsCommand } from "./desktop"
@@ -18,6 +18,7 @@ test("every desktop menu command is one its owner registers", () => {
     exportLogsCommand.id,
     newTabCommand.id,
     sidebarToggleCommand.id,
+    perfMonitorToggleCommand.id,
     goBackCommand.id,
     goForwardCommand.id,
     previousSessionCommand.id,

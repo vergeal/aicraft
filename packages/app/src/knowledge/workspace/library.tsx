@@ -347,7 +347,7 @@ export function LibraryView() {
   })
 
   return (
-    <Show when={library()} fallback={<div class="kb-scroll" />}>
+    <Show when={library()} fallback={<View name="library"><div class="kb-scroll" /></View>}>
       {(current) => (
         <View name="library">
           <div

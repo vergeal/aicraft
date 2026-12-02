@@ -1,8 +1,11 @@
-import { Icon } from "@aicraft/ui/icon"
-import { createSignal, For, onCleanup, onMount, Show, type JSX } from "solid-js"
+import { Button } from "@aicraft/ui/button"
+import { useDialog } from "@aicraft/ui/context/dialog"
+import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitleGroup } from "@aicraft/ui/dialog"
+import { Select } from "@aicraft/ui/select"
+import { TextField } from "@aicraft/ui/text-field"
+import { createEffect, createSignal, For, Show, type JSX } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
 import { usePlatform } from "@/runtime/platform/platform"
-import { trapModalTab } from "./bits"
 import { fullName, fileName, fileFolder } from "./format"
 import { useWorkspace } from "./context"
 import type { DialogState } from "./state"
@@ -19,58 +22,19 @@ function pathOf(dialog: DialogState) {
   return "path" in dialog ? dialog.path : ""
 }
 
-/** One modal shell for every workspace dialog; escape and the scrim both dismiss it. */
+/**
+ * Every workspace dialog is the app's own dialog: same surface, header, footer, backdrop dismissal and focus trap.
+ * The workspace only supplies the body and the two footer actions.
+ */
 function DialogShell(props: { title: string; children: JSX.Element; footer: JSX.Element }) {
-  const ws = useWorkspace()
-  const language = useLanguage()
-  let modal!: HTMLDivElement
-  let opener: HTMLElement | undefined
-
-  onMount(() => {
-    opener = document.activeElement instanceof HTMLElement ? document.activeElement : undefined
-
-    const field = modal.querySelector<HTMLElement>("input, textarea, select")
-    const button = modal.querySelector<HTMLElement>("button")
-    const target = field ?? button ?? modal
-
-    target.focus()
-  })
-
-  onCleanup(() => opener?.focus())
-
   return (
-    <div
-      class="scrim"
-      onClick={(event) => {
-        if (event.target === event.currentTarget) ws.ui.closeDialog()
-      }}
-    >
-      <div
-        class="modal"
-        role="dialog"
-        aria-modal="true"
-        aria-label={props.title}
-        tabindex="-1"
-        ref={modal}
-        onKeyDown={(event) => trapModalTab(event, modal)}
-      >
-        <div class="modal-head">
-          <h2>{props.title}</h2>
-          <button
-            class="icon-btn"
-            type="button"
-            aria-label={language.t("knowledge.workspace.dialog.close")}
-            onClick={() => ws.ui.closeDialog()}
-          >
-            <Icon name="close" class="ico ico-sm" />
-          </button>
-        </div>
-        <div class="modal-body" data-scrollable>
-          {props.children}
-        </div>
-        <div class="modal-foot">{props.footer}</div>
-      </div>
-    </div>
+    <Dialog>
+      <DialogHeader>
+        <DialogTitleGroup title={props.title} />
+      </DialogHeader>
+      <DialogBody class="kb-dialog-body">{props.children}</DialogBody>
+      <DialogFooter>{props.footer}</DialogFooter>
+    </Dialog>
   )
 }
 
@@ -86,66 +50,84 @@ function Footer(props: {
 
   return (
     <>
-      <button class="btn btn-ghost" type="button" onClick={() => ws.ui.closeDialog()}>
+      <Button variant="neutral" type="button" autofocus={props.danger} onClick={() => ws.ui.closeDialog()}>
         {props.cancel ?? language.t("knowledge.workspace.dialog.cancel")}
-      </button>
-      <span class="spacer" />
-      <button
-        class={props.danger ? "btn btn-danger" : "btn btn-primary"}
+      </Button>
+      <Button
+        variant={props.danger ? "danger" : "contrast"}
         type="button"
         disabled={props.disabled}
         onClick={props.onConfirm}
       >
         {props.confirm}
-      </button>
+      </Button>
     </>
   )
 }
 
 export function WorkspaceDialog() {
   const ws = useWorkspace()
+  const layer = useDialog()
+  let shown: DialogState | undefined
+
+  // The app's dialog stack owns the surface, the focus trap, Escape and the backdrop; the workspace only supplies the
+  // body, and closing the dialog through either side clears the same state.
+  createEffect(() => {
+    const state = ws.ui.dialog()
+
+    if (state === shown) return
+    shown = state
+
+    if (!state) return void layer.close()
+
+    layer.show(
+      () => <WorkspaceDialogBody state={state} />,
+      () => {
+        if (ws.ui.dialog() !== state) return
+        ws.ui.closeDialog()
+      },
+    )
+  })
+
+  return null
+}
+
+function WorkspaceDialogBody(props: { state: DialogState }) {
+  const state = () => props.state
 
   return (
-    <Show when={ws.ui.dialog()}>
-      {(dialog) => {
-        const state = () => dialog()
-
-        return (
-          <>
-            <Show when={state().type === "new-library"}>
-              <NewLibrary />
-            </Show>
-            <Show when={state().type === "rename-library"}>
-              <RenameLibrary libraryID={libraryIDOf(state())} />
-            </Show>
-            <Show when={state().type === "delete-library"}>
-              <DeleteLibrary libraryID={libraryIDOf(state())} />
-            </Show>
-            <Show when={state().type === "settings"}>
-              <LibrarySettings libraryID={libraryIDOf(state())} />
-            </Show>
-            <Show when={state().type === "new-folder"}>
-              <NewFolder libraryID={libraryIDOf(state())} />
-            </Show>
-            <Show when={state().type === "move"}>
-              <MoveFiles libraryID={libraryIDOf(state())} paths={pathsOf(state())} />
-            </Show>
-            <Show when={state().type === "rename-file"}>
-              <RenameFile libraryID={libraryIDOf(state())} path={pathOf(state())} />
-            </Show>
-            <Show when={state().type === "confirm-delete"}>
-              <ConfirmDelete libraryID={libraryIDOf(state())} paths={pathsOf(state())} />
-            </Show>
-            <Show when={state().type === "confirm-purge"}>
-              <ConfirmPurge libraryID={libraryIDOf(state())} path={pathOf(state())} />
-            </Show>
-            <Show when={state().type === "confirm-empty-trash"}>
-              <ConfirmEmptyTrash />
-            </Show>
-          </>
-        )
-      }}
-    </Show>
+    <>
+      <Show when={state().type === "new-library"}>
+        <NewLibrary />
+      </Show>
+      <Show when={state().type === "rename-library"}>
+        <RenameLibrary libraryID={libraryIDOf(state())} />
+      </Show>
+      <Show when={state().type === "delete-library"}>
+        <DeleteLibrary libraryID={libraryIDOf(state())} />
+      </Show>
+      <Show when={state().type === "settings"}>
+        <LibrarySettings libraryID={libraryIDOf(state())} />
+      </Show>
+      <Show when={state().type === "new-folder"}>
+        <NewFolder libraryID={libraryIDOf(state())} />
+      </Show>
+      <Show when={state().type === "move"}>
+        <MoveFiles libraryID={libraryIDOf(state())} paths={pathsOf(state())} />
+      </Show>
+      <Show when={state().type === "rename-file"}>
+        <RenameFile libraryID={libraryIDOf(state())} path={pathOf(state())} />
+      </Show>
+      <Show when={state().type === "confirm-delete"}>
+        <ConfirmDelete libraryID={libraryIDOf(state())} paths={pathsOf(state())} />
+      </Show>
+      <Show when={state().type === "confirm-purge"}>
+        <ConfirmPurge libraryID={libraryIDOf(state())} path={pathOf(state())} />
+      </Show>
+      <Show when={state().type === "confirm-empty-trash"}>
+        <ConfirmEmptyTrash />
+      </Show>
+    </>
   )
 }
 
@@ -173,29 +155,23 @@ function NewLibrary() {
         <Footer confirm={language.t("knowledge.create")} disabled={!name().trim()} onConfirm={create} />
       }
     >
-      <label class="dialog-label">
-        {language.t("knowledge.name.label")}
-        <input
-          class="dialog-input"
-          value={name()}
-          placeholder={language.t("knowledge.name.placeholder")}
-          onInput={(event) => setName(event.currentTarget.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") create()
-          }}
-        />
-      </label>
-      <label class="dialog-label">
-        {language.t("knowledge.new.about.label")}
-        <textarea
-          class="dialog-input"
-          rows={3}
-          value={about()}
-          placeholder={language.t("knowledge.new.about.placeholder")}
-          onInput={(event) => setAbout(event.currentTarget.value)}
-        />
-      </label>
-      <p class="dialog-hint">{language.t("knowledge.new.about.hint")}</p>
+      <TextField
+        label={language.t("knowledge.name.label")}
+        placeholder={language.t("knowledge.name.placeholder")}
+        value={name()}
+        onInput={(event) => setName(event.currentTarget.value)}
+        onKeyDown={(event: KeyboardEvent) => {
+          if (event.key === "Enter") create()
+        }}
+      />
+      <TextField
+        multiline
+        label={language.t("knowledge.new.about.label")}
+        placeholder={language.t("knowledge.new.about.placeholder")}
+        description={language.t("knowledge.new.about.hint")}
+        value={about()}
+        onInput={(event) => setAbout(event.currentTarget.value)}
+      />
     </DialogShell>
   )
 }
@@ -220,17 +196,14 @@ function RenameLibrary(props: { libraryID: string }) {
       title={language.t("knowledge.workspace.dialog.renameLibrary")}
       footer={<Footer confirm={language.t("knowledge.workspace.dialog.save")} disabled={!name().trim()} onConfirm={save} />}
     >
-      <label class="dialog-label">
-        {language.t("knowledge.name.label")}
-        <input
-          class="dialog-input"
-          value={name()}
-          onInput={(event) => setName(event.currentTarget.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") save()
-          }}
-        />
-      </label>
+      <TextField
+        label={language.t("knowledge.name.label")}
+        value={name()}
+        onInput={(event) => setName(event.currentTarget.value)}
+        onKeyDown={(event: KeyboardEvent) => {
+          if (event.key === "Enter") save()
+        }}
+      />
     </DialogShell>
   )
 }
@@ -259,18 +232,16 @@ function LibrarySettings(props: { libraryID: string }) {
       <Show when={library()}>
         {(current) => (
           <>
-            <label class="dialog-label">
-              {language.t("knowledge.name.label")}
-              <input
-                class="dialog-input"
-                value={name()}
-                onInput={(event) => setName(event.currentTarget.value)}
-              />
-            </label>
+            <TextField
+              label={language.t("knowledge.name.label")}
+              value={name()}
+              onInput={(event) => setName(event.currentTarget.value)}
+            />
             <div class="dialog-row">
               <span>{language.t("knowledge.workspace.dialog.favorite")}</span>
-              <button
-                class="btn btn-sm"
+              <Button
+                variant="neutral"
+                size="small"
                 type="button"
                 aria-pressed={Boolean(current().favorite)}
                 onClick={() => ws.knowledge.libraries.setFavorite(current().id, !current().favorite)}
@@ -278,7 +249,7 @@ function LibrarySettings(props: { libraryID: string }) {
                 {language.t(
                   current().favorite ? "knowledge.workspace.menu.unfavorite" : "knowledge.workspace.menu.favorite",
                 )}
-              </button>
+              </Button>
             </div>
             <div class="dialog-row">
               <span>{language.t("knowledge.workspace.dialog.documents")}</span>
@@ -362,18 +333,15 @@ function NewFolder(props: { libraryID: string }) {
       title={language.t("knowledge.workspace.dialog.newFolder")}
       footer={<Footer confirm={language.t("knowledge.create")} disabled={!name().trim()} onConfirm={create} />}
     >
-      <label class="dialog-label">
-        {language.t("knowledge.workspace.dialog.folderName")}
-        <input
-          class="dialog-input"
-          value={name()}
-          placeholder={language.t("knowledge.workspace.dialog.folderPlaceholder")}
-          onInput={(event) => setName(event.currentTarget.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") create()
-          }}
-        />
-      </label>
+      <TextField
+        label={language.t("knowledge.workspace.dialog.folderName")}
+        placeholder={language.t("knowledge.workspace.dialog.folderPlaceholder")}
+        value={name()}
+        onInput={(event) => setName(event.currentTarget.value)}
+        onKeyDown={(event: KeyboardEvent) => {
+          if (event.key === "Enter") create()
+        }}
+      />
     </DialogShell>
   )
 }
@@ -404,22 +372,23 @@ function MoveFiles(props: { libraryID: string; paths: string[] }) {
       <p class="dialog-copy">
         {language.t("knowledge.workspace.dialog.moveCopy", { count: props.paths.length })}
       </p>
-      <label class="dialog-label">
-        {language.t("knowledge.workspace.dialog.targetFolder")}
-        <select class="dialog-input" value={target()} onChange={(event) => setTarget(event.currentTarget.value)}>
-          <option value="">{language.t("knowledge.workspace.dialog.root")}</option>
-          <For each={folders()}>{(folder) => <option value={folder}>{folder}</option>}</For>
-        </select>
-      </label>
-      <label class="dialog-label">
-        {language.t("knowledge.workspace.dialog.orNewFolder")}
-        <input
-          class="dialog-input"
-          value={fresh()}
-          placeholder={language.t("knowledge.workspace.dialog.folderPlaceholder")}
-          onInput={(event) => setFresh(event.currentTarget.value)}
+      <div class="kb-field">
+        <span class="kb-field-label">{language.t("knowledge.workspace.dialog.targetFolder")}</span>
+        <Select
+          appearance="base"
+          options={["", ...folders()]}
+          current={target()}
+          value={(folder) => folder}
+          label={(folder) => folder || language.t("knowledge.workspace.dialog.root")}
+          onSelect={(folder) => setTarget(folder ?? "")}
         />
-      </label>
+      </div>
+      <TextField
+        label={language.t("knowledge.workspace.dialog.orNewFolder")}
+        placeholder={language.t("knowledge.workspace.dialog.folderPlaceholder")}
+        value={fresh()}
+        onInput={(event) => setFresh(event.currentTarget.value)}
+      />
     </DialogShell>
   )
 }
@@ -453,17 +422,14 @@ function RenameFile(props: { libraryID: string; path: string }) {
       title={language.t("knowledge.workspace.dialog.renameFile")}
       footer={<Footer confirm={language.t("knowledge.workspace.dialog.save")} disabled={!name().trim()} onConfirm={save} />}
     >
-      <label class="dialog-label">
-        {language.t("knowledge.name.label")}
-        <input
-          class="dialog-input"
-          value={name()}
-          onInput={(event) => setName(event.currentTarget.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") save()
-          }}
-        />
-      </label>
+      <TextField
+        label={language.t("knowledge.name.label")}
+        value={name()}
+        onInput={(event) => setName(event.currentTarget.value)}
+        onKeyDown={(event: KeyboardEvent) => {
+          if (event.key === "Enter") save()
+        }}
+      />
       <p class="dialog-hint">
         {language.t("knowledge.workspace.dialog.renameHint", { folder: fileFolder(file()!) || "—" })}
       </p>

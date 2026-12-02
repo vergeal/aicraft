@@ -58,30 +58,7 @@
   }
 }
 
-/* The popover a pill opens, just above it, in the menu's liquid-glass material. */
+/* The pill panels wear the shared floating surface; only their width belongs to the composer. */
 [data-composer-pill-panel] {
   max-width: calc(100vw - 56px);
-  border: 0.5px solid transparent;
-  border-radius: 10px;
-  background: var(--v2-material-surface-strong);
-  backdrop-filter: var(--v2-material-blur-thick);
-  box-shadow: var(--v2-elevation-floating);
-  outline: none;
-  transform-origin: var(--kb-popover-content-transform-origin);
-  animation: composer-pill-panel-in 150ms ease-out;
-
-  :root[data-motion="reduce"] & {
-    animation: none;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    animation: none;
-  }
-}
-
-@keyframes composer-pill-panel-in {
-  from {
-    opacity: 0;
-    transform: translateY(4px) scale(0.98);
-  }
 }

@@ -1,6 +1,7 @@
 import { createEffect, createResource, Show } from "solid-js"
 import { createStore } from "solid-js/store"
 import { Popover } from "@kobalte/core/popover"
+import { PopoverCard } from "@aicraft/ui/popover-card"
 import { makeEventListener } from "@solid-primitives/event-listener"
 import { createResizeObserver } from "@solid-primitives/resize-observer"
 import { Icon } from "@aicraft/ui/icon"
@@ -139,9 +140,9 @@ export function NewSessionBranch(props: { workspace: NewSessionWorkspaceControll
           <Popover.Portal>
             <Show when={initial()}>
               {(initial) => (
-                <Popover.Content
-                  data-component="new-session-card"
-                  class="w-[min(243px,calc(100vw_-_32px))] overflow-hidden rounded-lg bg-v2-background-bg-layer-01 shadow-[var(--v2-elevation-floating)] focus:outline-none"
+                <PopoverCard
+                  data-slot="new-session-branch-card"
+                  class="w-[min(260px,calc(100vw_-_32px))] overflow-hidden"
                   onInteractOutside={() => (outside = true)}
                   onCloseAutoFocus={(event) => {
                     // An outside click keeps focus where the user put it.
@@ -182,7 +183,7 @@ export function NewSessionBranch(props: { workspace: NewSessionWorkspaceControll
                       </span>
                     )}
                   </Typeahead>
-                </Popover.Content>
+                </PopoverCard>
               )}
             </Show>
           </Popover.Portal>

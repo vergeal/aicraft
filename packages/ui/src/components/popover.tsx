@@ -5,6 +5,7 @@ import { makeEventListener } from "@solid-primitives/event-listener"
 import { useI18n } from "../context/i18n"
 import { Icon } from "@aicraft/ui/icon"
 import { IconButton } from "@aicraft/ui/icon-button"
+import { PopoverCard } from "./popover-card"
 
 export interface PopoverProps<T extends ValidComponent = "div">
   extends ParentProps,
@@ -40,6 +41,8 @@ export function Popover<T extends ValidComponent = "div">(props: PopoverProps<T>
     "modal",
   ])
 
+  // SAFETY: the store starts with no element and no dismissal reason; the ref callback and the dismiss handlers
+  // assign the real values, so each `as` only names the union the store holds.
   const [state, setState] = createStore({
     contentRef: undefined as HTMLElement | undefined,
     triggerRef: undefined as HTMLElement | undefined,
@@ -115,9 +118,8 @@ export function Popover<T extends ValidComponent = "div">(props: PopoverProps<T>
   })
 
   const content = () => (
-    <Kobalte.Content
+    <PopoverCard
       ref={(el: HTMLElement | undefined) => setState("contentRef", el)}
-      data-component="popover-content"
       classList={{
         ...local.classList,
         [local.class ?? ""]: !!local.class,
@@ -145,9 +147,11 @@ export function Popover<T extends ValidComponent = "div">(props: PopoverProps<T>
         <Kobalte.Description data-slot="popover-description">{local.description}</Kobalte.Description>
       </Show>
       <div data-slot="popover-body">{local.children}</div>
-    </Kobalte.Content>
+    </PopoverCard>
   )
 
+  // SAFETY: `triggerProps` is keyed by whichever component `triggerAs` names, so it cannot be typed against the
+  // default `<div>` here. Callers supply attributes that already match their own trigger component.
   return (
     <Kobalte gutter={4} {...rest} open={opened()} onOpenChange={onOpenChange} modal={local.modal ?? false}>
       <Kobalte.Trigger

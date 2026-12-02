@@ -19,6 +19,7 @@ import {
 } from "@/new-session/project/selector"
 import { NewSessionLocationCard, type NewSessionLocationPicker } from "@/new-session/location/picker"
 import { Popover } from "@kobalte/core/popover"
+import { PopoverCard } from "@aicraft/ui/popover-card"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useWorkspaceLocation } from "@/workspaces/location"
 import { useProviders } from "@/providers/catalog/providers"
@@ -365,19 +366,19 @@ function NewSessionLocation(props: {
       </Popover.Anchor>
       <Popover.Portal>
         <Show when={props.picker.state.open} keyed>
-          <Popover.Content
-            data-component="new-session-card"
+          <PopoverCard
             data-slot="new-session-location-card"
-            class="z-50 w-[min(320px,calc(100vw-32px))] overflow-hidden rounded-lg bg-v2-background-bg-layer-01 shadow-[var(--v2-elevation-floating)] outline-none"
+            class="w-[min(320px,calc(100vw-32px))] overflow-hidden"
             onInteractOutside={(event) => {
               // The chips themselves toggle the card; without this the pointerdown would close it before the click.
+              // SAFETY: a pointerdown anywhere in the document targets a DOM node, so `EventTarget` narrows to `Node`.
               if (chips?.contains(event.target as Node)) event.preventDefault()
             }}
             onOpenAutoFocus={(event: Event) => event.preventDefault()}
             onCloseAutoFocus={(event: Event) => event.preventDefault()}
           >
             <NewSessionLocationCard picker={props.picker} drilled={props.picker.state.drilled} />
-          </Popover.Content>
+          </PopoverCard>
         </Show>
       </Popover.Portal>
     </Popover>

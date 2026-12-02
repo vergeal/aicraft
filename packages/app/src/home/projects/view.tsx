@@ -2,6 +2,7 @@ import { createMemo, For, type JSX, onCleanup, Show, splitProps } from "solid-js
 import { createStore } from "solid-js/store"
 import { createResizeObserver } from "@solid-primitives/resize-observer"
 import { Popover } from "@kobalte/core/popover"
+import { PopoverCard } from "@aicraft/ui/popover-card"
 import { displayName } from "@aicraft/ui/project-avatar"
 import { ProjectFolder } from "@aicraft/ui/project-folder"
 import { Icon } from "@aicraft/ui/icon"
@@ -114,10 +115,10 @@ export function HomeProjectsView(props: HomeProjectsViewProps) {
           <Icon name="chevron-down" size="small" class="shrink-0 text-v2-icon-icon-muted" />
         </Popover.Trigger>
         <Popover.Portal>
-          <Popover.Content
+          <PopoverCard
             aria-label={props.language.t("home.projects")}
             dir={props.language.direction()}
-            class="z-50 max-h-[min(70dvh,var(--kb-popper-content-available-height))] overflow-hidden rounded-[10px] bg-v2-background-bg-base p-1.5 shadow-[var(--v2-elevation-floating)] outline-none data-[expanded]:animate-in data-[expanded]:fade-in data-[expanded]:slide-in-from-top-2 duration-150 ease-out motion-reduce:animate-none"
+            class="max-h-[min(70dvh,var(--kb-popper-content-available-height))] overflow-hidden p-1.5 outline-none"
           >
             <HomeProjectsPanel
               {...props}
@@ -142,7 +143,7 @@ export function HomeProjectsView(props: HomeProjectsViewProps) {
                 props.onOpenProjectNewSession(server, directory)
               }}
             />
-          </Popover.Content>
+          </PopoverCard>
         </Popover.Portal>
       </Popover>
     </Show>

@@ -1,4 +1,5 @@
 import { Popover } from "@kobalte/core/popover"
+import { PopoverCard } from "@aicraft/ui/popover-card"
 import { Badge } from "@aicraft/ui/badge"
 import { MenuScroll } from "@aicraft/ui/menu-scroll"
 import { createEffect, createMemo, For, Match, on, Show, Switch } from "solid-js"
@@ -59,7 +60,7 @@ export function SessionTodoPill(props: { todos: readonly Todo[]; defaultOpen?: b
           </Show>
         </Popover.Trigger>
         <Popover.Portal>
-          <Popover.Content
+          <PopoverCard
             data-slot="session-todo-panel"
             data-composer-pill-panel
             aria-label={label()}
@@ -74,7 +75,7 @@ export function SessionTodoPill(props: { todos: readonly Todo[]; defaultOpen?: b
               </span>
             </div>
             <TodoList todos={props.todos} />
-          </Popover.Content>
+          </PopoverCard>
         </Popover.Portal>
       </Popover>
     </div>

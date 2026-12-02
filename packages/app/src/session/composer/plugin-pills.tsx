@@ -1,6 +1,7 @@
 import { Icon } from "@aicraft/ui/icon"
 import { Menu } from "@aicraft/ui/menu"
 import { Popover } from "@kobalte/core/popover"
+import { PopoverCard } from "@aicraft/ui/popover-card"
 import { createMemo, For, Match, Show, Switch, untrack, type Accessor, type JSX } from "solid-js"
 import { createStore } from "solid-js/store"
 import {
@@ -106,7 +107,7 @@ function PluginPill(props: { pill: ComposerPill; input: ComposerPillProps; align
                   <Content view={current()} />
                 </Popover.Trigger>
                 <Popover.Portal>
-                  <Popover.Content
+                  <PopoverCard
                     data-slot="session-plugin-pill-popover"
                     aria-label={current().title ?? current().label}
                     data-composer-pill-panel
@@ -129,7 +130,7 @@ function PluginPill(props: { pill: ComposerPill; input: ComposerPillProps; align
                         close: () => setState("open", false),
                       }),
                     )}
-                  </Popover.Content>
+                  </PopoverCard>
                 </Popover.Portal>
               </Popover>
             )}

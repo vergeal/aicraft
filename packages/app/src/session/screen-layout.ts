@@ -43,26 +43,31 @@ export function createSessionScreenLayout(
     return { width, resize: (next: number) => input.widths.set(key, next) }
   })
 
-  const [rowSize, setRowSize] = createStore<{ width?: number; gap?: number }>({})
+  const [rowSize, setRowSize] = createStore<{ shell?: number; navigation?: number }>({})
   let row: HTMLDivElement | undefined
+  // The side panel is the shell's own column, so the content area is no longer this row: it is what the shell leaves
+  // between the navigation column and the window edge, which this row and the panel's column divide between them.
+  const shell = () => row?.closest<HTMLElement>('[data-slot="replica-shell"]') ?? undefined
   createResizeObserver(
-    () => row,
-    ({ width }) => {
-      // The row's real gap, not a constant. The shell folds the side panel against the conversation and clears the
-      // row's gap, so assuming 8px left the panel's contents 8px narrower than the box a panel flight measured, and
-      // the panel's head shifted when the flight landed.
-      setRowSize({ width, gap: row ? Number.parseFloat(getComputedStyle(row).columnGap) || 0 : 0 })
-    },
+    () => shell(),
+    ({ width }) => setRowSize("shell", width),
+  )
+  createResizeObserver(
+    () => shell()?.querySelector<HTMLElement>('[data-slot="replica-sidebar-slot"]') ?? undefined,
+    ({ width }) => setRowSize("navigation", width),
   )
 
-  const gap = () => rowSize.gap ?? 0
+  // The row's real gap, not a constant. The shell folds the side panel against the conversation and clears the row's
+  // gap, so assuming 8px left the panel's contents 8px narrower than the box a panel flight measured, and the panel's
+  // head shifted when the flight landed.
+  const gap = () => (row ? Number.parseFloat(getComputedStyle(row).columnGap) || 0 : 0)
 
   const available = createMemo<number | undefined>(() => {
-    const width = rowSize.width
+    const width = rowSize.shell
 
     if (width === undefined) return undefined
 
-    return width - gap()
+    return Math.max(0, width - (rowSize.navigation ?? 0) - gap())
   })
 
   const splitSide = createMemo(() => tabsOpen() && input.wide())

@@ -415,6 +415,43 @@ html[data-replica-window="translucent"] [data-slot="replica-titlebar"][data-empt
   overflow: hidden;
 }
 
+/* The shell's third base region: the side panel's own column, a sibling of the navigation column and of the workspace.
+   A route mounts its panel here, so nothing the panel draws lives inside the workspace container and nothing has to
+   escape it. Empty, and so zero-width, until a panel opens. */
+[data-slot="replica-aside-slot"] {
+  position: relative;
+  display: flex;
+  flex: none;
+  width: 0;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* The open panel's column is as wide as the panel it holds. The screen writes the live width, which a flight shrinks to
+   zero, but the layout only measures that width after the first frame: until it does, the panel keeps the width it
+   opens at, so the column never collapses around a panel that is already mounted. */
+[data-slot="replica-aside-slot"][data-open] {
+  width: var(--session-side-width, 480px);
+}
+
+/* A full panel takes the whole content area beside the navigation column, so it hands its own width back and the
+   workspace steps aside instead of keeping a share beside it. */
+[data-slot="replica-aside-slot"][data-full] {
+  flex: 1 1 auto;
+  width: auto;
+}
+
+/* The screen mounts its panel through a Portal, which inserts a container of its own. A box there would make the
+   panel's own flex sizing meaningless — its flex-1 would size against that box instead of this column — so the
+   container takes no part in layout and the panel becomes the column's child. */
+[data-slot="replica-aside-slot"] > div {
+  display: contents;
+}
+
+[data-slot="replica-shell"]:has([data-slot="replica-aside-slot"][data-full]) [data-slot="replica-main"] {
+  flex: 0 0 0;
+}
+
 /* Only the glass shell needs the darker divider: an opaque sheet still shows #eeeeee against #ffffff. The window
    bar's navigation segment carries the same divider so its hairline reads as one continuous seam with the column
    below, which the reference harness draws as a single 0.5px rule between the sidebar and the centre. */
@@ -1051,17 +1088,19 @@ html[data-os="macos"] [data-slot="replica-titlebar-side"][data-collapsed] + [dat
   -webkit-app-region: no-drag;
 }
 
-/* The panel is a flex item of the pane row and no ancestor between it and the shell opens a stacking context, so this
-   lift carries it over the window bar's panel segment: the strip in the panel is the head that shows there. */
+/* The panel is a flex item of the shell's aside column and no ancestor between it and the shell opens a stacking
+   context, so this lift carries it over the window bar's panel segment: the strip in the panel is the head that shows
+   there. */
 [data-replica] [data-slot="session-side-panel-presence"] {
   z-index: 20;
 }
 
-/* The workspace column clips its content, which would cut off the head the panel lifts into the window bar. Only an
-   open panel needs that escape; every other route keeps the clip, the empty state's wash included. The shell around it
-   clips the same way, and it starts below the bar, so it hands that strip back too. */
-[data-replica] [data-slot="replica-main"]:has(#review-panel:not([aria-hidden="true"])),
-[data-replica] [data-slot="replica-shell"]:has(#review-panel:not([aria-hidden="true"])) {
+/* The open panel lifts its head into the window bar, which starts above the shell, so the shell is the one ancestor
+   that has to hand that strip back. The workspace beside it is a separate column and keeps clipping. */
+/* Windows keeps the workspace closed: the panel head used to lift into the caption strip, which meant the workspace
+   and the shell had to stop clipping for as long as a panel was open. The strip belongs to the window buttons there,
+   so the workspace clips its own content on every route and screen contents never travel outside it. */
+html:not([data-os="windows"]) [data-replica] [data-slot="replica-shell"]:has(#review-panel:not([aria-hidden="true"])) {
   overflow: visible;
 }
 
@@ -1082,17 +1121,6 @@ html[data-os="macos"] [data-slot="replica-titlebar-side"][data-collapsed] + [dat
 :root [data-replica] #review-panel [data-slot="session-side-pane"]:first-child [data-component="tabs"]
   [data-slot="tabs-list"] {
   height: var(--titlebar-height);
-}
-
-/* Windows keeps its caption buttons in an overlay as tall as this bar, so the panel's own head shares that height:
-   its tab strip centres on the same line as the native controls and its trailing actions end flush against the
-   natives' hit area instead of running under them. */
-html[data-replica-window="translucent"][data-os="windows"]
-  [data-replica]
-  #review-panel
-  [data-slot="session-side-pane"]:first-child
-  [data-slot="session-side-panel-actions"] {
-  padding-inline-end: 138px;
 }
 
 /* The panel's selected tab reads as the same capsule as the titlebar's FPS control: one filled pill, no outline and
@@ -1305,7 +1333,7 @@ html[data-replica-window="translucent"] [data-slot="replica-main"] [data-compone
 
 /* The review panel sits against the window's right and bottom edges, so its four rounded corners would open a wedge
    of chrome around it. It squares off like the workspace. */
-html[data-replica-window="translucent"] [data-slot="replica-main"] #review-panel {
+html[data-replica-window="translucent"] #review-panel {
   border-radius: 0;
 }
 
@@ -1462,16 +1490,25 @@ html[data-os="windows"] [data-slot="replica-titlebar-side"]::after {
   display: none;
 }
 
-/* The panel paints the answer surface itself, the way the reference's centre column paints its own base colour, so
-   the head that lives at its top shares the conversation's colour instead of the navigation fill behind the shell.
-   Only the top-left corner is rounded: the panel fills the other three window edges, and the reference apps square
-   those off. The empty state and the home page are the same sheet, so they take the same fill and corner instead of
-   letting the canvas's light field show through them. */
-html[data-os="windows"] [data-slot="replica-main"] [data-slot="session-panel"],
-html[data-os="windows"] [data-slot="replica-main"] [data-component="new-session"],
-html[data-os="windows"] [data-slot="replica-main"] [data-slot="home-panel"] {
+/* The workspace container owns the surface: one fill and one corner for the conversation, the home page, a module page
+   and a plugin page alike. The screens inside stopped painting their own sheet, so a new route cannot arrive in another
+   shade or with its own edge. Only the top-left corner is rounded; the other three sit on the window edges. */
+html[data-os="windows"] [data-slot="workspace-sheet"] {
   background: var(--color-main);
   border-radius: var(--radius-card) 0 0 0;
+  /* Windows clips the workspace so nothing inside reaches the caption strip above it. The clip lives here rather than
+     in the shared class because the reference's side panel still lifts its head into the titlebar on other platforms. */
+  overflow: hidden;
+}
+
+/* The screens inside only lay their content out now: whatever they used to paint as their own card would cover the
+   workspace's fill and square off its corner. */
+html[data-os="windows"] [data-slot="workspace-sheet"] [data-slot="session-panel"],
+html[data-os="windows"] [data-slot="workspace-sheet"] [data-slot="page-panel"],
+html[data-os="windows"] [data-slot="workspace-sheet"] [data-component="new-session"],
+html[data-os="windows"] [data-slot="workspace-sheet"] [data-slot="home-panel"] {
+  background: transparent;
+  border-radius: 0;
 }
 
 /* The caption strip belongs to the window buttons on Windows, so the side panel stops lifting its own head into it:
@@ -1479,6 +1516,9 @@ html[data-os="windows"] [data-slot="replica-main"] [data-slot="home-panel"] {
 html[data-os="windows"] [data-replica] #review-panel {
   margin-block-start: 0;
   height: 100%;
+  /* A region inside the workspace, not a card floating on it: the workspace paints the surface and the edge. */
+  border-radius: 0;
+  box-shadow: none;
 }
 
 /* Sitting level with the workspace panel, the side panel takes that panel's fill too: the theme's own base step is a

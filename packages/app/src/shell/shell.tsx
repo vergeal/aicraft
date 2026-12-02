@@ -393,17 +393,26 @@ function ReplicaLayer(props: ParentProps) {
           data-empty={empty() ? "" : undefined}
           class="relative flex min-h-0 min-w-0 flex-col"
         >
-          <Show
-            when={welcome()}
-            fallback={
-              <PluginServerCover>
-                {page()}
-              </PluginServerCover>
-            }
-          >
-            <HomeNewChat />
-          </Show>
+          {/* The one workspace surface: every route mounts inside this container instead of each screen painting its
+              own sheet, so the fill and the corner belong to the workspace rather than to a session, a module or a
+              plugin. It clips, so nothing inside reaches the caption strip above it. */}
+          <div data-slot="workspace-sheet" class="relative flex min-h-0 min-w-0 flex-1 flex-col">
+            <Show
+              when={welcome()}
+              fallback={
+                <PluginServerCover>
+                  {page()}
+                </PluginServerCover>
+              }
+            >
+              <HomeNewChat />
+            </Show>
+          </div>
         </main>
+
+        {/* The third base region, a sibling of the navigation column and of the workspace: a route mounts the side
+            panel here instead of inside the workspace it stands beside. */}
+        <div data-slot="replica-aside-slot" />
       </div>
 
       <Show when={mobile()}>

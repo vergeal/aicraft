@@ -1463,12 +1463,14 @@ html[data-replica-window="translucent"] [data-slot="replica-titlebar"] {
    window buttons; the conversation's title and actions live in the workspace panel's head, and the panel begins under
    the strip with only its top-left corner rounded, the way the reference apps draw it. */
 html[data-os="windows"] [data-slot="replica-titlebar-main"] {
-  background: var(--color-sidebar);
+  /* The window is opaque, so there is nothing behind the strip for a translucent tint to reveal: the 8% alpha only
+     let the desktop colour sit under a caption band that is native window chrome. Same colour, without the alpha. */
+  background: rgb(from var(--color-sidebar) r g b / 1);
 }
 
 /* A new chat keeps the same strip instead of painting the canvas wash across it. */
 html[data-os="windows"] [data-slot="replica-titlebar"][data-empty] [data-slot="replica-titlebar-main"] {
-  background-color: var(--color-sidebar);
+  background-color: rgb(from var(--color-sidebar) r g b / 1);
   background-image: none;
 }
 
@@ -1484,6 +1486,8 @@ html[data-os="windows"] [data-slot="replica-titlebar-main"] > [data-slot="replic
 /* The window's controls lead the strip beside the column's toggle instead of trailing the column's width. */
 html[data-os="windows"] [data-slot="replica-titlebar-side"] {
   justify-content: flex-start;
+  /* The strip is one opaque band across all three columns, so every segment carries the same solid tint. */
+  background: rgb(from var(--color-sidebar) r g b / 1);
 }
 
 /* The workspace sits on the navigation surface, so the panel's rounded corner reads against it instead of against a
@@ -1548,7 +1552,7 @@ html[data-os="windows"] [data-replica] #review-panel [data-slot="tabs-list"] {
 /* The bar segment that reserves the side panel's width is still part of the caption strip, so it wears the strip's
    fill instead of the panel's darker base: the window buttons sit on one unbroken band across the whole window. */
 html[data-os="windows"] [data-slot="replica-titlebar-panel"] {
-  background: var(--color-sidebar);
+  background: rgb(from var(--color-sidebar) r g b / 1);
 }
 
 /* The toggle's glyph carries a one-pixel lift that suits the macOS header; on the Windows caption row it leaves the

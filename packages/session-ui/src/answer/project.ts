@@ -76,12 +76,15 @@ function injectedContext(message: SessionMessageInfo) {
 
   const cached = contextByMetadata.get(metadata)
 
-  if (cached) return cached === EMPTY_CONTEXT ? undefined : cached
+  if (cached) return cached.length === 0 ? undefined : cached
 
-  const sources = Option.getOrUndefined(decodeContext(message))?.metadata.context ?? EMPTY_CONTEXT
+  // Memory reaches the transcript as its own settled row, so it is not also a context change here.
+  const sources = (Option.getOrUndefined(decodeContext(message))?.metadata.context ?? EMPTY_CONTEXT).filter(
+    (source) => source.key !== "memory",
+  )
   contextByMetadata.set(metadata, sources)
 
-  return sources === EMPTY_CONTEXT ? undefined : sources
+  return sources.length === 0 ? undefined : sources
 }
 
 function sameContextSource(a: ContextSource | undefined, b: ContextSource) {
@@ -97,7 +100,11 @@ function sameContextItem(a: ContextItem, b: ContextItem) {
   return a.name === b.name && a.chars === b.chars && a.text === b.text
 }
 
-type NoticeCopy = { text: string; detail?: string; notice?: "instructions-updated" | "system-reminder" }
+type NoticeCopy = {
+  text: string
+  detail?: string
+  notice?: "instructions-updated" | "system-reminder" | "background" | "memory"
+}
 
 const noticeByMessage = new WeakMap<SessionMessageInfo, NoticeCopy | null>()
 
@@ -118,12 +125,24 @@ function noticeCopy(message: SessionMessageInfo) {
 }
 
 function computeNoticeCopy(message: SessionMessageInfo): NoticeCopy | undefined {
+  // The revert marker is bookkeeping for the model; the transcript never reads it as a step.
+  if (message.metadata?.revert !== undefined) return undefined
+
   const value = Option.getOrUndefined(decodeNotice(message))
   const body = value?.text?.trim()
 
   // Instruction updates carry an English description from the event; show localized copy instead.
   if (message.metadata?.notice === "instructions" || value?.description?.trim().startsWith("Instructions updated: "))
     return { text: "", detail: body, notice: "instructions-updated" as const }
+
+  // Moving blocking work to the background is its own injection kind: the prompt stays the body, while
+  // the row reads the localized title instead of the English first line the model sees.
+  if (message.metadata?.notice === "background") return { text: "", detail: body, notice: "background" as const }
+
+  // A memory settlement is its own row: the description is the raw `memory` marker, the body the block.
+  // Rows written before the explicit marker carry only the settled `memories` list.
+  if (message.metadata?.notice === "memory" || Array.isArray(message.metadata?.memories))
+    return { text: "", detail: body, notice: "memory" as const }
   // A reminder is wrapped in an English tag that must never reach the reader; its body is already localized.
   const reminder = reminderBody(body)
 

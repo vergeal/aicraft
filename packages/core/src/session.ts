@@ -582,6 +582,7 @@ const layer = Layer.effect(
               "",
               "The backgrounded work is still unfinished. Move on to other work if you can. If there is nothing else useful to do, finish your response. Do not wait, sleep, poll, or report the backgrounded work as complete until a later completion notification is added to the conversation.",
             ].join("\n"),
+            metadata: { notice: "background" },
           })
           .pipe(
             Effect.catchTag("Session.SyntheticConflictError", Effect.die),

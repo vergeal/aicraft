@@ -660,7 +660,16 @@ export function createSessionTimelineRowRenderer(input: {
 
     if (message.type !== "synthetic") return undefined
 
+    // The revert marker is bookkeeping for the model, never a row the reader sees.
+    if (message.metadata?.revert !== undefined) return undefined
+
     if (message.metadata?.notice === "restart") return { label: i18n.t("ui.sessionTimeline.notice.restart") }
+
+    if (message.metadata?.notice === "background")
+      return { label: i18n.t("ui.sessionTimeline.notice.background") }
+
+    if (message.metadata?.notice === "memory" || Array.isArray(message.metadata?.memories))
+      return { label: i18n.t("ui.sessionTimeline.notice.memory") }
 
     if (message.description === "Continuing after restart")
       return { label: i18n.t("ui.sessionTimeline.notice.restart") }

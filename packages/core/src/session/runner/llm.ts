@@ -380,7 +380,7 @@ const layer = Layer.effect(
             sessionID,
             text: settled.append,
             description: L6Settlement.marker.kind,
-            metadata: L6Settlement.record({ settled: settled.items, removed: settled.removed }),
+            metadata: { ...L6Settlement.record({ settled: settled.items, removed: settled.removed }), notice: "memory" },
           })
         }
         // Advertised name to the mark the tool itself declares, so the part carries its icon with no UI table.

@@ -181,6 +181,31 @@ describe("visibleTimelineMessages", () => {
     expect(visibleTimelineMessages(messages, [], "msg_0")).toEqual([])
   })
 
+  test("keeps a committed revert bounded by its marker and hides the marker itself", () => {
+    const marker = {
+      id: "msg_5",
+      type: "synthetic",
+      text: "The previous message was forcibly withdrawn by the user.",
+      description: "Revert marker",
+      metadata: { revert: { to: "msg_4" } },
+      time: { created: 5 },
+    } satisfies SessionMessageInfo
+    const next = { id: "msg_6", type: "user", text: "next", time: { created: 6 } } satisfies SessionMessageInfo
+
+    expect(visibleTimelineMessages([...messages, marker], []).map((message) => message.id)).toEqual([
+      "msg_1",
+      "msg_2",
+      "msg_3",
+    ])
+    // A turn sent after the commit is outside the withdrawn range and stays visible.
+    expect(visibleTimelineMessages([...messages, marker, next], []).map((message) => message.id)).toEqual([
+      "msg_1",
+      "msg_2",
+      "msg_3",
+      "msg_6",
+    ])
+  })
+
   test("keeps a pre-promotion failed idle marker after the pending input that triggered it", () => {
     const failed = [
       { id: "msg_3", type: "user", text: "queued", time: { created: 3 } },

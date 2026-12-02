@@ -2128,7 +2128,7 @@ function RetryRow(props: { attempt: number; text: string }) {
 function NoticeRow(props: {
   text: string
   detail?: string
-  notice?: "instructions-updated" | "system-reminder"
+  notice?: "instructions-updated" | "system-reminder" | "background" | "memory"
   wake?: NonNullable<Extract<NodePayload, { kind: "notice" }>["wake"]>
   cacheKey: string
   rowOpen?: boolean
@@ -2146,12 +2146,19 @@ function NoticeRow(props: {
       ? i18n.t("ui.answer.notice.instructionsUpdated")
       : props.notice === "system-reminder"
         ? i18n.t("ui.sessionTimeline.notice.systemReminder")
-        : props.text
+        : props.notice === "background"
+          ? i18n.t("ui.answer.notice.background")
+          : props.notice === "memory"
+            ? i18n.t("ui.answer.notice.memory")
+            : props.text
+
+  // Memory injects through the brain mark, not the generic context arrow.
+  const icon = (): IconName => (props.notice === "memory" ? "outline-brain" : "answer-context")
 
   if (!props.detail)
     return (
       <div class="flex min-w-0 items-center gap-1.5 text-[length:var(--content-font-size,14px)] leading-[24px]" style={{ color: "var(--answer-ink-tertiary)" }}>
-        <FlowIcon name="answer-context" />
+        <FlowIcon name={icon()} />
         <bdi dir="auto" class="min-w-0 truncate">
           {title()}
         </bdi>
@@ -2163,7 +2170,7 @@ function NoticeRow(props: {
       title={title()}
       state="ok"
       expanded={expanded()}
-      leading={<FlowIcon name="answer-context" />}
+      leading={<FlowIcon name={icon()} />}
       onToggle={() => props.onToggleRow?.(!expanded())}
     >
       <Markdown
@@ -2286,56 +2293,30 @@ function ContextRow(props: {
     return key.startsWith("api/") ? key.slice(4) : key
   }
 
-  // A source that breaks down into files lists the files directly; anything else is one entry of its own.
-  //
-  // Memories are the exception. They arrive as records keyed by a `mem_*` id, which is an identifier rather
-  // than a title, and splitting on them produced one expandable row per memory where the model had read a
-  // single section. The card answers "what did this step inject", so it shows one entry holding exactly the
-  // block the model read — `source.text`, header and list included — rendered as markdown. The per-record
-  // breakdown stays in the context panel, which is where an operator matches ids against the store.
+  // A source that breaks down into files lists them directly; anything else is one entry of its own.
   const entries = () =>
     props.sources.flatMap((source) =>
-      source.key === "memory" && (source.text ?? "").trim().length > 0
-        ? [
+      source.items && source.items.length > 0
+        ? source.items.map((item, index) => ({
+            key: `${props.cacheKey}:context:${source.key}:${index}`,
+            title: item.name,
+            chars: item.chars,
+            text: item.text,
+          }))
+        : [
             {
               key: `${props.cacheKey}:context:${source.key}`,
-              title: i18n.t("ui.answer.context.memoryInjected"),
+              title: label(source.key),
               chars: source.chars,
               text: source.text,
             },
-          ]
-        : source.items && source.items.length > 0
-          ? source.items.map((item, index) => ({
-              key: `${props.cacheKey}:context:${source.key}:${index}`,
-              title: item.name,
-              chars: item.chars,
-              text: item.text,
-            }))
-          : [
-              {
-                key: `${props.cacheKey}:context:${source.key}`,
-                title: label(source.key),
-                chars: source.chars,
-                text: source.text,
-              },
-            ],
+          ],
     )
 
   return (
     <DisclosureRow
       title={i18n.t(props.change === "inject" ? "ui.answer.context.inject" : "ui.answer.context.change")}
-      summary={
-        expanded()
-          ? undefined
-          : props.sources
-              .map((source) =>
-                // Match the row it opens: the memory block is titled by what it is, not by its key.
-                source.key === "memory" && (source.text ?? "").trim().length > 0
-                  ? i18n.t("ui.answer.context.memoryInjected")
-                  : label(source.key),
-              )
-              .join(i18n.t("ui.answer.step.comma"))
-      }
+      summary={expanded() ? undefined : props.sources.map((source) => label(source.key)).join(i18n.t("ui.answer.step.comma"))}
       state="ok"
       expanded={expanded()}
       leading={<FlowIcon name="answer-context" />}

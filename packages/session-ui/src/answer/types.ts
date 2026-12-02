@@ -49,7 +49,7 @@ export type NodePayload =
       readonly kind: "notice"
       readonly text: string
       readonly detail?: string
-      readonly notice?: "instructions-updated" | "system-reminder"
+      readonly notice?: "instructions-updated" | "system-reminder" | "background" | "memory"
       /**
        * A background completion that opened a segment of its own. The row reads as an expandable
        * completion block — the call it reports plus the captured output — so the run it wakes cannot

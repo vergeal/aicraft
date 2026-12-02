@@ -62,6 +62,32 @@ function handoffNotices(
   ]
 }
 
+/**
+ * The ranges a revert withdrew. A staged revert runs to the end of the transcript; a committed one ends at
+ * its marker, so turns sent after the commit stay visible and the marker itself never reaches the reader.
+ */
+function revertRanges(messages: SessionMessageInfo[], staged: string | undefined) {
+  const committed = messages.flatMap((message) => {
+    const target = revertTarget(message)
+
+    return target === undefined ? [] : [{ start: target, end: message.id }]
+  })
+
+  return staged === undefined ? committed : [...committed, { start: staged, end: undefined }]
+}
+
+function revertTarget(message: SessionMessageInfo) {
+  const revert = message.metadata?.revert
+
+  if (typeof revert !== "object" || revert === null || !("to" in revert)) return undefined
+
+  return typeof revert.to === "string" ? revert.to : undefined
+}
+
+function withdrawn(messageID: string, ranges: ReadonlyArray<{ start: string; end?: string }>) {
+  return ranges.some((range) => messageID >= range.start && (range.end === undefined || messageID <= range.end))
+}
+
 export function visibleTimelineMessages(
   messages: SessionMessageInfo[],
   pending: SessionInboxInfo[],
@@ -77,11 +103,11 @@ export function visibleTimelineMessages(
     ),
   )
 
-  if (queued.size === 0 && inputs.size === 0 && !revertMessageID) return messages
+  const ranges = revertRanges(messages, revertMessageID)
 
-  const visible = messages.filter(
-    (message) => !queued.has(message.id) && (!revertMessageID || message.id < revertMessageID),
-  )
+  if (queued.size === 0 && inputs.size === 0 && ranges.length === 0) return messages
+
+  const visible = messages.filter((message) => !queued.has(message.id) && !withdrawn(message.id, ranges))
 
   if (inputs.size === 0) return visible
 

@@ -346,8 +346,6 @@ import type {
   WebsearchProvidersOutput,
   WebsearchQueryInput,
   WebsearchQueryOutput,
-  ExperimentalUsageLimitsInput,
-  ExperimentalUsageLimitsOutput,
   ConfigGetInput,
   ConfigGetOutput,
   ConfigShellsOutput,
@@ -1528,20 +1526,6 @@ export function make(options: ClientOptions) {
               requestOptions,
             ),
         },
-      },
-      usage: {
-        limits: (input?: ExperimentalUsageLimitsInput, requestOptions?: RequestOptions) =>
-          request<ExperimentalUsageLimitsOutput>(
-            {
-              method: "GET",
-              path: `/api/experimental/usage/limits`,
-              query: { location: input?.["location"] },
-              successStatus: 200,
-              declaredStatuses: [400, 401, 404, 503],
-              empty: false,
-            },
-            requestOptions,
-          ),
       },
       config: {
         update: (input?: ExperimentalConfigUpdateInput, requestOptions?: RequestOptions) =>
@@ -3185,11 +3169,6 @@ export function make(options: ClientOptions) {
         /** @deprecated Use `client.experimental.migration.v1.status`. Removed in the next minor. */
         status: client.experimental.migration.v1.status,
       },
-    },
-    /** @deprecated Use `client.experimental.usage`. Removed in the next minor. */
-    usage: {
-      /** @deprecated Use `client.experimental.usage.limits`. Removed in the next minor. */
-      limits: client.experimental.usage.limits,
     },
     config: {
       ...client.config,

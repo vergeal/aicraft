@@ -88,8 +88,12 @@ function snapshots(data: readonly ModelsDev.Snapshot[]) {
   if (cached) return cached
   const result = data
     .filter(
-      // These deprecated aliases are replaced by the canonical Azure and Google Vertex providers.
-      (provider) => provider.info.id !== "azure-cognitive-services" && provider.info.id !== "google-vertex-anthropic",
+      // These deprecated aliases are replaced by the canonical Azure and Google Vertex providers. AI Craft Console
+      // (`opencode`) is not this product, so its provider and integration never enter the catalog; OpenCode Go stays.
+      (provider) =>
+        provider.info.id !== "azure-cognitive-services" &&
+        provider.info.id !== "google-vertex-anthropic" &&
+        provider.info.id !== "opencode",
     )
     .map((provider) => ({
       ...provider,

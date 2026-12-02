@@ -31,7 +31,6 @@ import { InstructionDiscovery } from "@aicraft/core/instruction-discovery"
 import { LocationServiceMap } from "@aicraft/core/location-service-map"
 import { LocationActivity } from "@aicraft/core/location-activity"
 import { ModelsDev } from "@aicraft/core/models-dev"
-import { ConsoleAccess } from "@aicraft/core/console-access"
 import { SessionRestart } from "@aicraft/core/session/execution/restart"
 import { Schedule } from "@aicraft/core/schedule"
 import { PluginUpdate } from "@aicraft/core/plugin/update"
@@ -133,7 +132,6 @@ function makeRoutes<AuthError, AuthServices>(
     App.node.replace(App.configured(options.app)),
     ModelsDev.node.replace(ModelsDev.configured(options.models)),
     httpFetch.replace(fetchLayer(options.fetch)),
-    ConsoleAccess.node.replace(ConsoleAccess.configured(options.console)),
     Watcher.node.replace(Watcher.configured({ enabled: options.fs?.filewatcher })),
     FileWatch.node.replace(FileWatch.configured({ enabled: options.fs?.filewatcher })),
     FileSystemSearch.node.replace(FileSystemSearch.configured({ fff: options.fs?.fff })),

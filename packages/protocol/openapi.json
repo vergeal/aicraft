@@ -1856,6 +1856,15 @@
             "required": false
           },
           {
+            "name": "subagent",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": ["true", "false"]
+            },
+            "required": false
+          },
+          {
             "name": "directory",
             "in": "query",
             "schema": {
@@ -2072,6 +2081,16 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "prompt": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/Session.Prompt"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   }
                 },
                 "additionalProperties": false
@@ -2171,6 +2190,459 @@
         },
         "description": "Aggregate local session activity, usage, and tool reliability for a time range.",
         "summary": "Get session statistics"
+      }
+    },
+    "/api/experimental/session/{sessionID}/assembly": {
+      "get": {
+        "tags": ["session"],
+        "operationId": "experimental.session.assembly",
+        "parameters": [
+          {
+            "name": "sessionID",
+            "in": "path",
+            "schema": {
+              "$ref": "#/components/schemas/Session.ID"
+            },
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "snapshot": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "epoch": {
+                                  "anyOf": [
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": ["Infinity", "-Infinity", "NaN"]
+                                    }
+                                  ]
+                                },
+                                "prefixVersion": {
+                                  "anyOf": [
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": ["Infinity", "-Infinity", "NaN"]
+                                    }
+                                  ]
+                                },
+                                "parentVersion": {
+                                  "anyOf": [
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": ["Infinity", "-Infinity", "NaN"]
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "bumpReason": {
+                                  "type": "string"
+                                },
+                                "baselineEpoch": {
+                                  "anyOf": [
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": ["Infinity", "-Infinity", "NaN"]
+                                    }
+                                  ]
+                                },
+                                "agentID": {
+                                  "type": "string"
+                                },
+                                "modelID": {
+                                  "type": "string"
+                                },
+                                "pendingAdvance": {
+                                  "type": "boolean"
+                                },
+                                "layers": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "layer": {
+                                        "type": "string"
+                                      },
+                                      "kind": {
+                                        "type": "string"
+                                      },
+                                      "source": {
+                                        "type": "string"
+                                      },
+                                      "bytes": {
+                                        "anyOf": [
+                                          {
+                                            "type": "number"
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": ["Infinity", "-Infinity", "NaN"]
+                                          }
+                                        ]
+                                      },
+                                      "text": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": ["layer", "kind", "source", "bytes", "text"],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "baseline": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "layer": {
+                                        "type": "string"
+                                      },
+                                      "kind": {
+                                        "type": "string"
+                                      },
+                                      "source": {
+                                        "type": "string"
+                                      },
+                                      "bytes": {
+                                        "anyOf": [
+                                          {
+                                            "type": "number"
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": ["Infinity", "-Infinity", "NaN"]
+                                          }
+                                        ]
+                                      },
+                                      "text": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": ["layer", "kind", "source", "bytes", "text"],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "tools": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "name": {
+                                        "type": "string"
+                                      },
+                                      "bytes": {
+                                        "anyOf": [
+                                          {
+                                            "type": "number"
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": ["Infinity", "-Infinity", "NaN"]
+                                          }
+                                        ]
+                                      },
+                                      "source": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": ["name", "bytes", "source"],
+                                    "additionalProperties": false
+                                  }
+                                }
+                              },
+                              "required": [
+                                "epoch",
+                                "prefixVersion",
+                                "parentVersion",
+                                "bumpReason",
+                                "baselineEpoch",
+                                "agentID",
+                                "modelID",
+                                "pendingAdvance",
+                                "layers",
+                                "baseline",
+                                "tools"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "lineage": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "epoch": {
+                                "anyOf": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["Infinity", "-Infinity", "NaN"]
+                                  }
+                                ]
+                              },
+                              "prefixVersion": {
+                                "anyOf": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["Infinity", "-Infinity", "NaN"]
+                                  }
+                                ]
+                              },
+                              "parentVersion": {
+                                "anyOf": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["Infinity", "-Infinity", "NaN"]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "bumpReason": {
+                                "type": "string"
+                              },
+                              "created": {
+                                "anyOf": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["Infinity", "-Infinity", "NaN"]
+                                  }
+                                ]
+                              }
+                            },
+                            "required": ["epoch", "prefixVersion", "parentVersion", "bumpReason", "created"],
+                            "additionalProperties": false
+                          }
+                        },
+                        "history": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "label": {
+                                "type": "string"
+                              },
+                              "started": {
+                                "anyOf": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["Infinity", "-Infinity", "NaN"]
+                                  }
+                                ]
+                              },
+                              "messages": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "type": {
+                                      "type": "string"
+                                    },
+                                    "text": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": ["id", "type", "text"],
+                                  "additionalProperties": false
+                                }
+                              }
+                            },
+                            "required": ["id", "label", "started", "messages"],
+                            "additionalProperties": false
+                          }
+                        },
+                        "notice": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "key": {
+                                "type": "string"
+                              },
+                              "layer": {
+                                "type": "string"
+                              },
+                              "text": {
+                                "type": "string"
+                              },
+                              "bytes": {
+                                "anyOf": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["Infinity", "-Infinity", "NaN"]
+                                  }
+                                ]
+                              }
+                            },
+                            "required": ["key", "layer", "text", "bytes"],
+                            "additionalProperties": false
+                          }
+                        },
+                        "dynamic": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "layer": {
+                                "type": "string"
+                              },
+                              "source": {
+                                "type": "string"
+                              },
+                              "bytes": {
+                                "anyOf": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": ["Infinity", "-Infinity", "NaN"]
+                                  }
+                                ]
+                              },
+                              "text": {
+                                "type": "string"
+                              },
+                              "items": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "bytes": {
+                                      "anyOf": [
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": ["Infinity", "-Infinity", "NaN"]
+                                        }
+                                      ]
+                                    },
+                                    "text": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": ["name", "bytes", "text"],
+                                  "additionalProperties": false
+                                }
+                              }
+                            },
+                            "required": ["layer", "source", "bytes", "text"],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": ["snapshot", "lineage", "history", "notice", "dynamic"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": ["data"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "InvalidRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "SessionNotFoundError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionNotFoundErrorEncoded"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "UnknownError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnknownErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Experimental: may change without compatibility guarantees. Read the frozen L1-L3 snapshot, its genealogy, and the live layer occupancy for the context panel.",
+        "summary": "Inspect session context assembly"
       }
     },
     "/api/experimental/session/import": {
@@ -2647,7 +3119,18 @@
                         "type": "null"
                       }
                     ],
-                    "description": "Archive the session with true or restore it with false. Repeating the current state is a no-op."
+                    "description": "Archive the session with true or restore it with false. Archiving interrupts any running model call, cancels the session's blocking jobs and seals it: later input, deliveries and shell commands fail with a conflict until it is restored. Repeating the current state is a no-op."
+                  },
+                  "pinned": {
+                    "anyOf": [
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Pin the session with true or unpin it with false. Repeating the current state is a no-op."
                   }
                 },
                 "additionalProperties": false
@@ -3312,9 +3795,19 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "ConflictError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConflictErrorEncoded"
+                }
+              }
+            }
           }
         },
-        "description": "Activate a skill for a session by appending a skill message and resuming execution.",
+        "description": "Activate a skill for a session by appending a skill message and resuming execution. An archived session refuses it with a conflict until it is restored.",
         "summary": "Activate skill",
         "requestBody": {
           "content": {
@@ -3538,9 +4031,19 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "ConflictError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConflictErrorEncoded"
+                }
+              }
+            }
           }
         },
-        "description": "Execute one shell command in the session's working directory. Emits a shell.started event before execution and a shell.ended event with the merged output after.",
+        "description": "Execute one shell command in the session's working directory. Emits a shell.started event before execution and a shell.ended event with the merged output after. An archived session refuses it with a conflict.",
         "summary": "Run shell command",
         "requestBody": {
           "content": {
@@ -3744,6 +4247,211 @@
         },
         "description": "Wait for a session agent loop to become idle.",
         "summary": "Wait for session"
+      }
+    },
+    "/api/experimental/session/{sessionID}/context/window": {
+      "get": {
+        "tags": ["session"],
+        "operationId": "experimental.session.contextWindow",
+        "parameters": [
+          {
+            "name": "sessionID",
+            "in": "path",
+            "schema": {
+              "$ref": "#/components/schemas/Session.ID"
+            },
+            "required": true
+          },
+          {
+            "name": "maxPoints",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^[+-]?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:[Ee][+-]?\\d+)?$"
+            },
+            "required": false
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "$ref": "#/components/schemas/SessionContextWindow.Info"
+                    }
+                  },
+                  "required": ["data"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "InvalidRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "SessionNotFoundError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionNotFoundErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Experimental: may change without compatibility guarantees. Totals for the context panel computed by one database aggregate over every message in the session, so the figures do not depend on which transcript page a client has loaded. Never reads message bodies.",
+        "summary": "Read whole-session context totals"
+      }
+    },
+    "/api/experimental/session/{sessionID}/context/advance": {
+      "post": {
+        "tags": ["session"],
+        "operationId": "experimental.session.advanceContext",
+        "parameters": [
+          {
+            "name": "sessionID",
+            "in": "path",
+            "schema": {
+              "$ref": "#/components/schemas/Session.ID"
+            },
+            "required": true
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "epoch": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "prefixVersion": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "parentVersion": {
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "bumpReason": {
+                          "type": "string",
+                          "enum": ["initial", "advance", "compaction"]
+                        },
+                        "settled": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "rebuiltAt": {
+                          "type": "string",
+                          "enum": ["pending", "not-needed"]
+                        }
+                      },
+                      "required": ["epoch", "prefixVersion", "bumpReason", "settled", "rebuiltAt"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": ["data"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "InvalidRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "SessionNotFoundError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionNotFoundErrorEncoded"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ConflictError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConflictErrorEncoded"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "ServiceUnavailableError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceUnavailableErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Experimental: may change without compatibility guarantees. Rebuild the session's frozen context prefix immediately, settling the instruction ledger: pending instruction and agent edits become visible at the next request at the cost of one full cache break for this session.",
+        "summary": "Advance session context version"
       }
     },
     "/api/session/{sessionID}/revert/stage": {
@@ -11327,7 +12035,10 @@
                     "session.viewed",
                     "session.archived",
                     "session.unarchived",
+                    "session.pinned",
+                    "session.unpinned",
                     "session.usage.updated",
+                    "session.stats.updated",
                     "session.deleted",
                     "session.forked",
                     "session.inbox.delivered",
@@ -11438,7 +12149,10 @@
                           "session.viewed",
                           "session.archived",
                           "session.unarchived",
+                          "session.pinned",
+                          "session.unpinned",
                           "session.usage.updated",
+                          "session.stats.updated",
                           "session.deleted",
                           "session.forked",
                           "session.inbox.delivered",
@@ -13763,6 +14477,75 @@
         },
         "description": "Resume a paused schedule. A one-shot that fell due while paused fires once; a repeating schedule resumes at its next slot. Experimental: needs experimental.schedules in the Session's config and may change without notice.",
         "summary": "Resume schedule"
+      }
+    },
+    "/api/experimental/search/messages": {
+      "get": {
+        "tags": ["experimental"],
+        "operationId": "experimental.search.messages",
+        "parameters": [
+          {
+            "name": "query",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Search.MessageHit"
+                      }
+                    }
+                  },
+                  "required": ["data"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "InvalidRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Search the visible text of every Session's messages, archived Sessions included, newest match first. Prompt text, assistant prose and reasoning, system notes, shell commands and compaction summaries all match. Experimental: may change without compatibility guarantees.",
+        "summary": "Search messages"
       }
     },
     "/api/experimental/artifacts/providers": {
@@ -16795,109 +17578,6 @@
         }
       }
     },
-    "/api/experimental/usage/limits": {
-      "get": {
-        "tags": ["usage"],
-        "operationId": "experimental.usage.limits",
-        "parameters": [
-          {
-            "name": "location",
-            "in": "query",
-            "schema": {
-              "type": "object",
-              "properties": {
-                "directory": {
-                  "anyOf": [
-                    {
-                      "type": "string"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                }
-              },
-              "additionalProperties": false
-            },
-            "required": false,
-            "style": "deepObject",
-            "explode": true
-          }
-        ],
-        "security": [],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "location": {
-                      "$ref": "#/components/schemas/Location.PublicRef"
-                    },
-                    "data": {
-                      "anyOf": [
-                        {
-                          "$ref": "#/components/schemas/UsageLimits.Info"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    }
-                  },
-                  "required": ["location", "data"],
-                  "additionalProperties": false
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "InvalidRequestError",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "UnauthorizedError",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "LocationNotFoundError",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LocationNotFoundErrorEncoded"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "ServiceUnavailableError",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ServiceUnavailableErrorEncoded"
-                }
-              }
-            }
-          }
-        },
-        "description": "Return the AI Craft Go allowance and Console budgets of the AI Craft Console workspace the location is signed in to, or null when it isn't signed in.",
-        "summary": "Get usage limits"
-      }
-    },
     "/api/config": {
       "get": {
         "tags": ["config"],
@@ -17233,6 +17913,76 @@
         },
         "description": "Delete the server copy of a library, including its documents, chunks, and assignments. Experimental: may change without compatibility guarantees.",
         "summary": "Remove knowledge library"
+      }
+    },
+    "/api/experimental/knowledge/search": {
+      "get": {
+        "tags": ["experimental"],
+        "operationId": "experimental.knowledge.search",
+        "parameters": [
+          {
+            "name": "query",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": true
+          },
+          {
+            "name": "projectID",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/Project.ID"
+            },
+            "required": false
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "required": false
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Knowledge.SearchHit"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "InvalidRequestError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "UnauthorizedError",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnauthorizedErrorEncoded"
+                }
+              }
+            }
+          }
+        },
+        "description": "Find the indexed passages that best match a query, best first. Pass a Project to search only the libraries assigned to it; omit it to search every library on the server. Experimental: may change without compatibility guarantees.",
+        "summary": "Search knowledge"
       }
     },
     "/api/experimental/knowledge/assigned/{projectID}": {
@@ -17616,6 +18366,11 @@
         },
         "required": ["_tag", "artifactID", "message"],
         "additionalProperties": false
+      },
+      "Catalog.Category": {
+        "type": "string",
+        "enum": ["automation", "productivity", "design", "developer-tools", "data"],
+        "description": "Where a plugin or skill belongs in the catalog."
       },
       "Command.Info": {
         "type": "object",
@@ -18208,7 +18963,7 @@
             "type": "object",
             "properties": {
               "auto_inject": {
-                "type": "boolean"
+                "$ref": "#/components/schemas/ConfigMemory.AutoInject"
               },
               "max_injected_chars": {
                 "type": "integer",
@@ -18693,6 +19448,16 @@
                 }
               ]
             }
+          },
+          "memory": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConfigMemory.InfoEncoded"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false
@@ -18920,6 +19685,29 @@
           }
         },
         "required": ["directory"],
+        "additionalProperties": false
+      },
+      "ConfigMemory.AutoInject": {
+        "type": "string",
+        "enum": ["off", "trigger", "vector"]
+      },
+      "ConfigMemory.InfoEncoded": {
+        "type": "object",
+        "properties": {
+          "auto_inject": {
+            "$ref": "#/components/schemas/ConfigMemory.AutoInject"
+          },
+          "max_injected_chars": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "max_entries": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
         "additionalProperties": false
       },
       "ConfigShell.Option": {
@@ -19465,6 +20253,34 @@
           }
         },
         "required": ["file", "patch", "additions", "deletions", "status"],
+        "additionalProperties": false
+      },
+      "FileDiff.Summary": {
+        "type": "object",
+        "properties": {
+          "file": {
+            "$ref": "#/components/schemas/RelativePath"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["added", "deleted", "modified"]
+          },
+          "additions": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "deletions": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "binary": {
+            "type": "boolean",
+            "enum": [true]
+          }
+        },
+        "required": ["file", "status", "additions", "deletions"],
         "additionalProperties": false
       },
       "FileNotFoundErrorEncoded": {
@@ -22026,6 +22842,44 @@
         "required": ["id", "name", "keywords", "status", "documentCount", "chunkCount", "time"],
         "additionalProperties": false
       },
+      "Knowledge.SearchHit": {
+        "type": "object",
+        "properties": {
+          "libraryID": {
+            "type": "string"
+          },
+          "libraryName": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "ordinal": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "text": {
+            "type": "string"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string",
+                "enum": ["Infinity", "-Infinity", "NaN"]
+              }
+            ]
+          }
+        },
+        "required": ["libraryID", "libraryName", "path", "name", "ordinal", "text", "score"],
+        "additionalProperties": false
+      },
       "Knowledge.Status": {
         "type": "string",
         "enum": ["empty", "indexing", "ready", "stale", "failed"]
@@ -23333,6 +24187,9 @@
             "type": "string"
           },
           "category": {
+            "$ref": "#/components/schemas/Catalog.Category"
+          },
+          "icon": {
             "type": "string"
           },
           "skills": {
@@ -23347,6 +24204,9 @@
                   "type": "string"
                 },
                 "description": {
+                  "type": "string"
+                },
+                "icon": {
                   "type": "string"
                 }
               },
@@ -24990,6 +25850,40 @@
         "required": ["_tag", "scheduleID", "message"],
         "additionalProperties": false
       },
+      "Search.MessageHit": {
+        "type": "object",
+        "properties": {
+          "sessionID": {
+            "$ref": "#/components/schemas/Session.ID"
+          },
+          "messageID": {
+            "$ref": "#/components/schemas/Session.Message.ID"
+          },
+          "type": {
+            "type": "string"
+          },
+          "snippet": {
+            "type": "string"
+          },
+          "time": {
+            "type": "number"
+          },
+          "sessionTitle": {
+            "type": "string"
+          },
+          "projectID": {
+            "$ref": "#/components/schemas/Project.ID"
+          },
+          "directory": {
+            "type": "string"
+          },
+          "archived": {
+            "type": "boolean"
+          }
+        },
+        "required": ["sessionID", "messageID", "type", "snippet", "time", "projectID", "directory", "archived"],
+        "additionalProperties": false
+      },
       "ServerInfo": {
         "type": "object",
         "properties": {
@@ -25112,6 +26006,12 @@
           },
           {
             "$ref": "#/components/schemas/session.unarchived"
+          },
+          {
+            "$ref": "#/components/schemas/session.pinned"
+          },
+          {
+            "$ref": "#/components/schemas/session.unpinned"
           },
           {
             "$ref": "#/components/schemas/session.deleted"
@@ -25579,6 +26479,9 @@
           "parentID": {
             "$ref": "#/components/schemas/Session.ID"
           },
+          "subagent": {
+            "type": "boolean"
+          },
           "fork": {
             "type": "object",
             "properties": {
@@ -25607,6 +26510,9 @@
           "tokens": {
             "$ref": "#/components/schemas/TokenUsage.Info"
           },
+          "stats": {
+            "$ref": "#/components/schemas/Session.Stats"
+          },
           "outcome": {
             "type": "string",
             "enum": ["succeeded", "failed", "interrupted"]
@@ -25630,6 +26536,9 @@
                 "type": "number"
               },
               "archived": {
+                "type": "number"
+              },
+              "pinned": {
                 "type": "number"
               }
             },
@@ -25758,6 +26667,12 @@
                 "type": "array",
                 "items": {
                   "$ref": "#/components/schemas/RelativePath"
+                }
+              },
+              "stats": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/FileDiff.Summary"
                 }
               }
             },
@@ -26584,6 +27499,43 @@
         "required": ["messageID"],
         "additionalProperties": false
       },
+      "Session.Stats": {
+        "type": "object",
+        "properties": {
+          "turns": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "steps": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "modelTime": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "toolTime": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "outputTokens": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "contextTokens": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": ["turns", "steps", "modelTime", "toolTime", "outputTokens", "contextTokens"],
+        "additionalProperties": false
+      },
       "Session.StructuredError": {
         "type": "object",
         "properties": {
@@ -26643,6 +27595,132 @@
           }
         },
         "required": ["_tag", "sessionID", "message"],
+        "additionalProperties": false
+      },
+      "SessionContextWindow.Info": {
+        "type": "object",
+        "properties": {
+          "messages": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "turns": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "turnsSinceCompaction": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "steps": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "tokens": {
+            "type": "object",
+            "properties": {
+              "input": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "output": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "reasoning": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "cacheRead": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "cacheWrite": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": ["input", "output", "reasoning", "cacheRead", "cacheWrite"],
+            "additionalProperties": false
+          },
+          "last": {
+            "type": "object",
+            "properties": {
+              "tokens": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "model": {
+                "$ref": "#/components/schemas/Model.Ref"
+              }
+            },
+            "required": ["tokens", "model"],
+            "additionalProperties": false
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SessionContextWindow.Point"
+            }
+          },
+          "compactions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "point": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "turns": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": ["point", "turns"],
+              "additionalProperties": false
+            }
+          },
+          "aggregated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "messages",
+          "turns",
+          "turnsSinceCompaction",
+          "steps",
+          "tokens",
+          "points",
+          "compactions",
+          "aggregated"
+        ],
+        "additionalProperties": false
+      },
+      "SessionContextWindow.Point": {
+        "type": "object",
+        "properties": {
+          "tokens": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "afterCompaction": {
+            "type": "boolean"
+          }
+        },
+        "required": ["tokens", "afterCompaction"],
         "additionalProperties": false
       },
       "SessionGenerateResponse": {
@@ -27244,6 +28322,12 @@
           "content": {
             "type": "string"
           },
+          "icon": {
+            "type": "string"
+          },
+          "category": {
+            "$ref": "#/components/schemas/Catalog.Category"
+          },
           "plugin": {
             "type": "string"
           }
@@ -27415,157 +28499,6 @@
         "required": ["_tag", "providerID", "modelID", "capability", "message"],
         "additionalProperties": false
       },
-      "UsageLimits.Budget": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "limit": {
-            "$ref": "#/components/schemas/Money.USD"
-          },
-          "spent": {
-            "$ref": "#/components/schemas/Money.USD"
-          },
-          "scope": {
-            "type": "string",
-            "enum": ["each", "combined"]
-          },
-          "per": {
-            "type": "string",
-            "enum": ["set", "model"]
-          },
-          "coverage": {
-            "type": "string",
-            "enum": ["all", "models"]
-          },
-          "models": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/UsageLimits.BudgetModel"
-            }
-          },
-          "vendors": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "inputPriceAtLeast": {
-            "$ref": "#/components/schemas/Money.USDPerMillionTokens"
-          },
-          "picked": {
-            "type": "boolean"
-          },
-          "shared": {
-            "type": "boolean"
-          },
-          "resetsAt": {
-            "type": "number",
-            "description": "Milliseconds since the Unix epoch"
-          }
-        },
-        "required": [
-          "id",
-          "limit",
-          "spent",
-          "scope",
-          "per",
-          "coverage",
-          "models",
-          "vendors",
-          "picked",
-          "shared",
-          "resetsAt"
-        ],
-        "additionalProperties": false
-      },
-      "UsageLimits.BudgetModel": {
-        "type": "object",
-        "properties": {
-          "providerID": {
-            "$ref": "#/components/schemas/Provider.ID"
-          },
-          "modelID": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "spent": {
-            "$ref": "#/components/schemas/Money.USD"
-          }
-        },
-        "required": ["providerID", "modelID", "name"],
-        "additionalProperties": false
-      },
-      "UsageLimits.Go": {
-        "type": "object",
-        "properties": {
-          "rolling": {
-            "$ref": "#/components/schemas/UsageLimits.Meter"
-          },
-          "weekly": {
-            "$ref": "#/components/schemas/UsageLimits.Meter"
-          },
-          "monthly": {
-            "$ref": "#/components/schemas/UsageLimits.Meter"
-          }
-        },
-        "required": ["rolling", "weekly", "monthly"],
-        "additionalProperties": false
-      },
-      "UsageLimits.Info": {
-        "type": "object",
-        "properties": {
-          "workspace": {
-            "type": "object",
-            "properties": {
-              "id": {
-                "type": "string"
-              },
-              "name": {
-                "type": "string"
-              },
-              "usageURL": {
-                "type": "string"
-              }
-            },
-            "required": ["id", "usageURL"],
-            "additionalProperties": false
-          },
-          "go": {
-            "$ref": "#/components/schemas/UsageLimits.Go"
-          },
-          "budgets": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/UsageLimits.Budget"
-            }
-          }
-        },
-        "required": ["workspace", "budgets"],
-        "additionalProperties": false
-      },
-      "UsageLimits.Meter": {
-        "type": "object",
-        "properties": {
-          "percent": {
-            "type": "number",
-            "minimum": 0,
-            "maximum": 100
-          },
-          "limited": {
-            "type": "boolean"
-          },
-          "resetsAt": {
-            "type": "number",
-            "description": "Milliseconds since the Unix epoch"
-          }
-        },
-        "required": ["percent", "limited", "resetsAt"],
-        "additionalProperties": false
-      },
       "V2Event": {
         "anyOf": [
           {
@@ -27626,7 +28559,16 @@
             "$ref": "#/components/schemas/session.unarchived"
           },
           {
+            "$ref": "#/components/schemas/session.pinned"
+          },
+          {
+            "$ref": "#/components/schemas/session.unpinned"
+          },
+          {
             "$ref": "#/components/schemas/session.usage.updated"
+          },
+          {
+            "$ref": "#/components/schemas/session.stats.updated"
           },
           {
             "$ref": "#/components/schemas/session.deleted"
@@ -29858,6 +30800,9 @@
               "parentID": {
                 "$ref": "#/components/schemas/Session.ID"
               },
+              "subagent": {
+                "type": "boolean"
+              },
               "slug": {
                 "type": "string"
               },
@@ -29875,6 +30820,9 @@
               },
               "permissions": {
                 "$ref": "#/components/schemas/Permission.Ruleset"
+              },
+              "prompt": {
+                "$ref": "#/components/schemas/Session.Prompt"
               },
               "version": {
                 "type": "string"
@@ -30797,6 +31745,55 @@
         "required": ["id", "created", "type", "durable", "data"],
         "additionalProperties": false
       },
+      "session.pinned": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Event.ID"
+          },
+          "created": {
+            "type": "number"
+          },
+          "metadata": {
+            "type": "object"
+          },
+          "type": {
+            "type": "string",
+            "enum": ["session.pinned"]
+          },
+          "durable": {
+            "type": "object",
+            "properties": {
+              "aggregateID": {
+                "type": "string"
+              },
+              "seq": {
+                "$ref": "#/components/schemas/Event.Seq"
+              },
+              "version": {
+                "$ref": "#/components/schemas/Event.VersionEncoded_c77c5abcb68d"
+              }
+            },
+            "required": ["aggregateID", "seq", "version"],
+            "additionalProperties": false
+          },
+          "location": {
+            "$ref": "#/components/schemas/Location.Ref"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "sessionID": {
+                "$ref": "#/components/schemas/Session.ID"
+              }
+            },
+            "required": ["sessionID"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["id", "created", "type", "durable", "data"],
+        "additionalProperties": false
+      },
       "session.prompt.updated": {
         "type": "object",
         "properties": {
@@ -31471,6 +32468,42 @@
         "required": ["id", "created", "type", "durable", "data"],
         "additionalProperties": false
       },
+      "session.stats.updated": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Event.ID"
+          },
+          "created": {
+            "type": "number"
+          },
+          "metadata": {
+            "type": "object"
+          },
+          "type": {
+            "type": "string",
+            "enum": ["session.stats.updated"]
+          },
+          "location": {
+            "$ref": "#/components/schemas/Location.Ref"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "sessionID": {
+                "$ref": "#/components/schemas/Session.ID"
+              },
+              "stats": {
+                "$ref": "#/components/schemas/Session.Stats"
+              }
+            },
+            "required": ["sessionID", "stats"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["id", "created", "type", "data"],
+        "additionalProperties": false
+      },
       "session.step.ended": {
         "type": "object",
         "properties": {
@@ -31538,6 +32571,12 @@
                 "type": "array",
                 "items": {
                   "$ref": "#/components/schemas/RelativePath"
+                }
+              },
+              "stats": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/FileDiff.Summary"
                 }
               }
             },
@@ -31622,6 +32661,12 @@
                 "type": "array",
                 "items": {
                   "$ref": "#/components/schemas/RelativePath"
+                }
+              },
+              "stats": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/FileDiff.Summary"
                 }
               }
             },
@@ -32485,6 +33530,55 @@
         "required": ["id", "created", "type", "durable", "data"],
         "additionalProperties": false
       },
+      "session.unpinned": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Event.ID"
+          },
+          "created": {
+            "type": "number"
+          },
+          "metadata": {
+            "type": "object"
+          },
+          "type": {
+            "type": "string",
+            "enum": ["session.unpinned"]
+          },
+          "durable": {
+            "type": "object",
+            "properties": {
+              "aggregateID": {
+                "type": "string"
+              },
+              "seq": {
+                "$ref": "#/components/schemas/Event.Seq"
+              },
+              "version": {
+                "$ref": "#/components/schemas/Event.VersionEncoded_c77c5abcb68d"
+              }
+            },
+            "required": ["aggregateID", "seq", "version"],
+            "additionalProperties": false
+          },
+          "location": {
+            "$ref": "#/components/schemas/Location.Ref"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "sessionID": {
+                "$ref": "#/components/schemas/Session.ID"
+              }
+            },
+            "required": ["sessionID"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["id", "created", "type", "durable", "data"],
+        "additionalProperties": false
+      },
       "session.usage.recorded": {
         "type": "object",
         "properties": {
@@ -33224,10 +34318,6 @@
     {
       "name": "websearch",
       "description": "Location-scoped web search routes."
-    },
-    {
-      "name": "usage",
-      "description": "Experimental usage limit routes."
     },
     {
       "name": "config",

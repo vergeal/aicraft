@@ -46,7 +46,6 @@ import { SessionInbox } from "@aicraft/schema/session-inbox"
 import { Shell } from "@aicraft/schema/shell"
 import { Skill } from "@aicraft/schema/skill"
 import { Snapshot } from "@aicraft/schema/snapshot"
-import { UsageLimits } from "@aicraft/schema/usage-limits"
 import { Vcs } from "@aicraft/schema/vcs"
 import { WebSearch } from "@aicraft/schema/websearch"
 import { Workspace } from "@aicraft/schema/workspace"
@@ -104,7 +103,6 @@ const effectTypeReferences = [
   ...namespaceTypes("Shell", "@aicraft/schema/shell", Shell),
   ...namespaceTypes("Skill", "@aicraft/schema/skill", Skill),
   ...namespaceTypes("Snapshot", "@aicraft/schema/snapshot", Snapshot),
-  ...namespaceTypes("UsageLimits", "@aicraft/schema/usage-limits", UsageLimits),
   ...namespaceTypes("Vcs", "@aicraft/schema/vcs", Vcs),
   ...namespaceTypes("WebSearch", "@aicraft/schema/websearch", WebSearch),
   ...namespaceTypes("Workspace", "@aicraft/schema/workspace", Workspace),

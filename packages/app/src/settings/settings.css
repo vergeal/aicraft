@@ -1495,6 +1495,63 @@ html:not([data-color-scheme="dark"]) :is(.settings-surface, .settings-screen) {
 /* Both columns scroll internally: .settings-nav-groups and .settings-content own their overflow, so the
    shell never scrolls and the sidebar is no longer sticky inside a page scroller. */
 
+/* Windows: the settings sheet is a card inside the window rather than the window itself. The rail runs the full
+   height of the window and its first row clears the window edge, while the sheet keeps the workspace's rounded
+   top-left corner. The bar therefore carries only its workspace segment: the rail supplies its own head, and the
+   shared left segment (an empty placeholder here) would otherwise sit on top of the back row. */
+html[data-os="windows"] [data-settings].settings-surface > [data-slot="replica-titlebar"] {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 0;
+  z-index: 3;
+  pointer-events: none;
+  /* A drag region is resolved by the OS, not by pointer events, so the bar must give its drag up here or the back
+     row underneath it never receives a click. */
+  -webkit-app-region: no-drag;
+}
+
+html[data-os="windows"] [data-settings].settings-surface > [data-slot="replica-titlebar"] > [data-slot="replica-titlebar-side"] {
+  display: none;
+}
+
+html[data-os="windows"] [data-settings].settings-surface > [data-slot="replica-titlebar"] > [data-slot="replica-titlebar-main"] {
+  margin-inline-start: var(--settings-rail-width);
+  /* The bar keeps the window draggable, but only over its own segment: the rail's back row below it stays clickable. */
+  pointer-events: auto;
+  -webkit-app-region: drag;
+  /* The caption reads as part of the page, not as the conversation chrome it shares the strip with. */
+  background: var(--settings-canvas);
+  background-attachment: fixed;
+}
+
+html[data-os="windows"] [data-settings].settings-surface > .settings-screen {
+  border-radius: var(--radius-card) 0 0 0;
+}
+
+/* The rail starts at the window's top edge, so its first row lands on the caption line. The page keeps a row of its
+   own for that line instead of scrolling under it: the rail spans both rows, the content starts under the caption,
+   and nothing can scroll behind the title. */
+html[data-os="windows"] [data-settings] .settings {
+  grid-template-rows: var(--titlebar-height) minmax(0, 1fr);
+}
+
+/* The rail's first row keeps the inset the menu has elsewhere: flush against the window edge the back button read as
+   part of the caption line instead of the first entry of the column. */
+html[data-os="windows"] [data-settings] .settings-nav {
+  padding-block-start: var(--settings-space-3);
+}
+
+html[data-os="windows"] [data-settings] .settings-sidebar {
+  grid-column: 1;
+  grid-row: 1 / -1;
+}
+
+html[data-os="windows"] [data-settings] .settings-content {
+  grid-column: 2;
+  grid-row: 2;
+  min-height: 0;
+}
+
 /* Narrow windows keep the rail, not a vanished menu: every row keeps its icon, names itself in a tooltip, and the
    column stays at the bar's width so the bar and the column remain one piece. */
 @media (max-width: 1024px) {

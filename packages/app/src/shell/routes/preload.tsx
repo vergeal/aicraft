@@ -1,4 +1,5 @@
 import { lazy } from "solid-js"
+import { lazyRoute } from "./lazy-route"
 
 /**
  * Every screen the app can open is one lazy chunk. Which chunk a route needs is decided here so an entry point can
@@ -33,11 +34,11 @@ export const PluginSurfaceScreen = lazy(() =>
   import("@/shell/routes/plugin-surface").then((module) => ({ default: module.PluginSurfaceScreen })),
 )
 
-const loadSessionRoute = () => Promise.all([import("@/session/route"), File.preload()]).then(([module]) => module)
+// The one route the router rebuilds on every switch, so it resolves module-level instead of through `lazy()`.
+const loadSessionRoute = () =>
+  Promise.all([import("@/session/route"), File.preload()]).then(([module]) => module.TargetSessionRouteContent)
 
-export const TargetSessionRouteContent = lazy(() =>
-  loadSessionRoute().then((module) => ({ default: module.TargetSessionRouteContent })),
-)
+export const TargetSessionRouteContent = lazyRoute(loadSessionRoute)
 
 /** Warm the chunk behind `url`; navigating there later renders instead of waiting for the download. */
 export function preloadRoute(url: string) {

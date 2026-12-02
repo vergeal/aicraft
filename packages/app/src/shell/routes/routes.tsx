@@ -6,6 +6,7 @@ import { useGlobal } from "@/runtime/server/runtime"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
 import { isServerUnauthorized } from "@/runtime/server/health-machine"
 import { SessionPanelFrame, SessionRouteFrame } from "@/session/session-frame"
+import { SessionPendingSkeleton } from "@/session/session-pending-skeleton"
 import { ServerSignedOutPanel } from "@/session/server-unavailable-panel"
 import { LayoutProvider } from "@/shell/state/layout"
 import { SettingsSurfaceProvider } from "@/settings/surface"
@@ -55,7 +56,11 @@ export function AppRoutes() {
                 <div
                   class="flex min-h-0 flex-1 ps-0 pe-[var(--shell-inline-inset,8px)] pb-[var(--shell-bottom-inset,8px)] pt-[var(--shell-top-inset,8px)]"
                 >
-                  <SessionPanelFrame raised />
+                  <SessionPanelFrame raised>
+                    <div data-scrollable class="min-h-0 flex-1 overflow-y-auto">
+                      <SessionPendingSkeleton />
+                    </div>
+                  </SessionPanelFrame>
                 </div>
               }
             >

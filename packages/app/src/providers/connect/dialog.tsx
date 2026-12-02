@@ -326,33 +326,24 @@ function ProviderPicker(props: { directory?: string; onSelect: (provider: string
       .toSorted((a, b) => providerRank(a.id) - providerRank(b.id)),
   )
 
-  // A custom provider with no account yet gets its own group rather than `services`: that group sorts by name against
-  // the whole catalog, which buries the one row the user just added.
+  // A custom provider with no account yet gets its own group: folding it into the catalog would bury the one row
+  // the user just added.
   const customs = createMemo(() =>
     unconnected()
       .filter((row) => customIDs().has(row.id))
       .toSorted((a, b) => a.name.localeCompare(b.name)),
   )
 
-  const services = createMemo(() =>
-    unconnected()
-      .filter((row) => !isPopularProvider(row.id) && !customIDs().has(row.id))
-      .toSorted((a, b) => a.name.localeCompare(b.name)),
-  )
-
   const groups = () => [
     { title: language.t("dialog.provider.connected"), items: connected },
     { title: language.t("dialog.provider.group.popular"), items: popular },
-    { title: language.t("dialog.provider.group.services"), items: services },
     { title: language.t("dialog.provider.group.custom"), items: customs },
   ]
 
   // An integration that only reads environment variables has nothing to connect from here.
   const disabled = (row: IntegrationInfo) => connectMethods(row).length === 0 && providerAccounts(row).length === 0
 
-  const rows = createMemo(() =>
-    [...connected(), ...popular(), ...customs(), ...services()].filter((row) => !disabled(row)),
-  )
+  const rows = createMemo(() => [...connected(), ...popular(), ...customs()].filter((row) => !disabled(row)))
 
   let picker: HTMLDivElement | undefined
   let search: HTMLInputElement | undefined

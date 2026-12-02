@@ -326,22 +326,11 @@ export const SettingsProviders: Component<{
     return items
   })
 
-  // The rest of the catalog, sorted by name. Together with `popular` this is every integration the server reports, so
-  // the page never hides a provider.
-  const services = createMemo(() => {
-    const connectedIDs = new Set(connected().map((p) => p.id))
-
-    return integrations
-      .list()
-      .filter((p) => !customIDs().has(p.id) && !isPopularProvider(p.id) && !connectedIDs.has(p.id))
-      .map((p) => ({ id: p.id, name: p.name }))
-      .toSorted((a, b) => a.name.localeCompare(b.name))
-  })
-
+  // The rest of the catalog is deliberately not offered: this client presents the pinned set only, and anything it
+  // leaves out stays reachable through an existing connection or a custom provider the user declares.
   const providerIDs = createMemo(() => [
     ...connected().map((item) => item.id),
     ...popular().map((item) => item.id),
-    ...services().map((item) => item.id),
     ...custom().map((item) => item.id),
   ])
 
@@ -923,40 +912,6 @@ export const SettingsProviders: Component<{
                 )}
               </For>
             </SettingsList>
-          </div>
-        </Show>
-
-        {/* The rest of the catalog: every provider the pinned set leaves out, so nothing the server reports is
-            unreachable from this page. */}
-        <Show when={services().length > 0}>
-          <div class="settings-section">
-            <h3 class="settings-section-title">
-              {language.t("dialog.provider.group.services")}
-              <span class="settings-section-count">{services().length}</span>
-            </h3>
-            <SettingsList variant="catalog">
-              <For each={services()}>
-                {(item) => (
-                  <div class="settings-provider-row settings-provider-row--popular">
-                    <div class="settings-provider-lead">
-                      <ProviderModelIcon provider={item} class="settings-provider-icon shrink-0" />
-                    </div>
-
-                    <div class="settings-provider-copy">
-                      <div class="settings-provider-main">
-                        <span class="settings-provider-name">{item.name}</span>
-                      </div>
-                    </div>
-                    <Button size="normal" variant="neutral" icon="plus" onClick={() => connect(item.id)}>
-                      {language.t("common.connect")}
-                    </Button>
-                  </div>
-                )}
-              </For>
-            </SettingsList>
-            <button type="button" class="settings-providers-view-all" onClick={() => connect()}>
-              {language.t("dialog.provider.viewAll")}
-            </button>
           </div>
         </Show>
           </div>

@@ -1,20 +1,20 @@
 /**
- * Providers pinned to the top of every provider list, in this order. Everything else still appears, sorted by name
- * after these — this is a ranking, not an allowlist.
- *
- * This client ships no allowlist: a curated set hid providers a user had already connected, which left their models
- * unreachable from every picker. Anything a user needs is either in the server's own catalog or a custom provider
- * their configuration declares.
+ * The providers this client offers, in this order. It ranks the lists and also filters what the connect dialog and
+ * the provider settings page present: a provider outside this set stays reachable only through a connection the user
+ * already has or a custom provider their configuration declares, so offering another one means adding it here.
  */
 export const popularProviders = [
   "opencode-go",
-  "opencode",
   "anthropic",
   "openai",
-  "github-copilot",
   "google",
-  "openrouter",
-  "vercel",
+  "deepseek",
+  "github-copilot",
+  "zhipuai",
+  "alibaba",
+  "alibaba-cn",
+  "moonshotai",
+  "moonshotai-cn",
 ]
 
 /** Whether a provider belongs to the pinned set rather than to the rest of the catalog. */

@@ -5,13 +5,16 @@ describe("provider order", () => {
   test("pins the providers the client recommends", () => {
     expect([...popularProviders]).toEqual([
       "opencode-go",
-      "opencode",
       "anthropic",
       "openai",
-      "github-copilot",
       "google",
-      "openrouter",
-      "vercel",
+      "deepseek",
+      "github-copilot",
+      "zhipuai",
+      "alibaba",
+      "alibaba-cn",
+      "moonshotai",
+      "moonshotai-cn",
     ])
   })
 
@@ -19,8 +22,18 @@ describe("provider order", () => {
     expect(providerRank("openai")).toBe(popularProviders.indexOf("openai"))
   })
 
-  // The point of the module: a provider outside the pinned set is ranked, never hidden.
-  test("ranks a provider outside the pinned set last instead of dropping it", () => {
+  test("keeps the Mainland China providers in the pinned set", () => {
+    expect(isPopularProvider("deepseek")).toBe(true)
+    expect(isPopularProvider("moonshotai-cn")).toBe(true)
+    expect(isPopularProvider("zhipuai")).toBe(true)
+  })
+
+  test("hides the AI Craft Console provider while keeping OpenCode Go", () => {
+    expect(isPopularProvider("opencode")).toBe(false)
+    expect(isPopularProvider("opencode-go")).toBe(true)
+  })
+
+  test("ranks a provider outside the pinned set last", () => {
     expect(providerRank("groq")).toBe(Number.MAX_SAFE_INTEGER)
     expect(isPopularProvider("groq")).toBe(false)
   })

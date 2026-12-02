@@ -13,6 +13,8 @@
   overflow-y: auto;
   scrollbar-width: none;
   outline: none;
+  /* Reaching either end must not hand the gesture to the shell, whose elastic response reads as the content bouncing. */
+  overscroll-behavior-y: contain;
 }
 
 .scroll-view[data-orientation="horizontal"] .scroll-view__viewport {

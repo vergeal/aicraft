@@ -108,6 +108,28 @@ function mergeAround(existing: SessionMessageInfo[], fetched: SessionMessageInfo
   if (fresh.length === 0) return existing
   return [...existing, ...fresh].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
 }
+
+// The transcript keeps the newest page plus the page around the remembered row. Each activation pages one
+// in again, and without a window every activation would keep all of them: the answer page renders the whole
+// array, so a session opened a dozen times would grow past forty thousand DOM nodes and freeze the window.
+// A row outside the window is paged back in by the next restore, so dropping it costs a fetch, never data.
+const messageWindow = 80
+
+function windowAround(messages: SessionMessageInfo[], anchorID: string, limit: number) {
+  if (messages.length <= limit) return messages
+
+  const latest = messages.slice(-limit)
+
+  if (latest.some((item) => item.id === anchorID)) return latest
+
+  const anchor = messages.findIndex((item) => item.id === anchorID)
+
+  if (anchor === -1) return latest
+
+  const half = Math.floor(limit / 4)
+  const around = messages.slice(Math.max(0, anchor - half), anchor + half + 1)
+  return [...around, ...latest].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+}
 // Trailing window for event bursts that each ask for the same refetch.
 export const settleMs = 150
 
@@ -1998,7 +2020,11 @@ export function createData(config: CreateDataInput) {
               )
               .catch(evictMissing)
             if (signal?.aborted) return "aborted"
-            const messages = mergeAround(store.session.message[sessionID] ?? [], [...page.data.map(stored), stored(anchor)])
+            const messages = windowAround(
+              mergeAround(store.session.message[sessionID] ?? [], [...page.data.map(stored), stored(anchor)]),
+              messageID,
+              messageWindow,
+            )
             batch(() => {
               messageIndex.set(sessionID, new Map(messages.map((item, position) => [item.id, position])))
               setStore("session", "message", sessionID, reconcile(messages))

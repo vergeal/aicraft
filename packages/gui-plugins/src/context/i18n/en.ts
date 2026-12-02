@@ -87,17 +87,13 @@ export default {
 
   // Diagnostics
   "diag.title": "Diagnostics",
-  "diag.subtitle": "System prompt · raw messages · export",
+  "diag.subtitle": "System prompt · export",
   "diag.permission": "Diagnostics permission",
   "diag.systemPrompt": "System prompt",
   "diag.sensitive": "Internal policy",
   "diag.chars": "{{count}} chars",
-  "diag.rawMessages": "Raw messages",
-  "diag.loaded": "{{loaded}} loaded",
-  "diag.loadEarlier": "Load earlier",
   "diag.export": "Export session",
   "diag.redacted": "Secrets, tokens and private addresses are redacted",
-  "diag.view": "View",
 
   // Kept from the previous layout
   "usage.tokens": "Tokens",

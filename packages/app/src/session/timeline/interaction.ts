@@ -234,10 +234,13 @@ export function createSessionTimelineInteraction(session: SessionModel) {
       // Like the scroll state, measures in the shared frame loop's read phase.
       historyProbe = frameLoop.addMeasured(
         () => {
+          // A cached view is detached while it reactivates, and a detached view measures zero: `0 <= 0 + 1`
+          // would read as "the page leaves no room for older messages" and page the whole transcript in one
+          // burst. Only a laid-out view may answer the fill question.
           load =
             !!scroller &&
             (effect.probe === "fill"
-              ? follow.following() && scroller.scrollHeight <= scroller.clientHeight + 1
+              ? follow.following() && scroller.scrollHeight > 0 && scroller.scrollHeight <= scroller.clientHeight + 1
               : !follow.following() && scroller.scrollTop < prefetchDistance())
         },
         () => {

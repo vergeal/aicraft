@@ -1,17 +1,13 @@
 import { Popover } from "@kobalte/core/popover"
-import { createEffect, createMemo, createResource, createSignal, on, onCleanup, onMount, For, Show } from "solid-js"
+import { createMemo, createResource, createSignal, on, onCleanup, onMount, For, Show } from "solid-js"
 import { createResizeObserver } from "@solid-primitives/resize-observer"
 import type { JSX } from "solid-js"
-import { checksum } from "@aicraft/util/encode"
 import { Icon } from "@aicraft/ui/icon"
 import { IconButton } from "@aicraft/ui/icon-button"
 import { Button } from "@aicraft/ui/button"
 import { Tooltip } from "@aicraft/ui/tooltip"
-import { Accordion } from "@aicraft/ui/accordion"
-import { StickyAccordionHeader } from "@aicraft/ui/sticky-accordion-header"
 import { showToast } from "@aicraft/ui/toast"
 import { useI18n } from "@aicraft/ui/context/i18n"
-import { File } from "@aicraft/session-ui/file"
 import { Markdown } from "@aicraft/session-ui/markdown"
 import type { SessionMessageAssistant, SessionMessageInfo } from "@aicraft/client/promise"
 import { lastAssistantWithUsage } from "@aicraft/client/solid"
@@ -219,57 +215,6 @@ function PriceDetails(props: {
   )
 }
 
-function RawMessageContent(props: { message: SessionMessageInfo; onRendered: () => void }) {
-  const file = createMemo(() => {
-    const contents = JSON.stringify(props.message, null, 2)
-
-    return {
-      name: `${props.message.type}-${props.message.id}.json`,
-      contents,
-      cacheKey: checksum(contents),
-    }
-  })
-
-  return (
-    <File
-      mode="text"
-      file={file()}
-      overflow="wrap"
-      class="select-text"
-      onRendered={() => requestAnimationFrame(props.onRendered)}
-    />
-  )
-}
-
-function RawMessage(props: {
-  message: SessionMessageInfo
-  onRendered: () => void
-  time: (value: number | undefined) => string
-}) {
-  return (
-    <Accordion.Item value={props.message.id}>
-      <StickyAccordionHeader>
-        <Accordion.Trigger>
-          <div class="flex items-center justify-between gap-2 w-full">
-            <div class="min-w-0 truncate">
-              {props.message.type} <span class="text-text-base">• {props.message.id}</span>
-            </div>
-            <div class="flex items-center gap-3">
-              <div class="shrink-0 text-12-regular text-text-weak">{props.time(props.message.time.created)}</div>
-              <Icon name="chevron-grabber-vertical" size="small" class="shrink-0 text-text-weak" />
-            </div>
-          </div>
-        </Accordion.Trigger>
-      </StickyAccordionHeader>
-      <Accordion.Content class="bg-background-base">
-        <div class="p-3">
-          <RawMessageContent message={props.message} onRendered={props.onRendered} />
-        </div>
-      </Accordion.Content>
-    </Accordion.Item>
-  )
-}
-
 /** The recent calls' output rate, with the session average as a dashed baseline. */
 function Sparkline(props: { rates: readonly number[]; baseline: number | undefined }) {
   // The stats tile is a grid cell, so the line follows the cell's real width instead of a fixed 120px.
@@ -365,23 +310,11 @@ export default function SessionContextTab(props: { session: MountedSession }) {
 
   const info = createMemo(() => (props.session.id ? data().session.get(props.session.id) : undefined))
 
-  // The store holds only the pages the timeline has scrolled to, so every statistic below would describe
-  // the tail of the session rather than the session: the cost, the message count, the prompt-history
-  // chart and the occupancy figures would all move as the reader scrolls up. Pull the whole transcript
-  // once per session, so a number here means the same thing whatever is on screen. A cached panel view
-  // swaps sessions without remounting, which is why this follows the id rather than running on mount.
-  createEffect(
-    on(
-      () => props.session.id,
-      (id) => {
-        if (!id || !data().session.message.more(id)) return
-        void data()
-          .session.message.loadMore(id, { all: true })
-          .catch(() => undefined)
-      },
-      { defer: true },
-    ),
-  )
+  // Whole-Session figures come from the aggregate below, never from pulling the transcript. The timeline
+  // store holds only the pages it has scrolled to, and filling it with the whole Session made every
+  // answer page render the Session's entire history: a 5,478-message Session froze the window for
+  // seconds on each switch. The rows this panel reads directly are the loaded page, which is what the
+  // raw table and the call list describe; they say "loaded" rather than claiming the Session.
 
   // Whole-Session totals, read from the server in one aggregate. This replaces folding the loaded
   // transcript: the store holds only the pages the timeline has scrolled to, so every figure derived
@@ -397,6 +330,22 @@ export default function SessionContextTab(props: { session: MountedSession }) {
   /** Rows a panel number should use: the whole Session once the read lands, the loaded page before that. */
   const scope = createMemo(() => totals())
 
+  // The system prompt sits at the very top of the transcript, so the loaded page never holds it. Read
+  // the system rows alone, a handful of messages, instead of pulling the transcript to reach them.
+  const [systemText] = createResource(
+    () => props.session.id,
+    async (id) => {
+      if (!id) return undefined
+      const response = await props.session.server.client.message.list({
+        sessionID: id,
+        type: "system",
+        limit: 200,
+        order: "asc",
+      })
+      return response.data.findLast((message) => message.type === "system")?.text
+    },
+  )
+
   const messages = createMemo(
     () => {
       const id = props.session.id
@@ -408,12 +357,6 @@ export default function SessionContextTab(props: { session: MountedSession }) {
     emptyMessages,
     { equals: same },
   )
-
-  // The raw transcript lists every loaded message, one accordion item each. A collapsed `<details>` still renders its
-  // subtree, so each cached session view kept a full copy of it while the reader never saw it.
-  const [rawOpen, setRawOpen] = createSignal(false)
-  const rawPage = 50
-  const rawShown = createSignal(rawPage)
 
   const formatter = createMemo(() => createSessionContextFormatter(i18n.locale()))
   const cny = createMemo(() => createCNY(i18n.locale()))
@@ -735,7 +678,10 @@ export default function SessionContextTab(props: { session: MountedSession }) {
   })
 
   const systemPrompt = createMemo(() => {
-    const system = messages().findLast((message) => message.type === "system")?.text
+    const system =
+      systemText.state === "ready" || systemText.state === "refreshing"
+        ? systemText.latest
+        : messages().findLast((message) => message.type === "system")?.text
 
     if (!system) return
     const trimmed = system.trim()
@@ -1454,7 +1400,7 @@ export default function SessionContextTab(props: { session: MountedSession }) {
         </section>
 
         {/* Diagnostics */}
-        <details class={`${card} overflow-hidden`} onToggle={(event) => setRawOpen(event.currentTarget.open)}>
+        <details class={`${card} overflow-hidden`}>
           <summary class="flex cursor-pointer list-none items-center gap-2 px-3 py-2.5 text-[12px] text-v2-text-text-muted">
             <Icon name="chevron-right" size="small" class="shrink-0 text-v2-text-text-faint" />
             <span>{ctx.t("diag.title")}</span>
@@ -1482,35 +1428,6 @@ export default function SessionContextTab(props: { session: MountedSession }) {
                   <Markdown text={prompt()} class="text-[11.5px]" />
                 </div>
               )}
-            </Show>
-
-            <div class="flex items-center gap-2 pt-1 text-[12px] text-v2-text-text-muted">
-              <span>{ctx.t("diag.rawMessages")}</span>
-              <span class="text-[11.5px] text-v2-text-text-faint">
-                {ctx.t("diag.loaded", { loaded: counts().loaded })}
-              </span>
-              <span class="ms-auto">
-                <CopyButton text={() => JSON.stringify(messages(), null, 2)} />
-              </span>
-            </div>
-            <Show when={rawOpen()}>
-              <Accordion multiple class="max-h-[320px] overflow-y-auto rounded-md border border-v2-border-border-muted">
-                <For each={messages().slice(0, rawShown[0]())}>
-                  {(message) => (
-                    <RawMessage message={message} onRendered={restoreScroll} time={formatter().time} />
-                  )}
-                </For>
-                <Show when={messages().length > rawShown[0]()}>
-                  <button
-                    type="button"
-                    class="flex w-full items-center justify-center gap-1.5 border-t border-v2-border-border-muted px-2.5 py-2 text-[12px] text-v2-text-text-accent hover:bg-v2-overlay-simple-overlay-hover"
-                    onClick={() => rawShown[1](rawShown[0]() + rawPage)}
-                  >
-                    {ctx.t("common.loadMore")}
-                    <span class="text-v2-text-text-faint">{messages().length - rawShown[0]()}</span>
-                  </button>
-                </Show>
-              </Accordion>
             </Show>
 
             <div class="flex items-center gap-2 pt-1 text-[12px] text-v2-text-text-muted">

@@ -81,17 +81,13 @@ export default {
   "session.done": "完成",
 
   "diag.title": "诊断信息",
-  "diag.subtitle": "系统提示词 · 原始消息 · 导出",
+  "diag.subtitle": "系统提示词 · 导出",
   "diag.permission": "需诊断权限",
   "diag.systemPrompt": "系统提示词",
   "diag.sensitive": "含内部策略",
   "diag.chars": "{{count}} 字符",
-  "diag.rawMessages": "原始消息",
-  "diag.loaded": "已加载 {{loaded}} 条",
-  "diag.loadEarlier": "加载更早",
   "diag.export": "导出会话",
   "diag.redacted": "默认脱敏：密钥、令牌、内网地址",
-  "diag.view": "查看",
 
   "usage.tokens": "词元数",
   "usage.usage": "使用率",

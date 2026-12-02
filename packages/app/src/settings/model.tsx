@@ -340,7 +340,7 @@ export const defaultSettings: Settings = {
     newQuestionUI: false,
     mobileTitlebarPosition: "top",
     followUpBehavior: "queue",
-    transcriptView: isDesktopRuntime() ? "standard" : "detailed",
+    transcriptView: "standard",
     collapseTiming: "completion",
     foldedReplies: "final",
   },
@@ -363,11 +363,6 @@ export const defaultSettings: Settings = {
 
 function withFallback<T>(read: () => T | undefined, fallback: T) {
   return createMemo(() => read() ?? fallback)
-}
-
-/** The desktop renderer exposes `window.electron`; the web build never does. */
-function isDesktopRuntime() {
-  return typeof window !== "undefined" && "electron" in window
 }
 
 export const { use: useSettings, provider: SettingsProvider } = createSimpleContext({

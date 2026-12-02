@@ -103,7 +103,7 @@ describe("settings schema", () => {
         newQuestionUI: false,
         mobileTitlebarPosition: "top",
         followUpBehavior: "queue",
-        transcriptView: "detailed",
+        transcriptView: "standard",
         collapseTiming: "completion",
         foldedReplies: "final",
       },

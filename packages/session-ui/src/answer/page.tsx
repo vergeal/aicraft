@@ -209,13 +209,6 @@ const TOOL_ACTIONS = {
   call: "ui.answer.tool.call",
 } as const
 
-/** Which disclosure the work-details mode gives process groups. Only the verbose mode lays them flat. */
-function stepGrouping(view: TranscriptView): "collapsed" | "none" {
-  if (view === "verbose") return "none"
-
-  return "collapsed"
-}
-
 function foldState(status: TimelineTurn["status"]): "working" | "worked" | "stopped" | "failed" {
   if (status === "stopped") return "stopped"
 
@@ -591,14 +584,15 @@ export function AnswerPage(props: AnswerPageProps) {
     if (!entry || entry.kind !== "fold" || !key) return false
     const value = snapshot().turns.get(entry.turn)
 
-    if (!value || value.status !== "closed" || view() === "verbose") return false
+    if (!value || value.status !== "closed") return false
     const explicit = folded[key]
 
     if (explicit !== undefined) return explicit
 
     if ((props.collapseTiming ?? "completion") === "next-input" && entry.turn === lastTurn()) return false
 
-    return true
+    // Detailed opens a finished turn's work by default; the other modes fold it until the reader asks.
+    return view() !== "detailed"
   }
 
   // This page never holds a scroll position. `AnswerTimeline` owns that: its follow state decides when the newest
@@ -1096,17 +1090,12 @@ function FoldRow(props: {
   toggleGroup: (key: string, next: boolean) => void
   onToggle: () => void
 }) {
-  const grouping = () => stepGrouping(props.view)
-  const expandable = () => props.turn.status === "closed" && grouping() !== "none"
+  const expandable = () => props.turn.status === "closed"
   const open = () => (expandable() ? props.open : true)
 
   // A stretch a steered prompt interrupted already did its work; what the run is doing now lives in the stretch below
   // the bubble, so only that one speaks for the turn.
   const state = (): "working" | "worked" | "stopped" | "failed" => (props.closing ? foldState(props.turn.status) : "worked")
-
-  // Only the verbose mode lays the process rows flat. Every other mode keeps each step's own
-  // disclosure, so a step opens itself while it runs and closes when it settles.
-  const flat = () => grouping() === "none"
 
   const elapsedMs = () =>
     props.closing && props.turn.status === "open" ? runningElapsed(props.turn, props.now) : props.turn.elapsedMs
@@ -1136,7 +1125,7 @@ function FoldRow(props: {
         />
       </Show>
       <Show when={open()}>
-        <div class={flat() ? "flex flex-col gap-1 pt-2" : "flex flex-col gap-3 pt-2"}>
+        <div class="flex flex-col gap-3 pt-2">
           <For each={childKeys()}>
             {(key) => {
               const child = createMemo(() => childIndex().get(key))
@@ -1149,7 +1138,14 @@ function FoldRow(props: {
 
                       return (
                         <Show when={node()}>
-                          {(nodeValue) => <NodeRow node={nodeValue()} view={props.view} live={props.turn.status === "open"} />}
+                          {(nodeValue) => (
+                            <NodeRow
+                              node={nodeValue()}
+                              view={props.view}
+                              live={props.turn.status === "open"}
+                              defaultOpen={props.view === "verbose" && props.turn.status === "open"}
+                            />
+                          )}
                         </Show>
                       )
                     }
@@ -1174,7 +1170,6 @@ function FoldRow(props: {
                                 group={groupValue()}
                                 snapshot={props.snapshot}
                                 view={props.view}
-                                flat={flat()}
                                 open={props.groupOpen(key)}
                                 onToggle={(next) => props.toggleGroup(key, next)}
                               />
@@ -1186,6 +1181,7 @@ function FoldRow(props: {
                                 snapshot={props.snapshot}
                                 view={props.view}
                                 live={!groupValue().closed}
+                                defaultOpen={props.view === "verbose" && !groupValue().closed}
                               />
                             )}
                           </Show>
@@ -1270,7 +1266,6 @@ function GroupSeat(props: {
   group: TimelineGroup
   snapshot: Snapshot
   view: TranscriptView
-  flat: boolean
   open?: boolean
   onToggle: (next: boolean) => void
 }) {
@@ -1298,9 +1293,9 @@ function GroupSeat(props: {
     return declared && isIconName(declared) ? declared : ACTIVITY_ICONS[activity()]
   }
 
-  // Standard appends the live task detail to the category summary while the group is still running. An open body
-  // already shows that same line, so only the collapsed heading spells it out.
-  const detail = () => (props.view === "standard" && live() && !open() ? props.group.runningDetail : "")
+  // Compact keeps the heading bare. Every other mode spells out the live task while the group is collapsed; an open
+  // body already shows that same line.
+  const detail = () => (props.view !== "compact" && live() && !open() ? props.group.runningDetail : "")
 
   const title = () => {
     // A run of one tool phrases that tool itself; a mixed run still reads as a summary of categories.
@@ -1318,9 +1313,9 @@ function GroupSeat(props: {
   const [edges, setEdges] = createSignal({ up: false, down: false })
   const [overflowing, setOverflowing] = createSignal(false)
 
-  // Every open group's body is the scrollport, running or settled; verbose lays rows out flat, so it keeps the cap
-  // off. No size threshold: a short group simply does not overflow its cap, so it looks exactly as it did before.
-  const capped = () => !props.flat && open()
+  // Every open group's body is the scrollport, running or settled. No size threshold: a short group simply does not
+  // overflow its cap, so it looks exactly as it did before.
+  const capped = () => open()
 
   // Only a body that actually overflows becomes a keyboard-reachable region and reserves a scrollbar gutter.
   const panel = () => capped() && overflowing()
@@ -1424,7 +1419,6 @@ function GroupSeat(props: {
         data-process-activity={activity()}
         aria-expanded={open()}
         aria-controls={bodyID}
-        hidden={props.flat}
         class="group/heading flex min-w-0 w-full items-center gap-[6px] text-start text-[length:var(--content-font-size,14px)] leading-[24px] hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-v2-border-border-focus"
         style={{ color: "var(--answer-ink-tertiary)" }}
         onClick={(event) => {
@@ -1444,7 +1438,7 @@ function GroupSeat(props: {
           </Show>
         </span>
       </button>
-      <Show when={props.flat || open()}>
+      <Show when={open()}>
         <div
           id={bodyID}
           data-slot="answer-group-body"
@@ -1459,7 +1453,7 @@ function GroupSeat(props: {
           onScroll={onScroll}
           class="answer-group-body"
         >
-          <div class={props.flat ? "flex flex-col gap-1" : "answer-tree flex flex-col gap-1 pt-1"}>
+          <div class="answer-tree flex flex-col gap-1 pt-1">
             <For each={props.group.items.map((item) => item.key)}>
               {(key) => {
                 const item = createMemo(() => props.group.items.find((entry) => entry.key === key))
@@ -1467,7 +1461,13 @@ function GroupSeat(props: {
                 return (
                   <Show when={item()}>
                     {(value) => (
-                      <GroupItemRow item={value()} snapshot={props.snapshot} view={props.view} live={!props.group.closed} />
+                      <GroupItemRow
+                        item={value()}
+                        snapshot={props.snapshot}
+                        view={props.view}
+                        live={!props.group.closed}
+                        defaultOpen={props.view === "verbose" && live()}
+                      />
                     )}
                   </Show>
                 )
@@ -1481,13 +1481,25 @@ function GroupSeat(props: {
 }
 
 /** One entry of a group body: a plain row, or a folded run of identical consecutive steps. */
-function GroupItemRow(props: { item: GroupItem; snapshot: Snapshot; view: TranscriptView; live: boolean }) {
+function GroupItemRow(props: {
+  item: GroupItem
+  snapshot: Snapshot
+  view: TranscriptView
+  live: boolean
+  defaultOpen?: boolean
+}) {
   return props.item.kind === "row" ? (
     <Show when={props.snapshot.nodes.get(props.item.key)}>
-      {(node) => <NodeRow node={node()} view={props.view} live={props.live} />}
+      {(node) => <NodeRow node={node()} view={props.view} live={props.live} defaultOpen={props.defaultOpen} />}
     </Show>
   ) : (
-    <RepeatRow item={props.item} snapshot={props.snapshot} view={props.view} live={props.live} />
+    <RepeatRow
+      item={props.item}
+      snapshot={props.snapshot}
+      view={props.view}
+      live={props.live}
+      defaultOpen={props.defaultOpen}
+    />
   )
 }
 
@@ -1497,11 +1509,12 @@ function RepeatRow(props: {
   snapshot: Snapshot
   view: TranscriptView
   live: boolean
+  defaultOpen?: boolean
 }) {
   const i18n = useI18n()
   const rows = useContext(RowDisclosureContext)
   // The run's disclosure outlives a streamed projection for the same reason the rows' does.
-  const expanded = () => rows?.open(props.item.key) ?? false
+  const expanded = () => rows?.open(props.item.key) ?? props.defaultOpen ?? false
   const first = createMemo(() => props.snapshot.nodes.get(props.item.members[0]))
 
   const count = () => i18n.t("ui.answer.repeat.count", { count: String(props.item.members.length) })
@@ -1537,7 +1550,9 @@ function RepeatRow(props: {
         <For each={props.item.members}>
           {(key) => (
             <Show when={props.snapshot.nodes.get(key)}>
-              {(node) => <NodeRow node={node()} view={props.view} live={props.live} />}
+              {(node) => (
+                <NodeRow node={node()} view={props.view} live={props.live} defaultOpen={props.defaultOpen} />
+              )}
             </Show>
           )}
         </For>
@@ -1608,7 +1623,12 @@ function RunHeader(props: {
   )
 }
 
-function NodeRow(props: { node: TimelineNode; view: TranscriptView; live: boolean }): JSX.Element | null {
+function NodeRow(props: {
+  node: TimelineNode
+  view: TranscriptView
+  live: boolean
+  defaultOpen?: boolean
+}): JSX.Element | null {
   if (props.node.hidden) return null
 
   const rows = useContext(RowDisclosureContext)
@@ -1628,7 +1648,7 @@ function NodeRow(props: { node: TimelineNode; view: TranscriptView; live: boolea
         cacheKey={key}
         view={props.view}
         live={props.live}
-        rowOpen={rows?.open(key)}
+        rowOpen={rows?.open(key) ?? props.defaultOpen}
         onToggleRow={rows ? (next) => rows.toggle(key, next) : undefined}
       />
     </div>

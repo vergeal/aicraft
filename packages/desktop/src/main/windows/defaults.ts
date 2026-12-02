@@ -87,8 +87,10 @@ export function platformFrame(mode: "light" | "dark", factor: number) {
     // The replica shell is a square sheet on Windows, so Windows should not round the window underneath it.
     frame.roundedCorners = false
     // Windows stays opaque: its acrylic reads as a grey film over the desktop rather than glass, so the chrome paints
-    // its own solid tint and the window never samples the wallpaper.
-    frame.backgroundColor = mode === "dark" ? "#0c0c0e" : "#f5f6f8"
+    // its own solid tint and the window never samples the wallpaper. The fallback colour is neutral on purpose: the
+    // caption strip's tint is a neutral grey, and a slightly cool background showed through it as a blue cast on a
+    // window whose chrome is otherwise neutral.
+    frame.backgroundColor = mode === "dark" ? "#0c0c0e" : "#f5f5f5"
   }
 
   if (process.platform === "linux") {

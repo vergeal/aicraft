@@ -1463,8 +1463,8 @@ html[data-replica-window="translucent"] [data-slot="replica-titlebar"] {
    window buttons; the conversation's title and actions live in the workspace panel's head, and the panel begins under
    the strip with only its top-left corner rounded, the way the reference apps draw it. */
 html[data-os="windows"] [data-slot="replica-titlebar-main"] {
-  /* The window is opaque, so there is nothing behind the strip for a translucent tint to reveal: the 8% alpha only
-     let the desktop colour sit under a caption band that is native window chrome. Same colour, without the alpha. */
+  /* The window is opaque, so a translucent tint has nothing to reveal: the 8% alpha only let the window's own
+     background sit under a caption band that is native window chrome. Same colour, without the alpha. */
   background: rgb(from var(--color-sidebar) r g b / 1);
 }
 
@@ -1515,13 +1515,13 @@ html[data-os="windows"] [data-slot="workspace-sheet"] {
   overflow: hidden;
 }
 
-/* The route panels draw no surface of their own (see `PagePanel` and the three route frames), so the workspace's
-   fill, light and corner arrive intact. Windows only takes their card radius away: a panel flush on the window's
-   edges cannot also be a card. */
+/* The screens inside only lay their content out now: whatever they used to paint as their own card would cover the
+   workspace's fill and square off its corner. */
 html[data-os="windows"] [data-slot="workspace-sheet"] [data-slot="session-panel"],
 html[data-os="windows"] [data-slot="workspace-sheet"] [data-slot="page-panel"],
 html[data-os="windows"] [data-slot="workspace-sheet"] [data-component="new-session"],
 html[data-os="windows"] [data-slot="workspace-sheet"] [data-slot="home-panel"] {
+  background: transparent;
   border-radius: 0;
 }
 

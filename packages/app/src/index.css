@@ -75,9 +75,12 @@
 
   /* The restore gate: while an activation fetches and places its remembered row, the rows keep their layout for
      measurement but paint nothing, so no intermediate position of the activation is ever visible. When the gate
-     lifts, the final placement fades in; the reduced-motion override below stops the animation entirely. */
+     lifts, the final placement fades in; the reduced-motion override below stops the animation entirely.
+     The gate hides with opacity rather than `visibility`: an element hidden that way drops its painted text, so
+     lifting the gate repaints the whole subtree and a table's background lands a frame before its glyphs do — a
+     ring with no text in it. Opacity keeps the raster and shares the channel the reveal animates. */
   [data-slot="session-timeline-scroll"][data-restore-pending="true"] .scroll-view__viewport [data-answer-key] {
-    visibility: hidden;
+    opacity: 0;
   }
 
   @keyframes timeline-restore-reveal {

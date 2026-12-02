@@ -1143,7 +1143,7 @@ test("diagram preview controls zoom the rendered diagram and fit it back into it
   })
   await page.getByRole("link", { name: "Diagram", exact: true }).click()
   const panel = page.locator("#review-panel")
-  const diagram = panel.locator('[data-component="markdown-mermaid"] > svg')
+  const diagram = panel.locator('[data-component="markdown-mermaid"] [data-slot="markdown-diagram-viewport"] > svg')
   const controls = panel.getByRole("group", { name: "Preview controls", exact: true })
   const fit = controls.getByRole("button", { name: "Fit", exact: true })
   await expect(panel.getByText("Finish", { exact: true })).toBeVisible()

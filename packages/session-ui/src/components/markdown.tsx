@@ -47,6 +47,7 @@ import {
   type CodeDecorationEvent,
 } from "./markdown-code-machine"
 import { renderMermaidSvg } from "./markdown-mermaid"
+import { disposeDiagram, setDiagramSvg, syncDiagramLabels } from "./markdown-diagram"
 import { createMarkdownRenderer } from "./markdown-solid"
 import {
   useMarkdown,
@@ -244,6 +245,7 @@ function disposeRenderedMarkdown(root: Element) {
     renderedMarkdown.get(block)?.renderer.dispose()
     renderedMarkdown.delete(block)
     inlineCodeChecks.delete(block)
+    block.querySelectorAll('[data-component="markdown-mermaid"]').forEach(disposeDiagram)
   })
 }
 
@@ -385,9 +387,14 @@ function showCodeDecoration(
   if (view.svg !== undefined) wrapper.dataset.mermaidReady = "true"
   else delete wrapper.dataset.mermaidReady
   wrapper.toggleAttribute("data-code-content", view.content)
-  const existing = wrapper.querySelector(':scope > [data-component="markdown-mermaid"]')
+  const existing = wrapper.querySelector<HTMLElement>(':scope > [data-component="markdown-mermaid"]')
 
-  if (!view.diagram) return existing?.remove()
+  if (!view.diagram) {
+    if (existing) disposeDiagram(existing)
+
+    return existing?.remove()
+  }
+
   const diagram = existing ?? document.createElement("div")
 
   if (!existing) {
@@ -395,7 +402,7 @@ function showCodeDecoration(
     wrapper.appendChild(diagram)
   }
 
-  if (!existing || view.svg !== previous.svg) diagram.innerHTML = view.svg ?? ""
+  if (!existing || view.svg !== previous.svg) setDiagramSvg(diagram, view.svg ?? "")
 }
 
 function createCodeActions(blocks: MarkdownCodeBlocks, block: MarkdownCodeBlock) {
@@ -1019,6 +1026,11 @@ export function Markdown(
       copy: i18n.t("ui.message.copy"),
       copied: i18n.t("ui.message.copied"),
     }
+    syncDiagramLabels({
+      zoomIn: i18n.t("ui.message.diagram.zoomIn"),
+      zoomOut: i18n.t("ui.message.diagram.zoomOut"),
+      fit: i18n.t("ui.message.diagram.fit"),
+    })
     const streaming = local.streaming ?? false
     const ready = !!(result?.ready && result.text === local.text)
 

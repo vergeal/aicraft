@@ -379,7 +379,8 @@
     min-height: 96px;
     margin: 12px 0 24px;
     padding: 16px;
-    overflow: auto;
+    position: relative;
+    overflow: hidden;
     border: 0.5px solid var(--v2-border-border-base);
     border-radius: 6px;
     background: var(--v2-background-bg-layer-02);
@@ -387,11 +388,79 @@
     unicode-bidi: isolate;
   }
 
-  [data-component="markdown-mermaid"] > svg {
+  /* The viewport clips the diagram as it zooms; the SVG keeps its fitted layout size and is only transformed. */
+  [data-component="markdown-mermaid"] [data-slot="markdown-diagram-viewport"] {
+    overflow: hidden;
+  }
+
+  /* Only a zoomed diagram takes the gesture: at the fitted size a touch has to keep scrolling the transcript. */
+  [data-component="markdown-mermaid"][data-zoomed] [data-slot="markdown-diagram-viewport"] {
+    touch-action: none;
+    cursor: grab;
+  }
+
+  [data-component="markdown-mermaid"] [data-slot="markdown-diagram-viewport"] > svg {
     display: block;
     max-width: 100%;
     height: auto;
     margin: 0 auto;
+    transform-origin: center center;
+    user-select: none;
+    -webkit-user-drag: none;
+  }
+
+  [data-component="markdown-mermaid"][data-dragging] [data-slot="markdown-diagram-viewport"] {
+    cursor: grabbing;
+  }
+
+  /* The zoom strip sits over the diagram's empty corner. It stays visible so the gesture is discoverable, and only
+     raises its glass surface when pointed at, which keeps it from covering the drawing while it is read. */
+  [data-component="markdown-mermaid"] [data-slot="markdown-diagram-controls"] {
+    position: absolute;
+    top: 8px;
+    inset-inline-end: 8px;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px;
+    border-radius: var(--radius-md);
+    background: transparent;
+    box-shadow: none;
+    transition:
+      background-color 120ms ease-out,
+      box-shadow 120ms ease-out;
+  }
+
+  [data-component="markdown-mermaid"]:hover [data-slot="markdown-diagram-controls"],
+  [data-component="markdown-mermaid"]:focus-within [data-slot="markdown-diagram-controls"] {
+    background: var(--v2-material-surface-strong);
+    backdrop-filter: var(--v2-material-blur-thick);
+    box-shadow: var(--v2-elevation-floating);
+  }
+
+  [data-slot="markdown-diagram-zoom"] {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    height: 20px;
+    padding: 0 4px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--v2-text-text-base);
+    font-family: var(--font-family-sans);
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 16px;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+  }
+
+  [data-slot="markdown-diagram-zoom"]:hover {
+    background: var(--v2-overlay-simple-overlay-hover);
+    color: var(--v2-text-text-base);
   }
 
   [data-component="markdown-code"][data-mermaid-pending="true"] > pre,
@@ -488,11 +557,10 @@
     font-weight: 400;
     /* A 4px side pad keeps the tint off the glyphs. It is not paid back by a negative margin: paying
        it back pulled neighbouring text into the chip, which reads as letters touching.
-       The bottom pad is a font-metric correction, not rhythm: an inline box is as tall as the font's
-       ascent plus descent, while digits and capitals only reach the cap height and mostly do not
-       descend. At 15px that leaves 4.2px of tint above the glyphs and 2.4px below, so the label sits
-       low in its chip. Two more pixels below the baseline centre it again for the common case. */
-    padding: 0 4px 2px;
+       No block padding: the inline box is already the font's ascent plus descent, whose optical middle
+       is the cap height's middle, so capitals, digits and ascenders sit centered. Adding bottom padding
+       shifted that middle up and made ascenders such as `h` read high in the chip. */
+    padding: 0 4px;
     border-radius: var(--radius-md);
     background: var(--markdown-inline-code-background);
   }

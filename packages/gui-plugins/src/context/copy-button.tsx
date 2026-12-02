@@ -3,7 +3,6 @@ import { Icon } from "@aicraft/ui/icon"
 import { IconButton } from "@aicraft/ui/icon-button"
 import { Tooltip } from "@aicraft/ui/tooltip"
 import { usePlugin } from "@aicraft/aix/gui"
-import { writeClipboard } from "@aicraft/session-ui/markdown-clipboard"
 
 /**
  * Copies whatever the getter returns, and says so on the button for a moment instead of raising a toast:
@@ -27,7 +26,8 @@ export function CopyButton(props: { text: () => string | undefined }) {
         onClick={async () => {
           const text = props.text()
 
-          if (text === undefined || !(await writeClipboard(text))) return
+          if (text === undefined) return
+          if (!(await ctx.system.copy(text).then(() => true, () => false))) return
 
           setCopied(true)
           clearTimeout(timer)

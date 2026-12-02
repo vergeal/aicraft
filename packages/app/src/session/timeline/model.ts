@@ -1,7 +1,16 @@
-import { createMemo, createResource } from "solid-js"
+import { createMemo, createResource, type Accessor } from "solid-js"
+import type { SessionMessageInfo } from "@aicraft/client/promise"
 import { useData } from "@/runtime/server/current"
 import { getSessionMessageHandoff } from "@/session/handoff"
 import type { SessionModel } from "../model"
+
+const leadingTurnPageDelay = 200
+
+const leadingTurnPageLimit = 3
+
+// The store preserves the transcript array across prepends and tab switches, and replaces it on eviction.
+// Remember the original turn so interrupted enrichment can resume without chasing newly prepended turns.
+const enrichmentTurns = new WeakMap<SessionMessageInfo[], string>()
 
 export function createTimelineModel(input: { session: Pick<SessionModel, "identity" | "history" | "ownership"> }) {
   const data = useData()
@@ -10,7 +19,19 @@ export function createTimelineModel(input: { session: Pick<SessionModel, "identi
     () => input.session.identity.sessionID(),
     async (id) => {
       if (!id) return
+      const owner = input.session.ownership.capture()
       await Promise.all([data.session.message.sync(id), data.session.pending.sync(id)])
+      // Opening loads one page, so its leading turn can start mid-way: the reader then sees a settled turn header
+      // above a reply whose prompt was never loaded. Fill that turn in the background, after the tail is on screen.
+      void enrichLeadingTurn({
+        current: owner.current,
+        messages: () => data.session.message.list(id),
+        more: () => data.session.message.more(id),
+        loading: () => data.session.message.loading(id),
+        loadMore: () => data.session.message.loadMore(id),
+        pause: () => new Promise((resolve) => setTimeout(resolve, leadingTurnPageDelay)),
+        maxPages: leadingTurnPageLimit,
+      }).catch(() => undefined)
 
       return id
     },
@@ -21,9 +42,8 @@ export function createTimelineModel(input: { session: Pick<SessionModel, "identi
 
     if (!id || (!resource.loading && resource.latest === id)) return true
 
-    // Show the already loaded tail before the resource settles. Opening loads one page; older history arrives
-    // when the reader scrolls up, not eagerly. Undelivered inbox rows load with the inbox, not the transcript,
-    // so alone they are no tail; a first prompt shows through its handoff.
+    // Show the loaded tail while the leading turn fills in. Undelivered inbox rows load with the inbox, not the
+    // transcript, so alone they are no tail; a first prompt shows through its handoff.
     return (
       data.session.message.list(id).some((message) => !data.session.input.has(id, message.id)) ||
       !!getSessionMessageHandoff(input.session.identity.sessionKey())
@@ -47,4 +67,52 @@ export function createTimelineModel(input: { session: Pick<SessionModel, "identi
     resource,
     visibleUserMessages: input.session.history.visibleUserMessages,
   }
+}
+
+export async function enrichLeadingTurn(input: {
+  current: Accessor<boolean>
+  messages: Accessor<SessionMessageInfo[]>
+  more: Accessor<boolean>
+  loading: Accessor<boolean>
+  loadMore: () => Promise<void>
+  pause: () => Promise<void>
+  maxPages: number
+}) {
+  const messages = input.messages()
+
+  if (!input.current()) return
+  const assistant = enrichmentTurns.get(messages) ?? messages.find((message) => message.type === "assistant")?.id
+
+  if (!assistant) return
+  enrichmentTurns.set(messages, assistant)
+
+  const load = async (pages: number): Promise<void> => {
+    if (
+      !input.current() ||
+      pages >= input.maxPages ||
+      !leadingTurnNeedsParent(input.messages(), assistant) ||
+      !input.more()
+    )
+      return
+    await input.pause()
+
+    if (!input.current() || !leadingTurnNeedsParent(input.messages(), assistant) || !input.more()) return
+
+    if (input.loading()) return load(pages)
+    await input.loadMore()
+
+    return load(pages + 1)
+  }
+
+  return load(0)
+}
+
+function leadingTurnNeedsParent(messages: SessionMessageInfo[], id: string) {
+  // Older pages can start mid-turn too; only complete the turn that was visible on entry.
+  const assistant = messages.findIndex((message) => message.id === id)
+
+  if (assistant === -1) return false
+  const boundary = messages.findIndex((message) => message.type === "user" || message.type === "shell")
+
+  return boundary === -1 || assistant < boundary
 }

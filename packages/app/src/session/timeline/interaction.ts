@@ -188,11 +188,29 @@ export function createSessionTimelineInteraction(session: SessionModel) {
     cursor.dispatch(SCROLL_MOVED_EVENT)
   }
 
+  // A detached reader who keeps wheeling at the very top asks for the next older page. A scroll event cannot carry
+  // that: once `scrollTop` reaches 0 the element stops scrolling, so without this the transcript would stop paging
+  // at the first page and the top of the view would stay a turn header with its prompt still unloaded.
+  const onHistoryWheel = (event: WheelEvent) => {
+    if (!scroller || event.deltaY >= 0 || scroller.scrollTop > 0) return
+    const target = event.target instanceof Element ? event.target : undefined
+    const nested = target?.closest("[data-scrollable]")
+
+    if (nested && nested !== scroller) return
+    if (!canRequestScrollPage(untrack(historyState))) return
+    dispatchHistory(SCROLL_TOP_EVENT)
+  }
+
+  let wheelScroller: HTMLDivElement | undefined
+
   const setScrollRef = (element: HTMLDivElement | undefined) => {
+    wheelScroller?.removeEventListener("wheel", onHistoryWheel)
+    wheelScroller = element
     scroller = element
     setState("refs", "scroller", element)
 
     if (!element) return
+    element.addEventListener("wheel", onHistoryWheel, { passive: true })
     requestFill()
   }
 
@@ -361,6 +379,7 @@ export function createSessionTimelineInteraction(session: SessionModel) {
   )
   onCleanup(() => {
     dispatchHistory(DISPOSED_HISTORY_EVENT)
+    wheelScroller?.removeEventListener("wheel", onHistoryWheel)
 
     resumeFrame?.()
   })

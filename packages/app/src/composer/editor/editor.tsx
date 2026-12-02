@@ -912,9 +912,13 @@ function ComposerAttachments(props: {
 
   createResizeObserver(() => stripViewport, updateStrip)
   // A lone attachment reads as a preview; every extra one steps the frame down, so four still sit in a single row.
-  // Pictures, context files and uploads share this count, so a file chip is never smaller than the picture beside it.
+  // Pictures, context files, uploads and comments share this count, so a comment chip is never smaller than the picture beside it.
   const frame = createMemo(() => {
-    const count = props.attachments.length + (props.files?.length ?? 0) + (props.uploads?.length ?? 0)
+    const count =
+      props.attachments.length +
+      (props.files?.length ?? 0) +
+      (props.uploads?.length ?? 0) +
+      (props.comments?.length ?? 0)
 
     if (count <= 1) return "single"
     if (count === 2) return "pair"
@@ -980,25 +984,28 @@ function ComposerAttachments(props: {
                 }}
                 class="relative group shrink-0"
               >
-                <Tooltip
-                  value={comment.comment}
-                  placement="top"
-                  openDelay={800}
-                  disabled={comment.type === "quote" || (comment.type === "note" && !comment.comment.trim())}
-                  contentClass="max-w-[300px] break-words"
-                >
-                  <CommentCard
-                    comment={comment.comment ?? ""}
-                    target={commentCardTarget(comment)}
-                    title={quoteTitle(comment)}
-                    tooltip={quoteHint(comment) || (comment.type === "note" && !comment.comment.trim())}
-                    active={commentActive(comment)}
-                    onClick={() => {
-                      if (comment.type !== "quote") return props.onCommentClick?.(comment)
-                      props.onEditQuote?.(props.editingQuote === comment.key ? undefined : comment.key)
-                    }}
-                  />
-                </Tooltip>
+                <div data-slot="composer-attachment-frame" data-frame={frame()}>
+                  <Tooltip
+                    value={comment.comment}
+                    placement="top"
+                    openDelay={800}
+                    disabled={comment.type === "quote" || (comment.type === "note" && !comment.comment.trim())}
+                    contentClass="max-w-[300px] break-words"
+                  >
+                    <CommentCard
+                      wide
+                      comment={comment.comment ?? ""}
+                      target={commentCardTarget(comment)}
+                      title={quoteTitle(comment)}
+                      tooltip={quoteHint(comment) || (comment.type === "note" && !comment.comment.trim())}
+                      active={commentActive(comment)}
+                      onClick={() => {
+                        if (comment.type !== "quote") return props.onCommentClick?.(comment)
+                        props.onEditQuote?.(props.editingQuote === comment.key ? undefined : comment.key)
+                      }}
+                    />
+                  </Tooltip>
+                </div>
                 <button
                   type="button"
                   onClick={() => {

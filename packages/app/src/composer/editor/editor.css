@@ -149,8 +149,9 @@
 
 /* The tooltip adopts its child into a flex trigger, so the frame's size must pass through it; otherwise a picture
    keeps its natural height and the frame shows a gap instead of the picture filling it. The trigger clips too, so a
-   tall picture is cropped inside the frame instead of stretching the prompt. */
-[data-slot="composer-attachment-frame"] > [data-component="tooltip-v2-trigger"] {
+   tall picture is cropped inside the frame instead of stretching the prompt. A comment nests a second trigger, so the
+   rule reaches both. */
+[data-slot="composer-attachment-frame"] [data-component="tooltip-v2-trigger"] {
   display: block;
   box-sizing: border-box;
   width: 100%;
@@ -181,6 +182,33 @@
 
 [data-slot="composer-attachment-frame"] [data-slot="composer-attachment-outline"] {
   border-radius: var(--composer-attachment-radius);
+}
+
+/* A comment chip fills the same frame as a picture. Its title, the quote's source and the icon step with the frame,
+   so a quoted passage beside an image reads as the same object rather than a smaller one. */
+[data-slot="composer-attachment-frame"] [data-component="attachment-card"] {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  height: 100%;
+  justify-content: center;
+  gap: var(--composer-attachment-gap);
+  border-radius: var(--composer-attachment-radius);
+  transition: border-radius var(--composer-attachment-motion);
+}
+
+[data-slot="composer-attachment-frame"] [data-component="attachment-card"] [data-slot="attachment-card-title"],
+[data-slot="composer-attachment-frame"] [data-component="attachment-card"] [data-slot="attachment-card-subtitle"] {
+  font-size: var(--composer-attachment-label-size);
+  line-height: var(--composer-attachment-label-line);
+}
+
+[data-slot="composer-attachment-frame"] [data-component="attachment-card"] [data-slot="icon-svg"],
+[data-slot="composer-attachment-frame"] [data-component="attachment-card"] [data-component="file-icon"] {
+  width: var(--composer-attachment-icon);
+  height: var(--composer-attachment-icon);
+  flex: none;
 }
 
 /* A file, context pick or upload fills the same frame as a picture: the icon and the type share the box, and the

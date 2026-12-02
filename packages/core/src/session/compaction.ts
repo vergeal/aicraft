@@ -33,7 +33,7 @@ import type { SessionMessage } from "./message.js"
 import { SessionModelRequest } from "./model-request.js"
 import { SessionRunnerModel } from "./runner/model.js"
 import { SessionRunnerRetry } from "./runner/retry.js"
-import { REPLAY_REASONING, toLLMMessages } from "./runner/to-llm-message.js"
+import { toLLMMessages } from "./runner/to-llm-message.js"
 import { SessionRecentText } from "./recent-text.js"
 import { contentFilterError, toSessionError } from "./to-session-error.js"
 import { SessionUsage } from "./usage.js"
@@ -1089,9 +1089,8 @@ const flattenMessage = (message: Message, level: number) => {
       if (level >= USER_ONLY) return []
       if (part.type === "media") return [`[${part.media.mediaType} omitted]`]
       if (part.type === "reasoning") {
-        // Only reachable under the debug replay. With it off, thinking never leaves the durable message, so the
-        // transcript carries text and tool output exactly as the request does.
-        if (!REPLAY_REASONING || !part.text) return []
+        // Thinking travels in requests, so the transcript carries it the same way.
+        if (!part.text) return []
         if (level >= OUTPUTS_REMOVED) return [`[Assistant thinking omitted]`]
         return [`[Assistant thinking]: ${level >= OUTPUTS_CLIPPED ? clip(part.text) : part.text}`]
       }

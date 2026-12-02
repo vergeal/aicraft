@@ -37,6 +37,10 @@ export function tokenize(input: string): string[] {
 }
 
 const CJK_TOKEN = /^[\p{Script=Han}]+$/u
+/** A bare numeral is a list marker or a measurement, never an identity: every entry that numbers its
+ *  points carries "1", "2" and "3" as tokens, so treating one as a word would inject the corpus on a
+ *  typed digit. Only tokens holding a letter or underscore count. */
+const WORD_TOKEN = /[\p{L}_]/u
 
 /**
  * Evidence toward turn auto-injection, not a ranking score. CJK runs tokenize to
@@ -49,7 +53,7 @@ export function evidenceCount(queryTokens: ReadonlySet<string>, entryTokens: rea
   let evidence = 0
   for (const token of entryTokens) {
     if (!queryTokens.has(token)) continue
-    evidence += CJK_TOKEN.test(token) ? 1 : 2
+    evidence += CJK_TOKEN.test(token) ? 1 : WORD_TOKEN.test(token) ? 2 : 0
   }
   return evidence
 }

@@ -34,6 +34,20 @@ describe("tokenize", () => {
   })
 })
 
+describe("evidenceCount", () => {
+  test("a typed digit carries no evidence, even though numbered entries tokenize to it", () => {
+    expect(MemoryTokens.evidenceCount(new Set(["1"]), ["1", "2", "3"])).toBe(0)
+  })
+
+  test("a word token carries identity on its own", () => {
+    expect(MemoryTokens.evidenceCount(new Set(["pp"]), ["pp"])).toBe(2)
+  })
+
+  test("two shared bigrams reach the turn floor", () => {
+    expect(MemoryTokens.evidenceCount(new Set(["继续", "续做"]), ["继续", "续做"])).toBe(2)
+  })
+})
+
 describe("tokenOverlap", () => {
   test("query-normalized: half the query tokens present scores 0.5", () => {
     expect(MemoryTokens.tokenOverlap(new Set(["字体", "体栈"]), ["默认", "认字", "字体", "库大"]))

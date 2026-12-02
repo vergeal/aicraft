@@ -20,9 +20,9 @@
      vanished into it. A light alpha overlay steps up from whatever surface the draft really sits on, the same
      fill `bg-button-neutral` and the palette rows take in the dark scheme. */
   --composer-code-inline-surface: var(--v2-alpha-light-12);
-  /* The block is a surface of its own, not one more step of the card: it drops to black so the fenced draft reads
-     as the same inset layer a fenced block has in an answer, with the inline chip staying a shade above it. */
-  --composer-code-block-surface: rgb(0, 0, 0);
+  /* The block paints the same code surface a finished answer does, so a draft and its sent message read the
+     same. The card sits above it and the inline chip stays a shade brighter than either. */
+  --composer-code-block-surface: rgb(47, 47, 47);
 }
 
 [data-component="composer-editor"]:empty::before {

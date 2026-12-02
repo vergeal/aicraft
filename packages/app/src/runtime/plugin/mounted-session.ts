@@ -30,6 +30,7 @@ import { useServer } from "@/runtime/server/current"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
 import { isServerIncompatible } from "@/runtime/server/health-machine"
 import { sessionInWorkspace, sessionProject, type SessionModel } from "@/session/model"
+import { useSelectedSessionKey } from "@/session/route-view-cache"
 import { useFile } from "@/workspaces/files/model"
 import { useWorkspaceLocation } from "@/workspaces/location"
 import { pathKey } from "@/workspaces/path-key"
@@ -337,8 +338,13 @@ export function createMountedSession(session: SessionModel) {
   createRenderEffect(on(mounted, (view) => attachment.preload(view)))
   // Publish both after render, with the original session-mount timing. Renders receive their own screen directly;
   // only global observers need this attachment. One batch prevents exposing a view on another screen.
+  // Only the view the route actually shows may publish itself: cached trees of other sessions stay alive in detached
+  // roots, and whichever published last left `Sessions.current()` pointing at a session that is not routed.
+  const selected = useSelectedSessionKey()
   createEffect(() =>
     batch(() => {
+      if (selected() !== untrack(session.identity.sessionKey)) return
+
       onCleanup(attachment.screen(screen))
       onCleanup(attachment.mount(mounted))
     }),

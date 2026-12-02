@@ -45,7 +45,7 @@ import { SessionErrorFallback, SessionNotFoundPanel } from "./route-error"
 import { sessionRouteView } from "./resolution-machine"
 import { createSessionResolution } from "./session-resolution"
 import { useSessionKey } from "./session-layout"
-import { CachedSessionRouteView, setSelectedSessionKey } from "./route-view-cache"
+import { CachedSessionRouteView, setSelectedSessionKey, useSelectedSessionKey } from "./route-view-cache"
 import { SessionScreenView } from "./screen"
 import { PreparingComposer } from "./preparing-composer"
 
@@ -227,11 +227,15 @@ function ReadySessionRouteView(props: { directory: string; serverKey: ServerConn
   // Announce the activation from `onMount`, once the cached DOM sits in the document: landing that starts
   // before insertion reads zero scroll heights from the detached tree, which placed the view wrong and
   // jumped it after the move. Clearing on cleanup makes a return to the same session re-arm its restore.
+  const selected = useSelectedSessionKey()
   onMount(() => {
     const key = untrack(sessionKey)
 
     setSelectedSessionKey(key)
-    onCleanup(() => setSelectedSessionKey(undefined))
+    // A later route's mount may already have announced its own key; only clear the one this route announced.
+    onCleanup(() => {
+      if (untrack(selected) === key) setSelectedSessionKey(undefined)
+    })
   })
 
   return (

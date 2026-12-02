@@ -20,7 +20,7 @@ export default Plugin.define({
   stores: {
     diff: BuiltinStore.global(
       DiffState,
-      { diffStyle: "split" },
+      { diffStyle: "unified" },
       {
         key: "layout",
         pick: (value: { review?: { diffStyle?: unknown } } | null) => {

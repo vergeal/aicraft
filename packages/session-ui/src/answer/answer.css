@@ -619,6 +619,8 @@
 .answer-scope [data-slot="answer-change"] [data-component="file-icon"] {
   width: 16px;
   height: 16px;
+  /* The sprite's ink sits about a pixel high inside its box, so the drawn mark rides above the text's optical center. */
+  transform: translateY(0.5px);
 }
 
 .answer-scope [data-slot="answer-change-name"] {

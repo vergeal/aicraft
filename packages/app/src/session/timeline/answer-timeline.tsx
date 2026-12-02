@@ -926,7 +926,7 @@ export function AnswerTimeline(props: {
           onPositionChange={rememberPosition}
           setReveal={(next) => (pageReveal = next)}
           onOpenFile={(path) =>
-            links.open({ href: path, exact: true, background: true, session: attachment.current() })
+            links.open({ href: path, origin: "review", session: attachment.current() })
           }
         />
         <div data-timeline-row="bottom-spacer" class="w-full">

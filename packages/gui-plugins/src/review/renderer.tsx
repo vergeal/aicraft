@@ -326,11 +326,21 @@ const setup: Plugin.Setup<typeof Review> = (ctx) => {
 
       if (!session || (link.session && link.session.key !== session.key)) return
 
+      const model = modelFor(session)
+
+      // A turn's changed file may carry no pending change any more (it was committed), so the review has no diff to
+      // show. Open the file itself instead of the panel's first unrelated diff.
+      if (model?.ready() && !model.diffs().some((diff) => diff.file === link.href)) {
+        ctx.links.open({ href: link.href, exact: true, origin: "file", session })
+
+        return
+      }
+
       batch(() => {
         // Narrow screens keep their view, as they did before plugins.
         if (!layout.narrow() && session.project) layout.open(KEY, session)
 
-        modelFor(session)?.focusFile(link.href)
+        model?.focusFile(link.href)
       })
     },
   })

@@ -180,6 +180,7 @@ export function ReplicaTitleBar(props: { sidebarOpen: boolean; width: number; em
       <div
         data-slot="replica-titlebar-main"
         data-ui="titlebar-main"
+        class="relative"
         style={titlebarColors(pluginTitlebar())}
       >
         {/* Collapsed, the column's head is gone, so the workspace bar offers the way back in and the menu bar that
@@ -255,6 +256,17 @@ export function ReplicaTitleBar(props: { sidebarOpen: boolean; width: number; em
         <div class="ms-auto flex shrink-0 items-center gap-2">
           <ReplicaTitlebarActions placement="workspace" fps={!props.empty} />
         </div>
+
+        {/* Closes the workspace's head off against the page below. The navigation column and the side panel keep
+            their own continuous surfaces, so the rule stops at this segment's edges instead of running across the
+            window. A new chat keeps the bar as a transparent strip, so it draws no rule there. */}
+        <Show when={!props.empty}>
+          <div
+            aria-hidden="true"
+            data-slot="replica-titlebar-rule"
+            class="pointer-events-none absolute inset-x-0 bottom-0 h-[0.5px] bg-[var(--color-divider)]"
+          />
+        </Show>
       </div>
 
       {/* The side panel's own head. The session side region writes its width, and the panel itself rises over this

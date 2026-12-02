@@ -28,9 +28,9 @@
   box-shadow: inset 0 0 0 var(--settings-hairline) var(--v2-border-border-strong);
 }
 
-/* The chosen card carries a full-strength outline: white on the dark scheme, and the same weight of ink on the light one. */
+/* The chosen card carries a full-strength outline: light grey on the dark scheme, and the same weight of ink on the light one. */
 .settings-scheme-card[aria-checked="true"] {
-  box-shadow: inset 0 0 0 1px var(--v2-text-text-base);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--v2-text-text-base) 70%, var(--settings-card-bg));
 }
 
 .settings-scheme-card:focus-visible {

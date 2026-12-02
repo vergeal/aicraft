@@ -13,6 +13,9 @@ type Segment = {
   content?: { start: number; end: number }
 }
 
+/** A rendered code range that later edits must not re-parse. */
+type Guard = { start: number; end: number }
+
 type Caret = { start: number; end: number; direction: "forward" | "backward" }
 
 /** One source-level undo step: the draft and caret as they were before an edit. */
@@ -68,12 +71,28 @@ export function createCodeDecoration(editor: HTMLElement) {
     if (disposed) return
 
     const text = editor.textContent ?? ""
-    paint(text, collect(text))
+    paint(text, view(text))
   }
 
   // The text of the last rendered draft. Mutation records arrive after `decorating` is clear, so this is
   // what stops a render from scheduling the next one forever.
   let decoratedText: string | undefined
+
+  // The frozen ranges come from the decoration itself. The browser has already applied the edit to those
+  // nodes, so their spans say exactly where the rendered code is now; guessing the edit from a text diff
+  // broke as soon as it sat between two identical runs of backticks.
+  const frozenRanges = () =>
+    [...editor.querySelectorAll("[data-md-code-block], [data-md-code]")].flatMap((element): Guard[] => {
+      const start = elementStart(editor, element)
+      const end = elementEnd(editor, element)
+
+      return start !== undefined && end !== undefined ? [{ start, end }] : []
+    })
+
+  // The one reading of the draft every caller shares. Rendering, deleting and painting must all see the code
+  // that is already on screen as text, or an edit path reads a frozen line as syntax and acts on the wrong
+  // range: a backtick typed inside a block once made backspace delete the whole block.
+  const view = (text: string) => collect(maskGuards(text, frozenRanges()))
 
   const undecorate = (restoreCaret = true) => {
     const decorated = Array.from(
@@ -150,11 +169,31 @@ export function createCodeDecoration(editor: HTMLElement) {
   // Render from the end of the draft, so wrapping one fragment cannot move the offsets of the next one.
   const firstToLast = (a: Segment, b: Segment) => b.start - a.start
 
+  // Rendered code is locked. While the caret sits inside it, the block already styles whatever is typed, so
+  // re-rendering would only re-parse the characters just typed and let the block move under them.
+  const caretInsideCode = () => {
+    const selection = window.getSelection()
+    const node = selection?.anchorNode
+    if (!node || !editor.contains(node)) return false
+
+    const element = node instanceof Element ? node : node.parentElement
+
+    return Boolean(element?.closest("[data-md-code-block], [data-md-code]"))
+  }
+
   const decorate = () => {
     if (disposed || composing) return
 
     const text = editor.textContent ?? ""
-    const segments = collect(text)
+
+    if (caretInsideCode()) {
+      decoratedText = text
+      refreshPaint()
+
+      return
+    }
+    // Scan what is left to parse with the frozen ranges masked out, so code already rendered never re-matches.
+    const segments = view(text)
     const fences = segments.filter((segment) => segment.kind === "fence")
     const ticks = segments.filter((segment) => segment.kind === "tick")
     const blocks = segments.filter((segment) => segment.kind === "block")
@@ -309,10 +348,13 @@ export function createCodeDecoration(editor: HTMLElement) {
       const target = direction === "up" ? elementEnd(editor, candidate.block) : elementStart(editor, candidate.block)
       if (target === undefined) return false
 
-      const at = locate(textNodes(editor), target, target)
+      // Resolve the edge through the caret rule, not a raw offset: an empty block has no text of its own,
+      // and a bare offset on its boundary resolves into the hidden fence node, where the caret has no line
+      // box and nothing shows.
+      const at = caretPoint(textNodes(editor), target)
       if (!at) return false
 
-      selection.setBaseAndExtent(at.from.node, at.from.offset, at.from.node, at.from.offset)
+      selection.setBaseAndExtent(at.node, at.offset, at.node, at.offset)
 
       return true
     }
@@ -327,24 +369,33 @@ export function createCodeDecoration(editor: HTMLElement) {
       if (relative > 0 && body.slice(0, relative).includes("\n")) return false
     } else if (relative < body.length && body.slice(relative).includes("\n")) return false
 
-    const fence = direction === "up" ? block.previousElementSibling : block.nextElementSibling
-    if (!fence) return false
-
     const source = editor.textContent ?? ""
-    const fenceStart = elementStart(editor, fence)
-    const fenceEnd = elementEnd(editor, fence)
-    if (fenceStart === undefined || fenceEnd === undefined) return false
+    // Measure from the fence's own outer edge, and fall back to the body when the decoration has no fence
+    // element: a missing fence must never leave the caret stuck at the block's edge.
+    const fence = direction === "up" ? block.previousElementSibling : block.nextElementSibling
+    const fenceEdge = fence
+      ? direction === "up"
+        ? elementStart(editor, fence)
+        : elementEnd(editor, fence)
+      : undefined
+    const edge = fenceEdge ?? (direction === "up" ? start : (elementEnd(editor, block) ?? start + body.length))
+    const outside = direction === "up" ? source.slice(0, edge) : source.slice(edge)
 
-    const outside = direction === "up" ? source.slice(0, fenceStart) : source.slice(fenceEnd)
     // Chromium folds a lone trailing newline into the line above, so a block at the end of the draft needs
     // two to keep a caret line of its own.
     // A zero-width space gives the empty line a caret box; a plain newline has none and folds into the fence.
     const line = document.createTextNode(direction === "up" ? "\n" : "\n\u200B")
 
-    // An existing line above or below, even an empty one, is somewhere to land. Only a block already at the
-    // very start or end of the draft needs a new line.
-    if (outside.length === 0) {
-      fence.parentElement?.insertBefore(line, direction === "up" ? fence : fence.nextSibling)
+    // Nothing but whitespace outside the block: there is no line to land on, so give the caret one of its
+    // own. Appending it to the editor keeps the caret reachable even when the block is the last thing in the
+    // draft, which a fence that is not the block's last sibling used to block.
+    if (!outside.trim()) {
+      // Insert against the block, never at the end of the draft: a block in the middle must leave the caret
+      // right below itself, or the caret jumps to the last line of the whole draft.
+      const anchor = fence ?? block
+      if (direction === "up") anchor.parentElement?.insertBefore(line, anchor)
+      else anchor.parentElement?.insertBefore(line, anchor.nextSibling)
+
       const at = document.createRange()
       // Down lands on the first blank line: the second newline only keeps Chromium from folding the first
       // into the fence line.
@@ -353,13 +404,16 @@ export function createCodeDecoration(editor: HTMLElement) {
       selection.removeAllRanges()
       selection.addRange(at)
       editor.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertLineBreak" }))
+      // Rebuild in the same task: leaving it to the idle render first lays the raw newline out and then
+      // shrinks it back, which reads as the field jumping in height.
+      decorate()
 
       return true
     }
 
     // Land inside the neighbouring line's own text node. A bare offset on a line boundary is resolved by
     // the browser to the fence side, which is how typing ended up back inside the block.
-    const neighbour = direction === "up" ? previousText(fence) : nextText(fence)
+    const neighbour = direction === "up" ? previousText(block) : nextText(block)
     if (!neighbour) return false
 
     const at = document.createRange()
@@ -539,7 +593,7 @@ export function createCodeDecoration(editor: HTMLElement) {
         const source = editor.textContent ?? ""
 
         if (source.includes("```")) {
-          const removed = emptyFenceRange(collect(source))
+          const removed = emptyFenceRange(view(source))
 
           if (removed) {
             const caretRange = document.createRange()
@@ -567,6 +621,23 @@ export function createCodeDecoration(editor: HTMLElement) {
               editor.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "deleteContentBackward" }))
             }
           }
+        }
+      }
+    }
+
+    // Deleting across a block's edge would remove the hidden fence line and release the block's own text.
+    // Stop at the edge: a block is edited inside, and its fence is only removed by deleting the block itself.
+    if ((event.key === "Backspace" || event.key === "Delete") && !event.metaKey && !event.ctrlKey && !event.altKey) {
+      const selection = window.getSelection()
+
+      if (selection?.rangeCount && selection.isCollapsed && selection.anchorNode) {
+        const source = editor.textContent ?? ""
+        const caret = offsetOf(editor, selection.anchorNode, selection.anchorOffset)
+        const block = view(source).find((segment) => segment.kind === "block")
+
+        if (caret !== undefined && block && block.start !== block.end) {
+          if (event.key === "Backspace" && caret === block.start) event.preventDefault()
+          if (event.key === "Delete" && caret === block.end) event.preventDefault()
         }
       }
     }
@@ -753,6 +824,25 @@ export function createCodeDecoration(editor: HTMLElement) {
   }
 }
 
+/** Blanks the ticks inside frozen ranges so a later scan cannot pair them with the user's next edit. Offsets stay. */
+function maskGuards(text: string, guards: Guard[]) {
+  if (guards.length === 0) return text
+
+  let masked = ""
+  let offset = 0
+
+  for (const guard of [...guards].sort((a, b) => a.start - b.start)) {
+    const start = Math.max(guard.start, offset)
+    const end = Math.min(guard.end, text.length)
+    if (end <= start) continue
+
+    masked += text.slice(offset, start) + text.slice(start, end).replaceAll("`", "\u0000")
+    offset = end
+  }
+
+  return masked + text.slice(offset)
+}
+
 /**
  * Code ranges in the draft: hidden fence lines, fenced block bodies, hidden inline ticks and inline code.
  * Only a single-backtick span and a triple-backtick fence count. Every other markdown character stays text.
@@ -787,7 +877,7 @@ function collect(text: string): Segment[] {
       continue
     }
 
-    const close = /^[ \t]*(`{3,})[ \t]*$/.exec(line)
+    const close = /^[ \t]*(`{3,})[ \t\u200B]*$/.exec(line)
     if (close && close[1]!.length >= fence) {
       // The line break in front of the closing fence belongs to the marker, so the body stops before it.
       const boundary = Math.max(bodyStart!, start - 1)
@@ -1023,13 +1113,13 @@ function elementStart(editor: HTMLElement, element: Element): number | undefined
   if (inside.length > 0) return inside[0]!.start
 
   // An empty element (an empty fenced block) has no text of its own: its position is where the text before
-  // it ends.
+  // it ends. Accumulate past every node that precedes it, and stop at the first node that follows it.
   const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT)
   let offset = 0
 
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     if (element.contains(node)) return offset
-    if (element.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_PRECEDING) return offset
+    if (element.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING) return offset
     offset += (node as Text).data.length
   }
 

@@ -15,7 +15,8 @@ export function nextFence(open: Fence | undefined, line: string) {
   const fence = { marker: run[0] as Fence["marker"], length: run.length }
 
   if (!open) return { open: fence, marker: true }
-  if (fence.marker === open.marker && fence.length >= open.length && match[2]!.trim() === "")
+  // A zero-width space is the composer's caret placeholder, not content on the line.
+  if (fence.marker === open.marker && fence.length >= open.length && match[2]!.replaceAll("\u200B", "").trim() === "")
     return { open: undefined, marker: true }
 
   return { open, marker: true }

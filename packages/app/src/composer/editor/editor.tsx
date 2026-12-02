@@ -840,15 +840,23 @@ function completeCodeFence(editor: HTMLDivElement) {
 
   if (!selection.anchorNode || !editor.contains(selection.anchorNode)) return
 
+  // Inside a rendered block the line is already code. The source may read like a fence, but the block the
+  // user sees is the truth here, so completing it would inject a second fence inside that block.
+  const anchor = selection.anchorNode
+  const insideBlock = (anchor instanceof Element ? anchor : anchor.parentElement)?.closest("[data-md-code-block]")
+  if (insideBlock) return
+
   const text = editor.textContent ?? ""
   const cursor = composerCursor(editor)
   const lineStart = text.lastIndexOf("\n", cursor - 1) + 1
-  const line = /^[ \t]*(`{3,}|~{3,})[ \t]*$/.exec(text.slice(lineStart, cursor))
+  const line = /^[ \t]*(`{3,}|~{3,})[ \t\u200B]*$/.exec(text.slice(lineStart, cursor))
 
   // A language tag or trailing text means the user is opening the block themselves.
   if (!line) return
 
-  if (text.slice(cursor).split("\n")[0].trim() !== "") return
+  // A zero-width space is the caret placeholder a line gets when the caret left a block onto it. It is not
+  // content, so it must not read as text after the fence and block the completion.
+  if (text.slice(cursor).split("\n")[0].replaceAll("\u200B", "").trim() !== "") return
 
   // Inside an open fence this line closes it, so the block already exists.
   if (openFence(text.slice(0, lineStart))) return

@@ -49,7 +49,18 @@ export function applyPath(
 
   // Back and forward moved the index before navigating. Accept where the router landed: the target itself, or a
   // redirect that rewrote the address (a replace, never a new entry).
-  if (state.action) return sameLocation(active, current) ? { ...state, action: undefined } : replaceAt(state, current)
+  if (state.action) {
+    if (sameLocation(active, current)) return { ...state, action: undefined }
+
+    // The router reports the address it is leaving before its transition lands. That address is the entry the move
+    // is walking away from; rewriting it here would overwrite the forward entry with the current page and the forward
+    // control would never come back.
+    const leaving = state.stack[state.action === "back" ? state.index + 1 : state.index - 1]
+
+    if (leaving && sameLocation(leaving, current)) return state
+
+    return replaceAt(state, current)
+  }
 
   if (sameLocation(active, current)) return state
 

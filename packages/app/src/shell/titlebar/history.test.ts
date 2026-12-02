@@ -87,6 +87,24 @@ describe("titlebar history", () => {
     expect(returned.stack[returned.index]).toEqual(initial.stack[initial.index])
   })
 
+  test("keeps the forward entry when the router reports the address it is leaving first", () => {
+    const initial = ["/", "/inbox", "/scheduled"].reduce((current, url) => visit(current, { url }), history())
+    const moving = backPath(initial)!
+
+    // The store moves the index and the router's transition lands a tick later. That first report is the address
+    // being left; rewriting it here is what left the forward control disabled forever.
+    const leaving = applyPath(moving.state, initial.stack[initial.index]!)
+    expect(leaving.index).toBe(1)
+    expect(leaving.action).toBe("back")
+
+    const landed = applyPath(leaving, moving.to)
+    expect(landed.stack.map((entry) => entry.url)).toEqual(["/", "/inbox", "/scheduled"])
+    expect(landed.index).toBe(1)
+    expect(landed.action).toBeUndefined()
+
+    expect(forwardPath(landed)?.to.url).toBe("/scheduled")
+  })
+
   test("records a consecutive duplicate once", () => {
     const state = visit(visit(visit(history(), { url: "/inbox" }), { url: "/inbox" }), { url: "/inbox" })
 

@@ -501,9 +501,7 @@ export default function ContextAssembly(props: { session: MountedSession }) {
   })
   createResizeObserver(
     () => map,
-    () => {
-      if (map) setMapWidth(map.clientWidth)
-    },
+    ({ width }) => setMapWidth(width),
   )
 
   /**

@@ -44,9 +44,7 @@ export function CompactionChart(props: {
 
   createResizeObserver(
     () => plot,
-    () => {
-      if (plot) width[1](plot.clientWidth)
-    },
+    ({ width: measured }) => width[1](measured),
   )
 
   // The same model resolution as the occupancy bar: the catalog entry of the last reported model.

@@ -227,9 +227,7 @@ function Sparkline(props: { rates: readonly number[]; baseline: number | undefin
 
   createResizeObserver(
     () => plot,
-    () => {
-      if (plot) width[1](plot.clientWidth)
-    },
+    ({ width: measured }) => width[1](measured),
   )
 
   const geometry = createMemo(() => {
@@ -441,9 +439,7 @@ export default function SessionContextTab(props: { session: MountedSession }) {
 
   createResizeObserver(
     () => callTable,
-    () => {
-      if (callTable) callWidth[1](callTable.clientWidth)
-    },
+    ({ width }) => callWidth[1](width),
   )
 
   const callLayout = createMemo(() => callColumnsAt(callWidth[0]()))

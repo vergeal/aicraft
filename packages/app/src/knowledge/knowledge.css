@@ -483,3 +483,74 @@
 .module-card-body .knowledge-file-preview {
   margin: 0;
 }
+
+/* ---------- 框架：侧栏 + 内容列 ---------- */
+
+.kbw .kb-body {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 auto;
+}
+
+.kbw .kb-side {
+  display: flex;
+  width: 232px;
+  flex: none;
+  flex-direction: column;
+  gap: 2px;
+  overflow-y: auto;
+  padding: 16px 10px 12px;
+  border-right: 0.5px solid var(--v2-border-border-muted);
+  background: var(--v2-background-bg-raised, var(--v2-background-bg-base));
+}
+
+.kbw .kb-side-label {
+  margin: 16px 8px 4px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--v2-text-text-faint);
+}
+
+.kbw .kb-side-item {
+  display: flex;
+  height: 34px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+  border-radius: var(--radius-md, 8px);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.kbw .kb-side-item:hover {
+  background: var(--v2-background-bg-hover, color-mix(in srgb, var(--v2-text-text-base) 5%, transparent));
+}
+
+.kbw .kb-side-item[aria-current="page"] {
+  background: var(--v2-state-bg-info, color-mix(in srgb, var(--v2-icon-icon-accent) 12%, transparent));
+}
+
+.kbw .kb-side-item .ico {
+  flex: none;
+  color: var(--v2-icon-icon-muted);
+}
+
+.kbw .kb-side-item[aria-current="page"] .ico {
+  color: var(--v2-icon-icon-accent);
+}
+
+.kbw .kb-side-item span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.kbw .kb-side-item .n {
+  flex: none;
+  font-size: 12px;
+  color: var(--v2-text-text-faint);
+  font-variant-numeric: tabular-nums;
+}

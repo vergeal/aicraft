@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { buildServerArgs, createServerEmbedder, QUERY_PREFIX, RECIPE, resolveEmbedding } from "@aicraft/bge"
+import { buildServerArgs, createServerEmbedder, DIMENSIONS, QUERY_PREFIX, RECIPE, resolveEmbedding } from "@aicraft/bge"
 
 /**
  * Protocol tests for the llama-server embedding adapter with an injected fetch: batching, the
@@ -11,7 +11,7 @@ const ok = (vectors: number[][]) => async () => ({
   text: async () => "",
   json: async () => ({ data: vectors.map((embedding) => ({ embedding })) }),
 })
-const dim = (seed: number) => Array.from({ length: 512 }, (_, i) => (seed * 512 + i) / 1_000_000)
+const dim = (seed: number) => Array.from({ length: DIMENSIONS }, (_, i) => (seed * DIMENSIONS + i) / 1_000_000)
 const options = { baseUrl: "http://127.0.0.1:18080" }
 
 test("embedAll batches inputs and keeps vector order", async () => {
@@ -28,7 +28,7 @@ test("embedAll batches inputs and keeps vector order", async () => {
   const texts = Array.from({ length: 20 }, (_, index) => `条目 ${index}`)
   const result = await embedder.embedAll(texts)
   expect(embedder.version).toBe(RECIPE)
-  expect(embedder.dimensions).toBe(512)
+  expect(embedder.dimensions).toBe(DIMENSIONS)
   expect(result.length).toBe(20)
   expect(calls.length).toBe(2)
   expect(calls[0]!.url).toBe("http://127.0.0.1:18080/v1/embeddings")
@@ -58,7 +58,7 @@ test("count, shape and status failures reject — the caller degrades the vector
   await expect(short.embedAll(["一", "二"])).rejects.toThrow("1 vectors for 2 texts")
 
   const wrongDims = createServerEmbedder(options, ok([[1, 2, 3]]))
-  await expect(wrongDims.embed("x")).rejects.toThrow("is not 512 numbers")
+  await expect(wrongDims.embed("x")).rejects.toThrow(`is not ${DIMENSIONS} numbers`)
 
   const broken = createServerEmbedder(options, async () => ({
     status: 503,

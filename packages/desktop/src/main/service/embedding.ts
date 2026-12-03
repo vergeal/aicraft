@@ -1,7 +1,7 @@
 import path from "node:path"
 
 /**
- * The installer bundles the memory vector runtime (llama-server and the bge-small-zh-v1.5 GGUF) under
+ * The installer bundles the memory vector runtime (llama-server and the bge-base-zh-v1.5 GGUF) under
  * `resources/embedding`, committed at `packages/desktop/resources/embedding` and copied per target by
  * `electron-builder.config.ts`: a shared model at the top plus one native directory per build target.
  * Pointing the two documented environment variables at it is all the sidecar needs: core's MemoryService
@@ -29,7 +29,7 @@ export function serverFileName(platform: string) {
 
 const EMBEDDING_DIR = "embedding"
 
-const MODEL_FILE = "bge-small-zh-v1.5-q8_0.gguf"
+export const MODEL_FILE = "bge-base-zh-v1.5-q8_0.gguf"
 
 export function bundledEmbeddingEnv(input: {
   platform: NodeJS.Platform

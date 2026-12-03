@@ -10,8 +10,7 @@ import { EMBEDDING_TARGETS, type EmbeddingTarget, serverFileName } from "../src/
  * Maintenance tool for the committed `resources/embedding` directory: downloads the pinned llama.cpp
  * server file set per build target (the smallest set that boots and answers `/v1/embeddings`, verified
  * against b12728 for win-cpu-x64, macOS arm64 with Metal, macOS x64 and Ubuntu x64) plus the
- * bge-small-zh-v1.5 Q8_0 GGUF that `spike/real-vector.ts` calibrated (threshold 0.4, recall 1.0 on the
- * golden set), then rewrites the layout: shared model, license and version marker at the top, one
+ * bge-base-zh-v1.5 Q8_0 GGUF that `spike/real-vector.ts` calibrates against, then rewrites the layout: shared model, license and version marker at the top, one
  * native directory per target. Run it only when the model or the llama build changes; packaging never
  * downloads anything — the directory ships in the repo.
  *
@@ -22,11 +21,11 @@ import { EMBEDDING_TARGETS, type EmbeddingTarget, serverFileName } from "../src/
  * symlinks stay out of git on purpose (a Windows checkout would drop them): `compatLinks` is the rule
  * `electron-builder.config.ts` uses to recreate them at afterPack time.
  */
-export const EMBEDDING_VERSION = "llama-b12728-bge-small-zh-v1.5-q8_0"
+export const EMBEDDING_VERSION = "llama-b12728-bge-base-zh-v1.5-q8_0"
 
 const RELEASE = "b12728"
 
-export const MODEL_FILE = "bge-small-zh-v1.5-q8_0.gguf"
+export const MODEL_FILE = "bge-base-zh-v1.5-q8_0.gguf"
 
 export const VERSION_FILE = "embedding.version"
 
@@ -41,10 +40,10 @@ const LLAMA_LICENSE_COMMIT = "ea7229481"
 
 const MODEL = {
   urls: [
-    `https://huggingface.co/CompendiumLabs/bge-small-zh-v1.5-gguf/resolve/main/${MODEL_FILE}`,
-    `https://hf-mirror.com/CompendiumLabs/bge-small-zh-v1.5-gguf/resolve/main/${MODEL_FILE}`,
+    `https://hf-mirror.com/CompendiumLabs/bge-base-zh-v1.5-gguf/resolve/main/${MODEL_FILE}`,
+    `https://huggingface.co/CompendiumLabs/bge-base-zh-v1.5-gguf/resolve/main/${MODEL_FILE}`,
   ],
-  sha256: "5a88d266870fbd27c6f329df60de80e2d4cf3bbd5e6f080bd5c1b2e5abb12039",
+  sha256: "893a0f07100c135b35196fc95058f5933c3435905b167ac29c58d77d7cef4be7",
 }
 
 const LICENSE = {

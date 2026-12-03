@@ -12,6 +12,9 @@ import { BrowserTunnel } from "./tunnel.js"
 type Attachment = {
   connectionID: string
   state: Browser.State
+  // The first state after attach is the pane's restored inventory, not something the user just did.
+  // Opening the panel must not enable the tools; only a page used afterwards does.
+  inventorySeen: boolean
   closed: Deferred.Deferred<"closed" | "replaced">
   pending: Map<string, { command: Browser.Command; result: Deferred.Deferred<Browser.Result, Tool.Error> }>
   tunnels: BrowserTunnel.Tunnels
@@ -23,12 +26,12 @@ export const make = Effect.fn("BrowserConnection.make")(function* (
   ctx: Pick<Context, "agent" | "rpc" | "session" | "location" | "event">,
 ) {
   const browsers = new Map<Session.ID, Attachment>()
-  // The browser tools and their skill, which an attachment allows together.
+  // The browser tools and their skill, which a real page action allows together.
   const access = [
     { action: "browser", resource: "*" },
     { action: "skill", resource: BrowserSkill.id },
   ] as const
-  // Appended after config, so every agent hides the browser until an attachment allows it.
+  // Appended after config, so every agent hides the browser until the user actually uses a page.
   yield* ctx.agent.transform((editor) =>
     editor
       .list()
@@ -40,28 +43,27 @@ export const make = Effect.fn("BrowserConnection.make")(function* (
   // taking the new one, would rewrite it twice per handover. One grant holds for the rest of the session;
   // a call arriving without a live attachment fails on its own.
   const grant = (sessionID: Session.ID) =>
-    Effect.acquireRelease(
-      ctx.session.get({ sessionID }).pipe(
-        Effect.flatMap((session) => {
-          const current = session.permissions ?? []
-          const missing = access.filter(
-            (rule) =>
-              !current.some(
-                (existing) =>
-                  existing.action === rule.action &&
-                  existing.resource === rule.resource &&
-                  existing.effect === "allow",
-              ),
-          )
-          if (missing.length === 0) return Effect.void
-          return ctx.session.update({
+    ctx.session.get({ sessionID }).pipe(
+      Effect.flatMap((session) => {
+        const current = session.permissions ?? []
+        const missing = access.filter(
+          (rule) =>
+            !current.some(
+              (existing) =>
+                existing.action === rule.action &&
+                existing.resource === rule.resource &&
+                existing.effect === "allow",
+            ),
+        )
+        if (missing.length === 0) return Effect.void
+        return ctx.session
+          .update({
             sessionID,
             permissions: [...current, ...missing.map((rule) => ({ ...rule, effect: "allow" as const }))],
           })
-        }),
-        Effect.orDie,
-      ),
-      () => Effect.void,
+          .pipe(Effect.asVoid)
+      }),
+      Effect.orDie,
     )
   let active = true
   const close = (sessionID: Session.ID, reason: "closed" | "replaced" = "closed") =>
@@ -101,6 +103,7 @@ export const make = Effect.fn("BrowserConnection.make")(function* (
               const browser: Attachment = {
                 connectionID: input.connectionID,
                 state: { tabs: [], focusedTabID: null },
+                inventorySeen: false,
                 closed: yield* Deferred.make<"closed" | "replaced">(),
                 pending: new Map(),
                 tunnels: BrowserTunnel.make(),
@@ -110,7 +113,6 @@ export const make = Effect.fn("BrowserConnection.make")(function* (
             }),
             (browser) => (browsers.get(input.sessionID) === browser ? close(input.sessionID) : Effect.void),
           )
-          yield* grant(input.sessionID)
           yield* rpc.events
             .emit("control", { type: "attached", connectionID: input.connectionID, version: 4 })
             .pipe(Effect.orDie)
@@ -121,7 +123,14 @@ export const make = Effect.fn("BrowserConnection.make")(function* (
           const browser = browsers.get(input.sessionID)
           if (!browser || browser.connectionID !== input.connectionID)
             return yield* Effect.fail(call.error("unavailable", "Browser is unavailable.", {}))
+          // The first state is the inventory a panel restores while the user only opens it; enabling the
+          // tools then would rewrite the catalog and the prompt prefix for nothing. Only a page that
+          // appears after that inventory is a real use.
+          const restored = !browser.inventorySeen
+          browser.inventorySeen = true
           browser.state = input.state
+          if (!restored && input.state.tabs.some((tab) => tab.url !== "" && tab.url !== "about:blank"))
+            yield* grant(input.sessionID)
         }),
       command: (input, call) =>
         Effect.gen(function* () {

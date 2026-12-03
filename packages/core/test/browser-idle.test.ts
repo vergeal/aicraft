@@ -107,7 +107,7 @@ it.live(
 )
 
 it.live(
-  "a session is granted the browser once: detaching keeps the grant and reattaching adds nothing",
+  "opening the panel grants nothing: only a page the user actually uses enables the browser",
   () =>
     Effect.gen(function* () {
       const dir = yield* tmpdirScoped()
@@ -120,6 +120,16 @@ it.live(
       const rpc = Context.get(context, Rpc.Service).client(Browser.Definition)
       const attachment = { sessionID: session.id, connectionID: crypto.randomUUID() }
       const state = { ...attachment, state: { tabs: [], focusedTabID: null } }
+      const tab = {
+        id: Browser.TabID.make(`tab_${crypto.randomUUID()}`),
+        url: "https://example.com",
+        title: "Example",
+        loading: false,
+        canGoBack: false,
+        canGoForward: false,
+        generation: 1,
+      }
+      const page = { ...attachment, state: { tabs: [tab], focusedTabID: tab.id } }
       const attach = () => rpc.attach({ ...attachment, version: 4 }).pipe(Effect.forkScoped)
       const ready = () =>
         rpc.state(state).pipe(
@@ -139,12 +149,17 @@ it.live(
           ),
         )
 
+      // Opening the panel restores an empty inventory; it must not rewrite permissions, because the
+      // catalog and its notice are derived from them.
       const first = yield* attach()
       yield* ready()
+      expect(yield* granted()).toBe(0)
+
+      // A real page appearing afterwards is the user using the browser.
+      yield* rpc.state(page)
       expect(yield* granted()).toBe(2)
 
-      // Detaching must not withdraw the grant: the tool catalog is derived from it, and a catalog that
-      // changes on every panel close re-injects itself on every turn.
+      // Detaching must not withdraw the grant.
       yield* Fiber.interrupt(first)
       expect(yield* granted()).toBe(2)
 

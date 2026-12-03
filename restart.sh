@@ -2,14 +2,21 @@
 # restart.sh — 杀死系统内所有 aicraft 进程（客户端 + 服务端 + 残留服务），然后重启桌面开发环境
 set -u
 
-# 匹配口径：命令行里含 "aicraft" 或 "AI Craft"（打包版路径是 "AI Craft.app"，大小写不敏感）
-# 排除：本脚本自身、grep
+# 匹配口径不变：命令行里含 "aicraft" 或 "AI Craft"（打包版路径是 "AI Craft.app"，大小写不敏感）就杀。
+# 只放过 shell 与终端本身：它们命令行里可能带着项目路径，但杀掉只会关掉你的命令行。
+# 排除：本脚本自身、grep、shell/终端。
 list_victims() {
-  ps ax -o pid=,command= \
+  local pid
+  for pid in $(ps ax -o pid=,command= \
     | grep -iE "aicraft|AI Craft" \
     | grep -v "grep" \
     | grep -v "restart\.sh" \
-    | awk '{print $1}'
+    | awk '{print $1}'); do
+    case "$(ps -o comm= -p "$pid" 2>/dev/null)" in
+      *zsh|*bash|*sh|*login|*Terminal|*iTerm|*Warp) continue ;;
+    esac
+    echo "$pid"
+  done
 }
 
 PIDS=$(list_victims)

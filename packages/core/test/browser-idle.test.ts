@@ -105,3 +105,53 @@ it.live(
     }),
   30_000,
 )
+
+it.live(
+  "a session is granted the browser once: detaching keeps the grant and reattaching adds nothing",
+  () =>
+    Effect.gen(function* () {
+      const dir = yield* tmpdirScoped()
+      const ref = Location.Ref.make({ directory: AbsolutePath.make(dir.path) })
+      const locations = yield* LocationServiceMap.Service
+      const context = yield* locations.contextEffect(ref).pipe(Effect.scoped)
+      yield* Plugin.awaitActivation.pipe(Effect.provideContext(context))
+      const sessions = yield* Session.Service
+      const session = yield* sessions.create({ location: ref })
+      const rpc = Context.get(context, Rpc.Service).client(Browser.Definition)
+      const attachment = { sessionID: session.id, connectionID: crypto.randomUUID() }
+      const state = { ...attachment, state: { tabs: [], focusedTabID: null } }
+      const attach = () => rpc.attach({ ...attachment, version: 4 }).pipe(Effect.forkScoped)
+      const ready = () =>
+        rpc.state(state).pipe(
+          Effect.retry({
+            while: (error) => "type" in error && error.type === "unavailable",
+            schedule: Schedule.spaced("10 millis"),
+          }),
+          Effect.timeout("5 seconds"),
+        )
+      const granted = () =>
+        sessions.get(session.id).pipe(
+          Effect.map(
+            (current) =>
+              (current.permissions ?? []).filter(
+                (rule) => rule.effect === "allow" && (rule.action === "browser" || rule.action === "skill"),
+              ).length,
+          ),
+        )
+
+      const first = yield* attach()
+      yield* ready()
+      expect(yield* granted()).toBe(2)
+
+      // Detaching must not withdraw the grant: the tool catalog is derived from it, and a catalog that
+      // changes on every panel close re-injects itself on every turn.
+      yield* Fiber.interrupt(first)
+      expect(yield* granted()).toBe(2)
+
+      const second = yield* attach()
+      yield* ready()
+      expect(yield* granted()).toBe(2)
+      yield* Fiber.interrupt(second)
+    }),
+  30_000,
+)

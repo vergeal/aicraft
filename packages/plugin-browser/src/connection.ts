@@ -34,36 +34,34 @@ export const make = Effect.fn("BrowserConnection.make")(function* (
       .list()
       .forEach((agent) => agent.permissions.push(...access.map((rule) => ({ ...rule, effect: "deny" as const })))),
   )
-  // Each attachment adds and removes its own allows, so a replaced attachment keeps the new one's.
+  // The grant belongs to the session, not to an attachment, and it is written once. The tool catalog is
+  // computed from the session's permissions, so withdrawing it on detach would rewrite that catalog and
+  // re-inject it every time the panel closes; a replaced attachment, which releases the old grant before
+  // taking the new one, would rewrite it twice per handover. One grant holds for the rest of the session;
+  // a call arriving without a live attachment fails on its own.
   const grant = (sessionID: Session.ID) =>
     Effect.acquireRelease(
       ctx.session.get({ sessionID }).pipe(
-        Effect.flatMap((session) =>
-          ctx.session.update({
+        Effect.flatMap((session) => {
+          const current = session.permissions ?? []
+          const missing = access.filter(
+            (rule) =>
+              !current.some(
+                (existing) =>
+                  existing.action === rule.action &&
+                  existing.resource === rule.resource &&
+                  existing.effect === "allow",
+              ),
+          )
+          if (missing.length === 0) return Effect.void
+          return ctx.session.update({
             sessionID,
-            permissions: [
-              ...(session.permissions ?? []),
-              ...access.map((rule) => ({ ...rule, effect: "allow" as const })),
-            ],
-          }),
-        ),
+            permissions: [...current, ...missing.map((rule) => ({ ...rule, effect: "allow" as const }))],
+          })
+        }),
         Effect.orDie,
       ),
-      () =>
-        ctx.session.get({ sessionID }).pipe(
-          Effect.flatMap((session) => {
-            const current = session.permissions ?? []
-            const permissions = access.reduce((rules, allow) => {
-              const index = rules.findIndex(
-                (rule) => rule.action === allow.action && rule.resource === allow.resource && rule.effect === "allow",
-              )
-              return index === -1 ? rules : rules.toSpliced(index, 1)
-            }, current)
-            if (permissions.length === current.length) return Effect.void
-            return ctx.session.update({ sessionID, permissions })
-          }),
-          Effect.ignore,
-        ),
+      () => Effect.void,
     )
   let active = true
   const close = (sessionID: Session.ID, reason: "closed" | "replaced" = "closed") =>

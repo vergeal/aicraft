@@ -1,13 +1,13 @@
 import { Button } from "@aicraft/ui/button"
-import { Checkbox } from "@aicraft/ui/checkbox"
-import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitleGroup } from "@aicraft/ui/dialog"
+import { ConfirmDialog } from "@aicraft/ui/confirm-dialog"
 import { useDialog } from "@aicraft/ui/context/dialog"
+import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogTitleGroup } from "@aicraft/ui/dialog"
 import { Icon } from "@aicraft/ui/icon"
+import { IconButton } from "@aicraft/ui/icon-button"
 import { Loader } from "@aicraft/ui/loader"
-import { MenuScroll } from "@aicraft/ui/menu-scroll"
-import { TextField } from "@aicraft/ui/text-field"
+import { TextInput } from "@aicraft/ui/text-input"
 import { Predicate } from "effect"
-import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js"
+import { createEffect, createSignal, Show, untrack } from "solid-js"
 import { createStore } from "solid-js/store"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useServerSDK } from "@/runtime/server/client"
@@ -17,60 +17,65 @@ import type { ExperimentalConfigUpdateInput } from "@aicraft/client/promise"
 import { ProviderAccountList } from "../account-list"
 import { useProviderAccountActions } from "../account-actions"
 import type { ProviderAccount } from "../accounts"
-import { baseURLError, detailsValid, idError, modelsError, providerConfig, type CustomProviderDraft } from "./draft"
+import {
+  baseURLError,
+  idError,
+  modelsError,
+  providerConfig,
+  suggestProviderID,
+  suggestProviderName,
+  type CustomProviderDraft,
+} from "./draft"
 import {
   busy,
   canSubmit,
   closed,
+  dirty,
   transition,
   type CustomProviderEffect,
   type CustomProviderEvent,
   type CustomProviderState,
 } from "./machine"
-
-// oxlint-disable anti-slop/no-unsafe-dictionary-type -- the config JSON owns these provider maps; the editor
-// forwards them untouched and reads only baseURL and the model ids.
-type CustomProviderInfo = {
-  id: string
-  name?: string
-  baseURL?: string
-  models: readonly string[]
-  info?: { settings?: Readonly<Record<string, unknown>>; models?: Readonly<Record<string, unknown>> }
-}
+import { ProviderModelPicker } from "./models"
+import type { CustomProvider } from "./record"
+import "./dialog.css"
 
 type ProviderPatch = NonNullable<NonNullable<ExperimentalConfigUpdateInput["providers"]>[string]>
 
+/** The stack id this sheet opens under, so a nested delete confirmation can close it by name while it exits. */
+export const CUSTOM_PROVIDER_DIALOG_ID = "custom-provider"
+
 /**
- * Creates or edits one custom OpenAI-compatible provider. The endpoint is written to the global configuration and the
- * key to the credential store, so the two never mix.
+ * Creating or editing one custom OpenAI-compatible provider. One sheet holds the whole form: the left column reads as
+ * a connection record (endpoint, key, identity, accounts), the right column is the model list the endpoint offers. The
+ * endpoint is written to the global configuration and the key to the credential store, so the two never mix.
  */
 export function DialogCustomProvider(props: {
   directory?: string
   /** Omitted for a new provider. */
-  provider?: CustomProviderInfo
+  provider?: CustomProvider
   /**
-   * The key an edited provider already stores. Discovery borrows it while the key field stays empty, the same way an
-   * unchanged field keeps the stored key on save. It is never written into the draft or shown in the field.
+   * The key an edited provider already stores. Reading the endpoint borrows it while the key field stays empty, the
+   * same way an unchanged field keeps the stored key on save. It is never written into the draft or shown in the field.
    */
   existingApiKey?: string
   /**
-   * True while the credential list that supplies `existingApiKey` is still loading. Discovery would otherwise go out
-   * without the stored key and come back as an invalid key, which is the wrong thing to tell the user.
+   * True while the credential list that supplies the stored key is still loading. A read would otherwise go out without
+   * it and come back as an invalid key, which is the wrong thing to tell the user.
    */
   existingKeyLoading?: boolean
   /** Every provider ID the configuration already declares. */
   taken: readonly string[]
-  /**
-   * The accounts this provider already stores. Accounts belong to the provider, not to the form: they are listed and
-   * changed here so the row's menu does not have to hold a second, denser account surface.
-   */
+  /** The accounts this provider already stores; the sheet lists and changes them in place. */
   accounts?: { integrationID: string; activeID?: string; items: readonly ProviderAccount[] }
   /** The stored secret per account, so each row can mask it and reveal it on request. */
   accountSecret?: (account: ProviderAccount) => string | undefined
   /** Adds an account with a name and a key without leaving the sheet. */
   onCreateAccount?: (input: { label: string; key: string }) => Promise<boolean>
-  /** A credential change makes the list that supplies `existingApiKey` stale, so the caller reloads it. */
+  /** A credential change makes the list that supplies the stored key stale, so the caller reloads it. */
   onAccountChanged?: () => void
+  /** Opens the delete confirmation above this sheet. */
+  onRequestDelete?: () => void
 }) {
   const language = useLanguage()
   const dialog = useDialog()
@@ -100,51 +105,16 @@ export function DialogCustomProvider(props: {
     ).state,
   )
 
-  const dispatch = (event: CustomProviderEvent) => {
-    const result = transition(untrack(state), event, context)
-    setState(result.state)
-    result.effects.forEach(run)
-  }
-
-  const draft = () => {
-    const current = state()
-
-    return current.type === "editing" || current.type === "saving" ? current.draft : undefined
-  }
-
-  const error = () => {
-    const current = state()
-
-    return current.type === "editing" ? current.error : undefined
-  }
-
-  // A save keeps what discovery already fetched: the model list stays on screen while the request runs instead of
-  // collapsing to the empty state and jumping the sheet's height.
-  const discovery = () => {
-    const current = state()
-
-    return current.type === "editing" || current.type === "saving" ? current.discovery : ({ type: "idle" } as const)
-  }
-
-  // The machine only records that discovery failed; the reason belongs to the request that produced it.
-  const [discoveryError, setDiscoveryError] = createStore<{ message?: string }>({})
-
-  // An edit borrows the stored key for discovery, so a fetch started before that key loads would go out anonymous and
-  // be reported as a bad key. A key the user already typed needs no wait.
-  const keyPending = () => mode === "edit" && props.existingKeyLoading === true && !draft()?.apiKey
-
   const run = (effect: CustomProviderEffect) => {
     if (effect.type === "discover.run") {
       const attempt = effect.attempt
-      setDiscoveryError("message", undefined)
+
       void server.api.experimental.provider
         .models({ baseURL: effect.baseURL, apiKey: effect.apiKey ?? props.existingApiKey })
         .then((models) => dispatch({ type: "discover.succeeded", attempt, models }))
-        .catch((cause: unknown) => {
-          const message = discoveryFailure(cause, language)
-          setDiscoveryError("message", message)
-          dispatch({ type: "discover.failed", attempt, message })
-        })
+        .catch((cause: unknown) =>
+          dispatch({ type: "discover.failed", attempt, message: discoveryFailure(cause, language) }),
+        )
 
       return
     }
@@ -152,6 +122,7 @@ export function DialogCustomProvider(props: {
     if (effect.type === "save.run") {
       const attempt = effect.attempt
       const saved = effect.draft
+
       void server.api.experimental.config
         .update({
           providers: {
@@ -167,13 +138,14 @@ export function DialogCustomProvider(props: {
         })
         .then(
           () => dispatch({ type: "submit.succeeded", attempt }),
-          (cause: unknown) => dispatch({ type: "submit.failed", attempt, message: formatServerError(cause, language.t) }),
+          (cause: unknown) =>
+            dispatch({ type: "submit.failed", attempt, message: formatServerError(cause, language.t) }),
         )
 
       return
     }
 
-    // This dialog cannot produce a delete effect; the delete confirmation owns that lifecycle.
+    // This sheet cannot produce a delete effect; the delete confirmation owns that lifecycle.
     if (effect.type === "delete.run") return
 
     const name = effect.providerName
@@ -199,10 +171,131 @@ export function DialogCustomProvider(props: {
         icon: "circle-check",
         title: language.t("settings.providers.custom.toast.deleted", { provider: name }),
       })
-    dialog.close()
+
+    dialog.close(CUSTOM_PROVIDER_DIALOG_ID)
   }
 
-  const set = (patch: Partial<CustomProviderDraft>) => dispatch({ type: "draft.changed", patch })
+  const dispatch = (event: CustomProviderEvent) => {
+    const result = transition(untrack(state), event, context)
+    setState(result.state)
+    result.effects.forEach(run)
+  }
+
+  const draft = () => {
+    const current = state()
+
+    return current.type === "editing" || current.type === "saving" ? current.draft : undefined
+  }
+
+  const error = () => {
+    const current = state()
+
+    return current.type === "editing" ? current.error : undefined
+  }
+
+  // A save keeps what the read already fetched: the model list stays on screen while the request runs instead of
+  // collapsing to the empty state and jumping the sheet's height.
+  const discovery = () => {
+    const current = state()
+
+    return current.type === "editing" || current.type === "saving" ? current.discovery : ({ type: "idle" } as const)
+  }
+
+  // An edit borrows the stored key for the read, so a request started before that key loads would go out anonymous and
+  // be reported as a bad key. A key the user already typed needs no wait.
+  const keyPending = () => mode === "edit" && props.existingKeyLoading === true && !draft()?.apiKey
+  const keyAvailable = () => !!draft()?.apiKey.trim() || !!props.existingApiKey
+
+  // A field only complains after the user leaves it: an empty form on open is not an error yet.
+  const [touched, setTouched] = createStore({ id: false, baseURL: false })
+
+  // The identity follows the endpoint until the user writes it: an id and a name are the two fields a pasted base URL
+  // can fill by itself, and leaving both automatic keeps the form to one decision per step.
+  const [auto, setAuto] = createStore({ id: mode === "create", name: mode === "create" })
+
+  const startDiscovery = () => dispatch({ type: "discover.start" })
+
+  // Leaving the address field reads whatever the endpoint offers, so the model column answers "does this work?"
+  // without a second action. An address that cannot parse yet, a read already running, or no key at all all skip it.
+  const probeOnLeave = () => {
+    setTouched("baseURL", true)
+
+    const current = state()
+
+    if (current.type !== "editing" || current.discovery.type !== "idle") return
+
+    if (baseURLError(current.draft)) return
+
+    if (keyPending() || !keyAvailable()) return
+    startDiscovery()
+  }
+
+  const changeBaseURL = (value: string) => {
+    const patch: Partial<CustomProviderDraft> = { baseURL: value }
+
+    if (mode === "create" && auto.id) {
+      const id = suggestProviderID(value)
+      patch.id = id
+
+      if (auto.name) patch.name = suggestProviderName(id)
+    }
+
+    dispatch({ type: "draft.changed", patch })
+  }
+
+  const changeID = (value: string) => {
+    setAuto("id", false)
+    const patch: Partial<CustomProviderDraft> = { id: value }
+
+    if (auto.name) patch.name = suggestProviderName(value)
+
+    dispatch({ type: "draft.changed", patch })
+  }
+
+  const changeName = (value: string) => {
+    setAuto("name", false)
+    dispatch({ type: "draft.changed", patch: { name: value } })
+  }
+
+  const toggleModel = (id: string, checked: boolean) => {
+    const value = draft()
+
+    if (!value) return
+    dispatch({
+      type: "draft.changed",
+      patch: { models: checked ? [...value.models, id] : value.models.filter((item) => item !== id) },
+    })
+  }
+
+  const addManual = (id: string) => {
+    const value = draft()
+
+    if (!value || value.models.includes(id)) return
+    dispatch({ type: "draft.changed", patch: { models: [...value.models, id] } })
+  }
+
+  const submit = () => dispatch({ type: "submit.requested" })
+
+  // Every exit from the sheet asks the same question: the footer's Cancel, the header's close, Escape, and — through
+  // `preventBackdropDismiss` — a click on the dim. A sheet that cannot be left with unsaved work is the one guard a
+  // dialog needs, since it owns no history to go back to.
+  const closeSheet = () => dialog.close(CUSTOM_PROVIDER_DIALOG_ID)
+
+  const requestClose = () => {
+    if (busy(state())) return
+
+    if (!dirty(state())) return closeSheet()
+
+    void dialog.push(() => (
+      <ConfirmDialog
+        title={language.t("settings.providers.custom.discard.title")}
+        description={language.t("settings.providers.custom.discard.description")}
+        confirmLabel={language.t("settings.providers.custom.discard.confirm")}
+        cancelLabel={language.t("settings.providers.custom.discard.cancel")}
+        onConfirm={closeSheet}
+      />
+    ))
+  }
 
   // Accounts save as they are changed: they are not part of the form, whose Cancel leaves them untouched.
   const accountActions = useProviderAccountActions(() => props.directory)
@@ -214,7 +307,7 @@ export function DialogCustomProvider(props: {
     if (!closeWhenEmpty()) return
 
     // Removing the last account deletes the provider, so the accounts prop can disappear instead of becoming empty.
-    if (!props.accounts || props.accounts.items.length === 0) dialog.close()
+    if (!props.accounts || props.accounts.items.length === 0) closeSheet()
   })
 
   const switchAccount = async (account: ProviderAccount) => {
@@ -240,375 +333,264 @@ export function DialogCustomProvider(props: {
     setAccountBusy(undefined)
   }
 
-  const [manual, setManual] = createSignal("")
-  // A field only complains after the user leaves it: an empty form on open is not an error yet.
-  const [touched, setTouched] = createStore({ id: false, baseURL: false })
-  const models = createMemo(() => draft()?.models ?? [])
+  // The validators return key names, so a field shows the message the specific failure asks for.
+  const fieldError = (key: Parameters<typeof language.t>[0] | undefined) => (key ? language.t(key) : undefined)
 
-  const discovered = createMemo(() => {
-    const result = discovery()
+  const title = () =>
+    mode === "edit"
+      ? language.t("settings.providers.custom.title.edit")
+      : language.t("settings.providers.custom.title.create")
 
-    return result.type === "ready" ? result.models : []
-  })
-
-  // The search only narrows what the endpoint returned; it never hides a selection the user already made.
-  const [query, setQuery] = createSignal("")
-
-  const visible = createMemo(() => {
-    const needle = query().trim().toLowerCase()
-
-    if (!needle) return discovered()
-
-    return discovered().filter(
-      (model) => model.id.toLowerCase().includes(needle) || model.name?.toLowerCase().includes(needle),
-    )
-  })
-
-  const toggleModel = (id: string, checked: boolean) => {
-    const value = draft()
-
-    if (!value) return
-    set({ models: checked ? [...value.models, id] : value.models.filter((item) => item !== id) })
-  }
-
-  // Select all speaks about the list the user can see, so a search narrows what one click selects and a manual model
-  // that the endpoint never returned is never removed by it. Kobalte keeps the third state on its own prop.
-  const pickedVisible = createMemo(() => visible().filter((model) => models().includes(model.id)).length)
-  const allSelected = () => visible().length > 0 && pickedVisible() === visible().length
-  const someSelected = () => pickedVisible() > 0 && pickedVisible() < visible().length
-
-  const setAllModels = (checked: boolean) => {
-    const value = draft()
-
-    if (!value) return
-    const ids = visible().map((model) => model.id)
-    set({
-      models: checked ? [...new Set([...value.models, ...ids])] : value.models.filter((id) => !ids.includes(id)),
-    })
-  }
-
-  const addManual = () => {
-    const id = manual().trim()
-    const value = draft()
-
-    if (!id || !value || value.models.includes(id)) return
-    set({ models: [...value.models, id] })
-    setManual("")
-  }
-
-  // The validators return key names, so the field shows the message the specific failure asks for.
-  const fieldError = (
-    key:
-      | "settings.providers.custom.id.required"
-      | "settings.providers.custom.id.invalid"
-      | "settings.providers.custom.id.taken"
-      | "settings.providers.custom.baseURL.invalid"
-      | undefined,
-  ) => (key ? language.t(key) : undefined)
+  const submitLabel = () =>
+    mode === "edit"
+      ? language.t("settings.providers.custom.save.config")
+      : language.t("settings.providers.custom.create")
 
   return (
     <Dialog
-      class="settings-provider-custom-dialog"
-      containerClass="settings-provider-custom-dialog"
+      class="settings-provider-dialog"
       variant="settings"
-      size="large"
+      size="x-large"
       fit
+      preventBackdropDismiss={busy(state()) || dirty(state())}
     >
-      <DialogHeader closeLabel={language.t("common.close")}>
-        <span class="settings-provider-custom-mark" aria-hidden="true">
-          <Show when={mode === "edit"} fallback={<Icon name="plus" size="small" />}>
-            {props.provider?.name?.trim().charAt(0).toUpperCase()}
-          </Show>
-        </span>
-        <div class="settings-provider-custom-heading">
-          <DialogTitleGroup
-            title={
-              mode === "edit"
-                ? language.t("settings.providers.custom.title.edit")
-                : language.t("settings.providers.custom.title.create")
-            }
-            description={language.t("settings.providers.custom.description")}
-          />
-        </div>
+      <DialogHeader hideClose>
+        <DialogTitleGroup title={title()} description={language.t("settings.providers.custom.description")} />
+        <IconButton
+          variant="ghost-muted"
+          size="small"
+          class="settings-provider-dialog-close"
+          icon={<Icon name="outline-xmark" size="small" />}
+          aria-label={language.t("common.close")}
+          disabled={busy(state())}
+          onClick={requestClose}
+        />
       </DialogHeader>
-      <DialogBody class="min-h-0 flex-1 overflow-y-auto" data-scrollable>
-        <Show when={draft()}>
-          {(value) => (
-            <>
-              <section class="settings-provider-custom-section">
-                <div class="settings-provider-custom-section-head">
-                  <h2 class="settings-provider-custom-section-title">
-                    {language.t("settings.providers.custom.section.details")}
-                  </h2>
-                </div>
-                <div
-                  class="settings-provider-custom-fields"
-                  onKeyDown={(event: KeyboardEvent) => {
-                    if (event.key !== "Enter" || event.isComposing) return
 
-                    // One screen has one action: Enter submits the form the footer's button submits.
-                    if (!canSubmit(state(), context)) return
-                    event.preventDefault()
-                    dispatch({ type: "submit.requested" })
-                  }}
-                >
-                  <div class="settings-provider-custom-grid">
-                    <TextField
-                      label={language.t("settings.providers.custom.name")}
-                      placeholder={language.t("settings.providers.custom.name.placeholder")}
-                      value={value().name}
-                      onInput={(event) => set({ name: event.currentTarget.value })}
-                    />
-                    <TextField
-                      id="settings-provider-custom-id"
-                      label={language.t("settings.providers.custom.id")}
-                      placeholder={language.t("settings.providers.custom.id.placeholder")}
-                      description={
-                        mode === "edit"
-                          ? language.t("settings.providers.custom.id.locked")
-                          : language.t("settings.providers.custom.id.hint")
-                      }
-                      error={touched.id ? fieldError(idError(value(), props.taken, mode)) : undefined}
-                      validationState={touched.id && idError(value(), props.taken, mode) ? "invalid" : undefined}
-                      value={value().id}
-                      readOnly={mode === "edit"}
-                      class="settings-provider-custom-mono"
-                      onInput={(event) => set({ id: event.currentTarget.value })}
-                      onBlur={() => setTouched("id", true)}
-                    />
-                  </div>
-                  <TextField
-                    id="settings-provider-custom-base-url"
-                    label={language.t("settings.providers.custom.baseURL")}
-                    placeholder={language.t("settings.providers.custom.baseURL.placeholder")}
-                    description={language.t("settings.providers.custom.baseURL.hint")}
-                    error={touched.baseURL ? fieldError(baseURLError(value())) : undefined}
-                    validationState={touched.baseURL && baseURLError(value()) ? "invalid" : undefined}
-                    value={value().baseURL}
-                    class="settings-provider-custom-mono"
-                    onInput={(event) => set({ baseURL: event.currentTarget.value })}
-                    onBlur={() => setTouched("baseURL", true)}
-                  />
-                  {/* A saved provider's key belongs to its accounts, which the section below edits directly. Keeping the
-                      field here as well would leave two places to change one credential, one of them behind a Cancel
-                      button that cannot undo it. */}
-                  <Show when={mode === "create"}>
-                    <TextField
-                      label={language.t("settings.providers.custom.apiKey")}
-                      type="password"
-                      placeholder={language.t("settings.providers.custom.apiKey.placeholder")}
-                      description={language.t("settings.providers.custom.apiKey.hint")}
-                      value={value().apiKey}
-                      onInput={(event) => set({ apiKey: event.currentTarget.value })}
-                    />
-                  </Show>
-                </div>
-              </section>
+      <DialogBody flush class="settings-provider-dialog-body" data-scrollable>
+        <div
+          class="settings-provider-dialog-wrap"
+          data-owns-escape
+          onKeyDown={(event: KeyboardEvent) => {
+            // The dialog layer leaves Escape to any element that claims it, so the sheet owns the key while focus is
+            // inside it. A nested confirmation is its own layer and never reaches here.
+            if (event.key === "Escape") {
+              if (dialog.active?.id !== CUSTOM_PROVIDER_DIALOG_ID) return
+              event.preventDefault()
+              requestClose()
 
-              <Show when={props.accounts && props.accounts.items.length > 0 ? props.accounts : undefined}>
-                {(accounts) => (
-                  <section class="settings-provider-custom-section">
-                    <div class="settings-provider-custom-section-head">
-                      <h2 class="settings-provider-custom-section-title">
-                        {language.t("settings.providers.account.group")}
-                      </h2>
-                      <span class="settings-provider-custom-section-note">
-                        {language.t("settings.providers.account.instant")}
-                      </span>
-                    </div>
-                    <ProviderAccountList
-                      accounts={accounts().items}
-                      activeID={accounts().activeID}
-                      size="compact"
-                      disabled={accountBusy() !== undefined}
-                      removeConfirm={(account, final) =>
-                        language.t(
-                          final
-                            ? "settings.providers.account.removeLast.confirm"
-                            : "settings.providers.account.remove.confirm",
-                          { account: account.label },
-                        )
-                      }
-                      onActivate={(account) => void switchAccount(account)}
-                      onRename={async (account, label) => {
-                        const renamed = await accountActions.rename(account, label)
+              return
+            }
 
-                        if (renamed) props.onAccountChanged?.()
+            if (event.key !== "Enter" || event.isComposing) return
 
-                        return renamed
-                      }}
-                      onRemove={(account) => void removeAccount(account)}
-                      secret={props.accountSecret}
-                      create={props.onCreateAccount}
-                    />
-                  </section>
-                )}
-              </Show>
+            // Enter belongs to the sheet's own fields only: a checkbox toggles itself, a button activates itself, and
+            // the model search and the add-model form own their own Enter.
+            const target = event.target
 
-              <section class="settings-provider-custom-section">
-                <div class="settings-provider-custom-section-head">
-                  <h2 class="settings-provider-custom-section-title">{language.t("settings.providers.custom.models")}</h2>
-                  <Show when={discovered().length > 0 || models().length > 0}>
-                    <span class="settings-provider-custom-section-count">
-                      {language.t("settings.providers.custom.models.summary", {
-                        selected: models().length,
-                        total: new Set([...discovered().map((model) => model.id), ...models()]).size,
-                      })}
-                    </span>
-                  </Show>
-                </div>
-                <div class="settings-provider-custom-models">
-                  <Show when={models().length > 0}>
-                    <div class="settings-provider-custom-selected">
-                      <For each={models()}>
-                        {(id) => (
-                          <span class="settings-provider-custom-chip">
-                            <span class="settings-provider-custom-model-id">{id}</span>
-                            <button
-                              type="button"
-                              aria-label={language.t("settings.providers.custom.models.remove")}
-                              onClick={() => toggleModel(id, false)}
-                            >
-                              <Icon name="outline-xmark" size="small" />
-                            </button>
-                          </span>
-                        )}
-                      </For>
-                    </div>
-                  </Show>
-                  <div class="settings-provider-custom-toolbar">
-                    <Show when={visible().length > 0}>
-                      <Checkbox
-                        appearance="compact"
-                        class="settings-provider-custom-select-all"
-                        checked={allSelected()}
-                        indeterminate={someSelected()}
-                        onChange={setAllModels}
-                      >
-                        {language.t("settings.providers.custom.models.selectAll")}
-                      </Checkbox>
-                    </Show>
-                    <div class="settings-provider-custom-search">
-                      <TextField
-                        hideLabel
-                        label={language.t("settings.providers.custom.models.search")}
-                        placeholder={language.t("settings.providers.custom.models.search")}
-                        value={query()}
-                        onInput={(event) => setQuery(event.currentTarget.value)}
-                      />
-                    </div>
-                    <Button
-                      size="small"
-                      variant="outline"
-                      class="settings-provider-custom-fetch"
-                      disabled={discovery().type === "loading" || keyPending()}
-                      onClick={() => dispatch({ type: "discover.start" })}
-                    >
-                      <Show when={discovery().type === "loading"} fallback={<Icon name="refresh" size="small" />}>
-                        <span class="settings-provider-custom-spinner" aria-hidden="true" />
-                      </Show>
-                      {discovery().type === "loading"
-                        ? language.t("settings.providers.custom.models.fetching")
-                        : discovered().length > 0
-                          ? language.t("settings.providers.custom.models.refetch")
-                          : language.t("settings.providers.custom.models.fetch")}
-                    </Button>
-                  </div>
-                  <Show when={keyPending()}>
-                    <p class="settings-provider-custom-empty">
-                      {language.t("settings.providers.custom.models.keyPending")}
-                    </p>
-                  </Show>
-                  <Show when={discovery().type === "failed"}>
-                    <p class="settings-provider-custom-alert" role="alert">
+            if (!(target instanceof HTMLInputElement)) return
+
+            if (!target.closest(".settings-provider-dialog-field")) return
+
+            if (!canSubmit(state(), context)) return
+
+            event.preventDefault()
+            submit()
+          }}
+        >
+          <Show when={draft()}>
+            {(value) => (
+              <>
+                <Show when={error()}>
+                  {(message) => (
+                    <div class="settings-provider-dialog-alert" role="alert">
                       <Icon name="circle-exclamation" size="small" />
-                      <span>
-                        {discoveryError.message ?? language.t("settings.providers.custom.models.fetchFailed")}
-                      </span>
-                    </p>
-                  </Show>
-                  <Show when={visible().length > 0}>
-                    <MenuScroll class="settings-provider-custom-model-list" viewportClass="max-h-[300px] p-1.5">
-                      <For each={visible()}>
-                        {(model) => (
-                          <Checkbox
-                            class="settings-provider-custom-model"
-                            checked={models().includes(model.id)}
-                            onChange={(checked) => toggleModel(model.id, checked)}
-                          >
-                            <span class="settings-provider-custom-model-id">{model.name ?? model.id}</span>
-                          </Checkbox>
-                        )}
-                      </For>
-                    </MenuScroll>
-                  </Show>
-                  <Show when={discovered().length > 0 && visible().length === 0}>
-                    <p class="settings-provider-custom-empty">
-                      {language.t("settings.providers.custom.models.noMatch")}
-                    </p>
-                  </Show>
-                  <div class="settings-provider-custom-manual">
-                    <TextField
-                      hideLabel
-                      label={language.t("settings.providers.custom.models.manual")}
-                      placeholder={language.t("settings.providers.custom.models.manual")}
-                      value={manual()}
-                      class="settings-provider-custom-mono"
-                      onInput={(event) => setManual(event.currentTarget.value)}
-                      onKeyDown={(event: KeyboardEvent) => {
-                        if (event.key !== "Enter" || event.isComposing) return
-                        event.preventDefault()
-                        addManual()
-                      }}
-                    />
-                    <Button
-                      size="small"
-                      variant="outline"
-                      class="settings-provider-custom-add"
-                      aria-label={language.t("settings.providers.custom.models.manual")}
-                      onClick={addManual}
-                    >
-                      {language.t("settings.providers.custom.models.manual.add")}
-                    </Button>
-                  </div>
-                </div>
-                <p class="settings-provider-custom-hint">
-                  {language.t(
-                    detailsValid(value(), props.taken, mode) && modelsError(value())
-                      ? "settings.providers.custom.models.required"
-                      : "settings.providers.custom.models.hint",
+                      <span>{message()}</span>
+                    </div>
                   )}
-                </p>
-              </section>
-            </>
-          )}
-        </Show>
+                </Show>
+
+                <div class="settings-provider-dialog-grid">
+                  <section class="settings-provider-dialog-pane settings-provider-dialog-pane--connection">
+                    <div class="settings-provider-dialog-group">
+                      <h3 class="settings-provider-dialog-group-title">
+                        {language.t("settings.providers.custom.section.endpoint")}
+                      </h3>
+                      <div class="settings-provider-dialog-fields">
+                        <DialogField
+                          id="settings-provider-dialog-base-url"
+                          label={language.t("settings.providers.custom.baseURL")}
+                          required
+                          mono
+                          hint={language.t("settings.providers.custom.baseURL.hint")}
+                          error={touched.baseURL ? fieldError(baseURLError(value())) : undefined}
+                          value={value().baseURL}
+                          placeholder={language.t("settings.providers.custom.baseURL.placeholder")}
+                          disabled={busy(state())}
+                          onInput={changeBaseURL}
+                          onBlur={probeOnLeave}
+                        />
+                        {/* A saved provider's key belongs to its accounts, which the group below edits directly. Keeping
+                            the field here as well would leave two places to change one credential. */}
+                        <Show when={mode === "create"}>
+                          <DialogField
+                            id="settings-provider-dialog-api-key"
+                            label={language.t("settings.providers.custom.apiKey")}
+                            password
+                            hint={language.t("settings.providers.custom.apiKey.hint")}
+                            value={value().apiKey}
+                            placeholder={language.t("settings.providers.custom.apiKey.placeholder")}
+                            disabled={busy(state())}
+                            onInput={(apiKey) => dispatch({ type: "draft.changed", patch: { apiKey } })}
+                          />
+                        </Show>
+                      </div>
+                    </div>
+
+                    <div class="settings-provider-dialog-group">
+                      <h3 class="settings-provider-dialog-group-title">
+                        {language.t("settings.providers.custom.section.identity")}
+                      </h3>
+                      <div class="settings-provider-dialog-fields">
+                        <DialogField
+                          id="settings-provider-dialog-name"
+                          label={language.t("settings.providers.custom.name")}
+                          value={value().name}
+                          placeholder={language.t("settings.providers.custom.name.placeholder")}
+                          disabled={busy(state())}
+                          onInput={changeName}
+                        />
+                        <DialogField
+                          id="settings-provider-dialog-id"
+                          label={language.t("settings.providers.custom.id")}
+                          required
+                          mono
+                          hint={
+                            mode === "edit"
+                              ? language.t("settings.providers.custom.id.locked")
+                              : language.t("settings.providers.custom.id.hint")
+                          }
+                          error={touched.id ? fieldError(idError(value(), props.taken, mode)) : undefined}
+                          value={value().id}
+                          placeholder={language.t("settings.providers.custom.id.placeholder")}
+                          readOnly={mode === "edit"}
+                          disabled={busy(state())}
+                          onInput={changeID}
+                          onBlur={() => setTouched("id", true)}
+                        />
+                      </div>
+                    </div>
+
+                    <Show when={props.accounts && props.accounts.items.length > 0 ? props.accounts : undefined}>
+                      {(accounts) => (
+                        <div class="settings-provider-dialog-group">
+                          <div class="settings-provider-dialog-group-head">
+                            <h3 class="settings-provider-dialog-group-title">
+                              {language.t("settings.providers.account.group")}
+                            </h3>
+                            <span class="settings-provider-dialog-group-aside">
+                              {language.t("settings.providers.account.instant")}
+                            </span>
+                          </div>
+                          <ProviderAccountList
+                            accounts={accounts().items}
+                            activeID={accounts().activeID}
+                            size="compact"
+                            disabled={accountBusy() !== undefined}
+                            removeConfirm={(account, final) =>
+                              language.t(
+                                final
+                                  ? "settings.providers.account.removeLast.confirm"
+                                  : "settings.providers.account.remove.confirm",
+                                { account: account.label },
+                              )
+                            }
+                            onActivate={(account) => void switchAccount(account)}
+                            onRename={async (account, label) => {
+                              const renamed = await accountActions.rename(account, label)
+
+                              if (renamed) props.onAccountChanged?.()
+
+                              return renamed
+                            }}
+                            onRemove={(account) => void removeAccount(account)}
+                            secret={props.accountSecret}
+                            create={props.onCreateAccount}
+                          />
+                        </div>
+                      )}
+                    </Show>
+                  </section>
+
+                  <section class="settings-provider-dialog-pane settings-provider-dialog-pane--models">
+                    <div class="settings-provider-dialog-group">
+                      <div class="settings-provider-dialog-group-head">
+                        <h3 class="settings-provider-dialog-group-title">
+                          {language.t("settings.providers.custom.models")}
+                        </h3>
+                        <Show when={value().models.length > 0}>
+                          <span class="settings-provider-dialog-group-aside settings-provider-dialog-count">
+                            {language.plural("settings.providers.custom.models.selected", value().models.length)}
+                          </span>
+                        </Show>
+                      </div>
+                      <ProviderModelPicker
+                        models={value().models}
+                        discovery={discovery()}
+                        keyPending={keyPending()}
+                        disabled={busy(state())}
+                        onToggle={toggleModel}
+                        onDiscover={startDiscovery}
+                        onAddManual={addManual}
+                      />
+                      <p class="settings-provider-dialog-hint">
+                        {language.t(
+                          modelsError(value()) ?? "settings.providers.custom.models.hint",
+                        )}
+                      </p>
+                    </div>
+                  </section>
+                </div>
+
+                <Show when={props.onRequestDelete}>
+                  {(requestDelete) => (
+                    <section class="settings-provider-dialog-danger">
+                      <div class="settings-provider-dialog-danger-copy">
+                        <h3 class="settings-provider-dialog-group-title">
+                          {language.t("settings.providers.custom.danger.title")}
+                        </h3>
+                        <p class="settings-provider-dialog-hint">
+                          {language.t("settings.providers.custom.danger.description")}
+                        </p>
+                      </div>
+                      <Button variant="danger" size="normal" disabled={busy(state())} onClick={() => requestDelete()()}>
+                        {language.t("settings.providers.custom.danger.delete")}
+                      </Button>
+                    </section>
+                  )}
+                </Show>
+              </>
+            )}
+          </Show>
+        </div>
       </DialogBody>
+
       <DialogFooter>
-        <Show when={error()}>
-          {(message) => (
-            <p role="alert" class="settings-provider-custom-error">
-              {message()}
-            </p>
-          )}
-        </Show>
-        {/* Cancel never waits on the request: the machine closes from any state, and a save that lands afterwards
-            refreshes the list through the server's `config.updated` event. */}
-        <Button size="normal" variant="outline" onClick={() => dialog.close()}>
+        {/* Cancel never waits on the request: a save that lands afterwards refreshes the list through the server's
+            config.updated event. */}
+        <Button variant="neutral" size="normal" disabled={busy(state())} onClick={requestClose}>
           {language.t("common.cancel")}
         </Button>
         <Button
-          size="normal"
           variant="submit"
+          size="normal"
           disabled={busy(state()) || !canSubmit(state(), context)}
-          onClick={() => dispatch({ type: "submit.requested" })}
+          onClick={submit}
         >
           <Show when={busy(state())}>
             <Loader class="size-4" />
           </Show>
-          {mode === "edit"
-            ? language.t("settings.providers.custom.save.config")
-            : language.t("settings.providers.custom.create")}
+          {submitLabel()}
         </Button>
       </DialogFooter>
     </Dialog>
@@ -616,9 +598,95 @@ export function DialogCustomProvider(props: {
 }
 
 /**
- * The server names which kind of discovery failure it hit, so the dialog can say the same thing in the user's
- * language instead of showing the English message the route carries for other clients. A cause without a known kind
- * keeps that message, then the dialog's own line.
+ * One labelled control: the label above, the field under it, then the hint or the error that replaces it. A label is
+ * never a placeholder, and an error always carries an icon so the field does not rely on colour alone.
+ */
+function DialogField(props: {
+  id: string
+  label: string
+  value: string
+  placeholder?: string
+  hint?: string
+  error?: string
+  required?: boolean
+  mono?: boolean
+  password?: boolean
+  readOnly?: boolean
+  disabled?: boolean
+  onInput: (value: string) => void
+  onBlur?: () => void
+}) {
+  const language = useLanguage()
+  const [revealed, setRevealed] = createSignal(false)
+  const description = () => props.id + "-description"
+  const type = () => (props.password && !revealed() ? "password" : "text")
+
+  return (
+    <div class="settings-provider-dialog-field">
+      <label for={props.id} class="settings-provider-dialog-label">
+        <span>{props.label}</span>
+        <Show when={props.required}>
+          <span class="settings-provider-dialog-required" aria-hidden="true">
+            *
+          </span>
+        </Show>
+      </label>
+      <TextInput
+        id={props.id}
+        type={type()}
+        appearance="large"
+        classList={{ "settings-provider-dialog-mono": !!props.mono }}
+        value={props.value}
+        placeholder={props.placeholder}
+        invalid={!!props.error}
+        readOnly={props.readOnly}
+        disabled={props.disabled}
+        spellcheck={false}
+        autocapitalize="off"
+        autocomplete="off"
+        aria-describedby={props.error || props.hint ? description() : undefined}
+        aria-required={props.required ? true : undefined}
+        onInput={(event) => props.onInput(event.currentTarget.value)}
+        onBlur={() => props.onBlur?.()}
+        trailing={
+          <Show when={props.password}>
+            <IconButton
+              variant="ghost-muted"
+              size="small"
+              icon={<Icon name={revealed() ? "outline-eye-slash" : "outline-eye"} />}
+              aria-label={language.t(
+                revealed() ? "settings.providers.custom.apiKey.hide" : "settings.providers.custom.apiKey.reveal",
+              )}
+              aria-pressed={revealed()}
+              disabled={props.disabled}
+              onClick={() => setRevealed((value) => !value)}
+            />
+          </Show>
+        }
+      />
+      <Show when={props.error}>
+        {(message) => (
+          <p class="settings-provider-dialog-error" id={description()} role="alert">
+            <Icon name="circle-exclamation" size="small" />
+            <span>{message()}</span>
+          </p>
+        )}
+      </Show>
+      <Show when={!props.error && props.hint}>
+        {(hint) => (
+          <p class="settings-provider-dialog-hint" id={description()}>
+            {hint()}
+          </p>
+        )}
+      </Show>
+    </div>
+  )
+}
+
+/**
+ * The server names which kind of read failure it hit, so the sheet can say the same thing in the user's language
+ * instead of showing the English message the route carries for other clients. A cause without a known kind keeps that
+ * message.
  */
 function discoveryFailure(cause: unknown, language: ReturnType<typeof useLanguage>) {
   if (Predicate.hasProperty(cause, "kind") && Predicate.isString(cause.kind)) {
@@ -636,7 +704,7 @@ function discoveryFailure(cause: unknown, language: ReturnType<typeof useLanguag
 }
 
 /**
- * Stores the key once the server has registered the provider's integration. `connect.key` dies when the integration
+ * Stores the key once the server has registered the provider's integration. Connecting a key dies when the integration
  * is unknown, and the integration only appears after the configuration reload lands, so this waits for it briefly.
  */
 async function connectKey(
@@ -647,7 +715,7 @@ async function connectKey(
 ) {
   const location = directory ? { directory } : undefined
 
-  // 20 attempts with a short pause is long enough for a reload and still bounded, so the dialog cannot hang.
+  // 20 attempts with a short pause is long enough for a reload and still bounded, so the sheet cannot hang.
   for (let attempt = 0; attempt < 20; attempt++) {
     const integration = await server.api.integration.get({ integrationID: providerID, location }).catch(() => undefined)
 
@@ -660,52 +728,5 @@ async function connectKey(
     await new Promise((resolve) => setTimeout(resolve, 150))
   }
 
-  throw new Error(`The provider integration did not register: ${providerID}`)
+  throw new Error("The provider integration did not register: " + providerID)
 }
-
-/**
- * The `config.get` JSON view of one entry. The provider maps are free-form documents the server owns; only
- * `baseURL`, `name` and the model ids are read here, the rest is forwarded back untouched.
- */
-type ConfigProviderEntry = {
-  type?: string
-  writable?: boolean
-  info?: {
-    providers?: Record<string, { name?: string; settings?: Record<string, unknown>; models?: Record<string, unknown> }>
-  }
-}
-
-/** Reads the custom providers the editor may change: those declared in a global document the server writes. */
-export function customProvidersFrom(entries: readonly unknown[]) {
-  // SAFETY: `entries` is the `config.get` JSON view of `Config.Entry[]`; only the document fields read here exist on
-  // it, and a directory entry simply has neither `writable` nor `info.providers`.
-  return (entries as ConfigProviderEntry[]).flatMap((entry) => {
-    if (entry.type !== "document" || !entry.writable) return []
-
-    return Object.entries(entry.info?.providers ?? {}).map(([id, provider]) => {
-      const baseURL = provider.settings?.baseURL
-
-      return {
-        id,
-        name: provider.name ?? id,
-        // oxlint-disable-next-line anti-slop/no-runtime-typeof -- config JSON carries the endpoint untyped; only a string can name one
-        baseURL: typeof baseURL === "string" ? baseURL : undefined,
-        models: Object.keys(provider.models ?? {}),
-        info: provider,
-      }
-    })
-  })
-}
-
-/** Providers a document declares but the editor cannot change: a project file, a managed policy. */
-export function readOnlyProvidersFrom(entries: readonly unknown[]) {
-  return new Set(
-    // SAFETY: `entries` is the `config.get` JSON view of `Config.Entry[]`; only the document fields read here exist on
-    // it, and a directory entry simply has neither `writable` nor `info.providers`.
-    (entries as ConfigProviderEntry[]).flatMap(
-      (entry) => (entry.type !== "document" || entry.writable ? [] : Object.keys(entry.info?.providers ?? {})),
-    ),
-  )
-}
-
-export type CustomProvider = ReturnType<typeof customProvidersFrom>[number]

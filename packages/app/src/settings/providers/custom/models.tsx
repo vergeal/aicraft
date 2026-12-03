@@ -17,7 +17,7 @@ const SKELETON_ROWS = 4
 type ModelRow = { readonly id: string; readonly name: string; readonly manual: boolean }
 
 /**
- * Picking the models one endpoint offers. The list is the only place a model is chosen or dropped, so the page never
+ * Picking the models one endpoint offers. The list is the only place a model is chosen or dropped, so the sheet never
  * grows a second surface that repeats what the checkboxes already say.
  */
 export function ProviderModelPicker(props: {
@@ -99,12 +99,12 @@ export function ProviderModelPicker(props: {
   }
 
   return (
-    <div class="settings-provider-editor-models">
-      <div class="settings-provider-editor-models-bar">
+    <div class="settings-provider-dialog-models">
+      <div class="settings-provider-dialog-models-bar">
         <TextInput
           type="search"
           appearance="large"
-          class="settings-provider-editor-models-search"
+          class="settings-provider-dialog-models-search"
           leadingIcon={<Icon name="magnifying-glass" size="small" />}
           showClearButton
           value={store.query}
@@ -126,24 +126,24 @@ export function ProviderModelPicker(props: {
         </Button>
       </div>
 
-      <div class="settings-provider-editor-models-meta">
+      <div class="settings-provider-dialog-models-meta">
         <SegmentedControl
           value={store.scope}
           // SAFETY: the control's value space is exactly the two items it renders below.
           onChange={(value) => value && setStore("scope", value as "all" | "selected")}
-          class="settings-provider-editor-models-filter"
+          class="settings-provider-dialog-models-filter"
         >
           <SegmentedControlItem value="all">
             {language.t("settings.providers.custom.models.filter.all")}
-            <span class="settings-provider-editor-models-count">{all().length}</span>
+            <span class="settings-provider-dialog-models-count">{all().length}</span>
           </SegmentedControlItem>
           <SegmentedControlItem value="selected">
             {language.t("settings.providers.custom.models.filter.selected")}
-            <span class="settings-provider-editor-models-count">{props.models.length}</span>
+            <span class="settings-provider-dialog-models-count">{props.models.length}</span>
           </SegmentedControlItem>
         </SegmentedControl>
         <Show when={props.keyPending}>
-          <span class="settings-provider-editor-models-note" role="status">
+          <span class="settings-provider-dialog-models-note" role="status">
             {language.t("settings.providers.custom.models.keyPending")}
           </span>
         </Show>
@@ -151,11 +151,11 @@ export function ProviderModelPicker(props: {
 
       <Show when={props.discovery.type === "failed" ? props.discovery : undefined}>
         {(failed) => (
-          <div class="settings-provider-editor-alert" role="alert">
+          <div class="settings-provider-dialog-alert" role="alert">
             <Icon name="circle-exclamation" size="small" />
-            <div class="settings-provider-editor-alert-copy">
+            <div class="settings-provider-dialog-alert-copy">
               <span>{failed().message}</span>
-              <span class="settings-provider-editor-alert-hint">
+              <span class="settings-provider-dialog-alert-hint">
                 {language.t("settings.providers.custom.models.fetchFailed")}
               </span>
             </div>
@@ -168,14 +168,14 @@ export function ProviderModelPicker(props: {
 
       <Switch>
         <Match when={props.discovery.type === "loading"}>
-          <div class="settings-provider-editor-models-skeleton" aria-hidden="true">
+          <div class="settings-provider-dialog-models-skeleton" aria-hidden="true">
             <For each={Array.from({ length: SKELETON_ROWS })}>{() => <span />}</For>
           </div>
         </Match>
         <Match when={rows().length > 0}>
           <MenuScroll
-            class="settings-provider-editor-models-list"
-            viewportClass="settings-provider-editor-models-viewport"
+            class="settings-provider-dialog-models-list"
+            viewportClass="settings-provider-dialog-models-viewport"
             viewportRef={(element) => {
               viewport = element
               // MenuScroll owns the viewport's focusin for scroll-into-view; this observes the same bubbling
@@ -197,27 +197,27 @@ export function ProviderModelPicker(props: {
               container={content}
               selector={'[data-model-id][data-active]'}
               attribute="data-active"
-              class="settings-provider-editor-models-marker"
+              class="settings-provider-dialog-models-marker"
             />
             <For each={rows()}>
               {(row) => (
                 <Checkbox
                   appearance="compact"
-                  class="settings-provider-editor-model"
+                  class="settings-provider-dialog-model"
                   data-model-id={row.id}
                   data-active={store.active === row.id || undefined}
                   checked={props.models.includes(row.id)}
                   disabled={props.disabled}
                   onChange={(checked) => props.onToggle(row.id, checked)}
                 >
-                  <span class="settings-provider-editor-model-id">{row.name}</span>
+                  <span class="settings-provider-dialog-model-id">{row.name}</span>
                   <Show when={row.manual}>
-                    <span class="settings-provider-editor-model-tag">
+                    <span class="settings-provider-dialog-model-tag">
                       {language.t("settings.providers.custom.models.manual.tag")}
                     </span>
                   </Show>
                   <Show when={row.name !== row.id}>
-                    <span class="settings-provider-editor-model-code">{row.id}</span>
+                    <span class="settings-provider-dialog-model-code">{row.id}</span>
                   </Show>
                 </Checkbox>
               )}
@@ -225,23 +225,23 @@ export function ProviderModelPicker(props: {
           </MenuScroll>
         </Match>
         <Match when={discovered().length > 0}>
-          <p class="settings-provider-editor-models-empty">
+          <p class="settings-provider-dialog-models-empty">
             {store.scope === "selected"
               ? language.t("settings.providers.custom.models.noneSelected")
               : language.t("settings.providers.custom.models.noMatch")}
           </p>
         </Match>
         <Match when={true}>
-          <p class="settings-provider-editor-models-empty">
+          <p class="settings-provider-dialog-models-empty">
             {language.t("settings.providers.custom.models.none")}
           </p>
         </Match>
       </Switch>
 
-      <form class="settings-provider-editor-models-add" onSubmit={addManual}>
+      <form class="settings-provider-dialog-models-add" onSubmit={addManual}>
         <TextInput
           appearance="large"
-          class="settings-provider-editor-mono"
+          class="settings-provider-dialog-mono"
           value={store.manual}
           placeholder={language.t("settings.providers.custom.models.manual")}
           aria-label={language.t("settings.providers.custom.models.manual")}

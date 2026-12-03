@@ -23,9 +23,9 @@ export function useCustomProviders(directory: Accessor<string | undefined>) {
         location: directory() ? { directory: directory() } : undefined,
       })
 
-      // `customProvidersFrom` is exported by the custom-provider form module. Importing it statically would drag that
-      // form onto the composer's model-picker path, and this runs while the sheet is being built.
-      const { customProvidersFrom } = await import("@/settings/providers/custom/dialog")
+      // `customProvidersFrom` lives in the record module, which reads one `config.get` answer and nothing else. Kept
+      // dynamic so the composer's model-picker path never pulls a settings form into its bundle.
+      const { customProvidersFrom } = await import("@/settings/providers/custom/record")
 
       return customProvidersFrom(entries)
     },

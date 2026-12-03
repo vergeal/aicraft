@@ -1,0 +1,502 @@
+/*
+ * Settings > Providers > one custom provider, as a single sheet. The left column is the connection record — endpoint,
+ * key, identity, accounts — and the right column is the model list the endpoint offers. One hairline separates the two
+ * columns, one border closes the action bar, and nothing else is boxed: the form is a continuous surface, and the model
+ * list is the sheet's one bordered block because it is the only part that scrolls on its own.
+ */
+
+/* The shared `x-large` width is the 760 the two columns need. Height follows the content (`fit`), so an empty form
+   opens at its natural height instead of leaving a dead band under the fields; a long model list stops growing at the
+   window's max height and the body scrolls from there. */
+[data-component="dialog-v2"][data-size="x-large"]:has(.settings-provider-dialog) > [data-slot="dialog-container"] {
+  height: auto;
+}
+
+/* The container query measures the sheet, not the window. */
+.settings-provider-dialog {
+  container-type: inline-size;
+}
+
+[data-component="dialog-v2"] .settings-provider-dialog [data-slot="dialog-header"] {
+  align-items: flex-start;
+  padding-block-end: 8px;
+}
+
+.settings-provider-dialog-close {
+  margin-block-start: 2px;
+  margin-inline-end: -4px;
+  flex: none;
+}
+
+/* The settings variant strips the body inset so a caller can own its layout; this sheet keeps it, minus the side
+   padding, which the grid and the danger row carry themselves. */
+[data-component="dialog-v2"] .settings-provider-dialog [data-slot="dialog-body"] {
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.settings-provider-dialog-wrap {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--settings-space-5);
+  padding: var(--settings-space-1) var(--settings-space-6) var(--settings-space-5);
+}
+
+/* --- Two columns ------------------------------------------------------------------------------------------ */
+
+/* The left column is fixed to the width a pasted endpoint reads at; the right column takes the rest. The divider is
+   the right column's own hairline, so it spans exactly as far as the content does. */
+.settings-provider-dialog-grid {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: 300px minmax(0, 1fr);
+  align-items: start;
+}
+
+.settings-provider-dialog-pane {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--settings-space-5);
+}
+
+.settings-provider-dialog-pane--connection {
+  padding-inline-end: var(--settings-space-6);
+}
+
+.settings-provider-dialog-pane--models {
+  padding-inline-start: var(--settings-space-6);
+  border-inline-start: var(--settings-hairline) solid var(--v2-border-border-muted);
+}
+
+.settings-provider-dialog-group {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--settings-space-3);
+}
+
+.settings-provider-dialog-fields {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--settings-space-4);
+}
+
+.settings-provider-dialog-group-head {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--settings-space-2);
+}
+
+/* A group title names the boundary, so it sits under the fields in weight: 12/500 muted, never a second heading. */
+.settings-provider-dialog-group-title {
+  margin: 0;
+  color: var(--v2-text-text-muted);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+}
+
+.settings-provider-dialog-group-aside {
+  flex: none;
+  color: var(--v2-text-text-faint);
+  font-size: 11px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.settings-provider-dialog-count {
+  color: var(--v2-text-text-muted);
+}
+
+/* --- Fields ------------------------------------------------------------------------------------------------ */
+
+.settings-provider-dialog-field {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.settings-provider-dialog-label {
+  display: flex;
+  align-items: baseline;
+  gap: 2px;
+  color: var(--v2-text-text-base);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: var(--line-height-compact);
+}
+
+/* Required is a muted star, never red text. */
+.settings-provider-dialog-required {
+  color: var(--v2-text-text-muted);
+}
+
+.settings-provider-dialog-hint {
+  margin: 0;
+  color: var(--v2-text-text-muted);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 18px;
+}
+
+/* An error states the reason and carries an icon, so the field never relies on colour alone. */
+.settings-provider-dialog-error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--settings-space-1);
+  margin: 0;
+  color: var(--v2-state-fg-danger);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 18px;
+}
+
+.settings-provider-dialog-error [data-slot="icon-svg"] {
+  flex: none;
+  margin-block-start: 2px;
+}
+
+.settings-provider-dialog-mono [data-slot="text-input-v2-input"] {
+  font-family: var(--font-family-mono);
+  font-size: 12px;
+  letter-spacing: 0;
+}
+
+/* The failure of the request, not of a field: wash, ink and icon, the three parts the colour alone cannot carry. */
+.settings-provider-dialog-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--settings-space-2);
+  padding: var(--settings-space-3);
+  border-radius: var(--settings-radius-sm);
+  background: var(--v2-state-bg-danger);
+  color: var(--v2-state-fg-danger);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.settings-provider-dialog-alert > [data-slot="icon-svg"] {
+  flex: none;
+  margin-block-start: 2px;
+}
+
+.settings-provider-dialog-alert-copy {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.settings-provider-dialog-alert-hint {
+  color: var(--v2-text-text-muted);
+}
+
+/* --- Models ------------------------------------------------------------------------------------------------ */
+
+.settings-provider-dialog-models {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--settings-space-3);
+}
+
+.settings-provider-dialog-models-bar,
+.settings-provider-dialog-models-add {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--settings-space-2);
+}
+
+/* A field that fills its row: the control itself is 280 wide and fixed by the input primitive. */
+.settings-provider-dialog-models-search,
+.settings-provider-dialog-models-add [data-component="text-input-v2"] {
+  width: 100%;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.settings-provider-dialog-models-bar > [data-component="button-v2"],
+.settings-provider-dialog-models-add > [data-component="button-v2"] {
+  flex: none;
+}
+
+.settings-provider-dialog-models-meta {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--settings-space-3);
+}
+
+.settings-provider-dialog-models-filter {
+  width: 200px;
+}
+
+.settings-provider-dialog-models-count {
+  margin-inline-start: var(--settings-space-1);
+  color: var(--v2-text-text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.settings-provider-dialog-models-note {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--v2-text-text-muted);
+  font-size: 12px;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The list is the sheet's one bordered block: rows sit on the raised fill, only the hover and the selection wash
+   move. Height is bounded so the action bar never leaves the window. */
+.settings-provider-dialog-models-list {
+  flex: none;
+  border-radius: var(--settings-radius-md);
+  background: var(--v2-background-bg-layer-01);
+  box-shadow: inset 0 0 0 var(--settings-hairline) var(--v2-border-border-base);
+}
+
+/* The padding lives on the viewport so rows scroll to the edge under the thumb. */
+.settings-provider-dialog-models-viewport {
+  max-height: 320px;
+  min-height: 180px;
+  padding: var(--settings-space-1);
+}
+
+/* The rows are positioned in the content box, which scrolls with them, so the shared marker travels with the list. */
+.settings-provider-dialog-models-list [data-slot="menu-scroll-content"] {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.settings-provider-dialog-models-marker {
+  border-radius: var(--settings-radius-sm);
+}
+
+.settings-provider-dialog-model[data-slot="checkbox-v2"] {
+  padding: var(--settings-space-1) var(--settings-space-2);
+  border-radius: var(--settings-radius-sm);
+}
+
+.settings-provider-dialog-model [data-slot="checkbox-v2-row"] {
+  width: 100%;
+  align-items: center;
+  gap: var(--settings-space-2);
+}
+
+.settings-provider-dialog-model [data-slot="checkbox-v2-control-stack"] {
+  height: 16px;
+}
+
+.settings-provider-dialog-model [data-slot="checkbox-v2-control"] {
+  top: 0;
+}
+
+.settings-provider-dialog-model [data-slot="checkbox-v2-text"] {
+  min-width: 0;
+  flex: 1;
+}
+
+.settings-provider-dialog-model [data-slot="checkbox-v2-label"] {
+  display: flex;
+  min-width: 0;
+  width: 100%;
+  align-items: center;
+  gap: var(--settings-space-2);
+  line-height: var(--line-height-compact);
+}
+
+.settings-provider-dialog-model-id {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  color: var(--v2-text-text-base);
+  font-size: 13px;
+  line-height: var(--line-height-compact);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-provider-dialog-model-tag {
+  flex: none;
+  height: 18px;
+  padding-inline: var(--settings-space-1);
+  border-radius: 999px;
+  background: var(--v2-background-bg-layer-02);
+  color: var(--v2-text-text-muted);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 18px;
+}
+
+.settings-provider-dialog-model-code {
+  max-width: 45%;
+  flex: none;
+  overflow: hidden;
+  color: var(--v2-text-text-faint);
+  font-family: var(--font-family-mono);
+  font-size: 11px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The empty and skeleton states keep the list's box, so a read never collapses the column. */
+.settings-provider-dialog-models-empty,
+.settings-provider-dialog-models-skeleton {
+  display: flex;
+  border-radius: var(--settings-radius-md);
+  background: var(--v2-background-bg-layer-01);
+  box-shadow: inset 0 0 0 var(--settings-hairline) var(--v2-border-border-base);
+}
+
+.settings-provider-dialog-models-empty {
+  margin: 0;
+  min-height: 180px;
+  align-items: center;
+  justify-content: center;
+  padding: var(--settings-space-6) var(--settings-space-4);
+  color: var(--v2-text-text-muted);
+  font-size: 12px;
+  line-height: 18px;
+  text-align: center;
+}
+
+.settings-provider-dialog-models-skeleton {
+  flex-direction: column;
+  gap: var(--settings-space-1);
+  padding: var(--settings-space-2);
+}
+
+.settings-provider-dialog-models-skeleton > span {
+  height: 32px;
+  border-radius: var(--settings-radius-sm);
+  background: var(--v2-background-bg-layer-02);
+  animation: settings-provider-dialog-pulse 1500ms ease-in-out infinite;
+}
+
+@keyframes settings-provider-dialog-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+/* --- Danger and the action bar ---------------------------------------------------------------------------- */
+
+/* The only full-width row below the two columns: a hairline above it, a sentence on the left, the danger button on
+   the right. The button never sits next to the form's primary. */
+.settings-provider-dialog-danger {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--settings-space-6);
+  padding-block-start: var(--settings-space-4);
+  border-top: var(--settings-hairline) solid var(--v2-border-border-muted);
+}
+
+.settings-provider-dialog-danger-copy {
+  display: flex;
+  min-width: 0;
+  max-width: 480px;
+  flex-direction: column;
+  gap: 6px;
+}
+
+[data-component="dialog-v2"] .settings-provider-dialog [data-slot="dialog-footer"] {
+  border-top: var(--settings-hairline) solid var(--v2-border-border-muted);
+}
+
+/* Controls use the design system's 6–8px corner, not the shared pill: a button is a control, not a tag. */
+.settings-provider-dialog [data-component="button-v2"] {
+  border-radius: var(--settings-radius-sm);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+/* --- Narrow sheets ---------------------------------------------------------------------------------------- */
+
+/* The sheet is capped at 760, so a viewport query would collapse the columns while the sheet still has room. A
+   container query measures the sheet itself: below this the two columns stop being a pair, the model list moves
+   under the fields, and the divider becomes the boundary above it. */
+@container (max-width: 700px) {
+  .settings-provider-dialog-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .settings-provider-dialog-pane--connection {
+    padding-inline-end: 0;
+  }
+
+  .settings-provider-dialog-pane--models {
+    margin-block-start: var(--settings-space-5);
+    padding-block-start: var(--settings-space-5);
+    padding-inline-start: 0;
+    border-inline-start: 0;
+    border-block-start: var(--settings-hairline) solid var(--v2-border-border-muted);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings-provider-dialog-models-skeleton > span {
+    animation: none;
+  }
+}
+
+:root[data-motion="reduce"] .settings-provider-dialog-models-skeleton > span {
+  animation: none;
+}
+
+/* The delete confirmation is the shared sheet shape; only its title takes the dialog's 18/600 step. */
+.settings-provider-delete-dialog [data-slot="dialog-title"] {
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 26px;
+  letter-spacing: -0.01em;
+}
+
+.settings-provider-delete-dialog [data-component="settings-provider-delete-details"] {
+  display: flex;
+  flex-direction: column;
+  gap: var(--settings-space-1);
+  margin: 0;
+  padding: 0 0 var(--settings-space-3);
+  list-style: none;
+}
+
+.settings-provider-delete-dialog [data-component="settings-provider-delete-details"] > li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--settings-space-2);
+  color: var(--v2-text-text-muted);
+  font-size: 13px;
+  line-height: var(--line-height-compact);
+}
+
+.settings-provider-delete-dialog [data-component="settings-provider-delete-details"] > li > [data-slot="icon-svg"] {
+  flex: none;
+  margin-block-start: 2px;
+  color: var(--v2-icon-icon-muted);
+}
+
+.settings-provider-delete-dialog [data-slot="dialog-footer"] > [role="alert"] {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  color: var(--v2-state-fg-danger);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 18px;
+}

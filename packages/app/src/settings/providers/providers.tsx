@@ -7,7 +7,7 @@ import { Menu } from "@aicraft/ui/menu"
 import { AicraftLogo } from "@/providers/aicraft-logo"
 import { showToast } from "@/shell/notifications/toast"
 import { useQuery } from "@tanstack/solid-query"
-import { CustomProviderEditor } from "./custom/editor"
+import { CUSTOM_PROVIDER_DIALOG_ID, DialogCustomProvider } from "./custom/dialog"
 import { DialogDeleteCustomProvider } from "./custom/delete-dialog"
 import { customProvidersFrom, readOnlyProvidersFrom, type CustomProvider } from "./custom/record"
 import { useProviders } from "@/providers/catalog/providers"
@@ -82,8 +82,6 @@ export const SettingsProviders: Component<{
     consoleExpanded: boolean
     held?: ProviderItem[]
     confirming?: PendingRemoval
-    /** The page that replaces the list: a provider being created, or one being edited by id. */
-    editor?: { mode: "create" } | { mode: "edit"; id: string }
   }>({
     consoleExpanded: false,
   })
@@ -349,26 +347,58 @@ export const SettingsProviders: Component<{
     }
   }
 
-  // Adding and editing a custom provider is a page, not a dialog: the form owns more fields than a sheet may hold.
+  // The custom provider form is one sheet: a list row opens it for editing, the add row for creation. The sheet closes
+  // itself, so the list only hears the close to refetch the document it rendered from.
   const openEditor = (provider?: CustomProvider) => {
-    setState("editor", provider ? { mode: "edit", id: provider.id } : { mode: "create" })
+    dialog.show(
+      () => (
+        <DialogCustomProvider
+          directory={props.directory}
+          provider={provider}
+          existingApiKey={provider ? existingApiKey(provider) : undefined}
+          // A read borrows the stored key on edit, so it has to wait for the list that supplies it.
+          existingKeyLoading={provider ? !credentials.data : undefined}
+          taken={providerIDs()}
+          accounts={provider ? providerAccountList(provider) : undefined}
+          accountSecret={accountKey}
+          onCreateAccount={
+            provider
+              ? (input) =>
+                  accountActions
+                    .create({ integrationID: provider.id, provider: provider.name, ...input })
+                    .then((created) => {
+                      void credentials.refetch()
+
+                      return created
+                    })
+              : undefined
+          }
+          // Switching an account changes which key a read borrows, so the credential list has to be reloaded.
+          onAccountChanged={() => void credentials.refetch()}
+          onRequestDelete={provider ? () => deleteFromSheet(provider) : undefined}
+        />
+      ),
+      () => void config.refetch(),
+      CUSTOM_PROVIDER_DIALOG_ID,
+    )
   }
 
-  const closeEditor = () => {
-    setState("editor", undefined)
-    void config.refetch()
+  // The confirmation stacks above the sheet, so cancelling returns to the form the user was editing. A completed delete
+  // removes the provider, so the sheet closes with it — by id, because the confirmation's own exit still holds the
+  // close lock.
+  const deleteFromSheet = (provider: CustomProvider) => {
+    void dialog.push(() => (
+      <DialogDeleteCustomProvider
+        directory={props.directory}
+        providerID={provider.id}
+        name={provider.name}
+        models={provider.models.length}
+        accounts={providerAccountList(provider)?.items.length ?? 0}
+        // Closing the sheet by id fires its onClose, which refetches the document the list rendered from.
+        onDeleted={() => dialog.close(CUSTOM_PROVIDER_DIALOG_ID)}
+      />
+    ))
   }
-
-  const editingProvider = createMemo(() => {
-    const target = state.editor
-
-    return target?.mode === "edit" ? customProvider(target.id) : undefined
-  })
-
-  // A provider deleted elsewhere — from another window, or by editing the configuration file — takes its page with it.
-  createEffect(() => {
-    if (state.editor?.mode === "edit" && editingProvider() === undefined) setState("editor", undefined)
-  })
 
   const deleteCustom = (provider: CustomProvider) => {
     setState("held", available())
@@ -756,41 +786,9 @@ export const SettingsProviders: Component<{
     state.confirming?.providerID === item.id ? state.confirming : undefined
 
   return (
-    <Switch>
-      <Match when={state.editor?.mode === "create"}>
-        <CustomProviderEditor directory={props.directory} taken={providerIDs()} onClose={closeEditor} />
-      </Match>
-      <Match when={editingProvider()}>
-        {(provider) => (
-          <CustomProviderEditor
-            directory={props.directory}
-            provider={provider()}
-            existingApiKey={existingApiKey(provider())}
-            // A read borrows the stored key on edit, so it has to wait for the list that supplies it.
-            existingKeyLoading={!credentials.data}
-            taken={providerIDs()}
-            accounts={providerAccountList(provider())}
-            accountSecret={accountKey}
-            onCreateAccount={(input) =>
-              accountActions
-                .create({ integrationID: provider().id, provider: provider().name, ...input })
-                .then((created) => {
-                  void credentials.refetch()
-
-                  return created
-                })
-            }
-            // Switching an account changes which key a read borrows, so the credential list has to be reloaded.
-            onAccountChanged={() => void credentials.refetch()}
-            onRequestDelete={() => deleteCustom(provider())}
-            onClose={closeEditor}
-          />
-        )}
-      </Match>
-      <Match when={true}>
-        <>
-          <SettingsPageHeader
-            title={language.t("settings.providers.title")}
+    <>
+      <SettingsPageHeader
+        title={language.t("settings.providers.title")}
         description={language.t("settings.providers.description")}
         actions={props.headerAction}
       />
@@ -914,9 +912,7 @@ export const SettingsProviders: Component<{
             </SettingsList>
           </div>
         </Show>
-          </div>
-        </>
-      </Match>
-    </Switch>
+      </div>
+    </>
   )
 }

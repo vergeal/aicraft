@@ -34,6 +34,8 @@ import { syncPromptModel } from "../session-model-helpers"
 import type { SessionTimelineInteraction } from "../timeline/interaction"
 import { createSessionRevert } from "../revert"
 import { useSessionFork, useSessionForkAfter } from "../fork"
+import { useSessionKey } from "../session-layout"
+import { publishSessionCommands } from "../commands/session-command-registry"
 import { SessionComposerRegion } from "./session-composer-region"
 import { createSessionComposerController, type SessionComposerController } from "./controller"
 import { SessionQueuePanel } from "./queue-panel"
@@ -76,6 +78,7 @@ export function createActiveSessionRegion(input: {
   const prompt = useComposerState()
   const links = usePluginHost().links
   const attachment = usePluginAttachment()
+  const { sessionKey } = useSessionKey()
   const state = createSessionRequestModel()
   const controls = createComposerControls()
   let promptRef: HTMLDivElement | undefined
@@ -338,8 +341,8 @@ export function createActiveSessionRegion(input: {
       server.api.session.inbox.cancel({ sessionID, inboxID: messageID }).then(() => undefined, notifyFailed),
   }
 
-  useComposerCommands()
-  useSessionCommands({
+  const composerOptions = useComposerCommands()
+  const sessionOptions = useSessionCommands({
     session: input.session,
     region: input.region,
     background: {
@@ -357,6 +360,12 @@ export function createActiveSessionRegion(input: {
       return model ? { id: model.id, providerID: model.provider.id, variant: selection.variant.current() } : undefined
     },
   })
+
+  // The bridge registers each key once and reads only the selected view's options, so these stay
+  // published rather than entered into the global registry one view at a time.
+  onCleanup(publishSessionCommands({ key: sessionKey(), kind: "composer", options: composerOptions }))
+  onCleanup(publishSessionCommands({ key: sessionKey(), kind: "session", options: sessionOptions }))
+
   command.register("palette", () => [
     {
       id: "command.palette",

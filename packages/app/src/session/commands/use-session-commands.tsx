@@ -614,7 +614,7 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
     }),
   ]
 
-  command.register("session", () => [
+  return () => [
     ...sessionCmds(),
     ...projectCmds(),
     ...fileCmds(),
@@ -623,5 +623,5 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
     ...messageCmds(),
     ...mcpCmds(),
     ...permissionsCmds(),
-  ])
+  ]
 }

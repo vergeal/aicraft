@@ -1,4 +1,4 @@
-import { useCommand, type CommandOption } from "@/shell/commands/command"
+import { type CommandOption } from "@/shell/commands/command"
 import { useLanguage } from "@/runtime/i18n/language"
 import { DialogSelectModel } from "@/providers/models/select-dialog"
 import { useLocal, type ModelSelection } from "@/providers/models/selection"
@@ -19,7 +19,6 @@ const withCategory = (category: string) => {
 }
 
 export const useComposerCommands = (input: { model?: ModelSelection } = {}) => {
-  const command = useCommand()
   const dialog = useDialog()
   const language = useLanguage()
   const local = useLocal()
@@ -68,7 +67,7 @@ export const useComposerCommands = (input: { model?: ModelSelection } = {}) => {
     })
   }
 
-  command.register("composer", () => [
+  return () => [
     modelCommand({
       id: "model.choose",
       title: language.t("command.model.choose"),
@@ -115,5 +114,5 @@ export const useComposerCommands = (input: { model?: ModelSelection } = {}) => {
       disabled: !local.agent.visible(),
       onSelect: () => local.agent.move(-1),
     }),
-  ])
+  ]
 }

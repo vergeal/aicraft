@@ -11,6 +11,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/solid-query"
 import { type Component, createRenderEffect, ErrorBoundary, type JSX, type ParentProps } from "solid-js"
 import { Dynamic } from "solid-js/web"
 import { CommandProvider } from "@/shell/commands/command"
+import { SessionCommandBridge } from "@/session/commands/session-command-bridge"
 import { DesktopCommands } from "@/shell/commands/desktop"
 import { GlobalProvider } from "@/runtime/server/runtime"
 import { LanguageProvider, UiI18nBridge, type Locale } from "@/runtime/i18n/language"
@@ -106,6 +107,7 @@ export function AppInterface(props: {
       <GlobalProvider>
         <BodyTypography />
         <CommandProvider>
+          <SessionCommandBridge />
           <DesktopCommands />
           <VoiceProvider>
             {props.children}

@@ -161,8 +161,19 @@ export const zh: Record<string, string> = {
   "hytim.onboarding.finish": "启用助手",
   "hytim.onboarding.finishing": "正在启用…",
 
-  "hytim.onboarding.about.title": "先确认是你",
-  "hytim.onboarding.about.description": "助手只读这个账号自己的聊天与通讯录。",
+  "hytim.onboarding.welcome.title": "认识一下你的聊天",
+  "hytim.onboarding.welcome.description": "助手只读这个账号自己的聊天与通讯录。先确认是本人在用，再挑它要接手的场景。",
+  "hytim.onboarding.welcome.login": "先登录虹云通",
+  "hytim.onboarding.welcome.login.description": "账号密码只交给本机的虹云通通道，用来取这个账号的消息与通讯录。",
+
+  "hytim.login.user": "账号",
+  "hytim.login.user.placeholder": "工号或账号",
+  "hytim.login.password": "密码",
+  "hytim.login.password.placeholder": "虹云通密码",
+  "hytim.login.submit": "登录",
+  "hytim.login.busy": "正在登录…",
+  "hytim.login.failed": "登录失败，请检查账号和密码。",
+
   "hytim.onboarding.about.account": "账号",
   "hytim.onboarding.about.name": "姓名",
   "hytim.onboarding.about.department": "部门",

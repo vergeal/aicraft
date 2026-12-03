@@ -147,6 +147,18 @@ export const css = `
   font-size: var(--font-size-base);
   line-height: var(--line-height-compact);
 }
+.hytim-card-heading {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--spacing) * 1.5);
+  min-width: 0;
+}
+.hytim-card-icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--v2-icon-icon-muted);
+}
+.hytim-card[aria-pressed="true"] .hytim-card-icon { color: var(--v2-system-accent); }
 .hytim-card-body {
   color: var(--v2-text-text-muted);
   font-size: var(--font-size-x-small);
@@ -177,27 +189,72 @@ export const css = `
   align-items: center;
   justify-content: center;
   padding: calc(var(--spacing) * 6);
-  background: color-mix(in srgb, var(--v2-background-bg-base) 84%, transparent);
-  backdrop-filter: blur(10px);
+  background: color-mix(in srgb, var(--v2-background-bg-base) 66%, transparent);
+  backdrop-filter: blur(28px) saturate(160%);
+  -webkit-backdrop-filter: blur(28px) saturate(160%);
   font-family: var(--font-family-sans);
+  animation: hytim-onboarding-in 180ms ease-out;
+}
+@keyframes hytim-onboarding-in {
+  from { opacity: 0; }
 }
 .hytim-onboarding-panel {
   display: flex;
   flex-direction: column;
-  width: min(880px, 100%);
-  max-height: min(720px, calc(100vh - calc(var(--spacing) * 12)));
+  width: min(680px, 100%);
+  max-height: min(760px, calc(100vh - calc(var(--spacing) * 12)));
   overflow: hidden;
-  border: 1px solid var(--v2-border-border-base);
+  border: 0.5px solid var(--v2-border-border-base);
   border-radius: var(--radius-popover);
-  background: var(--v2-background-bg-layer-01);
+  background: color-mix(in srgb, var(--v2-background-bg-layer-01) 96%, transparent);
   box-shadow: var(--v2-elevation-overlay);
+  animation: hytim-onboarding-rise 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
+@keyframes hytim-onboarding-rise {
+  from { opacity: 0; transform: translateY(8px) scale(0.985); }
+}
+.hytim-onboarding-top {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--spacing) * 4);
+  padding: calc(var(--spacing) * 3) calc(var(--spacing) * 4) 0 calc(var(--spacing) * 5);
+}
+.hytim-onboarding-steps {
+  display: flex;
+  flex: 1;
+  gap: calc(var(--spacing) * 1);
+}
+.hytim-onboarding-step {
+  height: 3px;
+  flex: 1;
+  border-radius: 999px;
+  background: var(--v2-border-border-muted);
+  transition: background-color 200ms ease;
+}
+.hytim-onboarding-step[data-active="true"] { background: var(--v2-system-accent); }
 .hytim-onboarding-head {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: calc(var(--spacing) * 4);
-  padding: calc(var(--spacing) * 6) calc(var(--spacing) * 6) calc(var(--spacing) * 3);
+  flex-direction: column;
+  align-items: center;
+  gap: calc(var(--spacing) * 0.5);
+  padding: calc(var(--spacing) * 5) calc(var(--spacing) * 6) calc(var(--spacing) * 1.5);
+  text-align: center;
+}
+.hytim-onboarding-glyph {
+  display: grid;
+  place-items: center;
+  width: calc(var(--spacing) * 14);
+  height: calc(var(--spacing) * 14);
+  margin-bottom: calc(var(--spacing) * 2);
+  color: var(--v2-icon-icon-accent);
+}
+.hytim-onboarding-glyph[data-hero="true"] {
+  width: calc(var(--spacing) * 24);
+  height: calc(var(--spacing) * 24);
+}
+.hytim-onboarding-glyph svg {
+  width: 100%;
+  height: 100%;
 }
 .hytim-onboarding-eyebrow {
   color: var(--v2-text-text-faint);
@@ -214,27 +271,15 @@ export const css = `
 }
 .hytim-onboarding-lede {
   margin: calc(var(--spacing) * 1.5) 0 0;
+  max-width: 34rem;
   color: var(--v2-text-text-muted);
   font-size: var(--font-size-small);
   line-height: var(--line-height-base);
-  max-width: 34rem;
 }
-.hytim-onboarding-steps {
-  display: flex;
-  gap: calc(var(--spacing) * 1.5);
-  padding: 0 calc(var(--spacing) * 6);
-}
-.hytim-onboarding-step {
-  height: calc(var(--spacing) * 0.75);
-  flex: 1;
-  border-radius: 999px;
-  background: var(--v2-border-border-muted);
-}
-.hytim-onboarding-step[data-active="true"] { background: var(--v2-system-accent); }
 .hytim-onboarding-body {
   flex: 1;
   overflow-y: auto;
-  padding: calc(var(--spacing) * 5) calc(var(--spacing) * 6);
+  padding: calc(var(--spacing) * 4) calc(var(--spacing) * 6) calc(var(--spacing) * 5);
   display: flex;
   flex-direction: column;
   gap: calc(var(--spacing) * 4);
@@ -268,6 +313,119 @@ export const css = `
   outline-offset: 2px;
   border-radius: var(--radius-xs);
 }
+
+/* 首屏主视觉：值守轨道。外圈缓慢自转，卫星点呼吸，中心气泡静止。 */
+.hytim-hero { width: 100%; height: 100%; color: var(--v2-system-accent); }
+.hytim-hero-spin {
+  transform-origin: 80px 80px;
+  animation: hytim-hero-spin 48s linear infinite;
+}
+.hytim-hero-orbit {
+  fill: none;
+  stroke: color-mix(in srgb, currentColor 30%, transparent);
+  stroke-width: 1.2;
+  stroke-dasharray: 2.5 5;
+}
+.hytim-hero-orbit-inner {
+  stroke: color-mix(in srgb, currentColor 18%, transparent);
+  stroke-dasharray: 1.5 6;
+}
+.hytim-hero-glow { fill: color-mix(in srgb, currentColor 16%, transparent); }
+.hytim-hero-sat { fill: currentColor; animation: hytim-hero-breathe 4.5s ease-in-out infinite; }
+.hytim-hero-core rect {
+  fill: var(--v2-background-bg-layer-01);
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+.hytim-hero-core path { fill: none; stroke: currentColor; stroke-width: 1.5; }
+.hytim-hero-dot { fill: currentColor; }
+@keyframes hytim-hero-spin { to { transform: rotate(360deg); } }
+@keyframes hytim-hero-breathe {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hytim-onboarding,
+  .hytim-onboarding-panel,
+  .hytim-hero-spin,
+  .hytim-hero-sat { animation: none; }
+}
+
+/* 首屏的登录块：只问账号密码，连接方式等细节不出现在引导里。 */
+.hytim-login-block {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--spacing) * 0.5);
+  padding: calc(var(--spacing) * 4);
+  border: 1px solid var(--v2-border-border-muted);
+  border-radius: var(--radius-lg);
+  background: var(--v2-background-bg-layer-02);
+}
+.hytim-login-heading {
+  color: var(--v2-text-text-base);
+  font-size: var(--font-size-small);
+  font-weight: 500;
+}
+.hytim-login-help {
+  color: var(--v2-text-text-faint);
+  font-size: var(--font-size-x-small);
+  line-height: var(--line-height-compact);
+}
+.hytim-login {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--spacing) * 2.5);
+  margin-top: calc(var(--spacing) * 2);
+}
+.hytim-login-field {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--spacing) * 1);
+}
+.hytim-login-label {
+  color: var(--v2-text-text-muted);
+  font-size: var(--font-size-x-small);
+}
+.hytim-login-input {
+  height: calc(var(--spacing) * 8);
+  padding: 0 calc(var(--spacing) * 2.5);
+  border: 1px solid var(--v2-border-border-base);
+  border-radius: var(--radius-md);
+  background: var(--v2-background-bg-layer-01);
+  color: var(--v2-text-text-base);
+  font-family: var(--font-family-sans);
+  font-size: var(--font-size-small);
+}
+.hytim-login-input::placeholder { color: var(--v2-text-text-faint); }
+.hytim-login-input:focus-visible {
+  outline: none;
+  border-color: var(--v2-border-border-focus);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--v2-border-border-focus) 24%, transparent);
+}
+.hytim-login-input:disabled { opacity: 0.6; }
+.hytim-login-error {
+  margin: 0;
+  color: var(--v2-state-fg-danger);
+  font-size: var(--font-size-x-small);
+  line-height: var(--line-height-base);
+}
+.hytim-onb-cta {
+  height: calc(var(--spacing) * 8);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--v2-system-accent);
+  color: var(--v2-text-text-inverse);
+  font-family: var(--font-family-sans);
+  font-size: var(--font-size-small);
+  font-weight: 500;
+  cursor: pointer;
+}
+.hytim-onb-cta:hover:not(:disabled) { filter: brightness(1.08); }
+.hytim-onb-cta:focus-visible {
+  outline: 2px solid var(--v2-border-border-focus);
+  outline-offset: 2px;
+}
+.hytim-onb-cta:disabled { opacity: 0.5; cursor: default; }
 .hytim-field {
   display: flex;
   flex-direction: column;

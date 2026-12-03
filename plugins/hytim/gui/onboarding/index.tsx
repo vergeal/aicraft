@@ -3,19 +3,22 @@ import type { Context } from "@aicraft/aix/gui"
 import { optional } from "@aicraft/schema/schema"
 import { Schema } from "effect"
 import { For, Show, createSignal } from "solid-js"
+import { ChatIpc } from "../chat/contract.js"
 import { applyPreset } from "../../src/profile/presets.js"
 import type { PresetName } from "../../src/profile/schema.js"
 import { PRESET_NAMES, ROLES, SCENES } from "../../src/profile/schema.js"
 import { ChoiceCard, Field, useHytim } from "../shared/components.js"
 import type { Hytim } from "../shared/components.js"
 import { text } from "../shared/i18n.js"
+import { LoginForm } from "../shared/login-form.js"
 import { css } from "../shared/styles.js"
+import { HeroArt, SceneIcon, StepGlyph } from "./icons.js"
 
 type Role = (typeof ROLES)[number]
 type Scene = (typeof SCENES)[number]
 type Scope = "off" | "whitelist" | "all"
 
-const STEPS = ["about", "scenes", "bounds", "preview"] as const
+const STEPS = ["welcome", "scenes", "bounds", "preview"] as const
 const TOTAL = STEPS.length
 
 /** 引导草稿：存在窗口自己的 storage 里，退出或刷新都不会丢。 */
@@ -156,28 +159,41 @@ function Onboarding(props: { ctx: Context }) {
     <Show when={visible()}>
       <div class="hytim-onboarding" role="dialog" aria-modal="true" aria-label={text(props.ctx, "hytim.onboarding.title")}>
         <div class="hytim-onboarding-panel">
-          <header class="hytim-onboarding-head">
-            <div>
-              <div class="hytim-onboarding-eyebrow">{text(props.ctx, "hytim.onboarding.step", { current: step() + 1, total: TOTAL })}</div>
-              <h2 class="hytim-onboarding-title">{text(props.ctx, `hytim.onboarding.${STEPS[step()]}.title`)}</h2>
-              <p class="hytim-onboarding-lede">{text(props.ctx, `hytim.onboarding.${STEPS[step()]}.description`)}</p>
+          <div class="hytim-onboarding-top">
+            <div class="hytim-onboarding-steps" aria-hidden="true">
+              <For each={STEPS}>
+                {(_, index) => <span class="hytim-onboarding-step" data-active={index() <= step()} />}
+              </For>
             </div>
             <props.ctx.ui.IconButton
               icon="close"
               label={text(props.ctx, "hytim.onboarding.exit")}
               onClick={() => setDismissed(true)}
             />
-          </header>
-
-          <div class="hytim-onboarding-steps" aria-hidden="true">
-            <For each={STEPS}>
-              {(_, index) => <span class="hytim-onboarding-step" data-active={index() <= step()} />}
-            </For>
           </div>
+
+          <header class="hytim-onboarding-head">
+            <div class="hytim-onboarding-glyph" data-hero={step() === 0 ? "true" : undefined} aria-hidden="true">
+              <Show when={step() === 0} fallback={<StepGlyph step={step()} />}>
+                <HeroArt />
+              </Show>
+            </div>
+            <div class="hytim-onboarding-eyebrow">{text(props.ctx, "hytim.onboarding.step", { current: step() + 1, total: TOTAL })}</div>
+            <h2 class="hytim-onboarding-title">{text(props.ctx, `hytim.onboarding.${STEPS[step()]}.title`)}</h2>
+            <p class="hytim-onboarding-lede">{text(props.ctx, `hytim.onboarding.${STEPS[step()]}.description`)}</p>
+          </header>
 
           <div class="hytim-onboarding-body">
             <Show when={step() === 0}>
-              <AboutStep ctx={props.ctx} role={draft().role} onRole={(role) => write({ role })} name={displayName()} account={account()} department={department()} />
+              <WelcomeStep
+                ctx={props.ctx}
+                hytim={hytim}
+                role={draft().role}
+                onRole={(role) => write({ role })}
+                name={displayName()}
+                account={account()}
+                department={department()}
+              />
             </Show>
             <Show when={step() === 1}>
               <ScenesStep
@@ -238,16 +254,37 @@ function Onboarding(props: { ctx: Context }) {
   )
 }
 
-function AboutStep(props: {
+function WelcomeStep(props: {
   ctx: Context
+  hytim: Hytim
   name: string
   account: string
   department: string
   role: Role
   onRole: (role: Role) => void
 }) {
+  const chat = props.ctx.main(ChatIpc)
+  // 状态还没推到窗口时按已登录处理，避免首帧闪一下登录表单。
+  const loggedIn = () => {
+    const state = props.hytim.state()
+    return state === undefined ? true : state.account !== null
+  }
+
   return (
     <>
+      <Show when={!loggedIn()}>
+        <div class="hytim-login-block">
+          <span class="hytim-login-heading">{text(props.ctx, "hytim.onboarding.welcome.login")}</span>
+          <span class="hytim-login-help">{text(props.ctx, "hytim.onboarding.welcome.login.description")}</span>
+          <LoginForm
+            ctx={props.ctx}
+            client={chat}
+            submitLabel={text(props.ctx, "hytim.login.submit")}
+            onDone={() => void props.hytim.client.refresh()}
+          />
+        </div>
+      </Show>
+
       <div class="hytim-identity">
         <div>
           <div class="hytim-identity-label">{text(props.ctx, "hytim.onboarding.about.name")}</div>
@@ -293,6 +330,7 @@ function ScenesStep(props: {
               pressed={props.scenes.includes(scene)}
               title={text(props.ctx, `hytim.scene.${scene}`)}
               body={text(props.ctx, `hytim.scene.${scene}.description`)}
+              icon={<SceneIcon scene={scene} />}
               onClick={() => props.onScene(scene)}
             />
           )}

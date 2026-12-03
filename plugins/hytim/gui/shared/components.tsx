@@ -68,11 +68,20 @@ export function Chip(props: { text: string; muted?: boolean; title?: string; onR
 }
 
 /** 可选中的卡片，用于引导里的场景与预设。 */
-export function ChoiceCard(props: { pressed: boolean; title: string; body: string; onClick: () => void }) {
+export function ChoiceCard(props: {
+  pressed: boolean
+  title: string
+  body: string
+  icon?: JSX.Element
+  onClick: () => void
+}) {
   return (
     <button type="button" class="hytim-card" aria-pressed={props.pressed} onClick={() => props.onClick()}>
       <span class="hytim-card-title">
-        <span>{props.title}</span>
+        <span class="hytim-card-heading">
+          {props.icon === undefined ? undefined : <span class="hytim-card-icon">{props.icon}</span>}
+          <span>{props.title}</span>
+        </span>
         <span class="hytim-card-mark" aria-hidden="true">
           {props.pressed ? <CheckGlyph /> : undefined}
         </span>

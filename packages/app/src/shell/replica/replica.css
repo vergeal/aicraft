@@ -507,13 +507,14 @@ html[data-color-scheme="dark"] [data-slot="replica-sidebar"] {
 }
 
 /* The dividing hairline is painted as an overlay rather than a border or an inset shadow: children paint their own
-   backgrounds over both, while an absolutely positioned 0.5px strip stays on top and stays crisp. It starts below the
-   top chrome and the workspace panel's top gutter, so the seam never cuts into the undivided top area. */
+   backgrounds over both, while an absolutely positioned 0.5px strip stays on top and stays crisp. The slot already
+   sits below the title bar, so this only skips the workspace panel's own top gutter; adding the title bar height
+   again left a 48px gap under the bar where the two hairline segments no longer met. */
 [data-slot="replica-sidebar-slot"]::after {
   content: "";
   position: absolute;
   z-index: 1;
-  inset-block-start: calc(var(--titlebar-height) + var(--shell-top-inset, 0px));
+  inset-block-start: var(--shell-top-inset, 0px);
   inset-block-end: 0;
   inset-inline-end: 0;
   width: 0.5px;

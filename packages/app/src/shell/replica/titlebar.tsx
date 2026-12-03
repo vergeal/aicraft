@@ -5,6 +5,9 @@ import { Icon } from "@aicraft/ui/icon"
 import { MainSurface, type MainSurfaceTitlebar } from "@aicraft/aix/gui"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useGlobal } from "@/runtime/server/runtime"
+import { displayName } from "@aicraft/ui/project-avatar"
+import { containsDirectory, getFilename } from "@aicraft/util/path"
+import { workspaceSelectionDirectories } from "@/workspaces/paths"
 import { useCommand } from "@/shell/commands/command"
 import { goBackCommand, goForwardCommand } from "@/shell/titlebar/history-commands"
 import { createTitlebarHistory } from "@/shell/titlebar/history-store"
@@ -15,6 +18,7 @@ import { findMainSurface } from "@/runtime/plugin/main-surface"
 import { SidebarToggle } from "@/shell/sidebar-toggle"
 import { WindowsMenuBar } from "@/shell/titlebar/windows-menu"
 import { ReplicaTitlebarActions } from "./titlebar-actions"
+import { WorkspaceBadge } from "./workspace-badge"
 
 const BUTTON =
   "flex size-7 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-[var(--color-icon-secondary)] hover:bg-[var(--color-hover)] hover:text-[var(--color-icon-primary)] focus-visible:outline-none focus-visible:[box-shadow:inset_0_0_0_1px_var(--color-icon-secondary)] disabled:opacity-40 disabled:pointer-events-none"
@@ -77,6 +81,43 @@ export function ReplicaTitleBar(props: { sidebarOpen: boolean; width: number; em
 
     return session?.title
   }
+
+  const macos = () => platform.platform === "desktop" && platform.os === "macos"
+
+  /** The workspace and branch the open conversation runs in, named after the title the way Windows names them in
+   *  its answer head. */
+  const workspace = createMemo(() => {
+    if (!macos()) return
+    const route = layout.route()
+
+    if (route.type !== "session") return
+    const ctx = global.serverCtx(route.server)
+    const session = ctx?.data.session.get(route.sessionId)
+
+    if (!ctx || !session) return
+    const directory = session.location.directory
+    const project = ctx.projects.forSession(session)
+
+    if (!project) return
+    const root = workspaceSelectionDirectories(project, []).find((item) => containsDirectory(item, directory))
+
+    return {
+      workspace: root ? getFilename(root) : displayName(project),
+      branch: ctx.data.location.vcs.info({ directory })?.branch.current,
+    }
+  })
+
+  // The conversation's own screens sync its directory; the bar can mount ahead of them and asks once.
+  createEffect(() => {
+    const route = layout.route()
+
+    if (route.type !== "session") return
+    const ctx = global.serverCtx(route.server)
+    const directory = ctx?.data.session.get(route.sessionId)?.location.directory
+
+    if (!ctx || !directory) return
+    void ctx.data.location.vcs.sync({ directory }).catch(() => undefined)
+  })
 
   // The conversation title is edited in place, the way session rows and tab titles do it: double-click opens
   // the editor, Enter or an outside click saves, Escape restores.
@@ -255,6 +296,9 @@ export function ReplicaTitleBar(props: { sidebarOpen: boolean; width: number; em
               void commitRename(true)
             }}
           />
+          <Show when={workspace()}>
+            {(item) => <WorkspaceBadge workspace={item().workspace} branch={item().branch} />}
+          </Show>
         </span>
 
         {/* Windows gives the three window buttons the caption row, so the conversation's controls head the panel

@@ -7,6 +7,7 @@ import { usePlatform } from "@/runtime/platform/platform"
 import { useServer } from "@/runtime/server/current"
 import type { LocalProject } from "@/shell/state/layout"
 import { ReplicaTitlebarActions } from "@/shell/replica/titlebar-actions"
+import { WorkspaceBadge } from "@/shell/replica/workspace-badge"
 import { createTitlebarHistory } from "@/shell/titlebar/history-store"
 import { workspaceSelectionDirectories } from "@/workspaces/paths"
 
@@ -84,21 +85,7 @@ export function SessionPanelHead(props: {
             {props.title}
           </span>
           <Show when={workspace()}>
-            {(item) => (
-              <span class="replica-workspace-badge" title={item().workspace}>
-                <Icon name="monitor" class="replica-workspace-badge-icon" aria-hidden="true" />
-                <span class="replica-workspace-badge-label">{item().workspace}</span>
-                <Show when={item().branch}>
-                  {(branch) => (
-                    <>
-                      <span class="replica-workspace-badge-divider" aria-hidden="true" />
-                      <Icon name="branch" class="replica-workspace-badge-icon" aria-hidden="true" />
-                      <span class="replica-workspace-badge-label">{branch()}</span>
-                    </>
-                  )}
-                </Show>
-              </span>
-            )}
+            {(item) => <WorkspaceBadge workspace={item().workspace} branch={item().branch} />}
           </Show>
         </div>
         <div class="flex shrink-0 items-center gap-2">

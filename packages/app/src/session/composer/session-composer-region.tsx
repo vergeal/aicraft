@@ -54,7 +54,7 @@ export function SessionComposerRegion(props: {
       {/* Only the docks and composer take the pointer; the gaps beside them belong to the timeline underneath. */}
       <div
         classList={{
-          "w-full px-4 *:pointer-events-auto md:mx-auto md:max-w-[var(--container-session,840px)]": true,
+          "w-full px-4 *:pointer-events-auto md:mx-auto md:max-w-[min(var(--container-session,840px),calc(100%_-_2_*_max(14px,10%)))]": true,
         }}
       >
         <div class="relative z-[70] flex flex-col">

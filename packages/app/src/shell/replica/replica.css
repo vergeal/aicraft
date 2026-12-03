@@ -1042,7 +1042,7 @@ html[data-os="macos"] [data-slot="replica-titlebar-side"][data-collapsed] + [dat
 }
 
 [data-slot="replica-main"] [data-component="session-composer-dock"] > div {
-  max-width: var(--container-session, 840px);
+  max-width: min(var(--container-session, 840px), calc(100% - 2 * max(14px, 10%)));
 }
 
 [data-slot="replica-main"] [data-component="session-composer-dock"] {

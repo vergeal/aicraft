@@ -995,7 +995,7 @@ export function AnswerPage(props: AnswerPageProps) {
           }}
         >
           <div class={`answer-scope flex flex-col ${props.class ?? ""}`} data-component="answer-page">
-            <div class="mx-auto flex w-full max-w-[var(--container-session,840px)] flex-col px-4 pt-4 pb-10">
+            <div class="mx-auto flex w-full max-w-[min(var(--container-session,840px),calc(100%_-_2_*_max(14px,10%)))] flex-col px-4 pt-4 pb-10">
               <For each={keys()}>{(key) => renderEntry(key)}</For>
             </div>
           </div>

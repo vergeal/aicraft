@@ -929,7 +929,10 @@ export function AnswerTimeline(props: {
             links.open({ href: path, origin: "review", session: attachment.current() })
           }
         />
-        <div data-timeline-row="bottom-spacer" class="w-full">
+        <div
+          data-timeline-row="bottom-spacer"
+          class="mx-auto w-full max-w-[min(var(--container-session,840px),calc(100%_-_2_*_max(14px,10%)))] px-4"
+        >
           {props.activity}
         </div>
         <div aria-hidden="true" data-timeline-inset class="shrink-0" style={{ height: `${props.bottomInset}px` }} />

@@ -1,0 +1,948 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>知识库 · 子系统设计稿</title>
+<style>
+/* =====================================================================
+   知识库子系统设计稿 · 服务端索引
+   数据模型以 packages/schema/src/knowledge.ts 为准：
+     Info / Document / SearchHit / SearchInput / SyncInput / Assigned
+
+   硬边界（画错就是画错）：
+     · stale 后端不产出，全稿不出现
+     · failed 没有原因字段，只有「失败 + 重试」
+     · indexing 没有百分比，只有不确定进度
+     · description / summary / model / indexedAt 可空 → 整段塌陷
+     · keywords 初值空数组 → 不渲染空标签组
+     · score 是 0–1 的 0.7×向量 + 0.3×词法
+     · 破坏性只有删库、取消分配，且都要二次确认
+
+   拿不到但该有的信息用 .todo 虚线标注，绝不假装现成。
+   令牌沿用 knowledge-local.html，实现时映射到 --v2-*。
+   ===================================================================== */
+:root {
+  --canvas: #f5f5f7;
+  --sidebar: rgba(242, 242, 246, .82);
+  --sidebar-solid: #f2f2f6;
+  --group: #ffffff;
+  --group-hover: #f2f2f6;
+  --hairline: rgba(0, 0, 0, .085);
+  --text-1: #1d1d1f;
+  --text-2: #6e6e73;
+  --text-3: #98989d;
+  --accent: #0a84ff;
+  --accent-soft: rgba(10, 132, 255, .1);
+  --ok: #34c759;
+  --ok-ink: #248a3d;
+  --warn: #ff9f0a;
+  --warn-ink: #a35a00;
+  --bad: #ff3b30;
+  --bad-ink: #c4271e;
+  --sel: rgba(10, 132, 255, .12);
+  --mark: rgba(10, 132, 255, .16);
+  --seg-track: rgba(120, 120, 128, .14);
+  --field: rgba(120, 120, 128, .1);
+  --shadow-float: 0 1px 3px rgba(0, 0, 0, .1), 0 0 .5px rgba(0, 0, 0, .18);
+  --r-group: 12px;
+  --r-field: 8px;
+  --mono: "SF Mono", Menlo, Consolas, "PingFang SC", monospace;
+}
+html[data-theme="dark"] {
+  --canvas: #141414;
+  --sidebar: rgba(26, 26, 30, .82);
+  --sidebar-solid: #1a1a1e;
+  --group: #232326;
+  --group-hover: #2c2c30;
+  --hairline: rgba(255, 255, 255, .09);
+  --text-1: #f5f5f7;
+  --text-2: #a1a1a6;
+  --text-3: #6e6e73;
+  --accent: #0a84ff;
+  --accent-soft: rgba(10, 132, 255, .16);
+  --ok: #30d158;
+  --ok-ink: #30d158;
+  --warn: #ff9f0a;
+  --warn-ink: #ffb340;
+  --bad: #ff453a;
+  --bad-ink: #ff6961;
+  --sel: rgba(10, 132, 255, .22);
+  --mark: rgba(10, 132, 255, .3);
+  --seg-track: rgba(120, 120, 128, .24);
+  --field: rgba(120, 120, 128, .18);
+  --shadow-float: 0 1px 3px rgba(0, 0, 0, .5), 0 0 .5px rgba(0, 0, 0, .6);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI", sans-serif;
+  background: #e8e8ec;
+  color: var(--text-1);
+  font-size: 13px;
+  line-height: 18px;
+  -webkit-font-smoothing: antialiased;
+}
+html[data-theme="dark"] body { background: #0a0a0c; }
+
+/* ---------- 设计稿演示 chrome（非产品 UI） ---------- */
+.stagebar {
+  display: flex; gap: 6px; align-items: center; flex-wrap: wrap;
+  max-width: 1160px; margin: 20px auto 0; padding: 0 20px;
+}
+.stagebar .cap { font-size: 12px; color: #86868b; margin-right: auto; }
+.stagebar button {
+  font: 12px/28px inherit; height: 28px; padding: 0 13px;
+  border: 1px solid rgba(0,0,0,.12); border-radius: 999px; background: #fff;
+  color: #1d1d1f; cursor: pointer;
+}
+.stagebar button[data-on="true"] { background: #1d1d1f; color: #fff; border-color: #1d1d1f; }
+html[data-theme="dark"] .stagebar button { background: #26262a; border-color: rgba(255,255,255,.14); color: #f5f5f7; }
+html[data-theme="dark"] .stagebar button[data-on="true"] { background: #f5f5f7; color: #111; border-color: #f5f5f7; }
+
+/* ---------- 窗口 ---------- */
+.frame {
+  display: flex; overflow: hidden;
+  width: 1160px; height: 720px;
+  margin: 14px auto 40px;
+  border-radius: 12px;
+  border: 1px solid rgba(0,0,0,.14);
+  background: var(--canvas);
+  color: var(--text-1);
+}
+html[data-theme="dark"] .frame { border-color: rgba(255,255,255,.14); }
+
+/* ---------- 侧栏 ---------- */
+.sb {
+  display: flex; flex-direction: column; flex: none;
+  width: 232px; padding: 12px 10px 10px;
+  background: var(--sidebar);
+  border-right: 1px solid var(--hairline);
+  backdrop-filter: blur(20px) saturate(1.6);
+}
+@supports not (backdrop-filter: blur(1px)) { .sb { background: var(--sidebar-solid); } }
+.sb-search { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; border-radius: var(--r-field); background: var(--field); color: var(--text-3); }
+.sb-search input { flex: 1; min-width: 0; border: 0; background: none; font: 13px/1 inherit; color: var(--text-1); outline: none; }
+.sb-search input::placeholder { color: var(--text-3); }
+.sb-label { margin: 16px 8px 4px; font-size: 12px; line-height: 16px; color: var(--text-3); }
+.sb-item {
+  display: flex; align-items: center; gap: 8px;
+  height: 34px; padding: 0 8px; border-radius: 6px;
+  color: var(--text-1); cursor: pointer; user-select: none;
+}
+.sb-item:hover { background: var(--group-hover); }
+.sb-item[data-on="true"] { background: var(--sel); }
+.sb-item .ico { flex: none; color: var(--text-3); }
+.sb-item[data-on="true"] .ico { color: var(--accent); }
+.sb-item span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.sb-item .n { flex: none; font-size: 12px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.sb-item .mini { flex: none; width: 6px; height: 6px; border-radius: 999px; }
+.sb-foot { margin-top: auto; display: flex; flex-direction: column; gap: 10px; padding-top: 12px; }
+.btn-primary {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  height: 36px; border: 0; border-radius: var(--r-field);
+  background: var(--accent); color: #fff; font: 500 13px/1 inherit; cursor: pointer;
+}
+.btn-primary:hover { filter: brightness(1.06); }
+.sb-status { display: flex; align-items: center; gap: 6px; padding: 0 8px; font-size: 12px; line-height: 16px; color: var(--text-3); }
+.sb-status .dot { width: 6px; height: 6px; border-radius: 999px; background: var(--ok); flex: none; }
+
+/* ---------- 内容列 ---------- */
+.main { position: relative; flex: 1; min-width: 0; overflow-y: auto; }
+.col { max-width: 760px; margin: 0 auto; padding: 32px 28px 48px; }
+.screen { display: none; }
+.screen[data-on="true"] { display: block; }
+
+.pagehead { display: flex; align-items: flex-end; gap: 16px; margin-bottom: 4px; }
+.pagehead h1 { margin: 0; font-size: 20px; line-height: 26px; font-weight: 600; letter-spacing: .2px; }
+.pagehead .sub { margin: 4px 0 0; font-size: 13px; line-height: 18px; color: var(--text-2); max-width: 480px; }
+.pagehead .act { margin-left: auto; flex: none; }
+.crumbs { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-3); margin-bottom: 10px; }
+.crumbs a { color: var(--accent); text-decoration: none; cursor: pointer; }
+
+/* 分组 */
+.group { margin: 22px 0 0; }
+.group > h2 { display: flex; align-items: baseline; gap: 8px; margin: 0 4px 8px; font-size: 13px; line-height: 18px; font-weight: 600; }
+.group > h2 .n { font-size: 12px; font-weight: 400; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.card { border-radius: var(--r-group); background: var(--group); overflow: hidden; }
+.card + .card { margin-top: 10px; }
+.row { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 14px; }
+.row:not(:first-child) { border-top: 1px solid color-mix(in srgb, var(--hairline) 80%, transparent); }
+.row .body { flex: 1; min-width: 0; }
+.row .t { font-size: 13px; line-height: 18px; font-weight: 500; }
+.row .d { margin-top: 1px; font-size: 12px; line-height: 16px; color: var(--text-3); }
+.gicon { flex: none; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 7px; background: var(--accent-soft); color: var(--accent); }
+
+/* ---------- 库卡片 ---------- */
+.libcard { padding: 14px 16px 12px; border-radius: var(--r-group); background: var(--group); }
+.libcard + .libcard { margin-top: 10px; }
+.libcard .top { display: flex; align-items: flex-start; gap: 10px; }
+.libcard .top .body { flex: 1; min-width: 0; }
+.libcard .name { display: flex; align-items: center; gap: 8px; font-size: 14px; line-height: 20px; font-weight: 600; letter-spacing: -.1px; }
+.libcard .desc { margin-top: 2px; font-size: 12px; line-height: 17px; color: var(--text-2); }
+.libcard .sum { margin-top: 8px; font-size: 12px; line-height: 17px; color: var(--text-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.libcard .sum::before { content: "摘要 · "; color: var(--text-3); }
+.tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+.tag { height: 20px; padding: 0 7px; border-radius: 5px; background: var(--field); font-size: 11px; line-height: 20px; color: var(--text-2); }
+
+.libcard .stats { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-top: 12px; padding-top: 10px; border-top: 1px solid color-mix(in srgb, var(--hairline) 80%, transparent); font-size: 12px; line-height: 16px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.libcard .stats b { font-weight: 500; color: var(--text-2); }
+.libcard .stats .mono { font-family: var(--mono); font-size: 11px; }
+.libcard .acts { display: flex; align-items: center; gap: 2px; margin-top: 10px; margin-left: -6px; }
+.tbtn { height: 26px; padding: 0 9px; border: 0; border-radius: 6px; background: none; font: 500 12px/1 inherit; color: var(--accent); cursor: pointer; }
+.tbtn:hover { background: var(--accent-soft); }
+.tbtn.danger { color: var(--bad-ink); }
+.tbtn.danger:hover { background: color-mix(in srgb, var(--bad) 12%, transparent); }
+.tbtn:disabled { color: var(--text-3); cursor: default; background: none; }
+
+/* ---------- 状态徽章 ---------- */
+.badge { display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 8px 0 7px; border-radius: 999px; font-size: 11px; font-weight: 500; white-space: nowrap; }
+.badge i { width: 5px; height: 5px; border-radius: 999px; flex: none; }
+.badge[data-s="ready"] { background: color-mix(in srgb, var(--ok) 15%, transparent); color: var(--ok-ink); }
+.badge[data-s="ready"] i { background: var(--ok); }
+.badge[data-s="indexing"] { background: color-mix(in srgb, var(--warn) 15%, transparent); color: var(--warn-ink); }
+.badge[data-s="indexing"] i { background: var(--warn); animation: pulse 1.8s ease-in-out infinite; }
+.badge[data-s="failed"] { background: color-mix(in srgb, var(--bad) 14%, transparent); color: var(--bad-ink); }
+.badge[data-s="failed"] i { background: var(--bad); }
+.badge[data-s="empty"] { background: var(--field); color: var(--text-2); }
+.badge[data-s="empty"] i { background: var(--text-3); }
+@keyframes pulse { 0%,100% { opacity: .35; } 50% { opacity: 1; } }
+
+/* 不确定进度：没有百分比、没有剩余时间 */
+.indeterminate { position: relative; height: 3px; margin-top: 8px; border-radius: 999px; background: var(--seg-track); overflow: hidden; }
+.indeterminate::after {
+  content: ""; position: absolute; top: 0; bottom: 0; width: 30%; border-radius: 999px;
+  background: var(--warn); animation: sweep 1.5s cubic-bezier(.45,0,.55,1) infinite;
+}
+@keyframes sweep { from { left: -32%; } to { left: 102%; } }
+.indeterminate + .note { margin-top: 6px; }
+
+/* ---------- 理想态标注 ---------- */
+.todo {
+  display: inline-flex; align-items: center; gap: 4px;
+  height: 19px; padding: 0 6px;
+  border: 1px dashed color-mix(in srgb, var(--warn) 55%, transparent);
+  border-radius: 5px;
+  font-size: 10.5px; line-height: 1; color: var(--warn-ink); white-space: nowrap;
+}
+
+/* ---------- 可编辑字段 ---------- */
+.field-edit { display: flex; flex-direction: column; gap: 3px; }
+.field-edit label { font-size: 12px; line-height: 16px; color: var(--text-3); }
+.field-edit input, .field-edit textarea {
+  width: 100%; padding: 7px 10px;
+  border: 1px solid transparent; border-radius: var(--r-field);
+  background: var(--field); color: var(--text-1);
+  font: inherit; outline: none; resize: none;
+}
+.field-edit input { font-size: 15px; line-height: 20px; font-weight: 600; }
+.field-edit input:hover, .field-edit textarea:hover { border-color: var(--hairline); }
+.field-edit input:focus, .field-edit textarea:focus { border-color: var(--accent); background: var(--group); box-shadow: 0 0 0 3px var(--accent-soft); }
+
+/* ---------- 统计条 ---------- */
+.tiles { display: grid; grid-template-columns: repeat(4, 1fr); border-radius: var(--r-group); background: var(--group); overflow: hidden; margin-top: 14px; }
+.tile { padding: 10px 14px; }
+.tile + .tile { border-left: 1px solid var(--hairline); }
+.tile .k { font-size: 11px; line-height: 15px; color: var(--text-3); }
+.tile .v { margin-top: 1px; font-size: 14px; line-height: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.tile .v .mono { font-family: var(--mono); font-size: 11.5px; font-weight: 400; }
+.tile .v.muted { color: var(--text-3); font-weight: 400; font-size: 12px; }
+
+/* ---------- segmented ---------- */
+.seg { position: relative; display: inline-flex; align-items: center; height: 30px; padding: 2px; border-radius: 8px; background: var(--seg-track); margin: 18px 0 14px; }
+.seg button { height: 26px; padding: 0 13px; border: 0; border-radius: 6px; background: none; font: 500 12px/1 inherit; color: var(--text-2); cursor: pointer; }
+.seg button[data-on="true"] { background: var(--group); color: var(--text-1); box-shadow: var(--shadow-float); }
+
+/* ---------- 表格 ---------- */
+table.docs { width: 100%; border-collapse: collapse; }
+table.docs th { padding: 8px 14px; text-align: left; font-size: 11px; line-height: 15px; font-weight: 500; color: var(--text-3); border-bottom: 1px solid var(--hairline); }
+table.docs td { padding: 9px 14px; border-bottom: 1px solid color-mix(in srgb, var(--hairline) 70%, transparent); font-size: 12.5px; vertical-align: middle; }
+table.docs tr:last-child td { border-bottom: 0; }
+table.docs tr[data-on="true"] td { background: var(--sel); }
+table.docs .p { font-family: var(--mono); font-size: 11px; color: var(--text-3); max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+table.docs .nm { font-weight: 500; }
+table.docs .sz { text-align: right; color: var(--text-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.kind { display: inline-block; padding: 0 6px; height: 18px; border-radius: 4px; background: var(--field); font-size: 11px; line-height: 18px; color: var(--text-2); }
+
+/* ---------- 正文 / 分块预览 ---------- */
+.preview { margin-top: 10px; border-radius: var(--r-group); background: var(--group); overflow: hidden; }
+.preview .ph { display: flex; align-items: center; gap: 8px; padding: 9px 14px; border-bottom: 1px solid var(--hairline); font-size: 12px; color: var(--text-3); }
+.preview .ph b { font-weight: 500; color: var(--text-1); }
+.preview .ph .p { font-family: var(--mono); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.md { padding: 14px 16px 16px; max-height: 240px; overflow-y: auto; font-size: 12.5px; line-height: 19px; color: var(--text-1); }
+.md h3 { margin: 0 0 6px; font-size: 13px; line-height: 19px; font-weight: 600; }
+.md p { margin: 0 0 8px; }
+.md p:last-child { margin-bottom: 0; }
+.md ul { margin: 0 0 8px; padding-left: 16px; }
+.md li + li { margin-top: 2px; }
+.md code { padding: 0 3px; border-radius: 3px; background: var(--field); font-family: var(--mono); font-size: 11.5px; }
+.md strong { font-weight: 600; }
+
+.chunk { display: flex; gap: 12px; padding: 10px 14px; }
+.chunk + .chunk { border-top: 1px solid color-mix(in srgb, var(--hairline) 70%, transparent); }
+.chunk .ord { flex: none; width: 38px; font-family: var(--mono); font-size: 11px; line-height: 17px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.chunk .txt { flex: 1; min-width: 0; font-size: 12px; line-height: 17px; color: var(--text-2); }
+.chunk .txt b { font-weight: 500; color: var(--text-1); }
+
+/* ---------- 检索 ---------- */
+.searchbar { display: flex; align-items: center; gap: 8px; }
+.bigsearch {
+  display: flex; align-items: center; gap: 9px; flex: 1;
+  height: 42px; padding: 0 14px;
+  border-radius: 11px; background: var(--group);
+  box-shadow: var(--shadow-float); border: 1px solid transparent;
+}
+.bigsearch:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.bigsearch input { flex: 1; min-width: 0; border: 0; background: none; outline: none; font: 14px/1.4 inherit; color: var(--text-1); }
+.bigsearch .ico { color: var(--text-3); }
+.limit { display: flex; align-items: center; gap: 6px; flex: none; height: 42px; padding: 0 12px; border-radius: 11px; background: var(--group); box-shadow: var(--shadow-float); font-size: 12px; color: var(--text-3); }
+.limit input { width: 34px; border: 0; background: none; outline: none; font: 13px/1 inherit; color: var(--text-1); text-align: right; font-variant-numeric: tabular-nums; }
+
+.result-meta { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 16px 4px 8px; font-size: 12px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.result-meta .formula { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; }
+
+.hit { padding: 12px 14px; }
+.hit + .hit { border-top: 1px solid color-mix(in srgb, var(--hairline) 80%, transparent); }
+.hit .hd { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.hit .lib { display: inline-flex; align-items: center; gap: 4px; height: 18px; padding: 0 6px; border-radius: 4px; background: var(--accent-soft); color: var(--accent); font-size: 11px; font-weight: 500; }
+.hit .ord { font-family: var(--mono); font-size: 11px; color: var(--text-3); }
+.hit .nm { font-size: 13px; line-height: 18px; font-weight: 500; }
+.hit .pt { margin-top: 1px; font-family: var(--mono); font-size: 11px; line-height: 16px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hit .ex { margin-top: 6px; font-size: 12px; line-height: 17px; color: var(--text-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.hit .ft { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.score { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.score .track { width: 68px; height: 4px; border-radius: 999px; background: var(--seg-track); overflow: hidden; }
+.score .track i { display: block; height: 100%; border-radius: 999px; background: var(--accent); }
+.score .v { font-size: 12px; font-weight: 600; color: var(--text-1); font-variant-numeric: tabular-nums; min-width: 28px; text-align: right; }
+
+/* 空态 */
+.blank { padding: 44px 28px; border-radius: var(--r-group); border: 1.5px dashed color-mix(in srgb, var(--text-3) 38%, transparent); text-align: center; }
+.blank .glyph { width: 46px; height: 46px; margin: 0 auto 10px; display: grid; place-items: center; border-radius: 13px; background: var(--accent-soft); color: var(--accent); }
+.blank h3 { margin: 0 0 4px; font-size: 15px; line-height: 21px; font-weight: 600; }
+.blank p { margin: 0 auto; max-width: 400px; font-size: 12.5px; line-height: 19px; color: var(--text-2); }
+.blank .why { margin-top: 10px; font-size: 11.5px; color: var(--text-3); }
+
+/* ---------- 授权 ---------- */
+.assign-note { display: flex; gap: 10px; padding: 11px 14px; border-radius: var(--r-group); background: color-mix(in srgb, var(--accent) 7%, var(--group)); margin-bottom: 16px; }
+.assign-note .ico { flex: none; color: var(--accent); margin-top: 1px; }
+.assign-note p { margin: 0; font-size: 12px; line-height: 18px; color: var(--text-2); }
+.assign-note b { color: var(--text-1); font-weight: 600; }
+.proj { display: flex; align-items: center; gap: 9px; padding: 9px 14px; }
+.proj + .proj { border-top: 1px solid color-mix(in srgb, var(--hairline) 80%, transparent); }
+.proj .av { flex: none; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 6px; background: var(--field); font-size: 11px; font-weight: 600; color: var(--text-2); }
+.proj .body { flex: 1; min-width: 0; }
+.proj .t { font-size: 12.5px; font-weight: 500; }
+.proj .d { font-size: 11.5px; color: var(--text-3); }
+
+/* ---------- 浮层 ---------- */
+.floaters { display: flex; flex-direction: column; gap: 18px; }
+.floater { border-radius: var(--r-group); background: var(--group); box-shadow: 0 12px 32px rgba(0,0,0,.16), 0 1px 3px rgba(0,0,0,.1); overflow: hidden; }
+.floater .fh { padding: 14px 16px 0; }
+.floater h3 { margin: 0; font-size: 14px; line-height: 20px; font-weight: 600; }
+.floater .fs { margin: 4px 0 0; font-size: 12px; line-height: 17px; color: var(--text-2); }
+.floater .fb { display: flex; justify-content: flex-end; gap: 8px; padding: 14px 16px 14px; }
+.floater .warnline { margin: 10px 16px 0; padding: 8px 10px; border-radius: 7px; background: color-mix(in srgb, var(--bad) 9%, transparent); font-size: 11.5px; line-height: 17px; color: var(--bad-ink); }
+.btn { height: 30px; padding: 0 14px; border-radius: 7px; border: 1px solid var(--hairline); background: var(--group); font: 500 12.5px/1 inherit; color: var(--text-1); cursor: pointer; }
+.btn:hover { background: var(--group-hover); }
+.btn.solid { border-color: transparent; background: var(--accent); color: #fff; }
+.btn.destructive { border-color: transparent; background: var(--bad); color: #fff; }
+.btn.destructive:hover { filter: brightness(1.06); }
+.floater .req { margin: 10px 16px 0; }
+.floater .req label { display: block; margin-bottom: 4px; font-size: 11.5px; color: var(--text-2); }
+.floater .req input { width: 100%; height: 30px; padding: 0 9px; border: 1px solid var(--hairline); border-radius: 7px; background: var(--field); color: var(--text-1); font: 12.5px/1 inherit; outline: none; }
+.floater .req input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+
+/* ---------- 说明 ---------- */
+.notes { max-width: 1160px; margin: 0 auto 64px; padding: 0 20px; color: #6e6e73; font-size: 12px; line-height: 18px; }
+.notes h2 { font-size: 13px; color: #1d1d1f; margin: 20px 0 6px; }
+html[data-theme="dark"] .notes { color: #a1a1a6; }
+html[data-theme="dark"] .notes h2 { color: #f5f5f7; }
+.notes table { border-collapse: collapse; width: 100%; }
+.notes td { border-top: 1px solid rgba(0,0,0,.08); padding: 5px 10px 5px 0; vertical-align: top; }
+html[data-theme="dark"] .notes td { border-top-color: rgba(255,255,255,.08); }
+.notes code { font-family: var(--mono); font-size: 11px; background: rgba(120,120,128,.12); padding: 0 3px; border-radius: 3px; }
+.ico { width: 16px; height: 16px; display: block; }
+.ico-sm { width: 14px; height: 14px; }
+</style>
+</head>
+<body>
+
+<div class="stagebar">
+  <span class="cap">设计稿 · 知识库子系统（服务端索引）· 非产品 UI</span>
+  <button data-go="list" data-on="true">库列表</button>
+  <button data-go="detail">库详情</button>
+  <button data-go="search">试检索</button>
+  <button data-go="assign">授权分配</button>
+  <button data-go="float">二次确认</button>
+  <button id="t-theme" onclick="toggleTheme()">深浅</button>
+</div>
+
+<div class="frame">
+  <!-- ═══════════ 侧栏 ═══════════ -->
+  <aside class="sb">
+    <label class="sb-search">
+      <svg class="ico ico-sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="7" cy="7" r="4.4"/><path d="m10.4 10.4 3 3"/></svg>
+      <input placeholder="搜索库" aria-label="搜索库">
+    </label>
+
+    <div class="sb-label">知识库</div>
+    <a class="sb-item" data-go="detail" data-on="true">
+      <svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3.2 2.6h6.4v10.8H3.2z"/><path d="M9.6 3.4h3.2v9.2H9.6"/></svg>
+      <span>产品手册</span><span class="n">348</span>
+    </a>
+    <a class="sb-item" data-go="detail">
+      <svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3.2 2.6h6.4v10.8H3.2z"/><path d="M9.6 3.4h3.2v9.2H9.6"/></svg>
+      <span>会议记录</span><i class="mini" style="background:var(--warn)"></i>
+    </a>
+    <a class="sb-item" data-go="detail">
+      <svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3.2 2.6h6.4v10.8H3.2z"/><path d="M9.6 3.4h3.2v9.2H9.6"/></svg>
+      <span>技术方案</span><i class="mini" style="background:var(--bad)"></i>
+    </a>
+    <a class="sb-item" data-go="detail">
+      <svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3.2 2.6h6.4v10.8H3.2z"/><path d="M9.6 3.4h3.2v9.2H9.6"/></svg>
+      <span>交付清单</span>
+    </a>
+
+    <div class="sb-label">其他</div>
+    <a class="sb-item" data-go="search">
+      <svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="7" cy="7" r="4.4"/><path d="m10.4 10.4 3 3"/></svg>
+      <span>试检索</span>
+    </a>
+    <a class="sb-item" data-go="assign">
+      <svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="6" r="2.4"/><path d="M3.4 13.2c0-2.3 2-3.6 4.6-3.6s4.6 1.3 4.6 3.6"/></svg>
+      <span>项目授权</span>
+    </a>
+
+    <div class="sb-foot">
+      <button class="btn-primary" onclick="go('float')">
+        <svg class="ico ico-sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 3.2v9.6M3.2 8h9.6"/></svg>
+        新建知识库
+      </button>
+      <div class="sb-status"><span class="dot"></span>服务端 · 索引正常</div>
+    </div>
+  </aside>
+
+  <!-- ═══════════ 内容 ═══════════ -->
+  <main class="main">
+
+    <!-- ═══════ 1 · 库列表 ═══════ -->
+    <section class="screen" id="s-list" data-on="true">
+      <div class="col">
+        <header class="pagehead">
+          <div>
+            <h1>知识库</h1>
+            <p class="sub">桌面端读文件，服务端切分并建索引。每个库整库覆盖同步，不追加。</p>
+          </div>
+          <div class="act"><button class="btn-primary" style="width:auto;padding:0 14px;height:32px" onclick="go('float')">新建知识库</button></div>
+        </header>
+
+        <div class="group" style="margin-top:18px">
+          <h2>全部 <span class="n">4 个</span></h2>
+
+          <!-- ready -->
+          <article class="libcard">
+            <div class="top">
+              <span class="gicon"><svg class="ico ico-sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3.2 2.6h6.4v10.8H3.2z"/><path d="M9.6 3.4h3.2v9.2H9.6"/></svg></span>
+              <div class="body">
+                <div class="name">产品手册 <span class="badge" data-s="ready"><i></i>可用</span></div>
+                <div class="desc">云通平台产品的功能说明与操作指引</div>
+              </div>
+            </div>
+            <p class="sum">覆盖私有化部署、账号权限与会话管理的操作说明，适合回答「怎么部署」「权限怎么配」这类问题。</p>
+            <div class="tags"><span class="tag">部署</span><span class="tag">权限</span><span class="tag">私有化</span><span class="tag">操作指引</span></div>
+            <div class="stats">
+              <span><b>12</b> 篇文档</span>
+              <span><b>348</b> 个切片</span>
+              <span class="mono">bge-base-zh-v1.5</span>
+              <span>索引于 12-03 17:42</span>
+            </div>
+            <div class="acts">
+              <button class="tbtn" onclick="go('search')">试检索</button>
+              <button class="tbtn" onclick="go('assign')">分配给项目</button>
+              <button class="tbtn danger" onclick="go('float')">删除</button>
+            </div>
+          </article>
+
+          <!-- indexing -->
+          <article class="libcard">
+            <div class="top">
+              <span class="gicon"><svg class="ico ico-sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3.2 2.6h6.4v10.8H3.2z"/><path d="M9.6 3.4h3.2v9.2H9.6"/></svg></span>
+              <div class="body">
+                <div class="name">会议记录 <span class="badge" data-s="indexing"><i></i>正在重建索引</span></div>
+                <div class="desc">每周例会与评审纪要</div>
+              </div>
+            </div>
+            <div class="indeterminate" role="progressbar" aria-label="正在重建索引"></div>
+            <p class="note" style="margin:6px 0 0;font-size:11.5px;color:var(--text-3)">内容有改动，正在重建。这段时间检索会跳过这个库。</p>
+            <div class="stats">
+              <span><b>8</b> 篇文档</span>
+              <span style="color:var(--text-3)">切片数待索引完成</span>
+            </div>
+            <div class="acts">
+              <button class="tbtn" disabled>试检索</button>
+              <button class="tbtn" onclick="go('assign')">分配给项目</button>
+              <button class="tbtn danger" onclick="go('float')">删除</button>
+            </div>
+          </article>
+
+          <!-- failed -->
+          <article class="libcard">
+            <div class="top">
+              <span class="gicon" style="background:color-mix(in srgb, var(--bad) 12%, transparent);color:var(--bad-ink)">
+                <svg class="ico ico-sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3.2 2.6h6.4v10.8H3.2z"/><path d="M9.6 3.4h3.2v9.2H9.6"/></svg>
+              </span>
+              <div class="body">
+                <div class="name">技术方案 <span class="badge" data-s="failed"><i></i>索引失败</span></div>
+                <div class="desc">系统设计与实施方案存档</div>
+              </div>
+            </div>
+            <div class="stats">
+              <span><b>4</b> 篇文档</span>
+              <span style="color:var(--text-3)">没有可用索引</span>
+            </div>
+            <p style="margin:8px 0 0;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <span class="todo">失败原因需要新增 Info.error 字段</span>
+            </p>
+            <div class="acts">
+              <button class="tbtn" disabled>试检索</button>
+              <button class="tbtn">重试</button>
+              <button class="tbtn" onclick="go('assign')">分配给项目</button>
+              <button class="tbtn danger" onclick="go('float')">删除</button>
+            </div>
+          </article>
+
+          <!-- empty -->
+          <article class="libcard">
+            <div class="top">
+              <span class="gicon" style="background:var(--field);color:var(--text-3)">
+                <svg class="ico ico-sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3.2 2.6h6.4v10.8H3.2z"/><path d="M9.6 3.4h3.2v9.2H9.6"/></svg>
+              </span>
+              <div class="body">
+                <div class="name">交付清单 <span class="badge" data-s="empty"><i></i>空</span></div>
+                <div class="desc">还没有导入任何文档</div>
+              </div>
+            </div>
+            <div class="stats">
+              <span><b>0</b> 篇文档</span>
+              <span><b>0</b> 个切片</span>
+            </div>
+            <div class="acts">
+              <button class="tbtn">导入文档</button>
+              <button class="tbtn" onclick="go('assign')">分配给项目</button>
+              <button class="tbtn danger" onclick="go('float')">删除</button>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ═══════ 2 · 库详情 ═══════ -->
+    <section class="screen" id="s-detail">
+      <div class="col">
+        <nav class="crumbs"><a onclick="go('list')">知识库</a>
+          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="m6 3.5 4.5 4.5L6 12.5"/></svg>
+          <span>产品手册</span>
+        </nav>
+
+        <div class="field-edit">
+          <label for="lib-name">名称</label>
+          <input id="lib-name" value="产品手册">
+        </div>
+        <div class="field-edit" style="margin-top:10px">
+          <label for="lib-desc">描述</label>
+          <textarea id="lib-desc" rows="1">云通平台产品的功能说明与操作指引</textarea>
+        </div>
+
+        <div style="display:flex;align-items:center;gap:8px;margin-top:14px;flex-wrap:wrap">
+          <span class="badge" data-s="ready"><i></i>可用</span>
+          <span class="note" style="font-size:11.5px;color:var(--text-3)">改动名称或描述不会触发重建索引</span>
+          <button class="btn solid" style="margin-left:auto;height:28px">保存</button>
+          <button class="btn" style="height:28px">导入文档</button>
+        </div>
+
+        <div class="tiles">
+          <div class="tile"><div class="k">文档</div><div class="v">12</div></div>
+          <div class="tile"><div class="k">切片</div><div class="v">348</div></div>
+          <div class="tile"><div class="k">索引模型</div><div class="v muted"><span class="mono">bge-base-zh-v1.5</span></div></div>
+          <div class="tile"><div class="k">最近索引</div><div class="v muted">12-03 17:42</div></div>
+        </div>
+
+        <div class="seg" id="seg-lib">
+          <button data-on="true" onclick="tab(this,'lib',0)">文档</button>
+          <button onclick="tab(this,'lib',1)">分块</button>
+          <button onclick="tab(this,'lib',2)">可读项目</button>
+        </div>
+
+        <!-- 文档 -->
+        <div data-pane="lib-0">
+          <div class="card">
+            <table class="docs">
+              <thead><tr><th style="width:82px">类型</th><th>名称</th><th>路径</th><th style="text-align:right">大小</th></tr></thead>
+              <tbody>
+                <tr data-on="true">
+                  <td><span class="kind">document</span></td>
+                  <td class="nm">私有化部署指引</td>
+                  <td class="p" title="~/Documents/产品资料/部署/私有化部署指引.docx">~/Documents/产品资料/部署/私有化部署指引.docx</td>
+                  <td class="sz">2.4 MB</td>
+                </tr>
+                <tr>
+                  <td><span class="kind">document</span></td>
+                  <td class="nm">01-快速开始</td>
+                  <td class="p" title="~/Documents/产品资料/01-快速开始.pdf">~/Documents/产品资料/01-快速开始.pdf</td>
+                  <td class="sz">12 KB</td>
+                </tr>
+                <tr>
+                  <td><span class="kind">spreadsheet</span></td>
+                  <td class="nm">环境要求清单</td>
+                  <td class="p" title="~/Documents/产品资料/部署/环境要求清单.xlsx">~/Documents/产品资料/部署/环境要求清单.xlsx</td>
+                  <td class="sz">44 KB</td>
+                </tr>
+                <tr>
+                  <td><span class="kind">text</span></td>
+                  <td class="nm">变更记录</td>
+                  <td class="p" title="~/Documents/产品资料/CHANGELOG.md">~/Documents/产品资料/CHANGELOG.md</td>
+                  <td class="sz">8 KB</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="preview">
+            <div class="ph">
+              <svg class="ico ico-sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 1.8h5.2L12.2 5v9.2H4z"/><path d="M9 2v3.4h3.2"/></svg>
+              <b>私有化部署指引</b>
+              <span class="p">~/Documents/产品资料/部署/私有化部署指引.docx</span>
+              <span style="margin-left:auto;font-size:11px">已转为 Markdown</span>
+            </div>
+            <div class="md">
+              <h3>一、前置条件</h3>
+              <p>服务器最低配置为 8 核 16G，磁盘需预留部署镜像与日志空间。数据库推荐使用达梦 8 或 PostgreSQL 15，<strong>部署前完成时区与字符集检查</strong>。</p>
+              <h3>二、安装步骤</h3>
+              <ul>
+                <li>解压安装包，执行 <code>precheck.sh</code> 校验端口与依赖；</li>
+                <li>修改 <code>conf/application.yml</code> 中的数据库连接与密钥；</li>
+                <li>启动主进程，等待健康检查通过后再接入网关。</li>
+              </ul>
+              <p>离线环境的部署包由运维平台统一下发，解压后同样执行 precheck 脚本。</p>
+            </div>
+          </div>
+
+          <p style="margin:10px 4px 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <span class="todo">正文来自 Document.text，无需另取</span>
+            <span style="font-size:11.5px;color:var(--text-3)">切换表格行即切换预览</span>
+          </p>
+        </div>
+
+        <!-- 分块 -->
+        <div data-pane="lib-1" hidden>
+          <div class="card">
+            <div class="chunk">
+              <span class="ord">#1</span>
+              <span class="txt"><b>一、前置条件</b><br>服务器最低配置为 8 核 16G，磁盘需预留部署镜像与日志空间。数据库推荐使用达梦 8 或 PostgreSQL 15，部署前完成时区与字符集检查。</span>
+            </div>
+            <div class="chunk">
+              <span class="ord">#2</span>
+              <span class="txt"><b>二、安装步骤</b><br>解压安装包，执行 precheck.sh 校验端口与依赖；修改 conf/application.yml 中的数据库连接与密钥；启动主进程，等待健康检查通过后再接入网关。</span>
+            </div>
+            <div class="chunk">
+              <span class="ord">#3</span>
+              <span class="txt">离线环境的部署包由运维平台统一下发，解压后同样执行 precheck 脚本。升级前先停止应用进程并备份配置目录。</span>
+            </div>
+            <div class="chunk">
+              <span class="ord">#4</span>
+              <span class="txt"><b>三、常见问题</b><br>健康检查超时通常是数据库未就绪；端口占用检查 8080 与 9090；证书过期需重新导入网关信任链。</span>
+            </div>
+          </div>
+          <p style="margin:8px 4px 0;font-size:11.5px;color:var(--text-3)">序号即 <code style="font-family:var(--mono);font-size:11px">SearchHit.ordinal</code>，检索结果按它定位回原文。</p>
+        </div>
+
+        <!-- 可读项目 -->
+        <div data-pane="lib-2" hidden>
+          <div class="card">
+            <div class="proj">
+              <span class="av">ac</span>
+              <span class="body"><span class="t">aicraft</span><span class="d">分配于 11-28 · 该项目下所有 agent 可检索</span></span>
+              <button class="tbtn danger" onclick="go('float')">取消分配</button>
+            </div>
+            <div class="proj">
+              <span class="av">ch</span>
+              <span class="body"><span class="t">changhong</span><span class="d">分配于 12-01 · 该项目下所有 agent 可检索</span></span>
+              <button class="tbtn danger" onclick="go('float')">取消分配</button>
+            </div>
+          </div>
+          <button class="btn" style="margin-top:10px" onclick="go('assign')">分配给项目…</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ═══════ 3 · 试检索 ═══════ -->
+    <section class="screen" id="s-search">
+      <div class="col">
+        <header class="pagehead">
+          <div>
+            <h1>试检索</h1>
+            <p class="sub">和会话里 <code style="font-family:var(--mono);font-size:12px">knowledge_search</code> 走同一套检索，结果一致。</p>
+          </div>
+        </header>
+
+        <div class="searchbar" style="margin-top:16px">
+          <label class="bigsearch">
+            <svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="7" cy="7" r="4.4"/><path d="m10.4 10.4 3 3"/></svg>
+            <input value="私有化部署需要什么配置" aria-label="检索知识库">
+          </label>
+          <label class="limit">条数 <input value="8" inputmode="numeric" aria-label="返回条数 1 到 20"></label>
+        </div>
+
+        <div class="seg" id="seg-search">
+          <button data-on="true" onclick="tab(this,'search',0)">有结果</button>
+          <button onclick="tab(this,'search',1)">有内容但没匹配</button>
+          <button onclick="tab(this,'search',2)">库是空的</button>
+        </div>
+
+        <!-- 有结果 -->
+        <div data-pane="search-0">
+          <p class="result-meta">
+            <span>5 个结果</span>
+            <span>按分数倒序</span>
+            <span class="formula">分数 = <b style="font-weight:500;color:var(--text-2)">0.7 × 向量 + 0.3 × 词法</b>
+              <span class="todo">分项需要 SearchHit 增加 vectorScore / lexicalScore</span>
+            </span>
+          </p>
+          <div class="card">
+            <div class="hit">
+              <div class="hd">
+                <span class="lib">产品手册</span>
+                <span class="ord">第 2 段</span>
+                <span style="margin-left:auto" class="score"><span class="v">0.82</span><span class="track"><i style="width:82%"></i></span></span>
+              </div>
+              <div class="nm" style="margin-top:5px">私有化部署指引</div>
+              <div class="pt" title="~/Documents/产品资料/部署/私有化部署指引.docx">~/Documents/产品资料/部署/私有化部署指引.docx</div>
+              <div class="ex">服务器最低配置为 8 核 16G，磁盘需预留<mark style="background:var(--mark);border-radius:3px;padding:0 1px">部署</mark>镜像与日志空间。数据库推荐使用达梦 8 或 PostgreSQL 15，<mark style="background:var(--mark);border-radius:3px;padding:0 1px">部署</mark>前完成时区与字符集检查…</div>
+            </div>
+            <div class="hit">
+              <div class="hd">
+                <span class="lib">产品手册</span>
+                <span class="ord">第 7 段</span>
+                <span style="margin-left:auto" class="score"><span class="v">0.74</span><span class="track"><i style="width:74%"></i></span></span>
+              </div>
+              <div class="nm" style="margin-top:5px">运维手册</div>
+              <div class="pt" title="~/Documents/产品资料/部署/运维手册.pdf">~/Documents/产品资料/部署/运维手册.pdf</div>
+              <div class="ex">离线环境的<mark style="background:var(--mark);border-radius:3px;padding:0 1px">部署</mark>包由运维平台统一下发，解压后执行 precheck 脚本校验端口与依赖，配置文件位于 conf 目录…</div>
+            </div>
+            <div class="hit">
+              <div class="hd">
+                <span class="lib">产品手册</span>
+                <span class="ord">第 1 段</span>
+                <span style="margin-left:auto" class="score"><span class="v">0.61</span><span class="track"><i style="width:61%"></i></span></span>
+              </div>
+              <div class="nm" style="margin-top:5px">环境要求清单</div>
+              <div class="pt" title="~/Documents/产品资料/部署/环境要求清单.xlsx">~/Documents/产品资料/部署/环境要求清单.xlsx</div>
+              <div class="ex">本清单列出部署所需的操作系统版本、内核参数与防火墙端口，生产环境按清单逐项核对配置…</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 有内容没匹配 -->
+        <div data-pane="search-1" hidden>
+          <p class="result-meta"><span>0 个结果</span><span>检索过 2 个库 · 12 篇文档</span></p>
+          <div class="blank">
+            <span class="glyph"><svg width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="7" cy="7" r="4.4"/><path d="m10.4 10.4 3 3"/></svg></span>
+            <h3>没有匹配的段落</h3>
+            <p>这些库里有内容，但没有片段达到相关性阈值。换个说法、把问题写具体一点，或者调大条数。</p>
+            <p class="why">与「库是空的」区分：这里已知文档数大于 0。</p>
+          </div>
+        </div>
+
+        <!-- 空库 -->
+        <div data-pane="search-2" hidden>
+          <p class="result-meta"><span>0 个结果</span><span>0 篇文档</span></p>
+          <div class="blank">
+            <span class="glyph" style="background:var(--field);color:var(--text-3)"><svg width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 10.6V3.2M4.8 6.4 8 3.2l3.2 3.2M3 13h10"/></svg></span>
+            <h3>这个库里还没有文档</h3>
+            <p>先导入文档并等索引完成，再来检索。</p>
+            <p class="why">与「没匹配」区分：<code style="font-family:var(--mono);font-size:11px">documentCount === 0</code>。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ═══════ 4 · 授权 / 分配 ═══════ -->
+    <section class="screen" id="s-assign">
+      <div class="col">
+        <header class="pagehead">
+          <div>
+            <h1>项目授权</h1>
+            <p class="sub">分配是「库 → 项目」，每个项目分配一次。分配后该项目下所有会话与 agent 都能检索。</p>
+          </div>
+        </header>
+
+        <div class="assign-note" style="margin-top:16px">
+          <svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="6.4"/><path d="M8 7.4v3.4M8 5.3v.3"/></svg>
+          <p><b>没有按 agent 的授权</b>。授权粒度只到项目；同一项目下的所有 agent 共享。首次分配会用该项目的免费模型建一次索引。</p>
+        </div>
+
+        <div class="group" style="margin-top:6px">
+          <h2>产品手册 <span class="n">2 个项目可读</span></h2>
+          <div class="card">
+            <div class="proj">
+              <span class="av">ac</span>
+              <span class="body"><span class="t">aicraft</span><span class="d">分配于 11-28 · 索引就绪后即可检索</span></span>
+              <button class="tbtn danger" onclick="go('float')">取消分配</button>
+            </div>
+            <div class="proj">
+              <span class="av">ch</span>
+              <span class="body"><span class="t">changhong</span><span class="d">分配于 12-01 · 索引就绪后即可检索</span></span>
+              <button class="tbtn danger" onclick="go('float')">取消分配</button>
+            </div>
+            <div class="proj" style="border-top:1px dashed var(--hairline)">
+              <span class="av" style="background:none;border:1px dashed var(--hairline);color:var(--text-3)">+</span>
+              <span class="body"><span class="t" style="color:var(--accent)">分配给其他项目…</span><span class="d">项目下所有 agent 立刻可读</span></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="group">
+          <h2>技术方案 <span class="n">1 个项目可读</span></h2>
+          <div class="card">
+            <div class="proj">
+              <span class="av">oa</span>
+              <span class="body"><span class="t">oa</span><span class="d">分配于 11-20 · 索引失败，检索会跳过此库</span></span>
+              <button class="tbtn danger" onclick="go('float')">取消分配</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="group">
+          <h2>交付清单 <span class="n">未分配</span></h2>
+          <div class="card">
+            <div class="proj">
+              <span class="av" style="background:none;border:1px dashed var(--hairline);color:var(--text-3)">+</span>
+              <span class="body"><span class="t" style="color:var(--accent)">分配给项目…</span><span class="d">库是空的，分配后需先导入文档</span></span>
+            </div>
+          </div>
+        </div>
+
+        <p style="margin:14px 4px 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <span class="todo">项目名需要从 Project 取，Assigned 只有 projectID</span>
+          <span style="font-size:11.5px;color:var(--text-3)">这里显示 aicraft / changhong 是查过之后的结果</span>
+        </p>
+      </div>
+    </section>
+
+    <!-- ═══════ 5 · 浮层 ═══════ -->
+    <section class="screen" id="s-float">
+      <div class="col">
+        <header class="pagehead">
+          <div>
+            <h1>浮层</h1>
+            <p class="sub">新建可逆；删库、取消分配不可逆，都要二次确认，并把影响范围写在按钮上方。</p>
+          </div>
+        </header>
+
+        <div class="floaters" style="margin-top:16px">
+          <!-- 新建 -->
+          <div class="floater">
+            <div class="fh">
+              <h3>新建知识库</h3>
+              <p class="fs">先起个名字。导入文档后再建索引，名称和描述之后都能改。</p>
+            </div>
+            <div class="req">
+              <label for="new-name">名称</label>
+              <input id="new-name" placeholder="例如：交付材料">
+            </div>
+            <div class="req">
+              <label for="new-desc">描述（可选）</label>
+              <input id="new-desc" placeholder="一句话说明这个库存什么">
+            </div>
+            <div class="fb">
+              <button class="btn">取消</button>
+              <button class="btn solid">创建</button>
+            </div>
+          </div>
+
+          <!-- 删库 -->
+          <div class="floater">
+            <div class="fh">
+              <h3>删除「产品手册」？</h3>
+              <p class="fs">这个库的 12 篇文档、348 个切片，以及 2 个项目的分配记录会一起删除。</p>
+            </div>
+            <div class="warnline">删除后无法恢复。桌面端保存的原始文件不受影响。</div>
+            <div class="req">
+              <label for="del-name">输入库名确认</label>
+              <input id="del-name" placeholder="产品手册">
+            </div>
+            <div class="fb">
+              <button class="btn">取消</button>
+              <button class="btn destructive" style="opacity:.55">删除</button>
+            </div>
+          </div>
+
+          <!-- 取消分配 -->
+          <div class="floater">
+            <div class="fh">
+              <h3>取消「changhong」对「产品手册」的分配？</h3>
+              <p class="fs">取消后，该项目的会话将无法检索这个库。</p>
+            </div>
+            <div class="warnline">服务端副本与索引会保留，重新分配即可恢复。</div>
+            <div class="fb">
+              <button class="btn">取消</button>
+              <button class="btn destructive">取消分配</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<div class="notes">
+  <h2>按 schema 画死了的边界</h2>
+  <table>
+    <tr><td style="width:200px"><code>stale</code></td><td>后端不产出，全稿没有这个状态，也没有为它准备横幅或进度。</td></tr>
+    <tr><td><code>failed</code></td><td>没有错误原因字段。只画「索引失败」+「重试」，原因位置留给新增的 <code>Info.error</code>（虚线标注）。</td></tr>
+    <tr><td><code>indexing</code></td><td>没有百分比、没有剩余时间。只画来回滑动的不确定条和「正在重建索引」。</td></tr>
+    <tr><td><code>summary / model / indexedAt</code></td><td>可空。会议记录（indexing）与交付清单（empty）就是塌陷状态，不显示空标签。</td></tr>
+    <tr><td><code>keywords</code></td><td>空数组不渲染标签组，所以空库那张卡没有标签行。</td></tr>
+    <tr><td><code>score</code></td><td>0–1 的 0.7×向量 + 0.3×词法。列表里给分数条 + 数值，顶部写公式；分项构成需要后端补字段。</td></tr>
+    <tr><td>同步语义</td><td><code>SyncInput.documents</code> 是整库覆盖。导入界面的文案写「整库覆盖」，不说「追加」。</td></tr>
+  </table>
+
+  <h2>需要后端补的信息（虚线标注处）</h2>
+  <table>
+    <tr><td style="width:200px"><code>Info.error</code></td><td>索引失败的原因，否则界面只能说「失败」，用户无从下手。</td></tr>
+    <tr><td><code>SearchHit</code> 分项</td><td><code>vectorScore</code> / <code>lexicalScore</code>，用于让用户看懂 0.82 是怎么来的。</td></tr>
+    <tr><td>项目名</td><td><code>Assigned</code> 只有 <code>projectID</code>，授权页要显示名称需查 Project。</td></tr>
+    <tr><td>切片/文档总数</td><td><code>indexing</code> 期间 <code>chunkCount</code> 是旧值，不该当作「已处理数量」展示。</td></tr>
+  </table>
+</div>
+
+<script>
+function go(id) {
+  const map = { list: 's-list', detail: 's-detail', search: 's-search', assign: 's-assign', float: 's-float' }
+  const target = map[id] ?? 's-list'
+  document.querySelectorAll('.screen').forEach((el) => el.setAttribute('data-on', String(el.id === target)))
+  document.querySelectorAll('.stagebar button[data-go]').forEach((el) => el.setAttribute('data-on', String(el.dataset.go === id)))
+  document.querySelectorAll('.sb-item').forEach((el) => el.setAttribute('data-on', String(el.dataset.go === id && id !== 'list')))
+  document.querySelector('.main').scrollTop = 0
+}
+
+function tab(btn, key, index) {
+  const seg = btn.closest('.seg')
+  seg.querySelectorAll('button').forEach((b) => b.setAttribute('data-on', String(b === btn)))
+  document.querySelectorAll('[data-pane^="' + key + '-"]').forEach((p) => { p.hidden = p.dataset.pane !== key + '-' + index })
+}
+
+document.querySelectorAll('.stagebar button[data-go]').forEach((el) => el.addEventListener('click', () => go(el.dataset.go)))
+document.querySelectorAll('.sb-item').forEach((el) => el.addEventListener('click', () => go(el.dataset.go)))
+document.querySelectorAll('table.docs tr').forEach((tr) => tr.addEventListener('click', () => {
+  tr.closest('tbody').querySelectorAll('tr').forEach((r) => r.setAttribute('data-on', String(r === tr)))
+}))
+
+function toggleTheme() {
+  const html = document.documentElement
+  html.dataset.theme = html.dataset.theme === 'dark' ? 'light' : 'dark'
+}
+</script>
+</body>
+</html>

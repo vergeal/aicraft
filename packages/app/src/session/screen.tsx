@@ -10,12 +10,10 @@ import {
   createSignal,
   on,
   onCleanup,
-  onMount,
   untrack,
   type Accessor,
 } from "solid-js"
 import { createStore } from "solid-js/store"
-import { Portal } from "solid-js/web"
 import { ResizeHandle } from "@aicraft/ui/resize-handle"
 import type { BackgroundTask, MountedSession, SessionScreen } from "@aicraft/aix/gui"
 import { MessageTimeline } from "@/session/timeline/message-timeline"
@@ -166,10 +164,8 @@ function SessionScreenContent(props: {
     }),
   }
 
-  // The shell's aside region, where this screen publishes its side panel. Read from the document because the shell
-  // owns it; outside the shell (stories) there is none and the panel keeps its place in the row.
-  const [asideSlot, setAsideSlot] = createSignal<HTMLElement>()
-  onMount(() => setAsideSlot(document.querySelector<HTMLElement>('[data-slot="replica-aside-slot"]') ?? undefined))
+  // The chat keeps its open width as the far end of a close's travel.
+  const chatOpenWidth = createMemo<string>((previous) => (sideVisible() ? screen.panel.width() : previous), "100%")
   let chat: HTMLDivElement | undefined
   let sidePresence: HTMLDivElement | undefined
 
@@ -185,37 +181,27 @@ function SessionScreenContent(props: {
     () => sideContent?.querySelector<HTMLElement>('[data-slot="session-review-content"]'),
   )
 
-  // The side panel is the shell's own column, so a flight moves that column and the workspace takes what is left: the
-  // conversation keeps the whole workspace instead of narrowing itself against a panel it no longer shares a box with.
-  const [sideClosed, setSideClosed] = createSignal(sideVisible() ? 0 : 1)
-
   const sideMotion = createPanelMotion({
     open: sideVisible,
     identity: session.layout.tabKey,
+    // The chat's real width moves the side panel's edge, whose contents keep their open width pinned to it.
     paint: (closed) => {
       // Dims the contents as they leave and fades them in as they arrive.
       if (sideContent) sideContent.style.opacity = panelOpacity(closed)
-      setSideClosed(closed)
+
+      if (!chat) return
+      const open = chatOpenWidth()
+
+      if (closed === 1) {
+        chat.style.width = "100%"
+
+        return
+      }
+
+      chat.style.width = closed === 0 ? open : `calc(${open} + (100% - ${open}) * ${closed})`
     },
     element: () => sidePresence,
     distance: screen.side.width,
-  })
-
-  // The aside column is as wide as the panel it holds, and it is the one element the flight resizes. A full panel takes
-  // the whole content area beside the navigation column, so the slot gives up its own width there.
-  createEffect(() => {
-    const host = asideSlot()
-
-    if (!host) return
-    const open = sideMotion.present()
-    host.toggleAttribute("data-full", fullSide())
-    host.toggleAttribute("data-open", open)
-    // The width the layout measured, shrinking with the flight. Undefined until the row is measured, which leaves the
-    // attribute's own fallback in place rather than collapsing a column the panel already fills.
-    const width = screen.side.width()
-
-    if (!open || width === undefined) host.style.removeProperty("--session-side-width")
-    else host.style.setProperty("--session-side-width", `${Math.max(0, width * (1 - sideClosed()))}px`)
   })
 
   const revealTimelineScrollbar = (event: Event) => {
@@ -475,8 +461,8 @@ function SessionScreenContent(props: {
     </>
   )
 
-  // The side panel, wherever the shell puts it. Closed, it stays mounted but out of the row, so a close settles without
-  // rebuilding the panel's contents.
+  // The side panel, a sibling of the chat in this row. Closed, it stays mounted but out of the row, so a close settles
+  // without rebuilding the panel's contents.
   const sidePanel = () => (
     <Show when={sideMotion.present() || store.sideMounted}>
       <div
@@ -529,7 +515,7 @@ function SessionScreenContent(props: {
         >
           <div
             ref={chat}
-            class="relative z-10 min-w-0 shrink-0 flex flex-col min-h-0 h-full w-full flex-1 md:flex-none"
+            class="relative z-10 min-w-0 shrink-0 flex flex-col min-h-0 h-full flex-1 md:flex-none"
             classList={{ hidden: fullSide() }}
             data-slot="session-chat-panel"
             data-scrollbar-hidden={store.timelineScrollbarHidden}
@@ -564,16 +550,7 @@ function SessionScreenContent(props: {
             </div>
           </div>
 
-          {/* The panel is the shell's aside region, a sibling of the workspace it stands beside, so it is mounted there
-              rather than inside this row. Outside the shell a screen keeps it in place. */}
-          <Show when={asideSlot()}>
-            {(host) => (
-              <Portal mount={host()}>
-                {sidePanel()}
-              </Portal>
-            )}
-          </Show>
-          <Show when={!asideSlot()}>{sidePanel()}</Show>
+          {sidePanel()}
         </div>
 
         {/* Hidden rather than unmounted while the user hides it, so its terminals keep their screens. */}

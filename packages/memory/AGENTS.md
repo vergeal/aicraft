@@ -39,7 +39,7 @@ network, or a session lives in `@aicraft/core` adapters that implement the ports
 - `test/metrics.test.ts` is the acceptance gate in numbers, measured on the 421-entry corpus
   (`bulkFiller`) rather than a toy set, because the design input is ten-thousand-entry
   long-term use. The no-embedder turn is a degraded mode and its gate says so: auto-inject
-  recall 2/9 (trigger gold only, measured 0.222). Before 2026-12 this read 0.85 because the
+  recall 3/9 (trigger gold only, measured 0.333). Before 2026-12 this read 0.85 because the
   bigram fallback served the semantic queries; that recall came from over-injection, so the
   gate moved with its cause, not in place of it. Search recall@5 = 1.0 (measured 1.0); false
   injection on unrelated queries = 0; injection precision ≥ 0.75 (measured 1.0); mean injected
@@ -92,8 +92,11 @@ network, or a session lives in `@aicraft/core` adapters that implement the ports
   — do not reintroduce it.
 - The turn runs the vector channel first and falls back to trigger-exact only when it returns
   nothing above `vectorThreshold`. The fallback looks up the whole surface forms the query
-  carries (`surfaceForms`) in `memory_trigger`, where the model stored them at save time. It
-  never tokenizes: tokenizing CJK is what made "继续" a 1.0 match on every containing entry
+  carries (`surfaceForms`) in `memory_trigger`. A trigger is the model's explicit one plus any
+  name the entry declares (`definitionForms` for `pp = push code`, `quotedForms` for 「pp」,
+  `leadingForms` for an entry that opens with an ASCII name), so an entry answers its shorthand
+  even when the model forgot to declare it. It never tokenizes: tokenizing CJK is what made
+  "继续" a 1.0 match on every containing entry
   and injected noise on every such turn (live `memory_log`, 2026-11-27). A CJK sentence that
   is nobody's trigger therefore injects nothing — that is the intended trade.
 - The trigger fallback is not a semantic stand-in. Without an embedder, a natural-language

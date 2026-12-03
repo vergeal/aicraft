@@ -61,6 +61,38 @@ describe("onTurn — mechanical per-turn retrieval", () => {
     },
   )
 
+  test("an entry that never declared a trigger still answers its ASCII form", async () => {
+    const memory = await seeded({
+      seed: [
+        {
+          id: "mem_auto",
+          scope: "global",
+          type: "preference",
+          text: "pp = push code，把当前任务的改动提交并推送",
+          tags: [],
+        },
+      ],
+    })
+    for (const query of ["pp", "帮我pp一下", "帮我 pp 一下"]) {
+      const turn = await memory.onTurn({ query, scopes: SCOPES })
+      expect(turn.entries.map((record) => record.id)).toContain("mem_auto")
+    }
+    // Matching is whole-form, not substring: "app" is not "pp".
+    const miss = await memory.onTurn({ query: "app 启动很慢", scopes: SCOPES })
+    expect(miss.entries.map((record) => record.id)).not.toContain("mem_auto")
+  })
+
+  test.each([
+    ["quoted", "用户说「pp」时，指的是 push code，把当前改动提交并推送到远端"],
+    ["bare", "用户说 pp 时，指的是 push code（把当前改动提交并推送到远端）"],
+  ])("a %s name in the text is a trigger, the shape real memories use", async (_shape, text) => {
+    const memory = await seeded({
+      seed: [{ id: "mem_named", scope: "global", type: "preference", text, tags: [] }],
+    })
+    const turn = await memory.onTurn({ query: "帮我pp一下", scopes: SCOPES })
+    expect(turn.entries.map((record) => record.id)).toContain("mem_named")
+  })
+
   test("identical queries produce byte-identical blocks (turn-stable, cache-safe)", async () => {
     const memory = await seeded()
     const first = await memory.onTurn({ query: "pp", scopes: SCOPES })

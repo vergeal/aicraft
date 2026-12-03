@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { DEFAULT_SETTINGS, MemoryEvaluate, MemoryInject, resolveSettings } from "../src/index.js"
 import type { MemoryRecord, Settings } from "../src/index.js"
-import { CORPUS, INJECT_GOLD, NO_MATCH_QUERIES, SCOPES, SEARCH_GOLD, bulkFiller, corpus, legacyInject, legacySearch } from "./fixtures.js"
+import { CORPUS, INJECT_GOLD, NO_MATCH_QUERIES, SCOPES, SEARCH_GOLD, TURN_GOLD, bulkFiller, corpus, legacyInject, legacySearch } from "./fixtures.js"
 
 /**
  * Acceptance metrics. Every gate is a measured number on a 421-entry corpus (`bulkFiller`),
@@ -53,11 +53,11 @@ describe("corpus", () => {
 describe("retrieval quality — gates: injectRecall >= 0.85, injectPrecision >= 0.75, searchRecallAt5 = 1.0", () => {
   test("without an embedder only trigger gold injects; semantic queries wait for the vector channel", async () => {
     table(measured)
-    // 2 of 9 injectable cases are trigger-exact; the other 7 are semantic and need an
-    // embedding model. Before the turn stopped tokenizing CJK this gate read 0.85 because the
-    // bigram fallback served them — that recall was over-injection, not retrieval, and it is
-    // exactly the failure mode the trigger fallback replaces (live memory_log, 2026-11-27).
-    expect(measured.injectRecall).toBeCloseTo(2 / INJECT_GOLD.length, 5)
+    // Every trigger-gold case injects; the semantic ones need an embedding model. Before the
+    // turn stopped tokenizing CJK this gate read 0.85 because the bigram fallback served them —
+    // that recall was over-injection, not retrieval, and it is exactly the failure mode the
+    // trigger fallback replaces (live memory_log, 2026-11-27).
+    expect(measured.injectRecall).toBeCloseTo(TURN_GOLD.length / INJECT_GOLD.length, 5)
     expect(measured.injectPrecision).toBeGreaterThanOrEqual(0.75)
     expect(measured.searchRecallAtK).toBe(1)
     expect(measured.channelStatus.trigger).toBe("ran")
@@ -197,7 +197,7 @@ describe("settings surface — the gate must survive hostile configuration", () 
     const metrics = await MemoryEvaluate.evaluate(built.memory, SCOPES, OPTIONS)
     // No embedder in this harness, so only trigger gold can inject; the point of the gate is
     // that hostile config does not disable the channel outright.
-    expect(metrics.injectRecall).toBeCloseTo(2 / INJECT_GOLD.length, 5)
+    expect(metrics.injectRecall).toBeCloseTo(TURN_GOLD.length / INJECT_GOLD.length, 5)
     expect(metrics.searchRecallAtK).toBe(1)
   })
 
@@ -212,7 +212,7 @@ describe("settings surface — the gate must survive hostile configuration", () 
   test("trigger-only mode keeps abbreviations and drops the fuzzy channels", async () => {
     const built = await corpus({ seed: CORPUS, settings: { ...DEFAULT_SETTINGS, inject: "trigger" } })
     const metrics = await MemoryEvaluate.evaluate(built.memory, SCOPES, OPTIONS)
-    expect(metrics.injectRecall).toBe(2 / INJECT_GOLD.length)
+    expect(metrics.injectRecall).toBe(TURN_GOLD.length / INJECT_GOLD.length)
     expect(metrics.channelStatus.lexical).toBe("skipped")
     expect(metrics.falseInjection).toBe(0)
   })

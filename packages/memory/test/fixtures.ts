@@ -44,6 +44,8 @@ export const SEED: readonly SeedInput[] = [
 export const TURN_GOLD: ReadonlyArray<{ query: string; expect: string; via: "trigger" }> = [
   { query: "pp", expect: "mem_pp", via: "trigger" },
   { query: "帮我 pp 一下", expect: "mem_pp", via: "trigger" },
+  // The entry opens with "commit message", so that ASCII name is a trigger (leadingForms).
+  { query: "commit message 格式类型", expect: "mem_commit", via: "trigger" },
 ]
 
 /** Semantic gold: only the vector channel can find these. With no embedder configured the turn
@@ -51,7 +53,6 @@ export const TURN_GOLD: ReadonlyArray<{ query: string; expect: string; via: "tri
  *  triggers out of bigrams. The real bge operating point covers this set (spike/real-vector.ts,
  *  recall 1.0); the fake embedder is a mechanics stand-in and is not asserted per case. */
 export const SEMANTIC_GOLD: ReadonlyArray<{ query: string; expect: string; via: "vector" }> = [
-  { query: "commit message 格式类型", expect: "mem_commit", via: "vector" },
   { query: "分支命名规范", expect: "mem_branch", via: "vector" },
   { query: "颜色硬编码", expect: "mem_cssvars", via: "vector" },
   { query: "界面文案 zh.ts", expect: "mem_i18n", via: "vector" },

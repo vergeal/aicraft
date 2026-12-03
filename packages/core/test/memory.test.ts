@@ -18,14 +18,14 @@ describe("Memory plugin kv surface", () => {
   it.effect("saves once per text and merges tags into the existing entry", () =>
     Effect.gen(function* () {
       const kv = yield* KV.Service
-      const first = yield* Memory.savePlugin(kv, "changhong.aicraft.hyt", {
+      const first = yield* Memory.savePlugin(kv, "changhong.aicraft.hytim", {
         text: "本项目用 bun",
         tags: ["工具链"],
         now,
       })
       expect(first.duplicate).toBe(false)
 
-      const second = yield* Memory.savePlugin(kv, "changhong.aicraft.hyt", {
+      const second = yield* Memory.savePlugin(kv, "changhong.aicraft.hytim", {
         text: "  本项目用 bun  ",
         tags: ["约定", "工具链"],
         now: "2026-01-02T00:00:00.000Z",
@@ -34,7 +34,7 @@ describe("Memory plugin kv surface", () => {
       expect(second.entry.id).toBe(first.entry.id)
       expect(second.entry.tags).toEqual(["工具链", "约定"])
 
-      const prefix = yield* Memory.readScope(kv, Memory.pluginPrefix("changhong.aicraft.hyt"), 10)
+      const prefix = yield* Memory.readScope(kv, Memory.pluginPrefix("changhong.aicraft.hytim"), 10)
       expect(prefix).toHaveLength(1)
     }),
   )
@@ -61,15 +61,15 @@ describe("Memory plugin kv surface", () => {
   it.effect("keeps each plugin's memories in its own prefix", () =>
     Effect.gen(function* () {
       const kv = yield* KV.Service
-      const saved = yield* Memory.savePlugin(kv, "changhong.aicraft.hyt", { text: "群聊默认回短句", tags: ["风格"], now })
+      const saved = yield* Memory.savePlugin(kv, "changhong.aicraft.hytim", { text: "群聊默认回短句", tags: ["风格"], now })
       yield* Memory.savePlugin(kv, "acme.notes", { text: "笔记用 markdown", tags: [], now: "2026-01-02T00:00:00.000Z" })
 
-      const hyt = yield* Memory.readScope(kv, Memory.pluginPrefix("changhong.aicraft.hyt"), 10)
-      expect(hyt.map((entry) => entry.text)).toEqual(["群聊默认回短句"])
+      const hytim = yield* Memory.readScope(kv, Memory.pluginPrefix("changhong.aicraft.hytim"), 10)
+      expect(hytim.map((entry) => entry.text)).toEqual(["群聊默认回短句"])
       expect(yield* Memory.findPluginEntry(kv, "acme.notes", saved.entry.id)).toBeUndefined()
 
       const groups = yield* Memory.readPlugins(kv, 10)
-      expect(groups.map((group) => group.plugin)).toEqual(["acme.notes", "changhong.aicraft.hyt"])
+      expect(groups.map((group) => group.plugin)).toEqual(["acme.notes", "changhong.aicraft.hytim"])
       expect(groups[1]!.entries.map((entry) => entry.text)).toEqual(["群聊默认回短句"])
     }),
   )
@@ -77,8 +77,8 @@ describe("Memory plugin kv surface", () => {
   it.effect("updates and removes only the owning plugin's entry", () =>
     Effect.gen(function* () {
       const kv = yield* KV.Service
-      const saved = yield* Memory.savePlugin(kv, "changhong.aicraft.hyt", { text: "用中文", tags: [], now })
-      const updated = yield* Memory.updatePlugin(kv, "changhong.aicraft.hyt", {
+      const saved = yield* Memory.savePlugin(kv, "changhong.aicraft.hytim", { text: "用中文", tags: [], now })
+      const updated = yield* Memory.updatePlugin(kv, "changhong.aicraft.hytim", {
         id: saved.entry.id,
         text: "用简体中文",
         tags: ["语言"],
@@ -90,8 +90,8 @@ describe("Memory plugin kv surface", () => {
         yield* Memory.updatePlugin(kv, "acme.notes", { id: saved.entry.id, text: "被改", tags: [], now }),
       ).toBeUndefined()
 
-      yield* Memory.removePlugin(kv, "changhong.aicraft.hyt", saved.entry.id)
-      expect(yield* Memory.readScope(kv, Memory.pluginPrefix("changhong.aicraft.hyt"), 10)).toHaveLength(0)
+      yield* Memory.removePlugin(kv, "changhong.aicraft.hytim", saved.entry.id)
+      expect(yield* Memory.readScope(kv, Memory.pluginPrefix("changhong.aicraft.hytim"), 10)).toHaveLength(0)
     }),
   )
 

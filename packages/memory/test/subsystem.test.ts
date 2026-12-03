@@ -134,10 +134,10 @@ describe("search — four-channel deep lookup", () => {
 
   test("plugin scope stays isolated from project turns", async () => {
     const memory = await seeded()
-    await memory.save({ scope: "plugin", pluginID: "hyt", type: "project_knowledge", text: "本地知识库索引位于 hyt/knowledge" })
+    await memory.save({ scope: "plugin", pluginID: "hytim", type: "project_knowledge", text: "本地知识库索引位于 hytim/knowledge" })
     const turn = await memory.onTurn({ query: "本地知识库索引", scopes: SCOPES })
     expect(turn.entries.some((record) => record.scope === "plugin")).toBe(false)
-    const found = await memory.search({ query: "本地知识库", scopes: ["plugin:hyt"] })
+    const found = await memory.search({ query: "本地知识库", scopes: ["plugin:hytim"] })
     expect(found.records.length).toBe(1)
   })
 })

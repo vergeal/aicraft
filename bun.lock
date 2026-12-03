@@ -872,8 +872,8 @@
         "typescript": "catalog:",
       },
     },
-    "plugins/hyt": {
-      "name": "@aicraft/plugin-hyt",
+    "plugins/hytim": {
+      "name": "@aicraft/plugin-hytim",
       "version": "0.6.7",
       "dependencies": {
         "@aicraft/aix": "workspace:*",
@@ -1155,7 +1155,7 @@
 
     "@aicraft/plugin-dbro": ["@aicraft/plugin-dbro@workspace:plugins/dbro"],
 
-    "@aicraft/plugin-hyt": ["@aicraft/plugin-hyt@workspace:plugins/hyt"],
+    "@aicraft/plugin-hytim": ["@aicraft/plugin-hytim@workspace:plugins/hytim"],
 
     "@aicraft/plugin-itsm": ["@aicraft/plugin-itsm@workspace:plugins/itsm"],
 

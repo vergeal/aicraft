@@ -388,7 +388,7 @@ const icons = {
   },
   "answer-skill": {
     viewBox: "0 0 14 14",
-    body: `<path d="M2.4 5.8 7 3.2l4.6 2.6L7 8.4 2.4 5.8ZM4.6 7v2.2c0 .9 1.1 1.6 2.4 1.6s2.4-.7 2.4-1.6V7M11.6 5.8v2.6" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>`,
+    body: `<path d="M7 1.22L8.532 5.283L12.16 7L8.532 8.717L7 12.78L5.468 8.717L1.84 7L5.468 5.283Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>`,
   },
   "answer-tool": {
     viewBox: "0 0 14 14",

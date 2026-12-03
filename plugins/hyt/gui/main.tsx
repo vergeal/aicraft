@@ -4,6 +4,7 @@ import { registerChat } from "./chat/index.js"
 import { provideChatIpc } from "./chat/main.js"
 import { registerOnboarding } from "./onboarding/index.js"
 import { registerSettings } from "./settings/index.js"
+import { provideHytIpc } from "./shared/main.js"
 import { catalog as sharedCatalog } from "./shared/i18n.js"
 
 /**
@@ -22,6 +23,8 @@ const setup: Plugin.Setup = (ctx) => {
 }
 
 const main: Plugin.MainSetup = (ctx) => {
+  // 两个 Ipc 共用一个 storage 存储键（chfileRoot / bridgePath），设置页与聊天页互相看得见对方的改动。
+  provideHytIpc(ctx)
   provideChatIpc(ctx)
 }
 

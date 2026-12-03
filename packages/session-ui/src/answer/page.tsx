@@ -2176,8 +2176,8 @@ function NoticeRow(props: {
             ? i18n.t("ui.answer.notice.memory")
             : props.text
 
-  // Memory injects through the brain mark, not the generic context arrow.
-  const icon = (): IconName => (props.notice === "memory" ? "outline-brain" : "answer-context")
+  // Memory injects through the record-stack mark, not the generic context arrow.
+  const icon = (): IconName => (props.notice === "memory" ? "answer-memory" : "answer-context")
 
   if (!props.detail)
     return (

@@ -398,6 +398,12 @@ const icons = {
     viewBox: "0 0 14 14",
     body: `<path d="M2.6 7.4v3a1 1 0 0 0 1 1h6.8a1 1 0 0 0 1-1v-3M2.6 7.4h2.1M9.3 7.4h2.1M7 1.9v4.4M5.1 4.4 7 6.3l1.9-1.9" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>`,
   },
+  // Memory being recalled reads as a flash of insight rather than a brain, so this is its own mark: the shared
+  // `outline-brain` still serves thinking, models and the knowledge workspace. A bulb stays legible at 18px.
+  "answer-memory": {
+    viewBox: "0 0 14 14",
+    body: `<g fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 2.6C4.95 2.6 3.3 4.25 3.3 6.3C3.3 7.6 4.1 8.5 5.4 9V10.4H8.6V9C9.9 8.5 10.7 7.6 10.7 6.3C10.7 4.25 9.05 2.6 7 2.6Z"/><path d="M5.7 11.5H8.3"/></g>`,
+  },
   "answer-analysis": {
     viewBox: "0 0 14 14",
     body: `<ellipse cx="7" cy="7" rx="5.4" ry="1.8" fill="none" stroke="currentColor" stroke-width="1.2"/><ellipse cx="7" cy="7" rx="5.4" ry="1.8" transform="rotate(60 7 7)" fill="none" stroke="currentColor" stroke-width="1.2"/><ellipse cx="7" cy="7" rx="5.4" ry="1.8" transform="rotate(-60 7 7)" fill="none" stroke="currentColor" stroke-width="1.2"/><circle cx="7" cy="7" r="1" fill="currentColor"/>`,

@@ -660,6 +660,24 @@ html[data-replica-window="translucent"] [data-slot="replica-titlebar-side"] {
   background-origin: border-box;
 }
 
+/* An opaque window drops the system material but keeps the lamp: the canvas still carries both lights, so the
+   navigation column beside it does too, instead of reading as a flat grey slab. Same geometry as the glass version
+   above, because the top light's centre belongs to the window's edge rather than to either box. */
+html[data-os="macos"] [data-slot="replica-sidebar"] {
+  background-image:
+    radial-gradient(120% calc(46vh - 20px) at 50% 0%, var(--replica-light-top), transparent 68%),
+    radial-gradient(120% calc(34vh - 15px) at 50% 100%, var(--replica-light-bottom), transparent 70%);
+  background-repeat: no-repeat;
+  background-origin: border-box;
+  background-position: 0 calc(-1 * var(--titlebar-height)), 0 0;
+}
+
+html[data-os="macos"] [data-slot="replica-titlebar-side"] {
+  background-image: radial-gradient(120% calc(46vh - 20px) at 50% 0%, var(--replica-light-top), transparent 68%);
+  background-repeat: no-repeat;
+  background-origin: border-box;
+}
+
 /* The sidebar header is the window's top-left corner, so the traffic lights sit in its start and it is draggable.
    Only the header carries the drag region; every control inside it opts out. */
 [data-slot="replica-sidebar-header"] {

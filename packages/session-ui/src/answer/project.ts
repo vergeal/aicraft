@@ -48,6 +48,7 @@ const contextItem = Schema.Struct({
 
 const contextSource = Schema.Struct({
   key: Schema.String,
+  layer: Schema.optionalKey(Schema.String),
   chars: Schema.Number,
   text: Schema.optionalKey(Schema.String),
   items: Schema.optionalKey(Schema.Array(contextItem)),
@@ -621,9 +622,11 @@ export function projectTimeline(
 
     if (context) {
       // Every step resends the same system prefix; only the sources that changed since the previous step are an event.
+      // A notice (L4) restates a key whose baseline block is another layer, so identity is the key and the layer.
       // Field equality keeps the unchanged bodies from being serialized on every re-projection of the history.
-      const incoming = new Map(context.map((source) => [source.key, source]))
-      const changed = context.filter((source) => !sameContextSource(injected?.get(source.key), source))
+      const identity = (source: ContextSource) => `${source.key}\u0000${source.layer ?? ""}`
+      const incoming = new Map(context.map((source) => [identity(source), source]))
+      const changed = context.filter((source) => !sameContextSource(injected?.get(identity(source)), source))
 
       if (changed.length > 0) {
         push(
@@ -638,8 +641,10 @@ export function projectTimeline(
           message.id,
           "turn",
         )
-        injected = incoming
       }
+
+      // Fold every step in so a consumed notice leaves the map.
+      injected = incoming
     }
 
     if (message.time.completed !== undefined) draft.completedAt = message.time.completed

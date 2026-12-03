@@ -622,7 +622,47 @@ describe("answer projection", () => {
     })
   })
 
-  test("keeps the injected context body as a notice detail", () => {    const snapshot = projectTimeline([
+  test("does not restate a block when its own notice is consumed", () => {
+    const baseline = { key: "core/codemode", layer: "L2", chars: 4, text: "base" }
+    const notice = { key: "core/codemode", layer: "L4", chars: 6, text: "notice" }
+
+    const snapshot = projectTimeline([
+      user("msg_1", "go", 1),
+      { ...assistant("msg_2", 2, [tool("tool_1")], 3), metadata: { context: [baseline] } } satisfies SessionMessageInfo,
+      {
+        ...assistant("msg_3", 4, [tool("tool_2")], 5),
+        metadata: { context: [baseline, notice] },
+      } satisfies SessionMessageInfo,
+      { ...assistant("msg_4", 6, [tool("tool_3")], 7), metadata: { context: [baseline] } } satisfies SessionMessageInfo,
+    ])
+
+    expect(snapshot.nodes.get("context:msg_3")?.payload).toMatchObject({ change: "change", sources: [notice] })
+    expect(snapshot.nodes.has("context:msg_4")).toBe(false)
+  })
+
+  test("does not restate an unchanged block after a new epoch", () => {
+    const baseline = { key: "core/codemode", layer: "L2", chars: 4, text: "base" }
+
+    const snapshot = projectTimeline([
+      user("msg_1", "go", 1),
+      { ...assistant("msg_2", 2, [tool("tool_1")], 3), metadata: { context: [baseline] } } satisfies SessionMessageInfo,
+      {
+        id: "msg_compaction",
+        type: "compaction",
+        status: "completed",
+        reason: "auto",
+        summary: "summary",
+        time: { created: 4 },
+      } satisfies SessionMessageInfo,
+      { ...assistant("msg_3", 6, [tool("tool_2")], 7), metadata: { context: [baseline] } } satisfies SessionMessageInfo,
+    ])
+
+    expect(snapshot.nodes.get("context:msg_2")?.payload).toMatchObject({ change: "inject" })
+    expect(snapshot.nodes.has("context:msg_3")).toBe(false)
+  })
+
+  test("keeps the injected context body as a notice detail", () => {
+    const snapshot = projectTimeline([
       user("msg_1", "go", 1),
       {
         id: "msg_2",

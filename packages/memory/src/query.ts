@@ -39,9 +39,11 @@ export function applyThreshold(ranked: readonly Hit[], threshold: number, topK: 
   return { hits, near: ranked.filter((hit) => !taken.has(hit.record.id)).slice(0, topK) }
 }
 
-/** Trigger-exact: query surface forms looked up against the trigger table by the store. */
+/** Trigger-exact: the whole query and the surface forms it carries, looked up in the trigger
+ *  table. Tokenizing here would turn every CJK bigram into a candidate trigger, which is the
+ *  over-injection this channel exists to avoid. */
 export async function triggerRank(store: Store, query: string, scopes: readonly string[]): Promise<Ranked> {
-  const forms = [...new Set([MemoryTokens.normalize(query.trim()), ...MemoryTokens.tokenize(query)])]
+  const forms = [...new Set([MemoryTokens.normalize(query.trim()), ...MemoryTokens.surfaceForms(query)])]
   const records = await lookup(() => store.findTriggers(forms, scopes))
   if (records === undefined) return { ranked: [], status: "failed" }
   return { ranked: rank(records.map((record) => ({ record, score: 1, channel: "trigger" as const }))), status: "ran" }

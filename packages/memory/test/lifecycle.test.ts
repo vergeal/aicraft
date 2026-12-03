@@ -29,14 +29,15 @@ describe("versioning — ids never dangle", () => {
     expect(after?.embedding?.length).toBe(256)
   })
 
-  test("superseded versions never surface in reads or in the turn block", async () => {
+  test("superseded versions never surface in reads", async () => {
     const memory = await seeded()
     await memory.update("mem_i18n", { text: "文案走 i18n，zh.ts 必须同步补简体中文值" })
     const listing = await memory.list(scopeKey("project", PROJECT), 200)
     expect(listing.records.filter((record) => record.id === "mem_i18n")).toHaveLength(1)
-    const turn = await memory.onTurn({ query: "界面文案 zh.ts", scopes: SCOPES })
-    expect(turn.injectBlock).toContain("必须同步补")
-    expect(turn.injectBlock).not.toContain("新增 key")
+    const found = await memory.search({ query: "界面文案 zh.ts", scopes: SCOPES })
+    const texts = found.records.map((record) => record.text).join("\n")
+    expect(texts).toContain("必须同步补")
+    expect(texts).not.toContain("新增 key")
   })
 })
 
@@ -68,7 +69,9 @@ describe("supersede — contradictions resolve to one live entry", () => {
 
   test("a superseded entry loses its triggers, so a retired abbreviation stops injecting", async () => {
     const memory = await seeded()
-    const fresh = await memory.save({ scope: "global", type: "preference", text: "pp 现在表示 push 到评审分支" })
+    // The replacement declares the same surface form, so losing the old trigger cannot also
+    // lose the new entry: this is what keeps "pp" resolving to the live meaning.
+    const fresh = await memory.save({ scope: "global", type: "preference", text: "pp 现在表示 push 到评审分支", trigger: "pp" })
     await memory.supersede("mem_pp", fresh.record.id)
     const turn = await memory.onTurn({ query: "pp", scopes: SCOPES })
     expect(turn.decision.triggerHits).not.toContain("mem_pp")

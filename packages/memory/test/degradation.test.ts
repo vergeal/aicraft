@@ -16,17 +16,19 @@ function harness(overrides: Partial<Store>): Store {
 }
 
 describe("degradation — the memory system must never fail the request", () => {
-  test("no embedder at all: trigger and lexical channels keep carrying turns", async () => {
+  test("no embedder at all: the trigger channel keeps carrying turns", async () => {
     const memory = await seeded()
     const trigger = await memory.onTurn({ query: "pp", scopes: SCOPES })
     expect(trigger.entries.map((record) => record.id)).toContain("mem_pp")
     expect(trigger.decision.channels.vector).toBe("skipped")
-    expect(trigger.decision.channels.lexical).toBe("ran")
-    const lexical = await memory.onTurn({ query: "分支命名规范", scopes: SCOPES })
-    expect(lexical.entries.map((record) => record.id)).toContain("mem_branch")
+    expect(trigger.decision.channels.trigger).toBe("ran")
+    // A CJK sentence is not a trigger: without an embedder it injects nothing rather than
+    // manufacturing bigrams out of it.
+    const semantic = await memory.onTurn({ query: "分支命名规范", scopes: SCOPES })
+    expect(semantic.entries).toHaveLength(0)
   })
 
-  test("an embedder that rejects falls back to the lexical index instead of losing the turn", async () => {
+  test("an embedder that rejects falls back to the trigger channel instead of losing the turn", async () => {
     const memory = MemorySubsystem.createSubsystem({
       store: MemoryReference.createStore(),
       embedder: BROKEN,
@@ -38,20 +40,21 @@ describe("degradation — the memory system must never fail the request", () => 
     const trigger = await memory.onTurn({ query: "xx", scopes: SCOPES })
     expect(trigger.entries.map((record) => record.id)).toContain(saved.record.id)
     expect(trigger.decision.channels.vector).toBe("failed")
-    expect(trigger.decision.channels.lexical).toBe("ran")
+    expect(trigger.decision.channels.trigger).toBe("ran")
+    // The fallback is surface-exact; a paraphrase of the entry is not a trigger.
     const fuzzy = await memory.onTurn({ query: "实验性重启", scopes: SCOPES })
-    expect(fuzzy.entries.map((record) => record.id)).toContain(saved.record.id)
+    expect(fuzzy.entries).toHaveLength(0)
   })
 
-  test("a store read that rejects costs one channel, not the turn", async () => {
+  test("a trigger read that rejects is reported, not thrown", async () => {
     const memory = MemorySubsystem.createSubsystem({
-      store: harness({ lexicalCandidates: async () => Promise.reject(new Error("database is locked")) }),
+      store: harness({ findTriggers: async () => Promise.reject(new Error("database is locked")) }),
       clock: fixedClock(),
     })
     const saved = await memory.save({ scope: "global", type: "preference", text: "缩写 qq = 快速回复", trigger: "qq" })
     const turn = await memory.onTurn({ query: "qq", scopes: SCOPES })
-    expect(turn.entries.map((record) => record.id)).toContain(saved.record.id)
-    expect(turn.decision.channels.lexical).toBe("failed")
+    expect(turn.entries.map((record) => record.id)).not.toContain(saved.record.id)
+    expect(turn.decision.channels.trigger).toBe("failed")
   })
 
   test("inject off renders nothing at all", async () => {
@@ -74,26 +77,31 @@ describe("degradation — the memory system must never fail the request", () => 
     expect(miss.decision.channels.lexical).toBe("skipped")
   })
 
-  test("a single shared bigram is coincidence, not evidence: terse phatic queries never auto-inject", async () => {
-    // Regression: "继续" tokenizes to one bigram and scored every entry containing it at 1.0,
-    // injecting an unrelated timeline note that says "…气泡下方继续" (live memory_log, 2026-11-27).
+  test("a CJK sentence is never a trigger, however many bigrams it shares", async () => {
+    // Regression: "继续" tokenized to one bigram and scored every entry containing it at 1.0,
+    // injecting an unrelated timeline note (live memory_log, 2026-11-27). The turn no longer
+    // tokenizes at all, so both the terse and the rich form stay out.
     const memory = MemorySubsystem.createSubsystem({
       store: MemoryReference.createStore(),
       clock: fixedClock(),
     })
     await memory.save({ scope: "global", type: "convention", text: "引导气泡夹在两段工作之间，工作在气泡下方继续折叠" })
-    const turn = await memory.onTurn({ query: "继续", scopes: SCOPES })
-    expect(turn.entries).toHaveLength(0)
-    expect(turn.injectBlock).toBe("")
-    // Two shared bigrams still carry the fallback — the gold-set path stays alive.
-    const rich = await memory.onTurn({ query: "气泡下方继续折叠", scopes: SCOPES })
-    expect(rich.entries.map((record) => record.text)).toContain("引导气泡夹在两段工作之间，工作在气泡下方继续折叠")
-    // The gate is token-class evidence, not query length or a word list: a lone ASCII word
-    // token carries identity and still hits, exactly like the reported noise-word case fails.
-    const consul = await memory.save({ scope: "global", type: "preference", text: "wpskb 生产的 consul 配置在 etcd 迁移后要保持双写" })
+    for (const query of ["继续", "气泡下方继续折叠"]) {
+      const turn = await memory.onTurn({ query, scopes: SCOPES })
+      expect(turn.entries).toHaveLength(0)
+      expect(turn.injectBlock).toBe("")
+    }
+    // An ASCII word is a surface form, but it reaches the block only when the entry declared
+    // it as a trigger at save time.
+    const consul = await memory.save({
+      scope: "global",
+      type: "preference",
+      text: "wpskb 生产的 consul 配置在 etcd 迁移后要保持双写",
+      trigger: "consul",
+    })
     const word = await memory.onTurn({ query: "consul", scopes: SCOPES })
     expect(word.entries.map((record) => record.id)).toContain(consul.record.id)
-    // search is the explicit path and keeps single-bigram hits.
+    // search is the explicit path and keeps the lenient lexical hits.
     const found = await memory.search({ query: "继续", scopes: SCOPES })
     expect(found.records).toHaveLength(1)
   })

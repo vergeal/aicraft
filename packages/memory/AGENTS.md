@@ -38,17 +38,18 @@ network, or a session lives in `@aicraft/core` adapters that implement the ports
   recall on it must not land without an explicit note here explaining why.
 - `test/metrics.test.ts` is the acceptance gate in numbers, measured on the 421-entry corpus
   (`bulkFiller`) rather than a toy set, because the design input is ten-thousand-entry
-  long-term use. Current gates, each with margin above the measured value: auto-inject recall
-  ≥ 0.85 (lexical fallback, measured 1.0); search recall@5 = 1.0 (measured 1.0); false injection
-  on unrelated queries = 0; injection precision ≥ 0.75 (measured 0.9); mean injected characters
-  ≤ 300 and ≤ 25% of the legacy 4000-char window (measured 219 / 5.5%); byte stability 1.0;
-  new inject recall ≥ 2× the old key-ordered window (measured 1.0 vs 0.33) and new search
-  recall ≥ 0.9 vs the old substring match (measured 0.12). Fake-calibrated vector gates are
-  weaker by design (inject recall ≥ 0.66, search ≥ 0.9 — measured 1.0 / 0.94): the fake is not
-  semantic. The real operating point was measured 2026-11-26 with `spike/real-vector.ts` (needs a
+  long-term use. The no-embedder turn is a degraded mode and its gate says so: auto-inject
+  recall 2/9 (trigger gold only, measured 0.222). Before 2026-12 this read 0.85 because the
+  bigram fallback served the semantic queries; that recall came from over-injection, so the
+  gate moved with its cause, not in place of it. Search recall@5 = 1.0 (measured 1.0); false
+  injection on unrelated queries = 0; injection precision ≥ 0.75 (measured 1.0); mean injected
+  characters ≤ 300 and ≤ 25% of the legacy 4000-char window (measured 221 / 5.6%); byte
+  stability 1.0; vector-equipped inject recall ≥ 2× the old key-ordered window (measured 0.889
+  vs 0.33) and search recall ≥ 0.9 vs the old substring match (measured 0.12). Fake-calibrated
+  vector gates (inject recall ≥ 0.66, search ≥ 0.9 — measured 0.889 / 1.0 at threshold 0.12):
+  the fake is not semantic, so no per-case semantic assertion rides on it. The real operating point was measured 2026-11-26 with `spike/real-vector.ts` (needs a
   running `llama-server --embedding`, not part of `bun test`): recall 1.0, search@5 1.0, false
-  injection 0, mean 264 chars, byte stability 1.0 at threshold 0.4 — every gate holds on the real
-  model, and `DEFAULT_SETTINGS.vectorThreshold` encodes that operating point. Lowering a gate is a
+  injection 0, mean 264 chars, byte stability 1.0 at threshold 0.4. Lowering a gate is a
   decision, not a test fix: state the measured before/after.
 - The bulk corpus must survive its own dedup: 400 fillers must yield 400 inserts (measured
   worst pair containment 0.70 vs the 0.85 gate). Repeating whole topic sentences inside filler
@@ -67,7 +68,9 @@ network, or a session lives in `@aicraft/core` adapters that implement the ports
 ## Layout
 
 - `types.ts` — record model, settings, port interfaces, result shapes.
-- `tokens.ts` — CJK bigram + ASCII word tokenizer shared by write and query sides.
+- `tokens.ts` — CJK bigram + ASCII word tokenizer for the search channel, plus
+  `surfaceForms` for the turn's trigger fallback. It never manufactures a trigger out of a
+  CJK run.
 - `settings.ts` — one boundary validation of `Settings` (hostile config falls back, never
   disables a channel).
 - `lifecycle.ts` — injectable-type partition, text hashing, tag normalization, symmetric
@@ -84,24 +87,23 @@ network, or a session lives in `@aicraft/core` adapters that implement the ports
 
 - `mem_*` ids never change: updates bump `version` on the same id, dedup keeps the original
   id. References handed to a model in earlier context must never dangle.
-- Injection defaults to zero: only trigger-exact hits and threshold-passing vector/lexical
-  candidates reach the request. The old "every step, up to the budget" full-scan window is
-  gone for good — do not reintroduce it.
-- The turn's lexical fallback gates on `MemoryTokens.evidenceCount` (≥2), not just the ratio
-  threshold: CJK bigrams are substring-level matches, so one shared bigram ("继续" inside
-  "…气泡下方继续") scores a one-token query at 1.0 and injected noise on every such turn
-  (live `memory_log`, 2026-11-27). A whole word token ("pp", "consul") weighs 2 and stands
-  alone; search keeps the lenient floor because the user asked explicitly. Fix noise by class
-  of evidence, never by word blocklists or by deleting the offending entry.
-- A channel's candidate source is its index, never a recency window: the lexical channel reads
-  `Store.lexicalCandidates` (token index), and `maxEntries` is only a page size for `list`.
-  Measured 2026-11: sourcing lexical candidates from a recency window scored 0.22 recall on
-  the 421-entry corpus because the entries worth retrieving are the oldest ones — the quieter
-  twin of the kv kernel's newest-100 cap.
-- Resolved by the 2026-11-26 golden-set spike (`spike/real-vector.ts`): with the real
-  bge-small-zh-v1.5 at threshold 0.4, trigger ∪ vector alone carries the whole gold set
-  (recall 1.0, false injection 0, mean 264 chars) — the turn block does NOT fuse the lexical
-  channel. Lexical stays a search-only channel; do not add it to `onTurn` without a new
-  spike measurement.
-- Embedding failure degrades the vector channel silently; trigger and lexical channels must
-  keep working without any embedder present.
+- Injection defaults to zero: only trigger-exact hits and threshold-passing vector candidates
+  reach the request. The old "every step, up to the budget" full-scan window is gone for good
+  — do not reintroduce it.
+- The turn runs the vector channel first and falls back to trigger-exact only when it returns
+  nothing above `vectorThreshold`. The fallback looks up the whole surface forms the query
+  carries (`surfaceForms`) in `memory_trigger`, where the model stored them at save time. It
+  never tokenizes: tokenizing CJK is what made "继续" a 1.0 match on every containing entry
+  and injected noise on every such turn (live `memory_log`, 2026-11-27). A CJK sentence that
+  is nobody's trigger therefore injects nothing — that is the intended trade.
+- The trigger fallback is not a semantic stand-in. Without an embedder, a natural-language
+  Chinese query injects nothing; only an entry whose saved `trigger` survives the query's
+  surface-form extraction does. Do not "improve" recall by tokenizing the turn again.
+- `search` keeps the lenient lexical channel (`Store.lexicalCandidates`, token index) because
+  the user asked explicitly. A channel's candidate source is its index, never a recency
+  window; `maxEntries` is only a page size for `list`. Measured 2026-11: sourcing lexical
+  candidates from a recency window scored 0.22 recall on the 421-entry corpus because the
+  entries worth retrieving are the oldest ones — the quieter twin of the kv kernel's
+  newest-100 cap.
+- Embedding failure degrades the vector channel silently; the trigger fallback must keep
+  working without any embedder present.

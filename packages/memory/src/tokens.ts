@@ -36,6 +36,30 @@ export function tokenize(input: string): string[] {
   return [...out]
 }
 
+/** A bare ASCII form a user could type as one token: `pp`, `zh.ts`, `bge-small-zh-v1.5`. */
+const ASCII_FORM = new RegExp("[a-z0-9][a-z0-9_.+#/-]{1,23}", "g")
+/** A phrase the entry itself marks as a name: 「pp」, 『分支命名』, "push code". */
+const QUOTED_FORM = new RegExp("[「『]([^」』]{2,24})[」』]|[\"“']([^\"”']{2,24})[\"”']", "g")
+
+function quoted(input: string): string[] {
+  return [...normalize(input).matchAll(QUOTED_FORM)]
+    .map((match) => (match[1] ?? match[2] ?? "").trim())
+    .filter((form) => form.length >= 2)
+}
+
+/**
+ * Everything the user might type as one token: bare ASCII forms plus quoted phrases. The query
+ * side matches triggers on these. Deliberately never splits CJK — "帮我pp一下" yields `pp`,
+ * while a sentence containing 继续 yields nothing, which is what keeps the fallback precise.
+ */
+export function surfaceForms(input: string): string[] {
+  const text = normalize(input)
+  const forms = new Set<string>()
+  for (const match of text.matchAll(ASCII_FORM)) forms.add(match[0])
+  for (const form of quoted(text)) forms.add(form)
+  return [...forms]
+}
+
 const CJK_TOKEN = /^[\p{Script=Han}]+$/u
 /** A bare numeral is a list marker or a measurement, never an identity: every entry that numbers its
  *  points carries "1", "2" and "3" as tokens, so treating one as a word would inject the corpus on a

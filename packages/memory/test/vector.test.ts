@@ -41,11 +41,13 @@ describe("vector channel — trigger+vector mode", () => {
     expect(turn.decision.vectorHits).toHaveLength(0)
   })
 
-  test("vectors never override the type partition for the trigger channel", async () => {
+  test("a vector hit is reported as a vector hit, not a trigger hit", async () => {
     const memory = await seeded({ embedder: true, settings: { ...FAKE, vectorThreshold: 0.05 } })
     const turn = await memory.onTurn({ query: "pp", scopes: SCOPES })
     expect(turn.entries.map((record) => record.id)).toContain("mem_pp")
-    expect(turn.decision.triggerHits).toEqual(["mem_pp"])
+    // The vector channel answered first, so the trigger fallback did not run.
+    expect(turn.decision.vectorHits).toContain("mem_pp")
+    expect(turn.decision.triggerHits).toEqual([])
   })
 
   test("identical queries stay byte-identical across turns with the vector channel on", async () => {

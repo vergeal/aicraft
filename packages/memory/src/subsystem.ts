@@ -94,18 +94,6 @@ export interface Subsystem {
 const NEAR_DUP_CANDIDATES = 20
 
 /**
- * The turn's lexical fallback gates on evidence class, not the overlap ratio. The ratio alone is
- * blind to token class: a one-bigram query like "继续" scores every entry containing it at 1.0, so
- * a work note saying "…气泡下方继续" auto-injected on every "继续" (measured 2026-11-27 in the
- * live `memory_log`). `evidenceCount` weights whole word tokens twice — CJK runs tokenize to
- * segmentation-free bigrams where one shared pair is a substring coincidence, while "pp" or
- * "consul" matching a word token carries identity on its own. The floor admits either. Any
- * vocabulary gets the same treatment; single-surface-form abbreviations stay the trigger
- * channel's job.
- */
-const TURN_LEXICAL_MIN_EVIDENCE = 2
-
-/**
  * The facade binds policy (which channels may auto-inject, budgets, thresholds, lifecycle
  * rules) to the ports. Everything here is pure orchestration: no fs, no sql, no subprocess.
  */
@@ -118,15 +106,13 @@ export function createSubsystem(options: SubsystemOptions): Subsystem {
     if (settings.inject === "off" || input.query.trim() === "") {
       return { injectBlock: "", entries: [], decision: emptyLedger(input, settings.inject) }
     }
-    const trigger = await MemoryQuery.triggerRank(store, input.query, input.scopes)
     const fuzzy = await fuzzyChannel(input.query, input.scopes)
     const split =
       fuzzy.status === "ran"
         ? MemoryQuery.applyThreshold(fuzzy.ranked, fuzzy.threshold, fuzzy.topK)
         : { hits: [] as Hit[], near: [] as Hit[] }
     const eligible = split.hits.filter((hit) => MemoryLifecycle.isInjectable(hit.record.type))
-    // Every trigger hit is wanted; the fuzzy channel only adds its own top-k on top.
-    const fused = MemoryQuery.fuse([trigger.ranked, eligible], trigger.ranked.length + fuzzy.topK)
+    const fused = MemoryQuery.fuse([eligible], fuzzy.topK)
     const rendered = MemoryInject.renderBlock(
       fused.map((hit) => hit.record),
       settings.maxInjectedChars,
@@ -139,10 +125,10 @@ export function createSubsystem(options: SubsystemOptions): Subsystem {
         mode: settings.inject,
         scope: input.scopes.join("+"),
         query: input.query,
-        channels: { trigger: trigger.status, vector: fuzzy.vector, lexical: fuzzy.lexical },
-        triggerHits: ids(trigger.ranked),
+        channels: { trigger: fuzzy.trigger, vector: fuzzy.vector, lexical: fuzzy.lexical },
+        triggerHits: fuzzy.channel === "trigger" ? ids(eligible) : [],
         vectorHits: fuzzy.channel === "vector" ? ids(eligible) : [],
-        lexicalHits: fuzzy.channel === "lexical" ? ids(eligible) : [],
+        lexicalHits: [],
         injected: rendered.injected.map((record) => record.id),
         skipped: [
           ...split.near.map((hit) => ({ id: hit.record.id, reason: "below_threshold" as const })),
@@ -329,33 +315,40 @@ export function createSubsystem(options: SubsystemOptions): Subsystem {
    * surface form reaches the request then.
    */
   async function fuzzyChannel(query: string, scopes: readonly string[]): Promise<Fuzzy> {
-    if (settings.inject === "trigger")
-      return { ranked: [], status: "skipped", channel: "lexical", threshold: 0, topK: 0, vector: "skipped", lexical: "skipped" }
-    if (options.embedder === undefined) return lexicalFuzzy(query, scopes, "skipped")
+    if (settings.inject === "trigger" || options.embedder === undefined) return triggerFuzzy(query, scopes, "skipped")
     const vector = await MemoryQuery.vectorRank(store, options.embedder, settings.vectorScanLimit, query, scopes)
-    if (vector.status === "ran")
+    if (vector.status !== "ran") return triggerFuzzy(query, scopes, vector.status)
+    const split = MemoryQuery.applyThreshold(vector.ranked, settings.vectorThreshold, settings.vectorTopK)
+    if (split.hits.length > 0)
       return {
         ranked: vector.ranked,
         status: "ran",
         channel: "vector",
         threshold: settings.vectorThreshold,
         topK: settings.vectorTopK,
+        trigger: "skipped",
         vector: "ran",
         lexical: "skipped",
       }
-    return lexicalFuzzy(query, scopes, vector.status)
+    // Semantic retrieval returned nothing above the cut. Fall back to a whole surface form
+    // rather than token overlap: "帮我pp一下" must hit `pp` without splitting the sentence,
+    // and a bare "继续" must not drag in every note that happens to contain it.
+    return triggerFuzzy(query, scopes, "ran")
   }
 
-  async function lexicalFuzzy(query: string, scopes: readonly string[], vector: ChannelStatus): Promise<Fuzzy> {
-    const lexical = await MemoryQuery.lexicalRank(store, settings.lexicalScanLimit, query, scopes, TURN_LEXICAL_MIN_EVIDENCE)
+  /** The precise fallback: one exact surface form (`pp`, `push code`, a quoted term) and
+   *  nothing else. `inject: "trigger"` uses it as the only channel. */
+  async function triggerFuzzy(query: string, scopes: readonly string[], vector: ChannelStatus): Promise<Fuzzy> {
+    const trigger = await MemoryQuery.triggerRank(store, query, scopes)
     return {
-      ranked: lexical.ranked,
-      status: lexical.status,
-      channel: "lexical",
-      threshold: settings.lexicalThreshold,
-      topK: settings.lexicalTopK,
+      ranked: trigger.ranked,
+      status: trigger.status,
+      channel: "trigger",
+      threshold: 1,
+      topK: settings.vectorTopK,
+      trigger: trigger.status,
       vector,
-      lexical: lexical.status,
+      lexical: "skipped",
     }
   }
 }
@@ -363,9 +356,10 @@ export function createSubsystem(options: SubsystemOptions): Subsystem {
 interface Fuzzy {
   readonly ranked: readonly Hit[]
   readonly status: ChannelStatus
-  readonly channel: "vector" | "lexical"
+  readonly channel: "vector" | "trigger"
   readonly threshold: number
   readonly topK: number
+  readonly trigger: ChannelStatus
   readonly vector: ChannelStatus
   readonly lexical: ChannelStatus
 }

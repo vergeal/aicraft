@@ -39,19 +39,29 @@ export const SEED: readonly SeedInput[] = [
   { id: "mem_check", scope: "project", type: "convention", text: "改动期间只验证改过的包：包目录内 typecheck 加 lint changed；全量 check 留给提交前跑一次", tags: ["workflow", "check"] },
 ]
 
-/** Queries that should surface the given entry in the per-turn injection (convention/preference
- *  only — the type partition is part of what each case asserts). */
-export const TURN_GOLD: ReadonlyArray<{ query: string; expect: string; via: "trigger" | "lexical" }> = [
+/** Trigger gold: a whole surface form the entry declared at save time, so a turn injects it
+ *  with the vector channel off. These are the only queries that must inject without a model. */
+export const TURN_GOLD: ReadonlyArray<{ query: string; expect: string; via: "trigger" }> = [
   { query: "pp", expect: "mem_pp", via: "trigger" },
   { query: "帮我 pp 一下", expect: "mem_pp", via: "trigger" },
-  { query: "commit message 格式类型", expect: "mem_commit", via: "lexical" },
-  { query: "分支命名规范", expect: "mem_branch", via: "lexical" },
-  { query: "颜色硬编码", expect: "mem_cssvars", via: "lexical" },
-  { query: "界面文案 zh.ts", expect: "mem_i18n", via: "lexical" },
-  { query: "重启应用", expect: "mem_restart", via: "lexical" },
-  { query: "工具调用合并", expect: "mem_toolcost", via: "lexical" },
-  { query: "状态机生命周期规则", expect: "mem_solid", via: "lexical" },
 ]
+
+/** Semantic gold: only the vector channel can find these. With no embedder configured the turn
+ *  injects nothing for them — deliberate, since the tokenizer no longer manufactures CJK
+ *  triggers out of bigrams. The real bge operating point covers this set (spike/real-vector.ts,
+ *  recall 1.0); the fake embedder is a mechanics stand-in and is not asserted per case. */
+export const SEMANTIC_GOLD: ReadonlyArray<{ query: string; expect: string; via: "vector" }> = [
+  { query: "commit message 格式类型", expect: "mem_commit", via: "vector" },
+  { query: "分支命名规范", expect: "mem_branch", via: "vector" },
+  { query: "颜色硬编码", expect: "mem_cssvars", via: "vector" },
+  { query: "界面文案 zh.ts", expect: "mem_i18n", via: "vector" },
+  { query: "重启应用", expect: "mem_restart", via: "vector" },
+  { query: "工具调用合并", expect: "mem_toolcost", via: "vector" },
+  { query: "状态机生命周期规则", expect: "mem_solid", via: "vector" },
+]
+
+/** Everything the turn is expected to inject for: the denominator of inject recall. */
+export const INJECT_GOLD = [...TURN_GOLD, ...SEMANTIC_GOLD]
 
 /** Queries whose entries must come back from search but must NOT auto-inject by type. */
 export const SEARCH_GOLD: ReadonlyArray<{ query: string; expect: string; autoInjectForbidden: true }> = [

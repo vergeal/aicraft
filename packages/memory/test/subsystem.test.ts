@@ -1,6 +1,6 @@
 ﻿import { describe, expect, test } from "bun:test"
 import { DEFAULT_SETTINGS, scopeKey } from "../src/index.js"
-import { NO_MATCH_QUERIES, PROJECT, SCOPES, SEARCH_GOLD, TURN_GOLD, seeded } from "./fixtures.js"
+import { NO_MATCH_QUERIES, PROJECT, SCOPES, SEARCH_GOLD, SEMANTIC_GOLD, TURN_GOLD, seeded } from "./fixtures.js"
 
 describe("save / lifecycle", () => {
   test("seeding stores the corpus and list reports real totals", async () => {
@@ -42,12 +42,22 @@ const SEED_TEXT = "pp = push code，把当前任务的改动 commit 并 push 到
 
 describe("onTurn — mechanical per-turn retrieval", () => {
   test.each(TURN_GOLD.map((gold) => [gold.query, gold.expect]))(
-    "query %p injects %p without the model asking",
+    "query %p injects %p from its trigger without the model asking",
     async (query, expectId) => {
       const memory = await seeded()
       const turn = await memory.onTurn({ query, scopes: SCOPES })
       expect(turn.entries.map((record) => record.id)).toContain(expectId as string)
       expect(turn.injectBlock).toContain("Relevant memory")
+    },
+  )
+
+  test.each(SEMANTIC_GOLD.map((gold) => [gold.query, gold.expect]))(
+    "query %p is semantic: with no embedder the turn injects nothing",
+    async (query, expectId) => {
+      const memory = await seeded()
+      const turn = await memory.onTurn({ query, scopes: SCOPES })
+      expect(turn.entries.map((record) => record.id)).not.toContain(expectId as string)
+      expect(turn.injectBlock).toBe("")
     },
   )
 
@@ -66,13 +76,12 @@ describe("onTurn — mechanical per-turn retrieval", () => {
     }
   })
 
-  test("retrieval-only types are reported as skipped, not injected", async () => {
+  test("retrieval-only types stay out of the block even when search finds them", async () => {
     const memory = await seeded()
-    // A multi-bigram query so the entry is a real evidence-backed candidate: the assertion is
-    // about the type partition, not about the lexical floor rejecting the match outright.
+    const found = await memory.search({ query: "默认字体栈", scopes: SCOPES })
+    expect(found.records.map((record) => record.id)).toContain("mem_font")
     const turn = await memory.onTurn({ query: "默认字体栈", scopes: SCOPES })
     expect(turn.entries.map((record) => record.id)).not.toContain("mem_font")
-    expect(turn.decision.skipped.some((skip) => skip.id === "mem_font" && skip.reason === "auto_inject_type")).toBe(true)
   })
 
   test("unrelated queries inject nothing", async () => {

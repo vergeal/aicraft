@@ -39,6 +39,10 @@ const SaveInput = Schema.Struct({
     description:
       "Where to store it. Defaults to project: this project only; global: every project. Use global only for personal habits that span projects.",
   }),
+  trigger: optional(Schema.String.check(Schema.isMinLength(2)).check(Schema.isMaxLength(24))).annotate({
+    description:
+      "Optional exact surface form the user types to refer to this entry, such as the abbreviation \"pp\" for a push workflow. A turn whose text carries this form injects the entry even when semantic retrieval misses. Set it only when the user names the thing (an abbreviation, nickname, or short command), never a sentence or a generic word.",
+  }),
 })
 
 const ListInput = Schema.Struct({
@@ -179,7 +183,7 @@ export const Plugin = define({
               // rows before the habit duplicates itself into a second scope.
               const project = yield* projectID(context.sessionID)
               const result = yield* Effect.promise(() =>
-                memory.save({ scope, projectID: project, type: "convention", text, tags: input.tags }),
+                memory.save({ scope, projectID: project, type: "convention", text, tags: input.tags, trigger: input.trigger }),
               )
               return {
                 output: { entry: info(result.record), duplicate: result.duplicate },

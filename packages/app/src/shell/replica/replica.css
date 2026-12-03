@@ -1124,6 +1124,16 @@ html[data-os="macos"] [data-slot="replica-titlebar-side"][data-collapsed] + [dat
   z-index: 20;
 }
 
+/* The panel's handle rides its leading edge instead of the chat column's trailing edge, so the pill can hang over the
+   seam from above: the panel paints at 20, the conversation at 10, and only a handle inside the panel keeps the half
+   that crosses into it. It has to outrank the panel's own content (also 20), which would otherwise cover that half. */
+[data-slot="session-side-resize"] > [data-component="resize-handle"] {
+  inset-inline-start: 0;
+  inset-inline-end: auto;
+  transform: translateX(-50%);
+  z-index: 30;
+}
+
 /* The workspace column clips its content, which would cut off the head the panel lifts into the window bar. Only an
    open panel needs that escape; every other route keeps the clip, the empty state's wash included. The shell around it
    clips the same way, and it starts below the bar, so it hands that strip back too. */

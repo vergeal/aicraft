@@ -475,6 +475,27 @@ function SessionScreenContent(props: {
             : "relative flex-1"
         }`}
       >
+        {/* The panel owns its handle: the panel paints above the conversation (its head lifts over the window bar at
+            z-index 20), so a handle living in the chat column would lose the half of the pill that hangs over the
+            seam and read narrower than the navigation's. */}
+        <div
+          data-slot="session-side-resize"
+          classList={{ hidden: !screen.panel.resizable() || fullSide() }}
+          onPointerDown={() => screen.size.start()}
+        >
+          <ResizeHandle
+            direction="horizontal"
+            edge="end"
+            size={screen.panel.resizedWidth()}
+            min={SESSION_PANEL_WIDTH_MIN}
+            max={screen.panel.max()}
+            onResize={(width) => {
+              screen.size.touch()
+              screen.panel.resize(width)
+            }}
+            onDraggingChange={setPanelResizing}
+          />
+        </div>
         <div
           ref={sideContent}
           data-slot="session-side-panel-content"
@@ -533,21 +554,10 @@ function SessionScreenContent(props: {
               <SessionHeaderDrag pane={chat} gap={headerGap()} />
             </Show>
 
-            {/* Hidden rather than unmounted: removing it makes the transcript frame the last child, and structural
-                selectors in the transcript then restyle every element in it as the side panel starts to close. */}
-            <div classList={{ hidden: !screen.panel.resizable() || fullSide() }} onPointerDown={() => screen.size.start()}>
-              <ResizeHandle
-                direction="horizontal"
-                size={screen.panel.resizedWidth()}
-                min={SESSION_PANEL_WIDTH_MIN}
-                max={screen.panel.max()}
-                onResize={(width) => {
-                  screen.size.touch()
-                  screen.panel.resize(width)
-                }}
-                onDraggingChange={setPanelResizing}
-              />
-            </div>
+            {/* Kept as a placeholder: removing it makes the transcript frame the last child, and structural
+                selectors in the transcript then restyle every element in it as the side panel starts to close. The
+                handle itself lives in the side panel, which paints above this column. */}
+            <div classList={{ hidden: !screen.panel.resizable() || fullSide() }} />
           </div>
 
           {sidePanel()}

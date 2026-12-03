@@ -1,8 +1,8 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "e1d3482a-979f-47e2-88da-90704b879fb0",
-  "prevIds": ["dd57621d-f99a-4e0e-a75f-63002077ed23"],
+  "id": "3cdc4c41-231d-4946-a98c-8eba004d2dc7",
+  "prevIds": ["e1d3482a-979f-47e2-88da-90704b879fb0"],
   "ddl": [
     {
       "name": "account_state",
@@ -685,6 +685,26 @@
       "default": null,
       "generated": null,
       "name": "text",
+      "entityType": "columns",
+      "table": "knowledge_chunk"
+    },
+    {
+      "type": "blob",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "embedding",
+      "entityType": "columns",
+      "table": "knowledge_chunk"
+    },
+    {
+      "type": "text",
+      "notNull": false,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "embed_version",
       "entityType": "columns",
       "table": "knowledge_chunk"
     },

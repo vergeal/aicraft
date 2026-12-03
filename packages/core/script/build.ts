@@ -28,6 +28,7 @@ const result = await Bun.build({
     "#fff",
     "#photon-wasm",
     "#v1-migration",
+    "#embedding",
   ],
   splitting: true,
   plugins: [modelsSnapshotPlugin(await bundledModelsSnapshot())],

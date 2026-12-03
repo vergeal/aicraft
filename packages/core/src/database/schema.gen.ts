@@ -91,6 +91,8 @@ const schema: Omit<DatabaseMigration.Migration, "id"> = {
           \`path\` text NOT NULL,
           \`ordinal\` integer NOT NULL,
           \`text\` text NOT NULL,
+          \`embedding\` blob,
+          \`embed_version\` text,
           CONSTRAINT \`fk_knowledge_chunk_library_id_knowledge_library_id_fk\` FOREIGN KEY (\`library_id\`) REFERENCES \`knowledge_library\`(\`id\`) ON DELETE CASCADE
         );
       `)

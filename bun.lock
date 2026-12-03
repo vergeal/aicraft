@@ -150,6 +150,16 @@
         "vite-plugin-solid": "2.11.14",
       },
     },
+    "packages/bge": {
+      "name": "@aicraft/bge",
+      "version": "2.2.5",
+      "devDependencies": {
+        "@tsconfig/bun": "catalog:",
+        "@types/bun": "catalog:",
+        "@typescript/native": "catalog:",
+        "typescript": "catalog:",
+      },
+    },
     "packages/cli": {
       "name": "@aicraft/cli",
       "version": "2.2.5",
@@ -275,6 +285,7 @@
         "@ai-sdk/provider-utils": "4.0.62",
         "@aicraft/ai": "workspace:*",
         "@aicraft/aix": "workspace:*",
+        "@aicraft/bge": "workspace:*",
         "@aicraft/codemode": "workspace:*",
         "@aicraft/context": "workspace:*",
         "@aicraft/memory": "workspace:*",
@@ -352,6 +363,7 @@
       "devDependencies": {
         "@aicraft/aix": "workspace:*",
         "@aicraft/app": "workspace:*",
+        "@aicraft/bge": "workspace:*",
         "@aicraft/client": "workspace:*",
         "@aicraft/gui-plugins": "workspace:*",
         "@aicraft/schema": "workspace:*",
@@ -1104,6 +1116,8 @@
     "@aicraft/aix": ["@aicraft/aix@workspace:packages/aix"],
 
     "@aicraft/app": ["@aicraft/app@workspace:packages/app"],
+
+    "@aicraft/bge": ["@aicraft/bge@workspace:packages/bge"],
 
     "@aicraft/changelog": ["@aicraft/changelog@workspace:services/changelog"],
 

@@ -1,12 +1,13 @@
 export * as Knowledge from "./knowledge.js"
 
-import { and, eq, inArray } from "drizzle-orm"
+import { and, eq, inArray, isNull, ne, or } from "drizzle-orm"
 import { Cause, Context, DateTime, Effect, Layer, Option, Schema } from "effect"
 import { isSqlError } from "effect/sql/SqlError"
 import type { EffectDrizzleQueryError } from "drizzle-orm/effect-core/errors"
 import { Node, makeGlobalNode } from "@aicraft/util/effect/app-node"
 import type { LayerNode } from "@aicraft/util/effect/layer-node"
 import { Knowledge as KnowledgeSchema } from "@aicraft/schema/knowledge"
+import { connectEmbedder, RECIPE } from "#embedding"
 import { Agent } from "./agent.js"
 import { Database } from "./database/database.js"
 import {
@@ -33,6 +34,15 @@ const SUMMARY_DOCUMENT = 600
 const DEFAULT_LIMIT = 6
 
 const MAX_CANDIDATES = 2_000
+
+const EMBED_BATCH = 128
+
+const VECTOR_WEIGHT = 0.7
+
+const LEXICAL_WEIGHT = 0.3
+
+/** The memory subsystem's calibrated bge operating point; below it a vector hit is noise. */
+const VECTOR_FLOOR = 0.4
 
 /** A Project cannot search a library the server has no copy of. */
 export class LibraryNotFoundError extends Schema.TaggedError<LibraryNotFoundError>()(
@@ -116,6 +126,26 @@ export function queryTokens(query: string) {
     return next === undefined ? [] : [character + next]
   })
   return [...new Set([...words, ...bigrams])]
+}
+
+/** Vectors are L2-normalized by llama-server, so cosine is a dot product of Float32 blobs. */
+function encodeVector(vector: readonly number[]) {
+  return Buffer.from(Float32Array.from(vector).buffer)
+}
+
+function decodeVector(blob: Buffer | Uint8Array) {
+  const view = new DataView(blob.buffer, blob.byteOffset, blob.byteLength)
+  const out = new Float32Array(Math.floor(view.byteLength / 4))
+
+  for (let index = 0; index < out.length; index++) out[index] = view.getFloat32(index * 4, true)
+  return out
+}
+
+function dot(left: readonly number[], right: Float32Array) {
+  let sum = 0
+
+  for (let index = 0; index < Math.min(left.length, right.length); index++) sum += left[index] * right[index]
+  return sum
 }
 
 const excerpt = (text: string, tokens: ReadonlyArray<string>) => {
@@ -295,10 +325,59 @@ const layer = Layer.effect(
     })
 
     /**
+     * Fills vectors for chunks the index has not embedded yet. It only connects to the shared
+     * llama-server; no server means the lexical channel stays in charge — the designed fallback.
+     */
+    const embedChunks = Effect.fn("Knowledge.embedChunks")(function* (libraryID: string) {
+      const embedder = yield* Effect.tryPromise(() => connectEmbedder()).pipe(
+        Effect.catch(() => Effect.succeed(undefined)),
+      )
+      if (!embedder) return
+
+      while (true) {
+        const pending = yield* db
+          .select({ id: KnowledgeChunkTable.id, text: KnowledgeChunkTable.text })
+          .from(KnowledgeChunkTable)
+          .where(
+            and(
+              eq(KnowledgeChunkTable.library_id, libraryID),
+              or(isNull(KnowledgeChunkTable.embedding), ne(KnowledgeChunkTable.embed_version, RECIPE)),
+            ),
+          )
+          .limit(EMBED_BATCH)
+          .all()
+          .pipe(Effect.orDie)
+
+        if (pending.length === 0) return
+        const vectors = yield* Effect.tryPromise(() => embedder.embedAll(pending.map((row) => row.text))).pipe(
+          Effect.catch(() => Effect.succeed(undefined)),
+        )
+        if (!vectors) return
+
+        yield* db
+          .transaction((tx) =>
+            Effect.gen(function* () {
+              for (const [index, row] of pending.entries()) {
+                const vector = vectors[index]
+                if (!vector) continue
+                yield* tx
+                  .update(KnowledgeChunkTable)
+                  .set({ embedding: encodeVector(vector), embed_version: RECIPE })
+                  .where(eq(KnowledgeChunkTable.id, row.id))
+                  .run()
+              }
+            }),
+          )
+          .pipe(Effect.orDie)
+      }
+    })
+
+    /**
      * Runs in the background after content changes or a first assignment. A library with no assigned
      * Project still indexes its chunks, so a later assignment only adds the summary.
      */
     const index = Effect.fn("Knowledge.index")(function* (libraryID: string) {
+      yield* embedChunks(libraryID)
       const linked = yield* db
         .select({ projectID: ProjectKnowledgeTable.project_id })
         .from(ProjectKnowledgeTable)
@@ -370,6 +449,10 @@ const layer = Layer.effect(
                   onSome: (row) => row.status,
                 })
 
+        // Unchanged content keeps its stored documents and chunks, so the embeddings survive a
+        // re-upload instead of being deleted and silently falling back to lexical.
+        const keepContent = Option.isSome(existing) && !changed
+
         yield* db.transaction((tx) =>
           Effect.gen(function* () {
             yield* tx
@@ -397,6 +480,7 @@ const layer = Layer.effect(
                 },
               })
               .run()
+            if (keepContent) return
             yield* tx.delete(KnowledgeDocumentTable).where(eq(KnowledgeDocumentTable.library_id, libraryID)).run()
             yield* tx.delete(KnowledgeChunkTable).where(eq(KnowledgeChunkTable.library_id, libraryID)).run()
             if (rows.length > 0) yield* tx.insert(KnowledgeDocumentTable).values(rows).run()
@@ -467,8 +551,9 @@ const layer = Layer.effect(
         return rows.map((row) => toInfo(row.library))
       }),
       search: Effect.fn("Knowledge.search")(function* (input) {
-        const tokens = queryTokens(input.query)
-        if (tokens.length === 0) return []
+        const query = input.query.trim()
+        const tokens = queryTokens(query)
+        if (query.length === 0) return []
         const libraryIDs = input.projectID
           ? yield* db
               .select({ libraryID: ProjectKnowledgeTable.library_id })
@@ -490,6 +575,8 @@ const layer = Layer.effect(
             path: KnowledgeChunkTable.path,
             ordinal: KnowledgeChunkTable.ordinal,
             text: KnowledgeChunkTable.text,
+            embedding: KnowledgeChunkTable.embedding,
+            embed_version: KnowledgeChunkTable.embed_version,
             libraryName: KnowledgeLibraryTable.name,
             documentName: KnowledgeDocumentTable.name,
           })
@@ -507,27 +594,45 @@ const layer = Layer.effect(
           .all()
           .pipe(Effect.orDie)
 
+        // The vector channel is a shared client: no running llama-server simply means lexical.
+        const embedder = yield* Effect.tryPromise(() => connectEmbedder()).pipe(
+          Effect.catch(() => Effect.succeed(undefined)),
+        )
+        const queryVector = embedder
+          ? yield* Effect.tryPromise(() => embedder.embed(query)).pipe(Effect.catch(() => Effect.succeed(undefined)))
+          : undefined
+
         const limit = Math.min(Math.max(input.limit ?? DEFAULT_LIMIT, 1), 20)
         return rows
-          .map((row) => {
+          .flatMap((row) => {
             const lower = row.text.toLocaleLowerCase()
-            const score = tokens.reduce((total, token) => total + (lower.includes(token) ? 1 : 0), 0)
             const name = row.documentName ?? row.path.split("/").pop() ?? row.path
-            return {
-              libraryID: row.libraryID,
-              libraryName: row.libraryName,
-              path: row.path,
-              name,
-              ordinal: row.ordinal,
-              text: excerpt(row.text, tokens),
-              score,
-              matches: name.toLocaleLowerCase().includes(tokens[0] ?? "") ? score + 1 : score,
-            }
+            const hits = tokens.reduce((total, token) => total + (lower.includes(token) ? 1 : 0), 0)
+            const matches = hits + (tokens.length > 0 && name.toLocaleLowerCase().includes(tokens[0] ?? "") ? 1 : 0)
+            const lexical = tokens.length === 0 ? 0 : hits / tokens.length
+            const vector =
+              queryVector && row.embedding && row.embed_version === RECIPE
+                ? Math.max(0, Math.min(1, dot(queryVector, decodeVector(row.embedding))))
+                : undefined
+
+            if (matches === 0 && (vector === undefined || vector < VECTOR_FLOOR)) return []
+            return [
+              {
+                libraryID: row.libraryID,
+                libraryName: row.libraryName,
+                path: row.path,
+                name,
+                ordinal: row.ordinal,
+                text: excerpt(row.text, tokens),
+                score:
+                  vector === undefined
+                    ? lexical
+                    : VECTOR_WEIGHT * vector + LEXICAL_WEIGHT * lexical,
+              },
+            ]
           })
-          .filter((hit) => hit.matches > 0)
-          .toSorted((left, right) => right.matches - left.matches)
+          .toSorted((left, right) => right.score - left.score)
           .slice(0, limit)
-          .map(({ matches: _matches, ...hit }) => hit)
       }),
     })
   }),

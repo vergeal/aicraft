@@ -33,6 +33,7 @@
     "@hona/strobe": "catalog:",
     "@lydell/node-pty": "catalog:",
     "@aicraft/app": "workspace:*",
+    "@aicraft/bge": "workspace:*",
     "@aicraft/gui-plugins": "workspace:*",
     "@aicraft/aix": "workspace:*",
     "@aicraft/client": "workspace:*",

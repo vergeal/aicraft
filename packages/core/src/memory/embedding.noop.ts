@@ -1,15 +1,16 @@
 export * as MemoryEmbedding from "./embedding.noop.js"
 
 import type { Embedder } from "@aicraft/memory"
-import type { FetchLike, ManagedOptions, ServerOptions } from "./embedding.bun.js"
+import { DIMENSIONS, QUERY_PREFIX, RECIPE } from "@aicraft/bge/recipe"
+import type { FetchLike, ManagedOptions, ServerOptions } from "@aicraft/bge"
 
-/** Non-bun runtimes (workerd) have no subprocess story for llama-server: the vector channel is
- *  simply absent there, and the subsystem keeps trigger + lexical. See `embedding.bun.ts`. */
-export type { FetchInit, FetchLike, ManagedOptions, ServerOptions } from "./embedding.bun.js"
-
-export const RECIPE = "bge-small-zh-v1.5-cls-l2-zh-query-prefix-1"
-export const DIMENSIONS = 512
-export const QUERY_PREFIX = ""
+/**
+ * Non-bun runtimes (workerd) have no subprocess story for llama-server: the vector channel is
+ * simply absent there, and the subsystem keeps trigger + lexical. The real adapter lives in
+ * `@aicraft/bge`; this file only keeps the same surface without its runtime.
+ */
+export type { FetchInit, FetchLike, ManagedOptions, ServerOptions } from "@aicraft/bge"
+export { DIMENSIONS, QUERY_PREFIX, RECIPE }
 
 export function createServerEmbedder(_options: ServerOptions, _fetchImpl?: FetchLike): Embedder {
   throw new Error("memory embedding is unavailable on this runtime")
@@ -24,6 +25,18 @@ export async function createManagedEmbedder(_options: ManagedOptions): Promise<{
 }
 
 export function resolveEmbedding(): { baseUrl: string } | ManagedOptions | undefined {
+  return undefined
+}
+
+export function resolveServerUrl(): string {
+  return ""
+}
+
+export async function probeServer(_baseUrl: string, _timeoutMs?: number): Promise<string | undefined> {
+  return undefined
+}
+
+export async function connectEmbedder(_timeoutMs?: number): Promise<Embedder | undefined> {
   return undefined
 }
 

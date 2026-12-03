@@ -137,9 +137,10 @@ export const Plugin = define({
         item.mode = "primary"
         item.hidden = true
         item.system = PROMPT_KNOWLEDGE
-        // The agent summarises a library during indexing; it does not retrieve. The retrieval tool was
-        // removed, so the allow that existed only for it is gone too.
+        // The agent summarises a library during indexing and retrieves from it when asked. Only
+        // this hidden agent is allowed the retrieval action; every other agent denies it by default.
         item.permissions.push({ action: "*", resource: "*", effect: "deny" })
+        item.permissions.push({ action: "knowledge_search", resource: "*", effect: "allow" })
       })
     })
   }),

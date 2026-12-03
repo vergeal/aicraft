@@ -1,4 +1,4 @@
-import { index, integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core"
+import { blob, index, integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core"
 import type { Knowledge } from "@aicraft/schema/knowledge"
 import { Timestamps } from "../database/schema.sql.js"
 import { ProjectTable } from "../project/sql.js"
@@ -44,6 +44,10 @@ export const KnowledgeChunkTable = sqliteTable(
     path: text().notNull(),
     ordinal: integer().notNull(),
     text: text().notNull(),
+    /** L2-normalized bge vector (Float32), or null while the index run is still pending. */
+    embedding: blob({ mode: "buffer" }),
+    /** The recipe that produced `embedding`; a different version is re-embedded. */
+    embed_version: text(),
   },
   (table) => [index("knowledge_chunk_library_idx").on(table.library_id)],
 )

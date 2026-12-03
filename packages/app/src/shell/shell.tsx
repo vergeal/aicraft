@@ -411,8 +411,8 @@ function ReplicaLayer(props: ParentProps) {
         </main>
 
         {/* The third base region, a sibling of the navigation column and of the workspace: a route mounts the side
-            panel here instead of inside the workspace it stands beside. */}
-        <div data-slot="replica-aside-slot" />
+            panel here instead of inside the workspace it stands beside. Settings keeps it out of the page. */}
+        <div data-slot="replica-aside-slot" data-settings={settingsOpen() ? "" : undefined} />
       </div>
 
       <Show when={mobile()}>

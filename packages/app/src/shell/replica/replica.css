@@ -482,6 +482,12 @@ html[data-replica-window="translucent"] [data-slot="replica-titlebar"][data-empt
   width: var(--session-side-width, 480px);
 }
 
+/* Settings is a page of its own, not a conversation: the side panel a conversation opened stays out of it and comes
+   back with the conversation, instead of squeezing Settings into the column it leaves behind. */
+[data-slot="replica-aside-slot"][data-settings] {
+  display: none;
+}
+
 /* A full panel takes the whole content area beside the navigation column, so it hands its own width back and the
    workspace steps aside instead of keeping a share beside it. */
 [data-slot="replica-aside-slot"][data-full] {

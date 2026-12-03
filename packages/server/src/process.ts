@@ -2,6 +2,7 @@ export * as ServerProcess from "./process"
 
 import { NodeHttpServer } from "@effect/platform-node"
 import { Bus } from "@aicraft/core/bus"
+import { Embedding } from "@aicraft/core/embedding"
 import { SessionRestart } from "@aicraft/core/session/execution/restart"
 import { Schedule } from "@aicraft/core/schedule"
 import { InstallationEvent } from "@aicraft/schema/installation-event"
@@ -62,6 +63,25 @@ export const start = Effect.fn("ServerProcess.start")(function* <E, R>(
   const shutdown = yield* Latch.make()
   const status = yield* Status.make()
   const bound = yield* listen({ hostname, port })
+
+  // The embedding runtime is a resident 100+ MB sidecar, so it starts with the API instead of on the
+  // first retrieval: a client that boots and idles must still have a warm model. Configurations with
+  // no runtime resolve to undefined, and the lexical channel keeps working; both states are logged
+  // once here instead of failing silently on every later request.
+  yield* Effect.forkDetach(
+    Effect.gen(function* () {
+      const ready = yield* Effect.promise(() => Embedding.ensureEmbedder())
+      if (ready === undefined)
+        yield* Effect.logInfo("embedding runtime not configured; memory and knowledge stay lexical")
+      else yield* Effect.logInfo("embedding runtime ready", { dimensions: ready.embedder.dimensions })
+    }).pipe(
+      Effect.catchCause((cause) =>
+        Effect.logError("embedding runtime failed to start; memory and knowledge stay lexical", {
+          cause: Cause.pretty(cause),
+        }),
+      ),
+    ),
+  )
   const localURLs = () => {
     const address = bound.server.address()
     if (address === null || typeof address === "string") return []

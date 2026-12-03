@@ -47,7 +47,8 @@ export async function prepareEmbedding() {
   const target = embeddingTarget(process.platform, process.arch)
   if (target === undefined) return
   const source = join(import.meta.dirname, "../resources/embedding")
-  if (!existsSync(join(source, target))) return
+  if (!existsSync(join(source, target)))
+    throw new Error(`embedding runtime missing for ${target}; stage it with bun run script/embedding-assets.ts`)
   const version = (await Bun.file(join(source, VERSION_FILE)).text()).trim()
   const dest = join(import.meta.dirname, "../node_modules/.cache/aicraft-embedding", `${target}-${version}`)
   const server = join(dest, serverFileName(process.platform))

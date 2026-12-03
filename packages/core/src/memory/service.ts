@@ -2,7 +2,7 @@ export * as MemoryService from "./service.js"
 
 import { DEFAULT_SETTINGS, createSubsystem, resolveSettings, type Settings, type Store, type Subsystem, type TurnDecision } from "@aicraft/memory"
 import { ConfigMemory } from "@aicraft/schema/config/memory"
-import { Context, Effect, Layer, Scope } from "effect"
+import { Cause, Context, Effect, Layer, Scope } from "effect"
 import { makeLocationNode } from "@aicraft/util/effect/app-node"
 import { Config } from "../config.js"
 import { Database } from "../database/database.js"
@@ -54,7 +54,13 @@ const layer = Layer.effect(
     const config = yield* Config.Service
     const store = createSqlStore(db)
 
-    const embedding = yield* Effect.tryPromise(() => MemoryEmbedding.createEmbedder()).pipe(Effect.catch(() => Effect.succeed(undefined)))
+    const embedding = yield* Effect.tryPromise(() => MemoryEmbedding.ensureEmbedder()).pipe(
+      Effect.catchCause((cause) =>
+        Effect.logError("memory embedding unavailable; vector channel disabled", { cause: Cause.pretty(cause) }).pipe(
+          Effect.as(undefined),
+        ),
+      ),
+    )
     if (embedding !== undefined) {
       const scope = yield* Effect.scope
       yield* Scope.addFinalizer(scope, Effect.sync(() => embedding.stop()))
@@ -73,7 +79,7 @@ const layer = Layer.effect(
     // even while the tools already write to SQL.
     yield* migrateKv(kv, store, db).pipe(
       Effect.tap((result) => Effect.logInfo("memory kv import", { imported: result.imported, skipped: result.skipped })),
-      Effect.catchCause((cause) => Effect.logWarning("memory kv import failed", { cause })),
+      Effect.catchCause((cause) => Effect.logWarning("memory kv import failed", { cause: Cause.pretty(cause) })),
     )
 
     return {

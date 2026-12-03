@@ -1,10 +1,11 @@
+import path from "node:path"
 import { existsSync } from "node:fs"
 import http from "node:http"
 import { getCACertificates, setDefaultCACertificates } from "node:tls"
 import { app } from "electron"
 import { Effect, Path } from "effect"
 import { DesktopPaths } from "../paths"
-import { bundledEmbeddingEnv } from "../service/embedding"
+import { bundledEmbeddingEnv, embeddingTarget, MODEL_FILE, serverFileName } from "../service/embedding"
 import { getUserShell, loadShellEnv } from "../service/shell-env"
 import { registerRendererProtocol, setDockIcon, setProtocolReporter } from "../windows"
 import { scoped } from "../native/logging"
@@ -38,20 +39,33 @@ export const preferApplicationEnvironment = Effect.gen(function* () {
       AICRAFT_EXPERIMENTAL_FILEWATCHER: "true",
       AICRAFT_CLIENT: "desktop",
     })
-    // After the shell env merge, so a user's own pairing survives; before any sidecar spawn, so
-    // the inherited environment is already complete.
-    Object.assign(
-      process.env,
-      bundledEmbeddingEnv({
-        platform: process.platform,
-        cpu: process.arch,
-        packaged: app.isPackaged,
-        resourcesPath: process.resourcesPath,
-        exists: existsSync,
-        env: process.env,
-      }),
-    )
   })
+
+  // After the shell env merge, so a user's own pairing survives; before any sidecar spawn, so the
+  // inherited environment is already complete.
+  const embedding = bundledEmbeddingEnv({
+    platform: process.platform,
+    cpu: process.arch,
+    packaged: app.isPackaged,
+    resourcesPath: process.resourcesPath,
+    exists: existsSync,
+    env: process.env,
+  })
+  yield* Effect.sync(() => Object.assign(process.env, embedding))
+
+  // A packaged installer that should carry the runtime but has neither a bundle nor an override is a
+  // packaging fault. Leaving it silent is how an app runs with no vector channel and nobody notices.
+  const target = embeddingTarget(process.platform, process.arch)
+  const overridden =
+    process.env.AICRAFT_LLAMA_SERVER !== undefined ||
+    process.env.AICRAFT_EMBED_MODEL !== undefined ||
+    process.env.AICRAFT_EMBEDDING_URL !== undefined
+  if (app.isPackaged && target !== undefined && !overridden && Object.keys(embedding).length === 0)
+    yield* Effect.logError("embedding runtime is missing from the installer; the vector channel stays disabled", {
+      target,
+      server: path.join(process.resourcesPath, "embedding", target, serverFileName(process.platform)),
+      model: path.join(process.resourcesPath, "embedding", MODEL_FILE),
+    })
 })
 
 export const prepareDesktop = Effect.gen(function* () {

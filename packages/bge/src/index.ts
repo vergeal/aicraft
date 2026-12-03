@@ -130,9 +130,24 @@ export function buildServerArgs(options: ManagedOptions): string[] {
 export async function createManagedEmbedder(options: ManagedOptions): Promise<{ embedder: Embedder; stop: () => void }> {
   const args = buildServerArgs(options)
   const child = spawn(args[0], args.slice(1), { stdio: "ignore" })
+  // A failed spawn (missing execute bit, wrong architecture, a half-written download) is emitted
+  // as an event; without a listener it becomes an uncaught exception and takes the backend down
+  // instead of degrading to the lexical channel.
+  let spawnError: Error | undefined
+  child.once("error", (error) => {
+    spawnError = error
+  })
+  // A port already held by another runtime makes llama-server exit immediately; catching that turns
+  // a 20-second wait into an actionable message.
+  let exitCode: number | undefined
+  child.once("exit", (code) => {
+    exitCode = code ?? -1
+  })
   const deadline = Date.now() + (options.readyTimeoutMs ?? 20_000)
   const baseUrl = `http://127.0.0.1:${options.port}`
   while (true) {
+    if (spawnError) throw spawnError
+    if (exitCode !== undefined) throw new Error(`llama-server exited with code ${exitCode} before becoming ready on port ${options.port}`)
     try {
       const probe = await fetch(`${baseUrl}/v1/models`)
       if (probe.ok) break
@@ -186,12 +201,29 @@ export async function probeServer(baseUrl: string, timeoutMs = PROBE_TIMEOUT_MS)
 }
 
 /**
- * Connect a consumer that does not own the runtime (knowledge retrieval): probe the shared
- * server and return a client, or undefined to stay lexical. Never spawns a second server.
+ * A listening port is not proof of the right model: a stale llama-server from an older install (or
+ * a hand-started one) can hold it, and every later embedding would then fail on the dimension check
+ * while the app looks healthy. One tiny embedding settles it. Throws when the port answers with the
+ * wrong model, because silently adopting it hides the fault until retrieval quality collapses.
+ */
+async function adoptServer(baseUrl: string, timeoutMs?: number): Promise<{ embedder: Embedder; stop: () => void } | undefined> {
+  const host = await probeServer(baseUrl, timeoutMs)
+  if (host === undefined) return undefined
+  const embedder = createServerEmbedder({ baseUrl: host })
+  await embedder.embedAll(["embedding runtime check"]).catch((cause: unknown) => {
+    throw new Error(
+      `embedding server on ${host} does not serve the ${DIMENSIONS}-dimension ${MODEL} recipe; stop the process holding the port so the shared runtime can start (${cause instanceof Error ? cause.message : String(cause)})`,
+    )
+  })
+  return { embedder, stop: () => {} }
+}
+
+/**
+ * Connect a consumer that does not own the runtime: probe the shared server and return a client,
+ * or undefined to stay lexical. Never spawns a second server.
  */
 export async function connectEmbedder(timeoutMs?: number): Promise<Embedder | undefined> {
-  const host = await probeServer(resolveServerUrl(), timeoutMs)
-  return host ? createServerEmbedder({ baseUrl: host }) : undefined
+  return (await adoptServer(resolveServerUrl(), timeoutMs))?.embedder
 }
 
 /** Best-effort bridge between the two resolution shapes; undefined stays undefined. */
@@ -201,4 +233,36 @@ export async function createEmbedder(): Promise<{ embedder: Embedder; stop: () =
   if (target === undefined) return undefined
   if ("baseUrl" in target) return { embedder: createServerEmbedder(target), stop: () => {} }
   return createManagedEmbedder(target)
+}
+
+/**
+ * Process-wide owner of the shared runtime. Memory, knowledge and the server boot step all call it,
+ * so a client that starts and never retrieves still has a warm model, and two consumers can never
+ * race into two spawns on the same port. An already-listening server is adopted instead of
+ * duplicated, which is what a restarted backend meets when the previous one left the process behind.
+ *
+ * The promise lives on `globalThis` because a bundled host can include this module twice (one copy
+ * per entry chunk); a module-scoped variable would then allow two spawns on the same port. Failures
+ * are memoized too: a missing or broken runtime is a deployment fault, not something to retry on
+ * every retrieval.
+ */
+const MANAGED = Symbol.for("aicraft.bge.managedEmbedder")
+
+export function ensureEmbedder(): Promise<{ embedder: Embedder; stop: () => void } | undefined> {
+  const holder = globalThis as { [MANAGED]?: ReturnType<typeof startEmbedder> }
+  holder[MANAGED] ??= startEmbedder()
+  return holder[MANAGED]
+}
+
+/** The embedder alone, for consumers that read it but do not own its process. */
+export async function sharedEmbedder(): Promise<Embedder | undefined> {
+  return (await ensureEmbedder())?.embedder
+}
+
+async function startEmbedder(): Promise<{ embedder: Embedder; stop: () => void } | undefined> {
+  const target = resolveEmbedding()
+
+  if (target === undefined) return undefined
+  if ("baseUrl" in target) return adoptServer(target.baseUrl)
+  return (await adoptServer(`http://127.0.0.1:${target.port}`)) ?? createManagedEmbedder(target)
 }

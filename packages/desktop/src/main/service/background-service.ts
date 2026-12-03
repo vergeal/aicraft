@@ -1,5 +1,6 @@
 import { app } from "electron"
 import type { Endpoint } from "@aicraft/client/service"
+import { probeServer, resolveServerUrl } from "@aicraft/bge"
 import { Context, Effect, FileSystem, Layer, Option, Path, Schema } from "effect"
 import { SidecarChanged } from "../../shared/ipc-rpc/events"
 import { CHANNEL } from "../constants"
@@ -148,6 +149,27 @@ const adopt = Effect.fn("BackgroundService.adopt")(function* (
     probed,
     ...endpoint(url.origin),
   })
+
+  // The embedding server is spawned inside the sidecar by MemoryService, so it may still be loading
+  // when the HTTP endpoint answers. Keep watching for a bounded window and make a failure loud: a
+  // client that runs without a vector channel must not look healthy.
+  yield* Effect.forkDetach(
+    Effect.gen(function* () {
+      const embeddingUrl = resolveServerUrl()
+      const deadline = Date.now() + 30_000
+      while (Date.now() < deadline) {
+        if (yield* Effect.promise(() => probeServer(embeddingUrl, 2_000))) {
+          yield* Effect.logInfo("embedding server ready", { url: embeddingUrl })
+          return
+        }
+        yield* Effect.sleep("1 second")
+      }
+      yield* Effect.logError(
+        "embedding server never became reachable; memory and knowledge stay on the lexical channel",
+        { url: embeddingUrl },
+      )
+    }),
+  )
 
   return {
     credentials: { url: url.origin, password: service.auth.password } satisfies SidecarCredentials.Data,

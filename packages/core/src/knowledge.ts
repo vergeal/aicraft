@@ -7,7 +7,7 @@ import type { EffectDrizzleQueryError } from "drizzle-orm/effect-core/errors"
 import { Node, makeGlobalNode } from "@aicraft/util/effect/app-node"
 import type { LayerNode } from "@aicraft/util/effect/layer-node"
 import { Knowledge as KnowledgeSchema } from "@aicraft/schema/knowledge"
-import { connectEmbedder, RECIPE } from "#embedding"
+import { RECIPE, sharedEmbedder } from "#embedding"
 import { Agent } from "./agent.js"
 import { Database } from "./database/database.js"
 import {
@@ -325,14 +325,16 @@ const layer = Layer.effect(
     })
 
     /**
-     * Fills vectors for chunks the index has not embedded yet. It only connects to the shared
-     * llama-server; no server means the lexical channel stays in charge — the designed fallback.
+     * Fills vectors for chunks the index has not embedded yet. `ensureEmbedder` is the process-wide
+     * runtime owner, so knowledge starts the server on its own when memory's plugin never ran;
+     * no runtime configured at all leaves the lexical channel in charge — the designed fallback.
      */
     const embedChunks = Effect.fn("Knowledge.embedChunks")(function* (libraryID: string) {
-      const embedder = yield* Effect.tryPromise(() => connectEmbedder()).pipe(
+      const embedder = yield* Effect.tryPromise(() => sharedEmbedder()).pipe(
         Effect.catch(() => Effect.succeed(undefined)),
       )
       if (!embedder) return
+
 
       while (true) {
         const pending = yield* db
@@ -594,8 +596,8 @@ const layer = Layer.effect(
           .all()
           .pipe(Effect.orDie)
 
-        // The vector channel is a shared client: no running llama-server simply means lexical.
-        const embedder = yield* Effect.tryPromise(() => connectEmbedder()).pipe(
+        // The vector channel is a shared client: no runtime at all simply means lexical.
+        const embedder = yield* Effect.tryPromise(() => sharedEmbedder()).pipe(
           Effect.catch(() => Effect.succeed(undefined)),
         )
         const queryVector = embedder

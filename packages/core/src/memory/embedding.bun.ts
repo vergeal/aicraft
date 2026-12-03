@@ -12,11 +12,13 @@ export {
   createManagedEmbedder,
   createServerEmbedder,
   DIMENSIONS,
+  ensureEmbedder,
   MODEL,
   probeServer,
   QUERY_PREFIX,
   RECIPE,
   resolveEmbedding,
   resolveServerUrl,
+  sharedEmbedder,
 } from "@aicraft/bge"
 export type { Embedder, FetchInit, FetchLike, ManagedOptions, ServerOptions } from "@aicraft/bge"

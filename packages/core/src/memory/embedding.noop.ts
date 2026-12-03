@@ -43,3 +43,11 @@ export async function connectEmbedder(_timeoutMs?: number): Promise<Embedder | u
 export async function createEmbedder(): Promise<{ embedder: Embedder; stop: () => void } | undefined> {
   return undefined
 }
+
+export async function ensureEmbedder(): Promise<{ embedder: Embedder; stop: () => void } | undefined> {
+  return undefined
+}
+
+export async function sharedEmbedder(): Promise<Embedder | undefined> {
+  return undefined
+}

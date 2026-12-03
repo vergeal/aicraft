@@ -1,6 +1,6 @@
 export * as Knowledge from "./knowledge.js"
 
-import { and, eq, inArray, isNull, ne, or } from "drizzle-orm"
+import { and, eq, gt, inArray, isNull, ne, or } from "drizzle-orm"
 import { Cause, Context, DateTime, Effect, Layer, Option, Schema } from "effect"
 import { isSqlError } from "effect/sql/SqlError"
 import type { EffectDrizzleQueryError } from "drizzle-orm/effect-core/errors"
@@ -33,7 +33,8 @@ const SUMMARY_DOCUMENT = 600
 
 const DEFAULT_LIMIT = 6
 
-const MAX_CANDIDATES = 2_000
+/** Rows read per page while scanning a library; the scan keeps only the best matches. */
+const SCAN_BATCH = 512
 
 const EMBED_BATCH = 128
 
@@ -571,30 +572,6 @@ const layer = Layer.effect(
         if (libraryIDs.length === 0) return []
 
         const ids = libraryIDs.map((row) => row.libraryID)
-        const rows = yield* db
-          .select({
-            libraryID: KnowledgeChunkTable.library_id,
-            path: KnowledgeChunkTable.path,
-            ordinal: KnowledgeChunkTable.ordinal,
-            text: KnowledgeChunkTable.text,
-            embedding: KnowledgeChunkTable.embedding,
-            embed_version: KnowledgeChunkTable.embed_version,
-            libraryName: KnowledgeLibraryTable.name,
-            documentName: KnowledgeDocumentTable.name,
-          })
-          .from(KnowledgeChunkTable)
-          .innerJoin(KnowledgeLibraryTable, eq(KnowledgeLibraryTable.id, KnowledgeChunkTable.library_id))
-          .leftJoin(
-            KnowledgeDocumentTable,
-            and(
-              eq(KnowledgeDocumentTable.library_id, KnowledgeChunkTable.library_id),
-              eq(KnowledgeDocumentTable.path, KnowledgeChunkTable.path),
-            ),
-          )
-          .where(inArray(KnowledgeChunkTable.library_id, ids))
-          .limit(MAX_CANDIDATES)
-          .all()
-          .pipe(Effect.orDie)
 
         // The vector channel is a shared client: no runtime at all simply means lexical.
         const embedder = yield* Effect.tryPromise(() => sharedEmbedder()).pipe(
@@ -605,8 +582,53 @@ const layer = Layer.effect(
           : undefined
 
         const limit = Math.min(Math.max(input.limit ?? DEFAULT_LIMIT, 1), 20)
-        return rows
-          .flatMap((row) => {
+        // Every chunk is a candidate. A fixed LIMIT made everything past an arbitrary row
+        // permanently unsearchable, so the walk pages through the libraries in id order and keeps
+        // only the best matches, never the whole table.
+        const best: Array<KnowledgeSchema.SearchHit> = []
+        const keep = (score: number, make: () => Omit<KnowledgeSchema.SearchHit, "score">) => {
+          if (best.length === limit && score <= best[best.length - 1]!.score) return
+          const at = best.findIndex((entry) => entry.score < score)
+          const next = { ...make(), score }
+          if (at === -1) best.push(next)
+          else best.splice(at, 0, next)
+          if (best.length > limit) best.pop()
+        }
+
+        let cursor: number | undefined
+        while (true) {
+          const rows = yield* db
+            .select({
+              id: KnowledgeChunkTable.id,
+              libraryID: KnowledgeChunkTable.library_id,
+              path: KnowledgeChunkTable.path,
+              ordinal: KnowledgeChunkTable.ordinal,
+              text: KnowledgeChunkTable.text,
+              embedding: KnowledgeChunkTable.embedding,
+              embed_version: KnowledgeChunkTable.embed_version,
+              libraryName: KnowledgeLibraryTable.name,
+              documentName: KnowledgeDocumentTable.name,
+            })
+            .from(KnowledgeChunkTable)
+            .innerJoin(KnowledgeLibraryTable, eq(KnowledgeLibraryTable.id, KnowledgeChunkTable.library_id))
+            .leftJoin(
+              KnowledgeDocumentTable,
+              and(
+                eq(KnowledgeDocumentTable.library_id, KnowledgeChunkTable.library_id),
+                eq(KnowledgeDocumentTable.path, KnowledgeChunkTable.path),
+              ),
+            )
+            .where(
+              cursor === undefined
+                ? inArray(KnowledgeChunkTable.library_id, ids)
+                : and(inArray(KnowledgeChunkTable.library_id, ids), gt(KnowledgeChunkTable.id, cursor)),
+            )
+            .orderBy(KnowledgeChunkTable.id)
+            .limit(SCAN_BATCH)
+            .all()
+            .pipe(Effect.orDie)
+
+          for (const row of rows) {
             const lower = row.text.toLocaleLowerCase()
             const name = row.documentName ?? row.path.split("/").pop() ?? row.path
             const hits = tokens.reduce((total, token) => total + (lower.includes(token) ? 1 : 0), 0)
@@ -617,24 +639,22 @@ const layer = Layer.effect(
                 ? Math.max(0, Math.min(1, dot(queryVector, decodeVector(row.embedding))))
                 : undefined
 
-            if (matches === 0 && (vector === undefined || vector < VECTOR_FLOOR)) return []
-            return [
-              {
-                libraryID: row.libraryID,
-                libraryName: row.libraryName,
-                path: row.path,
-                name,
-                ordinal: row.ordinal,
-                text: excerpt(row.text, tokens),
-                score:
-                  vector === undefined
-                    ? lexical
-                    : VECTOR_WEIGHT * vector + LEXICAL_WEIGHT * lexical,
-              },
-            ]
-          })
-          .toSorted((left, right) => right.score - left.score)
-          .slice(0, limit)
+            if (matches === 0 && (vector === undefined || vector < VECTOR_FLOOR)) continue
+            keep(vector === undefined ? lexical : VECTOR_WEIGHT * vector + LEXICAL_WEIGHT * lexical, () => ({
+              libraryID: row.libraryID,
+              libraryName: row.libraryName,
+              path: row.path,
+              name,
+              ordinal: row.ordinal,
+              text: excerpt(row.text, tokens),
+            }))
+          }
+
+          if (rows.length < SCAN_BATCH) break
+          cursor = rows[rows.length - 1]!.id
+        }
+
+        return best
       }),
     })
   }),

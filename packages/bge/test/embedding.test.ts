@@ -1,5 +1,8 @@
 import { expect, test } from "bun:test"
-import { buildServerArgs, createServerEmbedder, DIMENSIONS, QUERY_PREFIX, RECIPE, resolveEmbedding } from "@aicraft/bge"
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { buildServerArgs, createServerEmbedder, DIMENSIONS, FALLBACK, PRIMARY, QUERY_PREFIX, RECIPE, resolveEmbedding } from "@aicraft/bge"
 
 /**
  * Protocol tests for the llama-server embedding adapter with an injected fetch: batching, the
@@ -73,23 +76,43 @@ test("buildServerArgs carries the exact spike recipe: cls pooling, L2 normalizat
   expect(args).toEqual(["llama-server", "-m", "bge.gguf", "--embedding", "--pooling", "cls", "--embd-normalize", "2", "--port", "18081", "--log-disable"])
 })
 
-test("resolveEmbedding prefers a running server, then env-managed launch, else absent", () => {
+test("resolveEmbedding prefers a running server, then the env-managed runtime with its fallback, else absent", () => {
   const previous = { ...process.env }
+  const dir = mkdtempSync(join(tmpdir(), "bge-resolve-"))
+  const primary = join(dir, "bge-base-zh-v1.5-q8_0.gguf")
+  const fallback = join(dir, "bge-small-zh-v1.5-q8_0.gguf")
+  const binary = "C:\\bin\\llama-server.exe"
+
   try {
     delete process.env.AICRAFT_EMBEDDING_URL
     delete process.env.AICRAFT_LLAMA_SERVER
     delete process.env.AICRAFT_EMBED_MODEL
+    delete process.env.AICRAFT_EMBED_MODEL_FALLBACK
     delete process.env.AICRAFT_EMBED_PORT
     expect(resolveEmbedding()).toBeUndefined()
+
     process.env.AICRAFT_EMBEDDING_URL = "http://127.0.0.1:19999"
     expect(resolveEmbedding()).toEqual({ baseUrl: "http://127.0.0.1:19999" })
     delete process.env.AICRAFT_EMBEDDING_URL
-    process.env.AICRAFT_LLAMA_SERVER = "C:\\bin\\llama-server.exe"
+
+    process.env.AICRAFT_LLAMA_SERVER = binary
     expect(resolveEmbedding()).toBeUndefined()
-    process.env.AICRAFT_EMBED_MODEL = "C:\\bin\\bge.gguf"
+
+    // A path that does not exist is dropped, so a failed download cannot reach a spawn.
+    process.env.AICRAFT_EMBED_MODEL = primary
     process.env.AICRAFT_EMBED_PORT = "19123"
-    expect(resolveEmbedding()).toEqual({ binary: "C:\\bin\\llama-server.exe", model: "C:\\bin\\bge.gguf", port: 19123 })
+    expect(resolveEmbedding()).toBeUndefined()
+
+    writeFileSync(primary, "")
+    expect(resolveEmbedding()).toEqual({ binary, models: [{ path: primary, recipe: PRIMARY }], port: 19123 })
+
+    // The preferred file is gone: the committed fallback still resolves, and it resolves alone.
+    rmSync(primary)
+    writeFileSync(fallback, "")
+    process.env.AICRAFT_EMBED_MODEL_FALLBACK = fallback
+    expect(resolveEmbedding()).toEqual({ binary, models: [{ path: fallback, recipe: FALLBACK }], port: 19123 })
   } finally {
     process.env = previous
+    rmSync(dir, { recursive: true, force: true })
   }
 })

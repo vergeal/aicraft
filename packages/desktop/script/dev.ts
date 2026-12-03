@@ -6,7 +6,7 @@ import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { embeddingTarget, serverFileName } from "../src/main/service/embedding"
 import { prepareDevElectron } from "./dev-electron"
-import { compatLinks, MODEL_FILE, rootFileNames, VERSION_FILE } from "./embedding-assets"
+import { compatLinks, FALLBACK_MODEL_FILE, MODEL_FILE, rootFileNames, VERSION_FILE } from "./embedding-assets"
 import { downloadCliToResources, windowsify } from "./utils"
 
 type ServerSource = { type: "build" } | { type: "download"; version: string }
@@ -55,7 +55,7 @@ export async function prepareEmbedding() {
   if (!existsSync(join(dest, "ready"))) {
     await rm(dest, { recursive: true, force: true })
     await mkdir(dest, { recursive: true })
-    const shared = rootFileNames()
+    const shared = rootFileNames().filter((name) => existsSync(join(source, name)))
     const runtime = await readdir(join(source, target))
     await Promise.all([
       ...shared.map((name) => copyFile(join(source, name), join(dest, name))),
@@ -71,6 +71,7 @@ export async function prepareEmbedding() {
   }
   process.env.AICRAFT_LLAMA_SERVER = server
   process.env.AICRAFT_EMBED_MODEL = join(dest, MODEL_FILE)
+  process.env.AICRAFT_EMBED_MODEL_FALLBACK = join(dest, FALLBACK_MODEL_FILE)
 }
 
 function selectOptions(): DevOptions {

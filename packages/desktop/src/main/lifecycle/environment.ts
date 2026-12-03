@@ -5,7 +5,7 @@ import { getCACertificates, setDefaultCACertificates } from "node:tls"
 import { app } from "electron"
 import { Effect, Path } from "effect"
 import { DesktopPaths } from "../paths"
-import { bundledEmbeddingEnv, embeddingTarget, MODEL_FILE, serverFileName } from "../service/embedding"
+import { bundledEmbeddingEnv, embeddingTarget, FALLBACK_MODEL_FILE, MODEL_FILE, serverFileName } from "../service/embedding"
 import { getUserShell, loadShellEnv } from "../service/shell-env"
 import { registerRendererProtocol, setDockIcon, setProtocolReporter } from "../windows"
 import { scoped } from "../native/logging"
@@ -64,7 +64,7 @@ export const preferApplicationEnvironment = Effect.gen(function* () {
     yield* Effect.logError("embedding runtime is missing from the installer; the vector channel stays disabled", {
       target,
       server: path.join(process.resourcesPath, "embedding", target, serverFileName(process.platform)),
-      model: path.join(process.resourcesPath, "embedding", MODEL_FILE),
+      models: [MODEL_FILE, FALLBACK_MODEL_FILE].map((name) => path.join(process.resourcesPath, "embedding", name)),
     })
 })
 

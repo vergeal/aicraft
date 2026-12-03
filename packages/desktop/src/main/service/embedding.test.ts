@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 import { readdirSync } from "node:fs"
 import path from "node:path"
 import { EMBEDDING_TARGETS, bundledEmbeddingEnv, serverFileName } from "./embedding"
-import { MODEL_FILE, compatLinks, isIncludedEntry, rootFileNames, stagedFileNames } from "../../../script/embedding-assets"
+import { FALLBACK_MODEL_FILE, MODEL_FILE, compatLinks, isIncludedEntry, rootFileNames, stagedFileNames } from "../../../script/embedding-assets"
 
 /**
  * The installer ships a per-target file set and the main process points the core embedder at files
@@ -11,11 +11,16 @@ import { MODEL_FILE, compatLinks, isIncludedEntry, rootFileNames, stagedFileName
  */
 const ROOT = path.join("C:", "inst", "resources")
 
-const MODEL = path.join(ROOT, "embedding", MODEL_FILE)
+const PRIMARY = path.join(ROOT, "embedding", MODEL_FILE)
+
+const FALLBACK = path.join(ROOT, "embedding", FALLBACK_MODEL_FILE)
 
 const present = () => true
 
 const missing = () => false
+
+/** The preferred download never ran, so only the committed model is on disk. */
+const fallbackOnly = (file: string) => !file.includes("bge-base")
 
 // One row per bundled build target; the table and EMBEDDING_TARGETS must not drift apart.
 const matrix = [
@@ -33,7 +38,11 @@ const cases = [
   ...matrix.map(({ platform, cpu, server }) => ({
     name: `a packaged ${platform}-${cpu} install wires both variables`,
     input: { platform, cpu, packaged: true, resourcesPath: ROOT, exists: present, env: {} },
-    expected: { AICRAFT_LLAMA_SERVER: path.join(ROOT, "embedding", `${platform}-${cpu}`, server), AICRAFT_EMBED_MODEL: MODEL },
+    expected: {
+      AICRAFT_LLAMA_SERVER: path.join(ROOT, "embedding", `${platform}-${cpu}`, server),
+      AICRAFT_EMBED_MODEL: PRIMARY,
+      AICRAFT_EMBED_MODEL_FALLBACK: FALLBACK,
+    },
   })),
   {
     name: "an unwired source checkout degrades instead of guessing",
@@ -44,6 +53,14 @@ const cases = [
     name: "an architecture outside the matrix degrades instead of guessing",
     input: { platform: "win32", cpu: "arm64", packaged: true, resourcesPath: ROOT, exists: present, env: {} },
     expected: {},
+  },
+  {
+    name: "a missing preferred model falls back to the committed copy",
+    input: { platform: "darwin", cpu: "x64", packaged: true, resourcesPath: ROOT, exists: fallbackOnly, env: {} },
+    expected: {
+      AICRAFT_LLAMA_SERVER: path.join(ROOT, "embedding", "darwin-x64", "llama-server"),
+      AICRAFT_EMBED_MODEL_FALLBACK: FALLBACK,
+    },
   },
   {
     name: "a stripped or damaged install degrades instead of misconfiguring",

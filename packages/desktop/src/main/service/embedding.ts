@@ -31,6 +31,9 @@ const EMBEDDING_DIR = "embedding"
 
 export const MODEL_FILE = "bge-base-zh-v1.5-q8_0.gguf"
 
+/** Committed to the repository, so an install whose preferred download failed still serves. */
+export const FALLBACK_MODEL_FILE = "bge-small-zh-v1.5-q8_0.gguf"
+
 export function bundledEmbeddingEnv(input: {
   platform: NodeJS.Platform
   cpu: string
@@ -46,13 +49,21 @@ export function bundledEmbeddingEnv(input: {
   if (!target) return {}
 
   const server = path.join(input.resourcesPath, EMBEDDING_DIR, target, serverFileName(input.platform))
-  const model = path.join(input.resourcesPath, EMBEDDING_DIR, MODEL_FILE)
+  const primary = path.join(input.resourcesPath, EMBEDDING_DIR, MODEL_FILE)
+  const fallback = path.join(input.resourcesPath, EMBEDDING_DIR, FALLBACK_MODEL_FILE)
+  const hasPrimary = input.exists(primary)
+  const hasFallback = input.exists(fallback)
 
-  if (!input.exists(server) || !input.exists(model)) return {}
+  if (!input.exists(server) || (!hasPrimary && !hasFallback)) return {}
 
   // A pairing the user or support already set wins, so an installed build can still run against a
   // different runtime or a remote AICRAFT_EMBEDDING_URL server.
   if (input.env.AICRAFT_LLAMA_SERVER || input.env.AICRAFT_EMBED_MODEL || input.env.AICRAFT_EMBEDDING_URL) return {}
 
-  return { AICRAFT_LLAMA_SERVER: server, AICRAFT_EMBED_MODEL: model }
+  // Either model alone is enough: the runtime resolves both paths and drops the one that is missing.
+  return {
+    AICRAFT_LLAMA_SERVER: server,
+    ...(hasPrimary ? { AICRAFT_EMBED_MODEL: primary } : {}),
+    ...(hasFallback ? { AICRAFT_EMBED_MODEL_FALLBACK: fallback } : {}),
+  }
 }

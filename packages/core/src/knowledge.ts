@@ -7,7 +7,7 @@ import type { EffectDrizzleQueryError } from "drizzle-orm/effect-core/errors"
 import { Node, makeGlobalNode } from "@aicraft/util/effect/app-node"
 import type { LayerNode } from "@aicraft/util/effect/layer-node"
 import { Knowledge as KnowledgeSchema } from "@aicraft/schema/knowledge"
-import { RECIPE, sharedEmbedder } from "#embedding"
+import { sharedEmbedder } from "#embedding"
 import { Agent } from "./agent.js"
 import { Database } from "./database/database.js"
 import {
@@ -343,7 +343,7 @@ const layer = Layer.effect(
           .where(
             and(
               eq(KnowledgeChunkTable.library_id, libraryID),
-              or(isNull(KnowledgeChunkTable.embedding), ne(KnowledgeChunkTable.embed_version, RECIPE)),
+              or(isNull(KnowledgeChunkTable.embedding), ne(KnowledgeChunkTable.embed_version, embedder.version)),
             ),
           )
           .limit(EMBED_BATCH)
@@ -364,7 +364,7 @@ const layer = Layer.effect(
                 if (!vector) continue
                 yield* tx
                   .update(KnowledgeChunkTable)
-                  .set({ embedding: encodeVector(vector), embed_version: RECIPE })
+                  .set({ embedding: encodeVector(vector), embed_version: embedder.version })
                   .where(eq(KnowledgeChunkTable.id, row.id))
                   .run()
               }
@@ -613,7 +613,7 @@ const layer = Layer.effect(
             const matches = hits + (tokens.length > 0 && name.toLocaleLowerCase().includes(tokens[0] ?? "") ? 1 : 0)
             const lexical = tokens.length === 0 ? 0 : hits / tokens.length
             const vector =
-              queryVector && row.embedding && row.embed_version === RECIPE
+              queryVector && row.embedding && embedder !== undefined && row.embed_version === embedder.version
                 ? Math.max(0, Math.min(1, dot(queryVector, decodeVector(row.embedding))))
                 : undefined
 

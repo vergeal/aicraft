@@ -25,7 +25,11 @@ export const EMBEDDING_VERSION = "llama-b12728-bge-base-zh-v1.5-q8_0"
 
 const RELEASE = "b12728"
 
+/** Preferred model, downloaded at install time because its 110 MB file exceeds git's per-file limit. */
 export const MODEL_FILE = "bge-base-zh-v1.5-q8_0.gguf"
+
+/** Committed to the repo: the runtime always has a model, even when the download never ran. */
+export const FALLBACK_MODEL_FILE = "bge-small-zh-v1.5-q8_0.gguf"
 
 export const VERSION_FILE = "embedding.version"
 
@@ -33,18 +37,39 @@ export const LICENSE_FILE = "LICENSE-llama.cpp.txt"
 
 /** What the top of `resources/embedding` holds, shared by every target directory. */
 export function rootFileNames(): string[] {
-  return [MODEL_FILE, LICENSE_FILE, VERSION_FILE]
+  return [MODEL_FILE, FALLBACK_MODEL_FILE, LICENSE_FILE, VERSION_FILE]
 }
 
 const LLAMA_LICENSE_COMMIT = "ea7229481"
 
-const MODEL = {
-  urls: [
-    `https://hf-mirror.com/CompendiumLabs/bge-base-zh-v1.5-gguf/resolve/main/${MODEL_FILE}`,
-    `https://huggingface.co/CompendiumLabs/bge-base-zh-v1.5-gguf/resolve/main/${MODEL_FILE}`,
-  ],
-  sha256: "893a0f07100c135b35196fc95058f5933c3435905b167ac29c58d77d7cef4be7",
+type ModelAsset = {
+  readonly name: string
+  readonly urls: readonly string[]
+  readonly sha256: string
+  /** A model that may be absent after a failed download; the runtime falls back to the next one. */
+  readonly optional: boolean
 }
+
+const MODELS: readonly ModelAsset[] = [
+  {
+    name: MODEL_FILE,
+    urls: [
+      `https://hf-mirror.com/CompendiumLabs/bge-base-zh-v1.5-gguf/resolve/main/${MODEL_FILE}`,
+      `https://huggingface.co/CompendiumLabs/bge-base-zh-v1.5-gguf/resolve/main/${MODEL_FILE}`,
+    ],
+    sha256: "893a0f07100c135b35196fc95058f5933c3435905b167ac29c58d77d7cef4be7",
+    optional: true,
+  },
+  {
+    name: FALLBACK_MODEL_FILE,
+    urls: [
+      `https://hf-mirror.com/CompendiumLabs/bge-small-zh-v1.5-gguf/resolve/main/${FALLBACK_MODEL_FILE}`,
+      `https://huggingface.co/CompendiumLabs/bge-small-zh-v1.5-gguf/resolve/main/${FALLBACK_MODEL_FILE}`,
+    ],
+    sha256: "5a88d266870fbd27c6f329df60de80e2d4cf3bbd5e6f080bd5c1b2e5abb12039",
+    optional: false,
+  },
+]
 
 const LICENSE = {
   url: `https://raw.githubusercontent.com/ggml-org/llama.cpp/${LLAMA_LICENSE_COMMIT}/LICENSE`,
@@ -200,27 +225,67 @@ export async function stageEmbedding(options?: { dest?: string; cache?: string }
   const cache = path.resolve(options?.cache ?? path.join(root, "dist", ".embedding"))
 
   await mkdir(cache, { recursive: true })
+  await mkdir(dest, { recursive: true })
 
   if (!(await isCurrent(dest))) {
-    await rm(dest, { recursive: true, force: true })
-    await mkdir(dest, { recursive: true })
-
     for (const target of EMBEDDING_TARGETS) {
       const unpacked = path.join(cache, `llama-${target}`)
       await unpackArchive(target, cache, unpacked)
+      await rm(path.join(dest, target), { recursive: true, force: true })
       await copyStagedDir(unpacked, path.join(dest, target), target)
     }
-
-    await fetchAsset(MODEL.urls, path.join(cache, MODEL_FILE), MODEL.sha256)
-    await fetchAsset([LICENSE.url], path.join(cache, LICENSE_FILE), LICENSE.sha256)
-    await Promise.all(
-      [MODEL_FILE, LICENSE_FILE].map((name) => Bun.write(path.join(dest, name), Bun.file(path.join(cache, name)))),
-    )
     await writeFile(path.join(dest, VERSION_FILE), EMBEDDING_VERSION)
     console.log(`Staged embedding runtime ${EMBEDDING_VERSION} at ${dest}`)
   }
 
+  await downloadModels({ dest, cache })
+  await downloadLicense({ dest, cache })
   await verifyStaging(dest)
+}
+
+/**
+ * The model files alone. `bun install` runs this so a checkout has the preferred model without a
+ * full runtime rebuild. A failed preferred download only warns: the committed fallback serves, and
+ * `resolveEmbedding` drops the missing path instead of spawning against it.
+ */
+export async function downloadModels(options?: { dest?: string; cache?: string }) {
+  const root = path.resolve(import.meta.dirname, "..")
+  const dest = path.resolve(options?.dest ?? path.join(root, "resources", "embedding"))
+  const cache = path.resolve(options?.cache ?? path.join(root, "dist", ".embedding"))
+
+  await mkdir(dest, { recursive: true })
+  await mkdir(cache, { recursive: true })
+
+  for (const model of MODELS) {
+    const file = path.join(dest, model.name)
+
+    if (await matches(file, model.sha256)) continue
+
+    const cached = path.join(cache, model.name)
+
+    if (await matches(cached, model.sha256)) {
+      await Bun.write(file, Bun.file(cached))
+      continue
+    }
+
+    try {
+      await fetchAsset(model.urls, file, model.sha256)
+    } catch (error) {
+      if (!model.optional) throw error
+      console.warn(`embedding model ${model.name} unavailable; the fallback model will serve: ${String(error)}`)
+    }
+  }
+}
+
+async function downloadLicense(options: { dest: string; cache: string }) {
+  const target = path.join(options.dest, LICENSE_FILE)
+
+  if (await matches(target, LICENSE.sha256)) return
+
+  const cached = path.join(options.cache, LICENSE_FILE)
+
+  if (!(await matches(cached, LICENSE.sha256))) await fetchAsset([LICENSE.url], cached, LICENSE.sha256)
+  await Bun.write(target, Bun.file(cached))
 }
 
 /** A matching version marker alone is not enough: a partial copy must be rebuilt. */
@@ -229,9 +294,11 @@ async function isCurrent(dest: string) {
 
   if (version !== EMBEDDING_VERSION) return false
 
+  // The preferred model may legitimately be absent before the build download runs, so only the
+  // committed assets prove the runtime side is staged.
   const shared = await readdir(dest).catch(() => [])
 
-  if (!rootFileNames().every((name) => shared.includes(name))) return false
+  if (![FALLBACK_MODEL_FILE, LICENSE_FILE, VERSION_FILE].every((name) => shared.includes(name))) return false
 
   const staged = await Promise.all(
     EMBEDDING_TARGETS.map(async (target) => {
@@ -327,7 +394,8 @@ async function fetchAsset(urls: readonly string[], dest: string, sha256: string)
 
 /** Returns nothing on success and the reason on failure, so one unreachable mirror moves to the next. */
 async function download(url: string, dest: string, sha256: string) {
-  const response = await fetch(url).catch(() => undefined)
+  // A 110 MB download on a slow link must not hold the install open forever.
+  const response = await fetch(url, { signal: AbortSignal.timeout(600_000) }).catch(() => undefined)
 
   if (!response) return `${url}: unreachable`
 
@@ -370,7 +438,7 @@ async function matches(dest: string, sha256: string) {
 
 /** An installer ships exactly this directory, so a missing or empty file is a build failure. */
 async function verifyStaging(dest: string) {
-  const required = rootFileNames().concat(
+  const required = [FALLBACK_MODEL_FILE, LICENSE_FILE, VERSION_FILE].concat(
     EMBEDDING_TARGETS.flatMap((target) => stagedFileNames(target).map((name) => path.join(target, name))),
   )
 

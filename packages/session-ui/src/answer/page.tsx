@@ -159,6 +159,7 @@ const STEP_LIVE = {
   plan: "ui.answer.step.plan",
   questions: "ui.answer.step.questions",
   context: "ui.answer.step.done.context",
+  memory: "ui.answer.step.memory",
   tools: "ui.answer.step.tools",
 } as const
 
@@ -176,6 +177,7 @@ const STEP_DONE = {
   plan: "ui.answer.step.done.plan",
   questions: "ui.answer.step.done.questions",
   context: "ui.answer.step.done.context",
+  memory: "ui.answer.step.done.memory",
   tools: "ui.answer.step.done.tools",
 } as const
 
@@ -193,6 +195,7 @@ const ACTIVITY_ICONS: Record<ProcessActivity, IconName> = {
   plan: "answer-list",
   questions: "answer-context",
   context: "answer-context",
+  memory: "tool-memory_save",
   tools: "answer-tool",
 }
 
@@ -270,6 +273,7 @@ const TOOL_TITLES: Record<string, { readonly live: UiI18nOrdinaryKey; readonly d
   session_rename: { live: "ui.answer.call.session_rename", done: "ui.answer.call.session_rename.done" },
   models: { live: "ui.answer.call.models", done: "ui.answer.call.models.done" },
   knowledge_search: { live: "ui.answer.call.knowledge_search", done: "ui.answer.call.knowledge_search.done" },
+  memory_save: { live: "ui.answer.call.memory_save", done: "ui.answer.call.memory_save.done" },
   list_mcp_resources: { live: "ui.answer.call.list_mcp_resources", done: "ui.answer.call.list_mcp_resources.done" },
   read_mcp_resource: { live: "ui.answer.call.read_mcp_resource", done: "ui.answer.call.read_mcp_resource.done" },
   experimental_image_generate: {

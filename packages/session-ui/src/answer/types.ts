@@ -102,6 +102,7 @@ export type ProcessActivity =
   | "plan"
   | "questions"
   | "context"
+  | "memory"
   | "tools"
 
 export interface ActivityCount {

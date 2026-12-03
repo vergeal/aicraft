@@ -29,6 +29,7 @@ export const toolIcons = {
   "tool-todowrite": mark(`<path d="M4 6.2l1.4 1.4 2.2-2.6"/> <path d="M10 6.5h10"/> <path d="M4 13.2l1.4 1.4 2.2-2.6"/> <path d="M10 13.5h10"/> <path d="M4 19.5h16"/>`),
   "tool-skill": mark(`<path d="M9 7Q9 13 3 13Q9 13 9 19Q9 13 15 13Q9 13 9 7Z"/> <path d="M18 4Q18 6.5 20.5 6.5Q18 6.5 18 9Q18 6.5 15.5 6.5Q18 6.5 18 4Z"/>`),
   "tool-knowledge_search": mark(`<path d="M8 6.6C7.1 5.5 5.8 5 4.2 5a1.3 1.3 0 0 0-1.3 1.3v5.9a1.3 1.3 0 0 0 1.3 1.3c1.6 0 2.9.5 3.8 1.6"/> <path d="M8 6.6c.9-1.1 2.2-1.6 3.8-1.6a1.3 1.3 0 0 1 1.3 1.3v5.9a1.3 1.3 0 0 1-1.3 1.3c-1.6 0-2.9.5-3.8 1.6"/> <path d="M8 6.6v8.5"/> <circle cx="17.5" cy="16.2" r="3.1"/> <path d="M19.7 18.4 21.4 20.1"/>`),
+  "tool-memory_save": mark(`<path d="M6.5 3.5h11A2.5 2.5 0 0 1 20 6v12a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 18V6a2.5 2.5 0 0 1 2.5-2.5Z"/> <path d="M9 3.5v6.4l2.5-1.8 2.5 1.8V3.5"/>`),
   "tool-session_rename": mark(`<path d="M3.5 7A2.5 2.5 0 0 1 6 4.5h7A2.5 2.5 0 0 1 15.5 7v5a2.5 2.5 0 0 1-2.5 2.5H9l-3.5 3V14.5H6A2.5 2.5 0 0 1 3.5 12Z"/> <path d="M18.6 3.4l2 2-4.6 4.6-2.4.4.4-2.4Z"/>`),
   "tool-session_move": mark(`<path d="M3 7a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H9l-3 2.5V13H5a2 2 0 0 1-2-2Z"/> <path d="M13.5 17.5h7.5"/> <path d="M18.8 15.2L21 17.5l-2.2 2.3"/>`),
   "tool-worktree_create": mark(`<circle cx="7" cy="5" r="1.8"/> <circle cx="7" cy="19" r="1.8"/> <circle cx="16" cy="13" r="1.8"/> <path d="M7 6.8v10.4"/> <path d="M7 12h5.2a3.8 3.8 0 0 1 3.8 3.8"/> <path d="M19.2 3.5v5"/> <path d="M16.7 6h5"/>`),

@@ -128,6 +128,9 @@ export function toolActivity(tool: Pick<ToolPart, "name" | "state">): ProcessAct
 
   if (["todo", "todowrite", "task_plan"].includes(tool.name)) return "plan"
 
+  // Memory writes are their own step: they say what the session will remember, not what it looked at.
+  if (tool.name === "memory_save") return "memory"
+
   return "tools"
 }
 

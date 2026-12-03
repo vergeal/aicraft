@@ -397,7 +397,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
                 spellcheck={state.mode === "normal"}
                 // @ts-expect-error
                 autocomplete="off"
-                class="relative z-10 block w-full whitespace-pre-wrap bg-transparent ps-5 pe-[var(--composer-scroll-end)] pt-2.5 pb-1 text-[15px] font-[400] leading-[22px] text-v2-text-text-base focus:outline-none"
+                class="relative z-10 block w-full whitespace-pre-wrap bg-transparent ps-[18px] pe-[var(--composer-scroll-end)] pt-[14px] pb-[8px] text-[15px] font-[400] leading-[22px] text-v2-text-text-base focus:outline-none"
                 classList={{ "font-mono! tracking-[-0.04px]": state.mode === "shell", "opacity-50": props.disabled }}
                 style={{
                   "unicode-bidi": state.mode === "normal" ? "plaintext" : undefined,
@@ -520,7 +520,7 @@ export function ComposerEditor(props: ComposerEditorProps) {
                 <div
                   data-slot="composer-placeholder"
                   dir={state.mode === "normal" ? "auto" : "ltr"}
-                  class="pointer-events-none absolute inset-x-0 top-0 ps-5 pe-[var(--composer-scroll-end)] pt-2.5 text-[15px] font-[400] leading-[22px] text-v2-text-text-muted"
+                  class="pointer-events-none absolute inset-x-0 top-0 ps-[18px] pe-[var(--composer-scroll-end)] pt-[14px] text-[15px] font-[400] leading-[22px] text-v2-text-text-muted"
                   classList={{ "font-mono! tracking-[-0.04px]": state.mode === "shell" }}
                   style={{ "unicode-bidi": state.mode === "normal" ? "plaintext" : undefined, "text-align": "start" }}
                 >

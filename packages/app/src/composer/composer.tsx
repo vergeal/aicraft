@@ -149,7 +149,7 @@ function ComposerModelControl(props: {
         <Show when={props.label.provider}>
           {(name) => (
             <>
-              <bdi class="min-w-0 shrink-[2] truncate text-v2-text-text-faint">{name()}</bdi>
+              <bdi class="min-w-0 shrink-[2] truncate text-[12px] text-v2-text-text-faint">{name()}</bdi>
               <Slash />
               <span class="sr-only">{" / "}</span>
             </>

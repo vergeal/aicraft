@@ -101,10 +101,10 @@
   /* The dock leaves 14px under the card; a taller blur would be clipped by the work area's bottom edge.
      One stroke plus two soft layers: the card lifts off the conversation without greying it. */
   --shadow-composer:
-    0 0 0 1px rgb(0 0 0 / 4%), 0 2px 8px rgb(0 0 0 / 4%), 0 4px 80px 8px rgb(0 0 0 / 2.3%);
+    0 0 0 0.5px rgb(0 0 0 / 9%), 0 1px 2px rgb(0 0 0 / 5%), 0 10px 26px -14px rgb(0 0 0 / 16%);
   /* The composer card's own hairline, without the glow. The queue tray above it is the same surface, so it redraws
      the edge that the card would have drawn there and leaves both drop shadows to the composer. */
-  --shadow-composer-edge: 0 0 0 1px rgb(0 0 0 / 4%);
+  --shadow-composer-edge: 0 0 0 0.5px rgb(0 0 0 / 9%);
   --shadow-popover: 0 6px 24px rgba(0, 0, 0, 0.1);
   --shadow-dialog: 0 16px 44px rgba(0, 0, 0, 0.15);
 
@@ -163,8 +163,8 @@ html[data-os="windows"] {
   --color-main: #141414;
   /* The composer sits one step above the canvas: a neutral #323232 fill reads as the same surface family as the
      #141414 canvas, without the warmer cast of the design system's layer-02. */
-  --color-composer: #323232;
-  --replica-composer-fill: #323232;
+  --color-composer: #232323;
+  --replica-composer-fill: #232323;
   --color-hover: rgb(255 255 255 / 8%);
   /* The selected row steps up to the design system's layer-3 (#353638) instead of a wash: a wash of white over the
      surface never separated the row from its neighbours. */
@@ -185,9 +185,9 @@ html[data-os="windows"] {
 
   /* A dark fill swallows the card's own edge, so the composer keeps a faint inner light along its boundary. */
   --shadow-composer:
-    0 0 0 1px rgb(0 0 0 / 4%), 0 2px 8px rgb(0 0 0 / 4%), 0 4px 80px 8px rgb(0 0 0 / 2.3%),
-    inset 0 0 1px 0 rgb(255 255 255 / 20%);
-  --shadow-composer-edge: 0 0 0 1px rgb(0 0 0 / 4%), inset 0 0 1px 0 rgb(255 255 255 / 20%);
+    0 0 0 0.5px rgb(255 255 255 / 10%), 0 1px 2px rgb(0 0 0 / 40%), 0 10px 26px -14px rgb(0 0 0 / 55%),
+    inset 0 0.5px 0 rgb(255 255 255 / 6%);
+  --shadow-composer-edge: 0 0 0 0.5px rgb(255 255 255 / 10%), inset 0 0.5px 0 rgb(255 255 255 / 6%);
 }
 
 /* One titlebar split at the sidebar boundary: window controls on the left, conversation title on the right. */

@@ -29,6 +29,10 @@
   content: "\200B";
 }
 
+[data-component="composer-editor"] {
+  caret-color: var(--v2-system-accent);
+}
+
 /* The attachment strip's edge fades only mark chips that are actually scrolled out of view, so a single attachment
    never sits under a gradient. The strip reports its overflow as data attributes. */
 [data-slot="composer-attachments-fade-left"],
@@ -257,12 +261,14 @@
    so they read as one stack instead of two separately padded blocks. */
 [data-slot="composer-content"]:has(> [data-component="composer-attachments"]) [data-component="composer-editor"],
 [data-slot="composer-content"]:has(> [data-component="composer-attachments"]) [data-slot="composer-placeholder"] {
-  padding-top: 6px;
+  padding-top: 8px;
 }
 
 /* One quiet surface: a faint fill and a hairline, no drop shadow and no second edge. Focus only strengthens the
    hairline - no accent ring, so clicking the prompt does not flash a coloured frame around it. Only the prompt
    reacts; a focused chip already draws its own ring inside the toolbar. */
+/* The card's edge belongs to the replica shell, which draws one fill, one hairline and one shadow on
+   `[data-ui="composer"]` (see shell/replica/replica.css). The form itself stays edgeless. */
 [data-component="composer"] {
   border: 0;
   border-radius: 14px;
@@ -472,7 +478,7 @@
 /* Reserving the scrollbar keeps a long prompt from rewrapping when it starts to scroll; the editor's end padding gives
    the reserved width back, so text keeps the same 12px inset. */
 [data-component="composer-scroll"] {
-  --composer-scroll-end: calc(12px - var(--scrollbar-size, 0px));
+  --composer-scroll-end: calc(16px - var(--scrollbar-size, 0px));
   scrollbar-gutter: stable;
 }
 

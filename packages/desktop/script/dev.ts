@@ -1,8 +1,12 @@
 import { $ } from "bun"
+import { existsSync } from "node:fs"
+import { chmod, copyFile, mkdir, readdir, rm, symlink } from "node:fs/promises"
 import { constants, setPriority } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
+import { embeddingTarget, serverFileName } from "../src/main/service/embedding"
 import { prepareDevElectron } from "./dev-electron"
+import { compatLinks, MODEL_FILE, rootFileNames, VERSION_FILE } from "./embedding-assets"
 import { downloadCliToResources, windowsify } from "./utils"
 
 type ServerSource = { type: "build" } | { type: "download"; version: string }
@@ -19,6 +23,7 @@ async function main() {
   process.env.AICRAFT_DESKTOP_ISOLATED_SERVER ??= "1"
   await prepareDesktop()
   await prepareServer(options.server)
+  await prepareEmbedding()
   await startDesktop(options.electron)
 }
 
@@ -29,6 +34,42 @@ async function prepareDesktop() {
   ])
 
   if (process.platform === "darwin") process.env.ELECTRON_EXEC_PATH = await prepareDevElectron()
+}
+
+/**
+ * A packaged install gets its memory runtime from `bundledEmbeddingEnv`; a dev run never reaches it
+ * because that step only wires `app.isPackaged`. Stage the same per-target file set into the dev
+ * cache, recreate the compatibility links and execute bits the repository cannot carry, and point
+ * the environment at it before Electron starts, so every development run gets the vector channel
+ * too. A host with no runtime directory for its platform keeps the trigger + lexical fallback.
+ */
+export async function prepareEmbedding() {
+  const target = embeddingTarget(process.platform, process.arch)
+  if (target === undefined) return
+  const source = join(import.meta.dirname, "../resources/embedding")
+  if (!existsSync(join(source, target))) return
+  const version = (await Bun.file(join(source, VERSION_FILE)).text()).trim()
+  const dest = join(import.meta.dirname, "../node_modules/.cache/aicraft-embedding", `${target}-${version}`)
+  const server = join(dest, serverFileName(process.platform))
+  if (!existsSync(join(dest, "ready"))) {
+    await rm(dest, { recursive: true, force: true })
+    await mkdir(dest, { recursive: true })
+    const shared = rootFileNames()
+    const runtime = await readdir(join(source, target))
+    await Promise.all([
+      ...shared.map((name) => copyFile(join(source, name), join(dest, name))),
+      ...runtime.map((name) => copyFile(join(source, target, name), join(dest, name))),
+    ])
+    const names = [...shared, ...runtime]
+    const links = compatLinks(target, names).filter((link) => !names.includes(link.link))
+    await Promise.all(links.map((link) => symlink(link.to, join(dest, link.link))))
+    // Windows checkouts lose the executable bit the sidecar spawn needs on unix; the dev cache is
+    // ours to rewrite, unlike the tracked resources directory.
+    if (process.platform !== "win32") await Promise.all(names.map((name) => chmod(join(dest, name), 0o755)))
+    await Bun.write(join(dest, "ready"), "")
+  }
+  process.env.AICRAFT_LLAMA_SERVER = server
+  process.env.AICRAFT_EMBED_MODEL = join(dest, MODEL_FILE)
 }
 
 function selectOptions(): DevOptions {
@@ -92,4 +133,4 @@ async function startDesktop(args: string[]) {
   ).exited
 }
 
-await main()
+if (import.meta.main) await main()

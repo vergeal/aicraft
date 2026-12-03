@@ -36,7 +36,7 @@ const cases = [
     expected: { AICRAFT_LLAMA_SERVER: path.join(ROOT, "embedding", `${platform}-${cpu}`, server), AICRAFT_EMBED_MODEL: MODEL },
   })),
   {
-    name: "a source checkout carries no bundle",
+    name: "an unwired source checkout degrades instead of guessing",
     input: { platform: "win32", cpu: "x64", packaged: false, resourcesPath: ROOT, exists: present, env: {} },
     expected: {},
   },

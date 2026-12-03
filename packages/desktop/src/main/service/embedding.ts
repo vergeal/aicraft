@@ -7,10 +7,11 @@ import path from "node:path"
  * Pointing the two documented environment variables at it is all the sidecar needs: core's MemoryService
  * spawns a resident llama-server from them, and the sidecar inherits this process's environment.
  *
- * Targets outside the matrix (win32-arm64, linux-arm64) and source checkouts carry no bundle, so the
- * vector channel stays absent and memory degrades to trigger + lexical — a designed fallback, not an
- * error. Call site: the environment step in `lifecycle/environment.ts`, which runs before any sidecar
- * spawn.
+ * Targets outside the matrix (win32-arm64, linux-arm64) and a dev host with no runtime directory
+ * keep the vector channel absent, so memory degrades to trigger + lexical — a designed fallback,
+ * not an error. Call site: the environment step in `lifecycle/environment.ts`, which runs before any
+ * sidecar spawn. `script/dev.ts` stages the same bundle into a dev cache and sets the pair itself,
+ * because this step only wires a packaged install.
  */
 export const EMBEDDING_TARGETS = ["win32-x64", "darwin-arm64", "darwin-x64", "linux-x64"] as const
 

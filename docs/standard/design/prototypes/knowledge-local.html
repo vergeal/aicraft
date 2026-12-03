@@ -1,0 +1,600 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>知识库 · 重构设计稿（本地优先）</title>
+<style>
+/* =====================================================================
+   知识库页面重构设计稿 · Apple 风格 · 本地优先
+   结构：source-list 侧栏 + inset grouped 内容列，三屏切换演示。
+   变量按产品语义命名，实现时映射：
+     --canvas  → --color-main / --v2-background-bg-base
+     --group   → --v2-background-bg-card
+     --accent  → --v2-icon-icon-accent
+   字号只用 12/13/14/20（+空态 24），间距走 4pt 档。
+   ===================================================================== */
+:root {
+  --canvas: #f5f5f7;
+  --sidebar: rgba(242, 242, 246, .82);
+  --sidebar-solid: #f2f2f6;
+  --group: #ffffff;
+  --group-hover: #f2f2f6;
+  --hairline: rgba(0, 0, 0, .085);
+  --text-1: #1d1d1f;
+  --text-2: #6e6e73;
+  --text-3: #98989d;
+  --accent: #0a84ff;
+  --accent-soft: rgba(10, 132, 255, .1);
+  --ok: #34c759;
+  --warn: #ff9f0a;
+  --bad: #ff3b30;
+  --sel: rgba(10, 132, 255, .12);
+  --mark: rgba(10, 132, 255, .16);
+  --seg-track: rgba(120, 120, 128, .14);
+  --field: rgba(120, 120, 128, .1);
+  --shadow-float: 0 1px 3px rgba(0, 0, 0, .1), 0 0 .5px rgba(0, 0, 0, .18);
+  --r-group: 12px;
+  --r-field: 8px;
+}
+html[data-theme="dark"] {
+  --canvas: #141414;
+  --sidebar: rgba(26, 26, 30, .82);
+  --sidebar-solid: #1a1a1e;
+  --group: #232326;
+  --group-hover: #2c2c30;
+  --hairline: rgba(255, 255, 255, .09);
+  --text-1: #f5f5f7;
+  --text-2: #a1a1a6;
+  --text-3: #6e6e73;
+  --accent: #0a84ff;
+  --accent-soft: rgba(10, 132, 255, .16);
+  --sel: rgba(10, 132, 255, .22);
+  --mark: rgba(10, 132, 255, .3);
+  --seg-track: rgba(120, 120, 128, .24);
+  --field: rgba(120, 120, 128, .18);
+  --shadow-float: 0 1px 3px rgba(0, 0, 0, .5), 0 0 .5px rgba(0, 0, 0, .6);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI", sans-serif;
+  background: #e8e8ec;
+  color: var(--text-1);
+  font-size: 13px;
+  line-height: 18px;
+  -webkit-font-smoothing: antialiased;
+}
+html[data-theme="dark"] body { background: #0a0a0c; }
+
+/* ---------- 设计稿演示 chrome（非产品 UI） ---------- */
+.stagebar {
+  display: flex; gap: 8px; align-items: center;
+  max-width: 1160px; margin: 20px auto 0; padding: 0 20px;
+}
+.stagebar .cap { font-size: 12px; color: #86868b; margin-right: auto; }
+html[data-theme="dark"] .stagebar .cap { color: #86868b; }
+.stagebar button {
+  font: 12px/28px inherit; height: 28px; padding: 0 14px;
+  border: 1px solid rgba(0,0,0,.12); border-radius: 999px; background: #fff;
+  color: #1d1d1f; cursor: pointer;
+}
+html[data-theme="dark"] .stagebar button { background: #26262a; border-color: rgba(255,255,255,.14); color: #f5f5f7; }
+.stagebar button[data-on="true"] { background: #1d1d1f; color: #fff; border-color: #1d1d1f; }
+html[data-theme="dark"] .stagebar button[data-on="true"] { background: #f5f5f7; color: #111; border-color: #f5f5f7; }
+
+/* ---------- 窗口框架 ---------- */
+.frame {
+  display: flex; overflow: hidden;
+  width: 1160px; height: 720px;
+  margin: 14px auto 48px;
+  border-radius: 12px;
+  border: 1px solid rgba(0,0,0,.14);
+  background: var(--canvas);
+  color: var(--text-1);
+}
+html[data-theme="dark"] .frame { border-color: rgba(255,255,255,.14); }
+
+/* ---------- 侧栏 source list ---------- */
+.sb {
+  display: flex; flex-direction: column; flex: none;
+  width: 232px; padding: 12px 10px 10px;
+  background: var(--sidebar);
+  border-right: 1px solid var(--hairline);
+  backdrop-filter: blur(20px) saturate(1.6);
+}
+@supports not (backdrop-filter: blur(1px)) { .sb { background: var(--sidebar-solid); } }
+.sb-search { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; border-radius: var(--r-field); background: var(--field); color: var(--text-3); }
+.sb-search input { flex: 1; min-width: 0; border: 0; background: none; font: 13px/1 inherit; color: var(--text-1); outline: none; }
+.sb-search input::placeholder { color: var(--text-3); }
+.sb-label { margin: 16px 8px 4px; font-size: 12px; line-height: 16px; color: var(--text-3); }
+.sb-item {
+  display: flex; align-items: center; gap: 8px;
+  height: 34px; padding: 0 8px; border-radius: 6px;
+  color: var(--text-1); cursor: pointer; user-select: none;
+}
+.sb-item:hover { background: var(--group-hover); }
+.sb-item[data-on="true"] { background: var(--sel); }
+.sb-item .ico { flex: none; color: var(--accent); }
+.sb-item span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.sb-item .n { flex: none; font-size: 12px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.sb-foot { margin-top: auto; display: flex; flex-direction: column; gap: 10px; padding-top: 12px; }
+.btn-primary {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  height: 36px; border: 0; border-radius: var(--r-field);
+  background: var(--accent); color: #fff; font: 500 13px/1 inherit; cursor: pointer;
+}
+.btn-primary:active { opacity: .85; }
+.sb-status { display: flex; align-items: center; gap: 6px; padding: 0 8px; font-size: 12px; line-height: 16px; color: var(--text-3); }
+.sb-status .dot { width: 6px; height: 6px; border-radius: 999px; background: var(--ok); flex: none; }
+
+/* ---------- 内容列 ---------- */
+.main { position: relative; flex: 1; min-width: 0; overflow-y: auto; scroll-behavior: smooth; }
+.col { max-width: 760px; margin: 0 auto; padding: 36px 28px 48px; }
+.screen { display: none; }
+.screen[data-on="true"] { display: block; animation: rise .32s cubic-bezier(.2,.7,.3,1) both; }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .screen[data-on="true"] { animation: none; } }
+
+.pagehead { display: flex; align-items: flex-end; gap: 16px; margin-bottom: 6px; }
+.pagehead h1 { margin: 0; font-size: 20px; line-height: 26px; font-weight: 600; letter-spacing: .2px; }
+.pagehead .sub { margin: 4px 0 0; font-size: 13px; line-height: 18px; color: var(--text-2); }
+.pagehead .act { margin-left: auto; flex: none; }
+.crumbs { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-3); margin-bottom: 8px; }
+.crumbs a { color: var(--accent); text-decoration: none; cursor: pointer; }
+.meta-line { margin: 0 0 20px; font-size: 12px; line-height: 16px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+
+/* ---------- segmented ---------- */
+.seg {
+  position: relative; display: inline-flex; align-items: center;
+  height: 30px; padding: 2px; border-radius: 8px; background: var(--seg-track); margin-bottom: 18px;
+}
+.seg .thumb {
+  position: absolute; top: 2px; bottom: 2px; left: 2px;
+  border-radius: 6px; background: var(--group); box-shadow: var(--shadow-float);
+  transition: transform .22s cubic-bezier(.2,.7,.3,1), width .22s cubic-bezier(.2,.7,.3,1);
+}
+.seg button { position: relative; z-index: 1; height: 26px; padding: 0 14px; border: 0; background: none; font: 500 12px/1 inherit; color: var(--text-2); cursor: pointer; border-radius: 6px; }
+.seg button[data-on="true"] { color: var(--text-1); }
+
+/* ---------- inset grouped list ---------- */
+.group { margin: 0 0 24px; }
+.group > h2 { display: flex; align-items: baseline; gap: 8px; margin: 0 4px 8px; font-size: 13px; line-height: 18px; font-weight: 600; }
+.group > h2 .n { font-size: 12px; font-weight: 400; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.card { border-radius: var(--r-group); background: var(--group); overflow: hidden; }
+.row {
+  display: flex; align-items: center; gap: 10px;
+  min-height: 44px; padding: 7px 14px; cursor: pointer;
+}
+.row + .row::before { content: ""; display: block; }
+.row:not(:first-child) { border-top: 1px solid var(--hairline); border-top-color: color-mix(in srgb, var(--hairline) 80%, transparent); }
+.row:hover { background: var(--group-hover); }
+.row .gicon { flex: none; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 7px; background: var(--accent-soft); color: var(--accent); }
+.row .body { flex: 1; min-width: 0; }
+.row .t { font-size: 13px; line-height: 18px; font-weight: 500; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.row .d { margin-top: 1px; font-size: 12px; line-height: 16px; color: var(--text-3); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.row .side { flex: none; display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.row .chev { color: var(--text-3); }
+.state-dot { width: 7px; height: 7px; border-radius: 999px; flex: none; }
+.state-dot[data-ok] { background: var(--ok); }
+.state-dot[data-busy] { background: var(--warn); }
+.state-dot[data-bad] { background: var(--bad); }
+
+/* 库卡片行（总览的「所有库」） */
+.lib .body .t { font-weight: 600; }
+
+/* 检索相似度 */
+.sim { display: flex; align-items: center; gap: 8px; flex: none; }
+.sim .bar { width: 44px; height: 4px; border-radius: 999px; background: var(--seg-track); overflow: hidden; }
+.sim .bar i { display: block; height: 100%; border-radius: 999px; background: var(--accent); }
+.sim .pct { width: 34px; text-align: right; font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+
+/* 命中片段高亮 */
+mark { background: var(--mark); color: inherit; border-radius: 3px; padding: 0 1px; }
+.hit .body .d { white-space: normal; line-height: 17px; max-height: 51px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+
+/* ---------- 检索屏 ---------- */
+.search-hero { padding-top: 34px; text-align: center; }
+.search-hero h1 { margin: 0 0 6px; font-size: 20px; line-height: 26px; font-weight: 600; }
+.search-hero .sub { margin: 0 0 22px; font-size: 13px; color: var(--text-2); }
+.bigsearch {
+  display: flex; align-items: center; gap: 10px;
+  max-width: 560px; margin: 0 auto;
+  height: 44px; padding: 0 16px;
+  border-radius: 12px; background: var(--group);
+  box-shadow: var(--shadow-float);
+  border: 1px solid transparent;
+}
+.bigsearch:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.bigsearch input { flex: 1; min-width: 0; border: 0; background: none; outline: none; font: 14px/1.4 inherit; color: var(--text-1); }
+.bigsearch input::placeholder { color: var(--text-3); }
+.bigsearch .ico { color: var(--text-3); }
+.scope-chips { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; margin: 14px 0 26px; }
+.chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 28px; padding: 0 12px; border-radius: 999px;
+  background: var(--group); border: 1px solid var(--hairline);
+  font-size: 12px; color: var(--text-2); cursor: pointer; user-select: none;
+}
+.chip[data-on="true"] { background: var(--sel); border-color: transparent; color: var(--accent); }
+.chip .n { font-variant-numeric: tabular-nums; color: var(--text-3); }
+.chip[data-on="true"] .n { color: var(--accent); }
+.result-meta { display: flex; align-items: baseline; gap: 10px; margin: 0 4px 8px; font-size: 12px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+
+/* ---------- 空态 ---------- */
+.empty {
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  padding: 56px 24px; border-radius: var(--r-group);
+  border: 1.5px dashed color-mix(in srgb, var(--text-3) 40%, transparent);
+  color: var(--text-2); text-align: center;
+}
+.empty .glyph { width: 56px; height: 56px; display: grid; place-items: center; border-radius: 16px; background: var(--accent-soft); color: var(--accent); margin-bottom: 8px; }
+.empty h3 { margin: 0; font-size: 24px; line-height: 30px; font-weight: 600; color: var(--text-1); }
+.empty p { margin: 0; font-size: 13px; line-height: 20px; max-width: 380px; }
+.empty .fmt { font-size: 12px; color: var(--text-3); margin-top: 4px; }
+
+/* ---------- 导入进行中（行内进度） ---------- */
+.importing { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 7px 14px; border-radius: var(--r-group); background: var(--group); margin-bottom: 24px; }
+.importing .track { flex: 1; height: 4px; border-radius: 999px; background: var(--seg-track); overflow: hidden; }
+.importing .track i { display: block; height: 100%; width: 62%; border-radius: 999px; background: var(--accent); animation: slide 1.6s ease-in-out infinite alternate; }
+@keyframes slide { from { margin-left: 0; } to { margin-left: 38%; } }
+@media (prefers-reduced-motion: reduce) { .importing .track i { animation: none; } }
+.importing .what { flex: none; max-width: 260px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; color: var(--text-2); }
+
+/* ---------- 设计说明 ---------- */
+.notes { max-width: 1160px; margin: 0 auto 64px; padding: 0 20px; color: #6e6e73; font-size: 12px; line-height: 18px; }
+.notes h2 { font-size: 13px; color: #1d1d1f; margin: 18px 0 6px; }
+html[data-theme="dark"] .notes h2 { color: #f5f5f7; }
+.notes table { border-collapse: collapse; width: 100%; }
+.notes td { border-top: 1px solid rgba(0,0,0,.08); padding: 4px 8px 4px 0; vertical-align: top; }
+html[data-theme="dark"] .notes td { border-top-color: rgba(255,255,255,.08); }
+.ico { width: 16px; height: 16px; display: block; }
+.ico-sm { width: 14px; height: 14px; }
+</style>
+</head>
+<body>
+
+<div class="stagebar">
+  <span class="cap">设计稿演示 · 知识库（本地优先）· 非产品 UI</span>
+  <button id="t-theme" onclick="toggleTheme()">切换深浅</button>
+</div>
+
+<div class="frame">
+  <!-- ═══════════ 侧栏 ═══════════ -->
+  <aside class="sb">
+    <label class="sb-search">
+      <svg class="ico ico-sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="7" cy="7" r="4.4"/><path d="m10.4 10.4 3 3"/></svg>
+      <input placeholder="搜索" aria-label="搜索">
+    </label>
+
+    <div class="sb-label">资料库</div>
+    <a class="sb-item" data-on="true" onclick="go('home')">
+      <svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1.8" y="1.8" width="12.4" height="12.4" rx="2.4"/><path d="M5 8h6M5 5.4h6M5 10.6h3.6"/></svg>
+      <span>全部文档</span><b class="n">24</b>
+    </a>
+    <a class="sb-item" onclick="go('lib')">
+      <svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3.2 2.6h6.4v10.8H3.2z"/><path d="M9.6 3.4h3.2v9.2H9.6"/></svg>
+      <span>产品手册</span><b class="n">12</b>
+    </a>
+    <a class="sb-item" onclick="go('lib')">
+      <svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3.2 2.6h6.4v10.8H3.2z"/><path d="M9.6 3.4h3.2v9.2H9.6"/></svg>
+      <span>会议记录</span><b class="n">8</b>
+    </a>
+    <a class="sb-item" onclick="go('lib')">
+      <svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3.2 2.6h6.4v10.8H3.2z"/><path d="M9.6 3.4h3.2v9.2H9.6"/></svg>
+      <span>技术方案</span><b class="n">4</b>
+    </a>
+    <a class="sb-item" style="color: var(--text-3)">
+      <svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 3.2v9.6M3.2 8h9.6"/></svg>
+      <span>新建资料库</span>
+    </a>
+
+    <div class="sb-label">项目关联</div>
+    <a class="sb-item">
+      <svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M1.8 4.2a1.6 1.6 0 0 1 1.6-1.6h3l1.4 1.6h6.4a1.6 1.6 0 0 1 1.6 1.6v6a1.6 1.6 0 0 1-1.6 1.6H3.4a1.6 1.6 0 0 1-1.6-1.6z"/></svg>
+      <span>aicraft</span><b class="n">3 库</b>
+    </a>
+
+    <div class="sb-foot">
+      <button class="btn-primary" onclick="go('lib')">
+        <svg class="ico ico-sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M8 10.6V3.2M4.8 6.4 8 3.2l3.2 3.2M3 13h10"/></svg>
+        导入文档
+      </button>
+      <div class="sb-status"><span class="dot"></span>本地索引就绪 · bge-small-zh</div>
+    </div>
+  </aside>
+
+  <!-- ═══════════ 内容 ═══════════ -->
+  <main class="main">
+
+    <!-- 屏 1 · 总览 -->
+    <section class="screen" id="s-home" data-on="true">
+      <div class="col">
+        <header class="pagehead">
+          <div>
+            <h1>知识库</h1>
+            <p class="sub">文档保存在本机。导入后自动切片建立本地索引，可语义检索，会话里的 Agent 也能查。</p>
+          </div>
+        </header>
+        <p class="meta-line">24 篇文档 · 3 个资料库 · 索引完成于今天 17:42</p>
+
+        <div class="importing" role="status">
+          <svg class="ico ico-sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" style="color:var(--accent);flex:none"><path d="M14 8A6 6 0 1 1 8 2" stroke-linecap="round"/></svg>
+          <span class="what">正在导入「产品手册/附录」· 转换 06-接口文档.pptx</span>
+          <div class="track"><i></i></div>
+          <span style="flex:none;font-size:12px;color:var(--text-3);font-variant-numeric:tabular-nums">14 / 22</span>
+        </div>
+
+        <div class="group">
+          <h2>最近导入 <span class="n">5</span></h2>
+          <div class="card">
+            <div class="row" onclick="go('doc')">
+              <span class="gicon"><svg class="ico ico-sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 1.8h5.2L12.2 5v9.2H4z"/><path d="M9 2v3.4h3.2"/></svg></span>
+              <span class="body"><span class="t">私有化部署指引</span><span class="d">产品手册 › 部署 · 来自 ~/Documents/产品资料</span></span>
+              <span class="side"><span>2.4 MB</span><span>17:40</span></span>
+              <svg class="ico ico-sm chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="m6 3.5 4.5 4.5L6 12.5"/></svg>
+            </div>
+            <div class="row" onclick="go('doc')">
+              <span class="gicon"><svg class="ico ico-sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 1.8h5.2L12.2 5v9.2H4z"/><path d="M9 2v3.4h3.2"/></svg></span>
+              <span class="body"><span class="t">2026-11-28 周会纪要</span><span class="d">会议记录 · 来自 ~/Documents/会议</span></span>
+              <span class="side"><span>18 KB</span><span>昨天</span></span>
+              <svg class="ico ico-sm chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="m6 3.5 4.5 4.5L6 12.5"/></svg>
+            </div>
+            <div class="row" onclick="go('doc')">
+              <span class="gicon"><svg class="ico ico-sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="2.6" width="12" height="10.8" rx="1.6"/><path d="M2 6h12M6.2 6v7.4M10 6v7.4"/></svg></span>
+              <span class="body"><span class="t">接口清单 11 月</span><span class="d">技术方案 · 来自 ~/Downloads</span></span>
+              <span class="side"><span>96 KB</span><span>周一</span></span>
+              <svg class="ico ico-sm chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="m6 3.5 4.5 4.5L6 12.5"/></svg>
+            </div>
+            <div class="row" onclick="go('doc')">
+              <span class="gicon"><svg class="ico ico-sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 1.8h5.2L12.2 5v9.2H4z"/><path d="M9 2v3.4h3.2"/></svg></span>
+              <span class="body"><span class="t">知识库检索方案</span><span class="d">技术方案 · 来自 ~/Documents/方案</span></span>
+              <span class="side"><span>1.1 MB</span><span>11-24</span></span>
+              <svg class="ico ico-sm chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="m6 3.5 4.5 4.5L6 12.5"/></svg>
+            </div>
+            <div class="row" onclick="go('doc')">
+              <span class="gicon"><svg class="ico ico-sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 1.8h5.2L12.2 5v9.2H4z"/><path d="M9 2v3.4h3.2"/></svg></span>
+              <span class="body"><span class="t">01-快速开始</span><span class="d">产品手册 · 来自 ~/Documents/产品资料</span></span>
+              <span class="side"><span>12 KB</span><span>11-20</span></span>
+              <svg class="ico ico-sm chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="m6 3.5 4.5 4.5L6 12.5"/></svg>
+            </div>
+          </div>
+        </div>
+
+        <div class="group">
+          <h2>所有资料库 <span class="n">3</span></h2>
+          <div class="card">
+            <div class="row lib" onclick="go('lib')">
+              <span class="gicon"><svg class="ico ico-sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3.2 2.6h6.4v10.8H3.2z"/><path d="M9.6 3.4h3.2v9.2H9.6"/></svg></span>
+              <span class="body"><span class="t">产品手册</span><span class="d">云通平台产品的功能说明与操作指引</span></span>
+              <span class="side"><span>12 篇</span><span>348 切片</span><span class="state-dot" data-ok title="已索引"></span></span>
+              <svg class="ico ico-sm chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="m6 3.5 4.5 4.5L6 12.5"/></svg>
+            </div>
+            <div class="row lib" onclick="go('lib')">
+              <span class="gicon"><svg class="ico ico-sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3.2 2.6h6.4v10.8H3.2z"/><path d="M9.6 3.4h3.2v9.2H9.6"/></svg></span>
+              <span class="body"><span class="t">会议记录</span><span class="d">每周例会与评审纪要</span></span>
+              <span class="side"><span>8 篇</span><span>96 切片</span><span class="state-dot" data-ok title="已索引"></span></span>
+              <svg class="ico ico-sm chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="m6 3.5 4.5 4.5L6 12.5"/></svg>
+            </div>
+            <div class="row lib" onclick="go('lib')">
+              <span class="gicon"><svg class="ico ico-sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3.2 2.6h6.4v10.8H3.2z"/><path d="M9.6 3.4h3.2v9.2H9.6"/></svg></span>
+              <span class="body"><span class="t">技术方案</span><span class="d">系统设计与实施方案存档</span></span>
+              <span class="side"><span>4 篇</span><span>正在索引</span><span class="state-dot" data-busy title="索引中"></span></span>
+              <svg class="ico ico-sm chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="m6 3.5 4.5 4.5L6 12.5"/></svg>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 屏 2 · 库详情 -->
+    <section class="screen" id="s-lib">
+      <div class="col">
+        <nav class="crumbs"><a onclick="go('home')">知识库</a><svg class="ico" style="width:12px;height:12px" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="m6 3.5 4.5 4.5L6 12.5"/></svg><span>产品手册</span></nav>
+        <header class="pagehead">
+          <div>
+            <h1>产品手册</h1>
+            <p class="sub">云通平台产品的功能说明与操作指引。</p>
+          </div>
+          <div class="act"><button class="btn-primary" style="width:auto;padding:0 16px">
+            <svg class="ico ico-sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M8 10.6V3.2M4.8 6.4 8 3.2l3.2 3.2M3 13h10"/></svg>
+            导入</button></div>
+        </header>
+        <p class="meta-line">12 篇文档 · 348 个切片 · 已关联到项目 aicraft · 索引完成于今天 17:42</p>
+
+        <div class="seg" id="seg-lib">
+          <span class="thumb"></span>
+          <button data-on="true" onclick="seg(this,'lib',0)">文档</button>
+          <button onclick="seg(this,'lib',1)">检索本库</button>
+        </div>
+
+        <div data-pane="lib-0">
+          <div class="group">
+            <h2>部署 <span class="n">4</span></h2>
+            <div class="card">
+              <div class="row" onclick="go('doc')">
+                <span class="gicon"><svg class="ico ico-sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 1.8h5.2L12.2 5v9.2H4z"/><path d="M9 2v3.4h3.2"/></svg></span>
+                <span class="body"><span class="t">私有化部署指引</span><span class="d">来自 ~/Documents/产品资料/部署</span></span>
+                <span class="side"><span>2.4 MB</span><span>17:40</span><span class="state-dot" data-ok></span></span>
+              </div>
+              <div class="row">
+                <span class="gicon"><svg class="ico ico-sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 1.8h5.2L12.2 5v9.2H4z"/><path d="M9 2v3.4h3.2"/></svg></span>
+                <span class="body"><span class="t">运维手册</span><span class="d">来自 ~/Documents/产品资料/部署</span></span>
+                <span class="side"><span>3.8 MB</span><span>11-18</span><span class="state-dot" data-ok></span></span>
+              </div>
+              <div class="row">
+                <span class="gicon"><svg class="ico ico-sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="2.6" width="12" height="10.8" rx="1.6"/><path d="M2 6h12M6.2 6v7.4M10 6v7.4"/></svg></span>
+                <span class="body"><span class="t">环境要求清单</span><span class="d">来自 ~/Documents/产品资料/部署</span></span>
+                <span class="side"><span>44 KB</span><span>11-12</span><span class="state-dot" data-ok></span></span>
+              </div>
+            </div>
+          </div>
+          <div class="group">
+            <h2>功能说明 <span class="n">8</span></h2>
+            <div class="card">
+              <div class="row">
+                <span class="gicon"><svg class="ico ico-sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 1.8h5.2L12.2 5v9.2H4z"/><path d="M9 2v3.4h3.2"/></svg></span>
+                <span class="body"><span class="t">01-快速开始</span><span class="d">来自 ~/Documents/产品资料</span></span>
+                <span class="side"><span>12 KB</span><span>11-20</span><span class="state-dot" data-ok></span></span>
+              </div>
+              <div class="row">
+                <span class="gicon"><svg class="ico ico-sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 1.8h5.2L12.2 5v9.2H4z"/><path d="M9 2v3.4h3.2"/></svg></span>
+                <span class="body"><span class="t">02-会话与权限</span><span class="d">来自 ~/Documents/产品资料</span></span>
+                <span class="side"><span>26 KB</span><span>11-20</span><span class="state-dot" data-ok></span></span>
+              </div>
+              <div class="row">
+                <span class="gicon"><svg class="ico ico-sm" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 1.8h5.2L12.2 5v9.2H4z"/><path d="M9 2v3.4h3.2"/></svg></span>
+                <span class="body"><span class="t">06-接口文档</span><span class="d">正在导入 · 转换中</span></span>
+                <span class="side"><span>—</span><span class="state-dot" data-busy></span></span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div data-pane="lib-1" hidden>
+          <label class="bigsearch" style="max-width:none;margin:0 0 18px">
+            <svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="7" cy="7" r="4.4"/><path d="m10.4 10.4 3 3"/></svg>
+            <input placeholder="在「产品手册」中检索…" aria-label="在产品手册中检索">
+          </label>
+          <p class="result-meta"><span>6 个结果</span><span>语义检索 · 0.21 秒</span></p>
+          <div class="card">
+            <div class="row hit">
+              <span class="body"><span class="t">私有化部署指引 <b style="font-weight:400;color:var(--text-3)">· 第 2 段</b></span>
+              <span class="d">服务器最低配置为 8 核 16G，磁盘需预留 <mark>部署</mark>镜像与日志空间。数据库推荐使用达梦 8 或 PostgreSQL 15，<mark>部署</mark>前完成时区与字符集检查…</span></span>
+              <span class="sim"><span class="bar"><i style="width:92%"></i></span><span class="pct">92%</span></span>
+            </div>
+            <div class="row hit">
+              <span class="body"><span class="t">运维手册 <b style="font-weight:400;color:var(--text-3)">· 第 7 段</b></span>
+              <span class="d">升级前先停止应用进程并备份配置目录。离线环境的<mark>部署</mark>包由运维平台统一下发，解压后执行 precheck 脚本校验端口与依赖…</span></span>
+              <span class="sim"><span class="bar"><i style="width:81%"></i></span><span class="pct">81%</span></span>
+            </div>
+            <div class="row hit">
+              <span class="body"><span class="t">环境要求清单 <b style="font-weight:400;color:var(--text-3)">· 第 1 段</b></span>
+              <span class="d">本清单列出<mark>部署</mark>所需的操作系统版本、内核参数与防火墙端口，生产环境建议由实施工程师逐项核对…</span></span>
+              <span class="sim"><span class="bar"><i style="width:64%"></i></span><span class="pct">64%</span></span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 屏 3 · 全库检索 -->
+    <section class="screen" id="s-search">
+      <div class="col">
+        <div class="search-hero">
+          <h1>检索</h1>
+          <p class="sub">在全部资料库中查找。语义优先，关键词兜底，结果与 Agent 在会话里看到的完全一致。</p>
+          <label class="bigsearch">
+            <svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="7" cy="7" r="4.4"/><path d="m10.4 10.4 3 3"/></svg>
+            <input value="私有化部署需要什么配置" aria-label="检索知识库">
+          </label>
+          <div class="scope-chips">
+            <span class="chip" data-on="true">全部资料库</span>
+            <span class="chip">产品手册 <b class="n">4</b></span>
+            <span class="chip">会议记录 <b class="n">1</b></span>
+            <span class="chip">技术方案 <b class="n">0</b></span>
+          </div>
+        </div>
+        <p class="result-meta"><span>5 个结果</span><span>语义检索 · 0.24 秒</span></p>
+        <div class="card">
+          <div class="row hit" onclick="go('doc')">
+            <span class="body"><span class="t">私有化部署指引 <b style="font-weight:400;color:var(--text-3)">· 产品手册 · 第 2 段</b></span>
+            <span class="d">服务器最低配置为 8 核 16G，磁盘需预留部署镜像与日志空间。数据库推荐使用达梦 8 或 PostgreSQL 15，<mark>部署</mark>前完成时区与字符集检查…</span></span>
+            <span class="sim"><span class="bar"><i style="width:92%"></i></span><span class="pct">92%</span></span>
+          </div>
+          <div class="row hit" onclick="go('doc')">
+            <span class="body"><span class="t">运维手册 <b style="font-weight:400;color:var(--text-3)">· 产品手册 · 第 7 段</b></span>
+            <span class="d">离线环境的部署包由运维平台统一下发，解压后执行 precheck 脚本校验端口与依赖，<mark>配置</mark>文件位于 conf 目录…</span></span>
+            <span class="sim"><span class="bar"><i style="width:81%"></i></span><span class="pct">81%</span></span>
+          </div>
+          <div class="row hit" onclick="go('doc')">
+            <span class="body"><span class="t">环境要求清单 <b style="font-weight:400;color:var(--text-3)">· 产品手册 · 第 1 段</b></span>
+            <span class="d">本清单列出部署所需的操作系统版本、内核参数与防火墙端口，生产环境按清单逐项核对<mark>配置</mark>…</span></span>
+            <span class="sim"><span class="bar"><i style="width:64%"></i></span><span class="pct">64%</span></span>
+          </div>
+          <div class="row hit" onclick="go('doc')">
+            <span class="body"><span class="t">2026-11-28 周会纪要 <b style="font-weight:400;color:var(--text-3)">· 会议记录 · 第 3 段</b></span>
+            <span class="d">实施组反馈：客户内网无法访问镜像仓库，改用离线<mark>部署</mark>方案，硬件<mark>配置</mark>按指引第 2 节执行…</span></span>
+            <span class="sim"><span class="bar"><i style="width:57%"></i></span><span class="pct">57%</span></span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 屏 4 · 空库 -->
+    <section class="screen" id="s-empty">
+      <div class="col">
+        <header class="pagehead">
+          <div>
+            <h1>知识库</h1>
+            <p class="sub">文档保存在本机，导入后可语义检索，会话里的 Agent 也能查。</p>
+          </div>
+        </header>
+        <div class="empty" style="margin-top:28px">
+          <span class="glyph"><svg class="ico" style="width:26px;height:26px" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M8 10.6V3.2M4.8 6.4 8 3.2l3.2 3.2M3 13h10"/></svg></span>
+          <h3>把文档拖到这里</h3>
+          <p>或从下方导入。文档会被转换成文本保存在本机资料库里，原始文件不会被打扰。</p>
+          <p class="fmt">支持 docx · pptx · pdf · xlsx · csv · txt · md</p>
+          <button class="btn-primary" style="width:auto;padding:0 18px;margin-top:12px">导入文档</button>
+        </div>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<div class="notes">
+  <h2>砍掉的功能（相对现实现）</h2>
+  <table>
+    <tr><td style="width:180px">收藏 / 废纸篓</td><td>本地装饰功能，没有检索价值。删除文档直接确认移除。</td></tr>
+    <tr><td>任务页（Jobs）</td><td>解析/索引是导入流程的一部分，进度在侧栏与行内显示，不需要独立页面。</td></tr>
+    <tr><td>Agent 授权页</td><td>改为侧栏「项目关联」：assign 是库级操作，按项目展示已关联库，不再伪造按 Agent 授权。</td></tr>
+    <tr><td>可疑文档标记（flags）</td><td>依赖一次 LLM 全库评审，成本高收益低，砍掉。</td></tr>
+    <tr><td>假切片计数</td><td>切片数只在服务端索引完成后显示真实值；未索引的库不显示该列。</td></tr>
+  </table>
+  <h2>与后端的对应</h2>
+  <table>
+    <tr><td style="width:180px">导入文档</td><td>KnowledgeImportPaths IPC：转换、去重、入库 knowledge.db，进度事件驱动顶部进度条。</td></tr>
+    <tr><td>语义检索</td><td>本地 llama-server（bge-small-zh-v1.5，已在运行）+ SQLite 向量；服务不可达时降级为现在的关键词计数。</td></tr>
+    <tr><td>项目关联</td><td>experimental knowledge assign / unassign / assigned，会话内 knowledge_search 读同一份索引。</td></tr>
+    <tr><td>文档阅读</td><td>KnowledgeReadFile，抽屉展示，不再单独占屏。</td></tr>
+  </table>
+</div>
+
+<script>
+function go(id) {
+  const map = { home: 's-home', lib: 's-lib', search: 's-search', empty: 's-empty', doc: 's-lib' }
+  const target = map[id] ?? 's-home'
+  document.querySelectorAll('.screen').forEach((el) => el.toggleAttribute('data-on', el.id === target))
+  document.querySelector('.main').scrollTop = 0
+}
+function seg(btn, key, index) {
+  const segEl = btn.closest('.seg')
+  segEl.querySelectorAll('button').forEach((b) => b.toggleAttribute('data-on', b === btn))
+  const active = segEl.querySelector('button[data-on="true"]')
+  const thumb = segEl.querySelector('.thumb')
+  thumb.style.width = `${active.offsetWidth}px`
+  thumb.style.transform = `translateX(${active.offsetLeft - 2}px)`
+  document.querySelectorAll(`[data-pane^="${key}-"]`).forEach((p) => (p.hidden = p.dataset.pane !== `${key}-${index}`))
+}
+function toggleTheme() {
+  const html = document.documentElement
+  const next = html.dataset.theme === 'dark' ? 'light' : 'dark'
+  html.dataset.theme = next
+  document.querySelectorAll('.seg').forEach((segEl) => {
+    const active = segEl.querySelector('button[data-on="true"]')
+    if (active) seg(active, active.closest('[id^="seg-"]').id.slice(4), [...segEl.querySelectorAll('button')].indexOf(active))
+  })
+}
+// 初始定位两个 segmented 的滑块
+window.addEventListener('load', () => {
+  document.querySelectorAll('.seg').forEach((segEl) => {
+    const active = segEl.querySelector('button[data-on="true"]')
+    const thumb = segEl.querySelector('.thumb')
+    thumb.style.width = `${active.offsetWidth}px`
+    thumb.style.transform = `translateX(${active.offsetLeft - 2}px)`
+  })
+})
+</script>
+</body>
+</html>

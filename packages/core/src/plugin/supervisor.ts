@@ -243,7 +243,11 @@ export const layer = Layer.effect(
       // Combine internal plugins with host-contributed plugins in boot order.
       // Instance-bound plugins come last: later activation can override earlier
       // container writes, so the instance's explicit choices win over globals.
-      const pre = [...internal.pre, ...sdk.all(), ...instance.all()]
+      // A user who already installed a bundle of a plugin that is now built in keeps its saved configuration, but the
+      // built-in definition wins: two generations sharing one id would abort activation.
+      const builtin = new Set([...internal.pre, ...internal.post].map((plugin) => plugin.id))
+      const external = (plugins: readonly Plugin.Generation[]) => plugins.filter((plugin) => !builtin.has(plugin.id))
+      const pre = [...internal.pre, ...external(sdk.all()), ...external(instance.all())]
       const post = internal.post
       const operations = yield* sources.operations()
       // Detach the removal from this activation: a large bundle (webwright ships a browser driver) must not hold the

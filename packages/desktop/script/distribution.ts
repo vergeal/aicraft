@@ -16,10 +16,39 @@ await rm(out, { recursive: true, force: true })
 
 await mkdir(out, { recursive: true })
 
+// Built-in plugins are compiled into the sidecar, so only their file assets ship: the executable reads them through
+// AICRAFT_BUILTIN_ASSETS instead of a bundle installed under ~/.distribution.
+const builtin = path.resolve(import.meta.dir, "../resources/builtin")
+
+await rm(builtin, { recursive: true, force: true })
+
+await mkdir(builtin, { recursive: true })
+
+const builtinAssets: Record<string, (folder: string) => { from: string; to: string }[]> = {
+  dbro: (folder) => [
+    { from: path.join(folder, "skills/dbro/SKILL.md"), to: "dbro/SKILL.md" },
+    { from: path.join(folder, "assets/dbro"), to: "dbro/scripts" },
+  ],
+  webwright: (folder) => [
+    { from: path.join(folder, "skills/webwright/SKILL.md"), to: "webwright/SKILL.md" },
+    { from: path.join(folder, "assets/playwright-core"), to: "webwright/playwright-core" },
+  ],
+}
+
 for (const entry of await readdir(path.join(repo, "plugins"), { withFileTypes: true })) {
   if (!entry.isDirectory()) continue
 
   const folder = path.join(repo, "plugins", entry.name)
+
+  const copied = builtinAssets[entry.name]
+
+  if (copied) {
+    for (const file of copied(folder)) {
+      await cp(file.from, path.join(builtin, file.to), { recursive: true })
+      console.log(`bundled built-in asset ${entry.name}/${file.to}`)
+    }
+    continue
+  }
   const manifest = await readManifest(path.join(folder, "METAINF"))
 
   if (!manifest) {

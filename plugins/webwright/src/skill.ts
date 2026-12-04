@@ -1,28 +1,29 @@
 export * as BrowserSkill from "./skill.js"
 
-import { PluginManifest } from "@aicraft/schema/plugin-manifest"
 import { AbsolutePath } from "@aicraft/schema/schema"
 import { Skill } from "@aicraft/schema/skill"
 import { Effect } from "effect"
 import { existsSync } from "node:fs"
 import { readFile } from "node:fs/promises"
 import { join } from "node:path"
-const manifest = await (async () => {
-  for (const name of ["ocplugin.json", "METAINF"]) {
-    const file = Bun.file(join(import.meta.dir, "..", name))
-    if (await file.exists()) return PluginManifest.decode(await file.json())
-  }
-  throw new Error("This plugin has no ocplugin.json or METAINF manifest next to its server entry.")
-})()
 
-const entry = (manifest.skills ?? []).find((skill) => skill.id === "webwright")!
+export const id = Skill.ID.make("webwright")
 
-export const id = Skill.ID.make(entry.id)
+/** Model-visible, so it is English like every other prompt-side string. */
+export const description =
+  "Operate a dedicated Playwright browser through the `webwright.*` tools: list and switch tabs, read page structure, click and fill forms, run page scripts, take screenshots and scrape content. Load this skill before the first `webwright.*` call."
 
-/** The skill file next to the built server entry, or beside the sources in a worktree. */
+/**
+ * The body lives in `skills/webwright/SKILL.md` so the same file is both what the app lists and what the model reads.
+ * A packaged desktop app copies the file under its resources tree and tells the sidecar where that is.
+ */
 export function skillPath() {
-  const relative = entry.path.split("/").join("/")
-  const candidates = [join(import.meta.dir, "..", relative), join(import.meta.dir, "..", "..", relative)]
+  const resources = process.env.AICRAFT_BUILTIN_ASSETS
+  const candidates = [
+    join(import.meta.dir, "..", "skills", "webwright", "SKILL.md"),
+    join(import.meta.dir, "..", "..", "skills", "webwright", "SKILL.md"),
+    ...(resources ? [join(resources, "webwright", "SKILL.md")] : []),
+  ]
   return candidates.find((path) => existsSync(path)) ?? candidates[0]!
 }
 
@@ -35,8 +36,8 @@ export function load() {
     const path = skillPath()
     return Skill.Info.make({
       id,
-      name: Skill.Name.make(entry.name),
-      description: entry.description,
+      name: Skill.Name.make("Webwright"),
+      description,
       path: AbsolutePath.make(path),
       content: await readFile(path, "utf8"),
     })

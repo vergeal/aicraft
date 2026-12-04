@@ -30,13 +30,13 @@
   "dependencies": {
     "@aicraft/aix": "workspace:*",
     "@aicraft/schema": "workspace:*",
-    "effect": "catalog:"
+    "effect": "catalog:",
+    "playwright-core": "1.60.0"
   },
   "devDependencies": {
     "@tsconfig/bun": "catalog:",
     "@types/bun": "catalog:",
     "@typescript/native": "catalog:",
-    "playwright-core": "1.60.0",
     "typescript": "catalog:"
   }
 }

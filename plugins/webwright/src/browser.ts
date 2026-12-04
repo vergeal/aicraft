@@ -1,3 +1,4 @@
+/// <reference lib="dom" />
 export * as BrowserRuntime from "./browser.js"
 
 import type { PluginOptions } from "@aicraft/aix/options"
@@ -40,7 +41,11 @@ type State = {
 function load(): Playwright {
   const require = createRequire(import.meta.url)
   const asset = fileURLToPath(new URL("../assets/playwright-core/index.js", import.meta.url))
-  return require(existsSync(asset) ? asset : require.resolve("playwright-core")) as Playwright
+  const resources = process.env.AICRAFT_BUILTIN_ASSETS
+  const bundled = resources === undefined ? undefined : join(resources, "webwright", "playwright-core", "index.js")
+  return require(
+    existsSync(asset) ? asset : bundled !== undefined && existsSync(bundled) ? bundled : require.resolve("playwright-core"),
+  ) as Playwright
 }
 
 function profilePath(options: PluginOptions) {
@@ -102,7 +107,7 @@ async function start(state: State) {
   const { port, pid } = await startChrome(chrome, state.profile, state.options.headless === true)
   try {
     const browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`)
-    state.note = `本机没有任何浏览器在运行，已为你启动独立的 Chrome（用户目录 ${state.profile}，调试端口 ${port}）`
+    state.note = `No browser was running on this machine, so an isolated Chrome was started (profile ${state.profile}, debugging port ${port}).`
     return adopt(state, browser, `chrome-cdp:${port}`, pid)
   } catch (error) {
     stopProcess(pid)
@@ -213,11 +218,11 @@ function run(command: string, args: string[]) {
  */
 function blocked(running: string[]) {
   return new Error(
-    `检测到你已打开 ${running.join("、")}，但它没有开启 CDP 调试端口，无法接管；` +
-      `webwright 不会另外启动一个 Chrome 实例，也不会关掉你的浏览器。` +
-      "请用一个独立的用户数据目录带 --remote-debugging-port=9222 重启 Chrome（例如 " +
-      `open -na "Google Chrome" --args --user-data-dir=/tmp/webwright-cdp --remote-debugging-port=9222），` +
-      "或把这个端点配置到插件的 cdp 选项后重试。",
+    `Detected ${running.join(", ")}, but it is not listening on a CDP debugging port, so it cannot be taken over. ` +
+      "webwright will not start another Chrome instance and will not close your browser. " +
+      "Restart Chrome with a separate user data directory and --remote-debugging-port=9222 (for example " +
+      `open -na "Google Chrome" --args --user-data-dir=/tmp/webwright-cdp --remote-debugging-port=9222), ` +
+      "or configure that endpoint as the plugin's cdp option and retry.",
   )
 }
 

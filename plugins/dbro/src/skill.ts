@@ -1,33 +1,37 @@
 export * as DbroSkill from "./skill.js"
 
-import { PluginManifest } from "@aicraft/schema/plugin-manifest"
 import { AbsolutePath } from "@aicraft/schema/schema"
 import { Skill } from "@aicraft/schema/skill"
 import { existsSync } from "node:fs"
 import { readFile } from "node:fs/promises"
 import { join } from "node:path"
-const manifest = PluginManifest.decode(await Bun.file(join(import.meta.dir, "..", "METAINF")).json())
 
-const entry = (manifest.skills ?? []).find((skill) => skill.id === "dbro")!
+export const id = Skill.ID.make("dbro")
 
-export const id = Skill.ID.make(entry.id)
+/** Model-visible, so it is English like every other prompt-side string. */
+export const description =
+  "Read-only SQL against 达梦 8, MySQL and PostgreSQL through the `dbro.*` tools: list configured data sources, inspect tables and columns, and run one single read-only statement. Load this skill before the first query."
 
-/** The skill file next to the built server entry, or beside the sources in a worktree. */
+/**
+ * The body lives in `skills/dbro/SKILL.md` so the same file is both what the app lists and what the model reads.
+ * A packaged desktop app copies the file under its resources tree and tells the sidecar where that is.
+ */
 export function skillPath() {
-  const candidates = [join(import.meta.dir, "..", entry.path), join(import.meta.dir, "..", "..", entry.path)]
+  const resources = process.env.AICRAFT_BUILTIN_ASSETS
+  const candidates = [
+    join(import.meta.dir, "..", "skills", "dbro", "SKILL.md"),
+    join(import.meta.dir, "..", "..", "skills", "dbro", "SKILL.md"),
+    ...(resources ? [join(resources, "dbro", "SKILL.md")] : []),
+  ]
   return candidates.find((path) => existsSync(path)) ?? candidates[0]!
 }
 
-/**
- * Ship SKILL.md as data and load it at activation, so `display.skills` in the manifest and the text the model reads can
- * never drift apart.
- */
 export async function load() {
   const path = skillPath()
   return Skill.Info.make({
     id,
-    name: Skill.Name.make(entry.name),
-    description: entry.description,
+    name: Skill.Name.make("DBRO"),
+    description,
     path: AbsolutePath.make(path),
     content: await readFile(path, "utf8"),
   })

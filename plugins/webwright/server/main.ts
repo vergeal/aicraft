@@ -1,37 +1,25 @@
 import { Plugin } from "@aicraft/aix/effect"
-import { PluginManifest } from "@aicraft/schema/plugin-manifest"
 import { Effect } from "effect"
-import { join } from "node:path"
 import { BrowserRuntime } from "../src/browser.js"
 import { BrowserTools } from "../src/tools.js"
 
-// The installed bundle names its manifest `ocplugin.json`; the source tree and older bundles keep `METAINF`. Both
-// carry the same document, so the entry resolves whichever one it finds.
-async function readManifest() {
-  for (const name of ["ocplugin.json", "METAINF"]) {
-    const file = Bun.file(join(import.meta.dir, "..", name))
-    if (await file.exists()) return PluginManifest.decode(await file.json())
-  }
-  throw new Error("This plugin has no ocplugin.json or METAINF manifest next to its server entry.")
-}
-
-const manifest = await readManifest()
-
+// A built-in plugin declares in code what an installed bundle declares in `METAINF`, so the registry has no file to
+// read and the display cannot drift from the code that runs.
 export default Plugin.define({
-  id: manifest.id,
-  // The manifest is the single source of truth for what the plugin browser shows: the same file is what discovery
-  // reads before the package is installed, so the two views cannot drift.
+  id: "changhong.webwright",
   display: {
-    name: manifest.display.name,
-    description: manifest.display.description,
-    category: manifest.display.category,
-    icon: manifest.display.icon,
-    skills: (manifest.skills ?? []).map((skill) => ({
-      id: skill.id,
-      name: skill.name,
-      description: skill.description,
-    })),
-    tools: manifest.display.tools,
+    name: "Webwright",
+    description: "让 AI 直接操作浏览器：打开网页、点击、填表和抓取内容，不需要安装扩展。",
+    category: "automation",
+    icon: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" rx="7" fill="#3f9446"/><path d="M8 4.4 17 12.4 12.7 13 15.2 18.2 12.4 19.6 9.9 14.4 7 16.8Z" fill="#f4fdf6" stroke="#1c4a22" stroke-width="1.2" stroke-linejoin="round"/></svg>',
+    tools: ["webwright.*"],
+    skills: [
+      {
+        id: "webwright",
+        name: "Webwright",
+        description: "用 `webwright.*` 工具操作专用的 Playwright 浏览器。第一次调用前先加载本技能。",
+      },
+    ],
   },
   effect: (ctx) =>
     Effect.gen(function* () {

@@ -42,6 +42,7 @@ export function locate(configured?: string) {
     join(import.meta.dir, "..", "assets", "dbro"),
     join(import.meta.dir, "..", "..", "assets", "dbro"),
     join(import.meta.dir, "..", "dist", "assets", "dbro"),
+    ...(process.env.AICRAFT_BUILTIN_ASSETS ? [join(process.env.AICRAFT_BUILTIN_ASSETS, "dbro", "scripts")] : []),
   ].filter((path): path is string => Boolean(path))
 
   return candidates.find((path) => existsSync(join(path, "dbro.py")))
@@ -49,7 +50,7 @@ export function locate(configured?: string) {
 
 export async function run(input: Run): Promise<Outcome> {
   const script = join(input.directory, "dbro.py")
-  if (!existsSync(script)) throw new Error(`找不到 dbro.py：${script}。请重新构建并安装插件。`)
+  if (!existsSync(script)) throw new Error(`dbro.py not found: ${script}. Rebuild the plugin.`)
 
   const env: Record<string, string | undefined> = { ...process.env }
   if (input.password !== undefined) env[Dialects.PASSWORD_ENV[input.dialect]] = input.password
@@ -99,7 +100,7 @@ function spawn(python: string, args: string[], env: Record<string, string | unde
   } catch (error) {
     const code = (error as { code?: string }).code
     if (code === "ENOENT")
-      throw new Error(`找不到 Python 解释器「${python}」。安装 python3，或在插件设置里把 python 指向可执行文件。`)
+      throw new Error(`Python interpreter "${python}" not found. Install python3, or point python in the plugin settings at an executable.`)
     throw error
   }
 }
@@ -137,7 +138,7 @@ async function readCapped(stream: ReadableStream<Uint8Array>, limit: number) {
     size += chunk.byteLength
     if (chunk.byteLength < value.byteLength) truncated = true
   }
-  return { text: await new Blob(chunks).text(), truncated }
+  return { text: new TextDecoder().decode(Buffer.concat(chunks)), truncated }
 }
 
 export interface Probe {
@@ -171,7 +172,7 @@ async function capture(python: string, args: string[], signal?: AbortSignal) {
   const proc = spawn(python, args, { ...process.env })
   proc.stdin?.end()
   const [stdout, stderr, exitCode] = await Promise.all([readCapped(proc.stdout, 8_000), readCapped(proc.stderr, 8_000), proc.exited])
-  if (signal?.aborted) throw new Error("已取消。")
-  if (exitCode !== 0) throw new Error(stderr.text.trim() || `${python} 退出码 ${exitCode}`)
+  if (signal?.aborted) throw new Error("Cancelled.")
+  if (exitCode !== 0) throw new Error(stderr.text.trim() || `${python} exited with code ${exitCode}`)
   return { stdout: stdout.text, stderr: stderr.text }
 }

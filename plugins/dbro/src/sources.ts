@@ -66,7 +66,7 @@ export function passwordEnv(source: Source) {
 
 function parseEntries(value: unknown) {
   if (value === undefined || value === null) return { sources: [] as Source[], errors: [] as string[] }
-  if (!Array.isArray(value)) return { sources: [] as Source[], errors: ["sources 必须是字符串或对象数组。"] }
+  if (!Array.isArray(value)) return { sources: [] as Source[], errors: ["sources must be an array of strings or objects."] }
 
   const sources: Source[] = []
   const errors: string[] = []
@@ -83,14 +83,14 @@ function parseEntries(value: unknown) {
 
 function parseEntry(entry: unknown): Source | string {
   if (typeof entry === "string") return parseString(entry)
-  if (!entry || typeof entry !== "object" || Array.isArray(entry)) return "数据源条目必须是字符串或对象。"
+  if (!entry || typeof entry !== "object" || Array.isArray(entry)) return "A data source entry must be a string or an object."
 
   const record = entry as Readonly<Record<string, unknown>>
   const name = text(record.name)
   const dialect = text(record.dialect)
-  if (!name) return "数据源对象缺少 name。"
+  if (!name) return "The data source object is missing name."
   if (!dialect || !Dialects.is(dialect))
-    return `数据源 ${name} 的 dialect 必须是 ${Dialects.VALUES.join(" / ")}。`
+    return `The dialect of data source ${name} must be one of ${Dialects.VALUES.join(" / ")}.`
 
   return {
     name,
@@ -119,14 +119,14 @@ function parseString(entry: string): Source | string {
   try {
     url = new URL(address)
   } catch {
-    return `无法解析数据源：${trimmed}。格式是 name=dm://user@host:5236/database。`
+    return `Cannot parse data source: ${trimmed}. Expected name=dm://user@host:5236/database.`
   }
 
   const dialect = url.protocol.replace(/:$/, "")
-  if (!Dialects.is(dialect)) return `数据源 ${trimmed} 的协议必须是 dm / mysql / pg。`
+  if (!Dialects.is(dialect)) return `The protocol of ${trimmed} must be dm / mysql / pg.`
 
   const port = url.port ? Number(url.port) : Dialects.DEFAULT_PORT[dialect]
-  if (!Number.isInteger(port) || port < 1 || port > 65535) return `数据源 ${trimmed} 的端口无效。`
+  if (!Number.isInteger(port) || port < 1 || port > 65535) return `Invalid port in data source ${trimmed}.`
 
   const database = decodeURIComponent(url.pathname.replace(/^\//, "")) || undefined
   const user = decodeURIComponent(url.username) || Dialects.DEFAULT_USER[dialect]

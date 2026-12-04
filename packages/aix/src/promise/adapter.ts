@@ -714,6 +714,8 @@ export function fromPromise(plugin: Plugin) {
   return define({
     id: plugin.id,
     ...(plugin.display === undefined ? {} : { display: plugin.display }),
+    ...(plugin.runtime === undefined ? {} : { runtime: plugin.runtime }),
+    ...(plugin.configuration === undefined ? {} : { configuration: plugin.configuration }),
     ...(onInstall === undefined ? {} : { onInstall: runLifecycle(onInstall) }),
     ...(onUninstall === undefined ? {} : { onUninstall: runLifecycle(onUninstall) }),
     effect: (host) =>

@@ -38,6 +38,10 @@ export const preferApplicationEnvironment = Effect.gen(function* () {
       AICRAFT_EXPERIMENTAL_ICON_DISCOVERY: "true",
       AICRAFT_EXPERIMENTAL_FILEWATCHER: "true",
       AICRAFT_CLIENT: "desktop",
+      // Built-in plugins live in the binary; their file assets (skills, Python scripts) ship beside it.
+      ...(app.isPackaged && existsSync(path.join(process.resourcesPath, "builtin"))
+        ? { AICRAFT_BUILTIN_ASSETS: path.join(process.resourcesPath, "builtin") }
+        : {}),
     })
   })
 

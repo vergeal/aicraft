@@ -124,6 +124,8 @@
     "@aicraft/aix": "workspace:*",
     "@aicraft/memory": "workspace:*",
     "@aicraft/plugin-browser": "workspace:*",
+    "@aicraft/plugin-dbro": "workspace:*",
+    "@aicraft/plugin-webwright": "workspace:*",
     "@aicraft/schema": "workspace:*",
     "@aicraft/util": "workspace:*",
     "@parcel/watcher": "2.5.1",

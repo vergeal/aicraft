@@ -4,6 +4,7 @@ import { LLMClient } from "@aicraft/ai/effect"
 import type { Plugin } from "@aicraft/aix/effect/plugin"
 import { LayerNode } from "@aicraft/util/effect/layer-node"
 import type { Generation } from "./service.js"
+import { fromPromise } from "./promise.js"
 import { httpClient, httpFetch } from "@aicraft/util/effect/app-node-platform"
 import { AppProcess } from "@aicraft/util/process"
 import { Context, Effect, Scope } from "effect"
@@ -108,6 +109,8 @@ import { WellKnown } from "../wellknown.js"
 import { WriteTool } from "../tool/plugin/write.js"
 import { AgentPlugin } from "./agent.js"
 import BrowserPlugin from "@aicraft/plugin-browser"
+import DbroPlugin from "@aicraft/plugin-dbro"
+import WebwrightPlugin from "@aicraft/plugin-webwright"
 import { CommandPlugin } from "./command.js"
 import { PlanPlugin } from "./plan.js"
 import { GoalPlugin } from "./goal.js"
@@ -301,6 +304,8 @@ const post = [
   ConfigReferencePlugin.Plugin,
   ConfigAgentPlugin.Plugin,
   BrowserPlugin,
+  fromPromise(DbroPlugin),
+  WebwrightPlugin,
   ConfigCommandPlugin.Plugin,
   ConfigCompactionPlugin.Plugin,
   ConfigFormatterPlugin.Plugin,
@@ -332,6 +337,8 @@ export const list = Effect.fn("PluginInternal.list")(function* () {
           id: plugin.id,
           ...(plugin.display === undefined ? {} : { display: plugin.display }),
           ...(plugin.defaultEnabled === undefined ? {} : { defaultEnabled: plugin.defaultEnabled }),
+          ...(plugin.runtime === undefined ? {} : { runtime: plugin.runtime }),
+          ...(plugin.configuration === undefined ? {} : { configuration: plugin.configuration }),
           effect: (host) => plugin.effect(host).pipe(Effect.provide(context)),
           ...(plugin.onInstall === undefined
             ? {}

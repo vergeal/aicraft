@@ -1,7 +1,9 @@
 import type { AicraftClient } from "@aicraft/client"
 import type { CredentialApi, ExperimentalGenerateApi, PluginApi } from "@aicraft/client/promise/api"
 import type { Display } from "@aicraft/schema/plugin"
+import type { PluginManifest } from "@aicraft/schema/plugin-manifest"
 import type { Location } from "@aicraft/schema/location"
+import type { Configuration } from "../configuration.js"
 import type { PluginOptions } from "../options.js"
 import type { App } from "../app.js"
 import type { AgentDomain } from "./agent.js"
@@ -100,6 +102,13 @@ export interface Plugin {
   readonly id: string
   /** What the app's plugin browser shows. Omit it to keep an internal plugin out of the browser. */
   readonly display?: Display
+  /**
+   * The interpreter this plugin needs, declared the way a manifest declares it. A built-in that ships one gets the
+   * same prepared environment an installed bundle gets.
+   */
+  readonly runtime?: PluginManifest.Runtime
+  /** The flat user-level configuration a manifest would declare, so a built-in renders the same settings form. */
+  readonly configuration?: Configuration
   /**
    * Whether this built-in plugin runs without a config entry. Defaults to true. Set false for a plugin that ships
    * with the app but stays dormant until the user installs it from the plugin browser.

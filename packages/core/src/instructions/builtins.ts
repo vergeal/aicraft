@@ -2,6 +2,7 @@ export * as InstructionBuiltIns from "./builtins.js"
 
 import { makeLocationNode } from "@aicraft/util/effect/app-node"
 import { Context, DateTime, Effect, Layer, Schema } from "effect"
+import { PROTOCOL_SHORT } from "@aicraft/memory"
 import { Global } from "@aicraft/util/global"
 import { Location } from "../location.js"
 import { Instructions } from "./index.js"
@@ -56,6 +57,19 @@ const layer = Layer.effect(
               render: {
                 initial: () => toolEconomyInstruction,
                 changed: () => toolEconomyInstruction,
+              },
+            }),
+            Instructions.make({
+              key: Instructions.Key.make("memory/protocol"),
+              // L1: how the memory subsystem works is harness text, not a per-turn supply. It belongs in the
+              // frozen baseline with the other kernel notes; the memory plugin used to push its own system
+              // part on every step, which read as a runtime injection in the panel and re-declared the same
+              // bytes each request. Freezing it here leaves the plugin owning retrieval only.
+              codec: Schema.toCodecJson(Schema.String),
+              read: Effect.succeed("on"),
+              render: {
+                initial: () => PROTOCOL_SHORT,
+                changed: () => PROTOCOL_SHORT,
               },
             }),
             Instructions.make({

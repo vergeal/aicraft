@@ -8,6 +8,7 @@ import { FSUtil } from "@aicraft/util/fs-util"
 import { Global } from "@aicraft/util/global"
 import { AbsolutePath } from "@aicraft/core/schema"
 import { InstructionBuiltIns } from "@aicraft/core/instructions/builtins"
+import { PROTOCOL_SHORT } from "@aicraft/memory"
 import { location } from "../fixture/location"
 import { testEffect } from "../lib/effect"
 import { readInitial, readUpdate } from "../lib/instructions"
@@ -47,6 +48,8 @@ describe("InstructionBuiltIns", () => {
           InstructionBuiltIns.languageInstruction,
           "",
           InstructionBuiltIns.toolEconomyInstruction,
+          "",
+          PROTOCOL_SHORT,
           "",
           `Today's date: ${localDate(timestamp)}`,
           "",

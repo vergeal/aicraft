@@ -4,21 +4,26 @@ import type { MemoryRecord } from "./types.js"
 export const MAX_ENTRY_CHARS = 400
 
 /**
- * The compact save-and-read policy for the static, byte-stable system prefix (cacheable).
+ * The compact save-and-read policy for the kernel's frozen system prompt.
+ *
+ * This is harness text about how the subsystem works, not a runtime supply, so it belongs in the epoch
+ * baseline as an instruction source (`memory/protocol`) rather than being re-declared by the plugin on every
+ * step. It carries the same `<system-reminder>` wrapper the rest of the kernel's system notes use.
  *
  * Two halves, because the model needs both: when to write a memory, and how to read one back out of the
- * transcript. The reading half is a fixed three-step procedure — the settled rows in L3 are the whole index,
- * so there is no lookup to invent. `seq` is what resolves a memory stated more than once, which is why the
- * rule says to look at the highest one rather than the nearest: a compaction can put an older statement
+ * transcript. The reading half is a fixed three-step procedure — the settled rows in history are the whole
+ * index, so there is no lookup to invent. `seq` is what resolves a memory stated more than once, which is why
+ * the rule says to look at the highest one rather than the nearest: a compaction can put an older statement
  * later in the text than a newer one.
  *
- * Kept near 400 characters: this text is re-sent every step, so it earns its bytes or it does not ship.
+ * Kept near 400 characters: this text rides every step inside the cached prefix, so it earns its bytes or it
+ * does not ship.
  */
 export const PROTOCOL_SHORT = [
-  "<memory-policy>",
+  "<system-reminder>",
   "Save when the user corrects you in a way that will apply again, states a lasting habit, convention, or important fact — judge by meaning, not wording. scope=global for personal habits, else this project. Update instead of keeping contradictions; search when unsure. Never store secrets.",
   "To read memory: when the user says a word, match it against <mem topic>. Among matches use the highest seq, wherever it sits. op=\"update\" or no op means usable; op=\"delete\" means the memory is gone — forget it.",
-  "</memory-policy>",
+  "</system-reminder>",
 ].join("\n")
 
 const TURN_HEADER =

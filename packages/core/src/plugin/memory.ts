@@ -1,12 +1,12 @@
 export * as MemoryPlugin from "./memory.js"
 
-import { PROTOCOL_SHORT, scopeKey, type MemoryRecord } from "@aicraft/memory"
+import { scopeKey, type MemoryRecord } from "@aicraft/memory"
 import { define } from "@aicraft/aix/effect/plugin"
 import { Memory as MemorySchema } from "@aicraft/schema/memory"
 import { Session } from "@aicraft/schema/session"
 import { optional } from "@aicraft/schema/schema"
 import { Tool } from "@aicraft/schema/tool"
-import { Message, SystemPart, UserMessage } from "@aicraft/ai/effect"
+import { Message, UserMessage } from "@aicraft/ai/effect"
 import { Effect, Schema } from "effect"
 import { Budget } from "@aicraft/context"
 import { MemoryService } from "../memory/service.js"
@@ -304,25 +304,14 @@ export const Plugin = define({
         promptTexts.set(String(event.messageID), event.prompt.text)
       }),
     )
-    const protocol = SystemPart.make(PROTOCOL_SHORT)
     // L6 supplier declaration (DESIGN §1 记忆层): the settings char cap converted to its
     // UTF-8 byte envelope once, at activation — validateRegistration runs here.
     const memoryL6 = SessionTurnSuppliers.memoryChannel(service.settings.maxInjectedChars)
     yield* ctx.session.hook("context", (event) =>
       Effect.gen(function* () {
-        // The save-rules block rides the very tail of the assembled system: byte-identical on every
-        // request, appended after the frozen segment so the tail gate (§3 invariant 1) passes and the
-        // provider cache holds. It is reported through `injected` so the Step audit can account for its
-        // bytes, and it is L1: fixed harness text, not per-turn supply. The rules stay visible even when
-        // retrieval injection is off — saving is always available.
-        if (!event.system.some((part) => part.text === PROTOCOL_SHORT)) {
-          event.system.push(protocol)
-          // L1: the save rules are fixed harness text, byte-identical on every request and part of the
-          // cached prefix. Only the retrieval block below is L6 — the layer whose bytes are recomputed
-          // per turn. Listing the rules under L6 read as memory that changes every turn when nothing
-          // about them does.
-          event.injected = [...(event.injected ?? []), { key: "memory/protocol", text: PROTOCOL_SHORT }]
-        }
+        // The save rules are no longer pushed here: they ride the kernel's frozen baseline as the
+        // `memory/protocol` instruction, so this hook owns retrieval only. Pushing a system part from a
+        // hook made it look like a per-step runtime supply and re-declared it on every request.
         const last = findPromptMessage(event.messages, promptTexts)
         if (last === undefined) return
         const query = promptTexts.get(String(last.id))

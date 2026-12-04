@@ -212,7 +212,11 @@ function ExplorePage() {
     }),
   )
 
-  const section = (): ExploreSection => (params.section === "skills" ? "skills" : "plugins")
+  // The shelf is view state, not navigation. `navigate` rebuilds the routed subtree — solid-router keys its outlet by
+  // the matched path — which discarded the shelf switcher and its sliding indicator on every switch. The address bar
+  // still follows in place, so returning from a detail page lands on the shelf that opened it.
+  const [shelf, setShelf] = createSignal<ExploreSection>(params.section === "skills" ? "skills" : "plugins")
+  const section = (): ExploreSection => shelf()
   const detailID = () => params.id
 
   const needle = () => filter.query.trim().toLocaleLowerCase()
@@ -252,7 +256,21 @@ function ExplorePage() {
   const availableMatches = createMemo(() => availableItems().filter(matches))
   const results = createMemo(() => [...installedMatches(), ...availableMatches()])
 
-  const openSection = (next: ExploreSection) => navigate(`/explore/${next}`)
+  // Referentially stable: a fresh array on every render made `<For>` rebuild both segments, which reset the
+  // switcher's measured state and killed its slide.
+  const shelfTabs = createMemo(() => [
+    ...EXPLORE_SECTIONS.map((shelf) => ({
+      id: shelf,
+      label: language.t(shelf === "plugins" ? "explore.nav.plugins" : "explore.nav.skills"),
+    })),
+  ])
+
+  const openSection = (next: ExploreSection) => {
+    if (shelf() === next) return
+
+    setShelf(next)
+    window.history.replaceState(window.history.state, "", `/explore/${next}`)
+  }
 
   const openItem = (item: ExploreItem) => navigate(`/explore/${sectionOf(item)}/${encodeURIComponent(itemID(item))}`)
 
@@ -563,12 +581,8 @@ function ExplorePage() {
       <ExploreMarket
         sectionKey={section()}
         tabsLabel={language.t("explore.market.tabs.label")}
-        tabs={EXPLORE_SECTIONS.map((shelf) => ({
-          id: shelf,
-          label: language.t(shelf === "plugins" ? "explore.nav.plugins" : "explore.nav.skills"),
-          selected: section() === shelf,
-          onSelect: () => openSection(shelf),
-        }))}
+        tabs={shelfTabs()}
+        onSelectTab={(id) => openSection(id === "skills" ? "skills" : "plugins")}
         pageTitle={language.t("explore.title")}
         description={language.t(section() === "plugins" ? "explore.plugins.description" : "explore.skills.description")}
         query={filter.query}

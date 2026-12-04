@@ -156,6 +156,7 @@ export function mountExplorePlugins(input?: {
       sectionKey="plugins"
       tabsLabel="Resource type"
       tabs={[]}
+      onSelectTab={() => {}}
       pageTitle="Explore"
       description=""
       query=""

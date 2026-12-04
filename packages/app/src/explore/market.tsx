@@ -40,7 +40,8 @@ export type MarketSection = { key: string; title: string; entries: MarketEntry[]
 
 export type MarketGroup = { key: string; title: string; entries: MarketEntry[]; sections?: readonly MarketSection[] }
 
-export type MarketTab = { id: string; label: string; selected: boolean; onSelect: () => void }
+/** A shelf tab. Identity only: the switcher owns selection, so the tab objects stay referentially stable. */
+export type MarketTab = { id: string; label: string }
 
 /** The shared skill mark: two stacked cards with an instruction bar and a spark, painted in the tile's own colour. */
 function SkillGlyph() {
@@ -72,6 +73,7 @@ export function ExploreMarket(props: {
   sectionKey: string
   tabsLabel: string
   tabs: readonly MarketTab[]
+  onSelectTab: (id: string) => void
   /** The page's own name; the shelf name lives on the tabs, so the two never repeat. */
   pageTitle: string
   description: string
@@ -142,8 +144,8 @@ export function ExploreMarket(props: {
 
       <SegmentedControl
         class="explore-market-tabs"
-        value={props.tabs.find((tab) => tab.selected)?.id ?? null}
-        onChange={(value) => value && props.tabs.find((tab) => tab.id === value)?.onSelect()}
+        value={props.sectionKey}
+        onChange={(value) => value && props.onSelectTab(value)}
         aria-label={props.tabsLabel}
       >
         <For each={props.tabs}>

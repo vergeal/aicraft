@@ -1147,12 +1147,9 @@ export const estimatePrompt = (context: SessionContext.Loaded): Estimate => {
   const anchorIndex = context.messages.findLastIndex((message) => hasMeasuredPrompt(message, context.model.ref))
   const anchor = context.messages[anchorIndex]
   const base = transcript(context, context.messages.slice(Math.max(0, anchorIndex)))
-  // TODO: Pass compaction history the runner has already shaped. This and `recentUserMessages` repeat the
-  // runner's unsupported-media and image-budget passes; here the image budget only sees images since the anchor,
-  // so image-heavy sessions can estimate high.
-  const sent = SessionModelRequest.boundImages(
-    SessionModelRequest.unsupportedParts(base.messages, context.model.capabilities),
-  )
+  // Same reason as the request itself: do not bound images here. The estimate must describe the bytes the
+  // request really sends, and replacing an image would understate it, delaying compaction past the window.
+  const sent = SessionModelRequest.unsupportedParts(base.messages, context.model.capabilities)
   // The anchor's usage covers its own output, but not its local tool results, which the provider never saw.
   const unmeasured = sent.filter((message) => message.role !== "assistant" || message.id !== anchor?.id)
 

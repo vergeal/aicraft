@@ -558,7 +558,10 @@ export const layer = Layer.effect(
         promptCacheKey: /^ses_[0-9a-f]{64}$/.test(affinity) ? affinity.slice(4) : affinity,
         cache: model.cache?.ttl === undefined ? undefined : { ttl: model.cache.ttl },
         system: shaped.system,
-        messages: boundImages(unsupportedParts(shaped.messages, model.capabilities, model.model.provider)),
+        // No image-budget pass here: replacing an older image in place rewrites a message the provider may
+        // already have cached, breaking the prefix at that message. Images leave the transcript only when a
+        // compaction folds the history into a summary, which is the one place the prefix is allowed to move.
+        messages: unsupportedParts(shaped.messages, model.capabilities, model.model.provider),
         tools: Array.from(hooked, ([name, t]) => ({ ...t, name })),
         toolChoice: input.toolChoice,
         ...generation,

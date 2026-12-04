@@ -888,6 +888,16 @@ export function AnswerTimeline(props: {
         </Show>
         <AnswerPage
           messages={props.messages}
+          sessionTokens={() => {
+            const id = props.sessionID?.()
+
+            return id ? data.session.get(id)?.tokens : undefined
+          }}
+          hasMoreHistory={() => {
+            const id = props.sessionID?.()
+
+            return id ? data.session.message.more(id) : false
+          }}
           pendingInputIDs={props.pendingInputIDs}
           sessionID={props.sessionID?.()}
           actions={props.actions}

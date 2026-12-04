@@ -324,13 +324,40 @@
    is hovered so a settled exchange reads as text alone. The row keeps its box, so revealing it never shifts the
    transcript. */
 .answer-scope [data-slot="answer-reply-footer"] {
-  height: 20px;
+  height: 24px;
   margin-top: 8px;
   display: flex;
   align-items: center;
   gap: 4px;
   opacity: 0;
   pointer-events: none;
+}
+
+/* The usage control carries its figure next to the icon, so it sizes like a small pill rather than a square button. */
+.answer-scope .answer-usage-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  /* The database mark sits 3.6px inside its 16px viewBox while the copy mark sits 1.5px, so the same 4px button
+     inset reads as a wider gap. Pull the leading edge in 2px to land the visible marks on the same 16px rhythm. */
+  padding-inline: 2px 4px;
+  border-radius: var(--radius-md);
+  color: var(--v2-icon-icon-muted);
+  font-size: var(--font-size-x-small);
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.answer-scope .answer-usage-trigger:is(:hover, :focus-visible),
+.answer-scope .answer-usage-trigger[aria-expanded="true"] {
+  background-color: var(--v2-overlay-simple-overlay-hover);
+  color: var(--v2-icon-icon-base);
+}
+
+.answer-scope .answer-usage-trigger:focus-visible {
+  outline: none;
 }
 
 .answer-scope [data-slot="answer-row"]:hover [data-slot="answer-reply-footer"],
@@ -353,6 +380,80 @@
 .answer-scope [data-slot="answer-reply-meta-item"] {
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* The usage card rides the shared hover-card surface, which paints the panel outside `.answer-scope`; only the width
+   is this call site's own. */
+[data-component="hover-card-content"].answer-usage-card {
+  width: 236px;
+  max-width: calc(100vw - 16px);
+}
+
+[data-slot="answer-usage-body"] {
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+}
+
+[data-slot="answer-usage-head"] {
+  display: flex;
+  align-items: center;
+  min-height: 26px;
+  padding-inline: 8px;
+  font-size: var(--font-size-x-small);
+  font-weight: var(--font-weight-medium);
+  line-height: 18px;
+  color: var(--v2-text-text-base);
+}
+
+[data-slot="answer-usage-row"] {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 22px;
+  padding-inline: 8px;
+  font-size: var(--font-size-x-small);
+  line-height: 18px;
+  color: var(--v2-text-text-muted);
+}
+
+[data-slot="answer-usage-row"] > :first-child {
+  flex: 1;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-slot="answer-usage-row"][data-sub] {
+  min-height: 18px;
+  padding-inline-start: 16px;
+  font-size: var(--font-size-xx-small);
+  line-height: 16px;
+  color: var(--v2-text-text-faint);
+}
+
+[data-slot="answer-usage-value"] {
+  font-variant-numeric: tabular-nums;
+  color: var(--v2-text-text-base);
+}
+
+[data-slot="answer-usage-row"][data-sub] [data-slot="answer-usage-value"] {
+  color: var(--v2-text-text-muted);
+}
+
+[data-slot="answer-usage-separator"] {
+  block-size: 1px;
+  margin: 2px 4px;
+  background: var(--v2-border-border-muted);
+  transform: scaleY(0.5);
+}
+
+[data-slot="answer-usage-note"] {
+  padding: 0 8px 2px 16px;
+  font-size: var(--font-size-xx-small);
+  line-height: 16px;
+  color: var(--v2-text-text-faint);
 }
 
 /* Branch guides: a group body reads as a tree, one rail down the children and a short elbow per entry.

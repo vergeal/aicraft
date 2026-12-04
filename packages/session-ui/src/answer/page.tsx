@@ -16,6 +16,7 @@ import {
 } from "solid-js"
 import { createStore } from "solid-js/store"
 import { Predicate } from "effect"
+import { HoverCard } from "@kobalte/core/hover-card"
 import {
   mediaHashFromUri,
   type PromptAgentAttachment,
@@ -95,22 +96,33 @@ type MessageActionsValue = { sessionID?: string; actions?: SessionUserActions }
 
 const MessageActionsContext = createContext<MessageActionsValue>({})
 
+type ReplyTokens = NonNullable<SessionMessageAssistant["tokens"]>
+
 /**
  * What the reply footer needs from the page's projection: the durable assistant message that carries the model and
- * agent, and the reply that closes each settled turn.
+ * agent, and the reply that closes each settled turn. The token totals come from the Session record and the loaded
+ * transcript, so the footer reports whole-session usage without folding paged history itself.
  */
 type ReplyMeta = {
   assistant: (messageID: string) => SessionMessageAssistant | undefined
   closingReply: (turn: number) => string | undefined
+  sessionTokens: () => ReplyTokens | undefined
+  epochUsage: () => { tokens: ReplyTokens; partial: boolean } | undefined
 }
 
 const ReplyMetaContext = createContext<ReplyMeta>({
   assistant: () => undefined,
   closingReply: () => undefined,
+  sessionTokens: () => undefined,
+  epochUsage: () => undefined,
 })
 
 export interface AnswerPageProps {
   readonly messages: () => readonly SessionMessageInfo[]
+  /** Running token totals from the Session record, so a reply footer can report usage across paged history. */
+  readonly sessionTokens?: () => ReplyTokens | undefined
+  /** Older messages exist beyond the loaded window, so a folded range that reaches its start is incomplete. */
+  readonly hasMoreHistory?: () => boolean
   /**
    * Inputs still waiting behind the active turn. A background wake that has not been delivered yet
    * keeps riding the turn above instead of opening its block, as the row path does.
@@ -550,9 +562,35 @@ export function AnswerPage(props: AnswerPageProps) {
     return index
   })
 
+  // Tokens spent since the newest completed compaction. A compaction advances the context epoch, so the stretch after
+  // it is the current one. When the boundary predates the loaded window the sum only covers what is loaded, and the
+  // footer says so instead of passing off a partial figure as the epoch total.
+  const epochUsage = createMemo(() => {
+    const list = messages()
+    const boundary = list.findLastIndex((message) => message.type === "compaction" && message.status === "completed")
+    const tokens: ReplyTokens = { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } }
+    let counted = false
+
+    for (const message of boundary === -1 ? list : list.slice(boundary + 1)) {
+      if (message.type !== "assistant" || !message.tokens) continue
+      counted = true
+      tokens.input += message.tokens.input
+      tokens.output += message.tokens.output
+      tokens.reasoning += message.tokens.reasoning
+      tokens.cache.read += message.tokens.cache.read
+      tokens.cache.write += message.tokens.cache.write
+    }
+
+    if (!counted) return
+
+    return { tokens, partial: boundary === -1 && (props.hasMoreHistory?.() ?? false) }
+  })
+
   const replyMeta = createMemo<ReplyMeta>(() => ({
     assistant: (messageID) => assistantByID().get(messageID),
     closingReply: (turn) => closingReplyKey().get(turn),
+    sessionTokens: () => props.sessionTokens?.(),
+    epochUsage: () => epochUsage(),
   }))
   const [folded, setFolded] = createStore<Record<string, boolean | undefined>>({})
   const [openGroups, setOpenGroups] = createStore<Record<string, boolean | undefined>>({})
@@ -1755,8 +1793,8 @@ function ReplyFooter(props: { node: TimelineNode; text: string }) {
           gutter={4}
         >
           <IconButton
-            icon={<Icon name={copied() ? "check" : "outline-copy"} size="small" />}
-            size="small"
+            icon={<Icon name={copied() ? "check" : "outline-copy"} size="normal" />}
+            size="normal"
             variant="ghost-muted"
             onMouseDown={(event) => event.preventDefault()}
             onClick={copy}
@@ -1766,8 +1804,8 @@ function ReplyFooter(props: { node: TimelineNode; text: string }) {
         <Show when={actions.actions?.forkAfter && actions.sessionID}>
           <Tooltip appearance="compact" value={i18n.t("ui.message.forkResponse")} placement="top" gutter={4}>
             <IconButton
-              icon={<Icon name="fork" size="small" />}
-              size="small"
+              icon={<Icon name="fork" size="normal" />}
+              size="normal"
               variant="ghost-muted"
               disabled={message()?.time.completed === undefined}
               onMouseDown={(event) => event.preventDefault()}
@@ -1776,6 +1814,11 @@ function ReplyFooter(props: { node: TimelineNode; text: string }) {
             />
           </Tooltip>
         </Show>
+        <ReplyUsageButton
+          tokens={() => message()?.tokens}
+          epoch={() => meta.epochUsage()}
+          session={() => meta.sessionTokens()}
+        />
         <Show when={labels().length > 0}>
           <span data-slot="answer-reply-meta">
             <For each={labels()}>
@@ -1796,6 +1839,111 @@ function ReplyFooter(props: { node: TimelineNode; text: string }) {
         </Show>
       </div>
     </Show>
+  )
+}
+
+/**
+ * The reply's token bill: this step, the current context epoch (everything after the newest completed compaction), and
+ * the whole Session. The first two come from the loaded transcript; the Session total comes from its durable record, so
+ * a paged history still reports the full figure.
+ */
+function ReplyUsageButton(props: {
+  tokens: () => ReplyTokens | undefined
+  epoch: () => { tokens: ReplyTokens; partial: boolean } | undefined
+  session: () => ReplyTokens | undefined
+}) {
+  const i18n = useI18n()
+
+  const triggerLabel = () => {
+    const tokens = props.tokens()
+
+    return tokens
+      ? `${i18n.t("ui.message.usage.label")} ${compactTokens(freshTokens(tokens))}`
+      : i18n.t("ui.message.usage.label")
+  }
+
+  const total = (tokens: ReplyTokens) =>
+    i18n.t("ui.message.usage.tokens", { tokens: compactTokens(freshTokens(tokens)) })
+
+  return (
+    <HoverCard openDelay={180} closeDelay={120} placement="top" gutter={4}>
+      <HoverCard.Trigger
+        as="button"
+        type="button"
+        class="answer-usage-trigger"
+        aria-label={i18n.t("ui.message.usage.open")}
+      >
+        <Icon name="database" size="normal" />
+        <span>{triggerLabel()}</span>
+      </HoverCard.Trigger>
+      <HoverCard.Portal>
+        <HoverCard.Content data-component="hover-card-content" class="answer-usage-card">
+          <div data-slot="answer-usage-body">
+            <div data-slot="answer-usage-head">{i18n.t("ui.message.usage.title")}</div>
+            <Show when={props.tokens()} fallback={<UsageRow label={i18n.t("ui.message.usage.message")} value="—" />}>
+              {(tokens) => (
+                <>
+                  <UsageRow label={i18n.t("ui.message.usage.message")} value={total(tokens())} />
+                  <UsageRow sub label={i18n.t("ui.message.usage.prompt")} value={compactTokens(tokens().input)} />
+                  <UsageRow
+                    sub
+                    label={i18n.t("ui.message.usage.output")}
+                    value={compactTokens(tokens().output + tokens().reasoning)}
+                  />
+                </>
+              )}
+            </Show>
+            <Show when={props.epoch()}>
+              {(epoch) => (
+                <>
+                  <div data-slot="answer-usage-separator" />
+                  <UsageRow label={i18n.t("ui.message.usage.epoch")} value={total(epoch().tokens)} />
+                  <Show when={epoch().partial}>
+                    <div data-slot="answer-usage-note">{i18n.t("ui.message.usage.partial")}</div>
+                  </Show>
+                </>
+              )}
+            </Show>
+            <Show when={props.session()}>
+              {(tokens) => (
+                <>
+                  <div data-slot="answer-usage-separator" />
+                  <UsageRow label={i18n.t("ui.message.usage.session")} value={total(tokens())} />
+                </>
+              )}
+            </Show>
+          </div>
+        </HoverCard.Content>
+      </HoverCard.Portal>
+    </HoverCard>
+  )
+}
+
+/** Cache reads and writes are omitted: the footer reports what the reply consumed, not what the prompt cache served. */
+function freshTokens(tokens: ReplyTokens) {
+  return tokens.input + tokens.output + tokens.reasoning
+}
+
+function compactTokens(value: number) {
+  if (value >= 999_500) return `${decimal(value / 1_000_000)}M`
+
+  if (value >= 1_000) return `${decimal(value / 1_000)}K`
+
+  return String(value)
+}
+
+function decimal(value: number) {
+  const fixed = value >= 100 ? String(Math.round(value)) : value.toFixed(1)
+
+  return fixed.endsWith(".0") ? fixed.slice(0, -2) : fixed
+}
+
+function UsageRow(props: { label: string; value: string; sub?: boolean }) {
+  return (
+    <div data-slot="answer-usage-row" data-sub={props.sub ? "" : undefined}>
+      <span>{props.label}</span>
+      <span data-slot="answer-usage-value">{props.value}</span>
+    </div>
   )
 }
 

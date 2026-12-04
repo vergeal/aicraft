@@ -46,14 +46,7 @@ export const finishFirstLaunchOnboarding = Effect.fn("Onboarding.finish")(functi
     return null
   }
 
-  const fs = yield* FileSystem.FileSystem
-  const path = yield* Path.Path
-
-  const defaultProject = createDefaultProject
-    ? path.join(app.getPath("documents"), nativeT("desktop.onboarding.defaultProject"))
-    : null
-
-  if (defaultProject) yield* fs.makeDirectory(defaultProject, { recursive: true })
+  const defaultProject = createDefaultProject ? yield* createDefaultProjectDirectory() : null
 
   getStore().set(FIRST_LAUNCH_ONBOARDING_COMPLETE_KEY, true)
   yield* scoped(
@@ -62,4 +55,27 @@ export const finishFirstLaunchOnboarding = Effect.fn("Onboarding.finish")(functi
   )
 
   return defaultProject
+})
+
+/**
+ * Documents is where a user expects a starter project, but Windows may redirect it to OneDrive or lock it with
+ * Controlled Folder Access, where creating a directory fails with EPERM. The app's own data directory is always
+ * writable, so first launch falls back to it instead of failing; when neither works onboarding still completes
+ * without a project, because a missing starter folder must never block startup.
+ */
+const createDefaultProjectDirectory = Effect.fnUntraced(function* () {
+  const fs = yield* FileSystem.FileSystem
+  const path = yield* Path.Path
+  const name = nativeT("desktop.onboarding.defaultProject")
+  const candidates = [path.join(app.getPath("documents"), name), path.join(app.getPath("userData"), "projects", name)]
+
+  for (const directory of candidates) {
+    const created = yield* fs.makeDirectory(directory, { recursive: true }).pipe(Effect.option)
+
+    if (Option.isSome(created)) return directory
+
+    yield* scoped("onboarding", Effect.logWarning("default project directory is not writable", { directory }))
+  }
+
+  return null
 })

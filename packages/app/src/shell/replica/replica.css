@@ -305,7 +305,15 @@ html[data-replica-window="translucent"][data-color-scheme="dark"] [data-slot="re
   padding-inline-end: 8px;
   padding-block-end: var(--titlebar-axis-gutter);
   background: var(--color-sidebar);
-  transition: flex-basis 220ms cubic-bezier(0.2, 0, 0, 1);
+  /* Every property that changes on a collapse rides the column's own clock. Padding was left out, so the segment's
+     content box snapped 22px (96px on macOS) narrower on the first frame while its width was still travelling. Opacity
+     is here for the same reason: the column below fades its whole surface out, so a segment that kept its solid fill
+     read as the bar still closing for a few frames after the column had gone. */
+  transition:
+    flex-basis 220ms cubic-bezier(0.2, 0, 0, 1),
+    padding-inline-start 220ms cubic-bezier(0.2, 0, 0, 1),
+    padding-inline-end 220ms cubic-bezier(0.2, 0, 0, 1),
+    opacity 220ms cubic-bezier(0.2, 0, 0, 1);
 }
 
 /* The column's hairline continues through its head, so the seam runs the whole window and the three columns read as
@@ -328,7 +336,9 @@ html[data-replica-window="translucent"][data-color-scheme="dark"] [data-slot="re
    right half. */
 [data-slot="replica-titlebar-side"][data-collapsed] {
   flex-basis: 0;
-  padding-inline: 0;
+  padding-inline-start: 0;
+  padding-inline-end: 0;
+  opacity: 0;
 }
 
 /* The workspace's head: canvas, the conversation title, and the window actions at its trailing edge. No rule under
@@ -344,6 +354,27 @@ html[data-replica-window="translucent"][data-color-scheme="dark"] [data-slot="re
   padding-block-end: var(--titlebar-axis-gutter);
   background: var(--color-main);
   box-shadow: none;
+  /* macOS gives the floating traffic lights their room here while the column is gone. Without a transition that 72px
+     landed in one frame and the title jumped sideways ahead of the column that was still closing. */
+  transition: padding-inline-start 220ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* The collapsed way back into the column, measured as a track rather than inserted: 0fr → 1fr keeps the title's
+   start edge moving on the column's clock instead of jumping by the control's width the moment the column is gone. */
+[data-slot="replica-titlebar-collapsed-slot"] {
+  display: grid;
+  flex: 0 0 auto;
+  grid-template-columns: minmax(0, 0fr);
+  transition: grid-template-columns 220ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+[data-slot="replica-titlebar-collapsed-slot"][data-shown] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+[data-slot="replica-titlebar-collapsed-slot"] > [data-slot="replica-titlebar-collapsed"] {
+  min-width: 0;
+  overflow: hidden;
 }
 
 /* The usage readout trims its line box to the cap height and the baseline. A 16px line box keeps half a pixel of
@@ -504,7 +535,7 @@ html[data-color-scheme="dark"] [data-slot="replica-sidebar"] {
   min-height: 0;
   transition:
     flex-basis 220ms cubic-bezier(0.2, 0, 0, 1),
-    opacity 160ms ease;
+    opacity 220ms cubic-bezier(0.2, 0, 0, 1);
 }
 
 /* The dividing hairline is painted as an overlay rather than a border or an inset shadow: children paint their own

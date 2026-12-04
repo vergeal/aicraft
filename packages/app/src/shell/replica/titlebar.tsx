@@ -214,12 +214,14 @@ export function ReplicaTitleBar(props: { sidebarOpen: boolean; width: number; em
         data-slot="replica-titlebar-side"
         data-ui="titlebar-side"
         data-collapsed={props.sidebarOpen ? undefined : ""}
+        inert={!props.sidebarOpen}
         style={{ "flex-basis": props.sidebarOpen ? `${props.width}px` : "0px" }}
       >
-        <Show when={props.sidebarOpen}>
-          <SidebarToggle />
-          <WindowsMenuBar />
-        </Show>
+        {/* Stays mounted and is carried off-frame by its own narrowing and clip. Unmounting dropped the controls on
+            the first frame of a close while the column beside them still had 220ms of travel, so the bar finished
+            first. The segment is inert once collapsed, so clipped controls take no focus and no clicks. */}
+        <SidebarToggle />
+        <WindowsMenuBar />
       </div>
 
       <div
@@ -231,12 +233,20 @@ export function ReplicaTitleBar(props: { sidebarOpen: boolean; width: number; em
         {/* Collapsed, the column's head is gone, so the workspace bar offers the way back in and the menu bar that
             otherwise sits beside it. Kept in its own group so the empty state can hide the rest of the bar while
             the way back to the column stays available. */}
-        <Show when={!props.sidebarOpen}>
+        {/* A wrapper, not a `Show`: this group is inserted or removed while the column is still moving, and the
+            insert alone pushed the title by one control's width. Its track goes 0fr → 1fr on the column's own
+            timing, so the title travels with the column instead of jumping ahead of it. */}
+        <div
+          data-slot="replica-titlebar-collapsed-slot"
+          data-shown={props.sidebarOpen ? undefined : ""}
+          inert={props.sidebarOpen}
+        >
           <div data-slot="replica-titlebar-collapsed" class="flex shrink-0 items-center gap-3">
             <SidebarToggle />
-            <WindowsMenuBar />
+            {/* The docked segment above stays mounted and owns the accelerator listener in both states. */}
+            <WindowsMenuBar keys={false} />
           </div>
-        </Show>
+        </div>
 
         <div
           data-slot="replica-titlebar-nav"

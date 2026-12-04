@@ -202,7 +202,9 @@ const BAR_MENUS = new Set(["file", "edit", "view"])
  * The horizontal menu bar: a few top-level menus sit in the chrome row itself, and opening one drops its list
  * below that label instead of hiding the whole menu behind a single hamburger.
  */
-export function WindowsMenuBar() {
+/** `keys` registers the desktop accelerator listener. Exactly one bar should own it: the docked segment stays mounted
+ *  through both states, so the collapsed copy sets this false. */
+export function WindowsMenuBar(props: { keys?: boolean }) {
   const command = useCommand()
   const platform = usePlatform()
   const runner = useMenuRunner({ command, platform })
@@ -211,6 +213,8 @@ export function WindowsMenuBar() {
     platform.platform === "desktop" && (platform.os === "windows" || platform.os === "linux")
 
   onMount(() => {
+    if (props.keys === false) return
+
     makeEventListener(
       document,
       "keydown",

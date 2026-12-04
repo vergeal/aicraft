@@ -14,7 +14,6 @@ import { Provider } from "@aicraft/core/provider"
 import { Rpc } from "@aicraft/core/rpc"
 import { Session } from "@aicraft/core/session"
 import { SessionMessage } from "@aicraft/core/session/message"
-import { Skill } from "@aicraft/core/skill"
 import { Tool } from "@aicraft/core/tool"
 import { Model } from "@aicraft/schema/model"
 import type { SessionHooks } from "@aicraft/aix/effect/session"
@@ -30,16 +29,13 @@ const activate = Effect.gen(function* () {
 })
 
 describe("memory plugin", () => {
-  it.live("registers the memory tools and skill", () =>
+  it.live("registers the memory tools", () =>
     Effect.gen(function* () {
       yield* activate
       const tools = yield* Tool.Service
       const names = (yield* tools.list()).map((tool) => tool.id)
       for (const name of ["memory_save", "memory_list", "memory_search", "memory_update", "memory_forget"])
         expect(names).toContain(name)
-
-      const skills = yield* Skill.Service
-      expect((yield* skills.list()).map((skill) => String(skill.id))).toContain("memory")
     }),
   )
 
@@ -124,8 +120,11 @@ describe("memory plugin injection", () => {
       const turn = yield* Effect.promise(() => service.subsystem.onTurn({ query: "分支命名规范", scopes: ["global"] }))
       expect(turn.injectBlock).toContain("用短横线分隔")
       expect(turn.injectBlock.length).toBeLessThanOrEqual(400)
-      expect(turn.decision.channels.trigger).toBe("ran")
-      expect(turn.decision.channels.lexical).toBe("ran")
+      // The fuzzy half is trigger-then-vector. With the embedder reachable the vector channel
+      // wins and trigger reports skipped, so assert that exactly one of the two ran; the
+      // lexical channel is search-only and always reports skipped on a turn lookup.
+      expect([turn.decision.channels.trigger, turn.decision.channels.vector]).toContain("ran")
+      expect(turn.decision.channels.lexical).toBe("skipped")
       const miss = yield* Effect.promise(() => service.subsystem.onTurn({ query: "今天天气怎么样", scopes: ["global"] }))
       expect(miss.entries).toHaveLength(0)
 

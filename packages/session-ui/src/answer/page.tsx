@@ -2198,7 +2198,7 @@ function RetryRow(props: { attempt: number; text: string }) {
 function NoticeRow(props: {
   text: string
   detail?: string
-  notice?: "instructions-updated" | "system-reminder" | "background" | "memory"
+  notice?: "instructions-updated" | "system-reminder" | "background" | "memory" | "context"
   memories?: readonly {
     readonly text?: string
     readonly tags?: readonly string[]
@@ -2227,7 +2227,9 @@ function NoticeRow(props: {
           ? i18n.t("ui.answer.notice.background")
           : props.notice === "memory"
             ? i18n.t("ui.answer.notice.memory")
-            : props.text
+            : props.notice === "context"
+              ? i18n.t("ui.answer.context.change")
+              : props.text
 
   // Memory injects through the record-stack mark, not the generic context arrow.
   const icon = (): IconName => (props.notice === "memory" ? "answer-memory" : "answer-context")

@@ -120,7 +120,7 @@ function sameContextItem(a: ContextItem, b: ContextItem) {
 type NoticeCopy = {
   text: string
   detail?: string
-  notice?: "instructions-updated" | "system-reminder" | "background" | "memory"
+  notice?: "instructions-updated" | "system-reminder" | "background" | "memory" | "context"
   /** A settled memory row states the memories themselves, so the row can show them as cards. */
   memories?: readonly {
     readonly text?: string
@@ -172,6 +172,11 @@ function computeNoticeCopy(message: SessionMessageInfo): NoticeCopy | undefined 
       notice: "memory" as const,
       memories: Option.getOrUndefined(settleMemories(message.metadata?.memories)) ?? [],
     }
+  // A context change rides the request as a tagged block; the reader sees the localized title and
+  // expands onto the statement the model read.
+  if (message.metadata?.notice === "context")
+    return { text: "", detail: reminderBody(body), notice: "context" as const }
+
   // A reminder is wrapped in an English tag that must never reach the reader; its body is already localized.
   const reminder = reminderBody(body)
 
@@ -243,7 +248,9 @@ function turnHasWork(turn: TurnDraft) {
 
 /** The localized body inside an English `<system-reminder>` tag, or undefined when the text is anything else. */
 function reminderBody(text: string | undefined) {
-  return text ? /^<system-reminder>([\s\S]*?)<\/system-reminder>$/.exec(text)?.[1]?.trim() || undefined : undefined
+  return text
+    ? /^<system-reminder\b[^>]*>([\s\S]*?)<\/system-reminder>$/.exec(text)?.[1]?.trim() || undefined
+    : undefined
 }
 
 /**

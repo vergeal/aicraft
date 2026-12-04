@@ -49,7 +49,7 @@ export type NodePayload =
       readonly kind: "notice"
       readonly text: string
       readonly detail?: string
-      readonly notice?: "instructions-updated" | "system-reminder" | "background" | "memory"
+      readonly notice?: "instructions-updated" | "system-reminder" | "background" | "memory" | "context"
       /** A settled memory row also carries the memories it settled, which the row shows as cards. */
       readonly memories?: readonly {
         readonly text?: string

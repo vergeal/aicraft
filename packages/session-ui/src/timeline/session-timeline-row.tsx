@@ -671,6 +671,8 @@ export function createSessionTimelineRowRenderer(input: {
     if (message.metadata?.notice === "memory" || Array.isArray(message.metadata?.memories))
       return { label: i18n.t("ui.sessionTimeline.notice.memory") }
 
+    if (message.metadata?.notice === "context") return { label: i18n.t("ui.answer.context.change") }
+
     if (message.description === "Continuing after restart")
       return { label: i18n.t("ui.sessionTimeline.notice.restart") }
     const source = message.metadata?.source

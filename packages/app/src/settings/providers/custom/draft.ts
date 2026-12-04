@@ -91,6 +91,22 @@ export function suggestProviderID(baseURL: string) {
   return PROVIDER_ID_PATTERN.test(id) ? id : ""
 }
 
+/**
+ * An automatic suggestion must not land on an ID the client already offers, or pasting `api.deepseek.com` blocks the
+ * form with "already in use" before the user typed anything. A suffix keeps the guess and leaves the field editable.
+ */
+export function availableProviderID(suggested: string, taken: readonly string[]) {
+  if (!taken.includes(suggested)) return suggested
+
+  const stem = `${suggested}-custom`
+
+  if (!taken.includes(stem)) return stem
+
+  const numbered = Array.from({ length: taken.length }, (_, index) => `${stem}-${index + 2}`)
+
+  return numbered.find((id) => !taken.includes(id)) ?? stem
+}
+
 /** The readable name a suggested ID implies: `my-gateway` becomes `My Gateway`. */
 export function suggestProviderName(id: string) {
   return id

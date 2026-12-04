@@ -18,6 +18,7 @@ import { ProviderAccountList } from "../account-list"
 import { useProviderAccountActions } from "../account-actions"
 import type { ProviderAccount } from "../accounts"
 import {
+  availableProviderID,
   baseURLError,
   idError,
   modelsError,
@@ -234,7 +235,7 @@ export function DialogCustomProvider(props: {
     const patch: Partial<CustomProviderDraft> = { baseURL: value }
 
     if (mode === "create" && auto.id) {
-      const id = suggestProviderID(value)
+      const id = availableProviderID(suggestProviderID(value), props.taken)
       patch.id = id
 
       if (auto.name) patch.name = suggestProviderName(id)

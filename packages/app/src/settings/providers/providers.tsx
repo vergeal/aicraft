@@ -324,12 +324,13 @@ export const SettingsProviders: Component<{
     return items
   })
 
-  // The rest of the catalog is deliberately not offered: this client presents the pinned set only, and anything it
-  // leaves out stays reachable through an existing connection or a custom provider the user declares.
-  const providerIDs = createMemo(() => [
+  // A new provider may only take an ID that would not shadow one the client already has: connected, or declared by
+  // the configuration. The pinned catalog is a suggestion to connect, not an occupied name — treating it as taken
+  // rejects an id the user never used, on a fresh install whose pinned rows are all still unconnected.
+  const takenProviderIDs = createMemo(() => [
     ...connected().map((item) => item.id),
-    ...popular().map((item) => item.id),
     ...custom().map((item) => item.id),
+    ...readOnly(),
   ])
 
   // The accounts a custom provider already stores, read from the same lists the row does, so switching or renaming one
@@ -358,7 +359,7 @@ export const SettingsProviders: Component<{
           existingApiKey={provider ? existingApiKey(provider) : undefined}
           // A read borrows the stored key on edit, so it has to wait for the list that supplies it.
           existingKeyLoading={provider ? !credentials.data : undefined}
-          taken={providerIDs()}
+          taken={takenProviderIDs()}
           accounts={provider ? providerAccountList(provider) : undefined}
           accountSecret={accountKey}
           onCreateAccount={

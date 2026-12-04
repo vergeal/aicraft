@@ -94,7 +94,7 @@ export type CustomProviderTransition = {
   readonly effects: readonly CustomProviderEffect[]
 }
 
-/** Provider IDs already in the configuration, so a new provider cannot shadow one. */
+/** Provider IDs the client already lists, so a new provider cannot shadow one. */
 export type CustomProviderContext = { readonly taken: readonly string[] }
 
 export const closed: CustomProviderState = { type: "closed" }

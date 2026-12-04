@@ -5,10 +5,12 @@ import { MemoryLifecycle, MemoryTokens, scopeKey, type MemoryRecord, type Scope,
 import { Option, Schema } from "effect"
 import { Effect } from "effect"
 import { KV } from "../kv.js"
-import { MAX_SCAN } from "../memory.js"
 import { textStored } from "./store.js"
 
 type Database = Parameters<typeof textStored>[0]
+
+/** The kv scan ceiling: a one-time import, so this only bounds a pathological legacy table. */
+const MAX_SCAN = 2_000
 
 /**
  * Moves the old kv-backed memory entries into the subsystem's tables and deletes the source rows,

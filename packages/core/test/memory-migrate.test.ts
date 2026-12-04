@@ -57,6 +57,8 @@ it.effect("imports global, project and plugin kv entries once and is re-runnable
     expect(yield* Effect.promise(() => store.get("mem_c"))).toBeUndefined()
 
     const second = yield* MemoryMigrate.migrateKv(kv, store, db)
-    expect(second).toEqual({ scanned: 6, imported: 0, skipped: 3 })
+    // The first pass deleted the three source rows it moved; only the three unusable rows remain,
+    // and they are skipped before the id/text checks, so neither counter moves.
+    expect(second).toEqual({ scanned: 3, imported: 0, skipped: 0 })
   }),
 )

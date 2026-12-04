@@ -9,8 +9,6 @@ import { Tool } from "@aicraft/schema/tool"
 import { Message, SystemPart, UserMessage } from "@aicraft/ai/effect"
 import { Effect, Schema } from "effect"
 import { Budget } from "@aicraft/context"
-import { KV } from "../kv.js"
-import * as Memory from "../memory.js"
 import { MemoryService } from "../memory/service.js"
 import { SessionTurnSuppliers } from "../session/turn-suppliers.js"
 
@@ -95,7 +93,6 @@ const options = { namespace: "memory", codemode: true } as const
 export const Plugin = define({
   id: "aicraft.memory",
   effect: Effect.fn("MemoryPlugin")(function* (ctx) {
-    const kv = yield* KV.Service
     const service = yield* MemoryService.Service
     const memory = service.subsystem
     const injectMode = service.settings.inject
@@ -147,15 +144,16 @@ export const Plugin = define({
             const installed = yield* ctx.plugin.list()
             const groups = yield* Effect.promise(async () => {
               const out: Array<{ plugin: string; entries: ReturnType<typeof info>[] }> = []
-              for (const item of installed) {
+              for (const item of installed.data) {
+                if (item.id === undefined) continue
                 const page = await memory.list(scopeKey("plugin", item.id), 200)
                 if (page.records.length === 0) continue
-                out.push({ plugin: item.id, entries: page.records.map(info) })
+                out.push({ plugin: String(item.id), entries: page.records.map(info) })
               }
               return out
             })
             return { groups }
-          }),
+          }).pipe(Effect.orDie),
         removePlugin: (input) =>
           Effect.promise(async () => {
             const record = await memory.get(input.id)
@@ -406,7 +404,7 @@ function findPromptMessage(messages: Array<Message>, promptTexts: ReadonlyMap<st
   ) as UserMessage | undefined
 }
 
-function label(scope: Memory.Scope) {
+function label(scope: MemorySchema.Scope) {
   return scope === "project" ? "项目记忆" : "全局记忆"
 }
 

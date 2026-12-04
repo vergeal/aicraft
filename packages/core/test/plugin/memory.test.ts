@@ -39,6 +39,31 @@ describe("memory plugin", () => {
     }),
   )
 
+  it.live("keeps a plugin's memories in its own scope and out of the user's", () =>
+    Effect.gen(function* () {
+      const plugins = yield* Plugin.Service
+      const owner = yield* PluginHost.make(plugins, "acme.notes")
+      const saved = yield* owner.memory.save({ text: "笔记一律用 markdown" })
+      expect(saved).toBeDefined()
+
+      // Another plugin sees neither the entry nor a way to delete it by id.
+      const stranger = yield* PluginHost.make(plugins, "acme.other")
+      expect(yield* stranger.memory.list()).toEqual([])
+      expect(yield* stranger.memory.forget(String(saved?.id))).toBe(false)
+
+      // And the plugin cannot reach into a user entry either: ownership is checked before any write.
+      const service = yield* MemoryService.Service
+      const user = yield* Effect.promise(() =>
+        service.subsystem.save({ scope: "global", type: "convention", text: "回复尽量简短" }),
+      )
+      expect(yield* owner.memory.forget(user.record.id)).toBe(false)
+      expect(yield* Effect.promise(() => service.subsystem.get(user.record.id))).toBeDefined()
+
+      expect(yield* owner.memory.forget(String(saved?.id))).toBe(true)
+      expect(yield* owner.memory.list()).toEqual([])
+    }),
+  )
+
   it.live("serves the settings RPC over the same storage", () =>
     Effect.gen(function* () {
       yield* activate
@@ -108,13 +133,16 @@ describe("memory plugin injection", () => {
       yield* activate
 
       const rpc = yield* Rpc.Service
-      yield* rpc.call("aicraft.memory", "save", {
+      const saved = (yield* rpc.call("aicraft.memory", "save", {
         scope: "global",
         projectID: null,
         text: "分支命名规范：用短横线分隔，禁止斜杠和类型前缀",
         tags: ["git"],
-      })
+      })) as { entry: { id: string } }
       const service = yield* MemoryService.Service
+      // The injected block must not depend on an embedder: this suite runs with whatever vector
+      // service the machine happens to have, so the entry carries a trigger that always matches.
+      yield* Effect.promise(() => service.subsystem.addTrigger(saved.entry.id, "分支命名规范"))
       // Gate: the turn pipeline is retrieval-index-driven, not a recency window, and the block
       // stays far below the legacy 4000-char per-step cost. Measured on this exact pair.
       const turn = yield* Effect.promise(() => service.subsystem.onTurn({ query: "分支命名规范", scopes: ["global"] }))

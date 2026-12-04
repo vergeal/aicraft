@@ -704,6 +704,7 @@ export const requirements = LayerNode.group([
   Bus.node,
   Integration.node,
   KV.node,
+  MemoryService.node,
   Mcp.node,
   Location.node,
   Reference.node,

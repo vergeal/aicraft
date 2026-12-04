@@ -1,21 +1,17 @@
 import { useData } from "@/runtime/server/current"
 import { useServerSDK } from "@/runtime/server/client"
 import { normalizeProviderList } from "@/runtime/server/global-sync/utils"
-import { isServiceUnavailableError } from "@aicraft/client/promise"
-import { retry } from "@aicraft/util/retry"
 import { Iterable, pipe } from "effect"
 import { createEffect, createMemo, type Accessor } from "solid-js"
 import { createStore } from "solid-js/store"
 import type { ProviderListResponse } from "@/runtime/server/types"
 import { useIntegrations } from "./integrations"
+import { syncWhileBooting } from "./sync"
 
 export { isPopularProvider, popularProviders, providerRank } from "./order"
+export { syncWhileBooting } from "./sync"
 
 const emptyProviderCatalog: ProviderListResponse = { all: new Map(), connected: [], default: {} }
-
-// A cold Location lists its catalogs once its plugins activate, which can take longer than the server's 5 s wait.
-export const syncWhileBooting = <A>(load: () => Promise<A>) =>
-  retry(load, { attempts: 12, delay: 1000, maxDelay: 5000, retryIf: isServiceUnavailableError })
 
 export function useProviders(directory: Accessor<string | undefined>) {
   const data = useData()

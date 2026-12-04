@@ -1,6 +1,7 @@
 import { useServerSDK } from "@/runtime/server/client"
 import { useData } from "@/runtime/server/current"
 import { createEffect, type Accessor } from "solid-js"
+import { syncWhileBooting } from "./sync"
 
 export function useIntegrations(directory: Accessor<string | undefined>) {
   const serverSDK = useServerSDK()
@@ -13,7 +14,7 @@ export function useIntegrations(directory: Accessor<string | undefined>) {
       const ref = value ? { directory: value } : undefined
 
       if (!ref) await data.location.syncInfo()
-      await data.location.integration.sync(ref ?? data.location.default())
+      await syncWhileBooting(() => data.location.integration.sync(ref ?? data.location.default()))
     })().catch(() => undefined)
   })
 

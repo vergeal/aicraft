@@ -18,7 +18,7 @@
   }
 
   [data-slot="session-review-header"] {
-    z-index: 120;
+    z-index: calc(var(--layer-popover) + 1);
     background-color: var(--v2-background-bg-base);
     height: 40px;
     padding-bottom: 8px;
@@ -180,7 +180,7 @@
   [data-slot="session-review-change-summary"] {
     position: sticky;
     top: calc(32px + var(--sticky-accordion-offset, 0px));
-    z-index: 9;
+    z-index: calc(var(--layer-sticky) - 1);
     width: 100%;
     display: flex;
     align-items: center;

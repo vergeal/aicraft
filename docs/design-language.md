@@ -308,6 +308,20 @@ box-shadow: inset 0 0 0 0.5px var(--v2-border-border-muted);
 - [ ] 确认框只用于不可撤销的破坏性操作，取消在左、危险键在右。
 - [ ] 在 Electron 客户端 `bun run dev:desktop` 里实际看过浅色与深色。
 
+其中一半由脚本兜底，不靠人眼：`script/check-design-language.ts` 扫 `packages/{ui,app,session-ui,gui-plugins,desktop}` 的 `.css` 与 `.tsx`，命中即 error、退出码非 0。
+
+| 规则 | 拦什么 |
+| --- | --- |
+| `radius-literal` | `border-radius` 不是 `var(--radius-*)`，或简写里出现档位外的像素 |
+| `font-size-literal` / `line-height-literal` | CSS 字号、行高超出第 8 节阶梯 |
+| `spacing-literal` | `padding` / `margin` / `gap` 落在 1px 内边距与 4px 网格之外 |
+| `palette-direct` | 直用 `var(--v2-red-*)` 一类调色板 |
+| `z-index-literal` | `z-index` 不是 `var(--layer-*)`（组件内部相对层叠 1/2/3/-1 放行） |
+| `tone-per-value` | 组件 CSS 里出现 `[data-tone="warning"]` 这类逐档枚举 |
+| `tailwind-typography` | TSX 里 `text-[…px]` / `leading-[…px]` 超出阶梯 |
+
+白名单只有三处，且都写在脚本里：装饰色允许 `theme.css`、`tokens/`、`knowledge.css`、`session-status.css`、`quote-highlight.css`；`50%` 只允许光球；`[data-tone="…"]` 只允许 `patterns/semantic-tone.css`。全量跑 `bun script/check-design-language.ts`，只查改动加 `--changed --base=<ref>`；两者都已接进 `bun run lint` 与 `bun run lint:changed`。
+
 ## 14. 语义色
 
 四组语义，只有这四组：`critical`（红）、`warning`（黄）、`success`（绿）、`info`（蓝）。每组各带 `surface-*`、`text-on-*`、`border-*`、`icon-*` 四个角色，每角色三档 `base` / `weak` / `strong`。
@@ -329,6 +343,13 @@ box-shadow: inset 0 0 0 0.5px var(--v2-border-border-muted);
 4. 图标用 `--icon-*-base`。
 5. 链接、选中态、强调用 `--*-accent`，不要拿 `blue-*` 调色板顶替。
 6. 一个元素上不同时出现两种语义色。
+
+落地只有一条链路，不要自己接第二条：
+
+- 一组色调只在 `--v2-state-*`（`bg` / `fg` / `border`，浅深各一套）里定义一次。
+- `patterns/semantic-tone.css` 把 `--v2-state-*` 映射成 `--tone-surface` / `--tone-text` / `--tone-border` / `--tone-icon`，并按 `data-tone="critical|warning|success|info"` 分发。
+- 组件只做两件事：容器上给 `data-tone`，内部需要着色时读 `var(--tone-*)`；规则必须是值无关的 `[data-tone]`，不许再写 `[data-tone="warning"]`（`tone-per-value` 规则拦这个）。
+- 没有容器可依附的单点颜色（表单报错、状态圆点、toast）直接读 `--v2-state-*`，不要再造第三套语义名。
 
 ## 15. 反馈与错误
 

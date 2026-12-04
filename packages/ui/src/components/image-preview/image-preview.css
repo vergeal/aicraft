@@ -4,7 +4,7 @@
   /* The viewer is a full-window surface like a dialog: it starts under the platform's window band, so its floating
      toolbar and its image never reach the window buttons. */
   inset-block-start: var(--overlay-inset-block-start, 0px);
-  z-index: 50;
+  z-index: var(--layer-dialog);
   /* Only the open preview takes clicks, so nothing left on screen while it closes blocks the page. */
   pointer-events: none;
   --image-preview-shadow:
@@ -26,7 +26,7 @@
   [data-slot="image-preview-surface"] {
     display: none;
     position: fixed;
-    z-index: 49;
+    z-index: calc(var(--layer-dialog) - 1);
     pointer-events: none;
 
     &::before {
@@ -43,14 +43,14 @@
   [data-slot="image-preview-edge"] {
     display: none;
     position: fixed;
-    z-index: 51;
+    z-index: calc(var(--layer-dialog) + 1);
     pointer-events: none;
   }
 
   [data-slot="image-preview-flight"] {
     display: none;
     position: fixed;
-    z-index: 51;
+    z-index: calc(var(--layer-dialog) + 1);
     max-width: none;
     max-height: none;
     transform-origin: 0 0;
@@ -62,7 +62,7 @@
      page styles and the popover it briefly becomes to refuse a double click's fullscreen must not move it. */
   > video {
     position: fixed;
-    z-index: 51;
+    z-index: calc(var(--layer-dialog) + 1);
     right: auto;
     bottom: auto;
     max-width: none;
@@ -102,7 +102,7 @@
   [data-slot="image-preview-content"] {
     position: absolute;
     inset: 0;
-    z-index: 50;
+    z-index: var(--layer-dialog);
     pointer-events: auto;
 
     &:focus-visible {

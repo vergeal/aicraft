@@ -530,7 +530,7 @@
 /* The files a turn changed, under its closing answer. A hairline separates the list from the prose without
    boxing it in; each row is its own target, so the whole row answers a click and shows where it leads. */
 .answer-scope [data-slot="answer-changes"] {
-  margin-top: 18px;
+  margin-top: 16px;
   padding: 12px 8px 0;
   border-top: 0.5px solid var(--v2-border-border-muted);
 }

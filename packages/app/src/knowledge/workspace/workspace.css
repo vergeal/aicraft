@@ -1052,7 +1052,7 @@
 .kbw .kb-scrim {
   position: fixed;
   inset: 0;
-  z-index: 40;
+  z-index: var(--layer-overlay);
   background: var(--v2-overlay-simple-overlay-scrim);
   opacity: 0;
   pointer-events: none;
@@ -1069,7 +1069,7 @@
   top: 0;
   right: 0;
   bottom: 0;
-  z-index: 41;
+  z-index: calc(var(--layer-overlay) + 1);
   display: flex;
   width: clamp(320px, 34vw, 560px);
   flex-direction: column;
@@ -1532,8 +1532,8 @@
   line-height: 18px;
 }
 
-.kbw .kb-note[data-tone="warning"] {
-  color: var(--v2-state-fg-warning);
+.kbw .kb-note[data-tone] {
+  color: var(--tone-text);
 }
 
 .kbw .kb-error {
@@ -1625,7 +1625,7 @@
   position: absolute;
   bottom: 24px;
   left: 50%;
-  z-index: 30;
+  z-index: var(--layer-popover);
   display: flex;
   height: 44px;
   align-items: center;
@@ -1835,7 +1835,7 @@
 
 .kbw .menu {
   position: fixed;
-  z-index: 50;
+  z-index: var(--layer-dialog);
   width: 208px;
   max-height: 360px;
   overflow-y: auto;
@@ -1950,7 +1950,7 @@
 .kbw .drop-overlay {
   position: fixed;
   inset: 0;
-  z-index: 60;
+  z-index: var(--layer-toast);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2002,7 +2002,7 @@
 .kbw .drawer-scrim {
   position: fixed;
   inset: 0;
-  z-index: 50;
+  z-index: var(--layer-dialog);
   background: var(--v2-overlay-simple-overlay-scrim);
 }
 
@@ -2011,7 +2011,7 @@
   top: 0;
   right: 0;
   bottom: 0;
-  z-index: 51;
+  z-index: calc(var(--layer-dialog) + 1);
   display: flex;
   width: clamp(320px, 34vw, 560px);
   flex-direction: column;
@@ -2264,20 +2264,14 @@
   color: var(--v2-icon-icon-faint);
 }
 
-.kbw .agent-note[data-tone="danger"] {
-  background: var(--v2-state-bg-danger);
+.kbw .agent-note[data-tone] {
+  background: var(--tone-surface);
   box-shadow: none;
-  color: var(--v2-state-fg-danger);
+  color: var(--tone-text);
 }
 
-.kbw .agent-note[data-tone="danger"] .ico {
-  color: var(--v2-state-fg-danger);
-}
-
-.kbw .agent-note[data-tone="warning"] {
-  background: var(--v2-state-bg-warning);
-  box-shadow: none;
-  color: var(--v2-state-fg-warning);
+.kbw .agent-note[data-tone] .ico {
+  color: var(--tone-icon);
 }
 
 /* ---------------------------------------------------------------------

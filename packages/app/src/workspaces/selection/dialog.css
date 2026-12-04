@@ -27,7 +27,7 @@
 
 .directory-picker-path {
   position: relative;
-  z-index: 10;
+  z-index: var(--layer-sticky);
   display: flex;
   align-items: center;
   gap: 8px;
@@ -76,7 +76,7 @@
 
 .directory-picker-suggestions {
   position: absolute;
-  z-index: 20;
+  z-index: var(--layer-dropdown);
   top: 36px;
   right: 0;
   left: 0;

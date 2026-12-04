@@ -1,6 +1,6 @@
 /* Above modal dialogs (z-index 50); matches select-v2-content. */
 [data-popper-positioner]:has([data-component="menu-v2-content"]) {
-  z-index: 60;
+  z-index: var(--layer-toast);
 }
 
 [data-component="menu-v2-content"] {
@@ -11,7 +11,7 @@
   align-items: stretch;
   padding: var(--spacing);
   min-width: 160px;
-  z-index: 60;
+  z-index: var(--layer-toast);
   pointer-events: auto;
 
   background: var(--v2-material-surface-strong);
@@ -203,7 +203,7 @@
   box-shadow:
     0 0 0 0.5px var(--v2-border-border-base),
     var(--v2-elevation-floating);
-  z-index: 60;
+  z-index: var(--layer-toast);
 
   [data-component="menu-v2-item"] {
     position: relative;

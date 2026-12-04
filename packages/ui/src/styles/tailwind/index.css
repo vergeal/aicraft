@@ -89,6 +89,9 @@
   --radius-xl: 12px;
   --radius-2xl: 24px;
   --radius-pill: 999px;
+  /* Same capsule, so `rounded-full` in TSX reads the design token instead of
+     Tailwind's built-in infinity. */
+  --radius-full: var(--radius-pill);
 
   --shadow-xs: var(--shadow-xs);
   --shadow-md: var(--shadow-md);

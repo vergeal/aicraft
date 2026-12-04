@@ -2,7 +2,7 @@
   background-color: var(--surface-raised-stronger-non-alpha);
   box-shadow: var(--shadow-xs-border);
   position: relative;
-  z-index: 10;
+  z-index: var(--layer-sticky);
   border-radius: var(--radius-lg);
   overflow: clip;
 }

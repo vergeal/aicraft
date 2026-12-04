@@ -186,7 +186,7 @@
 
       [data-slot="list-header"] {
         display: flex;
-        z-index: 10;
+        z-index: var(--layer-sticky);
         padding: 8px 12px 8px 8px;
         justify-content: space-between;
         align-items: center;

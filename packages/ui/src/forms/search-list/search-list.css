@@ -133,7 +133,7 @@
     gap: 6px;
     height: 28px;
     margin-inline: -6px;
-    padding-inline: 18px;
+    padding-inline: 16px;
     background: var(--search-list-surface);
     color: var(--v2-text-text-muted);
     font-size: 14px;
@@ -197,7 +197,7 @@
   /* On the rows' text spine, under the bottom fade rather than inside it. */
   [data-slot="search-list-footer"] {
     flex-shrink: 0;
-    padding: 4px 18px 12px;
+    padding: 4px 16px 12px;
     color: var(--v2-text-text-muted);
     font-size: 14px;
     font-weight: 400;
@@ -215,7 +215,7 @@
       position: absolute;
       inset-block-start: calc(100% + 4px);
       inset-inline: 0;
-      z-index: 12;
+      z-index: var(--layer-dropdown);
       max-height: min(45vh, 480px);
       overflow: hidden;
       border-radius: var(--radius-md);

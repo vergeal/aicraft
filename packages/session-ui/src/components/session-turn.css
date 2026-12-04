@@ -167,7 +167,7 @@
     padding-bottom: 12px;
     position: sticky;
     top: var(--sticky-accordion-top, 0px);
-    z-index: 20;
+    z-index: var(--layer-dropdown);
     background-color: var(--v2-background-bg-base);
     height: 44px;
   }

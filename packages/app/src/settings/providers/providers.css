@@ -294,12 +294,12 @@
   background: var(--v2-state-fg-success);
 }
 
-.settings-provider-status[data-tone="attention"] {
-  color: var(--v2-state-fg-warning);
+.settings-provider-status[data-tone] {
+  color: var(--tone-text);
 }
 
-.settings-provider-status[data-tone="attention"] .settings-provider-status-dot {
-  background: var(--v2-state-fg-warning);
+.settings-provider-status[data-tone] .settings-provider-status-dot {
+  background: var(--tone-icon);
 }
 
 /* The accounts sit under the row as its own block, so the list reads as part of the provider instead of a second,
@@ -326,7 +326,7 @@
 .settings-provider-row--popular .settings-provider-copy {
   flex-direction: column;
   align-items: stretch;
-  gap: 3px;
+  gap: 2px;
 }
 
 .settings-provider-row--popular .settings-provider-main {
@@ -374,5 +374,5 @@
 /* The popular row stacks its copy like the connected rows, so a tagline never crowds the name line. */
 .settings-providers .settings-provider-row--popular .settings-provider-copy {
   justify-content: flex-start;
-  gap: 3px;
+  gap: 2px;
 }

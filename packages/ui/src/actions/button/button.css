@@ -38,7 +38,7 @@
 
   [data-component="button-v2"][data-size="small"] {
     height: 26px;
-    padding: 0 9px;
+    padding: 0 8px;
     font-size: 11px;
   }
 
@@ -48,7 +48,7 @@
   }
 
   [data-component="button-v2"][data-icon][data-size="small"] {
-    padding-left: 9px;
+    padding-left: 8px;
   }
 
   [data-component="button-v2"][data-icon][data-size="normal"] {

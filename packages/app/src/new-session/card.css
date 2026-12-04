@@ -11,7 +11,7 @@
 [data-slot="new-session-branch-card"] > div > div:first-child {
   height: 30px;
   padding-inline: 10px 8px;
-  gap: 7px;
+  gap: 6px;
 }
 
 [data-slot="new-session-branch-card"] > div > div:first-child input {

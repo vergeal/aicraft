@@ -2,50 +2,45 @@
  * Semantic tones. A container picks one tone; text, icon, surface and border
  * then follow from it. Components never re-encode which red means "error".
  *
- * Tone values come from the role tokens (surface / text-on / border / icon), not
- * from the red-, yellow-, green- or blue- palettes. The palette is the source
- * these roles are mixed from, never something a component reads directly.
+ * `--v2-state-*` is the one place a tone is defined for light and dark; the
+ * `--tone-*` roles below are what a component reads, so a rule can stay
+ * value-agnostic (`[data-tone]`, never `[data-tone="warning"]`) and the tone
+ * set stays defined once. Components that need one tone with no container
+ * around it read `--v2-state-*` directly.
  */
 
 [data-tone="critical"],
 [data-tone="danger"] {
-  --tone-surface: var(--surface-critical-base);
-  --tone-surface-weak: var(--surface-critical-weak);
-  --tone-text: var(--text-on-critical-base);
-  --tone-text-strong: var(--text-on-critical-strong);
-  --tone-border: var(--border-critical-base);
-  --tone-icon: var(--icon-critical-base);
+  --tone-surface: var(--v2-state-bg-danger);
+  --tone-text: var(--v2-state-fg-danger);
+  --tone-border: var(--v2-state-border-danger);
+  --tone-icon: var(--v2-state-fg-danger);
 }
 
 [data-tone="warning"] {
-  --tone-surface: var(--surface-warning-base);
-  --tone-surface-weak: var(--surface-warning-weak);
-  --tone-text: var(--text-on-warning-base);
-  --tone-text-strong: var(--text-on-warning-strong);
-  --tone-border: var(--border-warning-base);
-  --tone-icon: var(--icon-warning-base);
+  --tone-surface: var(--v2-state-bg-warning);
+  --tone-text: var(--v2-state-fg-warning);
+  --tone-border: var(--v2-state-border-warning);
+  --tone-icon: var(--v2-state-fg-warning);
 }
 
 [data-tone="success"] {
-  --tone-surface: var(--surface-success-base);
-  --tone-surface-weak: var(--surface-success-weak);
-  --tone-text: var(--text-on-success-base);
-  --tone-text-strong: var(--text-on-success-strong);
-  --tone-border: var(--border-success-base);
-  --tone-icon: var(--icon-success-base);
+  --tone-surface: var(--v2-state-bg-success);
+  --tone-text: var(--v2-state-fg-success);
+  --tone-border: var(--v2-state-border-success);
+  --tone-icon: var(--v2-state-fg-success);
 }
 
 [data-tone="info"] {
-  --tone-surface: var(--surface-info-base);
-  --tone-surface-weak: var(--surface-info-weak);
-  --tone-text: var(--text-on-info-base);
-  --tone-text-strong: var(--text-on-info-strong);
-  --tone-border: var(--border-info-base);
-  --tone-icon: var(--icon-info-base);
+  --tone-surface: var(--v2-state-bg-info);
+  --tone-text: var(--v2-state-fg-info);
+  --tone-border: var(--v2-state-border-info);
+  --tone-icon: var(--v2-state-fg-info);
 }
 
 /* Named tones only. Value-less or numeric `data-tone` (category colours, status
-   dots) must not inherit a semantic role. */
+   dots) must not inherit a semantic role, and neither may an unknown name such
+   as `neutral`: the roles are simply undefined there. */
 :is([data-tone="critical"], [data-tone="danger"], [data-tone="warning"], [data-tone="success"], [data-tone="info"]) {
   color: var(--tone-text);
 }
@@ -59,6 +54,6 @@
 
 /* Opt in to a filled surface instead of plain text. */
 :is([data-tone="critical"], [data-tone="danger"], [data-tone="warning"], [data-tone="success"], [data-tone="info"])[data-tone-surface] {
-  background: var(--tone-surface-weak);
+  background: var(--tone-surface);
   box-shadow: inset 0 0 0 0.5px var(--tone-border);
 }

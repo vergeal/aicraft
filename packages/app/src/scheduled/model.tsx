@@ -54,10 +54,10 @@ export function promptOf(task: ScheduleInfo) {
 }
 
 /** A failed last run outranks the lifecycle status, so a task that just broke never reads as healthy. */
-export function toneOf(task: ScheduleInfo): "success" | "danger" | "neutral" {
-  if (task.lastOutcome === "failed") return "danger"
+export function toneOf(task: ScheduleInfo) {
+  if (task.lastOutcome === "failed") return "critical"
 
-  return task.status === "active" ? "success" : "neutral"
+  return task.status === "active" ? "success" : undefined
 }
 
 /** The first line of the last output, so a run row stays one line. */

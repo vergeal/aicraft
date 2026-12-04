@@ -1327,7 +1327,7 @@
       position: sticky;
       top: var(--context-group-sticky-top);
       /* Above nested file headers as they scroll out under this row. */
-      z-index: 21;
+      z-index: calc(var(--layer-dropdown) + 1);
       height: calc(28px + var(--tool-content-gap));
       padding-bottom: var(--tool-content-gap);
       background-color: var(--v2-background-bg-base);
@@ -1693,7 +1693,7 @@
   > [data-component="collapsible"] > [data-slot="collapsible-trigger"][data-locked] {
     position: sticky;
     top: var(--sticky-accordion-top, 0px);
-    z-index: 20;
+    z-index: var(--layer-dropdown);
     height: var(--sticky-accordion-offset);
     padding-bottom: var(--tool-content-gap);
     background-color: var(--v2-background-bg-base);

@@ -2,7 +2,7 @@
 
 /* Above modal dialogs (z-index 50); matches legacy select-content. */
 [data-popper-positioner]:has([data-slot="select-v2-content"]) {
-  z-index: 60;
+  z-index: var(--layer-toast);
 }
 
 /* Dropdown surface (Type=menu) — overrides shared menu-v2 defaults for selects only. It wears the same floating
@@ -12,7 +12,7 @@
   min-width: 160px;
   max-width: 23rem;
   overflow: hidden;
-  z-index: 60;
+  z-index: var(--layer-toast);
   pointer-events: auto;
   background: var(--v2-material-surface-strong);
   backdrop-filter: var(--v2-material-blur-thick);
@@ -175,7 +175,7 @@
   width: 20px;
   height: 20px;
   padding: 2px;
-  gap: 3px;
+  gap: 2px;
   border: 0;
   border-radius: var(--radius-xs);
   background: transparent;

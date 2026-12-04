@@ -791,7 +791,7 @@ html [data-settings] > [data-slot="replica-titlebar"] > [data-slot="replica-titl
 
 .settings-about-link {
   min-height: 24px;
-  padding: 3px 0;
+  padding: 2px 0;
   border: 0;
   background: none;
   color: var(--v2-text-text-muted);
@@ -1071,7 +1071,7 @@ html [data-settings] > [data-slot="replica-titlebar"] > [data-slot="replica-titl
 .settings-tab-header {
   position: sticky;
   top: 0;
-  z-index: 10;
+  z-index: var(--layer-sticky);
   /* The header opens the page: 24px above the title and 16px under it, so the title reads as the page heading
      rather than a toolbar label. No hairline here: the fade below the head separates it from the list. */
   padding: var(--settings-space-6) var(--settings-content-inset) var(--settings-space-4);
@@ -1650,7 +1650,7 @@ html[data-os="windows"] [data-settings] .settings-content {
 
   .settings-mobile-nav {
     position: relative;
-    z-index: 11;
+    z-index: calc(var(--layer-sticky) + 1);
     display: flex;
     flex-shrink: 0;
     align-items: center;
@@ -1983,7 +1983,7 @@ html[data-os="windows"] [data-settings] .settings-content {
   min-width: 0;
   flex-direction: column;
   justify-content: center;
-  gap: 3px;
+  gap: 2px;
 }
 
 .settings-provider-main {
@@ -3420,8 +3420,8 @@ html[data-os="windows"] [data-settings] .settings-content {
   color: var(--v2-text-text-muted);
 }
 
-.settings-extension-note[data-tone="danger"] {
-  color: var(--v2-state-fg-danger);
+.settings-extension-note[data-tone] {
+  color: var(--tone-text);
 }
 
 /* The plugin list's loading, error and empty lines: text with an optional control, never an empty card. */

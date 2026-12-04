@@ -285,7 +285,7 @@ function OwnServerPlugins(props: {
             {(id) => <Show when={errorOf(id(), part)}>{(error) => <PluginError error={error()} />}</Show>}
           </Show>
           <Show when={state() === "unsupported"}>
-            <span class="settings-extension-note" data-tone="danger">
+            <span class="settings-extension-note" data-tone="critical">
               {language.t("settings.plugins.unsupported")}
             </span>
           </Show>
@@ -293,13 +293,13 @@ function OwnServerPlugins(props: {
             {(error) => <PluginError error={error()} />}
           </Show>
           <Show when={state() === "reserved"}>
-            <span class="settings-extension-note" data-tone="danger">
+            <span class="settings-extension-note" data-tone="critical">
               {language.t("settings.plugins.reserved")}
             </span>
           </Show>
           <Show when={failure()}>
             {(message) => (
-              <span class="settings-extension-note" data-tone="danger" role="alert">
+              <span class="settings-extension-note" data-tone="critical" role="alert">
                 {message()}
               </span>
             )}

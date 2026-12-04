@@ -58,7 +58,7 @@ button[data-component="font-picker"][data-expanded] svg {
 
 [data-slot="font-picker-panel"] {
   position: fixed;
-  z-index: 60;
+  z-index: var(--layer-toast);
   box-sizing: border-box;
   display: flex;
   flex-direction: column;

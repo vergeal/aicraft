@@ -525,7 +525,7 @@ export const SettingsProviders: Component<{
                   <span class="settings-provider-name truncate">{row.item.name}</span>
                   <span
                     class="settings-provider-status"
-                    data-tone={attention(row.item) ? "attention" : "connected"}
+                    data-tone={attention(row.item) ? "warning" : undefined}
                   >
                     <span class="settings-provider-status-dot" aria-hidden="true" />
                     {statusLabel(row.item)}

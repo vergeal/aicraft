@@ -48,7 +48,7 @@ export function ScheduledScreen() {
         aria-expanded={expanded() === task.id}
         onClick={() => toggle(task)}
       >
-        <span class="module-card-glyph" data-tone={task.lastOutcome === "failed" ? "failed" : task.status}>
+        <span class="module-card-glyph" data-tone={toneOf(task)}>
           <Icon name="refresh" size="small" />
         </span>
         <span class="module-card-title">

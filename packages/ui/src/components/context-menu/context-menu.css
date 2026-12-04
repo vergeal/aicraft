@@ -11,7 +11,7 @@
   background-color: var(--v2-material-surface-strong);
   backdrop-filter: var(--v2-material-blur-thick);
   padding: var(--spacing);
-  z-index: 100;
+  z-index: calc(var(--layer-dialog) + 1);
   transform-origin: var(--kb-menu-content-transform-origin);
 
   &:focus-within,

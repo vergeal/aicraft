@@ -1,7 +1,8 @@
 #!/usr/bin/env bun
-// Fails when a GUI package file this branch adds or edits has any oxlint problem, including warn-level rules (anti-slop):
-// a change that touches a file leaves the whole file clean. Untouched files and other packages are not checked.
-// Usage: bun script/lint-changed.ts [base-ref]   (default: merge base with upstream/dev, origin/dev, or dev)
+// Fails when a GUI package file this branch adds or edits has any oxlint problem, including warn-level rules (anti-slop),
+// or breaks a docs/design-language.md rule: a change that touches a file leaves the whole file clean. Untouched files and
+// other packages are not checked.
+// Usage: bun script/lint-changed.ts [base-ref]   (default: merge base with origin/master, or master)
 import { $ } from "bun"
 
 type Diagnostic = {
@@ -12,6 +13,10 @@ type Diagnostic = {
 }
 
 const base = await resolveBase(process.argv[2] ?? process.env.LINT_BASE)
+// The design guard reads CSS as well as TSX, so it runs even when no TypeScript file changed.
+const design = await $`bun script/check-design-language.ts --changed --base=${base}`.nothrow()
+process.stdout.write(design.stdout.toString())
+const designFailed = design.exitCode !== 0
 // -M100% reports only exact moves as renames, so a moved file is linted only once its content changes.
 const tracked = (await $`git diff --name-only -M100% --diff-filter=ACM ${base}`.text()).split("\n")
 const untracked = (await $`git ls-files --others --exclude-standard`.text()).split("\n")
@@ -35,7 +40,7 @@ const files = [...new Set([...tracked, ...untracked])].filter(
 
 if (files.length === 0) {
   console.log(`lint:changed: no changed TypeScript files since ${base.slice(0, 10)}`)
-  process.exit(0)
+  process.exit(designFailed ? 1 : 0)
 }
 
 // In chunks: a renamed package lists hundreds of files, more than one Windows command line holds.
@@ -57,15 +62,16 @@ const dirty = new Set(report.diagnostics.map((diagnostic) => diagnostic.filename
 console.log(
   `lint:changed: ${report.diagnostics.length} problem(s) in ${dirty.size} of ${files.length} changed files since ${base.slice(0, 10)}`,
 )
-process.exit(report.diagnostics.length > 0 ? 1 : 0)
+process.exit(report.diagnostics.length > 0 || designFailed ? 1 : 0)
 
 async function resolveBase(explicit: string | undefined) {
   if (explicit) return (await $`git rev-parse ${explicit}`.text()).trim()
-  const refs = ["upstream/dev", "origin/dev", "dev"]
+  // This fork develops off master; it has no `dev` lineage to compare with.
+  const refs = ["origin/master", "master"]
   const found = await Promise.all(
     refs.map(async (ref) => (await $`git rev-parse --verify --quiet ${ref}`.nothrow().quiet()).exitCode === 0),
   )
   const ref = refs.find((_, index) => found[index])
-  if (!ref) throw new Error("lint:changed: no v2 ref found; pass a base ref")
+  if (!ref) throw new Error("lint:changed: no base ref found; pass a base ref")
   return (await $`git merge-base HEAD ${ref}`.text()).trim()
 }

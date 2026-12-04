@@ -85,7 +85,10 @@ export function InboxScreen() {
         aria-expanded={expanded() === item.key}
         onClick={() => toggle(item)}
       >
-        <span class="module-card-glyph" data-tone={item.status}>
+        <span
+          class="module-card-glyph"
+          data-tone={item.status === "done" ? "success" : item.status === "failed" ? "critical" : "warning"}
+        >
           <Icon name={inboxItemIcon(item)} size="small" />
         </span>
         <span class="module-card-title">

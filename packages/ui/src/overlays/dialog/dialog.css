@@ -6,7 +6,7 @@
   /* A platform whose top band belongs to the window chrome publishes that band here, so a full-window layer starts
      below it instead of painting over the window's own buttons. Every other platform keeps the viewport origin. */
   inset-block-start: var(--overlay-inset-block-start, 0px);
-  z-index: 50;
+  z-index: var(--layer-dialog);
   background-color: var(--v2-overlay-simple-overlay-scrim);
   /* macOS dims the window behind a sheet and blurs it slightly, so the sheet reads as a separate layer. */
   backdrop-filter: blur(6px);
@@ -21,7 +21,7 @@
   inset: 0;
   /* Same content origin as the dim and the layer: a centered sheet is measured against the content area. */
   inset-block-start: var(--overlay-inset-block-start, 0px);
-  z-index: 50;
+  z-index: var(--layer-dialog);
   display: flex;
   align-items: center;
   justify-content: center;

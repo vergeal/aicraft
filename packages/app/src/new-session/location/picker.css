@@ -23,7 +23,7 @@
 }
 
 .new-session-location .palette-menu-search [data-slot="text-input-v2-value"] {
-  gap: 7px;
+  gap: 6px;
 }
 
 .new-session-location .palette-menu-search [data-slot="text-input-v2-leading-icon"] {
@@ -149,7 +149,7 @@
 .new-session-location-tag {
   max-width: 160px;
   flex-shrink: 0;
-  gap: 3px;
+  gap: 2px;
 }
 
 .new-session-location-tag [data-slot="icon-svg"] {

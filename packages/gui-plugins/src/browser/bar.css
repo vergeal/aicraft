@@ -166,7 +166,7 @@
 
 /* Suggestions from the browsing history, under the address field. */
 [data-component="browser-suggestions"] {
-  z-index: 60;
+  z-index: var(--layer-toast);
   width: calc(var(--kb-popper-anchor-width) + 16px);
   padding: 8px;
   border-radius: var(--radius-lg);
@@ -237,7 +237,7 @@
 
 /* Site information under the site button. */
 [data-component="browser-site"] {
-  z-index: 60;
+  z-index: var(--layer-toast);
   display: flex;
   flex-direction: column;
   gap: 2px;

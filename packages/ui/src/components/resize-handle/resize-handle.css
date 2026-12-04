@@ -5,7 +5,7 @@
    side panel renders its own handle rather than sharing the chat column's. */
 [data-component="resize-handle"] {
   position: absolute;
-  z-index: 10;
+  z-index: var(--layer-sticky);
 
   &::after {
     content: "";

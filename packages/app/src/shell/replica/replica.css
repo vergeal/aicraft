@@ -274,7 +274,7 @@ html[data-replica-window="translucent"][data-color-scheme="dark"] [data-slot="re
    against the content; the bar itself stays draggable so the window can move from anywhere along the top row. */
 [data-slot="replica-titlebar"] {
   position: relative;
-  z-index: 10;
+  z-index: var(--layer-sticky);
   display: flex;
   flex: none;
   align-items: stretch;
@@ -557,7 +557,7 @@ html[data-color-scheme="dark"] [data-slot="replica-sidebar"] {
    half of the resize pill that hangs over the seam and left the navigation handle looking narrower than the
    review panel's. Keep the handle above the panels it separates. */
 [data-slot="replica-sidebar-slot"] > [data-component="resize-handle"] {
-  z-index: 20;
+  z-index: var(--layer-dropdown);
 }
 
 /* Collapsed, the column keeps its element so the width can animate; its contents are clipped and inert. */
@@ -1002,7 +1002,7 @@ html[data-os="macos"] [data-slot="replica-titlebar-side"][data-collapsed] + [dat
 }
 
 [data-component="new-session"] [data-component="composer"] [data-slot="composer-toolbar"] {
-  padding-inline: 13px;
+  padding-inline: 12px;
 }
 
 /* The conversation scroll area owns its own scrollbar; the window never scrolls. */
@@ -1107,7 +1107,7 @@ html[data-os="macos"] [data-slot="replica-titlebar-side"][data-collapsed] + [dat
 [data-replica] [data-component="composer"] [data-component="composer-editor"],
 [data-replica] [data-component="composer"] [data-slot="composer-placeholder"] {
   padding-top: 16px;
-  padding-bottom: 18px;
+  padding-bottom: 16px;
 }
 
 /* A card that carries attachments is no longer one row of draft text: the strip owns the top padding, so the draft
@@ -1132,7 +1132,7 @@ html[data-os="macos"] [data-slot="replica-titlebar-side"][data-collapsed] + [dat
      navigation's and the workspace's. The bar segment above it only reserves its width. */
   margin-block-start: calc(-1 * var(--titlebar-height));
   height: calc(100% + var(--titlebar-height));
-  z-index: 20;
+  z-index: var(--layer-dropdown);
   box-shadow: none;
   /* Electron resolves a window drag region by geometry, and the lifted head sits inside the window bar's drag strip.
      Without this the strip's tabs and their close buttons lose clicks to the drag region at random. */
@@ -1142,7 +1142,7 @@ html[data-os="macos"] [data-slot="replica-titlebar-side"][data-collapsed] + [dat
 /* The panel is a flex item of the pane row and no ancestor between it and the shell opens a stacking context, so this
    lift carries it over the window bar's panel segment: the strip in the panel is the head that shows there. */
 [data-replica] [data-slot="session-side-panel-presence"] {
-  z-index: 20;
+  z-index: var(--layer-dropdown);
 }
 
 /* The panel's handle rides its leading edge instead of the chat column's trailing edge, so the pill can hang over the
@@ -1152,7 +1152,7 @@ html[data-os="macos"] [data-slot="replica-titlebar-side"][data-collapsed] + [dat
   inset-inline-start: 0;
   inset-inline-end: auto;
   transform: translateX(-50%);
-  z-index: 30;
+  z-index: var(--layer-popover);
 }
 
 /* The workspace column clips its content, which would cut off the head the panel lifts into the window bar. Only an

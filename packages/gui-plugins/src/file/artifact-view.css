@@ -235,7 +235,7 @@ img[data-slot="artifact-media"] {
 
 [data-slot="artifact-markdown-page"] {
   min-height: 100%;
-  padding: 64px clamp(24px, 12.5%, 134px);
+  padding: 64px clamp(24px, 12.5%, 132px);
 }
 
 [data-slot="artifact-markdown-content"] {

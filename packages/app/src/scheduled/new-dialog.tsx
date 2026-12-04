@@ -218,7 +218,7 @@ export function NewScheduledTaskDialog(props: {
                       </label>
                       <small
                         class="scheduled-field-hint"
-                        data-tone={isValidCron(recurrence().cron) ? undefined : "danger"}
+                        data-tone={isValidCron(recurrence().cron) ? undefined : "critical"}
                       >
                         {isValidCron(recurrence().cron)
                           ? language.t("scheduled.create.cron.hint")

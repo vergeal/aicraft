@@ -345,7 +345,7 @@ export function JobDrawer() {
 
               <Show when={current().file.processing?.error}>
                 {(reason) => (
-                  <div class="agent-note" data-tone="danger">
+                  <div class="agent-note" data-tone="critical">
                     <Icon name="outline-hexagonal-warning" class="ico" />
                     <span>{reason()}</span>
                   </div>

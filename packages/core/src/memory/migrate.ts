@@ -11,11 +11,12 @@ import { textStored } from "./store.js"
 type Database = Parameters<typeof textStored>[0]
 
 /**
- * Imports the old kv-backed memory entries into the subsystem's tables without deleting the
- * source rows. SQL owns project and global memory since the cutover, but plugin namespaces still
- * live in kv, so this runs every boot to catch up; a half-applied import must therefore be
- * re-runnable, which it is because the `mem_*` ids carry over unchanged: `get(id)` already
- * present means the row was imported before.
+ * Moves the old kv-backed memory entries into the subsystem's tables and deletes the source rows,
+ * so after the first boot kv no longer carries a second copy of any memory. SQL is the only
+ * store: the turn pipeline, the settings page, and `ctx.memory` all read the same table.
+ *
+ * Re-runnable: an entry whose id or text is already stored is skipped, and its kv row is removed
+ * either way. The `mem_*` ids carry over unchanged, which is what makes the check cheap.
  *
  * Legacy entries have no type, and the old kernel injected everything. They all come in as
  * `convention` so nothing loses reachability at switch time; the settings page (and the
@@ -34,6 +35,7 @@ export const migrateKv = (kv: KV.Interface, store: Store, db: Database) =>
       if (entry === undefined) continue
       if (yield* Effect.promise(() => store.get(entry.id))) {
         skipped += 1
+        yield* kv.remove(key)
         continue
       }
       // An id-carrying entry is the same memory even when its id no longer matches: a stored id can be
@@ -46,9 +48,11 @@ export const migrateKv = (kv: KV.Interface, store: Store, db: Database) =>
       const stored = yield* textStored(db, scopeKey(location.scope, location.id), entry.text).pipe(Effect.orDie)
       if (stored) {
         skipped += 1
+        yield* kv.remove(key)
         continue
       }
       yield* Effect.promise(() => store.insert(migratedRecord(entry, location)))
+      yield* kv.remove(key)
       imported += 1
     }
     return { scanned: keys.length, imported, skipped }

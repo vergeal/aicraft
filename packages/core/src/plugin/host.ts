@@ -23,7 +23,8 @@ import { Location } from "../location.js"
 import { LocationServiceMap } from "../location-service-map.js"
 import { Model } from "../model.js"
 import { Mcp } from "../mcp/index.js"
-import { Memory } from "../memory.js"
+import { MemoryService } from "../memory/service.js"
+import { scopeKey, type MemoryRecord, type Subsystem } from "@aicraft/memory"
 import { Session } from "../session.js"
 import { InstructionEntry } from "../session/instruction-entry.js"
 import { PersistentPty } from "../persistent-pty.js"
@@ -84,6 +85,7 @@ export const make = Effect.fn("PluginHost.make")(function* (
   const bus = yield* Bus.Service
   const integration = yield* Integration.Service
   const kv = yield* KV.Service
+  const memoryService = yield* MemoryService.Service
   const mcp = yield* Mcp.Service
   const location = yield* Location.Service
   const reference = yield* Reference.Service
@@ -546,7 +548,7 @@ export const make = Effect.fn("PluginHost.make")(function* (
         }),
     },
     storage: storage(kv, pluginID),
-    memory: memory(kv, pluginID),
+    memory: memory(memoryService.subsystem, pluginID),
     inbox: PluginInbox.make(kv, pluginID, { scope: options?.scope }),
     shell: {
       hook: (name, callback) => hooks.register("shell", name, callback),
@@ -752,42 +754,52 @@ export function storage(kv: KV.Interface, pluginID: string): Plugin.Context["sto
 }
 
 /**
- * A plugin's own memories, kept in the memory namespace under the plugin's id. The prefix is the whole boundary: one
- * plugin can name another's id only in the settings RPC, never through this domain.
+ * A plugin's own memories. They live in the same `memory` table as the user's entries, isolated
+ * by the `plugin:<id>` scope; the turn pipeline never queries that scope, so a plugin memory
+ * stays visible only to its owner. The ownership check on update/forget is what keeps a plugin
+ * from editing or deleting the user's rows.
  */
-export function memory(kv: KV.Interface, pluginID: string): Plugin.Context["memory"] {
-  const prefix = Memory.pluginPrefix(pluginID)
-  const read = () => Memory.readScope(kv, prefix, Memory.MAX_SCAN)
-  const now = () => new Date().toISOString()
-
+export function memory(subsystem: Subsystem, pluginID: string): Plugin.Context["memory"] {
+  const scope = scopeKey("plugin", pluginID)
+  const owned = (id: string) =>
+    Effect.promise(() => subsystem.get(id)).pipe(
+      Effect.map((record) => (record?.scope === "plugin" && record.pluginID === pluginID ? record : undefined)),
+    )
+  const entry = (record: MemoryRecord) => ({
+    id: record.id,
+    text: record.text,
+    tags: record.tags,
+    createdAt: record.createdAt,
+    updatedAt: record.updatedAt,
+  })
   return {
-    list: () => read().pipe(Effect.map((entries) => Memory.sortRecent(entries))),
+    list: () => Effect.promise(() => subsystem.list(scope)).pipe(Effect.map((page) => page.records.map(entry))),
     search: (query, options) =>
-      read().pipe(
-        Effect.map((entries) =>
-          entries.filter((entry) => Memory.matches(entry, query)).slice(0, options?.limit ?? 20),
-        ),
+      Effect.promise(() => subsystem.search({ query, scopes: [scope], limit: options?.limit ?? 20 })).pipe(
+        Effect.map((result) => result.records.map(entry)),
       ),
     save: (input) =>
       input.text.trim().length === 0
         ? Effect.succeed(undefined)
-        : Memory.savePlugin(kv, pluginID, { text: input.text, tags: input.tags, now: now() }).pipe(
-            Effect.map((result) => result.entry),
-          ),
+        : Effect.promise(() =>
+            subsystem.save({ scope: "plugin", pluginID, type: "convention", text: input.text, tags: input.tags }),
+          ).pipe(Effect.map((result) => entry(result.record))),
     update: (input) =>
-      Memory.findPluginEntry(kv, pluginID, input.id).pipe(
-        Effect.flatMap((located) =>
-          located === undefined
+      owned(input.id).pipe(
+        Effect.flatMap((record) =>
+          record === undefined
             ? Effect.succeed(undefined)
-            : Memory.updatePlugin(kv, pluginID, {
-                id: input.id,
-                text: input.text ?? located.entry.text,
-                tags: input.tags ?? located.entry.tags,
-                now: now(),
-              }),
+            : Effect.promise(() => subsystem.update(input.id, { text: input.text, tags: input.tags })).pipe(
+                Effect.map((next) => (next === undefined ? undefined : entry(next))),
+              ),
         ),
       ),
-    forget: (id) => Memory.removePlugin(kv, pluginID, id).pipe(Effect.as(true)),
+    forget: (id) =>
+      owned(id).pipe(
+        Effect.flatMap((record) =>
+          record === undefined ? Effect.succeed(false) : Effect.promise(() => subsystem.remove(id)),
+        ),
+      ),
   }
 }
 

@@ -72,7 +72,8 @@ export function ExploreMarket(props: {
   sectionKey: string
   tabsLabel: string
   tabs: readonly MarketTab[]
-  title: string
+  /** The page's own name; the shelf name lives on the tabs, so the two never repeat. */
+  pageTitle: string
   description: string
   query: string
   searchPlaceholder: string
@@ -92,21 +93,9 @@ export function ExploreMarket(props: {
 }) {
   return (
     <div class="explore-market">
-      <SegmentedControl
-        size="compact"
-        class="explore-market-tabs"
-        value={props.tabs.find((tab) => tab.selected)?.id ?? null}
-        onChange={(value) => value && props.tabs.find((tab) => tab.id === value)?.onSelect()}
-        aria-label={props.tabsLabel}
-      >
-        <For each={props.tabs}>
-          {(tab) => <SegmentedControlItem value={tab.id}>{tab.label}</SegmentedControlItem>}
-        </For>
-      </SegmentedControl>
-
       <header class="explore-market-head">
         <div>
-          <h1>{props.title}</h1>
+          <h1>{props.pageTitle}</h1>
           <p class="explore-market-sub">{props.description}</p>
         </div>
 
@@ -150,6 +139,17 @@ export function ExploreMarket(props: {
           </Show>
         </div>
       </header>
+
+      <SegmentedControl
+        class="explore-market-tabs"
+        value={props.tabs.find((tab) => tab.selected)?.id ?? null}
+        onChange={(value) => value && props.tabs.find((tab) => tab.id === value)?.onSelect()}
+        aria-label={props.tabsLabel}
+      >
+        <For each={props.tabs}>
+          {(tab) => <SegmentedControlItem value={tab.id}>{tab.label}</SegmentedControlItem>}
+        </For>
+      </SegmentedControl>
 
       {props.alert}
 

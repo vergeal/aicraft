@@ -79,6 +79,8 @@ export interface Subsystem {
   readonly update: (id: string, patch: UpdatePatch) => Promise<MemoryRecord | undefined>
   readonly supersede: (id: string, byID: string) => Promise<boolean>
   readonly remove: (id: string) => Promise<boolean>
+  /** The active row for an id, never a superseded version. Ownership checks read this first. */
+  readonly get: (id: string) => Promise<MemoryRecord | undefined>
   readonly search: (input: SearchOptions) => Promise<SearchResult>
   readonly list: (scope: string, limit?: number) => Promise<ScopeListing>
   readonly browse: (filter: Omit<BrowseFilter, "limit" | "offset"> & { limit?: number; offset?: number }) => Promise<ScopeListing>
@@ -257,6 +259,7 @@ export function createSubsystem(options: SubsystemOptions): Subsystem {
     update,
     supersede,
     remove,
+    get: (id) => store.get(id),
     search,
     list: (scope, limit) => store.listRecent(scope, limit ?? settings.maxEntries),
     browse,
@@ -424,6 +427,10 @@ function newID(): string {
  *  project's rows — cross-project duplication is a corpus leak, cross-project privacy is a
  *  product boundary, and only the global key is shared ground. */
 function dedupScopeKeys(input: SaveInput, scope: string): string[] {
+  // A plugin's memories are its own private corpus: they never dedup against the user's scopes,
+  // or a plugin save could be silently merged into a user entry (and the user's entry made
+  // visible to the plugin through the duplicate result).
+  if (input.scope === "plugin") return [scope]
   if (input.scope === "global")
     return input.projectID === undefined ? ["global"] : ["global", scopeKey("project", input.projectID)]
   return [scope, "global"]

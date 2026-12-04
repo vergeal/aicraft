@@ -1,6 +1,6 @@
 export * as MemoryPlugin from "./memory.js"
 
-import { PROTOCOL_SHORT, type MemoryRecord } from "@aicraft/memory"
+import { PROTOCOL_SHORT, scopeKey, type MemoryRecord } from "@aicraft/memory"
 import { define } from "@aicraft/aix/effect/plugin"
 import { Memory as MemorySchema } from "@aicraft/schema/memory"
 import { Session } from "@aicraft/schema/session"
@@ -142,12 +142,27 @@ export const Plugin = define({
             return { entry: record === undefined ? null : info(record) }
           }),
         remove: (input) => Effect.promise(() => memory.remove(input.id)).pipe(Effect.map((removed) => ({ removed }))),
-        plugins: () => Memory.readPlugins(kv, 200).pipe(Effect.map((groups) => ({ groups }))),
+        plugins: () =>
+          Effect.gen(function* () {
+            const installed = yield* ctx.plugin.list()
+            const groups = yield* Effect.promise(async () => {
+              const out: Array<{ plugin: string; entries: ReturnType<typeof info>[] }> = []
+              for (const item of installed) {
+                const page = await memory.list(scopeKey("plugin", item.id), 200)
+                if (page.records.length === 0) continue
+                out.push({ plugin: item.id, entries: page.records.map(info) })
+              }
+              return out
+            })
+            return { groups }
+          }),
         removePlugin: (input) =>
-          Memory.removePlugin(kv, input.plugin, input.id).pipe(
-            Effect.flatMap(() => Effect.promise(() => memory.remove(input.id))),
-            Effect.as({ removed: true }),
-          ),
+          Effect.promise(async () => {
+            const record = await memory.get(input.id)
+            if (record === undefined || record.scope !== "plugin" || record.pluginID !== input.plugin)
+              return { removed: false }
+            return { removed: await memory.remove(input.id) }
+          }),
       })
       .pipe(Effect.orDie)
 

@@ -569,7 +569,7 @@ function ExplorePage() {
           selected: section() === shelf,
           onSelect: () => openSection(shelf),
         }))}
-        title={language.t(section() === "plugins" ? "explore.plugins.title" : "explore.skills.title")}
+        pageTitle={language.t("explore.title")}
         description={language.t(section() === "plugins" ? "explore.plugins.description" : "explore.skills.description")}
         query={filter.query}
         searchPlaceholder={language.t(

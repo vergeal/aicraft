@@ -264,6 +264,8 @@ box-shadow: inset 0 0 0 0.5px var(--v2-border-border-muted);
 2. 宽度由内容决定（组件默认 `width: auto`）；需要铺满时加 `segmented-control-v2--full-width`，不要写死像素。
 3. 段内允许放图标与计数（如 `已选 12`），但段本身不接受局部圆角、高度、字号覆盖。缺一个尺寸就加 `size` 档，不要在调用点写 CSS。
 4. 页面级的分页签（带栏高、底边线、内容区）仍用 `Tabs`；`SegmentedControl` 只做轻量分类，不承载页面容器。
+5. 页面级分类放在标题之下、内容之上，左对齐，宽度只包住标签（`align-self: flex-start`）。放在标题之上、或被 flex 列拉成整行长条，都会让它读成分栏而不是切换。
+6. 分类名只出现一次：标题写页面名、分类写在按钮上。标题和按钮都写「插件」，用户会以为有两个入口。
 
 
 **卡片**：实色背景 + `--radius-lg` + `--v2-elevation-raised` 或内描边。不加模糊。

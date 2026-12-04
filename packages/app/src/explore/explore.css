@@ -815,8 +815,11 @@
 /* The shelf switch sits above the title as two quiet labels, the way the reference splits its two pages. */
 /* The tab row keeps the page's own rhythm; the control itself owns every pixel of
    its track, segments and motion. */
+/* A shelf switcher is as wide as its two labels: the column's stretch would
+   otherwise turn it into two 450px bars. */
 .explore-market-tabs {
-  margin: 0 0 16px;
+  align-self: flex-start;
+  margin: 16px 0 20px;
 }
 
 .explore-market-head {

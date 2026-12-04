@@ -491,12 +491,3 @@
   color: var(--v2-icon-icon-muted);
 }
 
-.settings-provider-delete-dialog [data-slot="dialog-footer"] > [role="alert"] {
-  flex: 1;
-  min-width: 0;
-  margin: 0;
-  color: var(--v2-state-fg-danger);
-  font-size: 12px;
-  font-weight: 400;
-  line-height: 18px;
-}

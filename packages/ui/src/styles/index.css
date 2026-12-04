@@ -36,5 +36,11 @@
 @import "../components/text-strikethrough.css" layer(components);
 @import "../components/typewriter.css" layer(components);
 
+/* Cross-component rules: semantic tones, error feedback, confirmation dialogs.
+   These live in one folder so a component never restyles them locally. */
+@import "./patterns/semantic-tone.css" layer(components);
+@import "./patterns/feedback.css" layer(components);
+@import "./patterns/confirm-dialog.css" layer(components);
+
 @import "./utilities.css" layer(utilities);
 @import "./animations.css" layer(utilities);

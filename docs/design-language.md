@@ -243,12 +243,98 @@ box-shadow: inset 0 0 0 0.5px var(--v2-border-border-muted);
 - [ ] 颜色取自语义 token，没有 `rgba()` / `#hex`。
 - [ ] 阴影取自四档 token。
 - [ ] 动效时长属于第 9 节。
+- [ ] 语义色只走 `critical` / `warning` / `success` / `info` 四组，没有直用红黄绿蓝调色板。
+- [ ] 错误只呈现一次，且落在字段、区域、toast、对话框四层里正确的一层。
+- [ ] 确认框只用于不可撤销的破坏性操作，取消在左、危险键在右。
 - [ ] 在 Electron 客户端 `bun run dev:desktop` 里实际看过浅色与深色。
 
-## 14. 已知未完成
+## 14. 语义色
+
+四组语义，只有这四组：`critical`（红）、`warning`（黄）、`success`（绿）、`info`（蓝）。每组各带 `surface-*`、`text-on-*`、`border-*`、`icon-*` 四个角色，每角色三档 `base` / `weak` / `strong`。
+
+含义固定，不许借用：
+
+| 组 | 只表示 | 不表示 |
+| --- | --- | --- |
+| `critical` | 错误、失败、破坏、不可逆 | "重要"、强调、品牌 |
+| `warning` | 可能出问题、需要留意、降级运行 | 破坏性操作（那是 `critical`） |
+| `success` | 已完成、成功 | "正常运行"、在线（那是中性状态点） |
+| `info` | 中性告知、提示、引导 | 成功（那是 `success`） |
+
+取用规则：
+
+1. 组件里禁止直接写 `--v2-red-*`、`--v2-yellow-*`、`--v2-green-*`、`--v2-blue-*`，一律走语义 token。已登记的例外只有装饰用途：知识库分类色、引用高亮、光球、状态渐变。
+2. 文字压在语义底上，必须用 `--text-on-*-*`，不要自己算对比度。
+3. 描边用 `--border-*-base`，悬停 `--border-*-hover`，选中 `--border-*-selected`。
+4. 图标用 `--icon-*-base`。
+5. 链接、选中态、强调用 `--*-accent`，不要拿 `blue-*` 调色板顶替。
+6. 一个元素上不同时出现两种语义色。
+
+## 15. 反馈与错误
+
+按"错误归属哪一层"选形态，从上往下够用就停：
+
+| 层级 | 形态 | 场景 | 要求 |
+| --- | --- | --- | --- |
+| 字段 | 输入框 `data-invalid` + 下方 11px 红字 | 单个字段校验失败 | 错误紧贴字段，不弹 toast |
+| 区域 | 行内错误块（图标 + 一句说明 + 可选重试） | 某个面板、卡片、列表加载或保存失败 | `role="alert"`；可重试的必须给重试按钮 |
+| 操作 | toast | 用户主动发起、结果不在当前视野的操作失败 | 不抢焦点、不自动关闭前打断输入 |
+| 阻断 | 对话框 | 必须用户决策才能继续 | 失败时停留在对话框内并显示错误 |
+
+规则：
+
+- 能放进字段的错误，不要升级成 toast。
+- 同一个错误只呈现一次。不要 toast、行内、日志三连。
+- 错误文案说清"发生了什么 + 下一步怎么办"，不甩堆栈和内部 ID；技术细节放进可展开区域或日志。
+- 成功默认静默。只有结果离开当前视野（导出文件、复制、后台任务完成）才给 toast。
+- 不许空 `catch`；异步失败必须落到上面某一层。
+- 加载态按根 `AGENTS.md`：AI 在跑用点阵 `Spinner`，其它一律 `Loader`。
+
+## 16. 确认对话
+
+只有**同时满足**两条才弹确认框：
+
+1. 操作不可撤销（删除、覆盖、清空、断开、退出登录）。
+2. 且会造成数据或状态的破坏。
+
+只是"重要"或"少见"的操作不弹确认，改成可撤销（提供撤销入口）。
+
+规则：
+
+- 顺序：取消在左 `neutral`，确认在右。
+- 破坏性确认按钮用 `danger`；非破坏性的二次确认用 `contrast`。
+- 取消按钮 `autofocus`；危险按钮不自动聚焦。
+- 标题写成"动词 + 对象"，例如"删除 Provider？"，不写"确定吗？"。
+- 正文列出具体后果；涉及数量用 `language.plural`。
+- 确认按钮文字就是动词（"删除"），不写"确定"。
+- 提交成功后才关闭；失败时留在对话框内、在 footer 显示错误并恢复按钮。
+- 不使用输入框要求用户输入名称来确认（这是把确认成本转嫁给用户），除非平台有硬性要求。
+
+## 17. CSS 落位规则
+
+规范类的 CSS 只有一个家：`packages/ui/src/styles/patterns/`。它由 `styles/index.css` 在 `layer(components)` 末尾统一引入。
+
+| 文件 | 管什么 |
+| --- | --- |
+| `patterns/semantic-tone.css` | `[data-tone]` 四组语义的 text/icon/surface/border 映射 |
+| `patterns/feedback.css` | 字段错误、区域错误块、对话框内联错误 |
+| `patterns/confirm-dialog.css` | 确认对话框 footer 的行结构与危险键约束 |
+
+规则：
+
+1. 组件 CSS 只写自己的布局、尺寸、间距。语义色、错误样式、确认框结构一律引用 patterns 里的规则，不在组件里重写。
+2. `packages/app` 与 `packages/gui-plugins` 不允许为单个对话框再写一份 footer alert 或错误块样式。需要一个新变体时，先扩展 patterns，再在调用处加属性（如 `data-tone-surface`）。
+3. 新组件用 `data-tone="critical|warning|success|info"` 标语义；`danger` 是 `critical` 的别名，留给历史调用。
+4. 数值型 `data-tone`（`0..7` 分类色、`busy`/`flag` 状态点）不是语义 tone，patterns 的规则用 `:is()` 限定具名值，不会误伤它们。
+5. 通用规则加了新选择器后，必须在 Electron 里确认没有选中无关元素。
+
+**`--v2-state-*` 是遗留别名。** 它和 `--surface-*` / `--text-on-*` / `--border-*` / `--icon-*` 是两套并行 token，目前仍被 43 处引用。新代码只用后者；两者不要混用在同一个组件里。
+
+## 18. 已知未完成
 
 1. 组件内 165 处字面颜色（`replica.css` 51、`markdown.css` 22、`ssh.css` 12 为主）待逐处替换，需同时验证深色。
 2. `--v2-text-text-*` 这类双前缀命名尚未重命名，属于历史遗留，不影响本规范执行。
 3. 间距仍有大量非 4 倍数的微调值（`5px`、`7px`、`9px`），未逐处统一。
+4. 9 条组件内 `[data-tone="warning|danger"]` 规则仍各自定义语义色（`workspace.css` 3、`scheduled.css` 2、`settings.css` 1、`wsl/dialog.css` 1 等），待迁到 `patterns/semantic-tone.css` 并加 `data-tone-surface`。
 
 已完成的收敛（本次）：全部 CSS 圆角与字号改为引用 token 或收敛到阶梯；浮层统一 `surface-strong` + `blur-thick` + `radius-popover`；`replica` / `settings` / `spotlight` / 命令面板 / 附件缩略图等私有圆角变量全部指向全局档位；动效时长收敛到 85/120/150/200/240/480ms；TSX 内的 `text-[…px]`、`leading-[…px]`、`rounded-full` 已按本规范校正。

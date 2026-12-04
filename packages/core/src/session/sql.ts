@@ -203,6 +203,24 @@ export const InstructionBlobTable = sqliteTable("instruction_blob", {
   value: text({ mode: "json" }).$type<Schema.Json>(),
 })
 
+/**
+ * Which MCP servers' instruction text this Session has loaded. A server's instructions stay out of the
+ * request until the model asks for them; this row is the durable fact that makes the next Step render them
+ * once and every later Step compare against that same text instead of restating it.
+ */
+export const McpInstructionTable = sqliteTable(
+  "mcp_instruction",
+  {
+    session_id: text()
+      .$type<SessionSchema.ID>()
+      .notNull()
+      .references(() => SessionTable.id, { onDelete: "cascade" }),
+    server: text().notNull(),
+    ...Timestamps,
+  },
+  (table) => [primaryKey({ columns: [table.session_id, table.server] })],
+)
+
 export const InstructionStateTable = sqliteTable("instruction_state", {
   session_id: text()
     .$type<SessionSchema.ID>()

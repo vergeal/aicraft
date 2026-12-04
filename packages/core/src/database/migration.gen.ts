@@ -79,6 +79,7 @@ import m76 from "./migration/20261128194412_spicy_the_enforcers.js"
 import m77 from "./migration/20261130120000_short_memory_ids.js"
 import m78 from "./migration/20261203121038_knowledge-chunk-embedding.js"
 import m79 from "./migration/20261204170150_notice-seq.js"
+import m80 from "./migration/20261204205918_mcp-instruction.js"
 
 export const migrations = [
   m00,
@@ -161,4 +162,5 @@ export const migrations = [
   m77,
   m78,
   m79,
+  m80,
 ] satisfies DatabaseMigration.Migration[]

@@ -1,11 +1,15 @@
 import { describe, expect } from "bun:test"
+import { sql } from "drizzle-orm"
 import { Effect, Layer } from "effect"
 import { AppNodeBuilder } from "@aicraft/core/effect/app-node-builder"
+import { LayerNode } from "@aicraft/util/effect/layer-node"
+import { Database } from "@aicraft/core/database/database"
 import { Mcp } from "@aicraft/core/mcp/index"
 import { McpInstructions } from "@aicraft/core/mcp/instructions"
+import { SessionSchema } from "@aicraft/core/session/schema"
 import { McpTool } from "@aicraft/core/tool/mcp"
 import { it } from "./lib/effect"
-import { readInitial, readUpdate, state } from "./lib/instructions"
+import { readInitial, readUpdate } from "./lib/instructions"
 
 const instructions = (server: string, text: string) =>
   ({ server: Mcp.ServerName.make(server), instructions: text }) satisfies Mcp.ServerInstructions
@@ -14,8 +18,11 @@ const schema = { type: "object" as const }
 const tool = (server: string, name = "search") =>
   ({ server: Mcp.ServerName.make(server), name, inputSchema: schema }) satisfies Mcp.Tool
 
+// Each case uses its own Session: the loaded-server rows are keyed by Session, and one Database backs them all.
+const fresh = () => SessionSchema.ID.make(`ses_mcp_${crypto.randomUUID()}`)
+
 const layer = (catalog: () => Mcp.ServerInstructions[], tools: () => Mcp.Tool[]) =>
-  AppNodeBuilder.build(McpInstructions.node, [
+  AppNodeBuilder.build(LayerNode.group([McpInstructions.node, Database.node]), [
     Mcp.node.replace(
       Layer.mock(Mcp.Service, {
         instructions: () => Effect.succeed(catalog()),
@@ -24,32 +31,28 @@ const layer = (catalog: () => Mcp.ServerInstructions[], tools: () => Mcp.Tool[])
     ),
   ])
 
+const guidance = (lines: ReadonlyArray<string>) => ["# MCP servers", "", lines.join("\n")].join("\n")
+
+const intro =
+  "These servers are reachable in this Session. Their instructions are loaded on demand: call `aicraft.mcp_instructions` with a server name to read one. A loaded server drops off this list, and a later change to its instructions arrives as a notice."
+
 describe("McpInstructions", () => {
-  it.effect("renders instructions for servers with at least one permitted tool", () =>
+  it.effect("lists servers without loading their instructions", () =>
     Effect.gen(function* () {
+      const sessionID = fresh()
+      yield* (yield* Database.Service).db.run(sql`PRAGMA foreign_keys = OFF`)
       const service = yield* McpInstructions.Service
       const generation = yield* service
-        .load([
-          { action: McpTool.name("alpha", "restricted"), resource: "*", effect: "deny" },
-          { action: McpTool.name("hidden", "search"), resource: "*", effect: "deny" },
-        ])
+        .load(
+          [
+            { action: McpTool.name("alpha", "restricted"), resource: "*", effect: "deny" },
+            { action: McpTool.name("hidden", "search"), resource: "*", effect: "deny" },
+          ],
+          sessionID,
+        )
         .pipe(Effect.flatMap(readInitial))
 
-      expect(generation.text).toBe(
-        [
-          "<mcp_instructions>",
-          '  <server name="alpha">',
-          '    Use tools from this server through `execute` under `tools["alpha"]`.',
-          "    Alpha line one",
-          "    Alpha line two",
-          "  </server>",
-          '  <server name="beta">',
-          '    Use tools from this server through `execute` under `tools["beta"]`.',
-          "    Beta instructions",
-          "  </server>",
-          "</mcp_instructions>",
-        ].join("\n"),
-      )
+      expect(generation.text).toBe(guidance([intro, "", "- alpha: 1 tool in `alpha`", "- beta: 1 tool in `beta`"]))
     }).pipe(
       Effect.provide(
         layer(
@@ -65,22 +68,84 @@ describe("McpInstructions", () => {
     ),
   )
 
-  it.effect("lists Code Mode servers as direct tools when the agent cannot use execute", () =>
+  it.effect("moves a server off the list and renders its text once it is loaded", () =>
     Effect.gen(function* () {
+      const sessionID = fresh()
+      yield* (yield* Database.Service).db.run(sql`PRAGMA foreign_keys = OFF`)
       const service = yield* McpInstructions.Service
-      const generation = yield* service
-        .load([{ action: "execute", resource: "*", effect: "deny" }])
-        .pipe(Effect.flatMap(readInitial))
+      const loaded = yield* service.server({ sessionID, name: "alpha" })
+      expect(loaded).toEqual({
+        server: "alpha",
+        instructions: "Alpha instructions",
+        loaded: true,
+      })
 
+      const generation = yield* service.load([], sessionID).pipe(Effect.flatMap(readInitial))
       expect(generation.text).toBe(
         [
-          "<mcp_instructions>",
-          '  <server name="alpha">',
-          "    Alpha instructions",
-          "  </server>",
+          guidance([intro, "", "- beta: 1 tool in `beta`"]),
+          '<mcp_instructions server="alpha">\nAlpha instructions\n</mcp_instructions>',
+        ].join("\n\n"),
+      )
+
+      // A second request for the same server returns no text and records nothing new.
+      expect(yield* service.server({ sessionID, name: "alpha" })).toEqual({
+        server: "alpha",
+        instructions: "Alpha instructions",
+        loaded: false,
+      })
+      const unchanged = yield* service.load([], sessionID).pipe(Effect.flatMap((list) => readUpdate(list, generation)))
+      expect(unchanged.text).toBe("")
+    }).pipe(
+      Effect.provide(
+        layer(
+          () => [instructions("alpha", "Alpha instructions"), instructions("beta", "Beta instructions")],
+          () => [tool("alpha"), tool("beta")],
+        ),
+      ),
+    ),
+  )
+
+  it.effect("announces a changed server whose instructions were loaded", () => {
+    let catalog = [instructions("alpha", "Alpha instructions")]
+    return Effect.gen(function* () {
+      const sessionID = fresh()
+      yield* (yield* Database.Service).db.run(sql`PRAGMA foreign_keys = OFF`)
+      const service = yield* McpInstructions.Service
+      yield* service.server({ sessionID, name: "alpha" })
+      const initial = yield* service.load([], sessionID).pipe(Effect.flatMap(readInitial))
+
+      catalog = [instructions("alpha", "Updated alpha")]
+      const changed = yield* readUpdate(yield* service.load([], sessionID), initial)
+      expect(changed.text).toBe(
+        [
+          '<mcp_instructions server="alpha" changed="true">',
+          "The instructions below supersede the previous text for this server.",
+          "",
+          "Updated alpha",
           "</mcp_instructions>",
         ].join("\n"),
       )
+    }).pipe(
+      Effect.provide(
+        layer(
+          () => catalog,
+          () => [tool("alpha")],
+        ),
+      ),
+    )
+  })
+
+  it.effect("lists Code Mode servers as direct tools when the agent cannot use execute", () =>
+    Effect.gen(function* () {
+      const sessionID = fresh()
+      yield* (yield* Database.Service).db.run(sql`PRAGMA foreign_keys = OFF`)
+      const service = yield* McpInstructions.Service
+      const generation = yield* service
+        .load([{ action: "execute", resource: "*", effect: "deny" }], sessionID)
+        .pipe(Effect.flatMap(readInitial))
+
+      expect(generation.text).toBe(guidance([intro, "", "- alpha: 1 tool in `alpha` (direct tools)"]))
     }).pipe(
       Effect.provide(
         layer(
@@ -91,124 +156,33 @@ describe("McpInstructions", () => {
     ),
   )
 
-  it.effect("keeps MCP instructions when Code Mode is disabled and execute is denied", () =>
+  it.effect("keeps guidance off the request when no server has a permitted tool", () =>
     Effect.gen(function* () {
+      const sessionID = fresh()
+      yield* (yield* Database.Service).db.run(sql`PRAGMA foreign_keys = OFF`)
       const service = yield* McpInstructions.Service
       const generation = yield* service
-        .load([{ action: "execute", resource: "*", effect: "deny" }])
+        .load([{ action: McpTool.name("hidden", "search"), resource: "*", effect: "deny" }], sessionID)
         .pipe(Effect.flatMap(readInitial))
 
-      expect(generation.text).toBe(
-        [
-          "<mcp_instructions>",
-          '  <server name="alpha">',
-          "    Alpha instructions",
-          "  </server>",
-          "</mcp_instructions>",
-        ].join("\n"),
-      )
+      expect(generation.text).toBe("")
     }).pipe(
       Effect.provide(
         layer(
-          () => [instructions("alpha", "Alpha instructions")],
-          () => [
-            {
-              server: Mcp.ServerName.make("alpha"),
-              name: "search",
-              inputSchema: schema,
-              codemode: false,
-            } satisfies Mcp.Tool,
-          ],
+          () => [instructions("hidden", "Denied tool")],
+          () => [tool("hidden")],
         ),
       ),
     ),
   )
 
-  it.effect("replaces a server entry when Code Mode is disabled for it", () => {
-    let tools: Mcp.Tool[] = [tool("alpha")]
-    return Effect.gen(function* () {
-      const service = yield* McpInstructions.Service
-      const initialized = yield* service.load([]).pipe(Effect.flatMap(readInitial))
-
-      tools = [{ ...tool("alpha"), codemode: false }]
-      const changed = yield* readUpdate(yield* service.load([]), initialized)
-      expect(changed.text).toBe(
-        [
-          "The following MCP server instructions have changed. Each entry replaces the previously listed server with the same name:",
-          '  <server name="alpha">',
-          "    Alpha instructions",
-          "  </server>",
-        ].join("\n"),
-      )
-    }).pipe(
-      Effect.provide(
-        layer(
-          () => [instructions("alpha", "Alpha instructions")],
-          () => tools,
-        ),
-      ),
-    )
-  })
-
-  it.effect("renders additions, changes, and removal", () => {
-    let catalog = [instructions("alpha", "Alpha instructions")]
-    const tools = [tool("alpha"), tool("beta")]
-    return Effect.gen(function* () {
-      const service = yield* McpInstructions.Service
-      const initialized = yield* service.load([]).pipe(Effect.flatMap(readInitial))
-
-      catalog = [instructions("alpha", "Alpha instructions"), instructions("beta", "Beta instructions")]
-      const added = yield* readUpdate(yield* service.load([]), initialized)
-      expect(added.text).toBe(
-        [
-          "New MCP server instructions are available in addition to those previously listed:",
-          '  <server name="beta">',
-          '    Use tools from this server through `execute` under `tools["beta"]`.',
-          "    Beta instructions",
-          "  </server>",
-        ].join("\n"),
-      )
-
-      catalog = [instructions("alpha", "Updated alpha"), instructions("beta", "Beta instructions")]
-      const changed = yield* readUpdate(yield* service.load([]), added)
-      expect(changed.text).toBe(
-        [
-          "The following MCP server instructions have changed. Each entry replaces the previously listed server with the same name:",
-          '  <server name="alpha">',
-          '    Use tools from this server through `execute` under `tools["alpha"]`.',
-          "    Updated alpha",
-          "  </server>",
-        ].join("\n"),
-      )
-
-      catalog = [instructions("beta", "Beta instructions")]
-      const removed = yield* readUpdate(yield* service.load([]), changed)
-      expect(removed.text).toBe("Instructions for the following MCP servers are no longer available: alpha.")
-
-      catalog = []
-      expect((yield* readUpdate(yield* service.load([]), removed)).text).toBe(
-        "MCP server instructions are no longer available.",
-      )
-    }).pipe(
-      Effect.provide(
-        layer(
-          () => catalog,
-          () => tools,
-        ),
-      ),
-    )
-  })
-})
-
-  it.effect("keeps MCP instructions on the frozen baseline instead of restating them every turn", () =>
+  it.effect("keeps the catalogue stable instead of restating it every turn", () =>
     Effect.gen(function* () {
+      const sessionID = fresh()
+      yield* (yield* Database.Service).db.run(sql`PRAGMA foreign_keys = OFF`)
       const service = yield* McpInstructions.Service
-      const initial = yield* service.load([]).pipe(Effect.flatMap(readInitial))
-      const previous = state({ "core/mcp-guidance": initial.values["core/mcp-guidance"] })
-      // The same catalog read again: a server that bumped its own version banner changes the text, but
-      // the source must not declare a turn layer, or every request would restate the whole block as an
-      // L4 change. An unchanged read settles to no update at all.
-      const unchanged = yield* service.load([]).pipe(Effect.flatMap((list) => readUpdate(list, previous)))
+      const initial = yield* service.load([], sessionID).pipe(Effect.flatMap(readInitial))
+      const unchanged = yield* service.load([], sessionID).pipe(Effect.flatMap((list) => readUpdate(list, initial)))
 
       expect(unchanged.text).toBe("")
     }).pipe(
@@ -220,3 +194,4 @@ describe("McpInstructions", () => {
       ),
     ),
   )
+})

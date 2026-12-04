@@ -1,8 +1,8 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "35a0319c-80e3-4ada-ba69-a1d3c8252bf1",
-  "prevIds": ["3cdc4c41-231d-4946-a98c-8eba004d2dc7"],
+  "id": "1b5b2523-8fd7-40f0-bebd-27ee476531fa",
+  "prevIds": ["35a0319c-80e3-4ada-ba69-a1d3c8252bf1"],
   "ddl": [
     {
       "name": "account_state",
@@ -118,6 +118,10 @@
     },
     {
       "name": "instruction_state",
+      "entityType": "tables"
+    },
+    {
+      "name": "mcp_instruction",
       "entityType": "tables"
     },
     {
@@ -2300,6 +2304,46 @@
     },
     {
       "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "session_id",
+      "entityType": "columns",
+      "table": "mcp_instruction"
+    },
+    {
+      "type": "text",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "server",
+      "entityType": "columns",
+      "table": "mcp_instruction"
+    },
+    {
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "time_created",
+      "entityType": "columns",
+      "table": "mcp_instruction"
+    },
+    {
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": null,
+      "generated": null,
+      "name": "time_updated",
+      "entityType": "columns",
+      "table": "mcp_instruction"
+    },
+    {
+      "type": "text",
       "notNull": false,
       "autoincrement": false,
       "default": null,
@@ -3290,6 +3334,17 @@
       "onUpdate": "NO ACTION",
       "onDelete": "CASCADE",
       "nameExplicit": false,
+      "name": "fk_mcp_instruction_session_id_session_v2_id_fk",
+      "entityType": "fks",
+      "table": "mcp_instruction"
+    },
+    {
+      "columns": ["session_id"],
+      "tableTo": "session_v2",
+      "columnsTo": ["id"],
+      "onUpdate": "NO ACTION",
+      "onDelete": "CASCADE",
+      "nameExplicit": false,
       "name": "fk_session_inbox_session_id_session_v2_id_fk",
       "entityType": "fks",
       "table": "session_inbox"
@@ -3436,6 +3491,13 @@
       "name": "instruction_entry_pk",
       "entityType": "pks",
       "table": "instruction_entry"
+    },
+    {
+      "columns": ["session_id", "server"],
+      "nameExplicit": false,
+      "name": "mcp_instruction_pk",
+      "entityType": "pks",
+      "table": "mcp_instruction"
     },
     {
       "columns": ["message_id", "ordinal"],

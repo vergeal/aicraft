@@ -75,7 +75,6 @@ import { InstructionEntry } from "@aicraft/core/session/instruction-entry"
 import { SessionStore } from "@aicraft/core/session/store"
 import { Instructions } from "@aicraft/core/instructions/index"
 import { ContextViolation } from "@aicraft/context"
-import { ToolGuidance } from "@aicraft/core/instructions/tool-guidance"
 import { InstructionBuiltIns } from "@aicraft/core/instructions/builtins"
 import { InstructionDiscovery } from "@aicraft/core/instruction-discovery"
 import { SkillInstructions } from "@aicraft/core/skill/instructions"
@@ -139,9 +138,9 @@ const identity = (providerID: string, id: string) =>
 const fakeIdentity = identity("fake", "fake-model")
 const replacementIdentity = identity("fake", "replacement")
 const gptIdentity = identity("openai", "gpt-5")
-// P4: tool-guidance is an instruction-ledger source, so the assembled baseline is one joined part; the
-// model-identity block is a separate frozen volatile part that rides right after the agent part.
-const ledger = (entries: string) => [ToolGuidance.guidance, entries].join("\n\n")
+// The baseline is one joined part; the model-identity block is a separate frozen volatile part that rides
+// right after the agent part.
+const ledger = (entries: string) => entries
 const replacementModel = testModel("replacement")
 const compactModel = testModel("compact", { context: 4_000, output: 50 })
 const fullOutputModel = testModel("full-output", { context: 262_144, output: 262_144 })

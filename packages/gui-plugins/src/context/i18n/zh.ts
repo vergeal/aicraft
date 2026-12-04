@@ -153,10 +153,8 @@ export default {
 
   // 指令源：名称是给人看的，右侧仍显示 core/xxx 原 key 以便对照日志。
   "assembly.source.core/instructions": "规则文件",
-  "assembly.source.core/tool-guidance": "工具使用指引",
   "assembly.source.core/language": "语言偏好",
   "assembly.source.core/tool-economy": "工具调用节制",
-  "assembly.source.core/date": "当前日期",
   "assembly.source.core/environment": "运行环境",
   "assembly.source.core/codemode": "代码模式目录",
   "assembly.source.core/mcp-guidance": "MCP 使用指引",

@@ -250,6 +250,33 @@ export const markNotified = Effect.fn("InstructionState.markNotified")(function*
     .pipe(Effect.orDie)
 })
 
+/**
+ * Records one source value the model has already been shown outside the instruction pipeline, such as a
+ * tool result that returned a server's instructions verbatim. Both sides move together: `current_values`
+ * so the next observation sees no delta, and `notified_values` so the text is not restated as a notice.
+ * Without this the loaded text would arrive twice — once from the tool and once from the ledger.
+ */
+export const recordValue = Effect.fn("InstructionState.recordValue")(function* (
+  db: DatabaseService,
+  sessionID: SessionSchema.ID,
+  key: string,
+  value: Schema.Json,
+) {
+  const state = yield* find(db, sessionID)
+  if (!state) return
+  const hash = Instructions.hash(value)
+  yield* insertBlobs(db, { [hash]: value })
+  yield* db
+    .update(InstructionStateTable)
+    .set({
+      current_values: { ...state.current_values, [key]: hash },
+      notified_values: { ...state.notified_values, [key]: hash },
+    })
+    .where(eq(InstructionStateTable.session_id, sessionID))
+    .run()
+    .pipe(Effect.orDie)
+})
+
 /** The current baseline epoch start seq, the invalidation key for the context snapshot. */
 export const epochOf = Effect.fn("InstructionState.epochOf")(function* (
   db: DatabaseService,

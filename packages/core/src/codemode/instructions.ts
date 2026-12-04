@@ -17,6 +17,9 @@ const PROMPT = [
     "expression: write it as code, for example `await tools.ns.tool_name({ ... })`. Do not treat it as a key, " +
     "for example `tools[path]`.",
   "",
+  "If you create a worktree outside the working directory and intend to keep working in it, call " +
+    "`tools.aicraft.session_move` through `execute` so it becomes the session's working directory.",
+  "",
   `- ${searchSignature}`,
   "",
   "## Code Mode tools (call only inside `execute`)",

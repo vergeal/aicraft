@@ -9,6 +9,7 @@ import { Effect, Schema } from "effect"
 import { toolFailure } from "../runtime.js"
 import { FileAccess } from "../../file-access.js"
 import { Git } from "../../git.js"
+import { McpInstructions } from "../../mcp/instructions.js"
 import { Permission } from "../../permission.js"
 import { Worktree } from "../../worktree.js"
 
@@ -91,13 +92,31 @@ const ModelsOutput = Schema.Struct({
   next: Schema.NullOr(Schema.Int).annotate({ description: "Offset of the next page, or null on the last page." }),
 })
 
+export const McpInstructionsInput = Schema.Struct({
+  server: Schema.String.annotate({
+    description: "MCP server name, exactly as listed in the MCP servers section of your instructions.",
+  }),
+})
+
+const McpInstructionsOutput = Schema.Struct({
+  server: Schema.String,
+  loaded: Schema.Boolean.annotate({
+    description:
+      "False when this server's instructions were already loaded in this session; the text is not repeated.",
+  }),
+  instructions: Schema.optionalKey(Schema.String).annotate({
+    description: "The server's instructions, present only when this call loaded them.",
+  }),
+})
+
 export const Plugin = {
   id: "aicraft.tools",
   effect: Effect.fn("AicraftTools.Plugin")(function* (ctx: Context) {
     const access = yield* FileAccess.Service
     const permission = yield* Permission.Service
-    // P4: the session-move guidance is no longer pushed onto the live system prefix by a hook; it is an
-    // instruction-ledger source (instructions/tool-guidance.ts) registered by SessionContext.select.
+    const mcpInstructions = yield* McpInstructions.Service
+    // The session-move guidance rides the Code Mode instructions block (codemode/instructions.ts): `execute`
+    // is the only way to call this tool, so the note lives with the instructions that introduce it.
     yield* ctx.tool
       .transform((draft) => {
         draft.namespace({
@@ -277,6 +296,36 @@ export const Plugin = {
                 },
               }
             }).pipe(Effect.mapError((error) => new ToolFailure({ message: "Unable to list models", error }))),
+        })
+        draft.add({
+          name: "mcp_instructions",
+          icon: "tool-mcp_instructions",
+          description:
+            "Load an MCP server's instructions by name. The text is returned once: asking again for a server already loaded returns nothing new, and a later change to its instructions arrives as a notice.",
+          input: McpInstructionsInput,
+          output: McpInstructionsOutput,
+          options: { namespace: "aicraft", codemode: true },
+          execute: (input, context) =>
+            Effect.gen(function* () {
+              const item = yield* mcpInstructions.server({ sessionID: context.sessionID, name: input.server })
+              if (!item)
+                return yield* Effect.fail(
+                  new ToolFailure({
+                    message: `Unknown MCP server: ${input.server}.`,
+                  }),
+                )
+              if (!item.loaded)
+                return {
+                  output: { server: item.server, loaded: false },
+                  content: `MCP server "${item.server}" instructions are already loaded in this session, so they are not repeated.`,
+                }
+              return {
+                output: { server: item.server, loaded: true, instructions: item.instructions },
+                content: [`<mcp_instructions server="${item.server}">`, item.instructions, "</mcp_instructions>"].join(
+                  "\n",
+                ),
+              }
+            }),
         })
       })
       .pipe(Effect.orDie)

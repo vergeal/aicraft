@@ -10,7 +10,6 @@ import { makeLocationNode } from "@aicraft/util/effect/app-node"
 import { InstructionDiscovery } from "../instruction-discovery.js"
 import { Instructions } from "../instructions/index.js"
 import { InstructionBuiltIns } from "../instructions/builtins.js"
-import { ToolGuidance } from "../instructions/tool-guidance.js"
 import { Location } from "../location.js"
 import { McpInstructions } from "../mcp/instructions.js"
 import { McpTool } from "../tool/mcp.js"
@@ -167,7 +166,7 @@ const layer = Layer.effect(
           discovery: discovery.load(),
           skills: skillInstructions.load(permissions),
           references: referenceInstructions.load(),
-          mcp: mcpInstructions.load(permissions),
+          mcp: mcpInstructions.load(permissions, sessionID),
           entries: entries.load(sessionID),
           project: project.get(location.project.id),
         },
@@ -178,9 +177,8 @@ const layer = Layer.effect(
         agent: { ...agent, info: agent.info },
         // Ordered from most to least shared across sessions so the baseline stays a reusable
         // prompt-cache prefix: user-level catalog and guidance, then project instructions, then
-        // the date and environment, which vary by day and directory.
+        // the environment and date, which vary by directory and day.
         instructions: Instructions.combine([
-          ToolGuidance.make(),
           CodeModeInstructions.make(loaded.tools.codeModeCatalog),
           loaded.mcp,
           loaded.references,

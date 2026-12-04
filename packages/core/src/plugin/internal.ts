@@ -58,6 +58,8 @@ import { KV } from "../kv.js"
 import { Location } from "../location.js"
 import { ModelsDev } from "../models-dev.js"
 import { Mcp } from "../mcp/index.js"
+import { McpInstructions } from "../mcp/instructions.js"
+import { Database } from "../database/database.js"
 import { MemoryService } from "../memory/service.js"
 import { Npm } from "@aicraft/util/npm"
 import { Permission } from "../permission.js"
@@ -161,6 +163,7 @@ const services = [
   Location.Service,
   ModelsDev.Service,
   Mcp.Service,
+  McpInstructions.Service,
   MemoryService.Service,
   Npm.Service,
   Permission.Service,
@@ -223,6 +226,8 @@ export const requirements = LayerNode.group([
   Location.node,
   ModelsDev.node,
   Mcp.node,
+  McpInstructions.node,
+  Database.node,
   MemoryService.node,
   Npm.node,
   Permission.node,

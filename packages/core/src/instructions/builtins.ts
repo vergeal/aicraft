@@ -73,30 +73,16 @@ const layer = Layer.effect(
               },
             }),
             Instructions.make({
-              key: Instructions.Key.make("core/date"),
-              // L1: the date rides the frozen baseline instead of being re-read per step, so a clock
-              // that crosses midnight cannot rewrite the prefix. The ISO form is also 19 characters
-              // shorter than `toDateString` for the same information.
-              codec: Schema.toCodecJson(Schema.String),
-              read: DateTime.now.pipe(Effect.map((date) => DateTime.formatIsoDate(date))),
-              render: {
-                initial: (date) => `Today's date: ${date}`,
-                // The baseline stays frozen for the epoch, so a day crossing is stated once as an L4
-                // notice instead of rewriting L1 every step. The next compaction bakes the new date
-                // into the baseline and the notice settles.
-                changed: (_previous, date) => `The date has changed. Today's date: ${date}`,
-              },
-            }),
-            Instructions.make({
               key: Instructions.Key.make("core/environment"),
-              // No turn layer. The directory, platform and scratch path do not change while a Session runs, so
-              // declaring L5 re-sent 422 characters on every one of 1536 steps. Frozen into the baseline, it
-              // reaches the request once; a location change becomes an L4 notice through the ledger, which is
-              // what `changed` below is for.
-
+              // No turn layer. The directory, platform, scratch path and date do not change while a Session
+              // runs, so declaring L5 re-sent the block on every one of 1536 steps. Frozen into the baseline,
+              // it reaches the request once; a location change becomes an L4 notice through the ledger, which
+              // is what `changed` below is for. The date shares this source rather than owning one: it is the
+              // same kind of runtime fact, and a second key header cost more than the day-crossing notice.
               codec: Schema.toCodecJson(Schema.String),
-              read: Effect.sync(() =>
-                [
+              read: Effect.gen(function* () {
+                const date = yield* DateTime.now
+                return [
                   "<env>",
                   `  Working directory: ${location.directory}`,
                   `  Workspace root folder: ${location.project.directory}`,
@@ -104,11 +90,13 @@ const layer = Layer.effect(
                   `  Platform: ${process.platform}`,
                   `  Prefer ${global.tmp} over generic system temporary directories such as /tmp; it is pre-created and approved for external access.`,
                   "</env>",
-                ].join("\n"),
-              ),
+                  `Today's date: ${DateTime.formatIsoDate(date)}`,
+                ].join("\n")
+              }),
               render: {
-                initial: (environment) =>
-                  ["Here is some useful information about the environment you are running in:", environment].join("\n"),
+                initial: (environment) => environment,
+                // The baseline stays frozen for the epoch, so a change is stated once as an L4 notice
+                // instead of rewriting L1 every step. The next compaction bakes it into the baseline.
                 changed: (_previous, environment) => ["You are running in a new environment:", environment].join("\n"),
               },
             }),

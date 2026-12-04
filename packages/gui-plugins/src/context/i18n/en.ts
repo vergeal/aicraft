@@ -159,10 +159,8 @@ export default {
   "assembly.turn": "Turn",
 
   "assembly.source.core/instructions": "Rule files",
-  "assembly.source.core/tool-guidance": "Tool guidance",
   "assembly.source.core/language": "Language preference",
   "assembly.source.core/tool-economy": "Tool-call economy",
-  "assembly.source.core/date": "Current date",
   "assembly.source.core/environment": "Environment",
   "assembly.source.core/codemode": "Code mode catalog",
   "assembly.source.core/mcp-guidance": "MCP guidance",
